@@ -47,7 +47,7 @@ pub(crate) const GATE_QUEST: QuestId = QuestId(35101);
 /// Waits on the current avatar, which nothing provides yet.
 pub(crate) const AVATAR_GLOBAL: u32 = 7003;
 /// Its trigger has no handler.
-const GACHA_GLOBAL: u32 = 7004;
+const FETTER_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
 /// No watcher starts these; one of `OTHER_ITEM` each, through `REWARD`.
 pub(crate) const REWARD_TIP: u32 = 7102;
@@ -128,9 +128,9 @@ fn watcher_tables() -> WatcherTables {
             1,
         ),
         global(
-            GACHA_GLOBAL,
+            FETTER_GLOBAL,
             vec![padding],
-            trigger(WatcherTriggerType::GachaNum, ""),
+            trigger(WatcherTriggerType::FetterLevelAvatarNum, ""),
             1,
         ),
     ];

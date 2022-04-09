@@ -1350,6 +1350,18 @@ impl ServerCalls {
   match and chat checks, asker uids; briefs are fetched per request, never cached); 062
   `ActivityCalendar`, 063's `BannerWindows` and 064's `BattlePassWindows` (one copy per world of
   their kind's entries at the latest revision, filled by the calls above).
+- Calendar glue (agent, as built): `multi/calendar.rs`, behind `feature-gacha` while 063 is the
+  only built owner. A new world and each player's `PlayerPhase::Spawned` (the seam's world init
+  and spawn hook, through the world's `ServerCalls`) fetch `activity.global.get` on partition 0
+  as the world owner's context and apply the reply to that world; `activity.changed` (`push.rs`)
+  fetches once per game process and applies the reply in each world of a player here. The spawn
+  refetch covers a sleeping world reused for a returning player and a world whose player
+  attached after the push listed the worlds. The kind code is a constant pinned by a test to
+  multi's `CalendarKind`, not a game-side kind enum, since only one kind is split. Each
+  world's `apply_banner_windows` drops an older revision, so a late reply never rolls it back. A
+  failed fetch is retried after pauses doubling from 1 s to 60 s (`warn!` on the first and every
+  power-of-two failure), until it lands, its world stops, the game shuts down or a newer fetch
+  for the same world replaces it; the world keeps what it had meanwhile.
 - Offline queue: the glue's part of 015's runner forwards each `SendMail` handoff to
   `mail.send` and resumes the run on the reply (above).
 - A request handler that waits on multi registers with `on_notify`, keeps the `HandlerCtx`, and
@@ -1651,13 +1663,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   blacklist cap from the 7.2 client; make the table the default source once mapped (human answer:
   slots 0, 1 and 2).
 - [x] `offline.rs`: `append` and the add handler.
-- [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds and the
-  `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
-  entries. Built: the calendar kinds, operator entries, `activity.global.get`, `.calendar.set`
-  and `.calendar.remove`; left: the pack entries (no `Server/ActivitySchedule` table, no pack in
-  multi) and the glue (its targets, `feature_activity::apply_calendar`,
-  `feature_gacha::apply_banner_windows` and `feature_shop::apply_battle_pass_windows`, wait on
-  062, 063 and 064, which are not built).
+- [x] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds, operator
+  entries, `activity.global.get`, `.calendar.set` and `.calendar.remove`.
+- [x] The glue's `GachaBanner` split into 063's raw entries, `feature_gacha::apply_banner_windows`
+  at world creation, on each player's spawn and on `activity.changed`
+  (`src/open-shen-game/src/multi/calendar.rs`).
+- [ ] The `ActivitySchedule` pack entries (no `Server/ActivitySchedule` table, no pack in multi).
+- [ ] The glue's `Activity` split into 062's `feature_activity::apply_calendar` and its
+  `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`, beside the
+  banners in `multi/calendar.rs`'s `split`; both wait on their crates, which are not built.
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
@@ -1918,3 +1932,21 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   also gives 037's `MatchSizes` the `MatchExcelConfigData` and `MpPlayMatchExcelConfigData` rows
   (`DungeonTables::{matches, mp_play_matches}`), so the mp play and general pools open; the
   match sizes paragraph above says so.
+- [11-21-2026] (02:28:59) Calendar glue, `GachaBanner` part:
+  `src/open-shen-game/src/multi/calendar.rs` splits `activity.global.get` by kind and hands the
+  `GachaBanner` entries to `feature_gacha::apply_banner_windows` in each new world and, on
+  `activity.changed`, in each world of a player here (Game side, "Calendar glue").
+  `the_game_glue_hands_each_calendar_kind_to_its_owner` is a unit test of the split, not a service
+  test. Left open: the `Activity` and `BattlePassSeason` splits (062 and 064 are not built) and the
+  pack entries. In-game checks are recorded unticked on `src/open-shen-game/INDEX.md`'s `src/multi/`
+  entry.
+- [11-21-2026] (03:05:43) Calendar glue review fixes: a failed fetch, at world creation, on a
+  spawn or after `activity.changed`, is retried with pauses doubling from 1 s to 60 s until it
+  lands or its world or the game stops (`fetch_retrying`, tested on paused time), and each
+  player's `PlayerPhase::Spawned` refetches, so a sleeping world reused for a returning player
+  and a world attached after the push catch up. 032's calendar glue text now names `CalendarKind`
+  rather than `ScheduleKind`, and 063's wish step 5 names `report_with`.
+- [11-21-2026] (03:20:56) Each world holds one calendar fetch in flight: a newer `refresh` cancels
+  the world's earlier retry loop, so an outage no longer stacks a loop per spawn (paused-time test
+  `a_refresh_ends_the_world_s_earlier_calendar_retries`). 036's Game side no longer points at 032's
+  removed `ScheduleKind`.

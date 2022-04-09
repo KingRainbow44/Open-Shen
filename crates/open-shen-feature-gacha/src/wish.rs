@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AddNotify, ObtainOutcome};
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, check_cost, check_grant, pay};
-use open_shen_player_watcher::report;
+use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
 };
@@ -129,11 +129,17 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         items: pulls.iter().map(|pulled| pulled.item).collect(),
     };
     request(world, append);
-    let code = banner.gacha_type().code();
-    report(world, player, WatcherTriggerType::GachaNum, code, times);
+    report_with(
+        world,
+        player,
+        WatcherTriggerType::GachaNum,
+        &times,
+        gacha_num,
+    );
     request(world, RequestSave { uid: ctx.uid });
 
     let row = banner.row;
+    let code = banner.gacha_type().code();
     Ok(DoGachaRsp {
         gacha_item_list: items,
         new_gacha_random: new_random,
@@ -153,6 +159,11 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         make_win_50_50: pulls.iter().any(|pulled| pulled.up == UpResult::Radiance),
         ..DoGachaRsp::default()
     })
+}
+
+/// Official `GachaNumWatcher` adds every pull and reads none of its params.
+fn gacha_num(_: &WatcherConfig, &times: &u32) -> Option<Step> {
+    Some(Step::Add(times))
 }
 
 /// Room for `times` weapons, as official checks before rolling; a pool without one needs none.
@@ -289,7 +300,9 @@ fn param(line: ItemCount) -> ItemParam {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::AvatarAddNotify;
+    use open_shen_resources::TypeName;
 
     use super::*;
     use crate::banner::apply_banner_windows;
@@ -552,5 +565,23 @@ mod tests {
         let appended: Vec<u32> = appends[0].items.iter().map(|item| item.0).collect();
         assert_eq!(appended, pulled);
         assert_eq!((appends[0].schedule_id, appends[0].at), (SCHEDULE, NOW));
+    }
+
+    #[test]
+    fn a_wish_moves_every_gacha_num_watcher_by_its_pulls_whatever_its_param() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 10);
+        let config = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::GachaNum),
+            params: ["200", "", "", "", ""].map(Box::from),
+            progress: 50,
+        };
+        let id = WatcherId::new(WatcherKind::Activity, 40111);
+        open_shen_player_watcher::add(&mut harness.world, harness.player, id, &config);
+
+        wish(&mut harness, 10);
+
+        let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
+        assert_eq!(progress.unwrap().cur, 10);
     }
 }

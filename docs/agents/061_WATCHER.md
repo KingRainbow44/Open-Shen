@@ -477,7 +477,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `DoneDungeonWithSameElementAvatarsEvent` | 1 | `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 1 | 050 `DungeonSettled` (route) | M7 |
 | `DoneTowerGadgetUnhurtEvent` | 1 | `DONE_TOWER_GADGET_UNHURT` 1 | 070 `report` | M7 |
 | `DungeonEntryChangeToBeExploredEvent` | 1 | `DUNGEON_ENTRY_TO_BE_EXPLORED` 1 | 050 entry state (route) | M7 |
-| `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report` | M8+ |
+| `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report_with` | M8+ |
 | `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report` | M8+ |
 | `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
@@ -1072,3 +1072,6 @@ None.
 - [11-20-2026] (19:19:46) Review fixes on `feat/player-quest-watcher-tooling`: the all-in-one
   `open-shen` binary dispatches `watcher-report` beside `quest-report`, and the 82003 check looks
   for the ability in the scene-entry abilities, since login adds the watcher before avatars enter.
+- [11-21-2026] (02:28:59) From 063: `TRIGGER_GACHA_NUM` is a `Leaf` entry in `HANDLERS`, reported by
+  the wish with its own matcher (every pull, params unread, as official). The fixtures' unsupported
+  type is now `TRIGGER_FETTER_LEVEL_AVATAR_NUM`.

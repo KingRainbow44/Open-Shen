@@ -1,5 +1,7 @@
-//! The game's side of multi: `ServerCalls`, multi's pushes, the mail and social glue.
+//! The game's side of multi: `ServerCalls`, multi's pushes, the mail, social and calendar glue.
 
+#[cfg(feature = "feature-gacha")]
+pub(crate) mod calendar;
 pub(crate) mod mail;
 pub(crate) mod mailbox;
 pub(crate) mod mp;

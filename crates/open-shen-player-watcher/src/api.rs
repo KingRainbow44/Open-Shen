@@ -432,21 +432,36 @@ mod tests {
     #[test]
     fn an_unsupported_kind_never_progresses() {
         let mut harness = Harness::new();
-        let gacha = config(WatcherTriggerType::GachaNum, ["", "", "", "", ""], 1);
+        let kind = WatcherTriggerType::FetterLevelAvatarNum;
+        let fetter = config(kind, ["", "", "", "", ""], 1);
         let unknown = WatcherConfig {
             trigger: TypeName::Unknown("TRIGGER_FROM_8_0".into()),
-            ..gacha.clone()
+            ..fetter.clone()
         };
         let other = WatcherId::new(WatcherKind::Activity, 2);
-        harness.add(ACHIEVEMENT, &gacha);
+        harness.add(ACHIEVEMENT, &fetter);
         harness.add(other, &unknown);
 
         harness.obtain(ITEM, 1);
         harness.run(|world, player| {
-            report(world, player, WatcherTriggerType::GachaNum, 0, 1);
+            report(world, player, kind, 0, 1);
         });
 
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 0);
         assert_eq!(harness.progress(other).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn a_gacha_num_report_adds_its_pulls() {
+        let mut harness = Harness::new();
+        let gacha = config(WatcherTriggerType::GachaNum, ["", "", "", "", ""], 50);
+        harness.add(ACHIEVEMENT, &gacha);
+
+        harness.run(|world, player| {
+            report(world, player, WatcherTriggerType::GachaNum, 301, 10);
+            report(world, player, WatcherTriggerType::GachaNum, 200, 1);
+        });
+
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 11);
     }
 }
