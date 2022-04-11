@@ -16,6 +16,10 @@ use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
+use crate::excel::achievement::{
+    AchievementGoalRow, AchievementRow, AnimalCodexRow, MaterialCodexRow, PushTipsCodexRow,
+    QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+};
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
@@ -221,6 +225,14 @@ const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
+const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
+const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
+const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
+const WEAPON_CODEX_EXCEL: &str = "ExcelBinOutput/WeaponCodexExcelConfigData.json";
+const MATERIAL_CODEX_EXCEL: &str = "ExcelBinOutput/MaterialCodexExcelConfigData.json";
+const QUEST_CODEX_EXCEL: &str = "ExcelBinOutput/QuestCodexExcelConfigData.json";
+const VIEW_CODEX_EXCEL: &str = "ExcelBinOutput/ViewCodexExcelConfigData.json";
+const PUSH_TIPS_CODEX_EXCEL: &str = "ExcelBinOutput/PushTipsCodexExcelConfigData.json";
 const TOWER_SCHEDULE_EXCEL: &str = "ExcelBinOutput/TowerScheduleExcelConfigData.json";
 const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
 const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
@@ -407,6 +419,19 @@ pub struct WorldSpawnTables {
 pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
+}
+
+/// Achievements, their goals and the codex tables the Archive unlocks from.
+#[derive(Debug, Default)]
+pub struct AchievementTables {
+    pub achievements: Table<AchievementRow>,
+    pub goals: Table<AchievementGoalRow>,
+    pub animal_codex: Table<AnimalCodexRow>,
+    pub weapon_codex: Table<WeaponCodexRow>,
+    pub material_codex: Table<MaterialCodexRow>,
+    pub quest_codex: Table<QuestCodexRow>,
+    pub view_codex: Table<ViewCodexRow>,
+    pub push_tips_codex: Table<PushTipsCodexRow>,
 }
 
 /// The gacha overlays, all optional: a pack without them opens no banner.
@@ -1008,6 +1033,36 @@ impl WatcherTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.globals.len(), self.push_tips.len()]
+    }
+}
+
+impl AchievementTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            achievements: load.read_table(ACHIEVEMENT_EXCEL),
+            goals: load.read_table(ACHIEVEMENT_GOAL_EXCEL),
+            animal_codex: load.read_table(ANIMAL_CODEX_EXCEL),
+            weapon_codex: load.read_table(WEAPON_CODEX_EXCEL),
+            material_codex: load.read_table(MATERIAL_CODEX_EXCEL),
+            quest_codex: load.read_table(QUEST_CODEX_EXCEL),
+            view_codex: load.read_table(VIEW_CODEX_EXCEL),
+            push_tips_codex: load.read_table(PUSH_TIPS_CODEX_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.achievements.len(),
+            self.goals.len(),
+            self.animal_codex.len(),
+            self.weapon_codex.len(),
+            self.material_codex.len(),
+            self.quest_codex.len(),
+            self.view_codex.len(),
+            self.push_tips_codex.len(),
+        ]
     }
 }
 

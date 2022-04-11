@@ -1,5 +1,7 @@
 //! Where world and player crates meet: event routes, intent executors and info hooks.
 
+#[cfg(feature = "feature-achievement")]
+mod achievement;
 pub mod audit;
 mod avatar;
 mod dungeon;
@@ -75,6 +77,12 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             watcher::register_world(r);
         }
+    }
+    #[cfg(feature = "feature-achievement")]
+    if r.has(open_shen_feature_achievement::PLUGIN.name)
+        && r.has(open_shen_world_gadget::PLUGIN.name)
+    {
+        achievement::register(r);
     }
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
@@ -178,6 +186,8 @@ mod tests {
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",
             "player-watcher",
+            #[cfg(feature = "feature-achievement")]
+            "feature-achievement",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
             #[cfg(feature = "feature-gacha")]

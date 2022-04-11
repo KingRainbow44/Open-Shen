@@ -1,4 +1,5 @@
 pub(crate) mod ability_prop;
+pub(crate) mod achievement;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
 pub(crate) mod combat;

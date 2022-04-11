@@ -136,7 +136,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   `SpawnRandTask`, `SetGadgetState`.
 - 061 player-watcher: `finish_raw(world, player, u32)` (the ability mixin's bare row id),
   `report(world, player, WatcherTriggerType, param, delta)`.
-- 067 feature-achievement: `codex::record(world, player, CodexInput::MonsterKilled { .. })`.
+- 067 feature-achievement: `record(world, player, CodexInput::MonsterKilled { .. })`.
 - 068 feature-craft: `cook::ability_cook(world, player, AbilityCook { avatar }) ->
   Result<Vec<ItemCount>, Retcode>`.
 - 062 feature-activity: `on_play_settled(world, player, &PlaySettle)`, `set_cond_state(world,
@@ -290,9 +290,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   `monster_drop::on_monster_hp_dropped`, once per owner at that owner's level.
 - `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
 - `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
-  (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
-  uid in `uids`, each on that player's entity (official
-  `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
+  (M3+); 067 `record(world, player, CodexInput::MonsterKilled { monster_id })` for every uid in
+  `uids`, each on that player's entity (official `PlayerCodexComp::onMonsterBeKilledByHateList`),
+  so a killer on the hate list counts once; `seam/achievement.rs`, with feature-achievement.
 - `GadgetDied { scene, entity_id, pos, rot, killer, gadget_id, group_id, config_id, owners,
   drop }` (048): `monster_drop::on_gadget_died` when `drop` is set, once per owner at that
   owner's `PlayerLevel` with a count of 1 under `GADGET_DIE`; quest `DESTROY_GADGET`.
@@ -1092,7 +1092,6 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect`,
   `a_world_full_kick_from_the_spawn_hook_closes_the_entering_session`,
   `watcher_finished_calls_finish_raw_with_the_row_id`,
-  `a_hate_list_kill_records_every_engaged_player_once`,
   `candidate_team_started_reaches_on_team_started`,
   `home_level_changed_reaches_the_owner_in_another_world`,
   `world_joins_and_leaves_update_match_facts_before_the_member_calls`.
@@ -1100,6 +1099,9 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
   `an_unknown_or_missing_tag_drops_nothing_from_the_script`. The per-owner rolls, `check_loose`
   and the spawn are wiring over tested 017, 048 and 055 calls, checked in-game.
+- `achievement.rs`: wiring over 067's tested `record`, so the planned
+  `a_hate_list_kill_records_every_engaged_player_once` is not written; checked in-game on its
+  `seam/INDEX.md` entry by a first Invoker Archdeacon (monster 22100101) kill.
 - `scene.rs`: `map_dest_covers_every_player_core_destination`,
   `map_reason_covers_every_player_core_reason`, `revive_passes_the_team_death_from_combat`.
 - `intents.rs` mappings: `map_suite_keeps_the_candidate_list_of_a_random_refresh`,
@@ -1283,6 +1285,11 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
   ability cook row (blocked: 068 has not recovered the 7.2 ability cook rule).
+- [x] 067's codex row: `seam/achievement.rs` routes `BossKilledByHate` to `record` behind
+  feature-achievement.
+- [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
+  behind its feature, as those plans land: 071's match intents and member routes, 074's match
+  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row.
 - [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
@@ -1725,3 +1732,9 @@ None.
 - [11-21-2026] (03:20:56) Calendar glue review fixes: the design and Game-side text name multi's
   `CalendarKind` codes instead of `ScheduleKind`, and the 063 call also runs on each player's
   `PlayerPhase::Spawned`, so a sleeping world reused for a returning player catches up.
+- [11-21-2026] (03:27:08) `feature-achievement` is registered in `stock_plugins` behind its Cargo
+  feature (in `all-logic`), and `seam/achievement.rs` records `CodexInput::MonsterKilled` for each
+  uid of `BossKilledByHate` when world-gadget is present. Wiring only: its in-game check is on
+  `seam/INDEX.md`.
+- [11-21-2026] (03:43:32) The unit-test list names `seam/achievement.rs` as wiring with its in-game
+  check, dropping the `routes.rs` hate-list test that 067 never owed.
