@@ -1070,3 +1070,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-20-2026] (21:50:02) On `feat/world-group-followups`: `Server/WorldSpawns` has its reader, 049's
   `overlay_groups`, which the game builds into each world with `[game.world] world_spawns` on,
   asking for `Area::WorldSpawns` only then. An entry may name a `refreshId`; the seed names none.
+- [11-21-2026] (04:10:00) On `feat/game-dungeon-entry-info`: the entries table lists
+  `DailyDungeonConfigData` `CHGDPBMNDEF` as `saturday`, located by shape (050 has the evidence).
+  The name map itself is unchanged; 017 reads the key through an alias meanwhile.

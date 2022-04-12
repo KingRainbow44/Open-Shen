@@ -717,17 +717,19 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
 
 - `dungeons_at` keeps the point's `dungeonIds` order and drops an id with no
   `DungeonExcelConfigData` row, as official logs and skips it. Official also skips a dungeon
-  whose `prevDungeonId` is not passed; that column is server-only (official reads it from its
-  own `DungeonExcelConfig`, which the client exports never carried) and unrecovered, so there is
-  no such filter until `079#dungeon-previous-difficulty-gates` recovers the values.
+  whose `prevDungeonId` is not passed; official reads that column from its own
+  `DungeonExcelConfig`, and no client export names it (obfuscated `DGINDCCGHIM` is a candidate),
+  so there is no such filter until `079#dungeon-previous-difficulty-gates` settles the values.
   `DungeonEntryExcelConfigData` is not consulted, as official.
 - After the `dungeonIds` part come the daily domains (official `getRandomDungeonList` through
   `checkRandomDungeonRefresh`): for each id of the point's `dungeonRandomList`, in order, the
   `DailyDungeonConfigData` row's dungeons for the weekday, in id order (official's `std::set`).
   `week_day` is official `getTimeWeekDay` at the daily reset, Monday 1 to Sunday 7: the seam
   takes it from 057's `dungeon_records::week_day` with `DailyRules`. Official keeps a per-player
-  random record refreshed on the first request of each day to the same list, and its start and
-  end times feed only fields 7.2's `DungeonEntryInfo` lacks, so nothing is stored. An id with no
+  random record refreshed on the first request of each day to the same list. Its start and end
+  times feed only fields 7.2's `DungeonEntryInfo` lacks, and its list is read again only by
+  official `checkDungeonExists` (`isDungeonInRandomList`) at `PlayerEnterDungeonReq`, which the
+  enter task below recomputes, so nothing is stored. An id with no
   row, or no dungeon that day, ends the random part, as official's refresh fails there on the
   day's first request. These dungeons join the list `recommend` reads. All 16 7.2 random-list
   points are in scene 3 and carry no `dungeonIds`.
@@ -964,6 +966,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
   recovers the values.
+- [ ] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
+  a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
+  set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
+  the daily reset).
 - [ ] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -1085,3 +1091,6 @@ None.
   client table). `prevDungeonId` is a server-only column, not an absent one: the filter waits on
   `079#dungeon-previous-difficulty-gates`. The daily domain restart check in the index no longer
   waits on an empty entry panel.
+- [11-21-2026] (04:10:00) On `feat/game-dungeon-entry-info`: the `prevDungeonId` note names the
+  candidate `DGINDCCGHIM` and 079's entry is unknown until settled; the stored random record's
+  enter-time read is named and the `checkDungeonExists` enter check is an open task.
