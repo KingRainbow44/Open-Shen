@@ -98,7 +98,8 @@ pub use excel::daily_task::{
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
 pub use excel::dungeon::{
-    DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow,
+    DungeonRow, DungeonSerialRow,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gacha::{

@@ -1039,3 +1039,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   account clear per dungeon.
 - **Recoverable:** full from recordings, if a fresh account reaches each dungeon.
 - **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.
+
+### Dungeon previous difficulty gates
+
+- **Plans:** `050_WORLD_DUNGEON.md` (`open-shen-world-dungeon`, `entry.rs`'s `dungeons_at`).
+- **Missing:** `DungeonExcelConfigData`'s `prevDungeonId`. Official `getDungeonEntryPointInfo`
+  leaves a `dungeonIds` dungeon off the entrance panel until its previous dungeon is passed;
+  today every listed dungeon shows from the start.
+- **Why server-side:** official 3.4 reads `prev_dungeon_id` from its server-side
+  `DungeonExcelConfig` txt, and no client export names the column. A candidate exists: the
+  obfuscated `DGINDCCGHIM` (7.2; `GPGDOEEBBOH` in 3.4) holds other dungeons' ids on 5 rows
+  (3094-3097 -> 2025, 9150 -> 5214). If it is the column, no 7.2 entrance dungeon has a gate and
+  the filter is a no-op.
+- **Packets:** `DungeonEntryInfoReq` (up, 23010) and `DungeonEntryInfoRsp` (down, 25586), sent
+  when the player presses F at a domain entrance: once per entrance on a fresh account, then
+  again after each `DungeonSettleNotify` (down, 26907) that reports a first pass.
+- **Derivation:** a dungeon in the point's `dungeonIds` (with a `DungeonExcelConfigData` row)
+  that is missing from `dungeon_entry_list` is gated; the dungeon whose first pass makes it
+  appear in the next recording is its `prevDungeonId`. A dungeon listed on the fresh account has
+  none. One account cleared through every difficulty of each entrance in order.
+- **Recoverable:** unknown. One recording at entrance 38 (scene 3, dungeons 2020-2025), or a
+  client check of `DGINDCCGHIM`, settles whether the candidate is the column; if not, full for
+  the entrances a recording account clears through.
+- **Recorded:** `[11-21-2026]` plan 050, `feat/game-dungeon-entry-info`.

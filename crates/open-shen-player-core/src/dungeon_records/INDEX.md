@@ -9,6 +9,9 @@ weekly boss resin discount.
 
 ---
 
+- `entry.rs`: `entry_info` (official `fillDungeonEntryInfo`): each dungeon's id and pass, and on a
+  `DUNGEON_BOSS` row with a serial row the weekly refresh time and a weekly boss's discount info,
+  for the game seam's `DungeonEntryInfoReq`.
 - `mod.rs`: `DungeonRecords`, `WeeklyBoss`, `check_enter` (official `enterDungeon`'s player
   side: the row and `limitLevel`), `settle` (official `onDungeonSucceed`: a success counts for
   the day, a single-player first pass grants the row's first pass reward through `grant_or_mail`,
@@ -19,7 +22,8 @@ weekly boss resin discount.
 - `persist.rs`: `DUNGEON_RECORDS`, the `player-core/dungeon-records` entry.
 - `weekly_boss.rs`: `WeeklyBossRules` (`CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` and the
   `DUNGEON_ENTRY_TYPE_TRIAL` entries' dungeons), `is_weekly_boss_chest`, `weekly_boss_cost`
-  (`ceil(original * ratio)` for the week's first claims), `count_weekly_discount`; weeks start
-  on Monday at the daily reset hour.
+  (`ceil(original * ratio)` for the week's first claims), `count_weekly_discount`, the entry
+  panel's `discount_info` and `next_week_start`, and `week_day` (official `getTimeWeekDay`, which
+  picks an entrance's daily domains); weeks start on Monday at the daily reset hour.
   - [ ] **In-game:** claim a weekly boss reward three times in one week; each costs 30 resin, the
     fourth 60 (needs 048's boss chest).

@@ -4,6 +4,7 @@ pub mod candidate;
 pub mod config;
 pub mod def;
 pub mod enter;
+pub mod entry;
 pub mod error;
 pub mod events;
 mod handlers;

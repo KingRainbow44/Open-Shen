@@ -1256,3 +1256,15 @@ In-game checks:
   `UnlockCookRecipe`, `UnlockForge` and `UnlockCombine` (`ITEM_USE_UNLOCK_COOK_RECIPE`,
   `ITEM_USE_UNLOCK_FORGE`, `ITEM_USE_UNLOCK_COMBINE`, param 0 the row id), pinned by
   `recipe_and_formula_items_read_their_unlock_ops`.
+- [11-21-2026] (03:05:43) For 050 and 057's `DungeonEntryInfoReq`: `ScenePoint.dungeon_ids`
+  (an entrance's `dungeonIds`), `DungeonRow.serial_id` with `DungeonRow::BOSS`, and
+  `DungeonSerialRow` (`maxTakeNum`, `takeCost`) in `DungeonTables.serials`; the minimal pack
+  carries one serial row.
+- [11-21-2026] (03:45:28) For 050's daily domains: `DailyDungeonRow` (`DailyDungeonConfigData`,
+  64 7.2 rows, required) in `DungeonTables.dailies`, keyed by `id`, with the seven weekday lists
+  and `DailyDungeonRow::on(week_day)` (Monday 1 to Sunday 7), and `ScenePoint.dungeon_random_list`
+  (`dungeonRandomList`). 7.2 keeps Saturday under the obfuscated `CHGDPBMNDEF`, read as
+  `saturday` through a serde alias, a rule 3 exception beside `FBFBNKHLFAO`: it is the one key
+  equal to `wednesday` on all 64 rows, where the other three obfuscated keys equal `sunday`
+  (evidence in 018's row and 050). The minimal pack carries one row. Tests: the alias on a 7.2
+  row, the weekday mapping, the scene point's random list and the fixture row.
