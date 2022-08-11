@@ -185,6 +185,8 @@ mod tests {
             "script-world-ability",
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
+            #[cfg(feature = "script-world-dungeon")]
+            "script-world-dungeon",
             "player-quest",
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",

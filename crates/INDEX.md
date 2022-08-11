@@ -57,6 +57,8 @@ in `src/`.
   quest progress `ScriptLib` functions.
 - `open-shen-script-world-ability/`: The world-ability binding crate: the skill lock, server
   global value, ability value and global value update `ScriptLib` functions.
+- `open-shen-script-world-dungeon/`: The world-dungeon binding crate: the scripted dungeon
+  success and fail, and `GetDungeonId`.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the

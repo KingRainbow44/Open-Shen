@@ -971,6 +971,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
   the daily reset).
 - [ ] `INDEX.md` with the in-game items; full gate.
+- [ ] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
+  script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
+  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it.
 
 ## Open questions
 
@@ -1094,3 +1097,5 @@ None.
 - [11-21-2026] (04:10:00) On `feat/game-dungeon-entry-info`: the `prevDungeonId` note names the
   candidate `DGINDCCGHIM` and 079's entry is unknown until settled; the stored random record's
   enter-time read is named and the `checkDungeonExists` enter check is an open task.
+- [11-21-2026] (03:58:52) Open task from 053's dungeon binding review: `settle` should accept a
+  `Created` instance, as official does for a script settle before the first arrival.
