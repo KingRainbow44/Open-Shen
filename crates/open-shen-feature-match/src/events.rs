@@ -341,6 +341,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, memb
 
     let result = PlayerMatchAgreedResultNotify {
         match_type: target.match_type(),
+        target_uid: members.first().map_or(0, |host| host.0),
         reason: Reason::SUCC,
         ..PlayerMatchAgreedResultNotify::default()
     };
@@ -684,6 +685,7 @@ mod tests {
         assert_eq!(captured.approvals, [approval]);
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert_eq!(result[0].match_type, MatchType::GENERAL);
+        assert_eq!(result[0].target_uid, HOST.0);
     }
 
     #[test]
@@ -704,6 +706,7 @@ mod tests {
         assert!(captured.plays.is_empty() && captured.approvals.is_empty());
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert_eq!(result.len(), 1);
+        assert_eq!(result[0].target_uid, OTHER.0);
         assert_eq!(harness.state(), MatchState::Idle);
     }
 
