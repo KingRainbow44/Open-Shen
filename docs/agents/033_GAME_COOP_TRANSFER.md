@@ -97,7 +97,9 @@ guests (`050_WORLD_DUNGEON`).
   `JoinHomeWorldFailNotify` only. The home's friend option is in the home aggregate's copy (075).
 - `071_FEATURE_MATCH` and `037_MULTI_MATCH_MP`: 071 (a leaf, which cannot name a game type)
   defines the intents `SetWorldMpMode { host }`, `PreApproveGuests { host, guests, until }` (one
-  per agreed guest, `until = now + 360 s`, multi's slot for that guest) and `JoinHostWorld { uid,
+  per agreed guest of a dungeon or mp play host, and one with every other member from a formed
+  general team's first member, as official `onGeneralMatchFinishNotify`'s
+  `setEnterAllowPlayerUid`; `until = now + 360 s`) and `JoinHostWorld { uid,
   host, match_type }`; this plan executes them (mechanism 2) with `coop::set_world_mp_mode`,
   `coop::pre_approve(&mut World, host: Uid, guests: &[Uid], until: UnixMillis)` and
   `CoopReason::MatchJoin`. The world events `PlayerJoinedWorld
@@ -526,8 +528,9 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   multiplayer and does not jump the host again.
   The matched host is not sent anywhere: the domain is entered through 050's candidate team, as
   for any co-op world.
-- `PreApproveGuests` comes once per agreed guest, with `until = now + 360 s` (the slot multi
-  holds for that guest, 037), and is executed on the host's world by `pre_approve`, which writes
+- `PreApproveGuests` comes once per agreed guest of a dungeon or mp play host (`until = now +
+  360 s`, the slot multi holds for that guest, 037), and once with every other member from a
+  formed general team's first member, where multi holds no slot; it is executed on the host's world by `pre_approve`, which writes
   the `AllowedGuests` entry until `until` instead of `enter_ttl`; a refusal is logged at `warn!`
   and the guest's admission then falls back (`RET_MP_PLAYER_NOT_ALLOW_ENTER`).
 - `JoinHostWorld` is executed on the guest's world: `guest_can_apply` without the in-flight check,
@@ -1652,3 +1655,5 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   type and its executor answers the guest with 071's `agreed_result` (`REASON_SUCC` before the
   move, `REASON_SELF_MP_UNAVAILABLE` when `guest_can_apply` refuses). The host-side answer and the
   pre-approval ordering stay open.
+- [11-21-2026] (05:10:26) From 071's `feat/feature-match`: `PreApproveGuests` also comes once from
+  a formed general team's first member, carrying every other member.

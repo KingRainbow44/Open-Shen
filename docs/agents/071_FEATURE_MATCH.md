@@ -428,7 +428,8 @@ a refusal, whatever it answered before (agent).
    draft with `is_all_agree: false`. The flag is scrambled in 7.2: `MMAEHAEJPDE`, true on the
    galleries 1001, 1003 to 1005 and 2001 to 2004 only, is read as it (agent, client recovery in
    018).
-3. Both rounds agreed: push
+3. Both rounds agreed: push (official moves the players to the draft positions at the invite
+   all-agree, before the second round; here the exec moves them after the last round, not built)
 
 ```rust
 #[derive(Debug)]
@@ -672,6 +673,8 @@ In-game checks (need 037, 033 and 050):
 - [ ] Report to 033 and 037: official answers a matched guest's `REASON_SUCC` from the host after
   its checks (`REASON_TARGET_SCENE_CANNOT_ENTER` when `pre_approve` refuses), and a guest's join
   can reach the host before its `PreApproveGuests` runs.
+- [ ] Draft: move the players to the draft positions at the invite all-agree, before the second
+  round, as official `onGuestReplyDraftInvite`'s `transferPlayerToDraftPos`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 
 ## Open questions
@@ -703,3 +706,5 @@ None.
   changes outside the brief's scope are signed off by the lead. Follow-up for 033 and 037: the
   host-side `REASON_TARGET_SCENE_CANNOT_ENTER` answer and `PreApproveGuests` reaching the host
   before the guest's join.
+- [11-21-2026] (05:10:26) Review round 2 on `feat/feature-match`: a formed team's agreed result
+  names the host in `target_uid`; the draft transfer timing against official is an open task.
