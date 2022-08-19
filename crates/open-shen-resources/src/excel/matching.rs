@@ -1,4 +1,5 @@
-use serde::Deserialize;
+use open_shen_types::{GroupId, SceneId};
+use serde::{Deserialize, Deserializer};
 
 use crate::table::Row;
 
@@ -14,6 +15,8 @@ pub struct MatchRow {
     pub max_player_num: u32,
     #[serde(rename = "confirmTime")]
     pub confirm_secs: u32,
+    /// `MATCH_SUB_TYPE_HIDE` and the other activity names; empty or `_NONE` for none.
+    pub match_sub_type: String,
 }
 
 /// `MpPlayMatchExcelConfigData`: the mp play's player cap, every 7.2 row a past activity.
@@ -24,6 +27,57 @@ pub struct MpPlayMatchRow {
     pub max_players: u32,
 }
 
+/// `MatchPunishExcelConfigData`: the ban for a player's `times`-th force quit of a match play.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MatchPunishRow {
+    pub times: u32,
+    #[serde(rename = "punishTime")]
+    pub punish_secs: u32,
+}
+
+/// `DraftExcelConfigData`: a draft's invite rounds, its `exec` and the players' positions.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DraftRow {
+    pub id: u32,
+    /// `DRAFT_EXEC_GALLERY` and the other official names; 34 in 7.2.
+    pub exec: String,
+    /// `DRAFT_EXEC_SUB_ISLAND_PARTY` on the autostart galleries, empty elsewhere.
+    pub exec_sub_type: String,
+    /// Scrambled in 7.2; read from `MMAEHAEJPDE`, set on eight 1001-2004 galleries (unconfirmed).
+    #[serde(rename = "isNeedTwiceConfirm", alias = "MMAEHAEJPDE")]
+    pub need_twice_confirm: bool,
+    pub param: u32,
+    pub scene_id: SceneId,
+    pub min_player_count: u32,
+    #[serde(rename = "confirmCountDown")]
+    pub confirm_secs: u32,
+    #[serde(rename = "twiceConfirmCountDown")]
+    pub twice_confirm_secs: u32,
+    #[serde(deserialize_with = "draft_positions")]
+    pub transfer_config: Vec<DraftPosition>,
+}
+
+/// A group member the draft moves one player to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DraftPosition {
+    pub group_id: GroupId,
+    pub config_id: u32,
+}
+
+/// `transferConfig`, with the `{}` padding most 7.2 rows carry dropped.
+fn draft_positions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<DraftPosition>, D::Error> {
+    let positions = Vec::<DraftPosition>::deserialize(deserializer)?;
+    Ok(positions
+        .into_iter()
+        .filter(|position| position.group_id.0 != 0)
+        .collect())
+}
+
 impl Row for MatchRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -32,6 +86,20 @@ impl Row for MatchRow {
 }
 
 impl Row for MpPlayMatchRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for MatchPunishRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.times
+    }
+}
+
+impl Row for DraftRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -52,6 +120,7 @@ mod tests {
         assert_eq!(row.id, 103801);
         assert_eq!((row.min_player_num, row.max_player_num), (2, 4));
         assert_eq!(row.confirm_secs, 10);
+        assert_eq!(row.match_sub_type, "MATCH_SUB_TYPE_FOO");
     }
 
     #[test]
@@ -70,5 +139,49 @@ mod tests {
         let row: MpPlayMatchRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.max_players), (1, 4));
+    }
+
+    #[test]
+    fn a_match_punish_row_reads_its_times_and_seconds() {
+        let json = r#"{"punishTime": 180, "times": 2}"#;
+
+        let row: MatchPunishRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.times, row.punish_secs), (2, 180));
+    }
+
+    #[test]
+    fn a_draft_row_drops_its_padded_positions() {
+        let json = r#"{"KBNJFDEMDAD": true, "MMAEHAEJPDE": true, "confirmCountDown": 20,
+            "exec": "DRAFT_EXEC_GALLERY", "id": 1001, "minPlayerCount": 2, "param": 1001,
+            "sceneId": 3,
+            "transferConfig": [{"configId": 788171, "groupId": 133003788}, {}],
+            "twiceConfirmCountDown": 15}"#;
+
+        let row: DraftRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.exec.as_str(), row.param),
+            (1001, "DRAFT_EXEC_GALLERY", 1001)
+        );
+        assert_eq!((row.min_player_count, row.scene_id), (2, SceneId(3)));
+        assert_eq!((row.confirm_secs, row.twice_confirm_secs), (20, 15));
+        let position = DraftPosition {
+            group_id: GroupId(133003788),
+            config_id: 788171,
+        };
+        assert_eq!(row.transfer_config, [position]);
+        assert!(row.need_twice_confirm);
+    }
+
+    #[test]
+    fn a_draft_row_reads_its_exec_sub_type_and_no_second_round_by_default() {
+        let json = r#"{"exec": "DRAFT_EXEC_AUTOSTART_GALLERY", "id": 5001,
+            "execSubType": "DRAFT_EXEC_SUB_ISLAND_PARTY"}"#;
+
+        let row: DraftRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.exec_sub_type, "DRAFT_EXEC_SUB_ISLAND_PARTY");
+        assert!(!row.need_twice_confirm);
     }
 }

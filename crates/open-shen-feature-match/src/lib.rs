@@ -1,0 +1,43 @@
+//! Matchmaking, player side: the match state and its packets, bans, drafts and play records.
+
+pub mod draft;
+pub mod events;
+pub mod facts;
+pub mod invite;
+pub mod join;
+pub mod match_state;
+mod persist;
+pub mod play;
+pub mod proto;
+pub mod punish;
+pub mod request;
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::PlayerStartMatchReq;
+
+/// Official `World::isWorldFull`.
+pub const MAX_WORLD_PLAYERS: usize = 4;
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "feature-match",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_player_core::PLUGIN);
+    r.persist(persist::MATCH);
+    r.on_player(PlayerPhase::Leaving, on_leaving);
+    r.on_notify::<PlayerStartMatchReq>(request::on_start);
+    r.on_request(request::on_cancel);
+    r.on_request(request::on_confirm);
+    r.on_request(punish::on_ban_info);
+    r.on_request(draft::on_owner_start);
+}
+
+fn on_leaving(world: &mut World, player: Entity) {
+    request::on_leaving(world, player);
+    invite::finish(world, player);
+}

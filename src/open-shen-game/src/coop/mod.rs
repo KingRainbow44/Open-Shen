@@ -119,6 +119,7 @@ fn build(r: &mut Registrar) {
     availability::register(r);
     leave::register(r);
     home::register(r);
+    matchjoin::register(r);
     search::register(r);
     world_chat::register(r);
     crate::multi::mp::register(r);

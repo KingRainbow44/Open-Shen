@@ -679,3 +679,9 @@ None.
   `FORGE_IS_LOCKED` (692), `COMBINE_IS_LOCKED` (693), `FORGE_OUTPUT_STACK_LIMIT` (694),
   `COMPOUND_BOOST_ITEM_NOT_EXIST` (11201) and `COMPOUND_BOOST_TARGET_NOT_EXIST` (11202); the
   design listing above is the owner's to update.
+- [11-21-2026] (03:50:51) From 071's `feat/feature-match`: the match and draft retcodes join
+  `retcodes!` in `retcode.rs`: `ACTIVITY_CLOSE` (860), `DUNGEON_ENTER_LEVEL_LIMIT` (1117),
+  `MP_MATCH_IN_PUNISH` (1239), `MATCH_INCORRECT_SCENE` (1565), `DRAFT_HAS_ACTIVE_DRAFT` (9651),
+  `DRAFT_NOT_IN_MY_WORLD` (9652), `DRAFT_PLAYER_NOT_ENOUGH` (9654), `DRAFT_INCORRECT_SCENE`
+  (9655), `DRAFT_GUEST_NOT_IN_DRAFT_SCENE` (9658), `DRAFT_INVITE_OVER_TIME` (9659) and
+  `DRAFT_TWICE_CONFIRM_OVER_TIMER` (9660); the design listing above is the owner's to update.

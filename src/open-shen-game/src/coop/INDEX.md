@@ -105,7 +105,14 @@ the world chat channel.
   - [ ] **In-game:** with two 7.2 clients, B accepts A and A's client is killed on the loading
     screen into B's world; after the two minute hold B's "trying to join" notice ends, B gets no
     "has joined" or leave line, and B can still edit its team.
-- `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins.
+- `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
+  071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (which answers the guest with
+  `REASON_SUCC` or `REASON_SELF_MP_UNAVAILABLE` before the move).
+  - [ ] **In-game:** B starts a domain match from the co-op matching screen and A is matched in;
+    B's screen reloads in place when the match succeeds, A arrives in B's world, and neither is
+    sent into the domain until B opens the candidate team at the entrance.
+  - [ ] **In-game:** A is offered to B's domain match, enters a domain of its own, then accepts;
+    A's prompt closes with the "cannot join" notice and A stays in its domain.
 - `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode), and `GetOnlinePlayerInfoReq`
   and `GetOnlinePlayerListReq`, answered from multi's co-op directory (`mp.status.get`,
   `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built

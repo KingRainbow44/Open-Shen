@@ -385,6 +385,7 @@ mod tests {
             min_player_num: 2,
             max_player_num: 4,
             confirm_secs: 10,
+            ..MatchRow::default()
         };
         let mp_play = MpPlayMatchRow {
             id: 1,

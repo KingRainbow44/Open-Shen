@@ -73,6 +73,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   added, and the "Not here" example that named them dropped.
 - [11-20-2026] (21:50:02) The random tasks and encounter quests entry notes that world-group's pattern groups
   are built on fixtures and take recovered scripts through `PatternScripts`, keyed by pattern id.
+- [11-21-2026] (04:27:22) The match punish daily recover entry counts force quits of a matched
+  play, as official only bans those (071, `feat/feature-match`).
 
 ## Entries
 
@@ -1062,3 +1064,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client check of `DGINDCCGHIM`, settles whether the candidate is the column; if not, full for
   the entrances a recording account clears through.
 - **Recorded:** `[11-21-2026]` plan 050, `feat/game-dungeon-entry-info`.
+### Match punish daily recover
+
+- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `punish::DAILY_RECOVER`).
+- **Missing:** official `ConstValueExcelConfigMgr::getMatchPunishDailyRecover`, the match play
+  force quits forgiven per daily reset (`refreshMatchPunish`). Today every force quit is forgiven
+  at the first reset.
+- **Why server-side:** no `CONST_VALUE_MATCH_PUNISH*` row in the 7.2 client's
+  `ConstValueExcelConfigData`; hk4e-sources only shows the getter.
+- **Packets:** `PlayerStartMatchRsp` (client-bound, 7.2 id known; the request is unmapped) on a
+  general match start while banned, and `PlayerGetForceQuitBanInfoRsp` (unmapped) in a hide and
+  seek play, after force quitting a matched play N times on one day, then once more on a later
+  day.
+- **Derivation:** the ban after the later force quit is `punish_end_time` minus the force quit
+  time; the `MatchPunishExcelConfigData` row whose `punishTime` it equals is `times`, so the
+  recover count is N + 1 - `times` per reset crossed. Two recordings with different N and reset
+  counts settle it.
+- **Recoverable:** full, once the matched plays run (their minigames are stub-only).
+- **Recorded:** [11-21-2026] 071, `feat/feature-match`.
