@@ -116,6 +116,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   game storing wish records through dbgate's `gacha.append` and asking sdk's `authkey.issue` for
   the history page. `[sdk] gacha_history_days` (180, 0 lists everything) bounds sdk's
   `GET /gacha/record`, and a `gacha_record.html` in `static_dir` replaces its page.
+- `open_shen::feature::achievement` behind the `feature-achievement` Cargo feature (in `full`
+  through `all-logic`): achievements and the codex, with their rewards and login notifies.
 
 ### Removed
 
