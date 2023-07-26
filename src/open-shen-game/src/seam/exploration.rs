@@ -146,7 +146,7 @@ fn group_script(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<A
     world.get_resource::<ScriptInputs>()?.cache.group(&path)
 }
 
-/// Official `isGroupMonsterAlive`: the killed record; an unloaded group's alive unless it died.
+/// Official `isGroupMonsterAlive`, plus one-off kills (agent: they never respawn here).
 fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigId) -> bool {
     let Some(scene) = scene_entity(world, scene_id) else {
         return true;

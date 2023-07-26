@@ -409,7 +409,9 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   (agent; the request crosses the seam). As official `getInvestigationMonsterStatus`, an unlocked
   enemy with no monster in its group scripts is left out of the reply; an enemy in a loaded group
   is alive unless the group's killed record (`GroupRecords`) names it, as official
-  `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead.
+  `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead. A killed
+  one-off monster also lists as dead, though official reads only the init-suite record, which a
+  refresh clears (agent: world-group never respawns a one-off kill).
 
 ### `routine` (stage 3), world-owner scope
 
@@ -781,3 +783,5 @@ In-game checks, recorded in the crate's `INDEX.md`:
   record. The request refresh text says weekly, the tribal explore claim names `explore::percent`,
   and `daily_notify_acked` moved to its unbuilt task. `open_shen::feature::exploration` is in the
   facade.
+- [11-21-2026] (05:40:00) Review round 2 on `feat/feature-exploration-handbook`: the enemy alive
+  check's one-off kill reading is named as a deviation from official `isGroupMonsterAlive`.
