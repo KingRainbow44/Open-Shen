@@ -1,4 +1,4 @@
-//! The exploration glue: explore points from chests and gathering, where the handbook's enemies are.
+//! Exploration glue: explore points from chests and gathering, where the handbook's enemies are.
 
 use std::cmp::Reverse;
 use std::sync::Arc;
