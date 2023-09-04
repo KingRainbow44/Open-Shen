@@ -1,0 +1,3 @@
+[
+  {"id": 9001, "investigationId": 901, "progress": 3, "questId": 9000001, "rewardId": 9151, "triggerConfig": {"paramList": ["", "", ""], "triggerType": "TRIGGER_UNLOCK_TRANS_POINT"}}
+]

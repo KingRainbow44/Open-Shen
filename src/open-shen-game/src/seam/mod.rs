@@ -7,6 +7,8 @@ mod avatar;
 mod dungeon;
 mod dungeon_entry;
 mod equip;
+#[cfg(feature = "feature-exploration")]
+mod exploration;
 mod facts;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
@@ -85,6 +87,12 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         achievement::register(r);
+    }
+    #[cfg(feature = "feature-exploration")]
+    if r.has(open_shen_feature_exploration::PLUGIN.name)
+        && r.has(open_shen_world_gadget::PLUGIN.name)
+    {
+        exploration::register(r);
     }
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
@@ -195,6 +203,8 @@ mod tests {
             "feature-achievement",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
+            #[cfg(feature = "feature-exploration")]
+            "feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
             #[cfg(feature = "feature-mail")]

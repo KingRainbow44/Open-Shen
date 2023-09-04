@@ -2791,3 +2791,51 @@ fn the_real_pack_tower_rows_match_the_7_2_data() {
     assert_eq!(reward.reward_id_9_stars, RewardId(610053));
     assert_eq!(reward.reward_id_room.len(), 3);
 }
+
+#[test]
+fn the_real_pack_exploration_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Exploration]).unwrap();
+
+    let tables = resources.exploration();
+    let counts = (
+        tables.explore_totals.len(),
+        tables.reputation_cities.len(),
+        tables.reputation_levels.len(),
+        tables.reputation_explores.len(),
+        tables.reputation_quests.len(),
+        tables.reputation_entrances.len(),
+    );
+    assert_eq!(counts, (73, 5, 46, 15, 213, 20));
+    let handbook = (
+        tables.investigations.len(),
+        tables.investigation_targets.len(),
+        tables.investigation_monsters.len(),
+    );
+    assert_eq!(handbook, (22, 254, 105));
+    assert_eq!(tables.explore_totals.get(1).unwrap().total_exp, 273);
+    assert_eq!(
+        tables.explore_totals.get(11).unwrap().reputation_ratio,
+        0.23
+    );
+    let mondstadt = tables.reputation_cities.get(1).unwrap();
+    assert_eq!(mondstadt.explore_area_vec, [1, 2, 3, 4]);
+    assert_eq!(mondstadt.virtual_item_id, ItemId(315));
+    assert_eq!(
+        tables.reputation_levels.get((1, 1)).unwrap().next_level_exp,
+        400
+    );
+    assert_eq!(
+        tables.reputation_levels.get((1, 8)).unwrap().next_level_exp,
+        0
+    );
+    let target = tables.investigation_targets.get(60001).unwrap();
+    assert_eq!(target.quest_id, QuestId(6000001));
+    assert_eq!(
+        target.trigger_config.trigger,
+        TypeName::Known(WatcherTriggerType::UnlockArea)
+    );
+}

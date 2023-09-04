@@ -34,6 +34,11 @@ use crate::excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow,
     DungeonSerialRow,
 };
+use crate::excel::exploration::{
+    ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow,
+};
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
@@ -104,12 +109,13 @@ pub enum Area {
     Craft,
     Watcher,
     Widget,
+    Exploration,
     /// Not in `ALL`: the game asks for it only with `[game.world] world_spawns` on.
     WorldSpawns,
 }
 
 impl Area {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -132,6 +138,7 @@ impl Area {
         Self::Craft,
         Self::Watcher,
         Self::Widget,
+        Self::Exploration,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
@@ -170,6 +177,15 @@ const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/PhotographPosenameExcelConfigData.json",
     "ExcelBinOutput/PhotographExpressionExcelConfigData.json",
 ];
+const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const REPUTATION_CITY_EXCEL: &str = "ExcelBinOutput/ReputationCityExcelConfigData.json";
+const REPUTATION_LEVEL_EXCEL: &str = "ExcelBinOutput/ReputationLevelExcelConfigData.json";
+const REPUTATION_EXPLORE_EXCEL: &str = "ExcelBinOutput/ReputationExploreExcelConfigData.json";
+const REPUTATION_QUEST_EXCEL: &str = "ExcelBinOutput/ReputationQuestExcelConfigData.json";
+const REPUTATION_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ReputationEntranceExcelConfigData.json";
+const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
+const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
+const INVESTIGATION_MONSTER_EXCEL: &str = "ExcelBinOutput/InvestigationMonsterConfigData.json";
 const EXPEDITION_EXCEL: &str = "ExcelBinOutput/ExpeditionDataExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
@@ -466,6 +482,22 @@ pub struct TowerTables {
     pub buffs: Table<TowerBuffRow>,
     /// The optional `Server/TowerScheduleOverride.json`; empty when the pack has none.
     pub overrides: Table<TowerScheduleOverride>,
+}
+
+/// Explore points, city reputation and the handbook (plan 069 stage 2).
+#[derive(Debug, Default)]
+pub struct ExplorationTables {
+    pub explore_totals: Table<ExploreAreaTotalRow>,
+    pub reputation_cities: Table<ReputationCityRow>,
+    /// Keyed by city and level.
+    pub reputation_levels: Table<ReputationLevelRow>,
+    pub reputation_explores: Table<ReputationExploreRow>,
+    pub reputation_quests: Table<ReputationQuestRow>,
+    /// Keyed by city and entrance.
+    pub reputation_entrances: Table<ReputationEntranceRow>,
+    pub investigations: Table<InvestigationRow>,
+    pub investigation_targets: Table<InvestigationTargetRow>,
+    pub investigation_monsters: Table<InvestigationMonsterRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1134,6 +1166,38 @@ impl TowerTables {
             self.rewards.len(),
             self.buffs.len(),
             self.overrides.len(),
+        ]
+    }
+}
+
+impl ExplorationTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
+            reputation_cities: load.read_table(REPUTATION_CITY_EXCEL),
+            reputation_levels: load.read_table(REPUTATION_LEVEL_EXCEL),
+            reputation_explores: load.read_table(REPUTATION_EXPLORE_EXCEL),
+            reputation_quests: load.read_table(REPUTATION_QUEST_EXCEL),
+            reputation_entrances: load.read_table(REPUTATION_ENTRANCE_EXCEL),
+            investigations: load.read_table(INVESTIGATION_EXCEL),
+            investigation_targets: load.read_table(INVESTIGATION_TARGET_EXCEL),
+            investigation_monsters: load.read_table(INVESTIGATION_MONSTER_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.explore_totals.len(),
+            self.reputation_cities.len(),
+            self.reputation_levels.len(),
+            self.reputation_explores.len(),
+            self.reputation_quests.len(),
+            self.reputation_entrances.len(),
+            self.investigations.len(),
+            self.investigation_targets.len(),
+            self.investigation_monsters.len(),
         ]
     }
 }

@@ -1,0 +1,4 @@
+[
+  {"cityId": 1, "id": 901, "level": 1, "nextLevelExp": 100, "rewardId": 9101},
+  {"cityId": 1, "id": 902, "level": 2, "rewardId": 9102}
+]

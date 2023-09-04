@@ -207,25 +207,25 @@ hint answer.
 ### `explore` (stage 2)
 
 ```rust
-/// Explore points per level-1 area.
+/// Points per level-1 area, on the big world owner (official `SceneAreaComp`).
 #[derive(Component, Debug, Default)]
-pub struct AreaExplore(pub BTreeMap<u32, u32>);
+pub struct AreaExplore(pub BTreeMap<u32, AreaPoints>);
+pub struct AreaPoints { pub points: u32, pub events: u32 }
 
-pub fn on_explore_event(world: &mut World, player: Entity, event: ExploreEvent);
-pub fn explore_percent(totals: &ExploreTotals, record: &AreaExplore, area: u32) -> u32;
-pub fn areas_explore_percent(world: &World, player: Entity, areas: &[u32]) -> u32;
+pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32);
 pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32;
 ```
 
-`WorldAreaExploreEventConfigData` rows give each event (`EXPLORE_EVENT_OPEN_CHEST`,
-`CLEAR_GROUP_MONSTER`, `UNLOCK_POINT`, `ITEM_ADD`, `ENTER_FORCE`) an area and an
-`ExploreWeight`; `on_explore_event` adds the weight of each matching row once (the event id is
-kept in a set so a repeat adds nothing). `ExploreEvent` is built by 032 from `ChestOpened` and
-`GroupMonstersCleared`, and by this crate from 054's `PointUnlocked`, `ForceChanged` and
-`ItemsObtained`. `explore_percent` is `min(100, points * 100 / totalExp)` from
-`ExploreAreaTotalExpExcelConfigData`; `areas_explore_percent` sums points and totals over the
-given areas, and `city_explore_percent` calls it with the city's `areaIdVec` (agent).
-`GetAreaExplorePointReq` answers with the points of the asked areas.
+As official `Area::addExplorePoint`: zero points add nothing, otherwise the area's points rise and
+its event count (`explore_num`) by one. The seam adds a gadget row's `explore.exp` at its `area_id`
+when the world owner opens a chest or gathers a gadget in their own big world; a guest's chest or
+gather adds nothing, and a chest in a pattern group adds nothing (official `ChestComp` skips them,
+`GatherComp` does not). `WorldAreaExploreEventConfigData` is not read: official adds the gadget's
+own value, and the table's rows are stale against the 7.2 areas. `city_explore_percent` follows
+official `calculateCityExplorePercent`: when the city's first area has a non-zero
+`reputationRatio`, each area's truncated percent times its ratio, truncated, summed; otherwise
+`100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
+world owner's points of the asked areas that have any.
 
 ### `reputation` (stage 2)
 
@@ -242,7 +242,8 @@ pub struct CityReputation {
 pub struct RequestSlot { pub request_id: u32, pub quest: QuestId, pub reward_taken: bool }
 ```
 
-- Daily refresh, as the official `CityReputation::doRefreshRequest`: each open city
+- Weekly refresh (official `next_refresh_time`, Monday at the reset hour), as the official
+  `CityReputation::doRefreshRequest`: each open city
   (`ReputationCity.openState`) whose level row has a non-zero `requestNum` first pushes its
   current request ids onto `history`, dropping from the front while it holds more than the
   history size, the first value of `CONST_VALUE_CITY_REPUTATION_PARAM` (12 in 7.2). When the
@@ -265,6 +266,12 @@ pub struct RequestSlot { pub request_id: u32, pub quest: QuestId, pub reward_tak
 - `TakeCityReputationLevelRewardReq`, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`.
 - Quests without pack data cannot start (human ruling): such a request slot is skipped at refresh
   with a `warn!`, never offered.
+- Built as official `CityReputation`: `addExp` loops while `exp >= nextLevelExp` below the last
+  level and clamps the last level's exp to its row; `CityReputationLevelupNotify` only for an open
+  city. The entrances (`ReputationEntrance`: quest, request, explore, hunter) gate the claims with
+  every cond (`7109`); a city exp item in a reward (`virtualItemId`) goes to `add_exp` instead of
+  the bag. Requests and bounties refresh weekly, official `next_refresh_time` (Monday at the reset
+  hour), not daily; the request half (refresh, accept, cancel, the finish feed) is not built yet.
 
 ### `tribal` (stage 2), recovered
 
@@ -321,7 +328,8 @@ pub struct TribalRules { pub open_when_unresolved: bool }
   guard, and level-ups stop at the last row: exp past it is kept, not dropped.
 - Level rewards: claim per level, reached and not taken (`TribalReputationLevelNotReach`,
   `TribalReputationLevelTaken`), grants the level row's `rewardId`.
-- Explore rewards: `explore::areas_explore_percent(world, player, &row.exploreAreaVec)` at or above
+- Explore rewards: `explore::percent(tables, explore, &row.exploreAreaVec)`, the crate-private
+  formula `city_explore_percent` runs over a city's areas, at or above
   the `TribalReputationExplore.exploreProgress` (20, 40, 60) of the asked `exploreId`
   (`TribalReputationExploreNotReach`, `TribalReputationTakenExploreReward`), grants `rewardId`.
 - Parent quest rewards: each `TribalReputationQuest.parentQuestId` of the tribe must be finished
@@ -379,25 +387,31 @@ pub struct Investigations {
     pub chapters: BTreeMap<u32, ChapterRecord>,  // InvestigationConfig id
     pub targets_finished: BTreeSet<u32>,
     pub targets_rewarded: BTreeSet<u32>,
-    pub daily_notify_acked: bool,
 }
 pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
 ```
 
-- Each open chapter (`unlockLevel`, `unlockOpenStateType`) tracks its targets: a target with a
-  `questId` finishes on `QuestStateChanged`; every other target's `triggerConfig` is a watcher
-  trigger (`TRIGGER_FINISH_CHAPTER`, `TRIGGER_MONSTER_DIE`, ... 59 types in 7.2), tracked through
-  `player_watcher::add(world, player, WatcherId::new(WatcherKind::Investigation, target),
-  &config)` with `progress` as the total. The kind keeps target ids apart from achievement and
-  activity watcher ids that share the same numbers (061). `WatcherProgressed` for that id with
-  `status == WatcherStatus::Finished` finishes it and calls `player_watcher::remove`. Chapter
-  `progress` counts finished targets.
+- Every target is a watcher, as official `PlayerInvestigationComp`: login adds
+  `WatcherId::new(WatcherKind::Investigation, target)` with its `triggerConfig` and `progress`
+  for each target not disused, finished or rewarded, in open chapters or not. `questId` is not a
+  quest to watch: the proto's `quest_id` field carries the target id. The kind keeps target ids
+  apart from achievement and activity watcher ids that share the same numbers (061).
+  `WatcherProgressed` with `status == WatcherStatus::Finished` finishes it and calls
+  `player_watcher::remove`. Chapter `progress` counts targets whose reward was taken.
+- A chapter opens when its open state is open, `unlockLevel` is met and the chapter naming it in
+  `nextInvestigationIdList` has its reward taken; checked at login (silently), on open state
+  changes and level ups, and after a chapter reward (each sending the chapter and its targets).
 - `TakeInvestigationTargetRewardReq { quest_id }` and `TakeInvestigationRewardReq { id }` grant
   once. `PlayerInvestigationAllInfoNotify` at login.
 - `GetInvestigationMonsterReq { city_id_list, is_for_mark }` lists enemies from
   `InvestigationMonsterConfigData` with their lock state from the player's records; the live
   "is it refreshed" state is the world's, so the seam answers it with world-group's group state
-  (agent; the request crosses the seam).
+  (agent; the request crosses the seam). As official `getInvestigationMonsterStatus`, an unlocked
+  enemy with no monster in its group scripts is left out of the reply; an enemy in a loaded group
+  is alive unless the group's killed record (`GroupRecords`) names it, as official
+  `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead. A killed
+  one-off monster also lists as dead, though official reads only the init-suite record, which a
+  refresh clears (agent: world-group never respawns a one-off kill).
 
 ### `routine` (stage 3), world-owner scope
 
@@ -493,7 +507,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/city` | `Player` | `PlayerCityCompBin` (55) |
 | `feature-exploration/blossom` | `WorldOwner` | `PlayerBlossomCompBin` (25) |
 | `feature-exploration/offering` | `Player` | `PlayerOfferingCompBin` (39) |
-| `feature-exploration/explore` | `Player` | area explore points of `PlayerSceneCompBin` |
+| `feature-exploration/explore` | `WorldOwner` | area explore points of `SceneAreaCompBin` |
 | `feature-exploration/reputation` | `Player` | `PlayerReputationCompBin` (33) |
 | `feature-exploration/tribal` | `Player` | none (post-3.4); fields recovered from the 7.2 data |
 | `feature-exploration/hunting` | `Player` | `PlayerHuntingCompBin` (35) |
@@ -516,11 +530,11 @@ relog (`fail_at` is saved); its groups are registered again on spawn.
 | city | none | `CityLevelChanged`, `CityActionRequested` |
 | blossom | `GroupSignal`, `ChestOpened` (Blossom), `WorldLevel` change (player-core) | `GroupRequest`, `SpawnBlossomChest` |
 | offering | hint answer from the world | routine opens (same crate), `recheck(OfferingLevel)` |
-| explore | `ChestOpened`, `GroupMonstersCleared`; `PointUnlocked`, `ForceChanged`, `ItemsObtained` (direct) | none |
+| explore | `ChestOpened`, `Gathered` | none |
 | reputation | `QuestStateChanged` (player-quest, direct) | `CityReputationLevelUp`, `ReputationRequestChanged`, `recheck(CityReputationLevel)` |
 | tribal | `ItemsObtained` (direct) | `recheck(TribalReputationFinishNum)` |
 | hunting | `GroupSignal`, `MonsterDied` | `GroupRequest` |
-| investigation | `QuestStateChanged`, `WatcherProgressed` (direct) | none |
+| investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
 | routine | `MonsterDied`, `Gathered`, `GroupSignal` | `GroupRequest` |
 | region_search | `PlayerEnteredRegion`, `GroupSignal`, `RegionSearchOpened` | `GroupRequest` |
 | group_link | `GroupSignal` | `GroupRequest` |
@@ -530,7 +544,7 @@ relog (`fail_at` is saved); its groups are registered again on spawn.
 The seam's new routes (reported to the lead for 032): `GroupMonstersCleared` and
 `GroupTriggerFired` to `on_group_signal`; `MonsterDied` to hunting and routine; `Gathered` to
 routine; `ChestOpened` with `ChestKind::Blossom` to blossom; `ChestOpened` and
-`GroupMonstersCleared` to `explore::on_explore_event`; `CityLevelChanged`,
+`Gathered` to `explore::add_points`; `CityLevelChanged`,
 `ReputationRequestChanged` and `AranaraStateChanged` to the `QuestFacts` writers; executors for
 `GroupRequest`, `SpawnBlossomChest`, `FindOfferingHint`, `CityActionRequested` and 059's
 `SetAranaraCollection` (calls `aranara::set_state`).
@@ -596,12 +610,13 @@ Unit tests per module:
 - `offering.rs`: `offering_pays_and_raises_one_level`, `the_version_cap_stops_offerings`,
   `an_auto_reward_level_grants_without_a_request`,
   `the_offering_level_cond_reads_the_offering_record`.
-- `explore.rs`: `an_explore_event_adds_its_weight_once`,
-  `explore_percent_is_capped_at_one_hundred`, `city_percent_sums_over_the_city_areas`.
+- `explore.rs`: `points_add_up_per_area_and_zero_adds_nothing`,
+  `a_pooled_city_divides_its_points_by_every_area_total`,
+  `a_sectional_city_weights_each_area_percent_by_its_ratio`.
 - `groups.rs`: `a_signal_for_an_unregistered_group_is_ignored`,
   `a_signal_reaches_the_module_that_registered_the_group`.
 - `reputation.rs`: `finishing_a_request_quest_adds_exp_and_levels_up`,
-  `requests_refresh_once_per_day`, `a_request_without_quest_data_is_never_offered`,
+  `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
   `the_draw_leaves_out_the_last_twelve_request_ids`, `a_new_request_group_clears_the_history`,
   `the_accept_limit_counts_requests_accepted_in_every_city`,
   `explore_reward_needs_the_exploration_percent`,
@@ -618,10 +633,9 @@ Unit tests per module:
 - `hunting.rs`: `taking_an_offer_registers_the_clue_group`,
   `the_last_clue_reveals_the_final_group`, `the_bounty_fails_at_its_time_limit`,
   `a_finished_offer_pays_once`.
-- `investigation.rs`: `a_quest_target_finishes_with_its_quest`,
-  `a_target_watcher_does_not_collide_with_an_achievement_of_the_same_id`,
-  `a_watcher_target_finishes_on_a_finished_watcher_progressed`,
-  `chapter_progress_counts_finished_targets`.
+- `investigation.rs`: `login_gives_every_unfinished_target_its_watcher_under_the_investigation_kind`,
+  `a_finished_watcher_finishes_its_target_and_drops_the_watcher`,
+  `chapter_progress_counts_target_rewards_taken`, the claim and chapter unlock tests.
 - `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`, `fishing.rs`: one test per
   feed, for example `a_routine_kill_counts_only_monsters_of_its_group`,
   `a_bundle_finishes_when_every_group_finished`, `a_catch_grants_the_fish_item`,
@@ -684,15 +698,27 @@ In-game checks, recorded in the crate's `INDEX.md`:
 
 ## Tasks
 
-- [ ] Create the crate, `daily.rs`, `groups.rs`, `events.rs` and `conds.rs` with tests; add it to
-  `crates/INDEX.md`.
+- [x] Create the crate, `daily.rs` and `conds.rs` with tests; add it to `crates/INDEX.md`.
+- [ ] `groups.rs` and `events.rs`, with the stage 1 modules and the reputation requests that use
+  them.
 - [ ] Stage 1 data rows in `open-shen-resources` (city, blossom, offering) with row tests.
 - [ ] `city.rs`: tests, then implementation.
 - [ ] `blossom.rs`: tests, then refresh, feeds, claim check; report the seam routes and the chest
   executor to the lead.
 - [ ] `offering.rs`: tests, then implementation (without pari search).
-- [ ] Stage 2 rows; `explore.rs`, `reputation.rs`, `hunting.rs`, `investigation.rs`, tests first
-  each, built now on the 7.1-era group scripts.
+- [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
+  and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
+  and explore point routes.
+- [ ] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
+- [ ] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
+  `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
+- [ ] Explore points official adds that are not built: unlocking a waypoint (the event row weight
+  times the point's `exploreRatio`, to be confirmed), the temple interact and the dungeon item add.
+- [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
+  boss chest, refresh time and resin fields in the enemy list, and the daily investigation quest
+  notify with its ack flag in `Investigations` (its client ack has no 7.2 command).
+- [ ] The 7.2 cmd ids of `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq` and
+  `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
 - [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator, and `TribalRules` from `[game.exploration]` (report the section to 030's owner); its
   packets once the messages are recovered (below). Report to 018's owner (`tribeId` for
@@ -721,8 +747,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   which retire the `tribal_open_when_unresolved` fallback once resolved, and which requests the
   7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL` (7210) and
   `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). Verify the fallback in-game until then.
-- [ ] `persist.rs` per module as each lands; login notifies at the ranks under Packets (report
-  them to 031); in-game items; full gate per stage.
+- [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
+  3900; their in-game items; full gate.
+- [ ] `persist.rs` per remaining module as each lands; login notifies at the ranks under Packets
+  (report them to 031); in-game items; full gate per stage.
 
 ## Open questions
 
@@ -740,3 +768,20 @@ In-game checks, recorded in the crate's `INDEX.md`:
   takes rank 6900, listed in 031; recovery items moved from Open questions to Tasks.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#server-group-block-and-scene-lua`.
+- [11-21-2026] (04:09:34) Stage 2 explore, reputation and investigation built, as official 3.4
+  where the plan differed: explore points come from the gadget row's `explore.exp` and save on the
+  world owner; every handbook target is a watcher keyed by target id, and chapter progress counts
+  rewarded targets; reputation requests refresh weekly and are left for a later task, as are
+  hunting and the explore adds listed under Tasks. Agent picks: the 7.2 enemy list carries every
+  place of an enemy in `investigation_monster_list`, best first; a reward's city exp item goes
+  to `add_exp`, since player-core does not hold those items.
+- [11-21-2026] (05:11:17) Review fixes: explore points come only from the world owner's own chest
+  or gather, and the pattern group exclusion applies to chests; a missing `mapMarkCreateType` reads
+  `AfterUnlock` (official default); chapter open states read through player-core's `is_open`, so a
+  `defaultState` row such as `OPEN_ADVENTURE_MANUAL_CITY_MENGDE` is open unstored; the enemy list
+  leaves out an enemy with no scripted place and reads a loaded group's enemy from its killed
+  record. The request refresh text says weekly, the tribal explore claim names `explore::percent`,
+  and `daily_notify_acked` moved to its unbuilt task. `open_shen::feature::exploration` is in the
+  facade.
+- [11-21-2026] (05:40:00) Review round 2 on `feat/feature-exploration-handbook`: the enemy alive
+  check's one-off kill reading is named as a deviation from official `isGroupMonsterAlive`.

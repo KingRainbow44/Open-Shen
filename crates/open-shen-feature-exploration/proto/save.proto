@@ -1,0 +1,40 @@
+syntax = "proto3";
+package open_shen.feature_exploration;
+
+// The `feature-exploration/explore` part, saved on the world owner: points per level 1 area.
+message ExploreCompBin {
+  repeated AreaBin areas = 1;
+}
+
+message AreaBin {
+  uint32 area_id = 1;
+  uint32 points = 2;
+  uint32 events = 3;
+}
+
+// The `feature-exploration/reputation` part: one record per city.
+message ReputationCompBin {
+  repeated CityReputationBin cities = 1;
+}
+
+message CityReputationBin {
+  uint32 city_id = 1;
+  uint32 level = 2;
+  uint32 exp = 3;
+  repeated uint32 taken_level_rewards = 4;
+  repeated uint32 taken_parent_quests = 5;
+  repeated uint32 taken_explore_rewards = 6;
+}
+
+// The `feature-exploration/investigation` part: open chapters and target claims.
+message InvestigationCompBin {
+  repeated InvestigationBin chapters = 1;
+  repeated uint32 finished_targets = 2;
+  repeated uint32 rewarded_targets = 3;
+}
+
+message InvestigationBin {
+  uint32 id = 1;
+  uint32 progress = 2;
+  bool is_taken_reward = 3;
+}

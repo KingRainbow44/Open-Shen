@@ -145,7 +145,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   `on_dungeon_settled(world, player, &TowerSettle)`, intents `EnterTowerLevel`,
   `SurrenderTowerLevel`, its `TowerEnterLevelReq` checks.
 - Leaf features (each route `#[cfg]`-gated on its feature): 066 `blacklist(world, player)`; 069
-  `on_group_signal(world, owner, GroupSignal)`, `explore::on_explore_event`, hunting, routine and
+  `on_group_signal(world, owner, GroupSignal)`, `explore::add_points`, hunting, routine and
   blossom feeds, `aranara::set_state(world, player, id, state)`, events `CityLevelChanged`,
   `ReputationRequestChanged`, `AranaraStateChanged`; 071 `match_state::{on_member_joined,
   on_member_left, on_team_started}`, `MatchFacts`, `on_match_reply`, `on_match_event`,
@@ -277,8 +277,7 @@ event that crosses and is not here is a defect, and a new one is added here with
   (world-group): quest content `TRIGGER_FIRE`; 069 `on_group_signal(world, owner,
   GroupSignal::TriggerFired { .. })` when the group is in the owner's `RegisteredGroups`.
 - `GroupMonstersCleared { scene_id, group_id, uid }` (world-group): quest `CLEAR_GROUP_MONSTER`;
-  069 `on_group_signal(.., GroupSignal::MonstersCleared { .. })` for a registered group, and
-  `explore::on_explore_event`.
+  069 `on_group_signal(.., GroupSignal::MonstersCleared { .. })` for a registered group.
 - `GroupsReplaced { scene_id, new, old }` (world-group): quest, watcher.
 - `ChallengeFinished { scene_id, group_id, index, challenge_id, result, .. }` (world-group, 047):
   quest, watcher.
@@ -297,10 +296,10 @@ event that crosses and is not here is a defect, and a new one is added here with
   drop }` (048): `monster_drop::on_gadget_died` when `drop` is set, once per owner at that
   owner's `PlayerLevel` with a count of 1 under `GADGET_DIE`; quest `DESTROY_GADGET`.
 - `ChestOpened { uid, gadget_id, chest_kind, group_id, config_id }` (048): quest `OpenChest`
-  trigger, watcher, 069 blossom (`ChestKind::Blossom`) and `explore::on_explore_event`.
+  trigger, watcher, 069 blossom (`ChestKind::Blossom`) and `explore::add_points`.
 - `Gathered { uid, gadget, gadget_id, group_id, config_id, item }` (048): quest content,
-  watcher, 069 routine and 072 `on_gather_collected(world, player, group_id, config_id)`, both
-  taken from the event (0 outside a group).
+  watcher, 069 routine and `explore::add_points`, and 072 `on_gather_collected(world, player,
+  group_id, config_id)`, all taken from the event (0 outside a group).
 - `WorktopSelected { uid, gadget_id, group_id, config_id,
   option }`, `GadgetInteracted { uid, gadget_id, group_id, config_id, kind }`,
   `GadgetStateChanged { gadget_id, group_id, config_id, old, new }` (048): quest content and
@@ -1757,3 +1756,11 @@ None.
   `FAIL` answers no longer echo `point_id`, as official sets it after those checks; the point
   list passes `dungeon_records::week_day`, so a daily domain lists the day's dungeons (050). A
   second in-game check on the seam index covers a daily domain entrance.
+- [11-21-2026] (04:09:34) 069's first rows: `seam/exploration.rs`, behind `feature-exploration`
+  with world-gadget, routes `ChestOpened` and `Gathered` to `explore::add_points` for the big world
+  owner and answers `GetInvestigationMonsterReq` from the group scripts and live groups.
+- [11-21-2026] (05:11:17) Review fixes on `seam/exploration.rs`: `ChestOpened` and `Gathered` add
+  explore points only when the world owner did it (official `Scene::getOwnerUid` check), and only a
+  chest skips a pattern group. `GetInvestigationMonsterReq` leaves out an enemy with no scripted
+  place and reads a loaded group's enemy as alive unless `GroupRecords` holds its kill. 069 no
+  longer feeds `GroupMonstersCleared` to explore.

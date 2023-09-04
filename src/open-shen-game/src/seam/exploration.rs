@@ -1,0 +1,692 @@
+//! Exploration glue: explore points from chests and gathering, where the handbook's enemies are.
+
+use std::cmp::Reverse;
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_exploration::explore;
+use open_shen_feature_exploration::investigation::{self, MonsterListing};
+use open_shen_lua::GroupScript;
+use open_shen_player_core::scene_progress::is_area_unlocked;
+use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_proto::game::{
+    GetInvestigationMonsterReq, GetInvestigationMonsterRsp, InvestigationMonster,
+    InvestigationMonsterBasicInfo, InvestigationMonsterInfo, Vector,
+};
+use open_shen_resources::InvestigationMonsterRow;
+use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_world_gadget::chest::ChestOpened;
+use open_shen_world_gadget::gather::Gathered;
+use open_shen_world_group::api::{find_group, is_group_dead};
+use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_group::vm::ScriptInputs;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::scene::scene_entity;
+use tracing::debug;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_event(chest_opened);
+    r.on_event(gathered);
+    r.on_request(on_get_investigation_monster);
+}
+
+fn chest_opened(world: &mut World, event: &ChestOpened) {
+    let source = ExploreSource::Chest;
+    add_explore_points(world, event.uid, event.group_id, event.config_id, source);
+}
+
+fn gathered(world: &mut World, event: &Gathered) {
+    let source = ExploreSource::Gather;
+    add_explore_points(world, event.uid, event.group_id, event.config_id, source);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExploreSource {
+    /// Official `ChestComp` skips pattern groups; `GatherComp` does not.
+    Chest,
+    Gather,
+}
+
+/// Official `Scene::tryAddExplorePointOnChestOpen` and `onGather`: the owner's own big world only.
+fn add_explore_points(
+    world: &mut World,
+    uid: Uid,
+    group_id: GroupId,
+    config_id: ConfigId,
+    source: ExploreSource,
+) {
+    if uid != world.resource::<WorldOwner>().uid {
+        return;
+    }
+    let Some(owner) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+
+    let scene_id = WorldFacts::of(world, owner).scene_id;
+    let Some(group) = scene_entity(world, scene_id)
+        .and_then(|scene| find_group(world, scene, group_id))
+        .and_then(|group| world.get::<Group>(group))
+    else {
+        return;
+    };
+    if group.scene_kind != SceneKind::BigWorld {
+        return;
+    }
+    if source == ExploreSource::Chest && group.origin.is_pattern() {
+        return;
+    }
+
+    let Some(gadget) = group
+        .script
+        .gadgets
+        .iter()
+        .find(|gadget| gadget.config_id == config_id)
+    else {
+        return;
+    };
+    let (Some(explore), Some(area_id)) = (&gadget.explore, gadget.area_id) else {
+        return;
+    };
+    let points = explore.exp;
+
+    explore::add_points(world, owner, area_id, points);
+}
+
+/// One place an enemy of the handbook stands.
+#[derive(Clone, Debug, PartialEq)]
+struct Candidate {
+    scene_id: SceneId,
+    group_id: GroupId,
+    monster_id: MonsterId,
+    pos: Vec3,
+    level: u32,
+    is_alive: bool,
+    is_area_locked: bool,
+}
+
+/// Official `getStatusByInvestigationMonsterConfig`: alive, then unlocked, then here, then nearest.
+fn best_first(candidates: &mut [Candidate], scene_id: SceneId, pos: Vec3) {
+    candidates.sort_by(|a, b| {
+        let key = |candidate: &Candidate| {
+            (
+                Reverse(candidate.is_alive),
+                candidate.is_area_locked,
+                candidate.scene_id != scene_id,
+            )
+        };
+        let distance = |candidate: &Candidate| candidate.pos.distance_squared(pos);
+        key(a)
+            .cmp(&key(b))
+            .then(distance(a).total_cmp(&distance(b)))
+    });
+}
+
+fn vector(at: Vec3) -> Vector {
+    Vector {
+        x: at.x,
+        y: at.y,
+        z: at.z,
+        ..Vector::default()
+    }
+}
+
+/// Keep the path in sync with world-group's `cached_script`.
+fn group_script(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<Arc<GroupScript>> {
+    let loaded = scene_entity(world, scene_id)
+        .and_then(|scene| find_group(world, scene, group_id))
+        .and_then(|group| world.get::<Group>(group))
+        .map(|group| group.script.clone());
+    if loaded.is_some() {
+        return loaded;
+    }
+    let path = format!("Scene/{scene_id}/scene{scene_id}_group{group_id}.lua");
+    world.get_resource::<ScriptInputs>()?.cache.group(&path)
+}
+
+/// Official `isGroupMonsterAlive`, plus one-off kills (agent: they never respawn here).
+fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigId) -> bool {
+    let Some(scene) = scene_entity(world, scene_id) else {
+        return true;
+    };
+    let Some(group) = find_group(world, scene, group_id) else {
+        return !is_group_dead(world, scene, group_id);
+    };
+
+    let key = (MemberKind::Monster, config);
+    world.get::<GroupRecords>(group).is_none_or(|records| {
+        !records.dead.contains(&key) && !records.oneoff_dead.contains_key(&key)
+    })
+}
+
+fn candidates(world: &World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
+    let scripts = world.resource::<SceneScripts>().0.clone();
+    let mut found = Vec::new();
+    for &group_id in &row.group_id_list {
+        let Some((&scene_id, groups)) = scripts
+            .iter()
+            .find(|(_, groups)| groups.entries.contains_key(&group_id))
+        else {
+            continue;
+        };
+        let Some(script) = group_script(world, scene_id, group_id) else {
+            continue;
+        };
+        let entry_area = groups.entries[&group_id].1.area;
+        let monsters = script
+            .monsters
+            .iter()
+            .filter(|monster| row.monster_id_list.contains(&monster.monster_id));
+        for monster in monsters {
+            let area = monster.area_id.or(entry_area);
+            let is_area_locked =
+                area.is_some_and(|area| !is_area_unlocked(world, player, scene_id, area));
+            found.push(Candidate {
+                scene_id,
+                group_id,
+                monster_id: monster.monster_id,
+                pos: monster.pos,
+                level: monster.level,
+                is_alive: is_alive(world, scene_id, group_id, monster.config_id),
+                is_area_locked,
+            });
+        }
+    }
+
+    found
+}
+
+fn info(candidate: &Candidate) -> InvestigationMonsterInfo {
+    InvestigationMonsterInfo {
+        is_alive: candidate.is_alive,
+        level: candidate.level,
+        pos: Some(vector(candidate.pos)),
+        is_area_locked: candidate.is_area_locked,
+        monster_basic_info: Some(InvestigationMonsterBasicInfo {
+            group_id: candidate.group_id.0,
+            scene_id: candidate.scene_id.0,
+            monster_id: candidate.monster_id.0,
+            ..InvestigationMonsterBasicInfo::default()
+        }),
+        ..InvestigationMonsterInfo::default()
+    }
+}
+
+/// The 7.2 client reads only `investigation_monster_list`, so every candidate goes in, best first.
+fn monster(
+    world: &World,
+    player: Entity,
+    row: &InvestigationMonsterRow,
+    mut found: Vec<Candidate>,
+) -> InvestigationMonster {
+    let scene_id = WorldFacts::of(world, player).scene_id;
+    let pos = world
+        .get::<PlayerLocation>(player)
+        .map_or(Vec3::default(), |location| location.pos);
+    best_first(&mut found, scene_id, pos);
+
+    let mut monster = InvestigationMonster {
+        id: row.id,
+        city_id: row.city_id,
+        investigation_monster_list: found.iter().map(info).collect(),
+        ..InvestigationMonster::default()
+    };
+    if let Some(best) = found.first() {
+        monster.level = best.level;
+        monster.is_alive = best.is_alive;
+        monster.pos = Some(vector(best.pos));
+        monster.is_area_locked = best.is_area_locked;
+        monster.scene_id = best.scene_id.0;
+        monster.group_id = best.group_id.0;
+        monster.monster_id = best.monster_id.0;
+    }
+    monster
+}
+
+/// Official `onGetInvestigationMonsterReq`.
+fn on_get_investigation_monster(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetInvestigationMonsterReq,
+) -> GetInvestigationMonsterRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = data
+        .exploration()
+        .investigation_monsters
+        .iter()
+        .filter(|row| req.city_id_list.contains(&row.city_id));
+
+    let mut monster_list = Vec::new();
+    for row in rows {
+        match investigation::monster_listing(world, ctx.player, row, req.is_for_mark) {
+            MonsterListing::Hidden => {}
+            MonsterListing::Locked(lock_state) => monster_list.push(InvestigationMonster {
+                id: row.id,
+                city_id: row.city_id,
+                lock_state,
+                ..InvestigationMonster::default()
+            }),
+            MonsterListing::Open => {
+                let found = candidates(world, ctx.player, row);
+                if found.is_empty() {
+                    debug!(
+                        "enemy {} has no monster in its group scripts; left out",
+                        row.id
+                    );
+                    continue;
+                }
+                monster_list.push(monster(world, ctx.player, row, found));
+            }
+        }
+    }
+
+    GetInvestigationMonsterRsp {
+        monster_list,
+        is_for_mark: req.is_for_mark,
+        ..GetInvestigationMonsterRsp::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::persist::WorldRole;
+    use open_shen_ecs::world::WorldInit;
+    use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
+    use open_shen_resources::{
+        AbilityTables, AvatarTables, DropTables, ExplorationTables, GadgetRow, GadgetTables,
+        ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow, SceneTables, Table,
+        WeaponTables,
+    };
+    use open_shen_types::{GadgetId, SceneType, UnixMillis, Vec2};
+    use open_shen_world_gadget::kill_monster;
+    use open_shen_world_group::api::member;
+    use open_shen_world_group::group::GroupOrigin;
+    use open_shen_world_group::load::{GroupLoadConfig, load_group};
+    use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
+    use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+    use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+
+    use super::*;
+
+    const OWNER: Uid = Uid(1);
+    const GUEST: Uid = Uid(2);
+    const BIG_WORLD: SceneId = SceneId(3);
+    const CAMP: GroupId = GroupId(7);
+    /// In no block, so no script names it.
+    const UNSCRIPTED: GroupId = GroupId(8);
+    const CHEST: GadgetId = GadgetId(70210101);
+    const CHEST_CONFIG: ConfigId = ConfigId(3);
+    const HILI: MonsterId = MonsterId(21010101);
+    /// In the camp's second suite, which the first load leaves unspawned.
+    const LATE_HILI: ConfigId = ConfigId(2);
+    const AREA: u32 = 1;
+    const CHEST_EXP: u32 = 5;
+    const ENEMY_IN_CAMP: u32 = 1;
+    const ENEMY_NOWHERE: u32 = 2;
+
+    const SCENE_3: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 2000.0, z = 2000.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
+";
+
+    const BLOCK_1: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
+
+    const CAMP_SCRIPT: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 21010101, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, monster_id = 21010101, pos = { x = 160, y = 0, z = 150 }, level = 1 },
+}
+gadgets = {
+    { config_id = 3, gadget_id = 70210101, pos = { x = 151, y = 0, z = 152 }, level = 1,
+      explore = { name = "chest", exp = 5 }, area_id = 1 },
+}
+init_config = { suite = 1 }
+suites = {
+    { monsters = { 1 }, gadgets = { 3 }, rand_weight = 100 },
+    { monsters = { 2 }, rand_weight = 100 },
+}
+"#;
+
+    fn vision_table() -> VisionTable {
+        let spec = |grid_width_m, range_m| VisionSpec {
+            grid_width_m,
+            range_m,
+        };
+        VisionTable::from_rows(&[
+            (VisionLevel::Normal, spec(100, 250)),
+            (VisionLevel::LittleRemote, spec(250, 500)),
+            (VisionLevel::Remote, spec(500, 1000)),
+            (VisionLevel::Super, spec(1000, 4000)),
+            (VisionLevel::Nearby, spec(20, 40)),
+            (VisionLevel::SuperNearby, spec(10, 20)),
+        ])
+        .unwrap()
+    }
+
+    fn enemy(id: u32, group_id: GroupId) -> InvestigationMonsterRow {
+        InvestigationMonsterRow {
+            id,
+            city_id: 1,
+            monster_id_list: vec![HILI],
+            group_id_list: vec![group_id],
+            ..InvestigationMonsterRow::default()
+        }
+    }
+
+    fn pack() -> ResourcePack {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_ability(AbilityTables::default());
+        pack.set_avatar(AvatarTables::default());
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables::default());
+        pack.set_drops(DropTables::default());
+        let scene = SceneRow {
+            id: BIG_WORLD,
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        };
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![scene]).unwrap(),
+            ..SceneTables::default()
+        });
+        let chest = GadgetRow {
+            id: CHEST,
+            gadget_type: "Chest".to_owned(),
+            ..GadgetRow::default()
+        };
+        pack.set_gadget(GadgetTables {
+            gadgets: Table::from_rows("gadgets", vec![chest]).unwrap(),
+            ..GadgetTables::default()
+        });
+        let hili = MonsterRow {
+            id: HILI,
+            monster_type: "MONSTER_ORDINARY".to_owned(),
+            ..MonsterRow::default()
+        };
+        pack.set_monster(MonsterTables {
+            monsters: Table::from_rows("monsters", vec![hili]).unwrap(),
+            ..MonsterTables::default()
+        });
+        let enemies = vec![enemy(ENEMY_IN_CAMP, CAMP), enemy(ENEMY_NOWHERE, UNSCRIPTED)];
+        pack.set_exploration(ExplorationTables {
+            investigation_monsters: Table::from_rows("enemies", enemies).unwrap(),
+            ..ExplorationTables::default()
+        });
+        pack
+    }
+
+    fn script_cache() -> Arc<ScriptCache> {
+        let files = [
+            ("Scene/3/scene3.lua", SCENE_3),
+            ("Scene/3/scene3_block1.lua", BLOCK_1),
+            ("Scene/3/scene3_group7.lua", CAMP_SCRIPT),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ];
+        ScriptCache::preload(
+            files
+                .into_iter()
+                .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec())),
+        )
+    }
+
+    fn scene_scripts(cache: &Arc<ScriptCache>) -> SceneScripts {
+        let sandbox = SandboxSpec {
+            constants: [
+                open_shen_world_group::consts::SANDBOX_TABLES,
+                open_shen_world_gadget::SANDBOX_TABLES,
+            ]
+            .concat(),
+        };
+        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
+        let mut levels = MemberLevels::default();
+        let normal = RowLevel::Level(VisionLevel::Normal);
+        levels.gadgets.insert(CHEST, normal);
+        levels.monsters.insert(HILI, normal);
+        let config = GroupLoadConfig::default();
+
+        load_scene_scripts(
+            &mut startup,
+            &[BIG_WORLD],
+            &levels,
+            &vision_table(),
+            &config,
+        )
+    }
+
+    /// The owner's big world with a guest in it, both in scene 3, and the camp loaded.
+    struct Harness {
+        world: World,
+        registry: Arc<Registry>,
+        react: Schedule,
+        owner: Entity,
+        guest: Entity,
+        camp: Entity,
+    }
+
+    impl Harness {
+        fn new() -> Self {
+            let cache = script_cache();
+            let scripts = scene_scripts(&cache);
+            let inputs = ScriptInputs {
+                cache,
+                limits: VmLimits::default(),
+            };
+            let layout = SceneLayout {
+                begin: Vec2::new(0.0, 0.0),
+                size: Vec2::new(2000.0, 2000.0),
+                born_pos: Vec3::ZERO,
+                born_rot: Vec3::ZERO,
+                die_y: -500.0,
+            };
+
+            let mut registrar = Registrar::new();
+            registrar.add(open_shen_script_world_gadget::PLUGIN);
+            registrar.add(open_shen_feature_exploration::PLUGIN);
+            let registry = Arc::new(registrar.finish().unwrap());
+            let init = WorldInit {
+                owner: OWNER,
+                kind: WorldKind::Big,
+                seed: 7,
+                data: Arc::new(pack()),
+                now: UnixMillis(1_700_000_000_000),
+            };
+            let parts = registry.new_world(&init, &|world| {
+                world.insert_resource(vision_table());
+                world.insert_resource(inputs.clone());
+                world.insert_resource(scripts.clone());
+                world.insert_resource(GroupLoadConfig::default());
+                world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+            });
+
+            let mut world = parts.world;
+            let mut restore = |uid, role| {
+                let save = SaveEnvelope::default();
+                let player = registry
+                    .restore_player(&mut world, uid, &save, role)
+                    .unwrap();
+                let facts = WorldFacts {
+                    scene_id: BIG_WORLD,
+                    ..WorldFacts::default()
+                };
+                world.entity_mut(player).insert(facts);
+                player
+            };
+            let owner = restore(OWNER, WorldRole::Owner);
+            let guest = restore(GUEST, WorldRole::Guest);
+            let scene =
+                get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+            let camp = load_group(&mut world, scene, CAMP, GroupOrigin::Block).unwrap();
+
+            let mut harness = Self {
+                world,
+                registry,
+                react: parts.react,
+                owner,
+                guest,
+                camp,
+            };
+            harness.settle();
+            harness
+        }
+
+        fn settle(&mut self) {
+            settle(
+                &mut self.world,
+                self.registry.routes(),
+                &mut self.react,
+                SettleLimits::default(),
+            );
+        }
+
+        fn make_camp_a_pattern_group(&mut self) {
+            let mut group = self.world.get_mut::<Group>(self.camp).unwrap();
+            group.origin = GroupOrigin::Pattern {
+                pattern_id: 1,
+                parent_quest: 0,
+            };
+        }
+
+        fn open_chest(&mut self, uid: Uid) {
+            let opened = ChestOpened {
+                uid,
+                gadget_id: CHEST,
+                group_id: CAMP,
+                config_id: CHEST_CONFIG,
+            };
+            chest_opened(&mut self.world, &opened);
+        }
+
+        fn gather(&mut self, uid: Uid) {
+            let event = Gathered {
+                uid,
+                gadget: Entity::PLACEHOLDER,
+                gadget_id: CHEST,
+                group_id: CAMP,
+                config_id: CHEST_CONFIG,
+                item: open_shen_types::ItemId(0),
+            };
+            gathered(&mut self.world, &event);
+        }
+
+        fn owner_points(&self) -> Option<u32> {
+            explore::area_points(&self.world, self.owner, AREA)
+        }
+
+        fn camp_monster_alive(&self, config: ConfigId) -> bool {
+            is_alive(&self.world, BIG_WORLD, CAMP, config)
+        }
+
+        fn enemies(&mut self) -> Vec<u32> {
+            let ctx = HandlerCtx {
+                uid: OWNER,
+                player: self.owner,
+                client_seq: Default::default(),
+                sent_ms: None,
+            };
+            let req = GetInvestigationMonsterReq {
+                city_id_list: vec![1],
+                ..GetInvestigationMonsterReq::default()
+            };
+            let rsp = on_get_investigation_monster(&mut self.world, &ctx, req);
+            rsp.monster_list.iter().map(|monster| monster.id).collect()
+        }
+    }
+
+    #[test]
+    fn the_owner_opening_a_chest_adds_its_explore_exp_and_a_guest_adds_nothing() {
+        let mut harness = Harness::new();
+
+        harness.open_chest(GUEST);
+        assert_eq!(harness.owner_points(), None);
+        assert_eq!(
+            explore::area_points(&harness.world, harness.guest, AREA),
+            None
+        );
+
+        harness.open_chest(OWNER);
+        assert_eq!(harness.owner_points(), Some(CHEST_EXP));
+    }
+
+    #[test]
+    fn a_pattern_group_adds_points_for_a_gather_but_not_for_a_chest() {
+        let mut harness = Harness::new();
+        harness.make_camp_a_pattern_group();
+
+        harness.open_chest(OWNER);
+        assert_eq!(harness.owner_points(), None);
+
+        harness.gather(OWNER);
+        assert_eq!(harness.owner_points(), Some(CHEST_EXP));
+    }
+
+    #[test]
+    fn a_loaded_groups_unspawned_monster_is_alive_and_a_killed_one_is_not() {
+        let mut harness = Harness::new();
+        assert!(member(&harness.world, harness.camp, MemberKind::Monster, LATE_HILI).is_none());
+
+        assert!(harness.camp_monster_alive(LATE_HILI));
+
+        let first = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, first.unwrap(), Some(OWNER));
+        harness.settle();
+
+        assert!(!harness.camp_monster_alive(ConfigId(1)));
+    }
+
+    #[test]
+    fn an_enemy_with_no_place_in_any_group_script_is_left_out() {
+        let mut harness = Harness::new();
+
+        assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
+    }
+
+    fn at(x: f32, scene: u32, is_alive: bool, is_area_locked: bool) -> Candidate {
+        Candidate {
+            scene_id: SceneId(scene),
+            group_id: GroupId(1),
+            monster_id: MonsterId(21010101),
+            pos: Vec3 { x, y: 0.0, z: 0.0 },
+            level: 1,
+            is_alive,
+            is_area_locked,
+        }
+    }
+
+    fn order(mut candidates: Vec<Candidate>) -> Vec<f32> {
+        best_first(&mut candidates, SceneId(3), Vec3::default());
+        candidates.iter().map(|candidate| candidate.pos.x).collect()
+    }
+
+    #[test]
+    fn a_live_enemy_beats_a_dead_one_wherever_it_stands() {
+        let dead_here = at(1.0, 3, false, false);
+        let alive_locked_away = at(900.0, 5, true, true);
+
+        assert_eq!(order(vec![dead_here, alive_locked_away]), [900.0, 1.0]);
+    }
+
+    #[test]
+    fn an_unlocked_area_then_this_scene_then_distance_break_ties() {
+        let locked = at(1.0, 3, true, true);
+        let elsewhere = at(2.0, 5, true, false);
+        let far = at(30.0, 3, true, false);
+        let near = at(20.0, 3, true, false);
+
+        assert_eq!(
+            order(vec![locked, elsewhere, far, near]),
+            [20.0, 30.0, 2.0, 1.0]
+        );
+    }
+}

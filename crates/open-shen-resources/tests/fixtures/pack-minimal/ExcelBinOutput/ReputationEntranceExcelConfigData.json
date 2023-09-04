@@ -1,0 +1,4 @@
+[
+  {"cityId": 1, "condVec": [{"param1": 2, "type": "REPUTATION_ENTRANCE_COND_REPUTATION_LEVEL"}, {}], "entranceId": "REPUTATION_ENTRANCE_REQUEST"},
+  {"cityId": 1, "condVec": [{}, {}], "entranceId": "REPUTATION_ENTRANCE_EXPLORE"}
+]

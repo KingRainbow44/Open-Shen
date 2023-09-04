@@ -1,0 +1,24 @@
+# open_shen.feature_exploration; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AreaBin
+  field 1 area_id uint32 implicit
+  field 2 points uint32 implicit
+  field 3 events uint32 implicit
+message CityReputationBin
+  field 1 city_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 exp uint32 implicit
+  field 4 taken_level_rewards uint32 repeated
+  field 5 taken_parent_quests uint32 repeated
+  field 6 taken_explore_rewards uint32 repeated
+message ExploreCompBin
+  field 1 areas AreaBin repeated
+message InvestigationBin
+  field 1 id uint32 implicit
+  field 2 progress uint32 implicit
+  field 3 is_taken_reward bool implicit
+message InvestigationCompBin
+  field 1 chapters InvestigationBin repeated
+  field 2 finished_targets uint32 repeated
+  field 3 rewarded_targets uint32 repeated
+message ReputationCompBin
+  field 1 cities CityReputationBin repeated

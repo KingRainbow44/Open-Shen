@@ -118,6 +118,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `GET /gacha/record`, and a `gacha_record.html` in `static_dir` replaces its page.
 - `open_shen::feature::achievement` behind the `feature-achievement` Cargo feature (in `full`
   through `all-logic`): achievements and the codex, with their rewards and login notifies.
+- The `feature-exploration` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::exploration`: area explore points, city reputation levels and claims, and
+  the Adventurer's Handbook chapters, targets and enemy list, with the handbook and reputation
+  notifies in the login burst.
 
 ### Removed
 

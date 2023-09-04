@@ -15,7 +15,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial and the general and mp play match, match punish and draft rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
-  overlays), `WorldSpawnTables` for
+  overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
@@ -140,6 +140,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and resin) and
   `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`).
+- `excel/exploration.rs`: 069's stage 2 rows: `ExploreAreaTotalRow` (with `reputationRatio`),
+  `ReputationCityRow`, `ReputationLevelRow`, `ReputationExploreRow`, `ReputationQuestRow`,
+  `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
+  `InvestigationRow`, `InvestigationTargetRow` (a watcher `TriggerConfig`) and
+  `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),

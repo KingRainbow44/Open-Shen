@@ -23,6 +23,8 @@ pub mod feature {
     pub use open_shen_feature_achievement as achievement;
     #[cfg(feature = "feature-craft")]
     pub use open_shen_feature_craft as craft;
+    #[cfg(feature = "feature-exploration")]
+    pub use open_shen_feature_exploration as exploration;
     #[cfg(feature = "feature-gacha")]
     pub use open_shen_feature_gacha as gacha;
     #[cfg(feature = "feature-mail")]

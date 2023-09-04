@@ -6,9 +6,9 @@ use std::time::Instant;
 use tracing::{info, warn};
 
 use crate::area::{
-    AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables, GachaTables,
-    GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables,
-    WeaponTables, WorldSpawnTables,
+    AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables,
+    ExplorationTables, GachaTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
+    SceneTables, TowerTables, WatcherTables, WeaponTables, WorldSpawnTables,
 };
 use crate::binout::ability::AbilityTables;
 use crate::binout::widget::WidgetTables;
@@ -42,6 +42,7 @@ pub struct ResourcePack {
     watcher: Option<WatcherTables>,
     achievement: Option<AchievementTables>,
     widget: Option<WidgetTables>,
+    exploration: Option<ExplorationTables>,
     world_spawns: Option<WorldSpawnTables>,
 }
 
@@ -79,6 +80,7 @@ impl ResourcePack {
             watcher,
             achievement,
             widget,
+            exploration,
             world_spawns,
         ) = thread::scope(|scope| {
             let path_hashes = needs_path_hashes
@@ -102,6 +104,8 @@ impl ResourcePack {
             let achievement =
                 wants(Area::Achievement).then(|| scope.spawn(|| AchievementTables::load(pack)));
             let widget = wants(Area::Widget).then(|| scope.spawn(|| WidgetTables::load(pack)));
+            let exploration =
+                wants(Area::Exploration).then(|| scope.spawn(|| ExplorationTables::load(pack)));
             let world_spawns =
                 wants(Area::WorldSpawns).then(|| scope.spawn(|| WorldSpawnTables::load(pack)));
             (
@@ -124,6 +128,7 @@ impl ResourcePack {
                 join(watcher),
                 join(achievement),
                 join(widget),
+                join(exploration),
                 join(world_spawns),
             )
         });
@@ -149,6 +154,7 @@ impl ResourcePack {
             watcher: collect(watcher, &mut errors),
             achievement: collect(achievement, &mut errors),
             widget: collect(widget, &mut errors),
+            exploration: collect(exploration, &mut errors),
             world_spawns: collect(world_spawns, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
@@ -203,6 +209,7 @@ impl ResourcePack {
             watcher: None,
             achievement: None,
             widget: None,
+            exploration: None,
             world_spawns: None,
         }
     }
@@ -277,6 +284,10 @@ impl ResourcePack {
 
     pub fn set_widget(&mut self, tables: WidgetTables) {
         self.widget = Some(tables);
+    }
+
+    pub fn set_exploration(&mut self, tables: ExplorationTables) {
+        self.exploration = Some(tables);
     }
 
     pub fn set_world_spawns(&mut self, tables: WorldSpawnTables) {
@@ -397,6 +408,12 @@ impl ResourcePack {
             .expect("widget tables requested at startup")
     }
 
+    pub fn exploration(&self) -> &ExplorationTables {
+        self.exploration
+            .as_ref()
+            .expect("exploration tables requested at startup")
+    }
+
     pub fn world_spawns(&self) -> &WorldSpawnTables {
         self.world_spawns
             .as_ref()
@@ -502,6 +519,9 @@ impl ResourcePack {
         }
         if let Some(widget) = &self.widget {
             counts.extend(widget.row_counts());
+        }
+        if let Some(exploration) = &self.exploration {
+            counts.extend(exploration.row_counts());
         }
         if let Some(world_spawns) = &self.world_spawns {
             counts.extend(world_spawns.row_counts());
