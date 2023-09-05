@@ -21,8 +21,8 @@ Adventurer's Handbook (chapters, targets and the enemy list).
   watchers (`WatcherKind::Investigation`), `PlayerInvestigationAllInfoNotify` (rank 2200),
   `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq`, `monster_listing` and the
   tracked enemy from `MarkTargetInvestigationMonsterNotify`.
-  - [ ] **In-game:** open the handbook's Experience tab; the chapters and their targets show, and
-    a met target can be claimed.
+  - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
+  - [ ] **In-game:** in the handbook's Experience tab, a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
