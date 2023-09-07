@@ -1,6 +1,6 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{DungeonId, PointId, SceneId};
-use open_shen_world_dungeon::entry::{dungeons_at, recommend};
+use open_shen_world_dungeon::entry::{daily_entrances, dungeons_at, recommend};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -36,4 +36,18 @@ fn a_daily_domain_lists_the_days_four_difficulties_and_every_series_on_sunday() 
     assert_eq!(on(6), [5262, 5263, 5264, 5265].map(DungeonId));
     assert_eq!(on(7).len(), 4 + 4 + 3 + 1);
     assert_eq!(recommend(&data, &on(1), 40), Some(DungeonId(5256)));
+}
+
+#[test]
+fn the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level() {
+    let Some(data) = real_pack(&[Area::Scene, Area::Dungeon]) else {
+        return;
+    };
+
+    let listed = daily_entrances(&data, SceneId(3), 1, 40, |_| true).unwrap();
+
+    assert_eq!(listed.len(), 51);
+    let daily_domain = listed.iter().find(|daily| daily.config_id == 11).unwrap();
+    assert_eq!(daily_domain.point_id, PointId(131));
+    assert_eq!(daily_domain.recommend, Some(DungeonId(5256)));
 }

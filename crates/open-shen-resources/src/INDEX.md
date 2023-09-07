@@ -136,9 +136,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial), `DungeonEntryRow`
-  (the entrance point, its type and a trial entry's weekly boss dungeons), `DungeonPassRow` with
-  its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and resin) and
-  `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
+  (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
+  `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
+  resin) and `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`).
 - `excel/exploration.rs`: 069's stage 2 rows: `ExploreAreaTotalRow` (with `reputationRatio`),
   `ReputationCityRow`, `ReputationLevelRow`, `ReputationExploreRow`, `ReputationQuestRow`,

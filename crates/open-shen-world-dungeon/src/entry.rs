@@ -5,6 +5,15 @@ use std::collections::BTreeSet;
 use open_shen_resources::{ResourcePack, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, SceneId};
 
+/// One Adventurer's Handbook entrance of official `onGetDailyDungeonEntryInfoReq`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DailyEntrance {
+    /// The `DungeonEntryExcelConfigData` id.
+    pub config_id: u32,
+    pub point_id: PointId,
+    pub recommend: Option<DungeonId>,
+}
+
 /// `dungeonIds`, then the daily domains of `week_day`, each with a row; None off an entrance.
 pub fn dungeons_at(
     data: &ResourcePack,
@@ -57,12 +66,36 @@ pub fn recommend(
         .map(|&(_, dungeon)| dungeon)
 }
 
+/// Unlocked `isShowInAdvHandbook` entrances in config id order; Err: a point off the scene.
+pub fn daily_entrances(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    week_day: u32,
+    player_level: u32,
+    unlocked: impl Fn(PointId) -> bool,
+) -> Result<Vec<DailyEntrance>, PointId> {
+    let rows = data.dungeon().entries.iter();
+    let mut listed = Vec::new();
+    for row in rows.filter(|row| row.is_show_in_adv_handbook && unlocked(row.dungeon_entry_id)) {
+        let point_id = row.dungeon_entry_id;
+        let dungeons = dungeons_at(data, scene_id, point_id, week_day).ok_or(point_id)?;
+        listed.push(DailyEntrance {
+            config_id: row.id,
+            point_id,
+            recommend: recommend(data, &dungeons, player_level),
+        });
+    }
+
+    Ok(listed)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        DailyDungeonRow, DungeonRow, DungeonTables, ScenePoint, ScenePoints, SceneTables, Table,
+        DailyDungeonRow, DungeonEntryRow, DungeonRow, DungeonTables, ScenePoint, ScenePoints,
+        SceneTables, Table,
     };
 
     use super::*;
@@ -76,7 +109,7 @@ mod tests {
     const MISSING: DungeonId = DungeonId(9999);
 
     fn pack(levels: &[(u32, u32)], listed: &[u32]) -> ResourcePack {
-        daily_pack(levels, listed, &[], Vec::new())
+        daily_pack(levels, listed, &[], Vec::new(), Vec::new())
     }
 
     fn daily_pack(
@@ -84,6 +117,7 @@ mod tests {
         listed: &[u32],
         random: &[u32],
         dailies: Vec<DailyDungeonRow>,
+        entries: Vec<DungeonEntryRow>,
     ) -> ResourcePack {
         let rows = levels
             .iter()
@@ -122,6 +156,7 @@ mod tests {
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("DungeonExcelConfigData.json", rows).unwrap(),
             dailies: Table::from_rows("DailyDungeonConfigData.json", dailies).unwrap(),
+            entries: Table::from_rows("DungeonEntryExcelConfigData.json", entries).unwrap(),
             ..DungeonTables::default()
         });
         pack.set_scene(SceneTables {
@@ -145,6 +180,26 @@ mod tests {
         pack(&levels, &[5008, 5009, 5010, 5011, 5012])
     }
 
+    /// The daily domain lists 1, 2 and 3 on Monday, unlocking at 1, 30 and 40; the entrance none.
+    fn handbook(entries: Vec<DungeonEntryRow>) -> ResourcePack {
+        let levels = [(1, 1), (2, 30), (3, 40)];
+        daily_pack(&levels, &[], &[17], vec![monday(17, &[3, 1, 2])], entries)
+    }
+
+    fn entrance(id: u32, point_id: PointId, is_show_in_adv_handbook: bool) -> DungeonEntryRow {
+        DungeonEntryRow {
+            id,
+            dungeon_entry_id: point_id,
+            scene_id: SCENE,
+            is_show_in_adv_handbook,
+            ..DungeonEntryRow::default()
+        }
+    }
+
+    fn everywhere(_: PointId) -> bool {
+        true
+    }
+
     fn ids(ids: &[u32]) -> Vec<DungeonId> {
         ids.iter().copied().map(DungeonId).collect()
     }
@@ -162,7 +217,7 @@ mod tests {
     fn a_daily_domain_lists_the_days_dungeons_after_its_own_in_id_order() {
         let levels = [(5010, 35), (1, 1), (2, 1), (3, 1)];
         let dailies = vec![monday(17, &[3, 1, 3]), monday(18, &[2, MISSING.0])];
-        let data = daily_pack(&levels, &[5010], &[17, 18], dailies);
+        let data = daily_pack(&levels, &[5010], &[17, 18], dailies, Vec::new());
 
         let listed = dungeons_at(&data, SCENE, DAILY_DOMAIN, MONDAY);
 
@@ -177,8 +232,8 @@ mod tests {
     fn the_daily_part_ends_at_a_random_id_without_a_row_or_a_dungeon_that_day() {
         let levels = [(1, 1), (2, 1), (3, 1)];
         let dailies = || vec![monday(17, &[1]), monday(18, &[]), monday(19, &[3])];
-        let missing_row = daily_pack(&levels, &[], &[17, 404, 19], dailies());
-        let empty_day = daily_pack(&levels, &[], &[17, 18, 19], dailies());
+        let missing_row = daily_pack(&levels, &[], &[17, 404, 19], dailies(), Vec::new());
+        let empty_day = daily_pack(&levels, &[], &[17, 18, 19], dailies(), Vec::new());
 
         assert_eq!(
             dungeons_at(&missing_row, SCENE, DAILY_DOMAIN, MONDAY),
@@ -230,5 +285,96 @@ mod tests {
     #[test]
     fn an_empty_list_recommends_nothing() {
         assert_eq!(recommend(&valley(), &[], 60), None);
+    }
+
+    #[test]
+    fn only_the_handbook_entrances_are_listed_in_config_id_order() {
+        let data = handbook(vec![
+            entrance(11, DAILY_DOMAIN, true),
+            entrance(6, ENTRANCE, false),
+            entrance(2, ENTRANCE, true),
+        ]);
+
+        let listed = daily_entrances(&data, SCENE, MONDAY, 35, everywhere).unwrap();
+
+        let points: Vec<(u32, PointId)> = listed
+            .iter()
+            .map(|daily| (daily.config_id, daily.point_id))
+            .collect();
+        assert_eq!(points, [(2, ENTRANCE), (11, DAILY_DOMAIN)]);
+    }
+
+    #[test]
+    fn an_entrance_the_player_has_not_unlocked_is_left_out() {
+        let data = handbook(vec![
+            entrance(2, ENTRANCE, true),
+            entrance(11, DAILY_DOMAIN, true),
+        ]);
+
+        let listed = daily_entrances(&data, SCENE, MONDAY, 35, |point| point == DAILY_DOMAIN);
+
+        let configs: Vec<u32> = listed
+            .unwrap()
+            .iter()
+            .map(|daily| daily.config_id)
+            .collect();
+        assert_eq!(configs, [11]);
+    }
+
+    #[test]
+    fn each_entrance_recommends_from_the_days_dungeons_by_the_players_level() {
+        let data = handbook(vec![
+            entrance(2, ENTRANCE, true),
+            entrance(11, DAILY_DOMAIN, true),
+        ]);
+        let recommended = |week_day, level| {
+            daily_entrances(&data, SCENE, week_day, level, everywhere)
+                .unwrap()
+                .iter()
+                .map(|daily| daily.recommend)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(recommended(MONDAY, 35), [None, Some(DungeonId(2))]);
+        assert_eq!(recommended(MONDAY, 50), [None, Some(DungeonId(3))]);
+        assert_eq!(recommended(2, 50), [None, None]);
+    }
+
+    #[test]
+    fn an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error() {
+        let data = handbook(vec![
+            entrance(11, DAILY_DOMAIN, true),
+            entrance(12, WAYPOINT, true),
+            entrance(13, PointId(404), true),
+        ]);
+        let not_404 = |point| point != PointId(404);
+
+        assert_eq!(
+            daily_entrances(&data, SCENE, MONDAY, 35, everywhere),
+            Err(WAYPOINT)
+        );
+        assert_eq!(
+            daily_entrances(&data, SceneId(5), MONDAY, 35, not_404),
+            Err(DAILY_DOMAIN)
+        );
+    }
+
+    #[test]
+    fn a_locked_entrance_is_skipped_before_its_point_is_looked_up() {
+        let data = handbook(vec![
+            entrance(11, DAILY_DOMAIN, true),
+            entrance(13, PointId(404), true),
+        ]);
+
+        let listed = daily_entrances(&data, SCENE, MONDAY, 35, |point| point != PointId(404));
+
+        assert_eq!(
+            listed,
+            Ok(vec![DailyEntrance {
+                config_id: 11,
+                point_id: DAILY_DOMAIN,
+                recommend: Some(DungeonId(2)),
+            }])
+        );
     }
 }

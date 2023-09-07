@@ -2069,6 +2069,11 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .iter()
         .filter(|row| row.entry_type == DungeonEntryRow::TRIAL);
     assert_eq!(trials.count(), 13);
+    let handbook = dungeon
+        .entries
+        .iter()
+        .filter(|row| row.is_show_in_adv_handbook);
+    assert_eq!(handbook.count(), 51);
     let kill_type = dungeon.passes.get(4).unwrap();
     assert_eq!(
         kill_type.conds[0].cond_type,

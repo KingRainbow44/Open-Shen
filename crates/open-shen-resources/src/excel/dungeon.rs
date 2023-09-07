@@ -75,6 +75,8 @@ pub struct DungeonEntryRow {
     pub cooldown_tips_dungeon_id: Vec<DungeonId>,
     pub is_default_open: bool,
     pub is_daily_refresh: bool,
+    /// Listed on the Adventurer's Handbook Domains tab; 51 7.2 rows, all in scene 3.
+    pub is_show_in_adv_handbook: bool,
 }
 
 impl DungeonEntryRow {
@@ -257,8 +259,9 @@ mod tests {
     fn an_entry_row_reads_its_point_type_and_weekly_boss_dungeons() {
         let rows: Vec<DungeonEntryRow> = serde_json::from_str(
             r#"[{"cooldownTipsDungeonId": [103, 104], "dungeonEntryId": 218, "id": 1016,
-                "isDefaultOpen": true, "sceneId": 3, "type": "DUNGEON_ENTRY_TYPE_TRIAL",
-                "satisfiedCond": [{}, {}], "HPPLFMIGPAN": 456002}]"#,
+                "isDefaultOpen": true, "isShowInAdvHandbook": true, "sceneId": 3,
+                "type": "DUNGEON_ENTRY_TYPE_TRIAL", "satisfiedCond": [{}, {}],
+                "HPPLFMIGPAN": 456002}]"#,
         )
         .unwrap();
         let row = &rows[0];
@@ -273,6 +276,7 @@ mod tests {
             [DungeonId(103), DungeonId(104)]
         );
         assert!(row.is_default_open);
+        assert!(row.is_show_in_adv_handbook);
         assert!(!row.is_daily_refresh);
     }
 
