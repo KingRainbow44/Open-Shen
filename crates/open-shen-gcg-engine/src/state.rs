@@ -1,0 +1,834 @@
+use std::collections::BTreeMap;
+
+use crate::catalog::{CardCatalog, RuleConfig};
+use crate::dice::{Dice, Element};
+use crate::error::SetupError;
+use crate::ids::{CardGuid, CardId, Controller, DuelTime, TokenKey};
+use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
+use crate::phase::{Awaiting, Phase};
+use crate::reaction::{Aura, attach_token};
+use crate::rng::DuelRng;
+use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+
+/// Official `character_zone_max_size`.
+const FIXED_CHARACTERS_MAX: usize = 4;
+
+/// `GCGZoneType`; `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zone {
+    Deck,
+    Hand,
+    Character,
+    Modify,
+    Summon,
+    Assist,
+    OnStage,
+    Removed,
+}
+
+impl Zone {
+    pub const fn wire(self) -> u32 {
+        match self {
+            Self::Deck => 1,
+            Self::Hand => 2,
+            Self::Character => 3,
+            Self::Modify => 4,
+            Self::Summon => 5,
+            Self::Assist => 7,
+            Self::OnStage => 8,
+            Self::Removed => 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Life {
+    Alive,
+    Defeated,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CharacterState {
+    pub element: Option<Element>,
+    pub hp: u32,
+    pub max_hp: u32,
+    pub energy: u32,
+    pub max_energy: u32,
+    pub aura: Aura,
+    pub life: Life,
+    /// Its statuses and equipment, `GCG_ZONE_TYPE_MODIFY`, in attach order.
+    pub attachments: Vec<CardGuid>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardState {
+    pub guid: CardGuid,
+    pub id: CardId,
+    pub owner: Controller,
+    pub zone: Zone,
+    /// Usages, shield points and counters.
+    pub tokens: BTreeMap<TokenKey, i32>,
+    pub character: Option<CharacterState>,
+    pub attached_to: Option<CardGuid>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoundVars {
+    pub plays: u32,
+    pub switches: u32,
+    pub tunes: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Field {
+    /// The top card is last.
+    pub deck: Vec<CardGuid>,
+    pub hand: Vec<CardGuid>,
+    pub characters: Vec<CardGuid>,
+    pub active: Option<usize>,
+    /// `GCG_ZONE_TYPE_ONSTAGE`.
+    pub combat_statuses: Vec<CardGuid>,
+    pub summons: Vec<CardGuid>,
+    /// `GCG_ZONE_TYPE_ASSIST`.
+    pub supports: Vec<CardGuid>,
+    pub dice: Dice,
+    pub passed: bool,
+    pub round_vars: RoundVars,
+    pub used_legend: bool,
+}
+
+/// `GCGEndReason` without `DEFAULT` and `GM`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndReason {
+    Defeated,
+    Surrender,
+    Disconnected,
+    RoundLimit,
+    NoPlayer,
+    GiveUp,
+    InitTimeout,
+    Effect,
+    ExpireTimeout,
+}
+
+impl EndReason {
+    pub const fn wire(self) -> u32 {
+        match self {
+            Self::Defeated => 1,
+            Self::Surrender => 2,
+            Self::Disconnected => 3,
+            Self::RoundLimit => 4,
+            Self::NoPlayer => 6,
+            Self::GiveUp => 7,
+            Self::InitTimeout => 8,
+            Self::Effect => 9,
+            Self::ExpireTimeout => 10,
+        }
+    }
+}
+
+/// Counters a settle needs to judge challenges; names follow `GCGStatisticSpecifyItemType`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DuelStats {
+    /// Own characters defeated.
+    pub defeated_characters: u32,
+    pub alive_hp_sum: u32,
+    pub damage_taken: u32,
+    pub healing_received: u32,
+    pub shield_absorbed: u32,
+    pub reactions: u32,
+    pub max_single_hit: u32,
+    pub cards_played: u32,
+    pub summons_created: u32,
+    pub bursts_used: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    pub winner: Option<Controller>,
+    pub reason: EndReason,
+    pub rounds: u32,
+    /// Indexed by `Controller::index`.
+    pub stats: [DuelStats; 2],
+}
+
+/// The seat details only the view and snapshots read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Seat {
+    pub(crate) card_faces: BTreeMap<CardId, u32>,
+    pub(crate) card_back: u32,
+    pub(crate) field_show: u32,
+}
+
+/// A wait's start and its end, set only while a duration is configured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Deadline {
+    pub(crate) begin: DuelTime,
+    pub(crate) end: DuelTime,
+}
+
+/// One side's official `GCGOperationTimer`; the log holds no times, so a restore refills the pools.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Clock {
+    pub(crate) base_ms: u64,
+    pub(crate) bonus_ms: u64,
+}
+
+/// One duel; a function of its catalog, setup, seed and the operations applied to it.
+#[derive(Clone, Debug)]
+pub struct Duel {
+    pub(crate) rule: RuleConfig,
+    pub(crate) seats: [Seat; 2],
+    pub(crate) first_hand: FirstHand,
+    pub(crate) timers: Option<PhaseTimers>,
+    pub(crate) round: u32,
+    pub(crate) phase: Phase,
+    /// Acts first this round.
+    pub(crate) first: Controller,
+    pub(crate) current: Controller,
+    pub(crate) first_passer: Option<Controller>,
+    pub(crate) fields: [Field; 2],
+    pub(crate) cards: BTreeMap<CardGuid, CardState>,
+    pub(crate) next_guid: u32,
+    pub(crate) rng: DuelRng,
+    pub(crate) result_seq: u32,
+    pub(crate) awaiting: Awaiting,
+    /// The opening choices, revealed together once both are in.
+    pub(crate) opening: [Option<usize>; 2],
+    /// Sides still to replace a fallen active character, first fallen first.
+    pub(crate) die_queue: Vec<Controller>,
+    pub(crate) fresh_defeats: Vec<CardGuid>,
+    pub(crate) deadlines: [Option<Deadline>; 2],
+    pub(crate) clocks: [Clock; 2],
+    pub(crate) stats: [DuelStats; 2],
+    pub(crate) outcome: Option<Outcome>,
+    pub(crate) now: DuelTime,
+    pub(crate) log: Vec<Pack>,
+}
+
+impl Duel {
+    pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError> {
+        let rule = catalog
+            .rule(setup.rule)
+            .ok_or(SetupError::UnknownRule(setup.rule))?
+            .clone();
+        let unrunnable = catalog.unrunnable_reactions(&rule);
+        if !unrunnable.is_empty() {
+            return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
+        }
+        for controller in Controller::ALL {
+            check_seat(catalog, controller, &setup.seats[controller.index()])?;
+        }
+
+        let mut duel = Self {
+            timers: setup.timers,
+            rule,
+            seats: setup.seats.clone().map(|seat| Seat {
+                card_faces: seat.card_faces,
+                card_back: seat.card_back,
+                field_show: seat.field_show,
+            }),
+            first_hand: setup.first,
+            round: 1,
+            phase: Phase::Start,
+            first: Controller::A,
+            current: Controller::A,
+            first_passer: None,
+            fields: Default::default(),
+            cards: BTreeMap::new(),
+            next_guid: 1,
+            rng: DuelRng::new(seed),
+            result_seq: 0,
+            awaiting: Awaiting::Nothing,
+            opening: [None, None],
+            die_queue: Vec::new(),
+            fresh_defeats: Vec::new(),
+            deadlines: [None, None],
+            clocks: Default::default(),
+            stats: Default::default(),
+            outcome: None,
+            now: DuelTime::default(),
+            log: Vec::new(),
+        };
+        for controller in Controller::ALL {
+            duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
+        }
+        for controller in Controller::ALL {
+            let mut deck = setup.seats[controller.index()].deck.cards.clone();
+            duel.rng.shuffle(&mut deck);
+            for id in deck {
+                let guid = duel.add_card(id, controller, Zone::Deck);
+                duel.fields[controller.index()].deck.push(guid);
+            }
+        }
+
+        Ok(duel)
+    }
+
+    pub fn awaiting(&self) -> &Awaiting {
+        &self.awaiting
+    }
+
+    pub fn outcome(&self) -> Option<&Outcome> {
+        self.outcome.as_ref()
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    pub fn round(&self) -> u32 {
+        self.round
+    }
+
+    pub fn current(&self) -> Controller {
+        self.current
+    }
+
+    pub fn field(&self, controller: Controller) -> &Field {
+        &self.fields[controller.index()]
+    }
+
+    pub fn card(&self, guid: CardGuid) -> Option<&CardState> {
+        self.cards.get(&guid)
+    }
+
+    fn place_characters(
+        &mut self,
+        catalog: &CardCatalog,
+        controller: Controller,
+        seat: &SeatSetup,
+    ) {
+        for (slot, id) in seat.deck.characters.iter().enumerate() {
+            let def = catalog
+                .character(*id)
+                .expect("characters checked by check_seat");
+            let hp = match seat.hp_override.get(slot) {
+                Some(&hp) if hp > 0 => hp,
+                _ => def.hp,
+            };
+            let guid = self.add_card(*id, controller, Zone::Character);
+            let card = self.cards.get_mut(&guid).expect("just added");
+            card.character = Some(CharacterState {
+                element: def.element,
+                hp,
+                max_hp: hp,
+                energy: 0,
+                max_energy: def.max_energy,
+                aura: Aura::default(),
+                life: Life::Alive,
+                attachments: Vec::new(),
+            });
+            self.fields[controller.index()].characters.push(guid);
+        }
+    }
+
+    pub(crate) fn add_card(&mut self, id: CardId, owner: Controller, zone: Zone) -> CardGuid {
+        let guid = CardGuid::new(self.next_guid).expect("guids start at 1");
+        self.next_guid += 1;
+        let card = CardState {
+            guid,
+            id,
+            owner,
+            zone,
+            tokens: BTreeMap::new(),
+            character: None,
+            attached_to: None,
+        };
+        self.cards.insert(guid, card);
+
+        guid
+    }
+
+    pub(crate) fn character(&self, guid: CardGuid) -> Option<&CharacterState> {
+        self.cards.get(&guid)?.character.as_ref()
+    }
+
+    pub(crate) fn character_mut(&mut self, guid: CardGuid) -> Option<&mut CharacterState> {
+        self.cards.get_mut(&guid)?.character.as_mut()
+    }
+
+    pub(crate) fn life(&self, guid: CardGuid) -> Option<Life> {
+        self.character(guid).map(|character| character.life)
+    }
+
+    pub(crate) fn owner(&self, guid: CardGuid) -> Controller {
+        self.cards[&guid].owner
+    }
+
+    pub(crate) fn active(&self, controller: Controller) -> Option<CardGuid> {
+        let field = &self.fields[controller.index()];
+
+        field.active.map(|index| field.characters[index])
+    }
+
+    /// Living characters' elements, active first, then left to right.
+    pub(crate) fn dice_priority(&self, controller: Controller) -> Vec<Element> {
+        let field = &self.fields[controller.index()];
+        let mut order: Vec<CardGuid> = self.active(controller).into_iter().collect();
+        order.extend(
+            field
+                .characters
+                .iter()
+                .filter(|guid| Some(**guid) != self.active(controller)),
+        );
+
+        let mut elements = Vec::new();
+        for guid in order {
+            if self.life(guid) != Some(Life::Alive) {
+                continue;
+            }
+            let Some(element) = self.character_element(guid) else {
+                continue;
+            };
+            if !elements.contains(&element) {
+                elements.push(element);
+            }
+        }
+
+        elements
+    }
+
+    pub(crate) fn character_element(&self, guid: CardGuid) -> Option<Element> {
+        self.character(guid)?.element
+    }
+
+    pub(crate) fn open_pack(&mut self, action: ActionKind, controller: Option<Controller>) {
+        self.log.push(Pack {
+            action,
+            controller,
+            msgs: Vec::new(),
+        });
+    }
+
+    /// Appends to the open pack, opening a `SendMessage` pack when none is.
+    pub(crate) fn emit(&mut self, msg: Msg) {
+        if self.log.is_empty() {
+            self.open_pack(ActionKind::SendMessage, None);
+        }
+        self.log.last_mut().expect("a pack is open").msgs.push(msg);
+    }
+
+    pub(crate) fn emit_token(
+        &mut self,
+        card: CardGuid,
+        token: TokenKey,
+        before: u32,
+        after: u32,
+        reason: Reason,
+    ) {
+        let number = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+
+        self.emit(Msg::TokenChange {
+            card,
+            token,
+            before: number(before),
+            after: number(after),
+            reason,
+        });
+    }
+
+    pub(crate) fn take_log(&mut self) -> Vec<Pack> {
+        std::mem::take(&mut self.log)
+    }
+
+    /// Up to `count` from the top of the deck; an empty deck draws nothing.
+    pub(crate) fn draw(&mut self, controller: Controller, count: usize) {
+        let deck = &self.fields[controller.index()].deck;
+        let top = deck.iter().rev().take(count).copied().collect();
+
+        self.draw_cards(controller, top);
+    }
+
+    /// Moves these deck cards to the hand in order, as one `Draw` pack; past the limit they leave.
+    pub(crate) fn draw_cards(&mut self, controller: Controller, drawn: Vec<CardGuid>) {
+        if drawn.is_empty() {
+            return;
+        }
+        let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
+        let field = &mut self.fields[controller.index()];
+        let room = limit.saturating_sub(field.hand.len()).min(drawn.len());
+        let (kept, failed) = drawn.split_at(room);
+        field.deck.retain(|guid| !drawn.contains(guid));
+        field.hand.extend(kept);
+        for guid in kept {
+            self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Hand;
+        }
+        for guid in failed {
+            self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Removed;
+        }
+
+        self.open_pack(ActionKind::Draw, Some(controller));
+        // Official `GCGUtils::moveCard` shows each card as a hand card first, burned ones too.
+        for guid in &drawn {
+            let card = CardSnapshot {
+                zone: Zone::Hand,
+                ..self.snapshot(*guid)
+            };
+            self.emit(Msg::NewCard { card });
+        }
+        self.emit(Msg::MoveCard {
+            controller,
+            from: Zone::Deck,
+            to: Zone::Hand,
+            cards: drawn.clone(),
+            failed: failed.to_vec(),
+            reason: Reason::Default,
+        });
+    }
+
+    /// The card as its owner sees it.
+    pub(crate) fn snapshot(&self, guid: CardGuid) -> CardSnapshot {
+        let card = &self.cards[&guid];
+        let mut tokens: Vec<(TokenKey, i32)> = card
+            .tokens
+            .iter()
+            .map(|(key, value)| (*key, *value))
+            .collect();
+        if let Some(character) = &card.character {
+            let number = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+            tokens.extend([
+                (TokenKey::HP, number(character.hp)),
+                (TokenKey::MAX_HP, number(character.max_hp)),
+                (TokenKey::ENERGY, number(character.energy)),
+                (TokenKey::MAX_ENERGY, number(character.max_energy)),
+            ]);
+            tokens.extend(
+                character
+                    .aura
+                    .elements()
+                    .iter()
+                    .map(|element| (attach_token(*element), 1)),
+            );
+            tokens.sort_unstable();
+        }
+
+        CardSnapshot {
+            guid,
+            id: card.id,
+            controller: card.owner,
+            zone: card.zone,
+            face: self.seats[card.owner.index()]
+                .card_faces
+                .get(&card.id)
+                .copied()
+                .unwrap_or(0),
+            tokens,
+            show: true,
+            revealed: false,
+        }
+    }
+
+    /// Ends the duel; `GameOver` is the last message of the last pack.
+    pub(crate) fn finish(&mut self, winner: Option<Controller>, reason: EndReason) {
+        let mut stats = self.stats.clone();
+        for controller in Controller::ALL {
+            let alive = self.fields[controller.index()]
+                .characters
+                .iter()
+                .filter_map(|guid| self.character(*guid));
+            stats[controller.index()].alive_hp_sum = alive
+                .filter(|character| character.life == Life::Alive)
+                .map(|character| character.hp)
+                .sum();
+        }
+        self.outcome = Some(Outcome {
+            winner,
+            reason,
+            rounds: self.round,
+            stats,
+        });
+        self.awaiting = Awaiting::Nothing;
+        for controller in Controller::ALL {
+            self.take_deadline(controller);
+        }
+
+        self.open_pack(ActionKind::GameOver, None);
+        self.change_phase_in_pack(Phase::Fin, Vec::new());
+        self.emit(Msg::GameOver { winner, reason });
+    }
+}
+
+/// Deck rules for one seat: sizes and copies for built decks, known and playable cards for all.
+fn check_seat(
+    catalog: &CardCatalog,
+    controller: Controller,
+    seat: &SeatSetup,
+) -> Result<(), SetupError> {
+    let limits = catalog.limits();
+    let deck = &seat.deck;
+    match seat.kind {
+        SeatKind::Built => {
+            if deck.characters.len() != limits.character_count {
+                return Err(SetupError::CharacterCount(
+                    controller,
+                    deck.characters.len(),
+                    limits.character_count,
+                ));
+            }
+            if deck.cards.len() != limits.deck_size {
+                return Err(SetupError::DeckSize(
+                    controller,
+                    deck.cards.len(),
+                    limits.deck_size,
+                ));
+            }
+        }
+        SeatKind::Fixed
+            if deck.characters.is_empty() || deck.characters.len() > FIXED_CHARACTERS_MAX =>
+        {
+            return Err(SetupError::CharacterCount(
+                controller,
+                deck.characters.len(),
+                FIXED_CHARACTERS_MAX,
+            ));
+        }
+        SeatKind::Fixed => {}
+    }
+
+    let unknown_character = deck
+        .characters
+        .iter()
+        .find(|id| catalog.character(**id).is_none());
+    let unknown_card = deck.cards.iter().find(|id| catalog.card(**id).is_none());
+    if let Some(id) = unknown_character.or(unknown_card) {
+        return Err(SetupError::UnknownCard(controller, *id));
+    }
+
+    if seat.kind == SeatKind::Built {
+        let mut copies: BTreeMap<CardId, usize> = BTreeMap::new();
+        for id in &deck.cards {
+            *copies.entry(*id).or_default() += 1;
+        }
+        if let Some((id, count)) = copies
+            .into_iter()
+            .find(|(_, count)| *count > limits.copy_limit)
+        {
+            return Err(SetupError::TooManyCopies(
+                controller,
+                id,
+                count,
+                limits.copy_limit,
+            ));
+        }
+    }
+
+    let unplayable = catalog.unplayable(deck);
+    if !unplayable.is_empty() {
+        return Err(SetupError::Unplayable(controller, unplayable));
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::SkillId;
+    use crate::ops::Operation;
+    use crate::setup::DeckList;
+    use crate::testing::{T0, TestCatalog, setup};
+
+    #[test]
+    fn zone_values_match_gcg_zone_type() {
+        let zones = [
+            Zone::Deck,
+            Zone::Hand,
+            Zone::Character,
+            Zone::Modify,
+            Zone::Summon,
+            Zone::Assist,
+            Zone::OnStage,
+            Zone::Removed,
+        ];
+
+        let wire: Vec<u32> = zones.into_iter().map(Zone::wire).collect();
+
+        assert_eq!(wire, [1, 2, 3, 4, 5, 7, 8, 0]);
+        assert_eq!(EndReason::Defeated.wire(), 1);
+        assert_eq!(EndReason::RoundLimit.wire(), 4);
+        assert_eq!(EndReason::ExpireTimeout.wire(), 10);
+    }
+
+    #[test]
+    fn a_deck_with_an_unplayable_card_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.seats[1].deck.cards[4] = TestCatalog::UNWRITTEN;
+
+        let refused = Duel::new(&catalog, setup, 1).unwrap_err();
+
+        assert_eq!(
+            refused,
+            SetupError::Unplayable(Controller::B, vec![TestCatalog::UNWRITTEN])
+        );
+    }
+
+    #[test]
+    fn a_rule_enabling_an_unwritten_reaction_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests()
+            .skill(
+                102,
+                "Reaction_102",
+                crate::catalog::SkillTag::Passive,
+                &[],
+                0,
+            )
+            .build();
+
+        let refused = Duel::new(&catalog, setup(), 1).unwrap_err();
+
+        assert_eq!(
+            refused,
+            SetupError::UnrunnableReactions(TestCatalog::RULE, vec![SkillId(102)])
+        );
+    }
+
+    #[test]
+    fn built_decks_follow_the_limits_and_fixed_decks_skip_them() {
+        let catalog = CardCatalog::for_tests().build();
+        let refuse = |change: &dyn Fn(&mut DuelSetup)| {
+            let mut setup = setup();
+            change(&mut setup);
+            Duel::new(&catalog, setup, 1).unwrap_err()
+        };
+
+        let short = refuse(&|setup| {
+            setup.seats[0].deck.cards.pop();
+        });
+        let third_copy = refuse(&|setup| setup.seats[0].deck.cards[2] = TestCatalog::EVENT);
+        let two_characters = refuse(&|setup| {
+            setup.seats[1].deck.characters.pop();
+        });
+        let unknown = refuse(&|setup| setup.seats[0].deck.cards[0] = CardId(5));
+        let rule = refuse(&|setup| setup.rule = crate::ids::RuleId(9));
+
+        assert_eq!(short, SetupError::DeckSize(Controller::A, 29, 30));
+        assert_eq!(
+            third_copy,
+            SetupError::TooManyCopies(Controller::A, TestCatalog::EVENT, 3, 2)
+        );
+        assert_eq!(
+            two_characters,
+            SetupError::CharacterCount(Controller::B, 2, 3)
+        );
+        assert_eq!(unknown, SetupError::UnknownCard(Controller::A, CardId(5)));
+        assert_eq!(rule, SetupError::UnknownRule(crate::ids::RuleId(9)));
+        let mut fixed = setup();
+        fixed.seats[1].kind = SeatKind::Fixed;
+        fixed.seats[1].deck.characters.pop();
+        fixed.seats[1].deck.cards = vec![TestCatalog::EVENT; 3];
+        assert!(Duel::new(&catalog, fixed, 1).is_ok());
+    }
+
+    #[test]
+    fn a_fixed_player_deck_of_two_characters_and_no_cards_starts() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.seats[0].kind = SeatKind::Fixed;
+        setup.seats[0].deck = DeckList {
+            characters: vec![CardId(1101), CardId(1201)],
+            cards: Vec::new(),
+        };
+
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+        duel.start(&catalog, T0);
+
+        assert_eq!(duel.field(Controller::A).characters.len(), 2);
+        assert!(duel.field(Controller::A).hand.is_empty());
+        assert!(duel.awaiting().waits_for(Controller::A));
+    }
+
+    #[test]
+    fn guids_go_to_characters_then_each_shuffled_deck() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.seats[1].hp_override = vec![0, 25];
+
+        let duel = Duel::new(&catalog, setup, 4).unwrap();
+
+        let guids = |controller: Controller| -> Vec<u32> {
+            duel.field(controller)
+                .characters
+                .iter()
+                .map(|guid| guid.get())
+                .collect()
+        };
+        assert_eq!(guids(Controller::A), [1, 2, 3]);
+        assert_eq!(guids(Controller::B), [4, 5, 6]);
+        let mut a_deck: Vec<u32> = duel
+            .field(Controller::A)
+            .deck
+            .iter()
+            .map(|g| g.get())
+            .collect();
+        a_deck.sort_unstable();
+        assert_eq!(a_deck, (7..37).collect::<Vec<u32>>());
+        let b_characters = &duel.field(Controller::B).characters;
+        assert_eq!(duel.character(b_characters[0]).unwrap().max_hp, 10);
+        assert_eq!(duel.character(b_characters[1]).unwrap().hp, 25);
+    }
+
+    fn scripted_run(seed: u64) -> (Vec<Pack>, Duel) {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, setup(), seed).unwrap();
+        let mut packs = duel.start(&catalog, T0);
+        let returned = duel.field(Controller::A).hand[..3].to_vec();
+        let op = Operation::Redraw { cards: returned };
+        packs.extend(duel.apply(&catalog, Controller::A, op, T0).unwrap());
+        let ops = [
+            (Controller::B, Operation::Redraw { cards: Vec::new() }),
+            (
+                Controller::B,
+                Operation::SelectOnStage {
+                    character: duel.field(Controller::B).characters[2],
+                    dice: Vec::new(),
+                },
+            ),
+            (
+                Controller::A,
+                Operation::SelectOnStage {
+                    character: duel.field(Controller::A).characters[1],
+                    dice: Vec::new(),
+                },
+            ),
+            (Controller::A, Operation::Reroll { dice: vec![0, 7] }),
+            (Controller::B, Operation::Reroll { dice: Vec::new() }),
+        ];
+        for (who, op) in ops {
+            packs.extend(duel.apply(&catalog, who, op, T0).unwrap());
+        }
+
+        (packs, duel)
+    }
+
+    #[test]
+    fn the_same_seed_setup_and_operations_produce_identical_packs() {
+        let (packs, duel) = scripted_run(11);
+        let (again, _) = scripted_run(11);
+        let (other, _) = scripted_run(12);
+
+        assert_eq!(packs, again);
+        assert_ne!(packs, other);
+        let faces: Vec<u32> = duel
+            .field(Controller::A)
+            .dice
+            .faces()
+            .iter()
+            .map(|face| face.wire())
+            .collect();
+        let hand: Vec<u32> = duel
+            .field(Controller::B)
+            .hand
+            .iter()
+            .map(|guid| duel.card(*guid).unwrap().id.0)
+            .collect();
+        assert_eq!(faces, GOLDEN_A_DICE);
+        assert_eq!(hand, GOLDEN_B_HAND);
+        assert_eq!(packs.len(), GOLDEN_PACKS);
+    }
+
+    const GOLDEN_A_DICE: [u32; 8] = [2, 2, 1, 3, 3, 4, 4, 7];
+    const GOLDEN_B_HAND: [u32; 5] = [330_014, 330_011, 330_015, 330_013, 330_006];
+    const GOLDEN_PACKS: usize = 15;
+}

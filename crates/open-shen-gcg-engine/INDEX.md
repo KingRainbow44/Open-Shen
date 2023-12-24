@@ -1,0 +1,66 @@
+# Index of `open-shen-gcg-engine/`
+
+The card duel (Genius Invokation, plan 076) as a pure, deterministic state machine: setup, seed
+and operations in, ordered message packs and an outcome out. No I/O, clock or ECS.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.gcg_engine`.
+- `proto/store.proto`: Room snapshot messages `DuelSetupBin`, `SeatSetupBin`, `PhaseTimersBin`,
+  `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
+- `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef`, `SkillDef`
+  with `SkillRun` (generic `Effect_Damage_<Element>_<N>` skills synthesised by `generic_damage`,
+  the rest `Unwritten`), `ReactionTable` by unordered pair and rule list, `RuleConfig` (hand
+  sizes, init timeout), `DeckLimits`, NPC decks; `is_playable`, `unplayable`,
+  `unrunnable_reactions`, and `fingerprint` (xxh3 over the defs, the skill scripts and
+  `RULES_REVISION`).
+- `src/damage.rs`: `DamageElement` and `Duel::deal`: reaction, shields, HP, then `SkillResult`.
+- `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
+  `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
+- `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`.
+- `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
+  `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
+- `src/lib.rs`: Re-exports only.
+- `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack, play
+  card, tune, switch, pass, die select, surrender. A refused operation changes nothing.
+  - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
+    selected dice disappear and the rest keep their order.
+  - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
+    the dice roll.
+  - [ ] **In-game:** play an event card while the opponent watches; its face shows on their
+    client before it leaves the hand.
+- `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof), `ActionKind`, `Reason`, `PerformKind`,
+  `CardSnapshot`.
+- `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
+  the phase steps from opening to round end.
+  - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
+    client's countdown ends where the duel times out, and the next turn's countdown is shorter by
+    the overrun.
+  - [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent
+    still chooses; your countdown disappears and theirs keeps running.
+  - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
+    winner right after round 14's End phase, the client shows the round limit result, and no
+    15th round starts.
+- `src/proto.rs`: The generated store messages and the schema lock test.
+- `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
+- `src/resolve.rs`: The action queue: skills, triggered effects first, defeats and the die queue.
+- `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
+- `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
+  `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
+- `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
+  `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
+  the rule's hand limit and the rest leave play.
+  - [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its
+    owner, then discarded, and the opponent sees only a card back; the hand stays at 10 and the
+    deck count drops by every card drawn.
+- `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
+  tests.
+- `src/testing.rs`: `TestCatalog`, the hand-made catalog builder (tests and the `test-catalog`
+  feature).
+- `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
+  - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
+    no card face is revealed until played.

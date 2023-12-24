@@ -230,6 +230,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert!(watcher.globals.get(902).unwrap().is_disuse);
     assert_eq!(watcher.push_tips.get(91).unwrap().watcher_id, 901);
     assert_fixture_achievement_rows(resources);
+    assert_fixture_gcg_rows(resources);
     assert_fixture_tower_rows(resources);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
@@ -240,6 +241,17 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_item_and_drop_rows(resources);
     assert_fixture_gadget_rows(resources);
     assert_fixture_quest_rows(resources);
+}
+
+fn assert_fixture_gcg_rows(resources: &ResourcePack) {
+    let gcg = resources.gcg();
+    assert_eq!(gcg.characters.get(901).unwrap().skill_list, [9011]);
+    assert_eq!(
+        gcg.skills.get(9011).unwrap().skill_json,
+        "Effect_Damage_Physic_1"
+    );
+    assert_eq!(gcg.rules.get(1).unwrap().hand_card_limit, 10);
+    assert_eq!(gcg.limits.round_limit, 15);
 }
 
 fn assert_fixture_gadget_rows(resources: &ResourcePack) {
@@ -1164,6 +1176,7 @@ fn errors_from_every_area_are_collected_before_failing() {
             "BinOutput/Scene/Point/scene3_point.json",
             "Index/Names/DE.json",
             "Index/Names/EN.json",
+            "ExcelBinOutput/ConstValueExcelConfigData.json",
         ]
     );
 }
@@ -1251,6 +1264,7 @@ fn the_real_pack_loads_without_errors() {
     assert!(!resources.item().reliquaries.is_empty());
     assert!(!resources.scene().scenes.is_empty());
     assert!(!resources.scene().points.is_empty());
+    assert!(!resources.gcg().characters.is_empty());
     assert!(resources.names().has(Lang::En));
     assert_eq!(
         resources

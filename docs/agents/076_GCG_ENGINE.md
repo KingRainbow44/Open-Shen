@@ -50,8 +50,9 @@ vocabulary are code here, and per-card behaviour is authored data, blocked until
 Card behaviour is authored pack content, as the human ruled ("Engine + authored card scripts in
 the pack"): scripts in this crate's schema, using `Gcg_DeclaredValueSet` numbers, written from
 the cards' text map descriptions (the reminder under Data), starting with the starter deck and
-the tavern NPC decks. A duel starts only when every card in both decks is playable (stage 3
-content exists), so partial content is safe: decks with unwritten cards are refused at setup.
+the tavern NPC decks. A duel starts only when every card in both decks and every reaction the
+rule enables is playable (stage 3 content exists), so partial content is safe: decks with
+unwritten cards, and rules with unwritten reaction skills, are refused at setup.
 
 ## Depends on
 
@@ -128,10 +129,12 @@ Replay (037 snapshots rooms this way): a duel is a function of `(seed, DuelSetup
 operations)`, where the list holds every operation applied, timeout defaults and AI moves
 included. `tick` returns the default operations it applied and the AI's `decide` returns a plain
 `Operation`, so the host logs both, and a replay is `Duel::new`, `start`, then `apply` for each
-entry in order; it never re-runs a timer choice or the AI. `now` only places timer deadlines: it
-changes no rule state, no pack count and no message order, so a replay at the restore time
-reaches the same state and the same number of packs. An entry `apply` refuses during a replay
-fails the replay.
+entry in order; it never re-runs a timer choice or the AI. `now` only places timer deadlines and
+drains the bonus pools: it changes no rule state, so a replay at the restore time reaches the same
+state. The log holds no times, so a restored duel has every pool full again and fresh deadlines;
+with a nonzero `turn_ms` the packs match in number and order, while with `turn_ms` 0 a timer
+whose pool had run dry runs again, so its `OpTimer` messages can differ. An entry `apply` refuses
+during a replay fails the replay.
 
 A replay is only meaningful under the rules that logged it, so the catalog carries a rules
 fingerprint that 037 stores with each room; a room whose stored fingerprint differs from the
@@ -164,7 +167,7 @@ pub struct Duel {
 pub struct Field {
     pub deck: Vec<CardGuid>,              // top is last
     pub hand: Vec<CardGuid>,
-    pub characters: [CardGuid; 3],
+    pub characters: Vec<CardGuid>,             // one to four
     pub active: Option<usize>,
     pub combat_statuses: Vec<CardGuid>,   // GCG_ZONE_TYPE_ONSTAGE
     pub summons: Vec<CardGuid>,           // at most 4
@@ -249,7 +252,7 @@ pub enum Awaiting {
     SelectOnStage { who: BTreeSet<Controller> },
     Reroll { who: BTreeSet<Controller>, left: [u8; 2] },
     Action { who: Controller },
-    DieSelect { who: Controller },
+    DieSelect { who: BTreeSet<Controller> },
     Nothing,
 }
 ```
@@ -258,25 +261,44 @@ Order, from the official `GCGPhaseMgr::getNextPhase`: `Start, Draw, OnStage, Dic
 `Main` repeats until both passed, then `End`, then `Dice` again. `Redraw`, `Reroll` and `Die` are
 special phases entered from inside another and returned from; `Fin` is terminal.
 
-- Start: shuffle decks, deal the opening hand (5, agent pending the rule name map), decide `first`
-  (`FirstHand::Random` or fixed), then `Redraw` for both.
-- Draw: hands; OnStage: both choose an active character simultaneously.
+- Start: shuffle decks, decide `first` (`FirstHand::Random` or fixed). Official Start also waits
+  for each client's start confirm on the rule's `initTimeOut`; 037 runs that wait before
+  `Duel::start` (its Init step), so the engine has none.
+- Draw: the first side draws the rule's `firstDrawNum`, the other `secondDrawNum` (5 and 5 in
+  7.2), then `Redraw` for both. A redraw returns the chosen cards, shuffles, and draws cards
+  whose id was not returned first, as official `GCGActionRedraw` with `is_redraw_same` off.
+- OnStage: both choose an active character simultaneously. Once both are in, round 1 is
+  announced (`DuelDataChange`) before the dice, as official `GCGPhaseOnStage::onPhaseExit`.
 - Dice: roll 8 each (base, modified by effects), then `Reroll` with one reroll each.
 - PreMain: round-start triggers, `first` side then the other.
 - Main: `current` acts. Combat actions (attack, switch, pass) hand the turn to the other side
   unless it passed; fast actions (play card, tune, a switch made fast by a modifier) keep it. The
   first side to pass becomes next round's `first`.
 - End: end-phase triggers in board order for `first` then the other, each side draws
-  `drawCardNum` (2 in rules 1 to 3), round increases. Past `CONST_VALUE_GCG_ROUND_LIMIT` (15) the
-  duel ends with `EndReason::RoundLimit` and no winner.
-- Die: when an active character is defeated and others live, its controller selects a new one;
-  nothing else runs until they do.
+  `drawCardNum` (2 in rules 1 to 3), then the round increases (`DuelDataChange`). Rounds start at
+  1, and as official `GCGPhaseEnd::onPhaseExit` the duel ends with `EndReason::RoundLimit` and no
+  winner once the round reaches `CONST_VALUE_GCG_ROUND_LIMIT` (15), so after round 14's End.
+- Draws stop at the rule's `handCardLimit` (10 in 7.2): a card drawn into a full hand leaves
+  play and is listed in `MoveCard.failed`, as official `fail_guid_list`. As official
+  `GCGUtils::moveCard`, every drawn card, a burned one too, is first shown as a hand card
+  (`NewCard`, before the `MoveCard`), so its owner sees which card was lost and the opponent a back.
+- Die: when active characters are defeated and others live, every such side selects a new one at
+  once (`Awaiting::DieSelect` holds the set, as official `GCGPhaseDie`); nothing else runs until
+  all have.
 
 Default operations on timeout (agent, matching the official `defaultOperation` hooks): redraw
 nothing, select the first living character, reroll nothing, pass in `Main`, select the first
-living character in `Die`. Timeouts come from `GCGRuleExcelConfigData`; its timer fields are
-obfuscated, so until 018 names them `RuleConfig::timers` takes `DuelSetup.timers` (Data), and with
-neither nothing times out.
+living character in `Die`.
+
+Timers follow official `GCGOperationTimer`: each side's timer runs for a base (`turnTime`) plus
+what is left of a bonus pool, and time an operation takes past the base comes off the pool. The
+pools are set on both sides as official `setTime` does: `startBonusTime` for the redraw and the
+opening choice, `rollBonusTime` for the reroll, `roundTime` for a round's actions and forced
+choices. A side still waiting after its operation (another reroll) restarts its timer; a timer
+whose base and pool are both 0 does not run. A running timer that stops (its side operated, a
+new wait began, the duel ended) sends `OpTimer` with `begin` and `deadline` 0, as official
+`tryStop`. The lengths come from `DuelSetup.timers`
+(`PhaseTimers`), which multi fills from its config; without them nothing times out (Data).
 
 ### Operations
 
@@ -346,12 +368,13 @@ pub(crate) enum Action {
 
 ```rust
 #[derive(Clone, Debug)]
-pub struct Damage {
+pub(crate) struct Damage {
     pub source: CardGuid,
     pub target: CardGuid,
     pub element: DamageElement,
-    pub amount: i32,
-    pub kind: DamageKind,           // Skill(SkillTag), Summon, Status, Reaction
+    pub amount: u32,
+    pub skill: SkillId,
+    pub from_seq: u32,              // the SkillResult that set it off, 0 for none
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DamageElement { Physical, Piercing, Of(Element) }
@@ -459,7 +482,7 @@ script needs it, each named after its official class, with a unit test.
 
 Generic damage skills need no file: a `skillJson` matching `Effect_Damage_<Element>_<N>`
 (`Physic`, `Ice`, `Water`, `Fire`, `Elec`, `Wind`, `Rock`, `Grass`) is synthesised by the catalog
-as one `Damage` effect of `N` on the opposing active character (agent; 94 names follow it).
+as one `Damage` effect of `N` on the opposing active character (agent).
 
 ### Catalog
 
@@ -480,6 +503,8 @@ impl CardCatalog {
     /// True when every skill of the card resolves to a script or a synthesised generic skill.
     pub fn is_playable(&self, card: CardId) -> bool;
     pub fn unplayable(&self, deck: &DeckList) -> Vec<CardId>;
+    /// Skills of the reactions `rule` enables that cannot run; `Duel::new` refuses any.
+    pub fn unrunnable_reactions(&self, rule: &RuleConfig) -> Vec<SkillId>;
     /// Stable across processes and builds while the rules are unchanged; never `DefaultHasher`.
     pub fn fingerprint(&self) -> u64;
     #[cfg(any(test, feature = "test-catalog"))]
@@ -488,22 +513,26 @@ impl CardCatalog {
 
 pub struct RuleConfig {
     pub id: RuleId,
-    pub draw_per_round: u8,                    // drawCardNum
+    pub draw_per_round: u32,                   // drawCardNum
     pub reactions: Vec<u32>,                   // elementReactionList
     pub round_limit: u32,                      // CONST_VALUE_GCG_ROUND_LIMIT
-    pub timers: Option<PhaseTimers>,           // rule fields once named, else DuelSetup.timers
+    pub init_timeout_ms: Option<u64>,          // initTimeOut, for 037's wait before start
+    pub first_hand: u32,                       // firstDrawNum, else official 4
+    pub second_hand: u32,                      // secondDrawNum, else official 4
+    pub hand_limit: u32,                       // handCardLimit, else official 99
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum CatalogError {
-    #[error("skill {skill:?} names script {name} which does not parse: {source}")]
-    Script { skill: SkillId, name: String, source: serde_json::Error },
     #[error("card {0:?} references missing skill {1:?}")]
     MissingSkill(CardId, SkillId),
-    #[error("script {script} creates unknown card {card:?}")]
-    UnknownCreatedCard { script: String, card: CardId },
+    #[error("reaction {0} references missing skill {1:?}")]
+    MissingReactionSkill(u32, SkillId),
 }
 ```
+
+Stage 2 adds a variant for a script that does not parse and one for a script creating an
+unknown card, with the interpreter.
 
 A missing script is not an error: the card is simply unplayable. `GcgTables` (in
 `open-shen-resources`, `excel/gcg.rs`) holds `GcgCharRow`, `GcgCardRow`, `GcgSkillRow`,
@@ -522,22 +551,33 @@ pub struct DuelSetup {
 }
 pub enum FirstHand { Random, Fixed(Controller) }
 pub struct SeatSetup {
+    pub kind: SeatKind,
     pub deck: DeckList,
     pub card_faces: BTreeMap<CardId, u32>,
     pub card_back: u32,
     pub field_show: u32,
-    pub hp_override: Vec<u32>,                 // NPC decks' initHpList, empty for players
+    pub hp_override: Vec<u32>,                 // per slot, 0 keeps the card's HP; host-filled
 }
-pub struct DeckList { pub characters: [CardId; 3], pub cards: Vec<CardId> }
+/// `Built`: a player-built deck, limits checked. `Fixed`: a `GCGDeckExcelConfigData` deck,
+/// an NPC's or a game row's `cardGroupId` deck for a player, one to four characters only.
+pub enum SeatKind { Built, Fixed }
+pub struct DeckList { pub characters: Vec<CardId>, pub cards: Vec<CardId> }
+/// Official `GCGOperationTimer` lengths, in ms: `turnTime` and the three bonus pools.
+pub struct PhaseTimers { pub turn_ms: u64, pub start_bonus_ms: u64, pub roll_bonus_ms: u64,
+                         pub round_bonus_ms: u64 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SetupError {
-    #[error("seat {0:?}: deck has {1} cards, needs 30")] DeckSize(Controller, usize),
-    #[error("seat {0:?}: {1:?} appears {2} times, limit 2")]
-    TooManyCopies(Controller, CardId, usize),
+    #[error("seat {0:?}: deck has {1} cards, needs {2}")] DeckSize(Controller, usize, usize),
+    #[error("seat {0:?}: deck has {1} characters, needs {2}")]
+    CharacterCount(Controller, usize, usize),
+    #[error("seat {0:?}: {1:?} appears {2} times, limit {3}")]
+    TooManyCopies(Controller, CardId, usize, usize),
     #[error("seat {0:?}: unknown card {1:?}")] UnknownCard(Controller, CardId),
     #[error("seat {0:?}: cards not playable yet: {1:?}")] Unplayable(Controller, Vec<CardId>),
     #[error("unknown rule {0:?}")] UnknownRule(RuleId),
+    #[error("rule {0:?}: reaction skills not playable yet: {1:?}")]
+    UnrunnableReactions(RuleId, Vec<SkillId>),
 }
 
 impl Duel {
@@ -584,8 +624,11 @@ pub enum EndReason { Defeated, Surrender, Disconnected, RoundLimit, NoPlayer, Gi
 ```
 
 The deck limits are `CONST_VALUE_GCG_DECK_LIMIT_SIZE` (30), `CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3)
-and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog; NPC decks skip the copy limit (agent,
-some official NPC decks break it).
+and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog, for `SeatKind::Built` seats. A
+`Fixed` seat skips them (agent): 7.2's NPC decks break them, as do seven fixed player decks
+(game 5's has one character, the four games from 30101 to 30105 two, and those four, 26 and
+61231 hold 0 to 14 cards), and official multiserver checks only `character_zone` 1 to 4 and
+`card_group` 0 to 100 at that point.
 
 ### Output
 
@@ -603,11 +646,12 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     PhaseChange { before: Phase, after: Phase, allowed: Vec<Controller> },
     AddCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason },
     RemoveCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason },
-    MoveCard { controller: Controller, from: Zone, to: Zone, cards: Vec<CardGuid>, reason: Reason },
+    MoveCard { controller: Controller, from: Zone, to: Zone, cards: Vec<CardGuid>,
+               failed: Vec<CardGuid>, reason: Reason },
     NewCard { card: CardSnapshot },
     CardUpdate { card: CardSnapshot },
     SelectOnStage { controller: Controller, card: CardGuid, reason: Reason },
-    DiceRoll { controller: Controller, faces: Vec<DieFace> },
+    DiceRoll { controller: Controller, faces: Vec<DieFace>, count: u32 },
     DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<DieFace> },
     CostDice { controller: Controller, selected: Vec<u32>, reason: Reason },
     AddDice { controller: Controller, before: Vec<DieFace>, after: Vec<DieFace>, reason: Reason },
@@ -615,7 +659,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     UseSkill { card: CardGuid, skill: SkillId },
     UseSkillEnd { card: CardGuid, skill: SkillId },
     SkillResult { seq: u32, from_seq: u32, source: CardGuid, target: CardGuid, skill: SkillId,
-                  element: u32, damage: u32, hp_before: u32, hp_after: u32 },
+                  element: DamageElement, damage: u32, hp_before: u32, hp_after: u32 },
     ReactionBegin { card: CardGuid, skill: SkillId }, ReactionEnd { skill: SkillId },
     ModifyAdd { controller: Controller, owner: CardGuid, cards: Vec<CardGuid>, reason: Reason },
     ModifyRemove { controller: Controller, owner: CardGuid, cards: Vec<CardGuid>, reason: Reason },
@@ -634,7 +678,11 @@ pub enum Msg {                                  // GCGMessage oneof, same names
 
 Redaction in `render` (agent, checked in-game): a card in the opponent's hand or deck appears in
 `NewCard`, `CardUpdate` and `AddCards` with id 0 and `is_show` false; the opponent's rolled and
-rerolled faces are replaced by their count; everything on the table is public.
+rerolled faces are replaced by their count, and their reroll indices and tuning `AddDice` faces
+are emptied, as official `toClient` fills them only for their own controller; everything on the
+table is public. A played card opens its placement with a `CardUpdate` from the hand marked
+`revealed` (official `SHOW_STATE_SHOW_BOTH` in `GCGActionPlayCard`), which `render` never hides,
+so the opponent learns its id before the `RemoveCards` or `MoveCard` takes it from the hand.
 
 `DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
 and the opponent's dice count, phase, round, current controller, timers, the controller ids.
@@ -701,6 +749,11 @@ message SeatSetupBin {
   repeated uint32 characters = 1; repeated uint32 cards = 2;
   map<uint32, uint32> card_faces = 3; uint32 card_back = 4; uint32 field_show = 5;
   repeated uint32 hp_override = 6;
+  bool fixed_deck = 7;                // SeatKind::Fixed
+}
+message PhaseTimersBin {
+  uint64 turn_ms = 1; uint64 start_bonus_ms = 2; uint64 roll_bonus_ms = 3;
+  uint64 round_bonus_ms = 4;
 }
 message OperationBin {
   oneof op {
@@ -751,7 +804,7 @@ resolution order; `GameOver` is the last message of the last pack.
 | `GCGSkillExcelConfigData` | costList, energyRecharge, skillTagList, skillJson | exists |
 | `GCGCostExcelConfigData`, `GCGTagExcelConfigData`, `GCGTokenDescConfigData` | enums | exist |
 | `GCGDeckExcelConfigData` | NPC decks, initHpList | exists |
-| `GCGRuleExcelConfigData` | drawCardNum, elementReactionList; timers | partial: timer fields obfuscated, located through 3.4 names in 018's map, config fallback |
+| `GCGRuleExcelConfigData` | drawCardNum, elementReactionList, initTimeOut; hand sizes; timers | hand sizes read through their scrambled keys (below); timer keys located by value but not read, config instead |
 | `GCGElementReactionExcelConfigData` | reaction matrix | exists |
 | `GCGGameExcelConfigData` | rule and decks per game id | exists |
 | `ConstValueExcelConfigData` | `CONST_VALUE_GCG_*` limits | exists, names clean |
@@ -760,10 +813,18 @@ resolution order; `GameOver` is the last message of the last pack.
 | `Server/Gcg/Ai/*.json`, `Server/Gcg/AiDecks.json` | AI trees and the deck to tree map | authored; `default` reconstructed from the official node set |
 
 Stage 1 can be built and tested with the test catalog; a real duel needs stage 3 content.
-Operation timers: the rule table's timer fields are located through their 3.4
-`GCGRuleExcelConfig` names in 018's name map. Until they are named, the durations come from
+
+7.2's rule keys matched by value against AstaPS-Resource's rules 1 to 3 (which carry the names):
+`GGMHGAOOLCH` is `handCardLimit` (10 on all three rows, the only key at 10 on rules 2 and 3);
+`AGHKEPGNNDE` and `NMIOMMNKBEF` are `firstDrawNum` and `secondDrawNum` (5 and 5 everywhere, so
+which is which cannot be told by value and does not matter yet). 017 reads the three through
+serde aliases; 018's entries table lists them. On rule 1 only, `FENBFAOFJHF` 45 is
+`startBonusTime`, `EEHLFDDJNBH` 40 `rollBonusTime`, `CNPONNEIBDM` 60 `roundTime`,
+`AAEMFBDJBCA` 15 `clientProgressBarBufferTime`, `ONENAILEIMH` 21 `clientShowCountDownTimes`, and
+`PNKOHBGIJPM` and `PPHOAOPGFGF` are both 25, `turnTime` and `clientProgressBarTailScaleTime` in
+some order. With `turnTime` ambiguous the engine reads no timer key: the lengths come from
 `DuelSetup.timers`, which multi fills from its config (`gcg.operation_timers`, default none, so no
-timer runs) and `RuleConfig::timers` takes when the rule row has none; no duration is invented.
+timer runs); no duration is invented.
 
 ### Reminder: authoring card behaviour from the text maps
 
@@ -800,7 +861,13 @@ Unit tests:
 - `main_ends_only_after_both_controllers_pass`
 - `the_first_controller_to_pass_acts_first_next_round`
 - `a_fast_action_keeps_the_turn_and_a_combat_action_passes_it`
-- `the_duel_ends_without_a_winner_after_the_round_limit`
+- `the_duel_ends_without_a_winner_when_the_round_reaches_the_limit`
+- `redraw_never_brings_back_a_returned_card_id_while_others_remain`
+- `a_draw_past_the_hand_limit_removes_the_overflow`
+- `an_overrun_drains_the_round_pool_for_the_next_wait`
+- `both_sides_choose_at_once_when_both_active_characters_fall`
+- `a_rule_enabling_an_unwritten_reaction_is_refused_at_setup`
+- `a_fixed_player_deck_of_two_characters_and_no_cards_starts`
 - `a_defeated_active_character_forces_a_die_select_before_anything_else`
 - `defeating_all_three_characters_ends_the_duel_with_a_winner`
 - `outcome_stats_count_defeats_damage_reactions_and_cards_per_controller`
@@ -836,6 +903,18 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   selected dice disappear and the rest keep their order.
 - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
   no card face is revealed until played.
+- [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
+  winner right after round 14's End phase, and no 15th round starts.
+- [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its owner,
+  then discarded, and the opponent sees only a card back.
+- [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
+  the dice roll.
+- [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent
+  still chooses; your countdown disappears and theirs keeps running.
+- [ ] **In-game:** play an event card while the opponent watches; its face shows on their client
+  before it leaves the hand.
+- [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
+  client's countdown ends where the duel times out, and the next one is shorter by the overrun.
 - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
   shows the reactions in the order the engine resolved them, with no desync.
 - [ ] **In-game:** play a tavern NPC duel through; the NPC rerolls, plays cards, switches and
@@ -870,18 +949,20 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 ## Tasks
 
-- [ ] Stage 1: `open-shen-resources` `excel/gcg.rs` rows and `GcgTables`, with parsing tests on
+- [x] Stage 1: `open-shen-resources` `excel/gcg.rs` rows and `GcgTables`, with parsing tests on
   inline JSON.
-- [ ] Stage 1: crate skeleton, `ids.rs`, `rng.rs` with a fixed-seed golden test.
-- [ ] Stage 1: `dice.rs` tests (sort, pay, roll), then implement.
-- [ ] Stage 1: `state.rs`, `phase.rs` with phase and turn tests against `todo!()`, implement.
-- [ ] Stage 1: `ops.rs` validation tests, implement.
-- [ ] Stage 1: `damage.rs`, `reaction.rs` and `resolve.rs` with generic damage skills only.
-- [ ] Stage 1: `output.rs`, `view.rs` and redaction tests.
-- [ ] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
-- [ ] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
-- [ ] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
+- [x] Stage 1: crate skeleton, `ids.rs`, `rng.rs` with a fixed-seed golden test.
+- [x] Stage 1: `dice.rs` tests (sort, pay, roll), then implement.
+- [x] Stage 1: `state.rs`, `phase.rs` with phase and turn tests against `todo!()`, implement.
+- [x] Stage 1: `ops.rs` validation tests, implement.
+- [x] Stage 1: `damage.rs`, `reaction.rs` and `resolve.rs` with generic damage skills only.
+- [x] Stage 1: `output.rs`, `view.rs` and redaction tests.
+- [x] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
+- [x] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
+- [ ] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
+- [x] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
   the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
+- [ ] Stage 4: add AI moves to the replay test's log once `ai/` exists.
 - [ ] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
   one variant per test.
 - [ ] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
@@ -894,6 +975,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   replace the fallback order where it differs.
 - [ ] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree and the
   tavern NPC deck trees in the pack, with the never-illegal property test.
+- [ ] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime` and the
+  order of `AGHKEPGNNDE` and `NMIOMMNKBEF` (`firstDrawNum`, `secondDrawNum`), then read the rule's
+  timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
+  row without them.
 - [ ] Full gate from `rust.md` after each stage.
 
 ## Open questions
@@ -906,3 +991,49 @@ None.
   037 settle, rather than replay, a room stored under other rules.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#gcg-skill-configs`, `079#gcg-ai-trees-and-timing`.
+- [11-21-2026] (05:15:12) Stage 1 landed: rows, the engine with generic damage skills, the
+  fingerprint and the store. Agent picks:
+  - The opening hand is 5 cards dealt in `Draw`, first side first, as official 3.4 does; Start's
+    confirm operation is skipped.
+  - `DeckList.characters` is a `Vec` and `SeatSetup` gained `kind: SeatKind`; NPC seats hold one
+    to four characters and skip the size and copy limits. `SeatSetupBin` carries it as `npc = 7`
+    (renamed `Built`/`Fixed` and `fixed_deck = 7` by the review fixes below).
+  - `DiceRoll` gained `count`, `SkillResult.element` is a `DamageElement`, and `Zone::Removed`
+    goes out as 0.
+  - Draw emits `MoveCard` then `NewCard`; tuning emits `RemoveCards` then `AddDice`; both
+    opening choices are revealed together.
+  - Dice are re-sorted after rolls, rerolls and tuning, not after paying.
+  - Reaction skills run with the attacker as source; after defeats the side not acting picks
+    first; deadlines are armed from the `now` of the operation that opened the wait.
+  - `PhaseTimers` holds `init_ms`, `reroll_ms`, `action_ms`, `die_select_ms`;
+    `RuleConfig.timers` stays `None` (replaced by the official timer model below).
+  - A shield at 0 points stays in play; the damage `kind` field was dropped as unused.
+  - No hand limit, read as unnamed; wrong, the key is located by value (review fixes below).
+  - `initHpList` in 7.2 holds `{id, condCount}`, so `hp_override` is filled by the host.
+  - The fingerprint hashes the catalog's converted rows, not the raw table rows; declared values
+    are not loaded yet.
+  - `GCGTokenType` values (HP 1, MAX_HP 2, ENERGY 4, MAX_ENERGY 5, SHIELD 7, LIFE 8, attach 9 to
+    15) were recovered from the 7.2 client enum and agree with an older client.
+- [11-21-2026] (06:51:43) Review fixes (`feat/gcg-engine`). Agent picks:
+  - Rounds start at 1 and the round limit ends the duel as the End phase reaches it, as official
+    3.4 `GCGPhaseEnd::onPhaseExit` (`round_limit > round` to go on), so a 15-round limit ends
+    after round 14's End; `RULES_REVISION` is 2.
+  - Redraw draws cards whose id was not returned first (official `is_redraw_same` off).
+  - A played card ends with a `CardUpdate`; the opponent's tuning `AddDice` faces and reroll
+    indices are emptied.
+  - `Awaiting::DieSelect` holds every side whose active character fell, choosing at once.
+  - `SeatKind` is `Built` or `Fixed`; a game row's `cardGroupId` deck goes in as `Fixed`.
+  - A rule enabling a reaction whose skill cannot run is refused at setup; the test catalog's
+    reaction skills deal Physical 1.
+  - Opening hands and the hand limit come from the rule (`firstDrawNum`, `secondDrawNum`,
+    `handCardLimit`, located by value), falling back to official `GCGRule`'s 4, 4 and 99 for a
+    row without them; overdrawn cards leave play and fill `MoveCard.failed`.
+  - `PhaseTimers` is the official base and pools (`turn_ms`, `start_bonus_ms`, `roll_bonus_ms`,
+    `round_bonus_ms`) with the official drain; `initTimeOut` is `RuleConfig.init_timeout_ms` for
+    037's pre-start wait, not an engine wait, since official arms it only for Start's own
+    confirm and re-arms `turnTime` plus `startBonusTime` before the redraw.
+  - `GcgTables` loads under `Area::Gcg` in `ResourcePack`.
+- [11-21-2026] (07:19:35) Second review fixes (`feat/gcg-engine`): round 1 is announced when the
+  opening choice completes; every drawn card, burned ones too, is shown as a hand card before the
+  `MoveCard`; a played card's `CardUpdate` comes first and is revealed to both; a stopping timer
+  sends `OpTimer` with deadline 0; restored pools are full; the rule timer keys task is open.

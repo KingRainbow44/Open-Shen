@@ -1,0 +1,79 @@
+syntax = "proto3";
+package open_shen.gcg_engine;
+
+// A duel's seed-independent setup; a room snapshot is this, the seed and the operation log.
+message DuelSetupBin {
+  uint32 rule = 1;
+  // 0 random, else `Controller::wire`.
+  uint32 first = 2;
+  // Two, in `Controller::index` order.
+  repeated SeatSetupBin seats = 3;
+  // Absent when the setup has no timers.
+  PhaseTimersBin timers = 4;
+}
+
+message SeatSetupBin {
+  repeated uint32 characters = 1;
+  repeated uint32 cards = 2;
+  map<uint32, uint32> card_faces = 3;
+  uint32 card_back = 4;
+  uint32 field_show = 5;
+  repeated uint32 hp_override = 6;
+  // A table deck: the deck limits are not checked.
+  bool fixed_deck = 7;
+}
+
+message PhaseTimersBin {
+  uint64 turn_ms = 1;
+  uint64 start_bonus_ms = 2;
+  uint64 roll_bonus_ms = 3;
+  uint64 round_bonus_ms = 4;
+}
+
+message OperationBin {
+  oneof op {
+    RedrawBin redraw = 1;
+    SelectOnStageBin select_on_stage = 2;
+    RerollBin reroll = 3;
+    AttackBin attack = 4;
+    PlayCardBin play_card = 5;
+    TuneBin tune = 6;
+    PassBin pass = 7;
+    SurrenderBin surrender = 8;
+  }
+}
+
+message RedrawBin {
+  repeated uint32 cards = 1;
+}
+
+message SelectOnStageBin {
+  uint32 character = 1;
+  repeated uint32 dice = 2;
+}
+
+message RerollBin {
+  repeated uint32 dice = 1;
+}
+
+message AttackBin {
+  uint32 skill = 1;
+  repeated uint32 dice = 2;
+}
+
+message PlayCardBin {
+  uint32 card = 1;
+  repeated uint32 dice = 2;
+  repeated uint32 targets = 3;
+  // 0 for none; guids start at 1.
+  uint32 replace = 4;
+}
+
+message TuneBin {
+  uint32 card = 1;
+  uint32 die = 2;
+}
+
+message PassBin {}
+
+message SurrenderBin {}

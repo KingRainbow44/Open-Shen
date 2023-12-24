@@ -1,0 +1,779 @@
+use std::collections::BTreeMap;
+
+use open_shen_resources::{
+    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgElement, GcgLimits, GcgRuleRow,
+    GcgSkillRow, GcgSkillTag, GcgTables,
+};
+
+use crate::damage::DamageElement;
+use crate::dice::{Cost, CostItem, CostKind, Element};
+use crate::error::CatalogError;
+use crate::ids::{CardId, DeckId, RuleId, SkillId};
+use crate::setup::DeckList;
+
+/// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
+pub const RULES_REVISION: u32 = 2;
+
+/// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
+const DEFAULT_OPENING_HAND: u32 = 4;
+/// Official `GCGRule` `hand_zone_max_size`.
+const DEFAULT_HAND_LIMIT: u32 = 99;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CharacterDef {
+    pub id: CardId,
+    pub hp: u32,
+    pub max_energy: u32,
+    /// From its `GCG_TAG_ELEMENT_*` tag; sorts its owner's dice.
+    pub element: Option<Element>,
+    pub skills: Vec<SkillId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardKind {
+    Event,
+    /// Equipment and talents, attached to a character.
+    Modify,
+    Assist,
+    Summon,
+    State,
+    OnStage,
+    Attachment,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardDef {
+    pub id: CardId,
+    pub kind: CardKind,
+    /// `None` when a cost kind is one this engine cannot pay.
+    pub cost: Option<Cost>,
+    pub skills: Vec<SkillId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SkillTag {
+    Normal,
+    Elemental,
+    Burst,
+    Passive,
+    Vehicle,
+}
+
+/// `Effect_Damage_<Element>_<N>`: `N` of that element to the opposing active character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GenericDamage {
+    pub element: DamageElement,
+    pub amount: u32,
+}
+
+/// How a skill runs; a script stays `Unwritten` until the stage 2 interpreter reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkillRun {
+    Generic(GenericDamage),
+    Unwritten,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillDef {
+    pub id: SkillId,
+    pub cost: Option<Cost>,
+    pub tag: Option<SkillTag>,
+    pub energy_recharge: u32,
+    pub script: String,
+    pub run: SkillRun,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reaction {
+    pub id: u32,
+    pub skill: SkillId,
+}
+
+/// `GCGElementReactionExcelConfigData` by unordered element pair, rows in id order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReactionTable {
+    pairs: BTreeMap<(Element, Element), Vec<Reaction>>,
+}
+
+impl ReactionTable {
+    /// The first row for the pair that `enabled` (a rule's `elementReactionList`) allows.
+    pub fn find(&self, first: Element, second: Element, enabled: &[u32]) -> Option<Reaction> {
+        let rows = self.pairs.get(&pair(first, second))?;
+
+        rows.iter()
+            .find(|reaction| enabled.contains(&reaction.id))
+            .copied()
+    }
+
+    fn insert(&mut self, first: Element, second: Element, reaction: Reaction) {
+        let rows = self.pairs.entry(pair(first, second)).or_default();
+        rows.push(reaction);
+        rows.sort_by_key(|reaction| reaction.id);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleConfig {
+    pub id: RuleId,
+    pub draw_per_round: u32,
+    pub reactions: Vec<u32>,
+    pub round_limit: u32,
+    /// `initTimeOut`, the host's wait for every client to load before `Duel::start`.
+    pub init_timeout_ms: Option<u64>,
+    /// The opening hand of the side that acts first.
+    pub first_hand: u32,
+    pub second_hand: u32,
+    pub hand_limit: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeckLimits {
+    pub deck_size: usize,
+    pub character_count: usize,
+    pub copy_limit: usize,
+}
+
+/// Everything a duel reads from the pack, by id.
+#[derive(Clone, Debug, Default)]
+pub struct CardCatalog {
+    characters: BTreeMap<CardId, CharacterDef>,
+    cards: BTreeMap<CardId, CardDef>,
+    skills: BTreeMap<SkillId, SkillDef>,
+    reactions: ReactionTable,
+    rules: BTreeMap<RuleId, RuleConfig>,
+    decks: BTreeMap<DeckId, DeckList>,
+    limits: DeckLimits,
+    scripts: BTreeMap<String, Box<[u8]>>,
+}
+
+impl CardCatalog {
+    pub fn load(tables: &GcgTables) -> Result<Self, Vec<CatalogError>> {
+        let mut errors = Vec::new();
+
+        let skills: BTreeMap<SkillId, SkillDef> = tables
+            .skills
+            .iter()
+            .map(|row| (SkillId(row.id), skill_def(row)))
+            .collect();
+        let mut check = |owner: CardId, list: &[u32]| {
+            let missing = list
+                .iter()
+                .filter(|id| !skills.contains_key(&SkillId(**id)));
+            errors.extend(missing.map(|id| CatalogError::MissingSkill(owner, SkillId(*id))));
+        };
+        for row in tables.characters.iter() {
+            check(CardId(row.id), &row.skill_list);
+        }
+        for row in tables.cards.iter() {
+            check(CardId(row.id), &row.skill_list);
+        }
+
+        let mut reactions = ReactionTable::default();
+        for row in tables.reactions.iter() {
+            let skill = SkillId(row.skill_id);
+            if !skills.contains_key(&skill) {
+                errors.push(CatalogError::MissingReactionSkill(row.id, skill));
+            }
+            let (Some(first), Some(second)) =
+                (element(row.element_type1), element(row.element_type2))
+            else {
+                continue;
+            };
+            reactions.insert(first, second, Reaction { id: row.id, skill });
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+
+        let catalog = Self {
+            characters: tables.characters.iter().map(character_def).collect(),
+            cards: tables.cards.iter().map(card_def).collect(),
+            skills,
+            reactions,
+            rules: rules(tables),
+            decks: tables
+                .decks
+                .iter()
+                .map(|row| {
+                    (
+                        DeckId(row.id),
+                        deck_list(&row.character_list, &row.card_list),
+                    )
+                })
+                .collect(),
+            limits: deck_limits(tables.limits),
+            scripts: tables.scripts.clone(),
+        };
+
+        Ok(catalog)
+    }
+
+    /// True when the card is known and every skill of it can run.
+    pub fn is_playable(&self, card: CardId) -> bool {
+        let (cost_known, skills) = match (self.characters.get(&card), self.cards.get(&card)) {
+            (Some(character), _) => (true, &character.skills),
+            (None, Some(card)) => (card.cost.is_some(), &card.skills),
+            (None, None) => return false,
+        };
+
+        cost_known && skills.iter().all(|skill| self.can_run(*skill))
+    }
+
+    /// Characters and cards of `deck` that are not playable, sorted, each once.
+    pub fn unplayable(&self, deck: &DeckList) -> Vec<CardId> {
+        let mut unplayable: Vec<CardId> = deck
+            .characters
+            .iter()
+            .chain(&deck.cards)
+            .copied()
+            .filter(|card| !self.is_playable(*card))
+            .collect();
+        unplayable.sort_unstable();
+        unplayable.dedup();
+
+        unplayable
+    }
+
+    /// Skills of the reactions `rule` enables that cannot run, sorted, each once.
+    pub fn unrunnable_reactions(&self, rule: &RuleConfig) -> Vec<SkillId> {
+        let mut skills: Vec<SkillId> = Vec::new();
+        for reaction in self.reactions.pairs.values().flatten() {
+            if rule.reactions.contains(&reaction.id) && !self.can_run(reaction.skill) {
+                skills.push(reaction.skill);
+            }
+        }
+        skills.sort_unstable();
+        skills.dedup();
+
+        skills
+    }
+
+    fn can_run(&self, skill: SkillId) -> bool {
+        self.skills
+            .get(&skill)
+            .is_some_and(|skill| skill.cost.is_some() && matches!(skill.run, SkillRun::Generic(_)))
+    }
+
+    pub fn character(&self, id: CardId) -> Option<&CharacterDef> {
+        self.characters.get(&id)
+    }
+
+    pub fn card(&self, id: CardId) -> Option<&CardDef> {
+        self.cards.get(&id)
+    }
+
+    pub fn skill(&self, id: SkillId) -> Option<&SkillDef> {
+        self.skills.get(&id)
+    }
+
+    pub fn rule(&self, id: RuleId) -> Option<&RuleConfig> {
+        self.rules.get(&id)
+    }
+
+    pub fn deck(&self, id: DeckId) -> Option<&DeckList> {
+        self.decks.get(&id)
+    }
+
+    pub fn reactions(&self) -> &ReactionTable {
+        &self.reactions
+    }
+
+    pub fn limits(&self) -> DeckLimits {
+        self.limits
+    }
+
+    /// Stable across processes and builds while the rules are unchanged; never `DefaultHasher`.
+    pub fn fingerprint(&self) -> u64 {
+        self.fingerprint_at(RULES_REVISION)
+    }
+
+    fn fingerprint_at(&self, revision: u32) -> u64 {
+        let mut out = Vec::new();
+        put(&mut out, revision);
+        put_len(&mut out, self.characters.len());
+        for def in self.characters.values() {
+            put_all(&mut out, &[def.id.0, def.hp, def.max_energy]);
+            put(&mut out, def.element.map_or(0, Element::die_side));
+            put_ids(&mut out, def.skills.iter().map(|id| id.0));
+        }
+        put_len(&mut out, self.cards.len());
+        for def in self.cards.values() {
+            put_all(&mut out, &[def.id.0, def.kind as u32]);
+            put_cost(&mut out, def.cost.as_ref());
+            put_ids(&mut out, def.skills.iter().map(|id| id.0));
+        }
+        put_len(&mut out, self.skills.len());
+        for def in self.skills.values() {
+            put(&mut out, def.id.0);
+            put_cost(&mut out, def.cost.as_ref());
+            put(&mut out, def.tag.map_or(0, |tag| tag as u32 + 1));
+            put(&mut out, def.energy_recharge);
+            put_bytes(&mut out, def.script.as_bytes());
+        }
+        put_len(&mut out, self.reactions.pairs.len());
+        for ((first, second), reactions) in &self.reactions.pairs {
+            put_all(&mut out, &[first.die_side(), second.die_side()]);
+            put_len(&mut out, reactions.len());
+            for reaction in reactions {
+                put_all(&mut out, &[reaction.id, reaction.skill.0]);
+            }
+        }
+        put_len(&mut out, self.rules.len());
+        for rule in self.rules.values() {
+            put_all(
+                &mut out,
+                &[rule.id.0, rule.draw_per_round, rule.round_limit],
+            );
+            put_all(
+                &mut out,
+                &[rule.first_hand, rule.second_hand, rule.hand_limit],
+            );
+            put_ids(&mut out, rule.reactions.iter().copied());
+        }
+        put_len(&mut out, self.decks.len());
+        for (id, deck) in &self.decks {
+            put(&mut out, id.0);
+            put_ids(&mut out, deck.characters.iter().map(|id| id.0));
+            put_ids(&mut out, deck.cards.iter().map(|id| id.0));
+        }
+        let limits = self.limits;
+        put_len(&mut out, limits.deck_size);
+        put_len(&mut out, limits.character_count);
+        put_len(&mut out, limits.copy_limit);
+        put_len(&mut out, self.scripts.len());
+        for (name, script) in &self.scripts {
+            put_bytes(&mut out, name.as_bytes());
+            put_bytes(&mut out, script);
+        }
+
+        xxhash_rust::xxh3::xxh3_64(&out)
+    }
+}
+
+fn put(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_all(out: &mut Vec<u8>, values: &[u32]) {
+    for &value in values {
+        put(out, value);
+    }
+}
+
+fn put_len(out: &mut Vec<u8>, len: usize) {
+    out.extend_from_slice(&(len as u64).to_le_bytes());
+}
+
+fn put_ids(out: &mut Vec<u8>, ids: impl ExactSizeIterator<Item = u32>) {
+    put_len(out, ids.len());
+    ids.for_each(|id| put(out, id));
+}
+
+fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
+    put_len(out, bytes.len());
+    out.extend_from_slice(bytes);
+}
+
+/// Element costs take their die side; the other kinds sit past every side.
+fn put_cost(out: &mut Vec<u8>, cost: Option<&Cost>) {
+    let Some(cost) = cost else {
+        put_len(out, usize::MAX);
+        return;
+    };
+    put_len(out, cost.0.len());
+    for item in &cost.0 {
+        let kind = match item.kind {
+            CostKind::Element(element) => element.die_side(),
+            CostKind::Matching => 100,
+            CostKind::Unaligned => 101,
+            CostKind::Energy => 102,
+            CostKind::Legend => 103,
+        };
+        put_all(out, &[kind, u32::from(item.count)]);
+    }
+}
+
+fn pair(first: Element, second: Element) -> (Element, Element) {
+    (first.min(second), first.max(second))
+}
+
+fn element(element: GcgElement) -> Option<Element> {
+    match element {
+        GcgElement::Cryo => Some(Element::Cryo),
+        GcgElement::Hydro => Some(Element::Hydro),
+        GcgElement::Pyro => Some(Element::Pyro),
+        GcgElement::Electro => Some(Element::Electro),
+        GcgElement::Anemo => Some(Element::Anemo),
+        GcgElement::Geo => Some(Element::Geo),
+        GcgElement::Dendro => Some(Element::Dendro),
+        GcgElement::Unknown => None,
+    }
+}
+
+fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
+    let element = row.tag_list.iter().find_map(|tag| {
+        let name = tag.strip_prefix("GCG_TAG_ELEMENT_")?;
+        Element::ALL
+            .into_iter()
+            .find(|element| format!("{element:?}").eq_ignore_ascii_case(name))
+    });
+    let def = CharacterDef {
+        id: CardId(row.id),
+        hp: row.hp,
+        max_energy: row.max_energy,
+        element,
+        skills: row.skill_list.iter().copied().map(SkillId).collect(),
+    };
+
+    (def.id, def)
+}
+
+fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
+    let kind = match row.card_type {
+        GcgCardType::Event => CardKind::Event,
+        GcgCardType::Modify => CardKind::Modify,
+        GcgCardType::Assist => CardKind::Assist,
+        GcgCardType::Summon => CardKind::Summon,
+        GcgCardType::State => CardKind::State,
+        GcgCardType::OnStage => CardKind::OnStage,
+        GcgCardType::Attachment => CardKind::Attachment,
+        GcgCardType::Character | GcgCardType::Unknown => CardKind::Unknown,
+    };
+    let def = CardDef {
+        id: CardId(row.id),
+        kind,
+        cost: convert_cost(&row.cost_list),
+        skills: row.skill_list.iter().copied().map(SkillId).collect(),
+    };
+
+    (def.id, def)
+}
+
+fn skill_def(row: &GcgSkillRow) -> SkillDef {
+    let tag = row.skill_tag_list.iter().find_map(|tag| match tag {
+        GcgSkillTag::Normal => Some(SkillTag::Normal),
+        GcgSkillTag::Elemental => Some(SkillTag::Elemental),
+        GcgSkillTag::Burst => Some(SkillTag::Burst),
+        GcgSkillTag::Passive => Some(SkillTag::Passive),
+        GcgSkillTag::Vehicle => Some(SkillTag::Vehicle),
+        GcgSkillTag::None | GcgSkillTag::Unknown => None,
+    });
+    let run = generic_damage(&row.skill_json).map_or(SkillRun::Unwritten, SkillRun::Generic);
+
+    SkillDef {
+        id: SkillId(row.id),
+        cost: convert_cost(&row.cost_list),
+        tag,
+        energy_recharge: row.energy_recharge,
+        script: row.skill_json.clone(),
+        run,
+    }
+}
+
+fn convert_cost(list: &[GcgCost]) -> Option<Cost> {
+    let mut items = Vec::with_capacity(list.len());
+    for cost in list {
+        let kind = match cost.cost_type {
+            GcgCostType::DiceCryo => CostKind::Element(Element::Cryo),
+            GcgCostType::DiceHydro => CostKind::Element(Element::Hydro),
+            GcgCostType::DicePyro => CostKind::Element(Element::Pyro),
+            GcgCostType::DiceElectro => CostKind::Element(Element::Electro),
+            GcgCostType::DiceAnemo => CostKind::Element(Element::Anemo),
+            GcgCostType::DiceGeo => CostKind::Element(Element::Geo),
+            GcgCostType::DiceDendro => CostKind::Element(Element::Dendro),
+            GcgCostType::DiceSame => CostKind::Matching,
+            GcgCostType::DiceVoid => CostKind::Unaligned,
+            GcgCostType::Energy => CostKind::Energy,
+            GcgCostType::Legend => CostKind::Legend,
+            GcgCostType::Unknown => return None,
+        };
+        let count = u8::try_from(cost.count).ok()?;
+        items.push(CostItem { kind, count });
+    }
+
+    Some(Cost(items))
+}
+
+fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
+    let rule = |row: &GcgRuleRow| RuleConfig {
+        id: RuleId(row.id),
+        draw_per_round: row.draw_card_num,
+        reactions: row.element_reaction_list.clone(),
+        round_limit: tables.limits.round_limit,
+        init_timeout_ms: (row.init_time_out > 0).then(|| u64::from(row.init_time_out) * 1000),
+        first_hand: or_default(row.first_draw_num, DEFAULT_OPENING_HAND),
+        second_hand: or_default(row.second_draw_num, DEFAULT_OPENING_HAND),
+        hand_limit: or_default(row.hand_card_limit, DEFAULT_HAND_LIMIT),
+    };
+
+    tables
+        .rules
+        .iter()
+        .map(|row| (RuleId(row.id), rule(row)))
+        .collect()
+}
+
+/// A rule row without the key keeps official `GCGRule`'s own default.
+fn or_default(value: u32, default: u32) -> u32 {
+    if value == 0 { default } else { value }
+}
+
+fn deck_list(characters: &[u32], cards: &[u32]) -> DeckList {
+    DeckList {
+        characters: characters.iter().copied().map(CardId).collect(),
+        cards: cards.iter().copied().map(CardId).collect(),
+    }
+}
+
+fn deck_limits(limits: GcgLimits) -> DeckLimits {
+    let size = |value: u32| usize::try_from(value).expect("a deck limit fits usize");
+
+    DeckLimits {
+        deck_size: size(limits.deck_size),
+        character_count: size(limits.character_count),
+        copy_limit: size(limits.copy_limit),
+    }
+}
+
+/// `Some` for an `Effect_Damage_<Element>_<N>` name, synthesised instead of a script.
+pub fn generic_damage(name: &str) -> Option<GenericDamage> {
+    let rest = name.strip_prefix("Effect_Damage_")?;
+    let (element, amount) = rest.split_once('_')?;
+    let element = match element {
+        "Physic" => DamageElement::Physical,
+        "Ice" => DamageElement::Of(Element::Cryo),
+        "Water" => DamageElement::Of(Element::Hydro),
+        "Fire" => DamageElement::Of(Element::Pyro),
+        "Elec" => DamageElement::Of(Element::Electro),
+        "Wind" => DamageElement::Of(Element::Anemo),
+        "Rock" => DamageElement::Of(Element::Geo),
+        "Grass" => DamageElement::Of(Element::Dendro),
+        _ => return None,
+    };
+    let amount: u32 = amount.parse().ok().filter(|amount| *amount > 0)?;
+
+    Some(GenericDamage { element, amount })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TestCatalog;
+
+    #[test]
+    fn generic_damage_skill_names_synthesise_one_damage_effect() {
+        let ice = generic_damage("Effect_Damage_Ice_3");
+        let physical = generic_damage("Effect_Damage_Physic_10");
+
+        assert_eq!(
+            ice,
+            Some(GenericDamage {
+                element: DamageElement::Of(Element::Cryo),
+                amount: 3
+            })
+        );
+        assert_eq!(
+            physical,
+            Some(GenericDamage {
+                element: DamageElement::Physical,
+                amount: 10
+            })
+        );
+        assert_eq!(
+            generic_damage("Effect_Damage_Grass_1").map(|damage| damage.element),
+            Some(DamageElement::Of(Element::Dendro))
+        );
+        for name in [
+            "Effect_Damage_Fire_0",
+            "Effect_Damage_Lava_2",
+            "Effect_Damage_Fire_2_Extra",
+            "Char_Skill_11012",
+        ] {
+            assert_eq!(generic_damage(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_card_is_playable_only_when_every_skill_can_run() {
+        let catalog = CardCatalog::for_tests()
+            .skill(9001, "Card_Event_9001", SkillTag::Normal, &[], 0)
+            .character(1901, 10, 2, Element::Geo, &[19011, 9001])
+            .skill(19011, "Effect_Damage_Rock_2", SkillTag::Normal, &[], 1)
+            .build();
+
+        assert!(catalog.is_playable(CardId(1101)));
+        assert!(catalog.is_playable(TestCatalog::EVENT));
+        assert!(catalog.is_playable(TestCatalog::SUPPORT));
+        assert!(!catalog.is_playable(TestCatalog::UNWRITTEN));
+        assert!(!catalog.is_playable(CardId(1901)));
+        assert!(!catalog.is_playable(CardId(424242)));
+    }
+
+    #[test]
+    fn unplayable_lists_each_unplayable_card_of_a_deck_once_in_order() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut deck = TestCatalog::deck();
+        deck.cards[0] = TestCatalog::UNWRITTEN;
+        deck.cards[1] = TestCatalog::UNWRITTEN;
+        deck.cards[2] = CardId(7);
+
+        let unplayable = catalog.unplayable(&deck);
+
+        assert_eq!(unplayable, [CardId(7), TestCatalog::UNWRITTEN]);
+        assert!(catalog.unplayable(&TestCatalog::deck()).is_empty());
+    }
+
+    #[test]
+    fn a_card_naming_a_missing_skill_fails_the_load() {
+        let errors = CardCatalog::for_tests()
+            .character(1901, 10, 2, Element::Geo, &[19011])
+            .try_build()
+            .unwrap_err();
+
+        assert_eq!(
+            errors,
+            [CatalogError::MissingSkill(CardId(1901), SkillId(19011))]
+        );
+    }
+
+    #[test]
+    fn the_reaction_table_is_unordered_and_limited_by_the_rule() {
+        let catalog = CardCatalog::for_tests()
+            .reaction(121, Element::Cryo, Element::Pyro, 101)
+            .build();
+        let table = catalog.reactions();
+
+        let melt = table.find(Element::Pyro, Element::Cryo, &[101, 102]);
+        let other_rule = table.find(Element::Cryo, Element::Pyro, &[121]);
+
+        assert_eq!(
+            melt,
+            Some(Reaction {
+                id: 101,
+                skill: SkillId(101)
+            })
+        );
+        assert_eq!(other_rule.map(|reaction| reaction.id), Some(121));
+        assert_eq!(table.find(Element::Cryo, Element::Pyro, &[102]), None);
+        assert_eq!(table.find(Element::Cryo, Element::Dendro, &[101]), None);
+    }
+
+    #[test]
+    fn rules_take_the_round_limit_and_deck_limits_from_the_constants() {
+        let catalog = CardCatalog::for_tests().build();
+
+        let rule = catalog.rule(TestCatalog::RULE).unwrap();
+
+        assert_eq!(rule.round_limit, 15);
+        assert_eq!(rule.draw_per_round, 2);
+        assert_eq!(
+            (rule.first_hand, rule.second_hand, rule.hand_limit),
+            (5, 5, 10)
+        );
+        let unset = CardCatalog::for_tests().hands(0, 0, 0).build();
+        let unset = unset.rule(TestCatalog::RULE).unwrap();
+        assert_eq!(
+            (unset.first_hand, unset.second_hand, unset.hand_limit),
+            (4, 4, 99)
+        );
+        assert_eq!(rule.init_timeout_ms, Some(100_000));
+        assert_eq!(
+            catalog.limits(),
+            DeckLimits {
+                deck_size: 30,
+                character_count: 3,
+                copy_limit: 2
+            }
+        );
+    }
+
+    #[test]
+    fn costs_convert_and_an_unknown_cost_kind_leaves_none() {
+        let catalog = CardCatalog::for_tests().build();
+
+        let burst = catalog.skill(SkillId(11013)).unwrap();
+
+        assert_eq!(burst.cost.as_ref().unwrap().energy(), 2);
+        assert_eq!(burst.cost.as_ref().unwrap().dice_count(), 3);
+        assert_eq!(burst.tag, Some(SkillTag::Burst));
+        assert_eq!(
+            catalog.character(CardId(1101)).unwrap().element,
+            Some(Element::Cryo)
+        );
+        let odd = [GcgCost {
+            cost_type: GcgCostType::Unknown,
+            count: 1,
+        }];
+        assert_eq!(convert_cost(&odd), None);
+    }
+
+    #[test]
+    fn the_test_pack_loads_with_its_generic_skills_synthesised() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            return;
+        };
+        let config = open_shen_resources::ResourcesConfig { path: path.into() };
+        let pack = open_shen_resources::PackDir::open(&config).unwrap();
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let normal = catalog.skill(SkillId(11011)).unwrap();
+        assert_eq!(
+            normal.run,
+            SkillRun::Generic(GenericDamage {
+                element: DamageElement::Physical,
+                amount: 2
+            })
+        );
+        assert_eq!(normal.cost.as_ref().unwrap().dice_count(), 3);
+        let rule = catalog.rule(RuleId(1)).unwrap();
+        assert_eq!(rule.reactions.len(), 17);
+        assert_eq!(
+            (rule.first_hand, rule.second_hand, rule.hand_limit),
+            (5, 5, 10)
+        );
+        let melt = catalog
+            .reactions()
+            .find(Element::Pyro, Element::Cryo, &[101]);
+        assert_eq!(melt.map(|reaction| reaction.skill), Some(SkillId(101)));
+        assert_eq!(catalog.deck(DeckId(1)).unwrap().cards.len(), 30);
+        assert!(!catalog.is_playable(CardId(1101)));
+    }
+
+    const GOLDEN_FINGERPRINT: u64 = 0x204a_dd3b_f5e7_66f6;
+
+    #[test]
+    fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
+        let first = CardCatalog::for_tests().build();
+        let second = CardCatalog::for_tests().build();
+
+        assert_eq!(first.fingerprint(), second.fingerprint());
+        assert_eq!(first.fingerprint(), GOLDEN_FINGERPRINT);
+    }
+
+    #[test]
+    fn changing_a_row_a_script_or_the_rules_revision_changes_the_fingerprint() {
+        let base = CardCatalog::for_tests().build();
+        let row = CardCatalog::for_tests()
+            .character(1101, 11, 2, Element::Cryo, &[11011, 11012, 11013])
+            .build();
+        let mut tables = CardCatalog::for_tests().tables();
+        tables
+            .scripts
+            .insert("Card_Event_330001".into(), Box::from(&b"{}"[..]));
+        let script = CardCatalog::load(&tables).unwrap();
+
+        let fingerprints = [
+            base.fingerprint(),
+            row.fingerprint(),
+            script.fingerprint(),
+            base.fingerprint_at(RULES_REVISION + 1),
+        ];
+
+        for (index, fingerprint) in fingerprints.iter().enumerate() {
+            assert!(!fingerprints[..index].contains(fingerprint), "{index}");
+        }
+    }
+}

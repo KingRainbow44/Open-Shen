@@ -1,0 +1,59 @@
+use std::collections::BTreeMap;
+
+use crate::ids::{CardId, Controller, RuleId};
+
+/// Three characters and 30 cards when built; a fixed deck holds one to four characters.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeckList {
+    pub characters: Vec<CardId>,
+    pub cards: Vec<CardId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstHand {
+    Random,
+    Fixed(Controller),
+}
+
+/// A game row's `cardGroupId` deck goes in as `Fixed` even for a player, as an NPC's does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatKind {
+    /// Size, character count and copy limits apply.
+    Built,
+    /// A `GCGDeckExcelConfigData` deck: official ones break the limits, so only 1 to 4 characters.
+    Fixed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatSetup {
+    pub kind: SeatKind,
+    pub deck: DeckList,
+    pub card_faces: BTreeMap<CardId, u32>,
+    pub card_back: u32,
+    pub field_show: u32,
+    /// Per character slot, 0 keeps the card's own HP; empty for built decks.
+    pub hp_override: Vec<u32>,
+}
+
+/// Official `GCGOperationTimer`: each wait gets `turn_ms` plus what is left of its phase's pool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PhaseTimers {
+    /// `turnTime`, the base of every wait.
+    pub turn_ms: u64,
+    /// `startBonusTime`, the pool of the redraw and the opening character choice.
+    pub start_bonus_ms: u64,
+    /// `rollBonusTime`, the pool of the reroll.
+    pub roll_bonus_ms: u64,
+    /// `roundTime`, the pool of a round's actions and forced choices.
+    pub round_bonus_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DuelSetup {
+    pub rule: RuleId,
+    pub first: FirstHand,
+    /// Indexed by `Controller::index`.
+    pub seats: [SeatSetup; 2],
+    /// Multi's configured timers, since the 7.2 rule rows' timer keys are not all located.
+    pub timers: Option<PhaseTimers>,
+}

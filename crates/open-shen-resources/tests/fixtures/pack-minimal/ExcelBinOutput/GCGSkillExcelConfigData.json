@@ -1,0 +1,3 @@
+[
+  {"id": 9011, "costList": [{"costType": "GCG_COST_DICE_VOID", "count": 3}, {}], "energyRecharge": 1, "skillJson": "Effect_Damage_Physic_1", "skillTagList": ["GCG_SKILL_TAG_A"]}
+]
