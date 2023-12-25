@@ -201,6 +201,9 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         return;
     };
     let id = event.watcher_id.id;
+    // A login can queue a re-added watcher's event that a new day's refresh then replaces.
+    let live_finished = watcher::progress(world, player, event.watcher_id)
+        .is_some_and(|live| live.status == WatcherStatus::Finished);
     let Some(mut pass) = world.get_mut::<BattlePass>(player) else {
         return;
     };
@@ -211,7 +214,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.status != WatcherStatus::Finished {
         return send_missions(world, player, &[id]);
     }
-    if *status != MissionStatus::Unfinished {
+    if *status != MissionStatus::Unfinished || !live_finished {
         return;
     }
 
@@ -875,6 +878,23 @@ mod tests {
 
         harness.set_now(at("2026-11-19 04:00:00"));
         daily_refresh(&mut harness);
+
+        assert_eq!(
+            harness.pass().missions[&DAILY_MISSION],
+            MissionStatus::Unfinished
+        );
+        let progress = watcher::progress(&harness.world, harness.player, watcher_id(DAILY_MISSION));
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    #[test]
+    fn a_relog_on_a_new_day_drops_the_old_watchers_finished_event() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+
+        harness.set_now(at("2026-11-19 04:00:00"));
+        harness.relog();
 
         assert_eq!(
             harness.pass().missions[&DAILY_MISSION],
