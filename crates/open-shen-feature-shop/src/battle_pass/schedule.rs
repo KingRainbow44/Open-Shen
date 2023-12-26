@@ -365,8 +365,8 @@ fn refresh_schedule(
     current: Option<(u32, Season)>,
     changes: &mut Changes,
 ) {
-    let open = current.map(|(id, _)| id);
-    if pass.schedule_id.is_some() && pass.season_id != open {
+    let another_season = current.is_some_and(|(id, _)| pass.season_id != Some(id));
+    if pass.schedule_id.is_some() && another_season {
         finish(pass, changes);
     }
     if let Some((id, season)) = current
@@ -711,28 +711,28 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_season_drops_its_missions_but_keeps_the_pass() {
+    fn a_closed_season_leaves_the_pass_alone() {
         let mut harness = Harness::new();
         harness.open_season(SEASON, SCHEDULE);
         harness.pass_mut().level = 2;
         harness.pass_mut().track = Track::Paid;
+        let before = harness.pass();
 
         apply_battle_pass_windows(&mut harness.world, 100, []);
         harness.settle();
 
-        let pass = harness.pass();
-        assert_eq!(
-            (pass.season_id, pass.schedule_id, pass.level, pass.track),
-            (Some(SEASON), None, 2, Track::Paid)
-        );
-        assert!(pass.missions.is_empty());
+        assert_eq!(harness.pass(), before);
     }
 
     #[test]
-    fn a_season_reopened_after_a_gap_keeps_its_level_and_regains_its_missions() {
+    fn a_season_reopened_after_a_gap_gives_no_mission_back() {
         let mut harness = Harness::new();
         harness.open_season(SEASON, SCHEDULE);
         harness.pass_mut().level = 2;
+        harness
+            .pass_mut()
+            .missions
+            .insert(SCHEDULE_MISSION, MissionStatus::PointTaken);
         apply_battle_pass_windows(&mut harness.world, 100, []);
         harness.settle();
 
@@ -752,7 +752,7 @@ mod tests {
         );
         assert_eq!(
             pass.missions.get(&SCHEDULE_MISSION),
-            Some(&MissionStatus::Unfinished)
+            Some(&MissionStatus::PointTaken)
         );
     }
 
