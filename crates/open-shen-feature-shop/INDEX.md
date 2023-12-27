@@ -28,7 +28,7 @@ admin.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
   refresh, open state 1300 opening and every window change, none before the first calendar; a
-  closed season keeps the pass, cross watchers restart weekly, missions are watchers re-added on
+  closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
   - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.

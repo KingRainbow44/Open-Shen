@@ -261,12 +261,12 @@ rerun one schedule row as a fresh season. Nothing refreshes until the first cale
 `DailyRefresh`, open state 1300 opening and every `apply_battle_pass_windows`, as official
 `tryRefreshSchedule` and `tryRefreshMission`:
 
-1. The running season (`schedule_id` set) is not the open one: finish it, dropping every mission
-   and clearing `schedule_id` and `last_refresh`; level, points, track and claims stay with
-   `season_id`.
+1. Another season id opens while one runs (`schedule_id` set): finish it, dropping every mission
+   and clearing `schedule_id` and `last_refresh`. While no season is open the pass, missions
+   included, is left alone.
 2. An open season while none runs: a `season_id` other than the open one resets the pass first;
    then the season's schedule missions are added. A season that closes and reopens under the same
-   id keeps its level, track and claims, and gets its schedule missions back as new.
+   id finds its pass still running and changes nothing, so no mission can be claimed twice.
 3. Each new week the cross-schedule watchers (`..._CYCLE_CROSS_SCHEDULE`, kept in
    `cross_watchers`) are removed and added again, season or not; the missions are not touched.
 4. Inside a season, on a new day, the daily missions are replaced; when the cycle index moves
@@ -368,9 +368,11 @@ Official 3.4 over the text above, where they differ:
   change, and a finished season drops every mission. Official draws the non-forced cycle missions
   at random; no 7.2 schedule has more than the const allows, so all are kept. In 7.2 every
   `CYCLE` row is disused, so the 12 cross rows are the only weekly missions.
-- A season closing keeps the pass (official keeps the schedule's bin); only another season id
-  starts it over. Official refuses to restart a schedule it already holds; a season reopened
-  under the same id resumes instead, with its schedule missions new.
+- A season closing leaves the pass alone (official keeps the schedule's bin); only another season
+  id finishes it and starts over. A season reopened under the same id finds it still running, as
+  official refuses to restart a schedule it already holds.
+- A mission becomes finished only while its live watcher is: a login can queue a re-added
+  watcher's event that the new day's refresh then replaces.
 - The pass waits for the first calendar: world start fetches it off-task, and a refresh against
   the empty copy would have ended every running season.
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
@@ -598,3 +600,5 @@ None.
   card runs until its expiry day and pays the day before `OrderFinishNotify`; the recommend tab
   and its buys; `open_shen::feature::shop`. Design, Persistence, Data and the in-game list follow
   the build. Open: the paid track's admin unlock (035 and 034 need a battle pass kind).
+- [11-21-2026] (07:32:23) Orchestrator fixes after review round 2: a closed season leaves the
+  pass alone and a same-id reopen changes nothing; a stale finished event is dropped.
