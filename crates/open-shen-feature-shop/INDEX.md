@@ -1,0 +1,72 @@
+# Index of `open-shen-feature-shop/`
+
+Shops, the battle pass and recharge (plan 064): goods limits and refresh cycles, rotating goods,
+buying, battle pass seasons from operator calendar entries, and recharge products granted only by
+admin.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_shop`.
+- `proto/save.proto`: Save messages `ShopCompBin`, `BattlePassCompBin` and `RechargeCompBin` with
+  their records; pinned by `proto/schema.lock`.
+- `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
+  `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
+  (each option on its own),
+  `SetBattlePassViewedReq`, `GetBattlePassProductReq` (no product id: play type codes are
+  unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
+    claim its points; the pass level bar moves.
+  - [ ] **In-game:** with a season running, claim a free level reward; the items arrive and the
+    reward shows as claimed after a relog.
+- `src/battle_pass/mod.rs`: `BattlePass`, `Track`, `RewardTag` and `MissionStatus`.
+- `src/battle_pass/points.rs`: `add_points`, official `addPoint`: leftover points stay at the last
+  level, which takes no more.
+- `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
+  `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
+  refresh, open state 1300 opening and every window change, none before the first calendar; a
+  closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
+  spawn, and the reminder mail.
+  - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+    opens without a relog and lists its missions.
+- `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pin.
+- `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/recharge.rs`: `Product`, `grant_product` (cards and the paid pass; crystal products are
+  refused, and a card grants no crystals, as nothing adds genesis crystals yet), the card daily
+  primogems, the mall product lists, and the refused `RechargeReq` and
+  `TakeResinCardDailyRewardReq`.
+  - [ ] **In-game:** open the crystal top-up page; the products show with prices, and choosing one
+    shows a failure without charging or hanging.
+  - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
+    and after the next daily reset the daily primogems arrive with the card notice.
+- `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
+  save parts; unknown track and status codes are dropped on load.
+- `src/shop/buy.rs`: `check_buy` (official `checkBuyGoods` order) and `apply_buy` (pay, grant,
+  record, the `TRIGGER_BUY_SHOP_GOODS` report and the save request).
+  - [ ] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
+    the item arrives; relog and the count is still lower.
+  - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
+    the limit and nothing is charged.
+- `src/shop/goods.rs`: `goods_view`: visibility, level range and quest preconditions, the bought
+  count of the current cycle and what is left.
+- `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
+  package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
+  `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
+  only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (empty).
+  - [ ] **In-game:** open Paimon's Bargains; the stardust and starglitter tabs list goods with
+    their limits and refresh dates.
+  - [ ] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
+- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor).
+- `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
+  `next_refresh` and the day, week and wall clock helpers.
+- `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
+  - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
+    on sale match the official rotation for the current month from the 2020-10-01 anchor.
+- `src/testing.rs`: Test-only shop, battle pass and product tables over made-up items, and a
+  `Harness` with one level 30 player that catches its mails.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
+  battle pass reward lists and schedule fields, the Welkin card's product id and the recommend
+  tab's row.

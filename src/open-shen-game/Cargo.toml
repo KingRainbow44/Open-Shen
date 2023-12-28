@@ -18,6 +18,7 @@ feature-exploration = ["dep:open-shen-feature-exploration"]
 feature-gacha = ["dep:open-shen-feature-gacha"]
 # Links the crate either way: the mail glue sends overflow mails with or without the plugin.
 feature-mail = []
+feature-shop = ["dep:open-shen-feature-shop"]
 feature-social = ["dep:open-shen-feature-social"]
 feature-tower = ["dep:open-shen-feature-tower"]
 feature-widget = ["dep:open-shen-feature-widget"]
@@ -40,6 +41,7 @@ open-shen-feature-exploration = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true }
 open-shen-feature-match = { workspace = true }
+open-shen-feature-shop = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }
 open-shen-feature-widget = { workspace = true, optional = true }

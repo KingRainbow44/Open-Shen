@@ -1,0 +1,82 @@
+//! Shops, the battle pass and recharge products.
+
+pub mod battle_pass;
+pub mod proto;
+pub mod recharge;
+pub mod save;
+pub mod shop;
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::event::PlayerEvent;
+use open_shen_proto::Command;
+
+pub use battle_pass::{BattlePassWindows, RawSeasonEntry, apply_battle_pass_windows};
+pub use recharge::{Product, grant_product};
+pub use shop::ShopRules;
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "feature-shop",
+    api: 1,
+    build,
+};
+
+/// The game's burst rank; a test pins it to its table.
+const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_player_watcher::PLUGIN);
+    r.persist(save::SHOP);
+    r.persist(save::BATTLE_PASS);
+    r.persist(save::RECHARGE);
+    r.init_world(init);
+    r.init_world(battle_pass::schedule::init);
+    r.on_player(PlayerPhase::Spawned, battle_pass::schedule::on_spawned);
+    r.on_player(PlayerPhase::Login, battle_pass::schedule::on_login);
+    r.on_event(battle_pass::schedule::on_progressed);
+    r.on_event::<PlayerEvent>(battle_pass::schedule::on_player_event);
+    r.on_request(shop::handlers::on_get_shopmall_data);
+    r.on_request(shop::handlers::on_get_shop);
+    r.on_request(shop::handlers::on_buy_goods);
+    r.on_request(shop::handlers::on_batch_buy_goods);
+    r.on_request(shop::handlers::on_get_activity_shop_sheet_info);
+    r.on_request(battle_pass::handlers::on_take_mission_point);
+    r.on_request(battle_pass::handlers::on_take_reward);
+    r.on_request(battle_pass::handlers::on_set_viewed);
+    r.on_request(battle_pass::handlers::on_get_product);
+    r.on_player(PlayerPhase::Login, recharge::on_login);
+    r.on_event::<PlayerEvent>(recharge::on_player_event);
+    r.on_request(recharge::on_recharge);
+    r.on_request(recharge::on_take_resin_card_daily_reward);
+    r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
+}
+
+/// The default rotation anchor stays: no config section sets `rotate_anchor` yet.
+fn init(world: &mut World, _: &WorldInit) {
+    world.insert_resource(ShopRules::default());
+}
+
+pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    send(world, Recipient::Player(uid), message);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+
+        let line = format!(
+            "pub const RANK_BATTLE_PASS: LoginRank = LoginRank({});",
+            RANK_BATTLE_PASS.0
+        );
+        assert!(burst.contains(&line), "{line}");
+    }
+}

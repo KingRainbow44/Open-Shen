@@ -28,8 +28,9 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   table (two forge update rows), two global watcher and two push tip rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row,
   one city's reputation, explore and entrance rows and one handbook chapter, target and enemy,
-  one card game character, skill and rule row with the other card game tables empty and the four
-  `CONST_VALUE_GCG_*` limits; no copied game data.
+  one card game character, skill and rule row with the other card game tables empty, the four
+  `CONST_VALUE_GCG_*` limits, and the shop, battle pass and product tables empty; no copied game
+  data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, player, scene (weather areas and triggers included), avatar (weapon skins

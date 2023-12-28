@@ -1,0 +1,61 @@
+syntax = "proto3";
+package open_shen.feature_shop;
+
+// The `feature-shop/shop` part; modelled on the official `ShopRecordBin`.
+message ShopCompBin {
+  // Ascending goods id.
+  repeated GoodsRecordBin goods = 1;
+}
+
+message GoodsRecordBin {
+  uint32 goods_id = 1;
+  uint32 bought = 2;
+  uint64 last_buy_ms = 3;
+}
+
+// The `feature-shop/battle-pass` part; modelled on the official `BattlePassScheduleBin`.
+message BattlePassCompBin {
+  // 0 is none.
+  uint32 season_id = 1;
+  // 0 is none.
+  uint32 schedule_id = 2;
+  uint32 level = 3;
+  uint32 point = 4;
+  uint32 cycle_points = 5;
+  // 1 free, 2 paid.
+  uint32 track = 6;
+  repeated RewardTakenBin taken = 7;
+  bool viewed = 8;
+  // Ascending mission id.
+  repeated MissionBin missions = 9;
+  bool mail_sent = 10;
+  uint64 last_refresh_ms = 11;
+  uint64 weekly_refresh_ms = 12;
+  // Ascending; the cross-schedule watchers restarted each week, as official.
+  repeated uint32 cross_watchers = 13;
+}
+
+message RewardTakenBin {
+  uint32 level = 1;
+  // As `BattlePassCompBin.track`.
+  uint32 track = 2;
+  uint32 reward_id = 3;
+}
+
+message MissionBin {
+  uint32 mission_id = 1;
+  // 1 unfinished, 2 finished, 3 point taken.
+  uint32 status = 2;
+}
+
+// The `feature-shop/recharge` part; modelled on the official `PlayerRechargeCompBin`.
+message RechargeCompBin {
+  // Ascending config id.
+  repeated CardBin cards = 1;
+}
+
+message CardBin {
+  uint32 config_id = 1;
+  uint64 expire_ms = 2;
+  uint64 last_reward_ms = 3;
+}

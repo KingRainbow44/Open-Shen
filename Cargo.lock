@@ -2708,6 +2708,7 @@ dependencies = [
  "open-shen-feature-exploration",
  "open-shen-feature-gacha",
  "open-shen-feature-mail",
+ "open-shen-feature-shop",
  "open-shen-feature-social",
  "open-shen-feature-tower",
  "open-shen-feature-widget",
@@ -3014,6 +3015,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-shop"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-player-quest",
+ "open-shen-player-watcher",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-feature-social"
 version = "0.1.0"
 dependencies = [
@@ -3077,6 +3095,7 @@ dependencies = [
  "open-shen-feature-gacha",
  "open-shen-feature-mail",
  "open-shen-feature-match",
+ "open-shen-feature-shop",
  "open-shen-feature-social",
  "open-shen-feature-tower",
  "open-shen-feature-widget",

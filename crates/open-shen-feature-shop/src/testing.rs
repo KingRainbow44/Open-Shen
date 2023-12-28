@@ -1,0 +1,553 @@
+//! Test-only shop tables over made-up items, and a `Harness` with one restored level 30 player.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::intent::SendMail;
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::report;
+use open_shen_proto::Packet;
+use open_shen_proto::game::{ActionReasonType, ShopGoods};
+use open_shen_resources::{
+    AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
+    BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
+    DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
+    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardRow,
+    ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
+    ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+};
+use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+
+use crate::battle_pass::{BattlePass, RawSeasonEntry, apply_battle_pass_windows};
+use crate::shop::{GoodsRecord, ShopRecords};
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC, a Wednesday.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+pub(crate) const PAIMON: u32 = 1001;
+pub(crate) const CITY: u32 = 1002;
+pub(crate) const CARD_SHOP: u32 = 2000;
+pub(crate) const RECOMMEND: u32 = 900;
+const MCOIN_SHOP: u32 = 903;
+pub(crate) const CITY_OPEN_STATE: u32 = 1002;
+pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
+
+pub(crate) const MORA: ItemId = ItemId(202);
+pub(crate) const GEM: ItemId = ItemId(9001);
+pub(crate) const LIMITED_ITEM: ItemId = ItemId(9101);
+pub(crate) const CARD_A_ITEM: ItemId = ItemId(9102);
+pub(crate) const CARD_B_ITEM: ItemId = ItemId(9103);
+pub(crate) const ROTATE_LIST: [ItemId; 3] = [ItemId(9201), ItemId(9202), ItemId(9203)];
+
+/// 100 Mora and 3 gems for 2 items, 5 a day.
+pub(crate) const LIMITED: u32 = 100_001;
+pub(crate) const EXPIRED: u32 = 100_002;
+/// Needs adventure rank 40.
+pub(crate) const HIGH_LEVEL: u32 = 100_003;
+/// Monthly from 2020-10-01, one a month for a gem.
+pub(crate) const ROTATING: u32 = 100_004;
+pub(crate) const CITY_GOODS: u32 = 100_005;
+/// One gem each, unlimited.
+pub(crate) const CARD_A: u32 = 200_001;
+pub(crate) const CARD_B: u32 = 200_002;
+const ROTATE_ID: u32 = 77;
+
+pub(crate) const SCHEDULE: u32 = 7200;
+pub(crate) const OLD_SCHEDULE: u32 = 7100;
+pub(crate) const MAIL_CONFIG: u32 = 14;
+/// Levels 0 to 3, 1000 points each.
+pub(crate) const MAX_LEVEL: u32 = 3;
+pub(crate) const LEVEL_COST: u32 = 150;
+pub(crate) const CYCLE_POINT_CAP: u32 = 1000;
+pub(crate) const DAILY_MISSION: u32 = 1001;
+/// 1500 points, one level and a half.
+pub(crate) const SCHEDULE_MISSION: u32 = 1002;
+pub(crate) const OLD_MISSION: u32 = 1003;
+pub(crate) const CROSS_MISSION: u32 = 1004;
+pub(crate) const CYCLE_MISSION: u32 = 1005;
+pub(crate) const DISUSED_MISSION: u32 = 1006;
+/// Level 1: 10 gems free, one limited item paid. Level 2: 5 gems free.
+pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
+pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
+pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(50003);
+pub(crate) const SEASON: u32 = 41;
+
+/// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
+pub(crate) const CARD: u32 = 101;
+pub(crate) const CARD_PRODUCT: &str = "card_product";
+pub(crate) const MCOIN: u32 = 2;
+
+pub(crate) fn at(text: &str) -> UnixMillis {
+    LocalTime::parse(text).unwrap().at_offset(0)
+}
+
+fn local(text: &str) -> Option<LocalTime> {
+    LocalTime::parse(text)
+}
+
+fn material(id: ItemId) -> MaterialRow {
+    MaterialRow {
+        id,
+        item_type: ItemType::Material,
+        stack_limit: 9999,
+        ..MaterialRow::default()
+    }
+}
+
+fn gems(count: u32) -> Vec<ItemCount> {
+    vec![ItemCount { item: GEM, count }]
+}
+
+fn goods(goods_id: u32, shop_type: u32, item_id: ItemId) -> ShopGoodsRow {
+    ShopGoodsRow {
+        goods_id,
+        shop_type,
+        item_id,
+        item_count: 1,
+        cost_items: gems(1),
+        begin_time: local("2019-12-01 00:00:00"),
+        end_time: local("2035-01-01 00:00:00"),
+        min_show_level: 1,
+        min_player_level: 1,
+        max_player_level: 99,
+        ..ShopGoodsRow::default()
+    }
+}
+
+pub(crate) fn shop_tables() -> ShopTables {
+    let shop = |shop_type, open_state| ShopRow {
+        shop_id: shop_type,
+        shop_type,
+        open_state,
+        ..ShopRow::default()
+    };
+    let shops = vec![
+        shop(PAIMON, 0),
+        shop(CITY, CITY_OPEN_STATE),
+        shop(CARD_SHOP, 0),
+        shop(RECOMMEND, 0),
+    ];
+    let limited = ShopGoodsRow {
+        item_count: 2,
+        cost_items: gems(3),
+        cost_scoin: 100,
+        buy_limit: 5,
+        refresh_type: ShopRefreshType::Daily,
+        refresh_param: 1,
+        ..goods(LIMITED, PAIMON, LIMITED_ITEM)
+    };
+    let expired = ShopGoodsRow {
+        end_time: local("2026-01-01 00:00:00"),
+        ..goods(EXPIRED, PAIMON, LIMITED_ITEM)
+    };
+    let high_level = ShopGoodsRow {
+        min_player_level: 40,
+        ..goods(HIGH_LEVEL, PAIMON, LIMITED_ITEM)
+    };
+    let rotating = ShopGoodsRow {
+        begin_time: local("2020-10-01 04:00:01"),
+        buy_limit: 1,
+        refresh_type: ShopRefreshType::Monthly,
+        refresh_param: 1,
+        rotate_id: ROTATE_ID,
+        ..goods(ROTATING, PAIMON, ItemId(0))
+    };
+    let goods_rows = vec![
+        limited,
+        expired,
+        high_level,
+        rotating,
+        goods(CITY_GOODS, CITY, LIMITED_ITEM),
+        goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
+        goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
+    ];
+    let rotates = ROTATE_LIST
+        .iter()
+        .enumerate()
+        .map(|(order, &item_id)| ShopRotateRow {
+            rotate_id: ROTATE_ID,
+            item_id,
+            rotate_order: order as u32 + 1,
+        })
+        .collect();
+    let entrances = [PAIMON, MCOIN_SHOP].map(|shop_type| ShopmallEntranceRow { shop_type });
+    let level = |level: &str| RecommendCond {
+        cond_type: RecommendCondType::PlayerLevelGe,
+        param: level.to_owned(),
+    };
+    let recommends = vec![
+        ShopmallRecommendRow {
+            id: 1,
+            cond_vec: vec![level("1"), RecommendCond::default()],
+            goods_id_vec: vec![LIMITED],
+            config_id_vec: vec![CARD],
+        },
+        ShopmallRecommendRow {
+            id: 2,
+            cond_vec: vec![level("40")],
+            goods_id_vec: vec![CARD_A],
+            config_id_vec: vec![MCOIN],
+        },
+    ];
+
+    ShopTables {
+        shops: Table::from_rows("shops", shops).unwrap(),
+        goods: Table::from_rows("goods", goods_rows).unwrap(),
+        mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
+        mall_recommends: Table::from_rows("recommends", recommends).unwrap(),
+        rotates: MultiTable::from_rows("rotates", rotates),
+        ..battle_pass_tables()
+    }
+}
+
+fn mission(
+    id: u32,
+    refresh_type: BattlePassMissionRefresh,
+    schedule_id: u32,
+) -> BattlePassMissionRow {
+    BattlePassMissionRow {
+        id,
+        add_point: 500,
+        progress: 1,
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::GachaNum),
+            params: Default::default(),
+        },
+        refresh_type,
+        schedule_id,
+        ..BattlePassMissionRow::default()
+    }
+}
+
+fn battle_pass_tables() -> ShopTables {
+    let schedule = |id| BattlePassScheduleRow {
+        id,
+        buy_level_cost_coin_num: LEVEL_COST,
+        cycle_list: vec![7, 7, 7],
+        level_reward_index_id: 1,
+        mail_config_id: MAIL_CONFIG,
+        mail_day_count: 3,
+        cycle_point_upper_limit: CYCLE_POINT_CAP,
+    };
+    let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
+        level,
+        level_up_need_point: 1000,
+    });
+    use BattlePassMissionRefresh::{Cycle, CycleCrossSchedule, Daily, Schedule};
+    let missions = vec![
+        mission(DAILY_MISSION, Daily, 0),
+        BattlePassMissionRow {
+            add_point: 1500,
+            ..mission(SCHEDULE_MISSION, Schedule, SCHEDULE)
+        },
+        mission(OLD_MISSION, Schedule, OLD_SCHEDULE),
+        mission(CROSS_MISSION, CycleCrossSchedule, 0),
+        mission(CYCLE_MISSION, Cycle, SCHEDULE),
+        BattlePassMissionRow {
+            is_disuse: true,
+            ..mission(DISUSED_MISSION, Schedule, SCHEDULE)
+        },
+    ];
+    let reward = |level, free: &[RewardId], paid: &[RewardId]| BattlePassRewardRow {
+        index_id: 1,
+        level,
+        free_reward_id_list: free.to_vec(),
+        paid_reward_id_list: paid.to_vec(),
+    };
+    let rewards = vec![
+        reward(1, &[FREE_REWARD], &[PAID_REWARD]),
+        reward(2, &[LEVEL_2_REWARD], &[]),
+    ];
+
+    let card = ProductCardRow {
+        config_id: CARD,
+        card_product_type: CardProductType::Hcoin,
+        price_tier: "Tier_5".to_owned(),
+        mcoin_base: 300,
+        hcoin_per_day: 90,
+        days: 30,
+        total_limit_days: 180,
+        replace_mcoin_num: 330,
+    };
+    let mcoin = ProductMcoinRow {
+        config_id: MCOIN,
+        price_tier: "Tier_5".to_owned(),
+        mcoin_non_first: 30,
+    };
+    let product = |config_id, product_id: &str, is_internal| ProductIdRow {
+        config_id,
+        product_id: product_id.to_owned(),
+        is_internal,
+    };
+    let product_ids = vec![
+        product(CARD, "internal_card", true),
+        product(CARD, CARD_PRODUCT, false),
+        product(MCOIN, "mcoin_product", false),
+    ];
+
+    ShopTables {
+        card_products: Table::from_rows("cards", vec![card]).unwrap(),
+        mcoin_products: Table::from_rows("mcoin", vec![mcoin]).unwrap(),
+        product_ids: MultiTable::from_rows("product ids", product_ids),
+        battle_pass_schedules: Table::from_rows(
+            "schedules",
+            vec![schedule(SCHEDULE), schedule(OLD_SCHEDULE)],
+        )
+        .unwrap(),
+        battle_pass_levels: Table::from_rows("levels", levels.collect()).unwrap(),
+        battle_pass_missions: Table::from_rows("missions", missions).unwrap(),
+        battle_pass_rewards: MultiTable::from_rows("rewards", rewards),
+        ..ShopTables::default()
+    }
+}
+
+fn drop_tables() -> DropTables {
+    let row = |reward_id, item, count| RewardRow {
+        reward_id,
+        reward_item_list: vec![ItemCount { item, count }],
+    };
+    let rows = vec![
+        row(FREE_REWARD, GEM, 10),
+        row(PAID_REWARD, LIMITED_ITEM, 1),
+        row(LEVEL_2_REWARD, GEM, 5),
+    ];
+    DropTables {
+        rewards: Table::from_rows("rewards", rows).unwrap(),
+        ..DropTables::default()
+    }
+}
+
+fn item_tables() -> ItemTables {
+    let mut ids = vec![GEM, LIMITED_ITEM, CARD_A_ITEM, CARD_B_ITEM];
+    ids.extend(ROTATE_LIST);
+    let batch = ConstValueRow {
+        name: "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT".to_owned(),
+        value: vec![BATCH_LIMIT_IN_TESTS.to_string()],
+    };
+    ItemTables {
+        materials: Table::from_rows("materials", ids.into_iter().map(material).collect()).unwrap(),
+        const_values: ConstValues::from_rows("const values", vec![batch]).unwrap(),
+        ..ItemTables::default()
+    }
+}
+
+fn avatar_tables(closed: &[u32]) -> AvatarTables {
+    let rows = closed.iter().map(|&id| OpenStateRow {
+        id,
+        ..OpenStateRow::default()
+    });
+    AvatarTables {
+        open_states: Table::from_rows("open states", rows.collect()).unwrap(),
+        ..AvatarTables::default()
+    }
+}
+
+pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(avatar_tables(closed));
+    pack.set_item(item_tables());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_shop(shop_tables());
+    pack.set_drops(drop_tables());
+    pack
+}
+
+/// Catches the battle pass mails, which the mail feature would otherwise send.
+#[derive(Resource, Default)]
+pub(crate) struct Mails(pub Vec<SendMail>);
+
+const MAIL_CATCHER: Plugin = Plugin {
+    name: "test-mail-catcher",
+    api: 1,
+    build: |r| {
+        r.init_world(|world, _| world.insert_resource(Mails::default()));
+        r.on_intent::<SendMail>(|world, mail| world.resource_mut::<Mails>().0.push(mail));
+    },
+};
+
+pub(crate) struct Harness {
+    registry: Arc<Registry>,
+    pub world: World,
+    react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A spawned level 30 player, its login notifies dropped.
+    pub(crate) fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        registrar.add(MAIL_CATCHER);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack(&[])),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        set_prop(
+            &mut harness.world,
+            harness.player,
+            PlayerProp::PlayerLevel,
+            30,
+        );
+        let player = harness.player;
+        harness
+            .registry
+            .run_player_hooks(&mut harness.world, PlayerPhase::Login, player);
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    pub(crate) fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+    }
+
+    /// Extracts the player's save and restores it, so every watcher comes back dormant.
+    pub(crate) fn relog(&mut self) {
+        let envelope = self.registry.extract_player(&mut self.world, UID).unwrap();
+        self.player = self
+            .registry
+            .restore_player(&mut self.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        self.login();
+        self.sent();
+    }
+
+    pub(crate) fn ctx(&self) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(7),
+            sent_ms: None,
+        }
+    }
+
+    /// Gives the pack closed rows for `ids`; a state without a row reads as open.
+    pub(crate) fn close_open_state(&mut self, id: u32) {
+        self.world.resource_mut::<GameData>().0 = Arc::new(test_pack(&[id]));
+    }
+
+    /// The goods as `GetShopReq` shows them, which is what a client sends back.
+    pub(crate) fn client_goods(&self, goods_id: u32) -> ShopGoods {
+        let data = self.world.resource::<GameData>().0.clone();
+        let row = data.shop().goods.get(goods_id).unwrap();
+        crate::shop::handlers::goods_proto(&self.world, self.player, row).unwrap()
+    }
+
+    pub(crate) fn record(&self, goods_id: u32) -> Option<GoodsRecord> {
+        let records = self.world.get::<ShopRecords>(self.player)?;
+        records.goods.get(&goods_id).copied()
+    }
+
+    pub(crate) fn give(&mut self, item_id: ItemId, count: u32) {
+        let line = ItemCount {
+            item: item_id,
+            count,
+        };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut self.world, self.player, &[line], reason);
+        self.settle();
+        self.sent();
+    }
+
+    pub(crate) fn count(&self, item_id: ItemId) -> u32 {
+        item::count(&self.world, self.player, item_id)
+    }
+
+    pub(crate) fn set_now(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+    }
+
+    pub(crate) fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub(crate) fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    pub(crate) fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+
+    /// Runs `id` from Monday 2026-11-16 04:00 for six weeks.
+    pub(crate) fn open_season(&mut self, id: u32, schedule_id: u32) {
+        let entry = RawSeasonEntry {
+            id,
+            ref_id: schedule_id,
+            begin: at("2026-11-16 04:00:00"),
+            end: at("2026-12-28 04:00:00"),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        };
+        apply_battle_pass_windows(&mut self.world, u64::from(id), [entry]);
+        self.settle();
+    }
+
+    pub(crate) fn pass(&self) -> BattlePass {
+        self.world
+            .get::<BattlePass>(self.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn pass_mut(&mut self) -> Mut<'_, BattlePass> {
+        self.world.get_mut::<BattlePass>(self.player).unwrap()
+    }
+
+    /// Moves every mission on the test trigger by one.
+    pub(crate) fn progress_missions(&mut self) {
+        report(
+            &mut self.world,
+            self.player,
+            WatcherTriggerType::GachaNum,
+            0,
+            1,
+        );
+        self.settle();
+    }
+
+    pub(crate) fn mails(&self) -> &[SendMail] {
+        &self.world.resource::<Mails>().0
+    }
+}

@@ -114,8 +114,8 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
   `report_live(tables, plugins, failures) -> QuestReport`, `render_text` and `render_json`;
   `QuestTables`. Assumed addition: `QuestTables::subs_of(MainQuestId) -> &[QuestId]`, the
   private `by_main` list (sorted by `order`) made public, for quest names (below).
-- `064_FEATURE_SHOP`: `grant_product(world, player, Product) -> Result<GrantReport, Retcode>`,
-  `Product::{Mcoin, Card}`.
+- `064_FEATURE_SHOP`: `grant_product(world, player, Product) -> Result<(), Retcode>`,
+  `Product::{Mcoin, Card, BattlePass}`.
 - `066_FEATURE_SOCIAL`: `contact::SERVER_CONTACT_UID` (uid 99), the `ContactProfile` resource
   this plan fills from `[game.console]`, the intent `ContactMessage { uid, text }` pushed for
   every line a player sends the contact, executed here, and `contact::reply(world, player,
@@ -841,6 +841,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail` and
   `permission`.
 - [ ] `commands.rs` and `frontend.rs`: the stock `recharge`, once 064's `GrantProduct` op lands.
+- [ ] `recharge battle-pass` in `commands.rs`, `frontend.rs` and `exec.rs`, granting 064's
+  `Product::BattlePass` (the paid track's only unlock), once 035's `GrantProduct` has a battle
+  pass kind.
 - [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
   gadget spawns, `Basic` and `Feature` props and custom ops.
 - [x] `exec.rs`: `UnlockMap`.
@@ -1066,3 +1069,5 @@ None.
   `a_local_command_with_bad_arguments_answers_its_usage_before_it_runs`,
   `a_local_or_account_command_with_a_target_fails_the_build` and the announce text in
   `server_wide_commands_route_without_a_target_or_the_others_node`. No new in-game check.
+- [11-21-2026] (07:06:18) From 064: `grant_product` returns `Result<(), Retcode>` (Depends on
+  updated), and the paid battle pass track waits on a `recharge battle-pass` command (task added).

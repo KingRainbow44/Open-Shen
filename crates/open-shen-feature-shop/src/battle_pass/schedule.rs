@@ -1,0 +1,979 @@
+//! Seasons from the calendar, and official `tryRefreshSchedule` and `tryRefreshMission`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::open_state::OpenStateId;
+use open_shen_player_core::basic::props;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::intent::{
+    MailContent, MailImportance, OutgoingMail, RequestSave, SendMail,
+};
+use open_shen_player_watcher::{
+    self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
+};
+use open_shen_resources::{BattlePassMissionRefresh, BattlePassMissionRow, ResourcePack};
+use open_shen_types::UnixMillis;
+use tracing::{debug, warn};
+
+use super::handlers::{send_cur_schedule, send_mission_del, send_missions};
+use super::{BattlePass, MissionStatus};
+use crate::shop::refresh;
+
+const OPEN_STATE_BATTLE_PASS: OpenStateId = OpenStateId(1300);
+const OPEN_STATE_BATTLE_PASS_MAIL: OpenStateId = OpenStateId(1301);
+const CYCLE_MISSION_LIMIT: &str = "CONST_VALUE_BATTLE_PASS_MISSION_REFRESH";
+const DAY_MS: u64 = 86_400_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Season {
+    pub schedule_id: u32,
+    pub begin: UnixMillis,
+    pub end: UnixMillis,
+}
+
+/// The calendar's battle pass entries by season id; one copy per world.
+#[derive(Resource, Debug, Default)]
+pub struct BattlePassWindows {
+    /// `None` until the first calendar arrives, which world start fetches off-task.
+    revision: Option<u64>,
+    by_season: BTreeMap<u32, Season>,
+}
+
+impl BattlePassWindows {
+    pub fn is_loaded(&self) -> bool {
+        self.revision.is_some()
+    }
+
+    /// The entry open at `now`; of overlapping ones, the later begin.
+    pub fn current(&self, now: UnixMillis) -> Option<(u32, Season)> {
+        let open = self
+            .by_season
+            .iter()
+            .filter(|(_, season)| season.begin <= now && now < season.end);
+        let latest = open.max_by_key(|&(&id, season)| (season.begin, id));
+        latest.map(|(&id, &season)| (id, season))
+    }
+}
+
+/// The calendar entry's fields, as the game glue hands them over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawSeasonEntry {
+    pub id: u32,
+    pub ref_id: u32,
+    pub begin: UnixMillis,
+    pub end: UnixMillis,
+    pub conditions: Vec<(u32, Vec<u32>)>,
+    pub payload: Vec<u8>,
+}
+
+/// Replaces the copy unless `revision` is older, then refreshes every player here.
+pub fn apply_battle_pass_windows(
+    world: &mut World,
+    revision: u64,
+    entries: impl IntoIterator<Item = RawSeasonEntry>,
+) {
+    let current = world.resource::<BattlePassWindows>().revision;
+    if let Some(current) = current.filter(|&current| revision < current) {
+        return debug!("battle pass windows revision {revision} dropped, {current} is newer");
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let schedules = &data.shop().battle_pass_schedules;
+    let mut by_season = BTreeMap::new();
+    for raw in entries {
+        let id = raw.id;
+        if !raw.conditions.is_empty() || !raw.payload.is_empty() {
+            warn!(
+                "battle pass season {id} skipped: a season is region-wide, so it takes no conditions"
+            );
+        } else if schedules.get(raw.ref_id).is_none() {
+            warn!(
+                "battle pass season {id} skipped: schedule row {} is missing",
+                raw.ref_id
+            );
+        } else {
+            let season = Season {
+                schedule_id: raw.ref_id,
+                begin: raw.begin,
+                end: raw.end,
+            };
+            by_season.insert(id, season);
+        }
+    }
+    *world.resource_mut::<BattlePassWindows>() = BattlePassWindows {
+        revision: Some(revision),
+        by_season,
+    };
+
+    let players: Vec<_> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(_, player)| player)
+        .collect();
+    for player in players {
+        refresh(world, player, true);
+    }
+}
+
+/// One cycle of a season; all zero before the first and after the season.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cycle {
+    /// From 1.
+    pub idx: u32,
+    pub begin: UnixMillis,
+    pub end: UnixMillis,
+}
+
+/// Official `getScheduleCycleIdxAndTime`: cycles of `cycle_list` days from the begin's Monday.
+pub fn cycle_at(season: Season, cycle_list: &[u32], now: UnixMillis, rules: DailyRules) -> Cycle {
+    let mut begin = refresh::back_to_monday(season.begin, rules);
+    if now < begin || now >= season.end {
+        return Cycle::default();
+    }
+
+    let mut idx = 1;
+    for &days in cycle_list {
+        let end = UnixMillis(begin.0.saturating_add(u64::from(days) * DAY_MS));
+        if now < end {
+            return Cycle {
+                idx,
+                begin,
+                end: end.min(season.end),
+            };
+        }
+        begin = end;
+        idx += 1;
+    }
+    Cycle {
+        idx,
+        begin,
+        end: season.end,
+    }
+}
+
+pub(crate) fn init(world: &mut World, _: &WorldInit) {
+    world.insert_resource(BattlePassWindows::default());
+}
+
+/// Watchers load dormant and only a live one can be removed, so every mission re-adds its own.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    let Some(pass) = world.get::<BattlePass>(player) else {
+        return;
+    };
+    let ids: BTreeSet<_> = pass
+        .missions
+        .keys()
+        .chain(&pass.cross_watchers)
+        .copied()
+        .collect();
+    let data = world.resource::<GameData>().0.clone();
+    for id in ids {
+        if let Some(row) = data.shop().battle_pass_missions.get(id) {
+            add_watcher(world, player, row);
+        }
+    }
+}
+
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    refresh(world, player, false);
+}
+
+/// Official `onDailyRefresh` and `onOpenStateChange`.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let opened = matches!(
+        event.kind,
+        PlayerEventKind::OpenStateChanged { id: OPEN_STATE_BATTLE_PASS, value } if value != 0
+    );
+    if opened || matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        refresh(world, event.player, true);
+    }
+}
+
+/// Official `onWatcherProgressUpdate`: a mission at its target becomes finished, else notified.
+pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
+    if event.watcher_id.kind != WatcherKind::BattlePass {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let id = event.watcher_id.id;
+    // A login can queue a re-added watcher's event that a new day's refresh then replaces.
+    let live_finished = watcher::progress(world, player, event.watcher_id)
+        .is_some_and(|live| live.status == WatcherStatus::Finished);
+    let Some(mut pass) = world.get_mut::<BattlePass>(player) else {
+        return;
+    };
+    let Some(status) = pass.missions.get_mut(&id) else {
+        return debug!("progress of battle pass mission {id}, which the player lacks, ignored");
+    };
+
+    if event.status != WatcherStatus::Finished {
+        return send_missions(world, player, &[id]);
+    }
+    if *status != MissionStatus::Unfinished || !live_finished {
+        return;
+    }
+
+    *status = MissionStatus::Finished;
+    send_missions(world, player, &[id]);
+    save(world, player);
+}
+
+/// Ends a season that closed, starts the open one, refreshes the missions and the mail.
+pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
+    let windows = world.resource::<BattlePassWindows>();
+    if !windows.is_loaded() || !props::is_open(world, player, OPEN_STATE_BATTLE_PASS) {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+    let current = world.resource::<BattlePassWindows>().current(now);
+    let before = world.get::<BattlePass>(player).cloned().unwrap_or_default();
+
+    let mut pass = before.clone();
+    let mut changes = Changes::default();
+    refresh_schedule(&data, &mut pass, current, &mut changes);
+    refresh_missions(
+        &data,
+        &mut pass,
+        current.map(|(_, season)| season),
+        now,
+        rules,
+        &mut changes,
+    );
+    let mail = reminder_mail(world, player, &data, &mut pass, current, now, rules);
+    if pass == before {
+        return;
+    }
+
+    let cross_watchers = pass.cross_watchers.clone();
+    world.entity_mut(player).insert(pass);
+    apply_watchers(world, player, &data, &changes, &cross_watchers);
+    finish_reached(world, player, &changes.added);
+    if let Some(mail) = mail {
+        request(world, mail);
+    }
+    if notify {
+        let gone: Vec<_> = changes
+            .removed
+            .iter()
+            .filter(|id| !changes.added.contains(id))
+            .copied()
+            .collect();
+        send_mission_del(world, player, &gone);
+        send_missions(world, player, &changes.added);
+        send_cur_schedule(world, player);
+    }
+    save(world, player);
+}
+
+/// Missions dropped and added by one refresh, in that order.
+#[derive(Default)]
+struct Changes {
+    removed: Vec<u32>,
+    added: Vec<u32>,
+    /// The cross watchers a weekly restart dropped, when one ran.
+    cross_reset: Option<BTreeSet<u32>>,
+}
+
+impl Changes {
+    fn remove(&mut self, pass: &mut BattlePass, ids: &[u32]) {
+        for id in ids {
+            if pass.missions.remove(id).is_some() {
+                self.removed.push(*id);
+            }
+        }
+    }
+
+    fn add(&mut self, pass: &mut BattlePass, ids: Vec<u32>) {
+        for id in ids {
+            pass.missions.insert(id, MissionStatus::Unfinished);
+            self.added.push(id);
+        }
+    }
+
+    /// Official delete-then-add: the ids of `set` restart, whatever their status was.
+    fn replace(&mut self, pass: &mut BattlePass, set: Vec<u32>) {
+        self.remove(pass, &set);
+        self.add(pass, set);
+    }
+}
+
+/// Official `delMission` and `addMission`: a cross mission's watcher belongs to the weekly set.
+fn apply_watchers(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    changes: &Changes,
+    cross_watchers: &BTreeSet<u32>,
+) {
+    for &id in &changes.removed {
+        if !is_cross(data, id) {
+            watcher::remove(world, player, watcher_id(id));
+        }
+    }
+    if let Some(dropped) = &changes.cross_reset {
+        for &id in dropped {
+            watcher::remove(world, player, watcher_id(id));
+        }
+        for &id in cross_watchers {
+            if let Some(row) = data.shop().battle_pass_missions.get(id) {
+                add_watcher(world, player, row);
+            }
+        }
+    }
+    for &id in &changes.added {
+        if let Some(row) = data.shop().battle_pass_missions.get(id) {
+            add_watcher(world, player, row);
+        }
+    }
+}
+
+/// Official `tryRefreshMission`'s last sweep: a cross watcher may be done before its mission.
+fn finish_reached(world: &mut World, player: Entity, added: &[u32]) {
+    let done = |id: &&u32| {
+        let progress = watcher::progress(world, player, watcher_id(**id));
+        progress.is_some_and(|progress| progress.status == WatcherStatus::Finished)
+    };
+    let reached: Vec<u32> = added.iter().filter(done).copied().collect();
+    let Some(mut pass) = world.get_mut::<BattlePass>(player) else {
+        return;
+    };
+    for id in reached {
+        if let Some(status) = pass.missions.get_mut(&id)
+            && *status == MissionStatus::Unfinished
+        {
+            *status = MissionStatus::Finished;
+        }
+    }
+}
+
+fn is_cross(data: &ResourcePack, id: u32) -> bool {
+    let row = data.shop().battle_pass_missions.get(id);
+    row.is_some_and(|row| row.refresh_type == BattlePassMissionRefresh::CycleCrossSchedule)
+}
+
+/// Official `tryRefreshSchedule`: a pass keeps its season's level, track and claims while closed.
+fn refresh_schedule(
+    data: &ResourcePack,
+    pass: &mut BattlePass,
+    current: Option<(u32, Season)>,
+    changes: &mut Changes,
+) {
+    let another_season = current.is_some_and(|(id, _)| pass.season_id != Some(id));
+    if pass.schedule_id.is_some() && another_season {
+        finish(pass, changes);
+    }
+    if let Some((id, season)) = current
+        && pass.schedule_id.is_none()
+    {
+        start(data, pass, id, season, changes);
+    }
+}
+
+/// Official `finishSchedule`: every mission goes, the cross watchers stay.
+fn finish(pass: &mut BattlePass, changes: &mut Changes) {
+    let missions = std::mem::take(&mut pass.missions);
+    changes.removed.extend(missions.into_keys());
+    pass.schedule_id = None;
+    pass.last_refresh = UnixMillis(0);
+}
+
+/// Official `startSchedule`; only another season id starts the pass over.
+fn start(
+    data: &ResourcePack,
+    pass: &mut BattlePass,
+    id: u32,
+    season: Season,
+    changes: &mut Changes,
+) {
+    if pass.season_id != Some(id) {
+        *pass = BattlePass {
+            season_id: Some(id),
+            weekly_refresh: pass.weekly_refresh,
+            cross_watchers: std::mem::take(&mut pass.cross_watchers),
+            ..BattlePass::default()
+        };
+    }
+    pass.schedule_id = Some(season.schedule_id);
+    let set = mission_set(
+        data,
+        BattlePassMissionRefresh::Schedule,
+        Some(season.schedule_id),
+    );
+    changes.replace(pass, set);
+}
+
+/// Official `tryRefreshMission`: cross watchers weekly, then daily and cycle missions on a new day.
+fn refresh_missions(
+    data: &ResourcePack,
+    pass: &mut BattlePass,
+    season: Option<Season>,
+    now: UnixMillis,
+    rules: DailyRules,
+    changes: &mut Changes,
+) {
+    let week = refresh::week_start(now, rules);
+    if pass.weekly_refresh < week {
+        let cross = mission_set(data, BattlePassMissionRefresh::CycleCrossSchedule, None);
+        changes.cross_reset = Some(std::mem::replace(
+            &mut pass.cross_watchers,
+            cross.into_iter().collect(),
+        ));
+        pass.weekly_refresh = week;
+    }
+
+    let (Some(season), Some(schedule_id)) = (season, pass.schedule_id) else {
+        return;
+    };
+    if refresh::same_day(now, pass.last_refresh, rules) {
+        return;
+    }
+    changes.replace(
+        pass,
+        mission_set(data, BattlePassMissionRefresh::Daily, Some(schedule_id)),
+    );
+    let cycle_list = data
+        .shop()
+        .battle_pass_schedules
+        .get(schedule_id)
+        .map_or(&[][..], |row| &row.cycle_list);
+    let old = cycle_at(season, cycle_list, pass.last_refresh, rules);
+    if old.idx != cycle_at(season, cycle_list, now, rules).idx {
+        let (pool, picked) = cycle_missions(data, schedule_id);
+        changes.remove(pass, &pool);
+        changes.add(pass, picked);
+        pass.cycle_points = 0;
+    }
+    pass.last_refresh = now;
+}
+
+/// Official `get*MissionSet`: rows in use of `refresh`, of the schedule or of every schedule.
+fn mission_set(
+    data: &ResourcePack,
+    refresh: BattlePassMissionRefresh,
+    schedule_id: Option<u32>,
+) -> Vec<u32> {
+    let rows = data.shop().battle_pass_missions.iter();
+    let ours = |row: &&BattlePassMissionRow| {
+        schedule_id.is_none_or(|id| row.schedule_id == 0 || row.schedule_id == id)
+    };
+    rows.filter(|row| row.refresh_type == refresh && !row.is_disuse)
+        .filter(ours)
+        .map(|row| row.id)
+        .collect()
+}
+
+/// The pool, schedule cycle plus cross missions, and its forced ones plus the rest up to the const.
+fn cycle_missions(data: &ResourcePack, schedule_id: u32) -> (Vec<u32>, Vec<u32>) {
+    let limit = data.item().const_values.get(CYCLE_MISSION_LIMIT);
+    let limit = limit
+        .and_then(|slots| slots.first()?.parse().ok())
+        .unwrap_or(usize::MAX);
+    let mut pool = mission_set(data, BattlePassMissionRefresh::Cycle, Some(schedule_id));
+    pool.extend(mission_set(
+        data,
+        BattlePassMissionRefresh::CycleCrossSchedule,
+        None,
+    ));
+    let rows = &data.shop().battle_pass_missions;
+    let (forced, rest): (Vec<u32>, Vec<u32>) = pool
+        .iter()
+        .partition(|id| rows.get(**id).is_some_and(|row| row.is_force));
+    if rest.len() > limit {
+        warn!(
+            "schedule {schedule_id} has {} cycle missions past the limit of {limit}; the first are kept",
+            rest.len()
+        );
+    }
+
+    // Official draws the rest at random; no 7.2 schedule has more than the const allows.
+    let picked = forced.into_iter().chain(rest.into_iter().take(limit));
+    (pool, picked.collect())
+}
+
+/// Official `internalCheckSendNotifyMail`: once, `mailDayCount` days into the season.
+fn reminder_mail(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    pass: &mut BattlePass,
+    current: Option<(u32, Season)>,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> Option<SendMail> {
+    if !props::is_open(world, player, OPEN_STATE_BATTLE_PASS_MAIL) || pass.mail_sent {
+        return None;
+    }
+    let (_, season) = current?;
+    let row = data.shop().battle_pass_schedules.get(season.schedule_id)?;
+    let due = season
+        .begin
+        .0
+        .saturating_add(u64::from(row.mail_day_count) * DAY_MS);
+    if row.mail_config_id == 0 || now.0 < due {
+        return None;
+    }
+
+    pass.mail_sent = true;
+    let content = MailContent::Template {
+        config_id: row.mail_config_id,
+        arguments: vec![refresh::wall_clock_text(season.end, rules)],
+    };
+    let mail = OutgoingMail {
+        content,
+        items: Vec::new(),
+        expire_days: None,
+        importance: MailImportance::Normal,
+    };
+    let uid = world.get::<PlayerUid>(player)?.0;
+    Some(SendMail { to: uid, mail })
+}
+
+pub(crate) fn watcher_id(id: u32) -> WatcherId {
+    WatcherId::new(WatcherKind::BattlePass, id)
+}
+
+fn add_watcher(world: &mut World, player: Entity, row: &BattlePassMissionRow) {
+    let config = WatcherConfig::new(&row.trigger_config, row.progress);
+    watcher::add(world, player, watcher_id(row.id), &config);
+}
+
+fn save(world: &mut World, player: Entity) {
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        request(world, RequestSave { uid });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::basic::open_state;
+    use open_shen_player_core::event::emit_player;
+    use open_shen_player_core::intent::MailContent;
+    use open_shen_proto::game::BattlePassCurScheduleUpdateNotify;
+
+    use super::*;
+    use crate::battle_pass::Track;
+    use crate::testing::*;
+
+    fn entry(id: u32, ref_id: u32, begin: &str, end: &str) -> RawSeasonEntry {
+        RawSeasonEntry {
+            id,
+            ref_id,
+            begin: at(begin),
+            end: at(end),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        }
+    }
+
+    fn daily_refresh(harness: &mut Harness) {
+        let player = harness.player;
+        emit_player(
+            &mut harness.world,
+            player,
+            PlayerEventKind::DailyRefresh { boundaries: 1 },
+        );
+        harness.settle();
+    }
+
+    #[test]
+    fn a_new_season_resets_the_pass_and_adds_its_missions() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+
+        let pass = harness.pass();
+
+        assert_eq!(
+            (pass.season_id, pass.schedule_id),
+            (Some(SEASON), Some(SCHEDULE))
+        );
+        let missions: Vec<_> = pass.missions.keys().copied().collect();
+        assert_eq!(
+            missions,
+            [
+                DAILY_MISSION,
+                SCHEDULE_MISSION,
+                CROSS_MISSION,
+                CYCLE_MISSION
+            ]
+        );
+        assert!(
+            pass.missions
+                .values()
+                .all(|&status| status == MissionStatus::Unfinished)
+        );
+    }
+
+    #[test]
+    fn a_new_season_of_the_same_schedule_row_resets_the_pass() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.pass_mut().level = 2;
+
+        harness.open_season(SEASON + 1, SCHEDULE);
+
+        let pass = harness.pass();
+        assert_eq!((pass.season_id, pass.level), (Some(SEASON + 1), 0));
+    }
+
+    #[test]
+    fn a_season_entry_with_conditions_or_an_unknown_row_is_skipped() {
+        let mut harness = Harness::new();
+        let gated = RawSeasonEntry {
+            conditions: vec![(1, vec![30])],
+            ..entry(
+                SEASON,
+                SCHEDULE,
+                "2026-11-16 04:00:00",
+                "2026-12-28 04:00:00",
+            )
+        };
+        let unknown = entry(
+            SEASON + 1,
+            9999,
+            "2026-11-16 04:00:00",
+            "2026-12-28 04:00:00",
+        );
+
+        apply_battle_pass_windows(&mut harness.world, 1, [gated, unknown]);
+        harness.settle();
+
+        assert_eq!(harness.pass().season_id, None);
+    }
+
+    #[test]
+    fn of_overlapping_entries_the_later_begin_runs() {
+        let windows = BattlePassWindows {
+            revision: Some(1),
+            by_season: BTreeMap::from([
+                (
+                    1,
+                    Season {
+                        schedule_id: OLD_SCHEDULE,
+                        begin: at("2026-10-01 04:00:00"),
+                        end: at("2026-12-01 04:00:00"),
+                    },
+                ),
+                (
+                    2,
+                    Season {
+                        schedule_id: SCHEDULE,
+                        begin: at("2026-11-16 04:00:00"),
+                        end: at("2026-12-28 04:00:00"),
+                    },
+                ),
+            ]),
+        };
+
+        assert_eq!(
+            windows.current(at("2026-11-01 00:00:00")).map(|(id, _)| id),
+            Some(1)
+        );
+        assert_eq!(windows.current(NOW).map(|(id, _)| id), Some(2));
+        assert_eq!(windows.current(at("2026-12-28 04:00:00")), None);
+    }
+
+    #[test]
+    fn an_older_revision_is_dropped() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+
+        apply_battle_pass_windows(&mut harness.world, 1, []);
+        harness.settle();
+
+        assert_eq!(harness.pass().season_id, Some(SEASON));
+    }
+
+    #[test]
+    fn a_login_before_the_first_calendar_leaves_the_pass_alone() {
+        let mut harness = Harness::new();
+        let saved = BattlePass {
+            season_id: Some(SEASON),
+            schedule_id: Some(SCHEDULE),
+            level: 2,
+            track: Track::Paid,
+            missions: BTreeMap::from([(SCHEDULE_MISSION, MissionStatus::PointTaken)]),
+            mail_sent: true,
+            ..BattlePass::default()
+        };
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(saved.clone());
+
+        harness.login();
+
+        assert_eq!(harness.pass(), saved);
+    }
+
+    #[test]
+    fn a_closed_season_leaves_the_pass_alone() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.pass_mut().level = 2;
+        harness.pass_mut().track = Track::Paid;
+        let before = harness.pass();
+
+        apply_battle_pass_windows(&mut harness.world, 100, []);
+        harness.settle();
+
+        assert_eq!(harness.pass(), before);
+    }
+
+    #[test]
+    fn a_season_reopened_after_a_gap_gives_no_mission_back() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.pass_mut().level = 2;
+        harness
+            .pass_mut()
+            .missions
+            .insert(SCHEDULE_MISSION, MissionStatus::PointTaken);
+        apply_battle_pass_windows(&mut harness.world, 100, []);
+        harness.settle();
+
+        let reopened = entry(
+            SEASON,
+            SCHEDULE,
+            "2026-11-16 04:00:00",
+            "2026-12-28 04:00:00",
+        );
+        apply_battle_pass_windows(&mut harness.world, 101, [reopened]);
+        harness.settle();
+
+        let pass = harness.pass();
+        assert_eq!(
+            (pass.season_id, pass.schedule_id, pass.level),
+            (Some(SEASON), Some(SCHEDULE), 2)
+        );
+        assert_eq!(
+            pass.missions.get(&SCHEDULE_MISSION),
+            Some(&MissionStatus::PointTaken)
+        );
+    }
+
+    #[test]
+    fn without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions() {
+        let mut harness = Harness::new();
+        apply_battle_pass_windows(&mut harness.world, 1, []);
+        harness.settle();
+        harness.progress_missions();
+        let player = harness.player;
+        let cross = |harness: &Harness| {
+            let progress = watcher::progress(&harness.world, player, watcher_id(CROSS_MISSION));
+            progress.map(|progress| progress.cur)
+        };
+        assert_eq!(cross(&harness), Some(1));
+
+        harness.set_now(at("2026-11-23 04:00:00"));
+        daily_refresh(&mut harness);
+
+        assert_eq!(cross(&harness), Some(0));
+        let pass = harness.pass();
+        assert!(pass.missions.is_empty());
+        assert_eq!(pass.cross_watchers, BTreeSet::from([CROSS_MISSION]));
+    }
+
+    #[test]
+    fn a_season_opening_mid_week_gets_fresh_cross_missions() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness
+            .pass_mut()
+            .missions
+            .insert(CROSS_MISSION, MissionStatus::PointTaken);
+
+        harness.open_season(SEASON + 1, SCHEDULE);
+
+        assert_eq!(
+            harness.pass().missions[&CROSS_MISSION],
+            MissionStatus::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_cross_mission_whose_watcher_is_done_this_week_starts_finished() {
+        let mut harness = Harness::new();
+        apply_battle_pass_windows(&mut harness.world, 1, []);
+        harness.settle();
+        harness.progress_missions();
+
+        harness.open_season(SEASON, SCHEDULE);
+
+        let missions = harness.pass().missions;
+        assert_eq!(missions[&CROSS_MISSION], MissionStatus::Finished);
+        assert_eq!(missions[&DAILY_MISSION], MissionStatus::Unfinished);
+    }
+
+    #[test]
+    fn cycles_count_from_the_monday_of_the_season_begin() {
+        let season = Season {
+            schedule_id: SCHEDULE,
+            begin: at("2026-11-18 04:00:00"),
+            end: at("2026-12-01 04:00:00"),
+        };
+        let rules = DailyRules::default();
+        let cycle = |now| cycle_at(season, &[7, 7, 7], at(now), rules);
+
+        assert_eq!(cycle("2026-11-15 12:00:00"), Cycle::default());
+        let first = Cycle {
+            idx: 1,
+            begin: at("2026-11-16 04:00:00"),
+            end: at("2026-11-23 04:00:00"),
+        };
+        assert_eq!(cycle("2026-11-18 12:00:00"), first);
+        let second = Cycle {
+            idx: 2,
+            begin: at("2026-11-23 04:00:00"),
+            end: at("2026-11-30 04:00:00"),
+        };
+        assert_eq!(cycle("2026-11-23 04:00:00"), second);
+        let last = Cycle {
+            idx: 3,
+            begin: at("2026-11-30 04:00:00"),
+            end: at("2026-12-01 04:00:00"),
+        };
+        assert_eq!(cycle("2026-11-30 12:00:00"), last);
+        assert_eq!(cycle("2026-12-01 04:00:00"), Cycle::default());
+    }
+
+    #[test]
+    fn a_mission_at_its_target_is_finished() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+
+        harness.progress_missions();
+
+        assert_eq!(
+            harness.pass().missions[&DAILY_MISSION],
+            MissionStatus::Finished
+        );
+    }
+
+    #[test]
+    fn daily_missions_come_back_on_a_new_day() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+
+        harness.set_now(at("2026-11-19 04:00:00"));
+        daily_refresh(&mut harness);
+
+        let missions = harness.pass().missions;
+        assert_eq!(missions[&DAILY_MISSION], MissionStatus::Unfinished);
+        assert_eq!(missions[&SCHEDULE_MISSION], MissionStatus::Finished);
+        assert_eq!(missions[&CYCLE_MISSION], MissionStatus::Finished);
+    }
+
+    #[test]
+    fn a_finished_daily_mission_restarts_after_a_relog_and_a_new_day() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.relog();
+
+        harness.set_now(at("2026-11-19 04:00:00"));
+        daily_refresh(&mut harness);
+
+        assert_eq!(
+            harness.pass().missions[&DAILY_MISSION],
+            MissionStatus::Unfinished
+        );
+        let progress = watcher::progress(&harness.world, harness.player, watcher_id(DAILY_MISSION));
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    #[test]
+    fn a_relog_on_a_new_day_drops_the_old_watchers_finished_event() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+
+        harness.set_now(at("2026-11-19 04:00:00"));
+        harness.relog();
+
+        assert_eq!(
+            harness.pass().missions[&DAILY_MISSION],
+            MissionStatus::Unfinished
+        );
+        let progress = watcher::progress(&harness.world, harness.player, watcher_id(DAILY_MISSION));
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    #[test]
+    fn cycle_missions_and_points_reset_at_each_cycle_boundary() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.pass_mut().cycle_points = 700;
+
+        harness.set_now(at("2026-11-23 04:00:00"));
+        daily_refresh(&mut harness);
+
+        let pass = harness.pass();
+        assert_eq!(pass.missions[&CYCLE_MISSION], MissionStatus::Unfinished);
+        assert_eq!(pass.missions[&CROSS_MISSION], MissionStatus::Unfinished);
+        assert_eq!(pass.missions[&SCHEDULE_MISSION], MissionStatus::Finished);
+        assert_eq!(pass.cycle_points, 0);
+    }
+
+    #[test]
+    fn the_reminder_mail_goes_out_once_after_its_day_count() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        assert!(harness.mails().is_empty());
+
+        harness.set_now(at("2026-11-19 04:00:00"));
+        daily_refresh(&mut harness);
+        harness.set_now(at("2026-11-20 04:00:00"));
+        daily_refresh(&mut harness);
+
+        let [mail] = harness.mails() else {
+            panic!("one mail expected, got {}", harness.mails().len());
+        };
+        let MailContent::Template {
+            config_id,
+            arguments,
+        } = &mail.mail.content
+        else {
+            panic!("a template mail expected");
+        };
+        assert_eq!((mail.to, *config_id), (UID, MAIL_CONFIG));
+        assert_eq!(arguments, &["2026-12-28 04:00:00"]);
+    }
+
+    #[test]
+    fn opening_the_battle_pass_mid_session_starts_the_running_season() {
+        let mut harness = Harness::new();
+        harness.close_open_state(1300);
+        harness.open_season(SEASON, SCHEDULE);
+        harness.sent();
+        let player = harness.player;
+
+        open_state::set(&mut harness.world, player, OPEN_STATE_BATTLE_PASS, 1);
+        harness.settle();
+
+        assert_eq!(harness.pass().season_id, Some(SEASON));
+        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        assert!(
+            notifies
+                .last()
+                .is_some_and(|notify| notify.have_cur_schedule)
+        );
+    }
+
+    #[test]
+    fn a_closed_battle_pass_open_state_starts_nothing() {
+        let mut harness = Harness::new();
+        harness.close_open_state(1300);
+        let before = harness.pass();
+
+        harness.open_season(SEASON, SCHEDULE);
+
+        assert_eq!(harness.pass(), before);
+    }
+}

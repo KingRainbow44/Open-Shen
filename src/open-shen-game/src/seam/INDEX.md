@@ -334,6 +334,9 @@ and info hooks, and the moderation callout.
     the guest can teleport to one of them.
   - [ ] **In-game:** open the map on a fresh account; it opens without hanging and the map areas
     the data marks `MistOpen` show uncovered.
+- `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
+  battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
+  serves both.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive),

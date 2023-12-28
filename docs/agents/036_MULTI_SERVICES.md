@@ -1669,9 +1669,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   at world creation, on each player's spawn and on `activity.changed`
   (`src/open-shen-game/src/multi/calendar.rs`).
 - [ ] The `ActivitySchedule` pack entries (no `Server/ActivitySchedule` table, no pack in multi).
-- [ ] The glue's `Activity` split into 062's `feature_activity::apply_calendar` and its
-  `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`, beside the
-  banners in `multi/calendar.rs`'s `split`; both wait on their crates, which are not built.
+- [x] The glue's `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`,
+  beside the banners in `multi/calendar.rs`'s `split`.
+- [ ] The glue's `Activity` split into 062's `feature_activity::apply_calendar`; it waits on 062's
+  crate, which is not built.
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
@@ -1950,3 +1951,5 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   the world's earlier retry loop, so an outage no longer stacks a loop per spawn (paused-time test
   `a_refresh_ends_the_world_s_earlier_calendar_retries`). 036's Game side no longer points at 032's
   removed `ScheduleKind`.
+- [11-21-2026] (07:06:18) On `feat/feature-shop`: the glue's `BattlePassSeason` split is built
+  into 064's `apply_battle_pass_windows`; only the `Activity` split stays open.

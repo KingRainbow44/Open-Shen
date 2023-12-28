@@ -1279,3 +1279,15 @@ In-game checks:
 - [11-21-2026] (05:37:33) For 050's `daily_entrances`: `DungeonEntryRow.is_show_in_adv_handbook`
   (`isShowInAdvHandbook`, 51 7.2 rows), official's handbook column, with a row test and the 7.2
   pack count.
+- [11-21-2026] (05:31:07) 064 built `Area::Shop` (`excel/shop.rs`): `ShopTables` with the shop, goods, mall
+  entrance, rotate, battle pass schedule, level, mission and reward, and product id, mcoin and card
+  tables. Shop types and open states are read by name into official codes (an unknown shop type
+  drops its row). The 7.2 battle pass reward lists are read through serde aliases of their
+  scrambled keys, matched value for value against AstaPS-Resource; the cycle point cap and the
+  mcoin base and first-purchase keys stay unmapped. The minimal pack carries the shop tables
+  empty. Tests: shop type and open state codes, goods row fields, the reward aliases.
+- [11-21-2026] (07:06:18) 064 review fixes in `excel/shop.rs`: `BattlePassScheduleRow` reads the
+  cycle point cap through the `KJCEFNKLGBO` alias (both scrambled keys are 10000 on every row),
+  and `ShopmallRecommendConfigData` loads as `ShopmallRecommendRow` with its `RecommendCond`s
+  (the scrambled `LEEOGLHOKII` param by alias, the empty padding cond as `None`); the minimal
+  pack carries it empty.

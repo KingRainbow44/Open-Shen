@@ -122,6 +122,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::exploration`: area explore points, city reputation levels and claims, and
   the Adventurer's Handbook chapters, targets and enemy list, with the handbook and reputation
   notifies in the login burst.
+- The `feature-shop` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::shop`: shops with goods limits, refresh cycles and rotating goods, the
+  mall's recommend, package and crystal tabs, the battle pass on seasons opened by operator
+  calendar entries, and recharge products whose client purchases are refused.
 
 ### Removed
 

@@ -52,9 +52,10 @@ The game server: world tasks, login and save, offline operations.
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` or `watcher-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
-  partition lookup and the region partition (`mod.rs`), with feature-gacha the region calendar
-  (`calendar.rs`: `activity.global.get` split by kind, the `GachaBanner` entries applied through
-  `apply_banner_windows` in each new world and on each spawn, retried with backoff until it
+  partition lookup and the region partition (`mod.rs`), with feature-gacha or feature-shop the
+  region calendar (`calendar.rs`: `activity.global.get` split by kind, the `GachaBanner` entries
+  applied through `apply_banner_windows` and the `BattlePassSeason` entries through
+  `apply_battle_pass_windows` in each new world and on each spawn, retried with backoff until it
   lands, and, on `activity.changed`, fetched once and applied in each world of a player here),
   the co-op directory publish (`mp.rs`:
   each owner's `MpListingBin` at login, on change and every 60 s while official

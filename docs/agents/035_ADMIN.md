@@ -1241,6 +1241,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `WrongServer`.
 - [ ] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
   `convert.rs` mapping and CLI command (after 064's `grant_product`).
+- [ ] A `BATTLE_PASS` kind on `GrantProduct` and `ProductKind`, mapped to 064's
+  `Product::BattlePass`, the paid battle pass track's only unlock (with the op above).
 - [x] Export and import tests, then both flows (needs 028's hold and 029's block delete).
 - [x] `audit.rs`, `set_maintenance`, `list_audit` and `replace_permissions`: router tests, then
   the methods, rpcs and CLI commands (after 023's settings and audit subjects).
@@ -1401,3 +1403,6 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   whose every gate was unavailable or timed out is `Unavailable("gate")` (CLI exit 4), not
   `BadArgument`; the in-game list gains the uid unban, uid delete and reactivate, and unlock map
   checks the CLI index already had, and the quest report check waits on 034's executor.
+- [11-21-2026] (07:06:18) From 064: the paid battle pass track is unlocked only by
+  `grant_product(Product::BattlePass)`, which `GrantProduct` cannot name yet; a task adds a
+  `BATTLE_PASS` kind.

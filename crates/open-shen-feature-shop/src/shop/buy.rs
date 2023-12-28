@@ -1,0 +1,350 @@
+//! Buying one goods row as a single transaction: every check first, then pay, grant and record.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::open_state::OpenStateId;
+use open_shen_player_core::basic::props;
+use open_shen_player_core::intent::RequestSave;
+use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
+use open_shen_player_quest::api::is_quest_finished;
+use open_shen_player_watcher::report;
+use open_shen_proto::game::{ActionReasonType, ShopGoods};
+use open_shen_resources::{ShopGoodsRow, WatcherTriggerType};
+use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
+
+use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
+use super::rotate::selling_item;
+use super::{GoodsRecord, ShopRecords, ShopRules};
+
+const SHOP: ActionReasonType = ActionReasonType::SHOP;
+
+/// Checked and priced; `apply_buy` runs it with no second check.
+#[derive(Debug)]
+pub struct BuyPlan {
+    goods_id: u32,
+    count: u32,
+    bought_before: u32,
+    cost: CostToken,
+    grant: Vec<ItemCount>,
+    now: UnixMillis,
+}
+
+/// The view of `row` for `player` now, with its quest preconditions read from player-quest.
+pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> GoodsView {
+    let record = world
+        .get::<ShopRecords>(player)
+        .and_then(|records| records.goods.get(&row.goods_id));
+    let finished = |quest| is_quest_finished(world, player, quest);
+    let cx = GoodsCtx {
+        now: world.resource::<WallClock>().now(),
+        player_level: props::level(world, player),
+        rules: *world.resource::<DailyRules>(),
+        quest_finished: &finished,
+    };
+    goods::goods_view(row, record, &cx)
+}
+
+/// The item `row` sells now; `None` for a rotating row official refuses to sell.
+pub(crate) fn selling(world: &World, row: &ShopGoodsRow) -> Option<ItemId> {
+    let data = &world.resource::<GameData>().0;
+    let rotate = data.shop().rotate_list(row.rotate_id);
+    let anchor = world.resource::<ShopRules>().rotate_anchor;
+    let now = world.resource::<WallClock>().now();
+    selling_item(row, &rotate, anchor, now, *world.resource::<DailyRules>())
+}
+
+/// Official `isShopOpen`: a shop the pack lacks answers `FAIL`, a closed one `SHOP_NOT_OPEN`.
+pub(crate) fn check_shop_open(
+    world: &World,
+    player: Entity,
+    shop_type: u32,
+) -> Result<(), Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let shop = data.shop().shops.get(shop_type).ok_or(Retcode::FAIL)?;
+    let open = shop.open_state == 0 || props::is_open(world, player, OpenStateId(shop.open_state));
+    if open {
+        Ok(())
+    } else {
+        Err(Retcode::SHOP_NOT_OPEN)
+    }
+}
+
+/// The first failing check answers; nothing is paid or granted, a full bag is notified.
+pub fn check_buy(
+    world: &mut World,
+    player: Entity,
+    shop_type: u32,
+    client: &ShopGoods,
+    count: u32,
+) -> Result<BuyPlan, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.shop().goods.get(client.goods_id);
+    let row = row
+        .filter(|row| row.shop_type == shop_type)
+        .ok_or(Retcode::GOODS_NOT_EXIST)?;
+    check_shop_open(world, player, shop_type)?;
+
+    let view = view_of(world, player, row);
+    match view.visible {
+        Visibility::Hidden => return Err(Retcode::GOODS_NOT_IN_TIME),
+        Visibility::Shown => return Err(Retcode::GOODS_PRECONDITION_NOT_SATISFIED),
+        Visibility::Buyable => {}
+    }
+
+    let item = selling(world, row).ok_or(Retcode::FAIL)?;
+    if !content_matches(row, item, client) {
+        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
+
+    if count == 0 {
+        return Err(Retcode::GOODS_BUY_NUM_ERROR);
+    }
+    if let Remaining::Left(left) = view.remaining
+        && count > left
+    {
+        return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
+    }
+
+    let cost = cost_of(row, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
+    let cost = check_cost(world, player, &cost, SHOP).map_err(|code| Retcode(code.0))?;
+    let amount = row.item_count.checked_mul(count);
+    let amount = amount.ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
+    let grant = vec![ItemCount {
+        item,
+        count: amount,
+    }];
+    item::check_grant(world, player, &grant, ActionReason::new(SHOP))
+        .map_err(|code| Retcode(code.0))?;
+
+    Ok(BuyPlan {
+        goods_id: row.goods_id,
+        count,
+        bought_before: view.bought,
+        cost,
+        grant,
+        now: world.resource::<WallClock>().now(),
+    })
+}
+
+/// Official `checkBuyGoods`; a 0 coin price is not compared, as 7.2 sends no Mora or Genesis one.
+fn content_matches(row: &ShopGoodsRow, item: ItemId, client: &ShopGoods) -> bool {
+    let sent_item = client.goods_item.as_ref().map_or(0, |goods| goods.item_id);
+    if sent_item != 0 && sent_item != item.0 {
+        return false;
+    }
+
+    let coins = [
+        (client.scoin, row.cost_scoin),
+        (client.hcoin, row.cost_hcoin),
+        (client.mcoin, row.cost_mcoin),
+    ];
+    if coins
+        .iter()
+        .any(|&(sent, price)| sent != 0 && sent != price)
+    {
+        return false;
+    }
+
+    let mut sent: Vec<(u32, u32)> = client
+        .cost_item_list
+        .iter()
+        .filter(|param| param.item_id != 0)
+        .map(|param| (param.item_id, param.count))
+        .collect();
+    let mut price: Vec<(u32, u32)> = row
+        .cost_items
+        .iter()
+        .map(|line| (line.item.0, line.count))
+        .collect();
+    sent.sort_unstable();
+    price.sort_unstable();
+    sent == price
+}
+
+/// The cost items and coin prices times `count`; `None` past the u32 range.
+fn cost_of(row: &ShopGoodsRow, count: u32) -> Option<Cost> {
+    let coins = [
+        (Currency::Mora, row.cost_scoin),
+        (Currency::Primogem, row.cost_hcoin),
+        (Currency::Genesis, row.cost_mcoin),
+    ];
+    let coins = coins.into_iter().filter(|&(_, price)| price > 0);
+    let lines = row
+        .cost_items
+        .iter()
+        .copied()
+        .chain(coins.map(|(currency, price)| ItemCount {
+            item: currency.item_id(),
+            count: price,
+        }));
+
+    let mut cost = Vec::new();
+    for line in lines {
+        cost.push(ItemCount {
+            item: line.item,
+            count: line.count.checked_mul(count)?,
+        });
+    }
+    Some(Cost(cost))
+}
+
+/// Pays, grants, counts the purchase and reports it; returns the goods id.
+pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
+    let BuyPlan {
+        goods_id,
+        count,
+        bought_before,
+        cost,
+        grant,
+        now,
+    } = plan;
+    item::pay(world, cost);
+    item::grant(world, player, &grant, ActionReason::new(SHOP));
+
+    let record = GoodsRecord {
+        bought: bought_before.saturating_add(count),
+        last_buy: now,
+    };
+    let mut entity = world.entity_mut(player);
+    let mut records = entity.entry::<ShopRecords>().or_default().into_mut();
+    records.goods.insert(goods_id, record);
+
+    report(
+        world,
+        player,
+        WatcherTriggerType::BuyShopGoods,
+        goods_id,
+        count,
+    );
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        request(world, RequestSave { uid });
+    }
+    goods_id
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ItemParam;
+
+    use super::*;
+    use crate::testing::*;
+
+    fn client(goods_id: u32, harness: &Harness) -> ShopGoods {
+        harness.client_goods(goods_id)
+    }
+
+    #[test]
+    fn a_buy_pays_grants_and_counts_the_purchase() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 1000);
+        harness.give(GEM, 10);
+        let goods = client(LIMITED, &harness);
+
+        let plan = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 2).unwrap();
+        apply_buy(&mut harness.world, harness.player, plan);
+        harness.settle();
+
+        assert_eq!(harness.count(MORA), 1000 - 2 * 100);
+        assert_eq!(harness.count(GEM), 10 - 2 * 3);
+        assert_eq!(harness.count(LIMITED_ITEM), 2 * 2);
+        assert_eq!(harness.record(LIMITED).map(|record| record.bought), Some(2));
+    }
+
+    #[test]
+    fn a_cost_mismatch_with_the_client_fails_with_content_not_match() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 1000);
+        harness.give(GEM, 10);
+        let mut goods = client(LIMITED, &harness);
+        goods.cost_item_list[0] = ItemParam {
+            item_id: GEM.0,
+            count: 1,
+            ..ItemParam::default()
+        };
+
+        let refused = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 1);
+
+        assert_eq!(refused.unwrap_err(), Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
+
+    #[test]
+    fn buying_more_than_remaining_fails_with_buy_num_not_enough() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 10_000);
+        harness.give(GEM, 100);
+        let goods = client(LIMITED, &harness);
+
+        let refused = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 6);
+        let zero = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 0);
+
+        assert_eq!(refused.unwrap_err(), Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
+        assert_eq!(zero.unwrap_err(), Retcode::GOODS_BUY_NUM_ERROR);
+    }
+
+    #[test]
+    fn a_rejected_buy_charges_nothing() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 150);
+        harness.give(GEM, 10);
+        let goods = client(LIMITED, &harness);
+
+        let refused = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 2);
+
+        assert_eq!(refused.unwrap_err(), Retcode::SCOIN_NOT_ENOUGH);
+        assert_eq!((harness.count(MORA), harness.count(GEM)), (150, 10));
+        assert_eq!(harness.record(LIMITED), None);
+    }
+
+    #[test]
+    fn goods_of_another_shop_or_out_of_time_are_refused() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let mut refused = |shop_type, goods_id| {
+            let goods = ShopGoods {
+                goods_id,
+                ..ShopGoods::default()
+            };
+            check_buy(&mut harness.world, player, shop_type, &goods, 1).unwrap_err()
+        };
+
+        assert_eq!(refused(CITY, LIMITED), Retcode::GOODS_NOT_EXIST);
+        assert_eq!(refused(PAIMON, EXPIRED), Retcode::GOODS_NOT_IN_TIME);
+        assert_eq!(
+            refused(PAIMON, HIGH_LEVEL),
+            Retcode::GOODS_PRECONDITION_NOT_SATISFIED
+        );
+    }
+
+    #[test]
+    fn a_closed_shop_is_refused() {
+        let mut harness = Harness::new();
+        harness.close_open_state(CITY_OPEN_STATE);
+
+        let closed = check_shop_open(&harness.world, harness.player, CITY);
+        let unknown = check_shop_open(&harness.world, harness.player, 4242);
+
+        assert_eq!(closed, Err(Retcode::SHOP_NOT_OPEN));
+        assert_eq!(unknown, Err(Retcode::FAIL));
+        assert_eq!(
+            check_shop_open(&harness.world, harness.player, PAIMON),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn the_rotating_goods_grant_the_item_on_sale_now() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let goods = client(ROTATING, &harness);
+        assert_eq!(
+            goods.goods_item.as_ref().map(|item| item.item_id),
+            Some(ROTATE_LIST[1].0)
+        );
+
+        let plan = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 1).unwrap();
+        apply_buy(&mut harness.world, harness.player, plan);
+        harness.settle();
+
+        assert_eq!(harness.count(ROTATE_LIST[1]), 1);
+    }
+}

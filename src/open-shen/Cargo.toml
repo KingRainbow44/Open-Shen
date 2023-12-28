@@ -16,7 +16,8 @@ default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 all-logic = ["player-quest", "feature-achievement", "feature-craft", "feature-exploration",
-             "feature-gacha", "feature-mail", "feature-social", "feature-tower", "feature-widget"]
+             "feature-gacha", "feature-mail", "feature-shop", "feature-social", "feature-tower",
+             "feature-widget"]
 all-scripts = ["script-player-quest", "script-world-ability", "script-world-dungeon",
                "script-world-gadget"]
 
@@ -44,6 +45,7 @@ feature-exploration = ["game", "open-shen-game/feature-exploration",
                        "dep:open-shen-feature-exploration"]
 feature-gacha = ["game", "open-shen-game/feature-gacha", "dep:open-shen-feature-gacha"]
 feature-mail = ["game", "open-shen-game/feature-mail", "dep:open-shen-feature-mail"]
+feature-shop = ["game", "open-shen-game/feature-shop", "dep:open-shen-feature-shop"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]
 feature-tower = ["game", "open-shen-game/feature-tower", "dep:open-shen-feature-tower"]
 feature-widget = ["game", "open-shen-game/feature-widget", "dep:open-shen-feature-widget"]
@@ -76,6 +78,7 @@ open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-exploration = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true, optional = true }
+open-shen-feature-shop = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }
 open-shen-feature-widget = { workspace = true, optional = true }

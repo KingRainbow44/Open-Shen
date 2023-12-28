@@ -32,6 +32,8 @@ in `src/`.
   first-login and bag overflow mails.
 - `open-shen-feature-match/`: Matchmaking, player side: the match state and its packets, calls to
   multi, general match bans, drafts, the mp play and scene play records.
+- `open-shen-feature-shop/`: Shops and goods limits, the battle pass run by operator calendar
+  entries, and recharge products granted only by admin.
 - `open-shen-feature-social/`: Social: friends, requests, the blacklist, profiles, the
   showcase and private chat through multi, and the server contact in every friend list.
 - `open-shen-feature-tower/`: The Spiral Abyss, player side: schedules, floor records and stars,

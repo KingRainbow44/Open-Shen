@@ -39,6 +39,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_gacha::PLUGIN,
         #[cfg(feature = "feature-mail")]
         open_shen_feature_mail::PLUGIN,
+        #[cfg(feature = "feature-shop")]
+        open_shen_feature_shop::PLUGIN,
         #[cfg(feature = "feature-social")]
         open_shen_feature_social::PLUGIN,
         #[cfg(feature = "feature-tower")]

@@ -212,6 +212,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
+- `excel/shop.rs`: `ShopTables` (`Area::Shop`): `ShopRow` keyed by shop type code (official
+  `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
+  optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
+  `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
+  `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias), level (level 0
+  kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin and card rows.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `at_offset`), `TowerScheduleRow` with its
