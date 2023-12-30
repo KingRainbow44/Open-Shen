@@ -14,16 +14,20 @@ use open_shen_proto::game::{
     SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues,
-    DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables, GadgetTables,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow, ConstValueRow,
+    ConstValues, DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables,
+    GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable,
+    WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, DropId, DungeonId, ElementType, FightProp, GroupId, Guid, ItemId, LifeState, PointId,
-    QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
+    LifeState, MonsterId, PointId, QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
+    UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::{DieInfo, FightProps, HpGuards, Life, refresh, set_life_state};
+use open_shen_world_combat::{
+    BuffId, DieInfo, FightProps, HpGuards, Life, refresh, set_life_state,
+};
 use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
@@ -39,6 +43,7 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(20007);
+pub(crate) const SECOND_SCENE: SceneId = SceneId(20008);
 pub(crate) const QUEST: QuestId = QuestId(99902);
 /// Single player, passed by `QUEST`, five revives ten seconds apart, 20 s fail countdown.
 pub(crate) const FIGHT: DungeonId = DungeonId(6);
@@ -52,6 +57,18 @@ pub(crate) const TRIAL: DungeonId = DungeonId(9);
 pub(crate) const COOP: DungeonId = DungeonId(10);
 /// Co-op, and a candidate team of two at most.
 pub(crate) const CHESS: DungeonId = DungeonId(11);
+/// A tower level in `DUNGEON_SCENE`, passed by `QUEST`.
+pub(crate) const TOWER: DungeonId = DungeonId(12);
+/// The next tower level, in its own scene `SECOND_SCENE`, passed by `QUEST`.
+pub(crate) const TOWER_NEXT: DungeonId = DungeonId(13);
+/// A daily domain in `SECOND_SCENE` with a level revise of 46, passed by `QUEST`.
+pub(crate) const REVISED: DungeonId = DungeonId(14);
+/// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
+pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
+pub(crate) const SLIME: MonsterId = MonsterId(20010101);
+/// Team buffs that never run out, as 7.2's tower blessings.
+pub(crate) const BLESSING: BuffId = BuffId(9_001);
+pub(crate) const FEAST: BuffId = BuffId(9_002);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -79,6 +96,12 @@ suites = { { triggers = { "settle", "statue" }, rand_weight = 100 } }
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
 function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
 "#;
+
+const MONSTER_GROUP: &str = "
+monsters = { { config_id = 1, monster_id = 20010101, pos = { x = 10, y = 0, z = 10 }, level = 1 } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 } }
+";
 
 const DUNGEON_SCRIPT: &str = "
 scene_config = {
@@ -120,6 +143,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonLeft>);
         r.on_event(record::<crate::DungeonStatueClaimed>);
         r.on_event(record::<crate::candidate::CandidateTeamStarted>);
+        r.on_event(record::<crate::TowerEnterFailed>);
         r.on_event(team_info);
     },
 };
@@ -185,6 +209,11 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
             id: DUNGEON_SCENE,
             scene_type: SceneType::Dungeon,
             subtype: dungeon_subtype.into(),
+            ..SceneRow::default()
+        },
+        SceneRow {
+            id: SECOND_SCENE,
+            scene_type: SceneType::Dungeon,
             ..SceneRow::default()
         },
     ];
@@ -278,6 +307,19 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
         dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
+        DungeonRow {
+            level_revise: 23,
+            ..dungeon(TOWER, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            scene_id: SECOND_SCENE,
+            ..dungeon(TOWER_NEXT, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            scene_id: SECOND_SCENE,
+            level_revise: 46,
+            ..dungeon(REVISED, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
+        },
     ];
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
@@ -327,13 +369,30 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables::default());
+    let team_buff = |id: BuffId| BuffRow {
+        server_buff_id: id.0,
+        server_buff_type: ServerBuffType::Team,
+        time_s: -1.0,
+        ..BuffRow::default()
+    };
+    let buffs = vec![team_buff(BLESSING), team_buff(FEAST)];
     pack.set_item(ItemTables {
         const_values: const_values(),
+        buffs: ResourceTable::from_rows("ServerBuffExcelConfigData.json", buffs).unwrap(),
         ..ItemTables::default()
     });
     pack.set_scene(scene_tables(dungeon_subtype));
     pack.set_gadget(GadgetTables::default());
-    pack.set_monster(MonsterTables::default());
+    let slime = MonsterRow {
+        id: SLIME,
+        monster_type: "MONSTER_ORDINARY".to_owned(),
+        equips: vec![GadgetId(0), GadgetId(0)],
+        ..MonsterRow::default()
+    };
+    pack.set_monster(MonsterTables {
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![slime]).unwrap(),
+        ..MonsterTables::default()
+    });
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_dungeon(dungeon_tables());
@@ -342,7 +401,20 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
 
 fn sources() -> Vec<(String, Vec<u8>)> {
     let scene = DUNGEON_SCENE.0;
+    let tower = SECOND_SCENE.0;
     let files = [
+        (
+            format!("Scene/{tower}/scene{tower}.lua"),
+            DUNGEON_SCRIPT.to_owned(),
+        ),
+        (
+            format!("Scene/{tower}/scene{tower}_block1.lua"),
+            "groups = { { id = 8, pos = { x = 10, y = 0, z = 10 } } }".to_owned(),
+        ),
+        (
+            format!("Scene/{tower}/scene{tower}_group8.lua"),
+            MONSTER_GROUP.to_owned(),
+        ),
         (
             format!("Scene/{scene}/scene{scene}.lua"),
             DUNGEON_SCRIPT.to_owned(),
@@ -407,7 +479,7 @@ impl Harness {
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(
             &mut startup,
-            &[DUNGEON_SCENE],
+            &[DUNGEON_SCENE, SECOND_SCENE],
             &MemberLevels::default(),
             &vision_table(),
             &config,
@@ -426,7 +498,11 @@ impl Harness {
             data: Arc::new(pack(dungeon_subtype)),
             now: START,
         };
-        let layouts = [(BIG_WORLD, layout(2000.0)), (DUNGEON_SCENE, layout(1000.0))];
+        let layouts = [
+            (BIG_WORLD, layout(2000.0)),
+            (DUNGEON_SCENE, layout(1000.0)),
+            (SECOND_SCENE, layout(1000.0)),
+        ];
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
             world.insert_resource(inputs.clone());
@@ -491,17 +567,19 @@ impl Harness {
         player
     }
 
-    /// A fire and an ice avatar at full HP, the fire one current.
+    /// A fire and an ice avatar at full HP, the fire one current, and the game clock buffs read.
     fn give_team(&mut self, uid: Uid) {
         let player = self.player(uid);
         let avatars: Vec<Entity> = [(1, FIRE_DEPOT), (2, ICE_DEPOT)]
             .into_iter()
             .map(|(n, depot)| self.avatar(uid, n, depot))
             .collect();
-        self.world.entity_mut(player).insert(ActiveTeam {
+        let team = ActiveTeam {
             current: avatars[0],
             avatars,
-        });
+        };
+        let clock = PausableClock::new(0, START);
+        self.world.entity_mut(player).insert((team, clock));
     }
 
     fn avatar(&mut self, uid: Uid, n: u32, depot: SkillDepotId) -> Entity {
@@ -616,6 +694,16 @@ impl Harness {
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
+    /// `group` of `scene`, loading it when the arrival did not.
+    pub fn group(&mut self, scene: Entity, group: GroupId) -> Entity {
+        if let Some(loaded) = open_shen_world_group::find_group(&self.world, scene, group) {
+            return loaded;
+        }
+        let loaded = load_group(&mut self.world, scene, group, GroupOrigin::Block).unwrap();
+        self.settle();
+        loaded
     }
 
     pub fn load_settle_group(&mut self) -> Entity {

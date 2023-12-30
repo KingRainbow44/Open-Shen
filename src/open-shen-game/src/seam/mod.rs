@@ -26,6 +26,8 @@ mod scene;
 #[cfg(feature = "feature-shop")]
 mod shop;
 mod team;
+#[cfg(feature = "feature-tower")]
+mod tower;
 // No caller yet: the equip, item and interact handlers move onto it in a later change.
 #[cfg_attr(not(test), expect(dead_code))]
 mod txn;
@@ -103,6 +105,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-shop")]
     if r.has(open_shen_feature_shop::PLUGIN.name) {
         shop::register(r);
+    }
+    #[cfg(feature = "feature-tower")]
+    if r.has(open_shen_feature_tower::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name) {
+        tower::register(r);
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {

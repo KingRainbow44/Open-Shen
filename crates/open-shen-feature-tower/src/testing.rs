@@ -6,14 +6,19 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify};
 use open_shen_player_core::item;
-use open_shen_proto::Packet;
-use open_shen_proto::game::ActionReasonType;
+use open_shen_proto::game::{ActionReasonType, TowerTeam, TowerTeamSelectReq};
+use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarTables, DropTables, ItemTables, LocalTime, MaterialRow, OpenStateRow,
-    ResourcePack, RewardRow, Table, TowerFloorRow, TowerLevelRow, TowerRewardRow,
+    ResourcePack, RewardRow, Table, TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow,
     TowerScheduleDetail, TowerScheduleRow, TowerTables, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+use open_shen_types::{
+    AvatarId, DungeonId, Guid, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis,
+};
+
+use crate::TowerBuffId;
+use crate::progress::{SelectTowerBuff, SurrenderTowerLevel};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, inside `SCHEDULE`.
@@ -39,6 +44,12 @@ pub(crate) const FLOOR_STARS_3: RewardId = RewardId(8401);
 pub(crate) const FLOOR_STARS_6: RewardId = RewardId(8402);
 pub(crate) const GROUP_ROOM_1: RewardId = RewardId(8501);
 pub(crate) const FIRST_PASS: RewardId = RewardId(8601);
+
+/// Offered on every level: `FLOOR_BUFF` from the first list, `LEVEL_BUFF` from the second.
+pub(crate) const FLOOR_BUFF: TowerBuffId = TowerBuffId(1);
+pub(crate) const LEVEL_BUFF: TowerBuffId = TowerBuffId(2);
+/// Never offered.
+pub(crate) const IMMEDIATE_BUFF: TowerBuffId = TowerBuffId(3);
 
 pub(crate) const GEM: ItemId = ItemId(9001);
 
@@ -84,14 +95,26 @@ fn floor(floor_id: u32, floor_index: u32, team_num: u32) -> TowerFloorRow {
     }
 }
 
+/// Level ids and dungeon ids are `group * 100 + index`, the monster level 20 plus the index.
 fn levels(level_group_id: u32) -> [TowerLevelRow; 3] {
     [1, 2, 3].map(|level_index| TowerLevelRow {
         level_id: level_group_id * 100 + level_index,
         level_group_id,
         level_index,
+        dungeon_id: DungeonId(level_group_id * 100 + level_index),
+        monster_level: 20 + level_index,
         first_pass_reward_id: FIRST_PASS,
+        tower_buff_config_str_list: vec!["1:100".to_owned(), "2:100".to_owned()],
         ..TowerLevelRow::default()
     })
+}
+
+fn buff(tower_buff_id: TowerBuffId, lasting: &str) -> TowerBuffRow {
+    TowerBuffRow {
+        tower_buff_id: tower_buff_id.0,
+        buff_id: 701_000 + tower_buff_id.0,
+        lasting_type: format!("TOWER_BUFF_LASTING_{lasting}"),
+    }
 }
 
 pub(crate) fn tower_tables() -> TowerTables {
@@ -132,6 +155,15 @@ pub(crate) fn tower_tables() -> TowerTables {
         floors: Table::from_rows("floors", floors).unwrap(),
         levels: Table::from_rows("levels", levels).unwrap(),
         rewards: Table::from_rows("rewards", vec![group]).unwrap(),
+        buffs: Table::from_rows(
+            "buffs",
+            vec![
+                buff(FLOOR_BUFF, "FLOOR"),
+                buff(LEVEL_BUFF, "LEVEL"),
+                buff(IMMEDIATE_BUFF, "IMMEDIATE"),
+            ],
+        )
+        .unwrap(),
         ..TowerTables::default()
     }
 }
@@ -183,6 +215,8 @@ fn test_pack() -> ResourcePack {
         reward(GROUP_STARS_9, 100),
         reward(FLOOR_STARS_3, 1000),
         reward(FLOOR_STARS_6, 1000),
+        reward(GROUP_ROOM_1, 50),
+        reward(FIRST_PASS, 5),
     ];
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
@@ -191,6 +225,26 @@ fn test_pack() -> ResourcePack {
     pack.set_tower(tower_tables());
     pack
 }
+
+#[derive(Resource, Clone, Default)]
+pub(crate) struct Pushed {
+    pub selects: Vec<SelectTowerBuff>,
+    pub surrenders: Vec<SurrenderTowerLevel>,
+}
+
+fn pushed(world: &mut World) -> Mut<'_, Pushed> {
+    world.get_resource_or_init::<Pushed>()
+}
+
+const CAPTURE: Plugin = Plugin {
+    name: "test-tower-capture",
+    api: 1,
+    build: |r| {
+        r.add(crate::PLUGIN);
+        r.on_intent::<SelectTowerBuff>(|world, intent| pushed(world).selects.push(intent));
+        r.on_intent::<SurrenderTowerLevel>(|world, intent| pushed(world).surrenders.push(intent));
+    },
+};
 
 pub(crate) struct Harness {
     pub registry: Arc<Registry>,
@@ -203,7 +257,7 @@ impl Harness {
     /// A first login with an empty save, three avatars, the login notifies dropped.
     pub fn new() -> Self {
         let mut registrar = Registrar::new();
-        registrar.add(crate::PLUGIN);
+        registrar.add(CAPTURE);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: UID,
@@ -258,6 +312,60 @@ impl Harness {
         avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();
         pack.set_avatar(avatars);
         self.world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    /// Teams for `floor` through the select request: Keqing, then Bennett on a two-team floor.
+    pub fn choose_teams(&mut self, floor: u32) {
+        let past_cooldown = self.world.resource::<WallClock>().now().0 + 4000;
+        self.set_now(UnixMillis(past_cooldown));
+        let team_num = self
+            .world
+            .resource::<GameData>()
+            .0
+            .tower()
+            .floors
+            .get(floor)
+            .unwrap()
+            .team_num;
+        let tower_team_list = [KEQING, BENNETT]
+            .into_iter()
+            .zip(1..=team_num)
+            .map(|(avatar_id, tower_team_id)| TowerTeam {
+                tower_team_id,
+                avatar_guid_list: vec![self.guid(avatar_id).0],
+                ..TowerTeam::default()
+            })
+            .collect();
+        let req = TowerTeamSelectReq {
+            floor_id: floor,
+            tower_team_list,
+            ..TowerTeamSelectReq::default()
+        };
+        crate::team::select_teams(&mut self.world, self.player, &req).unwrap();
+        self.settle();
+        self.sent();
+    }
+
+    /// The intents pushed so far, taken.
+    pub fn pushed(&mut self) -> Pushed {
+        std::mem::take(&mut *pushed(&mut self.world))
+    }
+
+    /// Runs the registered request handler as the player sent it, settles, decodes the answer.
+    pub fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
+        let ctx = HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        let packet = handler(&mut self.world, &ctx, req.into());
+        self.settle();
+        P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
     pub fn guid(&self, avatar_id: AvatarId) -> Guid {

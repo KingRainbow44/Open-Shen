@@ -60,11 +60,13 @@ settle and its countdown.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
   `DungeonDieOptionReq` handlers.
-- `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (a dynamic level
-  dungeon's `DungeonWorldLevel`, a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
+- `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (world-gadget's
+  `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
+  a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
   and 039's despawning hook cancelling a run nobody finished.
+  - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
@@ -103,8 +105,30 @@ settle and its countdown.
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows double.
-- `src/testing.rs`: The test world: the real plugins, a big world and a dungeon scene, players
-  entering through the handshake, a Lua probe on the settle event, a persistent dungeon variant,
-  and snapshot and restore of a player.
+- `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
+  one with a slime group (a tower level and a revised daily domain), players entering through
+  the handshake, a Lua probe on the settle event, a persistent dungeon variant, two never-ending
+  team buffs, and snapshot and restore of a player.
+- `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
+  next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
+  team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel`; a refusal, or an
+  entry during a transfer, emits `TowerEnterFailed` with the level still live, and a retry refused
+  after its scene was reset cancels the old level), `StarCond` and the pure `star_met`, `TowerRun`
+  on the level's scene (team buffs cleared and put on again and a forced
+  `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on
+  change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
+  lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
+  settle).
+  - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
+    stars lit, the monsters show the chamber's level, and the blessing is on the team.
+  - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out
+    within about a second.
+  - [ ] **In-game:** clear a chamber and continue to the next; the next chamber loads, and
+    leaving it returns to the spire, not to the cleared chamber.
+  - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
+  - [ ] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone
+    from the party.
+  - [ ] **In-game:** with a damaged party, pick a blessing that heals the team at once, then fall
+    off the chamber's edge; the party heals once at the pick and not again after the fall.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
   131, the 51 handbook entrances).

@@ -429,6 +429,21 @@ fn del_team_buff(world: &mut World, player: Entity, doomed: impl Fn(&World, Buff
     }
 }
 
+/// Official `PlayerAvatarComp::delAllBuffs`: the team buffs, then every buff of the field avatars.
+pub fn del_all_buffs(world: &mut World, player: Entity) {
+    if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {
+        team.buffs.clear();
+    }
+
+    let field = on_field(world, player);
+    for avatar in avatars_of(world, player) {
+        let all = field.contains(&avatar);
+        detach(world, avatar, |_, held| {
+            all || held.source == BuffSource::Team
+        });
+    }
+}
+
 /// Official `BuffComp::onMsTimer`: the avatar's own expired buffs go.
 fn sweep_avatar(world: &mut World, avatar: Entity) {
     let Some(now) = owner_of(world, avatar).and_then(|(player, _)| now_ms(world, player).ok())
@@ -999,6 +1014,37 @@ mod tests {
 
         let forever = BuffSource::Own(BuffTime::Permanent);
         assert_eq!(held(&scene, first), [(FOREVER, forever)]);
+    }
+
+    #[test]
+    fn deleting_all_buffs_clears_the_team_and_every_field_avatar() {
+        let (mut scene, first, second) = stage();
+        let player = scene.player;
+        add_avatar_buff(&mut scene.world, first, FOREVER, 0).unwrap();
+        add_team_buff(&mut scene.world, player, SHIELD, 0).unwrap();
+        let off_field = scene.avatar_with(Guid::new(OWNER, 9), with_base(&[]));
+        add_avatar_buff(&mut scene.world, off_field, HEAL, 0).unwrap();
+        scene.clear();
+
+        del_all_buffs(&mut scene.world, player);
+
+        let deleted: Vec<_> = changes(&mut scene)
+            .into_iter()
+            .map(|(change, guid, buff)| (change, guid, buff.server_buff_id))
+            .collect();
+        assert_eq!(
+            deleted,
+            [
+                (DEL, GUID.0, FOREVER.0),
+                (DEL, GUID.0, SHIELD.0),
+                (DEL, SECOND.0, SHIELD.0)
+            ]
+        );
+        assert!(team(&scene).is_empty());
+        assert!(held(&scene, first).is_empty() && held(&scene, second).is_empty());
+        assert_eq!(held(&scene, off_field).len(), 1);
+        add_team_buff(&mut scene.world, player, SHIELD, 0).unwrap();
+        assert_eq!(team(&scene)[0].uid, ServerBuffUid(4));
     }
 
     #[test]

@@ -60,7 +60,7 @@ pub use monster::alert::MonsterAlert;
 pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
 pub use monster::hate::engaged_players;
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
-pub use monster::level::{DungeonWorldLevel, rescale_monsters};
+pub use monster::level::{DungeonWorldLevel, SceneReviseLevel, rescale_monsters};
 pub use monster::route::{MonsterRoute, set_monster_route};
 pub use monster::{
     Monster, MonsterKind, MonsterSpawn, MonsterWeapon, Summoned, force_alert, spawn_monster,

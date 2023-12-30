@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{PointId, SceneId, Uid};
-use open_shen_world_gadget::DungeonWorldLevel;
 use open_shen_world_gadget::MonsterDied;
+use open_shen_world_gadget::{DungeonWorldLevel, SceneReviseLevel};
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::GroupMonstersCleared;
 use open_shen_world_group::reset_instance_groups;
@@ -106,8 +106,10 @@ pub(crate) fn create(
         world.entity_mut(scene).insert(DungeonWorldLevel(level));
     }
     debug!("dungeon {} created by {creator}", def.id);
+    // Official `DungeonScene` adds the row's `levelRevise` to every group member's level.
+    let revise = SceneReviseLevel(def.level_revise);
     let instance = DungeonScene::new(def, creator, entry_point);
-    world.entity_mut(scene).insert(instance);
+    world.entity_mut(scene).insert((revise, instance));
     reset_instance_groups(world, scene);
     persistent::restore(world, scene);
 }
@@ -307,7 +309,9 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::GroupId;
+    use open_shen_types::{ConfigId, GroupId};
+    use open_shen_world_gadget::monster::Monster;
+    use open_shen_world_group::group::{GroupMembers, MemberKind};
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
     use open_shen_world_scene::enter::{TransferDest, begin_transfer};
 
@@ -316,6 +320,19 @@ mod tests {
     use crate::events::DungeonLeft;
     use crate::settle::{DungeonSettled, FailReason};
     use crate::testing::*;
+
+    #[test]
+    fn a_dungeon_group_monster_spawns_at_its_script_level_plus_the_level_revise() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, REVISED);
+
+        let group = harness.group(scene, MONSTER_GROUP_ID);
+
+        let members = harness.world.get::<GroupMembers>(group).unwrap();
+        let slime = members.get(MemberKind::Monster, ConfigId(1)).unwrap();
+        let level = harness.world.get::<Monster>(slime).unwrap().level;
+        assert_eq!(level, 47);
+    }
 
     fn pass(harness: &mut Harness, uid: Uid) {
         let player = harness.player(uid);

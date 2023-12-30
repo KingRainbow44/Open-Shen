@@ -102,6 +102,9 @@ pub fn select_teams(
     let floor = TowerFloorId(req.floor_id);
     let index = schedule::floor_index(&lineup, floor).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     schedule::check_floor_enterable(&records, sched.as_ref(), &entrance, tables, index, true)?;
+    if run.state == RunState::InLevel {
+        return Err(Retcode::IS_IN_DUNGEON);
+    }
 
     if run.floor.is_some() {
         reset_run(world, player);
@@ -121,6 +124,7 @@ pub fn select_teams(
         state: RunState::TeamsChosen,
         reset_pending: false,
         last_team_select: now,
+        ..TowerProgress::default()
     };
     world.entity_mut(player).insert(chosen);
     handlers::notify_cur_level(world, player);
@@ -129,7 +133,7 @@ pub fn select_teams(
 }
 
 /// Official `internalResetCurLevelRecord`; the throttle survives it.
-fn reset_run(world: &mut World, player: Entity) {
+pub(crate) fn reset_run(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut run = entity.entry::<TowerProgress>().or_default().into_mut();
     *run = TowerProgress {
@@ -334,6 +338,21 @@ mod tests {
         assert_eq!(select(&mut harness), Err(Retcode::FREQUENT));
         harness.set_now(UnixMillis(NOW.0 + SELECT_COOLDOWN_MS + 1000));
         assert_eq!(select(&mut harness), Ok(()));
+    }
+
+    #[test]
+    fn a_select_inside_a_level_is_refused_and_keeps_the_run() {
+        let mut harness = Harness::new();
+        harness.choose_teams(FLOOR_1);
+        crate::progress::enter_level(&mut harness.world, harness.player, 0).unwrap();
+        harness.set_now(UnixMillis(NOW.0 + 60_000));
+        let req = req(FLOOR_1, vec![team(1, &[harness.guid(KEQING)])]);
+
+        let selected = select_teams(&mut harness.world, harness.player, &req);
+
+        assert_eq!(selected, Err(Retcode::IS_IN_DUNGEON));
+        let run = run(&harness);
+        assert_eq!((run.state, run.attempt), (RunState::InLevel, 1));
     }
 
     #[test]

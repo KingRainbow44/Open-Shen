@@ -546,6 +546,8 @@ pub fn add_avatar_buff(world: &mut World, avatar: Entity, buff: BuffId, duration
 /// Official `PlayerAvatarComp::addTeamBuff`.
 pub fn add_team_buff(world: &mut World, player: Entity, buff: BuffId, duration_ms: u32)
     -> Result<(), BuffError>;
+/// Official `PlayerAvatarComp::delAllBuffs`: the team buffs, then every buff of the field avatars.
+pub fn del_all_buffs(world: &mut World, player: Entity);
 pub fn server_buff_list(world: &World, avatar: Entity) -> Vec<ServerBuff>;
 /// Official `BuffComp::tryRecordModifierAdded`, for 044's `META_MODIFIER_CHANGE`.
 pub fn record_modifier_added(world: &mut World, avatar: Entity, uid: ServerBuffUid);
@@ -1482,3 +1484,7 @@ None.
 - [11-21-2026] (06:55:00) In-game: in co-op the guest's Amber set the host's grass on fire and both
   clients showed it burning, with `MassiveEntityElementOpBatchNotify` sent to both; the
   `forward.rs` check is ticked.
+- [11-21-2026] (04:12:34) `del_all_buffs` added on `feat/feature-tower-abyss` for 050's tower
+  levels (official `delAllBuffs`: the team buffs cleared, then each field avatar's buffs deleted
+  with a `DEL` notify apiece; an off-field avatar keeps its own buffs). Test
+  `deleting_all_buffs_clears_the_team_and_every_field_avatar`.

@@ -78,7 +78,7 @@ crates/open-shen-world-gadget/src/monster/
   affix.rs      affix list resolution
   alert.rs      MonsterAlert, MonsterAlertChangeNotify handler
   hate.rs       engaged_players (official `getEngagedPlayerOnScene`)
-  level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
+  level.rs      SceneReviseLevel, spawn level, world level scaling call, co-op scaling
   route.rs      MonsterRoute, set_monster_route (official `Monster::setupMonsterRoute`)
   death.rs      death pipeline, MonsterDied
   hp_drop.rs    hp threshold drops
@@ -122,14 +122,15 @@ pub struct MonsterDrop { pub drop_id: Option<DropId>, pub drop_tag: Option<Strin
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MonsterAi { pub disable_wander: bool, pub ai_config_id: u32, pub level_route_id: u32 }
 
-pub struct MonsterSpawn {
-    pub scene: Entity, pub monster_id: MonsterId, pub pos: Vec3, pub rot: Vec3,
-    pub base_level: u32, pub born: MonsterBornType, pub script: Option<Arc<MonsterScript>>,
-    pub summoner: Option<Entity>, pub level_policy: LevelPolicy,
+pub struct MonsterSpawn<'a> {
+    pub entity: Option<Entity>, pub scene: Entity, pub monster_id: MonsterId, pub pos: Vec3,
+    pub rot: Vec3, pub level: u32, pub born: MonsterBornType,
+    pub script: Option<&'a MonsterScript>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LevelPolicy { WorldLevel, Fixed }   // Fixed: dungeons, is_ignore_world_level_revise
+/// On a scene entity: added to every group member's base level there (050's dungeon revise).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneReviseLevel(pub u32);
 
 pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, SpawnError>;
 pub fn scene_monster_info(world: &World, monster: Entity) -> Option<SceneMonsterInfo>;
@@ -206,16 +207,17 @@ M2 shape (built): `Monster` holds `monster_id`, `kind`, `born`, `level` (the scr
 `pose_id`, `init_pose_id`, `affixes`, `is_elite`, `title_id`, `special_name_id` and `weapons`;
 `drop`, `ai` and `summoner` arrive with their milestones. `MonsterKind` carries official 3.4
 `MonsterType` codes (`Ordinary` 1 to `Partner` 6, `LittleMonster` 4, `Unknown` 0). The spawn
-level waits for 042's formula and 050's override, so `MonsterSpawn` takes the level and no
-`LevelPolicy` yet. The vision level is the script's `vision_level` (official
-`MonsterScriptConfig::getVisionLevel`), else the row's, mapped as 048 maps gadget rows. A
-monster carries `BornPos`, and its hook opens its AI (`ai_info.is_ai_open`, born pos), as official
-`Entity::toClient` does for every entity. Weapons are `MonsterWeapon` entities (category
-`Weapon`, `Visibility::Hidden`) spawned in one batch with the monster, so a refusal spawns
-neither; a weapon gadget missing from `GadgetExcelConfigData` fails the monster, as official
-`addWeaponGadget` failing fails `onBeforeEnterScene` (7.2: every `equips` id has a row). A
-weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_info`, as official
-`WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has none yet.
+level is the group spawn level (below): the script level plus the group's and the scene's
+`SceneReviseLevel`, then the world level adjustment, which a dungeon without a dynamic level and
+`is_ignore_world_level_revise` skip; `MonsterSpawn` takes the finished level. The vision level is
+the script's `vision_level` (official `MonsterScriptConfig::getVisionLevel`), else the row's, mapped
+as 048 maps gadget rows. A monster carries `BornPos`, and its hook opens its AI
+(`ai_info.is_ai_open`, born pos), as official `Entity::toClient` does for every entity. Weapons are
+`MonsterWeapon` entities (category `Weapon`, `Visibility::Hidden`) spawned in one batch with the
+monster, so a refusal spawns neither; a weapon gadget missing from `GadgetExcelConfigData` fails the
+monster, as official `addWeaponGadget` failing fails `onBeforeEnterScene` (7.2: every `equips` id
+has a row). A weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_info`,
+as official `WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has none yet.
 
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
@@ -284,30 +286,33 @@ owner has none), unless the block entry sets `is_ignore_world_level_revise` or t
 dungeon scene (official `DungeonScene::getGroupInitWorldLevel` is 0 unless `isDynamicLevel`, and
 most 7.2 dungeons leave it unset). `Monster.level` and
 `CreatureLevel` hold the result; `spawn_monster` called directly (the console) keeps its level.
-`LevelPolicy` and `SpawnLevelOverride` wait for 050, whose dynamic-level dungeons take the
-created world level (official `getGroupInitWorldLevel` with `isDynamicLevel`).
+050's dynamic-level dungeons take the created world level (official `getGroupInitWorldLevel`
+with `isDynamicLevel`, `DungeonWorldLevel` on the scene).
 The group's revise level (`getFinalReviseLevel`: 046's `GroupRecords::revise_level`) is added to
 the base before the adjustment, and also when the group skips it, as official.
+The scene's revise level (official `scene_revise_level`, set by `DungeonScene::setReviseLevel`)
+is added to the base too: `SceneReviseLevel` on the scene entity, which 050 puts on every
+dungeon scene with the row's `levelRevise`, and on a tower level's with the level row's
+`monsterLevel` instead. It replaces the planned absolute
+`SpawnLevelOverride` and `LevelPolicy`: official only adds, and the floor's
+`overrideMonsterLevel` the plan read equals chamber 1's `monsterLevel` + 1 and the server never
+reads it.
 Not built: a nonzero `CreateMonster` `level` stays unadjusted in official (no 7.2 script passes
 one), the activity growth half of `getFinalReviseLevel` (`ReviseLevelGrowExcelConfigData`, not
-loaded), the scene's revise level (`scene_revise_level`) added to the base, the cap at the
+loaded), the revise level on client gadgets whose config `levelOption` is 1 (official
+`AbilityComp::getDungeonReviseLevel`), the cap at the
 highest monster curve level, the activity world level limit that replaces the
 owner's world level (`rely_activity_world_level_limit` when
 `rely_start_world_level_limit_activity_id_` is set), and the relevel of spawned monsters on a
 world level change (`Group::refreshMonsterLevel`).
 
 ```rust
-/// On a scene entity: every monster and client gadget spawned there takes this level (050 sets it
-/// on dungeon and tower scenes).
+/// On a scene entity: added to every group member's base level there (050's dungeon scenes).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpawnLevelOverride(pub u32);
-
-pub fn spawn_level(world: &World, scene: Entity, base_level: u32, policy: LevelPolicy) -> u32;
+pub struct SceneReviseLevel(pub u32);
 ```
 
-- The scene's `SpawnLevelOverride`, when present, wins over the policy.
-- `Fixed`: the script level.
-- `WorldLevel`: 042's `adjust_monster_level(pack, world_level, base_level)`, with the world level
+- The world level adjustment is 042's `adjust_monster_level(pack, world_level, base_level)`, with the world level
   read from the host's `WorldLevel` component. For 042's reference, official
   `PlayerWorld::getAdjustedLevel` reads `L` = `WorldLevelExcelConfigData.monsterLevel` for the
   world level, `m`, `n`, `B` = the `WorldLevelFormulaMax`, `Min` and `City` constants, takes
@@ -515,12 +520,13 @@ With `[game.world] world_spawns = true` (default false), 046 loads the `Server/W
 entries of a block whose script is missing from the pack as script-less groups
 (`GroupOrigin::Overlay`). The overlay keeps Grasscutter's `Spawns.json` shape: per entry `sceneId`,
 `groupId`, `blockId`, `pos`, an optional `refreshId` and `spawns` of `{ monsterId or gadgetId,
-configId, level, poseId, pos, rot }`. Members spawn through this plan's monster builder and 048's gadget builder with
-`LevelPolicy::WorldLevel`; such a group has no suites, triggers or variables, so its members raise
-no script reactions, and its dead records and respawn follow 046's records like any group: the
-entry's `refreshId` becomes the group's `refresh_id`, and an entry without one never respawns
-its kills, since only a refresh clears dead records (the seed names none). A block
-that has its script never reads the overlay. The switch is read once at world creation.
+configId, level, poseId, pos, rot }`. Members spawn through this plan's monster builder and 048's
+gadget builder at the group spawn level, the world level adjustment included; such a group has no
+suites, triggers or variables, so its members raise no script reactions, and its dead records and
+respawn follow 046's records like any group: the entry's `refreshId` becomes the group's
+`refresh_id`, and an entry without one never respawns its kills, since only a refresh clears dead
+records (the seed names none). A block that has its script never reads the overlay. The switch is
+read once at world creation.
 
 Built: `overlay_groups(scripts: &SceneScripts, rows: &Table<WorldSpawnRow>, levels:
 &MemberLevels, table: &VisionTable, config: &GroupLoadConfig) -> OverlayGroups` (046's types).
@@ -790,7 +796,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `affix_list` (in `monster/mod.rs`): pure test, then the function.
 - [ ] `monster/affix.rs` `affix_abilities` (044).
 - [x] `level.rs`: the world level adjusted group spawn level through 042's formula.
-- [ ] `level.rs`: 050's `SpawnLevelOverride` and `LevelPolicy`.
+- [x] `level.rs`: 050's scene revise level, `SceneReviseLevel`, in place of `SpawnLevelOverride`
+  and `LevelPolicy`.
+- [ ] `level.rs`: the cap at the highest monster curve level and the revise level on client
+  gadgets with `levelOption` 1.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
 - [ ] `npc/scope.rs` (M5): not for group NPCs, since official `Group::createNpc` leaves a pattern
@@ -1275,3 +1284,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   to the engaged players, which the hate list did before it went
   (`drop_owners_are_the_engaged_players_and_the_killer_in_the_scene`, seen failing first). New open
   task: weapons following the monster's authority.
+- [11-21-2026] (03:21:29) Tower slice: `SceneReviseLevel` on a scene adds to every group member's
+  base level, official `DungeonScene::setReviseLevel`; 050 sets it to a dungeon's `levelRevise`
+  and a tower level's `monsterLevel`. `SpawnLevelOverride` and `LevelPolicy` are dropped as not official.
+- [11-21-2026] (04:12:34) Plan text: `MonsterSpawn` shows the built shape with
+  `SceneReviseLevel` in place of `LevelPolicy`, the spawn level and overlay prose follow the built
+  group spawn level, and the floor override is worded as chamber 1's `monsterLevel` + 1.

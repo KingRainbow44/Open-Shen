@@ -97,9 +97,9 @@ side, which this plan only calls (the world, player and feature plans named per 
   `BossKilledByHate`; `rescale_monsters(world)`.
 - 050 world-dungeon: `EnterPlan`, `check_enter`, `enter`, `quit(world, player, QuitReason)`,
   `entry::dungeons_at`, `relax_time`, `statue::{plan, apply, StatuePlan}`, `tower::{enter_level,
-  surrender, TowerLevelPlan}`, events `DungeonStarted`, `DungeonSettled { scene, dungeon_id,
-  result: SettleResult, players }` (`SettleResult.tower`, `PlayerStats.fight`),
-  `DungeonStatueClaimed`, `TowerEnterFailed { uid }`, `CandidateTeamStarted { host }` (after
+  surrender, add_buff, outcome, TowerLevelPlan}`, events `DungeonStarted`, `DungeonSettled {
+  scene, dungeon_id, result: SettleResult, players }`, `DungeonStatueClaimed`,
+  `TowerEnterFailed { uid, attempt, live }`, `CandidateTeamStarted { host }` (after
   every successful `DungeonCandidateTeamInviteReq`).
 - 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery_id, uid, result }`.
 - 052 world-home and 075 feature-home: `HomeLevel { level, exp }`, `add_home_exp(world, exp,
@@ -142,8 +142,9 @@ side, which this plan only calls (the world, player and feature plans named per 
 - 062 feature-activity: `on_play_settled(world, player, &PlaySettle)`, `set_cond_state(world,
   player, ActivityCondId, CondActive)`, events
   `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`; 070 feature-tower:
-  `on_dungeon_settled(world, player, &TowerSettle)`, intents `EnterTowerLevel`,
-  `SurrenderTowerLevel`, its `TowerEnterLevelReq` checks.
+  `on_dungeon_settled(world, player, &TowerSettle)`, `on_enter_failed`, intents
+  `SelectTowerBuff`, `SurrenderTowerLevel`, `progress::enter_level` (the `TowerEnterLevelReq`
+  checks, returning the Rsp and the `EnterTowerLevel` to run).
 - Leaf features (each route `#[cfg]`-gated on its feature): 066 `blacklist(world, player)`; 069
   `on_group_signal(world, owner, GroupSignal)`, `explore::add_points`, hunting, routine and
   blossom feeds, `aranara::set_state(world, player, id, state)`, events `CityLevelChanged`,
@@ -320,7 +321,10 @@ event that crosses and is not here is a defect, and a new one is added here with
   discount in `BossChestComp` (048 calls `count_weekly_discount`), never on a statue claim.
 - `CandidateTeamStarted { host }` (050, after a successful `DungeonCandidateTeamInviteReq`): 071
   `match_state::on_team_started(world, host)`, which interrupts a host still matching.
-- `TowerEnterFailed { uid }` (050): feature-tower (070), which returns the run to `TeamsChosen`.
+- `TowerEnterFailed { uid, attempt, live }` (050): feature-tower's `on_enter_failed` (070), which
+  returns that attempt to the `live` one, else to `TeamsChosen`; the tower team lock comes off
+  only when nothing is live and the player is in no dungeon.
+- `DungeonLeft` (050): the tower team lock the seam put on comes off.
 - `GallerySettled { scene, gallery_id, uid, result }` (world-play, 051):
   `feature_activity::on_play_settled` with a `PlaySettle` built here (crossing 5).
 - `HomeLevelChanged { owner, level, exp }` (052, in the home world): the owner's player side,
@@ -459,10 +463,9 @@ Each item: intent, who pushes it, what the executor calls.
   `check_enter`, `enter`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
   through this intent. A dungeon match never pushes it: matched players enter through 050's
   candidate team at the entrance (071).
-- `EnterTowerLevel` (070): build 050's `TowerLevelPlan` (guids to avatar entities, buff ids to
-  `TowerBuff`), then `tower::enter_level(world, player, plan)`; an `Err` comes back as 050's
-  `TowerEnterFailed`. `SurrenderTowerLevel { uid }` (070): `world_dungeon::tower::surrender(world,
-  player)`.
+- `SelectTowerBuff { uid, buff }` (070, `tower.rs`): `tower::add_buff`, lasting unless the buff
+  row's `lastingType` is `TOWER_BUFF_LASTING_IMMEDIATE`.
+  `SurrenderTowerLevel { uid }` (070): `world_dungeon::tower::surrender(world, player)`.
 - `LeaveDungeon { uid }` (074): 050 `quit(world, player, QuitReason::Client)`.
 - `StartGallery { uid, gallery_id }` (062): feature-activity; world-play.
 - `AddHomeExp { owner, exp, reason }` (075): from a `defer`, `WorldDirectory::get(WorldKey {
@@ -830,9 +833,16 @@ intents. Lua reads of activity state are mechanism 7.
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
   the response.
-- 070's `EnterTowerLevel` intent (pushed by its own `TowerEnterLevelReq` handler): the executor
-  builds 050's `TowerLevelPlan` and calls `tower::enter_level(world, player, plan)`; a failure is
-  050's `TowerEnterFailed`, routed to 070. `SurrenderTowerLevel` calls `tower::surrender`.
+- `TowerEnterLevelReq { enter_point_id }` (official `enterTowerLevelDungeon`): 070's
+  `progress::enter_level` checks and returns the Rsp and an `EnterTowerLevel`; the handler builds
+  050's `TowerLevelPlan` (star conditions from the level row, buff ids to their
+  `TowerBuffExcelConfigData` buff, the point from the spire only), puts the first chosen team on
+  through player-core's quest team lock (not over a quest's own lock), then calls
+  `tower::enter_level(world, player, plan)`; an `Err` is the Rsp's retcode, and 050's
+  `TowerEnterFailed` rolls 070's run back. The entry notifies precede the Rsp.
+  `SurrenderTowerLevel` calls `tower::surrender`, `SelectTowerBuff` `tower::add_buff` with
+  `lasting` false for a `TOWER_BUFF_LASTING_IMMEDIATE` row. Built in
+  `tower.rs`, not `dungeon_entry.rs`.
 
 ### Crossing 7: home
 
@@ -954,13 +964,11 @@ caused it.
 2. `dungeon::on_settled`, per player in `players` order: player-core `dungeon_records::settle(world,
    player, dungeon_id, &result, &stats) -> SettleRewards` (records, first-pass and daily rewards
    through `grant_or_mail`, emits `DungeonFinished`); then, when present, feature-tower
-   `on_dungeon_settled` for a tower dungeon, with a `TowerSettle` built from `SettleResult.outcome`
-   and `.tower` and from the player's `PlayerStats.fight: FightStats` (copied per `AvatarId` into
-   070's `FightCounters`: `damage_dealt`, `damage_taken`, `kills`, `skill_casts`, `burst_casts`;
-   empty when 050 collected none), which returns `TowerLevelEndNotify` in place of
-   `DungeonSettleNotify`, and feature-activity `on_play_settled` with `dungeon_settle(event, uid)`
-   (crossing 5); then the seam composes `DungeonSettleNotify` (or keeps 070's `TowerLevelEndNotify`)
-   for that player and pushes it from a `runtime::defer` closure (030), not from the route.
+   `on_dungeon_settled` for a tower level, with a `TowerSettle` built from `SettleResult.outcome`
+   and 050's `tower::outcome` (attempt and met conditions), which returns the
+   `TowerLevelEndNotify` that goes in `DungeonSettleNotify.tower_level_end_notify` (official
+   `onDungeonSettle`; built), and feature-activity `on_play_settled` with `dungeon_settle(event, uid)`
+   (crossing 5); then the seam composes `DungeonSettleNotify` for that player and pushes it from a `runtime::defer` closure (030), not from the route.
 3. Settle continues: `DungeonFinished` reaches quest and watcher, and their updates, the react
    schedule's included, are flushed. Then the deferred closure runs and the settle notifies go out
    in the next flush, in `players` order.
@@ -968,7 +976,7 @@ caused it.
 ```rust
 /// Composed during the route, pushed after the flush, so it trails every update the settle caused.
 fn send_settle_notifies(world: &mut World, notifies: Vec<(Uid, SettleNotify)>);
-pub(crate) enum SettleNotify { Dungeon(DungeonSettleNotify), Tower(TowerLevelEndNotify) }
+pub(crate) struct SettleNotify(DungeonSettleNotify);
 ```
 
 Order per player: `DungeonChallengeFinishNotify`, reward item notifies, quest and watcher updates,
@@ -1085,6 +1093,10 @@ Handled here, all with `on_request` so the response follows every notify it caus
 `HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq`. `TowerEnterLevelReq` is 070's
 handler; the seam executes its intent. Sent here: `DungeonSettleNotify`, or for a tower dungeon
 the `TowerLevelEndNotify` 070 returns; `HomeBasicInfoNotify`; `PlayerMatchStopNotify` for an
+`DungeonEntryInfoReq`, `PlayerEnterDungeonReq`, `HomeLimitedShopInfoReq`,
+`HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq`, `TowerEnterLevelReq` (070's
+checks, then 050's entry). Sent here: `DungeonSettleNotify`, for a tower level with
+the `TowerLevelEndNotify` 070 returns inside; `HomeBasicInfoNotify`; `PlayerMatchStopNotify` for an
 unprovided matched play. Every other packet named above is sent by
 the called crate. The orderings are listed per crossing and example.
 
@@ -1105,10 +1117,11 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `kill_trigger_ignores_a_death_without_a_killer`,
   `a_route_for_a_player_outside_this_world_does_nothing`,
   `pause_changed_reaches_the_world_clock`.
+- `tower.rs`: `the_level_plan_takes_the_level_conds_and_the_buff_rows`,
+  `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.
 - `routes.rs` also: `scene_unlock_events_update_scene_unlock_facts`,
   `activity_facts_are_keyed_by_activity_id_not_schedule_id`,
   `gcg_exp_overflow_sets_the_quest_fact`,
-  `tower_settle_is_built_from_settle_result_and_player_stats`,
   `a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect`,
   `a_world_full_kick_from_the_spawn_hook_closes_the_entering_session`,
   `watcher_finished_calls_finish_raw_with_the_row_id`,
@@ -1304,7 +1317,10 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
   after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
-- [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
+- [x] 070's rows: `tower.rs` with the `TowerEnterLevelReq` handler, two tower executors, the
+  `TowerEnterFailed` and `DungeonLeft` routes and the settle notify's tower part; the intents
+  test rows.
+- [ ] Leaf rows (066, 067, 068, 069, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
   ability cook row (blocked: 068 has not recovered the 7.2 ability cook rule).
@@ -1793,3 +1809,18 @@ None.
 - [11-21-2026] (07:06:18) On `feat/feature-shop`: the calendar glue's 064 call is built, the
   `BattlePassSeason` entries handed to `feature_shop::apply_battle_pass_windows` (`seam/shop.rs`,
   `multi/calendar.rs`); the task is split and its 062 part stays open.
+- [11-21-2026] (03:21:29) Tower rows built in `seam/tower.rs` behind `feature-tower`: the
+  `EnterTowerLevel`, `SelectTowerBuff` and `SurrenderTowerLevel` executors, `TowerEnterFailed` to
+  070, the team lock off on `DungeonLeft`, and `dungeon.rs` filling
+  `DungeonSettleNotify.tower_level_end_notify` from 070's `on_dungeon_settled` (official
+  `onDungeonSettle`), replacing the plan's separate tower notify. The tower team goes on through
+  player-core's quest team lock until 041's `TeamOverride` exists. Not built: tower fight
+  statistics (`PlayerStats.fight`), which 050 does not collect.
+- [11-21-2026] (04:12:34) Tower review fixes in `seam/tower.rs`: `TowerEnterLevelReq` moved from
+  070 into the seam, which runs 070's checks, then 050's entry, so the Rsp carries a refusal's
+  retcode, as official `enterTowerLevelDungeon`; `EnterTowerLevel` is no longer an intent and
+  its intents test row is gone. `TowerEnterFailed` names the attempt still live, which 070 goes
+  back to and whose team stays locked. Test renamed to
+  `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.
+- [11-21-2026] (04:46:56) Tower: `SelectTowerBuff` tells 050's `add_buff` whether the pick lasts,
+  from the buff row's `lastingType`, so an immediate pick goes on once.
