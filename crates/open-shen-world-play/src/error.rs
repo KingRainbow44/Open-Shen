@@ -21,7 +21,7 @@ pub enum PlayError {
 impl PlayError {
     pub fn retcode(&self) -> Retcode {
         match self {
-            Self::UnknownGallery(_) => Retcode::NOT_FOUND_CONFIG,
+            Self::UnknownGallery(_) => Retcode::FAIL,
             Self::GalleryRefused { code, .. } => *code,
             Self::NotASeal | Self::SealBusy | Self::EnergyChargeSeal | Self::NotInWorld(_) => {
                 Retcode::FAIL

@@ -269,6 +269,16 @@ gallery_kinds! {
     WindField => "GALLERY_TYPE_WIND_FIELD",
 }
 
+impl GalleryKind {
+    /// Official `BaseHomeGallery`'s subclasses, the only kinds a home start takes.
+    pub const fn is_home(self) -> bool {
+        matches!(
+            self,
+            Self::HomeBalloon | Self::HomeRacing | Self::HomeSeekFurniture
+        )
+    }
+}
+
 pub type UpdateScoreFn = fn(&mut World, Entity, &ScoreUpdate) -> Result<(), Retcode>;
 
 /// A kind's hooks on the base gallery; `init` inserts the kind's component or refuses the start.

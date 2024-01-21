@@ -222,7 +222,8 @@ pub fn start_home(
     let home = world
         .get::<SceneRoot>(scene)
         .is_some_and(|root| is_home(root.kind));
-    if !home || any_running(world, scene) {
+    let home_kind = GalleryKind::from_name(&row.gallery_type).is_home();
+    if !home || !home_kind || any_running(world, scene) {
         return Err(refused);
     }
     if !players.contains(&owner) || !players_in_scene(world, scene).contains(&owner) {
@@ -1234,6 +1235,34 @@ mod tests {
         }
         assert!(find(&harness.world, scene, HOME).is_none());
         assert!(start(&mut harness.world, scene, PREPARED).is_err());
+    }
+
+    #[test]
+    fn a_home_start_refuses_a_non_home_kind_and_an_owner_outside_the_players_or_scene() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        make_home(&mut harness);
+        let scene = harness.scene();
+        let stranger = Uid(99);
+
+        let world_kind = start_home(&mut harness.world, scene, TIMED, vec![OWNER], OWNER);
+        let unlisted_owner = start_home(&mut harness.world, scene, HOME, vec![GUEST], OWNER);
+        let absent_owner = start_home(&mut harness.world, scene, HOME, vec![stranger], stranger);
+
+        for refused in [world_kind, unlisted_owner, absent_owner] {
+            assert_eq!(refused.unwrap_err().retcode(), Retcode::FAIL);
+        }
+        assert!(start_home(&mut harness.world, scene, HOME, vec![OWNER], OWNER).is_ok());
+    }
+
+    #[test]
+    fn a_missing_gallery_row_is_refused_with_fail() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+
+        let refused = start(&mut harness.world, scene, GalleryId(424242)).unwrap_err();
+
+        assert_eq!(refused.retcode(), Retcode::FAIL);
     }
 
     #[test]
