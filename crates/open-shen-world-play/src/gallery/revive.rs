@@ -1,4 +1,4 @@
-//! Official `findGalleryRebornPosRot`: a running gallery's revive point as the scene's reborn point.
+//! Official `findGalleryRebornPosRot`: a running gallery's revive point as the scene's reborn.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, Vec3};
