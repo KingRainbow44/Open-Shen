@@ -52,6 +52,8 @@ battles on seal gadgets.
   - [ ] **In-game:** at scene 3 group 133001106 (near x 1592, z -1615) pick the seal's worktop
     option; the progress ring appears around the seal, a kill of the group's monsters inside it
     counts, and the seal opens on completion (needs the `StartSealBattle` binding).
+  - [ ] **In-game:** start the 133001106 seal battle, then have the group remove the seal
+    mid-battle; the seal's progress UI clears on the client.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery and seal event probes,
   a seal gadget, revive point 901), a second world scene, six gallery rows (a home one and a

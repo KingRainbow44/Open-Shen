@@ -375,7 +375,8 @@ Galleries:
   (official `isCanStart`). No `limitRegion` check: official has none, and the regions are client
   level data.
 - `start_home(world, scene, id, players, owner)` is official `initHomeGallery` for 052: a home
-  scene, no running gallery in it, the owner among `players` and in the scene; no row scene
+  kind (`GalleryKind::is_home`, official's `BaseHomeGallery` cast), a home scene, no running
+  gallery in it, the owner among `players` and in the scene, all `FAIL`; no row scene
   check (a home kind's `can_start` checks its furniture scene, as official `isCurSceneValid`),
   then the same `init`, `can_start` and prepare as `start`.
 - `any_running(world, scene)` is official `isAnyGalleryStarted` (a prepare counts), for 050's
@@ -457,7 +458,9 @@ Seal battles (official `GadgetSealComp`, `SealBattleBase`):
   who leaves the scene, a starter alone in the scene whose team dies, or a starter with no current
   avatar on a tick loses. The seal gadget despawning loses at once, as official
   `onBeforeLeaveScene`, with the end notify sent to the scene; the tick timer is owned by the
-  scene, not the gadget. Notifies otherwise go to the gadget's viewers.
+  scene, not the gadget. Notifies otherwise go to the gadget's viewers. Deviation: a group
+  despawn sends the gadget's disappear before the despawn hook ends the battle, where official
+  ends it first; fixing that needs a non-avatar leaving hook in world-scene's `despawn`.
 - Energy charge is refused at start: only the 1.x Aster activity used it, no 7.2 script does,
   and its per-monster `kill_score` is not parsed by 019.
 
@@ -484,7 +487,7 @@ pub enum PlayError {
 impl PlayError { pub fn retcode(&self) -> Retcode; }
 ```
 
-`UnknownGallery` answers `NOT_FOUND_CONFIG`, `GalleryRefused` its code, the seal errors `FAIL`.
+`UnknownGallery` answers `FAIL` (official `-1`), `GalleryRefused` its code, the seal errors `FAIL`.
 `NoMultistage` comes with the multistage task.
 
 ## Persistence
@@ -641,6 +644,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [ ] Official `onQuitMpMode`'s stop of every gallery of the scene, once 039 emits a world mode
   change.
 - [x] `seal.rs` (milestone 5): keep alive and kill monster; energy charge refused.
+- [ ] End a seal battle before its gadget's disappear reaches the viewers, once world-scene's
+  `despawn` has a non-avatar leaving hook.
 - [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
@@ -669,3 +674,5 @@ None.
   avatar death and the revive point count during the prepare; both start refusals answer `FAIL`;
   `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running` added; the
   quit-mp stop recorded as not built.
+- [11-21-2026] (08:31:02) Orchestrator fixes after review round 2: `start_home` refuses a
+  non-home kind, a missing row answers `FAIL`, and the seal despawn order is recorded.
