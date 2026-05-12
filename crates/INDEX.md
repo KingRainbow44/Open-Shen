@@ -85,6 +85,8 @@ in `src/`.
   chests, world drops and pickup, gather points with respawn, worktops, the gadget save part.
 - `open-shen-world-group/`: Groups: block save units, load and unload around anchors, suites,
   triggers on the world `Vm`, variables, timers, tides, regions, group saves.
+- `open-shen-world-play/`: Scene minigames: galleries (start, prepare, stop, progress, the kind
+  table, the luminance stone kind, the interrupt and info requests) and seal battles.
 - `open-shen-world-scene/`: World state and scenes: entity ids, spawn and despawn, sight and
   views, scene entry and the scene team, peers and authority, combat invocation routing, movement,
   game time, scene save parts.

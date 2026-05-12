@@ -43,6 +43,7 @@ use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaT
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
+use crate::excel::gallery::GalleryRow;
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
@@ -239,6 +240,7 @@ const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json";
 const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
+const GALLERY_EXCEL: &str = "ExcelBinOutput/GalleryExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -422,6 +424,8 @@ pub struct DungeonTables {
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
     pub drafts: Table<DraftRow>,
+    /// Scene minigames; 051's galleries run in dungeons and the big world alike.
+    pub galleries: Table<GalleryRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1236,6 +1240,7 @@ impl DungeonTables {
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
+            galleries: load.read_table(GALLERY_EXCEL),
         };
         load.finish(tables)
     }
@@ -1252,6 +1257,7 @@ impl DungeonTables {
             self.mp_play_matches.len(),
             self.match_punishes.len(),
             self.drafts.len(),
+            self.galleries.len(),
         ]
     }
 }

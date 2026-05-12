@@ -117,6 +117,7 @@ pub use excel::gadget::{
     GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
     InteractAction, InteractCond,
 };
+pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
     GcgBossLevelRow, GcgCardFaceRow, GcgCardRow, GcgCardType, GcgChallengeReward, GcgChallengeRow,
     GcgCharRow, GcgCharacterLevelRow, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow,

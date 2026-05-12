@@ -2727,6 +2727,7 @@ dependencies = [
  "open-shen-sdk",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-play",
  "open-shen-world-scene",
  "percent-encoding",
  "reqwest",
@@ -3119,6 +3120,7 @@ dependencies = [
  "open-shen-world-dungeon",
  "open-shen-world-gadget",
  "open-shen-world-group",
+ "open-shen-world-play",
  "open-shen-world-scene",
  "rand 0.10.4",
  "reqwest",
@@ -3684,6 +3686,25 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-ability",
  "open-shen-world-combat",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "open-shen-world-play"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-combat",
+ "open-shen-world-dungeon",
+ "open-shen-world-gadget",
+ "open-shen-world-group",
  "open-shen-world-scene",
  "thiserror",
  "tracing",

@@ -1824,3 +1824,6 @@ None.
   `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.
 - [11-21-2026] (04:46:56) Tower: `SelectTowerBuff` tells 050's `add_buff` whether the pick lasts,
   from the buff row's `lastingType`, so an immediate pick goes on once.
+- [11-21-2026] (07:11:03) 051 registered `world-play` in `stock_plugins` behind the game's
+  `world-play` feature (after world-dungeon) and in the facade's `all-logic`. No seam rows yet:
+  `GallerySettled` waits on 062, and `SealBattleEnded` on a `SEAL_BATTLE_RESULT` quest trigger.

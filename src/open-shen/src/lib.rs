@@ -39,6 +39,11 @@ pub mod feature {
     pub use open_shen_feature_widget as widget;
 }
 
+pub mod world {
+    #[cfg(feature = "world-play")]
+    pub use open_shen_world_play as play;
+}
+
 pub mod servers {
     #[cfg(feature = "admin")]
     pub use open_shen_admin as admin;

@@ -1,0 +1,57 @@
+//! Scene-bound minigames: galleries, their kinds and progress, and seal battles.
+
+pub mod error;
+pub mod events;
+pub mod gallery;
+mod handlers;
+pub mod seal;
+mod team;
+
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_world_scene::info::InfoHooks;
+
+pub use error::PlayError;
+pub use events::{GallerySettled, GalleryStarted, SealBattleEnded};
+pub use gallery::kinds::{
+    GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
+};
+pub use gallery::progress::{GalleryProgress, ScoreType};
+pub use gallery::{
+    Gallery, GalleryId, GalleryResult, GalleryStage, SceneGalleries, SettleDetail, StopReason,
+};
+pub use seal::{SealBattle, SealBattles, SealKind, SealParams};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-play",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_dungeon::PLUGIN);
+    r.init_world(init);
+    r.react(|schedule| {
+        schedule.add_systems(gallery::send_info_notifies.in_set(Phase::World));
+    });
+    r.on_event(gallery::on_avatar_died);
+    r.on_event(gallery::on_entered_scene);
+    r.on_event(gallery::on_left_scene);
+    r.on_event(seal::on_avatar_died);
+    r.on_event(seal::on_left_scene);
+    r.on_event(seal::on_monster_died);
+    r.on_request(handlers::on_get_all);
+    r.on_request(handlers::on_interrupt);
+}
+
+fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<GalleryKinds>();
+    world.init_resource::<SealBattles>();
+    world.init_resource::<gallery::TransactionCounter>();
+    register_gallery_kind(world, gallery::luminance::DEF);
+
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.despawning.push(gallery::on_scene_despawning);
+}

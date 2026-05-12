@@ -357,6 +357,115 @@ are limited-time activity content, stub-only per 062's stub rule. Their `ScriptL
 053 stubs and their requests answer per 062; no play team entity is spawned (041's burst sends an
 empty `SyncScenePlayTeamEntityNotify`).
 
+### As built against official 3.4 (agent)
+
+The galleries and seal battles above were checked against official `BaseGallery`,
+`SceneGalleryComp`, `GalleryProgress` and `GadgetSealComp` before the build. Where they disagree,
+official wins and this list replaces the text above.
+
+Galleries:
+
+- `start(world, scene, id)` takes every player of the scene, as official `StartGallery`'s
+  `getPlayerUidSet`; the owner is the scene's owner (`SceneRoot.owner`), not a caller's uid.
+  Refusals in official order, all `FAIL` as official's `-1` (it never sends
+  `GALLERY_REPEAT_START` or `GALLERY_SCENE_NOT_MEET`): no row (`UnknownGallery`), a home scene,
+  the id already in the scene, a player already in another running gallery of the scene, the
+  row's `sceneId` not exactly the scene's (official has no "0 means any"; three of the four 7.2
+  rows with no scene are home galleries), the kind's `init`, then the kind's `can_start`
+  (official `isCanStart`). No `limitRegion` check: official has none, and the regions are client
+  level data.
+- `start_home(world, scene, id, players, owner)` is official `initHomeGallery` for 052: a home
+  kind (`GalleryKind::is_home`, official's `BaseHomeGallery` cast), a home scene, no running
+  gallery in it, the owner among `players` and in the scene, all `FAIL`; no row scene
+  check (a home kind's `can_start` checks its furniture scene, as official `isCurSceneValid`),
+  then the same `init`, `can_start` and prepare as `start`.
+- `any_running(world, scene)` is official `isAnyGalleryStarted` (a prepare counts), for 050's
+  candidate team create.
+- Prepare: alone in the world with `isEnableSinglePrepare` and a non-zero `singlePrepareTime`.
+  The mp prepare switch is scrambled in 7.2 (the field the pack names `isEnableMpPrepare` holds
+  3.4's `isPermitInputInPrepare`), so a co-op start never prepares.
+- Times on the wire are scene-time seconds (`PausableClock` of the scene), and the timers run on
+  that clock. A zero `duration` has no timer and sends `end_time` equal to `start_time`.
+- Group events go to the row's `controlGroupId` only (no group, no event): `GALLERY_PRE_START`
+  and `GALLERY_START` with `param1` the id and `param_str1` the transaction; `GALLERY_STOP` with
+  `param1` the id, `param2` the caller's interrupt flag, `param3` the reason's code. The flag is
+  an argument of `stop`, as official `forceStopAndClearGallery`'s `is_interrupt`: off for the
+  duration timer, the client interrupt and the luminance stone's `AvatarDie`, on for the owner
+  leaving; Lua `StopGallery` passes its `is_fail`, `StopGalleryByReason` `reason != LuaSuccess`.
+  `StopReason::None` is code 0, which `StopGalleryByReason` accepts as official.
+- Notifies go to the gallery's players standing in its scene. Start: `GalleryStartNotify`, then
+  `SceneGalleryInfoNotify`. Stop: `GalleryStopNotify` with the reason (7.2's message drops it).
+- Transaction: `"<owner uid>-<gallery id>-<unix seconds>-<n>"`, `n` counting per world task.
+- Automatic stops: a gallery player leaving the scene raises `GALLERY_PLAYER_LEAVE_SCENE` (`uid`,
+  `param1` the scene id, `param2` the destination scene id or 0); the owner leaving for another
+  scene stops it with `OwnerLeaveScene` unless the scene is a dungeon. No stop on a dungeon
+  settle, on another player entering or on a death in the base: those are kind rules
+  (`OtherPlayerEnter` is Irodori's, `AvatarDie` the luminance stone's, below). A kind's
+  `on_avatar_died` runs during the prepare too (official `isStart` is prepare or start), and its
+  `on_player_enter` for any player entering the scene of a running gallery. A scene that despawns
+  drops its galleries with no events, as the official scene destructor.
+- `GallerySettled` per gallery player still in the world stays our crossing-5 event; official's
+  base settles nothing and its kinds settle through their activity.
+- `InterruptGalleryReq`: not running (or not started) `GALLERY_NOT_START`, row not interruptible
+  `GALLERY_CANNOT_INTERRUPT`, more than one gallery player `GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE`;
+  the owner check is the home scene's and belongs to 052. `GetAllSceneGalleryInfoReq`: the
+  running galleries of the requester's scene that hold the requester.
+- Reborn point: `gallery/revive.rs` sets the scene's `AfterLastValid` override from the
+  first running gallery (by id, a prepare included) whose revive point resolves in its loaded
+  group's `points`, and removes it when none does; run on prepare, start, stop and
+  `set_revive_point`.
+- Not built: ability groups (044's `attach_ability_group` does not exist yet), the row's
+  `groupId` registration (no 7.2 gallery group is `dynamic_load`, so official's call is a no-op
+  on this data), `BackRebornGalleryReq` (no command id in base or 7.2, and 041 has no
+  `GALLERY_BACK` transfer reason), the sword way and vintage hunting start checks (activities),
+  official `onQuitMpMode` (every gallery of the scene stopped with `None`, interrupted, when the
+  world drops back to single mode): 039's `set_mode` emits no event to hang it on.
+- `GalleryKind` has an `Unknown` unit variant for a type newer than 7.2, not `Unknown(u32)`: the
+  table's types are strings. Every kind without a module runs on the base and warns once per type.
+
+Progress (official `GalleryProgress`; `per_player` dropped, kinds keep their own scores):
+
+- Thresholds must start at 0 and hold at least two entries. The value clamps to the last one;
+  `NoDegrade` never drops below the stage reached. The stage is the index of the last threshold
+  the value reached, the last threshold counting as full, not as a stage.
+- A change raises `GALLERY_PROGRESS_EMPTY` at 0 or `GALLERY_PROGRESS_FULL` at the last threshold
+  (`source_name` the key, `uid` the owner), then `GALLERY_PROGRESS_PASS` on any stage change, up
+  or down (`param1` the new stage, `param2` 1 when not lower, `param3` the old stage). A progress
+  with a UI form other than 0 queues the coalesced `SceneGalleryInfoNotify`.
+
+Stage B kinds: `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2` read the player's activity state and its
+excels (062), so they run on the base. `LUMINANCE_STONE_CHALLENGE` reads its row only and is
+built: `param[0]` and `param[1]` the normal and special `monsterId:score` lists, `param[2]` the
+mud score; `update_score` takes `uid`, `monster_id` and `clean_mud_num`; it stops with
+`AvatarDie` once its player's whole team is dead and settles only on `TimeUp` or
+`ClientInterrupt`. 7.2 has one row (19001) and its group's Lua module is an empty stub, so it is
+unreachable until that module exists.
+
+Seal battles (official `GadgetSealComp`, `SealBattleBase`):
+
+- `seal::start(world, gadget, uid, SealParams)`: a `SealGadget` of a scene, no battle already on
+  it, the starter in the world. `SealBattleBeginNotify`, then a one second wall timer.
+  `EVENT_SEAL_BATTLE_BEGIN` is never raised, as official.
+- Inside means any scene player's current avatar within `radius` on the plane (strictly less).
+  Keep alive: in and still in adds `in_add` per second, out and still out takes `out_sub` per
+  second (floor 0) and fails `fail_time` seconds after the progress first sits at 0; crossing the
+  edge changes nothing; a progress notify every tick, no end time. Kill monster: each
+  `MonsterDied` of `monster_group_id` in the scene adds 1, anywhere; a tick with nobody inside,
+  or past `kill_time`, loses; a progress notify every tick with the end time.
+- End: the battle goes first, then `EVENT_SEAL_BATTLE_END` on the gadget's group (`param1` the
+  config id, `param2` 1 on a win, `uid` the starter, source the gadget), `SealBattleEndNotify`,
+  then `SealBattleEnded { uid, scene_id, group_id, config_id, win }` for the quest side. A starter
+  who leaves the scene, a starter alone in the scene whose team dies, or a starter with no current
+  avatar on a tick loses. The seal gadget despawning loses at once, as official
+  `onBeforeLeaveScene`, with the end notify sent to the scene; the tick timer is owned by the
+  scene, not the gadget. Notifies otherwise go to the gadget's viewers. Deviation: a group
+  despawn sends the gadget's disappear before the despawn hook ends the battle, where official
+  ends it first; fixing that needs a non-avatar leaving hook in world-scene's `despawn`.
+- Energy charge is refused at start: only the 1.x Aster activity used it, no 7.2 script does,
+  and its per-monster `kill_score` is not parsed by 019.
+
+Tests: as listed under Tests below.
+
 ### Errors
 
 ```rust
@@ -366,13 +475,20 @@ pub enum PlayError {
     UnknownGallery(GalleryId),
     #[error("gallery {id:?} refused: {code:?}")]
     GalleryRefused { id: GalleryId, code: Retcode },
-    #[error("multistage play {group}/{play_index} not found")]
-    NoMultistage { group: GroupId, play_index: u32 },
     #[error("entity is not a seal gadget")]
     NotASeal,
+    #[error("a seal battle is already running on this gadget")]
+    SealBusy,
+    #[error("energy charge seal battles are not built")]
+    EnergyChargeSeal,
+    #[error("player {0:?} is not in this world")]
+    NotInWorld(Uid),
 }
 impl PlayError { pub fn retcode(&self) -> Retcode; }
 ```
+
+`UnknownGallery` answers `FAIL` (official `-1`), `GalleryRefused` its code, the seal errors `FAIL`.
+`NoMultistage` comes with the multistage task.
 
 ## Persistence
 
@@ -384,25 +500,28 @@ mid-play on the official server. Home gallery records are 052's.
 
 Published (mechanism 1): `GalleryStarted { scene, gallery_id, owner, players }`,
 `GallerySettled { scene, gallery_id, uid, result: GalleryResult }` (032 named `{ gallery_id, uid,
-result }`; `scene` added here), `MultistageEnded`, `SealBattleEnded { scene, seal, win, players }`.
-032 routes them to 062.
+result }`; `scene` added here), `SealBattleEnded { uid, scene_id, group_id, config_id, win }`
+(one, to the starter, as official `SealBattleEndEvent`). `MultistageEnded` comes with the
+multistage task. 032 routes them to 062.
 
-Consumed, same side: `EnteredScene`, `LeftScene`, `MonsterDied`, `AllAvatarsDead`,
-`DungeonSettled` (stop galleries of that scene).
+Consumed, same side: `EnteredScene` (the kinds' `on_player_enter`), `LeftScene`, `MonsterDied`
+(kill-monster seals), `AvatarDied` (the kinds' `on_avatar_died`, a lone starter's seal loss).
+No `DungeonSettled` stop: official has none.
 
 Through the seam: `StartGallery { uid, gallery_id }` (062 intent) runs `gallery::start` in the
 player's current scene.
 
 ## Packets
 
-Handled: `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` (every running gallery of the
-player's scene), `BackRebornGalleryReq`, `MultistagePlayFinishStageReq`, and each kind's own
-client requests (registered by the kind's module).
+Handled: `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` (the running galleries of the
+player's scene that hold the player), both on base messages since 7.2 has no ids for them.
+`BackRebornGalleryReq` has no command id; `MultistagePlayFinishStageReq` and the kinds' own
+requests come with their tasks.
 
 Sent: `GalleryPreStartNotify`, `GalleryStartNotify`, `GalleryStopNotify`,
-`SceneGalleryInfoNotify`, `GalleryWillStartCountdownNotify` (match start, later), kind notifies,
-`MultistagePlayInfoNotify`, `MultistagePlayStageEndNotify`, `MultistagePlayEndNotify`,
-`SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`.
+`SceneGalleryInfoNotify`, `SealBattleBeginNotify`, `SealBattleProgressNotify`,
+`SealBattleEndNotify`. Later tasks add `GalleryWillStartCountdownNotify`, the kinds' notifies and
+the multistage notifies.
 
 Orderings: start sends `GalleryStartNotify` before the Lua `GalleryStart` triggers' effects
 (group suite changes follow in the same batch); stop sends `GalleryStopNotify` before the Lua
@@ -426,21 +545,48 @@ blocked on data.
 
 Unit tests:
 
-- `gallery/progress.rs`: `adding_score_reports_every_threshold_it_passes`,
-  `score_never_goes_below_zero`, `setting_the_same_value_passes_nothing`.
-- `gallery/mod.rs` (world tests with stub groups): `a_gallery_cannot_start_twice_in_one_scene`,
+- `gallery/progress.rs`: `thresholds_must_start_at_zero_and_hold_two_entries`,
+  `adding_score_reports_the_stage_it_reaches`, `the_last_threshold_is_full_not_another_stage`,
+  `score_never_goes_below_zero`, `setting_the_same_value_changes_nothing`,
+  `a_no_degrade_score_keeps_the_stage_it_reached`, `a_degrade_score_drops_back_a_stage`.
+- `gallery/kinds.rs`: `type_names_map_to_their_kinds_and_a_newer_one_to_unknown`.
+- `gallery/mod.rs` (world tests with stub groups):
+  `a_gallery_starts_for_every_scene_player_and_tells_its_control_group`,
+  `a_gallery_cannot_start_twice_in_one_scene`, `a_player_in_one_gallery_cannot_join_another`,
   `a_gallery_in_the_wrong_scene_is_refused`, `prestart_moves_to_started_when_its_timer_fires`,
-  `stop_is_idempotent`, `stop_detaches_every_attached_ability_group`,
-  `a_started_gallery_with_a_revive_point_sets_an_after_last_valid_override`,
-  `stop_removes_the_revive_override`,
+  `a_co_op_start_does_not_prepare`, `the_duration_timer_stops_it_as_time_up`,
+  `stop_is_idempotent`, `the_stop_event_carries_the_callers_interrupt_flag_whatever_the_reason`,
+  `reason_zero_is_none_and_codes_past_the_enum_are_refused`,
   `stopping_emits_one_settled_event_per_player`, `the_owner_leaving_the_scene_stops_the_gallery`,
-  `a_type_without_a_kind_module_runs_on_the_base`.
-- `handlers.rs`: `interrupt_is_refused_for_a_non_owner`, `interrupt_is_refused_in_co_op`.
-- `multistage/mod.rs`: `a_stage_timer_ends_the_stage`, `finish_stage_for_an_unknown_play_fails`,
-  `ending_a_play_emits_multistage_ended`.
-- `seal.rs`: `a_kill_monster_seal_counts_only_kills_inside_the_radius`,
-  `a_seal_battle_is_lost_when_time_runs_out`.
-- `kinds.rs`: `every_gallery_type_in_the_pack_maps_to_a_kind` (pack-gated, like 019's pack test).
+  `a_guest_leaving_the_scene_only_raises_the_leave_event`,
+  `a_type_without_a_kind_module_runs_on_the_base`,
+  `a_started_gallery_with_a_revive_point_sets_an_after_last_valid_override`,
+  `a_preparing_gallery_already_sets_its_revive_point`, `stop_removes_the_revive_override`,
+  `progress_events_reach_the_control_group_and_coalesce_the_info_notify`,
+  `a_second_progress_with_the_same_key_is_refused`,
+  `a_home_gallery_starts_for_the_given_players_with_the_given_owner`,
+  `a_home_gallery_is_refused_outside_a_home_or_beside_a_running_gallery`,
+  `a_kind_that_cannot_start_refuses_the_start`,
+  `a_player_entering_the_scene_reaches_its_running_galleries_kinds`.
+- `gallery/luminance.rs`: `a_row_needs_three_params_to_init`, `kills_and_mud_score_by_the_row`,
+  `a_score_update_fills_the_info_and_a_time_up_settles_it`,
+  `a_team_wipe_stops_it_as_avatar_die_without_the_interrupt_flag`,
+  `a_team_wipe_during_the_prepare_stops_it_too`,
+  `a_score_for_a_player_outside_the_gallery_is_refused`.
+- `handlers.rs`: `interrupt_stops_a_single_player_gallery_before_answering`,
+  `interrupt_is_refused_for_a_gallery_not_running`, `interrupt_is_refused_when_the_row_forbids_it`,
+  `interrupt_is_refused_in_co_op`, `all_scene_gallery_info_lists_the_requesters_running_galleries`.
+- `seal.rs`: `a_kill_monster_seal_counts_kills_of_its_group_only`,
+  `a_seal_battle_is_lost_when_time_runs_out`,
+  `a_kill_monster_seal_is_lost_the_first_second_nobody_stands_inside`,
+  `keep_alive_gains_only_while_staying_inside`,
+  `keep_alive_fails_once_it_sat_at_zero_for_the_fail_time`,
+  `the_starter_leaving_the_scene_loses_the_battle`,
+  `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
+  `a_second_battle_on_one_seal_and_energy_charge_are_refused`, `a_non_seal_entity_is_refused`.
+- `tests/pack.rs` (gated on `OPEN_SHEN_TEST_PACK`): `every_gallery_type_in_the_pack_maps_to_a_kind`,
+  `the_luminance_stone_row_parses_its_scores`.
+- The ability group, back-reborn and multistage tests come with their tasks.
 
 In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 
@@ -465,7 +611,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   `start`, `onGalleryTimer`, `attachAbilityGroup`, `backRevivePoint`, `findGalleryRevivePoint`,
   `notifyGroupEvent`), `scene_gallery/scene_gallery_comp.cpp` (`startGallery`,
   `checkCanStartGallery`, `forceStopAndClearGallery`, `onLeaveScene`, `onAvatarDie`,
-  `findGalleryRebornPosRot`), `scene_gallery/gallery_progress.cpp`,
+  `findGalleryRebornPosRot`, `initHomeGallery`, `onPlayerEnter`, `onQuitMpMode`,
+  `isAnyGalleryStarted`), `scene_gallery/gallery_progress.cpp`,
   `scene_gallery/base_home_gallery.cpp`, the 47 `scene_gallery/*_gallery.cpp` kinds,
   `gameserver/src/scene/scene_multistage_play_comp.cpp`, `scene/scene_multistage_play_impl/`,
   `gameserver/src/play/tower_defense_play_base.cpp`, `play/tower_defense_play.cpp`,
@@ -482,20 +629,29 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton, `PLUGIN` depending on world-dungeon; add to `crates/INDEX.md`.
-- [ ] `gallery/progress.rs`: tests, then implementation.
-- [ ] `gallery/kinds.rs`: `GalleryKind` from the 7.2 type strings, `GalleryKinds` and
+- [x] Crate skeleton, `PLUGIN` depending on world-dungeon; add to `crates/INDEX.md`.
+- [x] `gallery/progress.rs`: tests, then implementation.
+- [x] `gallery/kinds.rs`: `GalleryKind` from the 7.2 type strings, `GalleryKinds` and
   `register_gallery_kind`; tell 052 to register its home kinds through it.
-- [ ] `gallery/mod.rs`: lifecycle tests against stub groups, then `start`, `stop`, timers,
+- [x] `gallery/mod.rs`: lifecycle tests against stub groups, then `start`, `stop`, timers,
   automatic stops, `SceneGalleryInfoNotify` coalescing.
-- [ ] `handlers.rs`: interrupt, info, back-reborn; the gallery `ReviveOverride` in `gallery/mod.rs`
-  once 019 parses group `points`.
-- [ ] `seal.rs` (milestone 5).
+- [x] `handlers.rs`: interrupt and info; the gallery `ReviveOverride` in `gallery/revive.rs`.
+- [ ] `BackRebornGalleryReq`, once the request has a command id and 041 a `GALLERY_BACK`
+  transfer reason.
+- [ ] Ability groups on start and stop, once 044's `attach_ability_group` exists.
+- [x] `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running`, for 052
+  and 050.
+- [ ] Official `onQuitMpMode`'s stop of every gallery of the scene, once 039 emits a world mode
+  change.
+- [x] `seal.rs` (milestone 5): keep alive and kill monster; energy charge refused.
+- [ ] End a seal battle before its gadget's disappear reaches the viewers, once world-scene's
+  `despawn` has a non-avatar leaving hook.
 - [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
-- [ ] Stage B kinds with 050 (milestone 7).
+- [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
+- [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [ ] `multistage/mod.rs` base and `MultistageEnded` (milestone 7, for dungeon pass conditions).
 
-- [ ] `INDEX.md` with in-game items; full gate.
+- [x] `INDEX.md` with in-game items; full gate.
 
 ## Open questions
 
@@ -505,3 +661,18 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#common-lua-module-bodies`, `079#activity-schedules-and-conditions`.
+- [11-21-2026] (07:11:03) Built `crates/open-shen-world-play` on branch `feat/world-play`: the
+  gallery base (start, single prepare, scene-clock timers, stop, leave-scene stop, coalesced info
+  notify, revive override), progress, the 7.2 kind table, the luminance stone kind, the interrupt
+  and info requests on base messages (7.2 has no ids for them), keep-alive and kill-monster seal
+  battles, `GalleryExcelConfigData` in 017's dungeon tables, the `world-play` feature in the game
+  and the facade. Corrections against official 3.4 are under "As built against official 3.4".
+  Not built: ability groups (044), back-reborn, mp prepare (scrambled switch), energy charge
+  seals, Stage A kind modules, mist trial and effigy (062), multistage, the `ScriptLib` bindings.
+- [11-21-2026] (07:43:56) Review fixes: seal battles end as a loss the moment their gadget
+  despawns, on a scene-owned tick; `stop` takes the caller's interrupt flag; `StopReason::None`;
+  avatar death and the revive point count during the prepare; both start refusals answer `FAIL`;
+  `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running` added; the
+  quit-mp stop recorded as not built.
+- [11-21-2026] (08:31:02) Orchestrator fixes after review round 2: `start_home` refuses a
+  non-home kind, a missing row answers `FAIL`, and the seal despawn order is recorded.

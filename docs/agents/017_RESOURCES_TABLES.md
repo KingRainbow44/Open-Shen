@@ -1291,3 +1291,6 @@ In-game checks:
   and `ShopmallRecommendConfigData` loads as `ShopmallRecommendRow` with its `RecommendCond`s
   (the scrambled `LEEOGLHOKII` param by alias, the empty padding cond as `None`); the minimal
   pack carries it empty.
+- [11-21-2026] (07:11:03) 051 added `GalleryRow` (`excel/gallery.rs`, `GalleryExcelConfigData`)
+  to `DungeonTables::galleries`, named fields only: the 7.2 pack's `isEnableMpPrepare` holds 3.4's
+  `isPermitInputInPrepare`, and the real mp prepare switch and `galleryMpType` stay scrambled.
