@@ -1319,6 +1319,8 @@ pub fn is_group_dead(world: &World, scene: Entity, group: GroupId) -> bool;
 pub fn recover_dead_group(world: &mut World, scene: Entity, group: GroupId) -> bool;
 /// Official `GroupsReplacementMgr::isRegisted`: held by `DynamicGroups`.
 pub fn is_group_registered(world: &World, scene: Entity, group: GroupId) -> bool;
+/// Official `canRegisterGroups`: no mutual replacement, nothing a registered group replaces.
+pub fn can_register_groups(world: &World, scene: Entity, groups: &[GroupId]) -> bool;
 /// Official `Group::addDefaultTrigger`: a script trigger by name, in no suite, count 0.
 pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Result<(), GroupError>;
 ```
@@ -1389,8 +1391,9 @@ calls, `start_tide`, `pause_tide`, `resume_tide`, `finish_tide`, `kill_tide`,
 `register_dynamic_group`, `unregister_dynamic_group`, `register_daily_task_groups`,
 `unregister_daily_task_groups`, `create_pattern_group`, `remove_pattern_group`,
 `set_group_dead(world, scene, group) -> bool`,
-`is_group_dead`, `recover_dead_group`, `is_group_registered`, `find_or_load_group`,
-`add_default_trigger`, `create_variable`, the temp value calls, `end_all_time_axes`,
+`is_group_dead`, `recover_dead_group`, `is_group_registered`, `can_register_groups`,
+`find_or_load_group`, `add_default_trigger`, `create_variable`, the temp value calls,
+`end_all_time_axes`,
 `find_group(world, scene, GroupId) -> Option<Entity>`, `member(world, group, MemberKind,
 ConfigId) -> Option<Entity>`, `spawn_by_config(world, group, MemberKind, ConfigId) ->
 Result<Entity, GroupError>`, `remove_by_config(world, group, MemberKind, ConfigId, RemoveMode) ->
@@ -2354,3 +2357,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `standing_in_a_mutex_source_region_hides_the_target_regions_type`,
   `leaving_the_big_region_clears_the_eye_point_after_its_group_unloads`, seen failing first. Not
   run in-game.
+- [11-21-2026] (08:05:42) `can_register_groups` (official `canRegisterGroups`) added for 069's
+  blossom camps, which the seam asks before registering a camp group.
