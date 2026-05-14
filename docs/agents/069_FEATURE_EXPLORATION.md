@@ -566,7 +566,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 World-owner scope, as official, is for state that describes groups the owner's world hosts: a
 player's blossoms, routines, region searches and group links belong to their own world only, and a
 guest sees the host's. It loads only in a world the player owns (021). An ongoing bounty survives a
-relog (`fail_at` is saved); its groups are registered again on spawn.
+relog (`fail_at` is saved); its groups are registered again at login.
 
 ## Events and intents
 
@@ -769,6 +769,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`. Not reported yet: `TRIGGER_OPEN_BLOSSOM_CHEST`
   (with the chest claim), `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate) and
   `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (the group's variable).
+  `TRIGGER_CITY_LEVEL_UP` and `TRIGGER_OFFERING_LEVEL` are official refreshable watchers: on add
+  (and load) they read the current city or offering level, so a plain `Leaf` loses every level
+  reached before the watcher exists. They need a refresh through a read this crate or the seam
+  installs (a fn-pointer resource, as `BlossomReads`), since player-watcher cannot depend on us.
 - [ ] Player-quest (058 and 059's owner): `QUEST_COND_CITY_LEVEL_EQUAL_GREATER` and
   `QUEST_CONTENT_CITY_LEVEL_UP` over `city::level`, a `WorldReads` entry for it, and a seam route
   from `CityLevelChanged` running the cond's accept re-check and the content update (official
@@ -886,3 +890,5 @@ In-game checks, recorded in the crate's `INDEX.md`:
   offset is `079#blossom-day-offset`; the city quest cond and content, the script reads and the
   watcher leaves are Tasks for their owners. Stale design text (city and offering signatures, the
   login registration, errors, events table, tests, in-game items) now matches the build.
+- [11-21-2026] (08:05:42) Orchestrator fixes after review round 2: the city and offering watcher
+  leaves need the official refresh on add; the hunting re-registration reads at login.
