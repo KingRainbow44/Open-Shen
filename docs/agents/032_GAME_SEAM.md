@@ -1827,3 +1827,9 @@ None.
 - [11-21-2026] (07:11:03) 051 registered `world-play` in `stock_plugins` behind the game's
   `world-play` feature (after world-dungeon) and in the facade's `all-logic`. No seam rows yet:
   `GallerySettled` waits on 062, and `SealBattleEnded` on a `SEAL_BATTLE_RESULT` quest trigger.
+- [11-21-2026] (07:11:43) From 069 stage 1 on `seam/exploration.rs` and `seam/scene.rs`:
+  executors for `NotifyOfferingGroup` (`EVENT_OFFERING_LEVELUP` to the group, loaded in the scene
+  its script belongs to) and `GroupRequest` (046's dynamic groups on that scene, owner's world
+  only), the blossoms' `BlossomReads` at world init, and the city levels in `GetSceneAreaRsp`.
+  `quest::group_scene` is shared with the exploration seam. Not built: the `CityActionRequested`
+  executor and the blossom `ScriptLib` calls, chest and guest entry notify (069's Tasks).

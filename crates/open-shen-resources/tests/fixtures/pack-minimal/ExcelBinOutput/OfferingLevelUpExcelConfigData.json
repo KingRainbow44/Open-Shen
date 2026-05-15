@@ -1,0 +1,4 @@
+[
+  {"actionVec": [{}], "consumeItemConfigVec": [{}], "offeringId": 1, "rewardId": 1001},
+  {"actionVec": [{"actionType": "OFFERING_ACTION_NOTIFY_GROUP", "param": "133001001"}], "consumeItemConfigVec": [{"count": 2, "id": 101}], "level": 1, "offeringId": 1, "rewardId": 1002}
+]

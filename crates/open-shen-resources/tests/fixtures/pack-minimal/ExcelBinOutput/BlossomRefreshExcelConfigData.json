@@ -1,0 +1,3 @@
+[
+  {"blossomChestId": 1, "campUpdateNeedCount": 1, "cityId": 1, "dropVec": [{"dropId": 1001, "previewReward": 1001}], "id": 1, "refreshCondVec": [{"param": [1], "type": "BLOSSOM_REFRESH_COND_PLAYER_LEVEL_EQUAL_GREATER"}, {}], "refreshCount": 1, "refreshTime": "04:00:00", "refreshType": "BLOSSOM_REFRESH_SCOIN", "reviseLevel": 1}
+]

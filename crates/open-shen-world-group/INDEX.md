@@ -23,7 +23,8 @@ and the save parts.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
   `getActiveGroup`), `find_or_load_group` (overlay groups too), `member`, `spawn_by_config`,
   `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
-  monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
+  monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`,
+  `can_register_groups` (official `canRegisterGroups` over the registered groups), the functions
   053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,

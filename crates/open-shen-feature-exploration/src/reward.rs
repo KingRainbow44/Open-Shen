@@ -38,6 +38,35 @@ pub(crate) fn check(
     reward_id: RewardId,
     reason: ActionReasonType,
 ) -> Result<RewardPlan, Retcode> {
+    let plan = split(world, reward_id, reason)?;
+    if !plan.bag.is_empty() {
+        item::check_grant(world, player, &plan.bag, ActionReason::new(reason))
+            .map_err(|code| Retcode(code.0))?;
+    }
+
+    Ok(plan)
+}
+
+/// Official `grantReward` without the bag check; an unknown reward pays nothing.
+pub(crate) fn grant(
+    world: &mut World,
+    player: Entity,
+    reward_id: RewardId,
+    reason: ActionReasonType,
+) -> Vec<ItemCount> {
+    let Ok(plan) = split(world, reward_id, reason) else {
+        return Vec::new();
+    };
+
+    pay(world, player, &plan);
+    plan.shown
+}
+
+fn split(
+    world: &World,
+    reward_id: RewardId,
+    reason: ActionReasonType,
+) -> Result<RewardPlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let shown = reward::items(&data, reward_id).map_err(|error| {
         warn!("reward {}: {error}", reward_id.0);
@@ -54,10 +83,6 @@ pub(crate) fn check(
             Some(city) => plan.city_exp.push((city, line.count)),
             None => plan.bag.push(line),
         }
-    }
-    if !plan.bag.is_empty() {
-        item::check_grant(world, player, &plan.bag, ActionReason::new(reason))
-            .map_err(|code| Retcode(code.0))?;
     }
 
     Ok(plan)

@@ -102,10 +102,15 @@ pub use excel::dungeon::{
     DungeonRow, DungeonSerialRow,
 };
 pub use excel::exploration::{
-    EntranceCond, EntranceCondType, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
+    BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
+    BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomRewardType,
+    BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow, EntranceCond,
+    EntranceCondType, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
-    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
-    ReputationLevelRow, ReputationQuestRow,
+    OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
+    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gacha::{

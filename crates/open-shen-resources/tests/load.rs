@@ -6,15 +6,16 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
-    AvatarIdentityType, BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
-    DropEntry, DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, ItemUseOp,
-    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
-    MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir,
-    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
+    AvatarIdentityType, BlossomRefreshType, BlossomRewardType, BuffStackType, CombatProperty,
+    ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow, DynamicFloat,
+    ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
+    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
+    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2857,4 +2858,57 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         target.trigger_config.trigger,
         TypeName::Known(WatcherTriggerType::UnlockArea)
     );
+
+    let stage_1 = (
+        tables.city_levelups.len(),
+        tables.offering_levels.len(),
+        tables.offering_versions.len(),
+        tables.offering_open_states.len(),
+    );
+    assert_eq!(stage_1, (80, 360, 18, 24));
+    let statue = tables.city_levelups.get((1, 2)).unwrap();
+    assert_eq!(statue.consume_item.item_id, ItemId(107001));
+    assert_eq!(statue.reward_id, RewardId(210312));
+    assert_eq!(statue.action_vec.len(), 3);
+    assert_eq!(statue.action_vec[0].kind, WorldAreaAction::ImproveStamina);
+    assert_eq!(statue.action_vec[0].param1_vec, [7]);
+    let tree = tables.offering_levels.get((1, 2)).unwrap();
+    let fruit = ItemCount {
+        item: ItemId(107010),
+        count: 10,
+    };
+    assert_eq!(tree.consume_item_config_vec, [fruit]);
+    assert_eq!(
+        tree.action_vec[0].action_type,
+        OfferingActionType::NotifyGroup
+    );
+    assert_eq!(tree.action_vec[0].param, "133008191");
+    assert!(
+        tables
+            .offering_open_states
+            .get(2)
+            .unwrap()
+            .is_continuous_level_up
+    );
+
+    let blossoms = (
+        tables.blossom_refreshes.len(),
+        tables.blossom_camps.len(),
+        tables.blossom_opens.len(),
+        tables.blossom_section_orders.len(),
+        tables.blossom_chests.len(),
+        tables.revise_level_grows.len(),
+    );
+    assert_eq!(blossoms, (55, 684, 7, 46, 6, 49));
+    let wealth = tables.blossom_refreshes.get(1).unwrap();
+    assert_eq!(wealth.refresh_type, BlossomRefreshType::Scoin);
+    assert_eq!(wealth.refresh_time, 4 * 3600);
+    assert_eq!(wealth.drop_vec.len(), 9);
+    let island = tables.blossom_refreshes.get(17).unwrap();
+    assert_eq!(island.reward_type, BlossomRewardType::ToBag);
+    let camp = tables.blossom_camps.get(101001001).unwrap();
+    assert_eq!(camp.new_group_vec, [GroupId(133001374)]);
+    assert_eq!(camp.refresh_type_vec, [1, 3]);
+    assert_eq!(tables.blossom_chests.get(1).unwrap().resin, 20);
+    assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
 }

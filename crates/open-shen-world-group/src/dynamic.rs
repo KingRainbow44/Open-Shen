@@ -31,6 +31,11 @@ impl DynamicGroups {
         self.0.contains_key(&(scene, group))
     }
 
+    pub(crate) fn in_scene(&self, scene: SceneId) -> impl Iterator<Item = GroupId> + '_ {
+        let keys = self.0.keys().filter(move |(held, _)| *held == scene);
+        keys.map(|(_, group)| *group)
+    }
+
     pub(crate) fn revise_level(&self, scene: SceneId, group: GroupId) -> u32 {
         self.0
             .get(&(scene, group))

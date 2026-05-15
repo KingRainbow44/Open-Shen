@@ -15,12 +15,13 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ExplorationTables, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
-    MapMarkConditionType, MapMarkCreateType,
+    MapMarkConditionType, MapMarkCreateType, WatcherTriggerType,
 };
 use open_shen_types::{GroupId, MonsterId, Retcode, SceneId};
 use tracing::debug;
 
-use crate::{conds, open_state, reward, send_to};
+use crate::events::CityLevelChanged;
+use crate::{CityId, city, conds, open_state, reward, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Investigations {
@@ -199,7 +200,24 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
         }
         let config = WatcherConfig::new(&row.trigger_config, row.progress);
         open_shen_player_watcher::add(world, player, watcher_id(row.id), &config);
+        // Official `CityLevelUpWatcher::refreshProgress`: a level already reached counts.
+        if let Some((city, level)) = city_level_target(row)
+            && city::level(world, player, city).is_some_and(|reached| reached >= level)
+        {
+            open_shen_player_watcher::finish(world, player, watcher_id(row.id));
+        }
     }
+}
+
+/// `TRIGGER_CITY_LEVEL_UP` params; every handbook one needs a single level, so it just finishes.
+fn city_level_target(row: &InvestigationTargetRow) -> Option<(CityId, u32)> {
+    let config = &row.trigger_config;
+    if config.trigger.known() != Some(WatcherTriggerType::CityLevelUp) {
+        return None;
+    }
+    let param = |slot: usize| config.params[slot].trim().parse().ok();
+
+    Some((CityId(param(0)?), param(1)?))
 }
 
 /// Official `onOpenStateChange` and `onPlayerLevelup`.
@@ -209,6 +227,19 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { .. } | PlayerEventKind::LevelUp { .. }
     ) {
         check_open(world, event.player, true);
+    }
+}
+
+/// Official `CityLevelUpWatcher::tryUpdateProgressImpl`; player-watcher has no leaf for it.
+pub(crate) fn on_city_level_changed(world: &mut World, event: &CityLevelChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let data = tables(world);
+    for row in data.exploration().investigation_targets.iter() {
+        if city_level_target(row) == Some((event.city_id, event.level)) {
+            open_shen_player_watcher::finish(world, player, watcher_id(row.id));
+        }
     }
 }
 
@@ -547,6 +578,8 @@ mod tests {
     use open_shen_proto::game::InvestigationMonsterBasicInfo;
 
     use super::*;
+    use crate::CityId;
+    use crate::city::Cities;
     use crate::testing::*;
 
     fn records(harness: &Harness) -> Investigations {
@@ -583,6 +616,34 @@ mod tests {
             open_shen_player_watcher::progress(&harness.world, harness.player, achievement)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_city_level_up_finishes_the_handbook_target_of_that_level() {
+        let mut harness = Harness::new();
+        harness.unlock_city_area();
+        harness.give(OCULUS, 1);
+
+        harness.levelup_city(1);
+
+        let finished = &records(&harness).targets_finished;
+        assert!(finished.contains(&TARGET_CITY_2));
+        assert!(!finished.contains(&TARGET_CITY_3));
+    }
+
+    #[test]
+    fn a_city_target_already_met_finishes_when_its_watcher_is_added() {
+        let mut harness = Harness::new();
+        let id = WatcherId::new(WatcherKind::Investigation, TARGET_CITY_3);
+        open_shen_player_watcher::remove(&mut harness.world, harness.player, id);
+        let mut cities = harness.world.get_mut::<Cities>(harness.player).unwrap();
+        cities.0.get_mut(&CityId(CITY)).unwrap().level = 3;
+
+        harness.relogin();
+
+        let finished = &records(&harness).targets_finished;
+        assert!(finished.contains(&TARGET_CITY_3));
+        assert!(!finished.contains(&TARGET_CITY_2));
     }
 
     #[test]

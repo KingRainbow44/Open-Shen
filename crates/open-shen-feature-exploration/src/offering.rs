@@ -1,0 +1,738 @@
+//! Offering trees and shrines, official `PlayerOfferingComp`: offered items raise a level.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::cond::CondKind;
+use open_shen_player_core::basic::open_state;
+use open_shen_player_core::item::{self, Cost};
+use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_proto::game::{
+    ActionReasonType, ItemParam, OfferingInteractReq, OfferingInteractRsp, PlayerOfferingData,
+    PlayerOfferingDataNotify, PlayerOfferingReq, PlayerOfferingRsp, TakeOfferingLevelRewardReq,
+    TakeOfferingLevelRewardRsp,
+};
+use open_shen_resources::{
+    ExplorationTables, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
+    OfferingOpenStateRow,
+};
+use open_shen_types::{GroupId, ItemCount, Retcode};
+use tracing::{debug, warn};
+
+use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
+use crate::{open_state as names, reward, send_to};
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Offerings(pub BTreeMap<u32, OfferingRecord>);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OfferingRecord {
+    pub level: u32,
+    pub taken_level_rewards: BTreeSet<u32>,
+    /// Official `is_need_notify_new_max`: a newer version raised the cap since the last look.
+    pub new_max_level: bool,
+    pub last_version_max_level: u32,
+    pub first_interact: bool,
+}
+
+fn tables(world: &World) -> std::sync::Arc<open_shen_resources::ResourcePack> {
+    world.resource::<GameData>().0.clone()
+}
+
+fn levels(tables: &ExplorationTables, offering_id: u32) -> impl Iterator<Item = &OfferingLevelRow> {
+    tables
+        .offering_levels
+        .iter()
+        .filter(move |row| row.offering_id == offering_id)
+}
+
+/// Official `offering_max_level_config_map`: the highest version cap, else the last level row.
+fn max_level(tables: &ExplorationTables, offering_id: u32) -> u32 {
+    let capped = tables
+        .offering_versions
+        .iter()
+        .filter(|row| row.offering_id == offering_id)
+        .map(|row| row.level_limit)
+        .max();
+
+    capped.unwrap_or_else(|| {
+        levels(tables, offering_id)
+            .map(|row| row.level)
+            .max()
+            .unwrap_or(0)
+    })
+}
+
+/// Official `isOfferingLevelExceedLimit`; with no activity built, an activity cap stops all.
+fn exceeds_limit(tables: &ExplorationTables, row: &OfferingOpenStateRow, level: u32) -> bool {
+    match row.max_level_limit_type {
+        OfferingMaxLevelLimit::Normal => level > max_level(tables, row.offering_id),
+        OfferingMaxLevelLimit::Michiae | OfferingMaxLevelLimit::Unknown => true,
+    }
+}
+
+/// Official `onLogin`: every offering with level rows starts at its first row's level.
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    let data = tables(world);
+    let tables = data.exploration();
+    let ids: BTreeSet<u32> = tables
+        .offering_levels
+        .iter()
+        .map(|row| row.offering_id)
+        .collect();
+
+    let mut entity = world.entity_mut(player);
+    let mut offerings = entity.entry::<Offerings>().or_default().into_mut();
+    for id in ids {
+        let cap = max_level(tables, id);
+        match offerings.0.get_mut(&id) {
+            Some(record) => {
+                if record.last_version_max_level < cap {
+                    record.new_max_level = true;
+                }
+                record.last_version_max_level = cap;
+            }
+            None => {
+                let first = levels(tables, id).map(|row| row.level).min().unwrap_or(0);
+                let record = OfferingRecord {
+                    level: first,
+                    last_version_max_level: cap,
+                    ..OfferingRecord::default()
+                };
+                offerings.0.insert(id, record);
+            }
+        }
+    }
+}
+
+/// 0 for an offering the player has no record of, as official `findOfferingLevel`.
+pub fn level(world: &World, player: Entity, offering_id: u32) -> u32 {
+    record(world, player, offering_id).map_or(0, |record| record.level)
+}
+
+fn record(world: &World, player: Entity, offering_id: u32) -> Option<OfferingRecord> {
+    world.get::<Offerings>(player)?.0.get(&offering_id).cloned()
+}
+
+fn update(
+    world: &mut World,
+    player: Entity,
+    offering_id: u32,
+    change: impl FnOnce(&mut OfferingRecord),
+) {
+    let mut entity = world.entity_mut(player);
+    let mut offerings = entity.entry::<Offerings>().or_default().into_mut();
+    change(offerings.0.entry(offering_id).or_default());
+}
+
+/// The gate every offering request shares, in official order; the open state row is the result.
+fn check_access(
+    world: &World,
+    player: Entity,
+    offering_id: u32,
+) -> Result<OfferingOpenStateRow, Retcode> {
+    let data = tables(world);
+    let row = data
+        .exploration()
+        .offering_open_states
+        .get(offering_id)
+        .ok_or(Retcode::FAIL)?
+        .clone();
+    let facts = WorldFacts::of(world, player);
+    if !row.is_allow_host_in_mp_mode && facts.in_mp() {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+    if row.is_allow_host_in_mp_mode && !facts.in_own_world {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+    if !names::is_open(world, player, &row.open_state) {
+        return Err(Retcode::OFFERING_NOT_OPEN);
+    }
+    // No activity is built, so an activity's offering always reads closed.
+    if row.activity_id != 0 {
+        return Err(Retcode::ACTIVITY_CLOSE);
+    }
+
+    Ok(row)
+}
+
+pub(crate) fn on_offering(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerOfferingReq,
+) -> PlayerOfferingRsp {
+    let mut rsp = PlayerOfferingRsp {
+        offering_data: Some(PlayerOfferingData {
+            offering_id: req.offering_id,
+            ..PlayerOfferingData::default()
+        }),
+        ..PlayerOfferingRsp::default()
+    };
+    match offer(world, ctx.player, req.offering_id) {
+        Ok(outcome) => {
+            rsp.retcode = outcome.retcode.0;
+            rsp.item_list = item_list(&outcome.items);
+            let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
+            rsp.offering_data = Some(client_data(req.offering_id, &record));
+        }
+        Err(retcode) => rsp.retcode = retcode.0,
+    }
+
+    rsp
+}
+
+/// A reply past the access checks; official fills its data even on a refusal.
+struct Outcome {
+    retcode: Retcode,
+    items: Vec<ItemCount>,
+}
+
+/// Official `playerOffering`: `Err` leaves the reply's data bare, `Ok` fills it.
+fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome, Retcode> {
+    let row = check_access(world, player, offering_id)?;
+    let current = level(world, player, offering_id);
+    if row.is_continuous_level_up {
+        let retcode = offer_continuous(world, player, &row);
+        return Ok(Outcome {
+            retcode,
+            items: Vec::new(),
+        });
+    }
+
+    let data = tables(world);
+    let next = data
+        .exploration()
+        .offering_levels
+        .get((offering_id, current + 1))
+        .ok_or(Retcode::OFFERING_LEVEL_LIMIT)?;
+    if !next.is_auto_take_reward {
+        let retcode = offer_step(world, player, &row)
+            .err()
+            .unwrap_or(Retcode::SUCC);
+        return Ok(Outcome {
+            retcode,
+            items: Vec::new(),
+        });
+    }
+
+    if next.reward_id.0 != 0 {
+        reward::check(
+            world,
+            player,
+            next.reward_id,
+            ActionReasonType::OFFERING_LEVEL,
+        )?;
+    }
+    if let Err(retcode) = offer_step(world, player, &row) {
+        return Ok(Outcome {
+            retcode,
+            items: Vec::new(),
+        });
+    }
+    let outcome = match take_level_reward(world, player, offering_id, current + 1) {
+        Ok(items) => Outcome {
+            retcode: Retcode::SUCC,
+            items,
+        },
+        Err(retcode) => Outcome {
+            retcode,
+            items: Vec::new(),
+        },
+    };
+
+    Ok(outcome)
+}
+
+/// Official `doStepOffering`: one level, paid in full or refused.
+fn offer_step(
+    world: &mut World,
+    player: Entity,
+    row: &OfferingOpenStateRow,
+) -> Result<(), Retcode> {
+    let data = tables(world);
+    let tables = data.exploration();
+    let next = level(world, player, row.offering_id) + 1;
+    if exceeds_limit(tables, row, next) {
+        return Err(Retcode::OFFERING_LEVEL_LIMIT);
+    }
+    let level_row = tables
+        .offering_levels
+        .get((row.offering_id, next))
+        .ok_or(Retcode::FAIL)?;
+    let cost = Cost(level_row.consume_item_config_vec.clone());
+    let token = item::check_cost(world, player, &cost, ActionReasonType::OFFERING_ITEM)
+        .map_err(|code| Retcode(code.0))?;
+
+    item::pay(world, token);
+    upgrade(world, player, level_row);
+    Ok(())
+}
+
+/// Official `doContinousOffering`: levels while the items last; running out is still a success.
+fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRow) -> Retcode {
+    let data = tables(world);
+    let tables = data.exploration();
+    if exceeds_limit(tables, row, level(world, player, row.offering_id) + 1) {
+        return Retcode::OFFERING_LEVEL_LIMIT;
+    }
+
+    loop {
+        let next = level(world, player, row.offering_id) + 1;
+        if exceeds_limit(tables, row, next) {
+            break;
+        }
+        let Some(level_row) = tables.offering_levels.get((row.offering_id, next)) else {
+            warn!("offering {} has no level {next} row", row.offering_id);
+            break;
+        };
+        let cost = Cost(level_row.consume_item_config_vec.clone());
+        let Ok(token) = item::check_cost(world, player, &cost, ActionReasonType::OFFERING_ITEM)
+        else {
+            break;
+        };
+        item::pay(world, token);
+        upgrade(world, player, level_row);
+    }
+
+    Retcode::SUCC
+}
+
+/// Official `upgradeLevel` and `execAction`.
+fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
+    update(world, player, row.offering_id, |record| {
+        record.level = row.level;
+        record.new_max_level = false;
+    });
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+
+    for action in &row.action_vec {
+        match action.action_type {
+            OfferingActionType::NotifyGroup => {
+                let (Some(uid), Ok(group)) = (uid, action.param.trim().parse()) else {
+                    warn!(
+                        "offering {}: bad notify group {:?}",
+                        row.offering_id, action.param
+                    );
+                    continue;
+                };
+                let notify = NotifyOfferingGroup {
+                    uid,
+                    group_id: GroupId(group),
+                    offering_id: row.offering_id,
+                    level: row.level,
+                };
+                request(world, notify);
+            }
+            kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
+        }
+    }
+    open_state::recheck(world, player, CondKind::OfferingLevel);
+
+    if let Some(uid) = uid {
+        let changed = OfferingLevelChanged {
+            uid,
+            offering_id: row.offering_id,
+            level: row.level,
+        };
+        emit(world, changed);
+    }
+}
+
+/// Official `takeLevelReward`; it clears the new cap flag before any check, as official.
+fn take_level_reward(
+    world: &mut World,
+    player: Entity,
+    offering_id: u32,
+    level: u32,
+) -> Result<Vec<ItemCount>, Retcode> {
+    check_access(world, player, offering_id)?;
+    update(world, player, offering_id, |record| {
+        record.new_max_level = false
+    });
+    let current = record(world, player, offering_id).unwrap_or_default();
+    if current.taken_level_rewards.contains(&level) {
+        return Err(Retcode::OFFERING_LEVEL_HAS_TAKEN);
+    }
+    if current.level < level {
+        return Err(Retcode::OFFERING_LEVEL_NOT_REACH);
+    }
+    let data = tables(world);
+    let row = data
+        .exploration()
+        .offering_levels
+        .get((offering_id, level))
+        .ok_or(Retcode::FAIL)?;
+
+    let mut items = Vec::new();
+    if row.reward_id.0 != 0 {
+        let reason = ActionReasonType::OFFERING_LEVEL;
+        let plan = reward::check(world, player, row.reward_id, reason)?;
+        reward::pay(world, player, &plan);
+        items = plan.shown;
+    }
+    update(world, player, offering_id, |record| {
+        record.taken_level_rewards.insert(level);
+    });
+
+    Ok(items)
+}
+
+pub(crate) fn on_take_level_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeOfferingLevelRewardReq,
+) -> TakeOfferingLevelRewardRsp {
+    let mut rsp = TakeOfferingLevelRewardRsp {
+        offering_id: req.offering_id,
+        take_level: req.level,
+        ..TakeOfferingLevelRewardRsp::default()
+    };
+    match take_level_reward(world, ctx.player, req.offering_id, req.level) {
+        Ok(items) => rsp.item_list = item_list(&items),
+        Err(retcode) => rsp.retcode = retcode.0,
+    }
+
+    rsp
+}
+
+/// Official `onInteract`: the first talk, which also clears the new cap flag.
+pub(crate) fn on_interact(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: OfferingInteractReq,
+) -> OfferingInteractRsp {
+    if let Err(retcode) = check_access(world, ctx.player, req.offering_id) {
+        return OfferingInteractRsp {
+            retcode: retcode.0,
+            ..OfferingInteractRsp::default()
+        };
+    }
+
+    update(world, ctx.player, req.offering_id, |record| {
+        record.new_max_level = false;
+        record.first_interact = true;
+    });
+    let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
+    OfferingInteractRsp {
+        offering_data: Some(client_data(req.offering_id, &record)),
+        ..OfferingInteractRsp::default()
+    }
+}
+
+fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
+    items
+        .iter()
+        .map(|line| ItemParam {
+            item_id: line.item.0,
+            count: line.count,
+            ..ItemParam::default()
+        })
+        .collect()
+}
+
+/// Official `fillClientInfo`.
+fn client_data(offering_id: u32, record: &OfferingRecord) -> PlayerOfferingData {
+    PlayerOfferingData {
+        offering_id,
+        level: record.level,
+        taken_level_reward_list: record.taken_level_rewards.iter().copied().collect(),
+        is_new_max_level: record.new_max_level,
+        is_first_interact: record.first_interact,
+        ..PlayerOfferingData::default()
+    }
+}
+
+/// Official `notifyAllData`.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let offerings = world.get::<Offerings>(player).cloned().unwrap_or_default();
+    let offering_data_list = offerings
+        .0
+        .iter()
+        .map(|(&id, record)| client_data(id, record))
+        .collect();
+    let notify = PlayerOfferingDataNotify {
+        offering_data_list,
+        ..PlayerOfferingDataNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::basic::cond::CondKind;
+    use open_shen_player_core::team::facts::WorldFacts;
+    use open_shen_proto::game::PlayerOfferingDataNotify;
+    use open_shen_types::{GroupId, Retcode};
+
+    use super::*;
+    use crate::events::NotifyOfferingGroup;
+    use crate::testing::*;
+
+    fn record(harness: &Harness, id: u32) -> OfferingRecord {
+        harness.world.get::<Offerings>(harness.player).unwrap().0[&id].clone()
+    }
+
+    #[test]
+    fn login_starts_every_offering_at_its_first_level_under_the_highest_cap() {
+        let harness = Harness::new();
+
+        let step = record(&harness, OFFERING_STEP);
+        let continuous = record(&harness, OFFERING_CONTINUOUS);
+        assert_eq!((step.level, step.last_version_max_level), (1, 3));
+        assert_eq!(
+            (continuous.level, continuous.last_version_max_level),
+            (0, 3)
+        );
+        assert!(!step.new_max_level);
+    }
+
+    #[test]
+    fn login_flags_a_raised_version_cap_as_new() {
+        let mut harness = Harness::new();
+        let mut offerings = harness.world.get_mut::<Offerings>(harness.player).unwrap();
+        offerings
+            .0
+            .get_mut(&OFFERING_STEP)
+            .unwrap()
+            .last_version_max_level = 2;
+
+        harness.relogin();
+
+        let step = record(&harness, OFFERING_STEP);
+        assert!(step.new_max_level);
+        assert_eq!(step.last_version_max_level, 3);
+    }
+
+    #[test]
+    fn a_closed_offering_is_refused_as_not_open() {
+        let mut harness = Harness::new();
+        harness.give(FRUIT, 2);
+
+        let rsp = harness.offer(OFFERING_STEP);
+
+        assert_eq!(rsp.retcode, Retcode::OFFERING_NOT_OPEN.0);
+        assert_eq!(rsp.offering_data.unwrap().offering_id, OFFERING_STEP);
+        assert_eq!(harness.count(FRUIT), 2);
+    }
+
+    #[test]
+    fn offering_pays_and_raises_one_level() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 5);
+
+        let rsp = harness.offer(OFFERING_STEP);
+
+        assert_eq!(rsp.retcode, 0);
+        let data = rsp.offering_data.unwrap();
+        assert_eq!((data.offering_id, data.level), (OFFERING_STEP, 2));
+        assert_eq!(harness.count(FRUIT), 3);
+        assert_eq!(record(&harness, OFFERING_STEP).level, 2);
+        assert!(rsp.item_list.is_empty());
+    }
+
+    #[test]
+    fn too_few_items_are_refused_and_nothing_moves() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 1);
+
+        let rsp = harness.offer(OFFERING_STEP);
+
+        assert_eq!(rsp.retcode, Retcode::ITEM_COUNT_NOT_ENOUGH.0);
+        assert_eq!(record(&harness, OFFERING_STEP).level, 1);
+        assert_eq!(harness.count(FRUIT), 1);
+    }
+
+    #[test]
+    fn the_version_cap_stops_offerings() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 10);
+        harness.offer(OFFERING_STEP);
+        harness.offer(OFFERING_STEP);
+
+        let rsp = harness.offer(OFFERING_STEP);
+
+        assert_eq!(rsp.retcode, Retcode::OFFERING_LEVEL_LIMIT.0);
+        assert_eq!(record(&harness, OFFERING_STEP).level, 3);
+        assert_eq!(harness.count(FRUIT), 6);
+    }
+
+    #[test]
+    fn a_continuous_offering_climbs_while_the_items_last() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 2);
+
+        let rsp = harness.offer(OFFERING_CONTINUOUS);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.offering_data.unwrap().level, 2);
+        assert_eq!(harness.count(FRUIT), 0);
+    }
+
+    #[test]
+    fn a_continuous_offering_with_nothing_to_give_succeeds_without_a_level() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+
+        let rsp = harness.offer(OFFERING_CONTINUOUS);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(record(&harness, OFFERING_CONTINUOUS).level, 0);
+    }
+
+    #[test]
+    fn an_auto_reward_level_grants_without_a_request() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 1);
+
+        let rsp = harness.offer(OFFERING_AUTO);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.item_list.len(), 1);
+        assert_eq!(harness.count(GEM), OFFERING_GEMS);
+        let auto = record(&harness, OFFERING_AUTO);
+        assert_eq!(auto.taken_level_rewards, BTreeSet::from([1]));
+        assert_eq!(rsp.offering_data.unwrap().taken_level_reward_list, [1]);
+    }
+
+    #[test]
+    fn a_level_reward_needs_the_level_and_pays_once() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 2);
+        harness.offer(OFFERING_STEP);
+
+        let early = harness.take_offering_reward(OFFERING_STEP, 3);
+        let first = harness.take_offering_reward(OFFERING_STEP, 2);
+        let again = harness.take_offering_reward(OFFERING_STEP, 2);
+
+        assert_eq!(early.retcode, Retcode::OFFERING_LEVEL_NOT_REACH.0);
+        assert_eq!(first.retcode, 0);
+        assert_eq!((first.offering_id, first.take_level), (OFFERING_STEP, 2));
+        assert_eq!(first.item_list.len(), 1);
+        assert_eq!(harness.count(GEM), OFFERING_GEMS);
+        assert_eq!(again.retcode, Retcode::OFFERING_LEVEL_HAS_TAKEN.0);
+        assert_eq!(harness.count(GEM), OFFERING_GEMS);
+    }
+
+    #[test]
+    fn a_level_up_asks_its_group_to_hear_the_new_level() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 2);
+
+        harness.offer(OFFERING_STEP);
+
+        let notify = NotifyOfferingGroup {
+            uid: UID,
+            group_id: GroupId(OFFERING_GROUP),
+            offering_id: OFFERING_STEP,
+            level: 2,
+        };
+        assert_eq!(harness.intents_of::<NotifyOfferingGroup>(), [notify]);
+    }
+
+    #[test]
+    fn each_level_reached_emits_offering_level_changed() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 4);
+
+        harness.offer(OFFERING_STEP);
+        harness.offer(OFFERING_STEP);
+
+        let levels: Vec<_> = harness
+            .events_of::<OfferingLevelChanged>()
+            .iter()
+            .map(|event| (event.uid, event.offering_id, event.level))
+            .collect();
+        assert_eq!(levels, [(UID, OFFERING_STEP, 2), (UID, OFFERING_STEP, 3)]);
+    }
+
+    #[test]
+    fn the_offering_level_cond_reads_the_offering_record() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 2);
+        harness.offer(OFFERING_STEP);
+
+        assert!(harness.cond_holds(CondKind::OfferingLevel, [OFFERING_STEP, 2]));
+        assert!(!harness.cond_holds(CondKind::OfferingLevel, [OFFERING_STEP, 3]));
+        assert!(!harness.cond_holds(CondKind::OfferingLevel, [99, 1]));
+    }
+
+    #[test]
+    fn a_player_in_a_coop_world_may_offer_only_where_the_host_may() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 3);
+        let host = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(host);
+
+        let step = harness.offer(OFFERING_STEP);
+        let auto = harness.offer(OFFERING_AUTO);
+
+        assert_eq!(step.retcode, Retcode::MP_IN_MP_MODE.0);
+        assert_eq!(auto.retcode, 0);
+    }
+
+    #[test]
+    fn a_guest_may_not_offer_even_where_the_host_may() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 1);
+        let guest = WorldFacts {
+            players: 2,
+            in_own_world: false,
+            is_host: false,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(guest);
+
+        let rsp = harness.offer(OFFERING_AUTO);
+
+        assert_eq!(rsp.retcode, Retcode::MP_IN_MP_MODE.0);
+    }
+
+    #[test]
+    fn interacting_marks_the_first_talk_and_clears_the_new_cap() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        let mut offerings = harness.world.get_mut::<Offerings>(harness.player).unwrap();
+        offerings.0.get_mut(&OFFERING_STEP).unwrap().new_max_level = true;
+
+        let req = OfferingInteractReq {
+            offering_id: OFFERING_STEP,
+            ..OfferingInteractReq::default()
+        };
+        let rsp = harness.call(on_interact, req);
+
+        assert_eq!(rsp.retcode, 0);
+        let data = rsp.offering_data.unwrap();
+        assert!(data.is_first_interact && !data.is_new_max_level);
+        let step = record(&harness, OFFERING_STEP);
+        assert!(step.first_interact && !step.new_max_level);
+    }
+
+    #[test]
+    fn the_login_notify_lists_every_offering() {
+        let mut harness = Harness::new();
+
+        notify_all(&mut harness.world, harness.player);
+
+        let notify = harness.sent_of::<PlayerOfferingDataNotify>();
+        let ids: Vec<u32> = notify[0]
+            .offering_data_list
+            .iter()
+            .map(|data| data.offering_id)
+            .collect();
+        assert_eq!(ids, [OFFERING_STEP, OFFERING_CONTINUOUS, OFFERING_AUTO]);
+    }
+}

@@ -1082,3 +1082,23 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts settle it.
 - **Recoverable:** full, once the matched plays run (their minigames are stub-only).
 - **Recorded:** [11-21-2026] 071, `feat/feature-match`.
+
+### Blossom day offset
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, `blossom.rs`'s
+  `section_day`).
+- **Missing:** official `ConstValueExcelConfigMgr::getTimeOffsetSec`, the offset that sets where a
+  blossom day starts (`tryRefreshSectionData`, `genInitialSectionId`): `3600 *
+  next_day_clock_`. Today the day starts at `DailyRules.reset_hour` (04:00).
+- **Why server-side:** unknown. hk4e-sources never shows which const fills `next_day_clock_`; the
+  7.2 client's `ConstValueExcelConfigData` holds `CONST_VALUE_NEXT_DAY` (4), the likely source,
+  in which case this is client data and the entry goes.
+- **Packets:** `BlossomBriefInfoNotify` (down, 4404) and `WorldOwnerBlossomBriefInfoNotify`
+  (down, 20409), logged in the owner's world across a day rollover, plus
+  `GetBlossomBriefInfoListRsp` (down, 20090) from opening the map before and after it.
+- **Derivation:** a camp refresh after the offset draws the city's first section anew (its
+  `circle_camp_id` sits in another `BlossomSectionOrder` section); one before it keeps the day's
+  first section. Two recordings of a refresh, one each side of the expected hour.
+- **Recoverable:** unknown. Settled by the 7.2 client's reader for `CONST_VALUE_NEXT_DAY`, or by
+  one recording.
+- **Recorded:** `[11-21-2026]` plan 069, `feat/feature-exploration-city`.

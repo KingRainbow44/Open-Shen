@@ -29,7 +29,9 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row,
   one city's reputation, explore and entrance rows and one handbook chapter, target and enemy,
   one card game character, skill and rule row with the other card game tables empty, the four
-  `CONST_VALUE_GCG_*` limits, and the shop, battle pass and product tables empty; no copied game
+  `CONST_VALUE_GCG_*` limits, the shop, battle pass and product tables empty, two statue level
+  rows, one offering's level, version and open state rows, and one blossom refresh with two
+  camps, its open, section order, chest and revise level rows; no copied game
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2

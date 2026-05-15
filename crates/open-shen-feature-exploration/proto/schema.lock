@@ -3,6 +3,33 @@ message AreaBin
   field 1 area_id uint32 implicit
   field 2 points uint32 implicit
   field 3 events uint32 implicit
+message BlossomCampBin
+  field 1 circle_camp_id uint32 implicit
+  field 2 round uint32 implicit
+  field 3 state uint32 implicit
+  field 4 progress uint32 implicit
+  field 5 is_guide_opened bool implicit
+  field 6 update_rounds uint32 repeated
+  field 7 valid_world_level uint32 implicit
+message BlossomInitialSectionBin
+  field 1 city_id uint32 implicit
+  field 2 section_id uint32 implicit
+  field 3 timestamp uint32 implicit
+message BlossomRefreshBin
+  field 1 refresh_id uint32 implicit
+  field 2 camps BlossomCampBin repeated
+  field 3 last_refresh_time uint32 implicit
+  field 4 used_camps uint32 repeated
+message BlossomsCompBin
+  field 1 refreshes BlossomRefreshBin repeated
+  field 2 recent_used_sections map<uint32,uint32> repeated
+  field 3 initial_sections BlossomInitialSectionBin repeated
+message CitiesCompBin
+  field 1 cities CityBin repeated
+message CityBin
+  field 1 city_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 crystal_num uint32 implicit
 message CityReputationBin
   field 1 city_id uint32 implicit
   field 2 level uint32 implicit
@@ -20,5 +47,14 @@ message InvestigationCompBin
   field 1 chapters InvestigationBin repeated
   field 2 finished_targets uint32 repeated
   field 3 rewarded_targets uint32 repeated
+message OfferingBin
+  field 1 offering_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 taken_level_rewards uint32 repeated
+  field 4 is_need_notify_new_max bool implicit
+  field 5 last_version_max_level uint32 implicit
+  field 6 is_first_interact bool implicit
+message OfferingsCompBin
+  field 1 offerings OfferingBin repeated
 message ReputationCompBin
   field 1 cities CityReputationBin repeated
