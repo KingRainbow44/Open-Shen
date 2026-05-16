@@ -2711,6 +2711,7 @@ dependencies = [
  "open-shen-feature-shop",
  "open-shen-feature-social",
  "open-shen-feature-tower",
+ "open-shen-feature-ugc",
  "open-shen-feature-widget",
  "open-shen-game",
  "open-shen-gate",
@@ -3064,6 +3065,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-ugc"
+version = "0.1.0"
+dependencies = [
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-types",
+]
+
+[[package]]
 name = "open-shen-feature-widget"
 version = "0.1.0"
 dependencies = [
@@ -3099,6 +3111,7 @@ dependencies = [
  "open-shen-feature-shop",
  "open-shen-feature-social",
  "open-shen-feature-tower",
+ "open-shen-feature-ugc",
  "open-shen-feature-widget",
  "open-shen-lua",
  "open-shen-player-core",

@@ -503,6 +503,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 5800 | GroupLink | `GroupLinkAllNotify` | 069 |
 | 5900 | Fishing | `PlayerFishingDataNotify` | 069 |
 | 6000 | Fireworks | `FireworksReformDataNotify`, `FireworksLaunchDataNotify` | 072 |
+| 6300 | Ugc | `UgcNotify`, then `UgcDungeonStarredDungeonAndRoomNotify` | 073 |
 | 6700 | AranaraCollection | `AranaraCollectionDataNotify` | 069 |
 | 6800 | GCG | `GCGBasicDataNotify` and the rest of 074's list, then `GCGGameBriefDataNotify` if a duel is active | 074 |
 | 6900 | none (post-3.4) | the tribe data notify, once recovered | 069 |
@@ -1890,3 +1891,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [11-20-2026] (01:29:08) Auto born review fixes: its born and preset tests and its in-game
   check joined the Tests lists, the key joined the `open-shen` changelog, and the index edits
   were rewrapped to leave the lines after them as they were.
+- [11-21-2026] (07:47:48) Rank 6300 (`RANK_UGC`, official `PlayerUgcComp`) added for 073's
+  `UgcNotify` and `UgcDungeonStarredDungeonAndRoomNotify`.

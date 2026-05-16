@@ -38,6 +38,8 @@ in `src/`.
   showcase and private chat through multi, and the server contact in every friend list.
 - `open-shen-feature-tower/`: The Spiral Abyss, player side: schedules, floor records and stars,
   the monthly rollover, team select, floor star chests, the record handbook.
+- `open-shen-feature-ugc/`: UGC stubs: music game beatmap and UGC dungeon editor requests
+  answered "not found" or "not open", `UgcNotify` at login.
 - `open-shen-feature-widget/`: Gadgets in the bag, player side: quick-use and attach-avatar
   slots, the 7.2 quick slot list, cooldown groups, use plans, anchor points, detectors, fireworks.
 - `open-shen-gcg-engine/`: The card duel (Genius Invokation) as a pure, deterministic state

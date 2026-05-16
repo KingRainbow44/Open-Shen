@@ -21,8 +21,8 @@ point.
 
 ## Depends on
 
-- 020_ECS_CORE: `Plugin`, `Registrar::on_request`, `Registrar::on_player`, `HandlerCtx`,
-  `Outbox`, `Recipient`.
+- 020_ECS_CORE: `Plugin`, `Registrar::on_request`, `HandlerCtx`, `Outbox`, `Recipient`.
+- 031_GAME_LOGIN_SAVE: `Registrar::login_notify` and `LoginRank` for the login notifies.
 - open-shen-player-core only for the dependency rule (a leaf depends on player-core); nothing of
   it is called.
 - 003_TYPES: `Retcode`, whose constants are the generated proto names without `RETCODE_`
@@ -75,7 +75,7 @@ Two answer shapes (agent):
 | `UgcDungeonOpStarredDungeonReq`, `UgcDungeonOpStarredRoomReq` | `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`, echo fields |
 | every other `*Req` of `cmd_ugc_dungeon.proto` (enter, add, save, edit, publish, import, shop, tower, buff, chest, restart, switch room) | `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` |
 
-Login (`PlayerPhase::Login`, 031 burst): `UgcNotify` with `is_ugc_publish_feature_closed: true`
+Login (031 burst): `UgcNotify` with `is_ugc_publish_feature_closed: true`
 and `is_ugc_link_button_feature_closed: true`, the rest false, and
 `UgcDungeonStarredDungeonAndRoomNotify` empty. The entry points open empty: the menu stays
 reachable, publishing and share links are hidden. If an in-game check shows a menu that waits on
@@ -83,6 +83,32 @@ something the stub cannot answer, `UgcNotify.is_ugc_feature_closed` becomes `tru
 entry points are hidden instead.
 `CustomDungeonOfficialNotify` is not sent: it describes official stages the player has played,
 and there are none.
+
+### What the schema lets this build
+
+`Registrar::on_request` takes only messages with a base `command` id, and both the request and
+its response need one. Today that is `GetUgcReq`, `SaveUgcReq`, `UgcDungeonOpStarredDungeonReq`,
+`UgcDungeonOpStarredRoomReq`, `UgcDungeonCandidateTeamCreateReq` and
+`UgcPlayerBuyItemInShopReq`, so the crate answers those six. Every other request in the table
+(all of `cmd_custom_dungeon.proto`, so no `custom.rs` yet) waits on task 4: a base `command`
+for it and its response. Of the six, the 7.2 numbering only maps `SaveUgcReq`, and not its
+response, so none answers a 7.2 client yet. The 7.2 numbering maps no `UgcNotify` field either,
+so the 7.2 client gets an empty notify and reads every flag false: publishing and share links
+stay open, and the `is_ugc_feature_closed` fallback reaches it only once those field numbers are
+recovered from the 7.2 client (protocol repository, v72 overrides).
+
+| Request | Echoed |
+|---|---|
+| `GetUgcReq` | `ugc_guid`, `ugc_type`, `ugc_record_usage` |
+| `SaveUgcReq` | `ugc_type` (the request has no guid; official `saveUgc` echoes the type only) |
+| `UgcDungeonOpStarredDungeonReq` | `dungeon_guid`, `is_add` |
+| `UgcDungeonOpStarredRoomReq` | `dungeon_guid`, `room_id`, `is_add` |
+| `UgcDungeonCandidateTeamCreateReq` | `enter_type` |
+| `UgcPlayerBuyItemInShopReq` | `shop_guid`, `group_id`; no items, as nothing was bought |
+
+Both login notifies go out at `RANK_UGC` (6300 in 031's table: official `PlayerUgcComp` is the
+63rd component built), `UgcNotify` first. `PlayerPhase::Login` output is dropped on a fresh
+login, so the login burst (`login_notify`) carries them.
 
 Which requests the 7.2 client sends when opening each menu is not captured anywhere locally.
 The in-game checks below find out; a request that turns out to be missing from the table is added
@@ -101,7 +127,8 @@ None.
 
 ## Packets
 
-Handled with `on_request`: every request in the table. Sent: `UgcNotify` and
+Handled with `on_request`: the six requests listed under "What the schema lets this build"; the
+rest of the table waits on task 4. Sent: `UgcNotify` and
 `UgcDungeonStarredDungeonAndRoomNotify` at login. No ordering constraints: each response is the
 only packet its request causes.
 
@@ -114,21 +141,27 @@ None. The `Ugc*` and `UGC*` excel tables (31 in 7.2) are not read.
 One unit test file, `tests/answers.rs`, building the plugin into a test world and calling each
 handler:
 
-- `every_read_request_answers_success_with_empty_contents`
+- `every_read_request_answers_success_with_empty_contents` (not written yet: none of the read
+  requests has a base `command`, see "What the schema lets this build")
 - `every_write_request_answers_its_features_not_open_retcode`
 - `answers_echo_the_requests_identifying_fields`
 - `login_sends_ugc_notify_with_publishing_closed`
 
+`src/lib.rs` pins `RANK_UGC` to the game's `burst.rs` with `the_burst_rank_matches_the_game_table`.
+
 In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
 
 - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
-  empty and closes normally, with no endless loading indicator.
+  empty and closes normally, with no endless loading indicator. Runnable once task 4 answers the
+  brief, state and update requests and the 7.2 numbering maps every request and response it uses.
 - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
-  it; it opens empty, and creating or entering a stage shows a refusal message.
+  it; it opens empty, and creating or entering a stage shows a refusal message. Runnable once
+  task 4 adds `custom.rs` and the 7.2 numbering maps its requests and responses.
 - [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
   message, never hangs; note in this plan which requests the client sent (server log at `debug!`).
   A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
-  check and see the entry hidden.
+  check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
+  responses; the fallback also waits on `UgcNotify`'s 7.2 field numbers.
 
 ## References
 
@@ -146,14 +179,31 @@ In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
 
 ## Tasks
 
-- [ ] Create the crate with `PLUGIN` and add it to the workspace and `crates/INDEX.md`.
-- [ ] Write `tests/answers.rs` against `todo!()` handlers; watch it fail.
-- [ ] Implement the handlers in `music.rs`, `custom.rs`, `dungeon.rs` and the login notifies.
+- [x] Create the crate with `PLUGIN` and add it to the workspace and `crates/INDEX.md`.
+- [x] Write `tests/answers.rs` against `todo!()` handlers; watch it fail.
+- [x] Implement the handlers in `music.rs` and `dungeon.rs` for the six requests the schema
+  routes, and the login notifies.
+- [ ] Give the other requests in the table and their responses a base `command`, then answer
+  them by the two rules: the rest of `music.rs` and `dungeon.rs`, `custom.rs`, and
+  `every_read_request_answers_success_with_empty_contents`.
 - [ ] Add each 7.2-only request the in-game checks find to base (009's "Base gaps"), then answer
   it by the two rules.
-- [ ] Record the in-game items in the crate's `INDEX.md`; full gate.
-- [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [x] Record the in-game items in the crate's `INDEX.md`; full gate.
+- [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-21-2026] (07:47:48) Built `crates/open-shen-feature-ugc` (plugin `feature-ugc`, Cargo
+  feature `feature-ugc` in `all-logic`): `GetUgcReq`, `SaveUgcReq`, the two starred ops, the
+  candidate team and the shop buy answered by the two rules, `UgcNotify` and an empty
+  `UgcDungeonStarredDungeonAndRoomNotify` at burst rank 6300 (`RANK_UGC` in 031), retcodes
+  `UGC_DATA_NOT_FOUND` (11152) and `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` (13151). The other
+  requests have no base `command`, so they and `custom.rs` wait on the new task 4. In-game
+  checks recorded unticked.
+- [11-21-2026] (08:06:33) Review fixes: noted that the 7.2 numbering maps no `UgcNotify`
+  field, said what each in-game check waits on, worded the `RANK_UGC` slot as 031 counts it (63rd
+  component), and brought "Depends on" and "Packets" in line with the six answered requests.

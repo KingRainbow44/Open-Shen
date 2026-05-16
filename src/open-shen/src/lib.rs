@@ -35,6 +35,8 @@ pub mod feature {
     pub use open_shen_feature_social as social;
     #[cfg(feature = "feature-tower")]
     pub use open_shen_feature_tower as tower;
+    #[cfg(feature = "feature-ugc")]
+    pub use open_shen_feature_ugc as ugc;
     #[cfg(feature = "feature-widget")]
     pub use open_shen_feature_widget as widget;
 }

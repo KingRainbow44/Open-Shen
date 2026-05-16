@@ -22,6 +22,7 @@ feature-mail = []
 feature-shop = ["dep:open-shen-feature-shop"]
 feature-social = ["dep:open-shen-feature-social"]
 feature-tower = ["dep:open-shen-feature-tower"]
+feature-ugc = ["dep:open-shen-feature-ugc"]
 feature-widget = ["dep:open-shen-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
@@ -45,6 +46,7 @@ open-shen-feature-match = { workspace = true }
 open-shen-feature-shop = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }
+open-shen-feature-ugc = { workspace = true, optional = true }
 open-shen-feature-widget = { workspace = true, optional = true }
 open-shen-lua = { workspace = true }
 open-shen-player-core = { workspace = true }
