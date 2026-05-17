@@ -1,0 +1,995 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::num::{NonZeroU32, NonZeroU64};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use open_shen_data::{DataVersion, OfflineOpRequestId};
+use open_shen_gcg_engine::{CardCatalog, DuelSetup};
+use open_shen_proto::Packet;
+use open_shen_proto::game::GCGGameBriefDataNotify;
+use open_shen_resources::ResourcePack;
+use open_shen_transport::catalogue::game;
+use open_shen_transport::multi::{Partition, PartitionMap};
+use open_shen_transport::proto::{
+    CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
+    GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify,
+    GcgOperateNotify, GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify, offline_op,
+};
+use open_shen_transport::{Broker, Context, ServerId};
+use open_shen_types::{Retcode, Uid, UnixMillis};
+use tokio::task::JoinSet;
+use tracing::{debug, error, warn};
+
+use super::create::{CreateData, plan, room_times, setup_retcode};
+use super::room::{
+    Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_decks, seat_faces,
+};
+use super::snapshot::{failed_settles, restore, room_bin};
+use super::wire::{self, RoomMeta};
+use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::config::GcgConfig;
+use crate::metrics;
+use crate::offline::{self, Appended};
+use crate::proto::RoomBin;
+use crate::push::Pusher;
+use crate::service::MultiService;
+
+const SETTLE_TRIES: u32 = 3;
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_MAX: Duration = Duration::from_secs(60);
+
+/// What every shard of a process shares: the pack, the config and who sits where.
+pub(super) struct Shared {
+    pub(super) catalog: CardCatalog,
+    /// `Area::Gcg` and `Area::Item`.
+    pub(super) pack: ResourcePack,
+    pub(super) default_pvp_game: Option<u32>,
+    pub(super) config: GcgConfig,
+    pub(super) partitions: PartitionMap,
+    /// A uid in a room that is not finished, across every shard of the process.
+    pub(super) seated: Mutex<HashMap<Uid, DuelId>>,
+}
+
+impl Shared {
+    fn times_for(&self, setup: &DuelSetup) -> RoomTimes {
+        room_times(self.pack.gcg(), &self.catalog, setup.rule, &self.config)
+    }
+
+    fn seat(&self, room: &Room) {
+        let mut seated = self.seated.lock().expect("seated lock poisoned");
+        for uid in room.players() {
+            seated.insert(uid, room.id);
+        }
+    }
+
+    /// Seats every uid in `id` unless one already sits somewhere, under one lock for all shards.
+    fn claim(&self, uids: &[Uid], id: DuelId) -> bool {
+        let mut seated = self.seated.lock().expect("seated lock poisoned");
+        if uids.iter().any(|uid| seated.contains_key(uid)) {
+            return false;
+        }
+
+        for uid in uids {
+            seated.insert(*uid, id);
+        }
+        true
+    }
+
+    fn release(&self, uids: impl IntoIterator<Item = Uid>, id: DuelId) {
+        let mut seated = self.seated.lock().expect("seated lock poisoned");
+        for uid in uids {
+            if seated.get(&uid) == Some(&id) {
+                seated.remove(&uid);
+            }
+        }
+    }
+
+    fn unseat(&self, room: &Room) {
+        self.release(room.players(), room.id);
+    }
+}
+
+/// A partition's id counter and the ids its rooms hold, shared by its shards.
+pub(super) type IdPool = Arc<Mutex<(DuelIds, HashSet<DuelId>)>>;
+
+/// Hands out a partition's duel ids: its number, then steps of the partition count.
+#[derive(Debug)]
+pub(super) struct DuelIds {
+    partition: u32,
+    step: u32,
+    next: u32,
+}
+
+impl DuelIds {
+    pub(super) fn new(partition: Partition, partitions: PartitionMap) -> Self {
+        let partition = u32::from(partition.0);
+        Self {
+            partition,
+            step: u32::from(partitions.count()),
+            next: partition,
+        }
+    }
+
+    /// Wraps back to the partition's number before `u32` overflows, so ids stay congruent.
+    pub(super) fn allocate(&mut self, live: &HashSet<DuelId>) -> DuelId {
+        loop {
+            let candidate = self.next;
+            self.next = self.next.checked_add(self.step).unwrap_or(self.partition);
+            if let Some(id) = NonZeroU32::new(candidate).map(DuelId)
+                && !live.contains(&id)
+            {
+                return id;
+            }
+        }
+    }
+}
+
+/// The snapshot write state of one room: one write in flight, the next coalesced.
+#[derive(Debug, Default)]
+struct Writes {
+    version: DataVersion,
+    in_flight: bool,
+    /// What the last finished write held; `None` before the first.
+    written: Option<WriteKey>,
+    /// A failed write waits until then before the next try.
+    retry_at: Option<Instant>,
+    failures: u32,
+    /// After a version conflict or an oversized room, since no later write would land.
+    halted: bool,
+    /// Every settle is queued, so the snapshot goes once no write is in flight.
+    settled: bool,
+}
+
+/// The operation count and each seat's server seq, which a replay must reach.
+type WriteKey = (usize, [u32; 2]);
+
+type WriteDone = (DuelId, Result<DataVersion, StoreError>, WriteKey);
+
+/// Whether every seat's settle of the duel is queued.
+type SettleDone = (DuelId, bool);
+
+/// One shard's rooms, run by one actor task so every room change is atomic.
+pub(super) struct Shard {
+    pub(super) broker: Broker,
+    pub(super) shared: Arc<Shared>,
+    pub(super) partition: Partition,
+    ids: IdPool,
+    store: BlobStore,
+    pusher: Pusher,
+    rooms: BTreeMap<DuelId, Room>,
+    writes: HashMap<DuelId, Writes>,
+    pub(super) write_tasks: JoinSet<WriteDone>,
+    pub(super) settle_tasks: JoinSet<SettleDone>,
+    side_tasks: JoinSet<()>,
+}
+
+impl Shard {
+    pub(super) fn new(
+        broker: Broker,
+        shared: Arc<Shared>,
+        partition: Partition,
+        ids: IdPool,
+    ) -> Self {
+        Self {
+            ids,
+            store: BlobStore::new(broker.clone()),
+            pusher: Pusher::new(broker.clone(), MultiService::Gcg),
+            broker,
+            shared,
+            partition,
+            rooms: BTreeMap::new(),
+            writes: HashMap::new(),
+            write_tasks: JoinSet::new(),
+            settle_tasks: JoinSet::new(),
+            side_tasks: JoinSet::new(),
+        }
+    }
+
+    /// Builds the room under `id`, freeing the id again on a refusal.
+    pub(super) fn create(
+        &mut self,
+        id: DuelId,
+        request: CreateGcgDuelReq,
+        sender: ServerId,
+    ) -> CreateGcgDuelRsp {
+        let created = self.build(id, request, sender);
+        if created.retcode != Retcode::SUCC.0 {
+            self.free(id);
+        }
+
+        created
+    }
+
+    /// The reply carries the brief the caller forwards to the client.
+    fn build(
+        &mut self,
+        id: DuelId,
+        request: CreateGcgDuelReq,
+        sender: ServerId,
+    ) -> CreateGcgDuelRsp {
+        let shared = Arc::clone(&self.shared);
+        let data = CreateData {
+            tables: shared.pack.gcg(),
+            catalog: &shared.catalog,
+            default_pvp_game: shared.default_pvp_game,
+        };
+        let planned = match plan(&request, sender, &data, &shared.config) {
+            Ok(planned) => planned,
+            Err(retcode) => return refused(retcode),
+        };
+        let uids: Vec<Uid> = planned
+            .seats
+            .iter()
+            .filter_map(|seat| match seat {
+                Seat::Player { uid, .. } => Some(*uid),
+                Seat::Ai { .. } => None,
+            })
+            .collect();
+        if !shared.claim(&uids, id) {
+            return refused(Retcode::GCG_ALREADY_IN_DUEL);
+        }
+
+        let verify = VerifyCode(rand::random::<u32>().max(1));
+        let meta = RoomMeta {
+            duel_id: id.0.get(),
+            verify_code: verify.0,
+            business: request.business_type,
+            game_id: planned.game_id,
+            seats: planned.shows,
+            epoch_ms: UnixMillis::now().0,
+        };
+        let new = NewRoom {
+            id,
+            verify,
+            meta,
+            custom_params: request.custom_params,
+            setup: planned.setup,
+            seats: planned.seats.clone(),
+            seed: rand::random(),
+            times: planned.times,
+        };
+        let room = match Room::create(new, &shared.catalog, now()) {
+            Ok(room) => room,
+            Err(error) => {
+                debug!("duel for game {} refused: {error}", planned.game_id);
+                shared.release(uids, id);
+                return refused(setup_retcode(&error, &planned.seats));
+            }
+        };
+
+        let brief = brief_payload(&room, true);
+        self.rooms.insert(id, room);
+        self.write(id);
+        CreateGcgDuelRsp {
+            duel_id: id.0.get(),
+            verify_code: verify.0,
+            brief: Some(brief),
+            ..CreateGcgDuelRsp::default()
+        }
+    }
+
+    pub(super) async fn init(&mut self, notify: GcgInitFinishNotify) {
+        let catalog = &self.shared.catalog;
+        let Some(room) = verified(&mut self.rooms, notify.duel_id, notify.verify_code) else {
+            return;
+        };
+
+        room.rejoin(Uid(notify.uid), ServerId::new(notify.game));
+        let deliveries = room.init_finished(Uid(notify.uid), catalog, now());
+        let id = room.id;
+        self.after_change(id, deliveries).await;
+    }
+
+    pub(super) async fn operate(&mut self, notify: GcgOperateNotify) {
+        let catalog = &self.shared.catalog;
+        let Some(room) = verified(&mut self.rooms, notify.duel_id, notify.verify_code) else {
+            return;
+        };
+        let request = notify.request.as_ref().map(GamePayload::to_packet);
+        let Some(Ok(Packet::GCGOperationReq(request))) = request else {
+            debug!(
+                "operation for duel {} without a GCGOperationReq",
+                notify.duel_id
+            );
+            return;
+        };
+
+        let op = request.op.clone().unwrap_or_default();
+        room.rejoin(Uid(notify.uid), ServerId::new(notify.game));
+        let deliveries = room.operate(Uid(notify.uid), request.op_seq, &op, catalog, now());
+        let id = room.id;
+        self.after_change(id, deliveries).await;
+    }
+
+    pub(super) fn ask(&self, request: &GcgAskDuelReq) -> GcgAskDuelRsp {
+        let room = key(request.duel_id)
+            .and_then(|id| self.rooms.get(&id))
+            .filter(|room| room.verify.0 == request.verify_code);
+        let Some(snapshot) = room.and_then(|room| room.ask(Uid(request.uid), &self.shared.catalog))
+        else {
+            return GcgAskDuelRsp {
+                retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
+                ..GcgAskDuelRsp::default()
+            };
+        };
+
+        GcgAskDuelRsp {
+            duel: Some(GamePayload::from_packet(&Packet::from(snapshot))),
+            ..GcgAskDuelRsp::default()
+        }
+    }
+
+    pub(super) fn back(&mut self, request: &GcgBackToDuelReq, game: ServerId) -> GcgBackToDuelRsp {
+        let room = verified(&mut self.rooms, request.duel_id, request.verify_code);
+        let back = room.is_some_and(|room| room.back(Uid(request.uid), game));
+        let retcode = if back {
+            Retcode::SUCC
+        } else {
+            Retcode::GCG_BACK_DUEL_NO_GAME
+        };
+
+        GcgBackToDuelRsp {
+            retcode: retcode.0,
+            ..GcgBackToDuelRsp::default()
+        }
+    }
+
+    pub(super) async fn give_up(&mut self, request: &GcgGiveUpReq) -> GcgGiveUpRsp {
+        let Some(room) = verified(&mut self.rooms, request.duel_id, request.verify_code) else {
+            return GcgGiveUpRsp {
+                retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
+                ..GcgGiveUpRsp::default()
+            };
+        };
+
+        let deliveries = room.give_up(Uid(request.uid), now());
+        let id = room.id;
+        self.after_change(id, deliveries).await;
+        GcgGiveUpRsp::default()
+    }
+
+    pub(super) fn offline(&mut self, uids: &[Uid]) {
+        let now = now();
+        for room in self.rooms.values_mut() {
+            for uid in uids {
+                room.disconnected(*uid, now);
+            }
+        }
+    }
+
+    /// Timeouts, AI moves and heartbeats of every room, then drops the rooms past their linger.
+    pub(super) async fn tick(&mut self) {
+        let now = now();
+        let ids: Vec<DuelId> = self.rooms.keys().copied().collect();
+        for id in ids {
+            let catalog = &self.shared.catalog;
+            let Some(room) = self.rooms.get_mut(&id) else {
+                continue;
+            };
+            let deliveries = room.tick(catalog, now);
+            self.after_change(id, deliveries).await;
+        }
+
+        let expired: Vec<DuelId> = self
+            .rooms
+            .iter()
+            .filter(|(_, room)| room.expired(now))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in expired {
+            self.drop_room(id);
+        }
+        while self.side_tasks.try_join_next().is_some() {}
+    }
+
+    /// Restores this shard's share of the partition's snapshots.
+    pub(super) fn restore(&mut self, stored: Vec<(u32, Versioned<RoomBin>)>) {
+        let shared = Arc::clone(&self.shared);
+        for (key, stored) in stored {
+            let bin = stored.value;
+            let failed = failed_settles(&bin);
+            let restored = restore(
+                bin,
+                &shared.catalog,
+                |setup| shared.times_for(setup),
+                UnixMillis::now().0,
+                now(),
+            );
+            match restored {
+                Ok(room) => {
+                    let id = room.id;
+                    shared.seat(&room);
+                    self.rooms.insert(id, room);
+                    let writes = Writes {
+                        version: stored.version,
+                        ..Writes::default()
+                    };
+                    self.writes.insert(id, writes);
+                    self.write(id);
+                }
+                Err(error) => {
+                    error!("duel {key} not restored, settled as disconnected: {error}");
+                    if let Some(id) = self::key(key) {
+                        self.settle(id, failed);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A finished write; the next goes out if the room moved on, a failed one after a backoff.
+    pub(super) fn written(&mut self, (id, result, key): WriteDone) {
+        let Some(writes) = self.writes.get_mut(&id) else {
+            return;
+        };
+
+        writes.in_flight = false;
+        match result {
+            Ok(version) => {
+                writes.version = version;
+                writes.written = Some(key);
+                writes.retry_at = None;
+                writes.failures = 0;
+            }
+            Err(
+                error @ (StoreError::Stale { .. }
+                | StoreError::TooLarge { .. }
+                | StoreError::VersionExhausted { .. }),
+            ) => {
+                error!(
+                    "snapshot of duel {} stopped, a restart cannot restore it: {error}",
+                    id.0
+                );
+                writes.halted = true;
+            }
+            Err(error) => {
+                writes.failures += 1;
+                let backoff = retry_backoff(writes.failures);
+                warn!(
+                    "snapshot of duel {} not written, again in {backoff:?}: {error}",
+                    id.0
+                );
+                writes.retry_at = Some(now() + backoff);
+            }
+        }
+        if writes.settled {
+            self.delete_snapshot(id);
+            return;
+        }
+        self.write(id);
+    }
+
+    /// Every seat's settle is queued, so the snapshot goes; otherwise the next start settles again.
+    pub(super) fn settled(&mut self, (id, queued): SettleDone) {
+        if !queued {
+            error!(
+                "duel {} keeps its snapshot, a restart settles it again",
+                id.0
+            );
+            return;
+        }
+
+        let writes = self.writes.entry(id).or_default();
+        writes.settled = true;
+        if !writes.in_flight {
+            self.delete_snapshot(id);
+        }
+    }
+
+    async fn after_change(&mut self, id: DuelId, deliveries: Vec<Delivery>) {
+        self.deliver(id, deliveries).await;
+
+        let settles = self
+            .rooms
+            .get_mut(&id)
+            .map(Room::take_settles)
+            .unwrap_or_default();
+        if !settles.is_empty() {
+            if let Some(room) = self.rooms.get(&id) {
+                self.shared.unseat(room);
+            }
+            self.settle(id, settles);
+            return;
+        }
+        self.write(id);
+    }
+
+    /// Publishes in order from this one actor, so each viewer's packets stay in client order.
+    async fn deliver(&self, id: DuelId, deliveries: Vec<Delivery>) {
+        for delivery in deliveries {
+            let push = GcgPushNotify {
+                uid: delivery.uid.0,
+                duel_id: id.0.get(),
+                packets: delivery
+                    .packets
+                    .iter()
+                    .map(GamePayload::from_packet)
+                    .collect(),
+                answer: delivery.answer,
+                ..GcgPushNotify::default()
+            };
+            let route = self.broker.topic_to(&game::PUSH_GCG, delivery.game);
+            let context = Context::for_player(delivery.uid);
+            if let Err(error) = self.broker.publish(&route, &push, &context).await {
+                warn!("duel {} push to {} dropped: {error}", id.0, delivery.uid);
+            }
+        }
+    }
+
+    /// Writes the room's snapshot unless one is in flight, is due later, or nothing changed.
+    fn write(&mut self, id: DuelId) {
+        let Some(room) = self.rooms.get(&id) else {
+            return;
+        };
+        let writes = self.writes.entry(id).or_default();
+        let key = (room.ops.len(), room.server_seq);
+        let backing_off = writes.retry_at.is_some_and(|at| now() < at);
+        let stopped = writes.halted || writes.settled || !room_needs_snapshot(room);
+        if writes.in_flight || backing_off || stopped || writes.written == Some(key) {
+            return;
+        }
+
+        writes.in_flight = true;
+        let mut versioned = Versioned {
+            value: room_bin(room),
+            version: writes.version,
+        };
+        let store = self.store.clone();
+        let owner = u32::from(self.partition.0);
+        self.write_tasks.spawn(async move {
+            let saved = store
+                .save(BlobKind::GcgRoom, owner, id.0.get(), &mut versioned)
+                .await;
+            (id, saved.map(|()| versioned.version), key)
+        });
+    }
+
+    /// The id stays taken while the snapshot does, so no new room overwrites an unsettled one.
+    fn drop_room(&mut self, id: DuelId) {
+        let Some(room) = self.rooms.remove(&id) else {
+            return;
+        };
+
+        self.shared.unseat(&room);
+        let deleted = self
+            .writes
+            .get(&id)
+            .is_none_or(|writes| writes.settled && !writes.in_flight);
+        if deleted {
+            self.writes.remove(&id);
+            self.free(id);
+        }
+    }
+
+    fn delete_snapshot(&mut self, id: DuelId) {
+        self.delete(id.0.get());
+        if !self.rooms.contains_key(&id) {
+            self.writes.remove(&id);
+            self.free(id);
+        }
+    }
+
+    fn free(&self, id: DuelId) {
+        let mut pool = self.ids.lock().expect("duel id lock poisoned");
+        pool.1.remove(&id);
+    }
+
+    fn delete(&mut self, key: u32) {
+        let store = self.store.clone();
+        let owner = u32::from(self.partition.0);
+        self.side_tasks.spawn(async move {
+            if let Err(error) = store.delete(BlobKind::GcgRoom, owner, key).await {
+                warn!("snapshot of duel {key} not deleted: {error}");
+            }
+        });
+    }
+
+    /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
+    fn settle(&mut self, id: DuelId, settles: Vec<Settle>) {
+        let broker = self.broker.clone();
+        let pusher = self.pusher.clone();
+        let tag = (MultiService::Gcg, self.partition);
+        self.settle_tasks.spawn(async move {
+            let mut queued = true;
+            for settle in settles {
+                queued &= append_settle(&broker, &pusher, tag, settle).await;
+            }
+
+            (id, queued)
+        });
+    }
+}
+
+async fn append_settle(
+    broker: &Broker,
+    pusher: &Pusher,
+    tag: metrics::Tag,
+    Settle { uid, settle }: Settle,
+) -> bool {
+    let request = settle_request(&settle);
+    let op = OfflineOp {
+        op: Some(offline_op::Op::GcgSettle(settle)),
+        ..OfflineOp::default()
+    };
+    let seq = match offline::append(broker, tag, uid, request, &op, SETTLE_TRIES).await {
+        Appended::Queued(seq) => seq,
+        Appended::Refused(reason) | Appended::Unsettled(reason) => {
+            error!("card game settle for {uid} not queued: {reason}");
+            return false;
+        }
+    };
+
+    let notify = OfflineOpNotify {
+        uid: uid.0,
+        seq,
+        ..OfflineOpNotify::default()
+    };
+    if let Err(error) = pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
+        debug!("settle notify to {uid} failed: {error}");
+    }
+    true
+}
+
+/// The same for every append of one seat's settle, so dbgate queues it once.
+fn settle_request(settle: &GcgSettle) -> OfflineOpRequestId {
+    let id = (u64::from(settle.duel_id) << 32) | u64::from(settle.verify_code);
+    OfflineOpRequestId(NonZeroU64::new(id).unwrap_or(NonZeroU64::MIN))
+}
+
+fn retry_backoff(failures: u32) -> Duration {
+    let doublings = failures.saturating_sub(1).min(16);
+    RETRY_FIRST.saturating_mul(1 << doublings).min(RETRY_MAX)
+}
+
+/// A finished room keeps no snapshot worth replaying; its settle is already on its way.
+fn room_needs_snapshot(room: &Room) -> bool {
+    room.outcome().is_none()
+}
+
+/// `GCGGameBriefDataNotify`, new for a create and old for a relog.
+pub(super) fn brief_payload(room: &Room, is_new_game: bool) -> GamePayload {
+    let decks = seat_decks(&room.setup);
+    let faces = seat_faces(&room.setup);
+    let brief = wire::brief(&room.meta, [&decks[0], &decks[1]], [&faces[0], &faces[1]]);
+    let notify = GCGGameBriefDataNotify {
+        gcg_brief_data: Some(brief),
+        is_new_game,
+        ..GCGGameBriefDataNotify::default()
+    };
+
+    GamePayload::from_packet(&Packet::from(notify))
+}
+
+fn verified(
+    rooms: &mut BTreeMap<DuelId, Room>,
+    duel_id: u32,
+    verify_code: u32,
+) -> Option<&mut Room> {
+    let room = rooms.get_mut(&key(duel_id)?)?;
+    if room.verify.0 != verify_code {
+        debug!("duel {duel_id} called with a stale verify code");
+        return None;
+    }
+
+    Some(room)
+}
+
+fn key(duel_id: u32) -> Option<DuelId> {
+    NonZeroU32::new(duel_id).map(DuelId)
+}
+
+fn refused(retcode: Retcode) -> CreateGcgDuelRsp {
+    CreateGcgDuelRsp {
+        retcode: retcode.0,
+        ..CreateGcgDuelRsp::default()
+    }
+}
+
+fn now() -> Instant {
+    tokio::time::Instant::now().into_std()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZeroU16;
+
+    use open_shen_protobuf::Message;
+    use open_shen_transport::catalogue::multi;
+
+    use super::*;
+    use crate::gcg::testing::*;
+
+    #[test]
+    fn duel_ids_of_a_partition_are_congruent_to_its_number() {
+        let map = PartitionMap::new(NonZeroU16::new(3).unwrap());
+        let mut ids = DuelIds::new(Partition(2), map);
+        let live = HashSet::from([DuelId(NonZeroU32::new(5).unwrap())]);
+
+        let drawn: Vec<u32> = (0..3).map(|_| ids.allocate(&live).0.get()).collect();
+
+        assert_eq!(drawn, [2, 8, 11]);
+        let mut first = DuelIds::new(Partition(0), map);
+        assert_eq!(
+            first.allocate(&HashSet::new()).0.get(),
+            3,
+            "0 is never an id"
+        );
+    }
+
+    #[test]
+    fn an_id_counter_wraps_back_to_its_partition_before_overflowing() {
+        let map = PartitionMap::new(NonZeroU16::new(3).unwrap());
+        let mut ids = DuelIds::new(Partition(1), map);
+        ids.next = u32::MAX - 2;
+
+        let drawn: Vec<u32> = (0..2)
+            .map(|_| ids.allocate(&HashSet::new()).0.get())
+            .collect();
+
+        assert_eq!(drawn, [u32::MAX - 2, 1]);
+        assert!(drawn.iter().all(|id| map.of_key(*id) == Partition(1)));
+    }
+
+    #[test]
+    fn a_call_with_a_wrong_verify_code_finds_no_room() {
+        let catalog = open_shen_gcg_engine::CardCatalog::for_tests().build();
+        let room = crate::gcg::room::tests::pvp(&catalog, Instant::now());
+        let mut rooms = BTreeMap::from([(room.id, room)]);
+
+        assert!(verified(&mut rooms, 3, 78).is_none());
+        assert!(verified(&mut rooms, 0, 77).is_none());
+        assert!(verified(&mut rooms, 3, 77).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_finished_duel_appends_one_settle_per_player_and_pushes_it() {
+        let region = Region::new().await;
+        let mut notifies = region.settle_notifies().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+        let gave_up = region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+
+        assert_eq!(gave_up.retcode, 0);
+        region.until(|db| db.appends.len() == 2).await;
+        let request = (u64::from(duel.duel_id) << 32) | u64::from(duel.verify_code);
+        let mut appended = region.db().appends.clone();
+        appended.sort_unstable();
+        assert_eq!(appended, [(1, request), (2, request)]);
+        let mut notified = Vec::new();
+        for _ in 0..2 {
+            let wait = tokio::time::timeout(Duration::from_secs(5), notifies.next());
+            notified.push(wait.await.unwrap().unwrap().message.uid);
+        }
+        notified.sort_unstable();
+        assert_eq!(notified, [1, 2]);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(
+            region.db().rows.is_empty(),
+            "the snapshot goes with the settle, not the linger"
+        );
+        let again = region.create(&[1, 2]).await;
+        assert_eq!(Retcode(again.retcode), Retcode::SUCC);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settled_duel_is_not_replayed_or_settled_again_after_a_restart() {
+        let mut region = Region::new().await;
+        let duel = started(&region).await;
+        region.operate(&duel, 1, 1, redraw()).await;
+        region.until(|db| db.rows.len() == 1).await;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 2,
+            ..GcgGiveUpReq::default()
+        };
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        region.until(|db| db.appends.len() == 2).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        region.restart().await;
+        tokio::time::sleep(Duration::from_secs(300)).await;
+
+        assert_eq!(region.db().appends.len(), 2);
+        assert!(region.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start() {
+        let mut region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().fail_appends = true;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        tokio::time::sleep(Duration::from_secs(120)).await;
+
+        assert!(
+            region.stored(duel.duel_id).is_some(),
+            "kept past the linger"
+        );
+        region.db.lock().unwrap().fail_appends = false;
+        region.restart().await;
+        tokio::time::sleep(Duration::from_secs(200)).await;
+        region
+            .until(|db| db.appends.len() == 2 && db.rows.is_empty())
+            .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pushes_for_one_viewer_arrive_in_order_across_many_operations() {
+        let region = Region::new().await;
+        let mut pushes = region.pushes().await;
+        let duel = started(&region).await;
+        assert_eq!(pack_seqs(&next_push(&mut pushes, 1).await), [1]);
+
+        region.operate(&duel, 1, 1, redraw()).await;
+        for op_seq in 2..=10 {
+            region.operate(&duel, 1, op_seq, pass()).await;
+        }
+        region.operate(&duel, 2, 1, redraw()).await;
+
+        for op_seq in 1..=10 {
+            let push = next_push(&mut pushes, 1).await;
+            assert_eq!(push.answer.map(|answer| answer.op_seq), Some(op_seq));
+        }
+        let after = next_push(&mut pushes, 1).await;
+        assert_eq!(pack_seqs(&after), [2]);
+        assert!(after.answer.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_restarted_partition_restores_its_rooms_and_answers_back() {
+        let mut region = Region::new().await;
+        let duel = started(&region).await;
+        region.operate(&duel, 1, 1, redraw()).await;
+        region.operate(&duel, 2, 1, redraw()).await;
+        region
+            .until(|db| {
+                db.rows
+                    .values()
+                    .any(|(_, blob)| RoomBin::decode(&blob[..]).unwrap().ops.len() == 2)
+            })
+            .await;
+
+        region.restart().await;
+
+        let back = |uid, verify_code| GcgBackToDuelReq {
+            duel_id: duel.duel_id,
+            verify_code,
+            uid,
+            ..GcgBackToDuelReq::default()
+        };
+        let stale = region
+            .call(&multi::GCG_DUEL_BACK, &back(2, duel.verify_code ^ 1))
+            .await;
+        assert_eq!(Retcode(stale.retcode), Retcode::GCG_BACK_DUEL_NO_GAME);
+        let rebound = region
+            .call(&multi::GCG_DUEL_BACK, &back(2, duel.verify_code))
+            .await;
+        assert_eq!(rebound.retcode, 0);
+        let ask = GcgAskDuelReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 2,
+            ..GcgAskDuelReq::default()
+        };
+        let asked = region.call(&multi::GCG_DUEL_ASK, &ask).await;
+        let Some(Ok(Packet::GCGAskDuelRsp(snapshot))) = asked.duel.map(|duel| duel.to_packet())
+        else {
+            panic!("the ask should carry the board");
+        };
+        assert_eq!(snapshot.duel.unwrap().server_seq, 2);
+        assert!(region.db().appends.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_seat_away_since_a_restart_is_back_once_it_operates() {
+        let mut region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.restart().await;
+        let mut pushes = region.pushes().await;
+
+        region.operate(&duel, 1, 1, redraw()).await;
+        region.operate(&duel, 2, 1, redraw()).await;
+
+        let answered = next_push(&mut pushes, 1).await;
+        assert_eq!(answered.answer.map(|answer| answer.op_seq), Some(1));
+        tokio::time::sleep(Duration::from_secs(200)).await;
+        assert!(
+            region.db().appends.is_empty(),
+            "nobody lost on a disconnect"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_burst_of_operations_writes_one_coalesced_snapshot() {
+        let region = Region::new().await;
+        let mut pushes = region.pushes().await;
+        region.db.lock().unwrap().hold_saves = true;
+        let duel = started(&region).await;
+        region.operate(&duel, 1, 1, redraw()).await;
+        region.operate(&duel, 2, 1, redraw()).await;
+        for _ in 0..2 {
+            next_push(&mut pushes, 2).await;
+        }
+
+        region.gate.add_permits(10);
+        region.until(|db| db.saves == 2).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+
+        assert_eq!(region.db().saves, 2);
+        let (version, stored) = region.stored(duel.duel_id).unwrap();
+        assert_eq!(version, 2);
+        assert_eq!((stored.ops.len(), stored.server_seq), (2, vec![2, 2]));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_snapshot_write_is_retried_after_a_growing_backoff() {
+        let region = Region::new().await;
+        region.db.lock().unwrap().fail_saves = 1000;
+        let duel = region.create(&[1, 2]).await;
+
+        tokio::time::sleep(Duration::from_secs(10)).await;
+
+        let tried = 1000 - region.db().fail_saves;
+        assert!((3..=5).contains(&tried), "{tried} writes in 10 s");
+        region.db.lock().unwrap().fail_saves = 0;
+        region.until(|db| db.saves > tried).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert!(region.stored(duel.duel_id).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_snapshot_refused_as_stale_is_not_written_again() {
+        let region = Region::new().await;
+        let stale = (BlobKind::GcgRoom as u32, 0, 1);
+        region
+            .db
+            .lock()
+            .unwrap()
+            .rows
+            .insert(stale, (50, Vec::new()));
+        let duel = region.create(&[1, 2]).await;
+        assert_eq!(duel.duel_id, 1);
+        region.until(|db| db.saves == 1).await;
+
+        region.init(&duel, 1).await;
+        region.init(&duel, 2).await;
+        tokio::time::sleep(Duration::from_secs(30)).await;
+
+        assert_eq!(region.db().saves, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn operation_with_a_wrong_verify_code_is_ignored() {
+        let region = Region::new().await;
+        let mut pushes = region.pushes().await;
+        let duel = started(&region).await;
+        next_push(&mut pushes, 1).await;
+        let forged = CreateGcgDuelRsp {
+            verify_code: duel.verify_code ^ 1,
+            ..duel.clone()
+        };
+
+        region.operate(&forged, 1, 7, redraw()).await;
+        region.operate(&duel, 1, 8, redraw()).await;
+
+        let push = next_push(&mut pushes, 1).await;
+        assert_eq!(push.answer.map(|answer| answer.op_seq), Some(8));
+    }
+}

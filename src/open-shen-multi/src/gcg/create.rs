@@ -1,0 +1,354 @@
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_gcg_engine::{
+    CardCatalog, CardId, Controller, DeckId, DeckList, DuelSetup, FirstHand, PhaseTimers, RuleId,
+    SeatKind, SeatSetup, SetupError,
+};
+use open_shen_resources::GcgTables;
+use open_shen_transport::ServerId;
+use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
+use open_shen_types::{Retcode, Uid};
+
+use super::room::{Link, RoomTimes, Seat};
+use super::wire::SeatShow;
+use crate::config::GcgConfig;
+
+/// What a create request turns into before a room is built around it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Plan {
+    pub(crate) game_id: u32,
+    pub(crate) setup: DuelSetup,
+    pub(crate) seats: [Seat; 2],
+    pub(crate) shows: [SeatShow; 2],
+    pub(crate) times: RoomTimes,
+}
+
+/// The tables a create reads, beside the engine's catalog.
+pub(crate) struct CreateData<'a> {
+    pub(crate) tables: &'a GcgTables,
+    pub(crate) catalog: &'a CardCatalog,
+    /// `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`, for a request naming game 0.
+    pub(crate) default_pvp_game: Option<u32>,
+}
+
+/// Seats the request's players; one player meets the game row's enemy deck, or `ai_deck`.
+pub(crate) fn plan(
+    request: &CreateGcgDuelReq,
+    sender: ServerId,
+    data: &CreateData<'_>,
+    config: &GcgConfig,
+) -> Result<Plan, Retcode> {
+    let game_id = match request.game_id {
+        0 => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
+        id => id,
+    };
+    let Some(game) = data.tables.games.get(game_id) else {
+        return Err(Retcode::GCG_GAME_ID_INVALID);
+    };
+    let rule = RuleId(game.rule_id);
+    if data.catalog.rule(rule).is_none() {
+        return Err(Retcode::GCG_GAME_ID_INVALID);
+    }
+
+    let player_seat = |player: &GcgPlayerData| -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
+        let uid = Uid(player.uid);
+        if uid == Uid(0) {
+            return Err(Retcode::FAIL);
+        }
+        let game = ServerId::new(player.game).unwrap_or(sender);
+        let seat = Seat::Player {
+            uid,
+            game,
+            link: Link::Loading,
+        };
+        Ok((seat, show(player), player_setup(player)))
+    };
+    let [(first_seat, first_show, first_setup), second] = match request.players.as_slice() {
+        [one] => {
+            let deck = match request.ai_deck {
+                0 => DeckId(game.enemy_card_group_id),
+                deck => DeckId(deck),
+            };
+            let Some(list) = data.catalog.deck(deck) else {
+                return Err(Retcode::GCG_GAME_ID_INVALID);
+            };
+            let ai = (Seat::Ai { deck }, SeatShow::default(), fixed(list.clone()));
+            [player_seat(one)?, ai]
+        }
+        [one, two] if one.uid != two.uid => [player_seat(one)?, player_seat(two)?],
+        _ => return Err(Retcode::FAIL),
+    };
+    let (second_seat, second_show, second_setup) = second;
+
+    let times = room_times(data.tables, data.catalog, rule, config);
+    let timers = config.operation_timers.map(|timers| PhaseTimers {
+        turn_ms: timers.turn_ms,
+        start_bonus_ms: timers.start_bonus_ms,
+        roll_bonus_ms: timers.roll_bonus_ms,
+        round_bonus_ms: timers.round_bonus_ms,
+    });
+
+    Ok(Plan {
+        game_id,
+        setup: DuelSetup {
+            rule,
+            first: FirstHand::Random,
+            seats: [first_setup, second_setup],
+            timers,
+        },
+        seats: [first_seat, second_seat],
+        shows: [first_show, second_show],
+        times,
+    })
+}
+
+/// The rule's init and disconnect timeouts, `[multi.gcg]` for the rest.
+pub(crate) fn room_times(
+    tables: &GcgTables,
+    catalog: &CardCatalog,
+    rule: RuleId,
+    config: &GcgConfig,
+) -> RoomTimes {
+    let init = catalog
+        .rule(rule)
+        .and_then(|rule| rule.init_timeout_ms)
+        .map(Duration::from_millis);
+    let disconnect = match tables
+        .rules
+        .get(rule.0)
+        .map_or(0, |row| row.disconnect_time_out)
+    {
+        0 => Duration::from_millis(config.reconnect_window_ms),
+        secs => Duration::from_secs(u64::from(secs)),
+    };
+
+    RoomTimes {
+        init,
+        disconnect,
+        ai_think: Duration::from_millis(config.ai_think_ms),
+        heartbeat: Duration::from_millis(config.heartbeat_ms),
+        linger: Duration::from_millis(config.linger_ms),
+    }
+}
+
+/// A refused player deck is the client's deck error; anything else is the game's.
+pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
+    let seat = match error {
+        SetupError::DeckSize(seat, ..)
+        | SetupError::CharacterCount(seat, ..)
+        | SetupError::TooManyCopies(seat, ..)
+        | SetupError::UnknownCard(seat, ..)
+        | SetupError::Unplayable(seat, ..) => Some(*seat),
+        SetupError::UnknownRule(_) | SetupError::UnrunnableReactions(..) => None,
+    };
+
+    match seat.map(|seat: Controller| &seats[seat.index()]) {
+        Some(Seat::Player { .. }) => Retcode::GCG_CUR_DECK_INVALID,
+        _ => Retcode::GCG_GAME_ID_INVALID,
+    }
+}
+
+fn player_setup(player: &GcgPlayerData) -> SeatSetup {
+    let deck = DeckList {
+        characters: player.characters.iter().copied().map(CardId).collect(),
+        cards: player.cards.iter().copied().map(CardId).collect(),
+    };
+    let kind = if player.fixed_deck {
+        SeatKind::Fixed
+    } else {
+        SeatKind::Built
+    };
+
+    SeatSetup {
+        kind,
+        deck,
+        card_faces: player
+            .card_faces
+            .iter()
+            .map(|(card, face)| (CardId(*card), *face))
+            .collect(),
+        card_back: player.card_back_id,
+        field_show: player.field_id,
+        hp_override: Vec::new(),
+    }
+}
+
+fn fixed(deck: DeckList) -> SeatSetup {
+    SeatSetup {
+        kind: SeatKind::Fixed,
+        deck,
+        card_faces: BTreeMap::new(),
+        card_back: 0,
+        field_show: 0,
+        hp_override: Vec::new(),
+    }
+}
+
+fn show(player: &GcgPlayerData) -> SeatShow {
+    SeatShow {
+        uid: player.uid,
+        nickname: player.nickname.clone(),
+        head_avatar_id: player.head_avatar_id,
+        head_costume_id: player.head_costume_id,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_gcg_engine::TestCatalog;
+    use open_shen_resources::{GcgDeckRow, GcgGameRow, Table};
+
+    use super::*;
+    use crate::config::OperationTimers;
+
+    const ENEMY: u32 = 7;
+
+    fn tables() -> GcgTables {
+        let deck = TestCatalog::deck();
+        let enemy = GcgDeckRow {
+            id: ENEMY,
+            character_list: deck.characters.iter().map(|card| card.0).collect(),
+            card_list: deck.cards.iter().map(|card| card.0).collect(),
+        };
+        let game = |id| GcgGameRow {
+            id,
+            rule_id: TestCatalog::RULE.0,
+            enemy_card_group_id: ENEMY,
+            ..GcgGameRow::default()
+        };
+        let mut tables = CardCatalog::for_tests().tables();
+        tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
+        tables.games = Table::from_rows("games", vec![game(1101), game(10)]).unwrap();
+        tables
+    }
+
+    fn player(uid: u32) -> GcgPlayerData {
+        let deck = TestCatalog::deck();
+        GcgPlayerData {
+            uid,
+            characters: deck.characters.iter().map(|card| card.0).collect(),
+            cards: deck.cards.iter().map(|card| card.0).collect(),
+            ..GcgPlayerData::default()
+        }
+    }
+
+    fn request(game_id: u32, players: Vec<GcgPlayerData>) -> CreateGcgDuelReq {
+        CreateGcgDuelReq {
+            game_id,
+            players,
+            ..CreateGcgDuelReq::default()
+        }
+    }
+
+    fn planned(request: &CreateGcgDuelReq, config: &GcgConfig) -> Result<Plan, Retcode> {
+        let tables = tables();
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let data = CreateData {
+            tables: &tables,
+            catalog: &catalog,
+            default_pvp_game: Some(10),
+        };
+        plan(request, ServerId::new(4).unwrap(), &data, config)
+    }
+
+    #[test]
+    fn a_created_duel_takes_its_timers_from_config_and_none_by_default() {
+        let lone = request(1101, vec![player(1)]);
+        let timers = OperationTimers {
+            turn_ms: 25_000,
+            round_bonus_ms: 60_000,
+            ..OperationTimers::default()
+        };
+        let timed = GcgConfig {
+            operation_timers: Some(timers),
+            ..GcgConfig::default()
+        };
+
+        let untimed = planned(&lone, &GcgConfig::default()).unwrap();
+        let timed = planned(&lone, &timed).unwrap();
+
+        assert_eq!(untimed.setup.timers, None);
+        let timers = timed.setup.timers.unwrap();
+        assert_eq!((timers.turn_ms, timers.round_bonus_ms), (25_000, 60_000));
+    }
+
+    #[test]
+    fn a_lone_player_meets_the_games_enemy_deck_as_a_fixed_ai_seat() {
+        let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
+
+        assert_eq!(
+            planned.seats[1],
+            Seat::Ai {
+                deck: DeckId(ENEMY)
+            }
+        );
+        assert_eq!(planned.setup.seats[1].kind, SeatKind::Fixed);
+        assert_eq!(planned.setup.seats[0].kind, SeatKind::Built);
+        let Seat::Player { game, .. } = planned.seats[0] else {
+            panic!("the first seat is the player's");
+        };
+        assert_eq!(game, ServerId::new(4).unwrap());
+    }
+
+    #[test]
+    fn game_zero_is_the_default_pvp_game_and_an_unknown_game_is_refused() {
+        let two = request(0, vec![player(1), player(2)]);
+        let unknown = request(99, vec![player(1)]);
+        let twice = request(0, vec![player(1), player(1)]);
+
+        assert_eq!(planned(&two, &GcgConfig::default()).unwrap().game_id, 10);
+        assert_eq!(
+            planned(&unknown, &GcgConfig::default()),
+            Err(Retcode::GCG_GAME_ID_INVALID)
+        );
+        assert_eq!(planned(&twice, &GcgConfig::default()), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn init_waits_for_the_rules_init_timeout() {
+        let tables = tables();
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let times = room_times(&tables, &catalog, TestCatalog::RULE, &GcgConfig::default());
+
+        assert_eq!(times.init, Some(Duration::from_secs(100)));
+    }
+
+    #[test]
+    fn a_rule_without_disconnect_timeout_uses_the_configured_window() {
+        let mut tables = tables();
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let config = GcgConfig::default();
+
+        let window = room_times(&tables, &catalog, TestCatalog::RULE, &config).disconnect;
+        let mut rule = tables.rules.get(TestCatalog::RULE.0).unwrap().clone();
+        rule.disconnect_time_out = 120;
+        tables.rules = Table::from_rows("rules", vec![rule]).unwrap();
+        let ruled = room_times(&tables, &catalog, TestCatalog::RULE, &config).disconnect;
+
+        assert_eq!(window, Duration::from_millis(180_000));
+        assert_eq!(ruled, Duration::from_secs(120));
+    }
+
+    #[test]
+    fn a_refused_player_deck_is_the_deck_retcode_and_an_npc_deck_the_games() {
+        let seats = [
+            Seat::Player {
+                uid: Uid(1),
+                game: ServerId::new(4).unwrap(),
+                link: Link::Loading,
+            },
+            Seat::Ai {
+                deck: DeckId(ENEMY),
+            },
+        ];
+        let card = CardId(1);
+
+        let own = SetupError::UnknownCard(Controller::A, card);
+        let npc = SetupError::Unplayable(Controller::B, vec![card]);
+
+        assert_eq!(setup_retcode(&own, &seats), Retcode::GCG_CUR_DECK_INVALID);
+        assert_eq!(setup_retcode(&npc, &seats), Retcode::GCG_GAME_ID_INVALID);
+    }
+}

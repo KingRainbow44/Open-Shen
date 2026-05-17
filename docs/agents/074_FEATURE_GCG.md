@@ -111,9 +111,12 @@ pub struct DeckSlot(pub u32);               // GCGDeckStorageExcelConfigData id,
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GcgCardId(pub u32);              // GCGCardExcelConfigData id
 
-/// The duel-time deck sent to multi in `GcgPlayerData`.
+/// The duel-time deck sent to multi in `GcgPlayerData`; the cosmetics are the valid current
+/// deck's, as official `fillGCGDuelExtra`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GcgDeck { pub characters: Vec<GcgCardId>, pub cards: Vec<GcgCardId> }
+pub struct GcgDeck { pub characters: Vec<GcgCardId>, pub cards: Vec<GcgCardId>,
+                     pub card_back: u32, pub field: u32,
+                     pub card_faces: BTreeMap<GcgCardId, u32> }   // chosen face types, 0 left out
 
 #[derive(Component, Clone, Debug, Default)]
 pub struct GcgDeckSystem {
@@ -126,7 +129,7 @@ pub struct GcgDeckSystem {
 }
 pub struct OwnedCard {
     pub count: u32,
-    pub faces: BTreeSet<u32>,               // unlocked GCGCardFace face types
+    pub faces: BTreeSet<u32>,               // unlocked GCGCardFaceType values (gold 1)
     pub face: u32,                          // chosen face, 0 = normal
     pub proficiency: u32,                   // capped by CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT
     pub proficiency_rewards: BTreeSet<u32>, // taken indices
@@ -178,12 +181,15 @@ pub struct GcgActiveDuel {
 #[derive(Component, Debug)]
 pub struct GcgDuelLink {
     pub state: LinkState,
-    pub start_ctx: Option<HandlerCtx>,               // answered once multi created the duel
+    pub start: Option<(HandlerCtx, GCGStartChallengeReq)>,  // answered, echoed, once created
     pub pending_ops: VecDeque<(u32, HandlerCtx)>,    // op_seq to the request awaiting its rsp
     pub pending_ask: VecDeque<HandlerCtx>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkState { Creating, Loading, Running, Settling }
+/// Runtime only: the last rename, kept per session as official's handler does.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgDeckRenamed(pub UnixMillis);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BusinessType { Pvp, Match, TavernChallenge, ConstChallenge, WorldChallenge,
@@ -199,7 +205,8 @@ a request that would start one answers `FEATURE_CLOSED` and creates nothing.
 
 ```rust
 pub struct DeckLimits { pub cards: usize, pub characters: usize, pub copies: usize,
-                        pub name_len: usize, pub save_cd: Duration }   // CONST_VALUE_GCG_*
+                        pub name_len: usize, pub save_cd: Duration,
+                        pub rename_cd: Duration }   // CONST_VALUE_GCG_*
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DeckError {
@@ -219,6 +226,12 @@ pub fn check_save(sys: &GcgDeckSystem, slot: DeckSlot, deck: &Deck, tables: &Gcg
 /// The duel-time deck: the game row's fixed `cardGroupId` deck, or the current deck.
 pub fn duel_deck(sys: &GcgDeckSystem, game: &GcgGameRow, tables: &GcgTables)
     -> Result<GcgDeck, StartError>;
+/// Official `onGCGDSChangeDeckNameReq`: the name, then CONST_VALUE_GCG_DECK_CHANGE_NAME_CD.
+pub fn check_rename(name: &str, limits: &DeckLimits, last: Option<UnixMillis>, now: UnixMillis)
+    -> Result<(), Retcode>;
+/// Official `tryUnlockDeck`: slots without a cond, and `DUEL_LEVEL` slots at `level`.
+pub fn try_unlock_slots(sys: &mut GcgDeckSystem, storages: &Table<GcgDeckStorageRow>,
+    level: u32) -> Vec<DeckSlot>;
 ```
 
 A `cardGroupId` deck goes to 076 as `SeatKind::Fixed`, since the built-deck limits would refuse
@@ -230,9 +243,24 @@ valid deck can start a duel. Limits come from `CONST_VALUE_GCG_DECK_LIMIT_SIZE` 
 `CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3), `CONST_VALUE_GCG_CARD_LIMIT` (2),
 `CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT` (16), `CONST_VALUE_GCG_DECK_SAVE_CD` (300 s).
 
-When the deck system opens (the open state, after `CONST_VALUE_GCG_PRE_QUEST_ID`), the player
+When the deck system opens (open state 3304, quest 7066510 of the
+`CONST_VALUE_GCG_PRE_QUEST_ID` chain, as official `GCGDeckSystem::onOpenStateChange`), the player
 gets the cards and the first deck of `CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK` and slot 1 unlocked,
-as `GCGDeckSystem::onDeckSystemOpen` does.
+as `GCGDeckSystem::onDeckSystemOpen` does. Open state 3300 (quest 7066521) raises the Invokation
+level to 1, as official `GCGBasic::onLevelStateOpen`. Deck slots unlock as official
+`tryUnlockDeck`, at login, on the deck system's open and on each level up: the four 7.2
+`GCGDeckStorageExcelConfigData` rows without `unlockCond` at once, the sixteen `DUEL_LEVEL` rows at
+their `unlockParam` level. The 7.2 client has no command id for `GCGDSDeckUnlockNotify`, so a slot
+opened mid-session is sent in a fresh `GCGDSDataNotify` (agent). Since login unlocks those slots
+before 3304 opens, a `GCGDSDeckSaveReq` while 3304 is closed answers `OPEN_STATE_NOT_OPEN`, as
+official `onGCGDSDeckSaveReq`; an early saved deck would otherwise stop the initial deck from
+coming. The other deck requests need a saved deck or an owned card, so they are not gated, as
+official.
+
+A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one answers
+`GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
+cooldown (agent). The 7.2 client has no command id for `GCGDSChangeDeckNameReq`, so the handler
+is built but not registered.
 
 ### Cards from items (`items.rs`)
 
@@ -243,11 +271,16 @@ count }`:
 | `useOp` | Effect |
 |---|---|
 | `ITEM_USE_GAIN_GCG_CARD` | `cards[param0].count += count`, `GCGDSCardNumChangeNotify`, report `GCG_OBTAIN_CARD` (or `GCG_OBTAIN_CHARACTER_CARD`) |
-| `ITEM_USE_GAIN_GCG_CARD_FACE` | unlock the face of `GCGCardFaceExcelConfigData` for `param0`, `GCGDSCardFaceUnlockNotify` |
+| `ITEM_USE_GAIN_GCG_CARD_FACE` | the `GCGCardFaceExcelConfigData` row whose `itemId` is the item names the card and its `cardFaceType`; as official `unlockCardFace`, the card is created if missing, the face type unlocked and worn; `GCGDSCardFaceUnlockNotify` |
 | `ITEM_USE_GAIN_GCG_CARD_BACK` | unlock the back whose `itemId` is the item, `GCGDSCardBackUnlockNotify` |
 | `ITEM_USE_GAIN_GCG_CARD_FIELD` | unlock the field whose `itemId` is the item, `GCGDSFieldUnlockNotify` |
 
 Shops (064) sell these items; nothing here knows about shops.
+
+Faces are stored and sent as `GCGCardFaceType` values, not face row ids: 7.2 numbers most rows
+`card * 10 + type`. Official 3.4 numbers `GCG_CARD_FACE_GOLD` 1; `GCG_CARD_FACE_PLATINUM` is
+7.2-only and its number is not recovered from the 7.2 client, so a platinum face item unlocks
+nothing yet (client recovery).
 
 ### Progress and challenges
 
@@ -324,12 +357,15 @@ NPC duel (world, boss, character, quest, guide levels):
 2. `check_start`. A refusal answers `GCGStartChallengeRsp` with the retcode at once. Whether
    076 can play every card of the deck is multi's check: an unplayable deck comes back as the
    create reply's retcode (step 4).
-3. Insert `GcgDuelLink { state: Creating, start_ctx }`, push intent `CreateDuel { uid, plan,
-   player: GcgPlayerData }`. The game executor calls `R.multi.gcg.duel.create`.
+3. Insert `GcgDuelLink { state: Creating, start: (ctx, request) }`, push intent `CreateDuel {
+   uid, plan, player: DuelProfile }` (nickname, head avatar and costume; the plan's `GcgDeck`
+   carries the back, field and faces). The game executor builds `GcgPlayerData` from them and
+   calls `R.multi.gcg.duel.create`.
 4. Reply ok: `duel::on_created` stores `GcgActiveDuel`, sets `Loading`, sends the reply's
    `GCGGameBriefDataNotify { is_new_game: true }`, answers `GCGStartChallengeRsp` (retcode 0),
    then pushes `EnterDungeon { uid, dungeon_id, point_id }` (032). Reply error: remove the link,
-   answer the request with the mapped retcode.
+   answer the request with the mapped retcode. Either answer echoes the request's `level_type`,
+   `level_id` and `config_id`.
 5. The client loads the duel table and sends `GCGInitFinishReq`: answered at once with
    `GCGInitFinishRsp`; intent `ForwardDuelInit` publishes `R.multi.gcg.duel.init`. `Running`.
 6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
@@ -345,16 +381,19 @@ NPC duel (world, boss, character, quest, guide levels):
    proficiency, removes `GcgActiveDuel` and the link, reports the settle watcher kinds
    (`GCG_CHALLENGE_PROGRESS`, `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`, `GCG_FINISH_*_CHALLENGE`),
    calls `player_quest::trigger(QuestTrigger::GcgLevelWin { level_id })` on a win, and sends
-   `GCGSettleNotify`. A settle whose `duel_id` and `verify_code` do not match the active duel is
-   still applied, since multi is the authority and the offline op queue makes it exactly once,
-   and logged at `debug!`.
+   `GCGSettleNotify`. As official `onOfflineOpExec`, a settle matches the active duel only on
+   its `duel_id`, `verify_code` and business type together (multi reuses duel ids after a
+   restart). A settle that does not match is still applied (rewards, unlocks, proficiency),
+   since multi is the authority and the offline op queue makes it exactly once, and logged at
+   `debug!`, but sends no `GCGSettleNotify` and keeps `GcgActiveDuel` and the link.
 10. `GCGSettleOptionReq`: `Exit` pushes this crate's `LeaveDungeon { uid }`, which 032 executes
     with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
     again for the same or the next level.
 
 Give up: leaving the duel table dungeon, or starting another duel while one is active, pushes
 `GiveUpDuel` (the official `tryGiveUpGame` call sites); multi ends the duel with
-the give-up end reason and the settle follows as in step 9.
+the give-up end reason and the settle follows as in step 9. Not built: the intent exists, but no
+call site pushes it yet (the leave-dungeon hook is 032's).
 
 Relog mid-duel: `GcgActiveDuel` is saved, so on `PlayerPhase::Login` the burst includes
 `GCGGameBriefDataNotify { is_new_game: false }`. The client's `GCGBackToDuelReq` pushes
@@ -557,9 +596,17 @@ Unit tests:
 - `a_condition_type_without_a_check_keeps_the_level_locked`
 - `operation_rsp_is_sent_with_the_client_seq_of_its_request`
 - `an_unmatched_operation_rsp_is_dropped`
-- `a_settle_for_another_duel_is_still_applied_once`
+- `only_the_settle_matching_the_active_duel_notifies_and_ends_it`
 - `an_expired_invite_cannot_be_accepted`
 - `every_gcg_save_message_encoding_matches_the_golden_bytes`
+- `a_player_without_saved_card_game_parts_loads_none_of_them`
+- `renaming_inside_the_cooldown_fails_with_change_name_cd`
+- `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`
+- `the_deck_system_opens_on_3304_and_the_level_on_3300`
+- `a_deck_save_before_3304_is_refused_and_the_initial_deck_still_comes`
+- `a_face_item_creates_the_card_and_wears_the_face_once`
+- `a_duel_deck_carries_the_current_decks_back_field_and_chosen_faces`
+- `pushed_packets_go_out_in_order_before_the_answer_retires_its_op`
 
 In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
@@ -619,13 +666,17 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] `open-shen-resources` rows for the stage 3 tables (`GCGWeekLevelExcelConfigData`,
   `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`,
   `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData`), with parse tests.
-- [ ] `proto/save.proto` and the golden tests; `persist.rs` entries.
-- [ ] `deck.rs` tests with `todo!()`, implement, then the `GCGDS*` handlers.
-- [ ] `items.rs` with the on-gain op table.
-- [ ] `progress.rs` and `challenge.rs` tests first, implement.
-- [ ] `duel.rs`: link state machine and `on_push` ordering tests; intents; game executors in
-  `src/open-shen-game/src/multi/gcg.rs` with 036's glue.
-- [ ] `login.rs` burst at rank 6800 (report it to 031).
+- [x] `proto/save.proto` and the golden tests; `persist.rs` entries.
+- [x] `deck.rs`, then the `GCGDS*` handlers (the stage 1 tests were written with the code).
+- [ ] `deck.rs`, `items.rs`, `duel.rs`: rerun the stage 1 tests written with their code against
+  `todo!()` stubs and watch each fail.
+- [x] `items.rs` with the on-gain op table.
+- [x] `progress.rs` and `challenge.rs` tests first, implement.
+- [x] `duel.rs`: the `on_push` ordering test; intents.
+- [ ] `duel.rs`: link state machine tests (`LinkState` is set but nothing reads it yet).
+- [ ] Game executors in `src/open-shen-game/src/multi/gcg.rs` with 036's glue, and the plugin
+  added to the game binary.
+- [x] `login.rs` burst at rank 6800 (report it to 031).
 - [ ] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
   and the GCG match `punishTimeList`; record how each was obtained.
 - [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
@@ -633,7 +684,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
 - [ ] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
   (report them to 018's owner), then `week.rs`, tavern scene builder.
-- [ ] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
+- [x] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -649,3 +700,46 @@ None.
   yet.
 - [11-21-2026] (06:51:43) `GcgTables` now loads under `Area::Gcg` in `ResourcePack`
   (`ResourcePack::gcg()`); a `cardGroupId` deck goes to 076 as `SeatKind::Fixed`.
+- [11-21-2026] (08:13:20) Stage 1 crate built: save parts, deck rules and handlers, cards from
+  items, exp and the level cond, challenge judgement and the settle core, the duel link, the
+  login burst. Tests for `progress.rs`, `challenge.rs` and `persist.rs` were watched failing
+  against `todo!()` first; `deck.rs`, `items.rs` and `duel.rs` tests were written with the code.
+  Agent picks: deck system open state 3300; face type is the face row id mod 100; challenges and
+  proficiency only on a win; challenge types with params or no plain counter stay unfinished;
+  every duel loads dungeon 2162 at point 0; exp at the max level is dropped; level 0 counts as 1;
+  settle option `Exit` only, others answer `FAIL`. Not registered for want of a base command id:
+  `GCGStartChallengeReq`, `GCGInitFinishReq`, `GCGAskDuelReq`, `GCGBackToDuelReq`,
+  `GCGDSDeleteDeckReq`, `GCGDSChangeCurDeckReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq`,
+  `GCGDSChangeCardFaceReq`; `GCGOperationRsp`, `GCGInitFinishRsp`, `GCGBackToDuelRsp` and the
+  face, back and field unlock notifies cannot be sent. Not built: quest and watcher reports (no
+  `GcgLevelWin` trigger yet), level rewards, unlocks of boss and tavern levels, match checks.
+- [11-21-2026] (09:19:05) Review fixes on `feat/feature-gcg`:
+  - A part with no saved bytes is left unloaded, so a missing `GcgActiveDuel` no longer reads as
+    duel 0.
+  - Only a settle naming the active duel removes it and the link; another duel's settle is still
+    rewarded.
+  - The deck system opens on 3304 and level 1 on 3300, as official; deck slots unlock as official
+    `tryUnlockDeck` at login, on open and on each level up, resent in `GCGDSDataNotify` (agent).
+  - Faces are `GCGCardFaceType` values (gold 1); a face item creates its card and wears the face.
+    The platinum number is not recovered, so platinum items unlock nothing yet.
+  - The start answer echoes the request; `CreateDuel` carries `DuelProfile` and the current
+    deck's back, field and faces; `AskDuel`, `BackToDuel` and `GiveUpDuel` carry the verify code.
+  - The rename cooldown is enforced per session; `is_only_check` starts none (agent).
+  - Unregistered for want of a 7.2 command id, now with the other unmapped handlers:
+    `GCGDSChangeDeckNameReq` and `GCGSettleOptionReq`. Sent without a 7.2 id, so dropped on 7.2:
+    `GCGGameBriefDataNotify`, `GCGSettleNotify`, `GCGAskDuelRsp` (and `GCGDSDeckUnlockNotify` has
+    no base id at all). Full unmapped list: `GCGStartChallengeReq`, `GCGInitFinishReq`/`Rsp`,
+    `GCGAskDuelReq`/`Rsp`, `GCGBackToDuelReq`/`Rsp`, `GCGOperationRsp`, `GCGSettleOptionReq`/`Rsp`,
+    `GCGSettleNotify`, `GCGGameBriefDataNotify`, `GCGDSChangeDeckNameReq`, `GCGDSDeleteDeckReq`/`Rsp`,
+    `GCGDSChangeCurDeckReq`/`Rsp`, `GCGDSChangeCardBackReq`/`Rsp`, `GCGDSChangeFieldReq`/`Rsp`,
+    `GCGDSChangeCardFaceReq`, `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify`,
+    `GCGDSFieldUnlockNotify`, `GCGDSCurDeckChangeNotify`, `GCGGrowthLevelTakeRewardReq`/`Rsp`.
+  - Not built: the `GiveUpDuel` call sites (leaving the duel table, starting another duel).
+  The new tests were seen failing first, against the old code or `todo!()` stubs, except
+  `pushed_packets_go_out_in_order_before_the_answer_retires_its_op` and the profile half of
+  `a_started_duel_carries_the_profile_and_the_current_decks_cosmetics`, written after their code.
+- [11-21-2026] (10:21:39) Second review fixes on `feat/feature-gcg`: a settle notifies and ends
+  the active duel only when its duel id, verify code and business type all match, as official
+  `onOfflineOpExec`; any other settle is still rewarded without a notify. A deck save while 3304
+  is closed answers `OPEN_STATE_NOT_OPEN`, as official, so the initial deck still comes. Both
+  tests were seen failing first.

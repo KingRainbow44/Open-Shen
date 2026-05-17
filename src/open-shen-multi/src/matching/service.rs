@@ -1,10 +1,16 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use open_shen_transport::catalogue::game;
+use std::num::NonZeroU16;
+
+use open_shen_proto::game::GCGGameBusinessType;
+use open_shen_protobuf::Message;
+use open_shen_transport::catalogue::{game, multi};
+use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
-    AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, MatchMemberNotify,
-    MatchResultNotify, RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+    AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, CreateGcgDuelReq,
+    CreateGcgDuelRsp, GcgPlayerData, MatchMemberNotify, MatchResultNotify, RemoveMatchUnitReq,
+    RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp, match_result_notify,
 };
 use open_shen_transport::{Broker, Context, ServerId};
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -19,24 +25,37 @@ use crate::config::MatchConfig;
 use crate::limits::MatchSizes;
 use crate::service::Fail;
 
+/// Official `GCGMatchTeam` pairs two players.
+const GCG_PLAYERS: u8 = 2;
+
 /// The pools of every match kind and the game each queued player is on.
 pub(super) struct MatchService {
     broker: Broker,
     config: MatchConfig,
     match_sizes: MatchSizes,
+    partitions: PartitionMap,
     pools: BTreeMap<MatchKind, Pool>,
     games: HashMap<Uid, ServerId>,
+    /// A queued card game unit's deck by its player, read again once its team forms.
+    gcg_decks: HashMap<Uid, GcgUnit>,
     rng: StdRng,
 }
 
 impl MatchService {
-    pub(super) fn new(broker: Broker, config: MatchConfig, match_sizes: MatchSizes) -> Self {
+    pub(super) fn new(
+        broker: Broker,
+        config: MatchConfig,
+        match_sizes: MatchSizes,
+        partitions: NonZeroU16,
+    ) -> Self {
         Self {
             broker,
             config,
             match_sizes,
+            partitions: PartitionMap::new(partitions),
             pools: BTreeMap::new(),
             games: HashMap::new(),
+            gcg_decks: HashMap::new(),
             rng: StdRng::seed_from_u64(rand::random()),
         }
     }
@@ -80,6 +99,7 @@ impl MatchService {
             ai_after: None,
         });
         let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
+        let deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
         let pool = self
             .pools
             .entry(kind)
@@ -90,6 +110,7 @@ impl MatchService {
         };
 
         self.games.extend(uids);
+        self.gcg_decks.extend(deck);
         let estimate = effects.iter().find_map(|effect| match effect {
             MatchEffect::Started { estimate, .. } => Some(*estimate),
             _ => None,
@@ -203,6 +224,7 @@ impl MatchService {
     fn forget_unqueued(&mut self) {
         let held: HashSet<Uid> = self.pools.values().flat_map(Pool::players).collect();
         self.games.retain(|uid, _| held.contains(uid));
+        self.gcg_decks.retain(|uid, _| held.contains(uid));
     }
 
     /// Runs `operate` on the pool holding `uid`'s unit and pushes what it caused.
@@ -236,8 +258,68 @@ impl MatchService {
             unix: UnixMillis::now(),
         };
         for (kind, effect) in effects {
-            for notify in notifies(&effect, kind, clock) {
+            let mut addressed = notifies(&effect, kind, clock);
+            if let (MatchKind::Gcg(_), MatchEffect::TeamFormed { members, .. }) = (kind, &effect) {
+                let duel = self.create_duel(members).await;
+                for notify in &mut addressed {
+                    if let Some(match_result_notify::Event::Formed(formed)) = &mut notify.event {
+                        formed.duel = Some(duel.clone());
+                    }
+                }
+            }
+            for notify in addressed {
                 self.publish(Uid(notify.uid), &notify).await;
+            }
+        }
+    }
+
+    /// A formed card game team's `Match` duel, in its first player's partition.
+    async fn create_duel(&self, members: &[Uid]) -> CreateGcgDuelRsp {
+        let failed = |retcode: Retcode| CreateGcgDuelRsp {
+            retcode: retcode.0,
+            ..CreateGcgDuelRsp::default()
+        };
+        let mut players = Vec::new();
+        for uid in members {
+            let decoded = self
+                .gcg_decks
+                .get(uid)
+                .map(|unit| GcgPlayerData::decode(unit.deck.as_slice()));
+            let Some(Ok(mut player)) = decoded else {
+                warn!("card game team member {uid} has no readable deck");
+                return failed(Retcode::GCG_CUR_DECK_INVALID);
+            };
+            player.uid = uid.0;
+            player.game = self.games.get(uid).map_or(0, |game| game.get());
+            players.push(player);
+        }
+        let Some(first) = members.first() else {
+            return failed(Retcode::FAIL);
+        };
+        let ai_deck = match members {
+            [alone] => self.gcg_decks.get(alone).and_then(|unit| unit.ai_deck),
+            _ => None,
+        };
+
+        let request = CreateGcgDuelReq {
+            business_type: u32::try_from(GCGGameBusinessType::MATCH.0)
+                .expect("business types are positive"),
+            players,
+            ai_deck: ai_deck.unwrap_or(0),
+            ..CreateGcgDuelReq::default()
+        };
+        let route = self
+            .broker
+            .route_part(&multi::GCG_DUEL_CREATE, self.partitions.of_uid(*first).0);
+        match self
+            .broker
+            .request(&route, &request, &Context::default())
+            .await
+        {
+            Ok(created) => created,
+            Err(error) => {
+                warn!("card game team duel for {first} not created: {error}");
+                failed(Retcode::FAIL)
             }
         }
     }
@@ -265,7 +347,7 @@ impl MatchService {
             .find(|&uid| self.pools.values().any(|pool| pool.holds(uid)))
     }
 
-    /// `None` keeps the kind closed: a general id without a row, any card game.
+    /// `None` keeps the kind closed: a general id without a row.
     fn rules(&self, kind: MatchKind) -> Option<PoolRules> {
         let config = &self.config;
         let gcg_confirm = Duration::from_millis(config.gcg_team_confirm_ms);
@@ -282,7 +364,7 @@ impl MatchService {
                 let team = self.match_sizes.general(id)?;
                 (team.min_players, team.max_players, team.confirm)
             }
-            MatchKind::Gcg(_) => return None,
+            MatchKind::Gcg(_) => (GCG_PLAYERS, GCG_PLAYERS, gcg_confirm),
         };
 
         Some(PoolRules {
@@ -333,9 +415,11 @@ mod tests {
     use super::*;
     use crate::mail::fake::broker;
 
+    const ONE: NonZeroU16 = NonZeroU16::MIN;
+
     fn service() -> MatchService {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
-        MatchService::new(multi, MatchConfig::default(), MatchSizes::default())
+        MatchService::new(multi, MatchConfig::default(), MatchSizes::default(), ONE)
     }
 
     fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
@@ -367,7 +451,7 @@ mod tests {
             ..DungeonTables::default()
         };
         let players = MatchSizes::read(&tables);
-        let service = MatchService::new(multi, MatchConfig::default(), players);
+        let service = MatchService::new(multi, MatchConfig::default(), players, ONE);
 
         let max = |id| {
             service
@@ -379,7 +463,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mp_play_and_general_pools_open_and_the_card_game_stays_closed() {
+    async fn mp_play_general_and_card_game_pools_open() {
         let general = MatchRow {
             id: 103801,
             min_player_num: 2,
@@ -398,7 +482,7 @@ mod tests {
         };
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
         let sizes = MatchSizes::read(&tables);
-        let service = MatchService::new(multi, MatchConfig::default(), sizes);
+        let service = MatchService::new(multi, MatchConfig::default(), sizes, ONE);
 
         let team = service.rules(MatchKind::General(103801)).unwrap();
         assert_eq!((team.min_players, team.max_players), (2, 4));
@@ -406,7 +490,8 @@ mod tests {
         let mp_play = |id| service.rules(MatchKind::MpPlay(id)).unwrap().max_players;
         assert_eq!((mp_play(1), mp_play(2)), (3, 4));
         assert!(service.rules(MatchKind::General(1)).is_none());
-        assert!(service.rules(MatchKind::Gcg(1)).is_none());
+        let gcg = service.rules(MatchKind::Gcg(1)).unwrap();
+        assert_eq!((gcg.min_players, gcg.max_players), (2, 2));
     }
 
     #[tokio::test]

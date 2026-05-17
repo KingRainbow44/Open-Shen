@@ -1,0 +1,1017 @@
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+use std::time::{Duration, Instant};
+
+use open_shen_gcg_engine::{
+    CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime, EndReason, OpError,
+    Operation, Outcome, Pack, SetupError,
+};
+use open_shen_proto::Packet;
+use open_shen_proto::game::{GCGAskDuelRsp, GCGHeartBeatNotify, GCGOperation};
+use open_shen_transport::ServerId;
+use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
+use open_shen_types::{Retcode, Uid};
+use tracing::debug;
+
+use super::wire::{self, RoomMeta};
+
+/// `GCGGameBriefData.game_uid`; a partition hands out only ids congruent to its own number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct DuelId(pub(crate) NonZeroU32);
+
+/// Random per room, so a client still holding an older room's brief is told apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct VerifyCode(pub(crate) u32);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Seat {
+    Player {
+        uid: Uid,
+        game: ServerId,
+        link: Link,
+    },
+    /// 076's NPC deck, played by the default-operation stand-in until the AI exists.
+    Ai { deck: DeckId },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Link {
+    Loading,
+    Ready,
+    Disconnected { since: Instant },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RoomTimes {
+    /// The rule's `initTimeOut`; none waits for the clients forever.
+    pub(crate) init: Option<Duration>,
+    /// The rule's `disconnectTimeOut`, else `gcg.reconnect_window_ms`.
+    pub(crate) disconnect: Duration,
+    pub(crate) ai_think: Duration,
+    pub(crate) heartbeat: Duration,
+    pub(crate) linger: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum RoomState {
+    WaitingInit { deadline: Option<Instant> },
+    Running,
+    Finished { linger_until: Instant },
+}
+
+/// Packets for one viewer, in client order; `answer` follows them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Delivery {
+    pub(crate) uid: Uid,
+    pub(crate) game: ServerId,
+    pub(crate) packets: Vec<Packet>,
+    pub(crate) answer: Option<GcgOperationAnswer>,
+}
+
+/// One player seat's result, for the `GcgSettle` offline op.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Settle {
+    pub(crate) uid: Uid,
+    pub(crate) settle: GcgSettle,
+}
+
+/// Everything a room is created or restored from.
+#[derive(Clone, Debug)]
+pub(crate) struct NewRoom {
+    pub(crate) id: DuelId,
+    pub(crate) verify: VerifyCode,
+    pub(crate) meta: RoomMeta,
+    pub(crate) custom_params: Vec<u32>,
+    pub(crate) setup: DuelSetup,
+    pub(crate) seats: [Seat; 2],
+    pub(crate) seed: u64,
+    pub(crate) times: RoomTimes,
+}
+
+/// One hosted duel: its seats, per-viewer sequence numbers, timers and the operation log.
+#[derive(Debug)]
+pub(crate) struct Room {
+    pub(crate) id: DuelId,
+    pub(crate) verify: VerifyCode,
+    pub(crate) meta: RoomMeta,
+    pub(crate) custom_params: Vec<u32>,
+    pub(crate) setup: DuelSetup,
+    pub(crate) seed: u64,
+    pub(crate) rules_fingerprint: u64,
+    duel: Duel,
+    /// Every applied operation in order: player operations, timeout defaults and AI moves.
+    pub(crate) ops: Vec<(Controller, Operation)>,
+    pub(crate) seats: [Seat; 2],
+    pub(crate) server_seq: [u32; 2],
+    created: Instant,
+    times: RoomTimes,
+    ai_due: Option<Instant>,
+    next_heartbeat: Instant,
+    state: RoomState,
+    settled: bool,
+}
+
+impl Room {
+    pub(crate) fn create(
+        new: NewRoom,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Result<Self, SetupError> {
+        let duel = Duel::new(catalog, new.setup.clone(), new.seed)?;
+        let deadline = new.times.init.map(|wait| now + wait);
+
+        Ok(Self {
+            id: new.id,
+            verify: new.verify,
+            meta: new.meta,
+            custom_params: new.custom_params,
+            setup: new.setup,
+            seed: new.seed,
+            rules_fingerprint: catalog.fingerprint(),
+            duel,
+            ops: Vec::new(),
+            seats: new.seats,
+            server_seq: [0; 2],
+            created: now,
+            times: new.times,
+            ai_due: None,
+            next_heartbeat: now + new.times.heartbeat,
+            state: RoomState::WaitingInit { deadline },
+            settled: false,
+        })
+    }
+
+    /// A room rebuilt from its log: running, every player away from `now`, timers from `now`.
+    pub(crate) fn replayed(
+        new: NewRoom,
+        ops: Vec<(Controller, Operation)>,
+        server_seq: [u32; 2],
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Result<Self, ReplayError> {
+        let mut room = Self::create(new, catalog, now)?;
+        room.duel.start(catalog, DuelTime(0));
+        for (index, (who, op)) in ops.iter().enumerate() {
+            if let Err(error) = room.duel.apply(catalog, *who, op.clone(), DuelTime(0)) {
+                return Err(ReplayError::Refused { index, error });
+            }
+        }
+
+        room.ops = ops;
+        room.server_seq = server_seq;
+        room.state = RoomState::Running;
+        for seat in &mut room.seats {
+            if let Seat::Player { link, .. } = seat {
+                *link = Link::Disconnected { since: now };
+            }
+        }
+        room.finish_if_over(now);
+        Ok(room)
+    }
+
+    pub(crate) fn outcome(&self) -> Option<&Outcome> {
+        self.duel.outcome()
+    }
+
+    /// Finished and past its linger: the service drops it and its snapshot.
+    pub(crate) fn expired(&self, now: Instant) -> bool {
+        matches!(self.state, RoomState::Finished { linger_until } if linger_until <= now)
+    }
+
+    pub(crate) fn players(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.seats.iter().filter_map(|seat| match seat {
+            Seat::Player { uid, .. } => Some(*uid),
+            Seat::Ai { .. } => None,
+        })
+    }
+
+    pub(crate) fn controller_of(&self, uid: Uid) -> Option<Controller> {
+        Controller::ALL.into_iter().find(|controller| {
+            matches!(self.seats[controller.index()], Seat::Player { uid: seated, .. } if seated == uid)
+        })
+    }
+
+    /// `Duel::start` once every player seat finished loading.
+    pub(crate) fn init_finished(
+        &mut self,
+        uid: Uid,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Vec<Delivery> {
+        let Some(controller) = self.controller_of(uid) else {
+            debug!("init from {uid}, who is not seated in duel {:?}", self.id);
+            return Vec::new();
+        };
+        if let Seat::Player { link, .. } = &mut self.seats[controller.index()] {
+            *link = Link::Ready;
+        }
+        let loading = self
+            .seats
+            .iter()
+            .any(|seat| matches!(seat, Seat::Player { link, .. } if *link != Link::Ready));
+        if loading || !matches!(self.state, RoomState::WaitingInit { .. }) {
+            return Vec::new();
+        }
+
+        self.state = RoomState::Running;
+        let packs = self.duel.start(catalog, self.duel_time(now));
+
+        let deliveries = self.broadcast(&packs);
+        self.finish_if_over(now);
+        deliveries
+    }
+
+    /// Every pack it caused for each viewer, then the operator's `GCGOperationRsp` answer.
+    pub(crate) fn operate(
+        &mut self,
+        uid: Uid,
+        op_seq: u32,
+        op: &GCGOperation,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Vec<Delivery> {
+        let Some(who) = self.controller_of(uid) else {
+            debug!(
+                "operation from {uid}, who is not seated in duel {:?}",
+                self.id
+            );
+            return Vec::new();
+        };
+
+        if self.state != RoomState::Running {
+            return self.answer_only(who, op_seq, Retcode::GCG_GAME_NOT_RUNNING);
+        }
+        let operation = match wire::operation_from(op) {
+            Ok(operation) => operation,
+            Err(error) => {
+                debug!("operation from {uid} refused: {error}");
+                return self.answer_only(who, op_seq, Retcode::GCG_OPERATION_PARAM_ERROR);
+            }
+        };
+        let packs = match self
+            .duel
+            .apply(catalog, who, operation.clone(), self.duel_time(now))
+        {
+            Ok(packs) => packs,
+            Err(error) => {
+                debug!("operation from {uid} refused: {error}");
+                return self.answer_only(who, op_seq, op_retcode(&error));
+            }
+        };
+
+        self.ops.push((who, operation));
+        let mut deliveries = self.broadcast(&packs);
+        let answer = GcgOperationAnswer {
+            op_seq,
+            ..GcgOperationAnswer::default()
+        };
+        match deliveries.iter_mut().find(|delivery| delivery.uid == uid) {
+            Some(own) => own.answer = Some(answer),
+            None => deliveries.extend(self.answer_only(who, op_seq, Retcode::SUCC)),
+        }
+        self.finish_if_over(now);
+
+        deliveries
+    }
+
+    /// The board as `uid` sees it, after every pack already pushed.
+    pub(crate) fn ask(&self, uid: Uid, catalog: &CardCatalog) -> Option<GCGAskDuelRsp> {
+        let viewer = self.controller_of(uid)?;
+        let server_seq = self.server_seq[viewer.index()];
+        let duel = wire::duel_snapshot(&self.duel, catalog, viewer, &self.meta, server_seq);
+
+        Some(GCGAskDuelRsp {
+            duel: Some(duel),
+            ..GCGAskDuelRsp::default()
+        })
+    }
+
+    /// A reconnect, maybe through another game server; false for a uid not seated here.
+    pub(crate) fn back(&mut self, uid: Uid, game: ServerId) -> bool {
+        let Some(controller) = self.controller_of(uid) else {
+            return false;
+        };
+
+        if let Seat::Player {
+            game: seated, link, ..
+        } = &mut self.seats[controller.index()]
+        {
+            *seated = game;
+            *link = Link::Ready;
+        }
+        true
+    }
+
+    /// An init or operation from a seat away since a restart is that player back.
+    pub(crate) fn rejoin(&mut self, uid: Uid, game: Option<ServerId>) {
+        let Some(controller) = self.controller_of(uid) else {
+            return;
+        };
+
+        if let Seat::Player {
+            game: seated, link, ..
+        } = &mut self.seats[controller.index()]
+        {
+            if let Some(game) = game {
+                *seated = game;
+            }
+            if matches!(link, Link::Disconnected { .. }) {
+                *link = Link::Ready;
+            }
+        }
+    }
+
+    pub(crate) fn give_up(&mut self, uid: Uid, now: Instant) -> Vec<Delivery> {
+        let Some(loser) = self.controller_of(uid) else {
+            return Vec::new();
+        };
+
+        self.end(Some(loser.other()), EndReason::GiveUp, now)
+    }
+
+    pub(crate) fn disconnected(&mut self, uid: Uid, now: Instant) {
+        let Some(controller) = self.controller_of(uid) else {
+            return;
+        };
+
+        if let Seat::Player { link, .. } = &mut self.seats[controller.index()]
+            && !matches!(link, Link::Disconnected { .. })
+        {
+            *link = Link::Disconnected { since: now };
+        }
+    }
+
+    /// Init and disconnect timeouts, timer defaults, the AI seat's move and heartbeats.
+    pub(crate) fn tick(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
+        match self.state {
+            RoomState::WaitingInit {
+                deadline: Some(deadline),
+            } if deadline <= now => return self.end(None, EndReason::InitTimeout, now),
+            RoomState::Finished { .. } => return Vec::new(),
+            _ => {}
+        }
+        if let Some(loser) = self.gone_too_long(now) {
+            return self.end(loser.map(Controller::other), EndReason::Disconnected, now);
+        }
+        if self.state != RoomState::Running {
+            return Vec::new();
+        }
+
+        let mut deliveries = Vec::new();
+        for (who, op, packs) in self.duel.tick(catalog, self.duel_time(now)) {
+            self.ops.push((who, op));
+            deliveries.extend(self.broadcast(&packs));
+        }
+        deliveries.extend(self.ai_move(catalog, now));
+        self.finish_if_over(now);
+        if self.next_heartbeat <= now {
+            self.next_heartbeat = now + self.times.heartbeat;
+            deliveries.extend(self.heartbeats());
+        }
+
+        deliveries
+    }
+
+    /// The settles once the duel is over, each player seat's once.
+    pub(crate) fn take_settles(&mut self) -> Vec<Settle> {
+        if self.settled {
+            return Vec::new();
+        }
+        let Some(outcome) = self.duel.outcome().cloned() else {
+            return Vec::new();
+        };
+
+        self.settled = true;
+        let mut settles = Vec::new();
+        for controller in Controller::ALL {
+            let Seat::Player { uid, .. } = self.seats[controller.index()] else {
+                continue;
+            };
+            let deck = &self.setup.seats[controller.index()].deck;
+            settles.push(Settle {
+                uid,
+                settle: GcgSettle {
+                    duel_id: self.id.0.get(),
+                    verify_code: self.verify.0,
+                    business_type: self.meta.business,
+                    game_id: self.meta.game_id,
+                    is_win: outcome.winner == Some(controller),
+                    end_reason: outcome.reason.wire(),
+                    rounds: outcome.rounds,
+                    custom_params: self.custom_params.clone(),
+                    stats: Some(stats_bin(&outcome, controller)),
+                    character_cards: deck.characters.iter().map(|card| card.0).collect(),
+                    ..GcgSettle::default()
+                },
+            });
+        }
+
+        settles
+    }
+
+    fn end(
+        &mut self,
+        winner: Option<Controller>,
+        reason: EndReason,
+        now: Instant,
+    ) -> Vec<Delivery> {
+        let packs = self.duel.end(winner, reason);
+
+        let deliveries = self.broadcast(&packs);
+        self.finish_if_over(now);
+        deliveries
+    }
+
+    /// The AI seat plays what a timeout would play, once its think time passed.
+    fn ai_move(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
+        let ai = Controller::ALL.into_iter().find(|controller| {
+            matches!(self.seats[controller.index()], Seat::Ai { .. })
+                && self.duel.awaiting().waits_for(*controller)
+        });
+        let Some(ai) = ai else {
+            self.ai_due = None;
+            return Vec::new();
+        };
+        let due = *self.ai_due.get_or_insert(now + self.times.ai_think);
+        if due > now {
+            return Vec::new();
+        }
+
+        self.ai_due = None;
+        let op = self.duel.default_operation(ai);
+        match self
+            .duel
+            .apply(catalog, ai, op.clone(), self.duel_time(now))
+        {
+            Ok(packs) => {
+                self.ops.push((ai, op));
+                self.broadcast(&packs)
+            }
+            Err(error) => {
+                debug!("AI {op:?} refused in duel {:?}: {error}", self.id);
+                Vec::new()
+            }
+        }
+    }
+
+    /// `Some(None)` when both seats are gone, so neither wins.
+    fn gone_too_long(&self, now: Instant) -> Option<Option<Controller>> {
+        let gone: Vec<Controller> = Controller::ALL
+            .into_iter()
+            .filter(|controller| match self.seats[controller.index()] {
+                Seat::Player {
+                    link: Link::Disconnected { since },
+                    ..
+                } => since + self.times.disconnect <= now,
+                _ => false,
+            })
+            .collect();
+
+        match gone.as_slice() {
+            [] => None,
+            [loser] => Some(Some(*loser)),
+            _ => Some(None),
+        }
+    }
+
+    fn finish_if_over(&mut self, now: Instant) {
+        if self.duel.outcome().is_some() && !matches!(self.state, RoomState::Finished { .. }) {
+            self.state = RoomState::Finished {
+                linger_until: now + self.times.linger,
+            };
+        }
+    }
+
+    /// One notify per player seat; the sequence advances for a seat that is away too.
+    fn broadcast(&mut self, packs: &[Pack]) -> Vec<Delivery> {
+        if packs.is_empty() {
+            return Vec::new();
+        }
+
+        let mut deliveries = Vec::new();
+        for viewer in Controller::ALL {
+            let Seat::Player { uid, game, link } = self.seats[viewer.index()] else {
+                continue;
+            };
+            self.server_seq[viewer.index()] += 1;
+            if link != Link::Ready {
+                continue;
+            }
+            let rendered: Vec<Pack> = packs
+                .iter()
+                .map(|pack| self.duel.render(pack, viewer))
+                .collect();
+            let notify = wire::pack_notify(
+                &rendered,
+                self.meta.epoch_ms,
+                self.server_seq[viewer.index()],
+            );
+            deliveries.push(Delivery {
+                uid,
+                game,
+                packets: vec![Packet::from(notify)],
+                answer: None,
+            });
+        }
+
+        deliveries
+    }
+
+    fn answer_only(&self, who: Controller, op_seq: u32, retcode: Retcode) -> Vec<Delivery> {
+        let Seat::Player { uid, game, .. } = self.seats[who.index()] else {
+            return Vec::new();
+        };
+
+        vec![Delivery {
+            uid,
+            game,
+            packets: Vec::new(),
+            answer: Some(GcgOperationAnswer {
+                op_seq,
+                retcode: retcode.0,
+                ..GcgOperationAnswer::default()
+            }),
+        }]
+    }
+
+    fn heartbeats(&self) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for viewer in Controller::ALL {
+            let Seat::Player {
+                uid,
+                game,
+                link: Link::Ready,
+            } = self.seats[viewer.index()]
+            else {
+                continue;
+            };
+            let beat = GCGHeartBeatNotify {
+                server_seq: self.server_seq[viewer.index()],
+                ..GCGHeartBeatNotify::default()
+            };
+            deliveries.push(Delivery {
+                uid,
+                game,
+                packets: vec![Packet::from(beat)],
+                answer: None,
+            });
+        }
+
+        deliveries
+    }
+
+    fn duel_time(&self, now: Instant) -> DuelTime {
+        let elapsed = now.saturating_duration_since(self.created);
+        DuelTime(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum ReplayError {
+    #[error("setup refused: {0}")]
+    Setup(#[from] SetupError),
+    #[error("logged operation {index} refused: {error}")]
+    Refused { index: usize, error: OpError },
+}
+
+/// Official retcodes for a refused operation.
+fn op_retcode(error: &OpError) -> Retcode {
+    match error {
+        OpError::Finished => Retcode::GCG_GAME_NOT_RUNNING,
+        OpError::NotYourTurn => Retcode::GCG_OP_NOT_ALLOW,
+        OpError::WrongPhase(_) => Retcode::GCG_OP_NOT_MATCH_PHASE,
+        OpError::BadCard(_) | OpError::BadTarget => Retcode::GCG_OPERATION_PARAM_ERROR,
+        OpError::CannotPay => Retcode::GCG_SELECT_DICE_NOT_MATCH,
+        OpError::BadDie(_) => Retcode::GCG_DICE_INDEX_INVALID,
+        OpError::SkillUnavailable(_) => Retcode::GCG_SKILL_CAN_NOT_ACTIVE_USE,
+        OpError::Defeated => Retcode::GCG_CHARACTER_ALREADY_DIE,
+    }
+}
+
+fn stats_bin(outcome: &Outcome, controller: Controller) -> GcgDuelStats {
+    let stats = &outcome.stats[controller.index()];
+    GcgDuelStats {
+        defeated_characters: stats.defeated_characters,
+        alive_hp_sum: stats.alive_hp_sum,
+        damage_taken: stats.damage_taken,
+        healing_received: stats.healing_received,
+        shield_absorbed: stats.shield_absorbed,
+        reactions: stats.reactions,
+        max_single_hit: stats.max_single_hit,
+        cards_played: stats.cards_played,
+        summons_created: stats.summons_created,
+        bursts_used: stats.bursts_used,
+        ..GcgDuelStats::default()
+    }
+}
+
+/// The card faces of each seat, for the brief.
+pub(crate) fn seat_faces(setup: &DuelSetup) -> [BTreeMap<u32, u32>; 2] {
+    setup.seats.each_ref().map(|seat| {
+        seat.card_faces
+            .iter()
+            .map(|(CardId(card), face)| (*card, *face))
+            .collect()
+    })
+}
+
+/// The deck's card ids, characters first, for the brief.
+pub(crate) fn seat_decks(setup: &DuelSetup) -> [Vec<u32>; 2] {
+    setup.seats.each_ref().map(|seat| {
+        let deck = &seat.deck;
+        deck.characters
+            .iter()
+            .chain(&deck.cards)
+            .map(|card| card.0)
+            .collect()
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
+    use open_shen_proto::game::{GCGOperationPass, GCGOperationRedraw, gcg_operation};
+
+    use super::*;
+    use crate::gcg::wire::SeatShow;
+
+    pub(crate) const GAME: u32 = 4;
+
+    pub(crate) fn player(uid: u32) -> Seat {
+        Seat::Player {
+            uid: Uid(uid),
+            game: ServerId::new(GAME).unwrap(),
+            link: Link::Loading,
+        }
+    }
+
+    pub(crate) fn times() -> RoomTimes {
+        RoomTimes {
+            init: Some(Duration::from_secs(100)),
+            disconnect: Duration::from_secs(120),
+            ai_think: Duration::from_secs(1),
+            heartbeat: Duration::from_secs(10),
+            linger: Duration::from_secs(60),
+        }
+    }
+
+    pub(crate) fn seat_setup(kind: SeatKind) -> SeatSetup {
+        SeatSetup {
+            kind,
+            deck: TestCatalog::deck(),
+            card_faces: BTreeMap::new(),
+            card_back: 0,
+            field_show: 0,
+            hp_override: Vec::new(),
+        }
+    }
+
+    pub(crate) fn new_room(seats: [Seat; 2]) -> NewRoom {
+        let second = match seats[1] {
+            Seat::Ai { .. } => SeatKind::Fixed,
+            Seat::Player { .. } => SeatKind::Built,
+        };
+        let uid = |seat: &Seat| match seat {
+            Seat::Player { uid, .. } => uid.0,
+            Seat::Ai { .. } => 0,
+        };
+        let shows = seats.each_ref().map(|seat| SeatShow {
+            uid: uid(seat),
+            ..SeatShow::default()
+        });
+
+        NewRoom {
+            id: DuelId(NonZeroU32::new(3).unwrap()),
+            verify: VerifyCode(77),
+            meta: RoomMeta {
+                duel_id: 3,
+                verify_code: 77,
+                business: 6,
+                game_id: 1101,
+                seats: shows,
+                epoch_ms: 1_000_000,
+            },
+            custom_params: vec![9],
+            setup: DuelSetup {
+                rule: TestCatalog::RULE,
+                first: FirstHand::Fixed(Controller::A),
+                seats: [seat_setup(SeatKind::Built), seat_setup(second)],
+                timers: None,
+            },
+            seats,
+            seed: 1,
+            times: times(),
+        }
+    }
+
+    fn op(op: gcg_operation::Op) -> GCGOperation {
+        GCGOperation {
+            op: Some(op),
+            ..GCGOperation::default()
+        }
+    }
+
+    pub(crate) fn redraw() -> GCGOperation {
+        op(gcg_operation::Op::OpRedraw(GCGOperationRedraw::default()))
+    }
+
+    fn pass() -> GCGOperation {
+        op(gcg_operation::Op::OpPass(GCGOperationPass::default()))
+    }
+
+    fn notify_seqs(deliveries: &[Delivery], uid: u32) -> Vec<u32> {
+        deliveries
+            .iter()
+            .filter(|delivery| delivery.uid == Uid(uid))
+            .flat_map(|delivery| &delivery.packets)
+            .filter_map(|packet| match packet {
+                Packet::GCGMessagePackNotify(notify) => Some(notify.server_seq),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(crate) fn pvp(catalog: &CardCatalog, now: Instant) -> Room {
+        let mut room = Room::create(new_room([player(1), player(2)]), catalog, now).unwrap();
+        room.init_finished(Uid(1), catalog, now);
+        room.init_finished(Uid(2), catalog, now);
+        room
+    }
+
+    #[test]
+    fn room_waits_for_every_player_seat_before_starting() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+
+        assert!(room.init_finished(Uid(1), &catalog, now).is_empty());
+        assert_eq!(room.duel.phase(), Phase::Start);
+        let started = room.init_finished(Uid(2), &catalog, now);
+
+        assert_eq!(room.duel.phase(), Phase::Redraw);
+        let viewers: Vec<Uid> = started.iter().map(|delivery| delivery.uid).collect();
+        assert_eq!(viewers, [Uid(1), Uid(2)]);
+    }
+
+    #[test]
+    fn init_timeout_ends_the_duel_with_init_timeout() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+
+        room.tick(&catalog, now + Duration::from_secs(99));
+        assert!(room.outcome().is_none());
+        let ended = room.tick(&catalog, now + Duration::from_secs(100));
+
+        assert_eq!(room.outcome().unwrap().reason, EndReason::InitTimeout);
+        assert_eq!(ended.len(), 1, "only the loaded seat sees the end");
+        let settles = room.take_settles();
+        assert_eq!(settles.len(), 2);
+        assert!(settles.iter().all(|settle| !settle.settle.is_win));
+        assert!(room.take_settles().is_empty());
+    }
+
+    #[test]
+    fn operator_receives_message_packs_before_the_operation_rsp() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let quiet = room.operate(Uid(1), 4, &redraw(), &catalog, now);
+
+        let deliveries = room.operate(Uid(2), 5, &redraw(), &catalog, now);
+
+        assert_eq!(
+            quiet.len(),
+            1,
+            "a lone redraw changes nothing the others see"
+        );
+        assert!(quiet[0].packets.is_empty() && quiet[0].answer.is_some());
+        let own: Vec<&Delivery> = deliveries.iter().filter(|d| d.uid == Uid(2)).collect();
+        assert_eq!(own.len(), 1);
+        assert!(!own[0].packets.is_empty());
+        let answer = own[0]
+            .answer
+            .as_ref()
+            .map(|answer| (answer.op_seq, answer.retcode));
+        assert_eq!(answer, Some((5, 0)));
+        assert!(
+            deliveries
+                .iter()
+                .filter(|d| d.uid == Uid(1))
+                .all(|d| d.answer.is_none())
+        );
+        let redraw = Operation::Redraw { cards: Vec::new() };
+        assert_eq!(
+            room.ops,
+            [(Controller::A, redraw.clone()), (Controller::B, redraw)]
+        );
+    }
+
+    #[test]
+    fn a_refused_operation_answers_its_retcode_and_logs_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+
+        let deliveries = room.operate(Uid(2), 6, &pass(), &catalog, now);
+
+        assert_eq!(deliveries.len(), 1);
+        assert!(deliveries[0].packets.is_empty());
+        let answer = deliveries[0].answer.as_ref().unwrap();
+        assert_eq!(Retcode(answer.retcode), Retcode::GCG_OP_NOT_MATCH_PHASE);
+        assert!(room.ops.is_empty());
+        let empty = room.operate(Uid(2), 7, &GCGOperation::default(), &catalog, now);
+        let answer = empty[0].answer.as_ref().unwrap();
+        assert_eq!(Retcode(answer.retcode), Retcode::GCG_OPERATION_PARAM_ERROR);
+    }
+
+    #[test]
+    fn server_seq_increases_by_one_per_pack_notify_per_viewer() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        let started = room.init_finished(Uid(2), &catalog, now);
+
+        let first = room.operate(Uid(1), 1, &redraw(), &catalog, now);
+        let second = room.operate(Uid(2), 1, &redraw(), &catalog, now);
+
+        assert_eq!(
+            (notify_seqs(&started, 1), notify_seqs(&started, 2)),
+            (vec![1], vec![1])
+        );
+        assert!(notify_seqs(&first, 1).is_empty());
+        assert_eq!(
+            (notify_seqs(&second, 1), notify_seqs(&second, 2)),
+            (vec![2], vec![2])
+        );
+        assert_eq!(room.server_seq, [2, 2]);
+    }
+
+    #[test]
+    fn an_ai_seat_acts_once_its_think_time_passes() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let seats = [player(1), Seat::Ai { deck: DeckId(7) }];
+        let mut room = Room::create(new_room(seats), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        room.operate(Uid(1), 1, &redraw(), &catalog, now);
+
+        room.tick(&catalog, now);
+        room.tick(&catalog, now + Duration::from_millis(999));
+        assert_eq!(room.ops.len(), 1);
+        let moved = room.tick(&catalog, now + Duration::from_secs(1));
+
+        let redraw = Operation::Redraw { cards: Vec::new() };
+        assert_eq!(room.ops[1], (Controller::B, redraw));
+        assert_eq!(notify_seqs(&moved, 1), [2]);
+    }
+
+    #[test]
+    fn timer_defaults_and_ai_moves_are_logged_in_the_order_they_ran() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        new.setup.timers = Some(open_shen_gcg_engine::PhaseTimers {
+            turn_ms: 500,
+            ..open_shen_gcg_engine::PhaseTimers::default()
+        });
+        let mut room = Room::create(new, &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+
+        room.tick(&catalog, now);
+        room.tick(&catalog, now + Duration::from_secs(1));
+
+        let redraw = Operation::Redraw { cards: Vec::new() };
+        assert_eq!(
+            room.ops[..2],
+            [(Controller::A, redraw.clone()), (Controller::B, redraw)]
+        );
+        assert!(matches!(
+            room.ops[2],
+            (Controller::B, Operation::SelectOnStage { .. })
+        ));
+        assert_eq!(room.ops.len(), 3);
+    }
+
+    #[test]
+    fn a_disconnected_player_loses_after_the_rules_disconnect_timeout() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+
+        room.disconnected(Uid(2), now);
+        room.tick(&catalog, now + Duration::from_secs(119));
+        assert!(room.outcome().is_none());
+        room.tick(&catalog, now + Duration::from_secs(120));
+
+        let outcome = room.outcome().unwrap();
+        assert_eq!(
+            (outcome.winner, outcome.reason),
+            (Some(Controller::A), EndReason::Disconnected)
+        );
+        let wins: Vec<(Uid, bool)> = room
+            .take_settles()
+            .iter()
+            .map(|settle| (settle.uid, settle.settle.is_win))
+            .collect();
+        assert_eq!(wins, [(Uid(1), true), (Uid(2), false)]);
+    }
+
+    #[test]
+    fn back_to_duel_rebinds_the_seat_to_the_new_game_server() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        room.disconnected(Uid(2), now);
+        let away = room.operate(Uid(1), 1, &redraw(), &catalog, now);
+        assert!(away.iter().all(|delivery| delivery.uid == Uid(1)));
+
+        let moved = ServerId::new(9).unwrap();
+        assert!(room.back(Uid(2), moved));
+        assert!(!room.back(Uid(3), moved));
+        let back = room.operate(Uid(2), 1, &redraw(), &catalog, now);
+
+        let to_two = back.iter().find(|delivery| delivery.uid == Uid(2)).unwrap();
+        assert_eq!(to_two.game, moved);
+        assert_eq!(notify_seqs(&back, 2), [2]);
+        let asked = room.ask(Uid(2), &catalog).unwrap();
+        assert_eq!(asked.duel.unwrap().server_seq, 2);
+    }
+
+    #[test]
+    fn an_operation_from_a_seat_away_since_a_restore_is_that_player_back() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        room.disconnected(Uid(2), now);
+        let moved = ServerId::new(9).unwrap();
+
+        room.rejoin(Uid(2), Some(moved));
+        room.rejoin(Uid(1), None);
+        room.operate(Uid(1), 1, &redraw(), &catalog, now);
+        let back = room.operate(Uid(2), 1, &redraw(), &catalog, now);
+
+        let to_two = back.iter().find(|delivery| delivery.uid == Uid(2)).unwrap();
+        assert_eq!(to_two.game, moved);
+        room.tick(&catalog, now + Duration::from_secs(120));
+        assert!(room.outcome().is_none());
+    }
+
+    #[test]
+    fn giving_up_ends_the_duel_for_the_other_side_with_give_up() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+
+        room.give_up(Uid(1), now);
+
+        let outcome = room.outcome().unwrap();
+        assert_eq!(
+            (outcome.winner, outcome.reason),
+            (Some(Controller::B), EndReason::GiveUp)
+        );
+        assert!(!room.expired(now + Duration::from_secs(59)));
+        assert!(room.expired(now + Duration::from_secs(60)));
+        let settle = &room.take_settles()[1].settle;
+        assert_eq!(
+            (settle.duel_id, settle.verify_code, settle.game_id),
+            (3, 77, 1101)
+        );
+        assert_eq!(settle.custom_params, [9]);
+        assert_eq!(settle.character_cards, [1101, 1201, 1301]);
+    }
+
+    #[test]
+    fn heartbeats_repeat_the_latest_server_seq_to_ready_players() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+
+        let early = room.tick(&catalog, now + Duration::from_secs(9));
+        let beat = room.tick(&catalog, now + Duration::from_secs(10));
+
+        assert!(early.is_empty());
+        let seqs: Vec<u32> = beat
+            .iter()
+            .flat_map(|delivery| &delivery.packets)
+            .filter_map(|packet| match packet {
+                Packet::GCGHeartBeatNotify(beat) => Some(beat.server_seq),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(seqs, [1, 1]);
+    }
+
+    #[test]
+    fn a_seat_deck_lists_characters_then_cards_for_the_brief() {
+        let mut setup = new_room([player(1), player(2)]).setup;
+        setup.seats[1].deck = DeckList {
+            characters: vec![CardId(1101)],
+            cards: vec![CardId(330_001)],
+        };
+
+        assert_eq!(seat_decks(&setup)[1], [1101, 330_001]);
+    }
+}

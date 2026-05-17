@@ -4,6 +4,7 @@ mod activity;
 mod blobs;
 mod blueprint;
 mod config;
+mod gcg;
 mod limits;
 mod mail;
 mod matching;
@@ -24,6 +25,7 @@ use open_shen_resources::{Area, LoadError, ResourcePack};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
+use open_shen_types::Uid;
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
@@ -31,7 +33,8 @@ use tracing::{error, info, warn};
 
 pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 pub use crate::config::{
-    BlacklistCap, MailConfig, MatchConfig, MultiConfig, SocialConfig, load_config,
+    BlacklistCap, GcgConfig, MailConfig, MatchConfig, MultiConfig, OperationTimers, SocialConfig,
+    load_config,
 };
 pub use crate::limits::MissingConst;
 use crate::limits::{Limits, MatchSizes};
@@ -148,8 +151,22 @@ async fn serve(
     if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
         blueprint::start(broker, config, &mut tasks).await?;
     }
+    let gcg = served_by(assignments, MultiService::Gcg);
+    let gcg_offline = if gcg.is_empty() {
+        None
+    } else {
+        Some(gcg::start(broker, config, &gcg, &mut tasks).await?)
+    };
     let match_sizes = &limits.match_sizes;
-    start_players_actors(broker, config, match_sizes, assignments, &mut tasks).await?;
+    start_players_actors(
+        broker,
+        config,
+        match_sizes,
+        assignments,
+        gcg_offline,
+        &mut tasks,
+    )
+    .await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -193,16 +210,21 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
     }
 }
 
-/// The directory and the pools, fed by one subscription to node's offline players.
+/// The directory, the pools and the duel rooms, fed by one subscription to node's offline players.
 async fn start_players_actors(
     broker: &Broker,
     config: &MultiConfig,
     match_sizes: &MatchSizes,
     assignments: &[(MultiService, Partition)],
+    gcg_offline: Option<mpsc::Sender<Vec<Uid>>>,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
     let mut sinks = Vec::new();
     let mut first = None;
+    if let Some(gcg) = gcg_offline {
+        sinks.push(gcg);
+        first = Some(MultiService::Gcg);
+    }
     if assignments.contains(&(MultiService::Mp, PartitionMap::REGION)) {
         sinks.push(mp::start(broker, config, tasks).await?);
         first = first.or(Some(MultiService::Mp));
@@ -318,7 +340,7 @@ mod tests {
             (MultiService::Match, PartitionMap::REGION),
         ];
         let players = MatchSizes::default();
-        start_players_actors(&multi_broker, &config, &players, &both, &mut tasks)
+        start_players_actors(&multi_broker, &config, &players, &both, None, &mut tasks)
             .await
             .unwrap();
         let game = broker(&bus, ServiceKind::Game, 4);

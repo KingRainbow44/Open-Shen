@@ -3,6 +3,7 @@ mod pool;
 mod service;
 mod unit;
 
+use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -147,7 +148,13 @@ pub(crate) async fn start(
     };
     serve_rpc(broker, &multi::MATCH_UNIT_SYNC, tag, &limit, tasks, sync).await?;
 
-    let service = MatchService::new(broker.clone(), config.r#match.clone(), match_sizes);
+    let partitions = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
+    let service = MatchService::new(
+        broker.clone(),
+        config.r#match.clone(),
+        match_sizes,
+        partitions,
+    );
     tasks.spawn(async move {
         serve(service, inbox, offline_inbox).await;
         tag
@@ -218,9 +225,12 @@ mod tests {
     use open_shen_transport::Subscription;
     use open_shen_transport::catalogue::game;
     use open_shen_transport::proto::{
-        MatchKindBin, MatchPlayerInfo, MatchRemoveReason, MatchResultNotify, match_result_notify,
+        CreateGcgDuelReq, CreateGcgDuelRsp, GcgMatchDeck, GcgPlayerData, MatchKindBin,
+        MatchPlayerInfo, MatchRemoveReason, MatchResultNotify, match_result_notify,
     };
-    use open_shen_transport::{Context, Delivery, InProcessBus, PartitionRpc, ServiceKind};
+    use open_shen_transport::{
+        Context, Delivery, InProcessBus, PartitionRpc, QueueGroup, ServiceKind,
+    };
     use open_shen_types::Retcode;
 
     use super::*;
@@ -323,9 +333,10 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_kind_without_its_table_data_is_refused_and_a_queued_player_is_already_matching() {
         let region = region().await;
-        let mut card_game = dungeon_unit(3, false);
-        card_game.kind = MatchKindBin::GCG;
-        let refused = call(&region, 4, &multi::MATCH_UNIT_ADD, &card_game).await;
+        let mut unknown_general = dungeon_unit(3, false);
+        unknown_general.kind = MatchKindBin::GENERAL;
+        unknown_general.target_id = 1;
+        let refused = call(&region, 4, &multi::MATCH_UNIT_ADD, &unknown_general).await;
         assert_eq!(Retcode(refused.retcode), Retcode::MP_MATCH_PLAY_NOT_OPEN);
 
         call(&region, 4, &multi::MATCH_UNIT_ADD, &dungeon_unit(1, false)).await;
@@ -371,5 +382,81 @@ mod tests {
         call(&region, 4, &multi::MATCH_UNIT_ADD, &dungeon_unit(1, false)).await;
         let answered = call(&region, 4, &multi::MATCH_UNIT_SYNC, &sync).await;
         assert_eq!(answered.retcode, 0);
+    }
+
+    fn card_game_unit(uid: u32) -> AddMatchUnitReq {
+        let deck = GcgPlayerData {
+            characters: vec![1101, 1201, 1301],
+            nickname: format!("player {uid}"),
+            ..GcgPlayerData::default()
+        };
+        AddMatchUnitReq {
+            kind: MatchKindBin::GCG,
+            target_id: 1,
+            players: vec![MatchPlayerInfo {
+                uid,
+                ..MatchPlayerInfo::default()
+            }],
+            gcg: Some(GcgMatchDeck {
+                deck: deck.encode_to_vec(),
+                ..GcgMatchDeck::default()
+            }),
+            ..AddMatchUnitReq::default()
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games() {
+        use match_result_notify::Event;
+
+        let region = region().await;
+        let gcg = broker(&region.bus, ServiceKind::Multi, 2);
+        let route = gcg.route_part(&multi::GCG_DUEL_CREATE, 0);
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut creates = gcg.serve(&route, delivery).await.unwrap();
+        let (mut four, mut five) = (results(&region, 4).await, results(&region, 5).await);
+        call(&region, 4, &multi::MATCH_UNIT_ADD, &card_game_unit(1)).await;
+        call(&region, 5, &multi::MATCH_UNIT_ADD, &card_game_unit(2)).await;
+        tokio::time::sleep(DEAL_EVERY).await;
+        assert!(matches!(event(&mut four).await, (1, Event::TeamConfirm(_))));
+        assert!(matches!(event(&mut five).await, (2, Event::TeamConfirm(_))));
+
+        let agree = |uid| ConfirmMatchReq {
+            uid,
+            agree: true,
+            ..ConfirmMatchReq::default()
+        };
+        call(&region, 4, &multi::MATCH_UNIT_CONFIRM, &agree(1)).await;
+        let stub = async {
+            let create = creates.next().await.unwrap();
+            let (request, _, _, responder) = create.into_parts();
+            let created = CreateGcgDuelRsp {
+                duel_id: 9,
+                verify_code: 3,
+                ..CreateGcgDuelRsp::default()
+            };
+            responder.reply(&created).await.unwrap();
+            request
+        };
+        let second_agree = agree(2);
+        let second = call(&region, 5, &multi::MATCH_UNIT_CONFIRM, &second_agree);
+        let (confirmed, request): (ConfirmMatchRsp, CreateGcgDuelReq) = tokio::join!(second, stub);
+
+        assert_eq!(confirmed.retcode, 0);
+        let seated: Vec<(u32, u32)> = request
+            .players
+            .iter()
+            .map(|player| (player.uid, player.game))
+            .collect();
+        assert_eq!(seated, [(1, 4), (2, 5)]);
+        assert_eq!((request.business_type, request.game_id), (2, 0));
+        for inbox in [&mut four, &mut five] {
+            let formed = loop {
+                if let (_, Event::Formed(formed)) = event(inbox).await {
+                    break formed;
+                }
+            };
+            assert_eq!(formed.duel.map(|duel| duel.duel_id), Some(9));
+        }
     }
 }

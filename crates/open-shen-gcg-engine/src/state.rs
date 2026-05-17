@@ -519,6 +519,16 @@ impl Duel {
         }
     }
 
+    /// Ends a duel from outside its rules (a give-up, a timeout); a finished duel stays as it is.
+    pub fn end(&mut self, winner: Option<Controller>, reason: EndReason) -> Vec<Pack> {
+        if self.outcome.is_some() {
+            return Vec::new();
+        }
+
+        self.finish(winner, reason);
+        self.take_log()
+    }
+
     /// Ends the duel; `GameOver` is the last message of the last pack.
     pub(crate) fn finish(&mut self, winner: Option<Controller>, reason: EndReason) {
         let mut stats = self.stats.clone();
@@ -628,6 +638,28 @@ mod tests {
     use crate::ops::Operation;
     use crate::setup::DeckList;
     use crate::testing::{T0, TestCatalog, setup};
+
+    #[test]
+    fn ending_a_duel_from_outside_closes_it_once_with_game_over_last() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
+        duel.start(&catalog, T0);
+
+        let packs = duel.end(Some(Controller::B), EndReason::GiveUp);
+
+        let last = packs.last().and_then(|pack| pack.msgs.last());
+        let over = Msg::GameOver {
+            winner: Some(Controller::B),
+            reason: EndReason::GiveUp,
+        };
+        assert_eq!(last, Some(&over));
+        assert_eq!(
+            duel.outcome().map(|outcome| outcome.reason),
+            Some(EndReason::GiveUp)
+        );
+        assert_eq!(duel.awaiting(), &Awaiting::Nothing);
+        assert!(duel.end(None, EndReason::Disconnected).is_empty());
+    }
 
     #[test]
     fn zone_values_match_gcg_zone_type() {

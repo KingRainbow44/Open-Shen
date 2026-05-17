@@ -11,7 +11,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 
 - `build.rs`: `InternalBuild` over `proto/`.
 - `proto/store.proto`: The stored payloads built so far: `MailboxBin`, `GlobalMailBin`,
-  `CalendarBin`, `SocialBin`, `BriefBin` and `ChatBin`, over common's `MailBin`, `MailBody`,
+  `CalendarBin`, `SocialBin`, `BriefBin`, `ChatBin` and the duel snapshot `RoomBin` (`SeatBin`,
+  `OpBin`), over common's `MailBin`, `MailBody`,
   `CalendarEntryBin`, `PlayerBrief`, `FriendBin`, `FriendAskBin` and `ChatMessageBin`; blueprint
   records store common's `BlueprintBin`.
 - `src/activity/calendar.rs`: `CalendarKind` and the set check (a known kind, `begin < end`);
@@ -37,13 +38,49 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
   blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,
-  `friend_caps_at_ask`) and `[multi.match]` (`MatchConfig`: the official match timings),
+  `friend_caps_at_ask`), `[multi.match]` (`MatchConfig`: the official match timings) and
+  `[multi.gcg]` (`GcgConfig`: shards, reconnect window, AI think time, heartbeat, linger,
+  `OperationTimers`),
   `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
   `[resources]` as `resources`.
+- `src/gcg/create.rs`: `plan`: a `CreateGcgDuelReq` into a `DuelSetup` and seats (a lone player
+  against the game row's enemy deck or the match's AI deck, game 0 as the default PvP game),
+  `room_times` from the rule's init and disconnect timeouts, `setup_retcode`.
+- `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
+  rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
+- `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
+  init, operate (packs, then the operator's answer), ask, back, `rejoin` (a seat away since a
+  restore), give up, disconnects, the AI seat stand-in (the timeout default after the think time),
+  heartbeats, settles and the operation log.
+  - [ ] **In-game:** once the game executors and authored scripts exist, challenge a tavern NPC
+    to a card duel; the table loads, the opening hand and dice appear, a played skill deals its
+    damage, and the NPC takes its turns.
+  - [ ] **In-game:** once the game executors exist, mid-duel kill the client and log in again
+    within two minutes; the duel resumes at the same state. Stay away past the client's
+    countdown; the duel ends as a loss, and the countdown matches the rule's
+    `disconnectTimeOut`.
+- `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
+  the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
+  snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
+  their `OfflineOpNotify`, the snapshot's delete once all are queued, linger and drop; its tests
+  cover settles, push order, restarts, coalesced and retried snapshot writes.
+  - [ ] **In-game:** once the game executors exist, finish an NPC duel with a win; after
+    returning to the tavern the win is recorded (challenge list, experience), and a second login
+    shows it once.
+- `src/gcg/snapshot.rs`: `room_bin`, `restore` (refused under another rules fingerprint, a
+  logged operation the engine refuses fails it) and `failed_settles`.
+  - [ ] **In-game:** once the game executors exist, mid-duel restart multi; the client
+    reconnects through `back` and the duel continues from the same state.
+- `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
+  dbgate and node, time paused, for the service tests in `service.rs`.
+- `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
+  `GCGDuel`, `GCGGameBriefData` and `GCGOperation`; an `OpTimer` stop carries only its controller.
+  - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
+    the engine dealt (`GCGElement` read as the dice side order, physical and piercing as 0).
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
-  pools on partition 0, node presence with the `services` and `partitions` endpoints) and
+  pools on partition 0, the duel rooms of each gcg partition, node presence with the `services` and `partitions` endpoints) and
   `MultiError`.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
@@ -101,11 +138,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general, formed
   from its minimum, and card game) with their confirm, dismissal and AI seat; `MatchEffect`,
   `RemoveReason`, `MatchError`.
-- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, mp play and general,
-  sized by `MatchSizes`; a general id without a row, and the card game until a duel host
-  exists, refused; a pool left idle dropped after each pass),
+- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, mp play, general sized
+  by `MatchSizes`, and card game teams of two; a general id without a row refused; a pool left
+  idle dropped after each pass), the `Match` duel a formed card game team gets before its push,
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
+  - [ ] **In-game:** waits on the game's card game executors. Two clients start card game
+    matching; both get the confirm prompt, both accept and both load into one duel table.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
     Two clients start the general match of an open minigame event; both get the confirm prompt,
     and after both accept the team forms.

@@ -1,0 +1,212 @@
+//! Test-only `Harness`: one restored player over a hand-built card game pack, intents captured.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_proto::Packet;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_resources::{
+    AvatarTables, ConstValueRow, ConstValues, GcgCardRow, GcgCharRow, GcgDeckStorageRow,
+    GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, ItemTables, OpenStateRow, ResourcePack, Table,
+};
+use open_shen_types::{ClientSeq, ItemCount, ItemId, RewardId, Uid, UnixMillis};
+
+use crate::intent::{CreateDuel, LeaveDungeon};
+use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+#[derive(Resource, Default)]
+pub(crate) struct Captured {
+    pub creates: Vec<CreateDuel>,
+    pub leaves: Vec<LeaveDungeon>,
+}
+
+fn captured(world: &mut World) -> Mut<'_, Captured> {
+    world.get_resource_or_init::<Captured>()
+}
+
+const CAPTURE: Plugin = Plugin {
+    name: "test-capture",
+    api: 1,
+    build: |r| {
+        r.on_intent::<CreateDuel>(|world, intent| captured(world).creates.push(intent));
+        r.on_intent::<LeaveDungeon>(|world, intent| captured(world).leaves.push(intent));
+    },
+};
+
+/// Game 1; levels 1 to 3; slots 1 and 2 open at once, 3 at level 2 and 4 at level 3.
+fn gcg_tables() -> GcgTables {
+    let characters = (1..=4).map(|id| GcgCharRow {
+        id,
+        ..GcgCharRow::default()
+    });
+    let cards = (101..=120).map(|id| GcgCardRow {
+        id,
+        ..GcgCardRow::default()
+    });
+    let level = |level, exp| GcgLevelRow {
+        level,
+        exp,
+        reward_id: RewardId(0),
+    };
+    let slot = |id, unlock_cond: &str, unlock_param| GcgDeckStorageRow {
+        id,
+        unlock_cond: unlock_cond.to_owned(),
+        unlock_param,
+    };
+    let slots = vec![
+        slot(1, "", 0),
+        slot(2, "", 0),
+        slot(3, "DUEL_LEVEL", 2),
+        slot(4, "DUEL_LEVEL", 3),
+    ];
+
+    let game = GcgGameRow {
+        id: 1,
+        ..GcgGameRow::default()
+    };
+
+    GcgTables {
+        games: Table::from_rows("games", vec![game]).unwrap(),
+        characters: Table::from_rows("chars", characters.collect()).unwrap(),
+        cards: Table::from_rows("cards", cards.collect()).unwrap(),
+        levels: Table::from_rows("levels", vec![level(1, 300), level(2, 750), level(3, 0)])
+            .unwrap(),
+        deck_storages: Table::from_rows("storages", slots).unwrap(),
+        limits: GcgLimits {
+            deck_size: 4,
+            character_count: 2,
+            copy_limit: 2,
+            round_limit: 15,
+        },
+        ..GcgTables::default()
+    }
+}
+
+fn test_pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    let closed = |id| OpenStateRow {
+        id,
+        ..OpenStateRow::default()
+    };
+    let open_states = vec![closed(LEVEL_OPEN_STATE.0), closed(DECK_SYSTEM_OPEN_STATE.0)];
+    pack.set_avatar(AvatarTables {
+        open_states: Table::from_rows("open states", open_states).unwrap(),
+        ..AvatarTables::default()
+    });
+    let init_deck = ConstValueRow {
+        name: "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK".into(),
+        value: vec!["1; 2".into(), "101; 101; 102; 103".into()],
+    };
+    pack.set_item(ItemTables {
+        const_values: ConstValues::from_rows("const", vec![init_deck]).unwrap(),
+        ..ItemTables::default()
+    });
+    pack.set_gcg(gcg_tables());
+    pack
+}
+
+pub(crate) struct Harness {
+    pub registry: Arc<Registry>,
+    pub world: World,
+    pub react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A first login with an empty save, both card game open states closed, packets dropped.
+    pub fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        registrar.add(CAPTURE);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    pub fn ctx(&self, seq: u32) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(seq),
+            sent_ms: None,
+        }
+    }
+
+    pub fn open(&mut self, id: OpenStateId) {
+        open_state::set(&mut self.world, self.player, id, 1);
+        self.settle();
+    }
+
+    pub fn give(&mut self, item_id: ItemId, count: u32) {
+        let reason = ActionReason::new(ActionReasonType::GM);
+        let line = ItemCount {
+            item: item_id,
+            count,
+        };
+        item::grant(&mut self.world, self.player, &[line], reason);
+        self.settle();
+    }
+
+    pub fn captured(&mut self) -> Mut<'_, Captured> {
+        captured(&mut self.world)
+    }
+
+    pub fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    /// Every sent message of type `M`, decoded, in send order.
+    pub fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+}

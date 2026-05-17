@@ -142,6 +142,18 @@ pub enum ItemUseOp {
     /// The combine id.
     #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
     UnlockCombine,
+    /// The card id.
+    #[serde(rename = "ITEM_USE_GAIN_GCG_CARD")]
+    GainGcgCard,
+    /// The card id; the face is the `GCGCardFaceExcelConfigData` row whose `itemId` is the item.
+    #[serde(rename = "ITEM_USE_GAIN_GCG_CARD_FACE")]
+    GainGcgCardFace,
+    /// The back is the `GCGDeckBackExcelConfigData` row whose `itemId` is the item.
+    #[serde(rename = "ITEM_USE_GAIN_GCG_CARD_BACK")]
+    GainGcgCardBack,
+    /// The field is the `GCGDeckFieldExcelConfigData` row whose `itemId` is the item.
+    #[serde(rename = "ITEM_USE_GAIN_GCG_CARD_FIELD")]
+    GainGcgCardField,
     #[serde(other)]
     Other,
 }

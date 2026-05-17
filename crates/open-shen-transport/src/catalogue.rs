@@ -71,9 +71,9 @@ pub mod dbgate {
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify,
-        HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MatchResultNotify, MpApplyReq,
-        MpApplyResultNotify, MpApplyRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
+        ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GcgPushNotify,
+        GlobalMailNotify, HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MatchResultNotify,
+        MpApplyReq, MpApplyResultNotify, MpApplyRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
         RunCommandRsp, ServerAnnounce, SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
@@ -107,6 +107,9 @@ pub mod game {
         InstanceTopic::new(ServiceKind::Game, "mp.apply_result");
     pub const PLAYER_KICK: InstanceTopic<KickPlayerNotify> =
         InstanceTopic::new(ServiceKind::Game, "player.kick");
+    /// `R.game.{id}.push.gcg`, from the multi hosting a duel to a seat's game, in client order.
+    pub const PUSH_GCG: InstanceTopic<GcgPushNotify> =
+        InstanceTopic::new(ServiceKind::Game, "push.gcg");
     /// `R.game.{id}.push.mail`, from multi once a mailbox online there gained mails.
     pub const PUSH_MAIL: InstanceTopic<NewMailNotify> =
         InstanceTopic::new(ServiceKind::Game, "push.mail");
@@ -145,8 +148,10 @@ pub mod multi {
     use crate::proto::{
         AddBlacklistReq, AddBlacklistRsp, AddMatchUnitReq, AddMatchUnitRsp, AddOfflineOpReq,
         AddOfflineOpRsp, AskFriendReq, AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, ConfirmMatchReq,
-        ConfirmMatchRsp, DealFriendReq, DealFriendRsp, DeleteBlueprintReq, DeleteBlueprintRsp,
-        DeleteFriendReq, DeleteFriendRsp, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq,
+        ConfirmMatchRsp, CreateGcgDuelReq, CreateGcgDuelRsp, DealFriendReq, DealFriendRsp,
+        DeleteBlueprintReq, DeleteBlueprintRsp, DeleteFriendReq, DeleteFriendRsp, GcgAskDuelReq,
+        GcgAskDuelRsp, GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp,
+        GcgInitFinishNotify, GcgOperateNotify, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq,
         GetGlobalActivityRsp, GetMailsReq, GetMailsRsp, GetMpStatusListReq, GetMpStatusListRsp,
         GetMpStatusReq, GetMpStatusRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp,
         GlobalMailChangedNotify, LookupBlueprintReq, LookupBlueprintRsp, MatchMemberNotify,
@@ -265,6 +270,21 @@ pub mod multi {
         PartitionTopic::new(MULTI, "match.unit.member");
     pub const MATCH_UNIT_SYNC: PartitionRpc<SyncMatchUnitReq, SyncMatchUnitRsp> =
         PartitionRpc::new(MULTI, "match.unit.sync");
+    /// To the first player's partition, which allocates a duel id it owns.
+    pub const GCG_DUEL_CREATE: PartitionRpc<CreateGcgDuelReq, CreateGcgDuelRsp> =
+        PartitionRpc::new(MULTI, "gcg.duel.create");
+    /// Duel-keyed, like every other `gcg` subject: the partition is `of_key(duel_id)`.
+    pub const GCG_DUEL_INIT: PartitionTopic<GcgInitFinishNotify> =
+        PartitionTopic::new(MULTI, "gcg.duel.init");
+    /// A topic, so it keeps its place among the room's pushes; a reply would race them.
+    pub const GCG_DUEL_OPERATE: PartitionTopic<GcgOperateNotify> =
+        PartitionTopic::new(MULTI, "gcg.duel.operate");
+    pub const GCG_DUEL_ASK: PartitionRpc<GcgAskDuelReq, GcgAskDuelRsp> =
+        PartitionRpc::new(MULTI, "gcg.duel.ask");
+    pub const GCG_DUEL_BACK: PartitionRpc<GcgBackToDuelReq, GcgBackToDuelRsp> =
+        PartitionRpc::new(MULTI, "gcg.duel.back");
+    pub const GCG_DUEL_GIVE_UP: PartitionRpc<GcgGiveUpReq, GcgGiveUpRsp> =
+        PartitionRpc::new(MULTI, "gcg.duel.give_up");
 }
 
 pub mod node {
@@ -395,6 +415,7 @@ mod tests {
         subjects.push(game::MP_APPLY.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY_RESULT.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
+        subjects.push(game::PUSH_GCG.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_MAIL.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_OFFLINE_OP.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_SOCIAL.to(&dev, id).unwrap().subject);
@@ -457,6 +478,12 @@ mod tests {
             MATCH_UNIT_CONFIRM.to(dev, 0).unwrap().subject,
             MATCH_UNIT_MEMBER.to(dev, 0).unwrap().subject,
             MATCH_UNIT_SYNC.to(dev, 0).unwrap().subject,
+            GCG_DUEL_CREATE.to(dev, 1).unwrap().subject,
+            GCG_DUEL_INIT.to(dev, 1).unwrap().subject,
+            GCG_DUEL_OPERATE.to(dev, 1).unwrap().subject,
+            GCG_DUEL_ASK.to(dev, 1).unwrap().subject,
+            GCG_DUEL_BACK.to(dev, 1).unwrap().subject,
+            GCG_DUEL_GIVE_UP.to(dev, 1).unwrap().subject,
         ]
     }
 
@@ -643,6 +670,12 @@ mod tests {
             "dev.multi.p0.match.unit.confirm",
             "dev.multi.p0.match.unit.member",
             "dev.multi.p0.match.unit.sync",
+            "dev.multi.p1.gcg.duel.create",
+            "dev.multi.p1.gcg.duel.init",
+            "dev.multi.p1.gcg.duel.operate",
+            "dev.multi.p1.gcg.duel.ask",
+            "dev.multi.p1.gcg.duel.back",
+            "dev.multi.p1.gcg.duel.give_up",
         ];
         assert_eq!(subjects, table);
     }

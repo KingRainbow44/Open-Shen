@@ -1,0 +1,91 @@
+syntax = "proto3";
+package open_shen.feature_gcg;
+
+// The `feature-gcg/deck-system` part, after the official `GCGDeckSystemBin`.
+message GcgDeckSystemCompBin {
+  repeated GcgCardBin cards = 1;
+  repeated GcgDeckBin decks = 2;
+  uint32 cur_deck_id = 3;
+  repeated uint32 unlocked_deck_ids = 4;
+  repeated uint32 card_back_ids = 5;
+  repeated uint32 field_ids = 6;
+}
+
+message GcgCardBin {
+  uint32 card_id = 1;
+  uint32 num = 2;
+  repeated uint32 unlocked_faces = 3;
+  uint32 face = 4;
+  uint32 proficiency = 5;
+  repeated uint32 proficiency_rewards_taken = 6;
+}
+
+message GcgDeckBin {
+  uint32 deck_id = 1;
+  string name = 2;
+  repeated uint32 character_cards = 3;
+  repeated uint32 cards = 4;
+  uint32 card_back_id = 5;
+  uint32 field_id = 6;
+  uint64 create_time_ms = 7;
+  uint64 save_time_ms = 8;
+}
+
+// The `feature-gcg/progress` part, after the official `GCGBasicBin`.
+message GcgProgressCompBin {
+  uint32 level = 1;
+  uint32 exp = 2;
+  repeated uint32 level_rewards_taken = 3;
+  repeated GcgMatchRecordBin matches = 4;
+  uint64 ban_match_until_ms = 5;
+}
+
+message GcgMatchRecordBin {
+  uint32 match_id = 1;
+  uint32 refuse_count = 2;
+  uint64 punish_end_ms = 3;
+}
+
+// The `feature-gcg/challenges` part, after the official `GCGLevelChallengeBin`.
+message GcgChallengeCompBin {
+  repeated GcgLevelBin levels = 1;
+  repeated uint32 won_levels = 2;
+  repeated uint32 unlocked_world_levels = 3;
+  repeated GcgBossBin bosses = 4;
+  repeated GcgGuideBin guides = 5;
+}
+
+message GcgLevelBin {
+  uint32 level_id = 1;
+  repeated uint32 finished_challenges = 2;
+}
+
+message GcgBossBin {
+  uint32 boss_id = 1;
+  repeated uint32 unlocked_levels = 2;
+}
+
+message GcgGuideBin {
+  uint32 group_id = 1;
+  uint32 progress = 2;
+}
+
+// The `feature-gcg/tavern` part, after the official `GCGTavernBin`.
+message GcgTavernCompBin {
+  repeated GcgTavernCharacterBin characters = 1;
+  bool last_duel_won = 2;
+}
+
+message GcgTavernCharacterBin {
+  uint32 character_id = 1;
+  repeated uint32 unlocked_levels = 2;
+}
+
+// The `feature-gcg/active-duel` part, after the official `GCGGameBriefBin`.
+message GcgActiveDuelCompBin {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 business_type = 3;
+  uint32 game_id = 4;
+  repeated uint32 custom_params = 5;
+}

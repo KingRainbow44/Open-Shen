@@ -1,0 +1,61 @@
+# open_shen.feature_gcg; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message GcgActiveDuelCompBin
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 business_type uint32 implicit
+  field 4 game_id uint32 implicit
+  field 5 custom_params uint32 repeated
+message GcgBossBin
+  field 1 boss_id uint32 implicit
+  field 2 unlocked_levels uint32 repeated
+message GcgCardBin
+  field 1 card_id uint32 implicit
+  field 2 num uint32 implicit
+  field 3 unlocked_faces uint32 repeated
+  field 4 face uint32 implicit
+  field 5 proficiency uint32 implicit
+  field 6 proficiency_rewards_taken uint32 repeated
+message GcgChallengeCompBin
+  field 1 levels GcgLevelBin repeated
+  field 2 won_levels uint32 repeated
+  field 3 unlocked_world_levels uint32 repeated
+  field 4 bosses GcgBossBin repeated
+  field 5 guides GcgGuideBin repeated
+message GcgDeckBin
+  field 1 deck_id uint32 implicit
+  field 2 name string implicit
+  field 3 character_cards uint32 repeated
+  field 4 cards uint32 repeated
+  field 5 card_back_id uint32 implicit
+  field 6 field_id uint32 implicit
+  field 7 create_time_ms uint64 implicit
+  field 8 save_time_ms uint64 implicit
+message GcgDeckSystemCompBin
+  field 1 cards GcgCardBin repeated
+  field 2 decks GcgDeckBin repeated
+  field 3 cur_deck_id uint32 implicit
+  field 4 unlocked_deck_ids uint32 repeated
+  field 5 card_back_ids uint32 repeated
+  field 6 field_ids uint32 repeated
+message GcgGuideBin
+  field 1 group_id uint32 implicit
+  field 2 progress uint32 implicit
+message GcgLevelBin
+  field 1 level_id uint32 implicit
+  field 2 finished_challenges uint32 repeated
+message GcgMatchRecordBin
+  field 1 match_id uint32 implicit
+  field 2 refuse_count uint32 implicit
+  field 3 punish_end_ms uint64 implicit
+message GcgProgressCompBin
+  field 1 level uint32 implicit
+  field 2 exp uint32 implicit
+  field 3 level_rewards_taken uint32 repeated
+  field 4 matches GcgMatchRecordBin repeated
+  field 5 ban_match_until_ms uint64 implicit
+message GcgTavernCharacterBin
+  field 1 character_id uint32 implicit
+  field 2 unlocked_levels uint32 repeated
+message GcgTavernCompBin
+  field 1 characters GcgTavernCharacterBin repeated
+  field 2 last_duel_won bool implicit

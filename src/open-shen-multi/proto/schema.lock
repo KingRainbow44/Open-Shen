@@ -22,6 +22,29 @@ message MailboxBin
   field 3 globals_above_cursor uint32 repeated
   field 4 applied_op_seq uint64 implicit
   field 5 mails open_shen.common.MailBin repeated
+message OpBin
+  field 1 controller uint32 implicit
+  field 2 op bytes implicit
+message RoomBin
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 business_type uint32 implicit
+  field 4 game_id uint32 implicit
+  field 5 custom_params uint32 repeated
+  field 6 setup bytes implicit
+  field 7 seed uint64 implicit
+  field 8 seats SeatBin repeated
+  field 9 ops OpBin repeated
+  field 10 server_seq uint32 repeated
+  field 11 started_at_ms uint64 implicit
+  field 12 rules_fingerprint uint64 implicit
+message SeatBin
+  field 1 uid uint32 implicit
+  field 2 game uint32 implicit
+  field 3 ai_deck uint32 implicit
+  field 4 nickname string implicit
+  field 5 head_avatar_id uint32 implicit
+  field 6 head_costume_id uint32 implicit
 message SocialBin
   field 1 friends open_shen.common.FriendBin repeated
   field 2 asks_in open_shen.common.FriendAskBin repeated

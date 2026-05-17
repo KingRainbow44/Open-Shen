@@ -589,6 +589,11 @@ impl Duel {
     /// one with its packs in order so the host can log it for replay.
     pub fn tick(&mut self, catalog: &CardCatalog, now: DuelTime)
         -> Vec<(Controller, Operation, Vec<Pack>)>;
+    /// Ends the duel from outside its rules (give-up, disconnect, init timeout); `GameOver` is
+    /// the last message, nothing is logged for replay, and a finished duel stays as it is.
+    pub fn end(&mut self, winner: Option<Controller>, reason: EndReason) -> Vec<Pack>;
+    /// What official `defaultOperation` plays for `who` in the current wait; 037's AI stand-in.
+    pub fn default_operation(&self, who: Controller) -> Operation;
     pub fn awaiting(&self) -> &Awaiting;
     pub fn outcome(&self) -> Option<&Outcome>;
     pub fn view(&self, viewer: Controller) -> DuelView;
@@ -1037,3 +1042,9 @@ None.
   opening choice completes; every drawn card, burned ones too, is shown as a hand card before the
   `MoveCard`; a played card's `CardUpdate` comes first and is revealed to both; a stopping timer
   sends `OpTimer` with deadline 0; restored pools are full; the rule timer keys task is open.
+- [11-21-2026] (09:19:05) On `feat/feature-gcg`, for 037's rooms: `Duel::end` ends a duel from
+  outside its rules (give-up, disconnect, init timeout) with `GameOver` last and nothing logged
+  for replay, and `Duel::default_operation` is public, which 037's AI seat plays after its think
+  time until stage 4's AI exists. The stage 2 tasks above (`script.rs` and the interpreter, the
+  declared values from `Gcg_DeclaredValueSet` and their fingerprint fold) and the stage 3 text
+  map extraction are open and scheduled on a branch of their own; nothing blocks them.

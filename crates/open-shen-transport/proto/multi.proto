@@ -3,6 +3,7 @@ package open_shen.transport;
 
 import "offline_op.proto";
 import "open_shen/common.proto";
+import "payload.proto";
 
 // What game and admin send multi, and multi's own guard; multi's stored records are its own.
 
@@ -265,7 +266,7 @@ message MatchPlayerInfo {
   uint32 head_avatar_id = 8;
   uint32 head_costume_id = 9;
 }
-message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; }   // 074's duel deck, store form
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; }   // deck: a GcgPlayerData, encoded
 message AddMatchUnitReq {
   MatchKindBin kind = 1;
   uint32 target_id = 2;
@@ -302,7 +303,8 @@ message MatchDismissed {
   repeated uint32 uids = 3;
   bool requeued = 4;
 }
-message MatchTeamFormed { uint32 team_id = 1; repeated uint32 members = 2; }
+// duel: a card game team's duel, created by multi before the push
+message MatchTeamFormed { uint32 team_id = 1; repeated uint32 members = 2; CreateGcgDuelRsp duel = 3; }
 message MatchRemoved { MatchRemoveReason reason = 1; }
 message MatchRequeued {}
 message MatchResultNotify {
@@ -319,4 +321,61 @@ message MatchResultNotify {
     MatchRemoved removed = 10;
     MatchRequeued requeued = 11;
   }
+}
+
+// Card game duels, partitioned by duel id; a create goes to its first player's partition.
+message GcgPlayerData {
+  uint32 uid = 1;
+  string nickname = 2;
+  uint32 head_avatar_id = 3;
+  uint32 head_costume_id = 4;
+  repeated uint32 characters = 5;
+  repeated uint32 cards = 6;
+  map<uint32, uint32> card_faces = 7;
+  uint32 card_back_id = 8;
+  uint32 field_id = 9;
+  bool fixed_deck = 10;            // the game row's cardGroupId deck, played without the deck limits
+  uint32 game = 11;                // the game server the player is on; 0: the request's sender
+}
+message CreateGcgDuelReq {
+  uint32 business_type = 1;        // GCGGameBusinessType
+  uint32 game_id = 2;              // GCGGameExcelConfigData id; 0: CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID
+  repeated uint32 custom_params = 3;
+  repeated GcgPlayerData players = 4;  // one, against the game row's enemy deck, or two
+  uint32 ai_deck = 5;              // a lone player's opponent instead of the enemy deck; 0: none
+}
+message CreateGcgDuelRsp {
+  int32 retcode = 1;
+  uint32 duel_id = 2;
+  uint32 verify_code = 3;
+  GamePayload brief = 4;           // GCGGameBriefDataNotify with is_new_game set
+}
+message GcgInitFinishNotify {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 uid = 3;
+  uint32 game = 4;                 // sender's game server, rebinds a seat that was away; 0 keeps it
+}
+message GcgOperateNotify {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 uid = 3;
+  GamePayload request = 4;         // GCGOperationReq
+  uint32 game = 5;                 // as GcgInitFinishNotify.game
+}
+message GcgAskDuelReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
+message GcgAskDuelRsp { int32 retcode = 1; GamePayload duel = 2; }   // duel: GCGAskDuelRsp
+message GcgBackToDuelReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
+message GcgBackToDuelRsp { int32 retcode = 1; }
+message GcgGiveUpReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
+message GcgGiveUpRsp { int32 retcode = 1; }
+
+// The 7.2 client has no command id for GCGOperationRsp, so it rides beside the packets.
+message GcgOperationAnswer { uint32 op_seq = 1; int32 retcode = 2; }
+// Multi to the seat's game; the answer, when set, follows every packet.
+message GcgPushNotify {
+  uint32 uid = 1;
+  uint32 duel_id = 2;
+  repeated GamePayload packets = 3;
+  GcgOperationAnswer answer = 4;
 }
