@@ -200,10 +200,11 @@ impl StubSet {
             Registration::Closed => "true",
             Registration::Open => "false",
         };
+        // A quote in the check value fails a quoted placeholder even when the real list is `[]`.
         let fills = [
             (COUNTRY, "US"),
             (DISABLE_REGIST, disable_regist),
-            (PRICE_TIERS, price_tiers.as_str()),
+            (PRICE_TIERS, r#"[""]"#),
         ];
 
         let mut bodies = HashMap::new();
@@ -382,9 +383,10 @@ mod tests {
             "price_tier.json",
             r#"{"retcode":0,"data":{"tiers":"{{price_tiers}}"}}"#,
         );
-        let tiers = serde_json::json!([{ "tier_id": "Tier_5" }]);
-        let error = StubSet::load(Some(&dir.0), Registration::Closed, &tiers).unwrap_err();
-        assert!(matches!(error, StubError::NotJson(file) if file.ends_with("price_tier.json")));
+        for tiers in [serde_json::json!([{ "tier_id": "Tier_5" }]), serde_json::json!([])] {
+            let error = StubSet::load(Some(&dir.0), Registration::Closed, &tiers).unwrap_err();
+            assert!(matches!(error, StubError::NotJson(file) if file.ends_with("price_tier.json")));
+        }
     }
 
     #[test]
