@@ -654,8 +654,8 @@ impl StubSet {
 
 - The file names are the compiled-in ones (`static/<name>.json`), so an operator copies one from
   the repository and edits it; `register.html` (023) is overridable the same way.
-- At `start`, each override must still be valid JSON after its placeholders are filled with test
-  values, and must keep every placeholder the compiled-in body has; otherwise `load_config` fails
+- At `start`, each override must still be valid JSON after its placeholders are filled with check
+  values (`US`, the registration switch, `[""]` for the tier list), and must keep every placeholder the compiled-in body has; otherwise `load_config` fails
   naming the file. A file matching no stub logs `warn!` and is ignored.
 - Overrides are read once at start; sdk holds no state, so changing one is a file edit and an sdk
   restart.
@@ -712,8 +712,8 @@ Each entry: `{ "tier_id": "Tier_5", "t_price": { "price": "499", "currency": "US
 `load_tiers` on `spawn_blocking` and fills `{{price_tiers}}` with the list; a pack that does not
 load fails `start`, like the wish pages' load (agent). Unset, the list is `[]` and the mall lists
 no recharge product; the all-in-one sets it from `[resources] path` when the file gives none
-(022). An override of the `price_tier` stub is checked with the real list filled in, so one that
-quotes `{{price_tiers}}` fails `start` as not JSON. The wish pages' load, once built, adds its areas to this one.
+(022). An override of the `price_tier` stub is checked with `[""]` filled in, so one that
+quotes `{{price_tiers}}` fails `start` as not JSON, with or without a pack. The wish pages' load, once built, adds its areas to this one.
 
 ### Announcements (`announce.rs`)
 
@@ -818,6 +818,7 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `no_two_stubs_share_a_name`, `load_config_reflects_the_registration_switch`,
   `an_override_file_replaces_its_stub`, `an_override_that_is_not_json_fails_to_load`,
   `an_override_missing_a_placeholder_fails_to_load`,
+  `an_override_quoting_the_price_tiers_fails_to_load`,
   `an_override_file_matching_no_stub_is_ignored`, `a_missing_static_dir_fails_to_load`.
 - `geoip.rs`: `local_and_private_addresses_are_local`, `read_reply_takes_the_country_code`,
   `a_failed_status_reads_as_none`, and against a local ip-api stand-in

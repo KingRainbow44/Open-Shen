@@ -1106,6 +1106,7 @@ Unit tests in `open-shen` (`stages.rs` on paused time):
 - `dispatch_takes_sdks_listener_when_both_run`
 - `dbgate_without_a_database_gets_its_regions_sqlite_file`
 - `sdk_without_a_database_gets_the_accounts_file`
+- `sdk_without_a_pack_path_gets_the_resources_pack`
 - `a_sqlite_file_url_names_its_folder_and_nothing_else_does` (`sqlite:` and `sqlite://`,
   percent-decoding, the in-memory forms)
 - `a_file_naming_no_startable_server_is_bad_config`, `a_zero_shutdown_timeout_is_bad_config`,
