@@ -42,7 +42,7 @@ list).
   `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`.
   - [ ] **In-game:** once the seam's `FishCastRodReq` calls `set_last_rod`, cast with a second rod,
     relog and enter fishing again; that rod is preselected.
-  - [ ] **In-game:** once the fish pool's catch calls `modify_reward_by_talent`, fish in Inazuma
+  - [ ] **In-game:** once the seam calls `modify_reward_by_talent` on a catch, fish in Inazuma
     with the talent's avatar owned; some catches pay one extra fish.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly

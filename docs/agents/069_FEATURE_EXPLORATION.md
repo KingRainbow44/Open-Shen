@@ -565,9 +565,10 @@ pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: Cit
   chance; the largest count that hits is added to every reward line and returned as the talent's
   own lines. A pool of city 0 gets nothing.
 - It takes the pool row's `cityId`, not the pool id, since the fish pool rows are read by the
-  fish pool (agent). The catch, its reward roll, the pool daily limit and the call itself, with
-  official `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails, are
-  the fish pool's (gadget side, 048; Tasks).
+  fish pool (agent). The catch, its reward roll and the pool daily limit are the fish pool's
+  (gadget side, 048), which only reports the catch. The seam (032) makes the call and grants,
+  with official `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails,
+  since a world crate never depends on a feature crate (001; Tasks).
 
 ### Events and conds (`events.rs`, `conds.rs`)
 
@@ -644,7 +645,7 @@ official, a relog ends the chase and login repairs the offer.
 | region_search | not built (activity system) | none |
 | group_link | not built (activity system) | none |
 | aranara | script calls (mechanism 7), `SetAranaraCollection` (032) | `AranaraStateChanged` |
-| fishing | `set_last_rod` from the seam's cast, `modify_reward_by_talent` from the fish pool's catch | none |
+| fishing | `set_last_rod` from the seam's cast, `modify_reward_by_talent` from the seam on the fish pool's reported catch | none |
 
 The seam's new routes (reported to the lead for 032): `MonsterDied` to hunting and routine;
 `Gathered` to routine; `ChestOpened` and `Gathered` to `explore::add_points`; `CityLevelChanged`
@@ -816,7 +817,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   quest that sets a collection; the Aranara catalog shows it after a relogin.
 - [ ] **In-game (stage 3):** once the seam's cast calls `set_last_rod`, cast with a second rod and
   relog; that rod is preselected. (The catch itself is the fish pool's, 048.)
-- [ ] **In-game (stage 3):** once the fish pool's catch calls `modify_reward_by_talent`, fish in
+- [ ] **In-game (stage 3):** once the seam calls `modify_reward_by_talent` on a catch, fish in
   Inazuma with the talent's avatar owned; some catches pay one extra fish.
 
 ## References
@@ -902,9 +903,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; call
   `fishing::set_last_rod` from `FishCastRodReq`; run 059's `SetAranaraCollection` through
   `aranara::set_state` with its type (below); install `TribalRules` from `[game.exploration]`.
-- [ ] The fish pool (048's owner): call `fishing::modify_reward_by_talent` with the pool row's
-  `cityId` on each catch grant, keeping official `tryGrantFishReward`'s fallback to the unmodified
-  reward when the bag check fails.
+- [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
+  `cityId` and reward lines, call `fishing::modify_reward_by_talent` and grant, keeping official
+  `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails.
 - [ ] Login burst (031's owner): `RANK_HUNTING` (3700, `HuntingOngoingNotify`) in `burst.rs` and
   031's table; then this crate's rank pin test takes it.
 - [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
