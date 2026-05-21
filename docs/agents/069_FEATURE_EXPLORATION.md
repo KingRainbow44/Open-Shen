@@ -793,9 +793,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, `OPEN_ROUTINE` and `CLOSE_ROUTINE`
   (with `routine.rs`), 7.2's newer action types and `OfferingOpenState.actionVec`, and the open
   state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
-- [ ] The 7.2 cmd ids of `GetBlossomBriefInfoListReq`, `OpenBlossomCircleCampGuideNotify`,
-  `PlayerOfferingReq` and `OfferingInteractReq` (009's owner); their handlers are built on the
-  base messages.
+- [x] The 7.2 cmd ids of `GetBlossomBriefInfoListReq` (27168), `OpenBlossomCircleCampGuideNotify`
+  (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
@@ -807,8 +806,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
   boss chest, refresh time and resin fields in the enemy list, and the daily investigation quest
   notify with its ack flag in `Investigations` (its client ack has no 7.2 command).
-- [ ] The 7.2 cmd ids of `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq` and
-  `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
+- [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
+  (29063) and `GetCityReputationInfoReq` (26100), mapped by 009; `GetCityHuntingOfferReq` is 26957
+  for `hunting.rs`.
 - [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator, and `TribalRules` from `[game.exploration]` (report the section to 030's owner); its
   packets once the messages are recovered (below). Report to 018's owner (`tribeId` for
@@ -892,3 +892,6 @@ In-game checks, recorded in the crate's `INDEX.md`:
   login registration, errors, events table, tests, in-game items) now matches the build.
 - [11-21-2026] (08:05:42) Orchestrator fixes after review round 2: the city and offering watcher
   leaves need the official refresh on add; the hunting re-registration reads at login.
+- [11-21-2026] (09:15:00) The 7.2 numbering now maps the blossom, offering, handbook reward and
+  city reputation requests above, and `GetCityHuntingOfferReq` (009), so the built handlers
+  answer a 7.2 client; their in-game checks are recorded in the v72 crate's index.

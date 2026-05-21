@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::routing::MethodFilter;
+use serde_json::Value;
 use tracing::warn;
 
 use crate::config::Registration;
@@ -12,7 +13,8 @@ use crate::config::Registration;
 pub(crate) const COUNTRY: &str = "{{country_code}}";
 /// Filled once at load from `sdk.registration`.
 const DISABLE_REGIST: &str = "{{disable_regist}}";
-const PLACEHOLDERS: [(&str, &str); 2] = [(COUNTRY, "US"), (DISABLE_REGIST, "false")];
+/// Filled once at start with `price_tier::tier_list`'s array.
+const PRICE_TIERS: &str = "{{price_tiers}}";
 
 const GET: MethodFilter = MethodFilter::GET;
 const POST: MethodFilter = MethodFilter::POST;
@@ -180,7 +182,7 @@ pub enum StubError {
     },
 }
 
-/// Every stub body after the override pass, `{{disable_regist}}` already filled.
+/// Every stub body after the override pass, `{{disable_regist}}` and `{{price_tiers}}` filled.
 #[derive(Debug)]
 pub struct StubSet {
     bodies: HashMap<&'static str, Arc<str>>,
@@ -188,16 +190,34 @@ pub struct StubSet {
 
 impl StubSet {
     /// A file `<static_dir>/<name>.json` replaces the compiled-in body of that name.
-    pub fn load(static_dir: Option<&Path>, registration: Registration) -> Result<Self, StubError> {
+    pub fn load(
+        static_dir: Option<&Path>,
+        registration: Registration,
+        price_tiers: &Value,
+    ) -> Result<Self, StubError> {
+        let price_tiers = price_tiers.to_string();
+        let disable_regist = match registration {
+            Registration::Closed => "true",
+            Registration::Open => "false",
+        };
+        // A quote in the check value fails a quoted placeholder even when the real list is `[]`.
+        let fills = [
+            (COUNTRY, "US"),
+            (DISABLE_REGIST, disable_regist),
+            (PRICE_TIERS, r#"[""]"#),
+        ];
+
         let mut bodies = HashMap::new();
         for stub in STUBS {
             let body = match static_dir {
-                Some(dir) => read_override(dir, stub)?,
+                Some(dir) => read_override(dir, stub, &fills)?,
                 None => None,
             };
-            let body = body.as_deref().unwrap_or(stub.body);
-            let closed = registration == Registration::Closed;
-            let body = body.replace(DISABLE_REGIST, if closed { "true" } else { "false" });
+            let body = body
+                .as_deref()
+                .unwrap_or(stub.body)
+                .replace(DISABLE_REGIST, disable_regist)
+                .replace(PRICE_TIERS, &price_tiers);
             bodies.insert(stub.name, Arc::from(body));
         }
         if let Some(dir) = static_dir {
@@ -215,8 +235,12 @@ impl StubSet {
     }
 }
 
-/// The override for `stub`, checked to keep its placeholders and to parse once they are filled.
-fn read_override(dir: &Path, stub: &Stub) -> Result<Option<String>, StubError> {
+/// The override for `stub`, checked to keep its placeholders and to parse once `fills` fill them.
+fn read_override(
+    dir: &Path,
+    stub: &Stub,
+    fills: &[(&'static str, &str)],
+) -> Result<Option<String>, StubError> {
     let path = dir.join(format!("{}.json", stub.name));
     let file = path.display().to_string();
     let text = match std::fs::read_to_string(&path) {
@@ -225,11 +249,11 @@ fn read_override(dir: &Path, stub: &Stub) -> Result<Option<String>, StubError> {
         Err(source) => return Err(StubError::Read { path: file, source }),
     };
     let mut filled = text.clone();
-    for (placeholder, test_value) in PLACEHOLDERS {
+    for &(placeholder, value) in fills {
         if stub.body.contains(placeholder) && !text.contains(placeholder) {
             return Err(StubError::Placeholder { file, placeholder });
         }
-        filled = filled.replace(placeholder, test_value);
+        filled = filled.replace(placeholder, value);
     }
     if serde_json::from_str::<serde_json::Value>(&filled).is_err() {
         return Err(StubError::NotJson(file));
@@ -287,6 +311,10 @@ mod tests {
         }
     }
 
+    fn no_tiers() -> Value {
+        Value::Array(Vec::new())
+    }
+
     fn filled(body: &str) -> serde_json::Value {
         let body = body.replace(COUNTRY, "US");
         serde_json::from_str(&body).unwrap()
@@ -294,7 +322,7 @@ mod tests {
 
     #[test]
     fn every_stub_body_is_valid_json_after_placeholder_replacement() {
-        let set = StubSet::load(None, Registration::Closed).unwrap();
+        let set = StubSet::load(None, Registration::Closed, &no_tiers()).unwrap();
         for stub in STUBS {
             let body = filled(&set.body(stub.name));
             assert!(body.is_object(), "{}", stub.name);
@@ -311,12 +339,21 @@ mod tests {
 
     #[test]
     fn load_config_reflects_the_registration_switch() {
-        let closed = StubSet::load(None, Registration::Closed).unwrap();
-        let open = StubSet::load(None, Registration::Open).unwrap();
+        let closed = StubSet::load(None, Registration::Closed, &no_tiers()).unwrap();
+        let open = StubSet::load(None, Registration::Open, &no_tiers()).unwrap();
         let closed = filled(&closed.body("shield_load_config"));
         let open = filled(&open.body("shield_load_config"));
         assert_eq!(closed["data"]["disable_regist"], true);
         assert_eq!(open["data"]["disable_regist"], false);
+    }
+
+    #[test]
+    fn the_price_tier_body_carries_the_tiers_it_is_given() {
+        let tiers = serde_json::json!([{ "tier_id": "Tier_5" }]);
+        let set = StubSet::load(None, Registration::Closed, &tiers).unwrap();
+        let body = filled(&set.body("price_tier"));
+        assert_eq!(body["data"]["tiers"], tiers);
+        assert_eq!(body["data"]["suggest_currency"], "USD");
     }
 
     #[test]
@@ -326,7 +363,7 @@ mod tests {
             "guard_ping.json",
             r#"{"retcode":0,"message":"OK","data":{"stop":true}}"#,
         );
-        let set = StubSet::load(Some(&dir.0), Registration::Closed).unwrap();
+        let set = StubSet::load(Some(&dir.0), Registration::Closed, &no_tiers()).unwrap();
         assert_eq!(filled(&set.body("guard_ping"))["data"]["stop"], true);
         assert_eq!(filled(&set.body("guard_ping2"))["data"]["interval"], 300);
     }
@@ -335,8 +372,21 @@ mod tests {
     fn an_override_that_is_not_json_fails_to_load() {
         let dir = ScratchDir::new("not-json");
         dir.write("guard_ping.json", "{ nope");
-        let error = StubSet::load(Some(&dir.0), Registration::Closed).unwrap_err();
+        let error = StubSet::load(Some(&dir.0), Registration::Closed, &no_tiers()).unwrap_err();
         assert!(matches!(error, StubError::NotJson(file) if file.ends_with("guard_ping.json")));
+    }
+
+    #[test]
+    fn an_override_quoting_the_price_tiers_fails_to_load() {
+        let dir = ScratchDir::new("quoted-tiers");
+        dir.write(
+            "price_tier.json",
+            r#"{"retcode":0,"data":{"tiers":"{{price_tiers}}"}}"#,
+        );
+        for tiers in [serde_json::json!([{ "tier_id": "Tier_5" }]), serde_json::json!([])] {
+            let error = StubSet::load(Some(&dir.0), Registration::Closed, &tiers).unwrap_err();
+            assert!(matches!(error, StubError::NotJson(file) if file.ends_with("price_tier.json")));
+        }
     }
 
     #[test]
@@ -346,7 +396,7 @@ mod tests {
             "shield_load_config.json",
             r#"{"retcode":0,"data":{"disable_regist":true}}"#,
         );
-        let error = StubSet::load(Some(&dir.0), Registration::Closed).unwrap_err();
+        let error = StubSet::load(Some(&dir.0), Registration::Closed, &no_tiers()).unwrap_err();
         assert!(matches!(
             error,
             StubError::Placeholder {
@@ -361,13 +411,13 @@ mod tests {
         let dir = ScratchDir::new("ignored");
         dir.write("nothing_like_it.json", "not even json");
         dir.write("register.html", "<p>page</p>");
-        assert!(StubSet::load(Some(&dir.0), Registration::Closed).is_ok());
+        assert!(StubSet::load(Some(&dir.0), Registration::Closed, &no_tiers()).is_ok());
     }
 
     #[test]
     fn a_missing_static_dir_fails_to_load() {
         let missing = Path::new("does/not/exist");
-        let error = StubSet::load(Some(missing), Registration::Closed).unwrap_err();
+        let error = StubSet::load(Some(missing), Registration::Closed, &no_tiers()).unwrap_err();
         assert!(matches!(error, StubError::Read { .. }));
     }
 }

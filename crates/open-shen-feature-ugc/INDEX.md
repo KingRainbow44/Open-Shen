@@ -25,9 +25,9 @@ UGC stubs (plan 073): music game beatmap and UGC dungeon editor requests answere
     message, never hangs; note in plan 073 which requests the client sent (server log at
     `debug!`). A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`;
     repeat the check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's
-    requests and responses; the fallback also waits on `UgcNotify`'s 7.2 field numbers.
+    requests and responses.
 - `src/music.rs`: `GetUgcReq` (`UGC_DATA_NOT_FOUND`), `SaveUgcReq` (`UGC_NOT_OPEN`), and
-  `UgcNotify` at login with publishing and share links closed. The 7.2 numbering maps no
-  `UgcNotify` field, so a 7.2 client sees every flag false until they are recovered.
+  `UgcNotify` at login with publishing and share links closed. The 7.2 numbering maps only
+  `is_ugc_feature_closed`, so a 7.2 client sees publishing and share links open.
 - `tests/answers.rs`: Each handler through the built registry, and the UGC part of a full login
   burst.

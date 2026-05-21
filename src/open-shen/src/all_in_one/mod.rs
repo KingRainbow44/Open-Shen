@@ -256,6 +256,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
         });
     }
     default_databases(doc, &region)?;
+    default_sdk_pack(doc)?;
     let planned = plan_servers(doc);
     if planned.is_empty() {
         let sections: Vec<&str> = STARTABLE.iter().map(|server| server.kind.label()).collect();
@@ -403,6 +404,17 @@ fn default_databases(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigE
             format!("sqlite://{DATA_DIR}/accounts.db"),
         )?;
     }
+    Ok(())
+}
+
+/// `[sdk] pack_path` from `[resources] path`, else the mall lists no crystal or Welkin product.
+fn default_sdk_pack(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
+    if !doc.has("sdk") || doc.has("sdk.pack_path") || !doc.has("resources.path") {
+        return Ok(());
+    }
+
+    let path: toml::Value = doc.section("resources.path")?;
+    doc.set("sdk.pack_path", path)?;
     Ok(())
 }
 
@@ -1106,6 +1118,27 @@ mod tests {
         default_databases(&mut named, &region).unwrap();
         let url: String = named.section("sdk.database.url").unwrap();
         assert_eq!(url, "sqlite::memory:");
+    }
+
+    #[test]
+    fn sdk_without_a_pack_path_gets_the_resources_pack() {
+        let mut defaulted = doc("[sdk]\n[resources]\npath = \"/pack\"\n");
+        default_sdk_pack(&mut defaulted).unwrap();
+        let path: String = defaulted.section("sdk.pack_path").unwrap();
+        assert_eq!(path, "/pack");
+
+        let text = "[sdk]\npack_path = \"own\"\n[resources]\npath = \"/pack\"\n";
+        let mut named = doc(text);
+        default_sdk_pack(&mut named).unwrap();
+        let path: String = named.section("sdk.pack_path").unwrap();
+        assert_eq!(path, "own");
+
+        let mut no_sdk = doc("[resources]\npath = \"/pack\"\n");
+        default_sdk_pack(&mut no_sdk).unwrap();
+        assert!(!no_sdk.has("sdk"));
+        let mut no_pack = doc("[sdk]\n");
+        default_sdk_pack(&mut no_pack).unwrap();
+        assert!(!no_pack.has("sdk.pack_path"));
     }
 
     #[test]

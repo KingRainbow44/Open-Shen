@@ -39,9 +39,9 @@ battles on seal gadgets.
   to full, `NoDegrade`, `ScoreType`, `ProgressStep`.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
   gallery (a prepare included) whose revive point is a `points` entry of its loaded group.
-- `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` on base messages.
+- `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` (7.2 ids 29535, 346).
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
-    the result screen shows the interrupt result (needs the 7.2 id of `InterruptGalleryReq`).
+    the result screen shows the interrupt result.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-play`, after world-dungeon): the
   luminance kind, the info notify react system, the subscribers and the despawning hook.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with

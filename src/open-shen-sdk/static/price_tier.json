@@ -3,7 +3,7 @@
   "message": "OK",
   "data": {
     "suggest_currency": "USD",
-    "tiers": [],
+    "tiers": {{price_tiers}},
     "price_tier_version": "0"
   }
 }

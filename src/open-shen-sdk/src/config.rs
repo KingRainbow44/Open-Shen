@@ -8,6 +8,7 @@ use open_shen_data::DatabaseConfig;
 use open_shen_transport::{BrokerConfig, Region};
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
+use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::http::announce::{Announcements, AnnouncementsConfig};
@@ -60,6 +61,8 @@ pub struct SdkConfig {
     pub static_dir: Option<PathBuf>,
     #[serde(default)]
     pub announcements: AnnouncementsConfig,
+    /// A pack directory or a `.zip` of one; unset lists no recharge price tiers.
+    pub pack_path: Option<PathBuf>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     /// From `[crypto]`, set by `load_config`.
@@ -193,7 +196,7 @@ fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
         return Err(("country", "must be two uppercase letters".into()));
     }
     let static_dir = config.static_dir.as_deref();
-    StubSet::load(static_dir, config.registration)
+    StubSet::load(static_dir, config.registration, &Value::Array(Vec::new()))
         .map_err(|error| ("static_dir", error.to_string()))?;
     Announcements::load(&config.announcements, static_dir)
         .map_err(|error| ("announcements", error.to_string()))?;

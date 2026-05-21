@@ -7,13 +7,16 @@ pub mod config;
 pub mod http;
 pub mod settings;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::{DataError, Store};
+use open_shen_resources::LoadError;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Region};
+use serde_json::Value;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -24,6 +27,7 @@ use crate::audit::Audit;
 use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
 use crate::http::gacha::{HistoryPage, page_override};
+use crate::http::price_tier::load_tiers;
 use crate::http::register::Register;
 use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
 use crate::http::{SdkState, StateError};
@@ -45,6 +49,8 @@ pub enum SdkError {
     Turnstile(String),
     #[error("{0}")]
     State(#[from] StateError),
+    #[error("sdk.pack_path: {0}")]
+    Pack(#[from] LoadError),
     #[error("another sdk registered with this id in region {0}")]
     Superseded(String),
     #[error("http: {0}")]
@@ -71,8 +77,9 @@ pub async fn start(
     let page = page_override(config.static_dir.as_deref()).map_err(StateError::from)?;
     let days = config.gacha_history_days;
     let history = HistoryPage::new(accounts.clone(), broker.clone(), days, page.as_deref());
+    let tiers = price_tiers(config.pack_path.clone()).await?;
     let shared = Arc::new(config.clone());
-    let state = SdkState::load(shared, accounts, key.as_deref(), client)?;
+    let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
     let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
     let mut tasks = JoinSet::new();
     tasks.spawn(async move { Ok(served.await?) });
@@ -142,6 +149,20 @@ async fn join_all(
         }
     }
     first
+}
+
+/// `[]` without a pack, so the mall lists no recharge product.
+async fn price_tiers(pack_path: Option<PathBuf>) -> Result<Value, SdkError> {
+    let Some(pack_path) = pack_path else {
+        return Ok(Value::Array(Vec::new()));
+    };
+
+    let load = tokio::task::spawn_blocking(move || load_tiers(pack_path));
+    // Nothing aborts the load, so a join error is a panic.
+    let tiers = load
+        .await
+        .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))?;
+    Ok(tiers)
 }
 
 /// Required under the rsa transport; under `rsa_or_plain` a missing key only refuses RSA logins.
