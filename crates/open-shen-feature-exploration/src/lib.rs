@@ -1,37 +1,51 @@
 //! Open-world exploration, player side: statues, blossoms, offerings, reputation, the handbook.
 
+pub mod aranara;
 pub mod blossom;
 pub mod city;
 mod conds;
 mod daily;
 pub mod events;
 pub mod explore;
+pub mod fishing;
 pub mod groups;
+pub mod hunting;
 pub mod investigation;
 pub mod offering;
 mod open_state;
 mod persist;
 pub mod proto;
 pub mod reputation;
+pub mod request;
 mod reward;
+pub mod routine;
 #[cfg(test)]
 mod testing;
+pub mod tribal;
 mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
+use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_watcher::WatcherProgressed;
 use open_shen_proto::Command;
 
-use crate::events::{BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged};
+use crate::events::{
+    BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged, RoutineFinished,
+};
 
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
+/// Official `PlayerHuntingComp`'s index; the game's table has no hunting slot yet.
+const RANK_HUNTING: LoginRank = LoginRank(3700);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
+const RANK_ROUTINE: LoginRank = LoginRank(4600);
+const RANK_FISHING: LoginRank = LoginRank(5900);
+const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CityId(pub u32);
 
 pub const PLUGIN: Plugin = Plugin {
@@ -49,19 +63,37 @@ fn build(r: &mut Registrar) {
     r.persist(persist::OFFERING);
     r.persist(persist::REPUTATION);
     r.persist(persist::INVESTIGATION);
-    r.init_world(|world, _| conds::register(world));
+    r.persist(persist::TRIBAL);
+    r.persist(persist::HUNTING);
+    r.persist(persist::ARANARA);
+    r.persist(persist::FISHING);
+    r.persist(persist::ROUTINE);
+    r.init_world(|world, _| {
+        conds::register(world);
+        tribal::warn_unresolved(world);
+    });
     r.on_player(PlayerPhase::Login, city::on_login);
     r.on_player(PlayerPhase::Login, offering::on_login);
     r.on_player(PlayerPhase::Login, blossom::on_login);
     r.on_player(PlayerPhase::Login, reputation::on_login);
     r.on_player(PlayerPhase::Login, investigation::on_login);
+    r.on_player(PlayerPhase::Login, tribal::on_login);
+    r.on_player(PlayerPhase::Login, hunting::on_login);
+    r.on_player(PlayerPhase::Login, routine::on_login);
+    r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
+    r.on_event::<PlayerEvent>(tribal::on_player_event);
+    r.on_event::<PlayerEvent>(reputation::on_player_event);
+    r.on_event::<PlayerEvent>(hunting::on_player_event);
+    r.on_event::<PlayerEvent>(routine::on_player_event);
+    r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
     r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
     r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);
+    r.on_event::<RoutineFinished>(watchers::on_routine_finished);
     r.on_request(blossom::on_get_brief_info_list);
     r.on_request(city::on_levelup);
     r.on_request(offering::on_offering);
@@ -73,14 +105,24 @@ fn build(r: &mut Registrar) {
     r.on_request(reputation::on_take_level_reward);
     r.on_request(reputation::on_take_explore_reward);
     r.on_request(reputation::on_take_parent_quest_reward);
+    r.on_request(request::on_accept);
+    r.on_request(request::on_cancel);
+    r.on_request(hunting::on_get_offer);
+    r.on_request(hunting::on_take_offer);
+    r.on_request(hunting::on_get_reward);
+    r.on_request(hunting::on_give_up);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);
     r.on_notify(investigation::on_mark_target_monster);
     r.login_notify(RANK_INVESTIGATION, investigation::notify_all);
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
+    r.login_notify(RANK_HUNTING, hunting::notify_ongoing);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
+    r.login_notify(RANK_ROUTINE, routine::notify_all);
+    r.login_notify(RANK_FISHING, fishing::notify_all);
+    r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
@@ -103,6 +145,9 @@ mod tests {
             ("RANK_BLOSSOM", RANK_BLOSSOM),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
+            ("RANK_ROUTINE", RANK_ROUTINE),
+            ("RANK_FISHING", RANK_FISHING),
+            ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
         ] {
             let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
             assert!(burst.contains(&line), "{line}");

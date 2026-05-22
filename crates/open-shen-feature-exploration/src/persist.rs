@@ -4,20 +4,29 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::MainQuestId;
+use open_shen_resources::HuntingDifficulty;
+use open_shen_types::{ItemId, MainQuestId, QuestId};
 
 use crate::CityId;
+use crate::aranara::AranaraCollections;
 use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
+use crate::fishing::FishingRecord;
+use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
-    AreaBin, BlossomCampBin, BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin,
-    CitiesCompBin, CityBin, CityReputationBin, ExploreCompBin, InvestigationBin,
-    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
+    AranaraCompBin, AranaraSuiteBin, AreaBin, BlossomCampBin, BlossomInitialSectionBin,
+    BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin, CityReputationBin,
+    CityReputationRequestBin, ExploreCompBin, FishingCompBin, HuntingCompBin, HuntingOfferBin,
+    HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
+    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
+use crate::request::RequestSlot;
+use crate::routine::{RoutineProgress, RoutineTypeRecord, Routines};
+use crate::tribal::{TribeId, TribeReputation, Tribes};
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
 pub const BLOSSOM: PersistEntry = PersistEntry {
@@ -131,6 +140,105 @@ pub const INVESTIGATION: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = investigation_from_bin(InvestigationCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const TRIBAL: PersistEntry = PersistEntry {
+    tag: "feature-exploration/tribal",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Tribes>(cx),
+    save: |cx, out| {
+        let tribes = cx.root().get::<Tribes>().cloned().unwrap_or_default();
+        tribes_to_bin(&tribes).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = tribes_from_bin(TribesCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const HUNTING: PersistEntry = PersistEntry {
+    tag: "feature-exploration/hunting",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Hunting>(cx),
+    save: |cx, out| {
+        let hunting = cx.root().get::<Hunting>().cloned().unwrap_or_default();
+        hunting_to_bin(&hunting).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = hunting_from_bin(HuntingCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const ARANARA: PersistEntry = PersistEntry {
+    tag: "feature-exploration/aranara",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<AranaraCollections>(cx),
+    save: |cx, out| {
+        let record = cx.root().get::<AranaraCollections>().cloned();
+        aranara_to_bin(&record.unwrap_or_default()).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = aranara_from_bin(AranaraCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const FISHING: PersistEntry = PersistEntry {
+    tag: "feature-exploration/fishing",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<FishingRecord>(cx),
+    save: |cx, out| {
+        let record = cx
+            .root()
+            .get::<FishingRecord>()
+            .copied()
+            .unwrap_or_default();
+        fishing_to_bin(record).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = fishing_from_bin(FishingCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const ROUTINE: PersistEntry = PersistEntry {
+    tag: "feature-exploration/routine",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Routines>(cx),
+    save: |cx, out| {
+        let routines = cx.root().get::<Routines>().cloned().unwrap_or_default();
+        routines_to_bin(&routines).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = routines_from_bin(RoutineCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -309,6 +417,19 @@ fn reputation_to_bin(reputation: &Reputation) -> ReputationCompBin {
         taken_level_rewards: record.level_rewards.iter().copied().collect(),
         taken_parent_quests: record.parent_quest_rewards.iter().map(|id| id.0).collect(),
         taken_explore_rewards: record.explore_rewards.iter().copied().collect(),
+        requests: record
+            .requests
+            .iter()
+            .map(|(&request_id, slot)| CityReputationRequestBin {
+                request_id,
+                quest_id: slot.quest.0,
+                is_taken_reward: slot.reward_taken,
+                ..CityReputationRequestBin::default()
+            })
+            .collect(),
+        history_requests: record.history.iter().copied().collect(),
+        last_request_refresh_time: record.last_request_refresh,
+        is_new_request: record.new_request,
         ..CityReputationBin::default()
     });
 
@@ -321,12 +442,23 @@ fn reputation_to_bin(reputation: &Reputation) -> ReputationCompBin {
 fn reputation_from_bin(bin: ReputationCompBin) -> Reputation {
     let cities = bin.cities.into_iter().map(|city| {
         let parent_quests = city.taken_parent_quests.into_iter().map(MainQuestId);
+        let requests = city.requests.into_iter().map(|request| {
+            let slot = RequestSlot {
+                quest: QuestId(request.quest_id),
+                reward_taken: request.is_taken_reward,
+            };
+            (request.request_id, slot)
+        });
         let record = CityReputation {
             level: city.level.max(1),
             exp: city.exp,
             level_rewards: city.taken_level_rewards.into_iter().collect(),
             parent_quest_rewards: parent_quests.collect(),
             explore_rewards: city.taken_explore_rewards.into_iter().collect(),
+            requests: requests.collect(),
+            history: city.history_requests.into_iter().collect(),
+            last_request_refresh: city.last_request_refresh_time,
+            new_request: city.is_new_request,
         };
         (CityId(city.city_id), record)
     });
@@ -367,6 +499,197 @@ fn investigation_from_bin(bin: InvestigationCompBin) -> Investigations {
         targets_finished: bin.finished_targets.into_iter().collect(),
         targets_rewarded: bin.rewarded_targets.into_iter().collect(),
     }
+}
+
+fn tribes_to_bin(tribes: &Tribes) -> TribesCompBin {
+    let tribes = tribes.0.iter().map(|(tribe, record)| TribeBin {
+        tribe_id: tribe.0,
+        level: record.level,
+        exp: record.exp,
+        taken_level_rewards: record.level_rewards.iter().copied().collect(),
+        taken_explore_rewards: record.explore_rewards.iter().copied().collect(),
+        taken_parent_quests: record.parent_quest_rewards.iter().map(|id| id.0).collect(),
+        ..TribeBin::default()
+    });
+
+    TribesCompBin {
+        tribes: tribes.collect(),
+        ..TribesCompBin::default()
+    }
+}
+
+fn tribes_from_bin(bin: TribesCompBin) -> Tribes {
+    let tribes = bin.tribes.into_iter().map(|tribe| {
+        let parent_quests = tribe.taken_parent_quests.into_iter().map(MainQuestId);
+        let record = TribeReputation {
+            level: tribe.level,
+            exp: tribe.exp,
+            level_rewards: tribe.taken_level_rewards.into_iter().collect(),
+            explore_rewards: tribe.taken_explore_rewards.into_iter().collect(),
+            parent_quest_rewards: parent_quests.collect(),
+        };
+        (TribeId(tribe.tribe_id), record)
+    });
+
+    Tribes(tribes.collect())
+}
+
+fn pair_to_bin(pair: HuntingPair) -> HuntingPairBin {
+    HuntingPairBin {
+        refresh_id: pair.refresh_id,
+        monster_config_id: pair.monster,
+        ..HuntingPairBin::default()
+    }
+}
+
+fn pair_from_bin(bin: Option<HuntingPairBin>) -> HuntingPair {
+    let bin = bin.unwrap_or_default();
+    HuntingPair {
+        refresh_id: bin.refresh_id,
+        monster: bin.monster_config_id,
+    }
+}
+
+fn hunting_to_bin(hunting: &Hunting) -> HuntingCompBin {
+    let offers = hunting.offers.iter().map(|offer| HuntingOfferBin {
+        pair: Some(pair_to_bin(offer.pair)),
+        city_id: offer.city.0,
+        difficulty: offer.difficulty.code().unwrap_or(0),
+        state: match offer.state {
+            OfferState::Started => 1,
+            OfferState::Unstarted => 2,
+            OfferState::Succeeded => 3,
+        },
+        ..HuntingOfferBin::default()
+    });
+
+    HuntingCompBin {
+        offers: offers.collect(),
+        week_finished: hunting
+            .week_finished
+            .iter()
+            .copied()
+            .map(pair_to_bin)
+            .collect(),
+        last_refresh_time: hunting.last_refresh,
+        week_refresh_ids: hunting.week_refresh_ids.iter().copied().collect(),
+        week_monster_ids: hunting.week_monsters.iter().copied().collect(),
+        is_new_hunting: hunting.new_hunting,
+        ..HuntingCompBin::default()
+    }
+}
+
+fn hunting_from_bin(bin: HuntingCompBin) -> Hunting {
+    let offers = bin.offers.into_iter().map(|offer| HuntingOffer {
+        pair: pair_from_bin(offer.pair),
+        city: CityId(offer.city_id),
+        difficulty: HuntingDifficulty::ALL
+            .into_iter()
+            .find(|difficulty| difficulty.code() == Some(offer.difficulty))
+            .unwrap_or_default(),
+        state: match offer.state {
+            1 => OfferState::Started,
+            3 => OfferState::Succeeded,
+            _ => OfferState::Unstarted,
+        },
+    });
+
+    Hunting {
+        offers: offers.collect(),
+        week_finished: bin
+            .week_finished
+            .into_iter()
+            .map(|pair| pair_from_bin(Some(pair)))
+            .collect(),
+        last_refresh: bin.last_refresh_time,
+        week_refresh_ids: bin.week_refresh_ids.into_iter().collect(),
+        week_monsters: bin.week_monster_ids.into_iter().collect(),
+        new_hunting: bin.is_new_hunting,
+    }
+}
+
+fn aranara_to_bin(record: &AranaraCollections) -> AranaraCompBin {
+    let suites = record
+        .0
+        .iter()
+        .map(|(&collection_type, states)| AranaraSuiteBin {
+            collection_type,
+            states: states.clone(),
+            ..AranaraSuiteBin::default()
+        });
+
+    AranaraCompBin {
+        suites: suites.collect(),
+        ..AranaraCompBin::default()
+    }
+}
+
+fn aranara_from_bin(bin: AranaraCompBin) -> AranaraCollections {
+    let suites = bin.suites.into_iter().map(|suite| {
+        let states = suite.states.into_iter().filter(|&(_, state)| state != 0);
+        (suite.collection_type, states.collect())
+    });
+
+    AranaraCollections(suites.collect())
+}
+
+fn fishing_to_bin(record: FishingRecord) -> FishingCompBin {
+    FishingCompBin {
+        last_fish_rod: record.last_rod.0,
+        ..FishingCompBin::default()
+    }
+}
+
+fn fishing_from_bin(bin: FishingCompBin) -> FishingRecord {
+    FishingRecord {
+        last_rod: ItemId(bin.last_fish_rod),
+    }
+}
+
+fn routines_to_bin(routines: &Routines) -> RoutineCompBin {
+    let types = routines.0.iter().map(|(&routine_type, record)| {
+        let routines = record
+            .routines
+            .iter()
+            .map(|(&routine_id, routine)| RoutineBin {
+                routine_id,
+                progress: routine.progress,
+                is_finished: routine.finished,
+                ..RoutineBin::default()
+            });
+        RoutineTypeBin {
+            routine_type,
+            finished_num: record.finished_num,
+            last_refresh_time: record.last_refresh,
+            routines: routines.collect(),
+            ..RoutineTypeBin::default()
+        }
+    });
+
+    RoutineCompBin {
+        types: types.collect(),
+        ..RoutineCompBin::default()
+    }
+}
+
+fn routines_from_bin(bin: RoutineCompBin) -> Routines {
+    let types = bin.types.into_iter().map(|kind| {
+        let routines = kind.routines.into_iter().map(|routine| {
+            let progress = RoutineProgress {
+                progress: routine.progress,
+                finished: routine.is_finished,
+            };
+            (routine.routine_id, progress)
+        });
+        let record = RoutineTypeRecord {
+            finished_num: kind.finished_num,
+            last_refresh: kind.last_refresh_time,
+            routines: routines.collect(),
+        };
+        (kind.routine_type, record)
+    });
+
+    Routines(types.collect())
 }
 
 #[cfg(test)]
@@ -472,12 +795,20 @@ mod tests {
 
     #[test]
     fn city_reputation_round_trips() {
+        let accepted = RequestSlot {
+            quest: QuestId(7070101),
+            reward_taken: true,
+        };
         let record = CityReputation {
             level: 4,
             exp: 120,
             level_rewards: BTreeSet::from([1, 2]),
             parent_quest_rewards: BTreeSet::from([MainQuestId(391)]),
             explore_rewards: BTreeSet::from([101]),
+            requests: BTreeMap::from([(1001, accepted), (1002, RequestSlot::default())]),
+            history: [1003, 1001].into(),
+            last_request_refresh: 1_795_003_200,
+            new_request: true,
         };
         let reputation = Reputation(BTreeMap::from([
             (CityId(1), record),
@@ -507,6 +838,91 @@ mod tests {
     }
 
     #[test]
+    fn tribes_round_trip() {
+        let record = TribeReputation {
+            level: 2,
+            exp: 40,
+            level_rewards: BTreeSet::from([1, 2]),
+            explore_rewards: BTreeSet::from([3]),
+            parent_quest_rewards: BTreeSet::from([MainQuestId(15000)]),
+        };
+        let tribes = Tribes(BTreeMap::from([
+            (TribeId(1), record),
+            (TribeId(2), TribeReputation::default()),
+        ]));
+
+        let loaded = tribes_from_bin(decode(tribes_to_bin(&tribes)));
+
+        assert_eq!(loaded, tribes);
+    }
+
+    #[test]
+    fn bounties_round_trip() {
+        let pair = HuntingPair {
+            refresh_id: 78,
+            monster: 35012,
+        };
+        let offer = HuntingOffer {
+            pair,
+            city: CityId(5),
+            difficulty: HuntingDifficulty::Hard,
+            state: OfferState::Succeeded,
+        };
+        let hunting = Hunting {
+            offers: vec![offer],
+            week_finished: vec![pair],
+            last_refresh: 1_795_003_200,
+            week_refresh_ids: BTreeSet::from([78]),
+            week_monsters: BTreeSet::from([35012]),
+            new_hunting: true,
+        };
+
+        let loaded = hunting_from_bin(decode(hunting_to_bin(&hunting)));
+
+        assert_eq!(loaded, hunting);
+    }
+
+    #[test]
+    fn aranara_states_round_trip() {
+        let record = AranaraCollections(BTreeMap::from([(1, BTreeMap::from([(1, 1), (15, 3)]))]));
+
+        let loaded = aranara_from_bin(decode(aranara_to_bin(&record)));
+
+        assert_eq!(loaded, record);
+    }
+
+    #[test]
+    fn the_last_fishing_rod_round_trips_and_starts_at_0() {
+        let record = FishingRecord {
+            last_rod: ItemId(150002),
+        };
+
+        let loaded = fishing_from_bin(decode(fishing_to_bin(record)));
+        let fresh = fishing_from_bin(FishingCompBin::default());
+
+        assert_eq!(loaded, record);
+        assert_eq!(fresh.last_rod, ItemId(0));
+    }
+
+    #[test]
+    fn routines_round_trip() {
+        let finished = RoutineProgress {
+            progress: 4,
+            finished: true,
+        };
+        let record = RoutineTypeRecord {
+            finished_num: 1,
+            last_refresh: 1_795_003_200,
+            routines: BTreeMap::from([(10001, finished), (10003, RoutineProgress::default())]),
+        };
+        let routines = Routines(BTreeMap::from([(1, record)]));
+
+        let loaded = routines_from_bin(decode(routines_to_bin(&routines)));
+
+        assert_eq!(loaded, routines);
+    }
+
+    #[test]
     fn only_blossoms_and_area_points_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
@@ -514,5 +930,10 @@ mod tests {
         assert_eq!(OFFERING.scope, PersistScope::Player);
         assert_eq!(REPUTATION.scope, PersistScope::Player);
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);
+        assert_eq!(TRIBAL.scope, PersistScope::Player);
+        assert_eq!(HUNTING.scope, PersistScope::Player);
+        assert_eq!(ARANARA.scope, PersistScope::Player);
+        assert_eq!(FISHING.scope, PersistScope::Player);
+        assert_eq!(ROUTINE.scope, PersistScope::Player);
     }
 }

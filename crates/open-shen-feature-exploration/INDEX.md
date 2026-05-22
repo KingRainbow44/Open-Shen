@@ -12,7 +12,13 @@ list).
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_exploration`.
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
-  `ReputationCompBin` and `InvestigationCompBin`; pinned by `proto/schema.lock`.
+  `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`, `AranaraCompBin`,
+  `FishingCompBin` and `RoutineCompBin`; pinned by `proto/schema.lock`.
+- `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
+  the script count and receive-all calls, `AranaraCollectionDataNotify` (rank 6700).
+  - [ ] **In-game:** once player-quest runs `MODIFY_ARANARA_COLLECTION_STATE` through
+    `set_state`, finish a Sumeru quest that sets a collection; the Aranara catalog shows it, and
+    still does after a relogin.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads`,
   `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
@@ -23,36 +29,75 @@ list).
     stamina rises, and the level reward arrives.
   - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
-- `src/conds.rs`: The `CityReputationLevel` and `OfferingLevel` open state conds, and the quest
-  conds asked of player-quest through player-core.
+- `src/conds.rs`: The `CityReputationLevel`, `OfferingLevel` and `TribalReputationFinishNum` open
+  state conds, and the quest conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
-- `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`, and the
+- `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
+  `AranaraStateChanged`, `RoutineFinished`, and the
   intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
+- `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
+  `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`.
+  - [ ] **In-game:** once the seam's `FishCastRodReq` calls `set_last_rod`, cast with a second rod,
+    relog and enter fishing again; that rod is preselected.
+  - [ ] **In-game:** once the seam calls `modify_reward_by_talent` on a catch, fish in Inazuma
+    with the talent's avatar owned; some catches pay one extra fish.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
+- `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
+  offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds,
+  `HuntingOngoingNotify` (rank 3700).
+  - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
+    `on_monster_died`, and the bounty cmd ids are in the 7.2 schema, take a bounty at a city's
+    reputation board and walk into its region; the clue marker appears, each clue reveals the
+    next until the bounty target, defeating it completes the bounty and its reward can be claimed
+    once.
+  - [ ] **In-game:** with the same prerequisites, take a bounty and relog; the bounty still shows
+    as taken and its tracker returns.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, `PlayerInvestigationAllInfoNotify` (rank 2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
   - [ ] **In-game:** in the handbook's Experience tab, a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
-  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400).
+  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
+  the routine open and close actions.
   - [ ] **In-game:** offer to a sacred tree once; its level rises and the level reward can be
     claimed from the offering menu.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
-  `/offering`, `/reputation` and `/investigation`.
+  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing` and
+  `/routine`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
   `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
-- `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city reputation exp lines
-  go to `add_exp`, the rest through player-core's grant.
+- `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`), the
+  accept and cancel requests, the parent quest finish feed and `is_accepted_by_request`.
+  - [ ] **In-game:** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the request
+    cmd ids are in the 7.2 schema, in a city whose request board is open, open the board; this week's requests
+    show, one can be accepted, and finishing its quest pays the request's reward once.
+- `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
+  go to their `add_exp`, the rest through player-core's grant.
+- `src/routine.rs`: `Routines` (official `PlayerRoutineComp`): the snow mountain draw on its
+  weekly policy, open and close from offerings, the kill, gather and challenge feeds, host and
+  guest credit, delayed unloads, `world_notify` and `PlayerRoutineDataNotify` (rank 4600).
+  - [ ] **In-game:** once the seam feeds `on_monster_died` and sends `world_notify` on world
+    entry, raise the Dragonspine tree to its routine level; the routine markers show, clearing
+    one pays its reward and the next 04:00 Monday redraws them.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara, routine and enemy pack, recording this crate's events and intents.
+- `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
+  items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
+  - [ ] **In-game:** once the tribal messages are recovered, in Natlan, open an unlocked tribe's
+    reputation page; its level and exp show. Claim an explore reward once the tribe's area
+    percent is met; the reward arrives once and the tribe's exp rises.
+  - [ ] **In-game:** once the tribal messages are recovered, with `tribal_open_when_unresolved` at
+    its default, open a tribe page the client shows as unlocked and claim a reached level reward;
+    it arrives once. With it `false`, the same claim is refused as not open.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
-  `TRIGGER_FINISH_BLOSSOM_PROGRESS` and `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.
+  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM` and
+  `TRIGGER_FINISH_ROUTINE`.

@@ -1,26 +1,28 @@
 //! City reputation, official `CityReputation`: level and exp, the level, explore and quest claims.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::open_state;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
     ActionReasonType, CityReputationDataNotify, CityReputationExploreInfo, CityReputationHuntInfo,
     CityReputationInfo, CityReputationLevelupNotify, CityReputationQuestInfo,
-    CityReputationRequestInfo, CityReputationSimpleInfo, GetCityReputationInfoReq,
-    GetCityReputationInfoRsp, GetCityReputationMapInfoReq, GetCityReputationMapInfoRsp,
-    TakeCityReputationExploreRewardReq, TakeCityReputationExploreRewardRsp,
-    TakeCityReputationLevelRewardReq, TakeCityReputationLevelRewardRsp,
-    TakeCityReputationParentQuestReq, TakeCityReputationParentQuestRsp,
+    CityReputationSimpleInfo, GetCityReputationInfoReq, GetCityReputationInfoRsp,
+    GetCityReputationMapInfoReq, GetCityReputationMapInfoRsp, TakeCityReputationExploreRewardReq,
+    TakeCityReputationExploreRewardRsp, TakeCityReputationLevelRewardReq,
+    TakeCityReputationLevelRewardRsp, TakeCityReputationParentQuestReq,
+    TakeCityReputationParentQuestRsp,
 };
 use open_shen_resources::{EntranceCondType, ExplorationTables, ReputationEntrance, ResourcePack};
 use open_shen_types::{ItemCount, ItemId, MainQuestId, QuestId, Retcode};
 
+use crate::request::{self, RequestSlot};
 use crate::reward::{self, RewardPlan};
-use crate::{CityId, conds, daily, explore, open_state as names, send_to};
+use crate::{CityId, conds, daily, explore, hunting, open_state as names, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reputation(pub BTreeMap<CityId, CityReputation>);
@@ -33,6 +35,13 @@ pub struct CityReputation {
     pub level_rewards: BTreeSet<u32>,
     pub parent_quest_rewards: BTreeSet<MainQuestId>,
     pub explore_rewards: BTreeSet<u32>,
+    /// Keyed by request id, in the order the client lists them.
+    pub requests: BTreeMap<u32, RequestSlot>,
+    /// Request ids of past weeks, oldest first; the draw leaves them out.
+    pub history: VecDeque<u32>,
+    pub last_request_refresh: u32,
+    /// Set by a refresh, cleared by an accept in this city.
+    pub new_request: bool,
 }
 
 impl Default for CityReputation {
@@ -43,6 +52,10 @@ impl Default for CityReputation {
             level_rewards: BTreeSet::new(),
             parent_quest_rewards: BTreeSet::new(),
             explore_rewards: BTreeSet::new(),
+            requests: BTreeMap::new(),
+            history: VecDeque::new(),
+            last_request_refresh: 0,
+            new_request: false,
         }
     }
 }
@@ -61,6 +74,15 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     let mut reputation = entity.entry::<Reputation>().or_default().into_mut();
     for city in cities {
         reputation.0.entry(city).or_default();
+    }
+
+    request::refresh_all(world, player);
+}
+
+/// Official `onDailyRefresh`: the weekly request draw is checked each day.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        request::refresh_all(world, event.player);
     }
 }
 
@@ -144,7 +166,7 @@ fn max_level(tables: &ExplorationTables, city: CityId) -> u32 {
 }
 
 /// Official `checkCityReputationOpen`, without the feature switch.
-fn check_open(world: &World, player: Entity, city: CityId) -> Result<(), Retcode> {
+pub(crate) fn check_open(world: &World, player: Entity, city: CityId) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .exploration()
@@ -159,7 +181,7 @@ fn check_open(world: &World, player: Entity, city: CityId) -> Result<(), Retcode
 }
 
 /// Official `isEntranceOpen`: a city with no row for the entrance has it open.
-fn is_entrance_open(
+pub(crate) fn is_entrance_open(
     world: &World,
     player: Entity,
     city: CityId,
@@ -184,11 +206,11 @@ fn is_entrance_open(
     })
 }
 
-fn record(world: &World, player: Entity, city: CityId) -> Option<CityReputation> {
+pub(crate) fn record(world: &World, player: Entity, city: CityId) -> Option<CityReputation> {
     world.get::<Reputation>(player)?.0.get(&city).cloned()
 }
 
-fn store(world: &mut World, player: Entity, city: CityId, record: CityReputation) {
+pub(crate) fn store(world: &mut World, player: Entity, city: CityId, record: CityReputation) {
     let mut entity = world.entity_mut(player);
     let mut reputation = entity.entry::<Reputation>().or_default().into_mut();
     reputation.0.insert(city, record);
@@ -203,11 +225,14 @@ fn city_parent_quests(tables: &ExplorationTables, city: CityId) -> Vec<MainQuest
         .collect()
 }
 
-/// Official `hasReward`, hunting aside: a reached level, quest or explore reward not taken.
+/// Official `hasReward`: a reached level, quest, explore or bounty reward not taken.
 fn has_reward(world: &World, player: Entity, city: CityId, record: &CityReputation) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     if (1..=record.level).any(|level| !record.level_rewards.contains(&level)) {
+        return true;
+    }
+    if hunting::has_reward(world, player, city) {
         return true;
     }
     let quests = city_parent_quests(tables, city);
@@ -227,7 +252,7 @@ fn has_reward(world: &World, player: Entity, city: CityId, record: &CityReputati
     })
 }
 
-fn in_own_world(world: &World, player: Entity) -> bool {
+pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
     WorldFacts::of(world, player).in_own_world
 }
 
@@ -239,9 +264,13 @@ fn next_refresh_secs(world: &World) -> u32 {
     u32::try_from(next.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Official `CityReputation::toClient`; requests and bounties are not built, so their lists are empty.
-fn info(world: &World, player: Entity, city: CityId) -> Result<CityReputationInfo, Retcode> {
+/// Official `CityReputation::toClient`.
+fn info(world: &mut World, player: Entity, city: CityId) -> Result<CityReputationInfo, Retcode> {
     check_open(world, player, city)?;
+    let request_open = is_entrance_open(world, player, city, ReputationEntrance::Request);
+    if request_open {
+        request::try_refresh(world, player, city);
+    }
     let record = record(world, player, city).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
@@ -264,15 +293,11 @@ fn info(world: &World, player: Entity, city: CityId) -> Result<CityReputationInf
             .collect();
     }
 
-    let request_open = is_entrance_open(world, player, city, ReputationEntrance::Request);
     let mut next_refresh_time = 0;
     if request_open {
         next_refresh_time = next_refresh_secs(world);
     }
-    let request_info = CityReputationRequestInfo {
-        is_open: request_open,
-        ..CityReputationRequestInfo::default()
-    };
+    let request_info = request::request_info(&record, request_open);
 
     let explore_open = is_entrance_open(world, player, city, ReputationEntrance::Explore);
     let mut explore_info = CityReputationExploreInfo {
@@ -290,6 +315,8 @@ fn info(world: &World, player: Entity, city: CityId) -> Result<CityReputationInf
     }
     let hunt_info = CityReputationHuntInfo {
         is_open: hunter_open,
+        cur_week_finish_num: hunting::week_finished_num(world, player),
+        has_reward: hunting::has_reward(world, player, city),
         ..CityReputationHuntInfo::default()
     };
 
@@ -302,6 +329,7 @@ fn info(world: &World, player: Entity, city: CityId) -> Result<CityReputationInf
         explore_info: Some(explore_info),
         hunt_info: Some(hunt_info),
         next_refresh_time,
+        total_accept_request_num: request::accepted_num(world, player),
         ..CityReputationInfo::default()
     })
 }
@@ -332,7 +360,7 @@ pub(crate) fn on_get_info(
     }
 }
 
-/// Official `getCityReputationMapInfo`: no request is ever new while requests are unbuilt.
+/// Official `getCityReputationMapInfo`: requests are new only while every open board is.
 pub(crate) fn on_get_map_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -343,18 +371,28 @@ pub(crate) fn on_get_map_info(
         return rsp;
     }
     let player = ctx.player;
+    let (mut open_boards, mut new_boards) = (0, 0);
     let records = world.get::<Reputation>(player).cloned().unwrap_or_default();
-    for (city, record) in &records.0 {
-        if check_open(world, player, *city).is_err() {
+    for (&city, record) in &records.0 {
+        if check_open(world, player, city).is_err() {
             continue;
         }
-        if has_reward(world, player, *city, record) {
+        if has_reward(world, player, city, record) {
             rsp.reward_city_list.push(city.0);
         }
-        if is_entrance_open(world, player, *city, ReputationEntrance::Hunter) {
+        request::try_refresh(world, player, city);
+        if is_entrance_open(world, player, city, ReputationEntrance::Request) {
+            open_boards += 1;
+            if self::record(world, player, city).is_some_and(|record| record.new_request) {
+                new_boards += 1;
+            }
+        }
+        if is_entrance_open(world, player, city, ReputationEntrance::Hunter) {
             rsp.unlock_hunting_city_list.push(city.0);
         }
     }
+    rsp.is_new_request = open_boards > 0 && new_boards == open_boards;
+    rsp.is_new_hunting = !rsp.unlock_hunting_city_list.is_empty() && hunting::is_new(world, player);
 
     rsp
 }

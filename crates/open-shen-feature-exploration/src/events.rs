@@ -57,3 +57,24 @@ pub struct BlossomProgressFinished {
 }
 
 impl Event for BlossomProgressFinished {}
+
+/// Official `AranaraCollectionStateChangeEvent`; player-quest's state cond re-checks on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AranaraStateChanged {
+    pub uid: Uid,
+    pub collection_type: u32,
+    pub id: u32,
+    pub state: u32,
+}
+
+impl Event for AranaraStateChanged {}
+
+/// Official `RoutineFinishEvent`, once per player credited, guests included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoutineFinished {
+    pub uid: Uid,
+    pub routine_type: u32,
+    pub routine_id: u32,
+}
+
+impl Event for RoutineFinished {}

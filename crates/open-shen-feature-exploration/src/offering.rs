@@ -20,7 +20,7 @@ use open_shen_types::{GroupId, ItemCount, Retcode};
 use tracing::{debug, warn};
 
 use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
-use crate::{open_state as names, reward, send_to};
+use crate::{open_state as names, reward, routine, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Offerings(pub BTreeMap<u32, OfferingRecord>);
@@ -322,6 +322,22 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
                     level: row.level,
                 };
                 request(world, notify);
+            }
+            OfferingActionType::OpenRoutine | OfferingActionType::CloseRoutine => {
+                let opens = action.action_type == OfferingActionType::OpenRoutine;
+                let done = routine::type_by_name(&action.param).is_some_and(|kind| {
+                    if opens {
+                        routine::open(world, player, kind)
+                    } else {
+                        routine::close(world, player, kind)
+                    }
+                });
+                if !done {
+                    warn!(
+                        "offering {}: routine action on {:?} failed",
+                        row.offering_id, action.param
+                    );
+                }
             }
             kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
         }

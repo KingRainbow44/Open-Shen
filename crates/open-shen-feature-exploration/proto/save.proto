@@ -24,6 +24,18 @@ message CityReputationBin {
   repeated uint32 taken_level_rewards = 4;
   repeated uint32 taken_parent_quests = 5;
   repeated uint32 taken_explore_rewards = 6;
+  repeated CityReputationRequestBin requests = 7;
+  // Oldest first.
+  repeated uint32 history_requests = 8;
+  uint32 last_request_refresh_time = 9;
+  bool is_new_request = 10;
+}
+
+// A quest id of 0 is a request not accepted.
+message CityReputationRequestBin {
+  uint32 request_id = 1;
+  uint32 quest_id = 2;
+  bool is_taken_reward = 3;
 }
 
 // The `feature-exploration/investigation` part: open chapters and target claims.
@@ -92,4 +104,75 @@ message BlossomInitialSectionBin {
   uint32 city_id = 1;
   uint32 section_id = 2;
   uint32 timestamp = 3;
+}
+
+// The `feature-exploration/tribal` part: one record per Natlan tribe, recovered from the 7.2 data.
+message TribesCompBin {
+  repeated TribeBin tribes = 1;
+}
+
+message TribeBin {
+  uint32 tribe_id = 1;
+  uint32 level = 2;
+  uint32 exp = 3;
+  repeated uint32 taken_level_rewards = 4;
+  repeated uint32 taken_explore_rewards = 5;
+  repeated uint32 taken_parent_quests = 6;
+}
+
+// The `feature-exploration/hunting` part, official `PlayerHuntingCompBin`; a chase is not saved.
+message HuntingCompBin {
+  repeated HuntingOfferBin offers = 1;
+  repeated HuntingPairBin week_finished = 2;
+  uint32 last_refresh_time = 3;
+  repeated uint32 week_refresh_ids = 4;
+  repeated uint32 week_monster_ids = 5;
+  bool is_new_hunting = 6;
+}
+
+message HuntingPairBin {
+  uint32 refresh_id = 1;
+  uint32 monster_config_id = 2;
+}
+
+// `difficulty` is the 3.4 code; `state` is the client's `HuntingOfferState`.
+message HuntingOfferBin {
+  HuntingPairBin pair = 1;
+  uint32 city_id = 2;
+  uint32 difficulty = 3;
+  uint32 state = 4;
+}
+
+// The `feature-exploration/aranara` part, official `PlayerAranaraCollectionCompBin`.
+message AranaraCompBin {
+  repeated AranaraSuiteBin suites = 1;
+}
+
+// `states` maps a collection id to its state; state 0 is never saved.
+message AranaraSuiteBin {
+  uint32 collection_type = 1;
+  map<uint32, uint32> states = 2;
+}
+
+// The `feature-exploration/fishing` part, official `PlayerFishingCompBin`.
+message FishingCompBin {
+  uint32 last_fish_rod = 1;
+}
+
+// The `feature-exploration/routine` part, official `PlayerRoutineCompBin`; unloads not saved.
+message RoutineCompBin {
+  repeated RoutineTypeBin types = 1;
+}
+
+message RoutineTypeBin {
+  uint32 routine_type = 1;
+  uint32 finished_num = 2;
+  uint32 last_refresh_time = 3;
+  repeated RoutineBin routines = 4;
+}
+
+message RoutineBin {
+  uint32 routine_id = 1;
+  uint32 progress = 2;
+  bool is_finished = 3;
 }

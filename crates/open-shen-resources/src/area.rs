@@ -20,6 +20,7 @@ use crate::excel::achievement::{
     AchievementGoalRow, AchievementRow, AnimalCodexRow, MaterialCodexRow, PushTipsCodexRow,
     QuestCodexRow, ViewCodexRow, WeaponCodexRow,
 };
+use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
@@ -39,13 +40,16 @@ use crate::excel::exploration::{
     CityLevelupRow, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow,
     ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReviseLevelGrowRow,
+    ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
 };
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
 use crate::excel::gallery::GalleryRow;
+use crate::excel::hunting::{
+    HuntingGroupRow, HuntingMonsterRow, HuntingRefreshRow, HuntingRegionRow,
+};
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
@@ -62,6 +66,7 @@ use crate::excel::player::{
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::reward::RewardRow;
+use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow,
     SceneRow, SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
@@ -70,6 +75,7 @@ use crate::excel::scene::{
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
+use crate::excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -180,6 +186,7 @@ const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/PhotographPosenameExcelConfigData.json",
     "ExcelBinOutput/PhotographExpressionExcelConfigData.json",
 ];
+const ARANARA_COLLECTION_EXCEL: &str = "ExcelBinOutput/AranaraCollectionExcelConfigData.json";
 const BLOSSOM_CAMP_EXCEL: &str = "ExcelBinOutput/BlossomGroupsExcelConfigData.json";
 const BLOSSOM_CHEST_EXCEL: &str = "ExcelBinOutput/BlossomChestExcelConfigData.json";
 const BLOSSOM_OPEN_EXCEL: &str = "ExcelBinOutput/BlossomOpenExcelConfigData.json";
@@ -187,14 +194,25 @@ const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigDat
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
+const HUNTING_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingMonsterExcelConfigData.json";
+const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigData.json";
+const HUNTING_REGION_EXCEL: &str = "ExcelBinOutput/HuntingRegionExcelConfigData.json";
 const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
 const OFFERING_OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OfferingOpenStateConfigData.json";
 const OFFERING_VERSION_EXCEL: &str = "ExcelBinOutput/OfferingVersionExcelConfigData.json";
 const REPUTATION_CITY_EXCEL: &str = "ExcelBinOutput/ReputationCityExcelConfigData.json";
 const REPUTATION_LEVEL_EXCEL: &str = "ExcelBinOutput/ReputationLevelExcelConfigData.json";
 const REPUTATION_EXPLORE_EXCEL: &str = "ExcelBinOutput/ReputationExploreExcelConfigData.json";
+const REPUTATION_REQUEST_EXCEL: &str = "ExcelBinOutput/ReputationRequestExcelConfigData.json";
 const REPUTATION_QUEST_EXCEL: &str = "ExcelBinOutput/ReputationQuestExcelConfigData.json";
 const REPUTATION_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ReputationEntranceExcelConfigData.json";
+const ROUTINE_DETAIL_EXCEL: &str = "ExcelBinOutput/RoutineDetailExcelConfigData.json";
+const ROUTINE_TYPE_EXCEL: &str = "ExcelBinOutput/RoutineTypeExcelConfigData.json";
+const TRIBE_EXCEL: &str = "ExcelBinOutput/TribalReputationExcelConfigData.json";
+const TRIBE_LEVEL_EXCEL: &str = "ExcelBinOutput/TribalReputationLevelExcelConfigData.json";
+const TRIBE_EXPLORE_EXCEL: &str = "ExcelBinOutput/TribalReputationExploreExcelConfigData.json";
+const TRIBE_QUEST_EXCEL: &str = "ExcelBinOutput/TribalReputationQuestExcelConfigData.json";
 const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
 const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
 const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
@@ -503,6 +521,7 @@ pub struct TowerTables {
 /// Statues, offerings, explore points, city reputation and the handbook (plan 069).
 #[derive(Debug, Default)]
 pub struct ExplorationTables {
+    pub aranara_collections: Table<AranaraCollectionRow>,
     pub blossom_camps: Table<BlossomCampRow>,
     pub blossom_chests: Table<BlossomChestRow>,
     /// Keyed by city id.
@@ -513,13 +532,20 @@ pub struct ExplorationTables {
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
+    pub hunting_groups: Table<HuntingGroupRow>,
+    pub hunting_monsters: Table<HuntingMonsterRow>,
+    pub hunting_refreshes: Table<HuntingRefreshRow>,
+    pub hunting_regions: Table<HuntingRegionRow>,
     pub reputation_cities: Table<ReputationCityRow>,
     /// Keyed by city and level.
     pub reputation_levels: Table<ReputationLevelRow>,
     pub reputation_explores: Table<ReputationExploreRow>,
     pub reputation_quests: Table<ReputationQuestRow>,
+    pub reputation_requests: Table<ReputationRequestRow>,
     /// Keyed by city and entrance.
     pub reputation_entrances: Table<ReputationEntranceRow>,
+    pub routine_details: Table<RoutineDetailRow>,
+    pub routine_types: Table<RoutineTypeRow>,
     pub investigations: Table<InvestigationRow>,
     pub investigation_targets: Table<InvestigationTargetRow>,
     pub investigation_monsters: Table<InvestigationMonsterRow>,
@@ -527,6 +553,11 @@ pub struct ExplorationTables {
     pub offering_levels: Table<OfferingLevelRow>,
     pub offering_open_states: Table<OfferingOpenStateRow>,
     pub offering_versions: Table<OfferingVersionRow>,
+    pub tribes: Table<TribeRow>,
+    /// Keyed by tribe and level.
+    pub tribe_levels: Table<TribeLevelRow>,
+    pub tribe_explores: Table<TribeExploreRow>,
+    pub tribe_quests: Table<TribeQuestRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1203,6 +1234,7 @@ impl ExplorationTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
+            aranara_collections: load.read_table(ARANARA_COLLECTION_EXCEL),
             blossom_camps: load.read_table(BLOSSOM_CAMP_EXCEL),
             blossom_chests: load.read_table(BLOSSOM_CHEST_EXCEL),
             blossom_opens: load.read_table(BLOSSOM_OPEN_EXCEL),
@@ -1211,23 +1243,35 @@ impl ExplorationTables {
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
+            hunting_groups: load.read_table(HUNTING_GROUP_EXCEL),
+            hunting_monsters: load.read_table(HUNTING_MONSTER_EXCEL),
+            hunting_refreshes: load.read_table(HUNTING_REFRESH_EXCEL),
+            hunting_regions: load.read_table(HUNTING_REGION_EXCEL),
             reputation_cities: load.read_table(REPUTATION_CITY_EXCEL),
             reputation_levels: load.read_table(REPUTATION_LEVEL_EXCEL),
             reputation_explores: load.read_table(REPUTATION_EXPLORE_EXCEL),
             reputation_quests: load.read_table(REPUTATION_QUEST_EXCEL),
+            reputation_requests: load.read_table(REPUTATION_REQUEST_EXCEL),
             reputation_entrances: load.read_table(REPUTATION_ENTRANCE_EXCEL),
+            routine_details: load.read_table(ROUTINE_DETAIL_EXCEL),
+            routine_types: load.read_table(ROUTINE_TYPE_EXCEL),
             investigations: load.read_table(INVESTIGATION_EXCEL),
             investigation_targets: load.read_table(INVESTIGATION_TARGET_EXCEL),
             investigation_monsters: load.read_table(INVESTIGATION_MONSTER_EXCEL),
             offering_levels: load.read_table(OFFERING_LEVEL_EXCEL),
             offering_open_states: load.read_table(OFFERING_OPEN_STATE_EXCEL),
             offering_versions: load.read_table(OFFERING_VERSION_EXCEL),
+            tribes: load.read_table(TRIBE_EXCEL),
+            tribe_levels: load.read_table(TRIBE_LEVEL_EXCEL),
+            tribe_explores: load.read_table(TRIBE_EXPLORE_EXCEL),
+            tribe_quests: load.read_table(TRIBE_QUEST_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
+            self.aranara_collections.len(),
             self.blossom_camps.len(),
             self.blossom_chests.len(),
             self.blossom_opens.len(),
@@ -1236,17 +1280,28 @@ impl ExplorationTables {
             self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.explore_totals.len(),
+            self.hunting_groups.len(),
+            self.hunting_monsters.len(),
+            self.hunting_refreshes.len(),
+            self.hunting_regions.len(),
             self.reputation_cities.len(),
             self.reputation_levels.len(),
             self.reputation_explores.len(),
             self.reputation_quests.len(),
+            self.reputation_requests.len(),
             self.reputation_entrances.len(),
+            self.routine_details.len(),
+            self.routine_types.len(),
             self.investigations.len(),
             self.investigation_targets.len(),
             self.investigation_monsters.len(),
             self.offering_levels.len(),
             self.offering_open_states.len(),
             self.offering_versions.len(),
+            self.tribes.len(),
+            self.tribe_levels.len(),
+            self.tribe_explores.len(),
+            self.tribe_quests.len(),
         ]
     }
 }

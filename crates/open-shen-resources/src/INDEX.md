@@ -113,6 +113,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view and push
   tip codex rows.
+- `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
+  reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;
@@ -147,7 +149,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
-  `ReputationCityRow`, `ReputationLevelRow`, `ReputationExploreRow`, `ReputationQuestRow`,
+  `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
+  `ReputationRequestRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
   `InvestigationRow`, `InvestigationTargetRow` (a watcher `TriggerConfig`) and
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
@@ -171,6 +174,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   without the folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
+  `HuntingRegionRow`, `HuntingGroupRow` and their `HuntingDifficulty` (with its 3.4 code),
+  `HuntingPointType` and `HuntingPosType`.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
@@ -212,6 +218,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findDropId`.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
+- `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
+  `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint` and
   `is_transient_dungeon`, `WorldAreaRow` and `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`,
@@ -233,6 +241,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `TowerScheduleDetail`s (padding dropped, a bad time fails the load), `TowerFloorRow`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.
+- `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
+  4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,

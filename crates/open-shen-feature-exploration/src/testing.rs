@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::{self, AddNotify, AvatarDepots, ProudSkillId};
 use open_shen_player_core::basic::cond::{self, CondKey, CondKind, register_cond};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
@@ -24,29 +25,35 @@ use open_shen_proto::game::{
     TakeInvestigationTargetRewardReq,
 };
 use open_shen_resources::{
-    AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
-    BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
-    CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, DropTables, EntranceCond,
-    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, InvestigationMonsterRow,
-    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
-    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, ReviseLevelGrowRow,
-    RewardRow, SceneTables, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    AranaraCollectionRow, AranaraCollectionType, AvatarRow, AvatarTables, BlossomCampRow,
+    BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType,
+    BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
+    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, DropTables, EntranceCond,
+    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, HuntingDifficulty, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingRefreshRow, HuntingRegionRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
+    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
+    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow,
+    RewardRow, RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType,
+    RoutineTypeRow, SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
     WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, Uid, UnixMillis,
-    Vec3,
+    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId,
+    SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
 use crate::events::{
-    BlossomProgressFinished, CityActionRequested, CityLevelChanged, NotifyOfferingGroup,
-    OfferingLevelChanged,
+    AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
+    NotifyOfferingGroup, OfferingLevelChanged, RoutineFinished,
 };
 use crate::groups::GroupRequest;
+use crate::hunting::HuntingReads;
 use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -59,7 +66,7 @@ pub(crate) const DAY_SECS: u32 = 86_400;
 /// Made up, as is every id below; its areas total 100 and 25 explore points.
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA_1: u32 = 1;
-const AREA_2: u32 = 2;
+pub(crate) const AREA_2: u32 = 2;
 /// Mondstadt's official id, which the city row names.
 const CITY_OPEN_STATE: u32 = 800;
 pub(crate) const HOME_OPEN_STATE: u32 = 1500;
@@ -67,6 +74,13 @@ pub(crate) const HOME_OPEN_STATE: u32 = 1500;
 const MANUAL_OPEN_STATE: u32 = 1101;
 
 pub(crate) const GEM: ItemId = ItemId(9001);
+
+/// Fishing talents in `CITY`: one extra always, two extra always, five extra never.
+pub(crate) const FISH_TALENT: u32 = 501;
+pub(crate) const FISH_TALENT_TWO: u32 = 502;
+pub(crate) const FISH_TALENT_NEVER: u32 = 503;
+const FISHER: AvatarId = AvatarId(10000021);
+const FISHER_WEAPON: ItemId = ItemId(11101);
 /// Sorts before `GEM`, so a reward lists it first.
 pub(crate) const CITY_EXP_ITEM: ItemId = ItemId(315);
 pub(crate) const LEVEL_1_GEMS: u32 = 10;
@@ -146,6 +160,41 @@ pub(crate) const BLOSSOM_REVISE_LEVEL: u32 = 5;
 /// Where the test reads place every group, in `CITY_SCENE`.
 pub(crate) const BLOSSOM_POS: Vec3 = Vec3::new(1.0, 2.0, 3.0);
 
+/// Group 1's board: one request of each npc is drawn, two at a time.
+pub(crate) const NPC_1_REQUESTS: [u32; 2] = [11, 12];
+pub(crate) const NPC_2_REQUESTS: [u32; 2] = [21, 22];
+/// Its quest has no row in the pack.
+pub(crate) const REQUEST_NO_QUEST: u32 = 31;
+/// Level 4's group holds only this one.
+pub(crate) const GROUP_2_REQUEST: u32 = 41;
+/// City exp every request pays.
+pub(crate) const REQUEST_EXP: u32 = 50;
+const REQUEST_REWARD: RewardId = RewardId(8109);
+
+/// A request's quest; its main quest takes the request's own id.
+pub(crate) fn request_quest(request_id: u32) -> QuestId {
+    QuestId(request_id * 100 + 1)
+}
+
+/// The bounty region's center, where the test avatar walks in.
+pub(crate) const HUNT_CENTER: Vec3 = Vec3::new(100.0, 0.0, 100.0);
+/// The first lies ahead of the avatar toward the final group, the second behind it.
+pub(crate) const HUNT_CLUE_GROUPS: [GroupId; 2] = [GroupId(133002001), GroupId(133002002)];
+pub(crate) const HUNT_FINAL_GROUP: GroupId = GroupId(133002003);
+pub(crate) const HUNT_GEMS: u32 = 40;
+const HUNT_REWARD: RewardId = RewardId(8110);
+
+/// Its open state resolves to no id; its one area is `AREA_2`, and it tops out at level 2.
+pub(crate) const TRIBE: u32 = 1;
+/// Opens with `HOME_OPEN_STATE`, which the test player never has.
+pub(crate) const TRIBE_CLOSED: u32 = 2;
+pub(crate) const TRIBE_CITY: u32 = 6;
+pub(crate) const TRIBE_EXP_ITEM: ItemId = ItemId(319);
+/// Needs 20% of `AREA_2`; pays 50 tribe exp.
+pub(crate) const TRIBE_EXPLORE_20: u32 = 201;
+pub(crate) const TRIBE_PARENT_QUEST: u32 = 15000;
+const TRIBE_EXPLORE_REWARD: RewardId = RewardId(8108);
+
 /// Locked behind `MONSTER_UNLOCK_QUEST`.
 pub(crate) const MONSTER_LOCKED: u32 = 1;
 pub(crate) const MONSTER_NEVER_MARKED: u32 = 2;
@@ -161,13 +210,52 @@ fn reward(reward_id: RewardId, lines: &[(ItemId, u32)]) -> RewardRow {
     }
 }
 
+/// Levels 1 to 3 draw two requests from group 1, level 4 from group 2; one may be accepted.
 fn level(level: u32, next_level_exp: u32) -> ReputationLevelRow {
     ReputationLevelRow {
         city_id: CITY,
         level,
         next_level_exp,
         reward_id: LEVEL_REWARD,
+        request_group_id: if level < 4 { 1 } else { 2 },
+        request_num: 2,
+        request_accept_num: 1,
     }
+}
+
+fn requests() -> Vec<ReputationRequestRow> {
+    let request = |request_id, group_id, npc_id| ReputationRequestRow {
+        request_id,
+        group_id,
+        npc_id,
+        quest_id: request_quest(request_id),
+        reward_id: REQUEST_REWARD,
+        weight: 10,
+    };
+    let mut rows: Vec<_> = NPC_1_REQUESTS
+        .iter()
+        .map(|&id| request(id, 1, 1))
+        .chain(NPC_2_REQUESTS.iter().map(|&id| request(id, 1, 2)))
+        .collect();
+    rows.push(request(REQUEST_NO_QUEST, 1, 3));
+    rows.push(request(GROUP_2_REQUEST, 2, 4));
+    rows
+}
+
+fn quest_tables() -> QuestTables {
+    let sub = |request_id: u32| SubQuestRow {
+        id: request_quest(request_id),
+        main: MainQuestId(request_id),
+        ..SubQuestRow::default()
+    };
+    let ids = NPC_1_REQUESTS.into_iter().chain(NPC_2_REQUESTS);
+    let subs = ids.chain([GROUP_2_REQUEST]).map(sub).collect();
+    QuestTables::new(
+        Table::default(),
+        Table::from_rows("subs", subs).unwrap(),
+        Table::default(),
+        Table::default(),
+    )
 }
 
 fn entrance(
@@ -338,8 +426,14 @@ fn scene_tables() -> SceneTables {
         area_id1: id,
         area_id2: 0,
     };
+    let weekly = RefreshPolicyRow {
+        id: ROUTINE_REFRESH,
+        refresh_type: RefreshType::Weekly,
+        time: vec![14400],
+    };
     SceneTables {
         cities: Table::from_rows("cities", vec![city]).unwrap(),
+        refresh_policies: Table::from_rows("refresh policies", vec![weekly]).unwrap(),
         world_areas: Table::from_rows("world areas", vec![area(AREA_1), area(AREA_2)]).unwrap(),
         ..SceneTables::default()
     }
@@ -457,6 +551,204 @@ fn test_reads() -> BlossomReads {
     }
 }
 
+fn tribal_tables(tables: &mut ExplorationTables) {
+    let tribe = |tribe_id, open_state: &str| TribeRow {
+        tribe_id,
+        city_id: TRIBE_CITY,
+        open_state: open_state.into(),
+        explore_area_vec: vec![AREA_2],
+        virtual_item_id: if tribe_id == TRIBE {
+            TRIBE_EXP_ITEM
+        } else {
+            ItemId(320)
+        },
+    };
+    let level = |level, next_level_exp| TribeLevelRow {
+        tribe_id: TRIBE,
+        level,
+        next_level_exp,
+        reward_id: LEVEL_REWARD,
+    };
+    let explore = TribeExploreRow {
+        explore_id: TRIBE_EXPLORE_20,
+        tribe_id: TRIBE,
+        explore_progress: 20,
+        reward_id: TRIBE_EXPLORE_REWARD,
+    };
+    let quest = TribeQuestRow {
+        tribe_id: TRIBE,
+        parent_quest_id: MainQuestId(TRIBE_PARENT_QUEST),
+        reward_id: QUEST_REWARD,
+    };
+    let tribes = vec![
+        tribe(TRIBE, "OPEN_STATE_TRIBAL_REPUTATION_TEST"),
+        tribe(TRIBE_CLOSED, "OPEN_STATE_HOME"),
+    ];
+    let levels = vec![level(0, 100), level(1, 100), level(2, 0)];
+    tables.tribes = Table::from_rows("tribes", tribes).unwrap();
+    tables.tribe_levels = Table::from_rows("tribe levels", levels).unwrap();
+    tables.tribe_explores = Table::from_rows("tribe explores", vec![explore]).unwrap();
+    tables.tribe_quests = Table::from_rows("tribe quests", vec![quest]).unwrap();
+}
+
+/// Draws `ROUTINE_SPECIAL_NUM` of the two tagged, then the normal one, then the backup.
+pub(crate) const ROUTINE_SPECIAL: [u32; 2] = [10001, 10002];
+pub(crate) const ROUTINE_NORMAL: u32 = 10003;
+pub(crate) const ROUTINE_BACKUP: u32 = 10004;
+pub(crate) const ROUTINE_REFRESH_NUM: u32 = 3;
+/// The second finish of a week pays nothing.
+pub(crate) const ROUTINE_REWARD_LIMIT: u32 = 1;
+pub(crate) const ROUTINE_UNLOAD_SECS: u64 = 60;
+pub(crate) const ROUTINE_GEMS: u32 = 6;
+const ROUTINE_REWARD: RewardId = RewardId(8111);
+/// Weekly at Monday 04:00.
+const ROUTINE_REFRESH: u32 = 800001;
+
+/// A routine's group: 133008 then its id's last three digits.
+pub(crate) fn routine_group(routine_id: u32) -> GroupId {
+    GroupId(133_008_000 + routine_id % 1000)
+}
+
+fn routine_tables(tables: &mut ExplorationTables) {
+    let kind = RoutineTypeRow {
+        routine_type: RoutineType::SnowMountain,
+        refresh_num: ROUTINE_REFRESH_NUM,
+        reward_limit_num: ROUTINE_REWARD_LIMIT,
+        refresh_id: ROUTINE_REFRESH,
+        delay_unload_time: ROUTINE_UNLOAD_SECS as u32,
+    };
+    let row = |routine_id, tag, finish_type, progress| RoutineDetailRow {
+        routine_id,
+        routine_type: RoutineType::SnowMountain,
+        group_id: routine_group(routine_id),
+        tag,
+        reward_id: ROUTINE_REWARD,
+        finish_content: RoutineFinishContent {
+            finish_type,
+            progress,
+        },
+        ..RoutineDetailRow::default()
+    };
+    let [special_1, special_2] = ROUTINE_SPECIAL;
+    let details = vec![
+        row(special_1, 209, RoutineFinishType::KillMonster, 2),
+        row(special_2, 209, RoutineFinishType::Gather, 1),
+        row(ROUTINE_NORMAL, 0, RoutineFinishType::ChallengeFinish, 1),
+        RoutineDetailRow {
+            is_backup: true,
+            ..row(ROUTINE_BACKUP, 0, RoutineFinishType::KillMonster, 1)
+        },
+    ];
+    tables.routine_types = Table::from_rows("routine types", vec![kind]).unwrap();
+    tables.routine_details = Table::from_rows("routines", details).unwrap();
+}
+
+/// Two catalog collections and one of type 0.
+pub(crate) const ARANARA_1: u32 = 1;
+pub(crate) const ARANARA_2: u32 = 2;
+pub(crate) const ARANARA_UNTYPED: u32 = 3;
+
+fn aranara_tables(tables: &mut ExplorationTables) {
+    let row = |id, kind| AranaraCollectionRow { id, kind };
+    let rows = vec![
+        row(ARANARA_1, AranaraCollectionType::CatalogV1),
+        row(ARANARA_2, AranaraCollectionType::CatalogV1),
+        row(ARANARA_UNTYPED, AranaraCollectionType::None),
+    ];
+    tables.aranara_collections = Table::from_rows("aranara", rows).unwrap();
+}
+
+/// One region of two monster clues and a final group; one clue before the final.
+fn hunting_tables(tables: &mut ExplorationTables) {
+    let difficulties = HuntingDifficulty::ALL;
+    let refreshes = (1..)
+        .zip(difficulties)
+        .map(|(id, difficulty)| HuntingRefreshRow {
+            id,
+            city_id: CITY,
+            region_id: 101,
+            difficulty,
+            finish_reward_id: HUNT_REWARD,
+        });
+    let monsters = (10001..)
+        .zip(difficulties)
+        .map(|(config_id, difficulty)| HuntingMonsterRow {
+            config_id,
+            city_list: vec![CITY],
+            difficulty,
+            limit_time: 600,
+            search_point_num: 1,
+            ..HuntingMonsterRow::default()
+        });
+    let region = HuntingRegionRow {
+        id: 101,
+        center_pos_list: vec![HUNT_CENTER.x, HUNT_CENTER.y, HUNT_CENTER.z],
+        center_radius: 100,
+        clue_group: HUNT_CLUE_GROUPS.to_vec(),
+        destination_group: vec![HUNT_FINAL_GROUP],
+        certain_final_monster_id: Vec::new(),
+    };
+    let group = |group_id, point_type| HuntingGroupRow {
+        group_id,
+        region_id: 101,
+        point_type,
+        ref_index: vec![1001],
+        ..HuntingGroupRow::default()
+    };
+    let groups = vec![
+        group(HUNT_CLUE_GROUPS[0], HuntingPointType::Monster),
+        group(HUNT_CLUE_GROUPS[1], HuntingPointType::Monster),
+        group(HUNT_FINAL_GROUP, HuntingPointType::Final),
+    ];
+    tables.hunting_refreshes = Table::from_rows("refreshes", refreshes.collect()).unwrap();
+    tables.hunting_monsters = Table::from_rows("monsters", monsters.collect()).unwrap();
+    tables.hunting_regions = Table::from_rows("regions", vec![region]).unwrap();
+    tables.hunting_groups = Table::from_rows("groups", groups).unwrap();
+}
+
+/// Params as the 7.2 rows: city ids, chance per 10000, extra count.
+fn fishing_talents() -> Vec<ProudSkillRow> {
+    let talent = |proud_skill_id, params: [&str; 3]| ProudSkillRow {
+        proud_skill_id,
+        life_effect_type: "PROUD_EFFECT_FISHING_EXTRA_OUTPUT".into(),
+        life_effect_params: params.map(String::from).to_vec(),
+        ..ProudSkillRow::default()
+    };
+    let city = CITY.to_string();
+    vec![
+        talent(FISH_TALENT, [&city, "10000", "1"]),
+        talent(FISH_TALENT_TWO, [&format!("{city},3"), "10000", "2"]),
+        talent(FISH_TALENT_NEVER, [&city, "0", "5"]),
+    ]
+}
+
+/// Where the test avatar stands; `None` until a test moves it.
+#[derive(Resource, Default)]
+struct TestAvatar(Option<Vec3>);
+
+fn hunting_reads() -> HuntingReads {
+    HuntingReads {
+        avatar_pos: |world, _| {
+            world
+                .get_resource::<TestAvatar>()
+                .and_then(|avatar| avatar.0)
+        },
+        group_pos: |_, group| {
+            let ahead = match group {
+                group if group == HUNT_CLUE_GROUPS[0] => 70.0,
+                group if group == HUNT_CLUE_GROUPS[1] => -70.0,
+                group if group == HUNT_FINAL_GROUP => 90.0,
+                _ => return None,
+            };
+            Some(Vec3::new(
+                HUNT_CENTER.x,
+                HUNT_CENTER.y,
+                HUNT_CENTER.z + ahead,
+            ))
+        },
+    }
+}
+
 fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     let totals = [(AREA_1, 100), (AREA_2, 25)].map(|(area_id, total_exp)| ExploreAreaTotalRow {
         area_id,
@@ -551,6 +843,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         .unwrap(),
         reputation_explores: Table::from_rows("explores", vec![explore]).unwrap(),
         reputation_quests: Table::from_rows("quests", vec![quest]).unwrap(),
+        reputation_requests: Table::from_rows("requests", requests()).unwrap(),
         reputation_entrances: Table::from_rows("entrances", entrances).unwrap(),
         investigations: Table::from_rows("investigations", chapters).unwrap(),
         investigation_targets: Table::from_rows("targets", targets).unwrap(),
@@ -558,6 +851,10 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         ..ExplorationTables::default()
     };
     blossom_tables(&mut tables);
+    tribal_tables(&mut tables);
+    hunting_tables(&mut tables);
+    aranara_tables(&mut tables);
+    routine_tables(&mut tables);
     tables
 }
 
@@ -575,11 +872,25 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
     };
     let mut open_states = vec![closed(CITY_OPEN_STATE), manual, closed(HOME_OPEN_STATE)];
     open_states.extend(OFFERING_OPEN_STATES.map(closed));
+    let fisher = AvatarRow {
+        id: FISHER,
+        initial_weapon: FISHER_WEAPON,
+        ..AvatarRow::default()
+    };
     pack.set_avatar(AvatarTables {
+        avatars: Table::from_rows("avatars", vec![fisher]).unwrap(),
+        proud_skills: Table::from_rows("proud skills", fishing_talents()).unwrap(),
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
     });
-    pack.set_weapon(WeaponTables::default());
+    let weapon = WeaponRow {
+        id: FISHER_WEAPON,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
     let material = |id| MaterialRow {
         id,
         item_type: ItemType::Material,
@@ -587,10 +898,24 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         ..MaterialRow::default()
     };
     let materials = vec![material(OCULUS), material(FRUIT), material(GEM)];
+    let history = ConstValueRow {
+        name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
+        value: ["2", "3", "", "", "", ""].map(String::from).to_vec(),
+    };
+    let revise = ConstValueRow {
+        name: "CONST_VALUE_HUNTING_REVISE_LEVEL".into(),
+        value: ["0", "0", "0", "", "", ""].map(String::from).to_vec(),
+    };
+    let routine = ConstValueRow {
+        name: "CONST_VALUE_SNOW_MOUNTAIN_ROUTINE".into(),
+        value: ["209", "1", "", "", "", ""].map(String::from).to_vec(),
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![history, revise, routine]).unwrap(),
         ..ItemTables::default()
     });
+    pack.set_quest(quest_tables());
     pack.set_scene(scene_tables());
     let rewards = vec![
         reward(LEVEL_REWARD, &[(GEM, LEVEL_1_GEMS)]),
@@ -600,12 +925,20 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(CHAPTER_REWARD, &[(GEM, CHAPTER_GEMS)]),
         reward(CITY_LEVEL_REWARD, &[(GEM, CITY_LEVEL_2_GEMS)]),
         reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
+        reward(HUNT_REWARD, &[(GEM, HUNT_GEMS)]),
+        reward(ROUTINE_REWARD, &[(GEM, ROUTINE_GEMS)]),
+        reward(REQUEST_REWARD, &[(CITY_EXP_ITEM, REQUEST_EXP)]),
+        reward(
+            TRIBE_EXPLORE_REWARD,
+            &[(TRIBE_EXP_ITEM, 50), (GEM, EXPLORE_GEMS)],
+        ),
     ];
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
         ..DropTables::default()
     });
     pack.set_exploration(exploration_tables(entrances_closed));
+    pack.set_watcher(WatcherTables::default());
     pack
 }
 
@@ -641,6 +974,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.add(crate::PLUGIN);
         registrar.init_world(|world, _| {
             world.insert_resource(test_reads());
+            world.insert_resource(hunting_reads());
             register_cond(world, CondKind::QuestFinished, quest_finished);
             register_cond(world, CondKind::MainQuestFinished, quest_finished);
         });
@@ -650,6 +984,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<OfferingLevelChanged>);
         registrar.on_intent(record_intent::<GroupRequest>);
         registrar.on_event(record_event::<BlossomProgressFinished>);
+        registrar.on_event(record_event::<AranaraStateChanged>);
+        registrar.on_event(record_event::<RoutineFinished>);
     },
 };
 
@@ -760,6 +1096,27 @@ impl Harness {
         self.sent();
     }
 
+    /// Obtains `FISHER` with the given proud skills.
+    pub fn obtain_fisher(&mut self, skills: &[u32]) {
+        let reason = ActionReasonType::GM;
+        avatar::obtain(
+            &mut self.world,
+            self.player,
+            FISHER,
+            reason,
+            AddNotify::Skip,
+        );
+        let fisher = avatar::by_id(&self.world, self.player, FISHER).unwrap();
+        let mut depots = self.world.get_mut::<AvatarDepots>(fisher).unwrap();
+        let current = depots.current;
+        let state = depots.depots.entry(current).or_default();
+        state
+            .inherent_proud
+            .extend(skills.iter().copied().map(ProudSkillId));
+        self.settle();
+        self.sent();
+    }
+
     pub fn give(&mut self, item: ItemId, count: u32) {
         let line = ItemCount { item, count };
         let reason = ActionReason::new(ActionReasonType::GM);
@@ -789,6 +1146,10 @@ impl Harness {
         let rsp = self.call(city::on_levelup, req);
         self.settle();
         rsp
+    }
+
+    pub fn move_avatar(&mut self, at: Option<Vec3>) {
+        self.world.insert_resource(TestAvatar(at));
     }
 
     pub fn open_offerings(&mut self) {

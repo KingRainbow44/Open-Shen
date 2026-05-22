@@ -1,4 +1,9 @@
 # open_shen.feature_exploration; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AranaraCompBin
+  field 1 suites AranaraSuiteBin repeated
+message AranaraSuiteBin
+  field 1 collection_type uint32 implicit
+  field 2 states map<uint32,uint32> repeated
 message AreaBin
   field 1 area_id uint32 implicit
   field 2 points uint32 implicit
@@ -37,8 +42,33 @@ message CityReputationBin
   field 4 taken_level_rewards uint32 repeated
   field 5 taken_parent_quests uint32 repeated
   field 6 taken_explore_rewards uint32 repeated
+  field 7 requests CityReputationRequestBin repeated
+  field 8 history_requests uint32 repeated
+  field 9 last_request_refresh_time uint32 implicit
+  field 10 is_new_request bool implicit
+message CityReputationRequestBin
+  field 1 request_id uint32 implicit
+  field 2 quest_id uint32 implicit
+  field 3 is_taken_reward bool implicit
 message ExploreCompBin
   field 1 areas AreaBin repeated
+message FishingCompBin
+  field 1 last_fish_rod uint32 implicit
+message HuntingCompBin
+  field 1 offers HuntingOfferBin repeated
+  field 2 week_finished HuntingPairBin repeated
+  field 3 last_refresh_time uint32 implicit
+  field 4 week_refresh_ids uint32 repeated
+  field 5 week_monster_ids uint32 repeated
+  field 6 is_new_hunting bool implicit
+message HuntingOfferBin
+  field 1 pair HuntingPairBin implicit
+  field 2 city_id uint32 implicit
+  field 3 difficulty uint32 implicit
+  field 4 state uint32 implicit
+message HuntingPairBin
+  field 1 refresh_id uint32 implicit
+  field 2 monster_config_id uint32 implicit
 message InvestigationBin
   field 1 id uint32 implicit
   field 2 progress uint32 implicit
@@ -58,3 +88,23 @@ message OfferingsCompBin
   field 1 offerings OfferingBin repeated
 message ReputationCompBin
   field 1 cities CityReputationBin repeated
+message RoutineBin
+  field 1 routine_id uint32 implicit
+  field 2 progress uint32 implicit
+  field 3 is_finished bool implicit
+message RoutineCompBin
+  field 1 types RoutineTypeBin repeated
+message RoutineTypeBin
+  field 1 routine_type uint32 implicit
+  field 2 finished_num uint32 implicit
+  field 3 last_refresh_time uint32 implicit
+  field 4 routines RoutineBin repeated
+message TribeBin
+  field 1 tribe_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 exp uint32 implicit
+  field 4 taken_level_rewards uint32 repeated
+  field 5 taken_explore_rewards uint32 repeated
+  field 6 taken_parent_quests uint32 repeated
+message TribesCompBin
+  field 1 tribes TribeBin repeated

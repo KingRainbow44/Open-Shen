@@ -1,0 +1,10 @@
+[
+  {
+    "finishContent": {"finishType": "ROUTINE_FINISH_KILL_MONSTER", "progress": 4},
+    "groupId": 133008402,
+    "isBackup": true,
+    "rewardId": 311001,
+    "routineId": 10001,
+    "routineType": "ROUTINE_SNOW_MOUNTAIN"
+  }
+]

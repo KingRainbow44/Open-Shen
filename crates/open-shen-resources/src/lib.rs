@@ -73,6 +73,7 @@ pub use excel::achievement::{
     AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, MaterialCodexRow,
     PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
 };
+pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarIdentityType, AvatarLevelRow,
     AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
@@ -110,7 +111,7 @@ pub use excel::exploration::{
     OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
     OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntrance,
     ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReviseLevelGrowRow, WorldAreaAction,
+    ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gacha::{
@@ -132,6 +133,10 @@ pub use excel::gcg::{
     GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::hunting::{
+    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType,
+    HuntingRefreshRow, HuntingRegionRow,
+};
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,
@@ -160,6 +165,9 @@ pub use excel::quest::{
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::reward::RewardRow;
+pub use excel::routine::{
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+};
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, RefreshPolicyRow, RefreshType, SceneRow, SceneTagCond, SceneTagRow,
@@ -177,6 +185,7 @@ pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
     TowerScheduleDetail, TowerScheduleRow,
 };
+pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 pub use excel::watcher::{
     GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
     WatcherPredicateType,

@@ -27,7 +27,9 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   sub quests, made-up daily task, city, rand task, coop and personal line rows, a chapter, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
   table (two forge update rows), two global watcher and two push tip rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row,
-  one city's reputation, explore and entrance rows and one handbook chapter, target and enemy,
+  one city's reputation, request, explore and entrance rows, one tribe with its level, explore and
+  quest rows, one bounty with its monster, region and two groups, one
+  Aranara collection row, one routine type and one routine row, and one handbook chapter, target and enemy,
   one card game character, skill and rule row with the other card game tables empty, the four
   `CONST_VALUE_GCG_*` limits, the shop, battle pass and product tables empty, two statue level
   rows, one offering's level, version and open state rows, and one blossom refresh with two
@@ -40,6 +42,6 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the card game rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
   personal line counts among them) with the quest accept seed and, on a format 2.2 pack, its
-  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the 7.2 exploration rows, the Anemo Traveler skill's invoke
+  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the 7.2 exploration rows (tribes grouped by `tribeId` among them), the Anemo Traveler skill's invoke
   sites, the 7.2 heal tags and the other-player revive), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.

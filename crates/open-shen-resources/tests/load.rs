@@ -8,14 +8,15 @@ use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BlossomRefreshType, BlossomRewardType, BuffStackType, CombatProperty,
     ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow, DynamicFloat,
-    ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
-    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
-    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
-    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
+    ExpeditionOpenCondType, GivingMethod, HuntingDifficulty, HuntingPointType, ItemUseOp,
+    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
+    MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
+    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType,
+    RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind, SceneRouteType,
+    ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token,
+    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
+    ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2911,4 +2912,85 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(camp.refresh_type_vec, [1, 3]);
     assert_eq!(tables.blossom_chests.get(1).unwrap().resin, 20);
     assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
+
+    assert_eq!(tables.reputation_requests.len(), 141);
+    let request = tables.reputation_requests.get(1001).unwrap();
+    assert_eq!((request.group_id, request.npc_id), (1, 1521));
+    assert_eq!(request.quest_id, QuestId(7070101));
+    let mondstadt_1 = tables.reputation_levels.get((1, 1)).unwrap();
+    let counts = (
+        mondstadt_1.request_group_id,
+        mondstadt_1.request_num,
+        mondstadt_1.request_accept_num,
+    );
+    assert_eq!(counts, (5, 3, 3));
+
+    let bounties = (
+        tables.hunting_refreshes.len(),
+        tables.hunting_monsters.len(),
+        tables.hunting_regions.len(),
+        tables.hunting_groups.len(),
+    );
+    assert_eq!(bounties, (78, 137, 26, 513));
+    let hard = tables.hunting_refreshes.get(78).unwrap();
+    assert_eq!((hard.city_id, hard.region_id), (5, 506));
+    assert_eq!(hard.difficulty, HuntingDifficulty::Hard);
+    let monster = tables.hunting_monsters.get(10001).unwrap();
+    assert_eq!((monster.limit_time, monster.search_point_num), (600, 3));
+    let region = tables.hunting_regions.get(506).unwrap();
+    assert_eq!(region.certain_final_monster_id.len(), 4);
+    let final_group = tables.hunting_groups.get(GroupId(133003613)).unwrap();
+    assert_eq!(final_group.point_type, HuntingPointType::Final);
+
+    assert_eq!(tables.aranara_collections.len(), 15);
+    let catalog = tables.aranara_collections.get(15).unwrap();
+    assert_eq!(catalog.kind.code(), Some(1));
+
+    let snow_mountain = tables.routine_types.get(RoutineType::SnowMountain).unwrap();
+    assert_eq!(
+        (snow_mountain.refresh_num, snow_mountain.reward_limit_num),
+        (5, 5)
+    );
+    assert_eq!(snow_mountain.refresh_id, 800001);
+    assert_eq!(tables.routine_details.len(), 28);
+    let backups = tables.routine_details.iter().filter(|row| row.is_backup);
+    assert_eq!(backups.count(), 6);
+    let special = tables.routine_details.iter().filter(|row| row.tag == 209);
+    assert_eq!(special.count(), 10);
+}
+
+#[test]
+fn the_obfuscated_tribe_field_groups_the_tribe_rows() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Exploration]).unwrap();
+
+    let tables = resources.exploration();
+    let counts = (
+        tables.tribes.len(),
+        tables.tribe_levels.len(),
+        tables.tribe_explores.len(),
+        tables.tribe_quests.len(),
+    );
+    assert_eq!(counts, (6, 30, 18, 29));
+    for tribe in tables.tribes.iter() {
+        assert_eq!(tribe.city_id, 6);
+        let levels: Vec<u32> = tables
+            .tribe_levels
+            .iter()
+            .filter(|row| row.tribe_id == tribe.tribe_id)
+            .map(|row| row.level)
+            .collect();
+        assert_eq!(levels, [0, 1, 2, 3, 4], "tribe {}", tribe.tribe_id);
+    }
+    let hookwalker = tables.tribes.get(1).unwrap();
+    assert_eq!(hookwalker.virtual_item_id, ItemId(319));
+    assert_eq!(
+        hookwalker.open_state,
+        "OPEN_STATE_TRIBAL_REPUTATION_HOOKWALKER"
+    );
+    assert_eq!(tables.tribe_levels.get((1, 0)).unwrap().next_level_exp, 500);
+    assert_eq!(tables.tribe_levels.get((6, 4)).unwrap().next_level_exp, 0);
 }
