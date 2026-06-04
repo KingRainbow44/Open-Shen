@@ -383,7 +383,10 @@ mod tests {
             "price_tier.json",
             r#"{"retcode":0,"data":{"tiers":"{{price_tiers}}"}}"#,
         );
-        for tiers in [serde_json::json!([{ "tier_id": "Tier_5" }]), serde_json::json!([])] {
+        for tiers in [
+            serde_json::json!([{ "tier_id": "Tier_5" }]),
+            serde_json::json!([]),
+        ] {
             let error = StubSet::load(Some(&dir.0), Registration::Closed, &tiers).unwrap_err();
             assert!(matches!(error, StubError::NotJson(file) if file.ends_with("price_tier.json")));
         }
