@@ -206,20 +206,15 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `notifyAllData` minus the resin cards, which 7.2 has none of.
+/// Official `notifyAllData` over the mcoin and card products only; 7.2 has no resin card.
 fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
     let mcoin = tables.mcoin_products.iter();
-    let mcoin = mcoin.map(|row| (row.config_id, &row.price_tier));
+    let mcoin = mcoin.map(|row| (row.config_id, row.price_tier.as_str()));
     let card = tables.card_products.iter();
-    let card = card.map(|row| (row.config_id, &row.price_tier));
-    let mut tiers = BTreeMap::new();
-    for (config_id, price_tier) in mcoin.chain(card) {
-        if let Some(product_id) = tables.product_id(config_id) {
-            tiers.entry(product_id).or_insert(price_tier);
-        }
-    }
+    let card = card.map(|row| (row.config_id, row.price_tier.as_str()));
+    let tiers = product_tiers(mcoin.chain(card), |config_id| tables.product_id(config_id));
 
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
@@ -233,13 +228,27 @@ fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
             .into_iter()
             .map(|(product_id, price_tier)| ProductPriceTier {
                 product_id: product_id.to_owned(),
-                price_tier: price_tier.clone(),
+                price_tier: price_tier.to_owned(),
                 ..ProductPriceTier::default()
             })
             .collect(),
         card_product_remain_days: card.map_or(0, |card| remain_days(card, now, rules)),
         ..PlayerRechargeDataNotify::default()
     }
+}
+
+/// By product id; a row without one is skipped, and the first row wins a shared id.
+fn product_tiers<'a>(
+    rows: impl Iterator<Item = (u32, &'a str)>,
+    product_id: impl Fn(u32) -> Option<&'a str>,
+) -> BTreeMap<&'a str, &'a str> {
+    let mut tiers = BTreeMap::new();
+    for (config_id, price_tier) in rows {
+        if let Some(product_id) = product_id(config_id) {
+            tiers.entry(product_id).or_insert(price_tier);
+        }
+    }
+    tiers
 }
 
 /// Product id, price tier and the bonus after the first; the base amounts are obfuscated in 7.2.
@@ -464,6 +473,22 @@ mod tests {
             [(CARD_PRODUCT, "Tier_5"), ("mcoin_product", "Tier_1")]
         );
         assert_eq!(notify.card_product_remain_days, 0);
+    }
+
+    #[test]
+    fn product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one() {
+        let rows = [(1, "Tier_1"), (2, "Tier_5"), (3, "Tier_15")];
+        let ids = |config_id| match config_id {
+            1 | 2 => Some("shared"),
+            _ => None,
+        };
+
+        let tiers = product_tiers(rows.into_iter(), ids);
+
+        assert_eq!(
+            tiers.into_iter().collect::<Vec<_>>(),
+            [("shared", "Tier_1")]
+        );
     }
 
     #[test]
