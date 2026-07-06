@@ -513,6 +513,7 @@ Unit tests:
   `a_reward_above_the_current_level_is_refused`.
 - `recharge.rs`: `recharge_req_is_always_refused`,
   `the_recharge_data_lists_every_product_by_id_with_its_tier`,
+  `product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one`,
   `the_recharge_data_carries_the_welkin_days_left`,
   `a_card_grant_past_the_total_limit_is_refused`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
