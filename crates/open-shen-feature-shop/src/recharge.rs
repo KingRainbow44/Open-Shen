@@ -8,8 +8,9 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Currency, check_grant};
 use open_shen_proto::game::{
-    ActionReasonType, CardProductRewardNotify, OrderFinishNotify, RechargeReq, RechargeRsp,
-    ShopCardProduct, ShopMcoinProduct, TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
+    ActionReasonType, CardProductRewardNotify, OrderFinishNotify, PlayerRechargeDataNotify,
+    ProductPriceTier, RechargeReq, RechargeRsp, ShopCardProduct, ShopMcoinProduct,
+    TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
 };
 use open_shen_resources::{CardProductType, ProductCardRow};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
@@ -197,6 +198,57 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
         world.entity_mut(player).insert(state);
         save(world, player);
     }
+}
+
+/// Login burst; the 7.2 client asks the sdk for prices only after this.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let notify = recharge_data(world, player);
+    send_to(world, player, notify);
+}
+
+/// Official `notifyAllData` over the mcoin and card products only; 7.2 has no resin card.
+fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
+    let data = &world.resource::<GameData>().0;
+    let tables = data.shop();
+    let mcoin = tables.mcoin_products.iter();
+    let mcoin = mcoin.map(|row| (row.config_id, row.price_tier.as_str()));
+    let card = tables.card_products.iter();
+    let card = card.map(|row| (row.config_id, row.price_tier.as_str()));
+    let tiers = product_tiers(mcoin.chain(card), |config_id| tables.product_id(config_id));
+
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+    let state = world.get::<Recharge>(player);
+    let mut cards = tables.card_products.iter();
+    let welkin = cards.find(|row| row.card_product_type == CardProductType::Hcoin);
+    let card = welkin.and_then(|row| state?.cards.get(&row.config_id).copied());
+
+    PlayerRechargeDataNotify {
+        product_price_tier_list: tiers
+            .into_iter()
+            .map(|(product_id, price_tier)| ProductPriceTier {
+                product_id: product_id.to_owned(),
+                price_tier: price_tier.to_owned(),
+                ..ProductPriceTier::default()
+            })
+            .collect(),
+        card_product_remain_days: card.map_or(0, |card| remain_days(card, now, rules)),
+        ..PlayerRechargeDataNotify::default()
+    }
+}
+
+/// By product id; a row without one is skipped, and the first row wins a shared id.
+fn product_tiers<'a>(
+    rows: impl Iterator<Item = (u32, &'a str)>,
+    product_id: impl Fn(u32) -> Option<&'a str>,
+) -> BTreeMap<&'a str, &'a str> {
+    let mut tiers = BTreeMap::new();
+    for (config_id, price_tier) in rows {
+        if let Some(product_id) = product_id(config_id) {
+            tiers.entry(product_id).or_insert(price_tier);
+        }
+    }
+    tiers
 }
 
 /// Product id, price tier and the bonus after the first; the base amounts are obfuscated in 7.2.
@@ -403,6 +455,50 @@ mod tests {
         let unknown = grant_product(&mut harness.world, player, Product::Card { config_id: 7 });
 
         assert_eq!((mcoin, unknown), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+    }
+
+    #[test]
+    fn the_recharge_data_lists_every_product_by_id_with_its_tier() {
+        let harness = Harness::new();
+
+        let notify = recharge_data(&harness.world, harness.player);
+
+        let tiers: Vec<_> = notify
+            .product_price_tier_list
+            .iter()
+            .map(|tier| (tier.product_id.as_str(), tier.price_tier.as_str()))
+            .collect();
+        assert_eq!(
+            tiers,
+            [(CARD_PRODUCT, "Tier_5"), ("mcoin_product", "Tier_1")]
+        );
+        assert_eq!(notify.card_product_remain_days, 0);
+    }
+
+    #[test]
+    fn product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one() {
+        let rows = [(1, "Tier_1"), (2, "Tier_5"), (3, "Tier_15")];
+        let ids = |config_id| match config_id {
+            1 | 2 => Some("shared"),
+            _ => None,
+        };
+
+        let tiers = product_tiers(rows.into_iter(), ids);
+
+        assert_eq!(
+            tiers.into_iter().collect::<Vec<_>>(),
+            [("shared", "Tier_1")]
+        );
+    }
+
+    #[test]
+    fn the_recharge_data_carries_the_welkin_days_left() {
+        let mut harness = Harness::new();
+        grant_card(&mut harness).unwrap();
+
+        let notify = recharge_data(&harness.world, harness.player);
+
+        assert_eq!(notify.card_product_remain_days, 29);
     }
 
     #[test]

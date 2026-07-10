@@ -22,7 +22,7 @@ pub(crate) fn tier_cents(tier_id: &str) -> Option<u32> {
     }
 }
 
-/// One entry per distinct id, cheapest first; an id `tier_cents` cannot price is skipped.
+/// One per distinct id, cheapest first, unpriced ids skipped; the client drops an object `t_price`.
 pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Value {
     let distinct: BTreeSet<&str> = tier_ids.into_iter().collect();
     let mut priced = BTreeMap::new();
@@ -42,12 +42,12 @@ pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Valu
         .map(|(cents, tier_id)| {
             json!({
                 "tier_id": tier_id,
-                "t_price": {
+                "t_price": [{
                     "price": cents.to_string(),
                     "currency": "USD",
                     "symbol": "$",
                     "country": "US",
-                },
+                }],
             })
         })
         .collect();
@@ -91,7 +91,7 @@ mod tests {
     fn a_tier_entry_carries_its_price_in_cents() {
         let expected = json!([{
             "tier_id": "Tier_5",
-            "t_price": { "price": "499", "currency": "USD", "symbol": "$", "country": "US" },
+            "t_price": [{ "price": "499", "currency": "USD", "symbol": "$", "country": "US" }],
         }]);
         assert_eq!(tier_list(["Tier_5"]), expected);
     }

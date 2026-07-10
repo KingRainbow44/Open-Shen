@@ -693,9 +693,11 @@ Contents in one line each:
 
 ### Price tiers (`price_tier.rs`)
 
-The 7.2 client's native sdk posts `{"currency": ...}` to listPriceTier, reads `data.tiers`, matches
+The 7.2 client's native sdk posts `{"currency": ...}` to listPriceTier, reads `data.tiers`, keeps
+`t_price[0]` of each tier (a tier whose `t_price` is not a non-empty array is dropped), matches
 each recharge product's `price_tier` to a `tier_id`, and drops a product with no match; it shows
-`symbol` plus `price` / 100 to two places. V2 is answered the same; the native sdk never calls it.
+`symbol` plus `price` / 100 to two places. It asks only once the game's `PlayerRechargeDataNotify`
+has named the products (064). V2 is answered the same; the native sdk never calls it.
 
 ```rust
 /// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id
@@ -707,8 +709,8 @@ pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> serd
 pub(crate) fn load_tiers(pack_path: PathBuf) -> Result<serde_json::Value, LoadError>;
 ```
 
-Each entry: `{ "tier_id": "Tier_5", "t_price": { "price": "499", "currency": "USD", "symbol":
-"$", "country": "US" } }`, the price a string of cents. When `pack_path` is set, `start` runs
+Each entry: `{ "tier_id": "Tier_5", "t_price": [{ "price": "499", "currency": "USD", "symbol":
+"$", "country": "US" }] }`, the price a string of cents. When `pack_path` is set, `start` runs
 `load_tiers` on `spawn_blocking` and fills `{{price_tiers}}` with the list; a pack that does not
 load fails `start`, like the wish pages' load (agent). Unset, the list is `[]` and the mall lists
 no recharge product; the all-in-one sets it from `[resources] path` when the file gives none
@@ -1035,3 +1037,6 @@ files:
   each product's `price_tier` and divides the price by 100; V2 is not referenced by it and is
   answered the same. The cents rule (`Tier_N` is N dollars less a cent up to 50, `Tier_60`
   $99.99) is the build task's. 038's compose files still mount no pack in sdk.
+- [11-21-2026] (10:35:24) `t_price` is now a one-element array: the 7.2 client's native sdk keeps
+  `t_price[0]` and drops a tier whose `t_price` is an object, which had left every recharge product
+  unpriced. The client asks for the tiers only after 064's `PlayerRechargeDataNotify`.
