@@ -531,7 +531,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the limit and nothing is charged.
 - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
   prices, and choosing one shows a failure without charging or hanging.
-- [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
+- [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
   and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
   after the next daily reset the daily primogems arrive with the card notice.

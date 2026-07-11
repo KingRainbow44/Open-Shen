@@ -39,10 +39,11 @@ admin.
   primogems, the mall product lists, `PlayerRechargeDataNotify` (rank 2800: every product's price
   tier and the Welkin card's days left), and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.
-  - [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
+  - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
   - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
-    with prices, and choosing one shows a failure without charging or hanging.
+    with prices, and choosing one shows a failure without charging or hanging (seen: a click
+    selects the pack and nothing else happens).
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
