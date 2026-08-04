@@ -1195,10 +1195,12 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [ ] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
   (with `activity_kind`), `stock_plugins`, `BuildError`; mirror the logic and script features in
   the game crate's `Cargo.toml`.
+  - [x] `activity_kind`, `BuildError::DuplicateActivityKind` and the `feature-activity` mirror,
+    with `an_activity_kind_registered_twice_is_a_build_error`.
 - [x] `src/open-shen/Cargo.toml` features and `src/lib.rs` re-exports, with
   `facade_features_match_the_game_crate_features` and
   `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` written first.
-- [ ] `src/open-shen/CHANGELOG.md` with its `Unreleased` section and the first lines, "plugin
+- [x] `src/open-shen/CHANGELOG.md` with its `Unreleased` section and the first lines, "plugin
   API 1" naming the contract items, `CommandSpec`, `SpecKind`, `GameBuilder::command` and
   `ActivityKind`; `changelog_names_the_current_plugin_api`; add the file to
   `src/open-shen/INDEX.md`.
@@ -1433,3 +1435,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   includes (014's review fix).
 - [11-21-2026] (03:58:52) `script-world-dungeon` joins `all-scripts` with its optional
   `open-shen-script-world-dungeon` dependency (053's binding crate).
+- [11-21-2026] (08:42:22) On `feat/feature-activity`: `GameBuilder::activity_kind` collects kinds into 062's
+  `ActivityKinds` in step 8, `BuildError::DuplicateActivityKind` refuses a type given twice, and
+  `GameServer` hands the map to the world preset. The `feature-activity` feature is mirrored in
+  the game and facade `Cargo.toml`s (in `all-logic`) with `open_shen::feature::activity`, and the
+  CHANGELOG names `ActivityKind`, so its task is ticked. The builder task stays open for the
+  script binding order test.

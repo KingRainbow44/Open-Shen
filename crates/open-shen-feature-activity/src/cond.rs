@@ -1,0 +1,590 @@
+//! Cond groups: official `BaseActivity::checkCondIsMeet`, `checkCondVecIsMeet` and `updateCond`.
+
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::basic::time::register_time;
+use open_shen_player_quest::api::is_quest_finished;
+use open_shen_player_quest::vars::quest_global_var;
+use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
+use open_shen_proto::game::ActivityCondStateChangeNotify;
+use open_shen_resources::{
+    ActivityCondItem, ActivityCondRow, LogicType, NewActivityCondType, TypeName,
+};
+use open_shen_types::{QuestId, UnixMillis};
+use tracing::debug;
+
+use crate::event::ActivityCondChanged;
+use crate::ids::{ActivityCondId, ActivityId};
+use crate::index::ActivityIndex;
+use crate::kind::kind_of;
+use crate::record::{Activities, ActivityRecord, CondActive, CondState};
+use crate::send_to;
+
+const DAY: Duration = Duration::from_secs(86_400);
+
+/// Post-3.4 base types: no 3.4 code, so they arrive by excel name.
+const NOT_TAKE_ALL_WATCHER: &str = "NEW_ACTIVITY_COND_NOT_TAKE_ALL_WATCHER";
+const NOT_TAKE_ALL_SCORE_REWARD: &str = "NEW_ACTIVITY_COND_NOT_TAKE_ALL_SCORE_REWARD";
+const DAYS_GREAT_EQUAL_GLOBAL_UNITY: &str = "NEW_ACTIVITY_COND_DAYS_GREAT_EQUAL_GLOBAL_UNITY";
+const SCORE_REACH: &str = "NEW_ACTIVITY_COND_SCORE_REACH";
+const REGISTER_DAYS_LESS_EQUAL: &str = "NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL";
+
+/// What one player's conds read; quest and watcher reads come in as closures over the world.
+pub struct CondCtx<'a> {
+    pub now: UnixMillis,
+    pub rules: DailyRules,
+    pub register_time: UnixMillis,
+    pub player_level: u32,
+    pub record: &'a ActivityRecord,
+    pub watcher_finished: &'a dyn Fn(u32) -> bool,
+    pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+    pub quest_var: &'a dyn Fn(u32) -> i32,
+}
+
+impl CondCtx<'_> {
+    /// Official `getDayIndexAfterStart`: 1 on the reset day of `since`, 0 before it.
+    fn day_index(&self, since: UnixMillis) -> i64 {
+        if self.now < since {
+            return 0;
+        }
+
+        i64::from(boundaries_crossed(since, self.now, self.rules)) + 1
+    }
+
+    fn days_after(&self, days: i64) -> UnixMillis {
+        let days = u32::try_from(days.max(0)).unwrap_or(u32::MAX);
+        self.record.begin.saturating_add(DAY * days)
+    }
+}
+
+/// `None` when the base does not know the cond type; the kind's hook is asked next.
+pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
+    use NewActivityCondType as Cond;
+
+    let first = item.param(0);
+    let all_ids = |test: &dyn Fn(u32) -> bool| {
+        let mut ids = item.params.iter().map(|param| param.trim().parse::<u32>());
+        !item.params.is_empty() && ids.all(|id| id.is_ok_and(test))
+    };
+    let record = ctx.record;
+    let held = match &item.cond_type {
+        TypeName::Known(Cond::TimeGreater) => {
+            first.is_some_and(|days| ctx.now > ctx.days_after(days))
+        }
+        TypeName::Known(Cond::TimeLess) => first.is_some_and(|days| ctx.now < ctx.days_after(days)),
+        TypeName::Known(Cond::PlayerLevelGreater) => {
+            first.is_some_and(|level| i64::from(ctx.player_level) > level)
+        }
+        TypeName::Known(Cond::PlayerLevelGreatEqual) => {
+            first.is_some_and(|level| i64::from(ctx.player_level) >= level)
+        }
+        TypeName::Known(Cond::QuestFinish | Cond::QuestFinishAllowQuickOpen) => {
+            all_ids(&|quest| (ctx.quest_finished)(QuestId(quest)))
+        }
+        TypeName::Known(Cond::FinishWatcher) => {
+            all_ids(&|id| (ctx.watcher_finished)(id) || record.taken_watchers.contains(&id))
+        }
+        TypeName::Known(Cond::DaysGreatEqual) => {
+            first.is_some_and(|days| ctx.day_index(record.begin) >= days.max(1))
+        }
+        TypeName::Known(Cond::DaysLess) => {
+            let today = ctx.day_index(record.begin);
+            first.is_some_and(|days| today > 0 && today < days)
+        }
+        TypeName::Known(Cond::QuestGlobalVarEqual) => {
+            let key = first.and_then(|key| u32::try_from(key).ok());
+            let (Some(key), Some(value)) = (key, item.param(1)) else {
+                return Some(false);
+            };
+            i64::from((ctx.quest_var)(key)) == value
+        }
+        TypeName::Unknown(name) => match &**name {
+            NOT_TAKE_ALL_WATCHER => !all_ids(&|id| record.taken_watchers.contains(&id)),
+            NOT_TAKE_ALL_SCORE_REWARD => !all_ids(&|id| record.taken_score_rewards.contains(&id)),
+            DAYS_GREAT_EQUAL_GLOBAL_UNITY => {
+                first.is_some_and(|days| ctx.day_index(record.begin) >= days.max(1))
+            }
+            SCORE_REACH => first.is_some_and(|score| i64::from(record.score) >= score),
+            REGISTER_DAYS_LESS_EQUAL => {
+                let since = ctx.day_index(ctx.register_time);
+                first.is_some_and(|days| since > 0 && since <= days)
+            }
+            _ => return None,
+        },
+        TypeName::Known(_) => return None,
+    };
+
+    Some(held)
+}
+
+/// Official `checkCondVecIsMeet`: the cond's state first, then its items, under `condComb`.
+pub fn eval_group(
+    row: &ActivityCondRow,
+    ctx: &CondCtx,
+    kind_hook: &dyn Fn(&ActivityCondItem) -> Option<bool>,
+) -> bool {
+    if !ctx.record.is_open() {
+        return false;
+    }
+    let state = match ctx.record.cond_overrides.get(&ActivityCondId(row.cond_id)) {
+        Some(state) => *state == CondActive::Active,
+        // 7.2 rows lack `defaultState`: active, except on OR rows, which it would always meet.
+        None => row.cond_comb != LogicType::Or,
+    };
+    let mut holds = vec![state];
+    for item in &row.items {
+        let held = eval_item(item, ctx).or_else(|| kind_hook(item));
+        if held.is_none() {
+            unknown(item);
+        }
+        holds.push(held.unwrap_or(false));
+    }
+
+    row.cond_comb.eval(&holds)
+}
+
+/// Official `updateCond`: a cond is only `Expired` after `Met`, and a meet-once one stays so.
+pub(crate) fn next_state(state: CondState, holds: bool, only_meet_once: bool) -> CondState {
+    match (state, holds) {
+        (CondState::Expired, true) if only_meet_once => CondState::Expired,
+        (_, true) => CondState::Met,
+        (CondState::Met, false) => CondState::Expired,
+        (state, false) => state,
+    }
+}
+
+/// Re-evaluates every cond of every open record; each changed record sends its cond lists.
+pub fn update_conds(world: &mut World, player: Entity) {
+    let Some(activities) = world.get::<Activities>(player) else {
+        return;
+    };
+    let open: Vec<ActivityId> = activities
+        .records
+        .iter()
+        .filter(|(_, record)| record.is_open())
+        .map(|(&id, _)| id)
+        .collect();
+    for activity in open {
+        update_record_conds(world, player, activity, Notify::Send);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Notify {
+    Send,
+    Silent,
+}
+
+/// True when any cond of the record changed state.
+pub(crate) fn update_record_conds(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    notify: Notify,
+) -> bool {
+    let changes = evaluate(world, player, activity);
+    if changes.is_empty() {
+        return false;
+    }
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return false;
+    };
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return false;
+    };
+    let Some(record) = activities.records.get_mut(&activity) else {
+        return false;
+    };
+    for &(cond, state) in &changes {
+        record.conds.insert(cond, state);
+    }
+    let notify_proto = ActivityCondStateChangeNotify {
+        activity_id: activity.0,
+        schedule_id: record.schedule_id.0,
+        meet_cond_list: record.conds_in(CondState::Met),
+        expire_cond_list: record.conds_in(CondState::Expired),
+        ..ActivityCondStateChangeNotify::default()
+    };
+    for (cond_id, state) in changes {
+        let changed = ActivityCondChanged {
+            uid,
+            activity_id: activity,
+            cond_id,
+            state,
+        };
+        emit(world, changed);
+    }
+    if notify == Notify::Send {
+        send_to(world, player, notify_proto);
+    }
+
+    true
+}
+
+fn evaluate(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+) -> Vec<(ActivityCondId, CondState)> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let Some(row) = tables.activities.get(activity.0) else {
+        return Vec::new();
+    };
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return Vec::new();
+    };
+    let kind = kind_of(world, &row.activity_type);
+    let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
+
+    with_ctx(world, player, record, |ctx| {
+        let mut changes = Vec::new();
+        for &cond_id in &row.cond_group {
+            let Some(cond_row) = tables.conds.get(cond_id) else {
+                continue;
+            };
+            let id = ActivityCondId(cond_id);
+            let holds = eval_group(cond_row, ctx, &hook);
+            let old = record.conds.get(&id).copied().unwrap_or(CondState::Unmet);
+            let new = next_state(old, holds, cond_row.is_only_meet_once);
+            if new != old {
+                changes.push((id, new));
+            }
+        }
+        changes
+    })
+}
+
+/// Builds the player's `CondCtx` over `record` and hands it to `read`.
+pub(crate) fn with_ctx<R>(
+    world: &World,
+    player: Entity,
+    record: &ActivityRecord,
+    read: impl FnOnce(&CondCtx) -> R,
+) -> R {
+    let watcher_finished = |id: u32| {
+        let progress = watcher::progress(world, player, WatcherId::new(WatcherKind::Activity, id));
+        progress.is_some_and(|progress| progress.status == WatcherStatus::Finished)
+    };
+    let quest_finished = |quest: QuestId| is_quest_finished(world, player, quest);
+    let quest_var = |key: u32| quest_global_var(world, player, key);
+    let ctx = CondCtx {
+        now: world.resource::<WallClock>().now(),
+        rules: *world.resource::<DailyRules>(),
+        register_time: register_time(world, player),
+        player_level: world.get::<PlayerLevel>(player).map_or(0, |level| level.0),
+        record,
+        watcher_finished: &watcher_finished,
+        quest_finished: &quest_finished,
+        quest_var: &quest_var,
+    };
+
+    read(&ctx)
+}
+
+/// Quest execs `ACTIVE/INACTIVE_ACTIVITY_COND_STATE`; every open record listing the cond takes it.
+pub fn set_cond_state(world: &mut World, player: Entity, cond: ActivityCondId, state: CondActive) {
+    let listed = world.resource::<ActivityIndex>().cond(cond).to_vec();
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let mut touched = Vec::new();
+    for activity in listed {
+        if let Some(record) = activities
+            .records
+            .get_mut(&activity)
+            .filter(|record| record.is_open())
+        {
+            record.cond_overrides.insert(cond, state);
+            touched.push(activity);
+        }
+    }
+
+    for activity in touched {
+        update_record_conds(world, player, activity, Notify::Send);
+    }
+}
+
+/// One `debug!` per unknown type per process.
+fn unknown(item: &ActivityCondItem) {
+    static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let name = match &item.cond_type {
+        TypeName::Known(kind) => kind.excel_name().to_owned(),
+        TypeName::Unknown(name) => name.to_string(),
+    };
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if seen.insert(name.clone()) {
+        debug!("activity cond type {name} has no base reading; it reads false");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::LogicType;
+    use open_shen_types::UnixMillis;
+
+    use super::*;
+    use crate::ids::ActivityScheduleId;
+    use crate::record::ActivityPhase;
+
+    /// 2026-11-18 12:00 UTC; the schedule began at the 04:00 reset of that day.
+    const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+    const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
+    const DAY_MS: u64 = 86_400_000;
+
+    fn item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
+        named(TypeName::Known(cond_type), params)
+    }
+
+    fn named(cond_type: TypeName<NewActivityCondType>, params: &[&str]) -> ActivityCondItem {
+        ActivityCondItem {
+            cond_type,
+            params: params.iter().map(|param| (*param).into()).collect(),
+        }
+    }
+
+    fn record() -> ActivityRecord {
+        ActivityRecord::new(
+            ActivityScheduleId(1),
+            BEGIN,
+            UnixMillis(BEGIN.0 + 30 * DAY_MS),
+        )
+    }
+
+    fn eval_at(item: &ActivityCondItem, now: UnixMillis, record: &ActivityRecord) -> Option<bool> {
+        let finished = |quest: QuestId| quest == QuestId(7);
+        let ctx = CondCtx {
+            now,
+            rules: DailyRules::default(),
+            register_time: BEGIN,
+            player_level: 30,
+            record,
+            watcher_finished: &|id| id == 15,
+            quest_finished: &finished,
+            quest_var: &|key| if key == 9 { 2 } else { 0 },
+        };
+        eval_item(item, &ctx)
+    }
+
+    fn eval(item: &ActivityCondItem) -> Option<bool> {
+        eval_at(item, NOW, &record())
+    }
+
+    fn row(items: Vec<ActivityCondItem>, cond_comb: LogicType) -> ActivityCondRow {
+        ActivityCondRow {
+            cond_id: 3,
+            items,
+            cond_comb,
+            is_only_meet_once: false,
+        }
+    }
+
+    fn group(row: &ActivityCondRow, record: &ActivityRecord) -> bool {
+        let ctx = CondCtx {
+            now: NOW,
+            rules: DailyRules::default(),
+            register_time: BEGIN,
+            player_level: 30,
+            record,
+            watcher_finished: &|_| false,
+            quest_finished: &|_| false,
+            quest_var: &|_| 0,
+        };
+        eval_group(row, &ctx, &|_| None)
+    }
+
+    #[test]
+    fn days_great_equal_counts_from_the_first_reset_day() {
+        let third_day = item(NewActivityCondType::DaysGreatEqual, &["3"]);
+        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+
+        assert_eq!(eval_at(&third_day, on(1), &record()), Some(false));
+        assert_eq!(eval_at(&third_day, on(2), &record()), Some(true));
+        let before = UnixMillis(BEGIN.0 - 1);
+        assert_eq!(
+            eval_at(
+                &item(NewActivityCondType::DaysGreatEqual, &["0"]),
+                before,
+                &record()
+            ),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn days_less_expires_after_the_given_day() {
+        let before_day_three = item(NewActivityCondType::DaysLess, &["3"]);
+        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+
+        assert_eq!(eval_at(&before_day_three, on(1), &record()), Some(true));
+        assert_eq!(eval_at(&before_day_three, on(2), &record()), Some(false));
+    }
+
+    #[test]
+    fn quest_finish_reads_the_quest_crate() {
+        let one = item(NewActivityCondType::QuestFinish, &["7"]);
+        let both = item(NewActivityCondType::QuestFinishAllowQuickOpen, &["7", "8"]);
+
+        assert_eq!((eval(&one), eval(&both)), (Some(true), Some(false)));
+    }
+
+    #[test]
+    fn level_time_var_watcher_and_score_conds_read_their_inputs() {
+        let mut scored = record();
+        scored.score = 40;
+        let reach = named(TypeName::Unknown(SCORE_REACH.into()), &["40"]);
+        let checks = [
+            (
+                item(NewActivityCondType::PlayerLevelGreatEqual, &["30"]),
+                true,
+            ),
+            (
+                item(NewActivityCondType::PlayerLevelGreater, &["30"]),
+                false,
+            ),
+            (item(NewActivityCondType::TimeGreater, &["0"]), true),
+            (item(NewActivityCondType::TimeGreater, &["1"]), false),
+            (
+                item(NewActivityCondType::QuestGlobalVarEqual, &["9", "2"]),
+                true,
+            ),
+            (
+                item(NewActivityCondType::FinishWatcher, &["15", "16"]),
+                false,
+            ),
+            (item(NewActivityCondType::FinishWatcher, &["15"]), true),
+        ];
+        for (cond, expected) in checks {
+            assert_eq!(eval(&cond), Some(expected), "{cond:?}");
+        }
+        assert_eq!(eval_at(&reach, NOW, &scored), Some(true));
+    }
+
+    #[test]
+    fn not_take_all_watcher_turns_false_after_the_last_claim() {
+        let cond = named(
+            TypeName::Unknown(NOT_TAKE_ALL_WATCHER.into()),
+            &["15", "16"],
+        );
+        let mut claimed = record();
+        claimed.taken_watchers.insert(15);
+
+        assert_eq!(eval_at(&cond, NOW, &claimed), Some(true));
+        claimed.taken_watchers.insert(16);
+        assert_eq!(eval_at(&cond, NOW, &claimed), Some(false));
+    }
+
+    #[test]
+    fn register_days_count_from_the_registration_reset_day() {
+        let cond = named(TypeName::Unknown(REGISTER_DAYS_LESS_EQUAL.into()), &["2"]);
+        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+
+        assert_eq!(eval_at(&cond, on(1), &record()), Some(true));
+        assert_eq!(eval_at(&cond, on(2), &record()), Some(false));
+    }
+
+    #[test]
+    fn an_unknown_cond_type_asks_the_kind_and_defaults_to_false() {
+        let salvage = item(NewActivityCondType::FinishSalvageStage, &["1"]);
+        let later = named(
+            TypeName::Unknown("NEW_ACTIVITY_COND_LAN_V5_CARD".into()),
+            &["1"],
+        );
+        let row = row(vec![salvage.clone(), later], LogicType::And);
+        let ctx_record = record();
+        let ctx = CondCtx {
+            now: NOW,
+            rules: DailyRules::default(),
+            register_time: BEGIN,
+            player_level: 30,
+            record: &ctx_record,
+            watcher_finished: &|_| false,
+            quest_finished: &|_| false,
+            quest_var: &|_| 0,
+        };
+
+        assert_eq!(eval(&salvage), None);
+        assert!(!eval_group(&row, &ctx, &|_| None));
+        assert!(eval_group(&row, &ctx, &|_| Some(true)));
+    }
+
+    #[test]
+    fn a_cond_group_without_comb_is_an_and() {
+        let level = item(NewActivityCondType::PlayerLevelGreatEqual, &["0"]);
+        let never = item(NewActivityCondType::QuestFinish, &["1"]);
+
+        assert!(!group(
+            &row(vec![level.clone(), never.clone()], LogicType::None),
+            &record()
+        ));
+        assert!(group(
+            &row(vec![level.clone(), never], LogicType::Or),
+            &record()
+        ));
+        assert!(group(&row(vec![level], LogicType::None), &record()));
+    }
+
+    #[test]
+    fn an_or_group_with_no_item_holding_is_not_met_until_activated() {
+        let never = item(NewActivityCondType::QuestFinish, &["1"]);
+        let or = row(vec![never.clone(), never], LogicType::Or);
+        let mut activated = record();
+        activated
+            .cond_overrides
+            .insert(ActivityCondId(3), CondActive::Active);
+
+        assert!(!group(&or, &record()));
+        assert!(group(&or, &activated));
+    }
+
+    #[test]
+    fn an_inactive_override_makes_the_group_false() {
+        let level = item(NewActivityCondType::PlayerLevelGreatEqual, &["0"]);
+        let mut overridden = record();
+        overridden
+            .cond_overrides
+            .insert(ActivityCondId(3), CondActive::Inactive);
+
+        assert!(!group(&row(vec![level], LogicType::None), &overridden));
+    }
+
+    #[test]
+    fn a_settled_record_holds_no_cond() {
+        let mut settled = record();
+        settled.phase = ActivityPhase::Settled;
+
+        assert!(!group(&row(Vec::new(), LogicType::None), &settled));
+    }
+
+    #[test]
+    fn a_met_cond_that_stops_holding_becomes_expired() {
+        assert_eq!(next_state(CondState::Met, false, false), CondState::Expired);
+    }
+
+    #[test]
+    fn an_expired_cond_that_holds_again_returns_to_met() {
+        assert_eq!(next_state(CondState::Expired, true, false), CondState::Met);
+    }
+
+    #[test]
+    fn an_only_meet_once_cond_stays_expired() {
+        assert_eq!(
+            next_state(CondState::Expired, true, true),
+            CondState::Expired
+        );
+        assert_eq!(next_state(CondState::Unmet, true, true), CondState::Met);
+    }
+
+    #[test]
+    fn an_unmet_cond_never_becomes_expired() {
+        assert_eq!(next_state(CondState::Unmet, false, false), CondState::Unmet);
+    }
+}

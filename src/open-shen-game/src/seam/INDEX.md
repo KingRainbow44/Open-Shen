@@ -13,6 +13,8 @@ and info hooks, and the moderation callout.
   `record` (`CodexInput::MonsterKilled`) for each uid on it.
   - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the
     Archive's living beings page unlocks its entry with a kill count of 1.
+- `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
+  so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`

@@ -2,6 +2,8 @@
 
 #[cfg(feature = "feature-achievement")]
 mod achievement;
+#[cfg(feature = "feature-activity")]
+mod activity;
 pub mod audit;
 mod avatar;
 mod dungeon;
@@ -91,6 +93,10 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         achievement::register(r);
+    }
+    #[cfg(feature = "feature-activity")]
+    if r.has(open_shen_feature_activity::PLUGIN.name) {
+        activity::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
@@ -215,6 +221,8 @@ mod tests {
             "player-watcher",
             #[cfg(feature = "feature-achievement")]
             "feature-achievement",
+            #[cfg(feature = "feature-activity")]
+            "feature-activity",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
             #[cfg(feature = "feature-exploration")]

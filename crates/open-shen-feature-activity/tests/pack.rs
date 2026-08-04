@@ -1,0 +1,35 @@
+use open_shen_resources::{Area, ResourcePack, ResourcesConfig, TypeName};
+
+fn real_pack() -> Option<ResourcePack> {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    Some(ResourcePack::load(&config, &[Area::Activity]).unwrap())
+}
+
+#[test]
+fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let tables = data.activity();
+    let unknown = tables
+        .activities
+        .iter()
+        .filter(|row| matches!(row.activity_type, TypeName::Unknown(_)));
+
+    assert_eq!(tables.activities.len(), 409);
+    assert_eq!(tables.conds.len(), 3063);
+    assert_eq!(tables.watchers.len(), 4740);
+    assert_eq!(tables.score_rewards.len(), 238);
+    assert_eq!(unknown.count(), 183);
+
+    // Post-3.4 play-level conds carry play names, so only 3.4 types must be numeric.
+    let items = tables.conds.iter().flat_map(|row| row.items.iter());
+    let known = items.filter(|item| matches!(item.cond_type, TypeName::Known(_)));
+    let unparsed =
+        known.filter(|item| (0..item.params.len()).any(|slot| item.param(slot).is_none()));
+    assert_eq!(unparsed.count(), 0);
+}

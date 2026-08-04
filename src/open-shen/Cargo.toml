@@ -15,9 +15,9 @@ required-features = ["all-servers"]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
-all-logic = ["player-quest", "feature-achievement", "feature-craft", "feature-exploration",
-             "feature-gacha", "feature-mail", "feature-shop", "feature-social", "feature-tower",
-             "feature-ugc", "feature-widget", "world-play"]
+all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature-craft",
+             "feature-exploration", "feature-gacha", "feature-mail", "feature-shop",
+             "feature-social", "feature-tower", "feature-ugc", "feature-widget", "world-play"]
 all-scripts = ["script-player-quest", "script-world-ability", "script-world-dungeon",
                "script-world-gadget"]
 
@@ -41,6 +41,7 @@ feature-achievement = [
     "open-shen-game/feature-achievement",
     "dep:open-shen-feature-achievement",
 ]
+feature-activity = ["game", "open-shen-game/feature-activity", "dep:open-shen-feature-activity"]
 feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-craft"]
 feature-exploration = ["game", "open-shen-game/feature-exploration",
                        "dep:open-shen-feature-exploration"]
@@ -76,6 +77,7 @@ open-shen-dbgate = { workspace = true, optional = true }
 open-shen-dispatch = { workspace = true, optional = true }
 open-shen-ecs = { workspace = true }
 open-shen-feature-achievement = { workspace = true, optional = true }
+open-shen-feature-activity = { workspace = true, optional = true }
 open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-exploration = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }

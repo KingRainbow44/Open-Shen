@@ -1,0 +1,106 @@
+//! `ActivityInfo` and `ActivityScheduleInfo`, official `BaseActivity::toClient`.
+
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::{DailyRules, next_boundary};
+use open_shen_proto::game::{ActivityInfo, ActivityScheduleInfo};
+use open_shen_types::UnixMillis;
+
+use crate::calendar::ActivityCalendar;
+use crate::ids::ActivityId;
+use crate::kind::{CLIENT_VERSION, client_code, kind_of};
+use crate::record::{Activities, ActivityPhase, BannerState, CondState, OpenAnim};
+use crate::watcher::watcher_info;
+
+const DAY: Duration = Duration::from_secs(86_400);
+
+/// `None` for an activity the player holds no record of; `is_starting` is the start notify's.
+pub(crate) fn activity_info(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+) -> Option<ActivityInfo> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().activities.get(activity.0)?;
+    let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+    let rules = *world.resource::<DailyRules>();
+    let finished = record.phase == ActivityPhase::Settled;
+    let watcher_info_list = if finished {
+        Vec::new()
+    } else {
+        let watchers = &data.activity().watchers;
+        let live = row
+            .watchers
+            .iter()
+            .filter(|&&id| watchers.get(id).is_some_and(|w| !w.is_disuse));
+        live.map(|&id| watcher_info(world, player, activity, id))
+            .collect()
+    };
+
+    Some(ActivityInfo {
+        activity_id: activity.0,
+        schedule_id: record.schedule_id.0,
+        activity_type: client_code(&row.activity_type, codes).unwrap_or(0),
+        begin_time: secs(record.begin),
+        end_time: secs(record.end),
+        first_day_start_time: secs(first_day_start(record.begin, rules)),
+        is_finished: finished,
+        meet_cond_list: record.conds_in(CondState::Met),
+        expire_cond_list: record.conds_in(CondState::Expired),
+        watcher_info_list,
+        cur_score: record.score,
+        taken_reward_list: record.taken_score_rewards.iter().copied().collect(),
+        is_play_open_anim: record.open_anim == OpenAnim::Played,
+        is_banner_cleared: record.banner == BannerState::Cleared,
+        selected_avatar_reward_id: record.selected_avatar_reward.unwrap_or(0),
+        detail: (kind_of(world, &row.activity_type).detail)(world, player, activity),
+        ..ActivityInfo::default()
+    })
+}
+
+/// Every entry that has not ended, for the schedule notify.
+pub(crate) fn schedule_list(
+    calendar: &ActivityCalendar,
+    now: UnixMillis,
+) -> Vec<ActivityScheduleInfo> {
+    let entries = calendar.now_and_future(now);
+    entries
+        .map(|entry| ActivityScheduleInfo {
+            activity_id: entry.activity_id.0,
+            schedule_id: entry.schedule_id.0,
+            begin_time: secs(entry.begin),
+            end_time: secs(entry.end),
+            is_open: entry.is_open_at(now),
+            ..ActivityScheduleInfo::default()
+        })
+        .collect()
+}
+
+/// The reset boundary at or before `begin`.
+fn first_day_start(begin: UnixMillis, rules: DailyRules) -> UnixMillis {
+    let next = next_boundary(begin, rules);
+    UnixMillis(next.0.saturating_sub(DAY.as_millis() as u64))
+}
+
+fn secs(at: UnixMillis) -> u32 {
+    u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_day_starts_at_the_reset_before_the_begin() {
+        let rules = DailyRules::default();
+        let at_reset = UnixMillis(1_794_974_400_000);
+
+        assert_eq!(first_day_start(at_reset, rules), at_reset);
+        assert_eq!(
+            first_day_start(UnixMillis(at_reset.0 + 3_600_000), rules),
+            at_reset
+        );
+    }
+}

@@ -87,7 +87,11 @@ fn worlds_here(env: &RuntimeEnv) -> Vec<WorldHandle> {
 }
 
 /// One fetch for the game, then each world of a player here; a spawn fetches its own.
-#[cfg(any(feature = "feature-gacha", feature = "feature-shop"))]
+#[cfg(any(
+    feature = "feature-activity",
+    feature = "feature-gacha",
+    feature = "feature-shop"
+))]
 fn on_calendar_changed(env: &RuntimeEnv, notify: ActivityChangedNotify) {
     use open_shen_transport::Context;
 
@@ -115,7 +119,11 @@ fn on_calendar_changed(env: &RuntimeEnv, notify: ActivityChangedNotify) {
 }
 
 /// No calendar kind's owner is built in, so nothing reads the calendar.
-#[cfg(not(any(feature = "feature-gacha", feature = "feature-shop")))]
+#[cfg(not(any(
+    feature = "feature-activity",
+    feature = "feature-gacha",
+    feature = "feature-shop"
+)))]
 fn on_calendar_changed(_: &RuntimeEnv, notify: ActivityChangedNotify) {
     debug!("calendar revision {} dropped", notify.revision);
 }

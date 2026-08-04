@@ -1,0 +1,473 @@
+//! Test-only activity tables over made-up rows, and a `Harness` with one restored level 30 player.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::event::{PlayerEventKind, emit_player};
+use open_shen_player_core::item;
+use open_shen_player_watcher::report;
+use open_shen_proto::Packet;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_resources::{
+    ActivityCondItem, ActivityCondRow, ActivityTables, ActivityWatcherRow, AvatarTables,
+    DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType, NewActivityRow,
+    NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, Table, TriggerConfig,
+    TypeName, WatcherTriggerType, WeaponTables,
+};
+use open_shen_types::{
+    ClientSeq, DungeonId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
+};
+
+use crate::calendar::{RawActivityEntry, apply_calendar};
+use crate::event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
+use crate::ids::ActivityId;
+use crate::record::{Activities, ActivityRecord};
+use crate::watcher::take_watcher_reward;
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+/// The 04:00 reset that day.
+pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
+pub(crate) const DAY_MS: u64 = 86_400_000;
+
+/// A `GENERAL_BANNER`: three watchers, three conds, a dungeon, two score rows.
+pub(crate) const BANNER: u32 = 5072;
+/// A `DIG` with one watcher of its own.
+pub(crate) const OTHER: u32 = 5073;
+pub(crate) const WATCHER: u32 = 15_072_001;
+/// Auto-grant; moves only on `AUTO_PARAM`.
+pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
+pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
+/// Pays `NOT_MATERIAL` and three `GEM`.
+pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
+pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
+pub(crate) const AUTO_PARAM: u32 = 7;
+/// Day 1 onward.
+pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
+/// `WATCHER` finished.
+pub(crate) const COND_WATCHER: u32 = 5_072_002;
+/// Before day 3.
+pub(crate) const COND_EARLY: u32 = 5_072_003;
+/// `OTHER`'s: quest global var `VAR_KEY` equals 2.
+pub(crate) const COND_VAR: u32 = 5_073_001;
+pub(crate) const VAR_KEY: u32 = 9;
+pub(crate) const DUNGEON: DungeonId = DungeonId(4_501);
+pub(crate) const SCORE_100: u32 = 5_072_101;
+pub(crate) const SCORE_200: u32 = 5_072_102;
+
+pub(crate) const GEM: ItemId = ItemId(9001);
+/// Above `GEM` and in no material table.
+pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
+const WATCHER_REWARD: RewardId = RewardId(50_001);
+const FIVE_GEMS: RewardId = RewardId(50_002);
+const MIXED_REWARD: RewardId = RewardId(50_003);
+
+fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
+    ActivityCondItem {
+        cond_type: TypeName::Known(cond_type),
+        params: params.iter().map(|param| (*param).into()).collect(),
+    }
+}
+
+fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    params[0] = param.into();
+    ActivityWatcherRow {
+        id,
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::GachaNum),
+            params,
+        },
+        progress: 1,
+        reward_id: WATCHER_REWARD,
+        is_disuse: false,
+        is_auto_grant,
+    }
+}
+
+pub(crate) fn activity_tables() -> ActivityTables {
+    let banner = NewActivityRow {
+        activity_id: BANNER,
+        activity_type: TypeName::Known(NewActivityType::GeneralBanner),
+        cond_group: vec![COND_DAY_ONE, COND_WATCHER, COND_EARLY],
+        watchers: vec![WATCHER, AUTO_WATCHER, DISUSED_WATCHER, MIXED_WATCHER],
+        dungeons: vec![DUNGEON],
+    };
+    let other = NewActivityRow {
+        activity_id: OTHER,
+        activity_type: TypeName::Known(NewActivityType::Dig),
+        cond_group: vec![COND_VAR],
+        watchers: vec![OTHER_WATCHER],
+        ..NewActivityRow::default()
+    };
+    let cond = |cond_id, items| ActivityCondRow {
+        cond_id,
+        items,
+        cond_comb: LogicType::None,
+        is_only_meet_once: false,
+    };
+    let conds = vec![
+        cond(
+            COND_DAY_ONE,
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+        ),
+        cond(
+            COND_WATCHER,
+            vec![cond_item(
+                NewActivityCondType::FinishWatcher,
+                &[&WATCHER.to_string()],
+            )],
+        ),
+        cond(
+            COND_EARLY,
+            vec![cond_item(NewActivityCondType::DaysLess, &["3"])],
+        ),
+        cond(
+            COND_VAR,
+            vec![cond_item(
+                NewActivityCondType::QuestGlobalVarEqual,
+                &[&VAR_KEY.to_string(), "2"],
+            )],
+        ),
+    ];
+    let disused = ActivityWatcherRow {
+        is_disuse: true,
+        ..watcher_row(DISUSED_WATCHER, "", false)
+    };
+    let mixed = ActivityWatcherRow {
+        reward_id: MIXED_REWARD,
+        ..watcher_row(MIXED_WATCHER, "", false)
+    };
+    let watchers = vec![
+        watcher_row(WATCHER, "", false),
+        watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
+        disused,
+        mixed,
+        watcher_row(OTHER_WATCHER, "", false),
+    ];
+    let score = |id, score, reward_id| ScoreRewardRow {
+        id,
+        activity_id: BANNER,
+        score,
+        reward_id,
+    };
+
+    ActivityTables {
+        activities: Table::from_rows("activities", vec![banner, other]).unwrap(),
+        conds: Table::from_rows("conds", conds).unwrap(),
+        watchers: Table::from_rows("watchers", watchers).unwrap(),
+        score_rewards: Table::from_rows(
+            "score rewards",
+            vec![
+                score(SCORE_100, 100, FIVE_GEMS),
+                score(SCORE_200, 200, WATCHER_REWARD),
+            ],
+        )
+        .unwrap(),
+    }
+}
+
+fn test_pack() -> ResourcePack {
+    let gem = MaterialRow {
+        id: GEM,
+        item_type: ItemType::Material,
+        stack_limit: 9999,
+        ..MaterialRow::default()
+    };
+    let reward = |reward_id, count| RewardRow {
+        reward_id,
+        reward_item_list: vec![ItemCount { item: GEM, count }],
+    };
+    let mixed = RewardRow {
+        reward_id: MIXED_REWARD,
+        reward_item_list: vec![
+            ItemCount {
+                item: NOT_MATERIAL,
+                count: 1,
+            },
+            ItemCount {
+                item: GEM,
+                count: 3,
+            },
+        ],
+    };
+    let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
+
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_quest(QuestTables::default());
+    pack.set_item(ItemTables {
+        materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        ..ItemTables::default()
+    });
+    pack.set_drops(DropTables {
+        rewards: Table::from_rows("rewards", rewards).unwrap(),
+        ..DropTables::default()
+    });
+    pack.set_activity(activity_tables());
+    pack
+}
+
+/// What the crate emitted, in order.
+#[derive(Resource, Default)]
+pub(crate) struct Caught {
+    pub started: Vec<ActivityStarted>,
+    pub settled: Vec<ActivitySettled>,
+    pub conds: Vec<ActivityCondChanged>,
+    pub plays: Vec<ActivityPlaySettled>,
+}
+
+const CATCHER: Plugin = Plugin {
+    name: "test-activity-catcher",
+    api: 1,
+    build: |r| {
+        r.init_world(|world, _| world.insert_resource(Caught::default()));
+        r.on_event::<ActivityStarted>(|world, event| {
+            world.resource_mut::<Caught>().started.push(*event)
+        });
+        r.on_event::<ActivitySettled>(|world, event| {
+            world.resource_mut::<Caught>().settled.push(*event)
+        });
+        r.on_event::<ActivityCondChanged>(|world, event| {
+            world.resource_mut::<Caught>().conds.push(*event)
+        });
+        r.on_event::<ActivityPlaySettled>(|world, event| {
+            world.resource_mut::<Caught>().plays.push(*event)
+        });
+    },
+};
+
+pub(crate) fn entry(
+    id: u32,
+    activity: u32,
+    begin: UnixMillis,
+    end: UnixMillis,
+) -> RawActivityEntry {
+    RawActivityEntry {
+        id,
+        ref_id: activity,
+        begin,
+        end,
+        conditions: Vec::new(),
+        payload: Vec::new(),
+    }
+}
+
+/// Thirty days from `BEGIN`.
+pub(crate) fn month(id: u32, activity: u32) -> RawActivityEntry {
+    entry(id, activity, BEGIN, UnixMillis(BEGIN.0 + 30 * DAY_MS))
+}
+
+pub(crate) struct Harness {
+    registry: Arc<Registry>,
+    pub world: World,
+    react: Schedule,
+    pub player: Entity,
+    revision: u64,
+}
+
+impl Harness {
+    /// A spawned level 30 player, its login notifies dropped.
+    pub(crate) fn new() -> Self {
+        Self::restored(&SaveEnvelope::default())
+    }
+
+    /// A fresh world with no calendar; the player restored from `envelope`, level 30, logged in.
+    pub(crate) fn restored(envelope: &SaveEnvelope) -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        registrar.add(CATCHER);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+            revision: 0,
+        };
+        harness.player = harness
+            .registry
+            .restore_player(&mut harness.world, UID, envelope, WorldRole::Owner)
+            .unwrap();
+        set_prop(
+            &mut harness.world,
+            harness.player,
+            PlayerProp::PlayerLevel,
+            30,
+        );
+        harness.login();
+        harness.sent();
+        harness
+    }
+
+    /// `activity` open for a month from `BEGIN` as schedule 1, everything sent so far dropped.
+    pub(crate) fn open(activity: u32) -> Self {
+        let mut harness = Self::new();
+        harness.apply_next(vec![month(1, activity)]);
+        harness.sent();
+        harness
+    }
+
+    pub(crate) fn apply(&mut self, revision: u64, entries: Vec<RawActivityEntry>) {
+        apply_calendar(&mut self.world, revision, entries);
+        self.settle();
+    }
+
+    pub(crate) fn apply_next(&mut self, entries: Vec<RawActivityEntry>) {
+        self.revision += 1;
+        self.apply(self.revision, entries);
+    }
+
+    pub(crate) fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+    }
+
+    pub(crate) fn extract(&mut self) -> SaveEnvelope {
+        self.registry.extract_player(&mut self.world, UID).unwrap()
+    }
+
+    /// Extracts the player's save and restores it, so every watcher comes back dormant.
+    pub(crate) fn relog(&mut self) {
+        let envelope = self.extract();
+        self.player = self
+            .registry
+            .restore_player(&mut self.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        self.login();
+        self.sent();
+    }
+
+    pub(crate) fn ctx(&self) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(7),
+            sent_ms: None,
+        }
+    }
+
+    /// Runs the registered handler of `packet`'s kind, fallbacks included.
+    pub(crate) fn request<M: TryFrom<Packet>>(&mut self, packet: Packet) -> M {
+        let ctx = self.ctx();
+        let Some(Handler::Request(handler)) = self.registry.handler(packet.kind()) else {
+            panic!("no request handler for {:?}", packet.kind());
+        };
+        let rsp = handler(&mut self.world, &ctx, packet);
+        self.settle();
+        M::try_from(rsp).ok().expect("the response of the request")
+    }
+
+    pub(crate) fn claim_watcher(&mut self, activity: u32, watcher: u32) -> Result<(), Retcode> {
+        let (player, activity) = (self.player, ActivityId(activity));
+        let reason = ActionReasonType::ACTIVITY_WATCHER;
+        let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
+        self.settle();
+        claimed.map(drop)
+    }
+
+    /// Moves every watcher whose first param is empty or `param` by one.
+    pub(crate) fn progress(&mut self, param: u32) {
+        report(
+            &mut self.world,
+            self.player,
+            WatcherTriggerType::GachaNum,
+            param,
+            1,
+        );
+        self.settle();
+    }
+
+    pub(crate) fn set_level(&mut self, level: u32) {
+        let player = self.player;
+        set_prop(
+            &mut self.world,
+            player,
+            PlayerProp::PlayerLevel,
+            i64::from(level),
+        );
+        emit_player(
+            &mut self.world,
+            player,
+            PlayerEventKind::LevelUp {
+                old: 30,
+                new: level,
+            },
+        );
+        self.settle();
+    }
+
+    pub(crate) fn count(&self, item_id: ItemId) -> u32 {
+        item::count(&self.world, self.player, item_id)
+    }
+
+    pub(crate) fn record(&self, activity: u32) -> ActivityRecord {
+        self.records()
+            .get(ActivityId(activity))
+            .cloned()
+            .expect("a record of the activity")
+    }
+
+    pub(crate) fn records(&self) -> Activities {
+        self.world
+            .get::<Activities>(self.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Moves the wall clock to `now` and fires every timer due by then.
+    pub(crate) fn advance_to(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
+    pub(crate) fn caught(&self) -> &Caught {
+        self.world.resource::<Caught>()
+    }
+
+    pub(crate) fn plays(&self) -> Vec<ActivityPlaySettled> {
+        self.caught().plays.clone()
+    }
+
+    pub(crate) fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub(crate) fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    pub(crate) fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+}

@@ -71,6 +71,8 @@ pub struct WorldPreset {
     mail: MailSettings,
     coop: CoopTimes,
     auto_born: AutoBorn,
+    #[cfg(feature = "feature-activity")]
+    activity_kinds: open_shen_feature_activity::ActivityKinds,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -156,6 +158,8 @@ impl WorldPreset {
             mail: crate::multi::mail::settings(&game.mail),
             coop: CoopTimes::from(&game.coop),
             auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
+            #[cfg(feature = "feature-activity")]
+            activity_kinds: Default::default(),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
@@ -170,6 +174,18 @@ impl WorldPreset {
     pub(crate) fn with_auto_born(self, avatar_id: open_shen_types::AvatarId) -> Self {
         Self {
             auto_born: AutoBorn(Some(avatar_id)),
+            ..self
+        }
+    }
+
+    /// The builder's activity kinds, one map shared by every world.
+    #[cfg(feature = "feature-activity")]
+    pub(crate) fn with_activity_kinds(
+        self,
+        kinds: open_shen_feature_activity::ActivityKinds,
+    ) -> Self {
+        Self {
+            activity_kinds: kinds,
             ..self
         }
     }
@@ -216,6 +232,8 @@ impl WorldPreset {
         world.insert_resource(self.mail.clone());
         world.insert_resource(self.coop);
         world.insert_resource(self.auto_born);
+        #[cfg(feature = "feature-activity")]
+        world.insert_resource(self.activity_kinds.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
@@ -913,6 +931,25 @@ mod tests {
 
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<AutoBorn>(&unset), AutoBorn(None));
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn every_new_world_holds_the_builder_activity_kinds() {
+        use open_shen_feature_activity::{ActivityKind, ActivityKinds};
+        use open_shen_resources::NewActivityType;
+
+        let kinds = ActivityKinds::new(vec![ActivityKind::base(NewActivityType::Dig)]).unwrap();
+        let preset = WorldPreset::without_vision(&sections(""), SceneLayouts::default())
+            .with_activity_kinds(kinds);
+        let (mut first, mut second) = (World::new(), World::new());
+        preset.insert(&mut first);
+        preset.insert(&mut second);
+
+        for world in [&first, &second] {
+            let held = world.resource::<ActivityKinds>();
+            assert!(held.get(NewActivityType::Dig).is_some());
+        }
     }
 
     #[test]

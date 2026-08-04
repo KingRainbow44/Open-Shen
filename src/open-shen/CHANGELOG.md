@@ -135,6 +135,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   defaults it to `[resources] path`): sdk lists the mcoin and card products' price tiers in USD
   from it, and a pack that fails to load stops sdk. A `price_tier.json` in `static_dir` must keep
   the `{{price_tiers}}` placeholder.
+- The `feature-activity` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::activity`: activities opened by operator `activity` calendar entries, their
+  conds, watchers and score rewards; `ActivityKind` (plugin API 1), `GameBuilder::activity_kind`
+  and `BuildError::DuplicateActivityKind`.
 
 ### Removed
 

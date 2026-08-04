@@ -48,6 +48,8 @@ pub struct GameServer {
     registry: Arc<Registry>,
     commands: Arc<CommandRegistry>,
     offline_ops: Arc<OfflineOpTable>,
+    #[cfg(feature = "feature-activity")]
+    activity_kinds: open_shen_feature_activity::ActivityKinds,
     console: ConsoleHandle,
 }
 
@@ -80,11 +82,15 @@ impl GameServer {
         registry: Arc<Registry>,
         commands: Arc<CommandRegistry>,
         offline_ops: Arc<OfflineOpTable>,
+        #[cfg(feature = "feature-activity")]
+        activity_kinds: open_shen_feature_activity::ActivityKinds,
     ) -> Self {
         Self {
             registry,
             commands,
             offline_ops,
+            #[cfg(feature = "feature-activity")]
+            activity_kinds,
             console: ConsoleHandle::default(),
         }
     }
@@ -139,7 +145,10 @@ impl GameServer {
         let groups = &config.game.groups;
         let (idle, every) = (groups.script_idle(), groups.script_evict_every());
         let evictor = tokio::spawn(evict_idle_groups(cache, idle, every, stop.clone()));
-        let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision, scripts));
+        let preset = WorldPreset::new(&config.game, layouts, vision, scripts);
+        #[cfg(feature = "feature-activity")]
+        let preset = preset.with_activity_kinds(self.activity_kinds.clone());
+        let preset = Arc::new(preset);
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let console_config = config.game.console.clone();

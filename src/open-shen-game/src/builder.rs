@@ -33,6 +33,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_player_watcher::PLUGIN,
         #[cfg(feature = "feature-achievement")]
         open_shen_feature_achievement::PLUGIN,
+        #[cfg(feature = "feature-activity")]
+        open_shen_feature_activity::PLUGIN,
         #[cfg(feature = "feature-craft")]
         open_shen_feature_craft::PLUGIN,
         #[cfg(feature = "feature-exploration")]
@@ -61,6 +63,8 @@ pub struct GameBuilder {
     omitted: Vec<Plugin>,
     commands: Vec<CommandSpec>,
     offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>,
+    #[cfg(feature = "feature-activity")]
+    activity_kinds: Vec<open_shen_feature_activity::ActivityKind>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -73,6 +77,9 @@ pub enum BuildError {
     Command(#[from] CommandError),
     #[error("offline op kind {0:?} has two handlers")]
     DuplicateOfflineOp(OfflineOpKind),
+    #[cfg(feature = "feature-activity")]
+    #[error("activity type {0:?} is one of 062's kinds or registered twice")]
+    DuplicateActivityKind(open_shen_resources::NewActivityType),
     #[error(transparent)]
     Registry(#[from] RegistryError),
 }
@@ -118,12 +125,20 @@ impl GameBuilder {
         self
     }
 
+    #[cfg(feature = "feature-activity")]
+    pub fn activity_kind(mut self, kind: open_shen_feature_activity::ActivityKind) -> Self {
+        self.activity_kinds.push(kind);
+        self
+    }
+
     pub fn build(self) -> Result<GameServer, BuildError> {
         let built = self.assemble()?;
         Ok(GameServer::new(
             Arc::new(built.registry),
             Arc::new(built.commands),
             Arc::new(built.offline_ops),
+            #[cfg(feature = "feature-activity")]
+            built.activity_kinds,
         ))
     }
 
@@ -161,11 +176,16 @@ impl GameBuilder {
                 return Err(BuildError::DuplicateOfflineOp(kind));
             }
         }
+        #[cfg(feature = "feature-activity")]
+        let activity_kinds = open_shen_feature_activity::ActivityKinds::new(self.activity_kinds)
+            .map_err(BuildError::DuplicateActivityKind)?;
 
         Ok(Built {
             registry,
             commands,
             offline_ops,
+            #[cfg(feature = "feature-activity")]
+            activity_kinds,
         })
     }
 }
@@ -174,6 +194,8 @@ pub(crate) struct Built {
     pub registry: Registry,
     pub commands: CommandRegistry,
     pub offline_ops: OfflineOpTable,
+    #[cfg(feature = "feature-activity")]
+    pub activity_kinds: open_shen_feature_activity::ActivityKinds,
 }
 
 #[cfg(test)]
@@ -292,6 +314,23 @@ mod tests {
         for kind in kinds {
             assert!(table.contains_key(&kind), "{kind:?}");
         }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn an_activity_kind_registered_twice_is_a_build_error() {
+        use open_shen_feature_activity::ActivityKind;
+        use open_shen_resources::NewActivityType;
+
+        let dig = ActivityKind::base(NewActivityType::Dig);
+        let built = GameBuilder::new()
+            .activity_kind(dig)
+            .activity_kind(dig)
+            .build();
+        assert!(matches!(
+            built,
+            Err(BuildError::DuplicateActivityKind(NewActivityType::Dig))
+        ));
     }
 
     #[test]

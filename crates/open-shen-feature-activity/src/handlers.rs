@@ -1,0 +1,353 @@
+//! The base activity requests and the login burst.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    ActionReasonType, ActivityBannerClearReq, ActivityBannerClearRsp, ActivityPlayOpenAnimNotify,
+    ActivityScheduleInfoNotify, ActivitySelectAvatarCardReq, ActivitySelectAvatarCardRsp,
+    ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardBatchReq,
+    ActivityTakeWatcherRewardBatchRsp, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
+    GetActivityInfoReq, GetActivityInfoRsp, ItemParam,
+};
+use open_shen_resources::ResourcePack;
+use open_shen_types::{ItemCount, Retcode};
+use tracing::debug;
+
+use crate::calendar::ActivityCalendar;
+use crate::ids::ActivityId;
+use crate::info::{activity_info, schedule_list};
+use crate::record::{Activities, ActivityRecord, BannerState, OpenAnim};
+use crate::score::take_score_reward;
+use crate::send_to;
+use crate::watcher::take_watcher_reward;
+
+/// Rank 2300 of the login burst: every entry that has not ended.
+pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
+    let now = world.resource::<WallClock>().now();
+    let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
+    let notify = ActivityScheduleInfoNotify {
+        activity_schedule_list,
+        ..ActivityScheduleInfoNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+/// Ids the player holds no record of are skipped.
+pub(crate) fn on_get_activity_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetActivityInfoReq,
+) -> GetActivityInfoRsp {
+    let ids = req.activity_id_list.into_iter().map(ActivityId);
+    let activity_info_list = ids
+        .filter_map(|activity| activity_info(world, ctx.player, activity))
+        .collect();
+
+    GetActivityInfoRsp {
+        activity_info_list,
+        ..GetActivityInfoRsp::default()
+    }
+}
+
+pub(crate) fn on_take_watcher_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivityTakeWatcherRewardReq,
+) -> ActivityTakeWatcherRewardRsp {
+    let activity = ActivityId(req.activity_id);
+    let reason = ActionReasonType::ACTIVITY_WATCHER;
+    let taken = take_watcher_reward(world, ctx.player, activity, req.watcher_id, reason);
+
+    ActivityTakeWatcherRewardRsp {
+        activity_id: req.activity_id,
+        watcher_id: req.watcher_id,
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        ..ActivityTakeWatcherRewardRsp::default()
+    }
+}
+
+/// Official `onActivityTakeWatcherRewardBatchReq`: claims what it can; an empty list fails.
+pub(crate) fn on_take_watcher_reward_batch(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivityTakeWatcherRewardBatchReq,
+) -> ActivityTakeWatcherRewardBatchRsp {
+    let activity = ActivityId(req.activity_id);
+    let mut rsp = ActivityTakeWatcherRewardBatchRsp {
+        activity_id: req.activity_id,
+        ..ActivityTakeWatcherRewardBatchRsp::default()
+    };
+    if open_record(world, ctx.player, activity).is_none() {
+        rsp.retcode = Retcode::ACTIVITY_CLOSE.0;
+        return rsp;
+    }
+
+    let reason = ActionReasonType::ACTIVITY_WATCHER_BATCH;
+    let mut items = Vec::new();
+    for &watcher_id in &req.watcher_id_list {
+        match take_watcher_reward(world, ctx.player, activity, watcher_id, reason) {
+            Ok(granted) => {
+                rsp.watcher_id_list.push(watcher_id);
+                items.extend(granted);
+            }
+            Err(retcode) => debug!("batch claim of watcher {watcher_id} refused: {retcode:?}"),
+        }
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    rsp.item_list = merged(&data, &items);
+    rsp.retcode = if req.watcher_id_list.is_empty() {
+        Retcode::FAIL.0
+    } else {
+        Retcode::SUCC.0
+    };
+
+    rsp
+}
+
+/// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
+fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
+    let param = |item_id, count| ItemParam {
+        item_id,
+        count,
+        ..ItemParam::default()
+    };
+    let mut params = Vec::new();
+    let mut materials: BTreeMap<u32, u32> = BTreeMap::new();
+    for line in items {
+        if data.item().materials.contains(line.item) {
+            let count = materials.entry(line.item.0).or_default();
+            *count = count.saturating_add(line.count);
+        } else {
+            params.push(param(line.item.0, line.count));
+        }
+    }
+    for (item, count) in materials {
+        params.push(param(item, count));
+    }
+
+    params
+}
+
+pub(crate) fn on_take_score_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivityTakeScoreRewardReq,
+) -> ActivityTakeScoreRewardRsp {
+    let activity = ActivityId(req.activity_id);
+    let taken = take_score_reward(world, ctx.player, activity, req.reward_config_id);
+
+    ActivityTakeScoreRewardRsp {
+        activity_id: req.activity_id,
+        reward_config_id: req.reward_config_id,
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        ..ActivityTakeScoreRewardRsp::default()
+    }
+}
+
+/// Official `setBannerCleared`.
+pub(crate) fn on_banner_clear(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivityBannerClearReq,
+) -> ActivityBannerClearRsp {
+    let retcode = match open_record(world, ctx.player, ActivityId(req.activity_id)) {
+        None => Retcode::ACTIVITY_CLOSE,
+        Some(record) if record.banner == BannerState::Cleared => {
+            Retcode::ACTIVITY_BANNER_ALREADY_CLEARED
+        }
+        Some(record) => {
+            record.banner = BannerState::Cleared;
+            Retcode::SUCC
+        }
+    };
+
+    ActivityBannerClearRsp {
+        activity_id: req.activity_id,
+        schedule_id: req.schedule_id,
+        retcode: retcode.0,
+        ..ActivityBannerClearRsp::default()
+    }
+}
+
+/// Stores the choice; the reward it picks is a kind's to grant.
+pub(crate) fn on_select_avatar_card(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivitySelectAvatarCardReq,
+) -> ActivitySelectAvatarCardRsp {
+    let retcode = match open_record(world, ctx.player, ActivityId(req.activity_id)) {
+        None => Retcode::ACTIVITY_CLOSE,
+        Some(record) => {
+            record.selected_avatar_reward = Some(req.reward_id);
+            Retcode::SUCC
+        }
+    };
+
+    ActivitySelectAvatarCardRsp {
+        activity_id: req.activity_id,
+        reward_id: req.reward_id,
+        retcode: retcode.0,
+        ..ActivitySelectAvatarCardRsp::default()
+    }
+}
+
+/// Official `onActivityPlayOpenAnimNotify`: the client played the opening animation.
+pub(crate) fn on_play_open_anim(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: ActivityPlayOpenAnimNotify,
+) {
+    if let Some(record) = open_record(world, ctx.player, ActivityId(notify.activity_id)) {
+        record.open_anim = OpenAnim::Played;
+    }
+}
+
+fn open_record(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+) -> Option<&mut ActivityRecord> {
+    let now = world.resource::<WallClock>().now();
+    let activities = world.get_mut::<Activities>(player)?.into_inner();
+    activities
+        .records
+        .get_mut(&activity)
+        .filter(|record| record.is_opening(now))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::UnixMillis;
+
+    use super::*;
+    use crate::testing::*;
+
+    #[test]
+    fn activity_info_lists_the_record_and_skips_unknown_ids() {
+        let mut harness = Harness::open(BANNER);
+        let req = GetActivityInfoReq {
+            activity_id_list: vec![BANNER, 4242],
+            ..GetActivityInfoReq::default()
+        };
+
+        let ctx = harness.ctx();
+        let rsp = on_get_activity_info(&mut harness.world, &ctx, req);
+
+        let info = &rsp.activity_info_list[..];
+        assert_eq!(info.len(), 1);
+        assert_eq!((info[0].activity_id, info[0].activity_type), (BANNER, 2100));
+        assert!(!info[0].is_starting && !info[0].is_finished);
+        assert_eq!(info[0].watcher_info_list.len(), 3);
+    }
+
+    #[test]
+    fn a_batch_claim_takes_the_finished_watchers_and_merges_their_items() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        let req = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            watcher_id_list: vec![WATCHER, AUTO_WATCHER, MIXED_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let rsp: ActivityTakeWatcherRewardBatchRsp = harness.request(req.into());
+
+        assert_eq!((rsp.retcode, rsp.activity_id), (Retcode::SUCC.0, BANNER));
+        assert_eq!(rsp.watcher_id_list, [WATCHER, MIXED_WATCHER]);
+        let items: Vec<(u32, u32)> = rsp.item_list.iter().map(|p| (p.item_id, p.count)).collect();
+        assert_eq!(items, [(NOT_MATERIAL.0, 1), (GEM.0, 13)]);
+        assert_eq!(harness.count(GEM), 13);
+    }
+
+    #[test]
+    fn a_record_past_its_end_refuses_claims_before_the_first_calendar() {
+        let mut before = Harness::new();
+        let end = UnixMillis(NOW.0 + 3_600_000);
+        before.apply_next(vec![entry(1, BANNER, BEGIN, end)]);
+        before.progress(0);
+        let held = before.record(BANNER);
+
+        let mut harness = Harness::restored(&before.extract());
+        let past_end = UnixMillis(end.0 + 1);
+        harness.world.resource_mut::<WallClock>().set(past_end);
+
+        let watcher = ActivityTakeWatcherRewardReq {
+            activity_id: BANNER,
+            watcher_id: WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+        let batch = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            watcher_id_list: vec![WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+        let score = ActivityTakeScoreRewardReq {
+            activity_id: BANNER,
+            reward_config_id: SCORE_100,
+            ..ActivityTakeScoreRewardReq::default()
+        };
+
+        let watcher: ActivityTakeWatcherRewardRsp = harness.request(watcher.into());
+        let batch: ActivityTakeWatcherRewardBatchRsp = harness.request(batch.into());
+        let score: ActivityTakeScoreRewardRsp = harness.request(score.into());
+
+        let close = Retcode::ACTIVITY_CLOSE.0;
+        let retcodes = (watcher.retcode, batch.retcode, score.retcode);
+        assert_eq!(retcodes, (close, close, close));
+        assert_eq!(harness.record(BANNER), held);
+        assert_eq!(harness.count(GEM), 0);
+    }
+
+    #[test]
+    fn a_batch_claim_of_a_closed_activity_or_no_watcher_fails() {
+        let mut harness = Harness::open(BANNER);
+        let closed = ActivityTakeWatcherRewardBatchReq {
+            activity_id: OTHER,
+            watcher_id_list: vec![OTHER_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+        let empty = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let closed: ActivityTakeWatcherRewardBatchRsp = harness.request(closed.into());
+        let empty: ActivityTakeWatcherRewardBatchRsp = harness.request(empty.into());
+
+        assert_eq!(closed.retcode, Retcode::ACTIVITY_CLOSE.0);
+        assert_eq!(empty.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn a_banner_clears_once() {
+        let mut harness = Harness::open(BANNER);
+        let req = ActivityBannerClearReq {
+            activity_id: BANNER,
+            ..ActivityBannerClearReq::default()
+        };
+
+        let ctx = harness.ctx();
+        let first = on_banner_clear(&mut harness.world, &ctx, req.clone());
+        let ctx = harness.ctx();
+        let second = on_banner_clear(&mut harness.world, &ctx, req);
+
+        assert_eq!(first.retcode, Retcode::SUCC.0);
+        assert_eq!(second.retcode, Retcode::ACTIVITY_BANNER_ALREADY_CLEARED.0);
+    }
+
+    #[test]
+    fn the_open_animation_counts_as_played_once_the_client_says_so() {
+        let mut harness = Harness::open(BANNER);
+        let notify = ActivityPlayOpenAnimNotify {
+            activity_id: BANNER,
+            ..ActivityPlayOpenAnimNotify::default()
+        };
+
+        let ctx = harness.ctx();
+        on_play_open_anim(&mut harness.world, &ctx, notify);
+
+        assert_eq!(harness.record(BANNER).open_anim, OpenAnim::Played);
+    }
+}

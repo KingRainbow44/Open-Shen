@@ -113,6 +113,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view and push
   tip codex rows.
+- `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
+  `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
+  `ActivityWatcherRow`, `ScoreRewardRow` and `ActivityTables`, all four files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and

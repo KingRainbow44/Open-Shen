@@ -1,0 +1,99 @@
+//! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
+
+pub mod calendar;
+pub mod cond;
+pub mod event;
+mod handlers;
+pub mod ids;
+pub mod index;
+mod info;
+pub mod kind;
+pub mod lifecycle;
+mod op;
+pub mod play;
+pub mod proto;
+pub mod record;
+mod save;
+pub mod score;
+mod stubs;
+#[cfg(test)]
+mod testing;
+mod watcher;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::event::PlayerEvent;
+use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
+use open_shen_proto::Command;
+
+pub use calendar::{ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar};
+pub use cond::set_cond_state;
+pub use event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
+pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId};
+pub use kind::{ActivityKind, ActivityKinds};
+pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
+pub use record::CondActive;
+pub use save::ACTIVITIES;
+
+use crate::index::ActivityIndex;
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "feature-activity",
+    api: 1,
+    build,
+};
+
+/// The game's burst rank; a test pins it to its table.
+const RANK_ACTIVITY: LoginRank = LoginRank(2300);
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_player_watcher::PLUGIN);
+    r.persist(ACTIVITIES);
+    r.init_world(init);
+    r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
+    r.on_player(PlayerPhase::Login, lifecycle::on_login);
+    r.on_event::<PlayerEvent>(lifecycle::on_player_event);
+    r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
+    r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
+    r.on_event(watcher::on_progressed);
+    r.on_request(handlers::on_get_activity_info);
+    r.on_request(handlers::on_take_watcher_reward);
+    r.on_request(handlers::on_take_watcher_reward_batch);
+    r.on_request(handlers::on_take_score_reward);
+    r.on_request(handlers::on_banner_clear);
+    r.on_request(handlers::on_select_avatar_card);
+    r.on_notify(handlers::on_play_open_anim);
+    op::register(r);
+    stubs::register_stubs(r);
+    r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
+}
+
+/// No entry opens until the game applies the calendar.
+fn init(world: &mut World, init: &WorldInit) {
+    world.insert_resource(ActivityIndex::build(init.data.activity()));
+    let timer_owner = world.spawn_empty().id();
+    world.insert_resource(ActivityCalendar::new(timer_owner));
+}
+
+pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    send(world, Recipient::Player(uid), message);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+
+        let line = format!(
+            "pub const RANK_ACTIVITY: LoginRank = LoginRank({});",
+            RANK_ACTIVITY.0
+        );
+        assert!(burst.contains(&line), "{line}");
+    }
+}

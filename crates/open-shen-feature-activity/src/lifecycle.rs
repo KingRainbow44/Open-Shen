@@ -1,0 +1,688 @@
+//! Official `refreshActivity`, `createActivity` and `settle`: records follow the calendar.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::mirror;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
+use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
+use open_shen_proto::game::{ActivityInfoNotify, ActivityScheduleInfoNotify};
+use open_shen_resources::ResourcePack;
+use open_shen_types::{Uid, UnixMillis};
+
+use crate::calendar::{ActivityCalendar, ActivityEntry};
+use crate::cond::{Notify, eval_item, update_conds, update_record_conds, with_ctx};
+use crate::event::{ActivitySettled, ActivityStarted};
+use crate::ids::ActivityId;
+use crate::info::{activity_info, schedule_list};
+use crate::kind::kind_of;
+use crate::record::{Activities, ActivityPhase, ActivityRecord};
+use crate::send_to;
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Refreshed {
+    pub opened: Vec<ActivityId>,
+    /// Open records whose live schedule's window was edited.
+    pub moved: Vec<ActivityId>,
+    pub settled: Vec<ActivityId>,
+    pub removed: Vec<ActivityId>,
+}
+
+impl Refreshed {
+    pub fn is_empty(&self) -> bool {
+        self.opened.is_empty()
+            && self.moved.is_empty()
+            && self.settled.is_empty()
+            && self.removed.is_empty()
+    }
+}
+
+/// What a refresh tells the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sends {
+    /// The login: the burst carries the schedule.
+    Nothing,
+    /// A player's own change: notifies only when a record opened, moved or settled.
+    Changes,
+    /// A calendar change: the schedule always, then each opened, moved or settled record.
+    Schedule,
+}
+
+/// Brings one player's records in line with the calendar at `now`; returns what changed.
+pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends) -> Refreshed {
+    let calendar = world.resource::<ActivityCalendar>();
+    // Before the first calendar lands, every record would settle and lose its progress.
+    if calendar.revision().is_none() {
+        return Refreshed::default();
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.activity().activities;
+    let open: Vec<ActivityEntry> = calendar.open_at(now).cloned().collect();
+    let mut refreshed = Refreshed::default();
+
+    for entry in &open {
+        let held = world
+            .get::<Activities>(player)
+            .and_then(|all| all.get(entry.activity_id))
+            .filter(|record| record.schedule_id == entry.schedule_id);
+        match held {
+            Some(record) if (record.begin, record.end) != (entry.begin, entry.end) => {
+                move_window(world, player, entry);
+                refreshed.moved.push(entry.activity_id);
+            }
+            Some(_) => {}
+            None if open_conds_hold(world, player, entry) => {
+                open_activity(world, player, entry);
+                refreshed.opened.push(entry.activity_id);
+            }
+            None => {}
+        }
+    }
+
+    let calendar = world.resource::<ActivityCalendar>();
+    let records = world
+        .get::<Activities>(player)
+        .map(|all| all.records.clone())
+        .unwrap_or_default();
+    for (activity, record) in records {
+        // A pack that lost the row keeps the record as it is.
+        if rows.get(activity.0).is_none() {
+            continue;
+        }
+        let current = calendar
+            .current(activity, now)
+            .map(|entry| entry.schedule_id);
+        let settles = record.is_open() && current != Some(record.schedule_id);
+        if settles {
+            refreshed.settled.push(activity);
+        }
+        if (settles || !record.is_open()) && !calendar.has_schedule(record.schedule_id) {
+            refreshed.removed.push(activity);
+        }
+    }
+    for &activity in &refreshed.settled {
+        settle_activity(world, player, activity);
+    }
+    if let Some(mut activities) = world.get_mut::<Activities>(player) {
+        for activity in &refreshed.removed {
+            activities.records.remove(activity);
+        }
+    }
+
+    // `DAYS_*` and `TIME_*` conds count from the record's begin.
+    let notify = if sends == Sends::Nothing {
+        Notify::Silent
+    } else {
+        Notify::Send
+    };
+    for &activity in &refreshed.moved {
+        update_record_conds(world, player, activity, notify);
+    }
+
+    let changed = !refreshed.opened.is_empty()
+        || !refreshed.moved.is_empty()
+        || !refreshed.settled.is_empty();
+    match sends {
+        Sends::Nothing => {}
+        Sends::Changes if !changed => {}
+        Sends::Changes | Sends::Schedule => send_changes(world, player, &refreshed),
+    }
+
+    refreshed
+}
+
+/// An operator may edit the window of a live schedule; the record follows it.
+fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    if let Some(record) = activities.records.get_mut(&entry.activity_id) {
+        (record.begin, record.end) = (entry.begin, entry.end);
+    }
+}
+
+/// Every player of the world, after a calendar change.
+pub fn refresh_all(world: &mut World) {
+    let now = world.resource::<WallClock>().now();
+    let players: Vec<Entity> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(_, player)| player)
+        .collect();
+    for player in players {
+        refresh(world, player, now, Sends::Schedule);
+    }
+}
+
+/// An entry's open conds hold for the player; an item the base cannot read is false.
+fn open_conds_hold(world: &World, player: Entity, entry: &ActivityEntry) -> bool {
+    let record = ActivityRecord::new(entry.schedule_id, entry.begin, entry.end);
+    with_ctx(world, player, &record, |ctx| {
+        let mut items = entry.open_conds.iter();
+        items.all(|item| eval_item(item, ctx).unwrap_or(false))
+    })
+}
+
+/// Official `createActivity`: a fresh record, its watchers, its conds, the kind's start.
+pub(crate) fn open_activity(world: &mut World, player: Entity, entry: &ActivityEntry) {
+    let activity = entry.activity_id;
+    drop_record(world, player, activity);
+
+    let mut record = ActivityRecord::new(entry.schedule_id, entry.begin, entry.end);
+    record.start_world_level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);
+    let mut entity = world.entity_mut(player);
+    let mut activities = entity.entry::<Activities>().or_default().into_mut();
+    activities.records.insert(activity, record);
+
+    let data = world.resource::<GameData>().0.clone();
+    add_watchers(world, player, &data, activity);
+    update_record_conds(world, player, activity, Notify::Silent);
+    let activity_type = data
+        .activity()
+        .activities
+        .get(activity.0)
+        .map(|row| row.activity_type.clone());
+    if let Some(activity_type) = activity_type {
+        (kind_of(world, &activity_type).on_start)(world, player, activity);
+    }
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let started = ActivityStarted {
+            uid,
+            activity_id: activity,
+            schedule_id: entry.schedule_id,
+        };
+        emit(world, started);
+    }
+}
+
+/// Official `settle`: the kind's settle, watchers and lent avatars gone, the record kept.
+pub(crate) fn settle_activity(world: &mut World, player: Entity, activity: ActivityId) {
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(row) = data.activity().activities.get(activity.0) {
+        (kind_of(world, &row.activity_type).on_settle)(world, player, activity);
+    }
+    release(world, player, &data, activity);
+
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let Some(record) = activities.records.get_mut(&activity) else {
+        return;
+    };
+    record.phase = ActivityPhase::Settled;
+    let schedule_id = record.schedule_id;
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let settled = ActivitySettled {
+            uid,
+            activity_id: activity,
+            schedule_id,
+        };
+        emit(world, settled);
+    }
+}
+
+/// An earlier schedule's record makes way for a new one: no settle, nothing lent left behind.
+fn drop_record(world: &mut World, player: Entity, activity: ActivityId) {
+    let held = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+        .is_some();
+    if !held {
+        return;
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    release(world, player, &data, activity);
+    if let Some(mut activities) = world.get_mut::<Activities>(player) {
+        activities.records.remove(&activity);
+    }
+}
+
+/// Removes the activity's watchers and, when its kind lends avatars, every mirror of that kind.
+fn release(world: &mut World, player: Entity, data: &ResourcePack, activity: ActivityId) {
+    let Some(row) = data.activity().activities.get(activity.0) else {
+        return;
+    };
+    for &id in &row.watchers {
+        watcher::remove(world, player, WatcherId::new(WatcherKind::Activity, id));
+    }
+    if let Some(lends) = kind_of(world, &row.activity_type).lends {
+        mirror::remove_kind(world, player, lends);
+    }
+}
+
+/// Every in-use watcher of the activity; adding is idempotent, so a login re-adds them too.
+fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity: ActivityId) {
+    let tables = data.activity();
+    let Some(row) = tables.activities.get(activity.0) else {
+        return;
+    };
+    for &id in &row.watchers {
+        let Some(watcher_row) = tables.watchers.get(id) else {
+            continue;
+        };
+        if watcher_row.is_disuse {
+            continue;
+        }
+        let config = WatcherConfig::new(&watcher_row.trigger_config, watcher_row.progress);
+        watcher::add(
+            world,
+            player,
+            WatcherId::new(WatcherKind::Activity, id),
+            &config,
+        );
+    }
+}
+
+/// Watchers load dormant, so each open record re-adds its own.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    let Some(activities) = world.get::<Activities>(player) else {
+        return;
+    };
+    let open: Vec<ActivityId> = activities
+        .records
+        .iter()
+        .filter(|(_, record)| record.is_open())
+        .map(|(&id, _)| id)
+        .collect();
+    let data = world.resource::<GameData>().0.clone();
+    for activity in open {
+        add_watchers(world, player, &data, activity);
+    }
+}
+
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    let now = world.resource::<WallClock>().now();
+    refresh(world, player, now, Sends::Nothing);
+}
+
+/// Level and day changes move conds, and an entry's open conds with them.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let moves = matches!(
+        event.kind,
+        PlayerEventKind::LevelUp { .. } | PlayerEventKind::DailyRefresh { .. }
+    );
+    if !moves {
+        return;
+    }
+
+    let now = world.resource::<WallClock>().now();
+    refresh(world, event.player, now, Sends::Changes);
+    update_conds(world, event.player);
+}
+
+pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
+    recheck(world, event.uid);
+}
+
+/// Official `onQuestGlobalVarUpdateEvent`: `QUEST_GLOBAL_VAR_EQUAL` conds read the var.
+pub(crate) fn on_quest_global_var_changed(world: &mut World, event: &QuestGlobalVarChanged) {
+    recheck(world, event.uid);
+}
+
+fn recheck(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+
+    let now = world.resource::<WallClock>().now();
+    refresh(world, player, now, Sends::Changes);
+    update_conds(world, player);
+}
+
+/// The schedule once, then each opened, moved or settled record's info, by activity id.
+fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
+    let now = world.resource::<WallClock>().now();
+    let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
+    let schedule = ActivityScheduleInfoNotify {
+        activity_schedule_list,
+        ..ActivityScheduleInfoNotify::default()
+    };
+    send_to(world, player, schedule);
+
+    let mut changed: Vec<ActivityId> = refreshed.opened.clone();
+    changed.extend(&refreshed.moved);
+    changed.extend(&refreshed.settled);
+    changed.sort_unstable();
+    changed.dedup();
+    for activity in changed {
+        if let Some(mut activity_info) = activity_info(world, player, activity) {
+            activity_info.is_starting = refreshed.opened.contains(&activity);
+            let notify = ActivityInfoNotify {
+                activity_info: Some(activity_info),
+                ..ActivityInfoNotify::default()
+            };
+            send_to(world, player, notify);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::avatar::mirror::{MirrorAvatar, SnapshotKind};
+    use open_shen_player_core::basic::guid::next_guid;
+    use open_shen_player_core::event::emit_player;
+    use open_shen_player_quest::state::QuestBook;
+    use open_shen_player_quest::vars::set_global_var;
+    use open_shen_player_watcher::progress;
+    use open_shen_proto::MessageKind;
+    use open_shen_resources::NewActivityType;
+    use open_shen_types::{Guid, UnixMillis};
+
+    use super::*;
+    use crate::calendar::apply_calendar;
+    use crate::ids::ActivityScheduleId;
+    use crate::kind::{ActivityKind, ActivityKinds};
+    use crate::record::CondState;
+    use crate::testing::*;
+
+    fn watcher_live(harness: &Harness, id: u32) -> bool {
+        progress(
+            &harness.world,
+            harness.player,
+            WatcherId::new(WatcherKind::Activity, id),
+        )
+        .is_some()
+    }
+
+    fn level_gated(id: u32) -> crate::calendar::RawActivityEntry {
+        let mut gated = month(id, OTHER);
+        gated.conditions = vec![(14, vec![40])];
+        gated
+    }
+
+    #[test]
+    fn an_entry_opening_creates_a_record_and_adds_its_watchers() {
+        let harness = Harness::open(BANNER);
+
+        let record = harness.record(BANNER);
+        assert_eq!(
+            (record.schedule_id, record.phase),
+            (ActivityScheduleId(1), ActivityPhase::Open)
+        );
+        assert!(watcher_live(&harness, WATCHER) && watcher_live(&harness, AUTO_WATCHER));
+        assert!(!watcher_live(&harness, DISUSED_WATCHER));
+        assert_eq!(record.conds_in(CondState::Met), [COND_DAY_ONE, COND_EARLY]);
+        assert_eq!(harness.caught().started.len(), 1);
+    }
+
+    #[test]
+    fn a_new_schedule_of_the_same_activity_replaces_the_old_record() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+
+        harness.apply_next(vec![month(2, BANNER)]);
+
+        let record = harness.record(BANNER);
+        assert_eq!(record.schedule_id, ActivityScheduleId(2));
+        assert!(record.taken_watchers.is_empty());
+        let live = progress(
+            &harness.world,
+            harness.player,
+            WatcherId::new(WatcherKind::Activity, WATCHER),
+        );
+        assert_eq!(live.map(|live| live.cur), Some(0));
+    }
+
+    #[test]
+    fn an_edited_window_of_the_same_schedule_moves_the_held_record() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent();
+        let earlier = UnixMillis(BEGIN.0 - 2 * DAY_MS);
+        let later = UnixMillis(BEGIN.0 + 40 * DAY_MS);
+
+        harness.apply_next(vec![entry(1, BANNER, earlier, later)]);
+
+        let record = harness.record(BANNER);
+        assert_eq!((record.begin, record.end), (earlier, later));
+        assert_eq!(record.conds_in(CondState::Expired), [COND_EARLY]);
+        assert!(watcher_live(&harness, WATCHER));
+        assert_eq!(harness.caught().started.len(), 1);
+
+        let sent = harness.sent();
+        let cond_notifies = sent
+            .iter()
+            .filter(|packet| packet.kind() == MessageKind::ActivityCondStateChangeNotify)
+            .count();
+        assert_eq!(cond_notifies, 1);
+        let infos: Vec<(u32, bool)> = sent
+            .into_iter()
+            .filter_map(|packet| ActivityInfoNotify::try_from(packet).ok())
+            .filter_map(|notify| notify.activity_info)
+            .map(|info| (info.end_time, info.is_starting))
+            .collect();
+        let end_time = u32::try_from(later.as_secs()).unwrap();
+        assert_eq!(infos, [(end_time, false)]);
+    }
+
+    #[test]
+    fn a_closed_entry_settles_the_record_once_and_removes_its_watchers() {
+        let mut harness = Harness::open(BANNER);
+        let end = UnixMillis(BEGIN.0 + 30 * DAY_MS);
+
+        harness.advance_to(end);
+        harness.advance_to(UnixMillis(end.0 + 1));
+
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        assert_eq!(harness.caught().settled.len(), 1);
+        assert!(!watcher_live(&harness, WATCHER));
+    }
+
+    #[test]
+    fn a_settled_record_is_removed_when_its_schedule_leaves_the_calendar() {
+        let mut harness = Harness::open(BANNER);
+        let ended = entry(1, BANNER, BEGIN, UnixMillis(BEGIN.0 + DAY_MS));
+        harness.apply_next(vec![ended]);
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS));
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+
+        harness.apply_next(Vec::new());
+
+        assert!(harness.records().get(ActivityId(BANNER)).is_none());
+    }
+
+    #[test]
+    fn a_login_before_the_first_calendar_keeps_every_record() {
+        let mut before = Harness::open(BANNER);
+        before.progress(0);
+        let held = before.record(BANNER);
+
+        let mut harness = Harness::restored(&before.extract());
+        assert_eq!(harness.record(BANNER), held);
+        assert!(harness.caught().settled.is_empty());
+        let live = |harness: &Harness| {
+            let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+            progress(&harness.world, harness.player, id).map(|live| live.cur)
+        };
+        assert_eq!(live(&harness), Some(1));
+
+        harness.apply_next(vec![month(1, BANNER)]);
+
+        assert_eq!(harness.record(BANNER), held);
+        assert_eq!(live(&harness), Some(1));
+    }
+
+    #[test]
+    fn refresh_during_login_sends_nothing() {
+        let mut harness = Harness::new();
+        apply_calendar(&mut harness.world, 1, vec![month(1, BANNER)]);
+        harness.sent();
+        harness
+            .world
+            .get_mut::<Activities>(harness.player)
+            .unwrap()
+            .records
+            .clear();
+
+        harness.login();
+
+        assert!(harness.records().get(ActivityId(BANNER)).is_some());
+        let kinds: Vec<String> = harness
+            .sent()
+            .iter()
+            .map(|packet| format!("{:?}", packet.kind()))
+            .collect();
+        assert!(
+            !kinds.iter().any(|kind| kind.starts_with("Activity")),
+            "{kinds:?}"
+        );
+    }
+
+    #[test]
+    fn refresh_after_login_sends_schedule_before_info() {
+        let mut harness = Harness::new();
+
+        harness.apply_next(vec![month(1, BANNER)]);
+
+        let kinds: Vec<MessageKind> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        let schedule = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::ActivityScheduleInfoNotify);
+        let info = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::ActivityInfoNotify);
+        assert!(schedule.is_some() && schedule < info, "{kinds:?}");
+    }
+
+    #[test]
+    fn only_the_start_notify_marks_the_activity_starting() {
+        let mut harness = Harness::new();
+        harness.apply_next(vec![month(1, BANNER)]);
+        let started = harness.sent_of::<ActivityInfoNotify>();
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+        let settled = harness.sent_of::<ActivityInfoNotify>();
+
+        let starting = |sent: &[ActivityInfoNotify]| {
+            let info = sent[0].activity_info.as_ref().unwrap();
+            (info.is_starting, info.is_finished)
+        };
+        assert_eq!(starting(&started), (true, false));
+        assert_eq!(starting(&settled), (false, true));
+    }
+
+    #[test]
+    fn an_entry_without_open_conds_opens_for_everyone() {
+        let mut harness = Harness::new();
+
+        harness.apply_next(vec![month(1, OTHER)]);
+
+        assert!(harness.record(OTHER).is_open());
+    }
+
+    #[test]
+    fn an_entry_opens_for_a_player_once_its_open_conds_hold() {
+        let mut harness = Harness::new();
+        harness.apply_next(vec![level_gated(1)]);
+        assert!(harness.records().get(ActivityId(OTHER)).is_none());
+
+        harness.set_level(41);
+
+        assert!(harness.record(OTHER).is_open());
+    }
+
+    #[test]
+    fn an_open_record_stays_open_when_its_open_conds_stop_holding() {
+        let mut harness = Harness::new();
+        harness.set_level(41);
+        harness.apply_next(vec![level_gated(1)]);
+
+        harness.set_level(20);
+
+        assert!(harness.record(OTHER).is_open());
+    }
+
+    #[test]
+    fn a_quest_global_var_change_meets_the_cond_reading_it() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(QuestBook::default());
+
+        set_global_var(&mut harness.world, player, VAR_KEY, 2);
+        harness.settle();
+
+        assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
+        assert_eq!(
+            harness
+                .sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>()
+                .len(),
+            1
+        );
+    }
+
+    fn lend_a_mirror(harness: &mut Harness) {
+        let player = harness.player;
+        let guid = next_guid(&mut harness.world, player).unwrap();
+        let lent = spawn_object(&mut harness.world, player, guid).unwrap();
+        let mirror = MirrorAvatar {
+            kind: SnapshotKind::ROGUE_ACTIVITY,
+            source: Guid(1),
+        };
+        harness.world.entity_mut(lent).insert(mirror);
+    }
+
+    fn settle_banner(harness: &mut Harness) -> usize {
+        lend_a_mirror(harness);
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        mirror::mirrors(&harness.world, harness.player).len()
+    }
+
+    #[test]
+    fn settling_a_lending_kind_removes_its_mirrors() {
+        let mut harness = Harness::open(BANNER);
+        let lending = ActivityKind {
+            lends: Some(SnapshotKind::ROGUE_ACTIVITY),
+            ..ActivityKind::base(NewActivityType::GeneralBanner)
+        };
+        let kinds = ActivityKinds::new(vec![lending]).unwrap();
+        harness.world.insert_resource(kinds);
+
+        assert_eq!(settle_banner(&mut harness), 0);
+    }
+
+    #[test]
+    fn a_kind_without_lends_keeps_its_mirrors_at_settle() {
+        let mut harness = Harness::open(BANNER);
+
+        assert_eq!(settle_banner(&mut harness), 1);
+    }
+
+    #[test]
+    fn a_relog_re_adds_the_watchers_of_open_records() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.relog();
+
+        assert!(watcher_live(&harness, WATCHER));
+    }
+
+    #[test]
+    fn a_day_past_a_days_less_cond_expires_it_on_the_daily_refresh() {
+        let mut harness = Harness::open(BANNER);
+        harness
+            .world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(BEGIN.0 + 2 * DAY_MS));
+
+        emit_player(
+            &mut harness.world,
+            harness.player,
+            PlayerEventKind::DailyRefresh { boundaries: 2 },
+        );
+        harness.settle();
+
+        let record = harness.record(BANNER);
+        assert_eq!(record.conds_in(CondState::Expired), [COND_EARLY]);
+        assert_eq!(
+            harness
+                .sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>()
+                .len(),
+            1
+        );
+    }
+}

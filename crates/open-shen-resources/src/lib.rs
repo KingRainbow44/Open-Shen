@@ -73,6 +73,10 @@ pub use excel::achievement::{
     AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, MaterialCodexRow,
     PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
 };
+pub use excel::activity::{
+    ActivityCondItem, ActivityCondRow, ActivityTables, ActivityWatcherRow, NewActivityCondType,
+    NewActivityRow, NewActivityType, ScoreRewardRow,
+};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarIdentityType, AvatarLevelRow,

@@ -253,8 +253,8 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis) -> Refreshed;
 pub fn refresh_all(world: &mut World);
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Refreshed { pub opened: Vec<ActivityId>, pub settled: Vec<ActivityId>,
-                       pub removed: Vec<ActivityId> }
+pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
+                       pub settled: Vec<ActivityId>, pub removed: Vec<ActivityId> }
 ```
 
 `refresh`, in this order:
@@ -271,16 +271,29 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub settled: Vec<ActivityId>
    `ActivitySettled`.
 3. Remove each `Settled` record whose schedule id is absent from the calendar.
 
+A record whose schedule id matches its open entry takes the entry's `begin` and `end`, so an
+operator's edit of a live window reaches `ActivityInfo` and the `DAYS_*` conds (official
+`toClient` reads the live schedule): `refresh` re-evaluates that record's conds and, outside
+login, sends its `ActivityInfoNotify`. Until the world's first calendar arrives (`revision` is
+`None`), `refresh` changes nothing: the fetch from multi lands after the login, and settling
+against an empty calendar would drop every record's progress. A record past its own `end` can
+stay `Open` that long, so the claim paths check the window as official `isOpening` does (below).
+
 Runs: on `PlayerPhase::Login` (silent stage, no notifies), from `apply_calendar` and the calendar
 timer (notifies go out), and on 054's `DailyRefresh` event for the cond pass. When it runs
 outside login it sends `ActivityScheduleInfoNotify` once, then one `ActivityInfoNotify` per
-opened or settled activity, in activity id order (agent). An entry with no `open_conds` opens for
-every player in its window. An entry with conditions opens for a player once they hold, so
-`refresh` also runs on the events that move `update_conds` (`QuestStateChanged`, `LevelUp`); a
-record already open stays open when its entry's conditions later stop holding (agent), since the
-official server had no per-player schedule condition to copy. Operators set the conditions on the
-entry through admin with `activity.calendar.set` (036, 035); the official schedule rows held only
-the id and the window.
+opened, moved or settled activity, in activity id order (agent). An entry with no `open_conds`
+opens for every player in its window. An entry with conditions opens for a player once they hold, so
+`refresh` also runs on the events that move `update_conds` (`QuestStateChanged`,
+`QuestGlobalVarChanged`, `LevelUp`); a record already open stays open when its entry's conditions
+later stop holding, as in official 3.4 `refreshActivity`, where a failing
+`checkScheduleCondVecIsMeet` skips the schedule rather than settling its activity. Those official
+schedule conds use their own `NewActivityScheduleCondType` numbering
+(`PLAYER_LEVEL_GREATER` 1, `QUEST_FINISH` 2, `OPEN_STATE_OPENED` 3); entry conditions here
+deliberately take `NewActivityCondType` codes instead (agent), so a code copied from an official
+schedule row means something else (1 is `TIME_GREATER`, 2 `TIME_LESS`). Operators set the
+conditions on the entry through admin with `activity.calendar.set` (036, 035); the official
+database schedule rows held only the id and the window.
 
 ### Cond groups
 
@@ -324,8 +337,10 @@ nothing; otherwise the group's state is item 0 and the row's items follow, all c
 `condComb`. The state is the record's override, set by quest execs
 `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` through `set_cond_state` (official
 `cond_state_map_`), else the row's `defaultState` (official `getCondDefaultState`). The 7.2 rows
-carry only `condId`, `cond` and `condComb`, so an absent `defaultState` reads as active, an absent
-`isOnlyMeetOnce` as false and absent `meetExec` and `expireExec` lists as empty.
+carry only `condId`, `cond` and `condComb`, so an absent `defaultState` reads as active, except on
+`LOGIC_OR` rows (22 in 7.2), where it reads inactive since an active state would meet them
+whatever their items say (agent, `079#activity-schedules-and-conditions`); an absent
+`isOnlyMeetOnce` reads as false and absent `meetExec` and `expireExec` lists as empty.
 
 ```rust
 /// Quest exec ACTIVE/INACTIVE_ACTIVITY_COND_STATE; finds the record through ActivityIndex.
@@ -341,10 +356,11 @@ State transitions, as the official `BaseActivity::updateCond`:
   `ActivityCondChanged`. An `Unmet` cond stays `Unmet`; a cond is only `Expired` after it was
   `Met`. With no `meetExec` or `expireExec` in 7.2 rows, nothing runs on either change.
 
-`update_conds` runs on `QuestStateChanged`, `LevelUp`, `WatcherProgressed` for an activity
-watcher, score changes, `set_cond_state` and the daily refresh. `ActivityCondChanged` is written
-by the seam into `QuestFacts.activity_conds` (032 mechanism 6), since player-quest sits below this
-crate and cannot subscribe.
+`update_conds` runs on `QuestStateChanged`, `QuestGlobalVarChanged` (official
+`onQuestGlobalVarUpdateEvent`), `LevelUp`, `WatcherProgressed` for an activity watcher, score
+changes, `set_cond_state` and the daily refresh. `ActivityCondChanged` is written by the seam into
+`QuestFacts.activity_conds` (032 mechanism 6), since player-quest sits below this crate and cannot
+subscribe.
 
 ### Watchers
 
@@ -359,10 +375,16 @@ activity id and activity id to score reward rows.
   A watcher with `status == WatcherStatus::Finished` whose row is `isAutoGrant` is claimed at
   once as below, without a request.
 - `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
-  (`ACTIVITY_CLOSE`), watcher belongs to it (`ACTIVITY_CLOSE`), finished
-  (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then
-  `grant(reward::items(rewardID), ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`,
-  `update_conds`, send the watcher notify, respond.
+  and `begin <= now < end` (`ActivityRecord::is_opening`, `ACTIVITY_CLOSE`), watcher belongs to
+  it (`ACTIVITY_CLOSE`), finished (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken
+  (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then `grant(reward::items(rewardID),
+  ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`, `update_conds`, send the
+  watcher notify, respond.
+- `ActivityTakeWatcherRewardBatchReq { activity_id, watcher_id_list }` (official
+  `onActivityTakeWatcherRewardBatchReq`): a closed record is `ACTIVITY_CLOSE`; otherwise each id
+  is claimed as above under `ActionReason::ACTIVITY_WATCHER_BATCH`, a refused one is skipped, and
+  the response lists the taken ids and the granted items merged (materials summed by id, as
+  `getMergedItemParamVec`). An empty id list answers `FAIL`.
 
 Watcher progress is 061's saved state; this crate saves only which rewards were taken.
 
@@ -377,8 +399,9 @@ pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &A
 
 `ActivityTakeScoreRewardReq` grants one row (`score <= record.score`, not taken);
 `ActivityTakeAllScoreRewardReq` grants every claimable row in id order and answers the list.
-Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed `ACTIVITY_CLOSE`, taken
-`REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists in retcode.proto).
+Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
+`ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
+in retcode.proto).
 
 ### Activity kinds
 
@@ -476,11 +499,13 @@ Sign-in, bonus activities, op activities (`OpActivityExcelConfigData`, double dr
 rewards have client tables but their schedules are server-side and absent (Data). `op.rs`
 answers so menus do not hang:
 
-- `SignInInfoReq` to `SignInInfoRsp { sign_in_info_list: [] }`.
+- `SignInInfoReq` to `SignInInfoRsp { sign_in_info_list: [] }`, once the request has a 7.2
+  command id; until then it gets no answer (not built).
 - `GetSignInRewardReq` to `GetSignInRewardRsp { retcode: OP_ACTIVITY_NOT_OPEN }`.
 - `BonusActivityInfoReq` to an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq` to
   `OP_ACTIVITY_NOT_OPEN`.
-- `GetOpActivityInfoReq` to an empty `GetOpActivityInfoRsp`.
+- `GetOpActivityInfoReq` to an empty `GetOpActivityInfoRsp`, waiting on its 7.2 command id the
+  same way.
 - Login rewards (official mails sent on login inside a window) send nothing.
 
 Nothing is saved for them. When a plan designs them, each becomes a calendar-driven record of its
@@ -525,18 +550,22 @@ none, and nothing reads them until a plan designs that activity (agent).
 All `on_request`, so notifies precede the response (020).
 
 - `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
-  schedule_id, begin_time, end_time, is_open }` (times in seconds).
+  schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the request has no
+  7.2 command id yet.
 - `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id with a record, built by
   `info::activity_info`: ids, `activity_type` code (from the client code table under Data), times,
   `first_day_start_time` (the reset
-  day start of `begin`), `is_starting` (`Open`), `is_finished` (`Settled`), `meet_cond_list`,
+  day start of `begin`), `is_starting` (false; official `toClient` leaves it unset and only the
+  `ActivityInfoNotify` sent when a record opens carries true), `is_finished` (`Settled`),
+  `meet_cond_list`,
   `expire_cond_list`, `watcher_info_list` (from 061 progress plus `taken_watchers`), score,
   `taken_reward_list`, `is_play_open_anim`, `is_banner_cleared`, `selected_avatar_reward_id`,
   `detail` from the kind. Unknown ids are skipped.
-- `ActivityTakeWatcherRewardReq`, `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`:
-  above.
-- `ActivityPlayOpenAnimNotify` is sent on the first `GetActivityInfoReq` that includes a record
-  with `OpenAnim::Pending`, which then becomes `Played` (agent; verify `playOpenAnim`).
+- `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
+  `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`: above;
+  `ActivityTakeAllScoreRewardReq` waits on its 7.2 command id.
+- `ActivityPlayOpenAnimNotify` comes from the client once it has played the opening animation;
+  an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`).
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
 - `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
@@ -586,8 +615,8 @@ cond_id, state }`, `ActivityPlaySettled { uid, activity_id, outcome, score }`.
 Pushed (intents, mechanism 2): `StartGallery { uid, gallery_id }` (this crate);
 `player_core::intent::EnterDungeon` (player-core). None from the base; kinds push them.
 
-Consumed: `QuestStateChanged` (058), `PlayerEventKind::{LevelUp, DailyRefresh}` (054),
-`WatcherProgressed` (061); the `PlayerPhase::Login` hook (031).
+Consumed: `QuestStateChanged` and `QuestGlobalVarChanged` (058), `PlayerEventKind::{LevelUp,
+DailyRefresh}` (054), `WatcherProgressed` (061); the `PlayerPhase::Login` hook (031).
 
 Called by the game (mechanism 2 replies and seam routes): `apply_calendar` (036 glue, after
 `R.multi.activity.global.get`, with the `Activity` entries only); `on_play_settled` (032 crossing
@@ -606,27 +635,29 @@ dropped, and its `payload` stays empty.
 
 ## Packets
 
-Handled: `GetActivityScheduleReq`, `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
-`ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`, `ActivityBannerClearReq`,
-`ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
-`GetBonusActivityRewardReq`, `GetOpActivityInfoReq`. Stubbed (`stubs.rs`, `ACTIVITY_CLOSE`): every
+Handled: `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
+`ActivityTakeWatcherRewardBatchReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
+`ActivitySelectAvatarCardReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
+`GetBonusActivityRewardReq`. Waiting on a 7.2 command id, so unanswered for now:
+`GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `SignInInfoReq`,
+`GetOpActivityInfoReq`. Stubbed (`stubs.rs`, `ACTIVITY_CLOSE`): every
 other `*Req` of `cmd_activity.proto` with no designed handler, for example `SeaLampFlyLampReq`,
 `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`, `FlightActivityRestartReq`.
 
 Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
-`ActivityCondStateChangeNotify`, `ActivityPlayOpenAnimNotify`, the matching responses.
+`ActivityCondStateChangeNotify`, the matching responses.
 
 Orderings: a watcher claim sends the item notifies, then `ActivityUpdateWatcherNotify`, then any
 `ActivityCondStateChangeNotify`, then the response. A calendar change sends
 `ActivityScheduleInfoNotify` before the `ActivityInfoNotify` of each activity it opened or
-settled. `ActivityPlayOpenAnimNotify` precedes `GetActivityInfoRsp`.
+settled.
 
 ## Data
 
 | Table | 7.2 | Use |
 |---|---|---|
 | `NewActivityExcelConfigData` | present, named (`activityId`, `activityType`, `condGroupId`, `watcherId`, `dungeonIdList`, `activityCoinIdList`) | activity rows, 409 |
-| `NewActivityCondExcelConfigData` | present, 3,063 rows; only `condId`, `cond` and `condComb` are present (`defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec` are server-only and absent); the `param` key is obfuscated (`BGLJBDDGCPF` in the 7.2 dump), AstaPS reads it as `param` | cond groups, blocked on a 018 name map entry |
+| `NewActivityCondExcelConfigData` | present, 3,063 rows; only `condId`, `cond` and `condComb` are present (`defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec` are server-only and absent); the `param` key is obfuscated (`BGLJBDDGCPF` in the 7.2 dump), AstaPS reads it as `param` | cond groups; `param` read through a serde alias of the scrambled key |
 | `NewActivityWatcherConfigData` | present, named | watchers, 4,740 |
 | `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
@@ -742,7 +773,11 @@ Unit tests:
   `a_new_schedule_of_the_same_activity_replaces_the_old_record`,
   `a_closed_entry_settles_the_record_once_and_removes_its_watchers`,
   `a_settled_record_is_removed_when_its_schedule_leaves_the_calendar`,
-  `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`.
+  `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`,
+  `a_login_before_the_first_calendar_keeps_every_record`,
+  `an_edited_window_of_the_same_schedule_moves_the_held_record`,
+  `a_quest_global_var_change_meets_the_cond_reading_it`,
+  `only_the_start_notify_marks_the_activity_starting`.
 - `cond.rs`: `days_great_equal_counts_from_the_first_reset_day`,
   `days_less_expires_after_the_given_day`, `quest_finish_reads_the_quest_crate`,
   `not_take_all_watcher_turns_false_after_the_last_claim`,
@@ -751,7 +786,8 @@ Unit tests:
   `an_expired_cond_that_holds_again_returns_to_met`,
   `an_only_meet_once_cond_stays_expired`, `an_unmet_cond_never_becomes_expired`,
   `an_inactive_override_makes_the_group_false`, `a_settled_record_holds_no_cond`,
-  `a_cond_group_without_comb_is_an_and`.
+  `a_cond_group_without_comb_is_an_and`,
+  `an_or_group_with_no_item_holding_is_not_met_until_activated`.
 - `calendar.rs` and `lifecycle.rs` for open conditions:
   `an_entry_without_open_conds_opens_for_everyone`,
   `an_entry_opens_for_a_player_once_its_open_conds_hold`,
@@ -765,14 +801,19 @@ Unit tests:
   `progress_of_a_watcher_outside_any_open_activity_is_ignored`.
 - `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
   `a_score_reward_above_the_score_is_not_claimable`.
-- `lifecycle.rs` for lent avatars: `settling_pops_the_activity_override_and_removes_its_mirrors`,
-  `a_kind_without_lends_keeps_its_mirrors_at_settle`.
+- `lifecycle.rs` for lent avatars: `settling_a_lending_kind_removes_its_mirrors`,
+  `a_kind_without_lends_keeps_its_mirrors_at_settle`, and, once 057 has `team::pop_override`,
+  `settling_pops_the_activity_override_and_removes_its_mirrors`.
 - `play.rs`: `a_dungeon_settle_reaches_the_activity_that_lists_the_dungeon`,
   `a_settle_no_open_activity_owns_is_dropped`.
 - `save.rs`: `activities_round_trip_through_the_save_part`,
   `a_record_for_an_activity_missing_from_the_pack_is_written_back_unchanged`,
   `activities_part_matches_the_golden_bytes`.
-- `op.rs`: `sign_in_info_answers_an_empty_list`.
+- `handlers.rs`: `a_batch_claim_takes_the_finished_watchers_and_merges_their_items`,
+  `a_batch_claim_of_a_closed_activity_or_no_watcher_fails`,
+  `a_record_past_its_end_refuses_claims_before_the_first_calendar`.
+- `op.rs`: `bonus_activity_info_answers_an_empty_list`,
+  `sign_in_and_bonus_rewards_answer_not_open`.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
 
@@ -840,17 +881,25 @@ entry, set through admin):
 - [ ] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
   (`REGISTER_DAYS_LESS_EQUAL`) the same way; write them in `v72/client_codes.toml`, family
   `"activity_cond_type"` (009).
-- [ ] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
+- [x] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
   `ScoreRewardRow`, `NewActivityType` (codes from the 3.4 file) in `Area::Activity`.
-- [ ] Crate skeleton, `ids.rs`, `record.rs`, `save.proto` with the golden and round-trip tests.
-- [ ] `calendar.rs`: tests with `todo!()` bodies, then `normalise`, `ActivityCalendar`, timer.
-- [ ] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
-- [ ] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks.
-- [ ] `watcher.rs` and `score.rs`: tests, then claims.
-- [ ] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
+- [x] Crate skeleton, `ids.rs`, `record.rs`, `save.proto` with the golden and round-trip tests.
+- [x] `calendar.rs`: tests with `todo!()` bodies, then `normalise`, `ActivityCalendar`, timer.
+- [x] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
+- [x] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks, and the
+  mirror release of a lending kind at settle and drop.
+  - [ ] Pop the `OverrideSource::Activity` team override at settle and drop, with
+    `settling_pops_the_activity_override_and_removes_its_mirrors`; waits on 057's
+    `team::pop_override`.
+- [x] `watcher.rs` and `score.rs`: tests, then claims.
+- [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
-- [ ] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
-- [ ] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
+  - [ ] The handlers whose request has no command id in the 7.2 base schema:
+    `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `SignInInfoReq`,
+    `GetOpActivityInfoReq`; they wait on those ids. `SignInInfoReq` brings
+    `sign_in_info_answers_an_empty_list` in `op.rs`.
+- [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
+- [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
@@ -860,3 +909,30 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`.
+- [11-21-2026] (08:42:22) On `feat/feature-activity`: the crate, its 017 rows and the game glue
+  are built and the tasks above are ticked; the agent picks, as no answers come:
+  - Official `playOpenAnim` makes `ActivityPlayOpenAnimNotify` a client notify, so the Packets
+    section now says so and the server never sends it.
+  - The 7.2 cond `param` key is read through a serde alias of its scrambled name, the house
+    pattern, so the 018 name map entry is not needed.
+  - `ActivityIndex` lives in `index.rs` and the events in `event.rs`; `taken_watchers` holds
+    `u32`; `CondActive` is this crate's, as player-quest has no `SetActivityCondState`; the
+    calendar revision is an `Option` and its timer is owned by an empty entity per world;
+    `lifecycle::refresh` takes a `Sends` choice of what to send.
+  - The stubs are the 57 `cmd_activity.proto` pairs with command ids on both sides and no
+    handler; the examples above have no command id in the 7.2 base schema, so they and the other
+    requests without one get no answer at all.
+  - Lent avatars are removed with `mirror::remove_kind` at settle and drop; player-core has no
+    team override pop yet.
+  - The 7.2 pack holds 183 activities of post-3.4 types; `kind_of` runs them on the base, but
+    a calendar entry for one is dropped as having no client code until the codes task above
+    lands.
+- [11-21-2026] (09:20:16) Review fixes on `feat/feature-activity`: `refresh` waits for the first
+  calendar, a live schedule's window edit reaches its record, `LOGIC_OR` conds read an absent
+  `defaultState` as inactive, `QuestGlobalVarChanged` re-checks conds, the watcher batch claim is
+  handled instead of stubbed, `is_starting` rides only the start notify, the lent avatar task is
+  split, and the official schedule conds and waiting handlers are written up.
+- [11-21-2026] (10:10:55) Second review fixes on `feat/feature-activity`: a moved window
+  re-checks the record's conds and sends its `ActivityInfoNotify`, the claim and score paths
+  check the record's window as official `isOpening`, the batch claim's material merge is tested,
+  and the `op.rs` test list matches the code.

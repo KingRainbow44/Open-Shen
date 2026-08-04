@@ -1,0 +1,153 @@
+//! Activity kinds: hooks over the base behaviour, built in or registered by a server builder.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::mirror::SnapshotKind;
+use open_shen_proto::ClientCode;
+use open_shen_proto::game::activity_info::Detail;
+use open_shen_resources::{ActivityCondItem, NewActivityType, TypeName};
+
+use crate::ids::ActivityId;
+use crate::play::PlaySettle;
+
+/// The client the recovered type codes are read for.
+pub(crate) const CLIENT_VERSION: &str = "v72";
+const TYPE_FAMILY: &str = "activity_type";
+
+/// A plain value of hooks, like `Plugin`; part of the plugin interface and versioned with it.
+#[derive(Clone, Copy, Debug)]
+pub struct ActivityKind {
+    pub activity_type: NewActivityType,
+    pub on_start: fn(&mut World, Entity, ActivityId),
+    pub on_settle: fn(&mut World, Entity, ActivityId),
+    /// Asked for a cond type the base does not know.
+    pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
+    pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
+    pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
+    /// The snapshot kind of the avatars it lends; the base removes them at settle and drop.
+    pub lends: Option<SnapshotKind>,
+}
+
+impl ActivityKind {
+    /// No-op hooks: base behaviour only.
+    pub const fn base(activity_type: NewActivityType) -> Self {
+        Self {
+            activity_type,
+            on_start: |_, _, _| {},
+            on_settle: |_, _, _| {},
+            cond: |_, _, _, _| None,
+            on_play: |_, _, _, _| {},
+            detail: |_, _, _| None,
+            lends: None,
+        }
+    }
+}
+
+/// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
+pub(crate) const KINDS: &[ActivityKind] = &[];
+
+/// Kinds a server builder registered, shared by every world of the process.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ActivityKinds(Arc<BTreeMap<NewActivityType, ActivityKind>>);
+
+impl ActivityKinds {
+    /// `Err` names a type that is one of this crate's kinds or is registered twice.
+    pub fn new(kinds: Vec<ActivityKind>) -> Result<Self, NewActivityType> {
+        let mut by_type = BTreeMap::new();
+        for kind in kinds {
+            let built_in = KINDS
+                .iter()
+                .any(|own| own.activity_type == kind.activity_type);
+            if built_in || by_type.insert(kind.activity_type, kind).is_some() {
+                return Err(kind.activity_type);
+            }
+        }
+
+        Ok(Self(Arc::new(by_type)))
+    }
+
+    pub fn get(&self, activity_type: NewActivityType) -> Option<&ActivityKind> {
+        self.0.get(&activity_type)
+    }
+}
+
+/// A registered kind first, then `KINDS`, else the base; a type with no 3.4 code runs as the base.
+pub(crate) fn kind_of(world: &World, activity_type: &TypeName<NewActivityType>) -> ActivityKind {
+    let Some(activity_type) = activity_type.known() else {
+        return ActivityKind::base(NewActivityType::General);
+    };
+    let registered = world.get_resource::<ActivityKinds>();
+    if let Some(kind) = registered.and_then(|kinds| kinds.get(activity_type)) {
+        return *kind;
+    }
+    let own = KINDS
+        .iter()
+        .find(|kind| kind.activity_type == activity_type);
+
+    own.copied().unwrap_or(ActivityKind::base(activity_type))
+}
+
+/// The `ActivityInfo.activity_type` number: the 3.4 code, else the 7.2 client's by excel name.
+pub(crate) fn client_code(
+    activity_type: &TypeName<NewActivityType>,
+    codes: &[ClientCode],
+) -> Option<u32> {
+    let name = match activity_type {
+        TypeName::Known(known) => return Some(known.code()),
+        TypeName::Unknown(name) => name,
+    };
+    let mut recovered = codes.iter();
+    let code = recovered.find(|code| code.family == TYPE_FAMILY && code.name == &**name)?;
+
+    Some(code.code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn marked(activity_type: NewActivityType) -> ActivityKind {
+        ActivityKind {
+            lends: Some(SnapshotKind::ROGUE_ACTIVITY),
+            ..ActivityKind::base(activity_type)
+        }
+    }
+
+    #[test]
+    fn a_registered_kind_is_found_before_the_base() {
+        let mut world = World::new();
+        let kinds = ActivityKinds::new(vec![marked(NewActivityType::SeaLamp)]).unwrap();
+        world.insert_resource(kinds);
+
+        let sea_lamp = kind_of(&world, &TypeName::Known(NewActivityType::SeaLamp));
+        let other = kind_of(&world, &TypeName::Known(NewActivityType::Dig));
+
+        assert_eq!(sea_lamp.lends, Some(SnapshotKind::ROGUE_ACTIVITY));
+        assert_eq!(other.lends, None);
+        assert_eq!(other.activity_type, NewActivityType::Dig);
+    }
+
+    #[test]
+    fn registering_a_type_twice_is_refused() {
+        let twice = vec![marked(NewActivityType::Dig), marked(NewActivityType::Dig)];
+
+        assert_eq!(ActivityKinds::new(twice).unwrap_err(), NewActivityType::Dig);
+    }
+
+    #[test]
+    fn a_3_4_type_reports_its_own_code_and_a_later_one_its_recovered_code() {
+        let natlan = TypeName::Unknown("NEW_ACTIVITY_NATLAN_TOUR".into());
+        let recovered = ClientCode {
+            family: TYPE_FAMILY,
+            name: "NEW_ACTIVITY_NATLAN_TOUR",
+            code: 5400,
+        };
+
+        let banner = TypeName::Known(NewActivityType::GeneralBanner);
+        assert_eq!(client_code(&banner, &[]), Some(2100));
+        assert_eq!(client_code(&natlan, &[]), None);
+        assert_eq!(client_code(&natlan, &[recovered]), Some(5400));
+    }
+}

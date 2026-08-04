@@ -1,0 +1,444 @@
+use open_shen_types::{DungeonId, RewardId};
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::excel::quest::{LogicType, Typed, drop_padding};
+use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::watcher::TriggerConfig;
+use crate::json::{Presence, read_rows};
+use crate::pack::PackDir;
+use crate::table::{Row, Table};
+
+const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json";
+const COND_EXCEL: &str = "ExcelBinOutput/NewActivityCondExcelConfigData.json";
+const WATCHER_EXCEL: &str = "ExcelBinOutput/NewActivityWatcherConfigData.json";
+const SCORE_REWARD_EXCEL: &str = "ExcelBinOutput/NewActivityScoreRewardExcelConfigData.json";
+
+macro_rules! new_activity_enum {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident {
+            $($variant:ident = $code:literal => $excel:literal,)*
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum $name {
+            $($variant,)*
+        }
+
+        impl $name {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),*];
+
+            pub const fn code(self) -> u32 {
+                match self {
+                    $(Self::$variant => $code,)*
+                }
+            }
+
+            pub const fn from_code(code: u32) -> Option<Self> {
+                match code {
+                    $($code => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+
+            pub const fn excel_name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $excel,)*
+                }
+            }
+        }
+
+        impl TypeNamed for $name {
+            fn from_excel_name(name: &str) -> Option<Self> {
+                match name {
+                    $($excel => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+new_activity_enum! {
+    /// 3.4 `NewActivityType` codes; a 7.2 type missing here needs its code from the 7.2 client.
+    pub enum NewActivityType {
+        General = 0 => "NEW_ACTIVITY_GENERAL",
+        SeaLamp = 1 => "NEW_ACTIVITY_SEA_LAMP",
+        Crucible = 2 => "NEW_ACTIVITY_CRUCIBLE",
+        Salesman = 3 => "NEW_ACTIVITY_SALESMAN",
+        TrialAvatar = 4 => "NEW_ACTIVITY_TRIAL_AVATAR",
+        Signin = 5 => "NEW_ACTIVITY_SIGNIN",
+        Bonus = 6 => "NEW_ACTIVITY_BONUS",
+        Newbeebonus = 7 => "NEW_ACTIVITY_NEWBEEBONUS",
+        PersonalLiine = 8 => "NEW_ACTIVITY_PERSONAL_LIINE",
+        Delivery = 9 => "NEW_ACTIVITY_DELIVERY",
+        Flight = 10 => "NEW_ACTIVITY_FLIGHT",
+        Temp = 99 => "NEW_ACTIVITY_TEMP",
+        Aster = 1100 => "NEW_ACTIVITY_ASTER",
+        Dragonspine = 1200 => "NEW_ACTIVITY_DRAGONSPINE",
+        Reunion = 1201 => "NEW_ACTIVITY_REUNION",
+        Effigy = 1202 => "NEW_ACTIVITY_EFFIGY",
+        TowerReset = 1203 => "NEW_ACTIVITY_TOWER_RESET",
+        TreasureMap = 1204 => "NEW_ACTIVITY_TREASURE_MAP",
+        SalesmanMp = 1205 => "NEW_ACTIVITY_SALESMAN_MP",
+        Blessing = 1300 => "NEW_ACTIVITY_BLESSING",
+        Expedition = 1301 => "NEW_ACTIVITY_EXPEDITION",
+        SeaLampNew = 1302 => "NEW_ACTIVITY_SEA_LAMP_NEW",
+        FleurFair = 1400 => "NEW_ACTIVITY_FLEUR_FAIR",
+        OperationsBonus = 1401 => "NEW_ACTIVITY_OPERATIONS_BONUS",
+        ArenaChallenge = 1402 => "NEW_ACTIVITY_ARENA_CHALLENGE",
+        WaterSpiritChallenge = 1403 => "NEW_ACTIVITY_WATER_SPIRIT_CHALLENGE",
+        SigninCompanion = 1404 => "NEW_ACTIVITY_SIGNIN_COMPANION",
+        Coop = 1405 => "NEW_ACTIVITY_COOP",
+        MonsterBannerDrakePrimoRock = 1501 => "NEW_ACTIVITY_MONSTER_BANNER_DRAKE_PRIMO_ROCK",
+        ChannelerSlab = 1502 => "NEW_ACTIVITY_CHANNELER_SLAB",
+        Misttrial = 1503 => "NEW_ACTIVITY_MISTTRIAL",
+        Hideandseek = 1504 => "NEW_ACTIVITY_HIDEANDSEEK",
+        FindHilichurl = 1505 => "NEW_ACTIVITY_FIND_HILICHURL",
+        MonsterBannerEffigyIce = 1506 => "NEW_ACTIVITY_MONSTER_BANNER_EFFIGY_ICE",
+        Homeworld = 1507 => "NEW_ACTIVITY_HOMEWORLD",
+        H5 = 1508 => "NEW_ACTIVITY_H5",
+        SummerTime = 1600 => "NEW_ACTIVITY_SUMMER_TIME",
+        BuoyantCombat = 1601 => "NEW_ACTIVITY_BUOYANT_COMBAT",
+        EchoShell = 1602 => "NEW_ACTIVITY_ECHO_SHELL",
+        BounceConjuring = 1603 => "NEW_ACTIVITY_BOUNCE_CONJURING",
+        DaoqiAdvertisement = 1604 => "NEW_ACTIVITY_DAOQI_ADVERTISEMENT",
+        BlitzRush = 2001 => "NEW_ACTIVITY_BLITZ_RUSH",
+        Chess = 2002 => "NEW_ACTIVITY_CHESS",
+        MonsterBannerEffigyFire = 2003 => "NEW_ACTIVITY_MONSTER_BANNER_EFFIGY_FIRE",
+        MonsterBannerPerpetual = 2004 => "NEW_ACTIVITY_MONSTER_BANNER_PERPETUAL",
+        PersonalLiine2 = 2005 => "NEW_ACTIVITY_PERSONAL_LIINE_2",
+        GeneralBanner = 2100 => "NEW_ACTIVITY_GENERAL_BANNER",
+        LunaRite = 2101 => "NEW_ACTIVITY_LUNA_RITE",
+        Sumo = 2102 => "NEW_ACTIVITY_SUMO",
+        MoonfinTrial = 2103 => "NEW_ACTIVITY_MOONFIN_TRIAL",
+        MonsterBannerEffigyWater = 2104 => "NEW_ACTIVITY_MONSTER_BANNER_EFFIGY_WATER",
+        MonsterBannerRaijin = 2105 => "NEW_ACTIVITY_MONSTER_BANNER_RAIJIN",
+        PlantFlower = 2200 => "NEW_ACTIVITY_PLANT_FLOWER",
+        RoguelikeDungeon = 2201 => "NEW_ACTIVITY_ROGUELIKE_DUNGEON",
+        MusicGame = 2202 => "NEW_ACTIVITY_MUSIC_GAME",
+        Dig = 2203 => "NEW_ACTIVITY_DIG",
+        MoonfinBanner = 2204 => "NEW_ACTIVITY_MOONFIN_BANNER",
+        WinterCamp = 2301 => "NEW_ACTIVITY_WINTER_CAMP",
+        Hachi = 2302 => "NEW_ACTIVITY_HACHI",
+        Potion = 2400 => "NEW_ACTIVITY_POTION",
+        TanukiTravel = 2401 => "NEW_ACTIVITY_TANUKI_TRAVEL",
+        SeaLamp24 = 2402 => "NEW_ACTIVITY_SEA_LAMP_2_4",
+        MichiaeMatsuri = 2501 => "NEW_ACTIVITY_MICHIAE_MATSURI",
+        Bartender = 2502 => "NEW_ACTIVITY_BARTENDER",
+        Ugc = 2503 => "NEW_ACTIVITY_UGC",
+        Irodori = 2600 => "NEW_ACTIVITY_IRODORI",
+        CrystalLink = 2601 => "NEW_ACTIVITY_CRYSTAL_LINK",
+        Spice = 2602 => "NEW_ACTIVITY_SPICE",
+        Photo = 2603 => "NEW_ACTIVITY_PHOTO",
+        LuminanceStoneChallenge = 2702 => "NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE",
+        Gacha = 2703 => "NEW_ACTIVITY_GACHA",
+        RogueDiary = 2704 => "NEW_ACTIVITY_ROGUE_DIARY",
+        SummerTime28 = 2801 => "NEW_ACTIVITY_SUMMER_TIME_2_8",
+        Gear = 2802 => "NEW_ACTIVITY_GEAR",
+        IslandParty = 2803 => "NEW_ACTIVITY_ISLAND_PARTY",
+        GravenInnocence = 3000 => "NEW_ACTIVITY_GRAVEN_INNOCENCE",
+        InstableSpray = 3001 => "NEW_ACTIVITY_INSTABLE_SPRAY",
+        MuqadasPotion = 3002 => "NEW_ACTIVITY_MUQADAS_POTION",
+        TreasureSeelie = 3003 => "NEW_ACTIVITY_TREASURE_SEELIE",
+        WindField = 3101 => "NEW_ACTIVITY_WIND_FIELD",
+        RockBoardExplore = 3102 => "NEW_ACTIVITY_ROCK_BOARD_EXPLORE",
+        Vintage = 3103 => "NEW_ACTIVITY_VINTAGE",
+        FungusFighter = 3201 => "NEW_ACTIVITY_FUNGUS_FIGHTER",
+        CharAmusement = 3202 => "NEW_ACTIVITY_CHAR_AMUSEMENT",
+        EffigyChallengeV2 = 3203 => "NEW_ACTIVITY_EFFIGY_CHALLENGE_V2",
+        BrickBreaker = 3300 => "NEW_ACTIVITY_BRICK_BREAKER",
+        CoinCollect = 3301 => "NEW_ACTIVITY_COIN_COLLECT",
+        DuelHeart = 3400 => "NEW_ACTIVITY_DUEL_HEART",
+        SeaLamp34 = 3401 => "NEW_ACTIVITY_SEA_LAMP_3_4",
+        ElectroherculesBattle = 3402 => "NEW_ACTIVITY_ELECTROHERCULES_BATTLE",
+        TeamChain = 3403 => "NEW_ACTIVITY_TEAM_CHAIN",
+    }
+}
+
+new_activity_enum! {
+    /// 3.4 `NewActivityCondType` codes, the ones an operator's calendar condition carries.
+    pub enum NewActivityCondType {
+        None = 0 => "NEW_ACTIVITY_COND_NONE",
+        TimeGreater = 1 => "NEW_ACTIVITY_COND_TIME_GREATER",
+        TimeLess = 2 => "NEW_ACTIVITY_COND_TIME_LESS",
+        PlayerLevelGreater = 3 => "NEW_ACTIVITY_COND_PLAYER_LEVEL_GREATER",
+        QuestFinish = 4 => "NEW_ACTIVITY_COND_QUEST_FINISH",
+        FinishTalk = 5 => "NEW_ACTIVITY_COND_FINISH_TALK",
+        CreateNpc = 6 => "NEW_ACTIVITY_COND_CREATE_NPC",
+        NotFinishTalk = 7 => "NEW_ACTIVITY_COND_NOT_FINISH_TALK",
+        SalesmanCanDeliver = 8 => "NEW_ACTIVITY_COND_SALESMAN_CAN_DELIVER",
+        SalesmanCanGetReward = 9 => "NEW_ACTIVITY_COND_SALESMAN_CAN_GET_REWARD",
+        AsterMidCampRefreshable = 10 => "NEW_ACTIVITY_COND_ASTER_MID_CAMP_REFRESHABLE",
+        FinishWatcher = 11 => "NEW_ACTIVITY_COND_FINISH_WATCHER",
+        DaysGreatEqual = 12 => "NEW_ACTIVITY_COND_DAYS_GREAT_EQUAL",
+        DaysLess = 13 => "NEW_ACTIVITY_COND_DAYS_LESS",
+        PlayerLevelGreatEqual = 14 => "NEW_ACTIVITY_COND_PLAYER_LEVEL_GREAT_EQUAL",
+        SceneMpPlayActivated = 15 => "NEW_ACTIVITY_COND_SCENE_MP_PLAY_ACTIVATED",
+        SeaLampPopularit = 16 => "NEW_ACTIVITY_COND_SEA_LAMP_POPULARIT",
+        SeaLampPhase = 17 => "NEW_ACTIVITY_COND_SEA_LAMP_PHASE",
+        MechanicusOpen = 18 => "NEW_ACTIVITY_COND_MECHANICUS_OPEN",
+        FinishRegionSearchLogic = 19 => "NEW_ACTIVITY_COND_FINISH_REGION_SEARCH_LOGIC",
+        FinishRegionSearch = 20 => "NEW_ACTIVITY_COND_FINISH_REGION_SEARCH",
+        FinishWaterSpiritPhase = 21 => "NEW_ACTIVITY_COND_FINISH_WATER_SPIRIT_PHASE",
+        FinishFindHilichurlLevelEqual = 22 => "NEW_ACTIVITY_COND_FINISH_FIND_HILICHURL_LEVEL_EQUAL",
+        FinishFindHilichurlLevelLess = 23 => "NEW_ACTIVITY_COND_FINISH_FIND_HILICHURL_LEVEL_LESS",
+        FinishChannellerSlabOneoffDungeonInStage = 24 => "NEW_ACTIVITY_COND_FINISH_CHANNELLER_SLAB_ONEOFF_DUNGEON_IN_STAGE",
+        FinishChannellerSlabAnyOneoffDungeon = 25 => "NEW_ACTIVITY_COND_FINISH_CHANNELLER_SLAB_ANY_ONEOFF_DUNGEON",
+        SepcifiedActivityEnd = 26 => "NEW_ACTIVITY_COND_SEPCIFIED_ACTIVITY_END",
+        UnlockedAllListedScenePoints = 27 => "NEW_ACTIVITY_COND_UNLOCKED_ALL_LISTED_SCENE_POINTS",
+        TreasureMapBonusSpotGotAnyFragment = 28 => "NEW_ACTIVITY_COND_TREASURE_MAP_BONUS_SPOT_GOT_ANY_FRAGMENT",
+        ItemCountGreater = 29 => "NEW_ACTIVITY_COND_ITEM_COUNT_GREATER",
+        QuestGlobalVarGreater = 30 => "NEW_ACTIVITY_COND_QUEST_GLOBAL_VAR_GREATER",
+        QuestGlobalVarLess = 31 => "NEW_ACTIVITY_COND_QUEST_GLOBAL_VAR_LESS",
+        QuestGlobalVarEqual = 32 => "NEW_ACTIVITY_COND_QUEST_GLOBAL_VAR_EQUAL",
+        FinishDigActivity = 33 => "NEW_ACTIVITY_COND_FINISH_DIG_ACTIVITY",
+        GroupBundleFinished = 34 => "NEW_ACTIVITY_COND_GROUP_BUNDLE_FINISHED",
+        PlantFlowerCanDeliver = 35 => "NEW_ACTIVITY_COND_PLANT_FLOWER_CAN_DELIVER",
+        LunaRiteAtmosphere = 36 => "NEW_ACTIVITY_COND_LUNA_RITE_ATMOSPHERE",
+        FinishHachiStage = 37 => "NEW_ACTIVITY_COND_FINISH_HACHI_STAGE",
+        FinishChannellerSlabAnyStageAllCamp = 38 => "NEW_ACTIVITY_COND_FINISH_CHANNELLER_SLAB_ANY_STAGE_ALL_CAMP",
+        FinishChannellerSlabAppointedStageAllCamp = 39 => "NEW_ACTIVITY_COND_FINISH_CHANNELLER_SLAB_APPOINTED_STAGE_ALL_CAMP",
+        HachiFinishStealthStageEqual = 40 => "NEW_ACTIVITY_COND_HACHI_FINISH_STEALTH_STAGE_EQUAL",
+        HachiFinishBattleStageEqual = 41 => "NEW_ACTIVITY_COND_HACHI_FINISH_BATTLE_STAGE_EQUAL",
+        FinishSalvageStage = 42 => "NEW_ACTIVITY_COND_FINISH_SALVAGE_STAGE",
+        FinishBartenderLevel = 43 => "NEW_ACTIVITY_COND_FINISH_BARTENDER_LEVEL",
+        FinishPotionAnyLevel = 44 => "NEW_ACTIVITY_COND_FINISH_POTION_ANY_LEVEL",
+        FinishCustomDungeonOfficial = 45 => "NEW_ACTIVITY_COND_FINISH_CUSTOM_DUNGEON_OFFICIAL",
+        QuestFinishAllowQuickOpen = 46 => "NEW_ACTIVITY_COND_QUEST_FINISH_ALLOW_QUICK_OPEN",
+        FinishPhotoPosId = 47 => "NEW_ACTIVITY_COND_FINISH_PHOTO_POS_ID",
+        FinishMusicGameAllLevel = 48 => "NEW_ACTIVITY_COND_FINISH_MUSIC_GAME_ALL_LEVEL",
+        CurrentLuminanceStoneChallengeStage = 49 => "NEW_ACTIVITY_COND_CURRENT_LUMINANCE_STONE_CHALLENGE_STAGE",
+        LuminanceStoneChallengeFinalGalleryComplete = 50 => "NEW_ACTIVITY_COND_LUMINANCE_STONE_CHALLENGE_FINAL_GALLERY_COMPLETE",
+        OfferingLevelGreatEqual = 51 => "NEW_ACTIVITY_COND_OFFERING_LEVEL_GREAT_EQUAL",
+        LuminanceStoneChallengeStageGreatEqual = 52 => "NEW_ACTIVITY_COND_LUMINANCE_STONE_CHALLENGE_STAGE_GREAT_EQUAL",
+        FinishAnyArenaChallengeLevel = 53 => "NEW_ACTIVITY_COND_FINISH_ANY_ARENA_CHALLENGE_LEVEL",
+        GachaCanCreateRobot = 54 => "NEW_ACTIVITY_COND_GACHA_CAN_CREATE_ROBOT",
+        FinishAnyInstableSprayChallengeStage = 55 => "NEW_ACTIVITY_COND_FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE",
+        TreasureSeelieFinishRegion = 56 => "NEW_ACTIVITY_COND_TREASURE_SEELIE_FINISH_REGION",
+        FinishSeekPresentStage = 57 => "NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE",
+        FinishRockBoardExploreStage = 58 => "NEW_ACTIVITY_COND_FINISH_ROCK_BOARD_EXPLORE_STAGE",
+        VintageStoreRound = 59 => "NEW_ACTIVITY_COND_VINTAGE_STORE_ROUND",
+        VintageMarketCoinA = 60 => "NEW_ACTIVITY_COND_VINTAGE_MARKET_COIN_A",
+        VintageStoreRoundSettle = 61 => "NEW_ACTIVITY_COND_VINTAGE_STORE_ROUND_SETTLE",
+        FungusFighterFinishCamp = 62 => "NEW_ACTIVITY_COND_FUNGUS_FIGHTER_FINISH_CAMP",
+        EffigyChallengeV2FinishLevelDifficulty = 63 => "NEW_ACTIVITY_COND_EFFIGY_CHALLENGE_V2_FINISH_LEVEL_DIFFICULTY",
+        BrickBreakerStageLevelFinish = 64 => "NEW_ACTIVITY_COND_BRICK_BREAKER_STAGE_LEVEL_FINISH",
+        DuelHeartFinishLevel = 65 => "NEW_ACTIVITY_COND_DUEL_HEART_FINISH_LEVEL",
+    }
+}
+
+/// `NewActivityExcelConfigData`: what the base reads of an activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NewActivityRow {
+    pub activity_id: u32,
+    pub activity_type: TypeName<NewActivityType>,
+    #[serde(rename = "condGroupId")]
+    pub cond_group: Vec<u32>,
+    #[serde(rename = "watcherId")]
+    pub watchers: Vec<u32>,
+    #[serde(rename = "dungeonIdList")]
+    pub dungeons: Vec<DungeonId>,
+}
+
+impl Row for NewActivityRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
+/// `{"type": "NEW_ACTIVITY_COND_DAYS_LESS", "param": ["11"]}`; some activity types use names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ActivityCondItem {
+    #[serde(rename = "type")]
+    pub cond_type: TypeName<NewActivityCondType>,
+    /// AstaPS reads the 7.2 key as `param`.
+    #[serde(rename = "param", alias = "BGLJBDDGCPF")]
+    pub params: Vec<Box<str>>,
+}
+
+impl ActivityCondItem {
+    /// The slot as a number; `None` when it is absent or not one.
+    pub fn param(&self, slot: usize) -> Option<i64> {
+        self.params.get(slot)?.trim().parse().ok()
+    }
+}
+
+impl Typed for ActivityCondItem {
+    fn is_padding(&self) -> bool {
+        self.cond_type.is_blank()
+    }
+}
+
+/// `NewActivityCondExcelConfigData`; 7.2 rows carry no default state, meet-once flag or execs.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityCondRow {
+    pub cond_id: u32,
+    #[serde(rename = "cond", deserialize_with = "drop_padding")]
+    pub items: Vec<ActivityCondItem>,
+    /// Absent reads as `None`, which evaluates as `And`.
+    pub cond_comb: LogicType,
+    pub is_only_meet_once: bool,
+}
+
+impl Row for ActivityCondRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.cond_id
+    }
+}
+
+/// `NewActivityWatcherConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityWatcherRow {
+    pub id: u32,
+    pub trigger_config: TriggerConfig,
+    pub progress: u32,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+    pub is_disuse: bool,
+    pub is_auto_grant: bool,
+}
+
+impl Row for ActivityWatcherRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `NewActivityScoreRewardExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScoreRewardRow {
+    pub id: u32,
+    pub activity_id: u32,
+    pub score: u32,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+}
+
+impl Row for ScoreRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `Area::Activity`; every file is optional, and a pack without them opens no activity.
+#[derive(Debug, Default)]
+pub struct ActivityTables {
+    pub activities: Table<NewActivityRow>,
+    pub conds: Table<ActivityCondRow>,
+    pub watchers: Table<ActivityWatcherRow>,
+    pub score_rewards: Table<ScoreRewardRow>,
+}
+
+impl ActivityTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut errors = Vec::new();
+        let tables = Self {
+            activities: table(pack, NEW_ACTIVITY_EXCEL, &mut errors),
+            conds: table(pack, COND_EXCEL, &mut errors),
+            watchers: table(pack, WATCHER_EXCEL, &mut errors),
+            score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
+        };
+        if errors.is_empty() {
+            Ok(tables)
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.activities.len(),
+            self.conds.len(),
+            self.watchers.len(),
+            self.score_rewards.len(),
+        ]
+    }
+}
+
+fn table<R: Row + for<'de> Deserialize<'de>>(
+    pack: &PackDir,
+    path: &str,
+    errors: &mut Vec<PackError>,
+) -> Table<R> {
+    let rows = read_rows(pack, path, Presence::Optional).unwrap_or_else(|error| {
+        errors.push(error);
+        Vec::new()
+    });
+    Table::from_rows(path, rows).unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cond_row_reads_the_obfuscated_param_key_and_drops_the_padding() {
+        let json = r#"{"cond": [{}, {"BGLJBDDGCPF": ["70661", "1"],
+            "type": "NEW_ACTIVITY_COND_QUEST_GLOBAL_VAR_EQUAL"}, {}], "condId": 5041002}"#;
+
+        let row: ActivityCondRow = serde_json::from_str(json).unwrap();
+
+        let item = &row.items[..];
+        assert_eq!(item.len(), 1);
+        assert_eq!(
+            item[0].cond_type,
+            TypeName::Known(NewActivityCondType::QuestGlobalVarEqual)
+        );
+        assert_eq!((item[0].param(0), item[0].param(1)), (Some(70661), Some(1)));
+        assert_eq!(row.cond_comb, LogicType::None);
+    }
+
+    #[test]
+    fn a_post_3_4_type_keeps_its_name() {
+        let json = r#"{"activityId": 5343, "activityType": "NEW_ACTIVITY_NATLAN_TOUR",
+            "condGroupId": [5343001], "watcherId": [15343001]}"#;
+
+        let row: NewActivityRow = serde_json::from_str(json).unwrap();
+
+        let name = TypeName::Unknown("NEW_ACTIVITY_NATLAN_TOUR".into());
+        assert_eq!(row.activity_type, name);
+        assert_eq!(
+            (row.cond_group, row.watchers),
+            (vec![5343001], vec![15343001])
+        );
+    }
+
+    #[test]
+    fn the_3_4_codes_match_their_names() {
+        let codes = [
+            (NewActivityType::SeaLamp, 1),
+            (NewActivityType::GeneralBanner, 2100),
+            (NewActivityType::TeamChain, 3403),
+        ];
+        for (kind, code) in codes {
+            assert_eq!(NewActivityType::from_code(code), Some(kind));
+        }
+        let conds = [
+            (NewActivityCondType::QuestFinish, 4),
+            (NewActivityCondType::PlayerLevelGreatEqual, 14),
+            (NewActivityCondType::QuestGlobalVarEqual, 32),
+        ];
+        for (kind, code) in conds {
+            assert_eq!(kind.code(), code);
+        }
+    }
+}

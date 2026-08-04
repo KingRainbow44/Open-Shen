@@ -740,6 +740,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: windows and conds of schedules live while recording; earlier
   schedules cannot be recorded.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-21-2026]` `defaultState` now reads inactive on `LOGIC_OR` rows (22 in 7.2) and active on
+  the rest (062). A `LOGIC_OR` cond meeting while none of its items holds, seen as its id in an
+  `ActivityCondStateChangeNotify` `meet_cond_list`, shows that row's official state was active.
 
 ### Sign-in, bonus and op activity schedules
 
