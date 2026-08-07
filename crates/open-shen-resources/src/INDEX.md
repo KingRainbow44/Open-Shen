@@ -177,6 +177,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   without the folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
+  and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped), farm field, limited
+  shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
   `HuntingRegionRow`, `HuntingGroupRow` and their `HuntingDifficulty` (with its 3.4 code),
   `HuntingPointType` and `HuntingPosType`.

@@ -121,7 +121,9 @@ pub struct HomeOwnerCard { pub nickname: String, pub enter_option: u32 }
 pub struct HomeLevel { pub level: u32, pub exp: u64 }   // a new home starts at level 1, exp 0
 
 /// Adds exp and levels up through `HomeworldLevelExcelConfigData.exp` (exp needed per level,
-/// capped at the last row); emits `HomeLevelChanged` when level or exp changed.
+/// capped at the last row); emits `HomeLevelChanged` when level or exp changed. A level change
+/// unlocks blocks, emits `HomeComfortChanged` for each module whose comfort moved (official
+/// `onHomeLevelChange`) and respawns the live scenes (the level row's `djinnGadgetId`).
 pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> LevelChange;
 pub fn level_up(levels: &[HomeworldLevelRow], level: HomeLevel, exp: u64) -> HomeLevel;  // pure
 
@@ -207,15 +209,24 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
 - 7.2 has 8 modules (`HomeworldModuleExcelConfigData`): an exterior `worldSceneId` (2001 to
   2007, plus one more) and `optionalRoomSceneIdVec` interiors (2201 to 2207).
 - A module's state is created from `BinOutput/HomeworldDefaultSave/scene<id>_home_config.json`
-  for its exterior and default room the first time it is used.
+  for its exterior and default room the first time it is used. The default saves carry no guids
+  (official leaves them to the client); this crate numbers them across the module's scenes, so a
+  guid names one piece module wide.
 - Only the current module's two scenes are live entities; the others are data. The exterior and
   room are spawned on restore when `current` is set; their groups start fresh (`groups.rs`).
-- `change_module` (owner only, no visitors, `HOME_HAS_GUEST`): despawn the live scenes, spawn
-  the new module's scenes, transfer the owner to the new exterior's born point. Whether the
-  module is unlocked is 075's fact, read from `HomeUnlocks`.
+  `spawn_live` runs the shop's `check_refresh` first, as official `HomeLimitedShopComp::start`,
+  so a home loaded or a module picked inside the shop window has its merchant at once.
+- `change_module` (owner only, no visitors, `HOME_HAS_GUEST`): spawn the new module's scenes,
+  transfer the owner to the new exterior's born point, and despawn the old live scenes the new
+  module does not reuse: at once when nobody is in one, else when its last player leaves it
+  (039's `LeftScene`), since the owner still stands in the old exterior until the transfer ends.
+  Whether the module is unlocked is 075's fact, read from `HomeUnlocks`.
 - `HomeSceneJumpReq { is_enter_room_scene }`: transfer the player between exterior and room
   (to the main house door or the room born point). `HomeTransferReq { guid, .. }`: transfer to a
-  teleport furniture by guid, the main house or the safe point.
+  furniture piece by guid in either live scene of the module (official `getTransferScenePoint`
+  searches every scene of the module and moves the player to the scene it is found in) or to the
+  main house. The safe point answers `HOME_NOT_SUPPORT`: it needs the client's per-scene safe
+  points.
 
 ### Arrangements (`arrangement.rs`)
 
@@ -257,8 +268,9 @@ pub struct PlacedField { pub guid: u32, pub furniture_id: ItemId, pub pos: Vec3,
 impl SceneArrangement {
     pub fn from_client(info: &HomeSceneArrangementInfo) -> Self;
     pub fn to_client(&self, comfort: &SceneComfort) -> HomeSceneArrangementInfo;
-    /// Furniture ids and counts across every block, main house, doors and stairs.
-    pub fn furniture_counts(&self) -> BTreeMap<ItemId, u32>;
+    /// Official `furniture_arrange_count_map`: each door and stair id once, then every
+    /// persistent and deployed piece; the main house, animals and fields are deployed pieces.
+    pub fn arrange_counts(&self) -> BTreeMap<ItemId, u32>;
 }
 ```
 
@@ -279,6 +291,7 @@ pub struct ArrangementFacts {
 
 pub fn validate(
     tables: &HomeTables,
+    scenes: &SceneTables,                         // the main house room's scene type
     module: &ModuleState,
     current: &SceneArrangement,
     proposed: &SceneArrangement,
@@ -292,25 +305,42 @@ Checks, in this order, the first failure wins (retcodes are the base names):
 2. The block set equals the current block set; a block the current arrangement has locked holds
    no deployed furniture, npcs, animals or fields: `HOME_BLOCK_FURNITURE_LIMIT`.
 3. Persistent furniture per block: same count and, per index, same surface type as the current
-   piece (official `checkValid` messages): `HOME_PERSISTENT_CHECK_FAIL`.
-4. Exterior only: a main house is present (`HOME_SAVE_NO_MAIN_HOUSE`); doors and stairs keep the
-   current count and allowed ids: `HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`.
-5. Every furniture id is a `HomeWorldFurnitureExcelConfigData` row; parent indices are in range
-   and form no cycle: `HOME_CLIENT_PARAM_INVALID`.
-6. Guids unique within the scene, and a field keeps its guid when moved:
-   `HOME_FURNITURE_GUID_ERROR`.
-7. Counts: for each furniture id, the sum over every scene of the module with `proposed`
-   replacing `current` is at most `owned_furniture`: `HOME_FURNITURE_COUNT_NOT_ENOUGH`.
+   piece (official `checkValid` messages): `HOME_PERSISTENT_CHECK_FAIL`. Then, in every scene
+   (official `HomeSceneArrangementData::checkValid`), the door count equals the scene's default
+   save door list, every door's surface type is `Door` and every stair's `Stair`:
+   `HOME_PERSISTENT_CHECK_FAIL`. Official compares no stair count.
+4. Exterior: a main house is present (`HOME_SAVE_NO_MAIN_HOUSE`), and its furniture row's
+   `roomSceneID` is a `SCENE_HOME_ROOM` scene (`FAIL`, official -1). Room: no main house (`FAIL`,
+   official -1).
+5. Every furniture id is a `HomeWorldFurnitureExcelConfigData` row: `HOME_CLIENT_PARAM_INVALID`.
+   Official checks no parent index, and the 7.2 default saves would fail a range check.
+6. Block by block, as official `checkArrangementData`: the guids of persistent and deployed
+   pieces are unique in the scene, and each field's guid names a persistent or deployed piece of
+   its block or an earlier one with the field's furniture id, whose
+   `HomeWorldFarmFieldExcelConfigData` row exists and whose `fieldSlotNum` equals the field's
+   sub field count: `HOME_CLIENT_PARAM_INVALID`. Official has no rule for guid 0.
+7. Counts: the main house id appears exactly once among the scene's persistent and deployed
+   pieces (`HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`); then each furniture id among the persistent
+   and deployed pieces of the unlocked blocks of `proposed` and of the module's other live scene,
+   id by id as official, first passes `checkArrangeLimit` (the special types `Fish` and
+   `CustomNodeFurnitrue`: `HOME_FURNITURE_CANNOT_ARRANGE`; more than a nonzero `arrangeLimit`:
+   `HOME_FURNITURE_ARRANGE_LIMIT`), then is at most `owned_furniture`, except the special types
+   `NPC`, `FurnitureSuite` and `Paimon`, which official `checkFurnitureItemCount` never counts:
+   `HOME_FURNITURE_COUNT_NOT_ENOUGH`. Doors and stairs are not owned items.
 8. Suites name unlocked suite ids and valid furniture indices:
    `HOME_FURNITURE_SUITE_NOT_UNLOCKED`, `HOME_INVALID_ARRANGE_SUITE_PARAM`.
 9. Npcs: each avatar owned and present in `HomeWorldNPCExcelConfigData`, no avatar twice in the
    module: `HOME_INVALID_ARRANGE_NPC_PARAM`. Companions deployed across the module's scenes, with
    `proposed` replacing `current`, need `home_avatar_open` (`HOME_AVATAR_STATE_NOT_OPEN`) and
    number at most the home level row's `deployNpcCount` (`FAIL`), as the official
-   `PlayerHomeHandler::checkArrangementData`. In 7.2 that field is the obfuscated `MOJLHFEFMBB`
+   `PlayerHomeHandler::checkArrangementData`, which counts `proposed` and the other live scene.
+   In 7.2 that field is the obfuscated `MOJLHFEFMBB`
    (1 to 8), named through its 3.4 name `deploy_npc_count` in 018's map.
-10. Animals: the furniture id is a `HomeworldAnimalExcelConfigData` row:
-    `HOME_INVALID_ARRANGE_ANIMAL_PARAM`.
+10. Block by block, as official: the animals of each furniture id have a
+    `HomeworldAnimalExcelConfigData` row and number its persistent and deployed pieces
+    (`HOME_INVALID_ARRANGE_ANIMAL_PARAM`), then each companion's `HomeWorldNPCExcelConfigData`
+    `furnitureID` has as many persistent and deployed pieces in the block as that companion is
+    placed there (`HOME_INVALID_ARRANGE_NPC_PARAM`).
 11. Load cost per block (official `HomeBlockData::checkLoadCost`): for each furniture id in the
     block with count `n`, `cost + discountCost * (n - 1)` from `HomeWorldFurnitureExcelConfigData`,
     summed, is at most the block's `highLoadLimit` in `HomeWorldAreaComfortExcelConfigData` (by
@@ -322,11 +352,16 @@ Checks, in this order, the first failure wins (retcodes are the base names):
 
 The client's `comfort_value` fields are ignored; comfort is recomputed (`comfort.rs`).
 
-Apply (`arrangement::apply(world, scene_id, proposed)`): replace the stored arrangement, bump
-`tmp_version`, respawn implied entities (`spawn.rs`) and groups (`groups.rs`) of that scene if
-live, move plant fields by guid (crops keep their timers), drop fields whose guid vanished (their
-crops are lost, as officially), then emit `HomeArrangementChanged` and, when it changed,
-`HomeComfortChanged`.
+Apply (`arrangement::apply(world, proposed)`): replace the stored arrangement, keeping the
+client's `tmp_version` as official `fromClient` does. When the exterior's main house furniture id
+changed, change the room as official `changeRoomScene`: the old room's arrangement, fields and
+frames go, the house's `roomSceneID` becomes the room from its default save, and the live room
+scene is swapped (the old one despawned once empty). Then run the shop's `check_refresh` (a
+removed merchant spot rolls again), respawn implied entities (`spawn.rs`) and groups (`groups.rs`) of that
+scene if live, move plant fields by guid (crops keep their timers), drop fields whose guid
+vanished (their crops are lost, as officially), size a new field's sub fields from its
+`fieldSlotNum`, then emit `HomeArrangementChanged` (`furniture_counts` from the exterior's and
+the current room's `arrange_counts`) and, when it changed, `HomeComfortChanged`.
 
 ### Comfort (`comfort.rs`)
 
@@ -400,7 +435,8 @@ pub fn status(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> SubFieldSt
   none are left. The drop goes to the
   harvester through 048's normal drop path.
 - `HomePlantWeedReq` clears a sub field.
-- `HomePlantInfoReq` and the notifies list every field of the current module.
+- `HomePlantInfoNotify` (after scene init) and `HomePlantInfoReq` (once its 7.2 id is
+  recovered) list every field of the current module.
 
 ### Fish (`fish.rs`)
 
@@ -448,8 +484,13 @@ pub fn kick(world: &mut World, target: Uid) -> Result<(), HomeError>;
 - `kick` (owner, `HomeKickPlayerReq`): sends `PlayerQuitFromHomeNotify` to the target and asks 033
   to transfer it out through the seam (`HomeVisitorKicked` event); `is_kick_all` kicks each
   visitor.
-- A visitor entering emits `HomeVisitorEntered`, which sends `OtherPlayerEnterHomeNotify` to the
-  owner if present.
+- `HomeKickPlayerReq` outside a home world answers `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`; the
+  handlers are registered for every world task.
+- A visitor's first `EnteredScene` (039) in a home scene emits `HomeVisitorEntered` and sends
+  `OtherPlayerEnterHomeNotify` (`REASON_ENTER`, the visitor's nickname) to the owner if present;
+  official sends it to the owner wherever they are (`notifyPlayerEnterToOwner`), which needs a
+  seam route. Leaving the world (`PlayerPhase::Leaving`) emits `HomeVisitorLeft` with
+  `REASON_LEAVE` for a visitor and runs `on_owner_leave` for the owner.
 
 ### Limited shop (`shop.rs`)
 
@@ -468,7 +509,11 @@ pub struct HomeLimitedShop {
 pub struct DjinnSpot { pub scene_id: SceneId, pub block: u32, pub index: u32 }
 
 /// Official checkRefreshTime; run on the home's timer and before every shop request.
+/// Respawns the live scenes when the current module's merchant spot changed.
 pub fn check_refresh(world: &mut World, now: UnixMillis);
+/// A wall timer at the next open or close, which runs `check_refresh`, respawns the live
+/// scenes (the merchant comes or goes) and schedules the next one.
+pub(crate) fn start_timer(world: &mut World);
 
 /// 030's preset copies `[game.daily] utc_offset_minutes` here; 054's `DailyRules` is player-side.
 #[derive(Resource, Clone, Copy, Debug, Default)]
@@ -496,6 +541,7 @@ pub struct BuyPlan {
     pub grant: Vec<(ItemId, u32)>,   // itemID * count, granted to the buyer
 }
 /// Official buyGoods' checks; the seam answers the `cond` quests from the buyer's player side.
+/// The client's count is checked for overflow (`FAIL`).
 pub fn check_buy(
     world: &World,
     uid: Uid,
@@ -504,7 +550,9 @@ pub fn check_buy(
     now: UnixMillis,
     quest_finished: &dyn Fn(u32) -> bool,
 ) -> Result<BuyPlan, Retcode>;
-/// Adds `count` to the goods' bought count and sends the goods notify to the buyer.
+/// Adds `count` to the goods' bought count and sends `HomeLimitedShopInfoChangeNotify` with the
+/// goods to every other player in the home (official `notifyGoodsInfo`); the buyer's own answer
+/// is the seam's. `disable_type` is player-side (055's shop) and left 0.
 pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
 ```
 
@@ -578,8 +626,9 @@ pub enum GroupRecord {
 }
 ```
 
-`HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` (owner) read and clear them. The settle
-notifies (`HomeRacingGallerySettleNotify`, `HomeBalloonGallerySettleNotify`) are sent by the kind.
+`HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` (owner) read and clear them, once their 7.2
+command ids are recovered (see Packets). The settle notifies (`HomeRacingGallerySettleNotify`,
+`HomeBalloonGallerySettleNotify`) are sent by the kind.
 
 ### Errors
 
@@ -658,9 +707,11 @@ Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangemen
 
 Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArrangementInfoReq`,
 `HomeSceneJumpReq`, `HomeTransferReq`, `HomeKickPlayerReq`, `HomeChangeBgmReq`,
-`HomePlantInfoReq`, `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`,
-`HomeUpdatePictureFrameInfoReq`, `HomeEditCustomFurnitureReq`, `HomeGetGroupRecordReq`,
-`HomeClearGroupRecordReq`. Handled by 032 with this crate: the four transactions above and
+`HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`,
+`HomeEditCustomFurnitureReq`. `HomePlantInfoReq`, `HomeGetGroupRecordReq` and
+`HomeClearGroupRecordReq` are not in the maintainer-supplied 7.2 version dump (only their
+responses are), so they have no command id to register; they wait on the ids being recovered
+from the 7.2 client. Handled by 032 with this crate: the four transactions above and
 `HomeSceneInitFinishReq` (the seam handler below). `TryEnterHomeReq` is 075's (it pushes
 `EnterHome`, executed by 033); `PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify`
 is sent by 033 and 075 on 033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNotify`,
@@ -676,7 +727,11 @@ entering a home scene, `HomeBasicInfoNotify`, `HomeComfortInfoNotify`, the limit
 (`shop.rs`); after `HomeSceneInitFinishReq`, companion and reward event data (075), plant field
 data, fish data, `HomeMarkPointNotify`, custom furniture, picture frames, blueprint info (075),
 then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` calls this crate's
-`notify_after_init` and 075's in that interleaved order.
+`notify_after_init` and 075's in that interleaved order. `comfort::info_notify` builds
+`HomeComfortInfoNotify` for the seam (every module: the exterior's block comfort in block order and
+the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify` then
+`HomePictureFrameInfoNotify`; fish, custom furniture and `HomeMarkPointNotify` are not built
+(the mark points need the client's scene safe points and the teleport and mark point furniture).
 
 ## Data
 
@@ -693,6 +748,7 @@ then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` c
 | `HomeWorldServerGadgetExcelConfigData` | server gadgets | present; fields obfuscated, blocked |
 | `HomeWorldAreaComfortExcelConfigData` | block `maxComfort`, `highLoadLimit` | present (81) |
 | `HomeWorldFurnitureExcelConfigData` `cost`, `discountCost`, `comfort` | load cost, comfort | present |
+| `HomeWorldFurnitureExcelConfigData` `roomSceneID`, `arrangeLimit` | main house room (validation step 4, apply), arrange limit (step 7) | present (7 house rows, 60 limited rows) |
 | `HomeworldLevelExcelConfigData` `exp`, `comfortPointLimit` | trust rank, module comfort cap | present |
 | `HomeworldLevelExcelConfigData` `MOJLHFEFMBB` | `deployNpcCount`, companions per module (validation step 9) | present, obfuscated; named through 018's map |
 | `HomeWorldLimitShopExcelConfigData` | limited shop goods (`poolID`, `weight`, `buyLimit`, `cond`, `costItems`) | present (65) |
@@ -709,26 +765,48 @@ Unit tests:
 - `validate.rs`: `an_arrangement_for_another_module_scene_is_refused`,
   `deploying_into_a_locked_block_is_refused`,
   `changing_a_persistent_furnitures_surface_type_is_refused`,
-  `an_exterior_without_a_main_house_is_refused`, `an_unknown_furniture_id_is_refused`,
-  `a_parent_index_cycle_is_refused`, `duplicate_guids_are_refused`,
+  `an_exterior_without_a_main_house_is_refused`, `an_exterior_gaining_a_door_is_refused`,
+  `a_room_keeps_its_default_saves_door_count`,
+  `a_door_or_stair_swapped_for_other_furniture_is_refused`,
+  `a_room_with_a_main_house_is_refused`, `the_main_house_must_be_deployed_exactly_once`,
+  `an_unknown_furniture_id_is_refused`, `duplicate_guids_are_refused`,
+  `a_guid_of_zero_is_accepted`, `a_field_placed_with_its_deployed_piece_passes`,
+  `a_field_without_its_deployed_piece_is_refused`,
+  `a_field_with_other_than_its_slot_count_of_sub_fields_is_refused`,
   `using_more_furniture_than_owned_across_the_module_is_refused`,
   `moving_furniture_between_scenes_of_one_module_counts_once`,
+  `a_companions_furniture_needs_no_owned_item`,
+  `furniture_in_a_room_not_chosen_does_not_count`,
+  `the_furniture_needed_counts_the_main_house_once`,
+  `a_main_house_that_opens_no_home_room_is_refused`,
+  `another_house_piece_may_become_the_main_house`,
+  `more_copies_than_the_arrange_limit_across_the_live_scenes_are_refused`,
+  `the_arrange_limit_is_checked_before_ownership`,
+  `fish_and_custom_node_pieces_cannot_be_arranged`,
+  `a_companion_needs_its_furniture_in_its_own_block`,
   `a_locked_suite_is_refused`, `placing_one_companion_twice_is_refused`,
   `more_companions_than_deploy_npc_count_are_refused`,
   `companions_with_the_home_avatar_state_closed_are_refused`,
+  `animals_must_number_their_deployed_pieces`,
   `the_first_failing_check_decides_the_retcode`.
 - `comfort.rs`: `block_comfort_is_capped_at_the_area_max`,
   `a_door_id_counts_once_per_scene`, `a_locked_block_adds_no_comfort`,
-  `module_comfort_is_capped_by_the_home_level`, `client_comfort_values_are_ignored`.
+  `module_comfort_is_capped_by_the_home_level`, `client_comfort_values_are_ignored`,
+  `the_comfort_notify_lists_each_module_with_its_blocks_and_room`.
 - `validate.rs` (load cost): `a_repeated_piece_costs_its_discount_cost`,
   `a_block_over_its_high_load_limit_is_refused`, `positions_are_accepted_without_block_config`.
 - `root.rs`: `home_exp_levels_up_through_the_level_table`, `home_exp_stops_at_the_last_level`,
-  `exp_for_an_unloaded_home_is_dropped_with_a_warning`.
+  `exp_for_an_unloaded_home_is_dropped_with_a_warning`,
+  `exp_that_changes_nothing_emits_no_level_event`,
+  `a_level_up_reports_each_module_whose_comfort_moved`.
 - `arrangement.rs`: `a_client_arrangement_round_trips_except_comfort`,
-  `furniture_counts_include_doors_stairs_and_the_main_house`.
+  `arrange_counts_take_each_door_and_stair_id_once_and_every_placed_piece`,
+  `applying_keeps_block_unlocks_and_the_clients_version`,
+  `a_new_main_house_swaps_the_live_room_for_its_own`.
 - `plant.rs`: `a_seed_sprouts_after_sprout_time`, `a_sprout_is_ready_after_grow_time`,
   `growth_continues_while_the_home_is_unloaded`, `moving_a_field_keeps_its_crops`,
-  `removing_a_field_drops_its_crops`, `sowing_a_non_empty_sub_field_is_refused`.
+  `removing_a_field_drops_its_crops`, `sowing_a_non_empty_sub_field_is_refused`,
+  `a_new_field_takes_its_sub_fields_from_the_slot_count`.
 - `visitors.rs`: `visitors_may_not_edit_or_sow`, `visitors_may_not_harvest`,
   `admission_refuses_a_fifth_player`, `admission_keeps_a_slot_for_an_absent_owner`,
   `the_owner_and_allowed_visitors_always_pass_capacity`,
@@ -741,19 +819,33 @@ Unit tests:
   `buying_past_the_buy_limit_across_buyers_is_refused`,
   `a_goods_quest_cond_not_finished_refuses_the_buy`,
   `a_visitor_cannot_buy_before_the_guest_open_time`,
-  `the_merchant_spot_is_rerolled_when_its_position_is_gone`.
+  `the_merchant_spot_is_rerolled_when_its_position_is_gone`,
+  `a_buy_count_that_overflows_is_refused`, `a_buy_notifies_the_other_players_of_the_goods`,
+  `the_shop_timer_fires_at_each_close_and_open`, `a_buy_of_nothing_is_refused`,
+  `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
 - `persist.rs`: `every_home_tag_round_trips`, `a_first_visit_creates_the_default_arrangement`.
-- `module.rs`: `changing_to_a_module_missing_from_home_unlocks_is_refused`.
+- `module.rs`: `changing_to_a_module_missing_from_home_unlocks_is_refused`,
+  `default_guids_are_unique_across_the_module`,
+  `changing_module_despawns_the_old_scenes_it_does_not_reuse`,
+  `an_old_scene_goes_when_its_last_player_leaves_it`,
+  `a_room_change_replaces_the_old_room_with_the_new_ones_default`.
+- `scenes.rs`: `a_piece_is_found_in_the_other_live_scene`.
+- `handlers.rs`: `after_init_sends_the_plant_notify_then_the_frame_notify`,
+  `a_kick_outside_a_home_world_is_refused`.
 - `visitors.rs` (world test): `visitors_stay_when_the_owner_logs_out`,
-  `the_owner_leaving_ends_edit_mode_and_saves`.
+  `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`,
+  `a_visitors_first_home_scene_is_announced_to_the_owner_once`,
+  `a_visitor_leaving_the_home_is_announced_to_the_owner`.
 
 In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 
 - `module.rs`:
   - [ ] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
     realm loads with the default furniture and the teapot spirit stands at its spot.
+  - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
+    animals and teapot spirit each appear once, nothing doubled.
 - `edit.rs`:
   - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
@@ -763,6 +855,11 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - `validate.rs`:
   - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and
     the server refuses the save without changing the realm.
+  - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
+    refuses the save.
+- `arrangement.rs`:
+  - [ ] **In-game:** swap the main house for another house piece and save; walking through its
+    door loads the new house's interior with its default furniture.
 - `scenes.rs`:
   - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
     returns to the door outside.
@@ -779,10 +876,16 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
     can keep walking around it.
   - [ ] **In-game:** with the owner away, let three friends try to enter the realm in turn; the
     third is refused as full, and with the owner inside a third and fourth player can enter.
+  - [ ] **In-game:** with the owner in the realm, a friend enters and later leaves; the owner's
+    client shows the friend's arrival and departure.
 - `shop.rs`:
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.
+  - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant
+    appears without leaving the realm, and is gone after the Monday 04:00 close.
+  - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
+    the realm layout; the merchant stands in the realm both times.
 - `root.rs`:
   - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
@@ -832,25 +935,39 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton, `PLUGIN` depending on world-play; add to `crates/INDEX.md`.
-- [ ] 017 rows for the home tables (`excel/home.rs`) and `HomeTables`.
-- [ ] `arrangement.rs`: round-trip tests, then the stored form and conversions.
-- [ ] `validate.rs` and `comfort.rs`: the test list red, then the checks in order.
-- [ ] `root.rs`, `module.rs`, `persist.rs`: first visit from default saves, restore, tag tests.
-- [ ] `scenes.rs`: live scenes, jump and transfer handlers (needs 039 and 041).
-- [ ] `edit.rs` and the seam transaction for arrangement updates with 075.
-- [ ] `spawn.rs` and `groups.rs`.
-- [ ] `visitors.rs` with 033's admission call (`allowed` from `AllowedGuests`).
-- [ ] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
-  recover the pool counts (`HomeWorldLeastShopExcelConfigData`) from the 7.2 client into the
-  pack, else ship the config default.
+- [x] Crate skeleton, `PLUGIN` depending on world-play; add to `crates/INDEX.md`.
+- [x] 017 rows for the home tables (`excel/home.rs`) and `HomeTables`.
+- [x] `arrangement.rs`: round-trip tests, then the stored form and conversions.
+- [x] `validate.rs` and `comfort.rs`: the test list red, then the checks in order.
+- [x] `root.rs`, `module.rs`, `persist.rs`: first visit from default saves, restore, tag tests.
+- [x] `scenes.rs`: live scenes, jump and transfer handlers (needs 039 and 041).
+- [x] `edit.rs`: edit mode, cooldowns and the world half of the arrangement update check.
+- [ ] The seam transaction for arrangement updates with 075.
+- [x] `spawn.rs`.
+- [ ] `groups.rs`: blocked on the furniture group configs, `079#home-furniture-group-configs`.
+- [x] `visitors.rs`: `admission` for 033's call (`allowed` from `AllowedGuests`).
+- [ ] 033's admission call.
+- [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
+  the 7.2 pack carries `HomeWorldLeastShopExcelConfigData`.
 - [ ] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
 - [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 12.
-- [ ] `plant.rs` and the sow transaction; `fish.rs`; `frames.rs`.
-- [ ] `galleries.rs` on 051's base.
-- [ ] `INDEX.md` with in-game items; full gate.
+- [x] `plant.rs`: sub field status, sow check and apply, weed, fields following the arrangement.
+- [ ] Plant sprout and gather gadgets, the growth timer and harvest on `Gathered`.
+- [ ] The sow transaction in 032.
+- [ ] `fish.rs`.
+- [x] `frames.rs`: picture frames.
+- [ ] Custom furniture in `frames.rs`.
+- [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
+  `world-home/group-record` tag wait on `groups.rs` (nothing writes a record until a home gallery
+  can run; `079#home-furniture-group-configs`).
+- [ ] `HomeGetGroupRecordReq`, `HomeClearGroupRecordReq` and `HomePlantInfoReq`: recover their
+  command ids from the 7.2 client (the 7.2 version dump has only the responses).
+- [ ] `HomeMarkPointNotify`: needs the client's scene safe points and the teleport and mark
+  point furniture.
+- [ ] A save when the owner leaves the home: needs a home save request from 031 or 015.
+- [x] `INDEX.md` with in-game items; full gate.
 
 ## Open questions
 
@@ -868,3 +985,32 @@ None.
   because the home `saveGroupToBin` is a no-op.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#server-group-block-and-scene-lua`.
+- [11-21-2026] (08:50:26) Built on `feat/world-home`: `excel/home.rs` (with the special furniture
+  type) and the crate up to `shop.rs`, `plant.rs` and `frames.rs`. Agent picks: no parent index
+  check (official has none, default saves would fail it); leaving edit mode outside it succeeds
+  and entering inside it is `HOME_IN_EDIT_MODE`, as official; a merchant spot rolls among the
+  unlocked blocks of the live scenes; the home jump uses `TransferReason::TransPoint` until 041
+  has a home reason; the safe-point transfer answers `HOME_NOT_SUPPORT`. Skipped: `groups.rs`
+  and `galleries.rs` (`079#home-furniture-group-configs`), plant gadgets and harvest (no gather
+  row lookup by gather id), fish, custom furniture, `HomeChangeBgmReq`. The 7.2 data has no
+  default save for module 8's scene 2008.
+- [11-21-2026] (10:22:58) Review fixes on `feat/world-home`: validation follows official
+  `checkArrangementData` (piece guids, fields on their deployed pieces and slot counts, doors and
+  stairs in every scene, the main house once, ownership over the two live scenes without the
+  NPC, suite and Paimon types, animals on their pieces, `HOME_CLIENT_PARAM_INVALID` for guids),
+  `arrange_counts` for `HomeArrangementChanged`, module-wide default guids and transfers, the
+  client's `tmp_version`, old module scenes despawned, comfort and respawn on a level change, the
+  shop timer and merchant respawn, checked buy arithmetic, the goods notify to other players, the
+  comfort notify and `notify_after_init`, visitor announcements and the owner's leave, and a kick
+  outside a home refused. Agent picks: a transfer looks in the two live scenes only; only the
+  door count is compared (official compares no stair count). Not built: `HomePlantInfoReq` and
+  the group record requests (no 7.2 command ids), `HomeMarkPointNotify`, the save on the owner's
+  leave.
+- [11-21-2026] (11:59:46) Second review fixes on `feat/world-home`: the exterior's main house
+  must open a home room (`roomSceneID`), and a new main house changes the module's room as
+  official `changeRoomScene`; `checkArrangeLimit` (fish and custom node pieces, `arrangeLimit`)
+  runs id by id before ownership; each companion needs its furniture piece in its block, and
+  animals count persistent pieces too; `spawn_live` checks the merchant spot first, so a home
+  started or a module picked in the shop window has its merchant. A zero-count buy was already
+  refused; now tested. Agent pick: a new main house that opens the current room resets that room
+  to its default save, as official's erase and re-create.

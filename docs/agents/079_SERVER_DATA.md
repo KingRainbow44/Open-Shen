@@ -1105,3 +1105,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown. Settled by the 7.2 client's reader for `CONST_VALUE_NEXT_DAY`, or by
   one recording.
 - **Recorded:** `[11-21-2026]` plan 069, `feat/feature-exploration-city`.
+
+### Home furniture group configs
+
+- **Plans:** `052_WORLD_HOME.md` (`open-shen-world-home`, the unbuilt `groups.rs`).
+- **Missing:** the `ConfigHomeworldGroup` json each group furniture names through its `jsonName`
+  (`HomeworldGroup_0001` to `_0010` in the 7.2 furniture table): radius, height, group units and
+  the `scene_group_map` from home scene to group id. Without it a placed racing, balloon, stake,
+  seek or explosion piece names no group, so no home group or home gallery loads.
+- **Why server-side:** official reads it in `loadHomeFurnitureGroupConfig` from the server's json
+  config folder (hk4e-sources); no file of that name is in the supplied pack.
+- **Packets:**
+  - `GroupSuiteNotify` (down, 22857): entering a realm with a group piece placed; its group id.
+  - `SceneEntityAppearNotify` (down, 4469): the same entry; the group's members and positions.
+- **Derivation:** the group id that appears for each home scene with one piece of each of the ten
+  group furniture placed gives `scene_group_map`; member positions relative to the piece bound
+  the radius and height. One recording per piece per home scene kind (exterior, room).
+- **Recoverable:** unknown. Settled by finding whether the 7.2 client carries the
+  `HomeworldGroup_*` json in its assets; if it does, it is client recovery for 052 instead.
+- **Recorded:** `[11-21-2026]` plan 052, `feat/world-home`.

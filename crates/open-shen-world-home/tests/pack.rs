@@ -1,0 +1,78 @@
+use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+use open_shen_types::{ItemId, SceneId};
+use open_shen_world_home::ArrangementFacts;
+use open_shen_world_home::module::ModuleState;
+use open_shen_world_home::validate::{furniture_needed, validate};
+
+fn real_pack() -> Option<ResourcePack> {
+    let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+    let config = ResourcesConfig { path: path.into() };
+    Some(ResourcePack::load(&config, &[Area::Home, Area::Scene]).unwrap())
+}
+
+#[test]
+fn the_home_tables_match_the_7_2_data() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let home = data.home();
+
+    let module = home.modules.get(1).unwrap();
+    assert_eq!(home.modules.len(), 8);
+    assert_eq!(
+        (module.world_scene_id, module.default_room_scene_id),
+        (SceneId(2001), SceneId(2201))
+    );
+    assert_eq!(home.max_level(), 10);
+    assert_eq!(home.levels.get(1).unwrap().limit_shop_goods_count, 6);
+    let level_one: u32 = home.least_shop.get(1).iter().map(|row| row.count).sum();
+    assert_eq!(level_one, 6);
+    let plant = home.plants.get(ItemId(130001)).unwrap();
+    assert_eq!(
+        (plant.field_id, plant.sprout_secs, plant.grow_secs),
+        (ItemId(372502), 86_400, 252_000)
+    );
+    assert_eq!(plant.home_gathers.len(), 1);
+    assert_eq!(home.default_saves.len(), 14);
+    let frame = home.furniture.get(ItemId(364501)).unwrap();
+    assert_eq!(frame.special_furniture_type, "CoopPictureFrame");
+    let house = home.furniture.get(ItemId(375101)).unwrap();
+    assert_eq!(house.room_scene_id, SceneId(2201));
+    let limited = home.furniture.iter().filter(|row| row.arrange_limit > 0);
+    assert_eq!(limited.count(), 60);
+}
+
+#[test]
+fn every_default_arrangement_passes_validation() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let home = data.home();
+
+    // The 7.2 data has no default save for module 8's scene 2008.
+    let modules: Vec<ModuleState> = home
+        .modules
+        .iter()
+        .filter_map(|row| ModuleState::new(home, row.id, home.max_level()).ok())
+        .collect();
+    assert_eq!(modules.len(), 7);
+    for module in &modules {
+        let exterior = &module.scenes[&module.exterior];
+        let owned = furniture_needed(home, module, exterior, exterior);
+        let house = exterior.main_house.unwrap().furniture_id;
+        assert_eq!(owned[&house], 1, "module {}", module.module_id);
+        let facts = ArrangementFacts {
+            owned_furniture: owned,
+            home_level: home.max_level(),
+            ..ArrangementFacts::default()
+        };
+        for scene in module.scenes.values() {
+            let result = validate(home, data.scene(), module, scene, scene, &facts);
+            let at = (module.module_id, scene.scene_id);
+            assert_eq!(result, Ok(()), "{at:?}");
+        }
+    }
+}

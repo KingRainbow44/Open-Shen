@@ -16,6 +16,7 @@ use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
 use crate::excel::activity::ActivityTables;
 use crate::excel::gcg::GcgTables;
+use crate::excel::home::HomeTables;
 use crate::excel::shop::ShopTables;
 use crate::formula::drop;
 use crate::index::PathHashIndex;
@@ -46,6 +47,7 @@ pub struct ResourcePack {
     watcher: Option<WatcherTables>,
     achievement: Option<AchievementTables>,
     activity: Option<ActivityTables>,
+    home: Option<HomeTables>,
     gcg: Option<GcgTables>,
     widget: Option<WidgetTables>,
     exploration: Option<ExplorationTables>,
@@ -87,6 +89,7 @@ impl ResourcePack {
             watcher,
             achievement,
             activity,
+            home,
             gcg,
             widget,
             exploration,
@@ -115,6 +118,7 @@ impl ResourcePack {
                 wants(Area::Achievement).then(|| scope.spawn(|| AchievementTables::load(pack)));
             let activity =
                 wants(Area::Activity).then(|| scope.spawn(|| ActivityTables::load(pack)));
+            let home = wants(Area::Home).then(|| scope.spawn(|| HomeTables::load(pack)));
             let gcg = wants(Area::Gcg).then(|| scope.spawn(|| GcgTables::load(pack)));
             let widget = wants(Area::Widget).then(|| scope.spawn(|| WidgetTables::load(pack)));
             let exploration =
@@ -142,6 +146,7 @@ impl ResourcePack {
                 join(watcher),
                 join(achievement),
                 join(activity),
+                join(home),
                 join(gcg),
                 join(widget),
                 join(exploration),
@@ -171,6 +176,7 @@ impl ResourcePack {
             watcher: collect(watcher, &mut errors),
             achievement: collect(achievement, &mut errors),
             activity: collect(activity, &mut errors),
+            home: collect(home, &mut errors),
             gcg: collect(gcg, &mut errors),
             widget: collect(widget, &mut errors),
             exploration: collect(exploration, &mut errors),
@@ -229,6 +235,7 @@ impl ResourcePack {
             watcher: None,
             achievement: None,
             activity: None,
+            home: None,
             gcg: None,
             widget: None,
             exploration: None,
@@ -310,6 +317,10 @@ impl ResourcePack {
 
     pub fn set_activity(&mut self, tables: ActivityTables) {
         self.activity = Some(tables);
+    }
+
+    pub fn set_home(&mut self, tables: HomeTables) {
+        self.home = Some(tables);
     }
 
     pub fn set_gcg(&mut self, tables: GcgTables) {
@@ -448,6 +459,12 @@ impl ResourcePack {
             .expect("activity tables requested at startup")
     }
 
+    pub fn home(&self) -> &HomeTables {
+        self.home
+            .as_ref()
+            .expect("home tables requested at startup")
+    }
+
     pub fn gcg(&self) -> &GcgTables {
         self.gcg.as_ref().expect("gcg tables requested at startup")
     }
@@ -572,6 +589,9 @@ impl ResourcePack {
         }
         if let Some(activity) = &self.activity {
             counts.extend(activity.row_counts());
+        }
+        if let Some(home) = &self.home {
+            counts.extend(home.row_counts());
         }
         if let Some(gcg) = &self.gcg {
             counts.extend(gcg.row_counts());

@@ -1,0 +1,771 @@
+//! The weekend merchant, official `HomeLimitedShopComp`: window, goods roll, buys and spot.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{HomeLimitedShopGoods, HomeLimitedShopInfoChangeNotify, ItemParam};
+use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
+use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid, UnixMillis};
+use tracing::warn;
+
+use crate::arrangement::{Pose, SceneArrangement};
+use crate::events::HomeShopRefreshed;
+use crate::module::{HomeModules, ModuleState};
+use crate::root::{HomeLevel, home_root};
+use crate::scenes::respawn_live;
+use crate::visitors::{HomeRole, role};
+
+const WEEKEND_DJINN_PARAM: &str = "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM";
+const QUEST_FINISH: &str = "HOMEWORLD_LIMIT_SHOP_COND_TYPE_QUEST_FINISH";
+const DAY_MS: u64 = 86_400_000;
+const WEEK_MS: u64 = 7 * DAY_MS;
+
+/// On the root, saved in `world-home/limited-shop`, shared by the owner and every visitor.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct HomeLimitedShop {
+    /// The week start of the last refresh.
+    pub last_refresh: UnixMillis,
+    /// This period's goods id and bought count, all buyers.
+    pub goods: BTreeMap<u32, u32>,
+    /// Pool id and the goods already rolled this cycle.
+    pub pool_record: BTreeMap<u32, BTreeSet<u32>>,
+    /// Module id and the merchant's spot in it.
+    pub djinn: BTreeMap<u32, DjinnSpot>,
+}
+
+/// A `weekend_djinn` entry of an arrangement: scene, block and index in its list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DjinnSpot {
+    pub scene_id: SceneId,
+    pub block: u32,
+    pub index: u32,
+}
+
+/// 030's preset copies `[game.daily] utc_offset_minutes` here; the week starts with 054's.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct HomeWeekClock {
+    pub utc_offset_minutes: i16,
+}
+
+/// 030's preset builds this from `[game.home] limited_shop_pools`, for packs without the table.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct HomeShopPools {
+    pub rows: Vec<HomeLeastShopRow>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShopTime {
+    pub open: UnixMillis,
+    pub close: UnixMillis,
+    pub guest_open: UnixMillis,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuyPlan {
+    pub goods: u32,
+    pub count: u32,
+    /// `costItems * count`, paid by the buyer.
+    pub cost: Vec<(ItemId, u32)>,
+    /// `itemID * count`, granted to the buyer.
+    pub grant: Vec<(ItemId, u32)>,
+}
+
+/// The pool rows of `level`: the pack's when it has any, else `fallback`'s.
+pub fn pool_rows(
+    tables: &HomeTables,
+    fallback: &HomeShopPools,
+    level: u32,
+) -> Vec<HomeLeastShopRow> {
+    let rows = tables.least_shop.get(level);
+    if !tables.least_shop.is_empty() {
+        return rows.to_vec();
+    }
+    fallback
+        .rows
+        .iter()
+        .filter(|row| row.level == level)
+        .copied()
+        .collect()
+}
+
+/// Official `getWeekTime(now, 0)`: Monday 00:00 at the configured offset.
+pub fn week_start(now: UnixMillis, utc_offset_minutes: i16) -> UnixMillis {
+    let offset = i64::from(utc_offset_minutes) * 60_000;
+    let local = now.0 as i64 + offset;
+    let days = local.div_euclid(DAY_MS as i64);
+    // 1970-01-01 was a Thursday, three days after a Monday.
+    let monday = days - (days + 3).rem_euclid(7);
+    UnixMillis((monday * DAY_MS as i64 - offset) as u64)
+}
+
+/// Official `getShopTime` after `rewriteHomeLimitedShopTime`; `params` is the const's slots.
+pub fn shop_time(now: UnixMillis, utc_offset_minutes: i16, params: &[u32]) -> ShopTime {
+    let week = week_start(now, utc_offset_minutes).0;
+    let slot = |index: usize| u64::from(params.get(index).copied().unwrap_or(0)) * 1000;
+    let (open, mut close, mut guest_open) = (week + slot(1), week + slot(2), week + slot(3));
+    if close < open {
+        close += WEEK_MS;
+    }
+    if guest_open < open {
+        guest_open += WEEK_MS;
+    }
+    let shift = |at: u64| {
+        if now.0 >= close {
+            at + WEEK_MS
+        } else if now.0 + WEEK_MS < close {
+            at - WEEK_MS
+        } else {
+            at
+        }
+    };
+    ShopTime {
+        open: UnixMillis(shift(open)),
+        close: UnixMillis(shift(close)),
+        guest_open: UnixMillis(shift(guest_open)),
+    }
+}
+
+/// Official `isOpen`: the owner from the open time, a visitor from the guest open time.
+pub fn check_open(world: &World, uid: Uid, now: UnixMillis) -> Result<ShopTime, Retcode> {
+    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
+    let time = shop_time(now, offset, &params(world));
+    let from = match role(world, uid) {
+        HomeRole::Owner => time.open,
+        HomeRole::Visitor => time.guest_open,
+    };
+    if now >= from && now < time.close {
+        Ok(time)
+    } else {
+        Err(Retcode::HOME_LIMITED_SHOP_CLOSE)
+    }
+}
+
+pub fn goods_list(world: &World) -> Vec<(u32, u32)> {
+    shop(world).map_or_else(Vec::new, |shop| {
+        shop.goods
+            .iter()
+            .map(|(goods, bought)| (*goods, *bought))
+            .collect()
+    })
+}
+
+/// Official `buyGoods`' checks; the seam answers the goods' quest conds from the buyer's side.
+pub fn check_buy(
+    world: &World,
+    uid: Uid,
+    goods: u32,
+    count: u32,
+    now: UnixMillis,
+    quest_finished: &dyn Fn(u32) -> bool,
+) -> Result<BuyPlan, Retcode> {
+    check_open(world, uid, now)?;
+    if count == 0 {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .home()
+        .limit_shop
+        .get(goods)
+        .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    let bought = *shop(world)
+        .and_then(|shop| shop.goods.get(&goods))
+        .ok_or(Retcode::FAIL)?;
+    if bought
+        .checked_add(count)
+        .is_none_or(|total| total > row.buy_limit)
+    {
+        return Err(Retcode::FAIL);
+    }
+    let conds_met = row.cond.iter().all(|cond| {
+        cond.condition == QUEST_FINISH
+            && cond
+                .condition_param
+                .first()
+                .is_some_and(|quest| quest_finished(*quest))
+    });
+    if !conds_met {
+        return Err(Retcode::FAIL);
+    }
+    let cost = row
+        .cost_items
+        .iter()
+        .map(|cost| Some((cost.item, cost.count.checked_mul(count)?)))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Retcode::FAIL)?;
+
+    Ok(BuyPlan {
+        goods,
+        count,
+        cost,
+        grant: vec![(row.item_id, count)],
+    })
+}
+
+/// Official `buyGoods` tail: the bought count for every buyer, then the goods to everyone else.
+pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let Some(mut shop) = world.get_mut::<HomeLimitedShop>(root) else {
+        return;
+    };
+    let bought = shop.goods.entry(plan.goods).or_default();
+    *bought = bought.saturating_add(plan.count);
+    let bought = *bought;
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.home().limit_shop.get(plan.goods) else {
+        return;
+    };
+    let notify = HomeLimitedShopInfoChangeNotify {
+        goods_list: vec![goods_info(row, bought)],
+        ..HomeLimitedShopInfoChangeNotify::default()
+    };
+    send(world, Recipient::World { except: Some(uid) }, notify);
+}
+
+/// Official `fillGoodsInfo`; `disable_type` is the buyer's shop state, not the home's.
+fn goods_info(row: &HomeLimitShopRow, bought: u32) -> HomeLimitedShopGoods {
+    let item = |item: ItemId, count| ItemParam {
+        item_id: item.0,
+        count,
+        ..ItemParam::default()
+    };
+    HomeLimitedShopGoods {
+        goods_item: Some(item(row.item_id, 1)),
+        cost_item_list: row
+            .cost_items
+            .iter()
+            .map(|cost| item(cost.item, cost.count))
+            .collect(),
+        bought_num: bought,
+        goods_id: row.goods_id,
+        buy_limit: row.buy_limit,
+        ..HomeLimitedShopGoods::default()
+    }
+}
+
+/// Official `checkRefreshTime` then `checkDjinnInfo`; run on the home's timer and before requests.
+pub fn check_refresh(world: &mut World, now: UnixMillis) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
+    let time = shop_time(now, offset, &params(world));
+    let period = week_start(time.open, offset);
+    let data = world.resource::<GameData>().0.clone();
+    let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
+    let pools = pool_rows(data.home(), world.resource::<HomeShopPools>(), level);
+    let modules = world.get::<HomeModules>(root).cloned().unwrap_or_default();
+    let mut shop = world
+        .get::<HomeLimitedShop>(root)
+        .cloned()
+        .unwrap_or_default();
+    let before = shop.clone();
+
+    if period > shop.last_refresh && now >= time.open {
+        let rows: Vec<&HomeLimitShopRow> = data.home().limit_shop.iter().collect();
+        let mut rng = world.resource_mut::<WorldRng>();
+        shop.goods = roll(&rows, &pools, &mut shop.pool_record, &mut rng);
+        shop.last_refresh = period;
+    }
+    for module in modules.modules.values() {
+        let spot = shop.djinn.get(&module.module_id).copied();
+        let mut rng = world.resource_mut::<WorldRng>();
+        match check_spot(module, spot, &mut rng) {
+            Some(spot) => shop.djinn.insert(module.module_id, spot),
+            None => shop.djinn.remove(&module.module_id),
+        };
+    }
+    if shop == before {
+        return;
+    }
+
+    let event = HomeShopRefreshed {
+        owner: world.resource::<WorldOwner>().uid,
+        refresh: shop.last_refresh,
+        djinn: shop
+            .djinn
+            .iter()
+            .map(|(module, spot)| (*module, *spot))
+            .collect(),
+    };
+    let spot_moved = modules
+        .current
+        .is_some_and(|module| shop.djinn.get(&module) != before.djinn.get(&module));
+    world.entity_mut(root).insert(shop);
+    emit(world, event);
+    if spot_moved {
+        respawn_live(world);
+    }
+}
+
+/// A wall timer at the next open or close: the merchant comes or goes and the goods may roll.
+pub(crate) fn start_timer(world: &mut World) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let now = world.resource::<WallClock>().now();
+    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
+    let time = shop_time(now, offset, &params(world));
+    let next = if now < time.open {
+        time.open
+    } else {
+        time.close
+    };
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::from_millis(next.0.saturating_sub(now.0)),
+        repeat: Repeat::Once,
+        owner: root,
+        callback: on_timer,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("home shop timer not scheduled: {error}");
+    }
+}
+
+fn on_timer(world: &mut World, _: Fired) {
+    let now = world.resource::<WallClock>().now();
+    check_refresh(world, now);
+    respawn_live(world);
+    start_timer(world);
+}
+
+/// Official `refreshShopGoods`: per pool, distinct goods by weight, repeating only after a cycle.
+pub(crate) fn roll(
+    rows: &[&HomeLimitShopRow],
+    pools: &[HomeLeastShopRow],
+    record: &mut BTreeMap<u32, BTreeSet<u32>>,
+    rng: &mut WorldRng,
+) -> BTreeMap<u32, u32> {
+    let mut goods = BTreeMap::new();
+    for pool in pools {
+        let candidates: Vec<&HomeLimitShopRow> = rows
+            .iter()
+            .copied()
+            .filter(|row| row.pool_id == pool.pool_id)
+            .collect();
+        let record = record.entry(pool.pool_id).or_default();
+        let mut fresh: Vec<&HomeLimitShopRow> = candidates
+            .iter()
+            .copied()
+            .filter(|row| !record.contains(&row.goods_id))
+            .collect();
+        let mut picked = Vec::new();
+        if (fresh.len() as u32) < pool.count {
+            // A cycle ends: the rest of it goes first, then the record starts over.
+            picked.append(&mut fresh);
+            record.clear();
+            fresh = candidates
+                .iter()
+                .copied()
+                .filter(|row| !picked.iter().any(|done| done.goods_id == row.goods_id))
+                .collect();
+        }
+        while (picked.len() as u32) < pool.count && !fresh.is_empty() {
+            let weights: Vec<(usize, u32)> = fresh
+                .iter()
+                .enumerate()
+                .map(|(index, row)| (index, row.weight))
+                .collect();
+            let Some(&index) = rng.pick_weighted(&weights) else {
+                break;
+            };
+            picked.push(fresh.remove(index));
+        }
+        for row in picked {
+            record.insert(row.goods_id);
+            goods.insert(row.goods_id, 0);
+        }
+    }
+    goods
+}
+
+/// Official `checkDjinnInfo`: a spot that no longer exists, or none yet, is rolled again.
+pub(crate) fn check_spot(
+    module: &ModuleState,
+    spot: Option<DjinnSpot>,
+    rng: &mut WorldRng,
+) -> Option<DjinnSpot> {
+    let spots: Vec<DjinnSpot> = module
+        .live_scenes()
+        .iter()
+        .filter_map(|scene| module.scenes.get(scene))
+        .flat_map(|scene| {
+            let unlocked = scene.blocks.values().filter(|block| block.unlocked);
+            unlocked.flat_map(move |block| {
+                (0..block.weekend_djinn.len()).map(move |index| DjinnSpot {
+                    scene_id: scene.scene_id,
+                    block: block.block_id,
+                    index: index as u32,
+                })
+            })
+        })
+        .collect();
+    if let Some(spot) = spot.filter(|spot| spots.contains(spot)) {
+        return Some(spot);
+    }
+    if spots.is_empty() {
+        return None;
+    }
+    Some(spots[rng.below(spots.len() as u32) as usize])
+}
+
+/// Where the merchant stands in `arrangement` while the shop is open, if its spot is there.
+pub(crate) fn merchant_pose(world: &World, arrangement: &SceneArrangement) -> Option<Pose> {
+    let owner = world.resource::<WorldOwner>().uid;
+    let now = world.resource::<WallClock>().now();
+    check_open(world, owner, now).ok()?;
+    let modules = world.get::<HomeModules>(home_root(world)?)?;
+    let spot = shop(world)?.djinn.get(&modules.current?)?;
+    if spot.scene_id != arrangement.scene_id {
+        return None;
+    }
+    let block = arrangement.blocks.get(&spot.block)?;
+    block.weekend_djinn.get(spot.index as usize).copied()
+}
+
+/// `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM[0]`.
+pub(crate) fn merchant_gadget(world: &World) -> GadgetId {
+    GadgetId(params(world).first().copied().unwrap_or_default())
+}
+
+fn params(world: &World) -> Vec<u32> {
+    let data = world.resource::<GameData>().0.clone();
+    (0..4)
+        .map_while(|slot| data.item().const_values.u32_at(WEEKEND_DJINN_PARAM, slot))
+        .collect()
+}
+
+fn shop(world: &World) -> Option<&HomeLimitedShop> {
+    world.get::<HomeLimitedShop>(home_root(world)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::module::{change_module, choose_first_module, current_module};
+    use crate::root::HomeUnlocks;
+    use crate::testing::{EXTERIOR, GUEST, MONDAY, OWNER, SECOND_EXTERIOR, tables, world};
+
+    const HOUR_MS: u64 = 3_600_000;
+    const PARAMS: [u32; 4] = [77015005, 360_000, 14_400, 446_400];
+
+    fn at(ms: u64) -> UnixMillis {
+        UnixMillis(MONDAY.0 + ms)
+    }
+
+    fn shop_world() -> World {
+        let mut world = world();
+        choose_first_module(&mut world, 1).unwrap();
+        world
+    }
+
+    fn goods_of(world: &World) -> BTreeMap<u32, u32> {
+        shop(world).unwrap().goods.clone()
+    }
+
+    #[test]
+    fn the_week_starts_on_monday_at_the_configured_offset() {
+        assert_eq!(week_start(at(3 * DAY_MS), 0), MONDAY);
+        assert_eq!(week_start(MONDAY, 0), MONDAY);
+        assert_eq!(
+            week_start(at(3 * DAY_MS), 60),
+            UnixMillis(MONDAY.0 - HOUR_MS)
+        );
+    }
+
+    #[test]
+    fn shop_time_puts_the_close_in_the_next_week() {
+        let time = shop_time(at(2 * DAY_MS), 0, &PARAMS);
+
+        assert_eq!(time.open, at(4 * DAY_MS + 4 * HOUR_MS));
+        assert_eq!(time.guest_open, at(5 * DAY_MS + 4 * HOUR_MS));
+        assert_eq!(time.close, at(WEEK_MS + 4 * HOUR_MS));
+    }
+
+    #[test]
+    fn a_now_past_the_close_moves_the_window_a_week_on() {
+        let next_monday = at(WEEK_MS + 5 * HOUR_MS);
+        let early_monday = at(WEEK_MS + 2 * HOUR_MS);
+
+        assert_eq!(
+            shop_time(next_monday, 0, &PARAMS).open,
+            at(WEEK_MS + 4 * DAY_MS + 4 * HOUR_MS)
+        );
+        assert_eq!(
+            shop_time(early_monday, 0, &PARAMS).open,
+            at(4 * DAY_MS + 4 * HOUR_MS)
+        );
+    }
+
+    #[test]
+    fn a_visitor_cannot_buy_before_the_guest_open_time() {
+        let mut world = shop_world();
+        let friday = at(4 * DAY_MS + 5 * HOUR_MS);
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, friday);
+        let goods = *goods_of(&world).keys().next().unwrap();
+
+        assert!(check_open(&world, OWNER, friday).is_ok());
+        assert_eq!(
+            check_open(&world, GUEST, friday),
+            Err(Retcode::HOME_LIMITED_SHOP_CLOSE)
+        );
+        assert_eq!(
+            check_buy(&world, GUEST, goods, 1, friday, &|_| true),
+            Err(Retcode::HOME_LIMITED_SHOP_CLOSE)
+        );
+        assert!(check_buy(&world, GUEST, goods, 1, saturday, &|_| true).is_ok());
+        assert_eq!(
+            check_open(&world, OWNER, at(2 * DAY_MS)),
+            Err(Retcode::HOME_LIMITED_SHOP_CLOSE)
+        );
+    }
+
+    #[test]
+    fn the_shop_refreshes_once_per_period_after_the_open_time() {
+        let mut world = world();
+        world.resource_mut::<WallClock>().set(at(2 * DAY_MS));
+        choose_first_module(&mut world, 1).unwrap();
+        check_refresh(&mut world, at(2 * DAY_MS));
+        assert!(goods_of(&world).is_empty());
+
+        check_refresh(&mut world, at(4 * DAY_MS + 5 * HOUR_MS));
+        let first = goods_of(&world);
+        assert_eq!(first.len(), 3);
+        let root = home_root(&world).unwrap();
+        world
+            .get_mut::<HomeLimitedShop>(root)
+            .unwrap()
+            .goods
+            .values_mut()
+            .for_each(|n| *n = 1);
+
+        check_refresh(&mut world, at(6 * DAY_MS));
+        assert!(goods_of(&world).values().all(|bought| *bought == 1));
+        check_refresh(&mut world, at(WEEK_MS + 4 * DAY_MS + 5 * HOUR_MS));
+        assert!(goods_of(&world).values().all(|bought| *bought == 0));
+    }
+
+    #[test]
+    fn a_roll_picks_the_pool_count_without_repeating_recorded_goods() {
+        let tables = tables();
+        let rows: Vec<&HomeLimitShopRow> = tables.limit_shop.iter().collect();
+        let pools = [HomeLeastShopRow {
+            level: 1,
+            pool_id: 1,
+            count: 2,
+        }];
+        let mut record = BTreeMap::from([(1, BTreeSet::from([101]))]);
+        let mut rng = WorldRng::from_seed(3);
+
+        let goods = roll(&rows, &pools, &mut record, &mut rng);
+
+        assert_eq!(goods.keys().copied().collect::<Vec<_>>(), [102, 103]);
+        assert_eq!(record[&1], BTreeSet::from([101, 102, 103]));
+    }
+
+    #[test]
+    fn a_short_pool_fills_from_the_whole_pool_and_clears_its_record() {
+        let tables = tables();
+        let rows: Vec<&HomeLimitShopRow> = tables.limit_shop.iter().collect();
+        let pools = [HomeLeastShopRow {
+            level: 1,
+            pool_id: 1,
+            count: 2,
+        }];
+        let mut record = BTreeMap::from([(1, BTreeSet::from([101, 102]))]);
+        let mut rng = WorldRng::from_seed(3);
+
+        let goods = roll(&rows, &pools, &mut record, &mut rng);
+
+        assert_eq!(goods.len(), 2);
+        assert!(goods.contains_key(&103));
+        assert_eq!(&record[&1], &goods.keys().copied().collect::<BTreeSet<_>>());
+    }
+
+    #[test]
+    fn pool_rows_reads_the_config_pools_only_when_the_pack_has_no_rows() {
+        let mut tables = tables();
+        let fallback = HomeShopPools {
+            rows: vec![
+                HomeLeastShopRow {
+                    level: 1,
+                    pool_id: 9,
+                    count: 1,
+                },
+                HomeLeastShopRow {
+                    level: 2,
+                    pool_id: 8,
+                    count: 1,
+                },
+            ],
+        };
+
+        assert_eq!(pool_rows(&tables, &fallback, 1).len(), 2);
+        assert_eq!(pool_rows(&tables, &fallback, 1)[0].pool_id, 1);
+        tables.least_shop = Default::default();
+        assert_eq!(pool_rows(&tables, &fallback, 1), [fallback.rows[0]]);
+    }
+
+    #[test]
+    fn buying_past_the_buy_limit_across_buyers_is_refused() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().find(|goods| **goods < 200).unwrap();
+
+        let plan = check_buy(&world, OWNER, goods, 1, saturday, &|_| true).unwrap();
+        assert_eq!(plan.cost, [(ItemId(204), 100)]);
+        assert_eq!(plan.grant, [(ItemId(goods * 10), 1)]);
+        apply_buy(&mut world, OWNER, &plan);
+        let plan = check_buy(&world, GUEST, goods, 1, saturday, &|_| true).unwrap();
+        apply_buy(&mut world, GUEST, &plan);
+
+        assert_eq!(
+            check_buy(&world, OWNER, goods, 1, saturday, &|_| true),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(goods_of(&world)[&goods], 2);
+    }
+
+    #[test]
+    fn a_buy_of_nothing_is_refused() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().next().unwrap();
+
+        assert_eq!(
+            check_buy(&world, OWNER, goods, 0, saturday, &|_| true),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
+    fn a_module_chosen_or_changed_while_open_has_its_merchant_at_once() {
+        let mut world = world();
+        world
+            .resource_mut::<WallClock>()
+            .set(at(5 * DAY_MS + 5 * HOUR_MS));
+        let merchant = |world: &World, scene: SceneId| {
+            let arrangement = &current_module(world).unwrap().scenes[&scene];
+            merchant_pose(world, arrangement)
+        };
+
+        choose_first_module(&mut world, 1).unwrap();
+        assert!(merchant(&world, EXTERIOR).is_some());
+
+        let root = home_root(&world).unwrap();
+        let mut unlocks = world.get_mut::<HomeUnlocks>(root).unwrap();
+        unlocks.modules.insert(2);
+        change_module(&mut world, OWNER, 2).unwrap();
+        assert!(merchant(&world, SECOND_EXTERIOR).is_some());
+    }
+
+    #[test]
+    fn a_buy_count_that_overflows_is_refused() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().find(|goods| **goods < 200).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut shop = world.get_mut::<HomeLimitedShop>(root).unwrap();
+        shop.goods.insert(goods, 1);
+
+        assert_eq!(
+            check_buy(&world, OWNER, goods, u32::MAX, saturday, &|_| true),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
+    fn a_buy_notifies_the_other_players_of_the_goods() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().find(|goods| **goods < 200).unwrap();
+        let plan = check_buy(&world, GUEST, goods, 1, saturday, &|_| true).unwrap();
+
+        apply_buy(&mut world, GUEST, &plan);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].to,
+            Recipient::World {
+                except: Some(GUEST)
+            }
+        );
+        let notify = HomeLimitedShopInfoChangeNotify::try_from(sent[0].packet.clone()).unwrap();
+        let listed = &notify.goods_list[0];
+        assert_eq!(
+            (listed.goods_id, listed.bought_num, listed.buy_limit),
+            (goods, 1, 2)
+        );
+        assert_eq!(listed.cost_item_list[0].count, 100);
+    }
+
+    #[test]
+    fn the_shop_timer_fires_at_each_close_and_open() {
+        let mut world = shop_world();
+        let close = at(4 * HOUR_MS);
+        let open = at(4 * DAY_MS + 4 * HOUR_MS);
+
+        start_timer(&mut world);
+        assert_eq!(next_deadline(&world), Some(close));
+        world.resource_mut::<WallClock>().set(close);
+        fire_due(&mut world, &mut |_| {});
+        assert_eq!(next_deadline(&world), Some(open));
+        world.resource_mut::<WallClock>().set(open);
+        fire_due(&mut world, &mut |_| {});
+
+        assert_eq!(goods_of(&world).len(), 3);
+        assert_eq!(next_deadline(&world), Some(at(WEEK_MS + 4 * HOUR_MS)));
+    }
+
+    #[test]
+    fn a_goods_quest_cond_not_finished_refuses_the_buy() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let root = home_root(&world).unwrap();
+        world
+            .get_mut::<HomeLimitedShop>(root)
+            .unwrap()
+            .goods
+            .insert(202, 0);
+
+        assert_eq!(
+            check_buy(&world, OWNER, 202, 1, saturday, &|quest| quest != 7000),
+            Err(Retcode::FAIL)
+        );
+        assert!(check_buy(&world, OWNER, 202, 1, saturday, &|_| true).is_ok());
+    }
+
+    #[test]
+    fn the_merchant_spot_is_rerolled_when_its_position_is_gone() {
+        let tables = tables();
+        let mut module = ModuleState::new(&tables, 1, 1).unwrap();
+        let mut rng = WorldRng::from_seed(5);
+        let gone = DjinnSpot {
+            scene_id: EXTERIOR,
+            block: 2,
+            index: 0,
+        };
+
+        let spot = check_spot(&module, Some(gone), &mut rng).unwrap();
+        assert_eq!((spot.scene_id, spot.block, spot.index), (EXTERIOR, 1, 0));
+        assert_eq!(check_spot(&module, Some(spot), &mut rng), Some(spot));
+
+        let exterior = module.scenes.get_mut(&EXTERIOR).unwrap();
+        exterior.blocks.get_mut(&1).unwrap().weekend_djinn.clear();
+        assert_eq!(check_spot(&module, Some(spot), &mut rng), None);
+    }
+}

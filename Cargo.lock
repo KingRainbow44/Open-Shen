@@ -3744,6 +3744,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-world-home"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-common",
+ "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-gadget",
+ "open-shen-world-play",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-world-play"
 version = "0.1.0"
 dependencies = [

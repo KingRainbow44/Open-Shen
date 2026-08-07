@@ -1,0 +1,239 @@
+//! Home requests answered from the world alone; the seam runs the ones needing player facts.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    HomeChangeEditModeReq, HomeChangeEditModeRsp, HomeEnterEditModeFinishReq,
+    HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq, HomeGetArrangementInfoRsp,
+    HomeKickPlayerReq, HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify,
+    HomePlantInfoNotify, HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp,
+    HomeTransferReq, HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
+};
+use open_shen_types::{Retcode, SceneId, Uid};
+
+use crate::comfort::scene_comfort;
+use crate::module::current_module;
+use crate::root::home_root;
+use crate::visitors::{HomeAction, require, visitors};
+
+pub(crate) fn on_change_edit_mode(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeChangeEditModeReq,
+) -> HomeChangeEditModeRsp {
+    let result = crate::edit::change_edit_mode(world, ctx.uid, req.is_enter_edit_mode);
+    HomeChangeEditModeRsp {
+        is_enter_edit_mode: req.is_enter_edit_mode,
+        retcode: retcode(result),
+        ..HomeChangeEditModeRsp::default()
+    }
+}
+
+pub(crate) fn on_enter_edit_mode_finish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: HomeEnterEditModeFinishReq,
+) -> HomeEnterEditModeFinishRsp {
+    HomeEnterEditModeFinishRsp {
+        retcode: retcode(crate::edit::enter_finish(world, ctx.uid)),
+        ..HomeEnterEditModeFinishRsp::default()
+    }
+}
+
+/// Official `onHomeGetArrangementInfoReq`: the asked scenes of the current module, comfort fresh.
+pub(crate) fn on_get_arrangement(
+    world: &mut World,
+    _: &HandlerCtx,
+    req: HomeGetArrangementInfoReq,
+) -> HomeGetArrangementInfoRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(module) = current_module(world) else {
+        return HomeGetArrangementInfoRsp {
+            retcode: Retcode::FAIL.0,
+            ..HomeGetArrangementInfoRsp::default()
+        };
+    };
+    let list = req
+        .scene_id_list
+        .iter()
+        .filter_map(|scene_id| module.scenes.get(&SceneId(*scene_id)))
+        .map(|scene| scene.to_client(&scene_comfort(data.home(), scene)))
+        .collect();
+
+    HomeGetArrangementInfoRsp {
+        scene_arrangement_info_list: list,
+        ..HomeGetArrangementInfoRsp::default()
+    }
+}
+
+pub(crate) fn on_scene_jump(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeSceneJumpReq,
+) -> HomeSceneJumpRsp {
+    let result = crate::scenes::jump(world, ctx.player, req.is_enter_room_scene);
+    HomeSceneJumpRsp {
+        is_enter_room_scene: req.is_enter_room_scene,
+        retcode: retcode(result),
+        ..HomeSceneJumpRsp::default()
+    }
+}
+
+/// The safe-point transfer is not built, it needs the client's per-scene safe points.
+pub(crate) fn on_transfer(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeTransferReq,
+) -> HomeTransferRsp {
+    let result = if req.is_transfer_to_safe_point {
+        Err(Retcode::HOME_NOT_SUPPORT)
+    } else {
+        crate::scenes::transfer(world, ctx.player, req.guid, req.is_transfer_to_main_house)
+    };
+    HomeTransferRsp {
+        retcode: retcode(result),
+        ..HomeTransferRsp::default()
+    }
+}
+
+pub(crate) fn on_kick(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeKickPlayerReq,
+) -> HomeKickPlayerRsp {
+    HomeKickPlayerRsp {
+        is_kick_all: req.is_kick_all,
+        target_uid: req.target_uid,
+        retcode: retcode(kick(world, ctx.uid, &req)),
+        ..HomeKickPlayerRsp::default()
+    }
+}
+
+/// Handlers run in every world task; a co-op host is `WorldOwner` too.
+fn kick(world: &mut World, uid: Uid, req: &HomeKickPlayerReq) -> Result<(), Retcode> {
+    if home_root(world).is_none() {
+        return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
+    }
+    require(world, uid, HomeAction::Kick).map_err(|error| error.retcode())?;
+    let targets = if req.is_kick_all {
+        visitors(world)
+    } else {
+        vec![Uid(req.target_uid)]
+    };
+    for target in targets {
+        crate::visitors::kick(world, target).map_err(|error| error.retcode())?;
+    }
+    Ok(())
+}
+
+pub(crate) fn on_plant_weed(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomePlantWeedReq,
+) -> HomePlantWeedRsp {
+    let result = crate::plant::weed(world, ctx.uid, req.field_guid, req.index);
+    if result.is_ok() {
+        notify_field(world, req.field_guid);
+    }
+    HomePlantWeedRsp {
+        retcode: retcode(result),
+        ..HomePlantWeedRsp::default()
+    }
+}
+
+pub(crate) fn on_update_picture_frame(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeUpdatePictureFrameInfoReq,
+) -> HomeUpdatePictureFrameInfoRsp {
+    let info = req.picture_frame_info.unwrap_or_default();
+    let result = crate::frames::update_frame(world, ctx.uid, &info);
+    if result.is_ok() {
+        let notify = HomePictureFrameInfoNotify {
+            picture_frame_info_list: crate::frames::frame_list(world),
+            ..HomePictureFrameInfoNotify::default()
+        };
+        send(world, Recipient::World { except: None }, notify);
+    }
+    HomeUpdatePictureFrameInfoRsp {
+        picture_frame_info: Some(info),
+        retcode: retcode(result),
+        ..HomeUpdatePictureFrameInfoRsp::default()
+    }
+}
+
+/// This crate's part of official `notifyHomeDataAftereSceneInitFinish`, for the seam's handler.
+pub fn notify_after_init(world: &mut World, uid: Uid) {
+    let plants = HomePlantInfoNotify {
+        field_list: crate::plant::field_list(world),
+        ..HomePlantInfoNotify::default()
+    };
+    let frames = HomePictureFrameInfoNotify {
+        picture_frame_info_list: crate::frames::frame_list(world),
+        ..HomePictureFrameInfoNotify::default()
+    };
+    send(world, Recipient::Player(uid), plants);
+    send(world, Recipient::Player(uid), frames);
+}
+
+/// Official `notifyFieldData`: the changed field to everyone in the home.
+pub(crate) fn notify_field(world: &mut World, field_guid: u32) {
+    let field = crate::plant::field_list(world)
+        .into_iter()
+        .find(|field| field.field_guid == field_guid);
+    let notify = HomePlantFieldNotify {
+        field,
+        ..HomePlantFieldNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+}
+
+fn retcode<T>(result: Result<T, Retcode>) -> i32 {
+    result.err().unwrap_or(Retcode::SUCC).0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{GUEST, OWNER};
+
+    #[test]
+    fn after_init_sends_the_plant_notify_then_the_frame_notify() {
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+
+        notify_after_init(&mut world, OWNER);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        assert_eq!(sent.len(), 2);
+        assert!(
+            sent.iter()
+                .all(|entry| entry.to == Recipient::Player(OWNER))
+        );
+        assert!(HomePlantInfoNotify::try_from(sent[0].packet.clone()).is_ok());
+        assert!(HomePictureFrameInfoNotify::try_from(sent[1].packet.clone()).is_ok());
+    }
+
+    #[test]
+    fn a_kick_outside_a_home_world_is_refused() {
+        let mut world = World::new();
+        world.insert_resource(WorldOwner {
+            uid: OWNER,
+            kind: WorldKind::Big,
+        });
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<GuidIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        spawn_player(&mut world, GUEST).unwrap();
+        let req = HomeKickPlayerReq {
+            is_kick_all: true,
+            ..HomeKickPlayerReq::default()
+        };
+
+        assert_eq!(
+            kick(&mut world, OWNER, &req),
+            Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)
+        );
+        assert!(world.resource::<Outbox>().is_empty());
+    }
+}

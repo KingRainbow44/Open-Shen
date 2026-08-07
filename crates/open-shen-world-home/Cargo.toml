@@ -1,0 +1,26 @@
+[package]
+name = "open-shen-world-home"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_ecs = { workspace = true }
+open-shen-common = { workspace = true }
+open-shen-ecs = { workspace = true }
+open-shen-proto = { workspace = true }
+open-shen-protobuf = { workspace = true }
+open-shen-resources = { workspace = true }
+open-shen-types = { workspace = true }
+open-shen-world-gadget = { workspace = true }
+open-shen-world-play = { workspace = true }
+open-shen-world-scene = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[build-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+
+[dev-dependencies]
+open-shen-protobuf-compiler = { workspace = true }

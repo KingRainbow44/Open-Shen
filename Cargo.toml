@@ -81,6 +81,7 @@ open-shen-world-combat = { path = "crates/open-shen-world-combat" }
 open-shen-world-dungeon = { path = "crates/open-shen-world-dungeon" }
 open-shen-world-gadget = { path = "crates/open-shen-world-gadget" }
 open-shen-world-group = { path = "crates/open-shen-world-group" }
+open-shen-world-home = { path = "crates/open-shen-world-home" }
 open-shen-world-play = { path = "crates/open-shen-world-play" }
 open-shen-world-scene = { path = "crates/open-shen-world-scene" }
 percent-encoding = "2.3.2"

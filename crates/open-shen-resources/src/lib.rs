@@ -137,6 +137,12 @@ pub use excel::gcg::{
     GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::home::{
+    DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, HomeAnimalRow,
+    HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeLeastShopRow,
+    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
+    LimitShopCond,
+};
 pub use excel::hunting::{
     HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType,
     HuntingRefreshRow, HuntingRegionRow,

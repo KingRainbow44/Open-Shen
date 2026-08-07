@@ -1,0 +1,538 @@
+//! Home tables, arrangements and a bare home world for unit tests; no copied game data.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{
+    AbilityTables, AvatarTables, ConstValueRow, ConstValues, DefaultArrangement, DefaultBlock,
+    DefaultDjinn, DefaultFurniture, DropTables, DungeonTables, GadgetTables, HomeAnimalRow,
+    HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeLeastShopRow,
+    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
+    ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables, ResourcePack, SceneRow,
+    SceneTables, Table, WeaponTables,
+};
+use open_shen_types::{
+    AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis,
+    Vec3,
+};
+use open_shen_world_scene::scene::SceneIndex;
+
+use crate::arrangement::{
+    BlockArrangement, CustomSuite, DotPattern, Furniture, FurnitureGroup, FurnitureSuite,
+    PlacedAnimal, PlacedField, PlacedNpc, Pose, SceneArrangement,
+};
+
+pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const GUEST: Uid = Uid(2);
+pub(crate) const EXTERIOR: SceneId = SceneId(2001);
+pub(crate) const ROOM: SceneId = SceneId(2201);
+pub(crate) const OTHER_ROOM: SceneId = SceneId(2202);
+pub(crate) const SECOND_EXTERIOR: SceneId = SceneId(2002);
+/// Opens `ROOM`.
+pub(crate) const MAIN_HOUSE: ItemId = ItemId(3750102);
+/// Opens `OTHER_ROOM`.
+pub(crate) const OTHER_HOUSE: ItemId = ItemId(375103);
+pub(crate) const FLOOR: ItemId = ItemId(360102);
+pub(crate) const WALL: ItemId = ItemId(360202);
+pub(crate) const DOOR: ItemId = ItemId(364302);
+pub(crate) const STAIR: ItemId = ItemId(364402);
+/// Comfort 100, cost 500, discount cost 300.
+pub(crate) const TABLE: ItemId = ItemId(370101);
+/// Comfort 200, cost 400, discount cost 400, arrange limit 2.
+pub(crate) const CHAIR: ItemId = ItemId(370102);
+pub(crate) const FISH: ItemId = ItemId(371101);
+pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
+pub(crate) const CAT: ItemId = ItemId(369101);
+pub(crate) const FIELD: ItemId = ItemId(372501);
+pub(crate) const FRAME: ItemId = ItemId(373001);
+pub(crate) const SEED: ItemId = ItemId(130001);
+pub(crate) const SPROUT_SECS: u32 = 86_400;
+pub(crate) const GROW_SECS: u32 = 252_000;
+pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
+/// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
+pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
+pub(crate) const SECOND_COMPANION: AvatarId = AvatarId(10000048);
+/// A Monday 00:00 UTC.
+pub(crate) const MONDAY: UnixMillis = UnixMillis(1_700_438_400_000);
+
+fn level(level: u32, exp: u32, comfort_limit: u32, outdoor: u32) -> HomeLevelRow {
+    HomeLevelRow {
+        level,
+        exp,
+        comfort_point_limit: comfort_limit,
+        deploy_npc_count: level,
+        djinn_gadget_id: GadgetId(77015000 + level),
+        limit_shop_goods_count: 3,
+        outdoor_unlock_block_count: outdoor,
+    }
+}
+
+fn area(
+    scene: SceneId,
+    area_id: u32,
+    max_comfort: u32,
+    high_load_limit: u32,
+) -> HomeAreaComfortRow {
+    HomeAreaComfortRow {
+        scene_id: scene,
+        area_id,
+        max_comfort,
+        high_load_limit,
+    }
+}
+
+fn furniture_row(
+    id: ItemId,
+    comfort: u32,
+    cost: u32,
+    discount: u32,
+    surface: &str,
+) -> HomeFurnitureRow {
+    HomeFurnitureRow {
+        id,
+        comfort,
+        cost,
+        discount_cost: discount,
+        surface_type: surface.to_owned(),
+        ..HomeFurnitureRow::default()
+    }
+}
+
+fn goods(goods_id: u32, pool_id: u32, weight: u32, buy_limit: u32) -> HomeLimitShopRow {
+    HomeLimitShopRow {
+        goods_id,
+        item_id: ItemId(goods_id * 10),
+        pool_id,
+        weight,
+        buy_limit,
+        cost_items: vec![ItemCount {
+            item: ItemId(204),
+            count: 100,
+        }],
+        cond: Vec::new(),
+    }
+}
+
+fn default_piece(id: ItemId) -> DefaultFurniture {
+    DefaultFurniture {
+        furniture_id: id,
+        parent_furniture_index: 1,
+        ..DefaultFurniture::default()
+    }
+}
+
+/// The main house is also a deployed piece of block 1, as in the 7.2 default saves.
+fn exterior_save() -> DefaultArrangement {
+    let block = |block_id: u32| DefaultBlock {
+        block_id,
+        weekend_djinn_info_list: vec![DefaultDjinn {
+            pos: Vec3::new(block_id as f32, 0.0, 0.0),
+            rot: Vec3::default(),
+        }],
+        ..DefaultBlock::default()
+    };
+    let mut first = block(1);
+    first.deploy_furniture_list = vec![default_piece(MAIN_HOUSE)];
+    DefaultArrangement {
+        block_arrangement_info_list: vec![first, block(2)],
+        born_pos: Vec3::new(798.0, 319.0, 108.0),
+        is_set_born_pos: true,
+        main_house: default_piece(MAIN_HOUSE),
+        tmp_version: 2,
+        ..DefaultArrangement::default()
+    }
+}
+
+fn room_save() -> DefaultArrangement {
+    DefaultArrangement {
+        block_arrangement_info_list: vec![DefaultBlock {
+            block_id: 1,
+            persistent_furniture_list: vec![default_piece(FLOOR), default_piece(WALL)],
+            ..DefaultBlock::default()
+        }],
+        is_set_born_pos: true,
+        born_pos: Vec3::new(-12.0, 0.0, 11.0),
+        door_list: vec![default_piece(DOOR)],
+        stair_list: vec![default_piece(STAIR)],
+        tmp_version: 1,
+        ..DefaultArrangement::default()
+    }
+}
+
+pub(crate) fn tables() -> HomeTables {
+    let module = |id: u32, world_scene: SceneId| HomeModuleRow {
+        id,
+        world_scene_id: world_scene,
+        default_room_scene_id: ROOM,
+        optional_room_scene_id_vec: vec![ROOM, OTHER_ROOM],
+        is_free: id == 1,
+    };
+    let mut quest_goods = goods(202, 2, 1, 1);
+    quest_goods.cond = vec![LimitShopCond {
+        condition: "HOMEWORLD_LIMIT_SHOP_COND_TYPE_QUEST_FINISH".to_owned(),
+        condition_param: vec![7000],
+    }];
+    let plant = HomePlantRow {
+        seed_id: SEED,
+        field_id: FIELD,
+        sprout_gadget_id: GadgetId(77215019),
+        sprout_secs: SPROUT_SECS,
+        grow_secs: GROW_SECS,
+        gather_ids: vec![2023],
+        home_gathers: vec![
+            HomeGather {
+                home_gather_id: 7001,
+                weight: 20,
+            },
+            HomeGather {
+                home_gather_id: 7002,
+                weight: 10,
+            },
+        ],
+    };
+
+    HomeTables {
+        modules: Table::from_rows(
+            "modules",
+            vec![module(1, EXTERIOR), module(2, SECOND_EXTERIOR)],
+        )
+        .unwrap(),
+        levels: Table::from_rows(
+            "levels",
+            vec![
+                level(1, 300, 1_000, 1),
+                level(2, 600, 3_000, 2),
+                level(3, 0, 999_999, 4),
+            ],
+        )
+        .unwrap(),
+        area_comforts: Table::from_rows(
+            "areas",
+            vec![
+                area(EXTERIOR, 1, 1_000, 10_000),
+                area(EXTERIOR, 2, 1_000, 10_000),
+                area(SECOND_EXTERIOR, 1, 1_000, 10_000),
+                area(SECOND_EXTERIOR, 2, 1_000, 10_000),
+                area(ROOM, 1, 300, 1_100),
+                area(OTHER_ROOM, 1, 300, 1_100),
+            ],
+        )
+        .unwrap(),
+        furniture: Table::from_rows(
+            "furniture",
+            vec![
+                furniture_row(FLOOR, 10, 0, 0, "Floor"),
+                furniture_row(WALL, 20, 0, 0, "Wall"),
+                furniture_row(ItemId(360103), 10, 0, 0, "Floor"),
+                furniture_row(DOOR, 50, 0, 0, "Door"),
+                furniture_row(STAIR, 60, 0, 0, "Stair"),
+                furniture_row(TABLE, 100, 500, 300, ""),
+                HomeFurnitureRow {
+                    arrange_limit: 2,
+                    ..furniture_row(CHAIR, 200, 400, 400, "")
+                },
+                HomeFurnitureRow {
+                    room_scene_id: ROOM,
+                    ..furniture_row(MAIN_HOUSE, 0, 0, 0, "Apartment")
+                },
+                HomeFurnitureRow {
+                    room_scene_id: OTHER_ROOM,
+                    ..furniture_row(OTHER_HOUSE, 0, 0, 0, "Apartment")
+                },
+                HomeFurnitureRow {
+                    special_furniture_type: "Fish".to_owned(),
+                    ..furniture_row(FISH, 0, 0, 0, "")
+                },
+                HomeFurnitureRow {
+                    special_furniture_type: "CustomNodeFurnitrue".to_owned(),
+                    ..furniture_row(CUSTOM_NODE, 0, 0, 0, "")
+                },
+                furniture_row(CAT, 30, 0, 0, "Animal"),
+                furniture_row(FIELD, 0, 0, 0, ""),
+                furniture_row(ItemId(376102), 5, 0, 0, ""),
+                furniture_row(ItemId(360101), 0, 0, 0, ""),
+                HomeFurnitureRow {
+                    special_furniture_type: "NPC".to_owned(),
+                    ..furniture_row(COMPANION_FURNITURE, 0, 0, 0, "")
+                },
+                HomeFurnitureRow {
+                    special_furniture_type: "CoopPictureFrame".to_owned(),
+                    ..furniture_row(FRAME, 0, 0, 0, "")
+                },
+            ],
+        )
+        .unwrap(),
+        npcs: Table::from_rows(
+            "npcs",
+            vec![
+                HomeNpcRow {
+                    avatar_id: COMPANION,
+                    furniture_id: COMPANION_FURNITURE,
+                    npc_id: NpcId(9047),
+                },
+                HomeNpcRow {
+                    avatar_id: SECOND_COMPANION,
+                    furniture_id: ItemId(368102),
+                    npc_id: NpcId(9048),
+                },
+            ],
+        )
+        .unwrap(),
+        animals: Table::from_rows(
+            "animals",
+            vec![HomeAnimalRow {
+                furniture_id: CAT,
+                monster_id: MonsterId(28220502),
+            }],
+        )
+        .unwrap(),
+        plants: Table::from_rows("plants", vec![plant]).unwrap(),
+        farm_fields: Table::from_rows(
+            "fields",
+            vec![HomeFarmFieldRow {
+                field_item_id: FIELD,
+                field_gadget_id: GadgetId(77215014),
+                slot_count: 4,
+                slot_gadget_ids: vec![GadgetId(77215013); 4],
+            }],
+        )
+        .unwrap(),
+        limit_shop: Table::from_rows(
+            "limit shop",
+            vec![
+                goods(101, 1, 1, 2),
+                goods(102, 1, 1, 2),
+                goods(103, 1, 1, 2),
+                goods(201, 2, 1, 1),
+                quest_goods,
+            ],
+        )
+        .unwrap(),
+        least_shop: MultiTable::from_rows(
+            "least shop",
+            vec![
+                HomeLeastShopRow {
+                    level: 1,
+                    pool_id: 1,
+                    count: 2,
+                },
+                HomeLeastShopRow {
+                    level: 1,
+                    pool_id: 2,
+                    count: 1,
+                },
+            ],
+        ),
+        default_saves: HashMap::from([
+            (EXTERIOR, exterior_save()),
+            (SECOND_EXTERIOR, exterior_save()),
+            (ROOM, room_save()),
+            (OTHER_ROOM, room_save()),
+        ]),
+    }
+}
+
+pub(crate) fn const_values() -> ConstValues {
+    let row = |name: &str, values: &[&str]| ConstValueRow {
+        name: name.to_owned(),
+        value: values.iter().map(|value| (*value).to_owned()).collect(),
+    };
+    ConstValues::from_rows(
+        "consts",
+        vec![
+            row("CONST_VALUE_HOME_CD_LIMIT", &["10", "10", "", "", "", ""]),
+            row(
+                "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM",
+                &["77015005", "360000", "14400", "446400", "", ""],
+            ),
+        ],
+    )
+    .unwrap()
+}
+
+pub(crate) fn scene_tables() -> SceneTables {
+    let scene = |id, scene_type| SceneRow {
+        id,
+        scene_type,
+        ..SceneRow::default()
+    };
+    let rows = vec![
+        scene(EXTERIOR, SceneType::HomeWorld),
+        scene(SECOND_EXTERIOR, SceneType::HomeWorld),
+        scene(ROOM, SceneType::HomeRoom),
+        scene(OTHER_ROOM, SceneType::HomeRoom),
+    ];
+    SceneTables {
+        scenes: Table::from_rows("scenes", rows).unwrap(),
+        ..SceneTables::default()
+    }
+}
+
+pub(crate) fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_home(tables());
+    pack.set_scene(SceneTables::default());
+    pack.set_item(ItemTables {
+        const_values: const_values(),
+        ..ItemTables::default()
+    });
+    pack
+}
+
+/// A home world of `OWNER` with its root and this crate's resources; its scenes cannot spawn.
+pub(crate) fn world() -> World {
+    let mut world = World::new();
+    world.insert_resource(WorldOwner {
+        uid: OWNER,
+        kind: WorldKind::Home,
+    });
+    world.insert_resource(GameData(Arc::new(pack())));
+    world.insert_resource(WallClock::new(MONDAY));
+    world.insert_resource(WorldRng::from_seed(7));
+    world.init_resource::<Outbox>();
+    world.init_resource::<SignalQueue>();
+    world.init_resource::<Timers>();
+    world.init_resource::<PlayerIndex>();
+    world.init_resource::<GuidIndex>();
+    world.init_resource::<SceneIndex>();
+    crate::init_resources(&mut world);
+    crate::root::spawn_root(&mut world, OWNER);
+    world
+}
+
+/// A home world of `OWNER` built by the real plugins, so its scenes can spawn.
+pub(crate) fn live_world() -> World {
+    let mut registrar = Registrar::new();
+    registrar.add(crate::PLUGIN);
+    let registry = Arc::new(registrar.finish().unwrap());
+    let mut pack = pack();
+    pack.set_scene(scene_tables());
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_gadget(GadgetTables::default());
+    pack.set_monster(MonsterTables::default());
+    pack.set_npc(NpcTables::default());
+    pack.set_drops(DropTables::default());
+    pack.set_dungeon(DungeonTables::default());
+    let init = WorldInit {
+        owner: OWNER,
+        kind: WorldKind::Home,
+        seed: 7,
+        data: Arc::new(pack),
+        now: MONDAY,
+    };
+    registry.new_world(&init, &|_| {}).world
+}
+
+pub(crate) fn piece(id: ItemId, guid: u32) -> Furniture {
+    Furniture {
+        furniture_id: id,
+        pose: Pose {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        },
+        parent: 1,
+        guid,
+        version: 2,
+    }
+}
+
+/// Exterior block 1 with every kind of entry filled; the field, house and cat are also deployed.
+pub(crate) fn sample() -> SceneArrangement {
+    let block = BlockArrangement {
+        block_id: 1,
+        unlocked: true,
+        persistent: vec![piece(FLOOR, 1)],
+        deployed: vec![
+            piece(TABLE, 2),
+            piece(TABLE, 3),
+            piece(FIELD, 7),
+            piece(MAIN_HOUSE, 8),
+            piece(CAT, 11),
+        ],
+        suites: vec![FurnitureSuite {
+            suite_id: 1001,
+            guid: 4,
+            pos: Vec3::new(5.0, 0.0, 5.0),
+            included: vec![0, 1],
+            allow_summon: true,
+        }],
+        custom_suites: vec![CustomSuite {
+            guid: 5,
+            pos: Vec3::new(6.0, 0.0, 6.0),
+            included: vec![1],
+        }],
+        groups: vec![FurnitureGroup {
+            group_furniture_index: 0,
+            virtual_furniture: vec![piece(ItemId(376102), 6)],
+        }],
+        npcs: vec![PlacedNpc {
+            avatar_id: COMPANION,
+            pose: Pose::default(),
+            costume_id: 0,
+        }],
+        animals: vec![PlacedAnimal {
+            furniture_id: CAT,
+            pose: Pose::default(),
+        }],
+        fields: vec![PlacedField {
+            guid: 7,
+            furniture_id: FIELD,
+            pose: Pose::default(),
+            sub_fields: vec![Pose::default(); 4],
+        }],
+        weekend_djinn: vec![Pose {
+            pos: Vec3::new(792.0, 316.0, 192.0),
+            rot: Vec3::new(0.0, 176.0, 0.0),
+        }],
+        dot_patterns: vec![DotPattern {
+            data: vec![1, 2, 3],
+            width: 3,
+            height: 1,
+        }],
+    };
+    SceneArrangement {
+        scene_id: EXTERIOR,
+        blocks: BTreeMap::from([(1, block)]),
+        born: Some(Pose {
+            pos: Vec3::new(798.0, 319.0, 108.0),
+            rot: Vec3::new(0.0, 188.0, 0.0),
+        }),
+        djinn_pos: Vec3::new(795.0, 319.0, 110.0),
+        main_house: Some(piece(MAIN_HOUSE, 8)),
+        doors: vec![piece(DOOR, 9)],
+        stairs: vec![piece(STAIR, 10)],
+        bgm_id: 3,
+        tmp_version: 2,
+        block_places: vec![Pose::default()],
+    }
+}
+
+/// Delivers the pending signals and returns the `E` events among them; the rest are dropped.
+pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
+    #[derive(Resource)]
+    struct Seen<E: Send + Sync + 'static>(Vec<E>);
+
+    fn record<E: Event + Clone>(world: &mut World, event: &E) {
+        world.resource_mut::<Seen<E>>().0.push(event.clone());
+    }
+
+    let mut registrar = Registrar::new();
+    registrar.add(Plugin {
+        name: "test-events",
+        api: PLUGIN_API,
+        build: |r| r.on_event(record::<E>),
+    });
+    let registry = registrar.finish().unwrap();
+    world.insert_resource(Seen::<E>(Vec::new()));
+    let mut react = Schedule::default();
+    settle(
+        world,
+        registry.routes(),
+        &mut react,
+        SettleLimits::default(),
+    );
+    world.remove_resource::<Seen<E>>().unwrap().0
+}

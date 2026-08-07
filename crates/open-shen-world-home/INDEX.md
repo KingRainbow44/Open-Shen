@@ -1,0 +1,91 @@
+# Index of `open-shen-world-home/`
+
+The home world (plan 052): the owner's realm layouts, their validation and comfort, edit mode,
+visitors, the trust rank, plant fields, picture frames and the weekend merchant.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `proto/save.proto`: The `world-home/*` save messages (`HomeBasicCompBin`, `HomeSceneCompBin`,
+  `HomePlantCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`) and `schema.lock`.
+- `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
+  animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
+  and `apply` (store, room change on a new main house, plant and frame sync, shop refresh,
+  respawn, `HomeArrangementChanged`).
+  - [ ] **In-game:** swap the main house for another house piece and save; walking through its
+    door loads the new house's interior with its default furniture.
+- `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
+  once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
+  - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
+    energy the client shows equals the server's module comfort.
+- `src/edit.rs`: `EditState`, `change_edit_mode` with the pre-change notify, `enter_finish`,
+  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
+  - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
+    mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
+    shows the new adeptal energy.
+  - [ ] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a
+    guest is present and edit mode does not start.
+- `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
+- `src/events.rs`: `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged`,
+  `HomeShopRefreshed` and the visitor events.
+- `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
+  `update_frame`, `frame_list`.
+  - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture
+    stays after leaving and re-entering the realm.
+- `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
+  frame requests, and `notify_after_init` (plant then picture frame notify).
+- `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
+- `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
+  numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
+  despawned once empty).
+  - [ ] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
+    realm loads with the default furniture and the teapot spirit stands at its spot.
+  - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
+    animals and teapot spirit each appear once, nothing doubled.
+- `src/persist.rs`: The five `world-home/*` save entries and their bin conversions.
+- `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `check_sow`, `apply_sow`, `weed`,
+  `sync_fields`, `field_list`.
+  - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
+    realm; the field shows sprouts, and after the full time the crop can be harvested.
+  - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client
+    offers no gather, or the server refuses it, and the owner can still harvest it.
+- `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
+  `spawn_root`, `level_up`, `add_home_exp`, `restore_home`.
+  - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
+    realm screen does not change (the official server adds none for a placement).
+- `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
+  `transfer`, the exterior born point.
+  - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
+    returns to the door outside.
+- `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
+  `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
+  `check_buy`, `apply_buy` (goods notify to the other players).
+  - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
+    the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
+    both, and a visitor cannot open it before Saturday 04:00.
+  - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant
+    appears without leaving the realm, and is gone after the Monday 04:00 close.
+  - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
+    the realm layout; the merchant stands in the realm both times.
+- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant).
+  - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
+    for the owner and for a visiting friend.
+- `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
+- `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
+  the main house's room), `furniture_needed`, `block_load_cost`.
+  - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and
+    the server refuses the save without changing the realm.
+  - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
+    refuses the save.
+- `src/visitors.rs`: `HomeRole`, `HomeAction`, `require`, `admission`, `kick`, `on_owner_leave`,
+  the visitor enter and leave announcements.
+  - [ ] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and
+    can keep walking around it.
+  - [ ] **In-game:** with the owner away, let three friends try to enter the realm in turn; the
+    third is refused as full, and with the owner inside a third and fourth player can enter.
+  - [ ] **In-game:** with the owner in the realm, a friend enters and later leaves; the owner's
+    client shows the friend's arrival and departure.
+- `tests/pack.rs`: The 7.2 home tables and every default arrangement against `validate`.
