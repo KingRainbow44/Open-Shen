@@ -1678,8 +1678,8 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
   `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`.
 - In-game, on the files' entries in the crate's `INDEX.md`: the seal of group 133001106 (scene 3)
-  and gallery 9001 of group 133217160 (scene 3, quest 72210): its `StartGallery` and
-  `StopGallery` answer 0. Gallery 9001 is a handball target distance marker, which stays unset
+  and gallery 9001 of group 133217160 (scene 3, quest 72210): the server sends
+  `GalleryStartNotify` and `GalleryStopNotify` for 9001, with no "is not bound" line. Gallery 9001 is a handball target distance marker, which stays unset
   until `SetHandballGalleryBallPosAndRot` and a handball kind exist.
 
 ### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
