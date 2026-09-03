@@ -67,6 +67,8 @@ in `src/`.
   reflection, JSON.
 - `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
   `ResourcePack`.
+- `open-shen-script-feature-exploration/`: The feature-exploration binding crate: the blossom,
+  city and offering level and Aranara `ScriptLib` functions on the scene owner's records.
 - `open-shen-script-player-quest/`: The player-quest binding crate: the quest state read and
   quest progress `ScriptLib` functions.
 - `open-shen-script-world-ability/`: The world-ability binding crate: the skill lock, server
@@ -75,6 +77,8 @@ in `src/`.
   success and fail, and `GetDungeonId`.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
+- `open-shen-script-world-play/`: The world-play binding crate: the gallery and seal battle
+  `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the
   function catalogue, stubs and the nested `ExecuteGroupLua`.
 - `open-shen-transport/`: The message broker: server identities, subjects, envelope header, typed

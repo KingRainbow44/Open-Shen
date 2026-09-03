@@ -1,0 +1,410 @@
+//! Scene 3 from the real plugins, the owner standing in it, one control group, a probe.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::{Table, Value};
+use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
+use open_shen_proto::Command;
+use open_shen_proto::game::{
+    EnterSceneDoneReq, EnterSceneReadyReq, PostEnterSceneReq, SceneAvatarInfo, SceneInitFinishReq,
+};
+use open_shen_resources::{
+    AbilityTables, AvatarTables, DropTables, DungeonTables, GadgetRow, GadgetTables, GalleryRow,
+    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, WeaponTables,
+};
+use open_shen_types::{
+    AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid, UnixMillis,
+    Vec2, Vec3,
+};
+use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
+use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::GroupOrigin;
+use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
+use open_shen_world_group::{ScriptInputs, VmInstallers};
+use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
+use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
+
+pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const CONTROL_GROUP: GroupId = GroupId(9);
+pub(crate) const SEAL: ConfigId = ConfigId(91);
+/// Scene 3, a general gallery with group 9 as its control group.
+pub(crate) const GENERAL: u32 = 1001;
+/// Scene 3, a luminance stone challenge scoring monster 7 at 100.
+pub(crate) const LUMINANCE: u32 = 19001;
+/// Scene 5 only.
+pub(crate) const ELSEWHERE: u32 = 1003;
+const BIG_WORLD: SceneId = SceneId(3);
+const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
+const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
+const START: UnixMillis = UnixMillis(1_700_000_000_000);
+
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, gallery stops are recorded with their params.
+const CONTROL_SCRIPT: &str = r#"
+gadgets = {
+    { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 92, gadget_id = 70210002, pos = { x = 12, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+}
+points = { { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } } }
+triggers = {
+    { config_id = 1, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_call", trigger_count = 0 },
+    { config_id = 2, name = "stop", event = EventType.EVENT_GALLERY_STOP, source = "", action = "action_stop", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop" }, rand_weight = 100 } }
+function action_stop(context, evt)
+    Record(context, "stop " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
+end
+"#;
+
+const SCENE_SCRIPT: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 2000.0, z = 2000.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
+";
+
+/// What `Record(context, value)` wrote, each value through `tostring`.
+#[derive(Resource, Debug, Default)]
+struct Log(Vec<String>);
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-script-world-play",
+    api: 1,
+    build: |r| {
+        r.add(crate::PLUGIN);
+        r.init_world(|world, _| {
+            world.resource_mut::<VmInstallers>().0.push(install_probe);
+        });
+    },
+};
+
+fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
+    let record = vm
+        .lua()
+        .create_function(|_, (context, value): (Table, Value)| {
+            let text = value.to_string()?;
+            host(&context, |world: &mut World| {
+                world.resource_mut::<Log>().0.push(text);
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("Record", Value::Function(record))
+}
+
+fn vision_table() -> VisionTable {
+    let spec = |grid_width_m, range_m| VisionSpec {
+        grid_width_m,
+        range_m,
+    };
+    VisionTable::from_rows(&[
+        (VisionLevel::Normal, spec(100, 250)),
+        (VisionLevel::LittleRemote, spec(250, 500)),
+        (VisionLevel::Remote, spec(500, 1000)),
+        (VisionLevel::Super, spec(1000, 4000)),
+        (VisionLevel::Nearby, spec(20, 40)),
+        (VisionLevel::SuperNearby, spec(10, 20)),
+    ])
+    .unwrap()
+}
+
+fn galleries() -> Vec<GalleryRow> {
+    let row = |id, gallery_type: &str, scene_id| GalleryRow {
+        id,
+        gallery_type: gallery_type.to_owned(),
+        scene_id,
+        control_group_id: CONTROL_GROUP,
+        duration_secs: 60,
+        ..GalleryRow::default()
+    };
+    let luminance = GalleryRow {
+        param: vec![
+            "7:100".to_owned(),
+            "8:500".to_owned(),
+            "300".to_owned(),
+            String::new(),
+        ],
+        ..row(
+            LUMINANCE,
+            "GALLERY_TYPE_LUMINANCE_STONE_CHALLENGE",
+            BIG_WORLD,
+        )
+    };
+    vec![
+        row(GENERAL, "GALLERY_TYPE_GENERAL", BIG_WORLD),
+        row(ELSEWHERE, "GALLERY_TYPE_GENERAL", SceneId(5)),
+        luminance,
+    ]
+}
+
+fn pack() -> ResourcePack {
+    let gadget = |id, gadget_type: &str| GadgetRow {
+        id,
+        gadget_type: gadget_type.to_owned(),
+        ..GadgetRow::default()
+    };
+    let gadgets = vec![
+        gadget(SEAL_GADGET, "SealGadget"),
+        gadget(PLAIN_GADGET, "Gadget"),
+    ];
+    let scene = SceneRow {
+        id: BIG_WORLD,
+        scene_type: SceneType::World,
+        ..SceneRow::default()
+    };
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_item(ItemTables::default());
+    pack.set_scene(SceneTables {
+        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        ..SceneTables::default()
+    });
+    pack.set_gadget(GadgetTables {
+        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
+        ..GadgetTables::default()
+    });
+    pack.set_monster(MonsterTables::default());
+    pack.set_npc(NpcTables::default());
+    pack.set_drops(DropTables::default());
+    pack.set_dungeon(DungeonTables {
+        galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
+        ..DungeonTables::default()
+    });
+    pack
+}
+
+fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
+    let group = format!("{CONTROL_SCRIPT}function action_call(context, evt)\n{call}\nend\n");
+    [
+        ("Scene/3/scene3.lua", SCENE_SCRIPT.to_owned()),
+        (
+            "Scene/3/scene3_block1.lua",
+            "groups = { { id = 9, pos = { x = 10, y = 0, z = 10 } } }".to_owned(),
+        ),
+        ("Scene/3/scene3_group9.lua", group),
+        (
+            "Scene/groups_replacement.lua",
+            "replacements = {}".to_owned(),
+        ),
+    ]
+    .into_iter()
+    .map(|(path, source)| (path.to_owned(), source.into_bytes()))
+    .collect()
+}
+
+pub(crate) struct Harness {
+    pub world: World,
+    registry: Arc<Registry>,
+    react: Schedule,
+    group: Entity,
+}
+
+impl Harness {
+    /// The owner standing at scene 3's born point, group 9 loaded, its `action_call` running `call`.
+    pub fn new(call: &str) -> Self {
+        let cache = ScriptCache::preload(sources(call));
+        let sandbox = SandboxSpec {
+            constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
+        };
+        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
+        let config = GroupLoadConfig {
+            pass_every: Duration::from_secs(3600),
+            ..GroupLoadConfig::default()
+        };
+        let scripts = load_scene_scripts(
+            &mut startup,
+            &[BIG_WORLD],
+            &MemberLevels::default(),
+            &vision_table(),
+            &config,
+        );
+        let inputs = ScriptInputs {
+            cache,
+            limits: VmLimits::default(),
+        };
+
+        let mut registrar = Registrar::new();
+        registrar.add(TEST_PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 7,
+            data: Arc::new(pack()),
+            now: START,
+        };
+        let layout = SceneLayout {
+            begin: Vec2::new(0.0, 0.0),
+            size: Vec2::new(2000.0, 2000.0),
+            born_pos: Vec3::new(10.0, 0.0, 10.0),
+            born_rot: Vec3::ZERO,
+            die_y: -500.0,
+        };
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(vision_table());
+            world.insert_resource(inputs.clone());
+            world.insert_resource(scripts.clone());
+            world.insert_resource(config);
+            world.insert_resource(Log::default());
+            world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+        });
+
+        let mut world = parts.world;
+        registry
+            .restore_player(
+                &mut world,
+                OWNER,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        let mut harness = Self {
+            world,
+            registry,
+            react: parts.react,
+            group: Entity::PLACEHOLDER,
+        };
+        harness.enter_scene();
+        let scene = scene_entity(&harness.world, BIG_WORLD).unwrap();
+        harness.group =
+            load_group(&mut harness.world, scene, CONTROL_GROUP, GroupOrigin::Block).unwrap();
+        harness.settle();
+
+        harness
+    }
+
+    /// Logs in with one avatar and runs the four handshake requests.
+    fn enter_scene(&mut self) {
+        let player = self.player();
+        let guid = Guid::new(OWNER, 1);
+        let avatar = spawn_object(&mut self.world, player, guid).unwrap();
+        let info = SceneAvatarInfo {
+            uid: OWNER.0,
+            avatar_id: 10000001,
+            guid: guid.0,
+            ..SceneAvatarInfo::default()
+        };
+        let mut entry = self.world.entity_mut(avatar);
+        let mut props = FightProps::default();
+        {
+            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+            let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+            PropSources::set(&mut sources, PropSource::Base, base);
+            refresh(&mut props, &sources);
+        }
+        entry.insert((
+            Avatar {
+                avatar_id: AvatarId(10000001),
+            },
+            AvatarSceneInfo(info),
+            props,
+            Life::ALIVE,
+            HpGuards::default(),
+        ));
+        self.world.entity_mut(player).insert(ActiveTeam {
+            current: avatar,
+            avatars: vec![avatar],
+        });
+
+        let login = LoginEnter {
+            kind: LoginEnterKind::Fresh,
+        };
+        begin_login_enter(&mut self.world, player, login).unwrap();
+        let token = self
+            .world
+            .get::<open_shen_world_scene::enter::Entering>(player)
+            .unwrap()
+            .token
+            .0;
+        self.request(EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        });
+        self.request(SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        });
+        self.request(EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        });
+        self.request(PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        });
+    }
+
+    fn request<Q: Command>(&mut self, req: Q) {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: self.player(),
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        handler(&mut self.world, &ctx, req.into());
+        self.settle();
+    }
+
+    pub fn player(&self) -> Entity {
+        self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
+    }
+
+    pub fn scene(&self) -> Entity {
+        scene_entity(&self.world, BIG_WORLD).unwrap()
+    }
+
+    /// Group 9's seal gadget, or its plain one for any other config id.
+    pub fn gadget(&self, config_id: ConfigId) -> Entity {
+        open_shen_world_group::member(
+            &self.world,
+            self.group,
+            open_shen_world_group::group::MemberKind::Gadget,
+            config_id,
+        )
+        .unwrap()
+    }
+
+    /// Raises `EVENT_LUA_NOTIFY` on group 9 from `uid` and returns what it recorded.
+    pub fn call_as(&mut self, uid: Option<Uid>) -> Vec<String> {
+        let evt = ScriptEvent {
+            uid,
+            ..ScriptEvent::default()
+        };
+        let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
+        raise(&mut self.world, event);
+        self.settle();
+
+        std::mem::take(&mut self.world.resource_mut::<Log>().0)
+    }
+
+    pub fn call(&mut self) -> Vec<String> {
+        self.call_as(Some(OWNER))
+    }
+
+    fn settle(&mut self) {
+        settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+    }
+}

@@ -25,10 +25,16 @@ feature-social = ["dep:open-shen-feature-social"]
 feature-tower = ["dep:open-shen-feature-tower"]
 feature-ugc = ["dep:open-shen-feature-ugc"]
 feature-widget = ["dep:open-shen-feature-widget"]
+script-feature-exploration = [
+    "world-group",
+    "feature-exploration",
+    "dep:open-shen-script-feature-exploration",
+]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
 script-world-dungeon = ["world-group", "world-dungeon", "dep:open-shen-script-world-dungeon"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
+script-world-play = ["world-group", "world-play", "dep:open-shen-script-world-play"]
 
 [dependencies]
 bevy_ecs = { workspace = true }
@@ -58,10 +64,12 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
+open-shen-script-feature-exploration = { workspace = true, optional = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
+open-shen-script-world-play = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 open-shen-world-ability = { workspace = true }
