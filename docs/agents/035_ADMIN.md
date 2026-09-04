@@ -1179,7 +1179,10 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [ ] **In-game:** `account delete <id>`; the login is refused as an unknown account;
   `account reactivate <id>` inside the grace; the same login reaches the world with its save.
 - [ ] **In-game:** `player recharge <uid> mcoin <config_id>` with the player online; Genesis
-  Crystals rise by the product's amount.
+  Crystals rise by the product's amount. (Not recorded in an index yet: waits on 064's crystal
+  amounts, which 7.2 obfuscates.)
+- [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
+  the CLI prints the granted line and the Welkin card's first 90 Primogems arrive.
 - [ ] **In-game:** with a fresh account in the world and no permissions, give it `command.*`
   through a token that holds only `command.give`; the CLI answers permission denied naming
   `command.*`, and a chat command other than give still does not run.

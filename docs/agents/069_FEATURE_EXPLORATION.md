@@ -677,7 +677,7 @@ Login burst (031), owner's own world, each through `login_notify` at 100 times t
 component's construction index: `PlayerInvestigationAllInfoNotify` (2200), `BlossomBriefInfoNotify`
 (2900), `HuntingOngoingNotify` for an unfinished chase (3700; agent: official sends it from
 `HuntingRecord::onLogin`, not `notifyAllData`, so it takes `PlayerHuntingComp`'s index; 031's table
-and `burst.rs` gain it under Tasks), `CityReputationDataNotify` (3900), `PlayerOfferingDataNotify`
+and `burst.rs` carry it as `RANK_HUNTING`), `CityReputationDataNotify` (3900), `PlayerOfferingDataNotify`
 (4400), `PlayerRoutineDataNotify` (4600; `WorldAllRoutineTypeNotify` goes on world entry through
 `routine::world_notify`, as official `PlayerWorld`), `RegionSearchNotify` (5200),
 `GroupLinkAllNotify` (5800), `PlayerFishingDataNotify` (5900), `AranaraCollectionDataNotify` (6700).
