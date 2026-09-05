@@ -373,6 +373,21 @@ async fn player(
             };
             (*uid, Op::SendMail(mail))
         }
+        PlayerCommand::Recharge {
+            uid,
+            kind,
+            config_id,
+        } => {
+            let kind = match kind {
+                args::ProductKind::Mcoin => v1::grant_product::Kind::Mcoin,
+                args::ProductKind::Card => v1::grant_product::Kind::Card,
+            };
+            let product = v1::GrantProduct {
+                kind: kind as i32,
+                config_id: *config_id,
+            };
+            (*uid, Op::GrantProduct(product))
+        }
         PlayerCommand::Godmode { uid, state } => {
             let on = *state == Switch::On;
             (*uid, Op::Godmode(v1::Godmode { on }))

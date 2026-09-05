@@ -1526,6 +1526,7 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::Custom(_)) => "custom",
         Some(admin_op::Op::Godmode(_)) => "godmode",
         Some(admin_op::Op::UnlockMap(_)) => "unlock_map",
+        Some(admin_op::Op::GrantProduct(_)) => "grant_product",
         Some(admin_op::Op::QuestReport(_)) => "quest_report",
         Some(admin_op::Op::AuditResult(_)) => "audit_result",
         Some(admin_op::Op::ChargeBack(_)) => "charge_back",
@@ -1652,7 +1653,8 @@ mod tests {
 
     use super::*;
     use crate::admin::{
-        CustomOp, ExportedBlock, KickOp, OnlineCountOp, QuestReportOp, TeleportOp, UnlockMapOp,
+        CustomOp, ExportedBlock, GrantProductOp, KickOp, OnlineCountOp, ProductKind, QuestReportOp,
+        TeleportOp, UnlockMapOp,
     };
     use crate::catalogue::gate;
     use crate::config::BrokerConfig;
@@ -2862,6 +2864,43 @@ mod tests {
         let unlock = request(admin_op::Op::UnlockMap(UnlockMapOp::default()));
         let ran = router(&bus).run(unlock).await;
         assert_eq!(ran, Err(AdminError::PlayerOffline(UID)));
+    }
+
+    #[tokio::test]
+    async fn an_online_recharge_goes_to_the_game_and_an_offline_one_is_player_offline() {
+        let bus = InProcessBus::new();
+        let located = vec![
+            located(PlayerPresence::ONLINE, 2),
+            LocatePlayersRsp::default(),
+        ];
+        let _node = node(&bus, located).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let welkin = || {
+            request(admin_op::Op::GrantProduct(GrantProductOp {
+                kind: ProductKind::CARD,
+                config_id: 101,
+                ..GrantProductOp::default()
+            }))
+        };
+
+        let online = tokio::spawn({
+            let router = router.clone();
+            async move { router.run(welkin()).await }
+        });
+        let asked = answer(&mut game, output("granted product 101 to 100000001")).await;
+        let offline = router.run(welkin()).await;
+
+        let Some(admin_op::Op::GrantProduct(product)) = asked.op.unwrap().op else {
+            panic!("the game was not asked for a product grant");
+        };
+        assert_eq!((product.kind, product.config_id), (ProductKind::CARD, 101));
+        assert_eq!(
+            online.await.unwrap().unwrap().lines,
+            ["granted product 101 to 100000001"]
+        );
+        assert_eq!(offline, Err(AdminError::PlayerOffline(UID)));
     }
 
     #[tokio::test]

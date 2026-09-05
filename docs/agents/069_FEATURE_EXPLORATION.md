@@ -677,7 +677,7 @@ Login burst (031), owner's own world, each through `login_notify` at 100 times t
 component's construction index: `PlayerInvestigationAllInfoNotify` (2200), `BlossomBriefInfoNotify`
 (2900), `HuntingOngoingNotify` for an unfinished chase (3700; agent: official sends it from
 `HuntingRecord::onLogin`, not `notifyAllData`, so it takes `PlayerHuntingComp`'s index; 031's table
-and `burst.rs` gain it under Tasks), `CityReputationDataNotify` (3900), `PlayerOfferingDataNotify`
+and `burst.rs` carry it as `RANK_HUNTING`), `CityReputationDataNotify` (3900), `PlayerOfferingDataNotify`
 (4400), `PlayerRoutineDataNotify` (4600; `WorldAllRoutineTypeNotify` goes on world entry through
 `routine::world_notify`, as official `PlayerWorld`), `RegionSearchNotify` (5200),
 `GroupLinkAllNotify` (5800), `PlayerFishingDataNotify` (5900), `AranaraCollectionDataNotify` (6700).
@@ -911,7 +911,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
   `cityId` and reward lines, call `fishing::modify_reward_by_talent` and grant, keeping official
   `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails.
-- [ ] Login burst (031's owner): `RANK_HUNTING` (3700, `HuntingOngoingNotify`) in `burst.rs` and
+- [x] Login burst (031's owner): `RANK_HUNTING` (3700, `HuntingOngoingNotify`) in `burst.rs` and
   031's table; then this crate's rank pin test takes it.
 - [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
   `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
@@ -1066,3 +1066,6 @@ None.
   `RefreshBlossomGroup` (the world side's schedule notify and `EVENT_BLOSSOM_PROGRESS_FINISH`
   included). The blossom world-side task stays open for the chest gadget and the rest it lists;
   `CreateBlossomChestByGroupId` and the two hunting clue calls stay stubs until 069 builds them.
+- [11-21-2026] (12:17:46) `RANK_HUNTING` (3700) is in the game's `burst.rs` and 031's table, and
+  `the_burst_ranks_match_the_game_table` pins it. The fishing catch feed through the seam is not
+  built: world-gadget has no fish pool yet (048's `FishPoolComp`), so nothing reports a catch.

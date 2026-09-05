@@ -37,7 +37,6 @@ use crate::events::{
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
-/// Official `PlayerHuntingComp`'s index; the game's table has no hunting slot yet.
 const RANK_HUNTING: LoginRank = LoginRank(3700);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
@@ -143,6 +142,7 @@ mod tests {
         for (name, rank) in [
             ("RANK_INVESTIGATION", RANK_INVESTIGATION),
             ("RANK_BLOSSOM", RANK_BLOSSOM),
+            ("RANK_HUNTING", RANK_HUNTING),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
             ("RANK_ROUTINE", RANK_ROUTINE),

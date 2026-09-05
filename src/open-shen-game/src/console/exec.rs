@@ -12,8 +12,8 @@ use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, QuestAction, QuestOp, SetPropOp,
-    SpawnKind, SpawnOp, TeleportOp, admin_op,
+    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction, QuestOp,
+    SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
 use open_shen_types::{GadgetId, ItemCount, LifeState, MonsterId, QuestId, Retcode, SceneId, Vec3};
 use open_shen_world_combat::{
@@ -72,6 +72,7 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
         Some(admin_op::Op::UnlockMap(_)) => unlock_map(world, player),
+        Some(admin_op::Op::GrantProduct(op)) => recharge(world, player, op),
         Some(
             admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
@@ -398,6 +399,41 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
     Ok(vec![format!(
         "unlocked {points} points, {areas} areas, {map_areas} map areas"
     )])
+}
+
+#[cfg(feature = "feature-shop")]
+fn recharge(
+    world: &mut World,
+    player: Entity,
+    op: &GrantProductOp,
+) -> Result<Vec<String>, ExecError> {
+    use open_shen_feature_shop::{Product, grant_product};
+    use open_shen_transport::admin::ProductKind;
+
+    let config_id = op.config_id;
+    let product = match op.kind {
+        ProductKind::MCOIN => Product::Mcoin { config_id },
+        ProductKind::CARD => Product::Card { config_id },
+        _ => {
+            return Err(ExecError::Custom(
+                "the product kind is neither mcoin nor card".to_owned(),
+            ));
+        }
+    };
+    grant_product(world, player, product).map_err(ExecError::Rejected)?;
+
+    let uid = world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .unwrap_or_default();
+    Ok(vec![format!("granted product {config_id} to {uid}")])
+}
+
+#[cfg(not(feature = "feature-shop"))]
+fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<String>, ExecError> {
+    Err(ExecError::Custom(
+        "this game is built without the shop".to_owned(),
+    ))
 }
 
 /// By canonical name only: on this game the name may be another command's alias.
@@ -1151,6 +1187,69 @@ mod tests {
             assert_eq!(
                 exec(&mut world, player, &op),
                 Err(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))
+            );
+        }
+    }
+
+    #[cfg(feature = "feature-shop")]
+    mod recharge {
+        use open_shen_player_core::basic::daily::DailyRules;
+        use open_shen_resources::{CardProductType, ProductCardRow, ShopTables};
+        use open_shen_transport::admin::ProductKind;
+
+        use super::*;
+
+        fn product(kind: ProductKind, config_id: u32) -> AdminOp {
+            op(admin_op::Op::GrantProduct(GrantProductOp {
+                kind,
+                config_id,
+                ..GrantProductOp::default()
+            }))
+        }
+
+        #[test]
+        fn a_card_product_runs_the_shops_grant() {
+            let (mut world, player) = bag_world();
+            world.insert_resource(DailyRules::default());
+            let mut pack = fixture_pack();
+            let welkin = ProductCardRow {
+                config_id: 101,
+                card_product_type: CardProductType::Hcoin,
+                hcoin_per_day: 90,
+                days: 30,
+                total_limit_days: 180,
+                ..ProductCardRow::default()
+            };
+            pack.set_shop(ShopTables {
+                card_products: Table::from_rows("cards", vec![welkin]).unwrap(),
+                ..ShopTables::default()
+            });
+            world.insert_resource(GameData(Arc::new(pack)));
+
+            let granted = exec(&mut world, player, &product(ProductKind::CARD, 101));
+
+            assert_eq!(granted, reply("granted product 101 to 100000001"));
+            assert_eq!(count(&world, player, ItemId(201)), 90);
+        }
+
+        #[test]
+        fn a_product_the_shop_refuses_or_an_unset_kind_is_refused() {
+            let (mut world, player) = bag_world();
+
+            for refused in [
+                product(ProductKind::MCOIN, 1),
+                product(ProductKind::CARD, 999),
+            ] {
+                assert_eq!(
+                    exec(&mut world, player, &refused),
+                    Err(ExecError::Rejected(Retcode::FAIL))
+                );
+            }
+            assert_eq!(
+                exec(&mut world, player, &product(ProductKind::NONE, 101)),
+                Err(ExecError::Custom(
+                    "the product kind is neither mcoin nor card".to_owned()
+                ))
             );
         }
     }

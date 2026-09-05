@@ -63,6 +63,7 @@ message AdminOp
   field 9 announce AnnounceOp implicit oneof op
   field 10 send_mail SendMailOp implicit oneof op
   field 11 custom CustomOp implicit oneof op
+  field 12 grant_product GrantProductOp implicit oneof op
   field 13 unlock_map UnlockMapOp implicit oneof op
   field 14 godmode GodmodeOp implicit oneof op
   field 15 quest_report QuestReportOp implicit oneof op
@@ -437,6 +438,9 @@ message GrantItems
   field 2 reason uint32 implicit
 message GrantItemsOp
   field 1 items open_shen.common.ItemCount repeated
+message GrantProductOp
+  field 1 kind ProductKind implicit
+  field 2 config_id uint32 implicit
 message HealOp
 message HoldLoginsReq
   field 1 uid uint32 implicit
@@ -1238,6 +1242,10 @@ enum PlayerPresence
   value 2 PLAYER_PRESENCE_SAVE_WAIT
   value 3 PLAYER_PRESENCE_OFFLINE
   value 4 PLAYER_PRESENCE_PENDING
+enum ProductKind
+  value 0 PRODUCT_KIND_NONE
+  value 1 PRODUCT_KIND_MCOIN
+  value 2 PRODUCT_KIND_CARD
 enum QuestAction
   value 0 QUEST_ACTION_NONE
   value 1 QUEST_ACTION_ACCEPT

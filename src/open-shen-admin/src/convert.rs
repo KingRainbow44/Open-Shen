@@ -4,8 +4,9 @@ use open_shen_admin_api::v1;
 use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
 use open_shen_transport::admin::{
     AdminError, AdminOp, AnnounceOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
-    HealOp, KickOp, OnlineCountOp, ProtoOp, QuestAction, QuestOp, QuestReportOp, SendMailOp,
-    SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op, text_mail,
+    GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, ProtoOp, QuestAction, QuestOp,
+    QuestReportOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op,
+    text_mail,
 };
 use open_shen_transport::proto::{
     AccountInfo, AuditEntry, AuditKind, AuditResult, BanAccountReq, BanUidReq, CalendarKeyBin,
@@ -81,6 +82,7 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
             ..GodmodeOp::default()
         }),
         Api::UnlockMap(_) => admin_op::Op::UnlockMap(UnlockMapOp::default()),
+        Api::GrantProduct(product) => admin_op::Op::GrantProduct(product_op(product)?),
         Api::QuestReport(report) => admin_op::Op::QuestReport(QuestReportOp {
             json: report.json,
             main_id: report.main_id,
@@ -117,6 +119,24 @@ fn spawn_op(spawn: &v1::Spawn) -> Result<SpawnOp, AdminError> {
         count: spawn.count,
         level: spawn.level,
         ..SpawnOp::default()
+    })
+}
+
+fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> {
+    let kind = match product.kind() {
+        v1::grant_product::Kind::Mcoin => ProductKind::MCOIN,
+        v1::grant_product::Kind::Card => ProductKind::CARD,
+        v1::grant_product::Kind::Unspecified => {
+            return Err(AdminError::BadArgument(
+                "recharge needs an mcoin or card kind".to_owned(),
+            ));
+        }
+    };
+
+    Ok(GrantProductOp {
+        kind,
+        config_id: product.config_id,
+        ..GrantProductOp::default()
     })
 }
 
@@ -606,6 +626,10 @@ mod tests {
             Api::SendMail(mail),
             Api::Godmode(v1::Godmode { on: true }),
             Api::UnlockMap(v1::UnlockMap {}),
+            Api::GrantProduct(v1::GrantProduct {
+                kind: v1::grant_product::Kind::Card as i32,
+                config_id: 101,
+            }),
             Api::QuestReport(v1::QuestReport {
                 json: true,
                 main_id: 353,
@@ -657,6 +681,9 @@ mod tests {
                 }
                 (Api::Godmode(_), admin_op::Op::Godmode(godmode)) => assert!(godmode.on),
                 (Api::UnlockMap(_), admin_op::Op::UnlockMap(_)) => {}
+                (Api::GrantProduct(_), admin_op::Op::GrantProduct(product)) => {
+                    assert_eq!((product.kind, product.config_id), (ProductKind::CARD, 101));
+                }
                 (Api::QuestReport(_), admin_op::Op::QuestReport(report)) => {
                     assert_eq!((report.json, report.main_id), (true, 353));
                 }
@@ -686,6 +713,18 @@ mod tests {
         let spawn = v1::run_op_request::Op::Spawn(v1::Spawn::default());
         assert!(matches!(
             run_op(&run_op_of(spawn)),
+            Err(AdminError::BadArgument(_))
+        ));
+    }
+
+    #[test]
+    fn an_unspecified_product_kind_is_a_bad_argument() {
+        let product = v1::run_op_request::Op::GrantProduct(v1::GrantProduct {
+            kind: v1::grant_product::Kind::Unspecified as i32,
+            config_id: 101,
+        });
+        assert!(matches!(
+            run_op(&run_op_of(product)),
             Err(AdminError::BadArgument(_))
         ));
     }
