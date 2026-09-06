@@ -63,7 +63,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
   player-core's `unlock_all` on every scene of the scene table, then `open_all` on the map areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode.
-  - [ ] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
+  - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
     `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
   - [ ] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every
     waypoint unlocked and no fog, and teleporting to a far waypoint works.

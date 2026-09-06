@@ -796,7 +796,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [ ] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals
   appear in the wallet, with the first-purchase bonus the first time. (Not recorded in an index
   yet: waits on 064's crystal amounts, which 7.2 obfuscates.)
-- [ ] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
+- [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
   `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
 - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's
   `give 202 1` to the Server contact then works without a relog. From a player holding only
