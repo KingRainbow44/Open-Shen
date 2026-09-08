@@ -77,6 +77,8 @@ pub struct RoundVars {
     pub plays: u32,
     pub switches: u32,
     pub tunes: u32,
+    /// Own characters defeated.
+    pub defeats: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -198,6 +200,8 @@ pub struct Duel {
     /// Sides still to replace a fallen active character, first fallen first.
     pub(crate) die_queue: Vec<Controller>,
     pub(crate) fresh_defeats: Vec<CardGuid>,
+    /// Rerolls effects granted, taken in a `Reroll` phase once the operation resolves.
+    pub(crate) pending_rerolls: [u8; 2],
     pub(crate) deadlines: [Option<Deadline>; 2],
     pub(crate) clocks: [Clock; 2],
     pub(crate) stats: [DuelStats; 2],
@@ -243,6 +247,7 @@ impl Duel {
             opening: [None, None],
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
+            pending_rerolls: [0; 2],
             deadlines: [None, None],
             clocks: Default::default(),
             stats: Default::default(),

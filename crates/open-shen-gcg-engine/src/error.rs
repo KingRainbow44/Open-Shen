@@ -49,6 +49,14 @@ pub enum CatalogError {
     MissingSkill(CardId, SkillId),
     #[error("reaction {0} references missing skill {1:?}")]
     MissingReactionSkill(u32, SkillId),
+    #[error("skill script {0} does not parse: {1}")]
+    BadScript(String, String),
+    #[error("skill script {0} creates unknown card {1:?}")]
+    UnknownCreatedCard(String, CardId),
+    #[error("skill script {0} reads declared value {1}, which its declared value set lacks")]
+    UnknownDeclaredValue(String, i32),
+    #[error("skill script {0} holds a DamageRevise outside a reaction skill's on_use")]
+    MisplacedDamageRevise(String),
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
