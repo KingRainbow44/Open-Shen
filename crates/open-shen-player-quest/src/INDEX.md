@@ -24,9 +24,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
   - [ ] **In-game:** log in with an account that finished a whole chapter, open the quest log;
     the chapter card shows the chapter as done.
-- `cond.rs`: `CondHandler`, `CondCx`, the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
+- `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   (an unknown or unsupported cond is false), the `LUA_NOTIFY` cond and its runtime
   `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
+- `cond/exploration.rs`: Through `WorldReads`, each needing feature-exploration:
+  `CITY_LEVEL_EQUAL_GREATER` (a city with no record fails), `CITY_REPUTATION_REQUEST` (the
+  accepting quest is on an accepted city request), `ARANARA_COLLECTION_STATE_EQ` (type, id and
+  state; an invalid pair fails).
+  - [ ] **In-game:** blocked until the pack carries the accept rows of the request quests (7.2's
+    request sub quests have none); then accept a reputation request at a city's bulletin board;
+    its quest starts and shows in the quest log.
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered
@@ -73,7 +80,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
     the step finishes as the item lands in the bag.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
-  `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`.
+  `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, and `CITY_LEVEL_UP` (feature-exploration's city level
+  through `WorldReads`; 1 once the level is reached, or on the step that crosses it).
+  - [ ] **In-game:** once main 469 is startable (46904 has no accept row), reach step 46902 and
+    offer an oculus at the Mondstadt statue until it reaches level 2; the step finishes.
+  - [ ] **In-game:** once main 800 is startable, with the Mondstadt statue already at level 3,
+    reach step 80013; the step finishes as soon as it starts.
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each
     objective asks; each objective ticks and the next one shows.
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
@@ -144,7 +156,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
   element goes the `CHANGE_AVATAR_ELEMET` way), `LOCK_FORCE` and `UNLOCK_FORCE` (player-core's
   `set_forces`), `LOCK_PLAYER_WORLD_SCENE` and `UNLOCK_PLAYER_WORLD_SCENE` (player-core's
-  `lock_scene` and `unlock_scene`, a refusal `FAIL`).
+  `lock_scene` and `unlock_scene`, a refusal `FAIL`), and `MODIFY_ARANARA_COLLECTION_STATE`
+  (type, id and state into `SetAranaraCollection`, needing feature-exploration).
+  - [ ] **In-game:** once main 73090 is startable (7309001 has no accept row), finish step
+    7309002; the Aranara catalog shows Aranara 1 as finished, and after a relog it still does.
   - [ ] **In-game:** finish the step of 70135 that opens map area 152; the map's mist over the
     area clears at once, and the area stays open after a relog.
   - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's
@@ -214,7 +229,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
     `ItemGivingReq`; then hand an NPC the items a giving step asks for; the items leave the bag,
     the step finishes, and after a relog the giving stays done.
-- `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+- `handler.rs`: `EXPLORATION` (the plugin name the exploration handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
@@ -232,8 +247,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `RefreshGroupMonster`, `RegisterDynamicGroup` with `InitSuite`,
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
-  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`, and the
-  talk exec's `TransferToScenePoint` with `ScenePoint`.
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
+  `SetAranaraCollection`, and the talk exec's `TransferToScenePoint` with `ScenePoint`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
@@ -300,8 +315,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene, group reach, current dungeon, dummy point and own world reads the seam
-  installs.
+  current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
+  reputation request and Aranara state reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
   failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
@@ -331,7 +346,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     plays and the avatar stands in scene 3 near x 1748, z 474, turned as the point says.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
-  step accepted by the Lua notify key `42`, the world intents it logs, and `run_exec`.
+  step accepted by the Lua notify key `42`, a city level and an Aranara step, a stand-in
+  feature-exploration plugin for the gate, the world intents it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
@@ -339,7 +355,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with a first check at once.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
-  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts), `lua_notify` (official `onLuaNotifyQuest`:
+  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
+  re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
+  `ARANARA_COLLECTION_STATE_EQ` accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
   `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.

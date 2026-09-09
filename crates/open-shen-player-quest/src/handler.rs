@@ -9,6 +9,9 @@ use crate::exec::{EXECS, ExecHandler};
 use crate::gate::HandlerKind;
 use crate::talk::talk_exec_handler;
 
+/// The plugin whose records the city, request and Aranara handlers read.
+pub(crate) const EXPLORATION: &str = "feature-exploration";
+
 /// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Needs {

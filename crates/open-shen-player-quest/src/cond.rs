@@ -1,5 +1,6 @@
 //! Accept cond handlers, keyed by `QuestCondType`.
 
+mod exploration;
 mod items;
 mod player;
 mod state;
@@ -7,14 +8,16 @@ mod vars;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{LogicType, QuestCond, QuestCondType};
-use open_shen_types::MainQuestId;
+use open_shen_types::{MainQuestId, QuestId};
 
-use crate::handler::{Handlers, Needs, Provenance};
+use crate::handler::{EXPLORATION, Handlers, Needs, Provenance};
 use crate::{coop, daily, giving, personal_line, talk, time_var};
 
 pub struct CondCx<'w> {
     pub world: &'w World,
     pub player: Entity,
+    /// The quest whose accept conds run; `QUEST_COND_CITY_REPUTATION_REQUEST` reads it.
+    pub quest: QuestId,
     /// The parent whose quest vars `QUEST_COND_QUEST_VAR_*` read.
     pub main: MainQuestId,
 }
@@ -39,6 +42,16 @@ const fn official(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) ->
     }
 }
 
+/// An official cond over feature-exploration's records; without that plugin its quests are blocked.
+const fn exploration(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Plugin(EXPLORATION),
+        provenance: Provenance::Official,
+        eval,
+    }
+}
+
 const fn recovered(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
     CondHandler {
         kind,
@@ -53,6 +66,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateEqual, state::state_equal),
     official(QuestCondType::StateNotEqual, state::state_not_equal),
     official(QuestCondType::PackHaveItem, items::pack_have_item),
+    exploration(
+        QuestCondType::CityLevelEqualGreater,
+        exploration::city_level_equal_greater,
+    ),
     official(QuestCondType::ItemNumLessThan, items::item_num_less_than),
     official(QuestCondType::DailyTaskStart, daily::daily_task_start),
     official(QuestCondType::OpenStateEqual, player::open_state_equal),
@@ -85,6 +102,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::PersonalLineUnlock,
         personal_line::personal_line_unlock,
     ),
+    exploration(
+        QuestCondType::CityReputationRequest,
+        exploration::city_reputation_request,
+    ),
     official(QuestCondType::MainCoopStart, coop::main_coop_start),
     official(
         QuestCondType::MainCoopEnterSavePoint,
@@ -102,6 +123,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         items::history_got_any_item,
     ),
     official(QuestCondType::SceneLevelTagEq, player::scene_level_tag_eq),
+    exploration(
+        QuestCondType::AranaraCollectionStateEq,
+        exploration::aranara_collection_state_eq,
+    ),
     recovered(
         QuestCondType::PresentAtSpecificScene,
         player::present_at_specific_scene,
@@ -260,6 +285,17 @@ mod tests {
 
     const RECOVERED_CONDS: [QuestCondType; 1] = [QuestCondType::PresentAtSpecificScene];
 
+    /// Plan 059's M8+ rows over feature-exploration's records.
+    const EXPLORATION_CONDS: [QuestCondType; 3] = [
+        QuestCondType::CityLevelEqualGreater,
+        QuestCondType::CityReputationRequest,
+        QuestCondType::AranaraCollectionStateEq,
+    ];
+
+    const EXPLORATION_CONTENTS: [QuestContentType; 1] = [QuestContentType::CityLevelUp];
+
+    const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
+
     const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
 
     const TALK_EXECS: [QuestExecType; 4] = [
@@ -399,7 +435,11 @@ mod tests {
         }
         assert_eq!(
             CONDS.len(),
-            M5_CONDS.len() + TALK_CONDS.len() + TASK_CONDS.len() + RECOVERED_CONDS.len()
+            M5_CONDS.len()
+                + TALK_CONDS.len()
+                + TASK_CONDS.len()
+                + RECOVERED_CONDS.len()
+                + EXPLORATION_CONDS.len()
         );
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
@@ -419,6 +459,7 @@ mod tests {
                 + TALK_CONTENTS.len()
                 + DUNGEON_CONTENTS.len()
                 + RECOVERED_CONTENTS.len()
+                + EXPLORATION_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -434,7 +475,11 @@ mod tests {
         }
         assert_eq!(
             EXECS.len(),
-            M5_EXECS.len() + TALK_EXECS.len() + TASK_EXECS.len() + RECOVERED_EXECS.len()
+            M5_EXECS.len()
+                + TALK_EXECS.len()
+                + TASK_EXECS.len()
+                + RECOVERED_EXECS.len()
+                + EXPLORATION_EXECS.len()
         );
     }
 
@@ -454,6 +499,31 @@ mod tests {
         for kind in M5_EXECS {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn exploration_entries_are_official_and_need_its_plugin() {
+        let handlers = Handlers::BUILT;
+        let wanted = Some((Needs::Plugin("feature-exploration"), Provenance::Official));
+
+        for kind in EXPLORATION_CONDS {
+            let entry = handlers
+                .cond(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+        for kind in EXPLORATION_CONTENTS {
+            let entry = handlers
+                .content(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+        for kind in EXPLORATION_EXECS {
+            let entry = handlers
+                .exec(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
         }
     }
 
@@ -489,6 +559,7 @@ mod tests {
             let cx = CondCx {
                 world,
                 player,
+                quest: QuestId(1),
                 main: MainQuestId(1),
             };
             lua_notify(&cx, &waiting(params))
@@ -514,6 +585,7 @@ mod tests {
         let cx = CondCx {
             world: &world,
             player: Entity::PLACEHOLDER,
+            quest: QuestId(1),
             main: MainQuestId(1),
         };
         let level = TypeName::Known(QuestCondType::PlayerLevelEqualGreater);

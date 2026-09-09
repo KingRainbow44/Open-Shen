@@ -69,6 +69,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::ROUTINE);
     r.init_world(|world, _| {
         conds::register(world);
+        watchers::install_refreshes(world);
         tribal::warn_unresolved(world);
     });
     r.on_player(PlayerPhase::Login, city::on_login);
@@ -88,7 +89,6 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(routine::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
-    r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
     r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
     r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);

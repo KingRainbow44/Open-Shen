@@ -15,10 +15,11 @@ list).
   `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`, `AranaraCompBin`,
   `FishingCompBin` and `RoutineCompBin`; pinned by `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
-  the script count and receive-all calls, `AranaraCollectionDataNotify` (rank 6700).
-  - [ ] **In-game:** once player-quest runs `MODIFY_ARANARA_COLLECTION_STATE` through
-    `set_state`, finish a Sumeru quest that sets a collection; the Aranara catalog shows it, and
-    still does after a relogin.
+  `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
+  `AranaraCollectionDataNotify` (rank 6700).
+  - [ ] **In-game:** once a Sumeru quest running `MODIFY_ARANARA_COLLECTION_STATE` is startable
+    (73090's 7309001 has no accept row), finish the step that sets a collection; the Aranara
+    catalog shows it, and still does after a relogin.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads`,
   `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
@@ -29,6 +30,8 @@ list).
     stamina rises, and the level reward arrives.
   - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
+  - [ ] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
+    watchers load, then open the achievements; 80032 shows as complete.
 - `src/conds.rs`: The `CityReputationLevel`, `OfferingLevel` and `TribalReputationFinishNum` open
   state conds, and the quest conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
@@ -77,8 +80,8 @@ list).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
 - `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`), the
   accept and cancel requests, the parent quest finish feed and `is_accepted_by_request`.
-  - [ ] **In-game:** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the request
-    cmd ids are in the 7.2 schema, in a city whose request board is open, open the board; this week's requests
+  - [ ] **In-game:** once the request cmd ids are in the 7.2 schema and the request quests have
+    accept rows in the pack, in a city whose request board is open, open the board; this week's requests
     show, one can be accepted, and finishing its quest pays the request's reward once.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
@@ -100,4 +103,7 @@ list).
     it arrives once. With it `false`, the same claim is refused as not open.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM` and
-  `TRIGGER_FINISH_ROUTINE`.
+  `TRIGGER_FINISH_ROUTINE`, and the city and offering level refreshes installed at world init,
+  which also finish the handbook's statue targets.
+  - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
+    open the achievements; that achievement shows as complete.

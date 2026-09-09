@@ -41,7 +41,7 @@ mod tests {
     use open_shen_types::ItemCount;
 
     use super::*;
-    use crate::testing::{Harness, MAIN, MATERIAL};
+    use crate::testing::{Harness, MAIN, MATERIAL, QUEST};
 
     fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
         QuestCond {
@@ -71,6 +71,7 @@ mod tests {
         let cx = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
         let item = i64::from(MATERIAL.0);
@@ -119,6 +120,7 @@ mod tests {
         let cx = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
 

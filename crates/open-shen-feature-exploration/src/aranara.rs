@@ -95,7 +95,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 }
 
 /// Official `isCollectionValid`: the row exists and is of that type.
-fn is_valid(world: &World, collection_type: u32, id: u32) -> bool {
+pub fn is_valid(world: &World, collection_type: u32, id: u32) -> bool {
     let data = &world.resource::<GameData>().0;
     let row = data.exploration().aranara_collections.get(id);
 

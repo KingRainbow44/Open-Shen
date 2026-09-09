@@ -695,6 +695,7 @@ mod tests {
         let cx = CondCx {
             world: &harness.world,
             player: harness.player,
+            quest: QUEST,
             main: COOP_MAIN,
         };
         let cond = |params: &[i64]| QuestCond {
@@ -721,6 +722,7 @@ mod tests {
             &CondCx {
                 world: &harness.world,
                 player: harness.player,
+                quest: QUEST,
                 main: COOP_MAIN,
             },
             &QuestCond {

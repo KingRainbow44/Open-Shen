@@ -263,3 +263,14 @@ pub enum ScenePoint {
     Named(Arc<str>),
     Placed { pos: Vec3, rot: Option<Vec3> },
 }
+
+/// Official `modifyCollectionState`, run by the seam on feature-exploration's Aranara records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetAranaraCollection {
+    pub uid: Uid,
+    pub collection_type: u32,
+    pub id: u32,
+    pub state: u32,
+}
+
+impl Intent for SetAranaraCollection {}

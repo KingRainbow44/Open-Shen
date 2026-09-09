@@ -15,7 +15,7 @@ use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
-use crate::handler::{Handlers, Needs, Provenance};
+use crate::handler::{EXPLORATION, Handlers, Needs, Provenance};
 use crate::{bargain, coop, daily, giving, time_var};
 
 pub(crate) use quest::change_global_var;
@@ -294,6 +294,12 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     official(QuestExecType::FailMaincoop, coop::fail_maincoop),
     official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
+    ExecHandler {
+        kind: QuestExecType::ModifyAranaraCollectionState,
+        needs: Needs::Plugin(EXPLORATION),
+        provenance: Provenance::Official,
+        run: player::modify_aranara_collection_state,
+    },
     official(
         QuestExecType::GrantTrialAvatarBatchAndLockTeam,
         trial::grant_trial_avatar_batch_and_lock_team,
