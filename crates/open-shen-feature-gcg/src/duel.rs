@@ -8,10 +8,11 @@ use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    ActionReasonType, GCGAskDuelReq, GCGBackToDuelReq, GCGDSCardProficiencyNotify, GCGEndReason,
-    GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType,
-    GCGOperationReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
-    GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
+    ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
+    GCGDSCardProficiencyNotify, GCGEndReason, GCGGameBriefData, GCGGameBriefDataNotify,
+    GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType, GCGOperationReq, GCGSettleNotify,
+    GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeReq,
+    GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgTables, reward};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
@@ -142,7 +143,6 @@ pub fn plan_start(
     })
 }
 
-/// Not registered: the base protocol gives `GCGStartChallengeReq` no command id.
 pub fn on_start(world: &mut World, ctx: &HandlerCtx, req: GCGStartChallengeReq) {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
@@ -252,7 +252,6 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
     request(world, enter);
 }
 
-/// Not registered: the base protocol gives `GCGInitFinishReq` no command id.
 pub fn on_init_finish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -276,10 +275,15 @@ pub fn on_init_finish(
     GCGInitFinishRsp::default()
 }
 
-/// Not registered: the base protocol gives `GCGAskDuelReq` no command id.
+/// Official `onGCGAskDuelReq`: `FAIL` when there is nothing to ask, else multi answers.
 pub fn on_ask(world: &mut World, ctx: &HandlerCtx, _: GCGAskDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked for a duel outside one", ctx.uid);
+        let rsp = GCGAskDuelRsp {
+            retcode: Retcode::FAIL.0,
+            ..GCGAskDuelRsp::default()
+        };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     };
     let mut entity = world.entity_mut(ctx.player);
@@ -308,10 +312,15 @@ pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
     }
 }
 
-/// Not registered: the base protocol gives `GCGBackToDuelReq` no command id.
-pub fn on_back(world: &mut World, ctx: &HandlerCtx, _: GCGBackToDuelReq) {
+/// Official `onGCGBackToDuelReq`, always going back: 7.2 has no `is_back` number yet.
+pub fn on_back(world: &mut World, ctx: &HandlerCtx, _req: GCGBackToDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked to go back to no duel", ctx.uid);
+        let rsp = GCGBackToDuelRsp {
+            retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
+            ..GCGBackToDuelRsp::default()
+        };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     };
 
@@ -392,7 +401,7 @@ pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option
     let Some(answer) = answer else { return };
     let mut link = world.get_mut::<GcgDuelLink>(player);
     let asked = link.as_mut().and_then(|link| link.take_op(answer.op_seq));
-    // The base protocol gives `GCGOperationRsp` no command id, so the answer only retires it.
+    // Only retires the op: nothing sends `GCGOperationRsp` yet.
     match asked {
         Some(ctx) => debug!(
             "op {} of {uid} answered {} for client seq {:?}",
@@ -510,7 +519,7 @@ fn gain_proficiency(
     }
 }
 
-/// Official `onGCGSettleOptionReq`, `Exit` only; unregistered, the 7.2 client has no id for it.
+/// Official `onGCGSettleOptionReq`, `Exit` only.
 pub fn on_settle_option(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -855,5 +864,51 @@ mod tests {
         assert_eq!(creates[0].plan.deck.card_back, 7);
         let link = harness.world.get::<GcgDuelLink>(player).unwrap();
         assert_eq!(link.start.as_ref().map(|(_, start)| start), Some(&req));
+    }
+
+    #[test]
+    fn asking_for_a_duel_outside_one_answers_fail() {
+        let mut harness = Harness::new();
+
+        let ctx = harness.ctx(3);
+        on_ask(&mut harness.world, &ctx, GCGAskDuelReq::default());
+
+        let answered = harness.sent_of::<GCGAskDuelRsp>();
+        let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
+        assert_eq!(retcodes, [Retcode::FAIL]);
+    }
+
+    #[test]
+    fn going_back_to_no_duel_answers_no_game() {
+        let mut harness = Harness::new();
+        let req = GCGBackToDuelReq {
+            is_back: true,
+            ..GCGBackToDuelReq::default()
+        };
+
+        let ctx = harness.ctx(3);
+        on_back(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        let answered = harness.sent_of::<GCGBackToDuelRsp>();
+        let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
+        assert_eq!(retcodes, [Retcode::GCG_BACK_DUEL_NO_GAME]);
+        assert!(harness.captured().backs.is_empty());
+    }
+
+    #[test]
+    fn going_back_forwards_without_reading_is_back() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+
+        let ctx = harness.ctx(3);
+        on_back(&mut harness.world, &ctx, GCGBackToDuelReq::default());
+        harness.settle();
+
+        assert!(harness.sent_of::<GCGBackToDuelRsp>().is_empty());
+        let backs = std::mem::take(&mut harness.captured().backs);
+        let forwarded: Vec<u32> = backs.iter().map(|back| back.duel_id).collect();
+        assert_eq!(forwarded, [5]);
     }
 }

@@ -14,7 +14,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, RewardId, Uid, UnixMillis};
 
-use crate::intent::{CreateDuel, LeaveDungeon};
+use crate::intent::{BackToDuel, CreateDuel, LeaveDungeon};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -25,6 +25,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) struct Captured {
     pub creates: Vec<CreateDuel>,
     pub leaves: Vec<LeaveDungeon>,
+    pub backs: Vec<BackToDuel>,
 }
 
 fn captured(world: &mut World) -> Mut<'_, Captured> {
@@ -37,6 +38,7 @@ const CAPTURE: Plugin = Plugin {
     build: |r| {
         r.on_intent::<CreateDuel>(|world, intent| captured(world).creates.push(intent));
         r.on_intent::<LeaveDungeon>(|world, intent| captured(world).leaves.push(intent));
+        r.on_intent::<BackToDuel>(|world, intent| captured(world).backs.push(intent));
     },
 };
 

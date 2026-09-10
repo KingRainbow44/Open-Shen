@@ -1101,3 +1101,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   snapshot and the duel id for the next start
   (`a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start`, seen failing first). The
   service tests moved from `gcg/tests.rs` into `service.rs`, their harness into `gcg/testing.rs`.
+- [11-21-2026] (13:07:53) Correction to the 07:57:04 entry, which stays as written: the 7.2 ids of
+  `GCGOperationRsp` (27313), `GCGBackToDuelRsp` (25883) and `GCGInitFinishRsp` (6879) are now
+  mapped (009). 074 answers `GCGInitFinishReq` itself, and a back with no duel or declined; it
+  still sends no `GCGOperationRsp` and no `GCGBackToDuelRsp` after a forwarded back.
+- [11-21-2026] (13:30:42) Correction to the 13:07:53 entry: 074 no longer answers a declined back
+  itself; 7.2's `is_back` number is unmapped (009), so every back with a duel is forwarded, and
+  on 7.2 `GCGBackToDuelRsp` and `GCGInitFinishRsp` carry no retcode.
