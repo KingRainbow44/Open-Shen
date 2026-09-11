@@ -25,10 +25,10 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** at scene 3 group 133001106 (near x 1592, z -1615) pick the seal's worktop
     option; the progress ring appears around the seal with its 18 m radius, the UI shows a 0 of
     10 count and a timer counting down from 100 seconds, and the ring fills with each kill of
-    group 133001275's monsters. (Seen before v72 mapped the radius and maximum: the option starts the battle, the
-    begin and progress notifies arrive with max 10 and radius 18, the monsters spawn, and it
-    ends at its 100 s limit, but the client showed no radius, count or timer; kills not tried,
-    the monsters are level 84 against a level 4 team.)
+    group 133001275's monsters. (Seen before v72 mapped the radius and maximum: the option
+    starts the battle, the begin and progress notifies arrive with max 10 and radius 18, the
+    monsters spawn, and it ends at its 100 s limit, but the client showed no radius, count or
+    timer; kills not tried, the monsters are level 84 against a level 4 team.)
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a
   plain gadget and revive point 901, three gallery rows (general, luminance stone, another
   scene), the `Record` probe.
