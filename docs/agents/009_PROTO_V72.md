@@ -1208,3 +1208,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   a cmd id with a client handler or sender; their `overrides.json` entries now say so, and whether
   they may stay is a question to the human. Golden tests adjusted, seen failing first. Gap
   summary: 1262 of 1761 base commands have a 7.2 cmd id; 1142 base fields absent.
+- [11-21-2026] (13:13:32) `fix/proto-v72-seal-battle-fields`, from static analysis of the 7.2
+  client; each mapping's evidence is in `overrides.json`, each with a golden test seen failing
+  first. `SealBattleBeginNotify` (7320) maps `seal_max_progress` to 2 and `seal_radius` to 6;
+  `SealBattleProgressNotify` (7291) maps `max_progress` to 3 and `seal_radius` to 13. The client's
+  seal gadget component divides progress by the maximum for its ring and shows both, and starts a
+  battle from a progress notify with 13 where a begin passes 6; the dump gives 6 and 13 one
+  obfuscated name. `end_time` is in seconds on the server clock: the seal UI subtracts the
+  client's server time in whole seconds and shows hours, minutes and seconds, so the unix seconds
+  the server sends stand. Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and
+  `cmd_item` with no number change; left out of the commit. Gap summary: 1238 of 1738 base
+  commands have a 7.2 cmd id; 1133 base fields absent.

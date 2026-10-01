@@ -685,3 +685,7 @@ None.
   progress, revive point, score update, uid list and transaction calls and `StartSealBattle`,
   each read against official `script_lib.cpp`. `SetPlayerStartGallery` (a start for a given uid
   set) and the gallery ability group calls stay stubs until this crate and 044 provide them.
+- [11-21-2026] (19:10:00) 009's 7.2 numbering now carries the seal maximum and radius (Begin 2
+  and 6, Progress 3 and 13). The seal `ends` in the sketch above is server-clock unix seconds as
+  built (`start + kill_time`), not milliseconds: the 7.2 seal UI subtracts its server time in
+  whole seconds.
