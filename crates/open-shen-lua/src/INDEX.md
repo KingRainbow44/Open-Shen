@@ -39,7 +39,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   `fork`, chunk environments, `load_dummy_points` and `load_vision_type_mutex` (no file is
   none), `reload_chunk`,
   `load_monster_pools`, `load_group_chunk` and `run_chunk_in_call` for a
-  binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls.
+  binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls
+  (`CallArg`: integer or boolean).
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.
   - [ ] **In-game:** walk into a region-triggered group (a seelie at the start of its route); the

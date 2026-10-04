@@ -515,6 +515,10 @@ function OnDie(context, element_type, strike_type)
     Record(context, 'die ' .. element_type .. ' ' .. strike_type .. ' '
         .. ScriptLib.GetContextGadgetConfigId(context) .. ' ' .. context.group_id)
 end
+function OnBeHurt(context, element_type, strike_type, is_host)
+    Record(context, 'hurt ' .. element_type .. ' ' .. strike_type .. ' ' .. tostring(is_host)
+        .. ' ' .. context.group_id .. ' ' .. context.uid)
+end
 function OnTimer(context, now)
     Record(context, 'timer ' .. context.group_id .. ' ' .. now .. ' '
         .. ScriptLib.GetContextGadgetConfigId(context))
