@@ -70,6 +70,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         props.insert(PlayerProp::CurPersistDiveStamina, i64::from(stamina.dive.0));
         props.extend(FIRST_LOGIN_PROPS);
     }
+    // Official starts it at 1; older saves lack it and the client then refuses every teleport.
+    props.entry(PlayerProp::IsTransferable).or_insert(1);
     world.entity_mut(root).insert((
         profile_from_bin(bin.profile.unwrap_or_default()),
         ContentAudits {
@@ -229,6 +231,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::basic::props::set_prop;
     use crate::basic::resin::OPEN_STATE_RESIN;
     use crate::basic::testing::{Harness, NOW};
 
@@ -275,6 +278,7 @@ mod tests {
         assert_eq!(props.get(PlayerProp::MaxStamina), 10_000);
         let after_apply = i64::from(MpSettingType::ENTER_AFTER_APPLY.0);
         assert_eq!(props.get(PlayerProp::MpSettingType), after_apply);
+        assert_eq!(props.get(PlayerProp::IsTransferable), 1);
         assert_eq!(world.get::<GuidSeq>(player), Some(&GuidSeq(0)));
         assert_eq!(world.get::<PausableClock>(player).unwrap().now_ms(), 0);
         assert_eq!(world.get::<PlayerLevel>(player), Some(&PlayerLevel(1)));
@@ -372,6 +376,32 @@ mod tests {
         );
         assert_eq!(world.get::<WorldLevel>(player), Some(&WorldLevel(3)));
         assert_eq!(world.get::<TickPivot>(player), Some(&pivot));
+    }
+
+    #[test]
+    fn a_save_without_the_transferable_prop_loads_it_open() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut entity = harness.world.entity_mut(player);
+        let mut props = entity.get_mut::<PlayerProps>().unwrap();
+        props.0.remove(&PlayerProp::IsTransferable);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        let props = restored.world.get::<PlayerProps>(restored.player).unwrap();
+        assert_eq!(props.get(PlayerProp::IsTransferable), 1);
+    }
+
+    #[test]
+    fn a_saved_closed_transferable_prop_stays_closed() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::IsTransferable, 0);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        let props = restored.world.get::<PlayerProps>(restored.player).unwrap();
+        assert_eq!(props.get(PlayerProp::IsTransferable), 0);
     }
 
     #[test]

@@ -52,9 +52,14 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
     are usable without any quest.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults
-  (co-op setting `ENTER_AFTER_APPLY` among them).
+  (co-op setting `ENTER_AFTER_APPLY` among them); a save with no `IsTransferable` loads it as 1.
   - [ ] **In-game:** create a fresh account and open the co-op screen; the world permission reads
     "Join after approval".
+  - [ ] **In-game:** log in with an account saved before this fix, with main quest 353 finished
+    and quest 354 "Wind-Riding Knight" on "Use Amber to defeat the airborne slimes"; on the map,
+    pick the unlocked Statue of The Seven at Windrise and press Teleport. No "Cannot teleport in
+    Mondstadt's current state" toast shows, the client sends `SceneTransToPointReq` and the
+    avatar arrives at the statue.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default, owned avatars' and owned costumes' pictures), the `PlayerCard`
