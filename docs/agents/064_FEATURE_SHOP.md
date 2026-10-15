@@ -534,11 +534,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the limit and nothing is charged.
 - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
   prices, and choosing one shows a failure without charging or hanging.
-- [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
+- [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
   and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
   after the next daily reset the daily primogems arrive with the card notice.
-- [ ] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals at
+- [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals at
   once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template, which
   needs `card_product_type` 1.
 - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
@@ -547,7 +547,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   claim its points; the pass level bar moves.
 - [ ] **In-game:** with a season running, claim a free level reward; the items arrive and the
   reward shows as claimed after a relog.
-- [ ] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
+- [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
 

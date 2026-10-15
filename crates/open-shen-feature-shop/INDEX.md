@@ -39,14 +39,14 @@ admin.
   primogems, the mall product lists, `PlayerRechargeDataNotify` (rank 2800: every product's price
   tier and the Welkin card's days left), and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.
-  - [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
+  - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
   - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
     with prices, and choosing one shows a failure without charging or hanging (seen: a click
     selects the pack and nothing else happens).
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
-  - [ ] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
+  - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
@@ -68,7 +68,7 @@ admin.
     was bought this month.
   - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
-  - [ ] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
+  - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
   `next_refresh` and the day, week and wall clock helpers.
