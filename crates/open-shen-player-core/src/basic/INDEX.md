@@ -60,6 +60,9 @@ daily reset, registration time, guids, born data, the login burst and the save e
     pick the unlocked Statue of The Seven at Windrise and press Teleport. No "Cannot teleport in
     Mondstadt's current state" toast shows, the client sends `SceneTransToPointReq` and the
     avatar arrives at the statue.
+  - [x] **In-game:** log in with an account saved before this fix and teleport to an unlocked
+    Mondstadt domain entrance from the map; no toast shows, the client sends
+    `SceneTransToPointReq` and the avatar arrives at the domain door.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default, owned avatars' and owned costumes' pictures), the `PlayerCard`
