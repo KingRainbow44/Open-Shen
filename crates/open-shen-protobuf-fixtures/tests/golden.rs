@@ -610,6 +610,11 @@ fn client_codes_are_listed_per_manifest_version() {
     assert!(client_codes("v1").is_empty());
     assert_eq!(open_shen_protobuf_fixtures::ENTITY_MAX_INDEX, (1 << 21) - 1);
     assert_eq!(open_shen_protobuf_fixtures::ENTITY_CLIENT_MARK, 0);
+    assert_eq!(
+        open_shen_protobuf_fixtures::client_entity_mark("v98"),
+        Some(0)
+    );
+    assert_eq!(open_shen_protobuf_fixtures::client_entity_mark("v1"), None);
 }
 
 #[test]

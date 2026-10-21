@@ -331,6 +331,7 @@ message TunnelSessionOpen {
   TransferTarget transfer = 5;       // unset for a fresh login
   string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one (031)
   reserved 7;                        // was the trace, now the `TRACE_ID` header flag
+  string protocol_version = 8;       // the gate session's `Version::name`, "v72"; empty undetected
 }
 message TransferTarget {
   oneof target {
@@ -930,3 +931,9 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   0x08. No in-game check added; 011's log check covers the trace end to end.
 - [11-19-2026] (00:09:10) Review fix, docs only: 030 and 027 get progress lines naming the new
   `Opened { trace }` and `session_open(.., trace)` shapes their call sites now use.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: `TunnelSessionOpen.protocol_version
+  = 8`, the gate session's `Version::name` (027), kept on the player (031) so world-gadget judges a
+  client-allocated id by the sender's own version mark. The tunnel protocol version stays 3: an
+  older game skips the unknown field and an older gate leaves it empty, which the game reads as
+  unknown and judges by the common mark. Test: `each_frame_type_round_trips_through_the_codec`
+  carries a `SessionOpen` with the field set. Schema lock blessed.

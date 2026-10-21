@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, PlayerUid, Recipient,
-    Registry, SaveEnvelope, WallClock, World, WorldKind, WorldRole,
+    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, PlayerUid, ProtocolVersion,
+    Recipient, Registry, SaveEnvelope, WallClock, World, WorldKind, WorldRole,
 };
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::time::TickPivot;
@@ -99,6 +99,7 @@ pub(crate) struct LoginInput {
     pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
+    pub protocol_version: ProtocolVersion,
     /// Queued past the saved cursor, applied before the login hooks and the burst.
     pub offline_ops: Vec<OfflineOpRow>,
     pub transfer: Option<TransferEntry>,
@@ -135,6 +136,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         PlayerCreatedAt(input.created_at),
         ClientLanguage(LanguageType(raw_language)),
         ClientToken(input.req.client_token),
+        input.protocol_version.clone(),
         LastSave(now),
     ));
     if input.is_new {
@@ -206,7 +208,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     // The old session's ping times would time the new one out or fail its timescale check.
     cx.world
         .entity_mut(player)
-        .insert((info, token))
+        .insert((info, token, input.protocol_version.clone()))
         .remove::<(LastPing, PingClock)>();
     let online = OnlineEntry {
         world: input.world.clone(),
@@ -389,7 +391,9 @@ mod tests {
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_protobuf::Message;
-    use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
+    use open_shen_transport::proto::{
+        PlayerPresence, SavePlayerRsp, SaveResult, TunnelSessionOpen,
+    };
     use open_shen_transport::tunnel::OutboundBatch;
     use open_shen_types::{AvatarId, FightProp, ItemId, Retcode, Vec3};
     use open_shen_world_combat::{FightProps, HpChange, HpReason, change_hp};
@@ -819,6 +823,43 @@ mod tests {
             Some(ClientLanguage(LanguageType(2))),
         );
         assert_eq!(carried, expected);
+        harness.shutdown().await;
+    }
+
+    async fn protocol_version(harness: &Harness) -> Option<ProtocolVersion> {
+        let world = harness.world(UID);
+        let read = world.run(|cx| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            cx.world.get::<ProtocolVersion>(player).cloned()
+        });
+        read.await.unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_player_carries_its_sessions_protocol_version() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        for (session, name) in [(7, "v70"), (8, "v72")] {
+            let open = TunnelSessionOpen {
+                uid: UID,
+                account_id: UID,
+                login_epoch: u64::from(session),
+                protocol_version: name.to_owned(),
+                ..TunnelSessionOpen::default()
+            };
+            harness.gate.open_with(session, &open, None);
+            let req = PlayerLoginReq {
+                client_token: session,
+                ..PlayerLoginReq::default()
+            };
+            harness.gate.send_packet(session, req.into(), 1);
+            harness.node.commit().await;
+            if session == 7 {
+                harness.answer_load(None, 0).await;
+            }
+            harness.gate.login_rsp(session).await;
+            let carried = protocol_version(&harness).await;
+            assert_eq!(carried, Some(ProtocolVersion(name.to_owned())));
+        }
         harness.shutdown().await;
     }
 

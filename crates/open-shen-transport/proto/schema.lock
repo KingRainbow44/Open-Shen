@@ -1085,6 +1085,7 @@ message TunnelSessionOpen
   field 5 transfer TransferTarget implicit
   field 6 client_version string implicit
   reserved 7
+  field 8 protocol_version string implicit
 message TunnelSessionTransfer
   field 1 target TransferTarget implicit
 message UidReq

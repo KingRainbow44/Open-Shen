@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge};
-use open_shen_ecs::prelude::{PLUGIN_API, Plugin, Registrar};
+use open_shen_ecs::prelude::{PLUGIN_API, Plugin, ProtocolVersion, Registrar};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
 use open_shen_transport::proto::TunnelSessionOpen;
@@ -498,6 +498,7 @@ pub fn on_session_open(
         opened,
         context,
         hotfix,
+        protocol_version: ProtocolVersion(open.protocol_version),
         frames: received,
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),

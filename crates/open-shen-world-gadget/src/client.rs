@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     EvtCreateGadgetNotify, EvtDestroyGadgetNotify, EvtLocalGadgetOwnerLeaveSceneNotify,
     ForwardType, GadgetBornType, Vector, VisionType,
 };
-use open_shen_proto::{Command, ENTITY_CLIENT_MARK};
+use open_shen_proto::{Command, ENTITY_CLIENT_MARK, client_entity_mark};
 use open_shen_resources::{GadgetCombatProperty, LevelOption};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
@@ -68,7 +68,8 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         refuse(ctx.uid, &notify, "names no gadget");
         return;
     };
-    if !carries_client_mark(notify.entity_id, ENTITY_CLIENT_MARK) {
+    let mark = sender_mark(world.get::<ProtocolVersion>(ctx.player));
+    if !carries_client_mark(notify.entity_id, mark) {
         refuse(ctx.uid, &notify, "has no client mark");
         return;
     }
@@ -277,6 +278,13 @@ fn init_props(
     init_gadget_props(world, gadget, row, level);
 }
 
+/// The sender's version mark; the common one when the gate named no version this manifest has.
+fn sender_mark(version: Option<&ProtocolVersion>) -> u32 {
+    version
+        .and_then(|version| client_entity_mark(&version.0))
+        .unwrap_or(ENTITY_CLIENT_MARK)
+}
+
 /// Official refuses an id whose peer is 0; while no mark is recovered (0) any id passes.
 fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
@@ -424,6 +432,15 @@ mod tests {
             let sent = self.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>();
             assert!(sent.iter().all(|(to, _)| *to == scene));
             sent.into_iter().map(|(_, left)| left.entity_id).collect()
+        }
+
+        /// `entity_id`'s arrow from a sender on `version`; the spawned gadget, if any.
+        fn sent_by(&mut self, version: &str, entity_id: u32) -> Option<Entity> {
+            let owner = self.harness.player(OWNER);
+            let version = ProtocolVersion(version.to_owned());
+            self.harness.world.entity_mut(owner).insert(version);
+            self.harness.notify(OWNER, self.arrow(entity_id));
+            self.gadget(entity_id)
         }
 
         fn gadget(&self, entity_id: u32) -> Option<Entity> {
@@ -650,6 +667,32 @@ mod tests {
                 !carries_client_mark(server, ENTITY_CLIENT_MARK),
                 "{index:#x}"
             );
+        }
+    }
+
+    #[test]
+    fn each_sender_version_has_its_own_client_mark() {
+        let named = |name: &str| sender_mark(Some(&ProtocolVersion(name.to_owned())));
+        assert_eq!(named("v72"), 0x7E0_0000);
+        for name in ["v65", "v66", "v70"] {
+            assert_eq!(named(name), 0, "{name}");
+        }
+        assert_eq!(named("v71"), ENTITY_CLIENT_MARK);
+        assert_eq!(named(""), ENTITY_CLIENT_MARK);
+        assert_eq!(sender_mark(None), ENTITY_CLIENT_MARK);
+    }
+
+    #[test]
+    fn a_peerless_id_is_judged_by_its_senders_version() {
+        let peerless = EntityId::new(EntityCategory::Gadget, 0x444).unwrap().raw();
+        assert_eq!(field().sent_by("v72", peerless), None);
+        assert!(field().sent_by("v70", peerless).is_some());
+    }
+
+    #[test]
+    fn a_7_2_marked_id_is_accepted_from_either_version() {
+        for version in ["v72", "v70"] {
+            assert!(field().sent_by(version, ARROW).is_some(), "{version}");
         }
     }
 

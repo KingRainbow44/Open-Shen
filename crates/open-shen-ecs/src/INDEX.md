@@ -22,9 +22,9 @@ are for the tick and react schedules only.
   `HandlerCtx`, `LoginRank`, `Handler`, `RegistryError`.
 - `prelude.rs`: The allowed `bevy_ecs` re-exports plus this crate's public names.
 - `rng.rs`: `WorldRng` over `Pcg64Mcg`: `below`, `range`, `chance`, `pick_weighted`.
-- `seam.rs`: Shared seam components: `PlayerLevel`, `WorldLevel`, `PlayerCard`, `Avatar`,
-  `AvatarSceneInfo`, `ActiveTeam`, `Equipment`, `EquippedBy`, `EquipSummary`, `PropSources`,
-  `GrantedAbilities`, `GrantedTalents`, `Stamina`.
+- `seam.rs`: Shared seam components: `PlayerLevel`, `WorldLevel`, `ProtocolVersion`, `PlayerCard`,
+  `Avatar`, `AvatarSceneInfo`, `ActiveTeam`, `Equipment`, `EquippedBy`, `EquipSummary`,
+  `PropSources`, `GrantedAbilities`, `GrantedTalents`, `Stamina`.
 - `signal.rs`: `Event`, `Intent`, `SignalQueue`, `emit`, `request`, `Routes`, `settle` with its
   800 signal and round guards, `SettleLimits`, `SettleReport`, `GuardTrip`.
 - `timer.rs`: `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`,

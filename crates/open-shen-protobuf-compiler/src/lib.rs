@@ -328,6 +328,11 @@ fn emit_base(
     emit::packet::emit_packet(&mut w, schema, &paths);
     emit::packet::emit_standalone_ref(&mut w, schema, &paths);
     let (entity_max_index, entity_client_mark) = manifest::entity_limits(&manifest.versions);
+    let client_entity_marks: Vec<(String, u32)> = manifest
+        .versions
+        .iter()
+        .map(|version| (version.name.clone(), version.client_entity_mark))
+        .collect();
     let mut all_codes: Vec<(String, Vec<ClientCode>)> = Vec::new();
     for version in &manifest.versions {
         let found = codes.iter().find(|(name, _)| *name == version.name);
@@ -341,6 +346,7 @@ fn emit_base(
         &emit::packet::BaseExtras {
             entity_max_index,
             entity_client_mark,
+            client_entity_marks: &client_entity_marks,
             client_codes: &all_codes,
             schema_lock: lock,
         },

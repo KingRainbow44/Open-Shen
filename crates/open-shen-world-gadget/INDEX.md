@@ -78,7 +78,8 @@ monster weapons and the monster death pipeline.
   marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
   sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
-  lacks so it reads 1, sender's world level or config).
+  lacks so it reads 1, sender's world level or config). An id must carry the client mark of the
+  sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown.
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
@@ -87,6 +88,9 @@ monster weapons and the monster death pipeline.
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
   - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
+  - [ ] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged
+    shot with a bow at a hilichurl; the vortex and the arrow appear and hit, and the server log
+    has no `has no client mark, dropped` warning.
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears
     it down and it breaks, and the server log has no `client gadget` drop warning.

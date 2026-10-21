@@ -340,6 +340,10 @@ pub(super) fn session_open(
         client_ip: client_ip(handle.peer().ip()),
         transfer,
         client_version: handle.client_version.get().cloned().unwrap_or_default(),
+        protocol_version: handle
+            .version
+            .get()
+            .map_or_else(String::new, |version| version.name().to_owned()),
         ..TunnelSessionOpen::default()
     }
 }
@@ -356,8 +360,9 @@ mod tests {
     use std::net::SocketAddr;
     use std::sync::{Arc, Mutex};
 
-    use open_shen_proto::MessageKind;
+    use open_shen_kcp::Conv;
     use open_shen_proto::game::PlayerLoginRsp;
+    use open_shen_proto::{MessageKind, Version};
     use open_shen_transport::catalogue::node;
     use open_shen_transport::proto::{LoginOutcome, ServerUnreachableNotify};
     use open_shen_transport::tunnel::{Tunnel, TunnelEvent, TunnelListener};
@@ -365,6 +370,7 @@ mod tests {
         Delivery, InProcessBus, Incoming, QueueGroup, ServiceKind, Subscription,
     };
     use open_shen_types::{Retcode, UnixMillis};
+    use tokio::sync::mpsc;
     use tokio::task::JoinHandle;
 
     use super::*;
@@ -375,6 +381,7 @@ mod tests {
         next_event,
     };
     use crate::session::{DriverCmd, SessionInput};
+    use crate::table::SessionTable;
 
     const EPOCH: u64 = 77;
 
@@ -534,6 +541,38 @@ mod tests {
             panic!("expected Opened");
         };
         assert_eq!(open.client_version, "OSRELWin7.2.0");
+    }
+
+    #[tokio::test]
+    async fn session_open_carries_the_sessions_protocol_version() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let mut game = routed(&mut harness, &mut listener).await;
+        let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
+            panic!("expected Opened");
+        };
+        assert_eq!(open.protocol_version, Version::V72.name());
+    }
+
+    #[test]
+    fn session_open_leaves_an_undetected_protocol_version_empty() {
+        let table = Arc::new(SessionTable::default());
+        let (inbox, _receiver) = mpsc::channel(1);
+        let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
+        let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
+        handle.uid.set(Uid(UID)).unwrap();
+
+        let grant = Grant {
+            game: GAME,
+            epoch: EPOCH,
+        };
+        let open = session_open(&handle, grant, None);
+
+        assert!(open.protocol_version.is_empty());
     }
 
     #[tokio::test]
