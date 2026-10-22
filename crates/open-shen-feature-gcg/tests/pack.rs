@@ -15,7 +15,7 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
 }
 
 #[test]
-fn every_7_2_face_row_is_one_face_type_of_its_card_and_gold_is_type_1() {
+fn every_7_2_face_row_is_one_face_type_of_its_card_gold_1_and_platinum_2() {
     let Some(data) = real_pack(&[Area::Gcg]) else {
         return;
     };
@@ -29,7 +29,7 @@ fn every_7_2_face_row_is_one_face_type_of_its_card_and_gold_is_type_1() {
         );
         match row.card_face_type.as_str() {
             "GCG_CARD_FACE_GOLD" => assert_eq!(face_type(&row.card_face_type), Some(1)),
-            "GCG_CARD_FACE_PLATINUM" => assert_eq!(face_type(&row.card_face_type), None),
+            "GCG_CARD_FACE_PLATINUM" => assert_eq!(face_type(&row.card_face_type), Some(2)),
             other => panic!("face row {} has type {other}", row.id),
         }
     }

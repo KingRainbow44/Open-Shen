@@ -1441,3 +1441,5 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   the game and facade `Cargo.toml`s (in `all-logic`) with `open_shen::feature::activity`, and the
   CHANGELOG names `ActivityKind`, so its task is ticked. The builder task stays open for the
   script binding order test.
+- [11-21-2026] (10:51:39) `script-world-play` and `script-feature-exploration` join `all-scripts`
+  with their optional binding crate dependencies (053).

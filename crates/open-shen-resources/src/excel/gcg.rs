@@ -8,7 +8,7 @@ use tracing::warn;
 
 use crate::error::PackError;
 use crate::excel::item::{ConstValueRow, ConstValues};
-use crate::json::{Presence, read_rows};
+use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::table::{Row, Table};
 
@@ -36,6 +36,7 @@ const PROFICIENCY_REWARD_EXCEL: &str = "ExcelBinOutput/GCGProficiencyRewardExcel
 const MATCH_EXCEL: &str = "ExcelBinOutput/GCGMatchExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SKILL_SCRIPT_DIR: &str = "Server/Gcg/Skill";
+const DECLARED_VALUE_DIR: &str = "BinOutput/GCG/Gcg_DeclaredValueSet";
 
 const DECK_SIZE: &str = "CONST_VALUE_GCG_DECK_LIMIT_SIZE";
 const CHARACTER_COUNT: &str = "CONST_VALUE_GCG_CHAR_LIMIT_SIZE";
@@ -140,6 +141,54 @@ pub enum GcgElement {
     #[default]
     #[serde(other)]
     Unknown,
+}
+
+/// One `Gcg_DeclaredValueSet` entry; numeric kinds, 7.2's scrambled names too, keep their number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "$type")]
+pub enum GcgDeclaredValue {
+    #[serde(rename = "GCGDeclaredValueDamage", alias = "BFOANHFKJJE")]
+    Damage {
+        #[serde(default)]
+        value: i32,
+    },
+    #[serde(rename = "GCGDeclaredValueEffectAmount", alias = "LLKJNJCJEOJ")]
+    EffectAmount {
+        #[serde(default)]
+        value: i32,
+    },
+    #[serde(rename = "GCGDeclaredValueHealAmount")]
+    HealAmount {
+        #[serde(default)]
+        value: i32,
+    },
+    #[serde(rename = "GCGDeclaredValueIndirectDamage", alias = "LLMGIPEGLEJ")]
+    IndirectDamage {
+        #[serde(default)]
+        value: i32,
+    },
+    /// Elements, tokens and card lists.
+    #[serde(other)]
+    Other,
+}
+
+impl GcgDeclaredValue {
+    pub fn number(self) -> Option<i32> {
+        match self {
+            Self::Damage { value }
+            | Self::EffectAmount { value }
+            | Self::HealAmount { value }
+            | Self::IndirectDamage { value } => Some(value),
+            Self::Other => None,
+        }
+    }
+}
+
+/// A `Gcg_DeclaredValueSet/<skillJson>.json` file, by signed key hash.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct GcgDeclaredValueFile {
+    declared_value_map: BTreeMap<i32, GcgDeclaredValue>,
 }
 
 /// `costList` with its `{}` padding dropped.
@@ -676,6 +725,8 @@ pub struct GcgTables {
     pub limits: GcgLimits,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
+    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
+    pub declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
 
 impl GcgTables {
@@ -709,6 +760,7 @@ impl GcgTables {
             matches: load.table(MATCH_EXCEL),
             limits: limits(pack, &mut load.errors),
             scripts: scripts(pack, &mut load.errors),
+            declared_values: declared_values(pack, &mut load.errors),
         };
 
         if load.errors.is_empty() {
@@ -743,6 +795,7 @@ impl GcgTables {
             self.proficiency_rewards.len(),
             self.matches.len(),
             self.scripts.len(),
+            self.declared_values.len(),
         ]
     }
 
@@ -828,6 +881,38 @@ fn scripts(pack: &PackDir, errors: &mut Vec<PackError>) -> BTreeMap<String, Box<
     }
 
     scripts
+}
+
+fn declared_values(
+    pack: &PackDir,
+    errors: &mut Vec<PackError>,
+) -> BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>> {
+    let names = match pack.list(DECLARED_VALUE_DIR, ".json", Depth::Top) {
+        Ok(names) => names,
+        Err(PackError::Io { path, source })
+            if path == DECLARED_VALUE_DIR && source.kind() == ErrorKind::NotFound =>
+        {
+            warn!("the pack has no {DECLARED_VALUE_DIR}/; every declared card game value reads 0");
+            return BTreeMap::new();
+        }
+        Err(error) => {
+            errors.push(error);
+            return BTreeMap::new();
+        }
+    };
+
+    let mut sets = BTreeMap::new();
+    for name in names {
+        let stem = name.trim_end_matches(".json").to_owned();
+        match read_json::<GcgDeclaredValueFile>(pack, &join(DECLARED_VALUE_DIR, &name)) {
+            Ok(file) => {
+                sets.insert(stem, file.declared_value_map);
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+
+    sets
 }
 
 #[cfg(test)]
@@ -1017,6 +1102,42 @@ mod tests {
         assert!(GcgLimits::from_const_values(&empty).is_err());
     }
 
+    #[test]
+    fn declared_values_keep_the_numeric_kinds_by_signed_key() {
+        let json = r#"{"declaredValueMap": {
+            "-2060930438": {"$type": "GCGDeclaredValueDamage", "value": 3},
+            "476224977": {"$type": "GCGDeclaredValueElement", "type": "Element",
+                "value": "GCG_ELEMENT_CRYO"},
+            "12": {"$type": "GCGDeclaredValueEffectAmount", "type": "EffectNum"},
+            "13": {"$type": "GLNALENCACK", "type": "TokenValue", "value": "GCG_TOKEN_COUNTER"},
+            "21": {"$type": "BFOANHFKJJE", "value": 2},
+            "22": {"$type": "LLKJNJCJEOJ", "damageRatio": "EffectNum", "value": 4},
+            "23": {"$type": "LLMGIPEGLEJ", "damageRatio": "IndirectDamage", "value": 1},
+            "24": {"$type": "JOCDHBEMLFP", "damageRatio": "Element", "ratio": "GCG_ELEMENT_PYRO"}
+        }, "name": "Char_Skill_11012"}"#;
+
+        let file: GcgDeclaredValueFile = serde_json::from_str(json).unwrap();
+
+        let numbers: Vec<(i32, Option<i32>)> = file
+            .declared_value_map
+            .iter()
+            .map(|(key, value)| (*key, value.number()))
+            .collect();
+        assert_eq!(
+            numbers,
+            [
+                (-2_060_930_438, Some(3)),
+                (12, Some(0)),
+                (13, None),
+                (21, Some(2)),
+                (22, Some(4)),
+                (23, Some(1)),
+                (24, None),
+                (476_224_977, None)
+            ]
+        );
+    }
+
     fn test_pack() -> Option<PackDir> {
         let path = PathBuf::from(env::var_os("OPEN_SHEN_TEST_PACK")?);
 
@@ -1081,5 +1202,12 @@ mod tests {
             }
         );
         assert_eq!(tables.decks.get(1).unwrap().card_list.len(), 30);
+        let ganyu_skill = &tables.declared_values["Char_Skill_11012"];
+        assert_eq!(ganyu_skill[&-2_060_930_438].number(), Some(1));
+        let scrambled = |name: &str, key: i32| tables.declared_values[name][&key].number();
+        assert_eq!(scrambled("Char_Skill_13022_Ex_1", -2_060_930_438), Some(2));
+        assert_eq!(scrambled("Char_Skill_11115", -1_197_212_178), Some(1));
+        assert_eq!(scrambled("Char_Skill_23027", -1_131_128_448), Some(1));
+        assert!(tables.declared_values.len() > 900);
     }
 }

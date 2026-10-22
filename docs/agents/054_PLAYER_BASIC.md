@@ -1796,3 +1796,19 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   now says `ByCostume` pictures are unlocked by `unlock_costume` and the `Login` repair, and the
   costume picture check names the item that grants Aether's costume (340023). In-game checks
   unchanged and not run.
+- [11-21-2026] (13:33:35) Design on `fix/player-core-mondstadt-teleport`, from an in-game report:
+  the 7.2 client refused every waypoint teleport with "Cannot teleport in Mondstadt's current
+  state" (`INFO_CAN_NOT_USE_TRANSPOINT`) and sent no `SceneTransToPointReq`. Client static: the
+  map page's teleport and `LoadingManager.RequestSceneTransToPoint` show that text when the
+  player is online and the `PROP_IS_TRANSFERABLE` flag is false; the player prop change handler's
+  case 10009 writes that flag from the prop value. Official 3.4 starts `is_transferable_` at 1 in the
+  `PlayerAvatarComp` constructor, saves it, and sends it as prop 10009 in the login
+  `PlayerDataNotify`; only `QUEST_EXEC_SET_IS_TRANSFERABLE` changes it, and no 7.2 quest uses that
+  exec. Ours never wrote it, so it went out as 0. Fix: `load` gives `IsTransferable` 1 when the
+  saved props have no entry for it (first logins and saves from before this fix); a saved 0 stays
+  0. Unit tests in `persist.rs`: `a_save_without_the_transferable_prop_loads_it_open`,
+  `a_saved_closed_transferable_prop_stays_closed`, and the first-login defaults test reads it as 1.
+  In-game check on `persist.rs`. The prologue's own lock is separate and correct: sub quests
+  35302 to 35304 and 35309 to 35312 of main quest 353 carry `BAN_GROUP_TRANSPORT_MAP`, so while
+  one is unfinished the client refuses with its quest ban text (`BAN_TRANSPORT` or
+  `BAN_TRANSPORT_SHOW_TASK`), not the text above.

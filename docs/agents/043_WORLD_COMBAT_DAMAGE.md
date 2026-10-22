@@ -1488,3 +1488,10 @@ None.
   levels (official `delAllBuffs`: the team buffs cleared, then each field avatar's buffs deleted
   with a `DEL` notify apiece; an off-field avatar keeps its own buffs). Test
   `deleting_all_buffs_clears_the_team_and_every_field_avatar`.
+- [11-21-2026] (13:25:11) `CreatureHurt` added on `fix/script-world-gadget-element-monuments`
+  (official `Creature::doHurt`, which runs at zero damage too): `take_hit` also queues a
+  `NoDamage::Guarded` or `DefenderDead` hit on a defender not `LifeState::Dead` (lock-HP and
+  prop-less gadgets, every elemental monument), and `apply_pending_hits` skips only a dead
+  defender, damages a living one above 0, then emits `CreatureHurt` for 053's `OnBeHurt`.
+  Tests `a_guarded_or_prop_less_defender_is_hurt_without_damage` and
+  `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, each seen failing first.

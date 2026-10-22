@@ -1169,3 +1169,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `ActivityKinds` from `GameServer` and `insert` clones the one map into every world, beside
   `QuestExecFailures`. `ProcessResources` is still not built, as both of its members now sit on
   `WorldPreset` directly (agent pick); the task stays open for the lead to drop or build it.
+- [11-21-2026] (10:51:39) The game's `script-world-play` feature registers
+  `open_shen_script_world_play::PLUGIN` after `script-world-dungeon`, and
+  `script-feature-exploration` registers its plugin after `feature-exploration`, in
+  `stock_plugins`; `the_stock_registry_registers_the_seam_last` lists both under their features.

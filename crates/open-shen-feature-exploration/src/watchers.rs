@@ -1,12 +1,20 @@
 //! This crate's events reported to player-watcher; a kind without a leaf there is dropped.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_watcher::{Step, WatcherConfig, report_with};
+use open_shen_player_watcher::table::Cx;
+use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
 use open_shen_resources::WatcherTriggerType;
 
 use crate::events::{
     BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged, RoutineFinished,
 };
+use crate::{CityId, city, offering};
+
+/// The refreshable leaves: a city or offering level reached before the watcher counts on add.
+pub(crate) fn install_refreshes(world: &mut World) {
+    set_leaf_refresh(world, WatcherTriggerType::CityLevelUp, city_level_up_now);
+    set_leaf_refresh(world, WatcherTriggerType::OfferingLevel, offering_level_now);
+}
 
 pub(crate) fn on_city_level_changed(world: &mut World, event: &CityLevelChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
@@ -49,6 +57,24 @@ fn city_level_up(config: &WatcherConfig, event: &CityLevelChanged) -> Option<Ste
     crossed.then_some(Step::Add(1))
 }
 
+/// Official `CityLevelUpWatcher::refreshProgressImpl`; a city with no record adds nothing.
+fn city_level_up_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if cx.cur != 0 {
+        return None;
+    }
+    let level = city::level(cx.world, cx.player, CityId(config.param(0)?))?;
+    (level >= config.param(1)?).then_some(Step::Add(1))
+}
+
+/// Official `OfferingLevelWatcher::refreshProgressImpl`.
+fn offering_level_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if cx.cur != 0 {
+        return None;
+    }
+    let level = offering::level(cx.world, cx.player, config.param(0)?);
+    (level >= config.param(1).unwrap_or(0)).then_some(Step::Add(1))
+}
+
 /// Official `OfferingLevelWatcher`: offering, then the level reached or passed.
 fn offering_level(config: &WatcherConfig, event: &OfferingLevelChanged) -> Option<Step> {
     let reached =
@@ -81,11 +107,30 @@ fn finish_blossom_type(config: &WatcherConfig, event: &BlossomProgressFinished) 
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_resources::TypeName;
     use open_shen_types::Uid;
 
     use super::*;
     use crate::CityId;
+    use crate::city::Cities;
+    use crate::offering::Offerings;
+    use crate::testing::{CITY, Harness, OCULUS, OFFERING_STEP};
+
+    const ACHIEVEMENT: WatcherId = WatcherId::new(WatcherKind::Achievement, 81001);
+    const LATER: WatcherId = WatcherId::new(WatcherKind::Achievement, 81002);
+
+    fn add(harness: &mut Harness, id: WatcherId, config: &WatcherConfig) -> u32 {
+        let player = harness.player;
+        open_shen_player_watcher::add(&mut harness.world, player, id, config);
+        harness.settle();
+        cur(harness, id)
+    }
+
+    fn cur(harness: &Harness, id: WatcherId) -> u32 {
+        let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
+        progress.unwrap().cur
+    }
 
     const UID: Uid = Uid(1);
 
@@ -119,6 +164,46 @@ mod tests {
             refresh_id,
             refresh_type,
         }
+    }
+
+    #[test]
+    fn a_city_watcher_added_after_its_level_counts_it_at_once() {
+        let mut harness = Harness::new();
+        let mut cities = harness.world.get_mut::<Cities>(harness.player).unwrap();
+        cities.0.get_mut(&CityId(CITY)).unwrap().level = 3;
+        let kind = WatcherTriggerType::CityLevelUp;
+
+        assert_eq!(add(&mut harness, ACHIEVEMENT, &config(kind, ["1", "3"])), 1);
+        assert_eq!(add(&mut harness, LATER, &config(kind, ["1", "4"])), 0);
+    }
+
+    #[test]
+    fn a_city_level_up_moves_a_live_city_watcher() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::CityLevelUp;
+        add(&mut harness, ACHIEVEMENT, &config(kind, ["1", "2"]));
+        harness.unlock_city_area();
+        harness.give(OCULUS, 1);
+
+        harness.levelup_city(1);
+
+        assert_eq!(cur(&harness, ACHIEVEMENT), 1);
+    }
+
+    #[test]
+    fn an_offering_watcher_added_after_its_level_counts_it_at_once() {
+        let mut harness = Harness::new();
+        let mut offerings = harness.world.entity_mut(harness.player);
+        let mut offerings = offerings.entry::<Offerings>().or_default().into_mut();
+        offerings.0.entry(OFFERING_STEP).or_default().level = 4;
+        let kind = WatcherTriggerType::OfferingLevel;
+        let step = OFFERING_STEP.to_string();
+
+        assert_eq!(
+            add(&mut harness, ACHIEVEMENT, &config(kind, [&step, "4"])),
+            1
+        );
+        assert_eq!(add(&mut harness, LATER, &config(kind, [&step, "5"])), 0);
     }
 
     #[test]

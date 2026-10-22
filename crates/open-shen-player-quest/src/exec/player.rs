@@ -10,7 +10,9 @@ use open_shen_resources::QuestExec;
 use open_shen_types::{ElementType, PointId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
-use crate::intent::{ChangeAvatarElement, LockGameTime, LockWeather, QuestLock};
+use crate::intent::{
+    ChangeAvatarElement, LockGameTime, LockWeather, QuestLock, SetAranaraCollection,
+};
 use crate::tables;
 
 /// Official `unlockPoint` over the list: the first point that cannot unlock ends it.
@@ -209,6 +211,23 @@ fn lock_of(locked: bool) -> QuestLock {
     }
 }
 
+/// Official `execAction`: type, id and state, all three or the exec fails.
+pub(super) fn modify_aranara_collection_state(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let set = SetAranaraCollection {
+        uid: cx.uid,
+        collection_type: params.u32(0)?,
+        id: params.u32(1)?,
+        state: params.u32(2)?,
+    };
+
+    request(cx.world, set);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -222,6 +241,26 @@ mod tests {
     use crate::testing::{
         COMMON_DEPOT, Harness, MAIN, MAP_AREA, QUEST, SCENE_POINT, TRAVELER, UID, of, run_exec,
     };
+
+    #[test]
+    fn modify_aranara_collection_state_asks_for_type_id_and_state() {
+        let mut harness = Harness::new();
+        let run = modify_aranara_collection_state;
+
+        run_exec(&mut harness, QUEST, MAIN, run, &["1", "2", "3"]).unwrap();
+        let short = run_exec(&mut harness, QUEST, MAIN, run, &["2", "3"]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, run, &["1", "x", "3"]);
+
+        let set = SetAranaraCollection {
+            uid: UID,
+            collection_type: 1,
+            id: 2,
+            state: 3,
+        };
+        assert_eq!(harness.intents(), [format!("{set:?}")]);
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 2 })));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
+    }
 
     #[test]
     fn change_avatar_elemet_needs_an_element_and_a_current_avatar() {

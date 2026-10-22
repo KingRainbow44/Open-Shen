@@ -27,6 +27,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
     r.on_request(controller::on_execute_gadget_lua_req);
+    r.on_event(controller::on_creature_hurt);
     r.on_event(controller::on_gear_ticked);
 }
 

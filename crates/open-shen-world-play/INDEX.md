@@ -29,12 +29,11 @@ battles on seal gadgets.
   and the despawning hook.
   - [ ] **In-game:** start a world-quest timed minigame; the countdown and score UI appear,
     scoring updates the counter, and when time runs out the result shows and the quest step
-    completes (needs the `StartGallery` and score `ScriptLib` bindings).
+    completes.
   - [ ] **In-game:** start the same minigame and leave for another scene; the minigame ends and
-    the quest step does not complete (needs the same bindings).
+    the quest step does not complete.
   - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
-    party revives at the gallery's revive point, not at a teleport waypoint (needs the same
-    bindings).
+    party revives at the gallery's revive point, not at a teleport waypoint.
 - `src/gallery/progress.rs`: Official `GalleryProgress`: thresholds from 0, the stage rule, clamp
   to full, `NoDegrade`, `ScoreType`, `ProgressStep`.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
@@ -50,8 +49,9 @@ battles on seal gadgets.
   `EVENT_SEAL_BATTLE_END`, and the losses on leaving, a lone team's death, a missing avatar on
   the scene-owned tick, or the gadget despawning (at once, `SealWatch`).
   - [ ] **In-game:** at scene 3 group 133001106 (near x 1592, z -1615) pick the seal's worktop
-    option; the progress ring appears around the seal, a kill of the group's monsters inside it
-    counts, and the seal opens on completion (needs the `StartSealBattle` binding).
+    option; the progress ring appears around the seal at its 18 m radius with a 0 of 10 count
+    and a timer counting down from 100 seconds, a kill of the group's monsters inside it counts,
+    and the seal opens on completion.
   - [ ] **In-game:** start the 133001106 seal battle, then have the group remove the seal
     mid-battle; the seal's progress UI clears on the client.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.

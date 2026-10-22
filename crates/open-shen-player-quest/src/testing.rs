@@ -36,9 +36,9 @@ use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
     NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetGameTime, SetSceneTag,
-    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
-    UnregisterQuestSceneRange,
+    RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetAranaraCollection, SetGameTime,
+    SetSceneTag, SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups,
+    UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -131,6 +131,13 @@ pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
 /// Accepted once `TIME_MAIN`'s time var 0 is a reset day old.
 pub(crate) const TIME_ACCEPTED: QuestId = QuestId(91702);
+
+/// Accepted once city 1 is level 2, finished when it reaches 3.
+pub(crate) const CITY_QUEST: QuestId = QuestId(94201);
+const CITY_MAIN: MainQuestId = MainQuestId(942);
+/// Accepted once Aranara 1 of type 1 is collected.
+pub(crate) const ARANARA_QUEST: QuestId = QuestId(94301);
+const ARANARA_MAIN: MainQuestId = MainQuestId(943);
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -406,6 +413,16 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
+    let mut city = sub(
+        CITY_QUEST,
+        CITY_MAIN,
+        1,
+        vec![cond(QuestCondType::CityLevelEqualGreater, &[1, 2])],
+    );
+    city.finish_cond = vec![content(QuestContentType::CityLevelUp, &[1, 3])];
+    subs.push(city);
+    let collected = vec![cond(QuestCondType::AranaraCollectionStateEq, &[1, 1, 2])];
+    subs.push(sub(ARANARA_QUEST, ARANARA_MAIN, 1, collected));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -437,6 +454,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
+        main_row(CITY_MAIN, PlayMode::All),
+        main_row(ARANARA_MAIN, PlayMode::All),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1120,11 +1139,19 @@ fn log_intent<I: Intent>(world: &mut World, intent: I) {
         .push(logged);
 }
 
+/// Stands in for feature-exploration, so the gate passes the quests its handlers need.
+const EXPLORATION_STAND_IN: Plugin = Plugin {
+    name: crate::handler::EXPLORATION,
+    api: 1,
+    build: |_| {},
+};
+
 const TEST_PLUGIN: Plugin = Plugin {
     name: "test-quest-log",
     api: 1,
     build: |registrar| {
         registrar.add(crate::PLUGIN);
+        registrar.add(EXPLORATION_STAND_IN);
         registrar.on_event::<QuestStateChanged>(|world, event| {
             let entry = (event.quest_id, event.state);
             world.get_resource_or_init::<StateLog>().quests.push(entry);
@@ -1142,6 +1169,7 @@ const TEST_PLUGIN: Plugin = Plugin {
             unlocked.push(event.id);
         });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
+        registrar.on_intent(log_intent::<SetAranaraCollection>);
         registrar.on_intent(log_intent::<RefreshGroupMonster>);
         registrar.on_intent(log_intent::<RegisterDynamicGroup>);
         registrar.on_intent(log_intent::<UnregisterDynamicGroup>);

@@ -1,6 +1,7 @@
 //! Gadget controller callers: client request, ability action, gear timer, `ExecuteGadgetLua`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::CallArg;
 use open_shen_lua::mlua::{self, FromLuaMulti, Lua, MultiValue, Table, Value};
 use open_shen_proto::game::{ExecuteGadgetLuaReq, ExecuteGadgetLuaRsp, Retcode};
 use open_shen_resources::{ActionParams, ConfigAction};
@@ -10,6 +11,7 @@ use open_shen_script::{
 };
 use open_shen_types::EntityId;
 use open_shen_world_ability::{ExecCtx, ExecError};
+use open_shen_world_combat::CreatureHurt;
 use open_shen_world_gadget::{Gadget, GearTicked};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::enter::ScenePresence;
@@ -18,6 +20,7 @@ use tracing::debug;
 
 use crate::gadget::find_gadget;
 
+const ON_BE_HURT: &str = "OnBeHurt";
 const ON_CLIENT_EXECUTE_REQ: &str = "OnClientExecuteReq";
 const ON_DIE: &str = "OnDie";
 const ON_TIMER: &str = "OnTimer";
@@ -37,6 +40,7 @@ pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
         gadget,
         scene,
         group,
+        uid: None,
         controller: controller.into(),
     })
 }
@@ -47,7 +51,12 @@ pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64
         debug!("{gadget} has no gadget controller to run {ON_CLIENT_EXECUTE_REQ}");
         return Retcode::FAIL;
     };
-    match call_gadget(world, &call, ON_CLIENT_EXECUTE_REQ, &params) {
+    match call_gadget(
+        world,
+        &call,
+        ON_CLIENT_EXECUTE_REQ,
+        &params.map(CallArg::Int),
+    ) {
         Ok(true) => Retcode::SUCC,
         Ok(false) => {
             debug!(
@@ -125,8 +134,28 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
         group: None,
         ..call
     };
-    if let Err(error) = call_gadget(world, &call, ON_DIE, &[0, 0]) {
+    if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0); 2]) {
         debug!("{ON_DIE} on {gadget}: {error}");
+    }
+}
+
+/// Official `Gadget::doHurt`: `OnBeHurt(context, element_type, strike_type, is_host)`, strike 0.
+pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
+    let Some(call) = gadget_call(world, hurt.target) else {
+        return;
+    };
+    let call = GadgetCall {
+        uid: hurt.attacker_uid,
+        ..call
+    };
+    let is_host = hurt.attacker_uid == Some(world.resource::<WorldOwner>().uid);
+    let args = [
+        CallArg::Int(hurt.element.code().into()),
+        CallArg::Int(0),
+        CallArg::Bool(is_host),
+    ];
+    if let Err(error) = call_gadget(world, &call, ON_BE_HURT, &args) {
+        debug!("{ON_BE_HURT} on {}: {error}", hurt.target);
     }
 }
 
@@ -141,7 +170,7 @@ pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
         ..call
     };
     let now_s = i64::from(ticked.now_s);
-    if let Err(error) = call_gadget(world, &call, ON_TIMER, &[now_s]) {
+    if let Err(error) = call_gadget(world, &call, ON_TIMER, &[CallArg::Int(now_s)]) {
         debug!("{ON_TIMER} on {}: {error}", ticked.gadget);
     }
 }
@@ -180,7 +209,7 @@ fn execute_in_call(lua: &Lua, context: &Table, args: ExecuteArgs) -> i64 {
         gadget_call(cx.world, gadget)
             .ok_or_else(|| ScriptError::NoController(format!("of {gadget_id:?}").into()))
     };
-    let params = [param1, param2, param3].map(i64::from);
+    let params = [param1, param2, param3].map(|param| CallArg::Int(param.into()));
     match call_gadget_in_call(lua, context, resolve, ON_CLIENT_EXECUTE_REQ, &params) {
         Ok(true) => 0,
         Ok(false) => {
@@ -200,17 +229,19 @@ mod tests {
 
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::ExecuteGadgetLuaReq;
-    use open_shen_resources::{ActionKind, ActionParams, ConfigTypeName, GadgetLuaParams};
+    use open_shen_resources::{
+        ActionKind, ActionParams, ConfigTypeName, GadgetLuaParams, PackDir, ResourcesConfig,
+    };
     use open_shen_script::CallStack;
-    use open_shen_types::{ClientSeq, SceneId, Uid};
+    use open_shen_types::{ClientSeq, ElementType, SceneId, Uid};
     use open_shen_world_ability::{InstancedAbilityId, InstancedModifierId, ModifierScope};
-    use open_shen_world_combat::{HpReason, kill};
+    use open_shen_world_combat::{CreatureHurt, HpReason, kill};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::testing::controller_harness;
+    use crate::testing::{Harness, OWNER, PLAIN, controller_harness};
 
     #[test]
     fn execute_gadget_lua_runs_on_client_execute_req_in_the_gadget_group() {
@@ -328,6 +359,80 @@ mod tests {
 
         assert_eq!(harness.log(), ["die 0 0 1 0"]);
         assert_eq!(harness.gadget(group, 1), None);
+    }
+
+    #[test]
+    fn a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid() {
+        let (mut harness, group) = controller_harness("");
+        let plain = harness.gadget(group, 1).unwrap();
+        let worktop = harness.gadget(group, 3).unwrap();
+        let flower = harness.gadget(group, 4).unwrap();
+        let hits = [
+            (plain, Some(OWNER)),
+            (plain, Some(Uid(2))),
+            (plain, None),
+            (worktop, Some(OWNER)),
+            (flower, Some(OWNER)),
+        ];
+        for (target, attacker_uid) in hits {
+            let hurt = CreatureHurt {
+                target,
+                attacker_uid,
+                element: ElementType::Fire,
+            };
+            emit(&mut harness.world, hurt);
+        }
+
+        harness.settle();
+
+        let fire = ElementType::Fire.code();
+        let expected = [("true", 1), ("false", 2), ("false", 0)]
+            .map(|(host, uid)| format!("hurt {fire} 0 {host} 7 {uid}"));
+        assert_eq!(harness.log(), expected);
+    }
+
+    #[test]
+    fn the_pack_fire_controller_lights_its_monument_on_pyro_only() {
+        let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
+        let scripts = pack.read_scripts().unwrap();
+        let fire = scripts
+            .iter()
+            .find(|(path, _)| path == "Gadget/FireController.lua");
+        let source = String::from_utf8_lossy(&fire.unwrap().1).into_owned();
+        let group = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 100, name = \"lit\", \
+               event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", action = \"action_lit\", \
+               trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"lit\" }}, rand_weight = 100 }} }}\n\
+             function action_lit(context, evt)\n\
+               Record(context, evt.param1 .. ' ' .. evt.param2 .. ' ' .. evt.param3)\n\
+             end\n"
+        );
+        let controllers = [(PLAIN, "FireController", source.as_str())];
+        let mut harness = Harness::with_controllers(&[(7, group.as_str())], &controllers);
+        let group = harness.load(7);
+        let torch = harness.gadget(group, 1).unwrap();
+        let hurt = |harness: &mut Harness, element| {
+            let hurt = CreatureHurt {
+                target: torch,
+                attacker_uid: Some(OWNER),
+                element,
+            };
+            emit(&mut harness.world, hurt);
+            harness.settle();
+            harness.log()
+        };
+
+        assert!(hurt(&mut harness, ElementType::Water).is_empty());
+        assert_eq!(hurt(&mut harness, ElementType::Fire), ["201 1 0"]);
+        assert!(hurt(&mut harness, ElementType::Fire).is_empty());
     }
 
     #[test]

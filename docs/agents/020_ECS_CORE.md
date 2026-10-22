@@ -436,6 +436,8 @@ Mechanism 3 of 001 section 5. Each has exactly one writer side; the other side o
 Each item: component, the entity it sits on, writer, reader, purpose.
 
 - `PlayerLevel(pub u32)`: player; player-core writes, world reads; level-gated world logic.
+- `ProtocolVersion(pub String)`: player; the game's login, world; the session's manifest version
+  name from the gate ("v72", empty when unknown), for 048's per-sender client mark.
 - `WorldLevel(pub u32)`: player; player-core, world; monster and drop level.
 - `PlayerCard(pub OnlinePlayerInfo)`: player; player-core, world; world and scene player lists.
 - `Avatar { pub avatar_id: AvatarId }`: avatar; player-core, both; marks the shared avatar entity.
@@ -882,3 +884,5 @@ None.
 - [11-19-2026] (02:12:00) From 042 on `fix/world-combat-login-props`: player-core's `Spawned`
   fill of a missing `Stamina` stays for good (agent): official keeps current stamina in
   `PlayerBasicComp` and fills it in `onFirstLogin`, so world-combat never takes the fill over.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: `ProtocolVersion` joins the seam
+  components, written by the game's login (031), read by world-gadget.

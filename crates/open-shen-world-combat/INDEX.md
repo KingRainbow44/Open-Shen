@@ -92,8 +92,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
-  it resolves, written with `is_crit` into the forwarded hit), `PendingHits`,
-  `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`.
+  it resolves, written with `is_crit` into the forwarded hit), `PendingHits` (zero-damage hits
+  on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
+  `CreatureHurt` (official `doHurt`, every hit on a defender not dead).
   - [ ] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both

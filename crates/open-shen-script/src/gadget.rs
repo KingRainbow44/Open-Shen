@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
 use open_shen_lua::{
-    ChunkKey, ContextFields, HOST_KEY, ScriptEvent, context_table, run_chunk_in_call,
+    CallArg, ChunkKey, ContextFields, HOST_KEY, ScriptEvent, context_table, run_chunk_in_call,
 };
-use open_shen_types::GroupId;
+use open_shen_types::{GroupId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::vm::lua_running;
@@ -28,6 +28,8 @@ pub struct GadgetCall {
     pub scene: Entity,
     /// The context's group; `None` for the gear timer, which official leaves unset.
     pub group: Option<(Entity, GroupId)>,
+    /// The context's uid; only `OnBeHurt` sets it, to the attacker's owning player.
+    pub uid: Option<Uid>,
     /// Official `GadgetExcelConfig::server_script`, run from `Gadget/<controller>.lua`.
     pub controller: Arc<str>,
 }
@@ -37,7 +39,7 @@ pub fn call_gadget(
     world: &mut World,
     call: &GadgetCall,
     function: &str,
-    args: &[i64],
+    args: &[CallArg],
 ) -> Result<bool, ScriptError> {
     if lua_running(world) {
         return Err(GroupError::LuaRunning.into());
@@ -74,7 +76,7 @@ pub fn call_gadget_in_call(
     context: &Table,
     resolve: impl FnOnce(&mut World) -> Result<GadgetCall, ScriptError>,
     function: &str,
-    args: &[i64],
+    args: &[CallArg],
 ) -> Result<bool, ScriptError> {
     let nested = |error: mlua::Error| ScriptError::Nested(error.to_string());
     let host: AnyUserData = context.raw_get(HOST_KEY).map_err(nested)?;
@@ -116,7 +118,7 @@ fn run_in_call(
     call: &GadgetCall,
     fields: &ContextFields,
     function: &str,
-    args: &[i64],
+    args: &[CallArg],
 ) -> Result<bool, ScriptError> {
     let nested = |error: mlua::Error| ScriptError::Nested(error.to_string());
     let key = ChunkKey::Gadget(call.controller.to_string());
@@ -136,14 +138,14 @@ fn run_in_call(
     Ok(true)
 }
 
-/// Official `executeGadgetLua` context: scene, owner and gadget, the group when given, no uid.
+/// Official `executeGadgetLua` context: scene, owner and gadget, the group and uid when given.
 fn gadget_frame(world: &World, call: &GadgetCall, function: &str) -> CallFrame {
     CallFrame {
         scene: call.scene,
         group_id: call.group.map_or(GroupId(0), |(_, group_id)| group_id),
         group: call.group.map(|(group, _)| group),
         source: FrameSource::Gadget(call.gadget),
-        uid: None,
+        uid: call.uid,
         owner_uid: world.resource::<WorldOwner>().uid,
         source_entity: None,
         target_entity: None,
@@ -155,7 +157,7 @@ fn gadget_frame(world: &World, call: &GadgetCall, function: &str) -> CallFrame {
 
 fn context_fields(frame: &CallFrame) -> ContextFields {
     ContextFields {
-        uid: None,
+        uid: frame.uid,
         owner_uid: Some(frame.owner_uid),
         source_entity_id: None,
         target_entity_id: None,
@@ -243,6 +245,7 @@ function Fail(context) error('boom') end
             gadget,
             scene: harness.scene,
             group: Some((group, GroupId(7))),
+            uid: None,
             controller: "probe".into(),
         };
         (harness, group, call)
@@ -251,7 +254,12 @@ function Fail(context) error('boom') end
     #[test]
     fn a_controller_call_runs_with_the_gadget_group_as_its_own() {
         let (mut harness, group, call) = harness();
-        let ran = call_gadget(&mut harness.world, &call, "OnClientExecuteReq", &[1, 2, 3]);
+        let ran = call_gadget(
+            &mut harness.world,
+            &call,
+            "OnClientExecuteReq",
+            &[1, 2, 3].map(CallArg::Int),
+        );
         assert!(ran.unwrap());
         assert_eq!(harness.log(), ["7 6"]);
         assert_eq!(variable(&harness.world, group, "x"), Some(1));
@@ -267,7 +275,8 @@ function Fail(context) error('boom') end
             controller: "nowhere".into(),
             ..call
         };
-        let error = call_gadget(&mut harness.world, &nowhere, "OnTimer", &[1]).unwrap_err();
+        let error =
+            call_gadget(&mut harness.world, &nowhere, "OnTimer", &[CallArg::Int(1)]).unwrap_err();
         assert!(matches!(error, ScriptError::NoController(_)), "{error}");
         assert_eq!(harness.world.resource::<CallStack>().depth(), 0);
     }
@@ -296,7 +305,7 @@ function Fail(context) error('boom') end
             group: None,
             ..call
         };
-        assert!(call_gadget(&mut harness.world, &timer, "OnTimer", &[1]).unwrap());
+        assert!(call_gadget(&mut harness.world, &timer, "OnTimer", &[CallArg::Int(1)]).unwrap());
         harness.settle();
         assert_eq!(harness.log(), ["0 -1"]);
     }

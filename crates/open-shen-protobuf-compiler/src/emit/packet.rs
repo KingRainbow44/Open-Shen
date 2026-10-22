@@ -258,6 +258,8 @@ pub(crate) fn emit_standalone_ref(w: &mut Writer, schema: &Schema, paths: &Paths
 pub(crate) struct BaseExtras<'a> {
     pub(crate) entity_max_index: u32,
     pub(crate) entity_client_mark: u32,
+    /// Per manifest version name, its `client_entity_mark`.
+    pub(crate) client_entity_marks: &'a [(String, u32)],
     /// Per manifest version name, its recovered client codes.
     pub(crate) client_codes: &'a [(String, Vec<ClientCode>)],
     pub(crate) schema_lock: &'a str,
@@ -276,6 +278,18 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
         "pub const ENTITY_CLIENT_MARK: u32 = {:#x};",
         extras.entity_client_mark
     ));
+    w.line("/// One manifest version's client mark by name (\"v72\"), enabled or not; None for an unknown name.");
+    w.open("pub fn client_entity_mark(version: &str) -> ::core::option::Option<u32> {");
+    w.open("match version {");
+    for (name, mark) in extras.client_entity_marks {
+        w.line(format!(
+            "{} => ::core::option::Option::Some({mark:#x}),",
+            literal(name)
+        ));
+    }
+    w.line("_ => ::core::option::Option::None,");
+    w.close("}");
+    w.close("}");
     w.line(format!("pub use {RT}::reflect::EncodeDrops;"));
     w.line("/// A recovered client enum code; `family` is \"activity_type\", \"activity_cond_type\", \"gacha_type\".");
     w.line("#[derive(Clone, Copy, Debug, PartialEq, Eq)]");

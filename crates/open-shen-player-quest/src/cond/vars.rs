@@ -63,7 +63,7 @@ mod tests {
     use open_shen_types::MainQuestId;
 
     use super::*;
-    use crate::testing::{Harness, MAIN};
+    use crate::testing::{Harness, MAIN, QUEST};
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
     fn cond(params: &[i64]) -> QuestCond {
@@ -87,6 +87,7 @@ mod tests {
         let ours = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
         let other = CondCx {
@@ -111,6 +112,7 @@ mod tests {
         let cx = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
 

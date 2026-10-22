@@ -1179,7 +1179,10 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [ ] **In-game:** `account delete <id>`; the login is refused as an unknown account;
   `account reactivate <id>` inside the grace; the same login reaches the world with its save.
 - [ ] **In-game:** `player recharge <uid> mcoin <config_id>` with the player online; Genesis
-  Crystals rise by the product's amount.
+  Crystals rise by the product's amount. (Not recorded in an index yet: waits on 064's crystal
+  amounts, which 7.2 obfuscates.)
+- [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
+  the CLI prints the granted line and the Welkin card's first 90 Primogems arrive.
 - [ ] **In-game:** with a fresh account in the world and no permissions, give it `command.*`
   through a token that holds only `command.give`; the CLI answers permission denied naming
   `command.*`, and a chat command other than give still does not run.
@@ -1239,7 +1242,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `RunOpRequest` 14, 15 and 21): their nodes, router rows, `convert.rs` mappings and CLI
   commands. The game's `UnlockMap` executor is 034's; until it lands the game answers
   `WrongServer`.
-- [ ] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
+- [x] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
   `convert.rs` mapping and CLI command (after 064's `grant_product`).
 - [ ] A `BATTLE_PASS` kind on `GrantProduct` and `ProductKind`, mapped to 064's
   `Product::BattlePass`, the paid battle pass track's only unlock (with the op above).
@@ -1406,3 +1409,12 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [11-21-2026] (07:06:18) From 064: the paid battle pass track is unlocked only by
   `grant_product(Product::BattlePass)`, which `GrantProduct` cannot name yet; a task adds a
   `BATTLE_PASS` kind.
+- [11-21-2026] (12:17:46) `GrantProductOp` (12, with `ProductKind`) and the API's `GrantProduct`
+  (`RunOpRequest` 20) are built as designed: node `command.recharge`, the generic online route
+  (offline is `PlayerOffline`), audited as `grant_product`, an unspecified API kind answering
+  `BadArgument` in `convert.rs`, and `player recharge <uid> mcoin|card <config_id>` in the CLI.
+  Tests seen failing first: `an_online_recharge_goes_to_the_game_and_an_offline_one_is_player_offline`,
+  the node tests over the new op, `every_run_op_variant_converts_to_the_internal_op` and
+  `an_unspecified_product_kind_is_a_bad_argument`. 064 refuses every mcoin product, so the
+  `player recharge <uid> mcoin` in-game check above cannot pass yet; a `card 101` check is
+  recorded unticked in the CLI's index, not run.

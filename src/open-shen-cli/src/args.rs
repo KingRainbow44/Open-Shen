@@ -177,6 +177,11 @@ pub enum PlayerCommand {
         #[arg(long, default_value = "")]
         sender: String,
     },
+    Recharge {
+        uid: u32,
+        kind: ProductKind,
+        config_id: u32,
+    },
     Godmode {
         uid: u32,
         state: Switch,
@@ -451,6 +456,12 @@ pub enum QuestAction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ProductKind {
+    Mcoin,
+    Card,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Switch {
     On,
     Off,
@@ -703,6 +714,23 @@ mod tests {
             panic!("not a heal");
         };
         assert_eq!(uid, 100_000_001);
+    }
+
+    #[test]
+    fn recharge_parses_uid_kind_and_config_id() {
+        let args = ["player", "recharge", "100000001", "card", "101"];
+        let Command::Player(PlayerCommand::Recharge {
+            uid,
+            kind,
+            config_id,
+        }) = parse(&args).command
+        else {
+            panic!("not a recharge");
+        };
+        assert_eq!(
+            (uid, kind, config_id),
+            (100_000_001, ProductKind::Card, 101)
+        );
     }
 
     #[test]

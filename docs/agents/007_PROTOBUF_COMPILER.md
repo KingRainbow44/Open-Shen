@@ -231,9 +231,10 @@ logged errors"), so rustc never reaches a stale or missing `include!`.
 2. Load the base group (base dir, options) and build the IR for `Base` and `Shared` files.
 3. Resolve payload annotations, compute boxing, check Rust name collisions and command ids.
 4. `Part::Base`: emit `base.rs` (structs, base codec, `MessageKind`, `Packet`, base descriptor
-   set, `ENTITY_MAX_INDEX`, `ENTITY_CLIENT_MARK`, `client_codes`) and `schema.lock` into
-   `OUT_DIR`. `client_codes` reads each manifest version's optional `<name>/client_codes.toml`
-   (009); an entry without `read`, or a code repeated in its family, is a `Manifest` error.
+   set, `ENTITY_MAX_INDEX`, `ENTITY_CLIENT_MARK`, `client_entity_mark`, `client_codes`) and
+   `schema.lock` into `OUT_DIR`. `client_codes` reads each manifest version's optional
+   `<name>/client_codes.toml` (009); an entry without `read`, or a code repeated in its family, is
+   a `Manifest` error.
 5. `Part::Version(name)`: load that version's group (version dir, base dir for shared imports,
    options), correlate it to the IR, producing a `Numbering`; emit `<name>.rs` and
    `<name>.report.txt` listing every warning.
@@ -409,16 +410,19 @@ Manifest layout keys, per `[[version]]` (008):
   otherwise), and a version with a different mark needs the conversion extended before it is
   added, as 003 says of the peer layout.
 
-The base part generates two constants from every manifest version, enabled or not, so a game server
-built without version features allocates ids every gate's versions can carry:
+The base part generates two constants and a lookup from every manifest version, enabled or not, so
+a game server built without version features allocates ids every gate's versions can carry and
+judges each sender's ids by its own version:
 
 - `ENTITY_MAX_INDEX`: the smallest `(1 << entity_index_bits) - 1`, lowered below the lowest set bit
   of a non-zero `ENTITY_CLIENT_MARK`, so a server id never looks client-allocated.
 - `ENTITY_CLIENT_MARK`: the common non-zero `client_entity_mark`, else 0. An id whose index sets
-  any of its bits is client-allocated (003's `is_client_allocated`). It is one mask for every
-  sender, because the game never learns a session's protocol version: while any manifest mark is
-  non-zero, a zero-mark version's client ids set none of its bits and are refused (048), so such
-  a version needs its allocator recovered before its client gadgets work.
+  any of its bits is client-allocated (003's `is_client_allocated`). It is the fallback for a
+  sender whose version is unknown (no name from the gate, or one the manifest lacks).
+- `client_entity_mark(version)`: one manifest version's mark by name ("v72"), `None` for a name the
+  manifest lacks. The gate carries the session's version name to the game (013), so 048 judges a
+  sender's client ids by its own version's mark; a zero-mark version marks nothing until its
+  allocator is recovered.
 
 ### Naming
 
@@ -756,6 +760,8 @@ pub enum StandaloneRef<'a> {
 pub const ENTITY_MAX_INDEX: u32;
 /// Index bits of which a client sets at least one on ids it allocates; 0 marks nothing (048).
 pub const ENTITY_CLIENT_MARK: u32;
+/// `client_entity_mark` of one manifest version by name, enabled or not; `None` if not listed.
+pub fn client_entity_mark(version: &str) -> Option<u32>;
 
 /// 006's type: `raw_entries` and `entity_ids` a version's encoders left out.
 pub use ::open_shen_protobuf::reflect::EncodeDrops;
@@ -1368,3 +1374,7 @@ Numbering is kept so the references above and in the progress notes stay valid.
   `open_shen.proto` and `open_shen.common` each have a fixture lock too; the earlier claim that a
   package-qualified target keeps a workspace-wide run out of other crates' locks was wrong.
   `ENTITY_CLIENT_MARK` states that zero-mark versions' client ids are refused.
+- [11-21-2026] (14:19:46) From 048's per-sender client mark: the base part also emits
+  `client_entity_mark(version: &str) -> Option<u32>` over every manifest version, and
+  `ENTITY_CLIENT_MARK` is now only the fallback for a sender of unknown version. The rule that every
+  non-zero mark be equal stays: `ENTITY_MAX_INDEX` and the gate's id conversion still assume one.

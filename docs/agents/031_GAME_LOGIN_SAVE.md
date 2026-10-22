@@ -494,6 +494,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 3000 | BattlePass | `BattlePassAllDataNotify` | 064 |
 | 3400 | Achievement | `AchievementAllDataNotify` | 067 |
 | 3500 | Codex | `CodexDataFullNotify` | 067 |
+| 3700 | Hunting | `HuntingOngoingNotify` for an unfinished chase (official `HuntingRecord::onLogin`) | 069 |
 | 3900 | Reputation | `CityReputationDataNotify` | 069 |
 | 4000 | Widget | `AllWidgetDataNotify`, `WidgetGadgetAllDataNotify` | 072 |
 | 4100 | Coop | `CoopDataNotify` | 060 |
@@ -1897,3 +1898,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `UgcNotify` and `UgcDungeonStarredDungeonAndRoomNotify`.
 - [11-21-2026] (10:35:24) Rank 2800 (`RANK_RECHARGE`, official `PlayerRechargeComp`) added for
   064's `PlayerRechargeDataNotify`.
+- [11-21-2026] (12:17:46) Rank 3700 (`RANK_HUNTING`, official `PlayerHuntingComp`) added for
+  069's `HuntingOngoingNotify`; feature-exploration's burst rank test now pins it.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: `on_session_open` takes
+  `TunnelSessionOpen.protocol_version` into the attempt, and `enter_world` and `rebind` insert it
+  on the player as 020's `ProtocolVersion`, so a relogin from another client replaces it. Test
+  `the_player_carries_its_sessions_protocol_version` (fresh login, then a rebind).

@@ -24,6 +24,9 @@ use crate::shop::refresh;
 pub const SHOP_TYPE_PACKAGE: u32 = 902;
 pub const SHOP_TYPE_MCOIN: u32 = 903;
 
+/// Official `CARD_PRODUCT_TYPE_HCOIN`; at 0 the 7.2 client leaves the card's counts blank.
+const CARD_PRODUCT_TYPE_HCOIN: u32 = 1;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Product {
     Mcoin { config_id: u32 },
@@ -299,6 +302,7 @@ pub(crate) fn card_products(
             hcoin_per_day: row.hcoin_per_day,
             days: row.days,
             remain_reward_days: remain(row),
+            card_product_type: CARD_PRODUCT_TYPE_HCOIN,
             ..ShopCardProduct::default()
         })
         .collect()
@@ -522,5 +526,14 @@ mod tests {
             (cards[0].mcoin_base, cards[0].hcoin_per_day, cards[0].days),
             (300, 90, 30)
         );
+    }
+
+    #[test]
+    fn the_welkin_card_is_listed_as_an_hcoin_card() {
+        let harness = Harness::new();
+
+        let cards = card_products(&harness.world, harness.player, |_| true);
+
+        assert_eq!(cards[0].card_product_type, 1);
     }
 }

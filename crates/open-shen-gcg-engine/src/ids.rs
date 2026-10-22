@@ -1,5 +1,7 @@
 use std::num::NonZeroU32;
 
+use serde::Deserialize;
+
 /// One side of a duel; `A` is the seat at index 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Controller {
@@ -59,7 +61,7 @@ impl CardGuid {
 }
 
 /// A `GCGCharExcelConfigData` or `GCGCardExcelConfigData` id.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub struct CardId(pub u32);
 
 /// A `GCGSkillExcelConfigData` id.
@@ -74,7 +76,7 @@ pub struct RuleId(pub u32);
 pub struct DeckId(pub u32);
 
 /// `GCGToken.key`, a client `GCGTokenType` value.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub struct TokenKey(pub u32);
 
 impl TokenKey {

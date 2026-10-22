@@ -353,7 +353,6 @@ pub(crate) fn on_deck_save(
     }
 }
 
-/// Not registered: the 7.2 client has no command id for `GCGDSChangeDeckNameReq`.
 pub fn on_change_deck_name(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -478,7 +477,6 @@ pub fn change_card_face(
     Ok(())
 }
 
-/// Not registered: the base protocol gives `GCGDSDeleteDeckReq` no command id.
 pub fn on_delete_deck(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -494,7 +492,6 @@ pub fn on_delete_deck(
     }
 }
 
-/// Not registered: the base protocol gives `GCGDSChangeCurDeckReq` no command id.
 pub fn on_change_current(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -510,7 +507,6 @@ pub fn on_change_current(
     }
 }
 
-/// Not registered: the base protocol gives `GCGDSChangeCardBackReq` no command id.
 pub fn on_change_card_back(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -528,7 +524,6 @@ pub fn on_change_card_back(
     }
 }
 
-/// Not registered: the base protocol gives `GCGDSChangeFieldReq` no command id.
 pub fn on_change_field(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -546,7 +541,6 @@ pub fn on_change_field(
     }
 }
 
-/// Not registered: the base protocol gives `GCGDSChangeCardFaceReq` no command id.
 pub fn on_change_card_face(
     world: &mut World,
     ctx: &HandlerCtx,

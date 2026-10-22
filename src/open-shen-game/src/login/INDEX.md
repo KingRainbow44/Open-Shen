@@ -51,7 +51,8 @@ node bookkeeping, kicks, ping and the client language.
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
   `rebind` (a guest's relogin enters through `coop::rejoin`), both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify`, then
   041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,
-  `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`;
+  `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`; both
+  insert the session's `ProtocolVersion` from `TunnelSessionOpen.protocol_version`;
   `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.
   - [x] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.

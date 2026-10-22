@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use open_shen_resources::{
-    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgElement, GcgLimits,
-    GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
+    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement,
+    GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
 };
 
 use crate::catalog::{CardCatalog, SkillTag};
@@ -17,6 +19,8 @@ pub struct TestCatalog {
     skills: Vec<GcgSkillRow>,
     reactions: Vec<GcgReactionRow>,
     rules: Vec<GcgRuleRow>,
+    scripts: BTreeMap<String, Box<[u8]>>,
+    declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
 
 impl CardCatalog {
@@ -223,6 +227,36 @@ impl TestCatalog {
         self
     }
 
+    /// A `Server/Gcg/Skill/<name>.json` file.
+    pub fn script(mut self, name: &str, json: &str) -> Self {
+        self.scripts
+            .insert(name.to_owned(), Box::from(json.as_bytes()));
+
+        self
+    }
+
+    /// A `Gcg_DeclaredValueSet/<name>.json` file of damage values by key.
+    pub fn declared(mut self, name: &str, values: &[(i32, i32)]) -> Self {
+        let values = values
+            .iter()
+            .map(|&(key, value)| (key, GcgDeclaredValue::Damage { value }));
+        self.declared_values
+            .insert(name.to_owned(), values.collect());
+
+        self
+    }
+
+    /// Replaces the `tagList` of card `id`.
+    pub fn tags(mut self, id: u32, tags: &[&str]) -> Self {
+        for row in &mut self.cards {
+            if row.id == id {
+                row.tag_list = tags.iter().map(|tag| (*tag).to_owned()).collect();
+            }
+        }
+
+        self
+    }
+
     /// The standard rule's opening hands and hand limit.
     pub fn hands(mut self, first: u32, second: u32, limit: u32) -> Self {
         for row in &mut self.rules {
@@ -248,6 +282,8 @@ impl TestCatalog {
                 copy_limit: 2,
                 round_limit: 15,
             },
+            scripts: self.scripts,
+            declared_values: self.declared_values,
             ..GcgTables::default()
         }
     }
@@ -331,16 +367,69 @@ pub(crate) use duels::*;
 mod duels {
     use std::collections::BTreeMap;
 
+    use open_shen_resources::GcgCardType;
+
     use super::TestCatalog;
-    use crate::catalog::CardCatalog;
-    use crate::dice::{Dice, DieFace};
-    use crate::ids::{CardGuid, Controller, DuelTime};
+    use crate::catalog::{CardCatalog, SkillTag};
+    use crate::dice::{CostKind, Dice, DieFace};
+    use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId};
     use crate::ops::Operation;
     use crate::output::{Msg, Pack};
+    use crate::resolve::Action;
+    use crate::script::{Effect, Place};
     use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
     use crate::state::{Duel, Life};
+    use crate::trigger::ScriptCtx;
 
     pub(crate) const T0: DuelTime = DuelTime(0);
+
+    /// Adds card `id` whose one skill, `id * 10`, runs `body`: the script's fields after `name`.
+    pub(crate) fn with_card(
+        catalog: TestCatalog,
+        id: u32,
+        card_type: GcgCardType,
+        body: &str,
+    ) -> TestCatalog {
+        let skill = id * 10;
+        let name = format!("Test_{id}");
+        let json = match body {
+            "" => format!(r#"{{"name": "{name}"}}"#),
+            _ => format!(r#"{{"name": "{name}", {body}}}"#),
+        };
+
+        catalog
+            .skill(skill, &name, SkillTag::Passive, &[], 0)
+            .card(id, card_type, &[(CostKind::Unaligned, 1)], &[skill])
+            .script(&name, &json)
+    }
+
+    /// Resolves one effect as if `this` ran it from a skill with no declared values.
+    pub(crate) fn run(duel: &mut Duel, catalog: &CardCatalog, this: CardGuid, effect: Effect) {
+        let ctx = ScriptCtx::new(this, SkillId(0));
+        duel.resolve(catalog, vec![Action::Effect { ctx, effect }]);
+    }
+
+    /// Creates card `id` from `owner`'s active character and returns the newest guid.
+    pub(crate) fn create(
+        duel: &mut Duel,
+        catalog: &CardCatalog,
+        owner: Controller,
+        id: u32,
+        place: Place,
+    ) -> CardGuid {
+        let this = duel.active(owner).unwrap();
+        run(
+            duel,
+            catalog,
+            this,
+            Effect::CreateCard {
+                card: CardId(id),
+                place,
+            },
+        );
+
+        CardGuid::new(duel.next_guid - 1).unwrap()
+    }
 
     /// Two test decks, A first, no timers.
     pub(crate) fn setup() -> DuelSetup {

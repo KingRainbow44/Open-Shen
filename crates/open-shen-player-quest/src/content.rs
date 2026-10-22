@@ -16,7 +16,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{Handlers, Needs, Provenance};
+use crate::handler::{EXPLORATION, Handlers, Needs, Provenance};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
@@ -230,6 +230,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     official(QuestContentType::Skill, player::skill, None),
+    ContentHandler {
+        kind: QuestContentType::CityLevelUp,
+        needs: Needs::Plugin(EXPLORATION),
+        provenance: Provenance::Official,
+        update: player::city_level_up,
+        refresh: Some(player::city_level_up_now),
+    },
     official(
         QuestContentType::ItemLessThan,
         items::item_less_than,

@@ -6,6 +6,7 @@ use open_shen_resources::QuestContent;
 use open_shen_types::{PointId, SceneId};
 
 use super::{ContentCx, ContentEvent, Step, first_is};
+use crate::reads::WorldReads;
 use crate::trigger::QuestTrigger;
 
 /// The counter is the level itself, so `count` is the level asked for.
@@ -88,6 +89,39 @@ pub(super) fn unlock_area_now(cx: &ContentCx, content: &QuestContent) -> Option<
     is_area_unlocked(cx.world, cx.player, scene, area).then_some(1)
 }
 
+/// Official `isParamMatch`: `params[0]` the city, `params[1]` the level this step crossed.
+pub(super) fn city_level_up(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::CityLevelUp {
+        city_id,
+        last_level,
+        level,
+    }) = *event
+    else {
+        return None;
+    };
+    let (city, target) = city_and_level(content)?;
+    let crossed = city == city_id && last_level < target && target <= level;
+    crossed.then_some(Step::Add(1))
+}
+
+/// Official `refreshProgress`: 1 once the city has the level, untouched before.
+pub(super) fn city_level_up_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (city, target) = city_and_level(content)?;
+    let reached = (WorldReads::of(cx.world).city_level)(cx.world, cx.player, city)?;
+    (reached >= target).then_some(1)
+}
+
+fn city_and_level(content: &QuestContent) -> Option<(u32, u32)> {
+    let [city, level, ..] = content.params[..] else {
+        return None;
+    };
+    Some((u32::try_from(city).ok()?, u32::try_from(level).ok()?))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::QuestContentType;
@@ -119,6 +153,61 @@ mod tests {
         let dead = ContentEvent::World(QuestTrigger::TeamDead);
         assert_eq!(team_dead(&cx, &team, &dead), Some(Step::Add(1)));
         assert_eq!(team_dead(&cx, &team, &up), None);
+    }
+
+    #[test]
+    fn city_level_up_counts_the_step_that_crosses_its_level() {
+        let harness = Harness::new();
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let statue = content(QuestContentType::CityLevelUp, &[1, 3]);
+        let up = |city_id, last_level, level| {
+            ContentEvent::World(QuestTrigger::CityLevelUp {
+                city_id,
+                last_level,
+                level,
+            })
+        };
+
+        assert_eq!(
+            city_level_up(&cx, &statue, &up(1, 2, 3)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(
+            city_level_up(&cx, &statue, &up(1, 1, 4)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(city_level_up(&cx, &statue, &up(1, 3, 4)), None);
+        assert_eq!(city_level_up(&cx, &statue, &up(1, 1, 2)), None);
+        assert_eq!(city_level_up(&cx, &statue, &up(2, 2, 3)), None);
+        let short = content(QuestContentType::CityLevelUp, &[1]);
+        assert_eq!(city_level_up(&cx, &short, &up(1, 2, 3)), None);
+    }
+
+    #[test]
+    fn city_level_up_refreshes_to_1_only_once_the_level_is_reached() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            city_level: |_, _, city| (city == 1).then_some(3),
+            ..WorldReads::default()
+        });
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let at = |city, level| content(QuestContentType::CityLevelUp, &[city, level]);
+
+        assert_eq!(city_level_up_now(&cx, &at(1, 3)), Some(1));
+        assert_eq!(city_level_up_now(&cx, &at(1, 4)), None);
+        assert_eq!(city_level_up_now(&cx, &at(2, 1)), None);
     }
 
     #[test]

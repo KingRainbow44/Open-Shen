@@ -1,18 +1,16 @@
 use std::collections::BTreeSet;
 
 use crate::catalog::{CardCatalog, CardKind, SkillRun, SkillTag};
-use crate::dice::{Cost, CostItem, CostKind, DieFace, Payment, pay};
+use crate::dice::{Cost, DieFace, Payment, pay};
+use crate::effect::SUPPORTS_MAX;
 use crate::error::OpError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId};
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
-use crate::phase::Awaiting;
+use crate::phase::{Awaiting, Phase};
 use crate::resolve::{Action, SkillUse};
+use crate::script::TriggerPoint;
 use crate::state::{Duel, EndReason, Life, Zone};
-
-/// Official `assit_zone_max_size`.
-const SUPPORTS_MAX: usize = 4;
-/// Official `on_stage_change_cost_dice`.
-const SWITCH_DICE: u8 = 1;
+use crate::trigger::Event;
 
 /// One client operation (`GCGOperation`); the host logs each applied one for replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,9 +101,11 @@ impl Duel {
         match (&self.awaiting, op) {
             (Awaiting::Redraw { .. }, Operation::Redraw { cards }) => self.redraw(who, cards),
             (Awaiting::SelectOnStage { .. }, Operation::SelectOnStage { character, dice }) => {
-                self.choose_opening(who, character, &dice)
+                self.choose_opening(catalog, who, character, &dice)
             }
-            (Awaiting::Reroll { .. }, Operation::Reroll { dice }) => self.reroll(who, dice),
+            (Awaiting::Reroll { .. }, Operation::Reroll { dice }) => {
+                self.reroll(catalog, who, dice)
+            }
             (Awaiting::DieSelect { .. }, Operation::SelectOnStage { character, dice }) => {
                 self.choose_after_defeat(who, character, &dice)
             }
@@ -129,9 +129,11 @@ impl Duel {
                 replace,
             } => self.play_card(catalog, who, card, &dice, &targets, replace),
             Operation::Tune { card, die } => self.tune(who, card, die),
-            Operation::SelectOnStage { character, dice } => self.switch(who, character, &dice),
+            Operation::SelectOnStage { character, dice } => {
+                self.switch(catalog, who, character, &dice)
+            }
             Operation::Pass => {
-                self.pass(who);
+                self.pass(catalog, who);
                 Ok(())
             }
             Operation::Redraw { .. } | Operation::Reroll { .. } | Operation::Surrender => {
@@ -195,6 +197,7 @@ impl Duel {
 
     fn choose_opening(
         &mut self,
+        catalog: &CardCatalog,
         who: Controller,
         character: CardGuid,
         dice: &[u32],
@@ -226,7 +229,7 @@ impl Duel {
         // Official `GCGPhaseOnStage::onPhaseExit`: round 1 is announced here, later ones in End.
         self.open_pack(ActionKind::SendMessage, None);
         self.emit(Msg::DuelDataChange { round: self.round });
-        self.enter_dice();
+        self.enter_dice(catalog);
 
         Ok(())
     }
@@ -246,7 +249,12 @@ impl Duel {
         Ok(slot)
     }
 
-    fn reroll(&mut self, who: Controller, dice: Vec<u32>) -> Result<(), OpError> {
+    fn reroll(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        dice: Vec<u32>,
+    ) -> Result<(), OpError> {
         let mut selected = dice;
         selected.sort_unstable();
         let count = self.fields[who.index()].dice.len();
@@ -284,8 +292,10 @@ impl Duel {
 
         if finished {
             self.done_waiting(who);
-            if !self.awaiting.waits_for(who.other()) {
-                self.enter_main();
+            if self.phase == Phase::Reroll {
+                self.hand_turn();
+            } else if !self.awaiting.waits_for(who.other()) {
+                self.enter_main(catalog);
             }
         }
 
@@ -335,29 +345,29 @@ impl Duel {
             .skill(skill)
             .filter(|_| def.skills.contains(&skill))
             .ok_or(OpError::SkillUnavailable(skill))?;
-        let runnable = matches!(skill_def.run, SkillRun::Generic(_));
+        let runnable = skill_def.run != SkillRun::Unwritten;
         let (Some(cost), true) = (&skill_def.cost, runnable) else {
             return Err(OpError::SkillUnavailable(skill));
         };
         if skill_def.tag == Some(SkillTag::Passive) {
             return Err(OpError::SkillUnavailable(skill));
         }
-        let payment = self.check_payment(who, dice, cost, character.energy)?;
+        let revised = self.skill_cost(catalog, who, active, skill, cost);
+        let payment = self.check_payment(who, dice, &revised.cost, character.energy)?;
 
         self.open_pack(ActionKind::Attack, Some(who));
         self.spend(who, &payment, active);
         if skill_def.tag == Some(SkillTag::Burst) {
             self.stats[who.index()].bursts_used += 1;
         }
-        self.resolve(
-            catalog,
-            vec![Action::UseSkill {
-                source: active,
-                skill,
-                from_seq: 0,
-                use_kind: SkillUse::Active,
-            }],
-        );
+        let mut actions = consumed(revised.used);
+        actions.push(Action::UseSkill {
+            source: active,
+            skill,
+            from_seq: 0,
+            use_kind: SkillUse::Active,
+        });
+        self.resolve(catalog, actions);
         self.after_combat_action(who);
 
         Ok(())
@@ -426,25 +436,35 @@ impl Duel {
             return Err(OpError::BadCard(card));
         };
         let placement = self.placement(who, def.kind, card, targets, replace)?;
-        let payment = self.check_payment(who, dice, cost, 0)?;
+        let revised = self.card_cost(catalog, who, card, cost);
+        let payment = self.check_payment(who, dice, &revised.cost, 0)?;
 
         self.open_pack(ActionKind::PlayCard, Some(who));
         self.spend(who, &payment, card);
         self.fields[who.index()].hand.retain(|guid| *guid != card);
-        self.place(who, card, placement);
+        let stays = !matches!(placement, Placement::Event);
+        let mut actions = consumed(revised.used);
+        actions.extend(self.place(catalog, who, card, placement));
+        if stays {
+            actions.extend(self.start_tokens(catalog, card));
+        }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
-        let skills = def
-            .skills
-            .iter()
-            .map(|skill| Action::UseSkill {
-                source: card,
-                skill: *skill,
-                from_seq: 0,
-                use_kind: SkillUse::Effect,
-            })
-            .collect();
-        self.resolve(catalog, skills);
+        actions.extend(def.skills.iter().map(|skill| Action::UseSkill {
+            source: card,
+            skill: *skill,
+            from_seq: 0,
+            use_kind: SkillUse::Effect,
+        }));
+        let event = |point| Event {
+            card: Some(card),
+            ..Event::at(point, who)
+        };
+        if stays {
+            actions.push(Action::Fire(event(TriggerPoint::EnterPlay)));
+        }
+        actions.push(Action::Fire(event(TriggerPoint::AfterPlayCard)));
+        self.resolve(catalog, actions);
         self.after_fast_action();
 
         Ok(())
@@ -485,13 +505,20 @@ impl Duel {
     }
 
     /// Opens with a `CardUpdate` from the hand, revealed to both as official `GCGActionPlayCard`.
-    fn place(&mut self, who: Controller, card: CardGuid, placement: Placement) {
+    fn place(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        placement: Placement,
+    ) -> Vec<Action> {
         let reveal = CardSnapshot {
             revealed: true,
             ..self.snapshot(card)
         };
         self.emit(Msg::CardUpdate { card: reveal });
 
+        let mut replaced = Vec::new();
         match placement {
             Placement::Event => {
                 self.cards.get_mut(&card).expect("played card exists").zone = Zone::Removed;
@@ -504,16 +531,7 @@ impl Duel {
             }
             Placement::Support { replace } => {
                 if let Some(old) = replace {
-                    self.fields[who.index()]
-                        .supports
-                        .retain(|guid| *guid != old);
-                    self.cards.get_mut(&old).expect("support exists").zone = Zone::Removed;
-                    self.emit(Msg::RemoveCards {
-                        controller: who,
-                        zone: Zone::Assist,
-                        cards: vec![old],
-                        reason: Reason::PlayCard,
-                    });
+                    replaced = self.leave_play(catalog, old, Reason::PlayCard);
                 }
                 self.fields[who.index()].supports.push(card);
                 self.move_from_hand(who, card, Zone::Assist);
@@ -534,6 +552,8 @@ impl Duel {
                 });
             }
         }
+
+        replaced
     }
 
     fn move_from_hand(&mut self, who: Controller, card: CardGuid, to: Zone) {
@@ -595,6 +615,7 @@ impl Duel {
 
     fn switch(
         &mut self,
+        catalog: &CardCatalog,
         who: Controller,
         character: CardGuid,
         dice: &[u32],
@@ -603,11 +624,8 @@ impl Duel {
         if self.fields[who.index()].active == Some(slot) {
             return Err(OpError::BadCard(character));
         }
-        let cost = Cost(vec![CostItem {
-            kind: CostKind::Unaligned,
-            count: SWITCH_DICE,
-        }]);
-        let payment = self.check_payment(who, dice, &cost, 0)?;
+        let (revised, quick) = self.switch_cost(catalog, who);
+        let payment = self.check_payment(who, dice, &revised.cost, 0)?;
 
         self.open_pack(ActionKind::SelectOnStage, Some(who));
         self.spend(who, &payment, character);
@@ -619,19 +637,29 @@ impl Duel {
             card: character,
             reason: Reason::SelectOnStage,
         });
-        self.after_combat_action(who);
+        let mut actions = consumed(revised.used);
+        actions.push(Action::Fire(Event {
+            character: Some(character),
+            ..Event::at(TriggerPoint::AfterSwitch, who)
+        }));
+        self.resolve(catalog, actions);
+        if quick {
+            self.after_fast_action();
+        } else {
+            self.after_combat_action(who);
+        }
 
         Ok(())
     }
 
-    fn pass(&mut self, who: Controller) {
+    fn pass(&mut self, catalog: &CardCatalog, who: Controller) {
         self.open_pack(ActionKind::Pass, Some(who));
         self.fields[who.index()].passed = true;
         self.first_passer.get_or_insert(who);
         self.emit(Msg::Pass { controller: who });
 
         if self.fields[who.other().index()].passed {
-            self.enter_end();
+            self.enter_end(catalog);
             return;
         }
         self.current = who.other();
@@ -657,13 +685,25 @@ impl Duel {
     }
 }
 
+/// One usage from each card whose modifier changed a cost.
+fn consumed(used: Vec<CardGuid>) -> Vec<Action> {
+    used.into_iter()
+        .map(|card| Action::Consume { card, count: 1 })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::dice::{Dice, Element};
     use crate::ids::TokenKey;
     use crate::phase::Phase;
-    use crate::testing::{T0, TestCatalog, give_omni, in_main, msgs};
+    use crate::script::{Place, Side};
+    use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, with_card};
+
+    const SCRIPTED: u32 = 900_001;
 
     /// Puts a fresh card of `id` into `who`'s hand.
     fn add_to_hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
@@ -1030,6 +1070,118 @@ mod tests {
         assert_eq!(duel.card(card).unwrap().zone, Zone::Removed);
         assert_eq!(duel.stats[0].cards_played, 1);
         assert_eq!(duel.field(Controller::A).round_vars.plays, 1);
+    }
+
+    #[test]
+    fn a_replaced_support_runs_its_leave_play() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Assist,
+            r#""triggers": [{"point": "LeavePlay", "then": [{"type": "Damage",
+                "element": "Piercing", "amount": 1, "target": "OpponentActive"}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let b = duel.active(Controller::B).unwrap();
+        let play = |card, replace| Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace,
+        };
+        let scripted = add_to_hand(&mut duel, Controller::A, SCRIPTED);
+        duel.apply(&catalog, Controller::A, play(scripted, None), T0)
+            .unwrap();
+        for _ in 0..3 {
+            let card = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+            duel.apply(&catalog, Controller::A, play(card, None), T0)
+                .unwrap();
+        }
+        let fifth = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+
+        duel.apply(&catalog, Controller::A, play(fifth, Some(scripted)), T0)
+            .unwrap();
+
+        assert_eq!(duel.card(scripted).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.character(b).unwrap().hp, 9);
+    }
+
+    #[test]
+    fn a_played_support_takes_its_usage_and_shield_and_hears_enter_play() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Assist,
+            r#""usage": {"count": 2}, "modifiers": [{"type": "AddShield", "points": 1}],
+                "triggers": [{"point": "EnterPlay", "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": 1}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, SCRIPTED);
+
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
+        let tokens = &duel.card(card).unwrap().tokens;
+        assert_eq!(tokens.get(&TokenKey::LIFE), Some(&2));
+        assert_eq!(tokens.get(&TokenKey::SHIELD), Some(&1));
+        assert_eq!(tokens.get(&TokenKey(100)), Some(&1));
+    }
+
+    #[test]
+    fn card_and_switch_cost_modifiers_each_spend_one_usage() {
+        let usage = r#""usage": {"count": 2}, "modifiers": "#;
+        let catalog = [
+            r#"[{"type": "PlayCardCostRevise", "delta": -1}]"#,
+            r#"[{"type": "ChangeCharacterReviseCost", "delta": -1}]"#,
+            r#"[{"type": "ChangeCharacterSetQuick"}]"#,
+        ]
+        .into_iter()
+        .zip(SCRIPTED..)
+        .fold(CardCatalog::for_tests(), |catalog, (modifiers, id)| {
+            with_card(
+                catalog,
+                id,
+                GcgCardType::OnStage,
+                &format!("{usage}{modifiers}"),
+            )
+        })
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        let cards: Vec<CardGuid> = (SCRIPTED..SCRIPTED + 3)
+            .map(|id| create(&mut duel, &catalog, Controller::A, id, combat))
+            .collect();
+        let event = duel.field(Controller::A).hand[0];
+        let character = duel.field(Controller::A).characters[1];
+
+        let play = Operation::PlayCard {
+            card: event,
+            dice: Vec::new(),
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let switch = Operation::SelectOnStage {
+            character,
+            dice: Vec::new(),
+        };
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        let usages: Vec<i32> = cards
+            .iter()
+            .map(|card| duel.card(*card).unwrap().tokens[&TokenKey::LIFE])
+            .collect();
+        assert_eq!(usages, [1, 1, 1]);
     }
 
     #[test]

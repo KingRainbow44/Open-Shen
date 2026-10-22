@@ -22,7 +22,8 @@ The compiler's modules: the schema front end, one emitter per generated part, an
   lookups, `load_schema` behind the host's `runtime-schema` feature.
 - `emit/mod.rs`: Indenting `Writer`, `Paths` (where generated code finds types and codecs).
 - `emit/packet.rs`: `MessageKind`, `Packet`, `Command`, `StandaloneRef`, `ProtoError`, the
-  `EncodeDrops` re-export, `ClientCode`, `ENTITY_MAX_INDEX`, `SCHEMA_LOCK`.
+  `EncodeDrops` re-export, `ClientCode`, `ENTITY_MAX_INDEX`, `client_entity_mark` per manifest
+  version, `SCHEMA_LOCK`.
 - `emit/types.rs`: Structs, open enum newtypes, oneof and payload enums, `Message` impls.
 - `emit/version.rs`: One version crate: constants, cmd id tables, `decode`, `encode`,
   `encode_standalone`, `encode_drops`, `remap`, `clear_remaps`, `remap_len`, `remap_encode`,

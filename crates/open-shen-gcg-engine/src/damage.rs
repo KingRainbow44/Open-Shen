@@ -1,12 +1,16 @@
+use serde::Deserialize;
+
 use crate::catalog::{CardCatalog, Reaction};
 use crate::dice::Element;
 use crate::ids::{CardGuid, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
+use crate::script::{Effect, TriggerPoint};
 use crate::state::{Duel, Life};
+use crate::trigger::{Event, ScriptCtx};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub enum DamageElement {
     Physical,
     Piercing,
@@ -25,24 +29,40 @@ pub(crate) struct Damage {
 }
 
 impl Duel {
-    /// Reaction, shields, then HP; piercing damage goes straight to HP.
-    pub(crate) fn deal(&mut self, catalog: &CardCatalog, damage: Damage) -> Vec<Action> {
+    /// Element modifiers, reaction, revisions, shields, then HP; piercing goes straight to HP.
+    pub(crate) fn deal(&mut self, catalog: &CardCatalog, mut damage: Damage) -> Vec<Action> {
         if self.life(damage.target) != Some(Life::Alive) {
             return Vec::new();
         }
         let source_side = self.owner(damage.source).index();
         let target_side = self.owner(damage.target).index();
+        let piercing = damage.element == DamageElement::Piercing;
 
+        let mut used = Vec::new();
+        if !piercing {
+            used.extend(self.convert_element(catalog, &mut damage));
+        }
         let reaction = match damage.element {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
         };
-        if reaction.is_some() {
+        if let Some(reaction) = reaction {
             self.stats[source_side].reactions += 1;
+            let bonus = self.reaction_revise(catalog, &damage, reaction.skill);
+            damage.amount = damage.amount.saturating_add_signed(bonus);
         }
-        let amount = match damage.element {
-            DamageElement::Piercing => damage.amount,
-            _ => self.absorb(damage.target, damage.amount),
+        let mut actions = Vec::new();
+        let amount = if piercing {
+            damage.amount
+        } else {
+            used.extend(self.revise_damage(catalog, &mut damage));
+            let (left, emptied) = self.absorb(damage.target, damage.amount);
+            for shield in emptied {
+                if self.adds_shield(catalog, shield) {
+                    actions.extend(self.leave_play(catalog, shield, Reason::EffectDamage));
+                }
+            }
+            left
         };
 
         let character = self
@@ -72,24 +92,81 @@ impl Duel {
             hp_after,
         });
 
-        let Some(reaction) = reaction else {
-            return Vec::new();
+        actions.extend(
+            used.into_iter()
+                .map(|card| Action::Consume { card, count: 1 }),
+        );
+        if let Some(reaction) = reaction {
+            actions.extend([
+                Action::ReactionBegin {
+                    card: damage.target,
+                    skill: reaction.skill,
+                },
+                Action::UseSkill {
+                    source: damage.source,
+                    skill: reaction.skill,
+                    from_seq: seq,
+                    use_kind: SkillUse::Effect,
+                },
+                Action::ReactionEnd {
+                    skill: reaction.skill,
+                },
+            ]);
+        }
+        let event = |point, side| Event {
+            skill: Some(damage.skill),
+            ..Event::at(point, side)
         };
-        vec![
-            Action::UseSkill {
-                source: damage.source,
-                skill: reaction.skill,
-                from_seq: seq,
-                use_kind: SkillUse::Effect,
-            },
-            Action::ReactionEnd {
-                skill: reaction.skill,
-            },
-        ]
+        let source = self.owner(damage.source);
+        let actor = self.own_character(damage.source).or(Some(damage.source));
+        actions.push(Action::Fire(Event {
+            character: actor,
+            ..event(TriggerPoint::DealDamage, source)
+        }));
+        actions.push(Action::Fire(Event {
+            character: Some(damage.target),
+            ..event(TriggerPoint::TakeDamage, self.owner(damage.target))
+        }));
+        if let Some(reaction) = reaction {
+            actions.push(Action::Fire(Event {
+                character: actor,
+                skill: Some(reaction.skill),
+                ..Event::at(TriggerPoint::Reaction, source)
+            }));
+        }
+
+        actions
     }
 
-    /// Applies `element` to the target's aura; a reaction opens with `ReactionBegin`.
-    fn react(
+    /// The reaction skill's `DamageRevise` bonus to this hit (official `getSkillDamageRevise`).
+    fn reaction_revise(&self, catalog: &CardCatalog, damage: &Damage, skill: SkillId) -> i32 {
+        let Some(script) = catalog.script(skill) else {
+            return 0;
+        };
+        let ctx = ScriptCtx {
+            from_seq: damage.from_seq,
+            ..ScriptCtx::new(damage.source, skill)
+        };
+
+        script
+            .on_use
+            .iter()
+            .map(|effect| match effect {
+                Effect::DamageRevise { delta } => self.value(catalog, &ctx, *delta),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    fn adds_shield(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
+        self.scripted_skills(catalog, card)
+            .into_iter()
+            .filter_map(|skill| catalog.script(skill))
+            .any(|script| script.adds_shield())
+    }
+
+    /// Applies `element` to the target's aura; the caller queues the reaction it returns.
+    pub(crate) fn react(
         &mut self,
         catalog: &CardCatalog,
         target: CardGuid,
@@ -107,27 +184,24 @@ impl Duel {
         for added in after.iter().filter(|element| !before.contains(element)) {
             self.emit_token(target, attach_token(*added), 0, 1, Reason::EffectDamage);
         }
-        if let Some(reaction) = reaction {
-            self.emit(Msg::ReactionBegin {
-                card: target,
-                skill: reaction.skill,
-            });
-        }
 
         reaction
     }
 
-    /// Character statuses first, then combat statuses, each in board order; what is left.
-    fn absorb(&mut self, target: CardGuid, amount: u32) -> u32 {
+    /// Statuses, then combat statuses if the target is active (official `GCGEffectAddShield`).
+    fn absorb(&mut self, target: CardGuid, amount: u32) -> (u32, Vec<CardGuid>) {
         let owner = self.owner(target);
         let mut shields = self
             .character(target)
             .expect("checked alive")
             .attachments
             .clone();
-        shields.extend(&self.fields[owner.index()].combat_statuses);
+        if self.active(owner) == Some(target) {
+            shields.extend(&self.fields[owner.index()].combat_statuses);
+        }
 
         let mut left = amount;
+        let mut emptied = Vec::new();
         for shield in shields {
             let points = self.cards[&shield]
                 .tokens
@@ -154,9 +228,12 @@ impl Duel {
                 Reason::EffectDamage,
             );
             self.stats[owner.index()].shield_absorbed += absorbed;
+            if absorbed == points {
+                emptied.push(shield);
+            }
         }
 
-        left
+        (left, emptied)
     }
 }
 
@@ -208,7 +285,8 @@ mod tests {
 
         let triggered = duel.deal(&catalog, hit(&duel, DamageElement::Piercing, 3));
 
-        assert!(triggered.is_empty());
+        let reacted = |action: &Action| matches!(action, Action::UseSkill { .. });
+        assert!(!triggered.iter().any(reacted));
         assert_eq!(duel.character(target).unwrap().hp, 7);
         assert_eq!(
             duel.character(target).unwrap().aura.elements(),
@@ -258,6 +336,70 @@ mod tests {
             duel.character(target).unwrap().aura.elements(),
             [Element::Hydro]
         );
+    }
+
+    #[test]
+    fn a_reaction_skills_damage_revise_adds_to_the_hit_that_set_it_off() {
+        let catalog = CardCatalog::for_tests()
+            .skill(101, "Test_Reaction", SkillTag::Passive, &[], 0)
+            .script(
+                "Test_Reaction",
+                r#"{"name": "Test_Reaction", "on_use": [{"type": "DamageRevise", "delta": 2}]}"#,
+            )
+            .build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+
+        let attack = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let hits: Vec<(SkillId, u32)> = msgs(&packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::SkillResult { skill, damage, .. } => Some((*skill, *damage)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits, [(SkillId(13012), 5)]);
+        assert_eq!(duel.character(target).unwrap().hp, 5);
+    }
+
+    #[test]
+    fn a_reaction_opens_after_the_hit_that_set_it_off_and_wraps_its_own_hit() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+
+        let attack = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let all = msgs(&packs);
+        let position = |wanted: &dyn Fn(&Msg) -> bool| {
+            all.iter()
+                .position(|msg| wanted(msg))
+                .expect("every ordered message is sent")
+        };
+        let hit = position(
+            &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(13012)),
+        );
+        let begin = position(&|msg| matches!(msg, Msg::ReactionBegin { .. }));
+        let reaction_hit = position(
+            &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(101)),
+        );
+        let end = position(&|msg| matches!(msg, Msg::ReactionEnd { .. }));
+        assert!(hit < begin, "{all:?}");
+        assert!(begin < reaction_hit, "{all:?}");
+        assert!(reaction_hit < end, "{all:?}");
     }
 
     #[test]

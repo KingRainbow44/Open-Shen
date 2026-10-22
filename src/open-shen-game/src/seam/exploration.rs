@@ -6,13 +6,17 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::BlossomReads;
-use open_shen_feature_exploration::events::NotifyOfferingGroup;
-use open_shen_feature_exploration::explore;
+use open_shen_feature_exploration::events::{
+    AranaraStateChanged, CityLevelChanged, NotifyOfferingGroup,
+};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
+use open_shen_feature_exploration::{CityId, aranara, city, explore, request};
 use open_shen_lua::{GroupScript, ScriptEvent};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_player_quest::intent::SetAranaraCollection;
+use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
     GetInvestigationMonsterReq, GetInvestigationMonsterRsp, InvestigationMonster,
     InvestigationMonsterBasicInfo, InvestigationMonsterInfo, Vector,
@@ -42,6 +46,64 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(notify_offering_group);
     r.on_intent(group_request);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
+}
+
+/// The quest crossing: city levels and Aranara states, the Aranara exec and the quest's reads.
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(city_level_changed);
+    r.on_event(aranara_state_changed);
+    r.on_intent(set_aranara_collection);
+    r.init_world(|world, _| install_quest_reads(world));
+}
+
+/// Runs after `quest::register` installed `WorldReads`, whose leaf reads it fills in.
+fn install_quest_reads(world: &mut World) {
+    let mut reads = WorldReads::of(world);
+    reads.city_level = |world, player, city_id| city::level(world, player, CityId(city_id));
+    reads.reputation_request = request::is_accepted_by_request;
+    reads.aranara_state = |world, player, kind, id| {
+        aranara::is_valid(world, kind, id).then(|| aranara::state(world, player, kind, id))
+    };
+    world.insert_resource(reads);
+}
+
+/// Official `CityLevelupEvent` names the level before the step; ours steps one level at a time.
+fn city_level_trigger(event: &CityLevelChanged) -> QuestTrigger {
+    QuestTrigger::CityLevelUp {
+        city_id: event.city_id.0,
+        last_level: event.level.saturating_sub(1),
+        level: event.level,
+    }
+}
+
+fn city_level_changed(world: &mut World, event: &CityLevelChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, city_level_trigger(event));
+}
+
+fn aranara_state_changed(world: &mut World, event: &AranaraStateChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::AranaraState);
+}
+
+/// Official `execAction` only logs a refused `modifyCollectionState`.
+fn set_aranara_collection(world: &mut World, intent: SetAranaraCollection) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let SetAranaraCollection {
+        collection_type,
+        id,
+        state,
+        ..
+    } = intent;
+    if !aranara::set_state(world, player, collection_type, id, state) {
+        debug!("{intent:?} refused: no such collection, or a bad state");
+    }
 }
 
 fn blossom_reads() -> BlossomReads {
@@ -790,5 +852,21 @@ suites = {
             order(vec![locked, elsewhere, far, near]),
             [20.0, 30.0, 2.0, 1.0]
         );
+    }
+
+    #[test]
+    fn a_city_level_reaches_quests_as_a_step_up_from_the_level_before() {
+        let changed = CityLevelChanged {
+            uid: OWNER,
+            city_id: CityId(1),
+            level: 3,
+        };
+
+        let up = QuestTrigger::CityLevelUp {
+            city_id: 1,
+            last_level: 2,
+            level: 3,
+        };
+        assert_eq!(city_level_trigger(&changed), up);
     }
 }

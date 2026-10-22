@@ -1870,3 +1870,11 @@ None.
   (a restart drops a queued `HomeCreated`); the entry notifies go out once per world, not on each
   scene jump; `HomeBasicInfoNotify` comes from 052; `HomeArrangementChanged.furniture_counts`
   reaches 075's snapshot; the furniture help op carries its own time (`time_secs`, field 4).
+- [11-21-2026] (12:38:09) From 059 and 069 on `feat/player-quest-watcher-exploration`:
+  `seam/exploration.rs` `register_quest`, with feature-exploration and player-quest, replaces the
+  unbuilt `QuestFacts` writers of the route table's `CityLevelChanged` and `AranaraStateChanged`
+  row: `CityLevelChanged` becomes `QuestTrigger::CityLevelUp` (the level before it the step's
+  last) and `AranaraStateChanged` `QuestTrigger::AranaraState`; `SetAranaraCollection` now carries
+  `collection_type` and runs `aranara::set_state`; it fills in 058's `WorldReads` city level,
+  accepted request (`request::is_accepted_by_request`) and Aranara state after `seam/quest.rs`
+  installs it. `ReputationRequestChanged` is not published; the request cond reads instead.

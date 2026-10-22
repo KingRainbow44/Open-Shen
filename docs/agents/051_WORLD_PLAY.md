@@ -650,6 +650,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [ ] `multistage/mod.rs` base and `MultistageEnded` (milestone 7, for dungeon pass conditions).
+- [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
+  `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 
 - [x] `INDEX.md` with in-game items; full gate.
 
@@ -679,3 +681,11 @@ None.
 - [11-21-2026] (09:15:00) The 7.2 numbering now maps `InterruptGalleryReq` (29535, `gallery_id`
   at 13) and `GetAllSceneGalleryInfoReq` (346), so both handlers answer a 7.2 client (009); the
   request's bool at 9 has no base field.
+- [11-21-2026] (10:51:39) 053's `open-shen-script-world-play` binds the gallery start, stops,
+  progress, revive point, score update, uid list and transaction calls and `StartSealBattle`,
+  each read against official `script_lib.cpp`. `SetPlayerStartGallery` (a start for a given uid
+  set) and the gallery ability group calls stay stubs until this crate and 044 provide them.
+- [11-21-2026] (19:10:00) 009's 7.2 numbering now carries the seal maximum and radius (Begin 2
+  and 6, Progress 3 and 13). The seal `ends` in the sketch above is server-clock unix seconds as
+  built (`start + kill_time`), not milliseconds: the 7.2 seal UI subtracts its server time in
+  whole seconds.

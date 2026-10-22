@@ -8,8 +8,9 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
-    AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction,
-    QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op,
+    AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
+    ProductKind, QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
+    UnlockMapOp, admin_op,
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{ItemCount, ItemId, MainQuestId};
@@ -169,6 +170,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Op(mail),
         },
         CommandSpec {
+            name: "recharge",
+            aliases: &[],
+            usage: "recharge mcoin|card <config_id>",
+            summary: "grant a recharge product as if it were bought",
+            node: Some("command.recharge"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(recharge),
+        },
+        CommandSpec {
             name: "permission",
             aliases: &["perm"],
             usage: "permission set <account_id> <P,...> | permission replace <FROM> <TO>",
@@ -319,6 +329,21 @@ fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
         quest_id,
         force,
         ..QuestOp::default()
+    })))
+}
+
+fn recharge(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let kind = match args.word("mcoin or card")? {
+        "mcoin" => ProductKind::MCOIN,
+        "card" => ProductKind::CARD,
+        other => return Err(ArgError::UnknownChoice(other.to_owned())),
+    };
+    let config_id = args.u32("config_id")?;
+
+    Ok(op(admin_op::Op::GrantProduct(GrantProductOp {
+        kind,
+        config_id,
+        ..GrantProductOp::default()
     })))
 }
 
@@ -724,6 +749,35 @@ mod tests {
         );
         assert_eq!(parse(quest, ""), Err(ArgError::Missing("accept or finish")));
         assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
+    }
+
+    #[test]
+    fn recharge_parses_into_a_product_grant() {
+        let product = |kind, config_id| {
+            admin_op::Op::GrantProduct(GrantProductOp {
+                kind,
+                config_id,
+                ..GrantProductOp::default()
+            })
+        };
+        assert_eq!(
+            parse(recharge, "mcoin 1"),
+            Ok(product(ProductKind::MCOIN, 1))
+        );
+        assert_eq!(
+            parse(recharge, "card 101"),
+            Ok(product(ProductKind::CARD, 101))
+        );
+        assert_eq!(
+            parse(recharge, "battle-pass 1"),
+            Err(ArgError::UnknownChoice("battle-pass".to_owned()))
+        );
+        assert_eq!(parse(recharge, ""), Err(ArgError::Missing("mcoin or card")));
+        assert_eq!(parse(recharge, "card"), Err(ArgError::Missing("config_id")));
+        assert_eq!(
+            parse(recharge, "card 101 2"),
+            Err(ArgError::TrailingArgs("2".to_owned()))
+        );
     }
 
     #[test]

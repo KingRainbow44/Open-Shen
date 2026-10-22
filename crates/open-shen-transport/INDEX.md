@@ -11,8 +11,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
-  prop, quest, quest report, heal, kick, online count, announce, mail, custom, unlock map,
-  godmode, audit result, charge-back; grant product not yet), `AdminErrorCode`,
+  prop, quest, quest report, heal, kick, online count, announce, mail, custom, grant product,
+  unlock map, godmode, audit result, charge-back), `AdminErrorCode`,
   `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`, `ExportedPlayer` and
   `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,

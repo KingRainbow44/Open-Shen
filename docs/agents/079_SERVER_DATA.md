@@ -77,6 +77,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   play, as official only bans those (071, `feat/feature-match`).
 - [11-21-2026] (13:48:33) The home reward event conditions and wood exchange limit entries
   (075, `feat/feature-home`).
+- [11-21-2026] (13:24:58) A dated line under the gadget controllers entry records the overlay in
+  the 7.2.0-next pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
 
 ## Entries
 
@@ -199,6 +201,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the mapping for gadgets that reuse a known controller; new
   controllers are guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-21-2026]` 053 (`fix/script-world-gadget-element-monuments`): the 7.2.0-next pack carries
+  the fan-made `Server/GadgetController.json` overlay (2,121 rows, AstaPS-Resource
+  `Server/GadgetMapping.json`, which CustomGCResources matches but for two rows). Every elemental
+  monument has the controller of its element there: Fire 70900007, 70900055, 70900061,
+  70360035, 70330332, 70310301, 70330441; Electric 70900008, 70900056, 70330400, 70360036,
+  70900402; Ice 70900009, 70900057, 70900060, 70900064, 70330401, 70360037, 70800006;
+  `IceControllerActive` 70900065; Wind 70900039, 70900058, 70900062, 70330402, 70360038,
+  70310300; Water 70900049, 70900052, 70330403, 70360032, 70900101; Grass 70900050, 70900053,
+  70330404, 70360033; Rock 70900051, 70900054, 70900059, 70330405, 70360034;
+  `RockController_CYJY` 70900102; `AllElemController` 70900063. Post-3.4 tablets have no row:
+  70292148 to 70292150 and 70292156 (`*Tablet_FollowMove`) and 73176102 (`IceTablet_WithSnow`);
+  only 70292149 is placed in 7.2 (group 133116048, which has no trigger).
 
 ### Vision level grid widths and ranges
 

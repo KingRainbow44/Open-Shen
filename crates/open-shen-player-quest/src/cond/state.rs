@@ -44,6 +44,7 @@ mod tests {
         CondCx {
             world: &harness.world,
             player: harness.player,
+            quest: QUEST,
             main: MAIN,
         }
     }

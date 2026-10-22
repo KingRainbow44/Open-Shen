@@ -20,6 +20,7 @@ use open_shen_world_group::VmInstallers;
 pub use bind::{OrZero, Ret, bind, bind_function};
 pub use cx::ScriptCx;
 pub use error::ScriptError;
+pub use fns::refresh_group;
 pub use frame::{CallFrame, CallStack, FrameSource, current_frame};
 pub use gadget::{GadgetCall, call_gadget, call_gadget_in_call};
 

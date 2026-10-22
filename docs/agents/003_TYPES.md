@@ -160,8 +160,9 @@ changes between client versions (human). So logic never sees a client layout:
   client-allocated when its index sets at least one mask bit (human: "PEER NON-ZERO via per-version
   any-bit mask in 003/008 (7.2: 0x7E00000), as official"). The index passes the gate's conversion
   unchanged, so the neutral id keeps the peer, and every non-zero mask in the manifest is equal.
-  `is_client_allocated` tests for it given `open_shen_proto::ENTITY_CLIENT_MARK`; with a zero mask
-  nothing counts as client-allocated. 3.4 puts its peer above its 24-bit layout
+  `is_client_allocated` tests for it given the sender version's mark,
+  `open_shen_proto::client_entity_mark(name)`, with `ENTITY_CLIENT_MARK` as the fallback for a
+  sender of unknown version (048); with a zero mask nothing counts as client-allocated. 3.4 puts its peer above its 24-bit layout
   (`entity_id >> 29`); the 7.2 client allocates `category << 27 | peer << 21 | 0x100000 | sequence`
   (048), so its mask is 0x7E00000, the six peer bits.
 - Lua holds the neutral value as an integer (019, 053): `i64::from(id)` and `EntityId::try_from`
@@ -212,7 +213,7 @@ impl EntityId {
     pub const fn to_wire(self, shift: u32) -> Option<u32>;
     /// The inverse; None when the category exceeds 31 or the index exceeds MAX_INDEX.
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self>;
-    /// `index & mark != 0`; `mark` is the protocol's `ENTITY_CLIENT_MARK`, an any-bit mask.
+    /// `index & mark != 0`; `mark` is a version's `client_entity_mark`, an any-bit mask.
     pub const fn is_client_allocated(self, mark: u32) -> bool;
 }
 
@@ -699,3 +700,6 @@ None.
   `GOODS_BUY_NUM_ERROR`, `SHOP_NOT_OPEN`, `SHOP_CONTENT_NOT_MATCH`, `SHOP_BATCH_BUY_SHOP_LIMIT`,
   `SHOP_BATCH_BUY_COUNT_LIMIT`, `GOODS_PRECONDITION_NOT_SATISFIED`, `BATTLE_PASS_NO_SCHEDULE` and
   `BATTLE_PASS_LEVEL_OVERFLOW`.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: `is_client_allocated` is now given
+  the sender's version mark, `open_shen_proto::client_entity_mark(name)` (008), with
+  `ENTITY_CLIENT_MARK` only as the fallback for a sender whose version is unknown.

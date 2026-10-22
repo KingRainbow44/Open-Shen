@@ -37,7 +37,6 @@ use crate::events::{
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
-/// Official `PlayerHuntingComp`'s index; the game's table has no hunting slot yet.
 const RANK_HUNTING: LoginRank = LoginRank(3700);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
@@ -70,6 +69,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::ROUTINE);
     r.init_world(|world, _| {
         conds::register(world);
+        watchers::install_refreshes(world);
         tribal::warn_unresolved(world);
     });
     r.on_player(PlayerPhase::Login, city::on_login);
@@ -89,7 +89,6 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(routine::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
-    r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
     r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
     r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);
@@ -143,6 +142,7 @@ mod tests {
         for (name, rank) in [
             ("RANK_INVESTIGATION", RANK_INVESTIGATION),
             ("RANK_BLOSSOM", RANK_BLOSSOM),
+            ("RANK_HUNTING", RANK_HUNTING),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
             ("RANK_ROUTINE", RANK_ROUTINE),

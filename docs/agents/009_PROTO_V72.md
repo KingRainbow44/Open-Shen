@@ -58,7 +58,8 @@ later milestones (each feature plan lists the commands it needs and fills them w
    `extra.proto`. It is correlated onto base by marker-stripped name exactly like v70 (008).
    The single-file export beside them is not an input (human): a cmd id only it holds stays
    unmapped and listed until it is recovered from the client (input 7), as `ChangeAvatarReq`'s
-   4204 was.
+   4204 was. The same holds for field numbers: ids and field numbers only the single-file export
+   holds are verified from the client before use (human, 11-21-2026).
 2. Ported `base/proto/`: curated names and shapes. Some 7.2 commands are missing.
 3. Ported `v70/proto/`: 7.0 numbers and cmd ids, and 27 masks. Numbers and cmd ids reshuffle every
    version, so only names and masks carry over.
@@ -271,6 +272,9 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   the old fields (055); `TakeCompoundOutputReq` gains `is_claim_all` 3 (068);
   `AvatarExtraLevelUpgradeReq` and `AvatarExtraLevelUpgradeRsp` become commands 1738 and 1739
   (056); `DailyTaskFilterCityReq` becomes command 1740 (060).
+- `fix/proto-v72-gcg-home-ids`, owned by 074 and recovered from the 7.2 client: the 23 GCG deck
+  system, duel and growth reward messages base held as plain messages (`GCGAskDuelReq`,
+  `GCGStartChallengeReq`, `GCGDSDeleteDeckReq`, ...) become commands 1741 to 1763 in name order.
 
 ### Entity ids
 
@@ -1155,3 +1159,63 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   (`Tier_05`), a quoted `{{price_tiers}}` override fails start, and the all-in-one defaults
   `[sdk] pack_path` to `[resources] path`. Whether the dump-only field numbers may stay waits on
   the human (Inputs 1).
+- [11-21-2026] (12:26:53) `fix/proto-v72-gcg-home-ids`, from static analysis of the 7.2 client and
+  the single-file export; each mapping's evidence is in `overrides.json`, each with a golden test
+  seen failing first. Card game (074), confirmed: `GCGAskDuelRsp` 27205 and
+  `GCGSettleOptionReq`/`Rsp` 27669 and 25780; likely: `GCGSettleNotify` 2722, `GCGAskDuelReq` 21866
+  (28302 and 23793 are the other branches of its sender, picked by a flag not recovered),
+  `GCGInitFinishReq`/`Rsp` 28305 and 6879, `GCGBackToDuelReq`/`Rsp` 1562 and 25883,
+  `GCGOperationRsp` 27313, `GCGGameBriefDataNotify` 8691, `GCGStartChallengeReq` 28796,
+  `GCGDSChangeDeckNameReq` 2004, `GCGDSDeleteDeckReq`/`Rsp` 27455 and 25230,
+  `GCGDSChangeCurDeckReq`/`Rsp` 3159 and 9624, `GCGDSChangeCardBackReq`/`Rsp` 25566 and 22760,
+  `GCGDSChangeFieldReq`/`Rsp` 258 and 4848, `GCGDSCardBackUnlockNotify` 8953,
+  `GCGDSFieldUnlockNotify` 8809, `GCGDSChangeCardFaceReq` 27268, `GCGDSCardFaceUnlockNotify` 25533,
+  `GCGDSCurDeckChangeNotify` 25816, `GCGDSDeckUnlockNotify` 21163,
+  `GCGGrowthLevelTakeRewardReq`/`Rsp` 5850 and 25925, and `GCGDSDeckData`'s `card_back_id` 3 and
+  `field_id` 12. Home (052): `HomeGetGroupRecordReq` 26657 and `HomeClearGroupRecordReq` 25578,
+  `group_id` at 6. Left out: `GCGAskDuelRsp.duel` and `GCGSettleNotify`'s settle oneof (`GCGDuel`,
+  `GCGArenaSettle` and `GCGPVEActivitySettle` have no 7.2 numbering), `GCGGameBriefData`'s
+  `player_brief_list` (same) and `game_uid` and `verify_code` (3 and 15, order not recovered), the
+  new bools of the card back and field requests and replies, `GCGSettleNotify` 13, and
+  `GCGStartChallengeByCheckRewardReq` 834 (no base command). `HomePlantInfoReq` stays unmapped: its
+  reply 26057 has no client handler or sender. Regenerating also reorders fields of `cmd_dungeon`,
+  `cmd_fight` and `cmd_item` with no number change; left out of the commits. Gap summary: 1269 of
+  1761 base commands have a 7.2 cmd id; 1141 base fields absent.
+- [11-21-2026] (13:07:53) Review fixes on `fix/proto-v72-gcg-home-ids`, against the 12:26:53
+  entry, which stays as written. `GCGSettleNotify` 2722 and `GCGDSChangeDeckNameReq` 2004 are
+  unmapped again with all their fields: no per-topic file of the dump holds either, only the
+  single-file export, which is not an input (Inputs 1), and no client evidence was recorded for
+  them. `GCGGameBriefData`'s `game_id` 7, `business_type` 9 and `platform_type` 14 come from the
+  single-file export too; unmapped since by the human ruling now in Inputs 1 (13:30:42 entry). From the per-topic dump: `GCGDSChangeCardFaceRsp`
+  625 `card_id` 12 (the one obfuscated name `GCGDSCardNumChangeNotify` and
+  `GCGDSCardProficiencyNotify` share, base's `card_id` in both) and `face_type` 13 (by
+  elimination), and `GCGDSChangeDeckNameRsp` 24095 `is_only_check` 5 (the class's only bool, the
+  other three fields pairing by name). Two golden tests, seen failing first. The
+  `GCGStartChallengeReq` check now expects `GCGStartChallengeByCheckRewardReq` (834, `level_type`
+  8, `level_id` 9, `config_id` 13) first; base gives 834 no command, so it stays unmapped. Gap
+  summary: 1267 of 1761 base commands have a 7.2 cmd id; 1136 base fields absent.
+- [11-21-2026] (13:30:42) Second review fixes on `fix/proto-v72-gcg-home-ids`, applying the
+  Inputs 1 ruling. No disassembly session was free, so nothing new was recovered from the client.
+  Unmapped: `GCGGameBriefData`'s `game_id` 7, `business_type` 9 and `platform_type` 14; the
+  replies `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848 and
+  `GCGGrowthLevelTakeRewardRsp` 25925 and the notifies `GCGDSCardBackUnlockNotify` 8953 and
+  `GCGDSFieldUnlockNotify` 8809, all with their fields (no client handler or sender, only the
+  export's shared field names); and the fields `GCGAskDuelRsp.retcode` 6, `GCGInitFinishRsp.retcode`
+  10, `GCGBackToDuelReq.is_back` 10, `GCGBackToDuelRsp.retcode` 1, `GCGSettleOptionReq.option` 2,
+  `GCGSettleOptionRsp` `option` 9 and `retcode` 14, and `GCGGameBriefDataNotify` `gcg_brief_data`
+  15 and `is_new_game` 6, whose numbers only the export gave. Those commands keep their cmd ids
+  and go out empty. The other field numbers on this branch's commands are the export's too, under
+  a cmd id with a client handler or sender; their `overrides.json` entries now say so, and whether
+  they may stay is a question to the human. Golden tests adjusted, seen failing first. Gap
+  summary: 1262 of 1761 base commands have a 7.2 cmd id; 1142 base fields absent.
+- [11-21-2026] (13:13:32) `fix/proto-v72-seal-battle-fields`, from static analysis of the 7.2
+  client; each mapping's evidence is in `overrides.json`, each with a golden test seen failing
+  first. `SealBattleBeginNotify` (7320) maps `seal_max_progress` to 2 and `seal_radius` to 6;
+  `SealBattleProgressNotify` (7291) maps `max_progress` to 3 and `seal_radius` to 13. The client's
+  seal gadget component divides progress by the maximum for its ring and shows both, and starts a
+  battle from a progress notify with 13 where a begin passes 6; the dump gives 6 and 13 one
+  obfuscated name. `end_time` is in seconds on the server clock: the seal UI subtracts the
+  client's server time in whole seconds and shows hours, minutes and seconds, so the unix seconds
+  the server sends stand. Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and
+  `cmd_item` with no number change; left out of the commit. Gap summary: 1238 of 1738 base
+  commands have a 7.2 cmd id; 1133 base fields absent.

@@ -631,8 +631,8 @@ pub enum GroupRecord {
 }
 ```
 
-`HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` (owner) read and clear them, once their 7.2
-command ids are recovered (see Packets). The settle notifies (`HomeRacingGallerySettleNotify`,
+`HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` (owner) read and clear them (7.2 ids 26657
+and 25578, see Packets). The settle notifies (`HomeRacingGallerySettleNotify`,
 `HomeBalloonGallerySettleNotify`) are sent by the kind.
 
 ### Errors
@@ -714,13 +714,14 @@ Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangemen
 Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArrangementInfoReq`,
 `HomeSceneJumpReq`, `HomeTransferReq`, `HomeKickPlayerReq`, `HomeChangeBgmReq`,
 `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`,
-`HomeEditCustomFurnitureReq`. `HomePlantInfoReq`, `HomeGetGroupRecordReq` and
-`HomeClearGroupRecordReq` are not in the maintainer-supplied 7.2 version dump (only their
-responses are), so they have no command id to register; they wait on the ids being recovered
-from the 7.2 client. Handled by 032 with this crate: the four transactions above and
-`HomeSceneInitFinishReq` (the seam handler below). `TryEnterHomeReq` is 075's (it pushes
-`EnterHome`, executed by 033); `PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify`
-is sent by 033 and 075 on 033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNotify`,
+`HomeEditCustomFurnitureReq`. `HomePlantInfoReq` is not in the maintainer-supplied 7.2 version
+dump (only its response is) and was not found in the 7.2 client, so it has no command id to
+register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
+from the 7.2 client (009); their handlers wait on `galleries.rs`. Handled by 032 with this crate:
+the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
+`TryEnterHomeReq` is 075's (it pushes `EnterHome`, executed by 033);
+`PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033 and 075 on
+033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNotify`,
 `HomeMarkPointNotify`, `HomePreChangeEditModeNotify`, `HomeChangeBgmNotify`, `HomePlantInfoNotify`,
 `HomePlantFieldNotify`, `HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`,
 `HomePictureFrameInfoNotify`, `HomeCustomFurnitureInfoNotify`, `OtherPlayerEnterHomeNotify`,
@@ -970,8 +971,10 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
   `world-home/group-record` tag wait on `groups.rs` (nothing writes a record until a home gallery
   can run; `079#home-furniture-group-configs`).
-- [ ] `HomeGetGroupRecordReq`, `HomeClearGroupRecordReq` and `HomePlantInfoReq`: recover their
-  command ids from the 7.2 client (the 7.2 version dump has only the responses).
+- [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
+  7.2 client (the 7.2 version dump has only the responses).
+- [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
+- [ ] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, with `galleries.rs`.
 - [ ] `HomeMarkPointNotify`: needs the client's scene safe points and the teleport and mark
   point furniture.
 - [ ] A save when the owner leaves the home: needs a home save request from 031 or 015.
@@ -1039,3 +1042,7 @@ None.
   emits `HomeArrangementChanged` for the emptied old room and the new room too;
   `root::basic_info` and `notify_basic_info` moved here from the seam, sent by `add_home_exp` to
   the whole home and by `change_edit_mode` to the owner with the comfort info.
+- [11-21-2026] (12:26:53) `HomeGetGroupRecordReq` is 26657 and `HomeClearGroupRecordReq` 25578,
+  each with `group_id` at 6, from static analysis of the 7.2 client (009). Nothing is registered:
+  no handler exists until `galleries.rs` writes records. `HomePlantInfoReq` stays unmapped; its
+  reply 26057 has no client handler or sender to tie a request to.

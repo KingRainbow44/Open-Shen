@@ -70,7 +70,7 @@ mod tests {
     use open_shen_types::{SceneId, Vec3};
 
     use super::*;
-    use crate::testing::{Harness, MAIN};
+    use crate::testing::{Harness, MAIN, QUEST};
 
     fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
         QuestCond {
@@ -88,6 +88,7 @@ mod tests {
         let cx = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
         let level = |at| cond(QuestCondType::PlayerLevelEqualGreater, &[at]);
@@ -107,6 +108,7 @@ mod tests {
         let cx = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
 
@@ -128,6 +130,7 @@ mod tests {
             let cx = CondCx {
                 world: &harness.world,
                 player: harness.player,
+                quest: QUEST,
                 main: MAIN,
             };
             present_at_specific_scene(&cx, &present)
@@ -154,6 +157,7 @@ mod tests {
         let cx = CondCx {
             world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
 

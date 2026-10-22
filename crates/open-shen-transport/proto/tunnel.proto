@@ -39,6 +39,7 @@ message TunnelSessionOpen {
   string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one
   // Was the gate session's trace, now the `TRACE_ID` frame header flag.
   reserved 7;
+  string protocol_version = 8;       // the gate session's `Version::name`, "v72"; empty undetected
 }
 
 message TransferTarget {

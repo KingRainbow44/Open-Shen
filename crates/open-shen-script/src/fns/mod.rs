@@ -20,6 +20,7 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
+pub use group::refresh_group;
 pub(crate) use level_tag::LevelTagCooldown;
 pub(crate) use scene::on_cut_scene_ended;
 

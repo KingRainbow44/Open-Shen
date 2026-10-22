@@ -111,6 +111,12 @@ fn build(r: &mut Registrar) {
     {
         exploration::register(r);
     }
+    #[cfg(feature = "feature-exploration")]
+    if r.has(open_shen_feature_exploration::PLUGIN.name)
+        && r.has(open_shen_player_quest::PLUGIN.name)
+    {
+        exploration::register_quest(r);
+    }
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
@@ -228,6 +234,8 @@ mod tests {
             "script-world-gadget",
             #[cfg(feature = "script-world-dungeon")]
             "script-world-dungeon",
+            #[cfg(feature = "script-world-play")]
+            "script-world-play",
             "player-quest",
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",
@@ -240,6 +248,8 @@ mod tests {
             "feature-craft",
             #[cfg(feature = "feature-exploration")]
             "feature-exploration",
+            #[cfg(feature = "script-feature-exploration")]
+            "script-feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
             #[cfg(feature = "feature-home")]

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use metrics::counter;
 use open_shen_data::DataVersion;
-use open_shen_ecs::prelude::{PersistError, WorldKind, WorldRole};
+use open_shen_ecs::prelude::{PersistError, ProtocolVersion, WorldKind, WorldRole};
 use open_shen_proto::Packet;
 use open_shen_proto::game::PlayerLoginReq;
 use open_shen_transport::catalogue::node;
@@ -90,6 +90,7 @@ pub(crate) struct Attempt {
     /// One trace for the login's broker messages, the gate session's when it sent one.
     pub context: Context,
     pub hotfix: Option<HotfixConfig>,
+    pub protocol_version: ProtocolVersion,
     pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
     pub closed: CancellationToken,
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
@@ -141,6 +142,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         opened,
         context,
         hotfix,
+        protocol_version,
         mut frames,
         closed,
         reason,
@@ -216,6 +218,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         kick: kick.clone(),
         granted: granted.clone(),
         hotfix: hotfix.clone(),
+        protocol_version: protocol_version.clone(),
         offline_ops: Vec::new(),
         transfer: None,
     };

@@ -161,6 +161,8 @@ pub fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, param
 /// Leaf entry for anything richer: the leaf supplies the match over its own input type.
 pub fn report_with<T>(world: &mut World, player: Entity, kind: WatcherTriggerType, input: &T,
                       matcher: fn(&WatcherConfig, &T) -> Option<Step>);
+/// A `Leaf` kind's refresh, run on add while unfinished; the leaf owns the records it reads.
+pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: RefreshFn);
 
 /// Official `ServerFinishWatcher`: finishes a live watcher whatever its progress; unknown ids
 /// are ignored at `debug!`.
@@ -253,7 +255,8 @@ pub enum TriggerMode {
     Server { on: EventKind, step: StepFn, refresh: Option<RefreshFn> },
     /// Only the client moves it (official ClientWatcher, 13 trigger types in 3.4).
     Client,
-    /// A leaf reports it through report or report_with; no event here.
+    /// A leaf reports it through report or report_with; no event here. The leaf may install
+    /// a refresh with set_leaf_refresh, run on add while unfinished.
     Leaf,
 }
 
@@ -479,12 +482,12 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `DungeonEntryChangeToBeExploredEvent` | 1 | `DUNGEON_ENTRY_TO_BE_EXPLORED` 1 | 050 entry state (route) | M7 |
 | `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report_with` | M8+ |
 | `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
-| `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report` | M8+ |
+| `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
 | `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report` | M8+ |
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
 | `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report` | M8+ |
-| `CityLevelupEvent` | 13 | `CITY_LEVEL_UP` 13 | 069 `report` | M8+ |
+| `CityLevelupEvent` | 13 | `CITY_LEVEL_UP` 13 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `PlayerBuyShopEvent` | 11 | `BUY_SHOP_GOODS_COUNT` 6, `BUY_SHOP_GOODS` 3, `BUY_SHOP_GOODS_AND` 1, `BUY_SHOP_ITEM_ID` 1 | 064 `report` | M8+ |
 | `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report` | M8+ |
 | `CustomDungeonOfficialCoinEvent` | 10 | `CUSTOM_DUNGEON_OFFICIAL_COIN` 10 | 073 `report` | M8+ |
@@ -1075,3 +1078,20 @@ None.
 - [11-21-2026] (02:28:59) From 063: `TRIGGER_GACHA_NUM` is a `Leaf` entry in `HANDLERS`, reported by
   the wish with its own matcher (every pull, params unread, as official). The fixtures' unsupported
   type is now `TRIGGER_FETTER_LEVEL_AVATAR_NUM`.
+- [11-21-2026] (12:30:00) Design for 069's leaves, each official 3.4: `Leaf` entries for
+  `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE` and
+  `TRIGGER_OFFERING_LEVEL`, reported by 069's `watchers.rs`. `CityLevelUpWatcher` and
+  `OfferingLevelWatcher` are refreshable (`refreshProgressImpl`, `player/watcher/watcher.cpp`), and
+  this crate cannot read 069, so `set_leaf_refresh(world, kind, RefreshFn)` keeps a leaf's refresh
+  in a `LeafRefreshes` resource and `api::refresh` runs it on add like a server watcher's; 069
+  installs both at world init. Tests: a leaf refresh runs on add, and 069's refreshes and reports
+  move real watchers. In-game: the city level achievements on a statue level reached before.
+- [11-21-2026] (12:38:09) Built as designed above on `feat/player-quest-watcher-exploration`, the
+  leaf refresh test seen failing on a `todo!()` stub first; 069's handbook statue targets now
+  finish through the leaf and its refresh. Not added: `Leaf` entries for
+  `TRIGGER_OPEN_BLOSSOM_CHEST` and the climate meter and group variable blossom triggers, which
+  069 does not report yet.
+- [11-21-2026] (13:08:44) Review fixes: the Owner API, `TriggerMode::Leaf` and the event table name
+  `set_leaf_refresh`; the city level achievement check now asks for level 10 (80032), since every
+  7.2 `TRIGGER_CITY_LEVEL_UP` achievement wants it; 059's Aranara quest list is complete.

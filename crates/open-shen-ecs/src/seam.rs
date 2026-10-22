@@ -13,6 +13,10 @@ pub struct PlayerLevel(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldLevel(pub u32);
 
+/// The session's manifest version name from the gate ("v72"); empty when the gate named none.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProtocolVersion(pub String);
+
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct PlayerCard(pub OnlinePlayerInfo);
 

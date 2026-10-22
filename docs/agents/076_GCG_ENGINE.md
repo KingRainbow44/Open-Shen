@@ -83,7 +83,10 @@ crates/open-shen-gcg-engine/src/
   state.rs      Duel, Field, CardState, CharacterState, Aura, Zone
   phase.rs      Phase, transitions, awaiting, default operations
   ops.rs        Operation and validation
-  resolve.rs    action queue, trigger collection, death checks
+  resolve.rs    action queue, death checks
+  trigger.rs    Event, ScriptCtx, board order, trigger collection, Condition and Value reads
+  effect.rs     the Effect interpreter, cards entering and leaving play, tokens and usages
+  modifier.rs   the Modifiers in play: damage revisions, cost revisions, quick switch, fixed dice
   damage.rs     Damage and its pipeline
   reaction.rs   aura rules and the reaction matrix
   output.rs     Msg, Pack, ActionKind
@@ -337,11 +340,14 @@ revisable). An `OpError` changes nothing and produces no pack; the host answers 
 
 ```rust
 pub(crate) enum Action {
-    UseSkill { source: CardGuid, skill: SkillId },
-    Effect { source: CardGuid, effect: Effect, ctx: EffectCtx },
+    UseSkill { source: CardGuid, skill: SkillId, from_seq: u32, use_kind: SkillUse },
     Damage(Damage),
-    Switch { controller: Controller, to: usize, reason: SwitchReason },
-    Fire { point: TriggerPoint, ctx: EventCtx },
+    SkillEnd { source: CardGuid, skill: SkillId },    // energy gain and UseSkillEnd
+    ReactionEnd { skill: SkillId },
+    Effect { ctx: ScriptCtx, effect: Effect },
+    Trigger { card: CardGuid, skill: SkillId, index: usize, event: Event },
+    Fire(Event),                                      // collects the event's triggers as it runs
+    Consume { card: CardGuid, count: u8 },            // usages off GCG_TOKEN_LIFE
 }
 ```
 
@@ -384,13 +390,26 @@ Pipeline, in order:
 
 1. Element change modifiers (`SetDamageElement`, `AttachPhysicDamageToElement`).
 2. Aura and reaction (`reaction.rs`): the target's aura and the incoming element look up
-   `GCGElementReactionExcelConfigData` (`elementType1`, `elementType2` to a reaction id), limited
-   to the rule's `elementReactionList`. A reaction runs the reaction skill's script (`skillId` of
-   the row) for its bonus and side effects; with no reaction the element is applied to the aura.
-   Cryo and Dendro may coexist; Anemo and Geo never stay on a character.
+   `GCGElementReactionExcelConfigData` (`elementType1`, `elementType2` to a reaction id), limited to
+   the rule's `elementReactionList`. A reaction adds the `DamageRevise` effects of the reaction
+   skill's script (`skillId` of the row) to this hit, before steps 3 to 6, as official
+   `GCGSkillLogic::doDamage` reads them through `getSkillDamageRevise`
+   (`skill/gcg_skill_logic.cpp`); the skill's other effects (side effects, spread damage, the
+   statuses it creates) run after this hit's `SkillResult`, as official
+   `GCGSkill::onElementReaction` queues the skill and `GCGSkill::doAllEffects` runs
+   `doElementReaction` once the effect that reacted is done (`skill/gcg_skill.cpp`). The client
+   sees the hit's `SkillResult`, then `ReactionBegin`, the reaction skill's effects and
+   `ReactionEnd`: official `doDamage` sends `GCGMsgSkillResult` before `onElementReaction`, and
+   `doElementReaction` sends `ReactionBegin` as it runs the queued skill. The engine queues
+   `ReactionBegin` just before the reaction skill, after the hit's used-up modifiers (agent); an
+   `AttachElement` that reacts queues the same three steps per target. With no
+   reaction the element is applied to the aura. Cryo and Dendro may coexist; Anemo and Geo never
+   stay on a character.
 3. Additive revisions (`DamageRevise`), then multiplicative (`DamageMultiple`, rounded up).
 4. Being-hit modifiers on the target (`BeingHitDamageRevise`, `BeingHitDamageReduceToHalf`).
-5. Shields: character statuses with shield points, then combat status shields, in board order.
+5. Shields: character statuses with shield points, then combat status shields, in board order;
+   combat statuses shield the active character only (official `GCGEffectAddShield`, which takes a
+   shield not attached to a character only when the target `isOnStage`).
 6. HP. Piercing damage skips steps 2 to 5. HP at 0 marks `Defeated` (revive effects are triggers).
 
 `reaction.rs` holds only aura bookkeeping and the table lookup; what each reaction does (melt's
@@ -435,11 +454,12 @@ pub enum Effect {                              // official GCGExecEffect*
     Draw { count: Value, filter: Option<CardFilter> },
     GenDice { face: DiceGen, count: Value },
     Reroll { times: Value },
-    AbsorbUnusedDice,
+    AbsorbUnusedDice { max: Value, token: TokenKey },
     Charge { amount: Value, target: Target },
     TransferEnergy { from: Target, to: Target },
     ChangeOnstage { to: SwitchTo },
     ChangeCardVar { token: TokenKey, op: VarOp, value: Value },
+    DamageRevise { delta: Value },                      // a reaction skill's bonus, damage step 2
     FinishDuel { winner: Side },
 }
 
@@ -473,7 +493,7 @@ pub enum Condition {                           // official ConfigGCGCondition*, 
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(untagged)]
-pub enum Value { Const(i32), Declared { declared: u32 }, Var { token: TokenKey } }
+pub enum Value { Const(i32), Declared { declared: i32 }, Var { token: TokenKey } }
 ```
 
 `Value::Declared` reads the skill's entry in `Gcg_DeclaredValueSet` by its key hash, so authored
@@ -483,6 +503,101 @@ script needs it, each named after its official class, with a unit test.
 Generic damage skills need no file: a `skillJson` matching `Effect_Damage_<Element>_<N>`
 (`Physic`, `Ice`, `Water`, `Fire`, `Elec`, `Wind`, `Rock`, `Grass`) is synthesised by the catalog
 as one `Damage` effect of `N` on the opposing active character (agent).
+
+#### Stage 2 interpreter (agent, unless an official source is named)
+
+The types 076 leaves open, all `Deserialize` from the script JSON:
+
+```rust
+pub struct Usage { pub count: Value }                    // starting GCG_TOKEN_LIFE
+pub enum Target { This, Character, Active, Standby, AllCharacters, OpponentActive,
+                  OpponentStandby, OpponentCharacters, EventCharacter }
+#[serde(tag = "type")]
+pub enum Place { Status { on: Target }, CombatStatus { side: Side }, Summon { side: Side },
+                 Support { side: Side } }
+pub enum Side { Own, Opponent }
+pub struct CardFilter { pub kind: Option<CardKind>, pub tag: Option<CardTag> }
+pub enum DiceGen { Omni, Of(Element), ActiveElement }
+pub enum SwitchTo { Next, Previous, OpponentNext, OpponentPrevious }
+pub enum VarOp { Set, Add, Sub }
+pub struct CostDelta(pub i8);                            // dice, negative is cheaper
+pub struct CardTag(pub String);                          // a GCG_TAG_* name
+pub enum Cmp { Eq, Ne, Lt, Le, Gt, Ge }
+pub enum Count { Round, Dice, Hand }
+pub enum Parity { Even, Odd }
+pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValueSet file
+```
+
+- Scripts. The catalog parses every `Server/Gcg/Skill/` file at load into `SkillRun::Script`; a file
+  that does not parse is `CatalogError::BadScript`, a `CreateCard` of a card the tables lack is
+  `CatalogError::UnknownCreatedCard`, a `Value::Declared` key absent from the skill's numeric
+  declared set is `CatalogError::UnknownDeclaredValue`, and an `Effect::DamageRevise` in a
+  trigger or in the `on_use` of a script no reaction skill names is
+  `CatalogError::MisplacedDamageRevise`. A script file wins over a generic name. A
+  card is playable when every skill runs and every card its scripts create is playable.
+- Which cards run what. A card's behaviour is the scripts of its `skillList`: `on_use` when a
+  character uses the skill, an event card is played, or a card enters play (played or created);
+  `triggers` and `modifiers` while it is in play; a character's own skill scripts while it lives.
+- `usage` sets `GCG_TOKEN_LIFE` as the card enters play; a card leaves play when that token
+  reaches 0, as official `GCGCard::onTokenChange` (`card/gcg_card.cpp`). A trigger's `consume`
+  and every modifier that changes something take from it; a card with no `LIFE` is never used up.
+  `AddShield` sets `GCG_TOKEN_SHIELD` as the card enters play, and such a card leaves when the
+  shield reaches 0 (official `GCGEffectAddShield` keeps its points in a token of the card).
+  A created card whose usage starts at 0 or below leaves play at once, as a played one does.
+  Creating a card whose id is already in that place refreshes its tokens instead of adding one.
+  Summons and supports stop at 4 (official `GCGRule` `summon_zone_max_size`,
+  `assit_zone_max_size`); dice stop at 16 (`max_dice_num`).
+- Events. `Event { point, side, character, card, skill }`: `side` is whose cards hear it,
+  `character` the one it is about. Cards of `side` hear it; a status, an equipment or a character's
+  own skill hears only events about its own character (or about none). `EnterPlay` and `LeavePlay`
+  are heard by that card alone. Every card leaving play raises `LeavePlay`: a support replaced by a
+  played one and the attachments a defeat strips too, as official `GCGCardZone::onDelCard`
+  (`zone/gcg_card_zone.cpp`) fires `GCG_TRIGGER_ON_CARD_DIE` on every removal outside the deck and
+  hand, reached from `GCGActionPlayCard`'s replaced card (`action/gcg_action.cpp`) and
+  `GCGCard::setCharacterDie`'s `popAllCard` (`card/gcg_card.cpp`). Points: `RoundStart` in PreMain,
+  `EndPhase` before the round's draws, both first side then the other; `BeforeSkill` and
+  `AfterSkill` around a character's skill; `AfterPlayCard` after the card's effects; `AfterSwitch`
+  on a switch or `ChangeOnstage`; `DealDamage` (source's side), `TakeDamage` (target's side) and
+  `Reaction` (source's side) after the `SkillResult`; `DealDamage` and `Reaction` are about the
+  acting character, the source's own character when a status or equipment deals the damage or
+  attaches the element (agent); `CharacterDefeated` when the queue empties with a fresh defeat,
+  before the win check, so a revive trigger can still save the side.
+- Board order for triggers and modifiers is the fallback above. Attachments run statuses before
+  equipment, each in attach order.
+- Modifiers. A card covers the character it is attached to, a character itself, a summon its own
+  damage, and combat statuses and supports their owner's active character. Damage, in pipeline
+  order: `AttachPhysicDamageToElement` and `DamageRevise` of cards covering the source,
+  `BeingHitDamageRevise` then `BeingHitDamageReduceToHalf` (rounded up) of cards covering the
+  target; never below 0, piercing untouched. `SkillUseCostRevise`, `PlayCardCostRevise` and
+  `ChangeCharacterReviseCost` add `CostDelta` dice to the cost, taking a reduction from the
+  element, then matching, then unaligned part; `ChangeCharacterSetQuick` makes a switch a fast
+  action. `FixRerollDice` turns one die of each Dice phase roll into its face.
+- `Condition`'s "cur character" is the card's own character (attached to, or itself), else the
+  owner's active; "cur card" and "cur skill" are the event's. `CurRoundHasCharacterDie` counts the
+  owner's defeats this round; `CheckParity` reads the round, the owner's dice or hand size.
+- `Value::Declared { declared }` is the file's key hash, a signed `i32` as the file writes it.
+  A missing file or key reads 0 at run time, as official `GCGConfigMgr::getSkillDeclaredValue`
+  (`hk4e_data/src/gcg_config_mgr.cpp`), but a script naming a key its skill's set lacks fails
+  the catalog load. The load keeps the numeric kinds (`GCGDeclaredValueDamage`, `EffectAmount`,
+  `HealAmount`, `IndirectDamage`, an absent `value` read as 0), including the 7.2 files' scrambled
+  names for three of them (018's entries table); elements, tokens and card lists are skipped,
+  since `Value` is a number.
+- Effects: `Damage`, `Heal`, `Charge`, `AttachElement` and `TransferEnergy` act on living
+  characters, `Revive` on defeated ones (`EffectRevive`). `AttachElement` may react, running the
+  reaction skill. `Draw` with a filter takes the matching cards nearest the top. `Reroll` gives the
+  owner that many rerolls in a `Reroll` special phase once the operation resolves, then Main
+  resumes; one granted in the End phase lapses as the next Dice phase starts, which rolls anew.
+  `AbsorbUnusedDice { max, token }` removes up to `max` of the owner's dice and adds the count to
+  the card's `token` (official `maxAbsorbNumTotal`; the official card keeps its own absorb list).
+  `TransferEnergy` moves one point. `ChangeOnstage` skips defeated characters and wraps.
+  `FinishDuel` ends with `EndReason::Effect`.
+- A character defeated by an End phase effect is replaced at the next Main turn's start, as the
+  die queue is only read there.
+
+Tests: one unit test per `Effect`, `Modifier`, `Condition` and `TriggerPoint` rule, the parse and
+load errors, the declared value load from inline JSON and the 7.2 pack, and the fingerprint
+change. The in-game checks below (created statuses, a granted reroll, triggers on both sides)
+wait for authored scripts.
 
 ### Catalog
 
@@ -528,11 +643,20 @@ pub enum CatalogError {
     MissingSkill(CardId, SkillId),
     #[error("reaction {0} references missing skill {1:?}")]
     MissingReactionSkill(u32, SkillId),
+    #[error("skill script {0} does not parse: {1}")]
+    BadScript(String, String),
+    #[error("skill script {0} creates unknown card {1:?}")]
+    UnknownCreatedCard(String, CardId),
+    #[error("skill script {0} reads declared value {1}, which its declared value set lacks")]
+    UnknownDeclaredValue(String, i32),
+    #[error("skill script {0} holds a DamageRevise outside a reaction skill's on_use")]
+    MisplacedDamageRevise(String),
 }
 ```
 
-Stage 2 adds a variant for a script that does not parse and one for a script creating an
-unknown card, with the interpreter.
+Stage 2 adds a variant for a script that does not parse, one for a script creating an unknown
+card, one for a script reading a declared value its set lacks and one for a misplaced
+`DamageRevise`, with the interpreter.
 
 A missing script is not an error: the card is simply unplayable. `GcgTables` (in
 `open-shen-resources`, `excel/gcg.rs`) holds `GcgCharRow`, `GcgCardRow`, `GcgSkillRow`,
@@ -922,6 +1046,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   client's countdown ends where the duel times out, and the next one is shorter by the overrun.
 - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
   shows the reactions in the order the engine resolved them, with no desync.
+- [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens
+  for the same side, and the duel returns to Main with that side still to act.
+- [ ] **In-game:** use a skill that creates a status on your active character, then let its
+  usages run out; the status appears on that character and disappears when its count reaches 0.
 - [ ] **In-game:** play a tavern NPC duel through; the NPC rerolls, plays cards, switches and
   attacks without stalling, and never sends an operation the duel refuses.
 
@@ -964,13 +1092,13 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 1: `output.rs`, `view.rs` and redaction tests.
 - [x] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
 - [x] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
-- [ ] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
+- [x] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
 - [x] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
   the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
 - [ ] Stage 4: add AI moves to the replay test's log once `ai/` exists.
-- [ ] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
+- [x] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
   one variant per test.
-- [ ] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
+- [x] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
 - [ ] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
   reaction skills and the starter deck's scripts; report which decks become playable.
 - [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
@@ -985,6 +1113,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
   row without them.
 - [ ] Full gate from `rust.md` after each stage.
+- [ ] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
+  `GCGSkillLogic::doAttachElementAndAllEffect` sends it before queueing the reaction); the engine
+  sends no message for an attach yet.
 
 ## Open questions
 
@@ -1048,3 +1179,23 @@ None.
   time until stage 4's AI exists. The stage 2 tasks above (`script.rs` and the interpreter, the
   declared values from `Gcg_DeclaredValueSet` and their fingerprint fold) and the stage 3 text
   map extraction are open and scheduled on a branch of their own; nothing blocks them.
+- [11-21-2026] (11:00:12) Stage 2 landed on `feat/gcg-engine-stage2`: `script.rs` and the
+  interpreter (`effect.rs`, `trigger.rs`, `modifier.rs`), `Gcg_DeclaredValueSet` loaded by
+  `GcgTables` into `Value::Declared`, and the declared values folded into the fingerprint with
+  `RULES_REVISION` 3. The 7.2 pack has no `Server/Gcg/Skill/`, so every script test runs on
+  hand-written fixtures; no card is playable from the pack until stage 3. The agent picks are
+  the "Stage 2 interpreter" list under Script vocabulary. Also (agent): card tags are folded into
+  the fingerprint. (A replaced support and a defeat's attachments leaving without `LeavePlay`
+  was an agent pick here; the review fixes below follow official `onDelCard` instead.)
+- [11-21-2026] (12:12:44) Review fixes (`feat/gcg-engine-stage2`): a reaction skill's
+  `DamageRevise` joins the hit that reacted (official `getSkillDamageRevise`); combat status
+  shields cover the active character only; an `AttachElement` reaction is about the acting
+  character; replaced supports and a defeat's attachments run `LeavePlay` (official
+  `onDelCard`); a created card at 0 usage leaves at once; an End phase reroll lapses at the next
+  Dice phase (agent); the scrambled 7.2 numeric declared kinds load by alias, and a script
+  reading an undeclared key fails the load; the in-game checks for stage 2 are recorded.
+- [11-21-2026] (12:44:40) Second review fixes (`feat/gcg-engine-stage2`): `ReactionBegin` follows
+  the hit's `SkillResult` and opens just before the reaction skill on both paths (official
+  `doDamage`, `doElementReaction`); `DealDamage` and `Reaction` from a status's damage are about
+  its character (agent); a misplaced `DamageRevise` fails the load. The missing attach
+  `NoDamageSkillResult` is an open task.
