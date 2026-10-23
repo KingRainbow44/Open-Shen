@@ -2,10 +2,11 @@
 
 use std::ops::RangeInclusive;
 
-use open_shen_ecs::prelude::{Entity, GameData, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, send};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
+use open_shen_proto::game::ClientReconnectNotify;
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
     AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
@@ -196,6 +197,15 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(open_state),
         },
+        CommandSpec {
+            name: "relog",
+            aliases: &["reconnect"],
+            usage: "relog",
+            summary: "send the player back to the login screen to log in again",
+            node: Some("command.relog"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(relog),
+        },
     ]
 }
 
@@ -221,6 +231,20 @@ fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     let value = value.parse().map_err(|_| usage())?;
     open_state::set(world, player, OpenStateId(id), value);
     Ok(vec![format!("set open state {id} to {value}")])
+}
+
+/// Official GM `RECONNECT`: the client logs out and back in by itself.
+fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    if !args.is_empty() {
+        return Err("usage: relog".to_owned());
+    }
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    send(
+        world,
+        Recipient::Player(uid),
+        ClientReconnectNotify::default(),
+    );
+    Ok(vec![format!("sent {uid} back to log in")])
 }
 
 fn op(op: admin_op::Op) -> AdminOp {

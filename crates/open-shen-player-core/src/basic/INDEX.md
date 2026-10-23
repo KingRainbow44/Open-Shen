@@ -47,8 +47,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
     adventure rank and world level.
   - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login
     completes and the paimon menu opens as it does with 0.
-- `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set`, `set_many` (one change
-  notify for a batch), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
+- `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set` (one-entry change notify),
+  `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
     are usable without any quest.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults

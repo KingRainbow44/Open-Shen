@@ -239,6 +239,8 @@ pub enum CommandError {
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
 | `mail` | | `mail <title> <body> [item_id:count...]` | `command.mail` | Player | `SendMail` | multi (036) |
 | `recharge` | | `recharge mcoin\|card <config_id>` | `command.recharge` | Online | `GrantProduct` | 064 |
+| `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
+| `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -261,6 +263,13 @@ Result<Vec<String>, String>`, answers 035's `AdminOp::QuestReport` arriving on
 main the pack lacks is an error. `prop` takes the
 `PROP_*` name with or without the prefix, in any case: the parser drops a leading `PROP_` and
 hands the rest to 054's `PlayerProp::from_name`.
+
+`openstate <id> [value]` is 054's `open_state::set`, one `OpenStateChangeNotify`; `openstate all`
+sets every row of the pack to 1 through 054's `set_many`, one `OpenStateUpdateNotify` of every
+stored state, as official GM `OPENSTATE all`. `relog` sends the target a
+`ClientReconnectNotify` with reason `NONE`, official GM `RECONNECT`; the client drops to the
+login screen and logs back in by itself. Named `relog` as requested, with official's
+`reconnect` as an alias (agent).
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
@@ -798,6 +807,8 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   yet: waits on 064's crystal amounts, which 7.2 obfuscates.)
 - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
   `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
+- [ ] **In-game:** type `relog @<uid>` on stdin; the client returns to the login screen,
+  reconnects by itself and enters the world again.
 - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's
   `give 202 1` to the Server contact then works without a relog. From a player holding only
   `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
@@ -1084,3 +1095,12 @@ None.
   `a_product_the_shop_refuses_or_an_unset_kind_is_refused`. 064 refuses every mcoin product (7.2
   hides their crystal amounts), so the `recharge mcoin` in-game check above cannot pass until it
   grants them; the `recharge card` check is recorded unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (14:02:22) Human requests (2026-11-21) on `fix/game-console-openstate-relog`:
+  `openstate all` now reaches the client as one `OpenStateUpdateNotify` of every stored state
+  through 054's reworked `set_many`, as official GM `OPENSTATE all`; `openstate <id>` is
+  unchanged. New stock `relog` (alias `reconnect`, node `command.relog`, Online, custom) sends
+  the target a `ClientReconnectNotify` with reason `NONE`, as official GM `RECONNECT`
+  (hk4e-sources `procReconnect`); it takes no arguments. Agent picks: the name `relog` with the
+  official name as its alias, and no unit test for `relog`, a single send whose effect only shows
+  on a client. `openstate` and `relog` added to the stock table. The `openstate all` check in
+  `console/INDEX.md` is unticked and the `relog` check recorded unticked; neither run.
