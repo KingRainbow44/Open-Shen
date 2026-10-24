@@ -78,7 +78,7 @@ Files the servers and their deployments read at run time: config, keys, compose 
   SQLite under `/data`, region `dev`, every multi service; broker, region, id and the deployment
   databases come from each service's environment.
 - `open-shen.example.toml`: Every section the all-in-one starts, on the in-process broker with
-  SQLite under `data/`.
+  SQLite under `data/`; `[admin]` commented, its token read from `OPEN_SHEN_ADMIN_TOKEN`.
 - `region-compose.yml`: One region of the deployment, one Compose project per region, named
   `open-shen-<region>` after `REGION`: its Postgres `db` on the project's own network, node,
   dbgate, `game-1` (TLS tunnel advertised as `<region>-game-1`), `gate-1` on `GATE_1_PORT`,

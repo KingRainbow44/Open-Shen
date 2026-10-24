@@ -8,6 +8,8 @@ use open_shen_transport::BrokerConfig;
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
 
+use crate::tls;
+
 /// `[admin]`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -73,7 +75,7 @@ fn default_tls_names() -> Vec<String> {
     vec!["localhost".to_owned(), "admin".to_owned()]
 }
 
-/// Reads `[admin]` and `[broker]`; tokens and TLS are checked when `run` starts.
+/// Reads `[admin]` and `[broker]`; tokens and the TLS files are checked when `run` starts.
 pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
     let mut config: AdminConfig = doc.section_or_default("admin")?;
     if config.max_message_bytes == 0 {
@@ -81,6 +83,16 @@ pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
             path: "admin".into(),
             key: "max_message_bytes",
             detail: "must be above 0".into(),
+        });
+    }
+    if tls::check_listen(config.listen, config.tls.as_ref()).is_err() {
+        return Err(ConfigError::Invalid {
+            path: "admin".into(),
+            key: "listen",
+            detail: format!(
+                "{} is not a loopback address, so [admin.tls] is required",
+                config.listen
+            ),
         });
     }
     let broker: BrokerConfig = doc.section("broker")?;
@@ -135,6 +147,17 @@ mod tests {
         assert_eq!(config.listen, "127.0.0.1:22400".parse().unwrap());
         assert!(config.tls.is_none());
         assert_eq!(config.max_message_bytes, 64 * 1024 * 1024);
+    }
+
+    #[test]
+    fn a_non_loopback_listen_without_tls_fails_the_config() {
+        let error = load("listen = \"0.0.0.0:22400\"").unwrap_err();
+        assert!(
+            matches!(&error, ConfigError::Invalid { key, .. } if *key == "listen"),
+            "{error}"
+        );
+        load("listen = \"0.0.0.0:22400\"\n[admin.tls]\ndir = \"/admin-tls\"").unwrap();
+        load("listen = \"[::1]:22400\"").unwrap();
     }
 
     #[test]

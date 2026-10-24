@@ -12,7 +12,7 @@ sets, each call checked and handed to `AdminRouter`.
 - `src/auth.rs`: `TokenAuth` (token validation at start, the bearer interceptor), `TokenCaller`
   and `constant_time_eq`.
 - `src/config.rs`: `[admin]` (`AdminConfig`, `AdminTlsConfig`, `TokenConfig` with the token
-  redacted from Debug) and `load_config`.
+  redacted from Debug) and `load_config`, which refuses a non-loopback `listen` without TLS.
 - `src/convert.rs`: `v1` requests to the transport admin messages and the replies back: ops,
   accounts, player rows, presence, servers, region names, server kind labels, the export file,
   bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows
