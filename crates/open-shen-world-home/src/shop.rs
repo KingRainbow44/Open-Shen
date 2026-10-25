@@ -4,14 +4,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{HomeLimitedShopGoods, HomeLimitedShopInfoChangeNotify, ItemParam};
+use open_shen_proto::game::{
+    HomeLimitedShopGoods, HomeLimitedShopInfo, HomeLimitedShopInfoChangeNotify, ItemParam, Vector,
+};
 use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
-use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid, UnixMillis};
+use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid, UnixMillis, Vec3};
 use tracing::warn;
 
 use crate::arrangement::{Pose, SceneArrangement};
 use crate::events::HomeShopRefreshed;
-use crate::module::{HomeModules, ModuleState};
+use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::{HomeLevel, home_root};
 use crate::scenes::respawn_live;
 use crate::visitors::{HomeRole, role};
@@ -148,6 +150,45 @@ pub fn goods_list(world: &World) -> Vec<(u32, u32)> {
             .map(|(goods, bought)| (*goods, *bought))
             .collect()
     })
+}
+
+/// Official `fillShopInfo`: this week's times and, while open, where the merchant stands.
+pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
+    let owner = world.resource::<WorldOwner>().uid;
+    let now = world.resource::<WallClock>().now();
+    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
+    let time = shop_time(now, offset, &params(world));
+    let secs = |at: UnixMillis| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX);
+    let vector = |at: Vec3| Vector {
+        x: at.x,
+        y: at.y,
+        z: at.z,
+        ..Vector::default()
+    };
+    let pose = current_module(world).and_then(|module| {
+        let mut live = module.live_scenes().into_iter();
+        live.find_map(|scene| merchant_pose(world, module.scenes.get(&scene)?))
+    });
+
+    HomeLimitedShopInfo {
+        djinn_pos: pose.map(|pose| vector(pose.pos)),
+        djinn_rot: pose.map(|pose| vector(pose.rot)),
+        next_guest_open_time: secs(time.guest_open),
+        next_open_time: secs(time.open),
+        next_close_time: secs(time.close),
+        uid: owner.0,
+        ..HomeLimitedShopInfo::default()
+    }
+}
+
+/// This period's goods with their bought counts, as the client lists them.
+pub fn goods_infos(world: &World) -> Vec<HomeLimitedShopGoods> {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = goods_list(world).into_iter().filter_map(|(goods, bought)| {
+        let row = data.home().limit_shop.get(goods)?;
+        Some(goods_info(row, bought))
+    });
+    rows.collect()
 }
 
 /// Official `buyGoods`' checks; the seam answers the goods' quest conds from the buyer's side.
@@ -449,7 +490,7 @@ fn shop(world: &World) -> Option<&HomeLimitedShop> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::module::{change_module, choose_first_module, current_module};
+    use crate::module::{change_module, choose_first_module};
     use crate::root::HomeUnlocks;
     use crate::testing::{EXTERIOR, GUEST, MONDAY, OWNER, SECOND_EXTERIOR, tables, world};
 
@@ -526,6 +567,25 @@ mod tests {
             check_open(&world, OWNER, at(2 * DAY_MS)),
             Err(Retcode::HOME_LIMITED_SHOP_CLOSE)
         );
+    }
+
+    #[test]
+    fn the_shop_info_names_this_weeks_times_and_lists_the_goods() {
+        let mut world = shop_world();
+        let friday = at(4 * DAY_MS + 5 * HOUR_MS);
+        world.resource_mut::<WallClock>().set(friday);
+        check_refresh(&mut world, friday);
+
+        let info = shop_info(&world);
+        let goods = goods_infos(&world);
+
+        let secs = |ms: u64| ((MONDAY.0 + ms) / 1000) as u32;
+        assert_eq!(info.uid, OWNER.0);
+        assert_eq!(info.next_open_time, secs(4 * DAY_MS + 4 * HOUR_MS));
+        assert_eq!(info.next_guest_open_time, secs(5 * DAY_MS + 4 * HOUR_MS));
+        assert_eq!(info.next_close_time, secs(WEEK_MS + 4 * HOUR_MS));
+        assert_eq!(goods.len(), goods_of(&world).len());
+        assert!(goods.iter().all(|goods| goods.bought_num == 0));
     }
 
     #[test]

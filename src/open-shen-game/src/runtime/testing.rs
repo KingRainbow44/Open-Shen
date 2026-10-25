@@ -102,6 +102,7 @@ pub(crate) fn env_on(
         audits: TaskTracker::new(),
         console: crate::console::ConsoleHandle::default(),
         shutdown: CancellationToken::new(),
+        home_pending: Arc::default(),
     };
     (env, events)
 }

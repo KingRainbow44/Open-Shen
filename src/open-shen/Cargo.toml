@@ -16,8 +16,9 @@ default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature-craft",
-             "feature-exploration", "feature-gacha", "feature-mail", "feature-shop",
-             "feature-social", "feature-tower", "feature-ugc", "feature-widget", "world-play"]
+             "feature-exploration", "feature-gacha", "feature-home", "feature-mail",
+             "feature-shop", "feature-social", "feature-tower", "feature-ugc", "feature-widget",
+             "world-home", "world-play"]
 all-scripts = ["script-feature-exploration", "script-player-quest", "script-world-ability",
                "script-world-dungeon", "script-world-gadget", "script-world-play"]
 
@@ -34,6 +35,7 @@ world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
 world-dungeon = ["world-gadget", "open-shen-game/world-dungeon"]
 world-play = ["world-dungeon", "open-shen-game/world-play", "dep:open-shen-world-play"]
+world-home = ["world-play", "open-shen-game/world-home"]
 world-ability = ["game", "open-shen-game/world-ability"]
 player-quest = ["game", "open-shen-game/player-quest"]
 feature-achievement = [
@@ -46,6 +48,7 @@ feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-
 feature-exploration = ["game", "open-shen-game/feature-exploration",
                        "dep:open-shen-feature-exploration"]
 feature-gacha = ["game", "open-shen-game/feature-gacha", "dep:open-shen-feature-gacha"]
+feature-home = ["game", "world-home", "open-shen-game/feature-home"]
 feature-mail = ["game", "open-shen-game/feature-mail", "dep:open-shen-feature-mail"]
 feature-shop = ["game", "open-shen-game/feature-shop", "dep:open-shen-feature-shop"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]

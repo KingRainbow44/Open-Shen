@@ -20,6 +20,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_world_dungeon::PLUGIN,
         #[cfg(feature = "world-play")]
         open_shen_world_play::PLUGIN,
+        #[cfg(feature = "world-home")]
+        open_shen_world_home::PLUGIN,
         open_shen_script::PLUGIN,
         #[cfg(feature = "script-world-ability")]
         open_shen_script_world_ability::PLUGIN,
@@ -45,6 +47,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_script_feature_exploration::PLUGIN,
         #[cfg(feature = "feature-gacha")]
         open_shen_feature_gacha::PLUGIN,
+        #[cfg(feature = "feature-home")]
+        open_shen_feature_home::PLUGIN,
         #[cfg(feature = "feature-mail")]
         open_shen_feature_mail::PLUGIN,
         #[cfg(feature = "feature-shop")]
@@ -102,6 +106,11 @@ impl GameBuilder {
                 crate::seam::audit::on_audit_result,
             )
             .offline_op(OfflineOpKind::ChargeBack, offline::charge_back);
+        #[cfg(all(feature = "world-home", feature = "feature-home"))]
+        let builder = builder.offline_op(
+            OfflineOpKind::FurnitureMakeHelp,
+            crate::seam::home::on_furniture_help,
+        );
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))

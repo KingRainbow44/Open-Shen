@@ -10,9 +10,11 @@ use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::scene::{despawn_scene, players_in_scene, scene_entity};
 use tracing::debug;
 
-use crate::arrangement::SceneArrangement;
+use crate::arrangement::{SceneArrangement, arrangement_changed};
+use crate::comfort::module_comfort;
 use crate::error::HomeError;
-use crate::root::{HomeLevel, HomeUnlocks, home_root};
+use crate::events::{HomeComfortChanged, ModuleComfort};
+use crate::root::{HomeLevel, HomeUnlocks, home_root, owner_of_root};
 use crate::scenes::LiveScenes;
 use crate::visitors::{HomeAction, require, visitors};
 
@@ -153,6 +155,7 @@ pub fn choose_first_module(world: &mut World, module_id: u32) -> Result<(), Home
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!("first home module {module_id} chosen without live scenes: {error}");
     }
+    announce_current(world);
     Ok(())
 }
 
@@ -179,6 +182,7 @@ pub fn change_module(world: &mut World, uid: Uid, module_id: u32) -> Result<(), 
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!("home module {module_id} chosen without live scenes: {error}");
     }
+    announce_current(world);
     crate::scenes::send_to_exterior(world, uid, TransferReason::ChangeHomeModule);
     // The owner still stands in the old exterior until the transfer ends; `on_left_scene` waits.
     for scene in old.into_iter().flat_map(|live| [live.exterior, live.room]) {
@@ -209,6 +213,29 @@ pub(crate) fn drop_if_unused(world: &mut World, scene: Entity) {
     despawn_scene(world, scene);
 }
 
+/// The new current module's live scenes and comfort, for 075's snapshot.
+fn announce_current(world: &mut World) {
+    let Some(module) = current_module(world).cloned() else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let owner = owner_of_root(world);
+    let level = home_root(world)
+        .and_then(|root| world.get::<HomeLevel>(root))
+        .map_or(1, |level| level.level);
+
+    for scene in module.live_scenes() {
+        if let Some(arrangement) = module.scenes.get(&scene) {
+            emit(world, arrangement_changed(owner, &module, arrangement));
+        }
+    }
+    let modules = vec![ModuleComfort {
+        module_id: module.module_id,
+        comfort: module_comfort(data.home(), &module, level).total,
+    }];
+    emit(world, HomeComfortChanged { owner, modules });
+}
+
 /// Makes `module_id` current, creating its state from the default saves the first time.
 fn select_module(world: &mut World, root: Entity, module_id: u32) -> Result<(), HomeError> {
     let data = world.resource::<GameData>().0.clone();
@@ -228,8 +255,10 @@ mod tests {
     use open_shen_world_scene::scene::get_or_spawn_scene;
 
     use super::*;
+    use crate::events::HomeArrangementChanged;
     use crate::testing::{
-        EXTERIOR, GUEST, OTHER_ROOM, OWNER, ROOM, SECOND_EXTERIOR, live_world, tables, world,
+        EXTERIOR, GUEST, OTHER_ROOM, OWNER, ROOM, SECOND_EXTERIOR, drain_events, live_world,
+        tables, world,
     };
 
     #[test]
@@ -376,6 +405,44 @@ mod tests {
             uid: OWNER,
             scene_id,
         }
+    }
+
+    #[test]
+    fn choosing_or_changing_a_module_announces_its_live_scenes() {
+        let mut world = world();
+
+        choose_first_module(&mut world, 1).unwrap();
+        let first = drain_events::<HomeArrangementChanged>(&mut world);
+        let root = home_root(&world).unwrap();
+        world
+            .get_mut::<HomeUnlocks>(root)
+            .unwrap()
+            .modules
+            .insert(2);
+        change_module(&mut world, OWNER, 2).unwrap();
+        let second = drain_events::<HomeArrangementChanged>(&mut world);
+
+        let scenes = |events: &[HomeArrangementChanged]| {
+            let scenes = events.iter().map(|event| (event.module_id, event.scene_id));
+            scenes.collect::<Vec<_>>()
+        };
+        assert_eq!(scenes(&first), [(1, EXTERIOR), (1, ROOM)]);
+        assert_eq!(scenes(&second), [(2, SECOND_EXTERIOR), (2, ROOM)]);
+        assert!(first.iter().all(|event| event.owner == OWNER));
+    }
+
+    #[test]
+    fn choosing_a_module_announces_its_comfort() {
+        let mut world = world();
+
+        choose_first_module(&mut world, 1).unwrap();
+
+        let [comfort] = drain_events::<HomeComfortChanged>(&mut world)
+            .try_into()
+            .unwrap();
+        assert_eq!(comfort.owner, OWNER);
+        assert_eq!(comfort.modules.len(), 1);
+        assert_eq!(comfort.modules[0].module_id, 1);
     }
 
     #[test]

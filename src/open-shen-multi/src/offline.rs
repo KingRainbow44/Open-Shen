@@ -252,6 +252,7 @@ fn kind(op: &OfflineOp) -> u32 {
     match op.op {
         Some(offline_op::Op::GrantItems(_)) => 1,
         Some(offline_op::Op::GcgSettle(_)) => 2,
+        Some(offline_op::Op::FurnitureMakeHelp(_)) => 3,
         Some(offline_op::Op::SendMail(_)) => 4,
         Some(offline_op::Op::AuditResult(_)) => 5,
         Some(offline_op::Op::ChargeBack(_)) => 6,

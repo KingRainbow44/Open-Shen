@@ -4,15 +4,16 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::persist::restore_into;
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{HomeBasicInfo, HomeBasicInfoNotify};
 use open_shen_resources::{HomeLevelRow, Table};
 use open_shen_types::Uid;
 use tracing::{debug, warn};
 
 use crate::comfort::module_comfort;
-use crate::edit::EditState;
+use crate::edit::{EditMode, EditState};
 use crate::events::{HomeComfortChanged, HomeLevelChanged, ModuleComfort};
 use crate::frames::HomePictureFrames;
-use crate::module::HomeModules;
+use crate::module::{HomeModules, current_module};
 use crate::plant::HomeFields;
 use crate::scenes::respawn_live;
 use crate::shop::HomeLimitedShop;
@@ -144,6 +145,7 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
     if after.level != before.level {
         on_level_change(world, root, change);
     }
+    notify_basic_info(world, Recipient::World { except: None });
     let owner = owner_of_root(world);
     emit(
         world,
@@ -155,6 +157,42 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
     );
 
     Some(change)
+}
+
+/// The home's `HomeBasicInfo`; `None` outside a home world.
+pub fn basic_info(world: &World) -> Option<HomeBasicInfo> {
+    let root = home_root(world)?;
+    let level = world.get::<HomeLevel>(root).copied().unwrap_or_default();
+    let card = world
+        .get::<HomeOwnerCard>(root)
+        .cloned()
+        .unwrap_or_default();
+    let editing = world.get::<EditState>(root);
+    let module = current_module(world);
+
+    Some(HomeBasicInfo {
+        owner_nick_name: card.nickname,
+        limited_shop_info: Some(crate::shop::shop_info(world)),
+        cur_module_id: module.map_or(0, |module| module.module_id),
+        is_in_edit_mode: editing.is_some_and(|state| state.mode != EditMode::Normal),
+        exp: level.exp,
+        home_owner_uid: owner_of_root(world).0,
+        cur_room_scene_id: module.map_or(0, |module| module.room_scene.0),
+        level: level.level,
+        ..HomeBasicInfo::default()
+    })
+}
+
+/// Official `Home::notifyHomeBasicInfo`.
+pub fn notify_basic_info(world: &mut World, to: Recipient) {
+    let Some(info) = basic_info(world) else {
+        return;
+    };
+    let notify = HomeBasicInfoNotify {
+        basic_info: Some(info),
+        ..HomeBasicInfoNotify::default()
+    };
+    send(world, to, notify);
 }
 
 /// Official `onHomeLevelChange`: blocks unlock, comfort is recounted and the spirit changes.
@@ -218,8 +256,10 @@ pub(crate) fn owner_of_root(world: &World) -> Uid {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::HomeBasicInfoNotify;
+
     use super::*;
-    use crate::testing::{CHAIR, EXTERIOR, drain_events, piece, tables, world};
+    use crate::testing::{CHAIR, EXTERIOR, OWNER, drain_events, piece, tables, world};
 
     fn level(level: u32, exp: u64) -> HomeLevel {
         HomeLevel { level, exp }
@@ -268,9 +308,41 @@ mod tests {
     }
 
     #[test]
+    fn added_exp_tells_everyone_in_the_home_the_new_basic_info() {
+        let mut world = world();
+
+        add_home_exp(&mut world, 120, HomeExpReason::Gm);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let [out] = sent.try_into().unwrap();
+        assert_eq!(out.to, Recipient::World { except: None });
+        let info = HomeBasicInfoNotify::try_from(out.packet)
+            .unwrap()
+            .basic_info
+            .unwrap();
+        assert_eq!((info.level, info.exp), (1, 120));
+        assert_eq!(info.home_owner_uid, OWNER.0);
+    }
+
+    #[test]
+    fn home_basic_info_takes_level_and_exp_from_home_level() {
+        let mut world = world();
+        let root = home_root(&world).unwrap();
+        world.entity_mut(root).insert(level(3, 120));
+
+        let info = basic_info(&world).unwrap();
+
+        assert_eq!((info.level, info.exp), (3, 120));
+        assert_eq!(info.home_owner_uid, OWNER.0);
+        assert!(!info.is_in_edit_mode);
+        assert_eq!(info.limited_shop_info.unwrap().uid, OWNER.0);
+    }
+
+    #[test]
     fn a_level_up_reports_each_module_whose_comfort_moved() {
         let mut world = world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
+        drain_events::<HomeComfortChanged>(&mut world);
         let root = home_root(&world).unwrap();
         let mut modules = world.get_mut::<HomeModules>(root).unwrap();
         let exterior = modules

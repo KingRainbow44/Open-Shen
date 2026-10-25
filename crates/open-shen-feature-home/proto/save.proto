@@ -1,0 +1,97 @@
+syntax = "proto3";
+package open_shen.feature_home;
+
+// The `feature-home/home` part, after official `PlayerHomeCompBin`.
+message HomeCompBin {
+  uint32 first_module = 1;
+  repeated uint32 modules = 2;
+  repeated uint32 seen_modules = 3;
+  // Furniture item ids, as official `unlocked_furniture_id_set`.
+  repeated uint32 formulas = 4;
+  repeated uint32 suites = 5;
+  repeated uint32 bgms = 6;
+  int32 friend_option = 7;
+  repeated uint32 level_rewards_taken = 8;
+  AccrualBin coin = 9;
+  AccrualBin fetter = 10;
+  repeated MakeSlotBin make_slots = 11;
+  // Furniture item id to times made.
+  map<uint32, uint32> make_times = 12;
+  repeated HelpRecordBin helped_by = 13;
+  LimitedShopInfoBin shop = 14;
+  repeated CompanionBin companions = 15;
+  repeated RewardEventBin pending_rewards = 16;
+  HomeSnapshotBin snapshot = 17;
+}
+
+message AccrualBin {
+  uint32 stored = 1;
+  fixed32 last_secs = 2;
+  // False until the open state starts it, as official `last_refresh_time` 0.
+  bool started = 3;
+}
+
+// One slot in index order.
+message MakeSlotBin {
+  uint32 make_id = 1;
+  uint32 avatar_id = 2;
+  fixed32 begin_secs = 3;
+  uint32 duration_secs = 4;
+  uint32 accelerated_secs = 5;
+}
+
+message HelpRecordBin {
+  uint32 uid = 1;
+  string name = 2;
+  uint32 icon = 3;
+  fixed32 time_secs = 4;
+}
+
+message LimitedShopInfoBin {
+  fixed64 last_refresh_ms = 1;
+  repeated DjinnSpotBin djinn = 2;
+}
+
+message DjinnSpotBin {
+  uint32 module = 1;
+  uint32 scene = 2;
+  uint32 block = 3;
+  uint32 index = 4;
+}
+
+message CompanionBin {
+  uint32 avatar_id = 1;
+  repeated uint32 finished_talks = 2;
+  repeated uint32 finished_events = 3;
+}
+
+message RewardEventBin {
+  uint32 order = 1;
+  uint32 event_id = 2;
+  uint32 random_position = 3;
+  uint32 guid = 4;
+}
+
+// The cached home facts, after official `HomeSnapshotBin`.
+message HomeSnapshotBin {
+  uint32 cur_module = 1;
+  reserved 2;
+  uint32 trust_level = 3;
+  repeated uint32 deployed = 4;
+  repeated SceneSuitesBin suites = 5;
+  // Module id to comfort, every module 052 reported.
+  map<uint32, uint32> module_comfort = 6;
+  // Furniture item id to its placed count in the current module.
+  map<uint32, uint32> furniture_counts = 7;
+}
+
+message SceneSuitesBin {
+  uint32 scene = 1;
+  reserved 2;
+  repeated SuiteBin summon_suites = 3;
+}
+
+message SuiteBin {
+  uint32 suite_id = 1;
+  uint32 guid = 2;
+}

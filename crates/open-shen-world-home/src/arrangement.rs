@@ -10,13 +10,14 @@ use open_shen_proto::game::{
     WeekendDjinnInfo,
 };
 use open_shen_resources::{DefaultArrangement, DefaultFurniture};
-use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Vec3};
+use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid, Vec3};
 
 use crate::comfort::{SceneComfort, module_comfort};
 use crate::edit::EditState;
 use crate::error::HomeError;
 use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
 use crate::frames::{HomePictureFrames, sync_frames};
+use crate::module::ModuleState;
 use crate::plant::{HomeFields, sync_fields};
 use crate::scenes::LiveScenes;
 
@@ -587,21 +588,11 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     *module = next;
 
     let comfort_after = module_comfort(tables, module, level).total;
-    let changed = HomeArrangementChanged {
-        owner,
-        module_id,
-        scene_id,
-        furniture_counts: module.arrange_counts(),
-        placed_avatars: module.placed_avatars(),
-        suites_with_avatar: proposed
-            .blocks
-            .values()
-            .flat_map(|block| &block.suites)
-            .filter(|suite| suite.allow_summon)
-            .map(|suite| suite.suite_id)
-            .collect(),
-        unlocked_blocks: proposed.unlocked_blocks(),
-    };
+    // A new house also empties the old room and fills the new one, so 075 drops stale suites.
+    let changed: Vec<_> = synced
+        .iter()
+        .map(|scene| arrangement_changed(owner, module, scene))
+        .collect();
 
     let mut entity = world.entity_mut(root);
     if let Some(mut state) = entity.get_mut::<EditState>() {
@@ -623,7 +614,9 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         crate::spawn::respawn(world, scene_id);
     }
 
-    emit(world, changed);
+    for event in changed {
+        emit(world, event);
+    }
     if comfort_after != comfort_before {
         let modules = vec![ModuleComfort {
             module_id,
@@ -632,6 +625,29 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         emit(world, HomeComfortChanged { owner, modules });
     }
     Ok(())
+}
+
+/// What 075 copies after `scene` of `module` changed or became current.
+pub(crate) fn arrangement_changed(
+    owner: Uid,
+    module: &ModuleState,
+    scene: &SceneArrangement,
+) -> HomeArrangementChanged {
+    HomeArrangementChanged {
+        owner,
+        module_id: module.module_id,
+        scene_id: scene.scene_id,
+        furniture_counts: module.arrange_counts(),
+        placed_avatars: module.placed_avatars(),
+        suites_with_avatar: scene
+            .blocks
+            .values()
+            .flat_map(|block| &block.suites)
+            .filter(|suite| suite.allow_summon)
+            .map(|suite| (suite.suite_id, suite.guid))
+            .collect(),
+        unlocked_blocks: scene.unlocked_blocks(),
+    }
 }
 
 /// Official `HomeWorld::changeRoomScene`: the new room spawns and the old one goes.
@@ -808,5 +824,24 @@ mod tests {
         assert_eq!(live.exterior, old.exterior);
         assert_eq!(scene_entity(&world, OTHER_ROOM), Some(live.room));
         assert!(world.get_entity(old.room).is_err());
+    }
+
+    #[test]
+    fn a_new_main_house_reports_the_new_room_and_empties_the_old_one() {
+        use crate::testing::{EXTERIOR, OTHER_HOUSE, OTHER_ROOM, ROOM, drain_events, piece};
+
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        drain_events::<HomeArrangementChanged>(&mut world);
+        let mut proposed = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
+        proposed.blocks.get_mut(&1).unwrap().deployed = vec![piece(OTHER_HOUSE, 50)];
+        proposed.main_house = Some(piece(OTHER_HOUSE, 50));
+
+        apply(&mut world, proposed).unwrap();
+
+        let changed = drain_events::<HomeArrangementChanged>(&mut world);
+        let scenes: Vec<SceneId> = changed.iter().map(|event| event.scene_id).collect();
+        assert_eq!(scenes, [EXTERIOR, ROOM, OTHER_ROOM]);
+        assert!(changed[1].suites_with_avatar.is_empty());
     }
 }

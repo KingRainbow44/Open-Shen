@@ -120,6 +120,36 @@ and info hooks, and the moderation callout.
     admin and log back in within 20 s (the world still asleep); the wish menu no longer shows it.
   - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
+- `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
+  events routed to the owner's player side (here or through the locator), 075's first realm,
+  unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
+  per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
+  home loaded), and the `FurnitureMakeHelp` offline op handler (the help's own time).
+  `EnterHome` has no executor until 033's.
+  - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
+    trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
+  - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running
+    craft while the owner is offline; after the owner logs in the craft is sped up once, and the
+    craft screen lists the friend's help at the time it was given.
+- `home_world.rs`: Home requests run in the home world with the requester's player side:
+  `HomeUpdateArrangementInfoReq` (052's `check_update` with the owner's furniture, avatars,
+  suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
+  a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
+  `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
+  `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
+  notify on a player's first home scene of the world (the owner's unlocks, friend option and,
+  for a home without a realm, `first_module` applied first) and after a room change.
+  - [ ] **In-game:** with home hosting (033), enter edit mode, place an owned furnishing, save;
+    the save succeeds, and placing one more than owned is refused.
+  - [ ] **In-game:** with home hosting (033), enter the realm; the trust rank, realm and
+    adeptal energy on the realm screen match the server's.
+  - [ ] **In-game:** with home hosting (033), change the realm layout from the Tubby menu; the
+    new realm loads.
+  - [ ] **In-game:** with home hosting (033), visit a friend's home on a Saturday and buy from
+    the merchant; the goods arrive and the count drops for the owner too.
+  - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
+    `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
+    the merchant's goods; the loading finishes, the seeds are taken and the goods list.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
@@ -380,7 +410,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
     and finishing it still records its stars and opens the next chamber.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
-  cannot fail) and `Rejected`; no handler uses it yet.
+  cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the

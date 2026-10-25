@@ -176,7 +176,7 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
 }
 
 /// Official `notifyFieldData`: the changed field to everyone in the home.
-pub(crate) fn notify_field(world: &mut World, field_guid: u32) {
+pub fn notify_field(world: &mut World, field_guid: u32) {
     let field = crate::plant::field_list(world)
         .into_iter()
         .find(|field| field.field_guid == field_guid);

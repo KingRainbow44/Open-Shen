@@ -1,0 +1,63 @@
+# Index of `open-shen-feature-home/`
+
+The Serenitea Pot, player side (plan 075): realms, furniture formulas, suites and music, trust
+rank rewards, the realm currency jar and companionship exp, furniture crafting, companions, the
+wood exchange, the merchant's owner copy and the entry checks. The home world itself is 052's.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_home`.
+- `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
+- `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
+  events keyed by order and served highest first with the suite's guid,
+  `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).
+  - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon
+    appears and claiming grants it once.
+  - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the
+    moved suite.
+  - [ ] **In-game:** talk to a placed companion, relog; the talk stays finished.
+- `src/enter.rs`: `EnterHome`, `EnterTarget`, `TryEnterHomeReq`'s player-side checks; a refusal
+  is answered here, anything else is the game's.
+  - [ ] **In-game:** blocked on recovering `TryEnterHomeReq`'s 7.2 id: before choosing a realm,
+    use the pot; the client shows the realm not unlocked.
+- `src/lib.rs`: `PLUGIN`, the open state ids, the login burst at `RANK_HOME`, the player event
+  router.
+- `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
+  (fast finish, the return talent, first-make `AddHomeExp`), cancel, friend help, the finish timer.
+  - [ ] **In-game:** blocked on recovering the 7.2 ids of `FurnitureMakeStartReq` and
+    `TakeFurnitureMakeReq`: start a furniture craft, relog after its time, claim; the furniture
+    arrives in the furnishing inventory and trust rank exp rises on the first craft only.
+  - [ ] **In-game:** blocked on recovering `FurnitureMakeReq`'s 7.2 id: at each trust rank
+    reached, open the furniture craft screen; the slot count matches the level row's
+    `furnitureMakeSlotCount`.
+- `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids).
+- `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/resource.rs`: `Accrual`, `RealmResources`, `Terms`, `accrue`, `take_all`, `next_refresh`,
+  the refresh timer and both take requests.
+  - [ ] **In-game:** blocked on recovering `HomeResourceTakeHomeCoinReq`'s 7.2 id: wait two
+    hours with comfort above zero, open the realm currency jar; the stored amount matches rate
+    times hours and claiming adds it to the currency.
+- `src/return_share.rs`: The furniture return talent's parser and material share.
+- `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
+- `src/snapshot.rs`: `HomeSnapshot`, `ArrangementFacts`, `on_arrangement`, `on_comfort`,
+  `on_level`, `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts.
+  - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
+    in again outside the home; the furnishing inventory shows that piece as placed.
+- `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
+- `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
+  unregistered: 7.2 has no command id for its request).
+- `src/unlock.rs`: `HomeUnlock`, the first realm choice, the unlock item ops, seen realms, the
+  friend option and the comp info, formula, suite and bgm notifies.
+  - [ ] **In-game:** finish the Serenitea Pot unlock, choose a realm; the realm choice closes.
+  - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
+    as craftable at the craft screen.
+- `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
+  realm currency, companion talks, rewards and companionship exp).
+- `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
+  - [ ] **In-game:** blocked on recovering `HomeExchangeWoodReq`'s 7.2 id: at the wood exchange,
+    trade exchange materials (ores) for a wood; the costs and gains match the row.
+- `tests/pack.rs`: The open state ids, slot counts and constants against the 7.2 pack.

@@ -1,0 +1,501 @@
+//! Home glue: 052's home events to the owner's player side, 075's facts and exp to the home.
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_home::make::{self, HelpRecord};
+use open_shen_feature_home::shop::{self, DjinnSpot};
+use open_shen_feature_home::unlock::HomeModuleId;
+use open_shen_feature_home::{
+    AddHomeExp, ArrangementFacts, FriendEnterHomeOptionChanged, HomeCreated, HomeExpReason,
+    HomeUnlocksChanged, snapshot,
+};
+use open_shen_transport::proto::{OfflineOp, offline_op};
+use open_shen_types::Uid;
+use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
+use open_shen_world_home::{
+    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
+    home_root,
+};
+use tracing::{debug, warn};
+
+use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
+use crate::save::offline::OfflineOpRejected;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_event(arrangement_changed);
+    r.on_event(comfort_changed);
+    r.on_event(level_changed);
+    r.on_event(shop_refreshed);
+    r.on_event(home_created);
+    r.on_event(unlocks_changed);
+    r.on_event(friend_option_changed);
+    r.on_intent(add_exp);
+    super::home_world::register(r);
+}
+
+/// Runs `f` on the owner's player entity: here, else in the world the locator names.
+fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + Send + 'static) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
+        return f(world, player);
+    }
+    defer(world, move |cx| {
+        let Some(handle) = cx.env().login.locator.world_of(owner) else {
+            return debug!("home event for {owner}, who is offline, dropped");
+        };
+        cx.env().login.spawn(async move {
+            let ran = handle.run(
+                move |cx| match cx.world.resource::<PlayerIndex>().get(owner) {
+                    Some(player) => f(cx.world, player),
+                    None => debug!("home event for {owner}, who moved on, dropped"),
+                },
+            );
+            if let Err(error) = ran.await {
+                debug!("home event for {owner} not delivered: {error}");
+            }
+        });
+    });
+}
+
+fn is_home_of(world: &World, owner: Uid) -> bool {
+    let here = world.get_resource::<WorldOwner>();
+    here.is_some_and(|here| here.kind == WorldKind::Home && here.uid == owner)
+}
+
+/// What `in_home` does when no home world of the owner is loaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unloaded {
+    /// Kept for the restore, as 075 copies its facts into the home aggregate.
+    Queue(HomeFact),
+    /// Logged with `warn!`, as official `findMyHome` drops what finds no home.
+    Drop,
+}
+
+/// Runs `f` in the owner's loaded home world, else queues or drops it.
+fn in_home(
+    world: &mut World,
+    owner: Uid,
+    what: &'static str,
+    unloaded: Unloaded,
+    f: impl FnOnce(&mut World) + Send + 'static,
+) {
+    if is_home_of(world, owner) {
+        return f(world);
+    }
+    defer(world, move |cx| {
+        let key = WorldKey {
+            kind: WorldKind::Home,
+            owner,
+        };
+        let Some(handle) = cx.env().directory.get(key) else {
+            let Unloaded::Queue(fact) = unloaded else {
+                return warn!("{what} for {owner} dropped: no home world loaded");
+            };
+            debug!("{what} for {owner} queued until the home loads");
+            return cx.env().home_pending.push(owner, fact, Box::new(f));
+        };
+        cx.env().login.spawn(async move {
+            if let Err(error) = handle.run(move |cx| f(cx.world)).await {
+                warn!("{what} for {owner} not delivered: {error}");
+            }
+        });
+    });
+}
+
+/// Runs what reached the owner's home while it was unloaded; 033's `start_home` calls it last.
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn apply_pending(cx: &mut WorldCx<'_>) {
+    let owner = cx.world.resource::<WorldOwner>().uid;
+    for call in cx.env().home_pending.take(owner) {
+        call(cx.world);
+    }
+}
+
+fn arrangement_changed(world: &mut World, event: &HomeArrangementChanged) {
+    let facts = ArrangementFacts {
+        module: HomeModuleId(event.module_id),
+        scene: event.scene_id,
+        deployed: event.placed_avatars.clone(),
+        suites: event.suites_with_avatar.clone(),
+        furniture_counts: event.furniture_counts.clone(),
+    };
+    on_owner(world, event.owner, move |world, player| {
+        snapshot::on_arrangement(world, player, facts);
+    });
+}
+
+fn comfort_changed(world: &mut World, event: &HomeComfortChanged) {
+    let modules = event
+        .modules
+        .iter()
+        .map(|entry| (HomeModuleId(entry.module_id), entry.comfort))
+        .collect();
+    on_owner(world, event.owner, move |world, player| {
+        snapshot::on_comfort(world, player, modules);
+    });
+}
+
+fn level_changed(world: &mut World, event: &HomeLevelChanged) {
+    let level = event.level;
+    on_owner(world, event.owner, move |world, player| {
+        snapshot::on_level(world, player, level);
+    });
+}
+
+fn shop_refreshed(world: &mut World, event: &HomeShopRefreshed) {
+    let refresh = event.refresh;
+    let djinn = event
+        .djinn
+        .iter()
+        .map(|(module, spot)| DjinnSpot {
+            module: HomeModuleId(*module),
+            scene: spot.scene_id,
+            block: spot.block,
+            index: spot.index,
+        })
+        .collect();
+    on_owner(world, event.owner, move |world, player| {
+        shop::on_refreshed(world, player, refresh, djinn);
+    });
+}
+
+fn home_created(world: &mut World, event: &HomeCreated) {
+    let module = event.module.0;
+    in_home(
+        world,
+        event.uid,
+        "first home module",
+        Unloaded::Queue(HomeFact::FirstModule),
+        move |world| {
+            if let Err(error) = open_shen_world_home::module::choose_first_module(world, module) {
+                warn!("first home module {module} refused: {error}");
+            }
+        },
+    );
+}
+
+fn unlocks_changed(world: &mut World, event: &HomeUnlocksChanged) {
+    let unlocks = HomeUnlocks {
+        modules: event.modules.clone(),
+        suites: event.suites.clone(),
+        bgms: event.bgms.clone(),
+    };
+    in_home(
+        world,
+        event.uid,
+        "home unlocks",
+        Unloaded::Queue(HomeFact::Unlocks),
+        move |world| {
+            if let Some(root) = home_root(world) {
+                world.entity_mut(root).insert(unlocks);
+            }
+        },
+    );
+}
+
+fn friend_option_changed(world: &mut World, event: &FriendEnterHomeOptionChanged) {
+    let option = event.option.0 as u32;
+    in_home(
+        world,
+        event.owner,
+        "home friend option",
+        Unloaded::Queue(HomeFact::FriendOption),
+        move |world| {
+            if let Some(root) = home_root(world)
+                && let Some(mut card) = world.get_mut::<HomeOwnerCard>(root)
+            {
+                card.enter_option = option;
+            }
+        },
+    );
+}
+
+fn add_exp(world: &mut World, intent: AddHomeExp) {
+    let reason = match intent.reason {
+        HomeExpReason::FurnitureMake => open_shen_world_home::HomeExpReason::FurnitureMake,
+    };
+    let exp = u64::from(intent.exp);
+    in_home(
+        world,
+        intent.owner,
+        "home exp",
+        Unloaded::Drop,
+        move |world| {
+            add_home_exp(world, exp, reason);
+        },
+    );
+}
+
+/// Official `FurnitureMake::onOfflineOpExec`: the help keeps its own time, the speedup is now.
+pub(crate) fn on_furniture_help(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::FurnitureMakeHelp(help)) = &op.op else {
+        return Err(OfflineOpRejected("not a furniture help".to_owned()));
+    };
+    let now = world.resource::<WallClock>().now();
+    let now_secs = u32::try_from(now.0 / 1000).unwrap_or(u32::MAX);
+    let helper = HelpRecord {
+        uid: Uid(help.helper_uid),
+        name: help.helper_name.clone(),
+        icon: help.helper_icon,
+        time_secs: if help.time_secs == 0 {
+            now_secs
+        } else {
+            help.time_secs
+        },
+    };
+    make::apply_help(world, player, helper);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_data::{OfflineOpRow, OfflineOpSeq};
+    use open_shen_protobuf::Message;
+    use open_shen_transport::proto::FurnitureMakeHelp;
+    use open_shen_types::UnixMillis;
+
+    use std::collections::BTreeSet;
+
+    use open_shen_feature_home::HomeSnapshot;
+    use open_shen_proto::game::FriendEnterHomeOption;
+    use open_shen_world_home::HomeLevel;
+
+    use super::*;
+    use crate::login::{LoginEpoch, OnlineEntry};
+    use crate::runtime::testing::{LEVEL, big, fixture_pack, within};
+    use crate::runtime::{RuntimeEnv, WorldHandle};
+    use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable, RunStop};
+
+    const OWNER: Uid = Uid(10001);
+    const HELPER: Uid = Uid(10002);
+    /// Before the apply time the test's wall clock reads.
+    const HELP_SECS: u32 = 1_795_000_000;
+    const HOME: WorldKey = WorldKey {
+        kind: WorldKind::Home,
+        owner: OWNER,
+    };
+
+    fn env() -> RuntimeEnv {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_home::PLUGIN);
+        registrar.add(open_shen_feature_home::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let mut env = crate::runtime::testing::env(registrar.finish().unwrap());
+        env.data = Arc::new(fixture_pack());
+        env
+    }
+
+    /// Returns once `world` ran the calls its last input deferred.
+    async fn drained(world: &WorldHandle) {
+        world.run(|_| {}).await.unwrap();
+    }
+
+    /// `OWNER` online in its own big world, as login leaves it.
+    async fn owner_online(env: &RuntimeEnv) -> WorldHandle {
+        let world = env.directory.get_or_start(big(OWNER.0), env);
+        world
+            .run(|cx| {
+                spawn_player(cx.world, OWNER).unwrap();
+            })
+            .await
+            .unwrap();
+        let online = OnlineEntry {
+            world: world.clone(),
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: open_shen_types::AccountId(1),
+            permissions: open_shen_types::PermissionSet::empty(),
+            created_at: UnixMillis(0),
+        };
+        env.login.locator.insert(OWNER, online);
+        world
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fact_sent_while_the_home_is_unloaded_reaches_the_restored_home() {
+        let env = env();
+        let big = env.directory.get_or_start(big(OWNER.0), &env);
+        let unlocks = HomeUnlocksChanged {
+            uid: OWNER,
+            modules: BTreeSet::from([4]),
+            suites: BTreeSet::from([31]),
+            bgms: BTreeSet::new(),
+        };
+        big.run(move |cx| emit(cx.world, unlocks)).await.unwrap();
+        drained(&big).await;
+
+        let home = env.directory.get_or_start(HOME, &env);
+        let copied = home
+            .run(|cx| {
+                apply_pending(cx);
+                let root = home_root(cx.world).unwrap();
+                cx.world.get::<HomeUnlocks>(root).cloned()
+            })
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(copied.modules, BTreeSet::from([4]));
+        assert_eq!(copied.suites, BTreeSet::from([31]));
+        assert!(env.home_pending.take(OWNER).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fact_changed_twice_while_the_home_is_unloaded_is_kept_once() {
+        let env = env();
+        let big = env.directory.get_or_start(big(OWNER.0), &env);
+        let option = |option| FriendEnterHomeOptionChanged {
+            owner: OWNER,
+            option,
+        };
+        let (first, second) = (
+            option(FriendEnterHomeOption::DIRECT),
+            option(FriendEnterHomeOption::REFUSE),
+        );
+        big.run(move |cx| {
+            emit(cx.world, first);
+            emit(cx.world, second);
+        })
+        .await
+        .unwrap();
+        drained(&big).await;
+
+        let pending = env.home_pending.take(OWNER);
+        let count = pending.len();
+        let home = env.directory.get_or_start(HOME, &env);
+        let kept = home
+            .run(move |cx| {
+                pending.into_iter().for_each(|call| call(cx.world));
+                let root = home_root(cx.world).unwrap();
+                cx.world.get::<HomeOwnerCard>(root).unwrap().enter_option
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(count, 1);
+        assert_eq!(kept, FriendEnterHomeOption::REFUSE.0 as u32);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn add_home_exp_without_a_loaded_home_is_dropped() {
+        let env = env();
+        let big = owner_online(&env).await;
+        let exp = AddHomeExp {
+            owner: OWNER,
+            exp: 60,
+            reason: HomeExpReason::FurnitureMake,
+        };
+        big.run(move |cx| request(cx.world, exp)).await.unwrap();
+        drained(&big).await;
+
+        assert!(env.home_pending.take(OWNER).is_empty());
+        let home = env.directory.get_or_start(HOME, &env);
+        let level = home
+            .run(|cx| {
+                apply_pending(cx);
+                let root = home_root(cx.world).unwrap();
+                cx.world.get::<HomeLevel>(root).copied()
+            })
+            .await
+            .unwrap();
+        assert_eq!(level, Some(HomeLevel::default()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn home_level_changed_reaches_the_owner_in_another_world() {
+        let env = env();
+        let big = owner_online(&env).await;
+        let home = env.directory.get_or_start(HOME, &env);
+        let changed = HomeLevelChanged {
+            owner: OWNER,
+            level: 4,
+            exp: 10,
+        };
+
+        home.run(move |cx| emit(cx.world, changed)).await.unwrap();
+        drained(&home).await;
+
+        let level = within(async {
+            loop {
+                let level = big
+                    .run(|cx| {
+                        let player = cx.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+                        HomeSnapshot::of(cx.world, player).trust_level
+                    })
+                    .await
+                    .unwrap();
+                if level != 0 {
+                    return level;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        assert_eq!(level, 4);
+    }
+
+    fn help_op() -> OfflineOp {
+        let help = FurnitureMakeHelp {
+            helper_uid: HELPER.0,
+            helper_name: "Friend".to_owned(),
+            helper_icon: 7,
+            time_secs: HELP_SECS,
+            ..FurnitureMakeHelp::default()
+        };
+        OfflineOp {
+            op: Some(offline_op::Op::FurnitureMakeHelp(help)),
+            ..OfflineOp::default()
+        }
+    }
+
+    #[test]
+    fn the_furniture_help_kind_is_three() {
+        let op = help_op();
+
+        let field = op.encode_to_vec()[0] >> 3;
+
+        assert_eq!(field, 3);
+        let kind = OfflineOpKind::of(op.op.as_ref().unwrap());
+        assert_eq!(kind, OfflineOpKind::FurnitureMakeHelp);
+        assert_eq!(kind as u32, 3);
+    }
+
+    #[test]
+    fn the_help_offline_op_applies_once() {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<Outbox>();
+        world.insert_resource(GameData(Arc::new(fixture_pack())));
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        let player = spawn_player(&mut world, OWNER).unwrap();
+        let table = OfflineOpTable::from([(
+            OfflineOpKind::FurnitureMakeHelp,
+            on_furniture_help as OfflineOpHandler,
+        )]);
+        let rows = [OfflineOpRow {
+            seq: OfflineOpSeq(1),
+            kind: OfflineOpKind::FurnitureMakeHelp as u32,
+            payload: help_op().encode_to_vec(),
+            created_at: UnixMillis(1_000),
+        }];
+
+        let mut apply = |row: &OfflineOpRow| offline::apply(&mut world, player, &table, row);
+        let (cursor, first) = offline::run(OfflineOpSeq(0), &rows, &mut apply);
+        let (again, second) = offline::run(cursor, &rows, &mut apply);
+
+        assert_eq!((first, second), (RunStop::Done, RunStop::Done));
+        assert_eq!((cursor, again), (OfflineOpSeq(1), OfflineOpSeq(1)));
+        let [helped] = make::making(&world, player).helped_by.try_into().unwrap();
+        assert_eq!(
+            (helped.uid, helped.name.as_str(), helped.icon),
+            (HELPER, "Friend", 7)
+        );
+        assert_eq!(helped.time_secs, HELP_SECS);
+    }
+}

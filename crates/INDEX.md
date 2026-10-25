@@ -32,6 +32,8 @@ in `src/`.
   Capturing Radiance, the wish request, Epitomized Path, wish records and the history authkey.
 - `open-shen-feature-gcg/`: The card game, player side: owned cards, decks and their packets, cards
   from items, Invokation level and exp, level challenges and the settle, the duel link to multi.
+- `open-shen-feature-home/`: The Serenitea Pot, player side: realms, formulas, suites and music,
+  trust rank rewards, realm currency and companionship exp, furniture crafting, companions, wood.
 - `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
   first-login and bag overflow mails.
 - `open-shen-feature-match/`: Matchmaking, player side: the match state and its packets, calls to

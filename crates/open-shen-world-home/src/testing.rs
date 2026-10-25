@@ -65,6 +65,7 @@ fn level(level: u32, exp: u32, comfort_limit: u32, outdoor: u32) -> HomeLevelRow
         djinn_gadget_id: GadgetId(77015000 + level),
         limit_shop_goods_count: 3,
         outdoor_unlock_block_count: outdoor,
+        ..HomeLevelRow::default()
     }
 }
 
@@ -270,11 +271,13 @@ pub(crate) fn tables() -> HomeTables {
                     avatar_id: COMPANION,
                     furniture_id: COMPANION_FURNITURE,
                     npc_id: NpcId(9047),
+                    ..HomeNpcRow::default()
                 },
                 HomeNpcRow {
                     avatar_id: SECOND_COMPANION,
                     furniture_id: ItemId(368102),
                     npc_id: NpcId(9048),
+                    ..HomeNpcRow::default()
                 },
             ],
         )
@@ -330,6 +333,7 @@ pub(crate) fn tables() -> HomeTables {
             (ROOM, room_save()),
             (OTHER_ROOM, room_save()),
         ]),
+        ..HomeTables::default()
     }
 }
 

@@ -73,6 +73,9 @@ pub fn change_edit_mode(world: &mut World, uid: Uid, enter: bool) -> Result<(), 
         ..HomePreChangeEditModeNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+    crate::root::notify_basic_info(world, Recipient::Player(uid));
+    let comfort = crate::comfort::info_notify(world);
+    send(world, Recipient::Player(uid), comfort);
     Ok(())
 }
 
@@ -149,6 +152,8 @@ fn within(since: Option<UnixMillis>, now: UnixMillis, cooldown: Duration) -> boo
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{HomeBasicInfoNotify, HomeComfortInfoNotify};
+
     use super::*;
     use crate::module::choose_first_module;
     use crate::testing::{EXTERIOR, GUEST, OWNER, const_values, pack, scene_tables, world};
@@ -222,6 +227,22 @@ mod tests {
         assert!(notify.is_enter_edit_mode);
         enter_finish(&mut world, OWNER).unwrap();
         assert_eq!(mode(&world), EditMode::Editing);
+    }
+
+    #[test]
+    fn changing_edit_mode_tells_the_owner_the_basic_and_comfort_info() {
+        let mut world = edit_world();
+
+        change_edit_mode(&mut world, OWNER, true).unwrap();
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let to_owner = sent.iter().all(|out| out.to == Recipient::Player(OWNER));
+        let packets = sent.into_iter().map(|out| out.packet);
+        let [_, basic, comfort] = packets.collect::<Vec<_>>().try_into().unwrap();
+        let basic = HomeBasicInfoNotify::try_from(basic).unwrap();
+        assert!(to_owner);
+        assert!(basic.basic_info.unwrap().is_in_edit_mode);
+        assert!(HomeComfortInfoNotify::try_from(comfort).is_ok());
     }
 
     #[test]

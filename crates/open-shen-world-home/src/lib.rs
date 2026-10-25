@@ -28,8 +28,10 @@ pub use events::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed,
     HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
 };
-pub use handlers::notify_after_init;
-pub use root::{HomeExpReason, HomeLevel, add_home_exp, home_root, restore_home};
+pub use handlers::{notify_after_init, notify_field};
+pub use root::{
+    HomeExpReason, HomeLevel, add_home_exp, basic_info, home_root, notify_basic_info, restore_home,
+};
 pub use shop::{HomeShopPools, HomeWeekClock};
 pub use validate::ArrangementFacts;
 

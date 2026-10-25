@@ -1,0 +1,66 @@
+# open_shen.feature_home; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AccrualBin
+  field 1 stored uint32 implicit
+  field 2 last_secs fixed32 implicit
+  field 3 started bool implicit
+message CompanionBin
+  field 1 avatar_id uint32 implicit
+  field 2 finished_talks uint32 repeated
+  field 3 finished_events uint32 repeated
+message DjinnSpotBin
+  field 1 module uint32 implicit
+  field 2 scene uint32 implicit
+  field 3 block uint32 implicit
+  field 4 index uint32 implicit
+message HelpRecordBin
+  field 1 uid uint32 implicit
+  field 2 name string implicit
+  field 3 icon uint32 implicit
+  field 4 time_secs fixed32 implicit
+message HomeCompBin
+  field 1 first_module uint32 implicit
+  field 2 modules uint32 repeated
+  field 3 seen_modules uint32 repeated
+  field 4 formulas uint32 repeated
+  field 5 suites uint32 repeated
+  field 6 bgms uint32 repeated
+  field 7 friend_option int32 implicit
+  field 8 level_rewards_taken uint32 repeated
+  field 9 coin AccrualBin implicit
+  field 10 fetter AccrualBin implicit
+  field 11 make_slots MakeSlotBin repeated
+  field 12 make_times map<uint32,uint32> repeated
+  field 13 helped_by HelpRecordBin repeated
+  field 14 shop LimitedShopInfoBin implicit
+  field 15 companions CompanionBin repeated
+  field 16 pending_rewards RewardEventBin repeated
+  field 17 snapshot HomeSnapshotBin implicit
+message HomeSnapshotBin
+  field 1 cur_module uint32 implicit
+  reserved 2
+  field 3 trust_level uint32 implicit
+  field 4 deployed uint32 repeated
+  field 5 suites SceneSuitesBin repeated
+  field 6 module_comfort map<uint32,uint32> repeated
+  field 7 furniture_counts map<uint32,uint32> repeated
+message LimitedShopInfoBin
+  field 1 last_refresh_ms fixed64 implicit
+  field 2 djinn DjinnSpotBin repeated
+message MakeSlotBin
+  field 1 make_id uint32 implicit
+  field 2 avatar_id uint32 implicit
+  field 3 begin_secs fixed32 implicit
+  field 4 duration_secs uint32 implicit
+  field 5 accelerated_secs uint32 implicit
+message RewardEventBin
+  field 1 order uint32 implicit
+  field 2 event_id uint32 implicit
+  field 3 random_position uint32 implicit
+  field 4 guid uint32 implicit
+message SceneSuitesBin
+  field 1 scene uint32 implicit
+  reserved 2
+  field 3 summon_suites SuiteBin repeated
+message SuiteBin
+  field 1 suite_id uint32 implicit
+  field 2 guid uint32 implicit

@@ -293,6 +293,11 @@ message FriendAsked
   field 3 at_ms uint64 implicit
 message FriendRemoved
   field 1 uid uint32 implicit
+message FurnitureMakeHelp
+  field 1 helper_uid uint32 implicit
+  field 2 helper_name string implicit
+  field 3 helper_icon uint32 implicit
+  field 4 time_secs fixed32 implicit
 message GachaRecordData
   field 1 gacha_type uint32 implicit
   field 2 seq uint64 implicit
@@ -707,6 +712,7 @@ message NodeStartedNotify
 message OfflineOp
   field 1 grant_items GrantItems implicit oneof op
   field 2 gcg_settle GcgSettle implicit oneof op
+  field 3 furniture_make_help FurnitureMakeHelp implicit oneof op
   field 4 send_mail SendMail implicit oneof op
   field 5 audit_result AuditResult implicit oneof op
   field 6 charge_back ChargeBack implicit oneof op

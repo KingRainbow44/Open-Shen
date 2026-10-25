@@ -72,6 +72,7 @@ impl OfflineOpKind {
         match op {
             offline_op::Op::GrantItems(_) => Self::GrantItems,
             offline_op::Op::GcgSettle(_) => Self::GcgSettle,
+            offline_op::Op::FurnitureMakeHelp(_) => Self::FurnitureMakeHelp,
             offline_op::Op::SendMail(_) => Self::SendMail,
             offline_op::Op::AuditResult(_) => Self::AuditResult,
             offline_op::Op::ChargeBack(_) => Self::ChargeBack,
@@ -947,6 +948,7 @@ pub(crate) mod tests {
     fn offline_op_kind_numbers_match_the_oneof_field_numbers() {
         let ops = [
             offline_op::Op::GrantItems(GrantItems::default()),
+            offline_op::Op::FurnitureMakeHelp(Default::default()),
             offline_op::Op::SendMail(Default::default()),
             offline_op::Op::AuditResult(Default::default()),
             offline_op::Op::ChargeBack(Default::default()),
