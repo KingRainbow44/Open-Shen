@@ -13,7 +13,7 @@ use tracing::{debug, warn};
 use crate::exec::mixins::attach_ability;
 use crate::exec::predicates::{FeatureTags, GadgetEntityType};
 use crate::ids::InstancedAbilityId;
-use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState, Origin, remove_ability};
+use crate::instance::{Abilities, DEFAULT_OVERRIDE, Embryo, InitState, Origin, remove_ability};
 use crate::state::TalentParams;
 use crate::sync::send_ability_change;
 
@@ -92,28 +92,19 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     wanted
 }
 
-/// Diffs the entity's embryo instances against `wanted`, returning whether any changed; new
+/// Diffs the entity's embryo list against `wanted`, returning whether it changed; new
 /// instances take the talent specials into their server map, as official `ActorAbility::init`.
 pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) -> bool {
-    let current: Vec<(crate::ids::InstancedAbilityId, AbilityHash, AbilityKey)> = world
+    let current: Vec<Embryo> = world
         .get::<Abilities>(entity)
-        .map(|abilities| {
-            abilities
-                .iter()
-                .filter(|instance| instance.origin.is_embryo())
-                .map(|instance| (instance.id, instance.config.hash, instance.override_name))
-                .collect()
-        })
+        .map(|abilities| abilities.embryos().to_vec())
         .unwrap_or_default();
     let mut kept = vec![false; current.len()];
     let mut missing = Vec::new();
     for want in wanted {
-        let held = current
-            .iter()
-            .enumerate()
-            .position(|(index, (_, name, over))| {
-                !kept[index] && *name == want.name && *over == want.override_name
-            });
+        let held = current.iter().enumerate().position(|(index, embryo)| {
+            !kept[index] && embryo.name == want.name && embryo.override_name == want.override_name
+        });
         match held {
             Some(index) => kept[index] = true,
             None => missing.push(*want),
@@ -121,9 +112,18 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
     }
 
     let mut changed = false;
-    for ((id, _, _), kept) in current.iter().zip(&kept) {
+    for (embryo, kept) in current.iter().zip(&kept) {
         if !kept {
-            changed |= remove_ability(world, entity, *id);
+            let mut abilities = world
+                .get_mut::<Abilities>(entity)
+                .expect("held the embryo above");
+            abilities.drop_embryo(embryo.id);
+            let live = abilities.get(embryo.id);
+            // The client may have removed it and put its own ability at the id.
+            if live.is_some_and(|instance| instance.config.hash == embryo.name) {
+                remove_ability(world, entity, embryo.id);
+            }
+            changed = true;
         }
     }
 
@@ -941,6 +941,28 @@ mod tests {
             held,
             [AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, GRANTED]
         );
+    }
+
+    #[test]
+    fn a_removed_grant_leaves_a_client_instance_at_its_id() {
+        let mut harness = Harness::new();
+        let avatar = harness.avatar(OWNER);
+        grant(&mut harness, avatar, AbilitySource::Talent, vec![SHIELD]);
+        let id = harness
+            .world
+            .get::<Abilities>(avatar)
+            .unwrap()
+            .find_by_hash(SHIELD)
+            .unwrap();
+        remove_ability(&mut harness.world, avatar, id);
+        let data = harness.world.resource::<GameData>().0.clone();
+        let sword = data.ability().configs.by_hash(SWORD).unwrap().clone();
+        let mut abilities = harness.world.get_mut::<Abilities>(avatar).unwrap();
+        abilities.insert(Some(id), sword, DEFAULT_OVERRIDE, Origin::Client);
+
+        grant(&mut harness, avatar, AbilitySource::Talent, Vec::new());
+
+        assert!(names(&harness, avatar).contains(&(id.0, SWORD, Origin::Client)));
     }
 
     #[test]

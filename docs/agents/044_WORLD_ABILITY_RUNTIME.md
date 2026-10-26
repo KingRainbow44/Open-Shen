@@ -1423,3 +1423,44 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (`removals_sent_while_a_reload_begins_leave_the_avatar_whole`, seen failing first).
 - [11-21-2026] (06:55:00) In-game: after a guest joined and the host reloaded, the host's Kaeya
   and Traveler normal attacked and cast their skills on hits; the `init.rs` check is ticked.
+- [11-21-2026] (14:20:00) Skills locked after death, fixed on `fix/world-ability-skills-after-death`.
+  The 7.2 client answers its scene init with a `ClientAbilityChangeNotify` that echoes every
+  avatar and team embryo as `META_ADD_NEW_ABILITY`, same id, name and override (all 112 echoes of
+  a captured login matched). `add_new_ability` replaced each embryo with a `Client` instance, so
+  every later `ability_control_block` was empty: the `SceneTeamUpdateNotify` of the next
+  same-scene teleport or scene entry carried no embryos, the client rebuilt the avatars without
+  their skill abilities and E stopped casting until a relog. The deaths in the report only
+  followed such a teleport. Design: an add whose id holds an embryo of the same name and override
+  merges the client's override map into it and keeps its origin, server map and mixin state
+  (`the_client_echo_of_an_embryo_keeps_it_in_the_control_block`, seen failing first); any other
+  add is unchanged. Official 3.4 `addNewAbility` refuses a name the entity already holds
+  ("duplicate ability", a fail notify) and builds the control block from its own
+  `target_ability_id_list_`, never touched by a client add; merging silently instead of failing
+  is an agent pick, since the 7.2 client sends the echo on every init. In-game check recorded
+  unticked in `INDEX.md` (`src/meta.rs`).
+- [11-21-2026] (14:38:29) Review fix pass on `fix/world-ability-skills-after-death`. The
+  control block now comes from a server-owned embryo list on `Abilities`, as official
+  `target_ability_id_list_`: `add_ability` and the grant reconcile write it, `clear_abilities`
+  resets it, and client `META_ADD_NEW_ABILITY` and `META_REMOVE_ABILITY` only touch live
+  instances (`a_client_remove_of_an_embryo_leaves_the_control_block_whole`, seen failing first).
+  A client add of another ability at an embryo id is refused with `AbilityError::HeldEmbryo` and
+  an `AbilityInvocationFailNotify`, as official `addNewAbility`
+  (`a_client_add_of_another_name_at_an_embryo_id_is_refused`, seen failing first). The echo of a
+  held embryo no longer merges the client's override map; it returns without a fail, an agent
+  pick of a silent refusal over official's fail notify, since the 7.2 client sends it on every
+  init (the same notify's `REINIT_OVERRIDEMAP` sets the map anyway). Corrections to the 14:20
+  entry: v72 now decodes `AbilityMetaAddAbility`, so row 13 dispatches to `add_new_ability` and
+  the relay-only text above no longer holds for it; all three empty blocks in the captured
+  session (17:45:37, 17:49:06, 17:49:22) followed a same-scene `ENTER_GOTO`, so the trigger is
+  that teleport only (a despawned avatar's `clear_abilities` rebuilds its embryos); and the
+  client answered the first empty `SceneTeamUpdateNotify` at 17:45:38 with
+  `META_REMOVE_ABILITY` for every embryo of all four avatars (20, 23, 32 and 37).
+- [11-21-2026] (14:49:28) Second review fix pass on `fix/world-ability-skills-after-death`.
+  Correction to the 14:38 entry: official 3.4 never checks `target_ability_id_list_` on a client
+  add; `addNewAbility` refuses only a name in `ability_name_hash_set_` and `attachAbility` only an
+  id already in `applied_ability_map_`. `AbilityError::HeldEmbryo` now fires only while the
+  embryo's instance is live, so once the client removes it an add at that id is accepted and the
+  embryo stays in the control block
+  (`a_client_add_at_an_embryo_id_the_client_removed_is_accepted`, seen failing first). The grant
+  reconcile drops an embryo's live instance only when it still has the embryo's name
+  (`a_removed_grant_leaves_a_client_instance_at_its_id`, seen failing first).

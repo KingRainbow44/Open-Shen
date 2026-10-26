@@ -13,6 +13,8 @@ pub enum AbilityError {
     /// The 7.2 client adds abilities in a payload its protocol lacks, so no fail is sent.
     #[error("{0:?} has no ability instance {1:?}, maybe one the client added unseen")]
     Unseen(Entity, InstancedAbilityId),
+    #[error("{0:?} holds an embryo of another ability at {1:?}")]
+    HeldEmbryo(Entity, InstancedAbilityId),
     #[error("{0:?} has no modifier {1:?}")]
     NoModifier(Entity, InstancedModifierId),
     #[error("ability {0:?} has no modifier local id {1}")]

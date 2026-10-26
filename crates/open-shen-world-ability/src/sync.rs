@@ -22,18 +22,18 @@ use crate::values::{GlobalValues, ServerGlobalValues, scalar_entries};
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct PoseParameters(pub BTreeMap<i32, AnimatorParameterValueInfoPair>);
 
-/// Embryos in instance id order; client-added instances are not embryos.
+/// Official `getProtoAbilityControlBlock`: the server's embryo list, never the live instances.
 pub fn ability_control_block(world: &World, entity: Entity) -> AbilityControlBlock {
     let ability_embryo_list = world
         .get::<Abilities>(entity)
         .map(|abilities| {
             abilities
+                .embryos()
                 .iter()
-                .filter(|instance| instance.origin.is_embryo())
-                .map(|instance| AbilityEmbryo {
-                    ability_id: instance.id.0,
-                    ability_name_hash: instance.config.hash.0,
-                    ability_override_name_hash: instance.override_name.0.0,
+                .map(|embryo| AbilityEmbryo {
+                    ability_id: embryo.id.0,
+                    ability_name_hash: embryo.name.0,
+                    ability_override_name_hash: embryo.override_name.0.0,
                     ..AbilityEmbryo::default()
                 })
                 .collect()
