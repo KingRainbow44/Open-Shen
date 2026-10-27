@@ -219,6 +219,8 @@ authorities read.
   - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
     avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;
     E, Q and normal attacks work on every avatar without a relog.
+  - [x] **In-game:** log in, `tp` within the same scene, let monsters wipe the team and press
+    Revive; Amber's E casts (Baron Bunny appears, the cooldown starts) without a relog.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
