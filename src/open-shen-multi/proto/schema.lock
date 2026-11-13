@@ -38,6 +38,7 @@ message RoomBin
   field 10 server_seq uint32 repeated
   field 11 started_at_ms uint64 implicit
   field 12 rules_fingerprint uint64 implicit
+  field 13 pending_settles SettleBin repeated
 message SeatBin
   field 1 uid uint32 implicit
   field 2 game uint32 implicit
@@ -45,6 +46,9 @@ message SeatBin
   field 4 nickname string implicit
   field 5 head_avatar_id uint32 implicit
   field 6 head_costume_id uint32 implicit
+message SettleBin
+  field 1 uid uint32 implicit
+  field 2 settle bytes implicit
 message SocialBin
   field 1 friends open_shen.common.FriendBin repeated
   field 2 asks_in open_shen.common.FriendAskBin repeated

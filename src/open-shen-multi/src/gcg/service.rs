@@ -24,7 +24,7 @@ use super::create::{CreateData, plan, room_times, setup_retcode};
 use super::room::{
     Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_decks, seat_faces,
 };
-use super::snapshot::{failed_settles, restore, room_bin};
+use super::snapshot::{Restored, failed_settles, pending_bin, restore, room_bin};
 use super::wire::{self, RoomMeta};
 use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 use crate::config::GcgConfig;
@@ -138,15 +138,24 @@ struct Writes {
     halted: bool,
     /// Every settle is queued, so the snapshot goes once no write is in flight.
     settled: bool,
+    /// Settles not yet queued, stored in place of the room so a restart appends them as is.
+    pending: Vec<Settle>,
+    /// Held until `pending` is stored or saves give up, or a restart could replay a queued seat.
+    unsent: Option<Vec<Settle>>,
 }
 
-/// The operation count and each seat's server seq, which a replay must reach.
-type WriteKey = (usize, [u32; 2]);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WriteKey {
+    /// The operation count and each seat's server seq, which a replay must reach.
+    Room(usize, [u32; 2]),
+    /// The pending settle count, which only shrinks.
+    Settles(usize),
+}
 
 type WriteDone = (DuelId, Result<DataVersion, StoreError>, WriteKey);
 
-/// Whether every seat's settle of the duel is queued.
-type SettleDone = (DuelId, bool);
+/// The duel's settles that are not queued.
+type SettleDone = (DuelId, Vec<Settle>);
 
 /// One shard's rooms, run by one actor task so every room change is atomic.
 pub(super) struct Shard {
@@ -379,6 +388,15 @@ impl Shard {
         for id in expired {
             self.drop_room(id);
         }
+        let roomless: Vec<DuelId> = self
+            .writes
+            .keys()
+            .filter(|id| !self.rooms.contains_key(id))
+            .copied()
+            .collect();
+        for id in roomless {
+            self.write(id);
+        }
         while self.side_tasks.try_join_next().is_some() {}
     }
 
@@ -386,6 +404,9 @@ impl Shard {
     pub(super) fn restore(&mut self, stored: Vec<(u32, Versioned<RoomBin>)>) {
         let shared = Arc::clone(&self.shared);
         for (key, stored) in stored {
+            let Some(id) = self::key(key) else {
+                continue;
+            };
             let bin = stored.value;
             let failed = failed_settles(&bin);
             let restored = restore(
@@ -395,23 +416,26 @@ impl Shard {
                 UnixMillis::now().0,
                 now(),
             );
+            let mut writes = Writes {
+                version: stored.version,
+                ..Writes::default()
+            };
             match restored {
-                Ok(room) => {
-                    let id = room.id;
+                Ok(Restored::Room(room)) => {
                     shared.seat(&room);
-                    self.rooms.insert(id, room);
-                    let writes = Writes {
-                        version: stored.version,
-                        ..Writes::default()
-                    };
+                    self.rooms.insert(id, *room);
                     self.writes.insert(id, writes);
                     self.write(id);
                 }
+                Ok(Restored::Settles(settles)) => {
+                    writes.written = Some(WriteKey::Settles(settles.len()));
+                    self.writes.insert(id, writes);
+                    self.settle(id, settles);
+                }
                 Err(error) => {
                     error!("duel {key} not restored, settled as disconnected: {error}");
-                    if let Some(id) = self::key(key) {
-                        self.settle(id, failed);
-                    }
+                    self.writes.insert(id, writes);
+                    self.settle(id, failed);
                 }
             }
         }
@@ -452,6 +476,10 @@ impl Shard {
                 writes.retry_at = Some(now() + backoff);
             }
         }
+        self.send_settles(id);
+        let Some(writes) = self.writes.get_mut(&id) else {
+            return;
+        };
         if writes.settled {
             self.delete_snapshot(id);
             return;
@@ -459,17 +487,20 @@ impl Shard {
         self.write(id);
     }
 
-    /// Every seat's settle is queued, so the snapshot goes; otherwise the next start settles again.
-    pub(super) fn settled(&mut self, (id, queued): SettleDone) {
-        if !queued {
+    /// Every seat's settle is queued, so the snapshot goes; otherwise it keeps the rest.
+    pub(super) fn settled(&mut self, (id, unqueued): SettleDone) {
+        let writes = self.writes.entry(id).or_default();
+        if !unqueued.is_empty() {
             error!(
-                "duel {} keeps its snapshot, a restart settles it again",
-                id.0
+                "duel {} keeps {} settles in its snapshot, a restart appends them",
+                id.0,
+                unqueued.len()
             );
+            writes.pending = unqueued;
+            self.write(id);
             return;
         }
 
-        let writes = self.writes.entry(id).or_default();
         writes.settled = true;
         if !writes.in_flight {
             self.delete_snapshot(id);
@@ -516,22 +547,33 @@ impl Shard {
         }
     }
 
-    /// Writes the room's snapshot unless one is in flight, is due later, or nothing changed.
+    /// Writes the pending settles or the running room unless in flight, backing off or unchanged.
     fn write(&mut self, id: DuelId) {
-        let Some(room) = self.rooms.get(&id) else {
+        let room = self.rooms.get(&id);
+        if room.is_none() && !self.writes.contains_key(&id) {
             return;
-        };
+        }
         let writes = self.writes.entry(id).or_default();
-        let key = (room.ops.len(), room.server_seq);
+        let key = match room {
+            _ if !writes.pending.is_empty() => WriteKey::Settles(writes.pending.len()),
+            Some(room) if room_needs_snapshot(room) => {
+                WriteKey::Room(room.ops.len(), room.server_seq)
+            }
+            _ => return,
+        };
         let backing_off = writes.retry_at.is_some_and(|at| now() < at);
-        let stopped = writes.halted || writes.settled || !room_needs_snapshot(room);
+        let stopped = writes.halted || writes.settled;
         if writes.in_flight || backing_off || stopped || writes.written == Some(key) {
             return;
         }
 
         writes.in_flight = true;
+        let value = match (key, room) {
+            (WriteKey::Room(..), Some(room)) => room_bin(room),
+            _ => pending_bin(id, &writes.pending),
+        };
         let mut versioned = Versioned {
-            value: room_bin(room),
+            value,
             version: writes.version,
         };
         let store = self.store.clone();
@@ -584,18 +626,42 @@ impl Shard {
         });
     }
 
-    /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
+    /// Stores the settles in the snapshot, then appends them once that write landed.
     fn settle(&mut self, id: DuelId, settles: Vec<Settle>) {
+        let writes = self.writes.entry(id).or_default();
+        writes.pending.clone_from(&settles);
+        writes.unsent = Some(settles);
+
+        self.write(id);
+        self.send_settles(id);
+    }
+
+    /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
+    fn send_settles(&mut self, id: DuelId) {
+        let Some(writes) = self.writes.get_mut(&id) else {
+            return;
+        };
+        let stored = writes.written == Some(WriteKey::Settles(writes.pending.len()));
+        let given_up = writes.halted || writes.failures >= SETTLE_TRIES;
+        if !(stored || given_up || writes.pending.is_empty()) {
+            return;
+        }
+        let Some(settles) = writes.unsent.take() else {
+            return;
+        };
+
         let broker = self.broker.clone();
         let pusher = self.pusher.clone();
         let tag = (MultiService::Gcg, self.partition);
         self.settle_tasks.spawn(async move {
-            let mut queued = true;
+            let mut unqueued = Vec::new();
             for settle in settles {
-                queued &= append_settle(&broker, &pusher, tag, settle).await;
+                if !append_settle(&broker, &pusher, tag, &settle).await {
+                    unqueued.push(settle);
+                }
             }
 
-            (id, queued)
+            (id, unqueued)
         });
     }
 }
@@ -604,11 +670,12 @@ async fn append_settle(
     broker: &Broker,
     pusher: &Pusher,
     tag: metrics::Tag,
-    Settle { uid, settle }: Settle,
+    Settle { uid, settle }: &Settle,
 ) -> bool {
-    let request = settle_request(&settle);
+    let uid = *uid;
+    let request = settle_request(settle);
     let op = OfflineOp {
-        op: Some(offline_op::Op::GcgSettle(settle)),
+        op: Some(offline_op::Op::GcgSettle(settle.clone())),
         ..OfflineOp::default()
     };
     let seq = match offline::append(broker, tag, uid, request, &op, SETTLE_TRIES).await {
@@ -693,6 +760,7 @@ fn now() -> Instant {
 mod tests {
     use std::num::NonZeroU16;
 
+    use open_shen_gcg_engine::EndReason;
     use open_shen_protobuf::Message;
     use open_shen_transport::catalogue::multi;
 
@@ -806,7 +874,11 @@ mod tests {
         let mut region = Region::new().await;
         let duel = started(&region).await;
         region.until(|db| db.rows.len() == 1).await;
-        region.db.lock().unwrap().fail_appends = true;
+        {
+            let mut db = region.db.lock().unwrap();
+            db.fail_saves = 3;
+            db.fail_appends = vec![1, 2];
+        }
         let give_up = GcgGiveUpReq {
             duel_id: duel.duel_id,
             verify_code: duel.verify_code,
@@ -817,16 +889,107 @@ mod tests {
         region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
         tokio::time::sleep(Duration::from_secs(120)).await;
 
-        assert!(
-            region.stored(duel.duel_id).is_some(),
-            "kept past the linger"
-        );
-        region.db.lock().unwrap().fail_appends = false;
+        let (_, stored) = region.stored(duel.duel_id).expect("kept past the linger");
+        assert_eq!(stored.pending_settles.len(), 2);
+        region.db.lock().unwrap().fail_appends.clear();
         region.restart().await;
         tokio::time::sleep(Duration::from_secs(200)).await;
         region
+            .until(|db| db.settles.len() == 2 && db.rows.is_empty())
+            .await;
+        assert!(
+            region
+                .db()
+                .settles
+                .iter()
+                .all(|(_, settle)| settle.end_reason == EndReason::GiveUp.wire())
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settle_is_appended_only_once_its_pending_write_landed() {
+        let region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().hold_saves = true;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+
+        assert!(region.db().appends.is_empty(), "appended before stored");
+        region.gate.add_permits(10);
+        region
             .until(|db| db.appends.len() == 2 && db.rows.is_empty())
             .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settle_is_appended_once_its_pending_write_failed_every_try() {
+        let region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().fail_saves = 1000;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        region.until(|db| db.appends.len() == 2).await;
+
+        let db = region.db();
+        assert!(
+            1000 - db.fail_saves >= SETTLE_TRIES,
+            "appended before the cap"
+        );
+        assert!(
+            db.settles
+                .iter()
+                .all(|(_, settle)| settle.end_reason == EndReason::GiveUp.wire())
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart() {
+        let mut region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().fail_appends = vec![2];
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        region
+            .until(|db| {
+                let Some((_, blob)) = db.rows.values().next() else {
+                    return false;
+                };
+                let stored = RoomBin::decode(&blob[..]).unwrap();
+                stored.pending_settles.iter().map(|bin| bin.uid).eq([2])
+            })
+            .await;
+        region.db.lock().unwrap().fail_appends.clear();
+        region.restart().await;
+
+        region
+            .until(|db| db.settles.len() == 2 && db.rows.is_empty())
+            .await;
+        let (uid, settle) = region.db().settles[1].clone();
+        assert_eq!(uid, 2);
+        assert!(settle.is_win);
+        assert_eq!(settle.end_reason, EndReason::GiveUp.wire());
     }
 
     #[tokio::test(start_paused = true)]
@@ -972,6 +1135,32 @@ mod tests {
         region.init(&duel, 2).await;
         tokio::time::sleep(Duration::from_secs(30)).await;
 
+        assert_eq!(region.db().saves, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_halted_room_appends_its_settles_at_once() {
+        let region = Region::new().await;
+        let stale = (BlobKind::GcgRoom as u32, 0, 1);
+        region
+            .db
+            .lock()
+            .unwrap()
+            .rows
+            .insert(stale, (50, Vec::new()));
+        let duel = started(&region).await;
+        assert_eq!(duel.duel_id, 1);
+        region.until(|db| db.saves == 1).await;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+
+        region.until(|db| db.appends.len() == 2).await;
         assert_eq!(region.db().saves, 1);
     }
 

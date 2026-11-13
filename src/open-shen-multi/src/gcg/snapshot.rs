@@ -9,10 +9,11 @@ use open_shen_protobuf::{DecodeError, Message};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgSettle};
 use open_shen_types::Uid;
+use tracing::error;
 
 use super::room::{DuelId, Link, NewRoom, ReplayError, Room, RoomTimes, Seat, Settle, VerifyCode};
 use super::wire::{RoomMeta, SeatShow};
-use crate::proto::{OpBin, RoomBin, SeatBin};
+use crate::proto::{OpBin, RoomBin, SeatBin, SettleBin};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum RestoreError {
@@ -82,14 +83,44 @@ fn seat_bin(seat: &Seat, show: &SeatShow) -> SeatBin {
     }
 }
 
-/// Replays `bin` under the running catalog; every player is away from `now`.
+/// What a stored room comes back as at start.
+#[derive(Debug)]
+pub(crate) enum Restored {
+    Room(Box<Room>),
+    /// A finished room's settles not yet queued, appended again as they were computed.
+    Settles(Vec<Settle>),
+}
+
+/// A finished room's snapshot: only the settles still to queue.
+pub(crate) fn pending_bin(id: DuelId, settles: &[Settle]) -> RoomBin {
+    let pending_settles = settles
+        .iter()
+        .map(|Settle { uid, settle }| SettleBin {
+            uid: uid.0,
+            settle: settle.encode_to_vec(),
+            ..SettleBin::default()
+        })
+        .collect();
+
+    RoomBin {
+        duel_id: id.0.get(),
+        pending_settles,
+        ..RoomBin::default()
+    }
+}
+
+/// Replays `bin` under the running catalog, every player away from `now`, unless it has settles.
 pub(crate) fn restore(
     bin: RoomBin,
     catalog: &CardCatalog,
     times_for: impl Fn(&DuelSetup) -> RoomTimes,
     epoch_ms: u64,
     now: Instant,
-) -> Result<Room, RestoreError> {
+) -> Result<Restored, RestoreError> {
+    if !bin.pending_settles.is_empty() {
+        return Ok(Restored::Settles(pending_settles(&bin.pending_settles)));
+    }
+
     let running = catalog.fingerprint();
     if bin.rules_fingerprint != running {
         return Err(RestoreError::Fingerprint {
@@ -135,7 +166,8 @@ pub(crate) fn restore(
         seats,
         seed: bin.seed,
     };
-    Ok(Room::replayed(new, ops, server_seq, catalog, now)?)
+    let room = Room::replayed(new, ops, server_seq, catalog, now)?;
+    Ok(Restored::Room(Box::new(room)))
 }
 
 /// A room that cannot be replayed ends for its players with no winner, as a disconnect.
@@ -157,6 +189,22 @@ pub(crate) fn failed_settles(bin: &RoomBin) -> Vec<Settle> {
             },
         })
         .collect()
+}
+
+/// Skips an undecodable settle alone, so it cannot take its room's other seats down with it.
+fn pending_settles(bins: &[SettleBin]) -> Vec<Settle> {
+    let mut settles = Vec::with_capacity(bins.len());
+    for bin in bins {
+        match GcgSettle::decode(bin.settle.as_slice()) {
+            Ok(settle) => settles.push(Settle {
+                uid: Uid(bin.uid),
+                settle,
+            }),
+            Err(error) => error!("stored card game settle for {} dropped: {error}", bin.uid),
+        }
+    }
+
+    settles
 }
 
 fn seat(bin: &SeatBin) -> Result<Seat, RestoreError> {
@@ -192,8 +240,99 @@ mod tests {
     use super::*;
     use crate::gcg::room::tests::{pvp, redraw, times};
 
-    fn replay(bin: RoomBin, catalog: &CardCatalog, now: Instant) -> Result<Room, RestoreError> {
+    fn restored(
+        bin: RoomBin,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Result<Restored, RestoreError> {
         restore(bin, catalog, |_| times(), 2_000_000, now)
+    }
+
+    fn replay(bin: RoomBin, catalog: &CardCatalog, now: Instant) -> Result<Room, RestoreError> {
+        restored(bin, catalog, now).map(|restored| match restored {
+            Restored::Room(room) => *room,
+            Restored::Settles(settles) => panic!("settled instead of replayed: {settles:?}"),
+        })
+    }
+
+    fn given_up(catalog: &CardCatalog, now: Instant) -> (Room, Vec<Settle>) {
+        let mut room = pvp(catalog, now);
+        room.give_up(Uid(1), now);
+        let settles = room.take_settles();
+        (room, settles)
+    }
+
+    #[test]
+    fn pending_settles_survive_a_snapshot_round_trip() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let (room, settles) = given_up(&catalog, now);
+        let stored = pending_bin(room.id, &settles).encode_to_vec();
+
+        let decoded = RoomBin::decode(stored.as_slice()).unwrap();
+        let restored = restored(decoded, &catalog, now);
+
+        let Ok(Restored::Settles(pending)) = restored else {
+            panic!("expected the stored settles, got {restored:?}");
+        };
+        assert_eq!(pending, settles);
+        assert!(pending.iter().any(|settle| settle.settle.is_win));
+    }
+
+    #[test]
+    fn a_snapshot_with_pending_settles_restores_them_instead_of_replaying() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let (room, settles) = given_up(&catalog, now);
+        let mut bin = room_bin(&room);
+        bin.pending_settles = pending_bin(room.id, &settles[1..]).pending_settles;
+        bin.rules_fingerprint ^= 1;
+
+        let restored = restored(bin, &catalog, now);
+
+        let Ok(Restored::Settles(pending)) = restored else {
+            panic!("expected the stored settle, got {restored:?}");
+        };
+        assert_eq!(pending, settles[1..]);
+        assert_eq!(pending[0].uid, Uid(2));
+        assert!(pending[0].settle.is_win);
+        assert_eq!(pending[0].settle.end_reason, EndReason::GiveUp.wire());
+    }
+
+    #[test]
+    fn an_undecodable_pending_settle_drops_only_itself() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let (room, settles) = given_up(&catalog, now);
+        let mut bin = pending_bin(room.id, &settles);
+        bin.pending_settles[0].settle = vec![0xFF];
+
+        let restored = restored(bin, &catalog, now);
+
+        let Ok(Restored::Settles(pending)) = restored else {
+            panic!("expected the decodable settle, got {restored:?}");
+        };
+        assert_eq!(pending, settles[1..]);
+    }
+
+    #[test]
+    fn settle_bin_encoding_matches_the_golden_bytes() {
+        let settle = Settle {
+            uid: Uid(2),
+            settle: GcgSettle {
+                duel_id: 3,
+                is_win: true,
+                ..GcgSettle::default()
+            },
+        };
+        let golden = [
+            0x08, 0x03, 0x6A, 0x08, 0x08, 0x02, 0x12, 0x04, 0x08, 0x03, 0x28, 0x01,
+        ];
+
+        let bin = pending_bin(DuelId(NonZeroU32::new(3).unwrap()), &[settle]);
+
+        assert_eq!(bin.encode_to_vec(), golden);
+        assert_eq!(RoomBin::decode(&golden[..]).unwrap(), bin);
     }
 
     #[test]

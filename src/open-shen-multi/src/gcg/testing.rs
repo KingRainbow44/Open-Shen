@@ -16,9 +16,9 @@ use open_shen_transport::catalogue::{dbgate, game, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     AppendOfflineOpRsp, AppendResult, CreateGcgDuelReq, CreateGcgDuelRsp, DeleteMultiBlobRsp,
-    GamePayload, GcgInitFinishNotify, GcgOperateNotify, GcgPlayerData, GcgPushNotify,
-    LoadMultiBlobsRsp, LocatePlayersRsp, MultiBlob, OfflineOpNotify, PlayerLocation,
-    PlayerPresence, SaveMultiBlobRsp, SaveResult,
+    GamePayload, GcgInitFinishNotify, GcgOperateNotify, GcgPlayerData, GcgPushNotify, GcgSettle,
+    LoadMultiBlobsRsp, LocatePlayersRsp, MultiBlob, OfflineOp, OfflineOpNotify, PlayerLocation,
+    PlayerPresence, SaveMultiBlobRsp, SaveResult, offline_op,
 };
 use open_shen_transport::{
     Broker, Context, Delivery, InProcessBus, PartitionRpc, QueueGroup, ServerId, ServiceKind,
@@ -47,10 +47,12 @@ pub(super) struct Db {
     pub(super) saves: u32,
     pub(super) fail_saves: u32,
     pub(super) hold_saves: bool,
-    /// Answers every append with a failed retcode, recording none.
-    pub(super) fail_appends: bool,
+    /// Answers these uids' appends with a failed retcode, recording none.
+    pub(super) fail_appends: Vec<u32>,
     /// `(uid, request_id)` of every append.
     pub(super) appends: Vec<(u32, u64)>,
+    /// The settle of every append, in order.
+    pub(super) settles: Vec<(u32, GcgSettle)>,
     queued: BTreeMap<(u32, u64), u64>,
 }
 
@@ -344,7 +346,7 @@ async fn fake_dbgate(
     fakes.spawn(async move {
         while let Some(request) = append.next().await {
             let (uid, id) = (request.message.uid, request.message.request_id);
-            if state.lock().unwrap().fail_appends {
+            if state.lock().unwrap().fail_appends.contains(&uid) {
                 let failed = AppendOfflineOpRsp {
                     retcode: Retcode::FAIL.0,
                     ..AppendOfflineOpRsp::default()
@@ -356,6 +358,13 @@ async fn fake_dbgate(
             let reply = {
                 let mut db = state.lock().unwrap();
                 db.appends.push((uid, id));
+                if let Ok(OfflineOp {
+                    op: Some(offline_op::Op::GcgSettle(settle)),
+                    ..
+                }) = OfflineOp::decode(request.message.payload.as_slice())
+                {
+                    db.settles.push((uid, settle));
+                }
                 let next = db.queued.len() as u64 + 1;
                 let fresh = !db.queued.contains_key(&(uid, id));
                 let seq = *db.queued.entry((uid, id)).or_insert(next);
