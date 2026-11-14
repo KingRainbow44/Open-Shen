@@ -26,7 +26,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
     turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
     on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
-  - [ ] **In-game:** teleport to group 133001146 in Galesong Hill (scene 3, near x 1860, y 202,
+  - [x] **In-game:** teleport to group 133001146 in Galesong Hill (scene 3, near x 1860, y 202,
     z -1240); hit Pyro monument 146001 with a Pyro attack, Electro monument 146002 with Electro
     and Cryo monument 146003 with Cryo. Each lights up (`GearStart`) on its own element only,
     and once all three are lit chest 146004 appears.
