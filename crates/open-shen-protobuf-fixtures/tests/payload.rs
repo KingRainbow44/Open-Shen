@@ -249,6 +249,23 @@ fn raw_payload_is_kept_for_a_receiver_on_the_same_version() {
 }
 
 #[test]
+fn base_numbered_raw_payload_reaches_no_version() {
+    let _turn = drops_turn();
+    let sent = notify(vec![raw(CombatTypeArgument::FACE_TO_DIR, 0, &[1])]);
+    let counted = EncodeDrops {
+        raw_entries: 1,
+        entity_ids: 0,
+    };
+    for version in [Version::V98, Version::V99] {
+        let before = version.encode_drops().raw_entries;
+        let bytes = encode(version, sent.clone());
+        assert_eq!(version.encode_drops().raw_entries - before, 1);
+        assert_eq!(bytes, encode(version, notify(Vec::new())));
+        assert_eq!(reflective_encode(version, &sent), (bytes, counted));
+    }
+}
+
+#[test]
 fn raw_payload_origin_survives_a_base_round_trip() {
     let bytes = listed(Version::V98, &[0x12, 0x02, 0x08, 0x05, 0x08, 0x02]);
     let packet = Packet::from(decode(Version::V98, &bytes));
