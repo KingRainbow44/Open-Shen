@@ -255,7 +255,11 @@ async fn accept<Q, R>(
         }
     };
     let Ok(permit) = shared.lanes.reserve(planned.key) else {
-        warn!(parent: &span, "{operation} refused: its lane is full");
+        static FULL: AtomicU32 = AtomicU32::new(0);
+        let count = FULL.fetch_add(1, Ordering::Relaxed) + 1;
+        if count == 1 || count.is_power_of_two() {
+            warn!(parent: &span, "{operation} refused: its lane is full ({count} so far)");
+        }
         counter!("open_shen_dbgate_lane_full_total").increment(1);
         count_job(operation, "lane_full");
         refuse(responder, FailStatus::Unavailable, "dbgate lane full").await;

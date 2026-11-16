@@ -19,7 +19,7 @@ use crate::ops::{
 };
 
 /// 015's offline op limit, checked by the senders too.
-pub(crate) const MAX_OFFLINE_OP_PAYLOAD: usize = 64 * 1024;
+const MAX_OFFLINE_OP_PAYLOAD: usize = 64 * 1024;
 const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
