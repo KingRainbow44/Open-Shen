@@ -45,6 +45,11 @@ pub enum LockViolation {
         old: String,
         new: String,
     },
+    CommandRenumbered {
+        name: String,
+        old: u16,
+        new: u16,
+    },
 }
 
 impl fmt::Display for LockViolation {
@@ -92,6 +97,9 @@ impl fmt::Display for LockViolation {
             }
             Self::CommandIdReused { id, old, new } => {
                 write!(f, "command id {id} of {old} is given to {new}")
+            }
+            Self::CommandRenumbered { name, old, new } => {
+                write!(f, "command {name} moved from id {old} to {new}")
             }
         }
     }
@@ -193,6 +201,18 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
             old: old_command,
             new: new_command.clone(),
         });
+    }
+    for (old_id, name) in &old.commands {
+        let Some((new_id, _)) = new.commands.iter().find(|(_, new_name)| *new_name == name) else {
+            continue;
+        };
+        if new_id != old_id {
+            violations.push(LockViolation::CommandRenumbered {
+                name: name.clone(),
+                old: *old_id,
+                new: *new_id,
+            });
+        }
     }
     violations
 }
@@ -671,6 +691,19 @@ mod tests {
             compare(&lock(OLD), &reused)[..],
             [LockViolation::CommandIdReused { id: 1, .. }]
         ));
+    }
+
+    #[test]
+    fn lock_compare_rejects_a_command_given_a_new_id() {
+        let renumbered = lock(&OLD.replace("command 1 PingReq\n", "command 2 PingReq\n"));
+        assert_eq!(
+            compare(&lock(OLD), &renumbered),
+            [LockViolation::CommandRenumbered {
+                name: "PingReq".to_owned(),
+                old: 1,
+                new: 2
+            }]
+        );
     }
 
     #[test]
