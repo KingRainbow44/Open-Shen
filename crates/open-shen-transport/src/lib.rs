@@ -5,6 +5,7 @@ mod client_core;
 mod config;
 mod envelope;
 mod error;
+pub mod hub;
 mod identity;
 mod in_process;
 mod incoming;

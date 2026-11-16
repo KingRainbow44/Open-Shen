@@ -1,13 +1,17 @@
 //! Delivery rules S1 to S11, run against every backend.
 
+use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use open_shen_transport::hub::{HubHandle, serve_hub};
 use open_shen_transport::proto::Envelope;
 use open_shen_transport::{
-    Broker, BrokerConfig, BrokerError, Context, Delivery, Identity, InProcessBus, QueueGroup,
-    Region, Rpc, Scope, ServerId, ServiceKind, Subscription, Topic,
+    BackendConfig, Broker, BrokerConfig, BrokerError, Context, Delivery, Identity, InProcessBus,
+    QueueGroup, Region, Rpc, Scope, ServerId, ServiceKind, Subscription, Topic,
 };
+use tokio_util::sync::CancellationToken;
 
 /// Any generated message serves as a body; `uid` numbers it, `error` pads it.
 const NEWS: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.news");
@@ -21,11 +25,66 @@ const QUIET: Duration = Duration::from_millis(50);
 
 enum Harness {
     InProcess(InProcessBus),
+    Hub {
+        config: BrokerConfig,
+        path: PathBuf,
+        handle: Mutex<Option<HubHandle>>,
+    },
 }
 
 impl Harness {
     fn in_process() -> Self {
         Self::InProcess(InProcessBus::new())
+    }
+
+    /// A hub on a fresh Unix socket, without a secret.
+    async fn hub() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let name = format!(
+            "open-shen-conformance-{}-{}.sock",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let path = std::env::temp_dir().join(name);
+        let backend = format!(
+            "kind = \"hub\"\n[hub]\naddress = \"unix:{}\"\nserve = true",
+            path.display()
+        );
+        let config: BrokerConfig = toml::from_str(&backend).unwrap();
+        let handle = Mutex::new(Some(Self::serve(&config).await));
+        Self::Hub {
+            config,
+            path,
+            handle,
+        }
+    }
+
+    async fn serve(config: &BrokerConfig) -> HubHandle {
+        let BackendConfig::Hub { hub } = &config.backend else {
+            unreachable!("built as a hub config");
+        };
+        serve_hub(hub, CancellationToken::new()).await.unwrap()
+    }
+
+    /// Stops the hub and serves a fresh one on the same socket.
+    async fn restart(&self) {
+        let Self::Hub { config, handle, .. } = self else {
+            unreachable!("only the hub reconnects");
+        };
+        let old = handle.lock().unwrap().take().unwrap();
+        old.stop().await;
+        let new = Self::serve(config).await;
+        *handle.lock().unwrap() = Some(new);
+    }
+
+    async fn stop(self) {
+        if let Self::Hub { path, handle, .. } = self {
+            let handle = handle.into_inner().unwrap();
+            if let Some(handle) = handle {
+                handle.stop().await;
+            }
+            assert!(!path.exists());
+        }
     }
 
     async fn broker(&self) -> Broker {
@@ -37,15 +96,22 @@ impl Harness {
         let id = ServerId::new(NEXT_ID.fetch_add(1, Ordering::Relaxed)).unwrap();
         let scope = Scope::Region(Region::new("dev").unwrap());
         let identity = Identity::new(scope, ServiceKind::Game, id).unwrap();
-        let config = config("kind = \"in_process\"", capacity);
         match self {
-            Self::InProcess(bus) => Broker::in_process(bus, identity, &config),
+            Self::InProcess(bus) => {
+                let config = toml::from_str("kind = \"in_process\"").unwrap();
+                Broker::in_process(bus, identity, &with_capacity(config, capacity))
+            }
+            Self::Hub { config, .. } => {
+                let config = with_capacity(config.clone(), capacity);
+                Broker::connect(&config, identity).await.unwrap()
+            }
         }
     }
 }
 
-fn config(backend: &str, capacity: usize) -> BrokerConfig {
-    toml::from_str(&format!("{backend}\nsubscription_capacity = {capacity}\n")).unwrap()
+fn with_capacity(mut config: BrokerConfig, capacity: usize) -> BrokerConfig {
+    config.subscription_capacity = capacity;
+    config
 }
 
 fn numbered(uid: u32) -> Envelope {
@@ -90,6 +156,7 @@ async fn s1(harness: Harness) {
     publish(&broker, &NEWS, 1).await;
 
     assert!(is_quiet(&mut other).await);
+    harness.stop().await;
 }
 
 async fn s2(harness: Harness) {
@@ -112,6 +179,7 @@ async fn s2(harness: Harness) {
             "a second copy of 1 arrived"
         );
     }
+    harness.stop().await;
 }
 
 async fn s3(harness: Harness) {
@@ -143,6 +211,7 @@ async fn s3(harness: Harness) {
         assert!(is_quiet(member).await);
     }
     assert!(is_quiet(&mut node_member).await);
+    harness.stop().await;
 }
 
 async fn s4(harness: Harness) {
@@ -156,6 +225,7 @@ async fn s4(harness: Harness) {
     for uid in 0..100 {
         assert_eq!(next_uid(&mut subscription).await, uid);
     }
+    harness.stop().await;
 }
 
 async fn s5(harness: Harness) {
@@ -195,6 +265,7 @@ async fn s5(harness: Harness) {
     for handler in handlers {
         handler.abort();
     }
+    harness.stop().await;
 }
 
 async fn s6(harness: Harness) {
@@ -207,6 +278,7 @@ async fn s6(harness: Harness) {
         .await;
 
     assert!(matches!(result, Err(BrokerError::NoResponders { .. })));
+    harness.stop().await;
 }
 
 async fn s7(harness: Harness, timeout: Duration) {
@@ -229,6 +301,7 @@ async fn s7(harness: Harness, timeout: Duration) {
 
     assert!(matches!(result, Err(BrokerError::Timeout { timeout: after, .. }) if after == timeout));
     silent.abort();
+    harness.stop().await;
 }
 
 async fn s8(harness: Harness) {
@@ -249,6 +322,7 @@ async fn s8(harness: Harness) {
         is_quiet(&mut slow).await,
         "the full subscription was not dropped from"
     );
+    harness.stop().await;
 }
 
 async fn s9(harness: Harness) {
@@ -263,6 +337,7 @@ async fn s9(harness: Harness) {
         .await;
 
     assert!(matches!(result, Err(BrokerError::PayloadTooLarge { .. })));
+    harness.stop().await;
 }
 
 async fn s10(harness: Harness) {
@@ -272,6 +347,7 @@ async fn s10(harness: Harness) {
     publish(&broker, &NEWS, 7).await;
 
     assert_eq!(next_uid(&mut subscription).await, 7);
+    harness.stop().await;
 }
 
 mod in_process {
@@ -325,5 +401,86 @@ mod in_process {
     #[tokio::test]
     async fn s10_broker_receives_its_own_publications() {
         s10(Harness::in_process()).await;
+    }
+}
+
+async fn s11(harness: Harness) {
+    let (publisher, receiver) = (harness.broker().await, harness.broker().await);
+    let mut subscription = subscribe(&receiver, Delivery::Fanout).await;
+
+    harness.restart().await;
+
+    let mut delivered = false;
+    for uid in 0..100 {
+        publish(&publisher, &NEWS, uid).await;
+        if let Ok(Some(_)) = tokio::time::timeout(QUIET, subscription.next()).await {
+            delivered = true;
+            break;
+        }
+    }
+    assert!(
+        delivered,
+        "the subscription never received after the restart"
+    );
+    harness.stop().await;
+}
+
+mod hub {
+    use super::*;
+
+    #[tokio::test]
+    async fn s1_publish_without_subscribers_succeeds() {
+        s1(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s2_every_fanout_subscription_receives_one_copy() {
+        s2(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s3_each_queue_group_gives_one_copy_to_one_member() {
+        s3(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s4_one_brokers_messages_arrive_in_publish_order() {
+        s4(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s5_request_resolves_with_the_first_reply() {
+        s5(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s6_request_without_a_subscription_fails_with_no_responders() {
+        s6(Harness::hub().await).await;
+    }
+
+    /// Real time over a socket; the paused-time case runs over a duplex in `hub/client.rs`.
+    #[tokio::test]
+    async fn s7_request_to_a_silent_responder_times_out() {
+        s7(Harness::hub().await, Duration::from_millis(200)).await;
+    }
+
+    #[tokio::test]
+    async fn s8_full_subscription_drops_for_that_subscription_only() {
+        s8(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s9_payload_over_the_limit_fails_at_the_sender() {
+        s9(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s10_broker_receives_its_own_publications() {
+        s10(Harness::hub().await).await;
+    }
+
+    #[tokio::test]
+    async fn s11_subscriptions_survive_a_reconnect() {
+        s11(Harness::hub().await).await;
     }
 }

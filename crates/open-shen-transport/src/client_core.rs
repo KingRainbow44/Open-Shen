@@ -52,6 +52,10 @@ impl ClientCore {
         format!("{INBOX_PREFIX}{:016x}", rand::random::<u64>()).into()
     }
 
+    pub(crate) fn inbox(&self) -> &Arc<str> {
+        &self.inbox
+    }
+
     /// Never awaits, so a reader task can call it for every frame.
     pub(crate) fn handle(&self, delivery: Delivery) {
         match delivery {

@@ -3,6 +3,7 @@ use std::time::Duration;
 use open_shen_protobuf::DecodeError;
 
 use crate::envelope::EnvelopeError;
+use crate::hub::HubError;
 use crate::incoming::FailStatus;
 use crate::subject::{Subject, SubjectError};
 
@@ -58,6 +59,8 @@ pub enum BackendError {
     PayloadTooLarge { size: usize, limit: usize },
     #[error("connection closed")]
     Closed,
+    #[error("hub: {0}")]
+    Hub(#[from] HubError),
 }
 
 impl BackendError {

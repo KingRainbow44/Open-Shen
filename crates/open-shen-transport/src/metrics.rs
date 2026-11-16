@@ -1,17 +1,19 @@
 use std::time::Duration;
 
-use metrics::{counter, histogram};
+use metrics::{counter, gauge, histogram};
 
 use crate::subject::Subject;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BackendKind {
+    Hub,
     InProcess,
 }
 
 impl BackendKind {
     const fn label(self) -> &'static str {
         match self {
+            Self::Hub => "hub",
             Self::InProcess => "in_process",
         }
     }
@@ -81,4 +83,16 @@ pub(crate) fn dropped(backend: BackendKind, count: u64) {
     if count > 0 {
         counter!("broker_dropped_total", "backend" => backend.label()).increment(count);
     }
+}
+
+pub(crate) fn reconnected(backend: BackendKind) {
+    counter!("broker_reconnects_total", "backend" => backend.label()).increment(1);
+}
+
+pub(crate) fn hub_connections(delta: f64) {
+    gauge!("hub_connections").increment(delta);
+}
+
+pub(crate) fn hub_auth_failed() {
+    counter!("hub_auth_failures_total").increment(1);
 }

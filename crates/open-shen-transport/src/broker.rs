@@ -7,9 +7,10 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::client_core::RawMessage;
-use crate::config::BrokerConfig;
+use crate::config::{BackendConfig, BrokerConfig};
 use crate::envelope::{Context, Header, ReplyStatus, Sender, decode_header, encode_payload};
 use crate::error::{BackendError, BrokerError};
+use crate::hub::HubClient;
 use crate::identity::{Identity, Scope, ServerId};
 use crate::in_process::{InProcessBus, InProcessClient};
 use crate::incoming::{FailStatus, Service, Subscription};
@@ -30,6 +31,7 @@ pub struct Broker {
 /// An enum, not a trait: the set is closed, and `async fn` in a trait is not dyn-compatible.
 #[derive(Clone)]
 pub(crate) enum Backend {
+    Hub(HubClient),
     InProcess(InProcessClient),
 }
 
@@ -53,6 +55,7 @@ struct UnsubscribeGuard {
 impl Drop for UnsubscribeGuard {
     fn drop(&mut self) {
         match &self.backend {
+            Backend::Hub(client) => client.unsubscribe(self.sid),
             Backend::InProcess(client) => client.unsubscribe(self.sid),
         }
     }
@@ -61,6 +64,7 @@ impl Drop for UnsubscribeGuard {
 impl Backend {
     async fn publish(&self, subject: &Subject, payload: Bytes) -> Result<(), BackendError> {
         match self {
+            Self::Hub(client) => client.publish(subject, payload).await,
             Self::InProcess(client) => client.publish(subject, payload),
         }
     }
@@ -72,6 +76,7 @@ impl Backend {
         timeout: Duration,
     ) -> Result<Bytes, BackendError> {
         match self {
+            Self::Hub(client) => client.request(subject, payload, timeout).await,
             Self::InProcess(client) => client.request(subject, payload, timeout).await,
         }
     }
@@ -82,6 +87,7 @@ impl Backend {
         delivery: &Delivery,
     ) -> Result<RawSubscription, BackendError> {
         let (sid, receiver) = match self {
+            Self::Hub(client) => client.subscribe(subject, delivery).await?,
             Self::InProcess(client) => client.subscribe(subject, delivery)?,
         };
         let _guard = UnsubscribeGuard {
@@ -93,18 +99,21 @@ impl Backend {
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
         match self {
+            Self::Hub(client) => client.reply(to, payload).await,
             Self::InProcess(client) => client.reply(to, payload),
         }
     }
 
     pub(crate) fn max_payload(&self) -> usize {
         match self {
+            Self::Hub(client) => client.max_payload(),
             Self::InProcess(client) => client.max_payload(),
         }
     }
 
     async fn close(&self) {
         match self {
+            Self::Hub(client) => client.close().await,
             Self::InProcess(client) => client.close(),
         }
     }
@@ -125,6 +134,19 @@ impl Backend {
 }
 
 impl Broker {
+    /// Waits for the first hub connection, up to `connect_timeout_ms`.
+    pub async fn connect(config: &BrokerConfig, identity: Identity) -> Result<Self, BrokerError> {
+        let BackendConfig::Hub { hub } = &config.backend else {
+            return Err(BrokerError::InProcessNeedsBus);
+        };
+        let client = HubClient::connect(hub, config, &identity).await?;
+        Ok(Self {
+            backend: Backend::Hub(client),
+            identity: Arc::new(identity),
+            request_timeout: Duration::from_millis(config.request_timeout_ms),
+        })
+    }
+
     /// Spawns the client's demux task, so it must run inside a tokio runtime.
     pub fn in_process(bus: &InProcessBus, identity: Identity, config: &BrokerConfig) -> Self {
         let client = InProcessClient::connect(bus, config.subscription_capacity);
@@ -287,7 +309,7 @@ fn failure_reason(error: &BackendError) -> Option<FailureReason> {
         BackendError::NoResponders => Some(FailureReason::NoResponders),
         BackendError::Timeout => Some(FailureReason::Timeout),
         BackendError::PayloadTooLarge { .. } => Some(FailureReason::TooLarge),
-        BackendError::Closed => None,
+        BackendError::Closed | BackendError::Hub(_) => None,
     }
 }
 

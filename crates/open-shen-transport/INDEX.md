@@ -1,7 +1,7 @@
 # Index of `open-shen-transport/`
 
-The message broker's backend-independent half: server identities, the subject grammar, the
-envelope header and typed routes.
+The message broker: server identities, the subject grammar, the envelope header, typed routes,
+the `Broker` handle and its hub and in-process backends.
 
 ## Notes
 
@@ -14,13 +14,29 @@ envelope header and typed routes.
   `ReplyStatus`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
+- `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve, close), the
+  `Backend` enum, `RawSubscription`; broker-level behaviour tests on the in-process backend.
+- `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
+  requests shared by the hub and in-process clients; `RawMessage`.
+- `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
+  forms) and their defaults.
 - `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
   `Context`, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
+- `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
+- `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
 - `src/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
   `ServerId`, `Incarnation`, `Identity` and `IdentityError`.
+- `src/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one binary.
+  - [ ] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
+- `src/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`, `FailStatus`;
+  undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
+- `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
+- `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
+  queue group round robin, reply inboxes, no-responders.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
-  `SubjectError`, `QueueGroup`, `Delivery`.
+  `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
 - `src/typed.rs`: `Rpc`, `InstanceRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`, `PartitionTopic`
   (subject constants bound to message types) and the `Route` and `TopicRoute` they resolve to.
+- `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.

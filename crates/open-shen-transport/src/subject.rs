@@ -122,6 +122,14 @@ impl QueueGroup {
         Self(kind.label().into())
     }
 
+    /// A group named on the wire, which must be a token like the default names.
+    pub(crate) fn new(name: &str) -> Result<Self, SubjectError> {
+        if !is_word(name) {
+            return Err(SubjectError::BadToken(name.to_owned()));
+        }
+        Ok(Self(name.into()))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
