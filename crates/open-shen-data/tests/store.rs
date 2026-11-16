@@ -256,6 +256,7 @@ suite!(
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
         a_database_with_an_unknown_newer_migration_refuses_to_connect,
         parallel_uid_allocations_for_different_accounts_never_collide,
+        concurrent_appends_stop_at_the_pending_limit,
         a_permanent_ban_is_stored_as_i64_max,
     ],
     postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
@@ -906,6 +907,30 @@ async fn parked_ops_do_not_count_toward_the_pending_limit(db: &TestDb) {
         .await
         .unwrap_err();
     assert!(matches!(error, DataError::OfflineQueueFull(_)));
+}
+
+async fn concurrent_appends_stop_at_the_pending_limit(db: &TestDb) {
+    let store = Arc::new(db.store().await);
+    append_ops(&store, FIRST_UID, 996).await;
+    let mut racers = tokio::task::JoinSet::new();
+    for kind in 0..8 {
+        let store = Arc::clone(&store);
+        racers.spawn(async move {
+            store
+                .append_offline_op(FIRST_UID, kind, b"racer", UnixMillis(1))
+                .await
+        });
+    }
+    let mut written = 0;
+    for result in racers.join_all().await {
+        match result {
+            Ok(_) => written += 1,
+            Err(error) => assert!(matches!(error, DataError::OfflineQueueFull(_)), "{error}"),
+        }
+    }
+    assert_eq!(written, 4);
+    let pending = db.scalar("SELECT COUNT(*) FROM offline_op").await;
+    assert_eq!(pending, 1000);
 }
 
 async fn a_timed_account_ban_is_active_until_it_expires(db: &TestDb) {

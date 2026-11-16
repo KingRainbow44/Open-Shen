@@ -132,9 +132,10 @@ const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) 
     WHERE home.data_version <= excluded.data_version RETURNING uid";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
 
-const COUNT_OFFLINE_OPS: &str = "SELECT COUNT(*) FROM offline_op WHERE uid = $1";
+// Count and insert are one statement so racers can't overfill; the seq key makes them retry.
 const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
-    SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4 FROM offline_op WHERE uid = $1 \
+    SELECT $1, next, $2, $3, $4 FROM (SELECT COALESCE(MAX(seq), 0) + 1 AS next, \
+    COUNT(*) AS pending FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 \
     RETURNING seq";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
@@ -781,14 +782,6 @@ where
         payload: &[u8],
         now: UnixMillis,
     ) -> Result<OfflineOpSeq, DataError> {
-        let pending: i64 = sqlx::query(COUNT_OFFLINE_OPS)
-            .bind(i64::from(uid.0))
-            .fetch_one(&self.pool)
-            .await?
-            .try_get(0)?;
-        if pending >= MAX_PENDING_OFFLINE_OPS {
-            return Err(DataError::OfflineQueueFull(uid));
-        }
         let mut lost = None;
         for _ in 0..INSERT_ATTEMPTS {
             let inserted = sqlx::query(APPEND_OFFLINE_OP)
@@ -796,13 +789,15 @@ where
                 .bind(i64::from(kind))
                 .bind(payload)
                 .bind(sql_millis(now))
-                .fetch_one(&self.pool)
+                .bind(MAX_PENDING_OFFLINE_OPS)
+                .fetch_optional(&self.pool)
                 .await;
             match inserted {
-                Ok(row) => {
+                Ok(Some(row)) => {
                     let seq: i64 = row.try_get(0)?;
                     return Ok(OfflineOpSeq(read_u64("offline_op", uid, "seq", seq)?));
                 }
+                Ok(None) => return Err(DataError::OfflineQueueFull(uid)),
                 Err(error) if is_unique_violation(&error) => lost = Some(error),
                 Err(error) => return Err(error.into()),
             }
