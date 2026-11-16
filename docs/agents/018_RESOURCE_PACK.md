@@ -87,7 +87,7 @@ trigger types are client-mode (`validate`, below).
 ### Version folders
 
 One built pack per client version: `packs/7.2.0/`. The server's `resources.path` names one
-folder. Several client versions sharing a world (001) read the newest pack; an older client
+folder, or a `.zip` holding one (016). Several client versions sharing a world (001) read the newest pack; an older client
 receives only ids it knows because the protocol layer, not the pack, handles version differences.
 
 `sources/7.2.0.toml`:
@@ -311,6 +311,7 @@ lookup by name that fits several entries lists every fitting name rather than pi
 
 ```
 open-shen-pack build    --version 7.2.0 --excel-root <dir> --scripts-root <dir> --out packs/7.2.0
+                        [--zip packs/7.2.0.zip]
 open-shen-pack validate packs/7.2.0 [--strict]
 open-shen-pack schema   packs/7.2.0/ExcelBinOutput/MonsterExcelConfigData.json
 open-shen-pack gcg-text --version 7.2.0 --excel-root <dir> --lang EN --out text/7.2.0/gcg-en.json
@@ -348,6 +349,12 @@ when every step passes:
 6. Overlay: start from `overlay/common/`, then for each table in `overlay/<version>/` replace rows
    with the same key and append new ones.
 7. Write `pack.toml` and `report.json`.
+8. With `--zip <file>`: write the staged pack as a zip to `<file>.partial`, every file under one
+   top-level folder named after `--out`'s folder (`7.2.0/pack.toml`), so unzipping recreates
+   the directory pack and 016 finds it by its one-folder rule. Files only, no directory or link
+   entries, sorted by path, Deflate, modification time fixed at 1980-01-01 and mode `0644`, so a
+   rebuild from the same pack is byte-identical. `<file>.partial` is renamed to `<file>` after
+   the directory swap, so a failed build leaves the last zip as it was (agent).
 
 `report.json`:
 
@@ -483,7 +490,8 @@ no licence: no raw dump and no built pack is committed, `sources/<version>.toml`
 raw input comes from, and the README says the data belongs to its owner and is outside the
 repository's licence. Built packs are published (human: "Publish built packs"): each
 `packs/<version>/` build is attached to a tagged release of the pack repository rather than
-committed, which keeps the repository small (agent). The server itself never ships data:
+committed, which keeps the repository small (agent); the release asset is the `--zip` archive,
+which the server reads as it is (016). The server itself never ships data:
 `resources.path` points at a published pack or one the operator built.
 
 ## Persistence
@@ -595,6 +603,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   watcher id report through `open-shen-player-watcher`; CI job.
 - [ ] Build `packs/7.2.0` and run 016's `the_real_pack_loads_without_errors` against it; attach
   it to a release.
+- [ ] `build --zip <file>` (step 8), documented in SPEC.md and the README; tests first. Build
+  `packs/7.2.0.zip` beside the directory pack.
 - [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
 - [ ] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
   `names/excel/` (058 skips filtered entrances until then).
