@@ -29,4 +29,5 @@ zstd = { workspace = true }
 [dev-dependencies]
 metrics = { workspace = true }
 metrics-util = { version = "0.20.4", default-features = false, features = ["debugging"] }
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

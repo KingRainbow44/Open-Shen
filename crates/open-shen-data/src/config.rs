@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::DataError;
 
@@ -8,15 +8,21 @@ const SQLITE_POOL: u32 = 4;
 const POSTGRES_POOL: u32 = 16;
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct DatabaseConfig {
     /// `sqlite://data/region-dev.db` or `postgres://user:pass@host/db`.
     pub url: String,
     /// `None` is 4 for SQLite and 16 for Postgres; an in-memory SQLite URL always gets 1.
     pub max_connections: Option<u32>,
+    #[serde(rename = "acquire_timeout_ms", deserialize_with = "millis")]
     pub acquire_timeout: Duration,
     /// Ignored by Postgres.
+    #[serde(rename = "sqlite_busy_timeout_ms", deserialize_with = "millis")]
     pub sqlite_busy_timeout: Duration,
+}
+
+fn millis<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {
+    u64::deserialize(deserializer).map(Duration::from_millis)
 }
 
 impl Default for DatabaseConfig {
@@ -129,5 +135,24 @@ mod tests {
             ..postgres
         };
         assert_eq!(sized.pool_size(Backend::Postgres), 3);
+    }
+
+    #[test]
+    fn a_misspelt_database_key_is_rejected_instead_of_keeping_the_default() {
+        let error = serde_json::from_str::<DatabaseConfig>(r#"{"acquire_timout": 10}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("acquire_timout"), "{error}");
+    }
+
+    #[test]
+    fn database_timeouts_are_read_as_integer_milliseconds() {
+        let json = r#"{"acquire_timeout_ms": 2500, "sqlite_busy_timeout_ms": 0}"#;
+        let config: DatabaseConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(config.acquire_timeout, Duration::from_millis(2500));
+        assert_eq!(config.sqlite_busy_timeout, Duration::ZERO);
+        let defaults: DatabaseConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(defaults.acquire_timeout, Duration::from_secs(10));
+        assert_eq!(defaults.sqlite_busy_timeout, Duration::from_secs(5));
     }
 }
