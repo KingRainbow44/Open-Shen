@@ -169,13 +169,17 @@ impl TryFrom<String> for Domain {
     }
 }
 
-/// An IP literal or a name of letters, digits, `-` and `.`.
+/// An IP literal or dot-separated labels of letters, digits and inner `-`.
 fn check_address(address: &str) -> Result<(), ConfigError> {
-    let name_ok = !address.is_empty()
-        && address
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.'));
-    if name_ok || address.parse::<IpAddr>().is_ok() {
+    let label_ok = |label: &str| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    if address.split('.').all(label_ok) || address.parse::<IpAddr>().is_ok() {
         Ok(())
     } else {
         Err(ConfigError::Address(address.into()))
@@ -239,6 +243,30 @@ mod tests {
         assert_eq!(
             config.apply_args(&args(&["--ps-addr", "a b"])),
             Err(ConfigError::Address("a b".into()))
+        );
+    }
+
+    #[test]
+    fn an_address_must_be_a_host_name_or_an_ip_literal() {
+        for good in ["localhost", "a-b.example.org", "10.0.0.1", "::1"] {
+            assert_eq!(check_address(good), Ok(()), "{good}");
+        }
+        for bad in [
+            "",
+            "-",
+            "...",
+            "a..b",
+            ".example.org",
+            "-a.org",
+            "a-.org",
+            "--ps-port",
+        ] {
+            assert_eq!(check_address(bad), Err(ConfigError::Address(bad.into())));
+        }
+        let mut config = PatchConfig::default();
+        assert_eq!(
+            config.apply_args(&args(&["--ps-addr", "--ps-port", "9000"])),
+            Err(ConfigError::Address("--ps-port".into()))
         );
     }
 
