@@ -81,7 +81,7 @@ pub struct PersistEntry {
     /// True when anything this entry writes changed since the last snapshot.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes when the tag has no blob; may run twice (restore step 5), so it replaces.
+    /// Empty bytes (protobuf defaults) without a blob; may run twice, so replace, never append.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
@@ -535,13 +535,13 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] `moving.rs`: tests, then `extract_player`.
 - [x] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
 - [x] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
-- [ ] Human answers, tests first: `restore_into` refuses `Player` and `WorldOwner` scopes and a
+- [x] Human answers, tests first: `restore_into` refuses `Player` and `WorldOwner` scopes and a
   restored root (`PlayerScope`, `AlreadyRestored`).
-- [ ] Human answers, tests first: removing a saved component marks its tag dirty (cursor
+- [x] Human answers, tests first: removing a saved component marks its tag dirty (cursor
   archetypes).
-- [ ] Human answers, tests first: `LoadCx::link` and the step 5 reload that clears a reference to
+- [x] Human answers, tests first: `LoadCx::link` and the step 5 reload that clears a reference to
   an object no tag claims.
-- [ ] Human answers, tests first: a failed extract snapshot keeps the player and reruns the
+- [x] Human answers, tests first: a failed extract snapshot keeps the player and reruns the
   `Spawned` hooks.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
@@ -580,3 +580,11 @@ None.
   and 052 furniture by its own guid, so no planned group or home tag asks `LoadCx` for objects;
   refusing `Player` and `WorldOwner` scopes or a second restore needs an error variant the design
   lacks, so both stay open with the human.
+- [11-16-2026] (12:46:56) Human answers built. `restore_into` refuses `Player` and `WorldOwner` with
+  `PersistError::PlayerScope` and a root that has a `SaveCursor` with `AlreadyRestored`.
+  `SaveCursor` keeps the archetype of the root and of each object, so `changed_on_*` sees a
+  removed saved component. `LoadCx::link` is the one way to store a reference: a tag that linked
+  a guid nobody claimed is loaded a second time with `link` giving `None`, and is left out of the
+  cache. `Registry::extract_player` runs the `Spawned` hooks again and keeps the player when the
+  snapshot fails; "re-enters the entity" was read as running `Spawned` again, since that is the
+  phase that rebuilds what `Leaving` tore down. `spawn_object` is unchanged.

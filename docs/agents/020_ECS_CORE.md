@@ -816,7 +816,7 @@ client-visible checks.
 - [x] `clock.rs`: tests, then implementation.
 - [x] `timer.rs`: tests, then implementation.
 - [x] `rng.rs`: tests, then implementation.
-- [ ] Human answers: tests, then `TimerError::ZeroPeriod` at `schedule` and a panicking
+- [x] Human answers: tests, then `TimerError::ZeroPeriod` at `schedule` and a panicking
   `WorldRng::range` on an empty range.
 - [x] `seam.rs`: the change-detection test, then the components; `convert.rs` with its test.
 - [x] `world.rs` and `plugin.rs`: tests, then `PLUGIN_API`, `Registrar` (with
@@ -860,3 +860,8 @@ None.
   reverted: hk4e-sources `PausableTimerMgr::update` stores the time and notifies on a pause and
   never fires, so a paused clock again fires nothing, a zero-delay timer scheduled on it included.
   `a_paused_clock_fires_nothing_until_it_resumes` replaces the test that pinned the old rule.
+- [11-16-2026] (12:46:56) Human answers built. `schedule` refuses `Repeat::Every(Duration::ZERO)`
+  with `TimerError::ZeroPeriod`; a sub-millisecond period is still accepted and repeats every
+  millisecond. `WorldRng::range` panics on an empty range. `crates/INDEX.md` lists every crate.
+  The prelude doc says hooks import `HookContext` and `DeferredWorld` from `bevy_ecs` directly;
+  review stays the only check on `#[derive(Message)]` and `#[derive(Event)]`.
