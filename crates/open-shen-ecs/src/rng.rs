@@ -27,12 +27,10 @@ impl WorldRng {
         u32::try_from(value).expect("below_u64 stays under a u32 bound")
     }
 
-    /// Returns the start of an empty range instead of panicking.
+    /// Panics when `start > end`, like `rand`'s `random_range`.
     pub fn range(&mut self, range: RangeInclusive<u32>) -> u32 {
         let (start, end) = range.into_inner();
-        if start > end {
-            return start;
-        }
+        assert!(start <= end, "WorldRng::range on an empty range {start}..={end}");
         let span = u64::from(end - start) + 1;
         let offset = self.below_u64(span);
         start + u32::try_from(offset).expect("offset stays under end - start + 1")
@@ -113,11 +111,16 @@ mod tests {
             assert!((10..=12).contains(&value));
         }
         assert_eq!(rng.range(5..=5), 5);
+        let _ = rng.range(0..=u32::MAX);
+    }
+
+    #[test]
+    #[should_panic(expected = "empty range")]
+    fn range_panics_on_an_empty_range() {
         // The empty range is the case under test.
         #[allow(clippy::reversed_empty_ranges)]
         let empty = 9..=4;
-        assert_eq!(rng.range(empty), 9);
-        let _ = rng.range(0..=u32::MAX);
+        WorldRng::from_seed(3).range(empty);
     }
 
     #[test]
