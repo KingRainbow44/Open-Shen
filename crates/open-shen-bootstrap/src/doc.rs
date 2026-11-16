@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error as _};
 use toml::{Table, Value};
 
 use crate::env::{EnvError, apply_env};
@@ -127,12 +127,12 @@ impl ConfigDoc {
     }
 
     pub fn has(&self, path: &str) -> bool {
-        self.lookup(path).is_some()
+        matches!(self.lookup(path), Ok(Some(_)))
     }
 
     pub fn section<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
         let value = self
-            .lookup(path)
+            .lookup(path)?
             .ok_or_else(|| ConfigError::MissingSection(path.into()))?;
         deserialize(path, value.clone())
     }
@@ -140,19 +140,33 @@ impl ConfigDoc {
     /// Absent section deserialises from an empty table, so `#[serde(default)]` fills it.
     pub fn section_or_default<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
         let value = self
-            .lookup(path)
+            .lookup(path)?
             .cloned()
             .unwrap_or_else(|| Value::Table(Table::new()));
         deserialize(path, value)
     }
 
-    fn lookup(&self, path: &str) -> Option<&Value> {
-        let mut segments = path.split('.');
-        let mut value = self.root.get(segments.next()?)?;
-        for segment in segments {
-            value = value.get(segment)?;
+    /// A value where a table belongs is an error, so a malformed parent can't pass as absent.
+    fn lookup(&self, path: &str) -> Result<Option<&Value>, ConfigError> {
+        let segments: Vec<&str> = path.split('.').collect();
+        let (last, parents) = segments
+            .split_last()
+            .expect("split always yields a segment");
+        let mut table = &self.root;
+        for (depth, segment) in parents.iter().enumerate() {
+            match table.get(*segment) {
+                None => return Ok(None),
+                Some(Value::Table(child)) => table = child,
+                Some(_) => {
+                    let at = segments[..=depth].join(".");
+                    return Err(ConfigError::Section {
+                        path: path.into(),
+                        source: toml::de::Error::custom(format!("`{at}` is a value, not a table")),
+                    });
+                }
+            }
         }
-        Some(value)
+        Ok(table.get(*last))
     }
 }
 
@@ -252,5 +266,19 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("max_split"), "{error}");
+    }
+
+    #[test]
+    fn a_section_path_through_a_value_is_a_section_error() {
+        let doc = ConfigDoc::from_parts("[game]\nworld = 5\n", no_env()).unwrap();
+        let error = doc
+            .section_or_default::<DropSection>("game.world.drop")
+            .unwrap_err();
+        assert!(
+            matches!(&error, ConfigError::Section { path, .. } if path == "game.world.drop"),
+            "{error}"
+        );
+        assert!(error.to_string().contains("`game.world`"), "{error}");
+        assert!(!doc.has("game.world.drop"));
     }
 }
