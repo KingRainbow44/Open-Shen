@@ -102,7 +102,11 @@ fn init(game_dir: &Path) {
 /// Nothing is hooked yet when this runs: the transaction is the last step of `install`.
 fn fail(failures: &[InstallError], log_path: &Path) -> ! {
     for failure in failures {
-        error!("{failure}: this client build is not supported by the patch");
+        let cause = std::error::Error::source(failure)
+            .and_then(std::error::Error::source)
+            .map(|os| format!(" ({os})"))
+            .unwrap_or_default();
+        error!("{failure}{cause}: this client build is not supported by the patch");
     }
     let listed: Vec<String> = failures.iter().map(ToString::to_string).collect();
     let message = format!(

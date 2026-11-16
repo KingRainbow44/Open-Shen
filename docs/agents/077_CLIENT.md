@@ -757,3 +757,20 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   slot note now says it would skip `SignCheck` too; the crate index carries the full scan report.
 - [11-16-2026] (08:58:46) Cross-branch critique: the http-first fetch and the unguarded
   `ServerKeyLoad` site are open questions one and two; both keep the plan's behaviour until answered.
+- [11-16-2026] (09:21:23) Hook install fixed on `fix/client-hook-install`. Root cause: every Wine
+  build tried (Proton 11 included) numbers its system calls as Windows does
+  (`NtProtectVirtualMemory` 0x50, `NtQuerySection` 0x51, `NtPulseEvent` 0xbb), so init step 4's
+  Wine branch rebuilt an unhooked `NtProtectVirtualMemory` as system call 0xba, after which every
+  `VirtualProtect` failed: the hang at an early inject and "memory operation failed" at a late one.
+  Step 4 now always uses `NtQuerySection` and leaves a head that still starts `4C 8B D1 B8` alone
+  (`syscall::is_stub_head`, test `a_head_is_unhooked_while_its_stub_prefix_is_intact`); a failed
+  site or commit now logs its OS error. Observed with the DLL injected 3 s after the process
+  appears (the 7.2 client, under Proton): the protector had not hooked `NtProtectVirtualMemory`
+  (`4c 8b d1 b8 50 00 00 00`), every site resolved, `patched: 9 hooks`, and a local listener on
+  `localhost:8080` received `GET /starlight/patchConfig`, `GET /query_region_list`,
+  `POST /common/h5log/log/batch` (WinHTTP, secure flag stripped), `POST /log` and
+  `POST /crash/dataUpload`; `getaddrinfo` blocked `dispatchosglobal.yuanshen.com`; the login
+  screen showed network error 4201. With no listener the same, keys embedded, so the first
+  `win/mod.rs` check is ticked. Injected 25 s after start, the hooks go in after the client's
+  dispatch and SDK requests, which then reach the official servers: the patch must load early.
+  Not tried: deploying as `Astrolabe.dll`, which waits on the exports open question.

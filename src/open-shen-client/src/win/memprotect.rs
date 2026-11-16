@@ -9,7 +9,7 @@ use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
 use super::wide;
-use crate::syscall::protect_stub_head;
+use crate::syscall::{is_stub_head, protect_stub_head};
 
 const STUB_HEAD_LEN: usize = 8;
 
@@ -31,25 +31,21 @@ fn rebuild_stub_head() -> io::Result<()> {
     let missing = |name: &str| io::Error::new(io::ErrorKind::NotFound, format!("ntdll!{name}"));
     let target =
         export(c"NtProtectVirtualMemory").ok_or_else(|| missing("NtProtectVirtualMemory"))?;
-    // Under Wine the stub after NtProtectVirtualMemory belongs to NtPulseEvent.
-    let neighbour_name = if export(c"wine_get_version").is_some() {
-        c"NtPulseEvent"
-    } else {
-        c"NtQuerySection"
-    };
-    let neighbour = export(neighbour_name).ok_or_else(|| missing("neighbour stub"))?;
     // SAFETY: an ntdll system call stub is longer than 8 readable bytes.
+    let target_head = unsafe { target.cast::<[u8; STUB_HEAD_LEN]>().read() };
+    if is_stub_head(target_head) {
+        debug!("NtProtectVirtualMemory is not hooked: {target_head:02x?}");
+        return Ok(());
+    }
+    // Wine numbers its system calls as Windows does, so the neighbour is the same under Proton.
+    let neighbour_name = c"NtQuerySection";
+    let neighbour = export(neighbour_name).ok_or_else(|| missing("NtQuerySection"))?;
+    // SAFETY: as for the target, an ntdll stub has 8 readable bytes.
     let neighbour_head = unsafe { neighbour.cast::<[u8; STUB_HEAD_LEN]>().read() };
     let head = protect_stub_head(neighbour_head).ok_or_else(|| {
         let reason = format!("{neighbour_name:?} starts {neighbour_head:02x?}, not a stub");
         io::Error::new(io::ErrorKind::InvalidData, reason)
     })?;
-    // SAFETY: as for the neighbour, an ntdll stub has 8 readable bytes.
-    let target_head = unsafe { target.cast::<[u8; STUB_HEAD_LEN]>().read() };
-    if target_head == head {
-        debug!("NtProtectVirtualMemory is not hooked");
-        return Ok(());
-    }
     // SAFETY: the pseudo handle of this process needs no closing.
     let process = unsafe { GetCurrentProcess() };
     let mut written = 0;
@@ -69,6 +65,6 @@ fn rebuild_stub_head() -> io::Result<()> {
     }
     // SAFETY: flushing a range of this process's own code.
     unsafe { FlushInstructionCache(process, target, head.len()) };
-    debug!("NtProtectVirtualMemory head rebuilt from {neighbour_name:?}");
+    debug!("NtProtectVirtualMemory head {target_head:02x?} rebuilt from {neighbour_name:?}");
     Ok(())
 }
