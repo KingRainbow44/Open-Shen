@@ -12,8 +12,8 @@ use tracing::{debug, info, warn};
 
 use crate::broker::Broker;
 use crate::catalogue::game;
-use crate::identity::{Identity, Scope, ServerId};
-use crate::incoming::{Request, Service};
+use crate::identity::{Identity, Scope, ServerId, ServiceKind};
+use crate::incoming::{FailStatus, Request, Service};
 use crate::proto::{TunnelHello, TunnelHelloOk, TunnelOpenRefusal, TunnelOpenReq, TunnelOpenRsp};
 use crate::subject::Delivery;
 use crate::tunnel::connection::{DEFAULT_MAX_QUEUED_BYTES, Handshake};
@@ -226,6 +226,19 @@ async fn serve(
 }
 
 async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, shared: &Shared) {
+    // Tunnels are keyed by `ServerId`, which another kind can share with a gate.
+    if request.sender.kind != ServiceKind::Gate {
+        let sender = &request.sender;
+        debug!(
+            "tunnel.open from {} {} refused: not a gate",
+            sender.kind.label(),
+            sender.id.get()
+        );
+        if let Err(error) = request.fail(FailStatus::BadRequest, "not a gate").await {
+            debug!("tunnel.open reply failed: {error}");
+        }
+        return;
+    }
     let refusal = if shared.draining.load(Ordering::Acquire) {
         TunnelOpenRefusal::DRAINING
     } else if request.message.protocol_version != PROTOCOL_VERSION {
@@ -310,7 +323,8 @@ mod tests {
     use super::*;
     use crate::config::BrokerConfig;
     use crate::envelope::Context;
-    use crate::identity::{Region, ServiceKind};
+    use crate::error::BrokerError;
+    use crate::identity::Region;
     use crate::in_process::InProcessBus;
     use crate::tunnel::TunnelEvent;
     use crate::tunnel::endpoint::Stream;
@@ -437,6 +451,33 @@ mod tests {
             Some(TunnelEvent::Lost(LostReason::Replaced))
         ));
         assert!(!newer.tx.is_closed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn tunnel_open_from_a_server_that_is_not_a_gate_is_refused() {
+        let bus = InProcessBus::new();
+        let mut listener = listener(&bus).await;
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        let (_stream, answer) = hello(&bus, &reply, gate.identity()).await;
+        assert!(is_hello_ok(&answer));
+        let mut tunnel = listener.accept().await.unwrap();
+        let multi = broker(&bus, ServiceKind::Multi, 2);
+        let route = multi.route_to(&game::TUNNEL_OPEN, ServerId::new(1).unwrap());
+        let request = TunnelOpenReq {
+            protocol_version: PROTOCOL_VERSION,
+            ..TunnelOpenReq::default()
+        };
+        let refused = multi.request(&route, &request, &Context::default()).await;
+        assert!(matches!(
+            refused,
+            Err(BrokerError::Remote {
+                status: FailStatus::BadRequest,
+                ..
+            })
+        ));
+        let idle = timeout(Duration::from_secs(1), tunnel.rx.recv()).await;
+        assert!(idle.is_err());
     }
 
     #[tokio::test(start_paused = true)]
