@@ -666,18 +666,19 @@ those checks are in 009_PROTO_V72.
 
 ## Tasks
 
-- [ ] Add `thiserror` to `[workspace.dependencies]` if absent (sorted position) and to the crate.
-- [ ] Write the module skeletons with `todo!()` bodies and the public signatures above.
-- [ ] Write the `wire.rs`/`encode.rs` tests, watch them fail, implement until green.
-- [ ] Write the `decode.rs` tests, watch them fail, implement `Reader`.
-- [ ] Write the `unknown.rs` tests, watch them fail, implement `UnknownFields`.
-- [ ] Write the `mask.rs` tests, watch them fail, implement `Mask` as `const fn`.
-- [ ] Write the `entity_id.rs` tests, watch them fail, implement the transform as `const fn`.
+- [x] Add `thiserror` to `[workspace.dependencies]` if absent (sorted position) and to the crate.
+- [x] Write the module skeletons with `todo!()` bodies and the public signatures above.
+- [x] Write the `wire.rs`/`encode.rs` tests, watch them fail, implement until green.
+- [x] Write the `decode.rs` tests, watch them fail, implement `Reader`.
+- [x] Write the `unknown.rs` tests, watch them fail, implement `UnknownFields`.
+- [x] Write the `mask.rs` tests, watch them fail, implement `Mask` as `const fn`.
+- [x] Write the `entity_id.rs` tests, watch them fail, implement the transform as `const fn`.
 - [ ] Write the `reflect.rs` tests, watch them fail, implement the descriptor engine and
-  `RemapState`.
-- [ ] Write the `json.rs` tests, watch them fail, implement the writer and base64.
-- [ ] Add `Message`, `CmdId` and the `message.rs` test.
-- [ ] Run the full gate from `rust.md`; record nothing in-game (none apply).
+  `RemapState`. Built except payload fields: `encode_dynamic` and `merge_dynamic` ignore
+  `PayloadDescriptor` until 007 fixes where the selector is written and how a default `Raw` encodes.
+- [x] Write the `json.rs` tests, watch them fail, implement the writer and base64.
+- [x] Add `Message`, `CmdId` and the `message.rs` test.
+- [x] Run the full gate from `rust.md`; record nothing in-game (none apply).
 
 ## Open questions
 
