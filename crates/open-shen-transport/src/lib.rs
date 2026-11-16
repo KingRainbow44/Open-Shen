@@ -14,6 +14,7 @@ mod metrics;
 pub mod proto;
 mod router;
 mod subject;
+pub mod tunnel;
 mod typed;
 
 pub use broker::Broker;

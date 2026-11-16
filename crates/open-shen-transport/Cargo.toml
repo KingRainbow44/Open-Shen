@@ -10,13 +10,17 @@ bytes = { workspace = true }
 hmac = { workspace = true }
 metrics = { workspace = true }
 open-shen-common = { workspace = true }
+open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
+rcgen = { workspace = true }
+rustls = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 

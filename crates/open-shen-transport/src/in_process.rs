@@ -1,13 +1,16 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
+use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
 use crate::client_core::{ClientCore, RawMessage};
 use crate::config::DEFAULT_MAX_PAYLOAD;
 use crate::error::BackendError;
+use crate::identity::{Region, ServerId};
 use crate::metrics::{self, BackendKind};
 use crate::router::{ConnId, Router, RouterError, Sid};
 use crate::subject::{self, ReplyTo, Subject};
@@ -16,17 +19,58 @@ use crate::subject::{self, ReplyTo, Subject};
 #[derive(Clone)]
 pub struct InProcessBus {
     router: Arc<Mutex<Router>>,
+    tunnels: Arc<Mutex<HashMap<TunnelKey, mpsc::Sender<DuplexStream>>>>,
+}
+
+pub(crate) type TunnelKey = (Region, ServerId);
+
+/// A game's in-process tunnel listener; dropping it frees the key.
+pub(crate) struct TunnelSlot {
+    bus: InProcessBus,
+    key: TunnelKey,
+}
+
+impl Drop for TunnelSlot {
+    fn drop(&mut self) {
+        self.bus.tunnels().remove(&self.key);
+    }
 }
 
 impl InProcessBus {
     pub fn new() -> Self {
         Self {
             router: Arc::new(Mutex::new(Router::new(DEFAULT_MAX_PAYLOAD))),
+            tunnels: Arc::default(),
         }
     }
 
     fn router(&self) -> MutexGuard<'_, Router> {
         self.router.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tunnels(&self) -> MutexGuard<'_, HashMap<TunnelKey, mpsc::Sender<DuplexStream>>> {
+        self.tunnels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `None` while another listener holds `key`.
+    pub(crate) fn register_tunnel(
+        &self,
+        key: TunnelKey,
+        streams: mpsc::Sender<DuplexStream>,
+    ) -> Option<TunnelSlot> {
+        let mut tunnels = self.tunnels();
+        if tunnels.contains_key(&key) {
+            return None;
+        }
+        tunnels.insert(key.clone(), streams);
+        Some(TunnelSlot {
+            bus: self.clone(),
+            key,
+        })
+    }
+
+    pub(crate) fn tunnel(&self, key: &TunnelKey) -> Option<mpsc::Sender<DuplexStream>> {
+        self.tunnels().get(key).cloned()
     }
 }
 
@@ -75,6 +119,10 @@ impl InProcessClient {
             core,
             pump: Arc::new(PumpGuard(pump.abort_handle())),
         }
+    }
+
+    pub(crate) fn bus(&self) -> &InProcessBus {
+        &self.bus
     }
 
     pub(crate) fn publish(&self, subject: &Subject, payload: Bytes) -> Result<(), BackendError> {

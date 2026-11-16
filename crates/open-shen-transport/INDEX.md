@@ -14,6 +14,8 @@ the `Broker` handle and its hub and in-process backends.
   `ReplyStatus`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
+- `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
+  `TunnelHelloOk`) and session control bodies.
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
@@ -39,7 +41,11 @@ the `Broker` handle and its hub and in-process backends.
   queue group round robin, reply inboxes, no-responders.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
+- `src/tunnel/`: The gate to game tunnel: frames, connection, TLS, endpoints, listener and
+  connector.
 - `src/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.
+- `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS and Unix tunnels; a
+  gate pinned to another certificate.
