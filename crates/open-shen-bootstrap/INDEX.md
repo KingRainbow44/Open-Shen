@@ -15,6 +15,7 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
   `ConfigError`.
 - `src/entry.rs`: `Exit` codes and `classify`, which fails a server that stops before shutdown.
 - `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
+- `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch share.
 - `src/lib.rs`: Re-exports only.
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`, pretty or JSON
   to stdout.
