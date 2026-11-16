@@ -313,11 +313,14 @@ impl Control {
             if header.token != self.token {
                 return Err(Rejection::TokenMismatch);
             }
-            if header.cmd == Command::Push
-                && form == HeaderForm::Checked
-                && decoded.check != segment::check_code(decoded.data)
-            {
-                mismatches += 1;
+            if header.cmd == Command::Push {
+                if decoded.data.len() > self.mtu {
+                    return Err(Rejection::BadLength);
+                }
+                if form == HeaderForm::Checked && decoded.check != segment::check_code(decoded.data)
+                {
+                    mismatches += 1;
+                }
             }
             rest = tail;
             // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
@@ -787,6 +790,21 @@ mod tests {
         assert_eq!(server.rmt_wnd, 7);
         assert_eq!(server.rcv_buf.len(), 1);
         assert_eq!(received(&mut server), [b"near".to_vec()]);
+    }
+
+    #[test]
+    fn push_longer_than_the_mtu_rejects_the_datagram() {
+        let config = KcpConfig {
+            mtu: 100,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        server.update(0, &mut |_| {});
+        assert_eq!(server.input(&push(0, &[1; 100])), Ok(()));
+        let datagram = [push(1, b"ok"), push(2, &[2; 101])].concat();
+        assert_eq!(server.input(&datagram), Err(Rejection::BadLength));
+        assert_eq!(server.acks.len(), 1);
+        assert_eq!(server.rcv_nxt, 1);
     }
 
     #[test]
