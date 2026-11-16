@@ -227,6 +227,8 @@ impl Node {
                 _ = ticker.tick() => {
                     let changes = self.store.expire(Instant::now());
                     self.publish_changes(changes).await;
+                    // Once a second, not per message: the gauges walk every entry.
+                    metrics::gauges(&self.store);
                 }
                 Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                     self.on_probe(probe).await;
@@ -255,7 +257,6 @@ impl Node {
                     self.on_command_servers(or_closed(request)?).await;
                 }
             }
-            metrics::gauges(&self.store);
         }
     }
 
