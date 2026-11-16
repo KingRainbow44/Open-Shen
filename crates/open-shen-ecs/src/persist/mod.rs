@@ -37,7 +37,7 @@ pub struct PersistEntry {
     /// What this entry writes changed since the last snapshot; only `changed_on_*` see removals.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes (protobuf defaults) without a blob; one that calls `link` may run twice.
+    /// Empty bytes without a blob; a `link` caller may rerun and must remove what it then skips.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
