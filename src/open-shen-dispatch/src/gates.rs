@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use open_shen_transport::proto::{GateHeartbeatNotify, GateState};
 use open_shen_transport::{Incarnation, Region, ServerId};
+use tracing::info;
 
 const MIN_INTERVAL_MS: u64 = 1_000;
 const MAX_INTERVAL_MS: u64 = 60_000;
@@ -88,6 +89,7 @@ impl GateTable {
                 let alive =
                     now_ms.saturating_sub(entry.last_seen_ms) <= MISSED_BEATS * entry.interval_ms;
                 if !alive {
+                    info!("gate {} in {} expired", server.get(), region.as_str());
                     gone.push((region.clone(), server));
                 }
                 alive

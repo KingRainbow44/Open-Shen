@@ -42,9 +42,7 @@ pub(crate) async fn sweep(
             _ = interval.tick() => {}
         }
         let now = shared.now();
-        for (region, id) in shared.gates().expire(now.gate_ms) {
-            info!("gate {} in {} expired", id.get(), region.as_str());
-        }
+        shared.gates().expire(now.gate_ms);
     }
 }
 
