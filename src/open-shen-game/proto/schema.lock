@@ -1,0 +1,17 @@
+# open_shen.game; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BlockData
+  field 1 format uint32 implicit
+  field 2 groups GroupData repeated
+message GroupData
+  field 1 group_id uint32 implicit
+  field 2 parts PartData repeated
+message HomeData
+  field 1 format uint32 implicit
+  field 2 parts PartData repeated
+message PartData
+  field 1 tag string implicit
+  field 2 version uint32 implicit
+  field 3 bytes bytes implicit
+message PlayerData
+  field 1 format uint32 implicit
+  field 2 parts PartData repeated
