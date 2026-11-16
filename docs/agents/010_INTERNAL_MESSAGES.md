@@ -402,20 +402,33 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-common` with its `Cargo.toml` (`links`), `build.rs`,
+- [x] Create `crates/open-shen-common` with its `Cargo.toml` (`links`), `build.rs`,
   `proto/common.proto`, `src/lib.rs` and agent index in one change; add it to
   `[workspace.dependencies]` in sorted position.
-- [ ] Write the `open-shen-common` tests with `todo!()` conversions, watch them fail, implement;
+- [x] Write the `open-shen-common` tests with `todo!()` conversions, watch them fail, implement;
   bless its first lock.
 - [ ] With 011's `build.rs` and `src/proto.rs` in place, add `proto/payload.proto` and the
   `open-shen-proto` dependency (no version features).
 - [ ] Write the `GamePayload` tests with `todo!()` bodies for `from_packet` and `to_packet`, watch
   them fail, implement; bless the transport lock.
-- [ ] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
+- [x] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
   a `save.proto` follow these rules, including the lock test, and that 001's crate table needs the
   `open-shen-common` row.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (09:17:32) M1 slice. Built `crates/open-shen-common`: `links = "open_shen_common"`,
+  `build.rs` printing `proto_dir` metadata, `proto/common.proto` with `VecBin`, `CountBin` and
+  `ItemCount`, the blessed `proto/schema.lock`, `From` conversions to `open_shen_types::Vec3` and
+  `ItemCount`, and the listed tests, all seen failing on `todo!()` first except the codec-only
+  golden test. Added `count_bin_encoding_matches_the_golden_bytes`, which the Tests list omits
+  but the persisted-message rule asks for. The conversions and lock test live in `src/lib.rs`.
+- Not built: `payload.proto`, `GamePayload`, its error type and its five tests. Their task waits
+  on 011's transport `build.rs` and `src/proto.rs`, and `open-shen-transport` is still an empty
+  crate on this branch.
+- 001's crate table already carries the `open-shen-common` row.
