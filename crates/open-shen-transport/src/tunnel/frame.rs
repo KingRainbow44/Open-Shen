@@ -283,12 +283,12 @@ impl Frame {
 }
 
 /// Takes one frame off the front of `buf`; `None` until a whole frame is buffered.
-pub(crate) fn decode(buf: &mut BytesMut) -> Result<Option<Frame>, ProtocolError> {
+pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>, ProtocolError> {
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);
     };
     let frame_len = u32::from_be_bytes(*prefix);
-    if !(MIN_FRAME_LEN..=MAX_FRAME).contains(&frame_len) {
+    if !(MIN_FRAME_LEN..=max_frame).contains(&frame_len) {
         return Err(ProtocolError::Length(frame_len));
     }
     let total = LEN_PREFIX + frame_len as usize;
@@ -395,7 +395,7 @@ mod tests {
     }
 
     fn decode_all(bytes: &[u8]) -> Result<Option<Frame>, ProtocolError> {
-        decode(&mut BytesMut::from(bytes))
+        decode(&mut BytesMut::from(bytes), MAX_FRAME)
     }
 
     fn header(frame_len: u32, frame_type: u8, flags: u8, session: u32) -> Vec<u8> {
@@ -482,10 +482,13 @@ mod tests {
             stream.extend_from_slice(&bytes);
         }
         for frame in &frames {
-            assert_eq!(decode(&mut stream).unwrap().as_ref(), Some(frame));
+            assert_eq!(
+                decode(&mut stream, MAX_FRAME).unwrap().as_ref(),
+                Some(frame)
+            );
         }
         assert!(stream.is_empty());
-        assert_eq!(decode(&mut stream).unwrap(), None);
+        assert_eq!(decode(&mut stream, MAX_FRAME).unwrap(), None);
     }
 
     #[test]
@@ -559,7 +562,7 @@ mod tests {
     #[test]
     fn a_declared_length_reserves_nothing_before_its_bytes_arrive() {
         let mut buf = BytesMut::from(&header(MAX_FRAME, FrameType::Hello as u8, 0, 0)[..]);
-        assert!(decode(&mut buf).unwrap().is_none());
+        assert!(decode(&mut buf, MAX_FRAME).unwrap().is_none());
         assert!(
             buf.capacity() < 64 * 1024,
             "reserved {} bytes",
@@ -605,7 +608,7 @@ mod tests {
     fn decode_waits_for_a_whole_frame() {
         let bytes = encoded(&every_frame()[4]);
         let mut partial = BytesMut::from(&bytes[..bytes.len() - 1]);
-        assert_eq!(decode(&mut partial).unwrap(), None);
+        assert_eq!(decode(&mut partial, MAX_FRAME).unwrap(), None);
         assert_eq!(partial.len(), bytes.len() - 1);
     }
 }

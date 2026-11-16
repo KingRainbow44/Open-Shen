@@ -25,18 +25,21 @@ const PING_INTERVAL: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 const EVENT_CAPACITY: usize = 4096;
 const WRITE_CHUNK: usize = 64 * 1024;
+/// `Hello` and `HelloOk` are tens of bytes; an unauthenticated dialer gets no 8 MiB buffer.
+const HANDSHAKE_MAX_FRAME: u32 = 1024;
 
 pub(crate) struct FrameReader<R> {
     io: R,
     buf: BytesMut,
     role: Role,
+    max_frame: u32,
 }
 
 impl<R: AsyncRead + Unpin> FrameReader<R> {
     /// Cancel-safe, since a partial frame stays buffered; `None` at EOF between frames.
     pub(crate) async fn next(&mut self) -> Result<Option<Frame>, TunnelError> {
         loop {
-            if let Some(frame) = frame::decode(&mut self.buf)? {
+            if let Some(frame) = frame::decode(&mut self.buf, self.max_frame)? {
                 return Ok(Some(frame));
             }
             let read = self.io.read_buf(&mut self.buf).await?;
@@ -65,6 +68,7 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
             io: read,
             buf: BytesMut::with_capacity(WRITE_CHUNK),
             role,
+            max_frame: HANDSHAKE_MAX_FRAME,
         };
         Self { reader, writer }
     }
@@ -80,7 +84,8 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
         self.writer.flush().await
     }
 
-    pub(crate) fn into_tunnel(self, peer: Identity, max_queued_bytes: usize) -> Tunnel {
+    pub(crate) fn into_tunnel(mut self, peer: Identity, max_queued_bytes: usize) -> Tunnel {
+        self.reader.max_frame = frame::MAX_FRAME;
         let role = self.reader.role;
         let (queue, outbound) = mpsc::unbounded_channel();
         let (events, rx) = mpsc::channel(EVENT_CAPACITY);
@@ -612,5 +617,18 @@ mod tests {
         assert!(matches!(gate.rx.recv().await, Some(TunnelEvent::GoAway)));
         assert_eq!(expect_lost(&mut gate).await, LostReason::PeerClosed);
         assert_eq!(expect_lost(&mut game).await, LostReason::LocalClose);
+    }
+
+    #[tokio::test]
+    async fn a_handshake_frame_over_the_hello_limit_is_a_protocol_error() {
+        let (mut dialer, listener) = tokio::io::duplex(64);
+        dialer.write_all(&4096u32.to_be_bytes()).await.unwrap();
+        drop(dialer);
+        let mut handshake = Handshake::new(listener, Role::Game);
+        let error = handshake.read().await.unwrap_err();
+        assert!(matches!(
+            error,
+            TunnelError::Protocol(ProtocolError::Length(4096))
+        ));
     }
 }
