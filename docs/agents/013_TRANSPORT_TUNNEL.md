@@ -736,7 +736,8 @@ and `connector.rs`:
   `PinnedVerifier` and the two configs.
 - [x] `endpoint.rs`: parse and dial for tcp (with TLS), unix and mem.
 - [x] `listener.rs`: token and replacement tests on the in-process broker, then the listener.
-- [ ] `connector.rs`: pool and backoff tests, then the connector.
+- [ ] `connector.rs`: pool and backoff tests, then the connector. Built except the
+  `R.node.server.unreachable` publish and its test, which wait for 028's topic and message.
 - [x] `tests/tunnel_end_to_end.rs` over all three endpoint kinds.
 - [x] Metrics above, in `connection.rs`, `connector.rs` and `listener.rs`.
 - [x] Record the in-game checks in `crates/open-shen-transport/src/tunnel/INDEX.md`.
