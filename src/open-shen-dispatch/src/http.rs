@@ -28,6 +28,7 @@ pub(crate) fn router(shared: Arc<Shared>) -> Router {
         .route("/query_region_list", get(region_list))
         .route("/query_cur_region/{region}", get(cur_region))
         .route("/query_security_file", get(security_file))
+        .route("/healthz", get(StatusCode::OK))
         .with_state(shared)
 }
 

@@ -44,7 +44,7 @@ answer with its signed gate ticket.
 - `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
   `hotfix_for`.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
-  `/query_security_file`) and `client_ip`.
+  `/query_security_file`, `/healthz`) and `client_ip`.
 - `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `start` and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
@@ -58,7 +58,7 @@ answer with its signed gate ticket.
     and confirm login still works.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
 - `tests/dispatch.rs`: A gate beating on the in-process broker is served, then expires (paused
-  time); the region list and security file routes through the router.
+  time); the region list, security file and health routes through the router.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
 - `tests/fixtures/region_list.b64`: The pinned base64 region list of

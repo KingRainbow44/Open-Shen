@@ -137,6 +137,8 @@ async fn the_region_list_names_the_region_on_the_request_host() {
     );
     let (status, body) = get(&harness.router, "/query_security_file").await;
     assert_eq!((status, body.len()), (StatusCode::OK, 0));
+    let (status, _) = get(&harness.router, "/healthz").await;
+    assert_eq!(status, StatusCode::OK);
     let (status, _) = get(&harness.router, "/query_gateway").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
