@@ -65,7 +65,7 @@ fn json_file_names(pack: &PackDir, directory: &str) -> Result<Vec<String>, PackE
         source,
     };
     let mut names = Vec::new();
-    for entry in fs::read_dir(pack.root().join(directory)).map_err(io_error)? {
+    for entry in fs::read_dir(pack.path(directory)?).map_err(io_error)? {
         let path = entry.map_err(io_error)?.path();
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;

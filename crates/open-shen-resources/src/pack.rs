@@ -1,6 +1,6 @@
 use std::fs;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::io::{self, ErrorKind};
+use std::path::{Component, Path, PathBuf};
 
 use crate::config::ResourcesConfig;
 use crate::error::PackError;
@@ -49,13 +49,72 @@ impl PackDir {
     }
 
     pub fn exists(&self, relative: &str) -> bool {
-        self.root.join(relative).exists()
+        self.path(relative).is_ok_and(|path| path.exists())
     }
 
     pub(crate) fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
-        fs::read(self.root.join(relative)).map_err(|source| PackError::Io {
+        fs::read(self.path(relative)?).map_err(|source| PackError::Io {
             path: relative.to_owned(),
             source,
         })
+    }
+
+    /// Refuses absolute paths and `..`, which `Path::join` would follow out of the pack.
+    pub(crate) fn path(&self, relative: &str) -> Result<PathBuf, PackError> {
+        let inside = Path::new(relative)
+            .components()
+            .all(|component| matches!(component, Component::Normal(_) | Component::CurDir));
+        if !inside {
+            return Err(PackError::Io {
+                path: relative.to_owned(),
+                source: io::Error::new(ErrorKind::InvalidInput, "path leaves the pack root"),
+            });
+        }
+        Ok(self.root.join(relative))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
+
+    fn fixture() -> PackDir {
+        PackDir::open(&ResourcesConfig {
+            path: PathBuf::from(FIXTURE),
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn a_path_leaving_the_pack_root_is_refused() {
+        let pack = fixture();
+
+        let absolute = format!("{FIXTURE}/pack.toml");
+        for relative in [
+            "../pack-minimal/pack.toml",
+            "a/../../pack-minimal/pack.toml",
+            &absolute,
+        ] {
+            let error = pack.read(relative).unwrap_err();
+
+            let PackError::Io { path, source } = &error else {
+                panic!("{relative}: {error:?}");
+            };
+            assert_eq!(
+                (path.as_str(), source.kind()),
+                (relative, ErrorKind::InvalidInput)
+            );
+            assert!(!pack.exists(relative), "{relative}");
+        }
+    }
+
+    #[test]
+    fn a_path_inside_the_pack_root_is_read() {
+        let pack = fixture();
+
+        assert!(pack.exists("./pack.toml"));
+        assert!(!pack.read("pack.toml").unwrap().is_empty());
     }
 }
