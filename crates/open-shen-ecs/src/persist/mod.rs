@@ -34,10 +34,10 @@ pub struct PersistEntry {
     pub scope: PersistScope,
     pub schema: SchemaVersion,
     pub steps: &'static [MigrationStep],
-    /// True when anything this entry writes changed since the last snapshot.
+    /// What this entry writes changed since the last snapshot; only `changed_on_*` see removals.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Gets empty bytes when the envelope has no blob for the tag; protobuf reads that as defaults.
+    /// Empty bytes without a blob; a `link` caller may rerun and must remove what it then skips.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
@@ -78,6 +78,10 @@ pub enum PersistError {
     },
     #[error("{0:?} has no SaveCursor; it was never restored")]
     NoCursor(Entity),
+    #[error("{0:?} roots are restored with restore_player")]
+    PlayerScope(PersistScope),
+    #[error("{0:?} already has a SaveCursor")]
+    AlreadyRestored(Entity),
     #[error(transparent)]
     Id(#[from] IdError),
 }

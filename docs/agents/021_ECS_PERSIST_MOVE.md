@@ -44,7 +44,8 @@ functions (033_GAME_COOP_TRANSFER); when block and home roots are saved (046_WOR
 - 006_PROTOBUF_RUNTIME: `open_shen_protobuf::DecodeError`, for the payloads 015 makes protobuf.
 - `bevy_ecs` 0.20.1: `EntityRef::get_change_ticks`, `ComponentTicks::is_changed`,
   `World::change_tick`, `World::read_change_tick`, `World::increment_change_tick`, recursive
-  `EntityWorldMut::despawn` over `Children` (verified in the 0.20.1 source).
+  `EntityWorldMut::despawn` over `Children`, `EntityRef::archetype`, `Archetypes::get`,
+  `Archetype::contains`, `World::component_id` (verified in the 0.20.1 source).
 
 ## Design
 
@@ -80,7 +81,7 @@ pub struct PersistEntry {
     /// True when anything this entry writes changed since the last snapshot.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Gets empty bytes when the envelope has no blob for the tag; protobuf reads that as defaults.
+    /// Empty bytes without a blob; a `link` caller may rerun and must remove what it then skips.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
@@ -157,8 +158,19 @@ pub enum MigrateError {
 - `load` writes only its own crate's components. Anything derived from several tags (the shared
   seam components of 020) is built in a `PlayerPhase::Spawned` hook, after every tag is loaded.
 - `save` never writes an `Entity`; it writes guids through `SaveCx::guid_of`.
+- `load` stores a reference to another object only through `LoadCx::link`, never through
+  `object` or `claim`, so a reference to an object no tag claims is cleared (step 5). `object`
+  stays for a tag that only attaches components to an object another tag claims (042).
+- A `load` that calls `link` may run twice (step 5), the second time over what the first wrote,
+  with nothing rolled back. So it replaces what it writes, never appends, and removes what the
+  second run skips: a component it inserts only when `link` gives `Some` is removed when `link`
+  gives `None`, or it keeps an entity step 5 then despawns. A load that never calls `link` runs
+  once, as before `link` existed.
 - `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
-  that 020 versions as `PLUGIN_API`; a breaking change to them bumps it.
+  that 020 versions as `PLUGIN_API`; a breaking change to them bumps it. `link`, the step 5
+  reload and removal tracking in `changed_on_*` are additions that break no existing entry (a
+  reload reaches only `link` callers, and a removal only ever adds a save), so the number stays 1
+  (agent).
 
 ```rust
 pub struct PersistRegistry { entries: Vec<PersistEntry>, by_tag: HashMap<&'static str, usize> }
@@ -220,7 +232,14 @@ impl<'w> SaveCx<'w> {
     pub fn guid_of(&self, entity: Entity) -> Result<Guid, PartError>;
 }
 
-pub struct DirtyCx<'w> { save: SaveCx<'w>, last: Tick, now: Tick, membership_changed: bool }
+pub struct DirtyCx<'w> {
+    save: SaveCx<'w>,
+    last: Tick,
+    now: Tick,
+    membership_changed: bool,
+    root_archetype: ArchetypeId,          // cursor.root_archetype
+    members: &'w [(Guid, ArchetypeId)],   // cursor.members
+}
 impl<'w> DirtyCx<'w> {
     pub fn save_cx(&self) -> &SaveCx<'w>;
     pub fn last(&self) -> Tick;
@@ -229,18 +248,19 @@ impl<'w> DirtyCx<'w> {
     pub fn membership_changed(&self) -> bool;
 }
 
-/// `C` on the root was added or changed.
+/// `C` on the root was added, changed or removed.
 pub fn changed_on_root<C: Component>(cx: &DirtyCx) -> bool;
-/// `C` on any object was added or changed, or an object joined or left.
+/// `C` on any object was added, changed or removed, or an object joined or left.
 pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool;
 
-/// Runtime only: the root's scopes, the last snapshot's tick, its blobs and the guids it covered.
+/// Runtime only: scopes, last snapshot tick, blobs, and the root's and each object's archetype.
 #[derive(Component)]
 pub struct SaveCursor {
     scopes: &'static [PersistScope],
     last: Tick,
     cache: BTreeMap<&'static str, StoredBlob>,
-    members: Vec<Guid>,
+    root_archetype: ArchetypeId,
+    members: Vec<(Guid, ArchetypeId)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,12 +283,14 @@ pub fn mark_dirty(world: &mut World, root: Entity);
 
 `snapshot`:
 
-1. `now = world.change_tick()`. Collect objects; `membership_changed = guids != cursor.members`.
+1. `now = world.change_tick()`. Collect objects; `membership_changed` is true when their guids
+   differ from the guids in `cursor.members`.
 2. For each entry of `cursor.scopes`, in tag order: reuse the cached blob if present and
    `changed` is false, otherwise `save` into a new buffer at `entry.schema`.
 3. Add every `PreservedComponents` blob unchanged.
-4. Replace `cursor.cache` with the registered blobs just written and `cursor.members` with the
-   guids, then `world.increment_change_tick()` and `cursor.last = now`.
+4. Replace `cursor.cache` with the registered blobs just written, `cursor.members` with each
+   object's guid and current archetype and `cursor.root_archetype` with the root's, then
+   `world.increment_change_tick()` and `cursor.last = now`.
 
 Step 4 is what keeps the tick comparison exact. Verified against `Tick::is_newer_than` in 0.20.1:
 a stamp counts as changed only when strictly newer than `last`. A change before the snapshot is
@@ -281,6 +303,14 @@ save, which empties the cache so every tag counts as missing. A stamp older than
 `MAX_CHANGE_AGE` is clamped, and so is `SaveCursor.last`, by `clamp_save_cursors` in the tick
 schedule (bevy clamps only its own ticks), so a very long idle player is at worst encoded once
 more than needed; the comparison only ever errs towards saving.
+
+A removed component leaves no tick, yet removing a saved component marks its tag dirty (human).
+The cursor keeps the `ArchetypeId` of the root and of each object at the last snapshot or restore;
+bevy never frees an archetype, so `changed_on_*::<C>` also reports `C` when that old archetype
+holds it and the entity now lacks it (agent). A component removed and added back between two
+snapshots carries a fresh added tick and is seen as changed. Only the two helpers see a removal:
+`DirtyCx` exposes no archetypes, and a hand-written `changed` that reads other entities through
+`last()` and `now()` (048's member gadgets) sees none; see Open questions.
 
 Membership changes make every `changed_on_objects` entry dirty (agent): a despawned object leaves
 no tick behind, and obtaining or losing a weapon is rare enough that re-encoding the collection
@@ -313,6 +343,8 @@ impl LoadCx<'_> {
     pub fn object(&mut self, guid: Guid) -> Result<Entity, PartError>;
     /// Same, and records that this tag defines the object; unclaimed objects are despawned.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError>;
+    /// A stored reference: `object` on the first load, `None` on the reload once no tag claims it.
+    pub fn link(&mut self, guid: Guid) -> Result<Option<Entity>, PartError>;
 }
 
 pub fn restore_player(
@@ -339,6 +371,10 @@ pub enum PersistError {
     Part { tag: &'static str, source: PartError },
     #[error("{0:?} has no SaveCursor; it was never restored")]
     NoCursor(Entity),
+    #[error("{0:?} roots are restored with restore_player")]
+    PlayerScope(PersistScope),
+    #[error("{0:?} already has a SaveCursor")]
+    AlreadyRestored(Entity),
     #[error(transparent)]
     Id(#[from] IdError),
 }
@@ -353,23 +389,34 @@ as it was.
    load), then `load` the result; without one, `load` empty bytes.
 3. Every other blob (unregistered tag, or `WorldOwner` as a guest) goes into
    `PreservedComponents` on the root unchanged.
-4. Objects are spawned on first mention by `object` or `claim` with `ids::spawn_object(root,
-   guid)`, so they are `ChildOf(root)` and the order of tags never matters. This is the entity
-   reference fix-up: a tag that refers to another object (an avatar's equipped weapon) asks for
-   its guid and gets the entity, whichever tag created it.
-5. After the last tag, objects nobody claimed are despawned with a `warn!` naming tag and guid (a
-   world-combat state entry for an avatar the roster no longer has).
+4. Objects are spawned on first mention by `object`, `claim` or `link` with
+   `ids::spawn_object(root, guid)`, so they are `ChildOf(root)` and the order of tags never
+   matters. This is the entity reference fix-up: a tag that refers to another object (an
+   avatar's equipped weapon) links its guid and gets the entity, whichever tag created it.
+5. After the last tag, every tag that linked an object nobody claimed is loaded again from the same
+   bytes, over what its first run wrote, with `link` giving `None` for that guid, and is left out of
+   the cache, so its reference is cleared at load and the next save re-encodes the tag without it
+   (human). Then objects nobody claimed are despawned with a `warn!` naming tag and guid (a
+   world-combat state entry for an avatar the roster no longer has). Claims count only from the tags
+   loaded for these scopes, so a link whose claiming tag is preserved instead (a `WorldOwner` tag
+   while a guest, a plugin missing from this build) is cleared too, and stays cleared once saved. No
+   planned `WorldOwner` tag claims objects; see Open questions.
 6. On any error, despawn the root (its objects go with it) and return the error with its tag.
-7. Insert `SaveCursor { scopes, members, cache }` (scopes from `role`), the cache holding only
-   blobs that loaded without
-   migration, byte for byte; then `increment_change_tick` and set `last`. An unchanged fresh load
-   is `Clean`; a migrated tag is re-encoded by the next save, as 015 requires.
+7. Insert `SaveCursor { scopes, members, cache, root_archetype }` (scopes from `role`), the
+   cache holding only blobs that loaded without migration or a reload, byte for byte; then
+   `increment_change_tick` and set `last`. An unchanged fresh load is `Clean`; a migrated tag is
+   re-encoded by the next save, as 015 requires.
 
 First login is `restore_player` with an empty envelope: every entry loads its defaults, then 031
 runs the `FirstLogin` hooks.
 
 `restore_into` runs steps 2 to 7 for the entries of `scope` on the existing root, with
-`scopes = [scope]`, and on error despawns only the objects it spawned.
+`scopes = [scope]`, and on error despawns only the objects it spawned. It refuses `Player` and
+`WorldOwner` (`PlayerScope`) and a root that already has a `SaveCursor` (`AlreadyRestored`)
+before loading anything (human). It builds no objects: `ids::spawn_object` takes only player
+roots and stays that way (human), since 046 keeps members off `ChildOf`, 048 saves gadgets by
+config id and 052 furniture by its own guid, so `LoadCx::object` on a group or home root is
+`PartError::Invalid`.
 
 ### Moving a player (`moving.rs`)
 
@@ -402,10 +449,15 @@ impl Registry {
 }
 ```
 
+A snapshot that fails after the `Leaving` hooks ran aborts the move: the player stays in the
+world and the error is returned (human). How it re-enters is not built: running the `Spawned`
+hooks again would schedule 020's saved timers a second time and push 054's daily reset to the
+client outside 031's silent stage; see Open questions.
+
 What a move carries and what it rebuilds:
 
 - Registered tags move as blobs and come back through `load`.
-- `Entity` values inside saved state move as guids and come back through `LoadCx::object`.
+- `Entity` values inside saved state move as guids and come back through `LoadCx::link`.
 - Shared seam components (020) do not move; the writer's `Spawned` hook rebuilds them.
 - World-side runtime state (abilities, scene presence, weapon gadget) does not move; world crates'
   `Spawned` hooks and scene entry (041) rebuild it.
@@ -452,9 +504,13 @@ tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Link
   `children_without_a_guid_are_skipped`, `objects_are_saved_in_ascending_guid_order`,
   `a_root_marked_dirty_after_a_failed_save_needs_save`,
   `a_group_root_restored_with_restore_into_snapshots_only_group_tags`,
-  `a_home_root_needs_no_save_right_after_restore`, `snapshot_of_a_root_without_a_cursor_fails`.
+  `a_home_root_needs_no_save_right_after_restore`, `snapshot_of_a_root_without_a_cursor_fails`,
+  `removing_a_saved_root_component_makes_the_player_dirty`,
+  `removing_a_saved_object_component_makes_collection_tags_dirty`.
 - `load.rs`: `entity_references_are_remapped_whichever_tag_loads_first`,
-  `objects_nobody_claims_are_despawned`, `a_failed_load_leaves_no_entities_behind`,
+  `objects_nobody_claims_are_despawned`, `a_link_to_an_object_nobody_claims_is_cleared_at_load`,
+  `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
+  `restore_into_refuses_a_root_restored_before`,
   `restoring_a_uid_already_online_fails`, `a_migrated_tag_is_reencoded_at_the_first_save`,
   `an_empty_envelope_loads_every_tag_as_its_default`.
 - `moving.rs`: `extract_removes_the_whole_tree_and_its_index_entries`,
@@ -462,7 +518,8 @@ tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Link
   `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`,
   `timers_owned_by_an_extracted_player_never_fire`.
 - 020's `plugin.rs` wrappers: `spawned_hooks_run_after_every_tag_is_loaded`,
-  `changes_made_by_spawned_hooks_are_saved`, `leaving_hooks_run_before_the_extract_snapshot`.
+  `changes_made_by_spawned_hooks_are_saved`, `leaving_hooks_run_before_the_extract_snapshot`,
+  `a_failed_extract_snapshot_keeps_the_player`.
 
 In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/persist/INDEX.md`:
 
@@ -503,13 +560,35 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] `moving.rs`: tests, then `extract_player`.
 - [x] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
 - [x] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
+- [x] Human answers, tests first: `restore_into` refuses `Player` and `WorldOwner` scopes and a
+  restored root (`PlayerScope`, `AlreadyRestored`).
+- [x] Human answers, tests first: removing a saved component marks its tag dirty (cursor
+  archetypes).
+- [x] Human answers, tests first: `LoadCx::link` and the step 5 reload that clears a reference to
+  an object no tag claims.
+- [x] Human answers, tests first: a failed extract snapshot keeps the player.
+- [ ] Re-enter a player whose extract snapshot failed, once the open question below is answered.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
   tag is planned in the owning crate only if a save stalls its world task.
 
 ## Open questions
 
-None.
+- A failed extract snapshot keeps the player after its `Leaving` hooks ran. What does
+  "re-enters the entity" run: the `Spawned` hooks again (then 020's timer rule and 054's daily
+  reset need to tolerate a second run, and the pushes need a silent stage), a new `PlayerPhase`
+  for an aborted leave, or scene re-entry by the runtime (030, 041)?
+- A `link` whose claiming tag is not loaded in this restore (a `WorldOwner` tag while a guest, an
+  unregistered plugin's preserved blob) is cleared, and the loss is saved. Should step 5 keep
+  such a tag's stored blob instead, or should claims be limited to tags of the linking tag's
+  scope?
+- The step 5 reload relies on each `link` caller removing what its second run skips. Should
+  step 5 enforce that instead, by restarting the whole restore on a fresh player root with the
+  unclaimed guids known (only player roots can hold objects, so `restore_into` never reloads)?
+  Every tag would then load twice when one link dangles, not only the `link` callers.
+- Removal is seen only by `changed_on_root` and `changed_on_objects`. Should a hand-written
+  `changed` over entities outside the tree (048's member gadgets) see removals too, and how are
+  their old archetypes recorded?
 
 ## Progress
 
@@ -540,3 +619,25 @@ None.
   and 052 furniture by its own guid, so no planned group or home tag asks `LoadCx` for objects;
   refusing `Player` and `WorldOwner` scopes or a second restore needs an error variant the design
   lacks, so both stay open with the human.
+- [11-16-2026] (12:46:56) Human answers built. `restore_into` refuses `Player` and `WorldOwner` with
+  `PersistError::PlayerScope` and a root that has a `SaveCursor` with `AlreadyRestored`.
+  `SaveCursor` keeps the archetype of the root and of each object, so `changed_on_*` sees a
+  removed saved component. `LoadCx::link` is the one way to store a reference: a tag that linked
+  a guid nobody claimed is loaded a second time with `link` giving `None`, and is left out of the
+  cache. `Registry::extract_player` runs the `Spawned` hooks again and keeps the player when the
+  snapshot fails; "re-enters the entity" was read as running `Spawned` again, since that is the
+  phase that rebuilds what `Leaving` tore down. `spawn_object` is unchanged.
+- [11-16-2026] (12:58:15) Review fixes. The `Spawned` rerun after a failed extract snapshot is
+  removed: it was a reading of "re-enters" the plans do not define, it ran on a player a
+  `Leaving` hook had despawned, and it double-schedules saved timers; the player is kept and the
+  error returned, and re-entry is an open question. Design text now matches the archetype cursor
+  and `link` (snapshot steps 1 and 4, `DirtyCx`, restore step 4, what a move carries).
+  `PLUGIN_API` stays 1: the reload reaches only `link` callers. Open with the human: links whose
+  claimer is not loaded, removals seen by a hand-written `changed`; 056 resolves `AvatarEquip`
+  references with `LoadCx::object` and needs `link` (reported, not edited).
+- [11-16-2026] (13:18:13) Cross-branch critique. The step 5 reload runs over what the first run
+  wrote, so a `link` caller that inserts only on `Some` kept a reference to an entity step 5
+  despawns; the `load` contract now says the rerun removes what it skips, and enforcing that
+  in step 5 is an open question. `PLUGIN_API` stays 1: no `link` caller exists yet. The
+  `crates/INDEX.md` bootstrap entry is reworded so it stays true once 022's metrics and `main`
+  merge.

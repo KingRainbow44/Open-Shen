@@ -383,7 +383,7 @@ impl Registry {
         persist::snapshot(world, &self.persist, player)
     }
 
-    /// `PlayerPhase::Leaving` hooks first.
+    /// `PlayerPhase::Leaving` hooks first; a failed snapshot keeps the player in the world.
     pub fn extract_player(
         &self,
         world: &mut World,
@@ -433,7 +433,7 @@ mod tests {
 
     use super::*;
     use crate::persist::test_entries::{
-        self, BAG, Counter, Item, LEVEL, Level, UID, full_envelope,
+        self, BAG, Counter, Item, LEVEL, LINKS, Level, Links, UID, full_envelope,
     };
     use crate::signal::{SettleLimits, emit, request, settle};
 
@@ -938,5 +938,29 @@ mod tests {
             registry.extract_player(&mut world, UID),
             Err(PersistError::NoSuchPlayer(UID))
         ));
+    }
+
+    #[test]
+    fn a_failed_extract_snapshot_keeps_the_player() {
+        let unsavable = plugin("unsavable", |r| {
+            r.persist(LINKS);
+            r.on_player(PlayerPhase::Leaving, |world, player| {
+                let gadget = world.spawn_empty().id();
+                world.get_mut::<Links>(player).unwrap().0 = vec![gadget];
+            });
+        });
+        let registry = registry(&[unsavable]).unwrap();
+        let mut world = test_entries::world();
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        assert!(matches!(
+            registry.extract_player(&mut world, UID),
+            Err(PersistError::Part {
+                tag: "test/links",
+                source: PartError::Unsaved(_)
+            })
+        ));
+        assert_eq!(world.resource::<PlayerIndex>().get(UID), Some(player));
     }
 }

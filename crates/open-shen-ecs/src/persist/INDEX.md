@@ -10,8 +10,9 @@ restoring roots from an envelope and moving a player out of a world.
 ---
 
 - `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
-- `load.rs`: `LoadCx` (`object`, `claim`), `WorldRole`, `restore_player`, `restore_into`; guid
-  fix-up, unclaimed objects despawned, atomic restore.
+- `load.rs`: `LoadCx` (`object`, `claim`, `link`), `WorldRole`, `restore_player`,
+  `restore_into`; guid fix-up, links to unclaimed objects cleared, those objects despawned,
+  atomic restore.
 - `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
 - `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
 - `moving.rs`: `extract_player`, snapshot then recursive despawn.

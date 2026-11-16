@@ -61,9 +61,14 @@ enum Due {
 pub enum TimerError {
     #[error("{0} has no PausableClock")]
     NoClock(Entity),
+    #[error("a repeating timer needs a non-zero period")]
+    ZeroPeriod,
 }
 
 pub fn schedule(world: &mut World, spec: TimerSpec) -> Result<TimerId, TimerError> {
+    if spec.repeat == Repeat::Every(Duration::ZERO) {
+        return Err(TimerError::ZeroPeriod);
+    }
     let due = match spec.clock {
         Clock::Wall => Due::Wall(
             world
@@ -552,5 +557,21 @@ mod tests {
             ),
             Err(TimerError::NoClock(entity)) if entity == owner
         ));
+    }
+
+    #[test]
+    fn a_zero_period_repeating_timer_is_refused() {
+        let (mut world, owner) = world(0);
+        assert!(matches!(
+            schedule(
+                &mut world,
+                TimerSpec {
+                    repeat: Repeat::Every(Duration::ZERO),
+                    ..wall(owner, 10, 1)
+                },
+            ),
+            Err(TimerError::ZeroPeriod)
+        ));
+        assert_eq!(next_deadline(&world), None);
     }
 }
