@@ -16,6 +16,8 @@ as the real protocol is: a base crate, one crate per version and this facade.
   lock test.
 - `internal/`: `InternalBuild` over `proto/grant.proto`, importing the common package; its lock
   and re-emission tests.
+- `linked/`: `InternalBuild::from_cargo_env` over `proto/drop.proto`, importing the real
+  `open-shen-common` through its `links` metadata; a golden-byte test.
 - `protocol.toml`: Fixture manifest: `v98` (entity id shift 21) and `v99` (shift 27).
 - `tests/golden.rs`: Golden bytes for both numberings, masks, entity ids, tables and errors.
 - `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message.
