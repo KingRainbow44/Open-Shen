@@ -241,7 +241,8 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   unmasked. Starlight-Protocol also has v65's three (`_dungeon_difficulty_type` 1427,
   `_template_loading_id` 395, `create_player_uid` 497) and v66's `create_player_uid` 983, and
   v70's `create_player_uid` 1669, each with an inline mask; the port dropped all five when base
-  had no counterpart, and they stay out until open question 2 is answered.
+  had no counterpart, and they stay out until open question 2 is answered. v72 leaves the three
+  out too, since 7.2 masks them ("Masks expected in v72").
 
 ### Entity ids
 
@@ -295,8 +296,9 @@ Validated only in-game:
 
 - `PlayerEnterSceneNotify`: `prev_scene_id`, `world_type`, `create_player_uid`,
   `_dungeon_difficulty_type`, `_template_loading_id`, and one field still obfuscated in v70. The
-  last four have no v70 mask to carry (open question 2), so v72 writes the three base fields
-  unmasked, and no handler may set them for a v72 session until the masks are carried.
+  last four have no v70 mask to carry (open question 2), so the tool leaves the three base
+  fields out of v72 (`UNKNOWN_MASKS` in `masks.ts`) until v70 carries their masks. A value the
+  game sets in them never reaches a 7.2 client, since the game cannot know the session's version.
 - `EnterSceneReadyReq`, `EnterSceneDoneReq`, `SceneInitFinishReq`, `PostEnterSceneReq`:
   `enter_scene_token`.
 - `SceneInitFinishRsp`, `PostEnterSceneRsp`: `enter_scene_token`, `retcode`.
@@ -498,8 +500,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `create_player_uid` 497 and v66's `create_player_uid` 983, all masked inline. V65's inline
    masks on the two marked fields equal V70 `mask.json`'s `_`-keyed values, and
    `create_player_uid`'s mask is the same in all three, which points to yes. Until then v65 and
-   v66 lack the fields, v70 and v72 write them unmasked, and while nothing sets them a zero is
-   not written at all.
+   v66 lack the fields, v70 writes its two unmasked and v72 leaves all three out.
 3. `AvatarInfo.cand_skill_depot_id_list` (36) and `SceneAvatarInfo`'s (30) sit, in 7.2, where
    the dump names `unlocked_skill_depot_id_list`, same shape (AstaPS has it with the `_`
    marker). A rename? If so, `AvatarInfo` stays shared and the moved `SceneAvatarInfo`
@@ -619,3 +620,16 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     masks on the three fields (open question 2); the `unknown_5` to `unknown_8` placeholders
     (open question 4). Commits already on Open-Shen-Protocol `main` and this branch keep their
     messages, since rewording them would need a force push.
+- [11-16-2026] (13:29:47) Cross-branch critique verdicts, second round.
+  - `PlayerEnterSceneNotify`'s three new fields written unmasked by v72: fixed. The tool leaves a
+    field 7.2 masks out of v72 while no mask is carried (new test, seen failing first), so 957,
+    2008 and 5 are gone from `v72/proto/`. The old guard, no handler setting them for a v72
+    session, could not hold: the game never sees a client version (001). Gap summary: 1205 base
+    fields absent; the 317 AstaPS values still count the three.
+  - The port script does not write `define_base.proto`: rejected. It is the one-off port (008),
+    and `base/proto/` has been edited by hand since (payload tables, the move, the M1 additions);
+    `base/tests/entity_ids.rs` checks every hand list entry is marked, so the four new entries
+    are enforced, not decorative. 008 now says so.
+  - Shared `AvatarInfo` writing 36: rejected. Same number and shape under another name is a
+    rename by the shared check, which the human's rule leaves shared; open question 3 states
+    this interim, and moving it now would answer that question.

@@ -457,6 +457,11 @@ repository's scripting language and Starlight-Protocol's own tooling is bun. Ste
     table, never patched by hand in the output. Then bless the first lock with
     `OPEN_SHEN_BLESS_LOCK=1 cargo test -p open-shen-proto-base`.
 
+The port is not rerun: `base/proto/` and the ported trees have been edited by hand since (the
+payload tables below, 009's `define_base.proto` move and M1 additions), and a rerun would undo
+those edits. Its hand list stays the record of entity ids under other names, and
+`base/tests/entity_ids.rs` fails on any entry left unmarked.
+
 Starlight-Protocol's `info.ts`, `sort.ts` and `mask.ts` are not ported (agent): they post-process
 the output of a deobfuscation step that only runs in its CI image. 009_PROTO_V72 writes its own
 tooling.
