@@ -27,9 +27,9 @@ pub struct LoadCx<'w> {
     claimed: HashSet<Guid>,
     linked: HashSet<Guid>,
     /// Left unclaimed by the first pass, so `link` answers `None` on the restart.
-    gone: HashMap<Guid, &'static str>,
-    /// Tags whose `link` answered `None`.
-    unlinked: BTreeSet<&'static str>,
+    gone: HashSet<Guid>,
+    /// Every link answered `None`, with the tag that asked.
+    dropped: Vec<(&'static str, Guid)>,
 }
 
 impl LoadCx<'_> {
@@ -70,8 +70,8 @@ impl LoadCx<'_> {
 
     /// A stored reference: `object`, or `None` after a restart for a guid no tag claimed.
     pub fn link(&mut self, guid: Guid) -> Result<Option<Entity>, PartError> {
-        if self.gone.contains_key(&guid) {
-            self.unlinked.insert(self.tag);
+        if self.gone.contains(&guid) {
+            self.dropped.push((self.tag, guid));
             return Ok(None);
         }
         let entity = self.object(guid)?;
@@ -100,7 +100,7 @@ pub fn restore_player(
         WorldRole::Guest => GUEST_SCOPES,
     };
     let (mut player, mut pass) =
-        load_player(world, registry, uid, scopes, envelope, HashMap::new())?;
+        load_player(world, registry, uid, scopes, envelope, HashSet::new())?;
     if let Some(gone) = pass.dangling() {
         world.despawn(player);
         (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
@@ -134,7 +134,7 @@ pub fn restore_into(
         None,
         scopes,
         envelope,
-        HashMap::new(),
+        HashSet::new(),
     )?;
     finish_root(world, registry, root, scopes, envelope, pass);
     Ok(())
@@ -149,21 +149,21 @@ struct Pass {
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
     linked: HashSet<Guid>,
-    gone: HashMap<Guid, &'static str>,
-    unlinked: BTreeSet<&'static str>,
+    gone: HashSet<Guid>,
+    dropped: Vec<(&'static str, Guid)>,
 }
 
 impl Pass {
     /// Every unclaimed object, when a first pass linked one of them.
-    fn dangling(&self) -> Option<HashMap<Guid, &'static str>> {
-        let unclaimed: HashMap<_, _> = self
+    fn dangling(&self) -> Option<HashSet<Guid>> {
+        let unclaimed: HashSet<_> = self
             .objects
-            .iter()
-            .filter(|(guid, _)| !self.claimed.contains(guid))
-            .map(|(guid, (_, tag))| (*guid, *tag))
+            .keys()
+            .filter(|guid| !self.claimed.contains(guid))
+            .copied()
             .collect();
         let restart =
-            self.gone.is_empty() && unclaimed.keys().any(|guid| self.linked.contains(guid));
+            self.gone.is_empty() && unclaimed.iter().any(|guid| self.linked.contains(guid));
         restart.then_some(unclaimed)
     }
 }
@@ -175,7 +175,7 @@ fn load_player(
     uid: Uid,
     scopes: &'static [PersistScope],
     envelope: &SaveEnvelope,
-    gone: HashMap<Guid, &'static str>,
+    gone: HashSet<Guid>,
 ) -> Result<(Entity, Pass), PersistError> {
     let player = spawn_player(world, uid)?;
     match load_pass(world, registry, player, Some(uid), scopes, envelope, gone) {
@@ -195,7 +195,7 @@ fn load_pass(
     uid: Option<Uid>,
     scopes: &'static [PersistScope],
     envelope: &SaveEnvelope,
-    gone: HashMap<Guid, &'static str>,
+    gone: HashSet<Guid>,
 ) -> Result<Pass, PersistError> {
     let mut cx = LoadCx {
         world,
@@ -206,7 +206,7 @@ fn load_pass(
         claimed: HashSet::new(),
         linked: HashSet::new(),
         gone,
-        unlinked: BTreeSet::new(),
+        dropped: Vec::new(),
     };
     let mut cache = BTreeMap::new();
     let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
@@ -216,7 +216,7 @@ fn load_pass(
         claimed,
         linked,
         gone,
-        unlinked,
+        dropped,
         ..
     } = cx;
     if let Err(error) = loaded {
@@ -231,7 +231,7 @@ fn load_pass(
         claimed,
         linked,
         gone,
-        unlinked,
+        dropped,
     })
 }
 
@@ -248,8 +248,7 @@ fn finish_root(
         mut cache,
         objects,
         claimed,
-        gone,
-        unlinked,
+        dropped,
         ..
     } = pass;
     for (guid, (entity, tag)) in &objects {
@@ -272,13 +271,14 @@ fn finish_root(
 
     // A part this session does not load may own the object, so its links must survive the save.
     let keep_links = !preserved.is_empty();
-    for (guid, tag) in &gone {
+    for (tag, guid) in &dropped {
         if keep_links {
-            warn!("{tag} mentions object {guid}, which no loaded tag claims; keeping its links");
+            warn!("{tag} links object {guid}, which no loaded tag claims; keeping its stored blob");
         } else {
-            warn!("{tag} mentions object {guid}, which no tag claims; dropping its links");
+            warn!("{tag} links object {guid}, which no tag claims; dropping the link");
         }
     }
+    let unlinked: BTreeSet<_> = dropped.iter().map(|(tag, _)| *tag).collect();
     let mut pinned = BTreeMap::new();
     for tag in unlinked {
         cache.remove(tag);
