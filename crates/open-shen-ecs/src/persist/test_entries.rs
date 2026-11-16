@@ -146,8 +146,9 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     let mut links = Vec::new();
     for guid in guids {
-        let guid = Guid(u64::from_le_bytes(*guid));
-        links.push(cx.object(guid)?);
+        if let Some(linked) = cx.link(Guid(u64::from_le_bytes(*guid)))? {
+            links.push(linked);
+        }
     }
     let root = cx.root();
     cx.world().entity_mut(root).insert(Links(links));

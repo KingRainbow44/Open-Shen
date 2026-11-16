@@ -37,7 +37,7 @@ pub struct PersistEntry {
     /// True when anything this entry writes changed since the last snapshot.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Gets empty bytes when the envelope has no blob for the tag; protobuf reads that as defaults.
+    /// Empty bytes (protobuf defaults) without a blob; may run twice, so replace, never append.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
