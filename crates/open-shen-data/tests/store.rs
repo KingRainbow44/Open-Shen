@@ -147,6 +147,43 @@ impl TestDb {
         }
     }
 
+    /// Leaves the database as an older binary shipping migrations up to `last` would, plus `seed`.
+    async fn migrate_up_to(&self, last: &str, seed: &'static str) {
+        let dir = std::env::temp_dir().join(format!(
+            "open-shen-data-migrations-{}-{}",
+            std::process::id(),
+            NEXT_DATABASE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in migration_files(&self.migration_dir()) {
+            if name.as_str() <= last {
+                std::fs::copy(self.migration_dir().join(&name), dir.join(&name)).unwrap();
+            }
+        }
+        let migrator = sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap();
+        match self.backend {
+            Backend::Sqlite => {
+                let options: sqlx::sqlite::SqliteConnectOptions = self.url.parse().unwrap();
+                let pool = sqlx::SqlitePool::connect_with(options.create_if_missing(true))
+                    .await
+                    .unwrap();
+                migrator.run(&pool).await.unwrap();
+                sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+                pool.close().await;
+            }
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                let pool = sqlx::PgPool::connect(&self.url).await.unwrap();
+                migrator.run(&pool).await.unwrap();
+                sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+                pool.close().await;
+            }
+            #[cfg(not(feature = "postgres"))]
+            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     fn migration_dir(&self) -> PathBuf {
         let name = match self.backend {
             Backend::Sqlite => "sqlite",
@@ -257,6 +294,9 @@ suite!(
         purging_a_player_removes_its_dead_offline_ops,
         an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue,
         a_repeat_delete_keeps_the_first_grace,
+        an_email_shaped_name_names_only_one_account,
+        renaming_an_account_onto_another_accounts_email_is_refused,
+        purging_an_account_frees_its_names,
     ],
     file: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
@@ -266,6 +306,8 @@ suite!(
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
         purging_a_player_removes_its_trim_mark,
+        concurrent_creates_never_give_one_name_two_accounts,
+        migration_0009_claims_the_names_of_existing_accounts,
     ],
     postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
 );
@@ -1349,6 +1391,112 @@ async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
     assert_eq!(
         (row.deleted_at, row.purge_after),
         (Some(UnixMillis(10)), Some(UnixMillis(100)))
+    );
+}
+
+async fn an_email_shaped_name_names_only_one_account(db: &TestDb) {
+    let store = db.store().await;
+    let lumine = new_account("Lumine@Teyvat.com", None);
+    store.create_account(&lumine, UnixMillis(1)).await.unwrap();
+    let shadow = new_account("mallory", Some("lumine@teyvat.com"));
+    let error = store
+        .create_account(&shadow, UnixMillis(2))
+        .await
+        .unwrap_err();
+    assert!(matches!(&error, DataError::EmailTaken(email) if email == "lumine@teyvat.com"));
+
+    let aether = new_account("aether", Some("aether@teyvat.com"));
+    store.create_account(&aether, UnixMillis(3)).await.unwrap();
+    let squat = new_account("AETHER@teyvat.com", None);
+    let error = store
+        .create_account(&squat, UnixMillis(4))
+        .await
+        .unwrap_err();
+    assert!(matches!(&error, DataError::UsernameTaken(name) if name == "aether@teyvat.com"));
+
+    let own = new_account("paimon@teyvat.com", Some("Paimon@Teyvat.com"));
+    store.create_account(&own, UnixMillis(5)).await.unwrap();
+}
+
+async fn renaming_an_account_onto_another_accounts_email_is_refused(db: &TestDb) {
+    let store = db.store().await;
+    let kaeya = new_account("kaeya", Some("kaeya@teyvat.com"));
+    store.create_account(&kaeya, UnixMillis(1)).await.unwrap();
+    let diluc = new_account("diluc@teyvat.com", None);
+    store.create_account(&diluc, UnixMillis(1)).await.unwrap();
+    let lumine = account(&store, "lumine").await;
+
+    let mut renamed = lumine.clone();
+    renamed.username = "kaeya@teyvat.com".into();
+    let error = store.update_account(&renamed, UnixMillis(2)).await;
+    assert!(
+        matches!(error, Err(DataError::UsernameTaken(_))),
+        "{error:?}"
+    );
+    let mut emailed = lumine.clone();
+    emailed.email = Some("diluc@teyvat.com".into());
+    let error = store.update_account(&emailed, UnixMillis(2)).await;
+    assert!(matches!(error, Err(DataError::EmailTaken(_))), "{error:?}");
+
+    let mut moved = lumine;
+    moved.username = "lumi".into();
+    store.update_account(&moved, UnixMillis(3)).await.unwrap();
+    account(&store, "lumine").await;
+}
+
+async fn purging_an_account_frees_its_names(db: &TestDb) {
+    let store = db.store().await;
+    let venti = new_account("venti@teyvat.com", None);
+    let id = store
+        .create_account(&venti, UnixMillis(1))
+        .await
+        .unwrap()
+        .id;
+    store
+        .mark_account_deleted(id, UnixMillis(2), UnixMillis(3))
+        .await
+        .unwrap();
+    assert_eq!(store.purge_due(UnixMillis(4)).await.unwrap(), [id]);
+    let heir = new_account("barbatos", Some("venti@teyvat.com"));
+    store.create_account(&heir, UnixMillis(5)).await.unwrap();
+}
+
+async fn concurrent_creates_never_give_one_name_two_accounts(db: &TestDb) {
+    let store = Arc::new(db.store().await);
+    let mut racers = tokio::task::JoinSet::new();
+    for racer in 0..8 {
+        let store = Arc::clone(&store);
+        let new = if racer % 2 == 0 {
+            new_account("shared@teyvat.com", None)
+        } else {
+            new_account(&format!("racer{racer}"), Some("shared@teyvat.com"))
+        };
+        racers.spawn(async move { store.create_account(&new, UnixMillis(1)).await });
+    }
+    let mut created = 0;
+    for result in racers.join_all().await {
+        match result {
+            Ok(_) => created += 1,
+            Err(DataError::UsernameTaken(_) | DataError::EmailTaken(_)) => {}
+            Err(error) => panic!("{error}"),
+        }
+    }
+    assert_eq!(created, 1);
+}
+
+async fn migration_0009_claims_the_names_of_existing_accounts(db: &TestDb) {
+    let seed = "INSERT INTO account (username, email, password_hash, created_at, updated_at) \
+        VALUES ('lumine@teyvat.com', NULL, 'x', 1, 1), ('aether', 'aether@teyvat.com', 'x', 1, 1)";
+    db.migrate_up_to("0008_offline_op_trimmed.sql", seed).await;
+    let store = db.store().await;
+    let shadow = new_account("mallory", Some("lumine@teyvat.com"));
+    let error = store.create_account(&shadow, UnixMillis(2)).await;
+    assert!(matches!(error, Err(DataError::EmailTaken(_))), "{error:?}");
+    let squat = new_account("aether@teyvat.com", None);
+    let error = store.create_account(&squat, UnixMillis(2)).await;
+    assert!(
+        matches!(error, Err(DataError::UsernameTaken(_))),
+        "{error:?}"
     );
 }
 

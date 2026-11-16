@@ -299,18 +299,27 @@ where
         Ok(row.is_some())
     }
 
-    /// Which unique column a failed write hit; neither backend names it portably.
+    /// Which name a failed write hit; neither backend names the column portably.
     async fn taken(
         &self,
         own: Option<AccountId>,
         username: String,
         email: Option<String>,
     ) -> DataError {
-        match self.account_by_username(&username).await {
-            Ok(Some(holder)) if Some(holder.id) != own => DataError::UsernameTaken(username),
-            Ok(_) => DataError::EmailTaken(email.unwrap_or_default()),
-            Err(error) => error,
+        // `account_name` also refuses a username that is another account's email.
+        for holder in [
+            self.account_by_username(&username).await,
+            self.account_by_email(&username).await,
+        ] {
+            match holder {
+                Ok(Some(holder)) if Some(holder.id) != own => {
+                    return DataError::UsernameTaken(username);
+                }
+                Ok(_) => {}
+                Err(error) => return error,
+            }
         }
+        DataError::EmailTaken(email.unwrap_or_default())
     }
 
     pub async fn set_account_ban(
