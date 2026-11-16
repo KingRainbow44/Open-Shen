@@ -1,7 +1,8 @@
 use mlua::{AnyUserData, Lua, Table};
 use open_shen_types::{EntityId, GroupId, Uid};
 
-const HOST_KEY: &str = "__open_shen_host";
+/// Hidden `context` key holding the scoped host; a nested call's new `context` copies it.
+pub const HOST_KEY: &str = "__open_shen_host";
 
 /// `None` reads as 0 in Lua; entity ids are version-neutral, never a client's shifted layout.
 #[derive(Clone, Copy, Debug, Default)]

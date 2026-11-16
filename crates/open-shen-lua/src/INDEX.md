@@ -15,8 +15,8 @@ only loads bytecode from memory.
   triggers, variables, suites, `InitConfig`, garbage gadgets); suite and duplicate id cleanup.
 - `config/scene.rs`: `SceneScript`, `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the
   `groups_replacement.lua` reader.
-- `context.rs`: `ContextFields`, `ScriptEvent`, the `context` and `evt` tables, and `host` for
-  `ScriptLib` bindings.
+- `context.rs`: `ContextFields`, `ScriptEvent`, the `context` and `evt` tables, `HOST_KEY`, and
+  `host` for `ScriptLib` bindings.
 - `error.rs`: `LuaError` and the `mlua::Error` classification (budget, memory, syntax).
 - `extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path.
 - `lib.rs`: Re-exports, `mlua` included.
