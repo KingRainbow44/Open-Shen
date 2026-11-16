@@ -37,7 +37,8 @@ the `Broker` handle and its hub and in-process backends.
   undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
-- `src/presence.rs`: `Load`, `ServerState` and `LoadReport`, what a server reports to node.
+- `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
+  its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.
