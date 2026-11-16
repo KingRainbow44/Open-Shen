@@ -723,24 +723,24 @@ and `connector.rs`:
 
 ## Tasks
 
-- [ ] `tunnel/ids.rs`: `SessionId`, `SessionKey`, and the re-exports (003 pins `CloseReason`).
-- [ ] `tunnel.proto` per `010_INTERNAL_MESSAGES`.
-- [ ] `frame.rs`: golden, round-trip and rejection tests with `todo!()` bodies, watch them fail,
+- [x] `tunnel/ids.rs`: `SessionId`, `SessionKey`, and the re-exports (003 pins `CloseReason`).
+- [x] `tunnel.proto` per `010_INTERNAL_MESSAGES`.
+- [x] `frame.rs`: golden, round-trip and rejection tests with `todo!()` bodies, watch them fail,
   implement.
-- [ ] `OutboundBatch` and role checks in `mod.rs`, tests first.
-- [ ] `connection.rs`: ordering, liveness and budget tests on paused time over duplex streams,
+- [x] `OutboundBatch` and role checks in `mod.rs`, tests first.
+- [x] `connection.rs`: ordering, liveness and budget tests on paused time over duplex streams,
   then the reader and writer tasks.
-- [ ] Add `rustls`, `tokio-rustls` and `rcgen` to workspace dependencies in sorted position;
+- [x] Add `rustls`, `tokio-rustls` and `rcgen` to workspace dependencies in sorted position;
   confirm the `ring` feature names of each and that `rcgen` builds without its default backend.
-- [ ] `tls.rs`: verifier tests with `todo!()` bodies, watch them fail, then `TunnelIdentity`,
+- [x] `tls.rs`: verifier tests with `todo!()` bodies, watch them fail, then `TunnelIdentity`,
   `PinnedVerifier` and the two configs.
-- [ ] `endpoint.rs`: parse and dial for tcp (with TLS), unix and mem.
-- [ ] `listener.rs`: token and replacement tests on the in-process broker, then the listener.
+- [x] `endpoint.rs`: parse and dial for tcp (with TLS), unix and mem.
+- [x] `listener.rs`: token and replacement tests on the in-process broker, then the listener.
 - [ ] `connector.rs`: pool and backoff tests, then the connector.
-- [ ] `tests/tunnel_end_to_end.rs` over all three endpoint kinds.
-- [ ] Metrics above, in `connection.rs`, `connector.rs` and `listener.rs`.
-- [ ] Record the in-game checks in `crates/open-shen-transport/src/tunnel/INDEX.md`.
-- [ ] Run the full gate from `rust.md`.
+- [x] `tests/tunnel_end_to_end.rs` over all three endpoint kinds.
+- [x] Metrics above, in `connection.rs`, `connector.rs` and `listener.rs`.
+- [x] Record the in-game checks in `crates/open-shen-transport/src/tunnel/INDEX.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
