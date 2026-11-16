@@ -139,6 +139,9 @@ impl NameIndex {
                 Err(error) => errors.push(error),
             }
         }
+        if languages.is_empty() && errors.is_empty() {
+            warn!("Index/Names: no language files, every name lookup finds nothing");
+        }
         if errors.is_empty() {
             Ok(Self::from_rows(languages))
         } else {
