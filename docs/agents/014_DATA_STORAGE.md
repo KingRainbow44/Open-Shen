@@ -468,7 +468,7 @@ impl Store {
     pub async fn mark_player_deleted(&self, uid: Uid, now: UnixMillis, purge_after: UnixMillis)
         -> Result<(), DataError>;
     pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError>;
-    /// Deletes the uid's game data and wish rows; its `player_uid` row and trim mark stay.
+    /// Deletes game data and wish rows; the `player_uid` row and a raised trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError>;
 
     // player, block, home blobs (dbgate)
@@ -534,11 +534,13 @@ Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/p
   when the row is already gone or was not deleted. The grace period is the caller's (023, 029).
 - A second `mark_*_deleted` on a row already deleted changes nothing, so the first grace stands
   (human).
-- `purge_due` and `purge_due_players` run one single-table `DELETE` per table, each safe to rerun,
-  so rule 1 above still holds. A purged player keeps its `player_uid` row with `deleted_at` set
+- `purge_due` and `purge_due_players` run one single-table statement per table, each safe to
+  rerun, so rule 1 above still holds. A purged player keeps its `player_uid` row with `deleted_at` set
   and `purge_after` cleared, a permanent tombstone (human): its login stays refused, the uid is
-  never reissued, and neither `reactivate_player` nor `mark_player_deleted` changes it. Its
-  `offline_op_trimmed` row stays with it, so an op appended to it later never reuses a seq.
+  never reissued, and neither `reactivate_player` nor `mark_player_deleted` changes it. The purge
+  clears the queue as a trim to the end does: it raises the `offline_op_trimmed` mark to the
+  highest live seq, then deletes the live ops up to the mark, so an op appended to the uid later
+  never reuses a seq.
 - `account_by_*` return the columns in `AccountRow` and `uid_for_account` in `UidRow`; refusing a
   login is the caller's (023 for accounts, 029 answers `R.dbgate.player.uid` with `BLACK_UID`).
 
@@ -754,7 +756,7 @@ Postgres half as not run).
 - `a_lower_trim_never_lowers_the_trim_mark`
 - `a_trim_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
   append; SQLite on a temporary file, and Postgres)
-- `purging_a_player_keeps_its_trim_mark`
+- `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_repeat_delete_keeps_the_first_grace`
 - `an_email_shaped_name_names_only_one_account`
 - `renaming_an_account_onto_another_accounts_email_is_refused`
@@ -872,3 +874,7 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   highest uid from `first` up is `u32::MAX`. Open question 1 names both readings of the purge
   answer; open question 2 asks whether the mark should come from `upto`. Both new tests were seen
   failing first on SQLite and Postgres 17; no new in-game checks.
+- [11-16-2026] (13:18:00) Cross-branch critique fixes. A purge raises the uid's trim mark to its
+  highest live seq before deleting the queue, so live ops above the old mark never have their
+  seqs reissued; the test was seen failing first. 029's purge text now describes the tombstone.
+  No new in-game checks.
