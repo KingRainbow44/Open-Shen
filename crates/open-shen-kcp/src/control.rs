@@ -706,6 +706,80 @@ mod tests {
     }
 
     #[test]
+    fn window_probe_wait_grows_by_half_up_to_two_minutes() {
+        let (mut client, _) = pair();
+        client.rmt_wnd = 0;
+        let mut waits = Vec::new();
+        let mut now_ms = 0;
+        while waits.len() < 9 {
+            now_ms += 10;
+            let headers = headers(&updated(&mut client, now_ms));
+            if headers
+                .iter()
+                .any(|header| header.cmd == Command::WindowAsk)
+            {
+                waits.push(client.probe_wait);
+            }
+        }
+        let expected = [
+            10_500, 15_750, 23_625, 35_437, 53_155, 79_732, 119_598, 120_000, 120_000,
+        ];
+        assert_eq!(waits, expected);
+    }
+
+    #[test]
+    fn rto_follows_the_ikcp_round_trip_estimator() {
+        let (mut client, _) = pair();
+        client.update_ack(100);
+        assert_eq!(
+            (client.rx_srtt, client.rx_rttval, client.rx_rto),
+            (100, 50, 300)
+        );
+        client.update_ack(60);
+        assert_eq!(
+            (client.rx_srtt, client.rx_rttval, client.rx_rto),
+            (95, 47, 283)
+        );
+    }
+
+    #[test]
+    fn rto_is_clamped_between_twenty_milliseconds_and_sixty_seconds() {
+        let (mut fast, mut slow) = pair();
+        fast.update_ack(1);
+        assert_eq!(fast.rx_rto, 20);
+        slow.update_ack(100_000);
+        assert_eq!(slow.rx_rto, 60_000);
+    }
+
+    fn push_with_sn(sn: u32) -> Vec<u8> {
+        let header = SegmentHeader {
+            conv: CONV,
+            token: TOKEN,
+            cmd: Command::Push,
+            frg: 0,
+            wnd: 256,
+            ts: 0,
+            sn,
+            una: 0,
+        };
+        let mut datagram = Vec::new();
+        header.encode(HeaderForm::Checked, b"far", &mut datagram);
+        datagram
+    }
+
+    #[test]
+    fn push_at_the_end_of_the_receive_window_rejects_the_datagram() {
+        let (_, mut server) = pair();
+        assert_eq!(
+            server.input(&push_with_sn(256)),
+            Err(Rejection::OutsideWindow)
+        );
+        assert!(server.rcv_buf.is_empty() && server.acks.is_empty());
+        assert_eq!(server.input(&push_with_sn(255)), Ok(()));
+        assert_eq!(server.rcv_buf.len(), 1);
+    }
+
+    #[test]
     fn output_datagrams_never_exceed_the_mtu() {
         let (mut client, mut server) = pair();
         for length in [1, 31, 500, 1167, 1168, 1169, 5000, 50_000] {
