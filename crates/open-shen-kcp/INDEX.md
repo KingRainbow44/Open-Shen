@@ -11,3 +11,5 @@ gate drives.
 
 - `STARLIGHT-LICENSE`: MIT notice for the ARQ state machine ported from Starlight.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
+- `tests/interop.rs`: Differential tests against `ys-kcp` (dev-dependency, `byte-check`): each
+  side accepts the other's segments, plus a seeded lossy link in the plain form.
