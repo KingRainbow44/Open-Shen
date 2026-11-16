@@ -189,19 +189,19 @@ impl ResourcePack {
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError>;
     pub fn client_version(&self) -> &str;
     pub fn scripts_root(&self) -> &Path;
-    pub fn path_hashes(&self) -> &PathHashIndex; // 017, filled whatever areas are asked for
+    pub fn path_hashes(&self) -> &PathHashIndex; // 017, empty until `load` reads it (017)
     pub fn scene(&self) -> &SceneTables;     // one accessor per Area, defined by 017
 }
 ```
 
 1. `PackDir::open`: directory exists, `pack.toml` parses, format matches.
-2. One scoped thread per requested `Area` (`std::thread::scope`), plus one that reads
-   `Index/PathHash.json` into 017's `PathHashIndex` on every load; each area loads its files in
-   order and builds its tables. Areas never read each other's tables during this step.
+2. One scoped thread per requested `Area` (`std::thread::scope`); each area loads its files in
+   order and builds its tables. Areas never read each other's tables during this step. `load`
+   does not read `Index/PathHash.json` into 017's `PathHashIndex` slot yet: which loads need it is
+   an open question of 017.
 3. Join; concatenate errors; any error returns `LoadError`.
 4. Cross-area validation on the joined result: dangling references counted and logged.
-5. `info!("resources {client_version} loaded in {elapsed:?}: {tables} tables, {rows} rows")`;
-   the path index counts as one table.
+5. `info!("resources {client_version} loaded in {elapsed:?}: {tables} tables, {rows} rows")`.
 
 An accessor for an area the caller did not request panics with
 `expect("<area> tables requested at startup")`: asking for it is a wiring bug, not bad input.
@@ -378,3 +378,6 @@ None.
 - [11-16-2026] (12:45:06) The design text follows 017's `path_hashes` slot: `ResourcePack` holds a
   `PathHashIndex` that `load` reads from `Index/PathHash.json` on its own thread whatever areas are
   asked for, and the load line counts it as one table.
+- [11-16-2026] (13:18:28) Review fix. `load` no longer reads `Index/PathHash.json`: 017 lists
+  which loads need it as an open question, so the `path_hashes` slot stays empty until
+  `set_path_hashes` and the load line counts area tables only. Gate passes.

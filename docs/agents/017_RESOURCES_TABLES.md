@@ -222,12 +222,12 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   }
   ```
 
-  The index has its own `ResourcePack` slot, not an area: `ResourcePack::load` reads
-  `Index/PathHash.json` (required) whatever areas are asked for, beside them, because 016 loads it
-  at startup to resolve binout references. No M1 area reads it yet: scene points are found by
-  their `scene<N>_point.json` file names. The load line counts it as one table. `path_hashes()`
-  returns it; `for_tests` starts with an empty index and `set_path_hashes` replaces it with one
-  built by `from_rows`.
+  The index has its own `ResourcePack` slot, not an area. No M1 area reads it: scene points are
+  found by their `scene<N>_point.json` file names. Which `ResourcePack::load` calls read
+  `Index/PathHash.json` is an open question, so `load` does not read it yet and the slot starts
+  empty. `path_hashes()` returns it; `set_path_hashes` replaces it with one built by `from_rows`.
+  The crate-private `PathHashIndex::load` reads the file (required) and is tested against the
+  fixture pack.
 
   Measured on 7.2 data: of 3,518 monster rows, 1,277 resolve by `combatConfigHash` to a
   hash-named file and 995 by `ConfigMonster_<monsterName>.json`; 018's index records both, and the
@@ -337,7 +337,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
-| 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, read on every load |
+| 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, not read by `load` until the open question is answered |
 | 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
 | 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData`, `WorldAreaConfigData`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Npc, Scene |
@@ -609,8 +609,8 @@ In-game checks:
 
 - Is `Index/PathHash.json` required on every `ResourcePack::load`, including `multi`'s
   `&[Area::Gcg, Area::Item]` (022) and an empty area list, or only when an area that resolves
-  binout through it is requested? The human answer names a slot, not when it loads; today it is
-  required on every load, so a pack without the file fails to start whatever areas are asked for.
+  binout through it is requested? The human answer names a slot, not when it loads, so `load`
+  does not read it yet; the first area that resolves binout through it needs the answer.
 
 ## Progress
 
@@ -669,3 +669,9 @@ In-game checks:
   016's startup load of `Index/PathHash.json` instead of binout areas, none of which reads it yet,
   and the milestone table lists the file at M1 as the slot it is. Whether the file is required on
   every load is now an open question. Gate passes.
+- [11-16-2026] (13:18:28) Review fix. `ResourcePack::load` no longer reads
+  `Index/PathHash.json`, since when it is read is still an open question: the slot starts empty,
+  `set_path_hashes` fills it, and the load line counts area tables only. Removed with it:
+  `the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked`,
+  `a_pack_without_the_path_hash_index_fails_the_load` and the real pack test's index assertion.
+  `PathHashIndex::load` stays, crate-private and tested against the fixture. Gate passes.
