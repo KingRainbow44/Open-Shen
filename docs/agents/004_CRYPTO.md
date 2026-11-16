@@ -596,7 +596,10 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   takes one RSA block where the official decrypt takes any multiple of the key size, and a
   plaintext under 8 bytes is `SeedTooShort` (-1) where the official gate zero-fills the seed.
   Match the official decrypt (every block's padding checked, the seed read from the first block,
-  zero-filled), or keep the stricter rules? Not changed until decided.
+  zero-filled), or keep the stricter rules? 001 principle 3 points to a third answer (agent's
+  recommendation): the official rules by default, the one-block and 8-byte rules behind a config
+  switch that is off by default, which needs a field in 022's config passed through 027 step 4.
+  Not changed until decided.
 
 ## Progress
 
@@ -619,3 +622,7 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   note lists the raw RSA and `BoxedUint` calls; the timing paragraph covers `decrypt_explicit`.
   The official decrypt takes several blocks and never fails a short seed; that difference is
   written into the design and asked as an open question, with the code unchanged.
+- [11-16-2026] (13:17:47) Cross-branch review: the one-block and 8-byte rules are live by default
+  where 001 principle 3 wants stricter-than-official checks behind an off-by-default switch. The
+  official decrypt was reread and matches the design text; the switch is added to the open
+  question as the recommended answer, with the code unchanged until it is decided.
