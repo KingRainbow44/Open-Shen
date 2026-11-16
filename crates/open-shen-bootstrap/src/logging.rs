@@ -22,8 +22,11 @@ pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError> {
         .map_err(|error| LoggingError::Filter(directives, error.to_string()))?;
     let registry = tracing_subscriber::registry().with(filter);
     let installed = match config.format {
-        LogFormat::Pretty => registry
+        LogFormat::Text => registry
             .with(fmt::layer().with_ansi(io::stdout().is_terminal()))
+            .try_init(),
+        LogFormat::Pretty => registry
+            .with(fmt::layer().pretty().with_ansi(io::stdout().is_terminal()))
             .try_init(),
         LogFormat::Json => registry
             .with(fmt::layer().json().with_span_list(true))

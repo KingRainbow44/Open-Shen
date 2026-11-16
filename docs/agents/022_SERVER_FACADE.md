@@ -141,11 +141,11 @@ cannot be addressed by a path) (agent).
 [server]                      # this process
 region = "dev"                # required for regional kinds, ignored by sdk and dispatch
 id = 1                        # ServerId, unique per (scope, kind); default 1
-shutdown_timeout_ms = 30000
+shutdown_timeout_ms = 30000   # all-in-one only, each shutdown stage (see Open questions)
 
 [logging]
 level = "info"                # tracing EnvFilter directives; RUST_LOG wins when set
-format = "pretty"             # pretty | json
+format = "text"               # text (one line) | pretty (multi-line) | json
 
 [metrics]                     # this plan
 enabled = true
@@ -231,13 +231,14 @@ match_punish_secs = []
 pub struct ConfigDoc {
     root: toml::Table,
     source: ConfigSource,
-    overridden: Vec<String>,      // dotted keys set from the environment, for a debug log
+    overridden: Vec<String>,      // dotted keys set from the environment, for the startup log
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigSource {
     File(PathBuf),
     DefaultFileMissing,           // ./open-shen.toml absent: environment only
+    Inline,                       // from_parts; parse errors name the path `<inline>` (human)
 }
 
 impl ConfigDoc {
@@ -265,6 +266,8 @@ pub enum ConfigError {
     MissingSection(String),
     #[error("[{path}]: {source}")]
     Section { path: String, #[source] source: toml::de::Error },
+    #[error("[{path}]: invalid, set from the environment, value hidden")]
+    SectionFromEnv { path: String },
     #[error("[{path}] {key}: {detail}")]
     Invalid { path: String, key: &'static str, detail: String },
 }
@@ -273,6 +276,10 @@ pub enum ConfigError {
 Path resolution: `--config <path>`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`. A missing
 default file is an empty document (Compose may configure everything by environment); a missing
 explicit file is `ConfigError::Read` (agent).
+
+A section that fails to deserialise is `SectionFromEnv` instead of `Section` when an overridden
+key lies inside it or replaced a table above it, since the deserialiser's message can quote the
+value and environment values may be secrets (human). Its message names only the path.
 
 ### Environment overlay (`env.rs`)
 
@@ -285,6 +292,10 @@ pub enum EnvError {
     EmptySegment { var: String },
     #[error("{var}: `{at}` is a value, not a table")]
     NotATable { var: String, at: String },
+    #[error("{var}: `.` inside a key segment")]
+    DotInSegment { var: String },
+    #[error("{var} and {other} name the same key")]
+    DuplicateKey { var: String, other: String },
 }
 
 pub(crate) fn apply_env(
@@ -307,7 +318,10 @@ Rules (agent):
    type never coerces a value.
 4. Missing intermediate tables are created; a non-table value on the way is `NotATable`.
 5. Variables apply in name order, so a later, longer path wins over a table set by a shorter one.
-6. Values are never logged; the debug line lists the dotted keys only (secrets travel this way).
+6. Values are never logged; the startup line lists the dotted keys only (secrets travel this way).
+7. Two variables that differ only in case name the same key and are `DuplicateKey` (human).
+8. A `.` inside a segment (`OPEN_SHEN__DB.PORT__X`) is `DotInSegment`, since no section path
+   could reach the key it would create (human).
 
 ### Common sections (`common.rs`)
 
@@ -315,12 +329,12 @@ Rules (agent):
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerSection {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "region")]
     pub region: Option<Region>,   // deserialised through Region::new (011), rejects `global`
     #[serde(default = "defaults::server_id")]
     pub id: NonZeroU32,
     #[serde(default = "defaults::shutdown_timeout_ms")]
-    pub shutdown_timeout_ms: u64,
+    pub shutdown_timeout_ms: u64, // all-in-one only (its step 7); a lone server ignores it
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -336,7 +350,8 @@ pub struct LoggingConfig {
 #[serde(rename_all = "snake_case")]
 pub enum LogFormat {
     #[default]
-    Pretty,
+    Text,                         // one line per event (human)
+    Pretty,                       // multi-line, `fmt::layer().pretty()` (human)
     Json,
 }
 
@@ -349,6 +364,7 @@ pub struct CommonConfig {
 }
 
 impl CommonConfig {
+    /// Every section but `[broker]` may be absent; a missing `[broker]` is `MissingSection`.
     pub fn from_doc(doc: &ConfigDoc) -> Result<Self, ConfigError>;
     /// Global kinds get `Scope::Global`; regional kinds need `server.region`.
     pub fn identity(&self, kind: ServiceKind) -> Result<Identity, ConfigError>;
@@ -381,11 +397,12 @@ pub enum LoggingError {
 pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError>;
 ```
 
-`EnvFilter` from `RUST_LOG` when set, else `config.level`; a `fmt` layer, pretty with ANSI only
-when stdout is a terminal, or JSON with the current span list. Output goes to stdout only;
-containers collect it (agent). Each server's `run` is entered inside
-`info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's interleaved
-lines stay attributable.
+`EnvFilter` from `RUST_LOG` when set and non-empty, else `config.level`; a `fmt` layer, one-line
+`text` or multi-line `pretty`, either with ANSI only when stdout is a terminal, or JSON with the
+current span list. The `text` name is the agent's (see Open questions); the human chose one line
+as the default. Output goes to stdout only; containers collect it (agent). Each server's `run` is
+entered inside `info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's
+interleaved lines stay attributable.
 
 ### Metrics (`metrics.rs`)
 
@@ -415,17 +432,18 @@ pub enum MetricsError {
     AlreadySet,
 }
 
-/// Sets the process recorder; the returned future serves `/metrics` until it is dropped.
+/// Binds and sets the process recorder, inside a tokio runtime; the future serves `/metrics`.
 pub fn install_metrics(config: &MetricsConfig, process: &str, server: &ServerSection)
     -> Result<Option<ExporterFuture>, MetricsError>;
 ```
 
 `install_metrics` returns `None` when `enabled` is false. Otherwise it builds
 `PrometheusBuilder::new().with_http_listener(listen)` with the global labels `process` (the
-service kind, or `all-in-one`), `region` (absent for sdk and dispatch) and `server_id`, sets the
-recorder with `metrics::set_global_recorder`, and returns the exporter future, which `main` runs
-under the shutdown token. Check `build`, `ExporterFuture` and `BuildError` against the 0.18.3
-documentation when writing it.
+service kind's label, or `all-in-one`), `region` (absent when `process` is `sdk` or `dispatch`, or
+`server.region` is unset) and `server_id`, sets the recorder with `metrics::set_global_recorder`,
+and returns the exporter future, which `main` runs under the shutdown token. In 0.18.3 `build`
+binds the listener at once (a bind failure is `BuildError`) and spawns the recorder's upkeep task
+on the current runtime, so it panics outside one.
 
 Rules (agent):
 
@@ -534,7 +552,7 @@ pub struct HttpService<E> {
     pub background: JoinSet<Result<(), E>>,
 }
 
-/// Binds, serves with graceful shutdown, then joins `background`; first error wins.
+/// Serves until `shutdown` or a background failure before it (aborts the rest); first error wins.
 pub async fn serve_http<E: std::error::Error>(
     service: HttpService<E>,
     shutdown: CancellationToken,
@@ -557,6 +575,13 @@ pub async fn start(config: <Server>Config, broker: Broker, shutdown: Cancellatio
     -> Result<HttpService<<Server>Error>, <Server>Error>;
 // run = start, then serve_http
 ```
+
+`serve_http` serves on a child token of `shutdown` and watches `background` while it serves. A
+background task that fails (or panics) before `shutdown` cancels the child token; once the server
+has drained, `serve_http` returns that error and drops `background`, aborting the other tasks
+(human). After `shutdown`, it joins every background task, even when one fails while the server
+drains, and returns the first error. The
+crate's tests turn on `http` through a dev-dependency on itself, so the workspace gate runs them.
 
 The game's `run` is `GameBuilder::stock().build()?.run(config, broker, shutdown)`.
 
@@ -589,19 +614,31 @@ Order, each step's failure exiting with the code named:
 1. `parse_args`: `--config <path>`, `--health`, `--help`, `--version`; anything else prints usage,
    exit 2. No `clap`; four flags do not need it (agent).
 2. Build a multi-thread tokio runtime.
-3. `ConfigDoc::load`, `CommonConfig::from_doc`; errors go to stderr (no logger yet), exit 2.
-4. `init_logging`; `info!` the config source and the overridden keys.
+3. `ConfigDoc::load`, `CommonConfig::from_doc`, `common.identity(kind)`, and `broker.kind` must
+   be `hub` (only the all-in-one has an `InProcessBus`, and it ignores `[broker]`); errors go to
+   stderr (no logger yet), exit 2. Both are checked here so a missing region or an `in_process`
+   broker is bad config, not a connect failure (agent).
+4. `init_logging`, exit 2 on a bad filter; `info!` the config source and the overridden keys.
 5. `load(&doc)`; exit 2.
-6. `--health`: `health::probe`, exit 0 or 1.
-7. `kind == Node` with `broker.kind = "hub"` and `broker.hub.serve = true`: `serve_hub` with a
-   child token and the secret read from `broker.hub.secret_file` (012; required for a TCP hub,
-   optional for a Unix one), kept until exit (moved here from `028_NODE`'s `main.rs`).
-8. `install_metrics(&common.metrics, &kind.to_string(), &common.server)`; failure exit 1.
-   The `--health` probe returned at step 6, so it never binds the metrics port it probes.
-9. `Broker::connect(&common.broker, common.identity(kind)?)`; failure exit 1.
+6. `--health`: `health::probe`, exit 0 or 1. Until the probe exists (it needs 011's
+   `server::PING`), `--health` prints one line on stderr and exits 1 (agent, see Open questions).
+7. `install_metrics(&common.metrics, kind.label(), &common.server)`; failure exit 1.
+   The `--health` probe returned at step 6, so it never binds the metrics port it probes. Before
+   the hub, so the hub's first `hub_connections` increment is not dropped by the no-op recorder
+   while its decrement lands in the real one (agent).
+8. `kind == Node` with `broker.kind = "hub"` and `broker.hub.serve = true`: `serve_hub` (it reads
+   `broker.hub.secret_file` itself; 012: required for a TCP hub, optional for a Unix one), kept
+   until exit, failure exit 1 (moved here from `028_NODE`'s `main.rs`). The token it gets is
+   undecided (see Open questions); as built it is a token of its own, never cancelled, and the
+   handle is stopped after the broker closes.
+9. `Broker::connect(&common.broker, identity)`; failure exit 1.
 10. `ShutdownSignal::install`, spawn the exporter future until the token is cancelled,
     `info!("{kind} {id} starting")`, then `run` inside the server span.
-11. `classify`; on `Failed` cancel the token so stray tasks stop; `broker.close()`; exit.
+11. Log the error, or `Ok` before shutdown; `classify`; on `Failed` cancel the token so stray
+    tasks stop; `broker.close()`; abort the exporter task; stop the hub; exit.
+
+`--help` prints the usage and `--version` the bootstrap crate's version, which is the workspace
+version every member inherits; both exit 0 without a runtime.
 
 ### Health probe (`health.rs`)
 
@@ -778,7 +815,8 @@ nats = ["open-shen-transport/nats"]
   (human). `world-group` pulls only the core `open-shen-script`, which binds what `world-group`
   and the crates below it provide (log, the client notifies, group, region, challenge, scene and
   the world-side player functions); it forces no player or leaf feature. Each provider crate Lua
-  reaches beyond those has its own binding crate `open-shen-script-<provider>` (053), compiled in
+  reaches beyond those has its own binding crate `open-shen-script-<provider>` (053; separate
+  crates, not features of one crate, human), compiled in
   by a `script-<provider>` feature that turns on `world-group` and that provider, so the binding
   is present exactly when both are. `all-scripts` lists every one and `full` includes it.
   `stock_plugins` registers each enabled binding plugin after `open-shen-script` and after its
@@ -944,19 +982,32 @@ Unit tests in `open-shen-bootstrap`:
   `env_override_through_a_non_table_value_is_a_not_a_table_error`,
   `env_var_with_an_empty_segment_is_rejected`,
   `open_shen_config_with_one_underscore_is_not_an_override`,
-  `env_overrides_apply_in_name_order`.
+  `env_overrides_apply_in_name_order`, `env_var_with_a_dot_inside_a_segment_is_rejected`,
+  `env_vars_differing_only_in_case_are_a_duplicate_key_error`.
 - `doc.rs`: `a_missing_default_config_file_loads_as_an_empty_document`,
   `a_missing_explicit_config_file_is_a_read_error`,
   `a_section_error_names_the_dotted_path_and_the_bad_key`,
   `section_or_default_deserialises_an_absent_section_from_defaults`,
-  `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`.
+  `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`,
+  `a_document_built_from_parts_records_an_inline_source`,
+  `a_section_error_hides_a_value_set_from_the_environment`,
+  `an_override_in_another_section_leaves_the_error_text_alone`.
 - `metrics.rs`: `an_absent_metrics_section_is_enabled_on_the_default_port`,
+  `metric_labels_name_the_process_region_and_server_id`.
+- `tests/metrics_disabled.rs`, its own test binary since it sets the process recorder:
   `disabled_metrics_install_no_recorder`.
 - `common.rs`: `a_regional_kind_without_a_region_is_a_config_error`,
-  `a_global_kind_gets_the_global_scope_whatever_the_region`, `server_id_zero_is_rejected`.
+  `a_global_kind_gets_the_global_scope_whatever_the_region`, `server_id_zero_is_rejected`,
+  `a_server_region_named_global_is_rejected`, `absent_common_sections_take_their_defaults`,
+  `a_missing_broker_section_is_a_config_error`,
+  `logging_defaults_to_one_line_text_and_pretty_is_its_own_format`.
+- `http.rs` (paused time): `a_background_failure_before_shutdown_stops_serving_with_its_error`,
+  `background_tasks_are_joined_after_shutdown`,
+  `a_background_failure_after_shutdown_still_joins_the_other_tasks`.
 - `args.rs`: `args_accept_config_and_health_and_reject_anything_else`.
 - `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
-  `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`.
+  `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`,
+  `a_standalone_server_rejects_the_in_process_broker_as_bad_config`.
 
 Unit tests in `open-shen` (`stages.rs` on paused time):
 
@@ -1027,9 +1078,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [x] Create `crates/open-shen-bootstrap` with `Cargo.toml` and an empty `lib.rs`, add it and the
   workspace dependencies above in sorted position; create its `INDEX.md`.
 - [x] `env.rs`: write the overlay tests with a `todo!()` body, watch them fail, implement.
-- [ ] `doc.rs` and `common.rs`: tests, then `ConfigDoc`, `ConfigError`, `CommonConfig`.
+- [x] `doc.rs` and `common.rs`: tests, then `ConfigDoc`, `ConfigError`, `CommonConfig`.
 - [x] `args.rs`, `entry.rs::classify`: tests, then implementation.
-- [ ] `metrics.rs`: config tests, then `install_metrics`, checked against the 0.18.3 docs.
+- [x] `metrics.rs`: config tests, then `install_metrics`, checked against the 0.18.3 docs.
 - [ ] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
 - [x] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
 - [ ] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
@@ -1054,7 +1105,21 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 
 ## Open questions
 
-None.
+- Step 8: which token does the node's own `serve_hub` get? The earlier text said a child token
+  and "kept until exit", but no shutdown token exists before step 10, and a child of it would
+  stop the hub while the broker and the other servers on the host still use it. Built: a token of
+  its own, the handle stopped after the broker closes.
+- `[logging] format`: the one-line default needs a config name; it is `text`, the agent's choice.
+  Keep `text`, or name it otherwise before configs depend on it?
+- Step 6: until `health::probe` exists, `--health` prints one line on stderr and exits 1 rather
+  than starting the server. Keep that, or reject `--health` as a usage error (exit 2) until then?
+- `[server] shutdown_timeout_ms` defaults to 30 s (agent) and bounds each all-in-one shutdown
+  stage (step 7), but `031_GAME_LOGIN_SAVE` drains game saves for up to 60 s (human), so the
+  `World` stage would be aborted mid-save and progress lost. `038_COMPOSE_DEPLOY`'s
+  `stop_grace_period: 40s` and the 30 s in the Ctrl-C in-game check above assume the same 30 s.
+  Raise the default above 60 s, let `World` wait for the game's own bounded drain, or something
+  else? A lone server does not read the key: a hung one waits for a second signal, or for the
+  container's kill after `stop_grace_period`, which is the shutdown design above.
 
 ## Progress
 
@@ -1072,7 +1137,20 @@ None.
   path through a non-table value is `ConfigError::Section`; the `--config`, `OPEN_SHEN_CONFIG`,
   default order has a test; `ConfigDoc::source` and `overridden` are crate-private. The workspace
   now lists `anyhow`, `metrics-exporter-prometheus` and the `open-shen-bootstrap` path entry.
-  Undecided and left as built: a section error can print an environment-supplied value, a
-  background task failing is only seen after `serve_http` stops serving, `pretty` uses the
-  default `fmt` formatter, two variables differing only in case both apply, a `.` inside a
-  variable's segment is accepted, and what `from_parts` records as its source.
+- [11-16-2026] (12:54:40) The human's answers to the six undecided details are applied:
+  `ConfigSource::Inline` for `from_parts`; `ConfigError::SectionFromEnv` hides a section error's
+  text when the environment set a key in it; `EnvError::DuplicateKey` and `DotInSegment`;
+  `serve_http` stops on a background failure; `LogFormat::Text` (one line) is the default and
+  `pretty` is the multi-line formatter. With 011 and 012 on main: `ServerSection`,
+  `CommonConfig`, `install_metrics`, `MetricsError` and `entry::main`, smoke-run once as a node
+  hosting a Unix hub (`/metrics` answered with the three labels, SIGINT exited 0). Waiting on
+  `server::PING` and `serve_ping` (another branch): `health::probe`, so `--health` exits 1 for
+  now and the logging, shutdown, health and `main` task stays open.
+- [11-16-2026] (13:09:30) Review fixes: `serve_http` aborts the other background tasks only for a
+  failure before `shutdown` and joins them for one after it; `install_metrics` runs before the
+  node's own hub; a standalone server with `broker.kind = "in_process"` exits 2; the
+  `disabled_metrics_install_no_recorder` test moved to its own binary so its global recorder
+  leaks into no other test. The hub token, the `text` name and the `--health` placeholder are now
+  open questions.
+- [11-16-2026] (13:17:54) Cross-plan review: `[server] shutdown_timeout_ms` is documented as read
+  only by the all-in-one, and its 30 s default against 031's 60 s save drain is an open question.

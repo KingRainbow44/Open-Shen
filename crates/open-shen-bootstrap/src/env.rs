@@ -8,6 +8,10 @@ pub enum EnvError {
     EmptySegment { var: String },
     #[error("{var}: `{at}` is a value, not a table")]
     NotATable { var: String, at: String },
+    #[error("{var}: `.` inside a key segment")]
+    DotInSegment { var: String },
+    #[error("{var} and {other} name the same key")]
+    DuplicateKey { var: String, other: String },
 }
 
 /// Applies every `OPEN_SHEN__A__B` variable onto `root` and returns the dotted keys it set.
@@ -21,10 +25,19 @@ pub(crate) fn apply_env(
         .collect();
     // By lowercased key, so `OPEN_SHEN__game` still sorts before `OPEN_SHEN__GAME__B`.
     overrides.sort();
+    if let Some(pair) = overrides.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+        return Err(EnvError::DuplicateKey {
+            var: pair[0].1.clone(),
+            other: pair[1].1.clone(),
+        });
+    }
     let mut keys = Vec::with_capacity(overrides.len());
     for (segments, var, raw) in overrides {
         if segments.iter().any(String::is_empty) {
             return Err(EnvError::EmptySegment { var });
+        }
+        if segments.iter().any(|segment| segment.contains('.')) {
+            return Err(EnvError::DotInSegment { var });
         }
         if let Err(at) = set(root, &segments, parse_value(raw)) {
             return Err(EnvError::NotATable { var, at });
@@ -160,6 +173,26 @@ mod tests {
             let error = overlay("", &[(var, "1")]).unwrap_err();
             assert_eq!(error, EnvError::EmptySegment { var: var.into() }, "{var}");
         }
+    }
+
+    #[test]
+    fn env_var_with_a_dot_inside_a_segment_is_rejected() {
+        let var = "OPEN_SHEN__DB.PORT__X";
+        let error = overlay("", &[(var, "1")]).unwrap_err();
+        assert_eq!(error, EnvError::DotInSegment { var: var.into() });
+    }
+
+    #[test]
+    fn env_vars_differing_only_in_case_are_a_duplicate_key_error() {
+        let error =
+            overlay("", &[("OPEN_SHEN__db__x", "2"), ("OPEN_SHEN__DB__X", "1")]).unwrap_err();
+        assert_eq!(
+            error,
+            EnvError::DuplicateKey {
+                var: "OPEN_SHEN__DB__X".into(),
+                other: "OPEN_SHEN__db__x".into()
+            }
+        );
     }
 
     #[test]
