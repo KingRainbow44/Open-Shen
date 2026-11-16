@@ -13,6 +13,10 @@ use serde::Deserialize;
 /// A 270-byte RSA-2048 PKCS#1 key minus the `30 82` header the client writes itself.
 pub const SERVER_KEY_BLOB_LEN: usize = 268;
 
+/// Lengths, then a modulus whose top bit is set: exactly 2048 bits.
+const RSA_2048_DER_HEAD: [u8; 9] = [0x30, 0x82, 0x01, 0x0a, 0x02, 0x82, 0x01, 0x01, 0x00];
+const EXPONENT_65537_DER: [u8; 5] = [0x02, 0x03, 0x01, 0x00, 0x01];
+
 static EMBEDDED_SERVER_KEY: &[u8; SERVER_KEY_BLOB_LEN] =
     include_bytes!(concat!(env!("OUT_DIR"), "/server_key.bin"));
 static EMBEDDED_SDK_KEY_XML: &str = include_str!(concat!(env!("OUT_DIR"), "/sdk_key.xml"));
@@ -51,7 +55,7 @@ pub enum KeyError {
     Base64(&'static str),
     #[error("checkSignKey is not an SPKI PEM public key")]
     Pem,
-    #[error("server key encodes to {0} PKCS#1 bytes; the client takes 270 (RSA-2048, e = 65537)")]
+    #[error("server key ({0} PKCS#1 bytes) is not RSA-2048 with e = 65537")]
     ServerKeyShape(usize),
 }
 
@@ -103,8 +107,10 @@ pub fn server_key_blob_from_pem(pem: &str) -> Result<ServerKeyBlob, KeyError> {
     let key = PublicKey::from_public_key_pem(pem).map_err(|_| KeyError::Pem)?;
     let der = key.to_pkcs1_der().map_err(|_| KeyError::Pem)?;
     let der = der.as_bytes();
+    let shaped = der.starts_with(&RSA_2048_DER_HEAD) && der.ends_with(&EXPONENT_65537_DER);
     let blob = der.get(2..).and_then(|body| body.try_into().ok());
-    blob.map(ServerKeyBlob)
+    blob.filter(|_| shaped)
+        .map(ServerKeyBlob)
         .ok_or(KeyError::ServerKeyShape(der.len()))
 }
 
@@ -144,6 +150,7 @@ pub fn fingerprint(blob: &ServerKeyBlob) -> String {
 #[cfg(test)]
 mod tests {
     use rsa::PrivateKey;
+    use rsa::pkcs1::DecodeRsaPublicKey;
     use rsa::pkcs8::DecodePrivateKey;
     use rsa::pkcs8::spki::EncodePublicKey;
     use rsa::pkcs8::spki::der::pem::LineEnding;
@@ -275,6 +282,15 @@ mod tests {
         let result = server_key_blob_from_pem(&spki_pem(&password));
         assert!(matches!(result, Err(KeyError::ServerKeyShape(len)) if len != 270));
         assert_eq!(server_key_blob_from_pem("not a key"), Err(KeyError::Pem));
+    }
+
+    #[test]
+    fn a_check_sign_key_with_an_exponent_other_than_65537_is_refused() {
+        let mut der = server_public().to_pkcs1_der().unwrap().as_bytes().to_vec();
+        *der.last_mut().unwrap() = 0x03;
+        let e_65539 = PublicKey::from_pkcs1_der(&der).expect("e = 65539 is a valid RSA key");
+        let result = server_key_blob_from_pem(&spki_pem(&e_65539));
+        assert_eq!(result, Err(KeyError::ServerKeyShape(270)));
     }
 
     #[test]
