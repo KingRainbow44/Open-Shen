@@ -22,7 +22,7 @@ pub enum Rejection {
     BadLength,
     CheckCode, // counted, but the datagram is still accepted until enforcement is on
     UnsupportedCmd,
-    OutsideWindow, // a push at or past `rcv_nxt + receive_window`
+    OutsideWindow, // a push at or past `rcv_nxt + receive_window`, skipped alone
 }
 
 impl Rejection {

@@ -53,6 +53,7 @@ pub(crate) struct Control {
     /// The datagram being assembled, at most `mtu` bytes.
     out: Vec<u8>,
     check_code_mismatches: u64,
+    outside_window: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -105,6 +106,7 @@ impl Control {
             acks: Vec::new(),
             out: Vec::new(),
             check_code_mismatches: 0,
+            outside_window: 0,
         }
     }
 
@@ -294,9 +296,12 @@ impl Control {
         std::mem::take(&mut self.check_code_mismatches)
     }
 
+    pub fn take_outside_window(&mut self) -> u64 {
+        std::mem::take(&mut self.outside_window)
+    }
+
     /// Returns how many pushes carried a wrong check code; counted, not enforced yet.
     fn validate(&self, datagram: &[u8], form: HeaderForm) -> Result<u64, Rejection> {
-        let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
         let mut mismatches = 0;
         let mut rest = datagram;
         loop {
@@ -308,14 +313,11 @@ impl Control {
             if header.token != self.token {
                 return Err(Rejection::TokenMismatch);
             }
-            if header.cmd == Command::Push {
-                if diff(header.sn, window_end) >= 0 {
-                    return Err(Rejection::OutsideWindow);
-                }
-                if form == HeaderForm::Checked && decoded.check != segment::check_code(decoded.data)
-                {
-                    mismatches += 1;
-                }
+            if header.cmd == Command::Push
+                && form == HeaderForm::Checked
+                && decoded.check != segment::check_code(decoded.data)
+            {
+                mismatches += 1;
             }
             rest = tail;
             // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
@@ -342,6 +344,11 @@ impl Control {
                 }
             }
             Command::Push => {
+                let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
+                if diff(header.sn, window_end) >= 0 {
+                    self.outside_window += 1;
+                    return;
+                }
                 self.acks.push((header.sn, header.ts));
                 if diff(header.sn, self.rcv_nxt) >= 0 {
                     self.parse_data(header.sn, header.frg, data);
@@ -751,7 +758,7 @@ mod tests {
         assert_eq!(slow.rx_rto, 60_000);
     }
 
-    fn push_with_sn(sn: u32) -> Vec<u8> {
+    fn push(sn: u32, data: &[u8]) -> Vec<u8> {
         let header = SegmentHeader {
             conv: CONV,
             token: TOKEN,
@@ -763,20 +770,23 @@ mod tests {
             una: 0,
         };
         let mut datagram = Vec::new();
-        header.encode(HeaderForm::Checked, b"far", &mut datagram);
+        header.encode(HeaderForm::Checked, data, &mut datagram);
         datagram
     }
 
     #[test]
-    fn push_at_the_end_of_the_receive_window_rejects_the_datagram() {
+    fn push_outside_the_receive_window_is_skipped_and_the_rest_of_the_datagram_applies() {
         let (_, mut server) = pair();
-        assert_eq!(
-            server.input(&push_with_sn(256)),
-            Err(Rejection::OutsideWindow)
-        );
-        assert!(server.rcv_buf.is_empty() && server.acks.is_empty());
-        assert_eq!(server.input(&push_with_sn(255)), Ok(()));
+        let mut outside = push(257, b"far");
+        outside[10..12].copy_from_slice(&7u16.to_le_bytes());
+        let datagram = [push(0, b"near"), push(256, b"edge"), outside].concat();
+        assert_eq!(server.input(&datagram), Ok(()));
+        assert_eq!(server.acks, [(0, 0), (256, 0)]);
+        assert_eq!(server.take_outside_window(), 1);
+        assert_eq!(server.take_outside_window(), 0);
+        assert_eq!(server.rmt_wnd, 7);
         assert_eq!(server.rcv_buf.len(), 1);
+        assert_eq!(received(&mut server), [b"near".to_vec()]);
     }
 
     #[test]
