@@ -438,3 +438,9 @@ None.
   with `links` and the key renamed. Saw
   `count_bin_encoding_matches_the_golden_bytes` fail with `CountBin.value` renumbered to 3. The
   gate passed for the M1 slice only, so the gate task stays open until tasks 3 and 4 land.
+- [11-16-2026] (10:14:23) Critique fix. Replaced
+  `links_metadata_yields_the_env_name_the_compiler_reads`, which string-matched another crate's
+  source, with the `open-shen-protobuf-fixtures-linked` fixture: a crate depending on the real
+  `open-shen-common` whose build script resolves the common import through
+  `InternalBuild::from_cargo_env`. Saw its build fail with the `proto_dir` key renamed and with
+  `links` renamed.
