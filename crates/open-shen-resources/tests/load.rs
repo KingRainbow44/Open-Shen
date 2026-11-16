@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, Lang, NameKind, NameMatch, PackDir, PackError, ResourcePack, ResourcesConfig,
+    Area, Lang, NameKind, NameMatch, PackDir, PackError, PathHash, ResourcePack, ResourcesConfig,
     ScenePointKind,
 };
 use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
@@ -214,6 +214,33 @@ fn a_dangling_reference_does_not_fail_the_load() {
             .contains(avatar.skill_depot_id)
     );
     assert!(!resources.weapon().weapons.contains(avatar.initial_weapon));
+}
+
+#[test]
+fn the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked() {
+    let config = ResourcesConfig {
+        path: PathBuf::from(FIXTURE),
+    };
+
+    for areas in [&[][..], &[Area::Item]] {
+        let resources = ResourcePack::load(&config, areas).unwrap();
+
+        assert_eq!(
+            resources.path_hashes().path(PathHash(1001)),
+            Some("BinOutput/Monster/ConfigMonster_Fixture.json"),
+            "{areas:?}"
+        );
+    }
+}
+
+#[test]
+fn a_pack_without_the_path_hash_index_fails_the_load() {
+    let temp = TempPack::new("no-path-hashes", &[("Index/PathHash.json", None)]);
+
+    let errors = temp.load().unwrap_err();
+
+    let paths: Vec<&str> = errors.iter().map(error_path).collect();
+    assert_eq!(paths, ["Index/PathHash.json"]);
 }
 
 #[test]

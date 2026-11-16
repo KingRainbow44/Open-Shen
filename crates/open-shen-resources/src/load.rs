@@ -8,6 +8,7 @@ use tracing::{info, warn};
 use crate::area::{Area, AvatarTables, ItemTables, SceneTables, WeaponTables};
 use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
+use crate::index::PathHashIndex;
 use crate::names::NameIndex;
 use crate::pack::PackDir;
 
@@ -15,6 +16,7 @@ use crate::pack::PackDir;
 pub struct ResourcePack {
     client_version: String,
     scripts_root: PathBuf,
+    path_hashes: PathHashIndex,
     avatar: Option<AvatarTables>,
     weapon: Option<WeaponTables>,
     item: Option<ItemTables>,
@@ -30,14 +32,17 @@ impl ResourcePack {
         let started = Instant::now();
         let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
         let wants = |area| areas.contains(&area);
-        let (avatar, weapon, item, scene, names) = thread::scope(|scope| {
+        let (path_hashes, avatar, weapon, item, scene, names) = thread::scope(|scope| {
             let pack = &pack;
+            let path_hashes =
+                scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error]));
             let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
             let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
             let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
             (
+                join(Some(path_hashes)),
                 join(avatar),
                 join(weapon),
                 join(item),
@@ -50,6 +55,7 @@ impl ResourcePack {
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
             scripts_root: pack.scripts_root(),
+            path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
             item: collect(item, &mut errors),
@@ -80,12 +86,17 @@ impl ResourcePack {
         Self {
             client_version: client_version.to_owned(),
             scripts_root: PathBuf::new(),
+            path_hashes: PathHashIndex::default(),
             avatar: None,
             weapon: None,
             item: None,
             scene: None,
             names: None,
         }
+    }
+
+    pub fn set_path_hashes(&mut self, index: PathHashIndex) {
+        self.path_hashes = index;
     }
 
     pub fn set_avatar(&mut self, tables: AvatarTables) {
@@ -114,6 +125,11 @@ impl ResourcePack {
 
     pub fn scripts_root(&self) -> &Path {
         &self.scripts_root
+    }
+
+    /// Loaded whatever areas were asked for; empty in `for_tests` until set.
+    pub fn path_hashes(&self) -> &PathHashIndex {
+        &self.path_hashes
     }
 
     pub fn avatar(&self) -> &AvatarTables {

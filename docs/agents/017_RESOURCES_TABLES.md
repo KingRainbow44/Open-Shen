@@ -519,6 +519,7 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `path_hash_index_resolves_a_hash_to_its_pack_path`
 - `path_hash_index_from_rows_rejects_a_duplicate_hash`
 - `the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked`
+- `a_pack_without_the_path_hash_index_fails_the_load`
 - `avatar_base_hp_at_level_90_promote_6_matches_the_7_2_value` (Ayaka, 12,858.2, tolerance 0.01)
 - `avatar_base_props_return_none_for_an_unknown_avatar`
 - `monster_base_props_scale_with_the_monster_curve`
