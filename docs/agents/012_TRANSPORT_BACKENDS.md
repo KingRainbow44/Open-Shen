@@ -783,3 +783,29 @@ None.
 - Blocked by 011's open questions: nothing in this plan.
 - Gate passed on the whole workspace (`fmt --check`, `clippy -D warnings`, `test`). The gate
   task stays open until the NATS tasks land; so does the in-game task, which lacks the NATS check.
+- [11-16-2026] (11:58:58) Review fixes, each with a test seen failing first.
+  - Hub client: every write shares the 20 s liveness deadline, so a hub that stops reading is
+    dropped and `close` cannot hang; the frame limit switches to `HELLO_OK`'s `max_payload`; an
+    `UNSUB` that a full command buffer refuses waits on its own task instead of being lost, so a
+    reconnect no longer resends a dropped queue member.
+  - Hub server: the stall close detaches at 10 s (the shutdown flush had pushed it to 20 s); a
+    connection task that panics is logged; accept errors pause 100 ms.
+  - Deviations:
+    - Both ends read with a 1024-byte frame limit until the handshake is done, so a peer
+      without the secret cannot make the hub buffer a full payload.
+    - `ERR` text is cut to 256 bytes and no longer echoes the client's frame.
+    - The hub refuses a `HELLO` inbox that is not `_INBOX.<16 hex>` and `SUB` sid 0 with
+      `BadFrame`, and a `PUB` target or reply that starts like an inbox but is malformed or over
+      128 bytes, or a reply that is not an inbox, with `InvalidSubject`.
+    - A stale Unix socket is removed only when connecting is refused and the path is a socket;
+      any other failure is `HubError::Bind`, so a live hub this process cannot open survives.
+    - `subscription_capacity = 0` fails at config load.
+    - A queue group named on the wire is capped at 32 bytes, 011's token limit.
+    - Hub conformance runs over a real Unix socket, so its quiet windows (S1, S3, S8: 50 ms),
+      S11's retry loop and S7 (200 ms) wait in real time; the in-process rules run on paused
+      time. S3 checks one copy per group across its members, not the round robin, and every
+      wait for a message times out after 5 s instead of hanging.
+  - Rejected: sid wrap after 2^32 subscriptions on one client (`Sid` is `u32` on the wire); the
+    bind-to-chmod window (under any umask that clears the others' write bit, the fresh socket
+    is never more open than `0o660`); rewriting history so the router-only commit passes clippy
+    alone.

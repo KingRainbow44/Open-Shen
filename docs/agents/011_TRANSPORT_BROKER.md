@@ -941,6 +941,8 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 3. `ReplyStatus` value 0 is `REPLY_STATUS_OK` here, against 010's rule that value 0 is
    `<ENUM>_NONE` and means unset. A rename keeps number 0, so the lock still passes; which plan
    wins? 015's `AuditKind` has the same conflict.
+4. A reply status this build does not know: `FailStatus` has no variant for it, and the code
+   reads it as `Internal`. Keep that, or add an `Unknown(i32)` variant?
 
 ## Progress
 
@@ -994,3 +996,6 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   refusing a zero incarnation (question 1); renaming `REPLY_STATUS_OK` (question 3). The workspace
   task stays open: `open-shen-common` is still not wired, since nothing uses it yet.
 
+- [11-16-2026] (11:58:58) Review fixes. `failed_requests_are_counted_by_reason` also pins
+  `broker_sent_total`, so dropping the pre-send size check now fails it. Mapping an unknown reply
+  status to `FailStatus::Internal` is open question 4.
