@@ -221,6 +221,7 @@ advertise_port = 22102
 # advertise_domain = "gate.example.org"   # set: replaces the host, as 025 reads it
 max_sessions = 10000
 log_packets = false               # true: debug! every decoded message both ways, as JSON
+strict_seed_exchange = false      # true: one RSA block and an 8-byte client seed only (004)
 
 [gate.kcp]                        # KcpConfig (005)
 mtu = 1200                        # the 7.2 client's MTU once 005 recovers it; 1200 until then
@@ -251,6 +252,7 @@ pub struct GateConfig {
     pub advertise_domain: Option<String>,
     pub max_sessions: usize,
     pub log_packets: bool,
+    pub strict_seed_exchange: bool,
     pub kcp: KcpSection,
     pub limits: LimitsConfig,
 }
@@ -726,7 +728,8 @@ Unit tests:
 - `config.rs`: `the_message_ceiling_is_computed_from_the_kcp_window_and_mtu`,
   `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`,
   `log_packets_is_off_by_default`, `an_ec2b_seed_key_is_rejected_as_unknown`,
-  `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`.
+  `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
+  `strict_seed_exchange_is_off_by_default`.
 - `table.rs` also: `a_session_without_a_routed_game_reports_none`,
   `set_peer_replaces_the_address_peer_reports`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
@@ -835,3 +838,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (13:31:58) From 004: `[gate] strict_seed_exchange` (default `false`) added to the
+  configuration, with its default test; 027 step 4 passes it to `exchange_seed` as `SeedRules`.

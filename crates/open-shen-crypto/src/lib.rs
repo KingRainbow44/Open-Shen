@@ -7,7 +7,9 @@ mod pad;
 mod password;
 mod rsa;
 
-pub use self::rsa::{KeyId, PasswordKey, RsaKeys, SealedRegion, SeedExchange, verify_server};
+pub use self::rsa::{
+    KeyId, PasswordKey, RsaKeys, SealedRegion, SeedExchange, SeedRules, verify_server,
+};
 pub use ec2b::{EC2B_LEN, Ec2b, Ec2bError};
 pub use error::CryptoError;
 pub use mt64::{ClientSeed, Mt19937_64, ServerSeed, SessionSeed, session_pad};

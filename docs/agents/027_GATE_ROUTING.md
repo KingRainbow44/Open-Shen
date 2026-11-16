@@ -68,7 +68,7 @@ deleted account or player is refused.
   `R.dbgate.player.uid`, `R.node.login.begin`, `R.node.login.abort`, `R.node.server.changed`,
   `G.sdk.account.changed` (the gate subscribes too), `G.dispatch.gate.heartbeat`.
 - 004_CRYPTO: `RsaKeys::{exchange_seed, has_key}`, `KeyId`, `ServerSeed`, `SessionSeed`,
-  `session_pad`.
+  `SeedRules`, `session_pad`.
 - 003_TYPES: `Uid`, `AccountId`, `Retcode`, `CloseReason`, `ClientSeq`; this plan adds
   `TOKEN_PARAM_ERROR = 35` to the `Retcode` list.
 - 008_PROTO_REPO: `Packet`, `Version`, `MessageKind` (stable command ids, so gate and game built
@@ -190,8 +190,10 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    `ACCOUNT_NOT_EXIST` for a deleted player); a broker error is `Retcode::FAIL`, dbgate's own
    answer to an internal failure.
 4. Seed: `server = ServerSeed::random()`. When `key_id != 0` and `keys.has_key(KeyId(key_id))`:
-   `keys.exchange_seed(..)` gives `session`, `server_rand_key` and `sign`; a `CryptoError` is
-   `Retcode::FAIL` (the official server answers -1 when `client_rand_key` does not decrypt).
+   `keys.exchange_seed(.., rules)` gives `session`, `server_rand_key` and `sign`, where `rules`
+   is `SeedRules::Strict` when 026's `[gate] strict_seed_exchange` is on and
+   `SeedRules::Official` otherwise (the default); a `CryptoError` is `Retcode::FAIL` (the
+   official server answers -1 when `client_rand_key` does not decrypt).
    Otherwise the official fallback: `session = SessionSeed::plain(server)`, the seed goes in
    `secret_key_seed`, and a `warn!` names the key id. This covers `key_id` 0 and an unknown
    `key_id` alike, as the official gate does (004).
@@ -596,3 +598,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (13:31:58) From 004: step 4 passes `SeedRules` to `exchange_seed`, `Strict` only
+  when 026's `[gate] strict_seed_exchange` is on.
