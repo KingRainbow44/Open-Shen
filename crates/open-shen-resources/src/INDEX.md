@@ -23,7 +23,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/player.rs`: `PlayerLevelRow` and `OpenStateRow`.
 - `excel/scene.rs`: `SceneRow`.
 - `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
-- `formula/level.rs`: `player_level_for_exp` over `PlayerLevelExcelConfigData`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main

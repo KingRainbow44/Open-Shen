@@ -26,7 +26,7 @@ pub use excel::item::{ConstValueRow, ConstValues, SpeedLimits};
 pub use excel::player::{OpenStateRow, PlayerLevelRow};
 pub use excel::scene::SceneRow;
 pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
-pub use formula::{BaseProps, avatar_base_props, player_level_for_exp, weapon_base_props};
+pub use formula::{BaseProps, avatar_base_props, weapon_base_props};
 pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};
 pub use load::ResourcePack;
