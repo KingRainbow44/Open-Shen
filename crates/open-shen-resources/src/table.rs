@@ -20,14 +20,8 @@ pub struct Table<R: Row> {
 impl<R: Row> Table<R> {
     /// Sorts, drops key-0 rows, rejects duplicate keys; `row` in errors is the 0-based array index.
     pub fn from_rows(path: &str, rows: Vec<R>) -> Result<Self, PackError> {
-        let mut indexed = Vec::with_capacity(rows.len());
-        for (index, row) in rows.into_iter().enumerate() {
-            if !R::ZERO_KEY_VALID && row.key() == R::Key::default() {
-                warn!("{path}: row {index}: key {:?} dropped", row.key());
-                continue;
-            }
-            indexed.push((index, row));
-        }
+        let mut indexed: Vec<(usize, R)> = rows.into_iter().enumerate().collect();
+        indexed.retain(|(index, row)| keeps(path, *index, row));
         indexed.sort_by_key(|(_, row)| row.key());
         if let Some(pair) = indexed
             .windows(2)
@@ -75,6 +69,14 @@ impl<R: Row> Default for Table<R> {
     }
 }
 
+fn keeps<R: Row>(path: &str, index: usize, row: &R) -> bool {
+    if R::ZERO_KEY_VALID || row.key() != R::Key::default() {
+        return true;
+    }
+    warn!("{path}: row {index}: key {:?} dropped", row.key());
+    false
+}
+
 /// Several rows per key (promote levels of one promote id), each group kept in file order.
 #[derive(Debug)]
 pub struct MultiTable<R: Row> {
@@ -82,7 +84,14 @@ pub struct MultiTable<R: Row> {
 }
 
 impl<R: Row> MultiTable<R> {
-    pub fn from_rows(mut rows: Vec<R>) -> Self {
+    /// Drops key-0 rows unless `R::ZERO_KEY_VALID`, like `Table::from_rows`.
+    pub fn from_rows(path: &str, rows: Vec<R>) -> Self {
+        let mut rows: Vec<R> = rows
+            .into_iter()
+            .enumerate()
+            .filter(|(index, row)| keeps(path, *index, row))
+            .map(|(_, row)| row)
+            .collect();
         rows.sort_by_key(R::key);
         Self { rows: rows.into() }
     }
@@ -195,6 +204,16 @@ mod tests {
     }
 
     #[test]
+    fn a_multi_table_row_with_key_zero_is_dropped_with_a_warning() {
+        let rows = vec![item(0, "zero"), item(1, "one")];
+
+        let table = MultiTable::from_rows("Items.json", rows);
+
+        assert!(table.get(0).is_empty());
+        assert_eq!(table.iter().collect::<Vec<_>>(), [&item(1, "one")]);
+    }
+
+    #[test]
     fn multi_table_returns_rows_of_one_key_in_file_order() {
         let rows = vec![
             item(2, "first"),
@@ -204,7 +223,7 @@ mod tests {
             item(2, "third"),
         ];
 
-        let table = MultiTable::from_rows(rows);
+        let table = MultiTable::from_rows("Items.json", rows);
 
         let names: Vec<&str> = table.get(2).iter().map(|row| row.name).collect();
         assert_eq!(names, ["first", "second", "third"]);

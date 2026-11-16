@@ -151,7 +151,7 @@ mod tests {
         AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
-            promotes: MultiTable::from_rows(vec![promote]),
+            promotes: MultiTable::from_rows("promotes", vec![promote]),
             ..AvatarTables::default()
         }
     }
@@ -218,7 +218,7 @@ mod tests {
                 )],
             )
             .unwrap(),
-            promotes: MultiTable::from_rows(vec![promote]),
+            promotes: MultiTable::from_rows("promotes", vec![promote]),
         };
 
         let props = weapon_base_props(&tables, ItemId(11501), 20, 1).unwrap();

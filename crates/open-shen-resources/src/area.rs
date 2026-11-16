@@ -194,7 +194,7 @@ impl AvatarTables {
             skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
             skills: load.read_table(AVATAR_SKILL_EXCEL),
             curves: load.read_table(AVATAR_CURVE_EXCEL),
-            promotes: MultiTable::from_rows(promotes),
+            promotes: MultiTable::from_rows(AVATAR_PROMOTE_EXCEL, promotes),
             player_levels: load.read_table(PLAYER_LEVEL_EXCEL),
             open_states: load.read_table(OPEN_STATE_EXCEL),
             costumes: load.read_table(AVATAR_COSTUME_EXCEL),
@@ -239,7 +239,7 @@ impl WeaponTables {
         let tables = Self {
             weapons: load.table(WEAPON_EXCEL, weapons),
             curves: load.read_table(WEAPON_CURVE_EXCEL),
-            promotes: MultiTable::from_rows(promotes),
+            promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
         };
         load.finish(tables)
     }
