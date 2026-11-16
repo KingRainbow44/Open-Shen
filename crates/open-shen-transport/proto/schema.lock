@@ -1,4 +1,57 @@
 # open_shen.transport; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AppendGachaRecordsReq
+  field 1 uid uint32 implicit
+  field 2 gacha_type uint32 implicit
+  field 3 schedule_id uint32 implicit
+  field 4 at_ms uint64 implicit
+  field 5 item_ids uint32 repeated
+message AppendGachaRecordsRsp
+  field 1 retcode int32 implicit
+message AppendOfflineOpReq
+  field 1 uid uint32 implicit
+  field 2 kind uint32 implicit
+  field 3 payload bytes implicit
+  field 4 request_id fixed64 implicit
+message AppendOfflineOpRsp
+  field 1 retcode int32 implicit
+  field 2 seq uint64 implicit
+  field 3 result AppendResult implicit
+message BanUidReq
+  field 1 uid uint32 implicit
+  field 2 until_ms uint64 implicit
+  field 3 reason string implicit
+message BlockData
+  field 1 block_id uint32 implicit
+  field 2 data_version uint32 implicit
+  field 3 blob bytes implicit
+message BlockSaveResult
+  field 1 block_id uint32 implicit
+  field 2 result SaveResult implicit
+  field 3 stored_data_version uint32 implicit
+message DeadLetter
+  field 1 seq uint64 implicit
+  field 2 reason string implicit
+message DeadOfflineOp
+  field 1 uid uint32 implicit
+  field 2 seq uint64 implicit
+  field 3 kind uint32 implicit
+  field 4 payload bytes implicit
+  field 5 reason string implicit
+  field 6 replay_request fixed64 implicit
+  field 7 created_at uint64 implicit
+  field 8 parked_at uint64 implicit
+message DeleteBlocksReq
+  field 1 uid uint32 implicit
+  field 2 block_ids uint32 repeated
+message DeleteBlocksRsp
+  field 1 retcode int32 implicit
+  field 2 deleted uint32 implicit
+message DeleteDeadOfflineOpReq
+  field 1 uid uint32 implicit
+  field 2 seq uint64 implicit
+message DeleteDeadOfflineOpRsp
+  field 1 retcode int32 implicit
+  field 2 deleted bool implicit
 message Envelope
   field 1 sender_kind uint32 implicit
   field 2 sender_id uint32 implicit
@@ -8,8 +61,164 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message FindPlayerReq
+  field 1 uid uint32 implicit oneof by
+  field 2 account_id uint32 implicit oneof by
+  field 3 nickname string implicit oneof by
+  field 4 limit uint32 implicit
+message FindPlayerRsp
+  field 1 retcode int32 implicit
+  field 2 players PlayerRowSummary repeated
+message GachaRecordData
+  field 1 gacha_type uint32 implicit
+  field 2 seq uint64 implicit
+  field 3 schedule_id uint32 implicit
+  field 4 item_id uint32 implicit
+  field 5 at_ms uint64 implicit
+message GetPlayerUidReq
+  field 1 account_id uint32 implicit
+message GetPlayerUidRsp
+  field 1 retcode int32 implicit
+  field 2 uid uint32 implicit
+  field 3 created bool implicit
+message ImportPlayerReq
+  field 1 uid uint32 implicit
+  field 2 expected_data_version uint32 implicit
+  field 3 nickname string implicit
+  field 4 level uint32 implicit
+  field 5 blob bytes implicit
+message ImportPlayerRsp
+  field 1 retcode int32 implicit
+  field 2 result SaveResult implicit
+  field 3 stored_data_version uint32 implicit
+message ListDeadOfflineOpsReq
+  field 1 uid uint32 implicit
+  field 2 after_uid uint32 implicit
+  field 3 after_seq uint64 implicit
+  field 4 limit uint32 implicit
+message ListDeadOfflineOpsRsp
+  field 1 retcode int32 implicit
+  field 2 ops DeadOfflineOp repeated
+message ListGachaRecordsReq
+  field 1 uid uint32 implicit
+  field 2 gacha_type uint32 implicit
+  field 3 page uint32 implicit
+  field 4 size uint32 implicit
+  field 5 since_ms uint64 implicit
+message ListGachaRecordsRsp
+  field 1 retcode int32 implicit
+  field 2 records GachaRecordData repeated
+  field 3 more bool implicit
+message ListOfflineOpsReq
+  field 1 uid uint32 implicit
+  field 2 after_seq uint64 implicit
+  field 3 limit uint32 implicit
+message ListOfflineOpsRsp
+  field 1 retcode int32 implicit
+  field 2 ops OfflineOpData repeated
+  field 3 more bool implicit
+message LoadBlocksReq
+  field 1 uid uint32 implicit
+  field 2 after_block_id uint32 implicit
+message LoadBlocksRsp
+  field 1 retcode int32 implicit
+  field 2 blocks BlockData repeated
+  field 3 next_block_id uint32 implicit
+message LoadHomeReq
+  field 1 owner_uid uint32 implicit
+message LoadHomeRsp
+  field 1 retcode int32 implicit
+  field 2 exists bool implicit
+  field 3 data_version uint32 implicit
+  field 4 blob bytes implicit
+message LoadPlayerReq
+  field 1 uid uint32 implicit
+message LoadPlayerRsp
+  field 1 retcode int32 implicit
+  field 2 exists bool implicit
+  field 3 data_version uint32 implicit
+  field 4 nickname string implicit
+  field 5 level uint32 implicit
+  field 6 blob bytes implicit
+  field 7 blocks BlockData repeated
+  field 8 next_block_id uint32 implicit
+  field 9 updated_at_ms fixed64 implicit
+  field 10 created_at_ms fixed64 implicit
+message OfflineOpData
+  field 1 seq uint64 implicit
+  field 2 kind uint32 implicit
+  field 3 payload bytes implicit
+  field 4 created_at_ms fixed64 implicit
+message ParkOfflineOpReq
+  field 1 uid uint32 implicit
+  field 2 seq uint64 implicit
+  field 3 kind uint32 implicit
+  field 4 payload bytes implicit
+  field 5 reason string implicit
+  field 6 replay_request fixed64 implicit
+  field 7 created_at uint64 implicit
+message ParkOfflineOpRsp
+  field 1 retcode int32 implicit
+message PlayerRowSummary
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 level uint32 implicit
+  field 4 data_version uint32 implicit
+  field 5 updated_at_ms fixed64 implicit
+  field 6 sealed_bytes uint32 implicit
+message SaveBlocksReq
+  field 1 uid uint32 implicit
+  field 2 blocks BlockData repeated
+message SaveBlocksRsp
+  field 1 retcode int32 implicit
+  field 2 results BlockSaveResult repeated
+message SaveHomeReq
+  field 1 owner_uid uint32 implicit
+  field 2 data_version uint32 implicit
+  field 3 blob bytes implicit
+message SaveHomeRsp
+  field 1 retcode int32 implicit
+  field 2 result SaveResult implicit
+  field 3 stored_data_version uint32 implicit
+message SavePlayerReq
+  field 1 uid uint32 implicit
+  field 2 data_version uint32 implicit
+  field 3 nickname string implicit
+  field 4 level uint32 implicit
+  field 5 blob bytes implicit
+message SavePlayerRsp
+  field 1 retcode int32 implicit
+  field 2 result SaveResult implicit
+  field 3 stored_data_version uint32 implicit
+message TrimOfflineOpsReq
+  field 1 uid uint32 implicit
+  field 2 upto_seq uint64 implicit
+  field 3 dead DeadLetter repeated
+message TrimOfflineOpsRsp
+  field 1 retcode int32 implicit
+  field 2 removed uint32 implicit
+  field 3 parked uint32 implicit
+message UidReq
+  field 1 uid uint32 implicit
+message UidStandingRsp
+  field 1 retcode int32 implicit
+  field 2 banned_until_ms uint64 implicit
+  field 3 deleted_at_ms uint64 implicit
+  field 4 purge_after_ms uint64 implicit
+enum AppendResult
+  value 0 APPEND_RESULT_NONE
+  value 1 APPEND_RESULT_APPENDED
+  value 2 APPEND_RESULT_DUPLICATE
+  value 3 APPEND_RESULT_QUEUE_FULL
+  value 4 APPEND_RESULT_NO_SUCH_PLAYER
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST
   value 2 REPLY_STATUS_INTERNAL
   value 3 REPLY_STATUS_UNAVAILABLE
+enum SaveResult
+  value 0 SAVE_RESULT_NONE
+  value 1 SAVE_RESULT_WRITTEN
+  value 2 SAVE_RESULT_STALE
+  value 3 SAVE_RESULT_SUPERSEDED
+  value 4 SAVE_RESULT_REJECTED
