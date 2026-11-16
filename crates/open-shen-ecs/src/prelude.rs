@@ -19,6 +19,12 @@ pub use crate::ids::{
     GuidIndex, IdError, ObjectGuid, PlayerIndex, PlayerUid, owner_of, spawn_object, spawn_player,
 };
 pub use crate::outbox::{Outbound, Outbox, Recipient, send};
+pub use crate::persist::{
+    DirtyCx, LoadCx, MigrateError, MigrationStep, PartError, PersistEntry, PersistError,
+    PersistRegistry, PersistRegistryError, PersistScope, PreservedComponents, SaveCursor, SaveCx,
+    SaveEnvelope, SaveNeed, SaveOutcome, SchemaVersion, StoredBlob, WorldRole, changed_on_objects,
+    changed_on_root,
+};
 pub use crate::plugin::{
     Handler, HandlerCtx, LoginRank, PLUGIN_API, Phase, PlayerPhase, Plugin, ReactSchedule,
     Registrar, Registry, RegistryError, TickSchedule,

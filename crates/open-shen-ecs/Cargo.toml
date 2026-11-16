@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 bevy_ecs = { workspace = true }
 open-shen-proto = { workspace = true }
+open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-types = { workspace = true }
 rand_core = { workspace = true }

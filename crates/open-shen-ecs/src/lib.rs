@@ -4,6 +4,7 @@ pub mod clock;
 pub mod convert;
 pub mod ids;
 pub mod outbox;
+pub mod persist;
 pub mod plugin;
 pub mod prelude;
 pub mod rng;

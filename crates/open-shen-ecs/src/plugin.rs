@@ -9,6 +9,7 @@ use open_shen_types::{ClientSeq, Uid};
 use crate::clock::WallClock;
 use crate::ids::{GuidIndex, PlayerIndex};
 use crate::outbox::Outbox;
+use crate::persist::{PersistEntry, PersistRegistry, PersistRegistryError};
 use crate::prelude::*;
 use crate::rng::WorldRng;
 use crate::signal::{Event, Intent, Routes, SignalQueue};
@@ -97,6 +98,7 @@ pub struct Registrar {
     routes: Routes,
     player_hooks: Vec<(PlayerPhase, PlayerHookFn)>,
     login: Vec<(LoginRank, PlayerHookFn)>,
+    persist: Vec<PersistEntry>,
     errors: Vec<RegistryError>,
 }
 
@@ -213,6 +215,10 @@ impl Registrar {
         self.pending.login.push((rank, hook));
     }
 
+    pub fn persist(&mut self, entry: PersistEntry) {
+        self.persist.push(entry);
+    }
+
     /// Returns the first problem any registration ran into.
     pub fn finish(mut self) -> Result<Registry, RegistryError> {
         let top_level = std::mem::take(&mut self.pending);
@@ -225,6 +231,7 @@ impl Registrar {
         }
         // Stable, so equal ranks keep registration order.
         self.login.sort_by_key(|(rank, _)| *rank);
+        let persist = PersistRegistry::new(self.persist)?;
         Ok(Registry {
             plugins: self.plugins,
             init_world: self.init_world,
@@ -234,6 +241,7 @@ impl Registrar {
             routes: self.routes,
             player_hooks: self.player_hooks,
             login: self.login,
+            persist,
         })
     }
 }
@@ -274,6 +282,7 @@ pub struct Registry {
     routes: Routes,
     player_hooks: Vec<(PlayerPhase, PlayerHookFn)>,
     login: Vec<(LoginRank, PlayerHookFn)>,
+    persist: PersistRegistry,
 }
 
 impl Registry {
@@ -343,6 +352,10 @@ impl Registry {
             hook(world, player);
         }
     }
+
+    pub fn persist(&self) -> &PersistRegistry {
+        &self.persist
+    }
 }
 
 fn build_schedule(label: impl ScheduleLabel, adds: &[AddSystemsFn]) -> Schedule {
@@ -371,6 +384,8 @@ pub enum RegistryError {
     DuplicateExecutor(&'static str),
     #[error("{0} is routed both as an event and as an intent")]
     RouteKindConflict(&'static str),
+    #[error(transparent)]
+    Persist(#[from] PersistRegistryError),
 }
 
 #[cfg(test)]
