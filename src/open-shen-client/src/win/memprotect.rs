@@ -40,12 +40,21 @@ fn rebuild_stub_head() -> io::Result<()> {
     let neighbour = export(neighbour_name).ok_or_else(|| missing("neighbour stub"))?;
     // SAFETY: an ntdll system call stub is longer than 8 readable bytes.
     let neighbour_head = unsafe { neighbour.cast::<[u8; STUB_HEAD_LEN]>().read() };
-    let head = protect_stub_head(neighbour_head);
+    let head = protect_stub_head(neighbour_head).ok_or_else(|| {
+        let reason = format!("{neighbour_name:?} starts {neighbour_head:02x?}, not a stub");
+        io::Error::new(io::ErrorKind::InvalidData, reason)
+    })?;
+    // SAFETY: as for the neighbour, an ntdll stub has 8 readable bytes.
+    let target_head = unsafe { target.cast::<[u8; STUB_HEAD_LEN]>().read() };
+    if target_head == head {
+        debug!("NtProtectVirtualMemory is not hooked");
+        return Ok(());
+    }
     // SAFETY: the pseudo handle of this process needs no closing.
     let process = unsafe { GetCurrentProcess() };
     let mut written = 0;
     let target = target.cast::<c_void>();
-    // SAFETY: `target` is the start of a stub of at least 8 bytes; WriteProcessMemory unprotects it.
+    // SAFETY: `target` starts a stub of at least 8 bytes; WriteProcessMemory unprotects it.
     let ok = unsafe {
         WriteProcessMemory(
             process,
