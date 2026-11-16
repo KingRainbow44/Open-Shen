@@ -1,0 +1,20 @@
+//! The region's node: server registry, online and home maps, login arbitration.
+
+mod chooser;
+mod epoch;
+mod homes;
+mod online;
+mod registry;
+mod store;
+
+pub use epoch::{EpochClock, HomeEpoch, LoginEpoch};
+pub use homes::{HomeClaim, HomeEntry};
+pub use online::{
+    CommitRefusal, HoldRefusal, LoginGrant, LoginIntent, LoginRefusal, MAX_HOLD, PendingLogin,
+    PlayerEntry, PlayerState, ReportedState, StatusUpdate,
+};
+pub use registry::{HeartbeatOutcome, RegisteredCommand, ServerRecord, ServerRegistry};
+pub use store::{
+    AnnouncedHome, AnnouncedPlayer, DownReason, GameCount, Mode, NodeStore, OnlineCount,
+    ReannounceOutcome, StoreChange, StoreConfig,
+};

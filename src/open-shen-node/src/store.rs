@@ -1,0 +1,520 @@
+use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
+
+use open_shen_transport::{Identity, Incarnation, Region, Sender, ServerId, ServiceKind};
+use open_shen_types::Uid;
+use tokio::time::Instant;
+use tracing::debug;
+
+use crate::epoch::{EpochClock, HomeEpoch, LoginEpoch};
+use crate::homes::HomeEntry;
+use crate::online::{PlayerEntry, PlayerState, ReportedState};
+use crate::registry::ServerRegistry;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoreConfig {
+    pub server_ttl: Duration,
+    pub pending_login_ttl: Duration,
+    pub recovery_window: Duration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Recovering { until: Instant },
+    Serving,
+}
+
+/// The only holder of node state; every call is synchronous and takes `now` from the caller.
+pub struct NodeStore {
+    pub(crate) incarnation: Incarnation,
+    pub(crate) region: Region,
+    pub(crate) config: StoreConfig,
+    pub(crate) mode: Mode,
+    pub(crate) servers: ServerRegistry,
+    pub(crate) players: HashMap<Uid, PlayerEntry>,
+    pub(crate) homes: HashMap<Uid, HomeEntry>,
+    /// Hold expiry per uid, independent of `players`.
+    pub(crate) holds: HashMap<Uid, Instant>,
+    pub(crate) epochs: EpochClock,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreChange {
+    ServerUp(Identity),
+    ServerDown {
+        identity: Identity,
+        reason: DownReason,
+        players_purged: u32,
+        homes_purged: u32,
+    },
+    RecoveryFinished,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownReason {
+    Unregistered = 1,
+    HeartbeatMissed = 2,
+    ProbeFailed = 3,
+    Restarted = 4,
+}
+
+impl DownReason {
+    pub const ALL: [Self; 4] = [
+        Self::Unregistered,
+        Self::HeartbeatMissed,
+        Self::ProbeFailed,
+        Self::Restarted,
+    ];
+
+    /// `ServerChangedNotify.down_reason`.
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unregistered => "unregistered",
+            Self::HeartbeatMissed => "heartbeat_missed",
+            Self::ProbeFailed => "probe_failed",
+            Self::Restarted => "restarted",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnnouncedPlayer {
+    pub uid: Uid,
+    /// `Online` or `SaveWait`; `Offline` is skipped.
+    pub state: ReportedState,
+    pub epoch: LoginEpoch,
+    pub gate: Option<(ServerId, u32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnnouncedHome {
+    pub owner: Uid,
+    pub epoch: HomeEpoch,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReannounceOutcome {
+    pub conflicting_players: Vec<Uid>,
+    pub conflicting_homes: Vec<Uid>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OnlineCount {
+    /// `Online` entries in every game; pending and save-wait ones are not players in the world.
+    pub total: u32,
+    /// Lowest game id first.
+    pub games: Vec<GameCount>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GameCount {
+    pub game: ServerId,
+    pub online: u32,
+    pub save_wait: u32,
+}
+
+impl NodeStore {
+    pub fn new(
+        region: Region,
+        incarnation: Incarnation,
+        config: StoreConfig,
+        now: Instant,
+        wall_micros: u64,
+    ) -> Self {
+        Self {
+            incarnation,
+            region,
+            config,
+            mode: Mode::Recovering {
+                until: now + config.recovery_window,
+            },
+            servers: ServerRegistry::default(),
+            players: HashMap::new(),
+            homes: HashMap::new(),
+            holds: HashMap::new(),
+            epochs: EpochClock::new(wall_micros),
+        }
+    }
+
+    pub fn incarnation(&self) -> Incarnation {
+        self.incarnation
+    }
+
+    pub fn region(&self) -> &Region {
+        &self.region
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    pub fn expire(&mut self, now: Instant) -> Vec<StoreChange> {
+        let mut changes = self.expire_servers(now);
+        self.expire_logins(now);
+        if let Mode::Recovering { until } = self.mode
+            && until <= now
+        {
+            self.mode = Mode::Serving;
+            changes.push(StoreChange::RecoveryFinished);
+        }
+        changes
+    }
+
+    pub fn reannounce(
+        &mut self,
+        game: &Sender,
+        players: &[AnnouncedPlayer],
+        homes: &[AnnouncedHome],
+    ) -> ReannounceOutcome {
+        let mut outcome = ReannounceOutcome::default();
+        let registered = game.kind == ServiceKind::Game
+            && self
+                .servers
+                .get(game.kind, game.id)
+                .is_some_and(|record| record.identity.incarnation == game.incarnation);
+        if !registered {
+            debug!(
+                "re-announce from unregistered game {} ignored",
+                game.id.get()
+            );
+            return outcome;
+        }
+        for player in players {
+            self.epochs.observe(player.epoch.get());
+            let state = match player.state {
+                ReportedState::Online => PlayerState::Online,
+                ReportedState::SaveWait => PlayerState::SaveWait,
+                ReportedState::Offline => continue,
+            };
+            let existing = self
+                .players
+                .get(&player.uid)
+                .map(|entry| (entry.game, entry.epoch));
+            if let Some((holder, epoch)) = existing
+                && self.servers.is_game(holder)
+                && keeps_existing(holder, epoch, game.id, player.epoch)
+            {
+                if holder != game.id {
+                    outcome.conflicting_players.push(player.uid);
+                }
+                continue;
+            }
+            let entry = PlayerEntry {
+                state,
+                epoch: player.epoch,
+                game: game.id,
+                gate: player.gate,
+                pending: None,
+            };
+            self.players.insert(player.uid, entry);
+        }
+        for home in homes {
+            self.epochs.observe(home.epoch.get());
+            let existing = self
+                .homes
+                .get(&home.owner)
+                .map(|entry| (entry.game, entry.epoch));
+            if let Some((holder, epoch)) = existing
+                && self.servers.is_game(holder)
+                && keeps_existing(holder, epoch, game.id, home.epoch)
+            {
+                if holder != game.id {
+                    outcome.conflicting_homes.push(home.owner);
+                }
+                continue;
+            }
+            let entry = HomeEntry {
+                game: game.id,
+                epoch: home.epoch,
+            };
+            self.homes.insert(home.owner, entry);
+        }
+        outcome
+    }
+
+    pub fn online_count(&self) -> OnlineCount {
+        let mut per_game: BTreeMap<ServerId, GameCount> = BTreeMap::new();
+        for entry in self.players.values() {
+            let count = per_game.entry(entry.game).or_insert(GameCount {
+                game: entry.game,
+                online: 0,
+                save_wait: 0,
+            });
+            match entry.state {
+                PlayerState::Online => count.online += 1,
+                PlayerState::SaveWait => count.save_wait += 1,
+                PlayerState::Pending => {}
+            }
+        }
+        let games: Vec<GameCount> = per_game
+            .into_values()
+            .filter(|count| count.online + count.save_wait > 0)
+            .collect();
+        let total = games.iter().map(|count| count.online).sum();
+        OnlineCount { total, games }
+    }
+
+    /// Drops every player and home entry on `game`; returns how many of each went.
+    pub(crate) fn purge_game(&mut self, game: ServerId) -> (u32, u32) {
+        let (players, homes) = (self.players.len(), self.homes.len());
+        self.players.retain(|_, entry| entry.game != game);
+        for entry in self.players.values_mut() {
+            if let Some(pending) = &mut entry.pending
+                && pending
+                    .previous
+                    .as_ref()
+                    .is_some_and(|previous| previous.game == game)
+            {
+                pending.previous = None;
+            }
+        }
+        self.homes.retain(|_, entry| entry.game != game);
+        let purged =
+            |before: usize, after: usize| u32::try_from(before - after).unwrap_or(u32::MAX);
+        (
+            purged(players, self.players.len()),
+            purged(homes, self.homes.len()),
+        )
+    }
+}
+
+/// Higher epoch wins; on a tie the entry already held stays, unless the announcer holds it.
+fn keeps_existing<E: Ord>(holder: ServerId, held: E, announcer: ServerId, announced: E) -> bool {
+    match holder == announcer {
+        true => held > announced,
+        false => held >= announced,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::time::Duration;
+
+    use open_shen_transport::{
+        Identity, Incarnation, Region, Scope, Sender, ServerId, ServiceKind,
+    };
+    use open_shen_types::Uid;
+    use tokio::time::Instant;
+
+    use super::{Mode, NodeStore, StoreConfig};
+    use crate::epoch::LoginEpoch;
+    use crate::online::LoginIntent;
+
+    pub(crate) const SERVER_TTL: Duration = Duration::from_secs(15);
+    pub(crate) const PENDING_TTL: Duration = Duration::from_secs(60);
+    pub(crate) const RECOVERY: Duration = Duration::from_secs(10);
+    pub(crate) const GATE: ServerId = sid(100);
+
+    pub(crate) const fn sid(value: u32) -> ServerId {
+        ServerId::new(value).expect("test ids are nonzero")
+    }
+
+    pub(crate) fn region() -> Region {
+        Region::new("dev").unwrap()
+    }
+
+    pub(crate) fn config() -> StoreConfig {
+        StoreConfig {
+            server_ttl: SERVER_TTL,
+            pending_login_ttl: PENDING_TTL,
+            recovery_window: RECOVERY,
+        }
+    }
+
+    pub(crate) fn recovering(now: Instant) -> NodeStore {
+        NodeStore::new(region(), Incarnation::random(), config(), now, 1_000_000)
+    }
+
+    pub(crate) fn serving(now: Instant) -> NodeStore {
+        let mut store = recovering(now);
+        store.mode = Mode::Serving;
+        store
+    }
+
+    pub(crate) fn identity(kind: ServiceKind, id: u32) -> Identity {
+        let scope = match kind.is_global() {
+            true => Scope::Global,
+            false => Scope::Region(region()),
+        };
+        Identity::new(scope, kind, sid(id)).unwrap()
+    }
+
+    pub(crate) fn sender(identity: &Identity) -> Sender {
+        Sender {
+            scope: identity.scope.clone(),
+            kind: identity.kind,
+            id: identity.id,
+            incarnation: identity.incarnation,
+        }
+    }
+
+    /// Registers game `id` with no endpoints, no commands and no load.
+    pub(crate) fn add_game(store: &mut NodeStore, id: u32, now: Instant) -> Identity {
+        let game = identity(ServiceKind::Game, id);
+        store.register(game.clone(), Vec::new(), Vec::new(), now);
+        game
+    }
+
+    /// A fresh login for `uid` through `GATE`, committed by the game it was sent to.
+    pub(crate) fn log_in(store: &mut NodeStore, uid: u32, now: Instant) -> (ServerId, LoginEpoch) {
+        let grant = store
+            .login_begin(GATE, uid, Uid(uid), LoginIntent::Fresh, now)
+            .expect("the login is granted");
+        store
+            .login_commit(grant.game, Uid(uid), grant.epoch)
+            .expect("the login commits");
+        (grant.game, grant.epoch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::{Load, ServerState, ServiceKind};
+
+    use super::testing::*;
+    use super::*;
+    use crate::online::{LoginIntent, LoginRefusal, PlayerState, StatusUpdate};
+
+    #[test]
+    fn logins_are_refused_while_recovering_and_served_after_the_window() {
+        let start = Instant::now();
+        let mut store = recovering(start);
+        add_game(&mut store, 1, start);
+
+        let early = store.login_begin(GATE, 1, Uid(7), LoginIntent::Fresh, start);
+        let changes = store.expire(start + RECOVERY + Duration::from_millis(1));
+        let later = store.login_begin(GATE, 1, Uid(7), LoginIntent::Fresh, start + RECOVERY);
+
+        assert_eq!(early.err(), Some(LoginRefusal::Recovering));
+        assert_eq!(changes, [StoreChange::RecoveryFinished]);
+        assert_eq!(store.mode(), Mode::Serving);
+        assert_eq!(later.unwrap().game, sid(1));
+    }
+
+    #[test]
+    fn reannounce_restores_the_online_map() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let epoch = LoginEpoch::new(5_000_000).unwrap();
+        let players = [
+            AnnouncedPlayer {
+                uid: Uid(7),
+                state: ReportedState::Online,
+                epoch,
+                gate: Some((GATE, 3)),
+            },
+            AnnouncedPlayer {
+                uid: Uid(8),
+                state: ReportedState::SaveWait,
+                epoch,
+                gate: None,
+            },
+        ];
+        let homes = [AnnouncedHome {
+            owner: Uid(7),
+            epoch: HomeEpoch::new(5_000_001).unwrap(),
+        }];
+
+        let outcome = store.reannounce(&sender(&game), &players, &homes);
+
+        assert_eq!(outcome, ReannounceOutcome::default());
+        let online = store.locate(Uid(7)).unwrap();
+        assert_eq!(
+            (online.state, online.game, online.epoch, online.gate),
+            (PlayerState::Online, sid(1), epoch, Some((GATE, 3)))
+        );
+        assert_eq!(store.locate(Uid(8)).unwrap().state, PlayerState::SaveWait);
+        assert_eq!(store.home_locate(Uid(7)), Some(sid(1)));
+        assert!(store.epochs.issue() > 5_000_001);
+    }
+
+    #[test]
+    fn reannounce_conflict_keeps_the_higher_epoch_and_reports_the_loser() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let (first, second) = (add_game(&mut store, 1, now), add_game(&mut store, 2, now));
+        let announce = |uid, epoch| AnnouncedPlayer {
+            uid: Uid(uid),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(epoch).unwrap(),
+            gate: None,
+        };
+        let home = |owner, epoch| AnnouncedHome {
+            owner: Uid(owner),
+            epoch: HomeEpoch::new(epoch).unwrap(),
+        };
+        store.reannounce(
+            &sender(&first),
+            &[announce(7, 10), announce(8, 30)],
+            &[home(7, 10), home(8, 30)],
+        );
+
+        let outcome = store.reannounce(
+            &sender(&second),
+            &[announce(7, 20), announce(8, 20)],
+            &[home(7, 20), home(8, 20)],
+        );
+
+        assert_eq!(outcome.conflicting_players, [Uid(8)]);
+        assert_eq!(outcome.conflicting_homes, [Uid(8)]);
+        assert_eq!(store.locate(Uid(7)).unwrap().game, sid(2));
+        assert_eq!(store.locate(Uid(8)).unwrap().game, sid(1));
+        assert_eq!(store.home_locate(Uid(7)), Some(sid(2)));
+        assert_eq!(store.home_locate(Uid(8)), Some(sid(1)));
+    }
+
+    #[test]
+    fn reannounce_from_an_unregistered_game_is_ignored() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let stranger = identity(ServiceKind::Game, 9);
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(10).unwrap(),
+            gate: None,
+        };
+
+        store.reannounce(&sender(&stranger), &[player], &[]);
+
+        assert!(store.locate(Uid(7)).is_none());
+    }
+
+    #[test]
+    fn online_count_splits_online_and_save_wait_per_game() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let first = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let (game, epoch) = log_in(&mut store, 8, now);
+        let save_wait = StatusUpdate {
+            uid: Uid(8),
+            state: ReportedState::SaveWait,
+            epoch,
+        };
+        store.player_status(game, &[save_wait]);
+        add_game(&mut store, 2, now);
+        let draining = (Load::default(), ServerState::Draining);
+        store.heartbeat(&sender(&first), draining.0, draining.1, now);
+        log_in(&mut store, 9, now);
+        store
+            .login_begin(GATE, 4, Uid(10), LoginIntent::Fresh, now)
+            .unwrap();
+
+        let count = store.online_count();
+
+        assert_eq!(count.total, 2);
+        let per_game =
+            [(sid(1), 1, 1), (sid(2), 1, 0)].map(|(game, online, save_wait)| GameCount {
+                game,
+                online,
+                save_wait,
+            });
+        assert_eq!(count.games, per_game);
+    }
+}

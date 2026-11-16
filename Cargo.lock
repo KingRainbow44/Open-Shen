@@ -1973,6 +1973,16 @@ name = "open-shen-multi"
 version = "0.1.0"
 
 [[package]]
+name = "open-shen-node"
+version = "0.1.0"
+dependencies = [
+ "open-shen-transport",
+ "open-shen-types",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-proto"
 version = "0.1.0"
 dependencies = [
