@@ -290,7 +290,7 @@ fn check_version_first_packets(
             .by_name
             .get(&format!("{}.{name}", schema.package))
             .expect("first packets are checked as base commands");
-        if !numbering.cmd_ids.contains_key(&id) {
+        if !numbering.cmd_ids.contains_key(id) {
             let text = format!("{}: first packet {name} has no cmd id", version.name);
             diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
         }
