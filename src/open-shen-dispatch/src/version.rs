@@ -37,10 +37,15 @@ impl ClientVersion {
     }
 }
 
-/// `7.2`, the form `accept_versions` holds.
+/// `7.2`, exactly as `major_minor` prints it, since `accept_versions` is matched as text.
 pub(crate) fn is_major_minor(text: &str) -> bool {
-    text.split_once('.')
-        .is_some_and(|(major, minor)| number(major).is_some() && number(minor).is_some())
+    let Some((major, minor)) = text.split_once('.') else {
+        return false;
+    };
+    matches!(
+        (number(major), number(minor)),
+        (Some(major), Some(minor)) if format!("{major}.{minor}") == text
+    )
 }
 
 /// Digits only: `u32::from_str` alone would take a leading `+`.
@@ -103,7 +108,7 @@ mod tests {
     fn accept_versions_are_two_numbers() {
         assert!(is_major_minor("7.2"));
         assert!(is_major_minor("10.0"));
-        for bad in ["7", "7.", ".2", "7.2.0", "v7.2", ""] {
+        for bad in ["7", "7.", ".2", "7.2.0", "v7.2", "", "07.2", "7.02"] {
             assert!(!is_major_minor(bad), "{bad}");
         }
     }
