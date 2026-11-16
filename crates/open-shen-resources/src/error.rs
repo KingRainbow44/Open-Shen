@@ -1,3 +1,4 @@
+use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
@@ -36,7 +37,39 @@ pub enum PackError {
     },
 }
 
-/// Every error from every area of one load; never built empty, `Display` reads the first.
+/// Every error from every area of one load; meant to be built non-empty.
 #[derive(Debug, thiserror::Error)]
-#[error("{} resource errors; first: {}", .0.len(), .0[0])]
 pub struct LoadError(pub Vec<PackError>);
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} resource errors", self.0.len())?;
+        match self.0.first() {
+            Some(first) => write!(f, "; first: {first}"),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_load_error_names_the_count_and_the_first_error() {
+        let error = LoadError(vec![
+            PackError::Missing(PathBuf::from("a")),
+            PackError::Missing(PathBuf::from("b")),
+        ]);
+
+        assert_eq!(
+            error.to_string(),
+            "2 resource errors; first: resource pack not found at a (resources.path)"
+        );
+    }
+
+    #[test]
+    fn an_empty_load_error_displays_without_panicking() {
+        assert_eq!(LoadError(Vec::new()).to_string(), "0 resource errors");
+    }
+}
