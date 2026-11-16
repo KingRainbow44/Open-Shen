@@ -1193,6 +1193,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-common"
+version = "0.1.0"
+dependencies = [
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-types",
+]
+
+[[package]]
 name = "open-shen-crypto"
 version = "0.1.0"
 dependencies = [
