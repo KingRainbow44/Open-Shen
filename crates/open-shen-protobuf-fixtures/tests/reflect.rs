@@ -200,7 +200,10 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
     assert_base_agrees(&motion);
     assert_base_agrees(&owner);
     let mut compiled = Vec::new();
-    open_shen_protobuf_fixtures_v98::__codec::encode_scene_entity_info__motion(&motion, &mut compiled);
+    open_shen_protobuf_fixtures_v98::__codec::encode_scene_entity_info__motion(
+        &motion,
+        &mut compiled,
+    );
     assert_eq!(reflective(&numbering(Version::V98), &motion), compiled);
     let mut compiled = Vec::new();
     open_shen_protobuf_fixtures_v98::__codec::encode_entity_owner(&owner, &mut compiled);

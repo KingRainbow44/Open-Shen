@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use open_shen_protobuf::{CmdId, DecodeError, Message, UnknownValue};
-use open_shen_protobuf_fixtures::game::scene_entity_info::{Entity, Motion};
 use open_shen_protobuf_fixtures::game::misc_notify::Pick;
+use open_shen_protobuf_fixtures::game::scene_entity_info::{Entity, Motion};
 use open_shen_protobuf_fixtures::game::{
     AvatarInfo, EnterSceneDoneRsp, EnterType, EntityOwner, MiscNotify, OnlyInV99Req, PingReq,
     PingRsp, QueryRegionRsp, SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify,
@@ -264,10 +264,18 @@ fn fixed_width_repeats_and_oneof_enums_round_trip_in_every_numbering() {
         pick: Some(Pick::Kind(EnterType::SELF)),
         ..MiscNotify::default()
     };
-    let weights = [&[0x0a, 0x10][..], &1.5f64.to_le_bytes(), &(-0.0f64).to_le_bytes()].concat();
+    let weights = [
+        &[0x0a, 0x10][..],
+        &1.5f64.to_le_bytes(),
+        &(-0.0f64).to_le_bytes(),
+    ]
+    .concat();
     let ratios = [&[0x12, 0x04][..], &0.25f32.to_le_bytes()].concat();
     let stamp = [&[0x1d][..], &7u32.to_le_bytes()].concat();
-    assert_eq!(base(misc.clone()), [weights, ratios, stamp, vec![0x20, 0x01]].concat());
+    assert_eq!(
+        base(misc.clone()),
+        [weights, ratios, stamp, vec![0x20, 0x01]].concat()
+    );
     for version in Version::ALL {
         let (cmd_id, bytes) = encode(*version, misc.clone());
         assert_eq!(

@@ -360,7 +360,10 @@ impl Codec<'_> {
         }
         w.close("}");
         for index in must_appear {
-            let number = self.wire(id, index).expect("masked fields are paired").number;
+            let number = self
+                .wire(id, index)
+                .expect("masked fields are paired")
+                .number;
             w.open(format!("if !present_{index} {{"));
             w.line(format!(
                 "return Err({RT}::DecodeError::InvalidEntityId {{ field: {number} }});"
