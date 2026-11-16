@@ -8,3 +8,6 @@ pub mod redirect;
 pub mod scan;
 pub mod sites;
 pub mod syscall;
+
+#[cfg(windows)]
+mod win;
