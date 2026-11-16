@@ -255,6 +255,7 @@ suite!(
         dead_offline_ops_page_by_uid_and_seq_and_filter_by_uid,
         parked_ops_do_not_count_toward_the_pending_limit,
         purging_a_player_removes_its_dead_offline_ops,
+        a_repeat_delete_keeps_the_first_grace,
     ],
     file: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
@@ -1250,6 +1251,38 @@ async fn purging_a_player_removes_its_dead_offline_ops(db: &TestDb) {
         .unwrap();
     let uids: Vec<Uid> = left.iter().map(|row| row.uid).collect();
     assert_eq!(uids, [other]);
+}
+
+async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "venti").await.id;
+    for (now, purge_after) in [(10, 100), (50, 500)] {
+        store
+            .mark_account_deleted(id, UnixMillis(now), UnixMillis(purge_after))
+            .await
+            .unwrap();
+    }
+    let row = store.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.deleted_at, row.purge_after),
+        (Some(UnixMillis(10)), Some(UnixMillis(100)))
+    );
+
+    let uid = store
+        .allocate_uid(id, FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    for (now, purge_after) in [(10, 100), (50, 500)] {
+        store
+            .mark_player_deleted(uid, UnixMillis(now), UnixMillis(purge_after))
+            .await
+            .unwrap();
+    }
+    let row = store.uid_for_account(id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.deleted_at, row.purge_after),
+        (Some(UnixMillis(10)), Some(UnixMillis(100)))
+    );
 }
 
 async fn gacha_records_page_newest_first_per_gacha_type(db: &TestDb) {

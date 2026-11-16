@@ -49,8 +49,8 @@ const SET_ACCOUNT_PERMISSIONS: &str = concat!(
 const SET_ACCOUNT_COUNTRY: &str =
     "UPDATE account SET country = $2, updated_at = $3 WHERE id = $1 RETURNING id";
 const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = $2, ban_reason = $3 WHERE id = $1";
-const MARK_ACCOUNT_DELETED: &str =
-    "UPDATE account SET deleted_at = $2, purge_after = $3 WHERE id = $1";
+const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = $2, purge_after = $3 \
+    WHERE id = $1 AND deleted_at IS NULL";
 const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
     WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
 const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= $1 ORDER BY id";
@@ -93,9 +93,9 @@ const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_
     SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
     WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
-// A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
 const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_after = $3 \
-    WHERE uid = $1 AND (deleted_at IS NULL OR purge_after IS NOT NULL)";
+    WHERE uid = $1 AND deleted_at IS NULL";
+// A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
