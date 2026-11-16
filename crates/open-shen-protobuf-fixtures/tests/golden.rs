@@ -614,5 +614,6 @@ fn packet_to_json_names_fields_and_lists_unknown_ones() {
         .unwrap();
     let json = packet.to_json();
     assert!(json.contains("\"seq\":7"), "{json}");
-    assert!(json.contains("15"), "{json}");
+    let unknown = r#""_unknown":[{"field":15,"wire":"varint","data":"AQ=="}]"#;
+    assert!(json.contains(unknown), "{json}");
 }
