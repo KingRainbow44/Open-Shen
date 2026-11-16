@@ -1,0 +1,16 @@
+# Index of `open-shen-data/`
+
+Storage layer that sdk and dbgate open: SQLite and Postgres backends on sqlx, embedded schema
+migrations, row models, and the sealed blob frame every server shares.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `migrations/`: `sqlite/` and `postgres/` hold the same numbered files, numbered from plan 014's
+  migration ledger; sqlx checksums applied files, so they are never edited.
+- `src/`: The crate source, indexed in `src/INDEX.md`.
+- `tests/store.rs`: One `Store` suite instantiated for SQLite (in memory or a temp file) and for
+  Postgres when `OPEN_SHEN_TEST_POSTGRES_URL` is set; the `db_saves_total` and ledger tests.

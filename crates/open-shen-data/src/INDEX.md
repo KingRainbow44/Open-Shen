@@ -1,0 +1,29 @@
+# Index of `src/`
+
+Sources of `open-shen-data`: `Store`, its two sqlx backends, row models, `DataError` and the
+`SealedBlob` frame.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `blob.rs`: `SealedBlob` frame (`OSSV` header, zstd with checksum), `BlobKind` size limits,
+  `BlobError`; compiled without the backend features for game and multi.
+- `config.rs`: `DatabaseConfig`, `Backend::from_url`, pool size and the in-memory SQLite rule.
+- `error.rs`: `DataError`; `Sql`, `Migrate` and `BackendDisabled` only with a backend feature.
+- `lib.rs`: Re-exports only.
+- `postgres.rs`: `PgStore` connect options and the embedded Postgres migrator.
+- `rows.rs`: Row and write models, `DataVersion`, `OfflineOpSeq`, `TokenKind`, `SaveOutcome`,
+  `BAN_PERMANENT`.
+- `sql.rs`: `SqlStore<DB>`, every operation's SQL shared by both backends, column decoding into
+  `Corrupt`, the migration runner.
+- `sqlite.rs`: `SqliteStore` connect options (WAL, busy timeout) and the embedded SQLite migrator.
+- `store.rs`: `Store` enum dispatching to a backend, `db_operation_seconds`, `db_errors_total` and
+  `db_saves_total` metrics, save outcome logging.
+  - [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out,
+    restart every server, log in again; the avatar spawns where it logged out.
+  - [ ] **In-game:** repeat the check above with dbgate on Postgres; same result.
+  - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in
+    on account B, then on A again; A shows its original uid and B a different one.
