@@ -5,7 +5,7 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoggingConfig {
-    /// `tracing` `EnvFilter` directives; `RUST_LOG` wins when set.
+    /// `tracing` `EnvFilter` directives; a non-empty `RUST_LOG` wins.
     #[serde(default = "defaults::level")]
     pub level: String,
     #[serde(default)]
