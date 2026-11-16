@@ -1,0 +1,92 @@
+/// Client-visible result code; numbers come from `retcode.proto` in `open-shen-proto`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
+pub struct Retcode(pub i32);
+
+impl Retcode {
+    pub const fn is_success(self) -> bool {
+        self.0 == Self::SUCC.0
+    }
+}
+
+macro_rules! retcodes {
+    ($($name:ident = $code:literal),* $(,)?) => {
+        impl Retcode {
+            $(pub const $name: Self = Self($code);)*
+
+            pub const KNOWN: &'static [(&'static str, Retcode)] =
+                &[$((stringify!($name), Self::$name)),*];
+        }
+    };
+}
+
+// Proto names minus `RETCODE_`, typos included (`ACCOUNT_VEIRFY_ERROR`).
+retcodes! {
+    SUCC = 0,
+    FAIL = -1,
+    SVR_ERROR = 1,
+    UNKNOWN_ERROR = 2,
+    FREQUENT = 3,
+    NOT_FOUND_CONFIG = 5,
+    SYSTEM_BUSY = 6,
+    FORBIDDEN = 8,
+    STOP_REGISTER = 10,
+    STOP_SERVER = 11,
+    ACCOUNT_VEIRFY_ERROR = 12,
+    ACCOUNT_FREEZE = 13,
+    REPEAT_LOGIN = 14,
+    CLIENT_VERSION_ERROR = 15,
+    TOKEN_ERROR = 16,
+    ACCOUNT_NOT_EXIST = 17,
+    WAIT_OTHER_LOGIN = 18,
+    ANOTHER_LOGIN = 19,
+    CLIENT_FORCE_UPDATE = 20,
+    BLACK_UID = 21,
+    LOGIN_DB_FAIL = 22,
+    LOGIN_INIT_FAIL = 23,
+    TOKEN_PARAM_ERROR = 35,
+    PLAYER_LEVEL_LESS_THAN = 117,
+    FEATURE_CLOSED = 142,
+    ITEM_IN_COOLDOWN = 608,
+    RECIPE_LOCKED = 612,
+    FORGE_POINT_NOT_ENOUGH = 674,
+    MP_NOT_IN_MY_WORLD = 1201,
+    MP_IN_MP_MODE = 1202,
+    MP_WORLD_IS_FULL = 1208,
+    MP_PLAYER_NOT_ALLOW_ENTER = 1209,
+    MP_OWNER_NOT_ENTER = 1212,
+    MP_ALLOW_ENTER_PLAYER_FULL = 1213,
+    MP_TARGET_ENTERING_OTHER = 1215,
+    MP_OTHER_ENTERING = 1216,
+    MP_OPEN_STATE_FAIL = 1223,
+    MP_PLAYER_IN_BLACKLIST = 1224,
+    MP_QUIT_MP_INVALID = 1230,
+    MP_PLAYER_IN_DUNGEON = 1236,
+    TOWER_NOT_OPEN = 1521,
+    NOT_IN_TOWER_LEVEL = 1530,
+    TOWER_PREV_FLOOR_NOT_FINISH = 1532,
+    TOWER_STAR_NOT_ENOUGH = 1533,
+    MATCH_ALREADY_IN_MATCH = 1562,
+    HOME_TARGE_PLAYER_HAS_NO_HOME = 9703,
+    HOME_HOME_REFUSE_GUEST_ENTER = 9717,
+    HOME_OWNER_OFFLINE = 9719,
+    UGC_NOT_OPEN = 11158,
+    GCG_MATCH_IN_PUNISH = 12115,
+    GCG_BAN_MATCH = 12147,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn known_retcode_names_are_unique() {
+        let names: HashSet<_> = Retcode::KNOWN.iter().map(|(name, _)| name).collect();
+        assert_eq!(names.len(), Retcode::KNOWN.len());
+        assert!(Retcode::KNOWN.contains(&("SUCC", Retcode::SUCC)));
+        assert!(Retcode::KNOWN.contains(&("GCG_BAN_MATCH", Retcode(12147))));
+    }
+}

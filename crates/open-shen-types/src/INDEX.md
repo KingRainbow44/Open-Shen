@@ -20,4 +20,5 @@ retcodes, session values and permission sets.
 - `macros.rs`: Crate-private `id!` (shared id derives) and `code_enum!` (variant, code and excel
   string from one table, plus `Unknown`).
 - `math.rs`: `Vec2`, `Vec3` (positions and Euler rotations), distances, `xz`, arithmetic.
+- `retcode.rs`: `Retcode` newtype, the hand-kept `KNOWN` subset of `retcode.proto` names.
 - `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic.

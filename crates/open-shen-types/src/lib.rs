@@ -9,6 +9,7 @@ mod fight_prop;
 mod ids;
 mod item;
 mod math;
+mod retcode;
 mod time;
 
 pub use entity::{EntityCategory, EntityId, EntityIdError};
@@ -21,4 +22,5 @@ pub use ids::{
 };
 pub use item::ItemCount;
 pub use math::{Vec2, Vec3};
+pub use retcode::Retcode;
 pub use time::UnixMillis;
