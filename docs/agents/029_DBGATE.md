@@ -858,3 +858,7 @@ None.
   029 answers a refused reactivation `SUCC` with the delete columns while 035 expects
   `ACCOUNT_NOT_EXIST`; `tests/ops.rs` needs `ops` public although this plan declares it
   `pub(crate)`; no ceiling is given for `lanes`.
+- [11-16-2026] (15:24:33) Cross-branch critique fixes: every subject now refuses, with
+  `BadRequest`, a sender kind its row in the operations table does not name, as node and dispatch
+  already do; `main` is merged in, so the branch carries the purge order by `purge_after` and the
+  trim mark raised to `upto`, and its own store tests use the request id append.
