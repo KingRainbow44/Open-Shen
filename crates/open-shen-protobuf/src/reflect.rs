@@ -705,6 +705,7 @@ fn read_value(
 pub struct RemapState {
     /// One per message: true takes the reflective path.
     gates: &'static [AtomicBool],
+    published: AtomicBool,
     current: RwLock<Option<Arc<LoadedSchema>>>,
 }
 
@@ -740,6 +741,7 @@ impl RemapState {
     pub const fn new(gates: &'static [AtomicBool]) -> Self {
         Self {
             gates,
+            published: AtomicBool::new(false),
             current: RwLock::new(None),
         }
     }
@@ -751,7 +753,11 @@ impl RemapState {
             .is_some_and(|gate| gate.load(Ordering::Relaxed))
     }
 
+    /// One relaxed load while nothing is published, so decode can check it per packet.
     pub fn current(&self) -> Option<Arc<LoadedSchema>> {
+        if !self.published.load(Ordering::Relaxed) {
+            return None;
+        }
         self.current
             .read()
             .unwrap_or_else(PoisonError::into_inner)
@@ -762,7 +768,8 @@ impl RemapState {
     pub fn publish(&self, schema: Arc<LoadedSchema>, changed: &[u32]) {
         let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);
         *current = Some(schema);
-        // Gates open after the schema lands; only a racing `clear` can show a reader None.
+        self.published.store(true, Ordering::Relaxed);
+        // Gates open after the schema lands; a racing `clear` or stale `published` reads None.
         for &message in changed {
             if let Some(gate) = self.gates.get(message as usize) {
                 gate.store(true, Ordering::Relaxed);
@@ -775,6 +782,7 @@ impl RemapState {
         for gate in self.gates {
             gate.store(false, Ordering::Relaxed);
         }
+        self.published.store(false, Ordering::Relaxed);
         *current = None;
     }
 }
@@ -1091,6 +1099,20 @@ mod tests {
         assert!(REMAP.is_remapped(INNER));
         assert!(!REMAP.is_remapped(TARGET));
         assert!(!REMAP.is_remapped(99));
+        assert_eq!(REMAP.current(), Some(schema));
+    }
+
+    #[test]
+    fn publish_without_changed_messages_still_exposes_the_schema() {
+        static GATES: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
+        static REMAP: RemapState = RemapState::new(&GATES);
+
+        let schema = Arc::new(LoadedSchema {
+            set: set(),
+            cmd_ids: vec![(TARGET, 2402)],
+        });
+        REMAP.publish(schema.clone(), &[]);
+        assert!((0..3).all(|message| !REMAP.is_remapped(message)));
         assert_eq!(REMAP.current(), Some(schema));
     }
 
