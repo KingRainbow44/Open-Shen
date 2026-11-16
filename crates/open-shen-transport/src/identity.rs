@@ -7,7 +7,7 @@ const MAX_REGION_LEN: usize = 32;
 
 /// Lowercase token naming a region; `global` is reserved for sdk and dispatch.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Region(pub(crate) Arc<str>);
+pub struct Region(Arc<str>);
 
 impl Region {
     pub fn new(name: &str) -> Result<Self, SubjectError> {
