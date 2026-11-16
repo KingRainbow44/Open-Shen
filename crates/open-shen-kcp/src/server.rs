@@ -9,7 +9,7 @@ use rand::rngs::StdRng;
 use tracing::{debug, debug_span};
 
 use crate::clock;
-use crate::config::{DEAD_LINK_GRACE, KcpConfig};
+use crate::config::{DEAD_LINK_GRACE_MS, KcpConfig};
 use crate::control::{Control, LinkState};
 use crate::error::{KcpError, Rejection};
 use crate::handshake::Handshake;
@@ -65,7 +65,7 @@ pub enum KcpEvent {
 pub enum CloseCause {
     Peer { code: u32 }, // the client's disconnect frame; `CloseReason::from_code` reads it
     Idle,
-    DeadLink, // dead for `DEAD_LINK_GRACE` without the late ack arriving
+    DeadLink, // dead for `DEAD_LINK_GRACE_MS` without the late ack arriving
     WaitSndMax,
     Local(CloseReason),
 }
@@ -430,7 +430,7 @@ impl Session {
         match self.control.state() {
             LinkState::Dead => {
                 let since = *self.dead_since.get_or_insert(now);
-                if now - since >= DEAD_LINK_GRACE {
+                if now - since >= Duration::from_millis(DEAD_LINK_GRACE_MS.into()) {
                     return Some(CloseCause::DeadLink);
                 }
             }

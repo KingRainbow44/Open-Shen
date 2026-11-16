@@ -39,4 +39,4 @@ pub(crate) const FAST_RESEND: u32 = 2;
 /// Transmits of one segment after which the link counts as dead (`KCP_DEADLINK`).
 pub(crate) const DEAD_LINK: u32 = 20;
 /// How long a dead link may wait for a late ack before the session closes.
-pub(crate) const DEAD_LINK_GRACE: Duration = Duration::from_secs(1);
+pub(crate) const DEAD_LINK_GRACE_MS: u32 = 1000;
