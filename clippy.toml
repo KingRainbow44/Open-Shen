@@ -1,0 +1,37 @@
+# `allow-invalid`: crates without bevy_ecs can't resolve these. `#[derive(Message)]` slips past.
+
+disallowed-types = [
+    { path = "bevy_ecs::message::MessageCursor", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::message::MessageMutator", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::message::MessageReader", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::message::MessageRegistry", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::message::MessageWriter", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::message::Messages", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::message::PopulatedMessageReader", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::observer::ObservedBy", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::observer::Observer", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::observer::Observers", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::observer::On", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::reflect::AppTypeRegistry", reason = "reflection is outside the subset", allow-invalid = true },
+    { path = "bevy_ecs::reflect::ReflectComponent", reason = "reflection is outside the subset", allow-invalid = true },
+    { path = "bevy_ecs::reflect::ReflectResource", reason = "reflection is outside the subset", allow-invalid = true },
+]
+
+disallowed-methods = [
+    { path = "bevy_ecs::system::Commands::add_observer", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::system::Commands::trigger", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::system::Commands::trigger_with", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::system::Commands::write_message", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::system::EntityCommands::observe", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::system::EntityCommands::trigger", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::DeferredWorld::trigger", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::DeferredWorld::write_message", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::EntityWorldMut::observe", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::add_observer", reason = "observers: subscribe through `Registrar`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::trigger", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::trigger_ref", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::trigger_with", reason = "observers: emit to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::write_message", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::write_message_batch", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+    { path = "bevy_ecs::world::World::write_message_default", reason = "messages: push to `SignalQueue`", allow-invalid = true },
+]

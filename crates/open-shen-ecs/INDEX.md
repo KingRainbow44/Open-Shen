@@ -10,3 +10,4 @@ signal queue, clocks, timers, world RNG, seam components and the plugin contract
 ---
 
 - `src/`: The crate source, indexed in `src/INDEX.md`.
+- `tests/subset.rs`: Asserts the root `clippy.toml` bans bevy messages, observers and reflection.
