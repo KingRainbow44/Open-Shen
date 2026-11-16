@@ -47,7 +47,7 @@ pub enum NodeError {
     Broker(#[from] BrokerError),
 }
 
-/// Serves the region's `node.*` subjects until `shutdown`; refuses to start beside a live node.
+/// Serves `node.*` until `shutdown`, failing once the broker closes; refuses a second node.
 pub async fn run(
     config: NodeConfig,
     broker: Broker,
@@ -74,8 +74,7 @@ pub async fn run(
         probing: HashSet::new(),
     };
     node.announce_start().await?;
-    node.serve(&mut subjects, shutdown).await;
-    Ok(())
+    node.serve(&mut subjects, shutdown).await
 }
 
 async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeError> {
@@ -215,12 +214,16 @@ impl Node {
     }
 
     /// One message at a time, so every store decision is atomic.
-    async fn serve(&mut self, subjects: &mut Subjects, shutdown: CancellationToken) {
+    async fn serve(
+        &mut self,
+        subjects: &mut Subjects,
+        shutdown: CancellationToken,
+    ) -> Result<(), NodeError> {
         let mut ticker = tokio::time::interval(EXPIRE_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             tokio::select! {
-                () = shutdown.cancelled() => return,
+                () = shutdown.cancelled() => return Ok(()),
                 _ = ticker.tick() => {
                     let changes = self.store.expire(Instant::now());
                     self.publish_changes(changes).await;
@@ -228,28 +231,28 @@ impl Node {
                 Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                     self.on_probe(probe).await;
                 }
-                Some(request) = subjects.register.next() => self.on_register(request).await,
-                Some(request) = subjects.heartbeat.next() => self.on_heartbeat(request).await,
-                Some(notify) = subjects.unregister.next() => self.on_unregister(notify).await,
-                Some(request) = subjects.list.next() => self.on_list(request).await,
-                Some(notify) = subjects.unreachable.next() => self.on_unreachable(notify),
-                Some(request) = subjects.login_begin.next() => self.on_login_begin(request).await,
-                Some(request) = subjects.login_commit.next() => self.on_login_commit(request).await,
-                Some(notify) = subjects.login_abort.next() => self.on_login_abort(notify),
-                Some(notify) = subjects.player_status.next() => self.on_player_status(notify),
-                Some(request) = subjects.reannounce.next() => self.on_reannounce(request).await,
-                Some(request) = subjects.locate.next() => self.on_locate(request).await,
-                Some(request) = subjects.kick.next() => self.on_kick(request).await,
-                Some(request) = subjects.count.next() => self.on_count(request).await,
-                Some(request) = subjects.hold.next() => self.on_hold(request).await,
-                Some(request) = subjects.home_claim.next() => self.on_home_claim(request).await,
-                Some(notify) = subjects.home_release.next() => self.on_home_release(notify),
-                Some(request) = subjects.home_locate.next() => self.on_home_locate(request).await,
-                Some(request) = subjects.commands_list.next() => {
-                    self.on_commands_list(request).await;
+                request = subjects.register.next() => self.on_register(or_closed(request)?).await,
+                request = subjects.heartbeat.next() => self.on_heartbeat(or_closed(request)?).await,
+                notify = subjects.unregister.next() => self.on_unregister(or_closed(notify)?).await,
+                request = subjects.list.next() => self.on_list(or_closed(request)?).await,
+                notify = subjects.unreachable.next() => self.on_unreachable(or_closed(notify)?),
+                request = subjects.login_begin.next() => self.on_login_begin(or_closed(request)?).await,
+                request = subjects.login_commit.next() => self.on_login_commit(or_closed(request)?).await,
+                notify = subjects.login_abort.next() => self.on_login_abort(or_closed(notify)?),
+                notify = subjects.player_status.next() => self.on_player_status(or_closed(notify)?),
+                request = subjects.reannounce.next() => self.on_reannounce(or_closed(request)?).await,
+                request = subjects.locate.next() => self.on_locate(or_closed(request)?).await,
+                request = subjects.kick.next() => self.on_kick(or_closed(request)?).await,
+                request = subjects.count.next() => self.on_count(or_closed(request)?).await,
+                request = subjects.hold.next() => self.on_hold(or_closed(request)?).await,
+                request = subjects.home_claim.next() => self.on_home_claim(or_closed(request)?).await,
+                notify = subjects.home_release.next() => self.on_home_release(or_closed(notify)?),
+                request = subjects.home_locate.next() => self.on_home_locate(or_closed(request)?).await,
+                request = subjects.commands_list.next() => {
+                    self.on_commands_list(or_closed(request)?).await;
                 }
-                Some(request) = subjects.command_servers.next() => {
-                    self.on_command_servers(request).await;
+                request = subjects.command_servers.next() => {
+                    self.on_command_servers(or_closed(request)?).await;
                 }
             }
             metrics::gauges(&self.store);
@@ -815,6 +818,11 @@ fn announced_player(status: &PlayerStatus) -> Option<AnnouncedPlayer> {
     })
 }
 
+/// Every subscription ends together, when the broker closes.
+fn or_closed<T>(next: Option<T>) -> Result<T, NodeError> {
+    next.ok_or(NodeError::Broker(BrokerError::Closed))
+}
+
 /// A failed reply only means the caller times out, so it is not worth more than a debug line.
 fn answer(sent: Result<(), BrokerError>) {
     if let Err(error) = sent {
@@ -958,6 +966,24 @@ mod tests {
 
         assert_ne!(node.started.node_incarnation, 0);
         node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn node_stops_with_an_error_when_its_broker_closes() {
+        let bus = InProcessBus::new();
+        let node = broker(&bus, ServiceKind::Node, 1);
+        let task = tokio::spawn(run(
+            NodeConfig::default(),
+            node.clone(),
+            CancellationToken::new(),
+        ));
+        tokio::time::sleep(PROBE_WAIT).await;
+
+        node.close().await.unwrap();
+        let ended = tokio::time::timeout(WAIT, task).await;
+
+        let ended = ended.expect("node ends once its broker closes").unwrap();
+        assert!(matches!(ended, Err(NodeError::Broker(BrokerError::Closed))));
     }
 
     #[tokio::test(start_paused = true)]
