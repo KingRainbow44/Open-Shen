@@ -146,10 +146,7 @@ fn list_dir(
     for entry in fs::read_dir(root.join(directory)).map_err(io_error)? {
         let path = entry.map_err(io_error)?.path();
         let name = path.file_name().unwrap_or_default();
-        let is_dir = path.is_dir();
-        if is_dir && depth == Depth::Top {
-            continue;
-        }
+        let is_dir = depth == Depth::All && path.is_dir();
         if !is_dir && (!name.as_encoded_bytes().ends_with(extension.as_bytes()) || !path.is_file())
         {
             continue;
