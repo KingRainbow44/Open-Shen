@@ -9,6 +9,7 @@ command 7 MiscNotify
 message AvatarInfo
   field 1 guid uint64 implicit
   field 2 name string implicit
+message EmptyInfo
 message EnterSceneDoneRsp
   field 1 retcode int32 implicit
   field 2 enter_scene_token uint32 implicit

@@ -287,6 +287,14 @@ impl Codec<'_> {
         }
         w.close("}");
 
+        let mut fields = Writer::default();
+        for index in 0..message.fields.len() {
+            self.field_code(&mut fields, id, index, Mode::Encode { count: true });
+        }
+        if writes_unknown {
+            fields.line("m.unknown_fields.encode(out);");
+        }
+        let fields = fields.finish();
         let mut body = Writer::default();
         if self.version {
             body.open(format!(
@@ -297,15 +305,12 @@ impl Codec<'_> {
                 "{RT}::reflect::encode_dynamic(&crate::numbering(&schema.set), {}, &{RT}::Message::to_dynamic(m), out);",
                 id.0
             ));
-            body.line("return;");
+            if !fields.is_empty() {
+                body.line("return;");
+            }
             body.close("}");
         }
-        for index in 0..message.fields.len() {
-            self.field_code(&mut body, id, index, Mode::Encode { count: true });
-        }
-        if writes_unknown {
-            body.line("m.unknown_fields.encode(out);");
-        }
+        push_lines(&mut body, &fields);
         let body = body.finish();
         let (m, out) = if body.is_empty() {
             ("_m", "_out")
