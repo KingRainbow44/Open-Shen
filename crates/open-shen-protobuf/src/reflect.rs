@@ -1,6 +1,7 @@
 //! Descriptor-driven encode and decode for remapped and runtime-loaded numberings.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -172,6 +173,7 @@ pub fn merge_dynamic(
             r.read_unknown(tag, &mut m.unknown_fields)?;
         }
     }
+    keep_last_map_values(fields, &mut m.fields);
     fill_masked_defaults(n, fields, &mut m.fields)
 }
 
@@ -541,10 +543,7 @@ fn merge_field(
             let Some(Value::Map(entries)) = &mut slots[index] else {
                 unreachable!("the slot was just made a map");
             };
-            match entries.iter_mut().find(|(existing, _)| *existing == key) {
-                Some(entry) => entry.1 = value,
-                None => entries.push((key, value)),
-            }
+            entries.push((key, value));
         }
         FieldRule::Implicit | FieldRule::Optional => {
             if wire_type != expected {
@@ -560,6 +559,65 @@ fn merge_field(
         }
     }
     Ok(true)
+}
+
+/// A key projection that hashes; kinds proto forbids as map keys never collapse.
+#[derive(PartialEq, Eq, Hash)]
+enum MapKey<'v> {
+    I32(i32),
+    I64(i64),
+    U32(u32),
+    U64(u64),
+    Bool(bool),
+    String(&'v str),
+    Unhashable(usize),
+}
+
+impl<'v> MapKey<'v> {
+    fn of(key: &'v Value, position: usize) -> Self {
+        match *key {
+            Value::I32(key) => Self::I32(key),
+            Value::I64(key) => Self::I64(key),
+            Value::U32(key) => Self::U32(key),
+            Value::U64(key) => Self::U64(key),
+            Value::Bool(key) => Self::Bool(key),
+            Value::String(ref key) => Self::String(key),
+            _ => Self::Unhashable(position),
+        }
+    }
+}
+
+/// A repeated key keeps its first position and its last value, as proto's last-one-wins says.
+fn keep_last_map_values(fields: &[FieldDescriptor], slots: &mut [Option<Value>]) {
+    for (field, slot) in fields.iter().zip(slots.iter_mut()) {
+        if let (FieldRule::Map { .. }, Some(Value::Map(entries))) = (field.rule, slot) {
+            dedup_map_entries(entries);
+        }
+    }
+}
+
+fn dedup_map_entries(entries: &mut Vec<(Value, Value)>) {
+    let mut first_of = Vec::with_capacity(entries.len());
+    let mut first_seen = HashMap::with_capacity(entries.len());
+    for (position, (key, _)) in entries.iter().enumerate() {
+        let first = *first_seen
+            .entry(MapKey::of(key, position))
+            .or_insert(position);
+        first_of.push(first);
+    }
+    drop(first_seen);
+    for (position, &first) in first_of.iter().enumerate() {
+        if first != position {
+            let (earlier, rest) = entries.split_at_mut(position);
+            std::mem::swap(&mut earlier[first].1, &mut rest[0].1);
+        }
+    }
+    let mut position = 0;
+    entries.retain(|_| {
+        let kept = first_of[position] == position;
+        position += 1;
+        kept
+    });
 }
 
 fn clear_oneof_siblings(fields: &[FieldDescriptor], index: usize, slots: &mut [Option<Value>]) {
@@ -983,6 +1041,20 @@ mod tests {
             "decode(0) wraps to a category above 31"
         );
         assert_eq!(merge(&v21, TARGET, &[0x08, 0x05]), Ok(target(0)));
+    }
+
+    #[test]
+    fn repeated_map_key_keeps_the_last_value_at_the_first_position() {
+        let set = set();
+        let n = base(&set);
+        let entry = |key: u8, value: u8| [0x42, 0x07, 0x08, key, 0x15, 0x00, 0x00, value, 0x3f];
+        let bytes = [entry(7, 0x80), entry(9, 0x80), entry(7, 0x00)].concat();
+        let merged = merge(&n, OUTER, &bytes).unwrap();
+        let props = vec![
+            (Value::U32(7), Value::F32(0.5)),
+            (Value::U32(9), Value::F32(1.0)),
+        ];
+        assert_eq!(merged.fields[7], Some(Value::Map(props)));
     }
 
     #[test]
