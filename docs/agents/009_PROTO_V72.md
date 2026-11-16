@@ -165,7 +165,8 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    field. A field added to an existing base message takes the next unused number in it. Each
    base edit blesses the lock in the same commit (008). v65, v66 and v70 lack the message, so
    encoding it for them is `ProtoError::NotInVersion` (007). A 7.2 message no current plan handles
-   stays out. What M1 added is under "Base additions decided for M1". Already known for M4, each command with a stable command id:
+   stays out. What M1 added is under "Base additions decided for M1". Already known for M4,
+   each command with a stable command id:
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
      `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
@@ -188,8 +189,8 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
     this file's progress notes; the full list is regenerated, not committed.
 
 The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool, into
-`overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`, `src/lib.rs`) are written
-once by hand in the shape 008 gives.
+`overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`,
+`src/lib.rs`) are written once by hand in the shape 008 gives.
 
 ### Shared types moved to base
 
@@ -283,7 +284,7 @@ Validated only in-game:
 
 - `PlayerEnterSceneNotify`: `prev_scene_id`, `world_type`, `create_player_uid`,
   `_dungeon_difficulty_type`, `_template_loading_id`, and one field still obfuscated in v70. The
-  last four have no v70 mask to carry (open question 2), so v72 writes the three base has
+  last four have no v70 mask to carry (open question 2), so v72 writes the three base fields
   unmasked.
 - `EnterSceneReadyReq`, `EnterSceneDoneReq`, `SceneInitFinishReq`, `PostEnterSceneReq`:
   `enter_scene_token`.
@@ -475,12 +476,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `SkipPlayerGameTimeReq`/`Rsp`; AstaPS lists `SkipPlayerGameTime*` as separate, with no 7.2
    id. Same command renamed, or two? Not taken until answered.
 2. Starlight's V70 `mask.json` masks `create_player_uid`, `_dungeon_difficulty_type`,
-   `_template_loading_id` and `FCKJJGAHHLI` on `PlayerEnterSceneNotify`, but its V70 proto has the
-   two marked names unmarked and unmasked (673, 831), and the port dropped the masked
-   `create_player_uid` (1669) as having no base counterpart. Now that base has all three, should
-   the port's fix table keep v70's `create_player_uid` with its mask, and do the two
-   `mask.json` entries apply to 673 and 831? Until then v70 and v72 write the three unmasked;
-   the game leaves them at zero, which an unmasked encoder does not write.
+   `_template_loading_id` and `FCKJJGAHHLI` on `PlayerEnterSceneNotify`, but its V70 proto has
+   `template_loading_id` 673 and `dungeon_difficulty_type` 831 without the marker and unmasked,
+   and the port dropped the masked `create_player_uid` (1669) as having no base counterpart. Now
+   that base has all three, should the port's fix table keep v70's `create_player_uid` with its
+   mask, and do the two marked `mask.json` entries apply to 673 and 831? Until then v70 and v72
+   write the three unmasked; while nothing sets them, a zero is not written at all.
 3. `AvatarInfo.cand_skill_depot_id_list` (36) and `SceneAvatarInfo`'s (30) sit, in 7.2, where
    the dump names `unlocked_skill_depot_id_list`, same shape. Read here as a rename, so `AvatarInfo`
    stays shared and the moved `SceneAvatarInfo` keeps 30 by override: the 7.2 wire is what the
