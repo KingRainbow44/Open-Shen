@@ -19,3 +19,5 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`, pretty or JSON
   to stdout.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default.
+- `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C on Windows) cancels its token, a
+  second one exits with 130.

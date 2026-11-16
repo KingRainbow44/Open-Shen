@@ -7,6 +7,7 @@ mod entry;
 mod env;
 mod logging;
 mod metrics;
+mod shutdown;
 
 pub use args::{ArgsError, RunMode, ServerArgs, parse_args};
 pub use common::{CryptoConfig, LogFormat, LoggingConfig};
@@ -15,3 +16,4 @@ pub use entry::Exit;
 pub use env::{ENV_PREFIX, EnvError};
 pub use logging::{LoggingError, init_logging};
 pub use metrics::MetricsConfig;
+pub use shutdown::ShutdownSignal;
