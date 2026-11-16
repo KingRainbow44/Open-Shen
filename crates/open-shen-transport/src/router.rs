@@ -6,7 +6,7 @@ use bytes::Bytes;
 use tokio::sync::mpsc::{self, error::TrySendError};
 use tracing::warn;
 
-use crate::subject::{QueueGroup, ReplyTo, Subject, SubjectError};
+use crate::subject::{MAX_SUBJECT_LEN, QueueGroup, ReplyTo, Subject, SubjectError};
 
 pub(crate) type ConnId = u64;
 /// Per connection; 0 is reserved for the inbox.
@@ -15,6 +15,22 @@ pub(crate) type Sid = u32;
 pub(crate) const INBOX_PREFIX: &str = "_INBOX.";
 /// `_INBOX.` and 16 hex digits; a reply target appends `.` and the request token.
 pub(crate) const INBOX_LEN: usize = INBOX_PREFIX.len() + 16;
+
+/// `_INBOX.` and 16 lowercase hex digits, the shape `ClientCore::random_inbox` makes.
+pub(crate) fn is_inbox(text: &str) -> bool {
+    let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    text.len() == INBOX_LEN
+        && text
+            .strip_prefix(INBOX_PREFIX)
+            .is_some_and(|digits| digits.bytes().all(hex))
+}
+
+/// An inbox, alone or followed by `.` and a token, no longer than a subject.
+pub(crate) fn is_inbox_target(text: &str) -> bool {
+    text.len() <= MAX_SUBJECT_LEN
+        && text.get(..INBOX_LEN).is_some_and(is_inbox)
+        && (text.len() == INBOX_LEN || text.as_bytes()[INBOX_LEN] == b'.')
+}
 
 pub(crate) struct Router {
     subjects: HashMap<Subject, SubjectRoutes>,

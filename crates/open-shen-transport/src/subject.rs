@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::identity::{Region, Scope, ServerId, ServiceKind};
 
-const MAX_SUBJECT_LEN: usize = 128;
+pub(crate) const MAX_SUBJECT_LEN: usize = 128;
 const MAX_OPERATION_WORDS: usize = 4;
 const MAX_GROUP_LEN: usize = 32;
 

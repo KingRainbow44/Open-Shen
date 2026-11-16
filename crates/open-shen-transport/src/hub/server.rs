@@ -21,7 +21,9 @@ use crate::hub::frame::{
 };
 use crate::hub::{FrameError, HubError};
 use crate::metrics::{self, BackendKind};
-use crate::router::{ConnId, Delivery, Router, RouterError};
+use crate::router::{
+    ConnId, Delivery, INBOX_PREFIX, Router, RouterError, is_inbox, is_inbox_target,
+};
 use crate::subject::{QueueGroup, ReplyTo, Subject};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -272,6 +274,10 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         .await;
         return None;
     };
+    if !is_inbox(&inbox) {
+        refuse(writer, HubErrCode::BadFrame, "inbox is not _INBOX.<16 hex>").await;
+        return None;
+    }
     if version != PROTOCOL_VERSION {
         refuse(
             writer,
@@ -355,6 +361,7 @@ async fn apply(
     frame: Frame,
 ) -> Result<(), (HubErrCode, String)> {
     match frame {
+        Frame::Sub { sid: 0, .. } => Err((HubErrCode::BadFrame, "sid 0 is the inbox".into())),
         Frame::Sub {
             sid,
             subject,
@@ -381,6 +388,17 @@ async fn apply(
             reply,
             payload,
         } => {
+            if target.starts_with(INBOX_PREFIX) && !is_inbox_target(&target) {
+                return Err((HubErrCode::InvalidSubject, format!("bad inbox {target:?}")));
+            }
+            if let Some(reply) = reply.as_deref()
+                && !is_inbox_target(reply)
+            {
+                return Err((
+                    HubErrCode::InvalidSubject,
+                    format!("reply {reply:?} is no inbox"),
+                ));
+            }
             let reply = reply.map(ReplyTo::new);
             let published = lease.hub.router().publish(&target, reply, payload);
             let outcome = published.map_err(|error| router_error(&error))?;
@@ -646,6 +664,28 @@ mod tests {
             })
         ));
         assert_eq!(peer.read().await, None);
+    }
+
+    #[tokio::test]
+    async fn hello_with_a_malformed_inbox_is_refused() {
+        let hub = Hub::new(LIMIT, None);
+        for bad in ["_INBOX.short", "_INBOX.ABCDEF0123456789", "dev.game.a"] {
+            let mut peer = connect(&hub, 4096);
+
+            peer.hello(None, bad).await;
+
+            let refused = peer.read().await;
+            assert!(
+                matches!(
+                    refused,
+                    Some(Frame::Err {
+                        code: HubErrCode::BadFrame,
+                        ..
+                    })
+                ),
+                "{bad}: {refused:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -927,6 +967,30 @@ mod tests {
                 HubErrCode::PayloadTooLarge,
             ),
             (Frame::Challenge { nonce: [0; 32] }, HubErrCode::BadFrame),
+            (
+                Frame::Sub {
+                    sid: 0,
+                    subject: "dev.game.a".into(),
+                    group: None,
+                },
+                HubErrCode::BadFrame,
+            ),
+            (
+                Frame::Pub {
+                    target: "dev.game.a".into(),
+                    reply: Some("dev.game.b".into()),
+                    payload: Bytes::new(),
+                },
+                HubErrCode::InvalidSubject,
+            ),
+            (
+                Frame::Pub {
+                    target: "_INBOX.zz".into(),
+                    reply: None,
+                    payload: Bytes::new(),
+                },
+                HubErrCode::InvalidSubject,
+            ),
         ];
         for (index, (frame, code)) in cases.into_iter().enumerate() {
             let mut peer = connect(&hub, 64 * 1024);
