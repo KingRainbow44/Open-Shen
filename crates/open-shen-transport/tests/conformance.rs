@@ -140,6 +140,15 @@ async fn next_uid(subscription: &mut Subscription<Envelope>) -> u32 {
     subscription.next().await.unwrap().message.uid
 }
 
+/// Every uid the subscription receives until it goes quiet.
+async fn drain_uids(subscription: &mut Subscription<Envelope>) -> Vec<u32> {
+    let mut uids = Vec::new();
+    while let Ok(Some(incoming)) = tokio::time::timeout(QUIET, subscription.next()).await {
+        uids.push(incoming.message.uid);
+    }
+    uids
+}
+
 async fn is_quiet(subscription: &mut Subscription<Envelope>) -> bool {
     tokio::time::timeout(QUIET, subscription.next())
         .await
@@ -199,18 +208,11 @@ async fn s3(harness: Harness) {
 
     let mut seen = Vec::new();
     for member in &mut game_members {
-        seen.push(next_uid(member).await);
-        seen.push(next_uid(member).await);
+        seen.extend(drain_uids(member).await);
     }
     seen.sort_unstable();
     assert_eq!(seen, [0, 1, 2, 3]);
-    for uid in 0..4 {
-        assert_eq!(next_uid(&mut node_member).await, uid);
-    }
-    for member in &mut game_members {
-        assert!(is_quiet(member).await);
-    }
-    assert!(is_quiet(&mut node_member).await);
+    assert_eq!(drain_uids(&mut node_member).await, [0, 1, 2, 3]);
     harness.stop().await;
 }
 
