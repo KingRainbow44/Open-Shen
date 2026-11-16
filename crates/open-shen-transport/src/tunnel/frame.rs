@@ -292,8 +292,8 @@ pub(crate) fn decode(buf: &mut BytesMut) -> Result<Option<Frame>, ProtocolError>
         return Err(ProtocolError::Length(frame_len));
     }
     let total = LEN_PREFIX + frame_len as usize;
+    // No reserve for the declared length: an unauthenticated peer could claim 8 MiB for free.
     if buf.len() < total {
-        buf.reserve(total - buf.len());
         return Ok(None);
     }
     let frame = buf.split_to(total).freeze();
@@ -554,6 +554,17 @@ mod tests {
         let bytes = (MAX_FRAME + 1).to_be_bytes();
         let error = decode_all(&bytes).unwrap_err();
         assert!(matches!(error, ProtocolError::Length(len) if len == MAX_FRAME + 1));
+    }
+
+    #[test]
+    fn a_declared_length_reserves_nothing_before_its_bytes_arrive() {
+        let mut buf = BytesMut::from(&header(MAX_FRAME, FrameType::Hello as u8, 0, 0)[..]);
+        assert!(decode(&mut buf).unwrap().is_none());
+        assert!(
+            buf.capacity() < 64 * 1024,
+            "reserved {} bytes",
+            buf.capacity()
+        );
     }
 
     #[test]
