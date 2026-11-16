@@ -197,7 +197,7 @@ impl ResourcePack {
     }
 
     fn row_counts(&self) -> Vec<usize> {
-        let mut counts = Vec::new();
+        let mut counts = vec![self.path_hashes.len()];
         if let Some(avatar) = &self.avatar {
             counts.extend(avatar.row_counts());
         }

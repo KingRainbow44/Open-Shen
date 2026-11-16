@@ -46,6 +46,14 @@ impl PathHashIndex {
     pub fn path(&self, hash: PathHash) -> Option<&str> {
         self.by_hash.get(hash).map(|entry| entry.path.as_str())
     }
+
+    pub fn len(&self) -> usize {
+        self.by_hash.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_hash.is_empty()
+    }
 }
 
 #[cfg(test)]
