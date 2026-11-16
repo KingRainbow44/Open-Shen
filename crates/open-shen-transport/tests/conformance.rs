@@ -22,6 +22,8 @@ const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
 const CAPACITY: usize = 4;
 /// How long a subscription must stay silent to count as having nothing more.
 const QUIET: Duration = Duration::from_millis(50);
+/// A lost message fails the rule after this long instead of hanging the suite.
+const WAIT: Duration = Duration::from_secs(5);
 
 enum Harness {
     InProcess(InProcessBus),
@@ -137,7 +139,8 @@ async fn subscribe(broker: &Broker, delivery: Delivery) -> Subscription<Envelope
 }
 
 async fn next_uid(subscription: &mut Subscription<Envelope>) -> u32 {
-    subscription.next().await.unwrap().message.uid
+    let next = tokio::time::timeout(WAIT, subscription.next()).await;
+    next.expect("no message arrived").unwrap().message.uid
 }
 
 /// Every uid the subscription receives until it goes quiet.
