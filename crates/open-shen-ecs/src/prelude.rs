@@ -1,4 +1,4 @@
-//! The only `bevy_ecs` names a logic crate may use, plus this crate's own.
+//! Allowed `bevy_ecs` names plus our own; a hook imports `HookContext` and `DeferredWorld` itself.
 
 pub use bevy_ecs::{
     change_detection::{DetectChanges, DetectChangesMut, Mut, Ref, Tick},
