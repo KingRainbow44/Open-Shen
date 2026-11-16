@@ -383,7 +383,7 @@ impl Registry {
         persist::snapshot(world, &self.persist, player)
     }
 
-    /// `PlayerPhase::Leaving` hooks first; a failed snapshot keeps the player in the world.
+    /// `PlayerPhase::Leaving` hooks first; a failure is `LeaveAborted` if the player still exists.
     pub fn extract_player(
         &self,
         world: &mut World,
@@ -391,7 +391,15 @@ impl Registry {
     ) -> Result<SaveEnvelope, PersistError> {
         let player = persist::player_entity(world, uid)?;
         self.run_player_hooks(world, PlayerPhase::Leaving, player);
-        persist::extract_player(world, &self.persist, uid)
+        persist::extract_player(world, &self.persist, uid).map_err(|source| {
+            if world.get_entity(player).is_err() {
+                return source;
+            }
+            PersistError::LeaveAborted {
+                player,
+                source: Box::new(source),
+            }
+        })
     }
 }
 
@@ -954,13 +962,39 @@ mod tests {
         let player = registry
             .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
             .unwrap();
+        let Err(PersistError::LeaveAborted {
+            player: kept,
+            source,
+        }) = registry.extract_player(&mut world, UID)
+        else {
+            panic!("a failed extract snapshot after the Leaving hooks is LeaveAborted");
+        };
+        assert_eq!(kept, player);
         assert!(matches!(
-            registry.extract_player(&mut world, UID),
-            Err(PersistError::Part {
+            *source,
+            PersistError::Part {
                 tag: "test/links",
                 source: PartError::Unsaved(_)
-            })
+            }
         ));
         assert_eq!(world.resource::<PlayerIndex>().get(UID), Some(player));
+    }
+
+    #[test]
+    fn a_leaving_hook_that_despawns_the_player_is_not_leave_aborted() {
+        let despawning = plugin("despawning", |r| {
+            r.on_player(PlayerPhase::Leaving, |world, player| {
+                world.despawn(player);
+            });
+        });
+        let registry = registry(&[despawning]).unwrap();
+        let mut world = test_entries::world();
+        registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        assert!(matches!(
+            registry.extract_player(&mut world, UID),
+            Err(PersistError::NoSuchPlayer(UID))
+        ));
     }
 }

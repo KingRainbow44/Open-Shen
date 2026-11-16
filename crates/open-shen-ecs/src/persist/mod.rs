@@ -37,7 +37,7 @@ pub struct PersistEntry {
     /// What this entry writes changed since the last snapshot; only `changed_on_*` see removals.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes without a blob; a `link` caller may rerun and must remove what it then skips.
+    /// Empty bytes without a blob; may rerun on a fresh root, so it writes only under the root.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
@@ -84,6 +84,11 @@ pub enum PersistError {
     AlreadyRestored(Entity),
     #[error(transparent)]
     Id(#[from] IdError),
+    #[error("{player:?} stays in the world after its Leaving hooks: {source}")]
+    LeaveAborted {
+        player: Entity,
+        source: Box<PersistError>,
+    },
 }
 
 /// Every registered entry, sorted by tag.
