@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -6,6 +7,7 @@ use mlua::{Function, Lua, LuaOptions, MultiValue, StdLib, Table, Value};
 use tracing::{debug, warn};
 
 use crate::cache::ScriptCache;
+use crate::error::BudgetExhausted;
 
 pub struct ConstTable {
     /// `"EventType"`.
@@ -122,6 +124,37 @@ pub(crate) fn require_binder(lua: &Lua, cache: Arc<ScriptCache>) -> mlua::Result
     lua.load(BIND_REQUIRE)
         .set_name("=open_shen.require")
         .call(load_module)
+}
+
+/// Rethrows from a failed `pcall` once the budget is spent, so a caught hook error still aborts.
+const GUARD_PROTECTED_CALLS: &str = r#"
+local pcall, xpcall, check_budget = ...
+local function checked(ok, ...)
+    if not ok then check_budget() end
+    return ok, ...
+end
+return function(...) return checked(pcall(...)) end,
+    function(...) return checked(xpcall(...)) end
+"#;
+
+pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::Result<()> {
+    let check_budget = lua.create_function(move |_, ()| {
+        if budget.load(Ordering::Relaxed) < 0 {
+            return Err(mlua::Error::external(BudgetExhausted));
+        }
+        Ok(())
+    })?;
+    let globals = lua.globals();
+    let (pcall, xpcall): (Function, Function) = lua
+        .load(GUARD_PROTECTED_CALLS)
+        .set_name("=open_shen.pcall")
+        .call((
+            globals.raw_get::<Function>("pcall")?,
+            globals.raw_get::<Function>("xpcall")?,
+            check_budget,
+        ))?;
+    globals.raw_set("pcall", pcall)?;
+    globals.raw_set("xpcall", xpcall)
 }
 
 /// A chunk environment: its globals stay in it, reads fall through to the base table.

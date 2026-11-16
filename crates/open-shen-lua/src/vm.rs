@@ -85,6 +85,7 @@ impl Vm {
                 }
                 Ok(VmState::Continue)
             })?;
+            sandbox::guard_protected_calls(&lua, budget.clone())?;
             lua.set_memory_limit(limits.memory_bytes)?;
             Ok((lua, env_meta, bind_require))
         };
@@ -487,6 +488,35 @@ end";
             Err(LuaError::Budget { .. })
         ));
         assert_eq!(act(&mut vm, "action_spin", 0).unwrap(), 5);
+    }
+
+    #[test]
+    fn pcall_and_xpcall_do_not_catch_a_spent_budget() {
+        let mut vm = group_vm(
+            "local function spin() while true do end end\n\
+             function action_pcall(context, evt)\n\
+                 local n = 0\n\
+                 while n < 200 do pcall(spin) n = n + 1 end\n\
+                 return n\n\
+             end\n\
+             function action_xpcall(context, evt)\n\
+                 local n = 0\n\
+                 while n < 200 do xpcall(spin, function(e) return e end) n = n + 1 end\n\
+                 return n\n\
+             end\n\
+             function action_caught(context, evt)\n\
+                 local ok, message = pcall(error, 'boom', 0)\n\
+                 local fine, value = pcall(function() return 5 end)\n\
+                 if not ok and message == 'boom' and fine and value == 5 then return 1 end\n\
+                 return 0\n\
+             end",
+            BUDGET,
+        );
+        for function in ["action_pcall", "action_xpcall"] {
+            let result = act(&mut vm, function, 0);
+            assert!(matches!(result, Err(LuaError::Budget { .. })), "{result:?}");
+        }
+        assert_eq!(act(&mut vm, "action_caught", 0).unwrap(), 1);
     }
 
     #[test]
