@@ -369,6 +369,17 @@ mod tests {
             first,
         );
         assert!(matches!(served, Decision::Serve { .. }));
+        let unaccepted = DEV.replace("[\"7.2\"]", "[\"7.1\"]");
+        let old = crate::testing::state("", &format!("{unaccepted}{WINDOW}"));
+        let forced = decide(
+            &old,
+            &mut gates(&["10.0.0.1"]),
+            &maintenance,
+            &ask("dev", &query, CLIENT),
+            NOW,
+            first,
+        );
+        assert!(matches!(forced, Decision::ForceUpdate { .. }));
 
         let stopped = answer(&state, &mut gates(&["10.0.0.1"]), &query);
         assert_eq!(stopped.retcode, Retcode::STOP_SERVER.0);

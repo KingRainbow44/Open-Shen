@@ -334,8 +334,8 @@ mod tests {
         assert_eq!(chosen_server(&mut table, 0), Some(1));
         assert_eq!(chosen_server(&mut table, 0), Some(1));
         assert_eq!(chosen_server(&mut table, 0), Some(2));
-        table.observe(&dev(), id(1), life(1), &beat("10.0.0.1", 0, 0), 10);
-        assert_eq!(chosen_server(&mut table, 10), Some(1));
+        table.observe(&dev(), id(2), life(1), &beat("10.0.0.2", 1, 0), 10);
+        assert_eq!(chosen_server(&mut table, 10), Some(2));
     }
 
     #[test]
