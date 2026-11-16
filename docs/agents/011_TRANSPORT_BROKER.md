@@ -910,12 +910,12 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 - [ ] Add workspace dependencies (`tokio`, `bytes`, `thiserror`, `tracing`, `rand`, `serde`) in
   sorted position and wire `open-shen-transport`'s `Cargo.toml` to them and to `open-shen-common`.
-- [ ] `identity.rs`: write the identity tests with `todo!()` bodies, watch them fail, implement.
-- [ ] `subject.rs`: write the grammar tests, watch them fail, implement `Subject`, `QueueGroup`,
+- [x] `identity.rs`: write the identity tests with `todo!()` bodies, watch them fail, implement.
+- [x] `subject.rs`: write the grammar tests, watch them fail, implement `Subject`, `QueueGroup`,
   `Delivery`.
-- [ ] `envelope.proto` and `envelope.rs` per `010_INTERNAL_MESSAGES`: golden and round-trip tests
+- [x] `envelope.proto` and `envelope.rs` per `010_INTERNAL_MESSAGES`: golden and round-trip tests
   first, then the header codec and `Context`.
-- [ ] `typed.rs`: `Rpc`, `InstanceRpc`, `Topic`, `InstanceTopic`, `Route`, `TopicRoute`, with the
+- [x] `typed.rs`: `Rpc`, `InstanceRpc`, `Topic`, `InstanceTopic`, `Route`, `TopicRoute`, with the
   scope tests.
 - [ ] `error.rs` and `broker.rs` skeleton: the `Backend` enum with the in-process variant only,
   methods returning `todo!()`; land once `012_TRANSPORT_BACKENDS` task "in-process backend" is in.
@@ -930,3 +930,24 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (10:39:53) M1 slice, backend-independent part. Built `identity.rs`, `subject.rs`
+  (`Subject`, `SubjectParts`, `SubjectError`, `QueueGroup::service`, `Delivery`), `envelope.proto`
+  with its blessed lock and `schema_matches_the_lock_file`, `envelope.rs` (payload codec,
+  `Context`, `TraceId`, `Sender`, `EnvelopeError`) and `typed.rs`. Every listed unit test for
+  those files was seen failing on `todo!()` first, plus extra tests for region tokens, partition
+  shaped words, the 4096-byte header cap, sender validation and the 1024-byte error cut.
+- Deviations: `EnvelopeError::BadRegion(SubjectError)` added, since a sender region from the wire
+  must be validated before it can become a `Region`; `Subject::any` refuses an operation whose
+  first word is partition shaped with `SubjectError::BadToken`. `EnvelopeError` lives in
+  `envelope.rs`. `Header`, `encode_payload`, `decode_header` and `Route::subject` carry
+  `#[expect(dead_code)]` outside tests until `broker.rs` reads them.
+- Not built: `broker.rs`, `incoming.rs`, `error.rs` (`BrokerError` wraps 012's `BackendError`),
+  `ReplyTo`, the broker-level behaviour tests and `metrics.rs`, all waiting on 012's in-process
+  backend. `catalogue.rs` waits on two answers: where `PingReq`/`PingRsp` live and their fields,
+  and how `server::PING` names a per-kind subject when `InstanceRpc` fixes one kind.
+- Workspace task left open: `bytes` added; `tokio`, `tracing`, `serde` and `open-shen-common`
+  are not wired, since nothing built yet uses them and cargo warns on unused dependencies.
+- Gate passed for this slice; the gate task stays open until the broker tasks land.
