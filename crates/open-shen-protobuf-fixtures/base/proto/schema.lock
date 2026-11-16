@@ -1,0 +1,67 @@
+# open_shen.proto; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+command 1 PingReq
+command 2 PingRsp
+command 3 SceneEntityAppearNotify
+command 4 EnterSceneDoneRsp
+command 5 TreeNotify
+command 6 OnlyInV99Req
+command 7 MiscNotify
+message AvatarInfo
+  field 1 guid uint64 implicit
+  field 2 name string implicit
+message EnterSceneDoneRsp
+  field 1 retcode int32 implicit
+  field 2 enter_scene_token uint32 implicit
+  field 3 host_entity_id uint32 implicit
+message EntityOwner
+  field 1 owner_id uint32 implicit
+message MiscNotify
+  field 1 weights double repeated
+  field 2 ratios float repeated
+  field 3 stamp fixed32 implicit
+  field 4 kind EnterType implicit oneof pick
+  field 5 angle float implicit oneof pick
+  field 6 owner EntityOwner implicit
+message OnlyInV99Req
+  field 1 a uint32 implicit
+message PingReq
+  field 1 client_time uint32 implicit
+  field 2 seq uint32 implicit
+  field 3 text string implicit
+  field 4 maybe uint32 optional
+  field 5 names map<uint32,string> repeated
+  field 6 values uint32 repeated
+  field 7 enter_type EnterType implicit
+message PingRsp
+  field 1 retcode int32 implicit
+  field 2 client_time uint32 implicit
+message QueryRegionRsp
+  field 1 retcode int32 implicit
+  field 2 region string implicit
+message SceneEntityAppearNotify
+  field 1 entity_list SceneEntityInfo repeated
+  field 2 appear_type uint32 implicit
+message SceneEntityInfo
+  field 1 entity_id uint32 implicit
+  field 2 pos Vector implicit
+  field 3 guest_ids uint32 repeated
+  field 4 owners map<uint32,uint32> repeated
+  field 5 avatar AvatarInfo implicit oneof entity
+  field 6 monster_id uint32 implicit oneof entity
+  field 7 motion SceneEntityInfo.Motion implicit
+message SceneEntityInfo.Motion
+  field 1 speed float implicit
+message TreeNode
+  field 1 value uint32 implicit
+  field 2 left TreeNode implicit
+  field 3 children TreeNode repeated
+message TreeNotify
+  field 1 root TreeNode implicit
+message Vector
+  field 1 x float implicit
+  field 2 y float implicit
+  field 3 z float implicit
+enum EnterType
+  value 0 ENTER_TYPE_NONE
+  value 1 ENTER_TYPE_SELF
+  value 2 ENTER_TYPE_2D

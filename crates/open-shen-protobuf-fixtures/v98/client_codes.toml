@@ -1,0 +1,5 @@
+[[code]]
+family = "gacha_type"
+name = "FIXTURE_GACHA"
+code = 301
+read = "synthetic fixture entry"

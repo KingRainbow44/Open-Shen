@@ -990,33 +990,33 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 
 ## Tasks
 
-- [ ] Add `protox`, `heck`, `serde`, `toml` and the new crates to `[workspace.dependencies]` in
+- [x] Add `protox`, `heck`, `serde`, `toml` and the new crates to `[workspace.dependencies]` in
   sorted position; create the compiler and fixture crate folders with `Cargo.toml` and
   `src/lib.rs` in one change.
-- [ ] `mask.rs`: tests first, then the parser.
-- [ ] `manifest.rs`: tests first, then serde types and validation (entity id layout keys, crate
+- [x] `mask.rs`: tests first, then the parser.
+- [x] `manifest.rs`: tests first, then serde types and validation (entity id layout keys, crate
   prefix).
-- [ ] `load.rs`: options and common resolver, per-group loading; test the import rules.
-- [ ] `ir.rs`, `names.rs`, `boxing.rs`: tests first, then implementation, including command id and
+- [x] `load.rs`: options and common resolver, per-group loading; test the import rules.
+- [x] `ir.rs`, `names.rs`, `boxing.rs`: tests first, then implementation, including command id and
   entity id checks.
 - [ ] `correlate.rs` and `payload.rs`: the correlation tests first, then implementation over the
   shared view.
-- [ ] `emit/types.rs` and `emit/codec.rs` for the base numbering; create the fixture base crate;
+- [x] `emit/types.rs` and `emit/codec.rs` for the base numbering; create the fixture base crate;
   write the base golden tests and make them pass.
-- [ ] Add the `v98`/`v99` fixture crates, `emit/packet.rs`, `emit/version.rs` and
+- [x] Add the `v98`/`v99` fixture crates, `emit/packet.rs`, `emit/version.rs` and
   `emit/facade.rs`; version golden tests, entity id tests.
 - [ ] Payload fixtures and tests, including the raw payload delivery rule; masked field fixtures
   and tests.
-- [ ] `emit/dynamic.rs`: descriptor sets, `to_dynamic`/`from_dynamic`, remap gates; the
+- [x] `emit/dynamic.rs`: descriptor sets, `to_dynamic`/`from_dynamic`, remap gates; the
   reflective and JSON fixture tests.
-- [ ] `lock.rs`: tests first, then rendering, comparison and `check`; lock files for the fixtures.
-- [ ] `InternalBuild` with a fixture internal proto, a fixture common import and the re-emission
+- [x] `lock.rs`: tests first, then rendering, comparison and `check`; lock files for the fixtures.
+- [x] `InternalBuild` with a fixture internal proto, a fixture common import and the re-emission
   test.
 - [ ] `runtime.rs` behind the `runtime` feature, with its tests.
-- [ ] `emit_cargo` and the per-version report file; check a deliberate error fails the build.
+- [x] `emit_cargo` and the per-version report file; check a deliberate error fails the build.
 - [ ] Run against the ported Starlight-Protocol (008_PROTO_REPO) with all versions; record build
   time against the budget in this file's progress notes.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -1026,3 +1026,57 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
    Does that fit "prost only in admin", given protox was accepted as build-time only?
    Alternative: a hand-written proto3 parser of about 1 500 lines in the compiler, so no binary
    ever links prost.
+
+## Progress
+
+- [11-16-2026] (06:59:01) M1 slice built on `feat/protobuf-compiler`. Done: manifest and client
+  codes, mask grammar, protox loading with the bundled options and import rules, IR with name,
+  command id and entity id checks, boxing, correlation, base, version and facade emission
+  (structs, codecs, masks, entity id shifts and `encode_drops`, `Packet`, `Command`,
+  `StandaloneRef`, tables, `Version`), descriptor sets with `to_dynamic`/`from_dynamic`, remap
+  gates with `remap`/`clear_remaps`, schema locks, `InternalBuild` with the common import, and
+  `emit_cargo` with the report file (a deliberate shape error fails `cargo build` with "build
+  script logged errors"). Fixtures: `crates/open-shen-protobuf-fixtures` (`base`, `v98`, `v99`,
+  `common`, `internal`).
+- Not built, open: typed embedded payloads (`payload_by` is validated, then refused with
+  `PayloadInvalid`), because the selector order, whether an empty default `Raw` is written and how
+  the reflective path reports drops are undecided (006 Open questions 1 and 2). So
+  `EncodeDrops::raw_entries` is always 0, the remapped path counts no entity id drops, and the
+  five payload golden tests plus `entity_id_inside_a_mapped_payload_is_shifted` are not written.
+- Not built: `runtime.rs`, `install_schema`, `Version::load_schema` and their tests (Open
+  questions 1). The correlation therefore works on the IR and the version pool directly; the
+  shared view for the runtime loader is left for that task.
+- Not run: the ported Starlight-Protocol build and its time budget; 008 does not exist yet.
+- Deviations: parse errors carry the file name only, not `line:col` (protox exposes the span
+  through `miette`, which is not a listed dependency). `InternalBuild::new` exists beside
+  `from_cargo_env` so the fixture can pass the common directory without `links`.
+- [11-16-2026] (07:30:19) Review fixes. The generated code now compiles for an enum or float in a
+  oneof, packed fixed-width repeats and masked `fixed32` fields, and for a facade with no version
+  enabled. An absent masked entity id whose unmasked zero is not a valid wire id fails the decode
+  as the reflective path does (per `merge_` call, so a message split across two chunks would fail
+  on a chunk without it). New build errors: a field type outside the schema, colliding codec
+  names and `MessageKind`/`StandaloneRef` variants, a name that is only the marker, a first packet
+  with no cmd id in its version, version digits starting with 0, an internal package that is not
+  `open_shen.<crate>`. The lock refuses a command moved to a new id and a field moved between
+  oneofs. The fixtures gained `MiscNotify`, `EntityOwner` and a common lock test; the root
+  `members` line is back to the globs.
+- The emitter golden tests and the internal-build tests of the first slice were written after
+  the code and never seen failing; the tests added in the review round were.
+- Open, not built: `remap` of a `Shared` message and of a number outside `1..=MAX_FIELD_NUMBER`
+  still returns Ok, since refusing them needs new `RemapError` variants in 006; a
+  `client_codes.toml` created after the first build is not picked up, since watching the version
+  directory would rebuild base on every version change; a message removed from a lock is
+  forgotten on bless, since the evolution rules say nothing of whole messages; the common import
+  still bypasses `links`, since a fixture claiming `links = "open_shen_common"` would clash with
+  the real crate.
+- [11-16-2026] (07:41:38) Cross-branch critique. `toml` is now required as `1.2.1`, as on main.
+  The first slice's golden and internal-build tests were seen failing by breaking the emitter
+  after the fact: a wrong tag value failed most golden tests and two of the three internal ones,
+  dropping unknown fields from encode failed both re-emission tests, reversing the file order and
+  renaming the common path failed the two internal-build unit tests. Kept as they are: `payload_by`
+  stays an error, since emitting the field as plain bytes would hand other-version numbering to
+  receivers, which "Drop for other-version receivers" forbids, so 008's payload annotations wait
+  on 006 Open questions 1 and 2; the fixture crates stay nested and in `[workspace.dependencies]`,
+  mirroring `open-shen-proto`'s submodule layout, with `base` shared by three crates; the
+  `links` path stays for 010 to exercise, since a fixture owning `links = "open_shen_common"`
+  would fail the workspace resolve once the real crate exists.

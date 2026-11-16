@@ -1,0 +1,21 @@
+syntax = "proto3";
+package open_shen.fixture;
+
+import "open_shen/common.proto";
+
+enum ReplyStatus {
+  REPLY_STATUS_NONE = 0;
+  REPLY_STATUS_OK = 1;
+}
+
+message GrantItemsReq {
+  uint32 uid = 1;
+  repeated open_shen.common.ItemCount items = 2;
+  open_shen.common.ItemCount first = 3;
+  map<uint32, open_shen.common.ItemCount> by_slot = 4;
+}
+
+message GrantItemsRsp {
+  ReplyStatus status = 1;
+  reserved 2;
+}

@@ -1,0 +1,25 @@
+# Index of `open-shen-protobuf-fixtures/`
+
+Test-only crates whose build scripts run the protobuf compiler over synthetic schemas, laid out
+as the real protocol is: a base crate, one crate per version and this facade.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `base/`: `open-shen-protobuf-fixtures-base`, `Part::Base`; `proto/cmd.proto` (base),
+  `proto/define.proto` (shared), `proto/schema.lock` and `tests/lock.rs`.
+- `build.rs`: `Part::Facade` over the enabled `v98` and `v99` features.
+- `common/`: Stand-in for `open-shen-common`, package `open_shen.common`, with its lock and
+  lock test.
+- `internal/`: `InternalBuild` over `proto/grant.proto`, importing the common package; its lock
+  and re-emission tests.
+- `protocol.toml`: Fixture manifest: `v98` (entity id shift 21) and `v99` (shift 27).
+- `tests/golden.rs`: Golden bytes for both numberings, masks, entity ids, tables and errors.
+- `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message.
+- `tests/remap.rs`: Live field remaps on `v99`, serialised with a mutex.
+- `v98/`: `open-shen-protobuf-fixtures-v98`: shuffled numbers, masks, a marker-named message,
+  `client_codes.toml`, no `OnlyInV99Req`.
+- `v99/`: `open-shen-protobuf-fixtures-v99`: shuffled numbers and a version-only field.

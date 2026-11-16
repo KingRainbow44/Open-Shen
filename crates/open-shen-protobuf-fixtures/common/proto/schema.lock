@@ -1,0 +1,4 @@
+# open_shen.common; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ItemCount
+  field 1 item uint32 implicit
+  field 2 count uint32 implicit

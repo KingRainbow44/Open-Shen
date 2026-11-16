@@ -1,0 +1,38 @@
+# Index of `src/`
+
+The compiler's modules: the schema front end, one emitter per generated part, and the lock files.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `boxing.rs`: Recursion detection (Tarjan's SCC); which singular message fields become `Box`.
+- `correlate.rs`: Pairs a version's messages and fields with base by marker-stripped name and
+  `alts`; shape, referent, mask, cmd id checks; produces the version `Numbering`.
+- `diag.rs`: `Diagnostic`, `Severity`, `Scope`, `DiagnosticKind` and the per-build collector.
+- `emit/codec.rs`: `len_`, `encode_`, `merge_`, `fresh_` per message for one numbering: packed
+  repeats, maps, oneofs, masks, entity id shifts and drop counting, remap gates.
+- `emit/dynamic.rs`: `DescriptorSet` statics (base and per version) and `to_dynamic` /
+  `from_dynamic` bodies.
+- `emit/facade.rs`: `Version` over the enabled version crates, client version and first packet
+  lookups.
+- `emit/mod.rs`: Indenting `Writer`, `Paths` (where generated code finds types and codecs).
+- `emit/packet.rs`: `MessageKind`, `Packet`, `Command`, `StandaloneRef`, `ProtoError`,
+  `EncodeDrops`, `ClientCode`, `ENTITY_MAX_INDEX`, `SCHEMA_LOCK`.
+- `emit/types.rs`: Structs, open enum newtypes, oneof enums and `Message` impls.
+- `emit/version.rs`: One version crate: constants, cmd id tables, `decode`, `encode`,
+  `encode_standalone`, `encode_drops`, `remap`, `clear_remaps`.
+- `ir.rs`: Schema IR from a protox `DescriptorPool`: roles, Rust paths, labels, option placement,
+  command id and entity id checks, scope collisions.
+- `lib.rs`: Public API (`ProtocolBuild`, `Part`, `InternalBuild`, `Report`, `emit_cargo`) and the
+  per-part pipelines.
+- `load.rs`: Reads proto directories, the in-memory resolver serving `open_shen/options.proto`
+  and `open_shen/common.proto`, version and internal import rules.
+- `lock.rs`: Schema lock rendering, `compare` against the evolution rules, blessing, `check`.
+- `manifest.rs`: `protocol.toml` and `client_codes.toml` types and validation, entity id limits.
+- `mask.rs`: The `(open_shen.mask)` expression parser.
+- `names.rs`: Marker stripping, Rust identifiers and keywords, enum prefix stripping, codec names.
+- `options.proto`: The bundled `open_shen.*` custom options.
+- `payload.rs`: `payload_by` checks; typed payload emission is not built, so each is refused.
