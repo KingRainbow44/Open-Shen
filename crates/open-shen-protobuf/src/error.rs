@@ -16,4 +16,6 @@ pub enum DecodeError {
     RecursionLimit { limit: u32 },
     #[error("entity id field {field} has a category above 31")]
     InvalidEntityId { field: u32 },
+    #[error("payload origin {origin} does not fit 16 bits")]
+    InvalidOrigin { origin: u64 },
 }

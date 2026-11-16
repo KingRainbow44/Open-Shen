@@ -357,10 +357,16 @@ impl Codec<'_> {
         }
         let keeps_origin = !self.version && message.payload_fields().next().is_some();
         if keeps_origin {
-            arms.line(format!(
-                "{} => payload_origin = ::core::option::Option::Some(r.read_varint()? as u16),",
+            arms.open(format!(
+                "{} => {{",
                 tag_value(MAX_FIELD_NUMBER, WIRE_VARINT)
             ));
+            arms.line("let origin = r.read_varint()?;");
+            arms.line(format!(
+                "let origin = u16::try_from(origin).map_err(|_| {RT}::DecodeError::InvalidOrigin {{ origin }})?;"
+            ));
+            arms.line("payload_origin = ::core::option::Option::Some(origin);");
+            arms.close("}");
         }
         let arms = arms.finish();
         self.payload_locals(w, id, keeps_origin);

@@ -294,7 +294,10 @@ pub fn merge_dynamic(
         let wire_type = wire_type_of(tag);
         let is_origin = has_payload && n.origin == 0 && number == MAX_FIELD_NUMBER;
         if is_origin && wire_type == WireType::Varint {
-            pending.origin = Some(r.read_varint()? as u16);
+            let origin = r.read_varint()?;
+            let origin =
+                u16::try_from(origin).map_err(|_| DecodeError::InvalidOrigin { origin })?;
+            pending.origin = Some(origin);
             continue;
         }
         let Some(index) = fields.iter().position(|field| field.number == number) else {
