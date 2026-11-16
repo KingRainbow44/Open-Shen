@@ -34,14 +34,20 @@ pub(super) fn fetch(config: &PatchConfig) -> PatchKeys {
     let mut last_error = None;
     for scheme in [Scheme::Http, Scheme::Https] {
         match request(&session, config, scheme) {
-            Ok((HTTP_OK, body)) => {
+            Ok(Ok((HTTP_OK, body))) => {
                 return parse_patch_config(&body).unwrap_or_else(|e| {
                     warn!("{e}; using the embedded keys");
                     embedded()
                 });
             }
-            Ok((status, _)) => {
+            Ok(Ok((status, _))) => {
                 warn!("patch config: HTTP {status} over {scheme:?}; using the embedded keys");
+                return embedded();
+            }
+            Ok(Err(e)) => {
+                warn!(
+                    "patch config: unreadable response over {scheme:?} ({e}); using the embedded keys"
+                );
                 return embedded();
             }
             Err(e) => {
@@ -75,8 +81,12 @@ fn open_session() -> *mut c_void {
     session
 }
 
-/// `Err` only when no HTTP response arrived at all; any status is `Ok`.
-fn request(session: &Handle, config: &PatchConfig, scheme: Scheme) -> io::Result<(u32, Vec<u8>)> {
+/// Outer `Err`: no HTTP response at all; inner `Err`: one arrived but could not be read.
+fn request(
+    session: &Handle,
+    config: &PatchConfig,
+    scheme: Scheme,
+) -> io::Result<io::Result<(u32, Vec<u8>)>> {
     let host = wide(&config.address);
     // SAFETY: `session` is live and `host` is NUL-terminated.
     let connection = unsafe { WinHttpConnect(session.0, host.as_ptr(), config.port, 0) };
@@ -107,8 +117,7 @@ fn request(session: &Handle, config: &PatchConfig, scheme: Scheme) -> io::Result
     if sent == 0 || unsafe { WinHttpReceiveResponse(request.0, null_mut()) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let status = status_code(&request)?;
-    Ok((status, read_body(&request)?))
+    Ok(status_code(&request).and_then(|status| read_body(&request).map(|body| (status, body))))
 }
 
 fn status_code(request: &Handle) -> io::Result<u32> {
