@@ -1,6 +1,6 @@
 use crate::ir::{FieldType, Label, MessageId, Schema};
 
-/// Boxes each singular message field whose referent is in its owner's strongly connected component.
+/// Boxes each singular message field and payload variant inside its owner's component.
 pub(crate) fn mark_boxed(schema: &mut Schema) {
     let component = components(schema);
     for (owner, message) in schema.messages.iter_mut().enumerate() {
@@ -8,6 +8,9 @@ pub(crate) fn mark_boxed(schema: &mut Schema) {
             if let FieldType::Message(target) = field.ty {
                 field.boxed =
                     field.label != Label::Repeated && component[target.0] == component[owner];
+            }
+            for variant in field.payload.iter_mut().flat_map(|p| &mut p.variants) {
+                variant.boxed = component[variant.message.0] == component[owner];
             }
         }
     }
@@ -70,14 +73,16 @@ fn components(schema: &Schema) -> Vec<usize> {
 }
 
 fn singular_edges(schema: &Schema, id: MessageId) -> impl Iterator<Item = MessageId> + '_ {
-    schema
-        .message(id)
-        .fields
+    let fields = &schema.message(id).fields;
+    let singular = fields.iter().filter_map(|field| match field.ty {
+        FieldType::Message(target) if field.label != Label::Repeated => Some(target),
+        _ => None,
+    });
+    let payloads = fields
         .iter()
-        .filter_map(|field| match field.ty {
-            FieldType::Message(target) if field.label != Label::Repeated => Some(target),
-            _ => None,
-        })
+        .flat_map(|field| field.payload.iter().flat_map(|p| &p.variants))
+        .map(|variant| variant.message);
+    singular.chain(payloads)
 }
 
 #[cfg(test)]
@@ -100,5 +105,21 @@ mod tests {
         assert_eq!(boxed("Node"), [true, false, false, true]);
         assert_eq!(boxed("Ping"), [true]);
         assert_eq!(boxed("Pong"), [true, false]);
+    }
+
+    #[test]
+    fn payload_variant_in_its_owners_component_is_boxed() {
+        let (schema, kinds) = base(
+            "enum Arg { ARG_NONE = 0; ARG_SELF = 1 [(open_shen.payload) = \"Node\"];\n\
+             ARG_LEAF = 2 [(open_shen.payload) = \"Leaf\"]; }\n\
+             message Node { bytes data = 1 [(open_shen.payload_by) = \"arg\"]; Arg arg = 2; }\n\
+             message Leaf { uint32 a = 1; }",
+        );
+        assert_eq!(kinds, []);
+        let schema = schema.unwrap();
+        let node = schema.message(schema.by_name["open_shen.proto.Node"]);
+        let payload = node.fields[0].payload.as_ref().unwrap();
+        let boxed: Vec<bool> = payload.variants.iter().map(|v| v.boxed).collect();
+        assert_eq!(boxed, [true, false]);
     }
 }

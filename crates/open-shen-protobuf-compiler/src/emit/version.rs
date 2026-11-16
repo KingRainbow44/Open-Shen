@@ -53,6 +53,7 @@ pub(crate) fn emit_version(
         first.join(", ")
     ));
     w.line("static ENTITY_DROPS: ::core::sync::atomic::AtomicU64 = ::core::sync::atomic::AtomicU64::new(0);");
+    w.line("static RAW_DROPS: ::core::sync::atomic::AtomicU64 = ::core::sync::atomic::AtomicU64::new(0);");
 
     let codec = Codec {
         schema,
@@ -224,7 +225,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
     w.line("/// Totals since start; relaxed atomics bumped by the encoders.");
     w.open(format!("pub fn encode_drops() -> {base}::EncodeDrops {{"));
     w.open(format!("{base}::EncodeDrops {{"));
-    w.line("raw_entries: 0,");
+    w.line("raw_entries: RAW_DROPS.load(::core::sync::atomic::Ordering::Relaxed),");
     w.line("entity_ids: ENTITY_DROPS.load(::core::sync::atomic::Ordering::Relaxed),");
     w.close("}");
     w.close("}");

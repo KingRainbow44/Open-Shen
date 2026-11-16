@@ -20,8 +20,10 @@ as the real protocol is: a base crate, one crate per version and this facade.
   `open-shen-common` through its `links` metadata; a golden-byte test.
 - `protocol.toml`: Fixture manifest: `v98` (entity id shift 21) and `v99` (shift 27).
 - `tests/golden.rs`: Golden bytes for both numberings, masks, entity ids, tables and errors.
+- `tests/payload.rs`: Typed embedded payloads, the raw payload delivery rule and its drop count.
 - `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message.
 - `tests/remap.rs`: Live field remaps on `v99`, serialised with a mutex.
 - `v98/`: `open-shen-protobuf-fixtures-v98`: shuffled numbers, masks, a marker-named message,
-  `client_codes.toml`, no `OnlyInV99Req`.
+  `client_codes.toml`, no `OnlyInV99Req`, no `EntityMoveInfo`, and a `PayloadNode` without its
+  payload field.
 - `v99/`: `open-shen-protobuf-fixtures-v99`: shuffled numbers and a version-only field.

@@ -489,13 +489,14 @@ fn message_kind_values_are_the_declared_command_ids() {
         (MessageKind::TreeNotify, 5),
         (MessageKind::OnlyInV99Req, 6),
         (MessageKind::MiscNotify, 7),
+        (MessageKind::CombatInvocationsNotify, 8),
     ];
     for (kind, id) in declared {
         assert_eq!(kind.to_u16(), id);
         assert_eq!(MessageKind::from_u16(id), Some(kind));
     }
     assert_eq!(MessageKind::ALL.len(), declared.len());
-    assert_eq!(MessageKind::from_u16(8), None);
+    assert_eq!(MessageKind::from_u16(9), None);
     assert_eq!(MessageKind::TreeNotify.name(), "TreeNotify");
 }
 

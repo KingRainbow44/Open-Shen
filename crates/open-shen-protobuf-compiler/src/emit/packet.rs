@@ -274,12 +274,7 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
         "pub const ENTITY_CLIENT_MARK: u32 = {:#x};",
         extras.entity_client_mark
     ));
-    w.line("/// What one version's encoders left out because the receiver could not read it.");
-    w.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]");
-    w.open("pub struct EncodeDrops {");
-    w.line("pub raw_entries: u64, // `Raw` invoke entries decoded under another version");
-    w.line("pub entity_ids: u64,  // ids that do not fit this version's layout");
-    w.close("}");
+    w.line(format!("pub use {RT}::reflect::EncodeDrops;"));
     w.line("/// A recovered client enum code; `family` is \"activity_type\", \"activity_cond_type\", \"gacha_type\".");
     w.line("#[derive(Clone, Copy, Debug, PartialEq, Eq)]");
     w.open("pub struct ClientCode {");

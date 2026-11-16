@@ -13,15 +13,15 @@ The compiler's modules: the schema front end, one emitter per generated part, an
   `alts`; shape, referent, mask, cmd id checks; produces the version `Numbering`.
 - `diag.rs`: `Diagnostic`, `Severity`, `Scope`, `DiagnosticKind` and the per-build collector.
 - `emit/codec.rs`: `len_`, `encode_`, `merge_`, `fresh_` per message for one numbering: packed
-  repeats, maps, oneofs, masks, entity id shifts and drop counting, remap gates.
+  repeats, maps, oneofs, masks, entity id shifts, typed payloads, drop counting, remap gates.
 - `emit/dynamic.rs`: `DescriptorSet` statics (base and per version) and `to_dynamic` /
   `from_dynamic` bodies.
 - `emit/facade.rs`: `Version` over the enabled version crates, client version and first packet
   lookups.
 - `emit/mod.rs`: Indenting `Writer`, `Paths` (where generated code finds types and codecs).
-- `emit/packet.rs`: `MessageKind`, `Packet`, `Command`, `StandaloneRef`, `ProtoError`,
-  `EncodeDrops`, `ClientCode`, `ENTITY_MAX_INDEX`, `SCHEMA_LOCK`.
-- `emit/types.rs`: Structs, open enum newtypes, oneof enums and `Message` impls.
+- `emit/packet.rs`: `MessageKind`, `Packet`, `Command`, `StandaloneRef`, `ProtoError`, the
+  `EncodeDrops` re-export, `ClientCode`, `ENTITY_MAX_INDEX`, `SCHEMA_LOCK`.
+- `emit/types.rs`: Structs, open enum newtypes, oneof and payload enums, `Message` impls.
 - `emit/version.rs`: One version crate: constants, cmd id tables, `decode`, `encode`,
   `encode_standalone`, `encode_drops`, `remap`, `clear_remaps`.
 - `ir.rs`: Schema IR from a protox `DescriptorPool`: roles, Rust paths, labels, option placement,
@@ -35,4 +35,4 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 - `mask.rs`: The `(open_shen.mask)` expression parser.
 - `names.rs`: Marker stripping, Rust identifiers and keywords, enum prefix stripping, codec names.
 - `options.proto`: The bundled `open_shen.*` custom options.
-- `payload.rs`: `payload_by` checks; typed payload emission is not built, so each is refused.
+- `payload.rs`: `payload_by` checks and resolution into `PayloadIr` variants.

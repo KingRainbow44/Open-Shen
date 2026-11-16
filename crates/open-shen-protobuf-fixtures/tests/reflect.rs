@@ -2,10 +2,12 @@ use std::collections::BTreeMap;
 
 use open_shen_protobuf::Message;
 use open_shen_protobuf::reflect::{Numbering, encode_dynamic};
+use open_shen_protobuf_fixtures::game::combat_invoke_entry::CombatData;
 use open_shen_protobuf_fixtures::game::misc_notify::Pick;
 use open_shen_protobuf_fixtures::game::scene_entity_info::{Entity, Motion};
 use open_shen_protobuf_fixtures::game::{
-    AvatarInfo, EnterSceneDoneRsp, EnterType, EntityOwner, MiscNotify, OnlyInV99Req, PingReq,
+    AvatarInfo, CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument, EnterSceneDoneRsp,
+    EnterType, EntityMoveInfo, EntityOwner, EvtBeingHitInfo, MiscNotify, OnlyInV99Req, PingReq,
     PingRsp, QueryRegionRsp, SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify,
     Vector,
 };
@@ -161,6 +163,57 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
     assert_paths_agree(OnlyInV99Req {
         a: 4,
         ..OnlyInV99Req::default()
+    });
+}
+
+fn entry(combat_data: CombatData) -> CombatInvokeEntry {
+    CombatInvokeEntry {
+        combat_data,
+        forward_type: 2,
+        ..CombatInvokeEntry::default()
+    }
+}
+
+fn raw(origin: u16, bytes: &[u8]) -> CombatInvokeEntry {
+    entry(CombatData::Raw {
+        argument: CombatTypeArgument::FACE_TO_DIR,
+        origin,
+        bytes: bytes.to_vec(),
+    })
+}
+
+#[test]
+fn reflective_encode_matches_the_compiled_codec_for_payloads() {
+    let hit = entry(CombatData::EvtBeingHit(EvtBeingHitInfo {
+        attacker_id: AVATAR_ONE,
+        damage: 3.5,
+        ..EvtBeingHitInfo::default()
+    }));
+    let moved = entry(CombatData::EntityMove(EntityMoveInfo {
+        scene_time: 9,
+        ..EntityMoveInfo::default()
+    }));
+    let set_pos = entry(CombatData::SetPos(Vector {
+        y: 2.0,
+        ..Vector::default()
+    }));
+    assert_paths_agree(CombatInvocationsNotify {
+        invoke_list: vec![
+            hit.clone(),
+            raw(98, &[1]),
+            raw(99, &[2]),
+            raw(0, &[]),
+            moved,
+            set_pos,
+            CombatInvokeEntry::default(),
+        ],
+        last: Some(raw(98, &[3])),
+        by_id: BTreeMap::from([(1, raw(99, &[4])), (2, hit)]),
+        ..CombatInvocationsNotify::default()
+    });
+    assert_paths_agree(CombatInvocationsNotify {
+        last: Some(raw(99, &[5])),
+        ..CombatInvocationsNotify::default()
     });
 }
 

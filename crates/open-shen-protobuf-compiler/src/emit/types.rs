@@ -1,6 +1,6 @@
 use crate::emit::dynamic::{from_dynamic_lines, to_dynamic_lines};
 use crate::emit::{Paths, RT, Writer, literal, scalar_type};
-use crate::ir::{EnumId, FieldIr, FieldType, Label, MessageId, Role, Schema};
+use crate::ir::{EnumId, FieldIr, FieldType, Label, MessageId, PayloadIr, Role, Schema};
 use crate::names::{codec_suffix, snake_ident};
 
 /// Structs, enums, oneof enums and `Message` impls for every non-common type.
@@ -24,6 +24,9 @@ fn emit_scope(w: &mut Writer, schema: &Schema, paths: &Paths, parent: Option<Mes
             w.open(format!("pub mod {} {{", snake_ident(&message.proto_name)));
             for (index, oneof) in message.oneofs.iter().enumerate() {
                 emit_oneof(w, schema, paths, id, index, &oneof.rust_name);
+            }
+            for (_, payload) in message.payload_fields() {
+                emit_payload(w, schema, paths, payload);
             }
             emit_scope(w, schema, paths, Some(id));
             w.close("}");
@@ -74,7 +77,19 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
     w.line("#[derive(Clone, Debug, Default, PartialEq)]");
     w.open(format!("pub struct {name} {{"));
     let mut written_oneofs = Vec::new();
-    for field in &message.fields {
+    for (index, field) in message.fields.iter().enumerate() {
+        if message.payload_of_selector(index).is_some() {
+            continue;
+        }
+        if let Some(payload) = &field.payload {
+            w.line(format!(
+                "pub {}: {}::{},",
+                field.rust_name,
+                paths.module(schema, id),
+                payload.rust_name
+            ));
+            continue;
+        }
         match field.oneof {
             Some(oneof) if written_oneofs.contains(&oneof) => {}
             Some(oneof) => {
@@ -154,6 +169,51 @@ fn emit_oneof(
             ));
         }
     }
+    w.close("}");
+}
+
+fn emit_payload(w: &mut Writer, schema: &Schema, paths: &Paths, payload: &PayloadIr) {
+    let argument = paths.enumeration(schema, payload.argument);
+    let name = &payload.rust_name;
+    w.line("// Variants are inline, as oneof members are.");
+    w.line("#[allow(clippy::large_enum_variant)]");
+    w.line("#[derive(Clone, Debug, PartialEq)]");
+    w.open(format!("pub enum {name} {{"));
+    w.line("/// `bytes` are in version `origin` (`v72` is 72); 0 is base, which no client reads.");
+    w.line(format!(
+        "Raw {{ argument: {argument}, origin: u16, bytes: ::std::vec::Vec<u8> }},"
+    ));
+    for variant in &payload.variants {
+        let inner = paths.message(schema, variant.message);
+        let inner = if variant.boxed {
+            format!("::std::boxed::Box<{inner}>")
+        } else {
+            inner
+        };
+        w.line(format!("{}({inner}),", variant.rust_name));
+    }
+    w.close("}");
+    w.open(format!("impl ::core::default::Default for {name} {{"));
+    w.open("fn default() -> Self {");
+    w.line("Self::Raw { argument: ::core::default::Default::default(), origin: 0, bytes: ::std::vec::Vec::new() }");
+    w.close("}");
+    w.close("}");
+    w.open(format!("impl {name} {{"));
+    w.open(format!("pub fn argument(&self) -> {argument} {{"));
+    w.open("match self {");
+    w.line("Self::Raw { argument, .. } => *argument,");
+    for variant in &payload.variants {
+        w.line(format!(
+            "Self::{}(_) => {argument}({}),",
+            variant.rust_name, variant.number
+        ));
+    }
+    w.close("}");
+    w.close("}");
+    w.line("/// False for a non-empty `Raw` from another version.");
+    w.open("pub fn deliverable_to(&self, origin: u16) -> bool {");
+    w.line("!::core::matches!(self, Self::Raw { origin: from, bytes, .. } if !bytes.is_empty() && *from != origin)");
+    w.close("}");
     w.close("}");
 }
 
