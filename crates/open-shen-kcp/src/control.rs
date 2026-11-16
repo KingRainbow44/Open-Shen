@@ -194,7 +194,11 @@ impl Control {
         }
     }
 
+    /// A no-op before the first `update`, as in `ikcp_flush`: `current` is not the clock yet.
     pub fn flush(&mut self, out: &mut impl FnMut(&[u8])) {
+        if !self.updated {
+            return;
+        }
         let form = self.form.unwrap_or(HeaderForm::Checked);
         let overhead = form.header_len();
         let mut header = SegmentHeader {
@@ -722,6 +726,16 @@ mod tests {
         assert_eq!(server.input(&datagrams[0]), Err(Rejection::TokenMismatch));
         assert_eq!(server.form(), None);
         assert_eq!(server.recv(), None);
+    }
+
+    #[test]
+    fn flush_before_the_first_update_sends_nothing() {
+        let mut client = Control::new(CONV, TOKEN, &KcpConfig::default());
+        client.send(b"early").unwrap();
+        assert!(flushed(&mut client).is_empty());
+        let headers = headers(&updated(&mut client, 100_000));
+        assert_eq!(headers.len(), 1);
+        assert_eq!((headers[0].cmd, headers[0].ts), (Command::Push, 100_000));
     }
 
     #[test]

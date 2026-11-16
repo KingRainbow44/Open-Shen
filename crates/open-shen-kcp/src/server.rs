@@ -512,9 +512,7 @@ mod tests {
 
         fn connected_client(&mut self, from: SocketAddr) -> (Conv, Control) {
             let (conv, token) = self.connect(from);
-            let mut client = Control::new(conv.get(), token.get(), &KcpConfig::default());
-            client.update(0, &mut |_| {});
-            (conv, client)
+            (conv, client(conv.get(), token.get()))
         }
 
         fn deliver(&mut self, ms: u64, from: SocketAddr, datagrams: &[Vec<u8>]) {
@@ -547,6 +545,12 @@ mod tests {
 
     fn frame(transmit: &Transmit) -> Option<Handshake> {
         Handshake::decode(transmit.payload.as_slice().try_into().ok()?)
+    }
+
+    fn client(conv: u32, token: u32) -> Control {
+        let mut client = Control::new(conv, token, &KcpConfig::default());
+        client.update(0, &mut |_| {});
+        client
     }
 
     fn flushed(control: &mut Control) -> Vec<Vec<u8>> {
@@ -631,7 +635,7 @@ mod tests {
     fn rejected_segment_from_a_new_address_does_not_move_the_session() {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
-        let mut forger = Control::new(conv.get(), token.get() ^ 1, &KcpConfig::default());
+        let mut forger = client(conv.get(), token.get() ^ 1);
         harness.deliver(10, B, &sent(&mut forger, b"forged"));
         assert_eq!(harness.rejected(Rejection::TokenMismatch), 1);
         assert_eq!(harness.server.stats(conv).unwrap().peer, A);
@@ -655,7 +659,7 @@ mod tests {
     #[test]
     fn unknown_conv_is_rejected_without_a_reply() {
         let mut harness = Harness::new();
-        let mut stranger = Control::new(0x1234, 0x5678, &KcpConfig::default());
+        let mut stranger = client(0x1234, 0x5678);
         harness.deliver(0, A, &sent(&mut stranger, b"hello?"));
         assert_eq!(harness.rejected(Rejection::UnknownConv), 1);
         assert!(harness.transmits().is_empty());
