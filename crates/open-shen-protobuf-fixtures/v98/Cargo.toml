@@ -1,0 +1,6 @@
+[package]
+name = "open-shen-protobuf-fixtures-v98"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
