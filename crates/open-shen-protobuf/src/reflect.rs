@@ -129,7 +129,7 @@ pub struct Numbering<'a> {
     pub origin: u16,
 }
 
-/// Ignores payload tables: a payload field encodes and decodes as its declared `bytes` kind.
+/// Payload tables are not built: a `Value::Payload` is dropped; give payloads as `Value::Bytes`.
 pub fn encode_dynamic(n: &Numbering<'_>, message: u32, m: &DynamicMessage, out: &mut Vec<u8>) {
     for (index, field) in fields_of(n.set, message).iter().enumerate() {
         if field.number == 0 {
