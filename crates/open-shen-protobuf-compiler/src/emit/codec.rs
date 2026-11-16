@@ -394,12 +394,13 @@ impl Codec<'_> {
             return;
         }
         if let Some((variant, oneof_field)) = self.oneof_variant(id, field) {
-            let binding = if is_copy(&leaf) {
-                Val::place("*v")
+            // A copied binding, since `*v.0` parses as `*(v.0)`.
+            let (borrow, binding) = if is_copy(&leaf) {
+                ("", Val::place("v"))
             } else {
-                Val::reference("v")
+                ("&", Val::reference("v"))
             };
-            let guard = format!("let Some({variant}(v)) = &m.{oneof_field}");
+            let guard = format!("let Some({variant}(v)) = {borrow}m.{oneof_field}");
             self.guarded(w, &guard, &leaf, &binding, wire, shift, mode);
             return;
         }
