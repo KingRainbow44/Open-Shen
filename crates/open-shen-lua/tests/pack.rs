@@ -57,10 +57,7 @@ fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
 #[test]
 #[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn every_script_in_the_pack_compiles_and_every_group_extracts() {
-    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-        eprintln!("not run: OPEN_SHEN_TEST_PACK is unset");
-        return;
-    };
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
     let scripts = Path::new(&pack).join("Scripts");
     let cache = ScriptCache::preload(&scripts).unwrap();
     let constants = CONSTANT_TABLES
