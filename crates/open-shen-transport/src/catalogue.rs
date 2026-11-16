@@ -1,5 +1,15 @@
 //! Every subject constant, one module per serving service.
 
+pub mod game {
+    use crate::identity::ServiceKind;
+    use crate::proto::{TunnelOpenReq, TunnelOpenRsp};
+    use crate::typed::InstanceRpc;
+
+    /// `R.game.{id}.tunnel.open`, asked by a gate before it dials that game.
+    pub const TUNNEL_OPEN: InstanceRpc<TunnelOpenReq, TunnelOpenRsp> =
+        InstanceRpc::new(ServiceKind::Game, "tunnel.open");
+}
+
 pub mod server {
     use open_shen_common::proto::{PingReq, PingRsp};
 
@@ -23,9 +33,11 @@ mod tests {
         let regional = ServiceKind::ALL
             .into_iter()
             .filter(|kind| !kind.is_global());
-        regional
+        let mut subjects: Vec<Subject> = regional
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
-            .collect()
+            .collect();
+        subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
+        subjects
     }
 
     #[test]
