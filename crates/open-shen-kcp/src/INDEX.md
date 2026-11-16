@@ -27,7 +27,7 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 - `server.rs`: `KcpServer`, the session table keyed by `Conv`: connects, limits, peer address
   moves, idle, dead link and wait-send closes, `close_after_flush`, events and transmits.
   - [ ] **In-game:** start the 7.2 client against the gate; the login screen proceeds past
-    connecting, and the gate log shows `Connected` followed by the session's form as `Checked`.
+    connecting, and the gate's debug log shows `connected` then `form: Checked` for the session.
   - [ ] **In-game:** with the client behind a NAT, delete its UDP mapping on the NAT host
     (`conntrack -D -p udp --dport <gate port>`) while logged in, then keep walking; the session
     continues from the new source port with no disconnect.

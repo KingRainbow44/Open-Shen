@@ -352,7 +352,11 @@ impl KcpServer {
         if self.config.pin_peer_address && session.peer != from {
             return Err(Rejection::PeerMismatch);
         }
+        let undecided = session.control.form().is_none();
         session.control.input(datagram)?;
+        if let (true, Some(form)) = (undecided, session.control.form()) {
+            debug_span!("session", conv = conv.get()).in_scope(|| debug!("form: {form:?}"));
+        }
 
         // Moved only after the conv and token passed, unlike the official server.
         session.peer = from;
