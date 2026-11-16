@@ -131,8 +131,12 @@ impl ScriptCache {
     /// Logs a script's failure at `error!` the first time that path fails in this process.
     pub(crate) fn report(&self, path: &str, failure: &LuaError) {
         let mut reported = self.reported.lock().unwrap_or_else(PoisonError::into_inner);
-        if reported.insert(path.to_owned()) {
-            error!("{failure}");
+        if !reported.insert(path.to_owned()) {
+            return;
+        }
+        match failure {
+            LuaError::Memory { .. } => error!("{path}: {failure}"),
+            _ => error!("{failure}"),
         }
     }
 }
