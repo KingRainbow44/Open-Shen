@@ -37,7 +37,8 @@ integration tested with it."
 
 Builds `src/open-shen-client`, one package: a `cdylib` with lib name `openshen`, AGPL-3.0-only like
 the workspace. It is the patch DLL that the 7.2 client loads in place of its own `Astrolabe.dll`,
-so the client trusts this deployment's RSA keys and talks to its HTTP origin. Its pure parts
+whose exports it forwards to the renamed original, so the client trusts this deployment's RSA keys
+and talks to its HTTP origin. Its pure parts
 (runtime config, key config parsing, pattern scanning, PE sections, URL rules) build and are
 tested on Linux; its hooks compile only for Windows. No server depends on it.
 
@@ -104,13 +105,14 @@ src/open-shen-client/
   Cargo.toml          lib name "openshen", crate-type ["cdylib", "rlib"], license.workspace
   INDEX.md
   config.example.toml every key with its default, copied beside the game executable
-  build.rs            resources/keys -> $OUT_DIR/server_key.bin, sdk_key.xml
+  build.rs            resources/keys -> $OUT_DIR/server_key.bin, sdk_key.xml; export forwarders
   examples/scan.rs    offline signature report for a client executable
   src/lib.rs          pure modules always, `#[cfg(windows)] mod win`
   src/config.rs       PatchConfig, Origin, Scheme, Console, command line overrides
   src/keys.rs         PatchKeys, embedded keys, parse_patch_config, server_key_blob_from_pem
   src/pattern.rs      Pattern, PatternError, find_all
   src/pe.rs           PeHeaders, SectionHeader, PeError
+  src/proxy.rs        ORIGINAL_DLL, ASTROLABE_EXPORTS, export_arg
   src/sites.rs        Site, Section, Need, Signature, SIGNATURES
   src/scan.rs         SectionView, Resolution, SiteReport, ScanReport
   src/redirect.rs     rewrite_url, host_is_redirected, is_blocked_dispatch_host, secure_flag
@@ -131,6 +133,32 @@ The scaffold already is this package (an empty `cdylib` named `openshen` under `
 workspace glob `src/*` covers it. The `rlib` crate type lets `cargo test --workspace` and the
 `scan` example link the pure modules on Linux, where the `cdylib` builds as an empty
 `libopenshen.so`.
+
+### Loading as `Astrolabe.dll` (`src/proxy.rs`)
+
+The patch loads early by taking the place of the client's own `Astrolabe.dll`, which the game
+P/Invokes by name (human). `openshen.dll` exports every name the 7.2 client's `Astrolabe.dll`
+exports, each one a PE forwarder to the same name in `Astrolabe.dll.orig`, the original renamed
+beside it (human). The loader resolves a forwarder when the game looks the name up, so the
+original's code runs unchanged and the patch carries none of it.
+
+```rust
+/// The client's `Astrolabe.dll`, renamed; the forwarders load it by this name.
+pub const ORIGINAL_DLL: &str = "Astrolabe.dll.orig";
+/// Every export of the 7.2 client's `Astrolabe.dll`, sorted.
+pub const ASTROLABE_EXPORTS: [&str; 47];
+/// `/EXPORT:<name>=Astrolabe.dll.orig.<name>`, the MSVC linker's forwarder syntax.
+pub fn export_arg(name: &str) -> String;
+```
+
+`build.rs` includes `proxy.rs` with `#[path]` and, for an msvc target only, prints one
+`cargo::rustc-cdylib-link-arg=` per name with `export_arg`. They are `/EXPORT` arguments, not a
+`.def` file, because rustc already passes its own `.def` for `DllMain` (agent). The loader splits
+a forwarder at its last dot and appends no `.dll` to a name that has one, so the target loads as
+`Astrolabe.dll.orig`. The list is read from the installed client's `Astrolabe.dll` (47 names on
+7.2, all `Astrolabe_*`); the game binds them by name, so ordinals are not kept. A client build that
+adds an export adds it here, and `llvm-readobj --coff-exports` on the built DLL shows each name as
+forwarded.
 
 ### Key material
 
@@ -262,13 +290,13 @@ pub enum ConfigError {
 ### Asking the server for its keys (`win/fetch.rs`)
 
 Before any hook is installed, the init thread requests `GET /starlight/patchConfig` from the
-configured address and port with the DLL's own WinHTTP session, each attempt with a 3 s timeout
-(agent): over `http` first, and over `https` only when the plain request gets no HTTP response at
-all (connection refused, reset or timed out); any HTTP status ends the fetch (the ledger's order).
-A `200` whose body passes `parse_patch_config` gives `PatchKeys { source: Fetched, .. }` and
-replaces the embedded keys for this run. A 404, any other status, a connection failure on both
-schemes, or a body that does not parse (bad JSON, a `checkSignKey` that is not RSA-2048 with
-e = 65537) logs `warn!` with the reason and uses `embedded()`; none of these is fatal. The
+configured address and port with the DLL's own WinHTTP session, with a 3 s timeout per WinHTTP
+phase (agent), over one scheme only (human): `https` when `https = true`, with no plain `http`
+attempt, and `http` only when `https` is off. A `200` whose body passes `parse_patch_config` gives
+`PatchKeys { source: Fetched, .. }` and replaces the embedded keys for this run. A 404, any other
+status, no response at all (connection refused, reset, timed out, a failed TLS handshake), or a
+body that does not parse (bad JSON, a `checkSignKey` that is not RSA-2048 with e = 65537) logs
+`warn!` with the reason and uses `embedded()`; none of these is fatal. The
 fetch runs before the WinHTTP hooks exist, so it is never redirected or flag-stripped.
 
 ### Patch points and how they are found
@@ -466,11 +494,12 @@ loads it, and the repository holds no client executable names (human). Init, in 
 3. Keys: `fetch` (above), then log the key source and `fingerprint(&keys.server)`; store the keys
    in a `OnceLock<PatchKeys>` the hooks read.
 4. `memprotect::restore()`: the client's protector hooks `NtProtectVirtualMemory`, which detour
-   calls to make code writable; rebuild its first 8 bytes from the neighbouring system call stub
-   (`NtQuerySection`, or `NtPulseEvent` under Wine, detected by the `wine_get_version` export) with
-   `syscall::protect_stub_head`, which keeps the neighbour's bytes and decrements the system call
-   number in byte 4, and gives `None` for a neighbour that does not start `4C 8B D1 B8`. A head
-   that already matches is not rewritten.
+   calls to make code writable. A head that still starts `4C 8B D1 B8` (`syscall::is_stub_head`)
+   is intact and never rewritten. Otherwise rebuild its first 8 bytes from the neighbouring system
+   call stub, `NtQuerySection` on Windows and under Wine alike (Wine numbers its system calls as
+   Windows does), with `syscall::protect_stub_head`, which keeps the neighbour's bytes and
+   decrements the system call number in byte 4, and gives `None` for a neighbour that does not
+   start `4C 8B D1 B8`.
 5. Read `PeHeaders` at the module base; for each `Signature` in table order, view the section at
    `base + virtual_address` for `mapped_len` bytes, `resolve`, and log the `SiteReport`. Load
    `ws2_32.dll` and `winhttp.dll` and look up the four exports.
@@ -539,11 +568,12 @@ It needs only the rustup target, no linker. Without the target it is reported as
 Generic, for any machine (launching the game itself is in the local instructions):
 
 1. Build `openshen.dll`.
-2. Find the client's own `Astrolabe.dll` (in the client's plugins folder, or beside the executable;
-   the first in-game check settles which copy the game loads). Rename it to `Astrolabe.dll.orig`
-   once; never overwrite the backup.
-3. Copy `openshen.dll` in its place as `Astrolabe.dll`, and `config.example.toml` beside the
-   executable as `config.toml` when the server is not on `localhost:8080`.
+2. Find the client's own `Astrolabe.dll` in `GenshinImpact_Data/Plugins/` (another copy under
+   `BeyondAssets/` belongs to an editor tool and is left alone). Rename it to
+   `Astrolabe.dll.orig` in the same folder once; never overwrite the backup.
+3. Copy `openshen.dll` in its place as `Astrolabe.dll`, so the forwarders find
+   `Astrolabe.dll.orig`, and `config.example.toml` beside the executable as `config.toml` when the
+   server is not on `localhost:8080`.
 4. Start the game the local way and read `open-shen-patch.log` before anything else.
 5. Restore `Astrolabe.dll.orig` before an official update, so the launcher sees an intact install.
 
@@ -611,6 +641,8 @@ Unit tests, all on Linux:
   `the_secure_flag_is_stripped_only_for_an_http_origin`.
 - `syscall.rs`: `protect_stub_head_decrements_the_neighbours_syscall_number`
   (`4C 8B D1 B8 51 00 00 00` gives `4C 8B D1 B8 50 00 00 00`).
+- `proxy.rs`: `export_arg_forwards_a_name_to_the_same_name_in_the_original`,
+  `the_export_list_is_the_47_sorted_astrolabe_names_of_the_7_2_client`.
 
 Nothing in `win/` gets a unit test (testing.md: wiring and behaviour only visible against the real
 client). Offline check, a task step rather than a test: the `scan` example against the 7.2 client
@@ -643,6 +675,11 @@ In-game checks, recorded on `src/open-shen-client/src/INDEX.md` under the file n
   kept and login succeeds.
 - [ ] **In-game:** (`win/mod.rs`) restore `Astrolabe.dll.orig`; the client starts as before the
   patch.
+- [ ] **In-game:** (`proxy.rs`) deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a
+  listener on the origin; the client reaches its login screen, and the patch log shows
+  `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
+- [ ] **In-game:** (`win/fetch.rs`) with `https = true` and a plain HTTP listener on the port, the
+  listener receives no plain `GET /starlight/patchConfig` and the patch log names the embedded keys.
 
 ## References
 
@@ -684,6 +721,9 @@ README-level description only.
   method table, and confirm the `ServerKeyLoad` registers and relocatable bytes; `examples/scan.rs`
   reports every site `ok`; record the report in `INDEX.md`.
 - [x] `redirect.rs` and `syscall.rs`: tests, then implementation.
+- [ ] `proxy.rs` and the forwarders in `build.rs`: tests, then implementation; the built DLL
+  forwards every export of the client's `Astrolabe.dll`.
+- [ ] `win/fetch.rs`: the key fetch uses the configured scheme only.
 - [x] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks`, `dns`,
   `security` with the register stub, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
@@ -694,11 +734,6 @@ README-level description only.
 
 Raised by the review of the first build; the code keeps the plan's behaviour until answered.
 
-- The fetch tries `http` first even when `https = true`. A TLS listener such as 038's Caddy
-  answers plain HTTP with a 400, which ends the fetch, so an HTTPS deployment always gets the
-  embedded keys. It is also a downgrade: whoever answers the plain request first supplies the
-  server and SDK keys the client then trusts, against principle 3. Should `https = true` try
-  `https` first, or only?
 - `ServerKeyLoad` is found by its function's first 80 bytes plus a fixed `+0x2bf2`, and its
   registers (`rdi`, `rbx`) are named once for the whole table. A later build that keeps that
   prologue but changes the body resolves `ok` and gets a jump written mid-instruction: a crash,
@@ -714,9 +749,6 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
 - The failure path's `MessageBoxW` blocks only the init thread, so the client keeps running
   unhooked until the box is closed. Exit first, suspend the game's threads, or keep the order?
 - `DllMain` returns FALSE when the init thread cannot start, where this plan says TRUE. Which?
-- The client's own `Astrolabe.dll` exports 38 `Astrolabe_*` functions the game calls by P/Invoke;
-  `openshen.dll` exports none of them. Forward them to `Astrolabe.dll.orig`, or load the patch
-  some other way?
 - `rewrite_url` keeps a query or fragment that follows the authority directly
   (`https://hoyoverse.com?lang=en` gives `<origin>?lang=en`), where the redirect rules say "the
   bare origin". Keep it?
