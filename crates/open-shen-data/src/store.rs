@@ -198,6 +198,10 @@ impl Store {
         forward!(self.uid_for_account(account))
     }
 
+    pub async fn uid_row(&self, uid: Uid) -> Result<Option<UidRow>, DataError> {
+        forward!(self.uid_row(uid))
+    }
+
     pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError> {
         forward!(self.player_uid_exists(uid))
     }

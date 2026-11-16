@@ -315,6 +315,7 @@ suite!(
         purging_an_account_frees_its_names,
         block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit,
         uid_created_at_and_exists_read_the_player_uid_row,
+        uid_row_reads_the_ban_and_delete_columns_by_uid,
         an_append_with_a_queued_request_id_returns_the_original_seq,
         the_same_request_id_on_two_uids_queues_on_both,
         appends_without_a_request_id_are_never_deduplicated,
@@ -1682,6 +1683,32 @@ async fn uid_created_at_and_exists_read_the_player_uid_row(db: &TestDb) {
     let unknown = Uid(uid.0 + 1);
     assert!(!store.player_uid_exists(unknown).await.unwrap());
     assert_eq!(store.uid_created_at(unknown).await.unwrap(), None);
+}
+
+async fn uid_row_reads_the_ban_and_delete_columns_by_uid(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(9), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .set_uid_ban(uid, Some(UnixMillis(500)), "botting")
+        .await
+        .unwrap();
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(20))
+        .await
+        .unwrap();
+    let row = store.uid_row(uid).await.unwrap().unwrap();
+    assert_eq!(
+        row,
+        store.uid_for_account(AccountId(9)).await.unwrap().unwrap()
+    );
+    assert_eq!(row.banned_until, Some(UnixMillis(500)));
+    assert_eq!(row.ban_reason.as_deref(), Some("botting"));
+    assert_eq!(row.deleted_at, Some(UnixMillis(10)));
+    assert_eq!(row.purge_after, Some(UnixMillis(20)));
+    assert_eq!(store.uid_row(Uid(uid.0 + 1)).await.unwrap(), None);
 }
 
 async fn an_append_with_a_queued_request_id_returns_the_original_seq(db: &TestDb) {

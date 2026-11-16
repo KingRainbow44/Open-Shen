@@ -88,6 +88,8 @@ const DELETE_AUDIT_BEFORE: &str = "DELETE FROM admin_audit WHERE at < $1 RETURNI
 
 const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
     purge_after FROM player_uid WHERE account_id = $1";
+const UID_ROW: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
+    purge_after FROM player_uid WHERE uid = $1";
 // Uids below `first` are reserved, so they never seed the next one.
 const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
     SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
@@ -552,18 +554,16 @@ where
             .bind(i64::from(account.0))
             .fetch_optional(&self.pool)
             .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let columns = Columns::new(&row, "player_uid", format!("for account {account}"));
-        Ok(Some(UidRow {
-            uid: Uid(columns.u32("uid")?),
-            account_id: AccountId(columns.u32("account_id")?),
-            banned_until: columns.opt_millis("banned_until")?,
-            ban_reason: columns.opt_text("ban_reason")?,
-            deleted_at: columns.opt_millis("deleted_at")?,
-            purge_after: columns.opt_millis("purge_after")?,
-        }))
+        row.map(|row| uid_row(&row, format!("for account {account}")))
+            .transpose()
+    }
+
+    pub async fn uid_row(&self, uid: Uid) -> Result<Option<UidRow>, DataError> {
+        let row = sqlx::query(UID_ROW)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| uid_row(&row, uid)).transpose()
     }
 
     pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError> {
@@ -1195,6 +1195,25 @@ where
         updated_at: columns.millis("updated_at")?,
         password_changed_at: columns.millis("password_changed_at")?,
         country: columns.text("country")?,
+    })
+}
+
+fn uid_row<R>(row: &R, key: impl Display) -> Result<UidRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let columns = Columns::new(row, "player_uid", key);
+    Ok(UidRow {
+        uid: Uid(columns.u32("uid")?),
+        account_id: AccountId(columns.u32("account_id")?),
+        banned_until: columns.opt_millis("banned_until")?,
+        ban_reason: columns.opt_text("ban_reason")?,
+        deleted_at: columns.opt_millis("deleted_at")?,
+        purge_after: columns.opt_millis("purge_after")?,
     })
 }
 
