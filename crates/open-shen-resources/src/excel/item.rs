@@ -86,8 +86,10 @@ mod tests {
     const ROWS: &str = r#"[
         {"name": "CONST_VALUE_GAME_TIME_PER_DAY", "value": ["24", "", "", "", "", ""]},
         {"name": "CONST_VALUE_INIT_GAME_TIME", "value": ["7.31", "", "", "", "", ""]},
-        {"name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM", "value": ["1000", "40", "40", "40", "40", "40"]},
-        {"name": "CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM", "value": ["3", "0.5", "3:133002259", "", "", ""]}
+        {"name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM",
+         "value": ["1000", "40", "40", "40", "40", "40"]},
+        {"name": "CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM",
+         "value": ["3", "0.5", "3:133002259", "", "", ""]}
     ]"#;
 
     fn values(json: &str) -> ConstValues {
@@ -136,7 +138,8 @@ mod tests {
 
     #[test]
     fn speed_limits_need_all_six_slots() {
-        let short = r#"[{"name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM", "value": ["1000", "40", "40", "40", "40", ""]}]"#;
+        let short = r#"[{"name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM",
+                         "value": ["1000", "40", "40", "40", "40", ""]}]"#;
 
         assert_eq!(values(short).speed_limits(), None);
         assert_eq!(values("[]").speed_limits(), None);
