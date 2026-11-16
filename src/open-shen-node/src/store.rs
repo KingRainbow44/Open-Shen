@@ -100,6 +100,8 @@ pub struct AnnouncedHome {
 pub struct ReannounceOutcome {
     pub conflicting_players: Vec<Uid>,
     pub conflicting_homes: Vec<Uid>,
+    /// Players the announcer won from another game, which must be kicked there.
+    pub displaced_players: Vec<(ServerId, Uid)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -196,12 +198,16 @@ impl NodeStore {
                 .map(|entry| (entry.game, entry.epoch));
             if let Some((holder, epoch)) = existing
                 && self.servers.is_game(holder)
-                && keeps_existing(holder, epoch, game.id, player.epoch)
             {
-                if holder != game.id {
-                    outcome.conflicting_players.push(player.uid);
+                if keeps_existing(holder, epoch, game.id, player.epoch) {
+                    if holder != game.id {
+                        outcome.conflicting_players.push(player.uid);
+                    }
+                    continue;
                 }
-                continue;
+                if holder != game.id {
+                    outcome.displaced_players.push((holder, player.uid));
+                }
             }
             let entry = PlayerEntry {
                 state,
@@ -461,6 +467,7 @@ mod tests {
         );
 
         assert_eq!(outcome.conflicting_players, [Uid(8)]);
+        assert_eq!(outcome.displaced_players, [(sid(1), Uid(7))]);
         assert_eq!(outcome.conflicting_homes, [Uid(8)]);
         assert_eq!(store.locate(Uid(7)).unwrap().game, sid(2));
         assert_eq!(store.locate(Uid(8)).unwrap().game, sid(1));

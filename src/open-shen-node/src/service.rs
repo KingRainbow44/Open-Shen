@@ -19,7 +19,7 @@ use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
     QueueGroup, Request, Scope, Sender, ServerId, ServerState, Service, ServiceKind, Subscription,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{CloseReason, Retcode, Uid};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
@@ -495,6 +495,15 @@ impl Node {
             })
             .collect();
         let outcome = self.store.reannounce(&request.sender, &players, &homes);
+        let relogin = CloseReason::ServerRelogin.code();
+        for (holder, uid) in outcome.displaced_players {
+            if let Err(error) = self.send_kick(holder, uid, relogin).await {
+                warn!(
+                    "kick of displaced {uid} not sent to game {}: {error}",
+                    holder.get()
+                );
+            }
+        }
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
         let reply = ReannounceRsp {
             retcode: Retcode::SUCC.0,
@@ -544,19 +553,9 @@ impl Node {
     async fn on_kick(&mut self, request: Request<KickPlayerReq, KickPlayerRsp>) {
         let (uid, reason) = (Uid(request.message.uid), request.message.reason);
         let mut outcome = KickOutcome::NOT_ONLINE;
-        if let Some(entry) = self.store.locate(uid) {
-            let topic = self.broker.topic_to(&game::PLAYER_KICK, entry.game);
-            let notify = KickPlayerNotify {
-                uid: uid.0,
-                reason,
-                ..KickPlayerNotify::default()
-            };
-            let context = Context::for_player(uid);
-            if let Err(error) = self.broker.publish(&topic, &notify, &context).await {
-                warn!(
-                    "kick of {uid} not sent to game {}: {error}",
-                    entry.game.get()
-                );
+        if let Some(game) = self.store.locate(uid).map(|entry| entry.game) {
+            if let Err(error) = self.send_kick(game, uid, reason).await {
+                warn!("kick of {uid} not sent to game {}: {error}", game.get());
                 answer(request.fail(FailStatus::Internal, &error.to_string()).await);
                 return;
             }
@@ -569,6 +568,17 @@ impl Node {
             ..KickPlayerRsp::default()
         };
         answer(request.reply(&reply).await);
+    }
+
+    async fn send_kick(&self, game: ServerId, uid: Uid, reason: u32) -> Result<(), BrokerError> {
+        let topic = self.broker.topic_to(&game::PLAYER_KICK, game);
+        let notify = KickPlayerNotify {
+            uid: uid.0,
+            reason,
+            ..KickPlayerNotify::default()
+        };
+        let context = Context::for_player(uid);
+        self.broker.publish(&topic, &notify, &context).await
     }
 
     async fn on_count(&mut self, request: Request<OnlineCountReq, OnlineCountRsp>) {
@@ -965,6 +975,56 @@ mod tests {
         assert_eq!(
             (notify.uid, notify.reason),
             (7, CloseReason::ServerKick.code())
+        );
+        node.stop().await;
+    }
+
+    async fn reannounce(game_server: &Broker, uid: u32, epoch: u64) -> ReannounceRsp {
+        let player = PlayerStatus {
+            uid,
+            presence: PlayerPresence::ONLINE,
+            login_epoch: epoch,
+            ..PlayerStatus::default()
+        };
+        let request = ReannounceReq {
+            players: vec![player],
+            ..ReannounceReq::default()
+        };
+        let route = game_server.route(&node::PLAYER_REANNOUNCE);
+        game_server
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reannounce_conflict_kicks_the_player_on_the_losing_game() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (first, second) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Game, 2),
+        );
+        register(&first).await;
+        register(&second).await;
+        let kick_topic = first.topic_to(&game::PLAYER_KICK, ServerId::new(1).unwrap());
+        let mut kicks = first
+            .subscribe(&kick_topic, Delivery::Fanout)
+            .await
+            .unwrap();
+        reannounce(&first, 7, 10).await;
+
+        let reply = reannounce(&second, 7, 20).await;
+        let notify = tokio::time::timeout(WAIT, kicks.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        assert!(reply.conflicting_uids.is_empty());
+        assert_eq!(
+            (notify.uid, notify.reason),
+            (7, CloseReason::ServerRelogin.code())
         );
         node.stop().await;
     }
