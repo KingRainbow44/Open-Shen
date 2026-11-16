@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use tracing::warn;
 
 use crate::error::PackError;
 use crate::json::read_json;
@@ -15,6 +16,9 @@ pub enum NameKind {
     Avatar,
     Quest,
     Scene,
+    /// A kind a newer pack added; its rows are dropped when the index is built.
+    #[serde(other)]
+    Unknown,
 }
 
 /// The text map languages of the 7.2 client; the file suffix is the upper-case name.
@@ -124,8 +128,12 @@ impl NameIndex {
             if !pack.exists(&path) {
                 continue;
             }
-            match read_json(pack, &path) {
+            match read_json::<Vec<NameRow>>(pack, &path) {
                 Ok(rows) => {
+                    let unknown = rows.iter().filter(|r| r.kind == NameKind::Unknown).count();
+                    if unknown > 0 {
+                        warn!("{path}: {unknown} names of an unknown kind, skipped");
+                    }
                     languages.insert(lang, rows);
                 }
                 Err(error) => errors.push(error),
@@ -177,6 +185,7 @@ impl NameIndex {
 fn sorted_entries(rows: Vec<NameRow>) -> Box<[NameEntry]> {
     let mut entries: Vec<NameEntry> = rows
         .into_iter()
+        .filter(|row| row.kind != NameKind::Unknown)
         .map(|row| NameEntry {
             kind: row.kind,
             id: row.id,
@@ -334,6 +343,25 @@ mod tests {
         );
         assert_eq!(
             index.lookup(NameKind::Avatar, Lang::En, "hilichurl"),
+            NameMatch::None
+        );
+    }
+
+    #[test]
+    fn a_name_row_of_an_unknown_kind_is_dropped() {
+        let rows: Vec<NameRow> = serde_json::from_str(
+            r#"[
+                {"kind": "ITEM", "id": 101, "name": "Iron Chunk"},
+                {"kind": "FURNITURE", "id": 102, "name": "Iron Chair"}
+            ]"#,
+        )
+        .unwrap();
+
+        let index = english(rows);
+
+        assert_eq!(index.len(), 1);
+        assert_eq!(
+            index.lookup(NameKind::Unknown, Lang::En, "iron"),
             NameMatch::None
         );
     }
