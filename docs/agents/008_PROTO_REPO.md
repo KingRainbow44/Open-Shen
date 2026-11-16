@@ -877,3 +877,39 @@ In-game checks:
   target directory, payload codecs included, took 78.2 s, 65.3 s and 65.0 s on 32 threads with
   other agents' builds holding the load at 10 to 16; the same build without the annotations, run
   right after at load 18, took 83.3 s. Over the 60 s budget, and the load swamps the difference.
+- [11-16-2026] (15:13:15) Review fixes. `incremental` took every base file named like `define`,
+  so it paired `define_base.proto`'s renumbered types by number (7.2 `Quest` field 14, a singular
+  `uint32`, was bound to `repeated lacked_place_list`). It takes `define.proto` only now, and no
+  pair left differs from base in type or label (530 pairs). Regenerated `v72`: 3125 compared
+  names (was 3232). Against upstream's comparer output for the same dump, 2832 agree, 36 differ,
+  257 are only here and 1044 only upstream. Of the 36, 24 are spellings base corrects or keeps
+  (`Channeller` 7 times, `equiped`, `argee`, `paraVal`, `timeRange`, the dropped
+  `WIDGET_EXTRA_CD_TYPE`, ...) and 12 are other names nobody has checked: `BFCCFGHNPML`,
+  `CEIAJCNCHAA`, `DBHDPLNDIBM`, `DJCELAIEOLN`, `DMENPKCICPH`, `DPPMOIMHGFP`, `EGEBHCGPOJO`,
+  `FODLKJPGPHO`, `KIFPOBNPMNI`, `LPHBCLBCEJG`, `PEKPHDNJNHE`, `PNPIBJGDAMD`. The entry above
+  called most of the 37 typos; it counted none of these. `EGEBHCGPOJO` stays
+  `cand_skill_depot_id_list`, now from shared `AvatarInfo` field 36, so it follows 009 Open
+  question 3. On Starlight-Protocol's V70 dump: 223 of upstream's 412, all equal, plus 10.
+- Dump names are read with upstream's separators and skipping rule; the ported files do not
+  change. The field hash uses the port's own tokens; the `v72` output is the same byte for byte.
+- Payload mappings: the entry above was wrong that the mixins share one handler.
+  `serverCommonInvokeHandler` dispatches to each mixin's `handleMixinInvokeEntry`, and 14 parse
+  their own message: `AVATAR_STEER_BY_CAMERA`, `COST_STAMINA`, `ELEMENT_SHIELD`, `GLOBAL_SHIELD`,
+  `SHIELD_BAR`, `WIND_SEED_SPAWNER`, `FIELD_ENTITY_COUNT_CHANGE`, `SCENE_PROP_SYNC`,
+  `DO_ACTION_BY_SELF_MODIFIER_ELEMENT_DURABILITY_RATIO`, `FIREWORKS_LAUNCHER`,
+  `ATTACK_RESULT_CREATE_COUNT`, `AVATAR_COMBAT`, `ERASE_BRICK_ACTIVITY`, `BREAKOUT`. That makes
+  55 (17 combat, 38 ability), all pinned by the facade test. Not every version has each message,
+  so fewer are typed there: v72 41, v65 48, v66 49, v70 50. The other 14 in v72 decode as `Raw`:
+  `AbilityMetaSpecialFloatArgument`, `AbilityMetaReInitOverrideMap`, `AbilityMetaSetKilledState`,
+  `AbilityMetaAddAbility`, `AbilityMetaSetModifierApplyEntityId`, `AttackResultCreateCount` and
+  eight combat events (`EvtSyncEntityPositionInfo`, `EvtCombatSteerMotionInfo`,
+  `EvtCombatForceSetPosInfo`, `EvtCompensatePosDiffInfo`, `EvtMonsterDoBlink`,
+  `EvtFixedRushMove`, `EvtSyncTransform`, `EvtGrapplingHookMove`). The entry above did not say
+  so. The lock and `v72/proto/` are unchanged.
+- Build time with the 55 mappings, clean debug build of base and v72: 74 s and 76 s starting at
+  load 2, and 58.7 s starting at load 13; without the annotations, 82 s starting at load 12. The
+  runs spread more than the annotations could account for, and every one but one is over the
+  60 s budget. Recorded in 007 with an Open question there.
+- Kept as is: the earlier commits that put design changes into a progress note commit, since
+  rewriting them means rewriting the branch history; this round's design went in first, on its
+  own.
