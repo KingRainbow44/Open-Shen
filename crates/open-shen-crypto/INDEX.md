@@ -1,0 +1,12 @@
+# Index of `open-shen-crypto/`
+
+Region and session XOR pads, Ec2b, RSA key loading and signing, Argon2id password hashing.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `STARLIGHT-LICENSE`: MIT notice for the Ec2b tables ported from Starlight.
+- `src/lib.rs`: Re-exports only.
