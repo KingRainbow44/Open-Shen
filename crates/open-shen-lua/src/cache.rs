@@ -117,11 +117,14 @@ impl ScriptCache {
         groups.insert(path.to_owned(), entry);
     }
 
-    /// Drops extracted group structs unused for `idle`; bytecode stays. Called from a timer.
+    /// Drops group structs no `Vm` holds and none fetched for `idle`; bytecode stays.
     pub fn evict_idle(&self, idle: Duration, now: Instant) -> usize {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         let before = groups.len();
-        groups.retain(|_, entry| now.saturating_duration_since(entry.last_used) < idle);
+        groups.retain(|_, entry| {
+            Arc::strong_count(&entry.group) > 1
+                || now.saturating_duration_since(entry.last_used) < idle
+        });
         before - groups.len()
     }
 
@@ -279,6 +282,18 @@ mod tests {
         assert!(cache.group(GROUP_PATH).is_none());
         assert!(cache.group(other).is_some());
         assert!(cache.get(GROUP_PATH).is_ok());
+    }
+
+    #[test]
+    fn evict_idle_keeps_a_group_a_live_vm_still_holds() {
+        let cache = cache(&[(GROUP_PATH, GROUP_SOURCE)]);
+        let mut vm = vm(&cache);
+        vm.load_group(SceneId(3), GroupId(133001004)).unwrap();
+        let idle = Duration::from_secs(600);
+        let later = Instant::now() + idle;
+        assert_eq!(cache.evict_idle(idle, later), 0);
+        vm.unload(&ChunkKey::Group(GroupId(133001004)));
+        assert_eq!(cache.evict_idle(idle, later), 1);
     }
 
     struct TempDir(PathBuf);
