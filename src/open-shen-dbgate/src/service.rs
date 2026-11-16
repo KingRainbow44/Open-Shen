@@ -688,7 +688,7 @@ fn delete_player(shared: &Shared, req: UidReq) -> Result<Planned<UidStandingRsp>
 
 fn reactivate(shared: &Shared, req: UidReq) -> Result<Planned<UidStandingRsp>, InvalidRequest> {
     standing_reply(shared, req.uid, |store, uid| {
-        Box::pin(async move { ops::reactivate_player(&store, uid).await })
+        Box::pin(async move { ops::reactivate_player(&store, uid, UnixMillis::now()).await })
     })
 }
 
