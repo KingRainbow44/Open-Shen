@@ -24,9 +24,9 @@ impl Pattern {
         for token in text.split_whitespace() {
             let byte = match token {
                 "?" | "??" => None,
-                hex if hex.len() == 2 => Some(
-                    u8::from_str_radix(hex, 16).map_err(|_| PatternError::Token(token.into()))?,
-                ),
+                hex if hex.len() == 2 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
+                    Some(u8::from_str_radix(hex, 16).expect("two hex digits are a byte"))
+                }
                 _ => return Err(PatternError::Token(token.into())),
             };
             bytes.push(byte.unwrap_or(0));
@@ -72,6 +72,10 @@ mod tests {
         assert_eq!(
             Pattern::parse("48 zz"),
             Err(PatternError::Token("zz".into()))
+        );
+        assert_eq!(
+            Pattern::parse("48 +1"),
+            Err(PatternError::Token("+1".into()))
         );
         assert_eq!(
             Pattern::parse("48 ???"),
