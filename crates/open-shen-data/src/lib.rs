@@ -4,7 +4,15 @@ mod blob;
 #[cfg(any(feature = "sqlite", feature = "postgres"))]
 mod config;
 mod error;
+#[cfg(feature = "postgres")]
+mod postgres;
 mod rows;
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+mod sql;
+#[cfg(feature = "sqlite")]
+mod sqlite;
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+mod store;
 
 pub use blob::{BlobError, BlobKind, MAX_UNCOMPRESSED, SealedBlob};
 #[cfg(any(feature = "sqlite", feature = "postgres"))]
@@ -16,3 +24,5 @@ pub use rows::{
     OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow,
     TokenKind, TokenRow, UidRow,
 };
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+pub use store::Store;

@@ -1,0 +1,33 @@
+use std::str::FromStr;
+
+use sqlx::Sqlite;
+use sqlx::migrate::Migrator;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+
+use crate::config::is_in_memory_sqlite;
+use crate::sql::{SqlStore, migrate};
+use crate::{Backend, DataError, DatabaseConfig};
+
+pub type SqliteStore = SqlStore<Sqlite>;
+
+static MIGRATOR: Migrator = sqlx::migrate!("migrations/sqlite");
+
+impl SqliteStore {
+    pub(crate) async fn connect(config: &DatabaseConfig) -> Result<(Self, usize), DataError> {
+        let options = SqliteConnectOptions::from_str(&config.url)?
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true)
+            .busy_timeout(config.sqlite_busy_timeout);
+        let mut pool = SqlitePoolOptions::new()
+            .max_connections(config.pool_size(Backend::Sqlite))
+            .acquire_timeout(config.acquire_timeout);
+        if is_in_memory_sqlite(&config.url) {
+            pool = pool.idle_timeout(None).max_lifetime(None);
+        }
+        let pool = pool.connect_with(options).await?;
+        let applied = migrate(&MIGRATOR, &mut *pool.acquire().await?).await?;
+        Ok((Self { pool }, applied))
+    }
+}
