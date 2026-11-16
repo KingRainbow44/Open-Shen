@@ -270,9 +270,11 @@ impl SceneTables {
         });
         let mut points = HashMap::with_capacity(files.len());
         let mut other = 0;
+        let mut skipped = 0;
         for (name, file) in files {
             let Some(scene) = scene_of_file(&name) else {
-                warn!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
+                debug!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
+                skipped += 1;
                 continue;
             };
             other += file
@@ -281,6 +283,9 @@ impl SceneTables {
                 .filter(|point| point.kind == ScenePointKind::Other)
                 .count();
             points.insert(scene, file);
+        }
+        if skipped > 0 {
+            warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
         }
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
         load.finish(Self { scenes, points })
