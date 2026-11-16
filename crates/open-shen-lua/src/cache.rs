@@ -1,7 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::io::ErrorKind;
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -43,11 +40,9 @@ pub struct ScriptCache {
 }
 
 impl ScriptCache {
-    /// Blocking: reads and compiles every script under the root; run it in `spawn_blocking`.
-    pub fn preload(scripts_root: &Path) -> Result<Arc<Self>, LuaError> {
-        let mut sources = Vec::new();
-        read_scripts(scripts_root, scripts_root, &mut sources)?;
-        Ok(Arc::new(Self::compile(sources)))
+    /// Blocking: compiles every script, keyed by its path under `Scripts/`; no file I/O.
+    pub fn preload(sources: impl IntoIterator<Item = (String, Vec<u8>)>) -> Arc<Self> {
+        Arc::new(Self::compile(sources))
     }
 
     pub(crate) fn compile(sources: impl IntoIterator<Item = (String, Vec<u8>)>) -> Self {
@@ -143,52 +138,8 @@ impl ScriptCache {
 
 const UTF8_BOM: &[u8] = b"\xef\xbb\xbf";
 
-/// Every `.lua` file under `dir`, keyed by its `/`-separated path relative to `root`.
-fn read_scripts(
-    root: &Path,
-    dir: &Path,
-    sources: &mut Vec<(String, Vec<u8>)>,
-) -> Result<(), LuaError> {
-    let io_error = |path: &Path, source| LuaError::Io {
-        path: relative_display(root, path),
-        source,
-    };
-    let entries = fs::read_dir(dir).map_err(|source| io_error(dir, source))?;
-    for entry in entries {
-        let path = entry.map_err(|source| io_error(dir, source))?.path();
-        if path.is_dir() {
-            read_scripts(root, &path, sources)?;
-            continue;
-        }
-        if path.extension().is_none_or(|extension| extension != "lua") {
-            continue;
-        }
-        let relative = path.strip_prefix(root).unwrap_or(&path);
-        let Some(parts) = relative
-            .components()
-            .map(|component| component.as_os_str().to_str())
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Err(io_error(&path, ErrorKind::InvalidFilename.into()));
-        };
-        let source = fs::read(&path).map_err(|source| io_error(&path, source))?;
-        sources.push((parts.join("/"), source));
-    }
-    Ok(())
-}
-
-fn relative_display(root: &Path, path: &Path) -> String {
-    let relative = path.strip_prefix(root).unwrap_or(path);
-    if relative.as_os_str().is_empty() {
-        return ".".to_owned();
-    }
-    relative.display().to_string()
-}
-
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use open_shen_types::{GroupId, SceneId};
 
     use super::*;
@@ -312,59 +263,5 @@ mod tests {
         assert_eq!(cache.evict_idle(idle, later), 0);
         vm.unload(&ChunkKey::Group(GroupId(133001004)));
         assert_eq!(cache.evict_idle(idle, later), 1);
-    }
-
-    struct TempDir(PathBuf);
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn preload_errors_name_paths_relative_to_the_scripts_root() {
-        use std::os::unix::ffi::OsStrExt;
-
-        let root = TempDir(
-            std::env::temp_dir().join(format!("open-shen-lua-names-{}", std::process::id())),
-        );
-        let missing = ScriptCache::preload(&root.0).err().unwrap();
-        assert!(
-            matches!(&missing, LuaError::Io { path, .. } if path == "."),
-            "{missing}"
-        );
-
-        fs::create_dir_all(root.0.join("Gadget")).unwrap();
-        let name = std::ffi::OsStr::from_bytes(b"bad\xff.lua");
-        fs::write(root.0.join("Gadget").join(name), "x = 1").unwrap();
-        let error = ScriptCache::preload(&root.0).err().unwrap();
-        let LuaError::Io { path, source } = &error else {
-            panic!("{error}");
-        };
-        assert!(path.starts_with("Gadget/bad"), "{path}");
-        assert_eq!(source.kind(), std::io::ErrorKind::InvalidFilename);
-    }
-
-    #[test]
-    fn load_group_after_preload_reads_no_files() {
-        let root = TempDir(
-            std::env::temp_dir().join(format!("open-shen-lua-preload-{}", std::process::id())),
-        );
-        let group = root.0.join(GROUP_PATH);
-        fs::create_dir_all(group.parent().unwrap()).unwrap();
-        fs::write(&group, GROUP_SOURCE).unwrap();
-        fs::create_dir_all(root.0.join("Common")).unwrap();
-        fs::write(root.0.join("Common/Helper.lua"), "helper = 1").unwrap();
-
-        let cache = ScriptCache::preload(&root.0).unwrap();
-        fs::remove_dir_all(&root.0).unwrap();
-
-        assert!(cache.get("Common/Helper.lua").is_ok());
-        let script = vm(&cache)
-            .load_group(SceneId(3), GroupId(133001004))
-            .unwrap();
-        assert_eq!(script.gadgets[0].config_id.0, 4001);
     }
 }

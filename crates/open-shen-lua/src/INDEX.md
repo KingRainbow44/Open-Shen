@@ -1,7 +1,7 @@
 # Index of `src/`
 
-Sources of `open-shen-lua`. Every file read and compile happens in `ScriptCache::preload`; a `Vm`
-only loads bytecode from memory.
+Sources of `open-shen-lua`. No file I/O: `ScriptCache::preload` compiles the sources the resources
+reader read, and a `Vm` only loads bytecode from memory.
 
 ## Notes
 
