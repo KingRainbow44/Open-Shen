@@ -278,7 +278,7 @@ CREATE TABLE offline_op_dead (
 ```sql
 CREATE TABLE offline_op_trimmed (
     uid INTEGER PRIMARY KEY,
-    seq INTEGER NOT NULL                        -- highest seq a trim removed for this uid
+    seq INTEGER NOT NULL                        -- seq floor: no op for this uid at or below it
 );
 ```
 
@@ -620,7 +620,7 @@ delete lands above `upto` and keeps its row and its seq. A crash between them le
 copies, the mark and the live rows, and the retried trim skips the seqs already parked. Taking
 `upto` itself means a cursor above every seq the uid was given still sees the next op; an `upto`
 past the queue pushes the sequence ahead for good, and a number is never reused. The purge trims to
-the end, so its mark is the highest live seq instead. A dead seq with no live row is skipped. 029
+the end, so its mark is the highest live seq instead (agent). A dead seq with no live row is skipped. 029
 validates the list (every seq at most `upto`, reasons at most 1024 bytes).
 
 ### Connections and pooling
@@ -761,6 +761,8 @@ Postgres half as not run).
 - `a_lower_trim_never_lowers_the_trim_mark`
 - `a_trim_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
   append; SQLite on a temporary file, and Postgres)
+- `a_purge_never_deletes_an_op_appended_after_its_mark` (the same trigger, against the purge,
+  where the cap at the mark is the only guard)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_repeat_delete_keeps_the_first_grace`
 - `an_email_shaped_name_names_only_one_account`
@@ -833,7 +835,16 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 
 ## Open questions
 
-None.
+1. `purge_due_players` deletes the data, then clears `purge_after` guarded by `purge_after <=
+   now`. A `reactivate_player` between them leaves an active uid with no data, left out of the
+   result. Clearing first closes that, but a crash after it leaves data no rerun finds. The answer
+   on purge order set the row order only; keep the step order as built, or clear first?
+2. A trim raises the mark to `upto` itself, and `upto` above `i64::MAX` saturates to it. A mark of
+   `i64::MAX` leaves no next seq: on SQLite the next append writes a `REAL` seq and the uid's
+   queue can no longer be read, written or trimmed; on Postgres every later append fails with
+   bigint out of range. Neither 014 nor 029 bounds `upto`. Reject such an `upto` in 029 or the
+   store (with which error), cap the mark below `i64::MAX`, or end the sequence with its own
+   `DataError` the way `UidRangeExhausted` ends the uid range? Built as is until answered.
 
 ## Progress
 
@@ -876,3 +887,9 @@ None.
   from the highest live seq. The race test now expects the op appended after the mark above
   `upto`. All three new tests and the reworked race test were seen failing first; the suite ran
   against SQLite and Postgres 17. No new in-game checks.
+- [11-16-2026] (13:49:49) Review fixes. `a_purge_never_deletes_an_op_appended_after_its_mark`
+  runs the racing-append trigger against the purge, the one path where the cap at the mark in the
+  trim delete still matters; it was seen failing with the cap removed. The `offline_op_trimmed`
+  schema text names the mark as a seq floor, and the purge's live-row mark is tagged as the
+  agent's. The purge step order goes back to the open questions, beside the unbounded `upto`
+  mark. No new in-game checks.
