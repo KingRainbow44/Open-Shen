@@ -1133,8 +1133,9 @@ None.
 - Test changes: the sweep is tested through `Accounts::sweep(now)` with explicit times; a
   paused-clock test of `run_sweep` was dropped because tokio's auto-advance fires sqlx's pool
   acquire timeout (`PoolTimedOut`).
-  `a_banned_account_is_refused_at_verify_token_with_account_freeze` bans through the store, since `Accounts::ban` revokes the combo token first and verify then
-  answers `TOKEN_ERROR`. Without a broker, `banning_an_account_sends_account_changed_with_banned`,
+  `a_banned_account_is_refused_at_verify_token_with_account_freeze` bans through the store,
+  since `Accounts::ban` revokes the combo token first and verify then answers `TOKEN_ERROR`.
+  Without a broker, `banning_an_account_sends_account_changed_with_banned`,
   `setting_permissions_sends_account_changed` and `a_setting_put_is_listed_by_prefix` check the
   `changes()` channel or the store instead of a publish.
 - Not built: `start`, `run`, `SdkError` and one `Presence` per region (028's `Presence`, 011's
