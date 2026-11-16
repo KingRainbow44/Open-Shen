@@ -261,6 +261,8 @@ fn parse_der(der: &[u8]) -> Option<KeyFile> {
 mod tests {
     use std::path::PathBuf;
 
+    use rsa::sha2::Digest;
+
     use super::*;
 
     const SERVER_LEN: usize = 256;
@@ -550,5 +552,30 @@ mod tests {
             test_keys().server_public(),
             private("server.pem").to_public_key()
         );
+    }
+
+    fn committed_keys_dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/keys")
+    }
+
+    #[test]
+    fn committed_password_key_is_the_astaps_key() {
+        let der = fs::read(committed_keys_dir().join("password.der")).expect("password.der exists");
+        let digest: String = Sha256::digest(der)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            digest,
+            "9529cd2006ed7b4cfef4599ad7dc81942dbfaf3f478b85156afa94d03c01a446"
+        );
+        PasswordKey::load(&committed_keys_dir().join("password.der")).expect("password key loads");
+    }
+
+    #[test]
+    fn committed_key_set_loads_with_key_ids_2_to_5() {
+        let keys = RsaKeys::load(&committed_keys_dir()).expect("resources/keys loads");
+        let ids: Vec<_> = keys.key_ids().collect();
+        assert_eq!(ids, [KeyId(2), KeyId(3), KeyId(4), KeyId(5)]);
     }
 }
