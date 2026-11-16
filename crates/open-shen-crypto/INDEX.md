@@ -9,4 +9,4 @@ Region and session XOR pads, Ec2b, RSA key loading and signing, Argon2id passwor
 ---
 
 - `STARLIGHT-LICENSE`: MIT notice for the Ec2b tables ported from Starlight.
-- `src/lib.rs`: Re-exports only.
+- `src/`: The crate source, indexed in `src/INDEX.md`.
