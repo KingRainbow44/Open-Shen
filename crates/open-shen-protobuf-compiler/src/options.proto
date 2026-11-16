@@ -1,0 +1,18 @@
+syntax = "proto3";
+package open_shen;
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.MessageOptions {
+  uint32 command = 50100;
+  uint32 cmd_id = 50101;
+  bool standalone = 50102;
+}
+extend google.protobuf.FieldOptions {
+  string mask = 50110;
+  repeated string alts = 50111;
+  string payload_by = 50112;
+  bool entity_id = 50113;
+}
+extend google.protobuf.EnumValueOptions {
+  string payload = 50120;
+}
