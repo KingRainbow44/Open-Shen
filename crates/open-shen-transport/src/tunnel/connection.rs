@@ -343,19 +343,12 @@ impl TxInner {
 
     fn open_only(&self, sessions: Arc<[SessionId]>) -> Arc<[SessionId]> {
         let open = self.sessions();
-        if sessions.iter().all(|session| open.contains(session)) {
+        let Some(unopened) = sessions.iter().find(|session| !open.contains(session)) else {
             return sessions;
-        }
-        let kept: Vec<SessionId> = sessions
-            .iter()
-            .copied()
-            .filter(|session| open.contains(session))
-            .collect();
-        drop(open);
-        if kept.len() < sessions.len() {
-            debug_unopened(sessions[0]);
-        }
-        kept.into()
+        };
+        debug_unopened(*unopened);
+        let kept = sessions.iter().filter(|session| open.contains(session));
+        kept.copied().collect()
     }
 }
 
