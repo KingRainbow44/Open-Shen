@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_types::Retcode;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -137,7 +138,7 @@ impl Client {
                 () = tokio::time::sleep(self.interval) => {}
             }
         };
-        self.emit(PresenceEvent::Registered { node }).await;
+        self.emit(PresenceEvent::Registered { node });
         let mut ticker = tokio::time::interval_at(Instant::now() + self.interval, self.interval);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
@@ -146,7 +147,7 @@ impl Client {
                 _ = ticker.tick() => match self.heartbeat().await {
                     Some(HeartbeatResult::UNKNOWN) => self.reregister(&mut node).await,
                     Some(HeartbeatResult::SUPERSEDED) => {
-                        self.emit(PresenceEvent::Superseded).await;
+                        self.emit(PresenceEvent::Superseded);
                         return;
                     }
                     _ => {}
@@ -213,8 +214,7 @@ impl Client {
         };
         if answered != *node {
             *node = answered;
-            self.emit(PresenceEvent::NodeRestarted { node: answered })
-                .await;
+            self.emit(PresenceEvent::NodeRestarted { node: answered });
         }
     }
 
@@ -259,9 +259,11 @@ impl Client {
         }
     }
 
-    /// A server that dropped its receiver no longer cares, so a closed channel is fine.
-    async fn emit(&self, event: PresenceEvent) {
-        let _ = self.events.send(event).await;
+    /// Never waits, or a server that keeps but never reads the receiver stops the heartbeats.
+    fn emit(&self, event: PresenceEvent) {
+        if let Err(TrySendError::Full(event)) = self.events.try_send(event) {
+            warn!("presence event {event:?} dropped: its receiver is not read");
+        }
     }
 }
 
@@ -285,6 +287,8 @@ fn warn_failure(scope: &Scope, operation: &str, error: &BrokerError) {
 
 #[cfg(test)]
 mod tests {
+    use tokio::time::timeout;
+
     use super::*;
     use crate::identity::{Identity, ServerId, ServiceKind};
     use crate::in_process::InProcessBus;
@@ -561,6 +565,26 @@ mod tests {
         let identity = game.identity();
         let sender = (notify.sender.kind, notify.sender.incarnation);
         assert_eq!(sender, (identity.kind, identity.incarnation));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unread_event_channel_never_stops_heartbeats_or_stop() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let started = start(&game(&bus), "dev");
+        node.accept_register(1).await;
+
+        for restarted in 2..=EVENT_CAPACITY as u64 + 2 {
+            node.answer_heartbeat(HeartbeatResult::UNKNOWN, restarted)
+                .await;
+            node.accept_register(restarted).await;
+        }
+        let beat = timeout(INTERVAL * 3, node.heartbeat.next()).await;
+        let stopped = timeout(INTERVAL * 3, started.presence.stop()).await;
+
+        assert!(beat.is_ok(), "heartbeats stopped behind the full channel");
+        assert!(stopped.is_ok(), "stop hung behind the full channel");
+        assert_eq!(started.events.len(), EVENT_CAPACITY);
     }
 
     #[tokio::test(start_paused = true)]
