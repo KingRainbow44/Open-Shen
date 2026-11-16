@@ -15,7 +15,7 @@ use tracing::error;
 
 use crate::cur_region::{Ask, CurRegionQuery, build_cur_region, decide};
 use crate::region_list::{base_url, build_region_list};
-use crate::seal::seal_response;
+use crate::seal::{Sealed, seal_response};
 use crate::{DispatchError, Shared};
 
 #[derive(Debug, Default, Deserialize)]
@@ -52,10 +52,33 @@ async fn cur_region(
 ) -> Response {
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let peer = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
+    let client_ip = client_ip(peer, &headers, shared.state.config.trust_forwarded);
+    // Two RSA private key operations per answer, too slow for an async worker.
+    let answer = tokio::task::spawn_blocking(move || {
+        answer_cur_region(&shared, &region, &query, client_ip)
+            .inspect_err(|failure| error!("query_cur_region/{region}: {failure}"))
+    })
+    .await;
+    match answer {
+        Ok(Ok(sealed)) => Json(sealed).into_response(),
+        Ok(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(failure) => {
+            error!("query_cur_region task: {failure}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+fn answer_cur_region(
+    shared: &Shared,
+    region: &str,
+    query: &CurRegionQuery,
+    client_ip: Option<IpAddr>,
+) -> Result<Sealed, DispatchError> {
     let ask = Ask {
-        region: &region,
-        query: &query,
-        client_ip: client_ip(peer, &headers, shared.state.config.trust_forwarded),
+        region,
+        query,
+        client_ip,
     };
     let now = shared.now();
     let decision = {
@@ -64,17 +87,9 @@ async fn cur_region(
         let pick = |count| rand::random_range(0..count);
         decide(&shared.state, &mut gates, &maintenance, &ask, now, pick)
     };
+    let plain = build_cur_region(decision, &shared.state)?;
     let key_id = query.key_id.as_deref();
-    let sealed = build_cur_region(decision, &shared.state).and_then(|plain| {
-        seal_response(&plain, key_id, &shared.state.keys).map_err(DispatchError::from)
-    });
-    match sealed {
-        Ok(sealed) => Json(sealed).into_response(),
-        Err(failure) => {
-            error!("query_cur_region/{region}: {failure}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
-    }
+    Ok(seal_response(&plain, key_id, &shared.state.keys)?)
 }
 
 async fn security_file() -> Response {
