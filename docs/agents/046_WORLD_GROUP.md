@@ -67,7 +67,7 @@ executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
 - `040_WORLD_SCENE_AOI`: `VisionLevel` (with `VisionLevel::ALL`), `VisionTable`, `Visibility`,
   `viewers_of(&World, Entity) -> Vec<Uid>`, `LoadAnchor`, `update_sight`, `PlayerView`,
   `ViewHooks`, `GroupVisionType`, `add_region_group_vision_types`,
-  `del_region_group_vision_types`.
+  `del_region_group_vision_types`, `PlayerEyePoint`, `eye_point`, `clear_eye_point`.
 - `030_GAME_RUNTIME`: inserts `ScriptInputs` (below) from the shared `ScriptCache` and the
   `[game.lua]` `VmLimits` into every world before any `init_world` (its `WorldPreset`).
 - `041_WORLD_SCENE_ENTER`: `ScenePresence { scene, .. }` on players, `in_own_main_world`, event
@@ -83,7 +83,7 @@ executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
 
 ```
 crates/open-shen-world-group/src/
-  lib.rs          PLUGIN, init_world (ScriptInputs, VmInstallers, constants, resources)
+  lib.rs          PLUGIN, init_world (VmInstallers, constants, resources)
   consts.rs       EventType, RegionShape, GroupKillPolicy, constant tables for the sandbox
   event.rs        GroupEvent, GroupTarget, raise, dispatch, GroupDispatch (private signal),
                   PlayerEnteredRegion, RegionMove
@@ -728,6 +728,13 @@ types)`, and the leave, the region's despawn or the player's scene change remove
 `del_region_group_vision_types` (official `Region::addRegionGroupVisionType` and
 `PlayerViewMgr::addRegionGroupVisionTypeSet`).
 
+For each player with 040's `PlayerEyePoint` whose current avatar's `Transform` changed,
+`update_regions` builds the big region's `ScriptRegion` from its `RegionScript` (group
+`spec.region.group_id`, config id `spec.big_region`) without spawning it, as official
+`Group::createDummyRegion` does, and calls `clear_eye_point(world, player, spec.region.entity)`
+when the avatar is outside it (official `PlayerViewMgr::onTimer`, "avatar_ptr is not in big
+region").
+
 A region entity is spawned through 039's `spawn_entities` with `SpawnSpec { category: Region,
 visibility: Visibility::Hidden, authority: AuthorityRule::Host, id: SpawnId::Allocate, .. }`
 and removed with `despawn_entities`.
@@ -997,7 +1004,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_tide_finishes_when_every_monster_is_killed`.
 - `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
   `entering_and_leaving_a_region_raise_one_event_each`,
-  `a_region_vision_type_list_applies_only_while_inside`.
+  `a_region_vision_type_list_applies_only_while_inside`,
+  `an_avatar_leaving_the_big_region_clears_the_eye_point`.
 - `vm.rs`: `current_call_is_removed_after_a_failing_action`,
   `a_missing_vm_is_rebuilt_with_installers_and_active_groups`,
   `every_installer_runs_before_the_first_chunk_loads`,
@@ -1053,7 +1061,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `refreshSuiteIndex`, `setSuite`, `cleanSuite`, `goToGroupSuite`, `addExtraGroupSuite`,
   `killExtraGroupSuite`, `isTriggerEventMatch`, `isRegionEventMatch`, `handleEvent`,
   `processCachedEvent`, `addScriptTimer`, `initTimeAxis`, `TimeAxis::onTimerCue`,
-  `onGroupMonsterDieEvent`, `fromBin`, `toBin`), `gameserver/src/group/group.script.hpp`
+  `onGroupMonsterDieEvent`, `fromBin`, `toBin`, `createDummyRegion`),
+  `gameserver/src/scene/player_view_mgr.cpp` (`onTimer`), `gameserver/src/group/group.script.hpp`
   (`internalHandleEvent`: two-phase evaluation, counts, `ChallengeComp::onTriggerFired`),
   `gameserver/src/group/monster_tide_comp.cpp`, `gameserver/src/group/pool_monster_tide_comp.cpp`,
   `gameserver/src/scene/scene_block_group_comp.cpp` (`isGroupValid`,

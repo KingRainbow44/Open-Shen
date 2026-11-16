@@ -29,8 +29,9 @@ enums the excel data and the wire both name (`FightProp`, `ElementType`, `Weapon
 
 Left to other plans: `ServerId`, `Region`, `Incarnation` (011_TRANSPORT_BROKER); `SessionId`,
 `SessionKey` (013_TRANSPORT_TUNNEL); `Version`, `MessageKind`, `CmdId` (006, 007, 008); each
-client version's entity id shift and client mark (008_PROTO_REPO's manifest) and the generated
-code that applies them at the gate (007_PROTOBUF_COMPILER); entity id allocation, wrap and reuse inside a scene (039_WORLD_SCENE_CORE); guid sequence allocation per
+client version's entity id layout: shift, index width and client mark (008_PROTO_REPO's
+manifest) and the generated code that applies them at the gate (007_PROTOBUF_COMPILER); entity id
+allocation, wrap and reuse inside a scene (039_WORLD_SCENE_CORE); guid sequence allocation per
 player (054_PLAYER_BASIC); formulas over fight props (042_WORLD_COMBAT_PROPS); table rows that use
 these types (017_RESOURCES_TABLES); the permission node names each command or admin operation
 requires (034_GAME_COMMANDS, 035_ADMIN).
@@ -147,8 +148,9 @@ changes between client versions (human). So logic never sees a client layout:
   An unmapped entry keeps the sender's raw bytes and reaches only receivers on the sender's
   version (007), which share its layout.
 - 039 allocates indexes at or below `open_shen_proto::ENTITY_MAX_INDEX` (008): the largest index
-  every manifest version can carry, enabled or not, since game crates enable no versions, and
-  kept below the client mark. It is `0x1F_FFFF` today, from the narrowest layout (21 index bits).
+  every manifest version can carry, taken over every version, enabled or not, since game crates
+  enable no versions, and kept below the client mark. 007 derives it from the smallest
+  `entity_index_bits`; it is `0x1F_FFFF` today, from the narrowest layout (21 index bits).
 - The generated encoder never fails and never truncates: a neutral id that does not fit a
   receiver's layout would name another entity there, so it is left out and counted (007). The
   generated decoder fails a message with `DecodeError::InvalidEntityId` only when the wire
@@ -171,8 +173,9 @@ Layouts on record:
 | Community research outside the allowed list, 7.1 | `peer << 26 \| category << 21 \| index` | 21 |
 | Starlight (kitkat-multiverse), 7.0, `World::NextEntityId` | `category << 21 \| index` | 21 |
 
-The manifest describes a layout by its shift, index width and client mark (008). A version with
-the peer layout needs that entry extended before it is enabled; 7.2 does not.
+The manifest describes a layout by `entity_id_shift`, `entity_index_bits` and
+`client_entity_mark` (008), not the shift alone. A version with the peer layout needs that entry
+extended before it is enabled; 7.2 does not.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

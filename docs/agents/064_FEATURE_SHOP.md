@@ -57,8 +57,9 @@ those activities).
   `charge_back` and its `ChargeBack { currency, amount }` offline op (reversals, below).
 - 058_QUEST_CORE: `is_quest_finished(&World, Entity, QuestId) -> bool`.
 - 036_MULTI_SERVICES: the calendar's `CalendarEntry` of kind `CalendarKind::BattlePassSeason`
-  (`id` the season id, `ref_id` the `BattlePassScheduleExcelConfigData` row, `begin`, `end`), set
-  by operators through `activity.calendar.set`, fetched with `R.multi.activity.global.get` and
+  (code 3, `id` the season id, `ref_id` the `BattlePassScheduleExcelConfigData` row, `begin`,
+  `end`), set by operators through `activity.calendar.set` (035: CLI kind `battle-pass`, API kind
+  `CALENDAR_KIND_BATTLE_PASS_SEASON`), fetched with `R.multi.activity.global.get` and
   refreshed on `R.game.activity.changed`; the game glue hands them to `apply_battle_pass_windows`.
 - 061_WATCHER: `WatcherId { kind, id }` with `WatcherKind::BattlePass`, `WatcherConfig`, `add`,
   `remove`, `progress`, event
@@ -453,8 +454,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   shows a failure without charging or hanging.
 - [ ] **In-game:** grant the Welkin card with the admin command; the crystals arrive, and after
   the next daily reset the daily primogems arrive with the card notice.
-- [ ] **In-game:** with a battle pass season set through admin, finish a mission and claim its
-  points; the pass level bar moves.
+- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
+  claim its points; the pass level bar moves.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
 

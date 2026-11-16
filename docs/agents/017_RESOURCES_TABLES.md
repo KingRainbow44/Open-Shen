@@ -39,7 +39,8 @@ pack normalisation (`018_RESOURCE_PACK`).
 - `019_LUA`: script config structs.
 - `018_RESOURCE_PACK`: the path index with its convention fallbacks, the name index files
   (`Index/Names/<LANG>.json`), and the 7.2 binout rename table (`LevelEntity`,
-  `ConfigGlobalCombat`) applied when the pack is built.
+  `ConfigGlobalCombat`) applied when the pack is built, and the scene point arrays it writes to
+  `BinOutput/Scene/PointArray`.
 
 ## Design
 
@@ -75,6 +76,8 @@ crates/open-shen-resources/src/
   excel/item.rs         MaterialRow, ConstValues, SpeedLimits, ...
   binout/avatar.rs      AvatarConfig (BinOutput/Avatar)
   binout/scene_point.rs ScenePoints, ScenePoint (BinOutput/Scene/Point)
+  binout/scene_point_array.rs  ScenePointArrays, PointArray, PlatformPoint
+                        (BinOutput/Scene/PointArray, 041)
   binout/gadget.rs, binout/monster.rs, binout/level_entity.rs, binout/quest.rs
   binout/ability.rs     container only; config shape owned by 044
   server/drop.rs, server/gacha.rs, ...    overlay tables (018 format)
@@ -227,6 +230,29 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   ..., pos, rot, tranPos, ... } } }`. `$type` maps to a Rust enum through
   `#[serde(tag = "$type")]` with `#[serde(other)] Other`; vectors omit zero components, so
   `Vec3` deserializes with field defaults.
+- **Scene point arrays** (`BinOutput/Scene/PointArray/scene<N>_point_array.json`, 018 step 5):
+  the routes 041's point-array moves follow, the official `JsonConfigMgr::findScenePointArray`
+  lookup by scene and array id. The file stem gives the scene.
+
+  ```rust
+  pub struct ScenePointArrays { by_scene: BTreeMap<SceneId, Table<PointArray>> }
+  impl ScenePointArrays {
+      pub fn get(&self, scene: SceneId, point_array_id: u32) -> Option<&PointArray>;
+  }
+
+  #[derive(Debug, Default, Deserialize)]
+  #[serde(rename_all = "camelCase", default)]
+  pub struct PointArray { pub point_array_id: u32, pub platform_point_list: Vec<PlatformPoint> }
+  impl PointArray { pub fn point(&self, point_id: u32) -> Option<&PlatformPoint>; }
+
+  #[derive(Debug, Default, Deserialize)]
+  #[serde(rename_all = "camelCase", default)]
+  pub struct PlatformPoint { pub point_id: u32, pub position: Vec3, pub rotation: Vec3,
+                             pub velocity: f32 }
+  ```
+
+  `PointArray`'s key is `point_array_id`; a duplicate id within one scene fails the load as any
+  table does. Points keep file order.
 - **Polymorphic configs** (abilities, actions, mixins, predicates): the same `$type` rule. A
   variant the server does not implement deserializes to `Other` and is counted, never an error.
   Ability files are lists of `{ "Default": ConfigAbility }`; `binout/ability.rs` loads them into
@@ -302,12 +328,13 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 4 | `AvatarLevelExcelConfigData`, `WeaponLevelExcelConfigData`, `AvatarFettersLevelExcelConfigData` | excel | Avatar, Weapon |
 | 4 | `AvatarExtraLevelExcelConfigData`, `AvatarWeaponSkinExcelConfigData`, `AvatarWeaponSkinGroupExcelConfigData`, `AvatarTraceEffectExcelConfigData` (056) | excel | Avatar |
 | 5 | `MainQuestExcelConfigData`, `QuestExcelConfigData`, `ChapterExcelConfigData`, `TalkExcelConfigData` (two split files, merged by 018), `DailyTaskExcelConfigData`; `BinOutput/Quest` | excel, binout | Quest |
+| 5 | `BinOutput/Scene/PointArray` as `ScenePointArrays` (041) | binout, built by 018 from the 7.1-era scripts set | Scene |
 | 6 | `BinOutput/Coop` (060) | binout | Quest |
 | 7 | `DungeonExcelConfigData`, `DungeonEntryExcelConfigData`, `TowerFloorExcelConfigData`, `TowerLevelExcelConfigData`, `TowerScheduleExcelConfigData` | excel | Dungeon, Tower |
 | 7 | `Server/TowerScheduleOverride` (070) | overlay, optional, operator-written | Tower |
 | 8+ | `ShopExcelConfigData`, `ShopGoodsExcelConfigData`; `AchievementExcelConfigData`; `GCG*` tables | excel | Shop, Achievement, Gcg |
 | 8+ | `BinOutput/GCG` (074, 076); `BinOutput/Widget`, `BinOutput/WidgetNew` (072) | binout | Gcg (GCG), Item (widgets) |
-| 8+ | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` (063) | overlay, seedable, no local source; a banner row's `beginTime` and `endTime` are its calendar pack entry in multi (036), which operator entries replace | Gacha |
+| 8+ | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` (063) | overlay, seedable, no local source; rows carry no window, banner windows are operator calendar entries in multi (063, 036) | Gacha |
 
 `DialogExcelConfigData` (93 MB) and `BinOutput/Talk` (57,643 files) are client presentation and
 are not loaded.
@@ -436,12 +463,13 @@ None.
 
 All of the milestone table above, and the name index 018 builds from the 7.2 text maps
 (`Index/Names/<LANG>.json`, 15 languages). Server-only data with no 7.2 source, which the official
-server kept in database tables: gacha banner definitions, windows and pools (overlay rows, 018; the
-windows are calendar pack entries operators override), battle pass season windows and activity
-schedules (operator calendar entries in multi, 036), and the shop rotation anchor (a configured
-date, 064). The 7.2 Lua scene scripts are not available either (see 019). `BinOutput/LevelEntity`
-and three `ConfigGlobalCombat` lists are present but obfuscated; they are read once 018's 7.2
-binout rename table maps them.
+server kept in database tables: gacha banner definitions and pools (overlay rows, 018), activity
+schedules (the `Server/ActivitySchedule` overlay, the only pack calendar source, 036), gacha banner
+and battle pass season windows (operator calendar entries in multi only, 063, 064, 036), and the
+shop rotation anchor (a configured date, 064). The 7.2 Lua scene scripts are not available either (see 019), and neither are 7.2
+scene point arrays: `ScenePointArrays` holds the 7.1-era set 018 takes from the scripts dump.
+`BinOutput/LevelEntity` and three `ConfigGlobalCombat` lists are present but obfuscated; they are
+read once 018's 7.2 binout rename table maps them.
 
 ## Tests
 
@@ -465,6 +493,7 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `an_unknown_enum_string_deserializes_to_unknown`
 - `an_unimplemented_dollar_type_deserializes_to_other`
 - `vectors_with_omitted_components_default_them_to_zero`
+- `scene_point_arrays_are_found_by_scene_and_id_with_points_in_file_order`
 - `path_hash_index_resolves_a_hash_to_its_pack_path`
 - `avatar_base_hp_at_level_90_promote_6_matches_the_7_2_value` (Ayaka, 12,858.2, tolerance 0.01)
 - `avatar_base_props_return_none_for_an_unknown_avatar`
@@ -518,7 +547,9 @@ In-game checks:
 - animegamedata2: `ExcelBinOutput/`, `BinOutput/Avatar`, `BinOutput/Monster`,
   `BinOutput/Scene/Point` (7.2 shapes, omitted defaults, hashed file names).
 - AstaPS-Resource: `Server/DropTableExcelConfigData.json`, `Server/MonsterMapping.json` (overlay
-  seeds).
+  seeds), `Scripts/Scene/<N>/scene<N>_point_array.json` (point array shape).
+- hk4e-sources: `hk4e_data/src/json_config_mgr.cpp` (`findScenePointArray`,
+  `findScenePointArrayConfig`).
 
 ## Tasks
 
@@ -532,6 +563,7 @@ In-game checks:
   `tests/fixtures/pack-minimal`.
 - [ ] `formula/prop.rs` with the Ayaka golden test red, then green.
 - [ ] Scene points binout with the `$type` enum.
+- [ ] M5: `ScenePointArrays` from `BinOutput/Scene/PointArray`, tests first (041).
 - [ ] M2 rows: gadget, monster, npc, world level, binout gadget and monster configs.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".

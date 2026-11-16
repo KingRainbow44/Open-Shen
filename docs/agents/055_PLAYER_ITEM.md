@@ -63,7 +63,9 @@ and `pay` (063, 064, 068).
 - 054's `intent.rs`: `SendOverflowMail { uid, items, reason }`, which 065 executes (it picks the
   template from the reason); 065 calls `check_grant` before a claim.
 - 015_SAVE_FORMAT offline ops and 035_ADMIN: the `ChargeBack` op (this plan's) that 035's admin
-  API appends to put a currency into debt.
+  API appends to put a currency into debt: `player charge-back <uid> <currency item id> <amount>`
+  (gRPC `RunOp` with `charge_back`, node `admin.player.chargeback`), appended through
+  `R.multi.{part}.offline_op.add` as `ChargeBack { currency, amount, reason: 0 }`.
 
 ## Design
 
@@ -184,8 +186,11 @@ pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount
 ```
 
 - `charge_back` is the official `subHcoinNegative` for each debt currency; `Currency::debt_prop`
-  `None` refuses it with an `error!`. It runs from the `ChargeBack { currency, amount }` offline op
-  (015), which 035's admin API appends (refunds, and recharge reversals once 064 has any).
+  `None` refuses it with an `error!`. It runs from the `ChargeBack { currency, amount, reason }`
+  offline op (015), which 035's admin API appends (refunds, and recharge reversals once 064 has
+  any) with `reason` 0, `ActionReason::NONE`: the official
+  `PlayerOfflineMsgComp::subCoinNegativeOp` carries no reason and `subHcoinNegative` sends only
+  the prop notify.
 - A grant of a currency in debt repays the debt first and adds only the rest to the count
   (official `addHcoin`).
 - `pay` charges the stored count only, so a player in debt cannot spend that currency.
@@ -854,8 +859,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   notice shows and nothing is picked up.
 - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it
   leaves the bag, and the return dialog grants its return items.
-- [ ] **In-game:** charge back 100 primogems from a player holding 50 through the admin API; the
-  primogem counter shows the debt and a 50 primogem purchase is refused.
+- [ ] **In-game:** charge back 100 primogems from a player holding 50 with `player charge-back
+  <uid> 201 100` through the admin API; the primogem counter shows the debt and a 50 primogem
+  purchase is refused.
 
 ## References
 
@@ -871,7 +877,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `notifyDropHint`, `notifyAllData`), `gameserver/src/player/item/item_store.cpp`,
   `gameserver/src/player/item/pack_item_store.cpp` (`getMaxWeight`),
   `gameserver/src/player/item/item_store.cpp` (`checkAddItemBatch`, `addItemBatch`: hard limits),
-  `gameserver/src/player/item/material.cpp` (`addCount`, delete info), `weapon.cpp`,
+  `gameserver/src/player/item/material.cpp` (`addCount`, delete info),
+  `gameserver/src/player/player_offline_msg_comp.cpp` (`subCoinNegativeOp`), `weapon.cpp`,
   `reliquary.cpp`, `equip.cpp`,
   `hk4e_data/src/txt_data_manual/ConstValueExcelConfig.cpp` (`getItemHardLimitByItemType`,
   `checkItemLimitConfig`), `hk4e_data/src/txt_data_manual/MaterialExcelConfig.cpp`

@@ -42,7 +42,8 @@ multi's mailbox and is not part of any save (`065_FEATURE_MAIL`).
   `offline_op_dead` table and its `Store` methods.
 - `010_INTERNAL_MESSAGES`: rows a server keeps live in that server's crate under `proto/`, so the
   envelope `.proto` is `src/open-shen-game/proto/save.proto`, package `open_shen.game`;
-  `<Component>CompBin` naming for component payloads; `InternalBuild`.
+  `<Component>CompBin` naming for component payloads; `InternalBuild`; the shared package
+  `open_shen.common` (`crates/open-shen-common`, `open_shen/common.proto`) with `ItemCount`.
 - `021_ECS_PERSIST_MOVE`: `PersistEntry` (`tag`, `scope`, `schema`, `steps`, `save`, `load`),
   `PersistScope`, `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError::Newer`,
   `PersistRegistryError::{DuplicateTag, BadTag}`, `SaveEnvelope`, `StoredBlob`,
@@ -52,7 +53,8 @@ multi's mailbox and is not part of any save (`065_FEATURE_MAIL`).
 - `022_SERVER_FACADE`: `GameBuilder::offline_op`, where offline op handlers are registered.
 - `028_NODE`: `R.node.player.hold`, for raw save import.
 - `029_DBGATE`: serves the dead-letter subjects below; `request_id` deduplication of appends.
-- `036_MULTI_SERVICES`: `R.multi.{part}.offline_op.add`; `R.multi.{part}.mail.send` with
+- `036_MULTI_SERVICES`: `R.multi.{part}.offline_op.add` with `AddOfflineOpReq.request_id`
+  (`fixed64`, field 3); `R.multi.{part}.mail.send` with
   `SendMailReq { to_uid, mail, from_offline_op_seq }` and its `MAIL_FULL` and `PLAYER_NOT_EXIST`
   retcodes, for the `SendMail` op.
 - `065_FEATURE_MAIL`, `054_PLAYER_BASIC`, `055_PLAYER_ITEM`: the bodies of the `SendMail`,
@@ -286,6 +288,8 @@ binary can decode components (agent). It is queued and applied when the player i
 
 ```proto
 // crates/open-shen-transport/proto/offline_op.proto: crosses admin, multi, dbgate and game
+import "open_shen/common.proto";
+
 message OfflineOp {
   oneof op {
     GrantItems grant_items = 1;
@@ -297,7 +301,7 @@ message OfflineOp {
   }
 }
 message GrantItems {
-  repeated ItemCount items = 1;   // ItemCount from 010's shared internal package
+  repeated open_shen.common.ItemCount items = 1;
   uint32 reason = 2;              // the ActionReason the grant is logged under
 }
 message SendMailOp { MailBody mail = 1; }   // 036's MailBody, items included
@@ -317,7 +321,8 @@ message ChargeBack {
 `offline_op.proto` is a persisted message, so 010's lock file covers it as it covers `save.proto`:
 its `schema.lock` in `crates/open-shen-transport/proto/` lists `OfflineOp` fields 1 to 6 in the
 oneof `op`, `GrantItems`, `SendMailOp`, `AuditResult`, `ChargeBack` and the `AuditKind` values,
-and the transport crate's `schema_matches_the_lock_file` test pins them.
+and the transport crate's `schema_matches_the_lock_file` test pins them. `open-shen-transport`
+depends on `open-shen-common` (010) for the import.
 
 ```rust
 // src/open-shen-game/src/save/offline.rs
@@ -326,6 +331,11 @@ and the transport crate's `schema_matches_the_lock_file` test pins them.
 pub enum OfflineOpKind {
     GrantItems = 1, GcgSettle = 2, FurnitureMakeHelp = 3, SendMail = 4, AuditResult = 5,
     ChargeBack = 6,
+}
+
+impl OfflineOpKind {
+    /// Applied by another server, so no `OfflineOpHandler`; true for `SendMail` only.
+    pub const fn is_handoff(self) -> bool;
 }
 
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -341,16 +351,17 @@ pub struct OfflineOpRejected(pub String);
 /// Ops to apply, in order, skipping those the cursor already covers.
 pub fn pending(cursor: OfflineOpSeq, rows: &[OfflineOpRow]) -> impl Iterator<Item = &OfflineOpRow>;
 
-pub enum OpOutcome { Applied, Rejected { reason: String } }
+/// `Handoff`: another server applies the op, so the run stops before it like a rejection.
+pub enum OpOutcome { Applied, Rejected { reason: String }, Handoff }
 
-/// Why a run stopped: every pending op applied, an op to park, or a `SendMail` op for multi.
+/// Why a run stopped: every pending op applied, an op to park, or a handed-off op to relay.
 pub enum RunStop<'a> {
     Done,
     Park { op: &'a OfflineOpRow, reason: String },
     Relay(&'a OfflineOpRow),
 }
 
-/// Applies pending ops until one must leave the world task; `apply` never sees a `SendMail` op.
+/// Applies pending ops until one must leave the world task: `Rejected` parks, `Handoff` relays.
 pub fn run<'a>(
     cursor: OfflineOpSeq,
     rows: &'a [OfflineOpRow],
@@ -373,9 +384,12 @@ currency debt (055's `charge_back`); 035's admin API appends both. Handlers live
 binary, which calls the owning crate's plain function (074's settle, 075's help, 054's audit
 result, 055's charge back), and are registered through
 `GameBuilder::offline_op(OfflineOpKind, OfflineOpHandler)` (022); a kind registered twice fails
-the build. `SendMail` has no handler: `run` stops at it with `RunStop::Relay` (step 4 below). An op whose kind has no handler in this build (an op queued by a
-newer build during a rolling upgrade, or a feature this build leaves out) is parked like a
-rejected op, with the reason `no handler for kind <n>`.
+the build. `SendMail` is a handoff kind (`OfflineOpKind::is_handoff`) and registers no handler,
+since a handler is synchronous and cannot wait on multi: the game's apply closure answers it
+`OpOutcome::Handoff`, and `run` stops before it with `RunStop::Relay` as it stops before a
+rejected op (step 4 below). An op whose kind is not a handoff kind and has no handler in this
+build (an op queued by a newer build during a rolling upgrade, or a feature this build leaves
+out) is parked like a rejected op, with the reason `no handler for kind <n>`.
 
 Flow:
 
@@ -390,23 +404,28 @@ Flow:
 4. Ops apply in `seq` order, each as one transaction (032) by the `OfflineOpHandler` registered for
    its kind. A seq at or below `OfflineOpCursor` is skipped, which makes the push in step 2 and the
    fetch in step 3 safe to overlap. A rejected op (unknown item in this pack, bag full) or one
-   with no handler is logged at `warn!` with uid, seq and reason and parked (below): the game
-   sends `R.dbgate.offline_op.park` and waits for the reply before the cursor moves past it.
-   Applying stops at a rejected op until its park is confirmed, so later ops keep their order.
-   If the park fails, the cursor stays before the op and the run ends; it is retried on the next
-   push, the next login, or a 60 s world timer while the player stays online. The cursor never
-   passes an op that is neither applied nor parked, and a failed park never fails a login.
-   A `SendMail` op is applied by multi: the game sends `R.multi.{part}.mail.send` with
-   `SendMailReq { to_uid: uid, mail, from_offline_op_seq: seq }` and waits for the reply before
-   the cursor passes it, the same way it waits for a park. `SUCC` (a duplicate included, since
-   multi inserts once per seq) counts as applied. `MAIL_FULL` or `PLAYER_NOT_EXIST` parks the op
-   with the retcode's name as its reason. A timeout, no responders or any other failure leaves
-   the cursor before the op and ends the run, retried like a failed park.
+   of a non-handoff kind with no handler is logged at `warn!` with uid, seq and reason and parked
+   (below): the game sends `R.dbgate.offline_op.park` and waits for the reply before the cursor
+   moves past it. Applying stops at a rejected op until its park is confirmed, so later ops keep
+   their order. If the park fails, the cursor stays before the op and the run ends; it is retried
+   on the next push, the next login, or a 60 s world timer while the player stays online. The
+   cursor never passes an op that is neither applied nor parked, and a failed park never fails a
+   login.
+   A `SendMail` op is a handoff, applied by multi: the game glue sends
+   `R.multi.{part}.mail.send` with `SendMailReq { to_uid: uid, mail, from_offline_op_seq: seq }`
+   and waits for the reply before the cursor passes it, the same way it waits for a park (036
+   and 065 spell out the glue). `SUCC` (a duplicate included, since multi inserts once per seq)
+   counts as applied: the cursor moves to `seq` and `run` is called again for the rest.
+   `MAIL_FULL` or `PLAYER_NOT_EXIST` parks the op with the retcode's name as its reason. A
+   timeout, no responders or any other broker failure leaves the cursor before the op and ends
+   the run, retried like a failed park.
 5. `OfflineOpCursor(OfflineOpSeq)`, saved through a `PersistEntry` of the game binary on the player
    entity (`tag: "game/offline-op-cursor"`, scope `Player`), moves to the last applied or parked
    seq and rides in the next player save.
-6. After that save returns `Written`, the game asks dbgate to `trim_offline_ops(uid, cursor)`.
-   A lost trim only leaves rows the cursor already skips.
+6. After that save returns `Written`, the game sends `R.dbgate.offline_op.trim`
+   (`TrimOfflineOpsReq { uid, upto_seq: cursor }`, 029) with an empty `dead` list, since every op
+   below the cursor was applied or already parked through `R.dbgate.offline_op.park`. A lost trim
+   only leaves rows the cursor already skips.
 
 ### Dead-letter list
 
@@ -451,8 +470,9 @@ discard. Show decodes the payload as `OfflineOp` and prints it through 006's JSO
 fields as base64. Replay:
 
 1. Read the row with `dead.list`.
-2. `R.multi.{part}.offline_op.add` with the row's op and `request_id = replay_request`; multi appends it
-   to the live queue and pushes it if the player is online, as for any op.
+2. `R.multi.{part}.offline_op.add` with the row's op and `request_id = replay_request`
+   (`AddOfflineOpReq.request_id`, 036); multi appends it to the live queue and pushes it if the
+   player is online, as for any op.
 3. `dead.delete`.
 
 A replay retried after a failure between steps 2 and 3 reuses the same request id, and 029's
@@ -541,7 +561,9 @@ Offline ops (game binary, plain functions extracted per testing.md):
 - `an_offline_op_kind_without_a_handler_is_parked_with_its_kind_in_the_reason`
 - `ops_after_a_rejected_op_wait_for_its_park`
 - `a_failed_park_leaves_the_cursor_before_the_op`
-- `a_send_mail_op_stops_the_run_for_relay_without_reaching_a_handler`
+- `a_handoff_outcome_stops_the_run_before_the_op_for_relay`
+- `a_handoff_kind_without_a_handler_is_not_parked`
+- `a_relayed_op_answered_succ_moves_the_cursor_and_the_run_resumes`
 - `a_send_mail_op_refused_with_mail_full_is_parked_with_the_retcode_as_its_reason`
 - `a_send_mail_op_without_a_reply_leaves_the_cursor_before_it`
 - `a_long_rejection_reason_is_cut_at_1024_bytes_on_a_char_boundary`
@@ -587,7 +609,8 @@ In-game checks:
 - [ ] `OfflineOp` `.proto` with its `schema.lock` lines, `OfflineOpKind`, `OfflineOpHandler`,
   `GrantItems` handler in the game binary; cursor tests. The `AuditResult` and `ChargeBack`
   handlers land with 054 and 055.
-- [ ] The `SendMail` relay step in the offline runner, tests first; lands with 065.
+- [ ] `OpOutcome::Handoff`, `OfflineOpKind::is_handoff` and the `SendMail` relay step in the
+  offline runner, tests first; lands with 065.
 - [ ] Dead-letter messages in `dbgate.proto`, the park step in the game's offline runner, park
   tests; the dbgate handlers land with 029, the operator commands with 035.
 - [ ] Metrics above.

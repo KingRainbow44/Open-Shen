@@ -372,9 +372,10 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
 - `AvatarChangeCostumeReq { avatar_guid, costume_id }`: 0 resets to default; otherwise owned and
   `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
   `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054), emits
-  `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info when the
-  avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`); off the field only the
-  response tells the client (agent, in-game check).
+  `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info to
+  `Recipient::World` when the avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`;
+  official `FashionComp::notifyCostumeChange` uses `World::notifyAllPlayer`), so co-op partners
+  see it; off the field only the response tells the client (agent, in-game check).
 - `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
   `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
 - `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
@@ -421,8 +422,8 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
   owned and the row's `avatarId` equal to the avatar's (`FAIL`), 0 removing it. It updates
   `AvatarFashion.trace_effect` and `AvatarSceneInfo`; world-scene sends
-  `AvatarChangeTraceEffectNotify { entity_info }` when the avatar is on the field (reacting to
-  `Changed<AvatarSceneInfo>`, as for costumes); the response follows.
+  `AvatarChangeTraceEffectNotify { entity_info }` to `Recipient::World` when the avatar is on the
+  field (reacting to `Changed<AvatarSceneInfo>`, as for costumes); the response follows.
 - `AvatarDataNotify.owned_trace_effect_list` lists the owned trace effects.
 
 ### Friendship (`fetter.rs`)
@@ -710,7 +711,7 @@ Sent: `AvatarDataNotify`, `AvatarAddNotify`, `AvatarDelNotify`, `AddNoGachaAvata
 `AvatarFlycloakChangeNotify`, `AvatarGainCostumeNotify`, `AvatarGainFlycloakNotify`,
 `AvatarFetterDataNotify`, `AvatarExpeditionDataNotify`, `AvatarWeaponSkinDataNotify`,
 `AvatarGainTraceEffectNotify`, and the responses. world-scene sends
-`AvatarChangeTraceEffectNotify`.
+`AvatarChangeCostumeNotify` and `AvatarChangeTraceEffectNotify` to `Recipient::World`.
 
 Orderings (agent, to verify): promote sends `AvatarPropNotify`, then (from world-combat)
 `AvatarFightPropNotify`, then the response. Talent unlock: `AvatarUnlockTalentNotify`,
@@ -720,8 +721,10 @@ that created it.
 
 The 7.2-only messages `AvatarChangeWeaponSkinReq` and `Rsp`, `AvatarWeaponSkinDataNotify`,
 `AvatarChangeTraceEffectReq` and `Rsp`, `AvatarChangeTraceEffectNotify`,
-`AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq` and `Rsp`, and the new `AvatarInfo`
-and `AvatarDataNotify` fields enter the base schema with M4, each message with a stable command id
+`AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq` and `Rsp`, the new `AvatarInfo`
+and `AvatarDataNotify` fields, and the two new fields of the existing base `SceneAvatarInfo`
+(the trace effect id and the weapon skin id, which `skin.rs` writes into 020's
+`AvatarSceneInfo`) enter the base schema with M4, each message with a stable command id
 (008), names and fields from the maintainer-supplied 7.2 version dump. Custom teams are 057's.
 
 ## Data

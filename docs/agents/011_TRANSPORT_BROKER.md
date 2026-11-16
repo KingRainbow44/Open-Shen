@@ -41,9 +41,10 @@ Left to other plans:
   Every internal message implements `Message`, which is what the typed helpers bound on.
 - `010_INTERNAL_MESSAGES`. Assumed: internal protos compiled by this crate's `build.rs` into a
   module `open_shen_transport::proto`, one file per service (`envelope.proto`, `node.proto`,
-  `tunnel.proto`, `sdk.proto`, `dispatch.proto`, `dbgate.proto`, `game.proto`, `multi.proto`),
-  plus 010's shared internal package for shapes several services use. Field numbers of every
-  internal message are pinned by 010's checked-in lock file and its test.
+  `tunnel.proto`, `sdk.proto`, `dispatch.proto`, `gate.proto`, `dbgate.proto`, `game.proto`,
+  `multi.proto`), plus 010's shared internal package for shapes several services use
+  (`open-shen-common`, `open_shen/common.proto`), which this crate depends on. Field numbers of
+  every internal message are pinned by 010's checked-in lock file and its test.
 - `003_TYPES`. Assumed: `open_shen_types::Uid` (newtype over `u32`).
 - `030_GAME_RUNTIME` and `022_SERVER_FACADE`: the `/metrics` endpoint every server exposes through
   the bootstrap, which exports what this crate records through the `metrics` facade.
@@ -69,6 +70,7 @@ crates/open-shen-transport/
   src/catalogue.rs    every subject constant, one `pub mod` per service
   src/error.rs        BrokerError
   src/metrics.rs      metric names and the record helpers broker.rs and the backends call
+  src/multi.rs        Partition, PartitionMap (036)
   src/presence.rs     registration and heartbeat client (028)
   src/config.rs, router.rs, in_process.rs, hub/, nats.rs   (012)
   src/tunnel/                                              (013)
@@ -379,7 +381,8 @@ impl Broker {
 }
 ```
 
-The partition is a plain `u16` here; 036's `Partition` and `PartitionMap` choose it. These six
+The partition is a plain `u16` here; `open_shen_transport::multi::{Partition, PartitionMap}`
+(`src/multi.rs`, specified by 036) chooses it. These six
 `expect` on the `SubjectError`, since catalogue operations are validated by a unit test
 and the broker's scope is validated by `Identity::new`. Cross-region callers (admin acting on
 another region) use `Rpc::to` with an explicit scope.
@@ -643,7 +646,7 @@ node at start and heartbeats every `broker.heartbeat_interval_ms` (5000), throug
 
 `sdk` and `dispatch` register too, so node's list is the one place an operator sees every
 server, but only for listing. Each global server runs one presence client per region it serves
-(dispatch: its configured regions; sdk: the region list in its config, named by 023), sending
+(dispatch: its configured regions; sdk: `sdk.regions`), sending
 `R.node.server.register` and `R.node.server.heartbeat` with its `Scope::Global` identity in the
 envelope. Nothing ever addresses a global server by instance: there is no `G.<kind>.{id}`
 subject, every global subject is served by the queue group named after the service, and node
@@ -678,8 +681,8 @@ G.sdk.authkey.issue            rpc    Q    game -> sdk            IssueAuthkeyRe
 G.sdk.authkey.verify           rpc    Q    game,sdk -> sdk        VerifyAuthkeyReq         023
 G.sdk.setting.list             rpc    Q    dispatch,admin -> sdk  ListSettingsReq          023
 G.sdk.setting.put              rpc    Q    admin -> sdk           PutSettingReq            023
-G.sdk.setting.changed          topic  F    sdk -> any             SettingChangedNotify     023
-G.sdk.audit.append             rpc    Q    admin -> sdk           AppendAuditReq           023
+G.sdk.setting.changed          topic  F    sdk -> dispatch        SettingChangedNotify     023
+G.sdk.audit.append             rpc    Q    admin,game -> sdk      AppendAuditReq           023
 G.sdk.audit.list               rpc    Q    admin -> sdk           ListAuditReq             023
 G.dispatch.gate.heartbeat      topic  F    gate -> dispatch       GateHeartbeatNotify      025
 
@@ -698,13 +701,17 @@ R.node.player.reannounce       rpc    Q    game -> node           ReannounceReq 
 R.node.player.locate           rpc    Q    any -> node            LocatePlayersReq         028
 R.node.player.kick             rpc    Q    admin,game -> node     KickPlayerReq            028
 R.node.player.count            rpc    Q    admin -> node          OnlineCountReq           028
-R.node.player.hold             rpc    Q    admin -> node          HoldLoginsReq            028
+R.node.player.hold             rpc    Q    admin,dbgate -> node   HoldLoginsReq            028
 R.node.home.claim              rpc    Q    game -> node           ClaimHomeReq             028
 R.node.home.release            topic  Q    game -> node           ReleaseHomeNotify        028
 R.node.home.locate             rpc    Q    game -> node           LocateHomeReq            028
+R.node.commands.list           rpc    Q    game -> node           ListCommandsReq          028
 R.node.command.servers         rpc    Q    admin -> node          CommandServersReq        028
 
 R.<kind>.{id}.server.ping      rpc    F    node -> regional       PingReq                  011
+R.gate.{id}.proto.remap        rpc    F    admin -> gate          ProtoRemapReq            026
+R.gate.{id}.proto.clear_remaps rpc    F    admin -> gate          ProtoClearRemapsReq      026
+R.gate.{id}.proto.load_schema  rpc    F    admin -> gate          ProtoLoadSchemaReq       026
 R.game.{id}.tunnel.open        rpc    F    gate -> game           TunnelOpenReq            013
 R.game.{id}.player.kick        topic  F    node -> game           KickPlayerNotify         028
 R.game.{id}.mp.apply           rpc    F    game -> game           MpApplyReq               033
@@ -735,7 +742,7 @@ R.dbgate.block.save            rpc    Q    game -> dbgate         SaveBlocksReq 
 R.dbgate.block.delete          rpc    Q    admin -> dbgate        DeleteBlocksReq          029
 R.dbgate.home.load             rpc    Q    game -> dbgate         LoadHomeReq              029
 R.dbgate.home.save             rpc    Q    game -> dbgate         SaveHomeReq              029
-R.dbgate.offline_op.append     rpc    Q    multi -> dbgate        AppendOfflineOpReq       029
+R.dbgate.offline_op.append     rpc    Q    multi,game -> dbgate   AppendOfflineOpReq       029
 R.dbgate.offline_op.list       rpc    Q    game -> dbgate         ListOfflineOpsReq        029
 R.dbgate.offline_op.trim       rpc    Q    game -> dbgate         TrimOfflineOpsReq        029
 R.dbgate.offline_op.park       rpc    Q    game -> dbgate         ParkOfflineOpReq         015
@@ -810,15 +817,16 @@ Notes on the catalogue:
 - `dbgate` is a queue group, so two saves for one uid can land on different instances out of
   order; `029_DBGATE` rejects stale `data_version` saves, which makes that safe.
 - `multi` services are partitioned, never a plain queue group over in-memory state, which a
-  group of two would split. `{part}` is the partition (036's `PartitionMap`): `of_uid` of the
-  record's owner for player-keyed rows, the lower uid for friend operations and chat, 0 for the
-  rows marked `(0)` (global mail, activity, blueprints, mp status, matching), `of_key(duel_id)`
-  for a card game duel and `of_uid` of the first player for its create (037). Each partition is
-  served by one multi instance, through the multi queue group on that partition's subjects.
+  group of two would split. `{part}` is the partition (`open_shen_transport::multi::PartitionMap`,
+  036): `of_uid` of the record's owner for player-keyed rows, the lower uid for friend
+  operations and chat, 0 for the rows marked `(0)` (global mail, activity, blueprints, mp
+  status, matching), `of_key(duel_id)` for a card game duel and `of_uid` of the first player for
+  its create (037). Each partition is served by one multi instance, through the multi queue group
+  on that partition's subjects.
 - Kicks travel on the tunnel as a session close (013); the gate learns of account bans and
   deletes from `G.sdk.account.changed` (027). No subject addresses a gate's sessions directly.
 - `catalogue.rs` declares each line as a constant in `pub mod sdk`, `dispatch`, `node`,
-  `game`, `dbgate`, `multi`, `server` (ping): for example
+  `gate`, `game`, `dbgate`, `multi`, `server` (ping): for example
   `pub const LOGIN_BEGIN: Rpc<LoginBeginReq, LoginBeginRsp>` built with
   `Rpc::new(ServiceKind::Node, "login.begin")`.
   A constant is added when its owning plan lands, not before; this table is the plan.
@@ -901,7 +909,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 ## Tasks
 
 - [ ] Add workspace dependencies (`tokio`, `bytes`, `thiserror`, `tracing`, `rand`, `serde`) in
-  sorted position and wire `open-shen-transport`'s `Cargo.toml` to them.
+  sorted position and wire `open-shen-transport`'s `Cargo.toml` to them and to `open-shen-common`.
 - [ ] `identity.rs`: write the identity tests with `todo!()` bodies, watch them fail, implement.
 - [ ] `subject.rs`: write the grammar tests, watch them fail, implement `Subject`, `QueueGroup`,
   `Delivery`.

@@ -65,6 +65,9 @@ tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and proc
   `ResourcePack::scripts_root()`; 017_RESOURCES_TABLES: `Area::ALL`.
 - 019_LUA: `ScriptCache::preload(&Path) -> Result<Arc<ScriptCache>, LuaError>`, `LuaError`,
   `VmLimits` (`[game.lua]`; `Default` is 64 MiB and 5,000,000 instructions per call).
+- 046_WORLD_GROUP: `open_shen_world_group::ScriptInputs { cache: Arc<ScriptCache>, limits:
+  VmLimits }`, the world resource that carries both (019 has no `bevy_ecs`, so `VmLimits` is not
+  a `Resource` itself).
 - 015_SAVE_FORMAT: `OfflineOpKind`, `OfflineOpHandler`; 022 builds the `OfflineOpTable`.
 - 039_WORLD_SCENE_CORE (assumed): `open_shen_world_scene::players_in_scene(&World, Entity) ->
   Vec<Uid>`. 040_WORLD_SCENE_AOI: the `AoiStats` world resource, exported on `/metrics`.
@@ -128,17 +131,22 @@ pub struct RuntimeConfig {
     pub max_signals: u32,          // 800, the official EventCenter cap
     pub max_rounds: u32,           // 16
     pub idle_unload_ms: u64,       // 30000
+    pub home_idle_unload_ms: u64,  // 600000, the official home_no_player_destroy_time
     pub slow_input_ms: u64,        // 50
     pub panic_limit: u32,          // 3
     pub panic_window_ms: u64,      // 60000
 }
 
 impl RuntimeConfig {
-    pub fn idle_unload(&self) -> Duration;   // and slow_input(), panic_window()
+    /// `home_idle_unload` for a `Home` world, `idle_unload` for every other kind.
+    pub fn idle_unload(&self, kind: WorldKind) -> Duration;   // and slow_input(), panic_window()
 }
 ```
 
-Every value except `tick_hz` (human) and `max_signals` (official) is (agent). The TOML section is
+Every value except `tick_hz` (human), `max_signals` and `home_idle_unload_ms` (official) is
+(agent). `home_idle_unload_ms` is the official `home_no_player_destroy_time`: the 3.4 gameserver
+stops a home that has had no player for 600 s (`Home::onTimer`), and 033 relies on a home
+outliving its last player by that long. The TOML section is
 `[game.runtime]`, overridable as `OPEN_SHEN__GAME__RUNTIME__TICK_HZ` and so on (022).
 
 `GameConfig` is the whole `[game]` table, one field per section, each with its owning plan:
@@ -161,7 +169,7 @@ pub struct GameConfig {
     pub player: PlayerSection,           // [game.player.bag] -> BagLimits, 055
     pub shop: ShopSection,               // [game.shop], 064
     pub gcg: GcgSection,                 // [game.gcg], 074
-    pub home: HomeSection,               // [game.home], 075
+    pub home: HomeSection,               // [game.home], 052 075
     pub mail: MailSection,               // [game.mail] -> MailSettings, 065
     #[serde(skip)]
     pub resources: ResourcesConfig,      // [resources], 016, set by load_config
@@ -190,8 +198,26 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants | 055 |
 | `[game.shop]` | `rotate_anchor` unset (RFC 3339) | 064 |
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
-| `[game.home]` | `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field | 075 |
+| `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
+
+```rust
+/// `[game.home]`; `Default` ships AstaPS-Resource's pool rows and no slot fallback.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HomeSection {
+    pub limited_shop_pools: Vec<LimitedShopPool>,         // 052, when the 7.2 client gives none
+    pub furniture_make_slots_fallback: Option<Vec<u32>>,  // 075, index is trust level - 1
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitedShopPool {
+    pub level: u32,
+    pub pool_id: u32,
+    pub count: u32,
+}
+```
 
 ```rust
 /// Process-wide values shared by every world; `GameBuilder::build` (022) fills it.
@@ -217,8 +243,11 @@ impl WorldPreset {
 
 `insert` clones in, for the crates compiled in: every section resource of the table above
 (`CombatLimits`, `GroupLoadConfig`, `SpawnTableMode`, `AuditRules`, `DailyRules`, `BagLimits`,
-`MailSettings` and the rest, each in its owner's type), 046's script inputs (the shared
-`ScriptCache` and the `[game.lua]` `VmLimits`), and both process resources. Every world of the
+`MailSettings` and the rest, each in its owner's type), with `world-group` compiled in 046's
+`ScriptInputs { cache: Arc<ScriptCache>, limits: VmLimits }` (the shared cache and the
+`[game.lua]` section), with `world-home` compiled in 052's `HomeWeekClock { utc_offset_minutes }`
+from `[game.daily] utc_offset_minutes` (world crates cannot name 054's player-side `DailyRules`,
+and 052's `check_refresh` runs on the home timer), and both process resources. Every world of the
 process therefore shares one `ActivityKinds` map and one `QuestExecFailures` table.
 
 ### The game server
@@ -457,7 +486,7 @@ Lifecycle (agent):
 spawned --------------------------------> Sleeping   (no players yet; 031 attaches the first)
 Sleeping --attach--> Running
 Running --last detach--> Sleeping
-Sleeping --idle_unload elapsed--> Stopping
+Sleeping --idle_unload(kind) elapsed--> Stopping
 Running | Sleeping --Shutdown input, process shutdown, or panic limit--> Stopping
 Stopping: run save::leave_world for every present uid, attached or not, wait for 031's hand-off
 ```
@@ -466,7 +495,9 @@ Stopping: run save::leave_world for every present uid, attached or not, wait for
 has nobody to send to and no player clock to advance, so nothing is lost; wall timers that came due
 fire on the first wake after, once each (020 repeat rule). Leaving a `Big` world empty normally
 means its host logged out, so 031 sends `Shutdown` right away and `idle_unload` only covers homes
-and aborted logins.
+and aborted logins. A `Home` world waits `home_idle_unload_ms` (600 s) without a player, as the
+official `Home::onTimer` does, so a visitor or the owner coming back within that window finds it
+running; every other kind waits `idle_unload_ms`.
 
 The loop, one `tokio::select!` with `biased;` in this order:
 
@@ -474,7 +505,7 @@ The loop, one `tokio::select!` with `biased;` in this order:
 2. `sleep_until(next timer deadline)`, if `Running` and a deadline exists: timer wake.
 3. `tick.tick()`, if `Running`: tick wake. `interval(1 s / tick_hz)` with
    `MissedTickBehavior::Delay`, so a slow tick shifts the next one instead of bursting.
-4. `sleep_until(since + idle_unload)`, if `Sleeping`: `Stopping`.
+4. `sleep_until(since + idle_unload(key.kind))`, if `Sleeping`: `Stopping`.
 5. `rx.recv()`: input wake; `None` means every handle dropped, then `Stopping`.
 
 Timers and ticks come before inputs so a packet flood cannot starve them; inputs cannot starve
@@ -630,7 +661,7 @@ siblings before the first world starts:
 | `aoi_appears_total` | counter | `AoiStats::appears` |
 | `aoi_disappears_total` | counter | `AoiStats::disappears` |
 | `aoi_slow_ticks_total` | counter | `AoiStats::slow_ticks`, ticks whose `update_sight` took over 5 ms |
-| `open_shen_quest_exec_failures_total` | counter, label `exec` (the exec type name) | 059's `run_execs`, beside `QuestExecFailures::record` |
+| `open_shen_game_quest_exec_failures_total` | counter, label `exec` (the exec type name) | 059's `run_execs`, beside `QuestExecFailures::record` |
 
 The player gauges and the login and save counters are 031's. The quest counter is the one a
 logic crate records itself (059), through the same process recorder; it is listed here because
@@ -670,7 +701,9 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
 - `runtime/task.rs`: `a_world_with_players_ticks_ten_times_per_second`,
   `a_world_without_players_neither_ticks_nor_fires_timers`,
   `a_due_timer_fires_between_ticks_at_its_deadline`,
-  `an_empty_world_stops_after_the_unload_delay`, `attaching_a_player_wakes_a_sleeping_world`,
+  `an_empty_world_stops_after_the_unload_delay`,
+  `an_empty_home_world_runs_until_600_seconds_without_a_player`,
+  `attaching_a_player_wakes_a_sleeping_world`,
   `a_guard_trip_is_counted_and_the_world_keeps_running`.
 - `runtime/guard.rs`: `a_panicking_handler_does_not_stop_the_world`,
   `signals_left_by_a_panic_are_cleared`, `the_tick_schedule_runs_every_system_after_a_panic`,
@@ -692,8 +725,10 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_tick_rate_of_zero_is_a_config_error`, `an_unknown_game_section_is_rejected`,
   `the_lua_section_defaults_to_64_mib_and_five_million_instructions`.
 - `preset.rs`: `two_worlds_share_one_quest_exec_failures_table`,
+  `a_new_world_holds_script_inputs_with_the_lua_section_limits`,
   `every_new_world_holds_the_builder_activity_kinds`,
-  `a_plugin_init_world_reads_the_combat_limits_from_the_config`.
+  `a_plugin_init_world_reads_the_combat_limits_from_the_config`,
+  `a_new_world_holds_the_daily_offset_as_home_week_clock`.
 - `runtime/stats.rs`: `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`.
 - `runtime/task.rs` also: `a_deferred_closure_runs_after_the_flush_in_push_order`,
   `a_player_held_for_reconnect_keeps_the_world_running`.
@@ -716,7 +751,10 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
   cmd id), `gameserver/src/handler/item_handler.cpp` (wrapper sends the Rsp after the handler),
   `gameserver/src/network/gateserver_session.cpp` and
   `gameserver/src/network/player_session_proxy.cpp`
-  (session to player mapping), `gameserver/src/player/event/event_center.cpp` (800 item guard).
+  (session to player mapping), `gameserver/src/player/event/event_center.cpp` (800 item guard),
+  `gameserver/src/home/home.cpp` (`Home::onTimer`: a home stops after
+  `home_no_player_destroy_time` without a player), `gameserver/src/config/config.cpp`
+  (`home_no_player_destroy_time` 600).
 - Starlight (kitkat-multiverse), 7.0 evidence: `Source/Starlight.Game/GameServerService.cs` and
   `Source/Starlight.Game/Player/PlayerModule.cs` (a handler fault disconnects the client with
   ServerKick).

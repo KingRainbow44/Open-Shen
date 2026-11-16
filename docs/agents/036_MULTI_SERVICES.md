@@ -22,8 +22,9 @@ Builds `src/open-shen-multi` (library plus thin `main.rs`): the service framewor
 services selected by config, each a module with its own broker subjects, the player-keyed ones
 partitioned by uid over several processes) and these services: mail, social (friends, requests,
 blacklist, briefs of offline players, private chat across game servers), offline operations, the
-region calendar (activity schedules, gacha banner windows and battle pass seasons as pack and
-operator entries, with per-entry open conditions) and global activity state, and the home
+region calendar (activity schedules from the pack and from operators, gacha banner windows and
+battle pass seasons from operators only, each entry with conditions and a payload its owning crate
+reads) and global activity state, and the home
 blueprint share-code index (075). It also adds the `multi_blob` table to `open-shen-data`, the
 uid-partition addressing in `open-shen-transport`, the game-side glue that calls these services,
 and the service's `/metrics`.
@@ -54,13 +55,17 @@ index of layouts 075 publishes (below).
   form (011's catalogue note points here: multi is never a plain queue group over in-memory
   state).
 - `012_TRANSPORT_BACKENDS`: `BrokerConfig`.
-- `028_NODE`: `Presence`, `Endpoint`, `LoadReport`, `Load`, `ServerState`, `LocatePlayersReq`,
-  `LocatePlayersRsp`, `PlayerLocation`, `PlayerPresence`, `PlayerStatusNotify`, the server list
-  callers read the partition count from.
+- `028_NODE`: `Presence::start(broker, endpoints, commands, load, heartbeat_interval)` (multi
+  passes an empty `commands` list; only game servers report commands), `Endpoint`, `LoadReport`,
+  `Load`, `ServerState`, `LocatePlayersReq`, `LocatePlayersRsp`, `PlayerLocation`,
+  `PlayerPresence`, `PlayerStatusNotify`, the server list callers read the partition count from.
+  Node stores the `services` and `partitions` endpoints verbatim.
 - `022_SERVER_FACADE` (030 for the metrics): the bootstrap crate's `/metrics` endpoint and its
   metric registry.
 - `010_INTERNAL_MESSAGES`: schema placement, naming, evolution rules, the lock file test over
-  every internal package, the shared internal package (`ItemCount` and the other common shapes),
+  every internal package, the shared internal package (`open-shen-common`: `ItemCount` and the
+  other common shapes, imported as `import "open_shen/common.proto";` and written fully qualified,
+  `open_shen.common.ItemCount`),
   `GamePayload` with its stable command id (008), valid between builds of different protocol
   revisions.
 - `014_DATA_STORAGE`: `Store`, `DataVersion`, `SaveOutcome`, `DataError`, migration rules.
@@ -74,8 +79,7 @@ index of layouts 075 publishes (below).
 - `022_SERVER_FACADE`: config loading; `pub async fn run(config, broker, shutdown)` entry shape.
 - `003_TYPES`: `Uid`, `ItemId`, `UnixMillis`, `Retcode`.
 - `017_RESOURCES_TABLES`: `Area::Item`, whose `ConstValues` carry `CONST_VALUE_MAIL_MAX_NUM`;
-  `ActivityCondItem` (062's cond item row); the `Server/ActivitySchedule` and `Server/GachaBanner`
-  overlay rows (062, 063) the pack calendar entries come from.
+  the `Server/ActivitySchedule` overlay rows (062), the only source of pack calendar entries.
 - `075_FEATURE_HOME`: `BlueprintCall::{Publish, Lookup, Delete}`, `LookupPurpose`,
   `on_blueprint_reply`, the layout as `HomeSceneArrangementInfo` bytes.
 - `029_DBGATE`: subjects `R.dbgate.offline_op.append` (`AppendOfflineOpReq { uid, kind, payload,
@@ -91,9 +95,11 @@ index of layouts 075 publishes (below).
   Option<(OfflineOpSeq, OfflineOp)>) -> Result<(), OfflineApplyError>`, which applies every op up
   to `seq` in order, fetching missing ones from dbgate first.
 - Feature plans: `feature_mail::MailboxCache`, `feature_social::SocialCache`;
-  `feature_activity::{ActivityCalendar, CalendarEntry, apply_calendar}` (062),
-  `feature_gacha::apply_banner_windows` (063), `feature_shop::apply_battle_pass_windows` (064).
-  062 owns the meaning of `open_conds`.
+  `feature_activity::{ActivityCalendar, RawActivityEntry, apply_calendar}` (062),
+  `feature_gacha::{RawBannerEntry, apply_banner_windows}` and `BannerOverridesBin` (063,
+  `open_shen.feature_gacha` in its `proto/store.proto`),
+  `feature_shop::{RawSeasonEntry, apply_battle_pass_windows}` (064). Each owner gives its
+  calendar kind's `ref_id`, conditions and payload their meaning.
 
 ## Design
 
@@ -115,8 +121,8 @@ accepted.
 
 ```
 src/open-shen-multi/
-  Cargo.toml        deps: transport, proto, resources, gcg-engine, and open-shen-data with
-                    default-features = false (row types only; multi opens no database)
+  Cargo.toml        deps: transport, common, proto, resources, gcg-engine, and open-shen-data
+                    with default-features = false (row types only; multi opens no database)
   build.rs          InternalBuild over proto/
   proto/store.proto MailboxBin, GlobalMailBin, SocialBin, BriefBin, ChatBin, CalendarBin
   src/main.rs       bootstrap::main(ServiceKind::Multi, load_config, run) (022)
@@ -169,7 +175,8 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    `NoResponders` or `Timeout` continues. This is node's guard (028) per service and partition
    (agent).
 4. Start `Presence` (028) with `Endpoint { name: "services", address: "mail,social,..." }` and
-   `Endpoint { name: "partitions", address: "<count>:<served list>" }`. No schema hash is
+   `Endpoint { name: "partitions", address: "<count>:<served list>" }`, and an empty `commands`
+   list; node stores both endpoints verbatim. No schema hash is
    registered: `GamePayload` carries 008's stable command ids, so multi and game servers built
    from different protocol revisions interoperate and roll independently.
 5. Spawn each service's task set per served partition into one `JoinSet`; each serves its
@@ -230,13 +237,17 @@ impl PartitionMap {
 }
 ```
 
-A caller turns the chosen partition into a route with 011's `PartitionRpc::to(scope, part.0)`
-(or `Broker::route_part`), the form every multi row of the catalogue takes.
+A caller turns the chosen partition into a route with 011's `PartitionRpc::to(scope, part.0)` or
+`PartitionTopic::to(scope, part.0)` (or `Broker::route_part` and `Broker::topic_part`), the form
+every multi row of the catalogue takes. 011's grammar renders the partition token as `p<n>`:
+`R.multi.{part}.mail.send` for partition 0 is `dev.multi.p0.mail.send`. A bare digit token is a
+server id (0 is invalid there), so it never collides with a multi's own `R.multi.{id}.server.ping`.
 
 - `[multi] partitions` (default 1) is the region's count; `[multi] serve` lists the partitions
   this process serves (default every one). Callers never configure it: the game glue, admin and
   other multis read the count with `PartitionMap::from_servers` over node's server list, refreshed
-  with it, and address `R.multi.{part}.…` with `of_uid` of the record's owner.
+  with it, and address `R.multi.{part}...` (the `p<n>` token) with `of_uid` of the record's
+  owner.
 - Region-wide requests (global mail send and revoke, the calendar and activity data, blueprints,
   037's mp and match) go to `PartitionMap::REGION`. Admin's global mail and activity schedule
   calls take that partition in the caller's region, or in the region named by `Rpc::to`.
@@ -517,8 +528,10 @@ Send (`R.multi.mail.send`), from the game's `SendMail` and `SendOverflowMail` ex
 and from admin (035); `MailBody` mirrors 054's `OutgoingMail`:
 
 ```proto
+import "open_shen/common.proto";
+
 message MailAttachment {
-  ItemCount item = 1;                  // 010's shared internal package: id and count
+  open_shen.common.ItemCount item = 1;  // 010's shared internal package: id and count
   uint32 level = 2; uint32 promote_level = 3;
 }
 // config_id: a MailExcelConfigData row
@@ -527,7 +540,8 @@ message MailText { string title = 1; string content = 2; string sender = 3; }
 enum MailImportance { MAIL_IMPORTANCE_NONE = 0; MAIL_IMPORTANCE_NORMAL = 1;
                       MAIL_IMPORTANCE_STARRED = 2; }
 message GlobalMailBin {          // store.proto
-  uint32 id = 1; MailBody mail = 2; uint64 begin_at_ms = 3; uint64 end_at_ms = 4;
+  uint32 id = 1; open_shen.transport.MailBody mail = 2; uint64 begin_at_ms = 3;
+  uint64 end_at_ms = 4;
   uint64 created_before_ms = 5;   // accounts created at or after it never receive the mail
 }
 message MailBody {
@@ -542,7 +556,18 @@ message SendMailReq {
 }
 // MAIL_FULL, PLAYER_NOT_EXIST, or SUCC
 message SendMailRsp { int32 retcode = 1; uint32 mail_id = 2; bool duplicate = 3; }
+// partition 0; created_before_ms 0 is the send time (035 fills it in when the operator gives none)
+message SendGlobalMailReq {
+  MailBody mail = 1; uint64 begin_at_ms = 2; uint64 end_at_ms = 3; uint64 created_before_ms = 4;
+}
+message SendGlobalMailRsp { int32 retcode = 1; uint32 id = 2; }
+message RevokeGlobalMailReq { uint32 id = 1; }
+message RevokeGlobalMailRsp { int32 retcode = 1; }
 ```
+
+`GlobalMailBin` is in multi's `store.proto` (package `open_shen.multi`); the other messages are
+in `open-shen-transport`'s `multi.proto`, since game and admin send them. Both files import
+`open_shen/common.proto` for `ItemCount`, so multi depends on `open-shen-common`.
 
 A send with `from_offline_op_seq` goes through `insert_from_op`; `duplicate` answers a seq
 already inserted. This is how `OfflineOpKind::SendMail` (4) is applied: multi consumes queue rows
@@ -796,48 +821,67 @@ serves the entries; the owning plan gives each kind its meaning.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ScheduleKind { Activity = 1, GachaBanner = 2, BattlePass = 3 }
+#[repr(u32)]
+pub enum CalendarKind { Activity = 1, GachaBanner = 2, BattlePassSeason = 3 }
 
-pub struct ScheduleEntry {
-    pub kind: ScheduleKind,
-    pub schedule_id: u32,        // activity schedule, banner schedule or battle pass schedule id
-    /// The kind's target id: the activity for `Activity`; 063 and 064 key by `schedule_id`.
-    pub activity_id: u32,
+/// One condition; `kind` and `params` are read only by the kind's owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryCondition { pub kind: u32, pub params: Vec<u32> }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CalendarEntry {
+    pub kind: CalendarKind,
+    /// The schedule id: activity schedule, banner schedule (`gacha_schedule_id`) or season id.
+    pub id: u32,
+    /// The activity id, the `GachaBanner` row or the `BattlePassScheduleExcelConfigData` row.
+    pub ref_id: u32,
     pub begin: UnixMillis, pub end: UnixMillis,
-    /// Operator-set; empty opens the entry for everyone. Read by 062 only.
-    pub open_conds: Vec<ActivityCondItem>,
+    /// Empty opens the entry for everyone; every condition must hold.
+    pub conditions: Vec<EntryCondition>,
+    /// Opaque bytes: 063's `BannerOverridesBin` on a `GachaBanner` entry, else empty.
+    pub payload: Vec<u8>,
     pub origin: Origin,
 }
 pub enum Origin { Pack, Operator }
 
-pub struct Calendar { revision: u64, entries: Vec<ScheduleEntry> }
+pub struct Calendar { revision: u64, entries: Vec<CalendarEntry> }
 impl Calendar {
-    /// Operator entries replace pack entries with the same kind and schedule id.
-    pub fn merge(pack: &[ScheduleEntry], operator: &[ScheduleEntry]) -> Self;
-    pub fn open_at(&self, kind: ScheduleKind, now: UnixMillis)
-        -> impl Iterator<Item = &ScheduleEntry>;
+    /// Operator entries replace pack entries with the same kind and id.
+    pub fn merge(pack: &[CalendarEntry], operator: &[CalendarEntry]) -> Self;
+    pub fn open_at(&self, kind: CalendarKind, now: UnixMillis)
+        -> impl Iterator<Item = &CalendarEntry>;
 }
 ```
 
-- Pack entries (`Origin::Pack`), loaded from the pack at start: `Activity` from
-  `Server/ActivitySchedule` (`scheduleId`, `activityId`, `beginTime`, `endTime`; no 7.2 rows), and
-  `GachaBanner` from `Server/GachaBanner`'s `beginTime` and `endTime` keyed by its `scheduleId`
-  (the seeded rows, 063). `BattlePass` entries are operator-only. With no rows the calendar is
-  empty and nothing opens until an operator adds entries.
+Per kind (the owners' rules, recorded here so multi's data has one description):
+
+| Kind | `id` | `ref_id` | Conditions | Payload | Sources |
+|---|---|---|---|---|---|
+| `Activity` | activity schedule id | activity id | 3.4 `NewActivityCondType` codes (062) | none | pack and operator |
+| `GachaBanner` | banner schedule id | `GachaBanner` row | 3.4 `NewActivityCondType` codes (063) | 063's `BannerOverridesBin` or empty | operator only |
+| `BattlePassSeason` | season id | `BattlePassScheduleExcelConfigData` row | none | none | operator only |
+
+- Pack entries (`Origin::Pack`), loaded from the pack at start, come only from
+  `Server/ActivitySchedule` (`scheduleId` as `id`, `activityId` as `ref_id`, `beginTime`,
+  `endTime`; no 7.2 rows). `GachaBanner` rows define banners and carry no window (063), and no
+  data holds a battle pass season window (064), so those two kinds are operator entries only. With
+  no rows the calendar is empty and nothing opens until an operator adds entries.
 - Operator entries (`Origin::Operator`) are runtime settings, stored as `BlobKind::Calendar`, set
-  and removed by `activity.calendar.set` and `activity.calendar.remove` (admin, 035). They replace
-  a pack entry with the same kind and schedule id, so an operator can end a banner early, extend
-  it or reopen it. The set validates the window (`begin < end`), the kind, and that only
-  `Activity` entries carry `open_conds`; the owner checks the rest when it applies the calendar
-  (062, 063, 064), logging and skipping an entry it cannot use.
+  and removed by `activity.calendar.set` and `activity.calendar.remove` (admin, 035). The set
+  forces each entry's `origin` to operator and replaces an entry with the same kind and id,
+  including a pack entry, so an operator can end an activity early, extend it or reopen it. The
+  set checks only the window (`begin < end`) and a known kind. Conditions and payloads are the
+  owner's to check when it applies the calendar (062, 063, 064), logging and skipping an entry it
+  cannot use: 064 skips a `BattlePassSeason` entry carrying either.
 - Each change bumps `revision` and publishes `R.game.activity.changed` (fan-out,
   `ActivityChangedNotify { revision }`); each game process refetches once with
-  `activity.global.get`, splits the entries by kind and calls, on each world:
-  `feature_activity::apply_calendar(world, revision, entries)` with the `Activity` entries mapped
-  one to one onto 062's `CalendarEntry { activity_id, schedule_id, begin, end, open_conds }`
-  (`kind` and `origin` dropped), `feature_gacha::apply_banner_windows(world, revision, ..)` and
-  `feature_shop::apply_battle_pass_windows(world, revision, ..)` with `(schedule_id, begin, end)`
-  of the `GachaBanner` and `BattlePass` entries.
+  `activity.global.get`, splits the entries by kind and calls, on each world, with each entry's
+  `id`, `ref_id`, `begin`, `end`, conditions as `(kind, params)` pairs and `payload` (`kind` and
+  `origin` dropped): `feature_activity::apply_calendar(world, revision, ..)` with the `Activity`
+  entries as `RawActivityEntry`, `feature_gacha::apply_banner_windows(world, revision, ..)` with
+  the `GachaBanner` entries as `RawBannerEntry`, and
+  `feature_shop::apply_battle_pass_windows(world, revision, ..)` with the `BattlePassSeason`
+  entries as `RawSeasonEntry`.
 - Global activity data mirrors the official `t_activity_data`: one opaque blob per
   `(activity_id, schedule_id)`, owned by 062's schema, read by `activity.data.get` and written by
   `activity.data.update` with compare-and-set on its `data_version` (stale replies
@@ -846,24 +890,31 @@ impl Calendar {
 
 ```proto
 // multi.proto in open-shen-transport: admin and the game send and read these
-message ScheduleEntryBin {
-  uint32 kind = 1; uint32 schedule_id = 2; uint32 activity_id = 3;
+message EntryConditionBin { uint32 kind = 1; repeated uint32 params = 2; }
+message CalendarEntryBin {
+  uint32 kind = 1; uint32 id = 2; uint32 ref_id = 3;
   uint64 begin_ms = 4; uint64 end_ms = 5;
-  repeated ActivityCondItemBin open_conds = 6; uint32 origin = 7;
+  repeated EntryConditionBin conditions = 6;
+  bytes payload = 7;              // the owner's message; multi never decodes it
+  uint32 origin = 8;              // 1 pack, 2 operator
 }
-message ActivityCondItemBin { string type = 1; repeated uint32 param = 2; }  // 017's item
-// admin -> multi on partition 0; multi sets origin to Operator
-message SetCalendarEntriesReq { repeated ScheduleEntryBin entries = 1; }
-message ScheduleKeyBin { uint32 kind = 1; uint32 schedule_id = 2; }
-message RemoveCalendarEntriesReq { repeated ScheduleKeyBin keys = 1; }
+// admin -> multi on partition 0; multi sets origin to operator
+message SetCalendarEntriesReq { repeated CalendarEntryBin entries = 1; }
+message CalendarKeyBin { uint32 kind = 1; uint32 id = 2; }
+message RemoveCalendarEntriesReq { repeated CalendarKeyBin keys = 1; }
 // SetCalendarEntriesRsp and RemoveCalendarEntriesRsp: { int32 retcode = 1; uint64 revision = 2; }
+message GetGlobalActivityReq {}
+message GetGlobalActivityRsp { int32 retcode = 1; uint64 revision = 2;
+                               repeated CalendarEntryBin entries = 3; }
 
 // store.proto
-message CalendarBin { uint64 revision = 1; repeated open_shen.transport.ScheduleEntryBin entries = 2; }
+message CalendarBin {
+  uint64 revision = 1; repeated open_shen.transport.CalendarEntryBin entries = 2;
+}
 ```
 
 `CalendarBin` stores the operator entries only; pack entries are rebuilt from the pack at start.
-`ScheduleEntryBin` is persisted inside it, so 010's lock file covers it.
+`CalendarEntryBin` is persisted inside it, so 010's lock file covers it.
 
 ### Blueprint share-code index
 
@@ -905,8 +956,10 @@ message DeleteBlueprintRsp { int32 retcode = 1; }
 ### Subjects
 
 Lines for 011's catalogue. Delivery `Q` is the multi queue group of the partition. `{part}` is
-the partition number: `of_uid` of the record's owner for the player-keyed rows (the lower uid of
-the pair for friend operations and chat), 0 for the rows marked `(0)`. New lines are marked `+`.
+the partition token, rendered `p<n>` (011): `of_uid` of the record's owner for the player-keyed
+rows (the lower uid of the pair for friend operations and chat), partition 0 (`p0`) for the rows
+marked `(0)`. Routes come from 011's `PartitionRpc` and `PartitionTopic`. New lines are marked
+`+`.
 
 ```
   R.multi.{part}.<svc>.alive               rpc    Q  multi -> multi       ServiceAliveReq
@@ -1010,7 +1063,7 @@ pub struct MultiConfig {                 // [multi]
     pub mail: MailConfig,                // [multi.mail]
     pub social: SocialConfig,            // [multi.social]
     pub r#match: MatchConfig,            // [multi.match], 037
-    pub gcg: GcgConfig,                  // [multi.gcg], 037
+    pub gcg: GcgConfig,                  // [multi.gcg], 037; operation_timers (076), default none
 }
 pub fn load_config(path: &Path) -> Result<MultiConfig, ConfigError>;   // 022's loader
 ```
@@ -1074,9 +1127,8 @@ before the feature responds.
 `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), `MailExcelConfigData` (`expireDays`,
 text hashes for template mails); both exist for 7.2 with real field names.
 `CONST_VALUE_SOCIAL_CONFIG` (7.2 `200, 50, 50, 30, 50, 10`): present, param meanings to recover.
-Calendar: `Server/ActivitySchedule` (overlay, no 7.2 rows), `Server/GachaBanner` (overlay,
-seeded fan-made rows, 063) for the pack entries; battle pass seasons have no pack source and
-are operator entries.
+Calendar: `Server/ActivitySchedule` (overlay, no 7.2 rows) is the only pack source. Gacha
+banner windows and battle pass seasons have no data source (063, 064) and are operator entries.
 
 ## Tests
 
@@ -1100,9 +1152,10 @@ Unit tests (pure modules):
 - `chat_key_orders_the_pair_so_both_sides_share_one_conversation`
 - `conversation_keeps_only_the_newest_history_messages`
 - `unread_count_drops_to_zero_after_mark_read`
-- `operator_entries_replace_pack_entries_with_the_same_kind_and_schedule_id`
-- `gacha_banner_rows_become_pack_entries_and_battle_pass_has_none`
-- `open_conds_on_a_non_activity_entry_are_refused`
+- `operator_entries_replace_pack_entries_with_the_same_kind_and_id`
+- `only_activity_schedule_rows_become_pack_entries`
+- `a_set_entry_with_end_before_begin_or_an_unknown_kind_is_refused`
+- `conditions_and_payload_round_trip_unread`
 - `calendar_open_at_includes_begin_and_excludes_end`
 - `calendar_open_at_returns_only_the_asked_kind`
 - `uids_spread_over_partitions_by_modulo_and_partition_zero_holds_region_records`
@@ -1216,8 +1269,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
   blacklist cap from the 7.2 client; make the table the default source once mapped.
 - [ ] `offline.rs`: `append` and the add handler.
-- [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the schedule kinds and the
-  pack entries; the glue's split by kind.
+- [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds and the
+  `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
+  entries.
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).

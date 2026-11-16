@@ -86,7 +86,8 @@ walk; an account ban kicks online sessions.
   `SaveResult`, `ListOfflineOpsReq`, `TrimOfflineOpsReq`.
 - `028_NODE`: `LoginEpoch`, `R.node.login.commit`, `R.node.login.abort`,
   `R.node.player.status` (`PlayerStatusNotify`), `R.node.player.reannounce`,
-  `R.game.{id}.player.kick`, `PresenceEvent::NodeRestarted`.
+  `R.game.{id}.player.kick`, `Presence::start(broker, endpoints, commands, load,
+  heartbeat_interval)`, `PresenceEvent::NodeRestarted`.
 - `023_SDK_ACCOUNTS`: `G.sdk.account.get` (`GetAccountReq`, `GetAccountRsp { account:
   AccountInfo }`, permissions as `PermissionSet::to_db_string`), and `G.sdk.account.changed`
   (`AccountChangedNotify { account, change }`, `change` one of `PERMISSIONS`, `BANNED`,
@@ -107,10 +108,13 @@ walk; an account ban kicks online sessions.
 - `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
   GroupError>`, `mark_block_dirty`; 015's `encode_block` and `decode_block`.
 - `054_PLAYER_BASIC`: `basic::notify_all`, `basic::set_born_data(world, player, AvatarId, &str)`,
-  `basic::summary -> ProfileSummary { nickname, level }`, `DailyRules` (054 owns the daily
-  reset). Assumed, to reconcile with 054: `basic::check_born_data(&World, Entity, AvatarId, &str)
-  -> Result<(), Retcode>` (avatar and the local nickname checks) and its optional external
-  nickname audit, an async call that answers with a `Retcode`.
+  `basic::check_born_data(&World, Entity, AvatarId, &str) -> Result<(), Retcode>` (avatar and the
+  local nickname checks), `basic::audit::born_audit(&World, Entity, &str) -> Option<BornAudit>`
+  (`Some` only when `[game.audit] url` is set), `basic::audit::born_verdict(Option<u32>) ->
+  Result<(), Retcode>`, `basic::summary -> ProfileSummary { nickname, level }`, `DailyRules` (054
+  owns the daily reset). Player-core has no async fn; logic crates are pure (001).
+- `032_GAME_SEAM`: the send of a `BornAudit`, an HTTPS `POST` off the world task whose result is
+  the reply's `action` as `Option<u32>` (`None` on failure or timeout).
 - `022_SERVER_FACADE`: the offline op handler table registered with
   `GameBuilder::offline_op(OfflineOpKind, OfflineOpHandler)`, reached as `RuntimeEnv::offline_ops`
   (030).
@@ -306,8 +310,9 @@ pub(crate) fn enter_world(cx: &mut WorldCx, input: LoginInput) -> Result<(), Log
    kind in `env.offline_ops` (022's `GameBuilder::offline_op`), until it stops (015 flow step 4).
    The cursor becomes the last applied op's seq. `Park` (an op its handler rejects, or whose kind
    has no handler in this build) and `Relay` (a `SendMail` op) hand the stop to the offline op
-   driver below, which runs after this login's flush; ops after the stop wait for it. The login goes
-   on either way: a failed park or relay never fails a login.
+   driver below, which runs after this login's flush; the ops after the stop wait for it and then
+   apply after the burst, outside the silent stage, so their change notifies reach the client. A
+   failed park or relay never fails a login.
 6. `PlayerPhase::Login` hooks: 054's audit auto-pass runs here, after the ops of step 5, so a
    verdict queued offline is applied before an auto pass. Daily reset runs inside 054's `Spawned`
    hook in step 1, so a login after a missed boundary is already refreshed here.
@@ -422,11 +427,12 @@ nickname audit may answer after the handler returns, and places its response wit
 1. No `AwaitingBornData`, or the player already has an avatar: respond `Retcode::FAIL`.
 2. `basic::check_born_data` (054): `avatar_id` is one of the two constants, and the nickname
    passes the local length and control-character checks. A failure is the response's retcode.
-3. With 054's external audit hook configured, `defer` (030) the audit call; its answer comes back
-   through `WorldHandle::run` and either continues at step 4 or responds with the audit's
-   retcode. Without the hook, step 4 runs at once. This is the official
-   `onSetPlayerBornDataReq`, which sends the nickname to its remote word filter and re-pushes the
-   request when the filter answers.
+3. `basic::audit::born_audit(world, player, nickname)` (054). `Some` (only when `[game.audit]
+   url` is set): `defer` (030) the game's send of that `BornAudit` (032); the reply's `action`
+   comes back through `WorldHandle::run`, which maps it with `basic::audit::born_verdict(action)`.
+   `Ok` continues at step 4; `Err` responds with its retcode (`NICKNAME_WORD_ILLEGAL`) and grants
+   nothing. `None`: step 4 runs at once. This is the official `onSetPlayerBornDataReq`, which sends
+   the nickname to its remote word filter and re-pushes the request when the filter answers.
 4. `basic::set_born_data` (054) grants the avatar and sets the nickname (`PlayerNicknameNotify`);
    remove `AwaitingBornData`; `request_save`; `registry.run_login_burst(world, player)`;
    `enter::begin_login_enter(world, player, LoginEnter { kind: LoginEnterKind::Fresh,
@@ -598,7 +604,7 @@ pub enum SaveBody {
 }
 pub enum AfterAck {
     Nothing,
-    /// Trims up to `upto`; parked ops are already in 015's dead-letter list.
+    /// Trims up to `upto`; the driver parked every op below it before the cursor passed it.
     TrimOfflineOps { upto: OfflineOpSeq },
 }
 
@@ -717,6 +723,11 @@ the database answers gets the state they left, never the older row.
 
 ### Node bookkeeping
 
+The game registers with node through `Presence::start(broker, endpoints, commands, load,
+heartbeat_interval)` (028). `commands` is the `CommandInfo` of every `Custom` spec in the
+`CommandRegistry` (034), so node's region table lists the custom commands this build has; stock
+commands are on every game and are not sent.
+
 | When | Message |
 |---|---|
 | attempt starts loading | `R.node.login.commit` |
@@ -772,8 +783,10 @@ Ops at or below the cursor are skipped, so a push racing the login list applies 
 The offline op driver (`save/offline.rs`) finishes a stop off the world task, one per player at
 a time, through `defer` (030), as 015's flow step 4 sets out:
 
-- `Park { op, reason }`: `R.dbgate.offline_op.park` (`ParkOfflineOpReq`, 015); a successful
-  reply confirms it, and parking a seq already parked is a no-op that succeeds.
+- `Park { op, reason }`: `R.dbgate.offline_op.park` (`ParkOfflineOpReq`, 015) with the row's uid,
+  seq, kind and payload as stored, the reason, a random nonzero `replay_request` and the row's
+  `created_at`; a `SUCC` reply confirms it, and parking a seq already parked is a no-op that
+  succeeds.
 - `Relay(op)`, a `SendMail` op: the op goes to multi as `SendMailReq { to_uid, mail,
   from_offline_op_seq: seq }` on `R.multi.{part}.mail.send` through 036's `ServerCalls`, the
   partition from its `PartitionMap`. `SUCC`, a duplicate included, counts as applied;
@@ -912,7 +925,8 @@ Unit tests:
   `born_data_twice_is_refused_the_second_time`,
   `born_data_sends_the_burst_and_the_scene_entry_before_its_response`,
   `an_audited_nickname_is_answered_after_the_audit_returns`,
-  `a_refused_audit_answers_its_retcode_and_grants_no_avatar`.
+  `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
+  `born_data_without_an_audit_url_enters_at_once`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
   `ping_checks_off_never_runs_the_timescale_check`,
   `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`,
@@ -1056,9 +1070,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `PlayerSetLanguageReq` handler.
 - [ ] `save/offline.rs`: the offline op driver tests (park, relay, 60 s retry), then the driver.
 - [ ] Run the new-account in-game check. If the 7.2 client cuts its intro short or reconnects,
-  add the pause-cycle hold (count two false-then-true `PlayerSetPauseReq` cycles through 054's
-  `PauseChanged` before the burst and scene entry, as AstaPS's `BornIntroGate`) and update this
-  plan's born section.
+  add the pause-cycle hold (hold the burst and scene entry until the client has sent two
+  false-then-true `PlayerSetPauseReq` cycles, as AstaPS's `BornIntroGate`), agree with 054 how
+  `login/born.rs` observes those cycles, and update this plan's born section.
 - [ ] Metrics in the table above.
 - [ ] `save/shutdown.rs`: tests, then wire it into `GameServer::run`.
 - [ ] Create both `INDEX.md` files with the in-game items; run the full gate.

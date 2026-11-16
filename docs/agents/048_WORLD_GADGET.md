@@ -71,7 +71,8 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `ExecError`, the intent `SpawnTrifles`, `init_creature_abilities`, `AbilitySet`.
 - `049_WORLD_MONSTER_NPC` (same crate): `SpawnLevelOverride` on a scene.
 - `022_SERVER_FACADE`: the `[game.world.drop]` config section (`max_split_count`).
-- `003_TYPES`: `EntityId::is_client_allocated()`, decoded per version at the gate.
+- `003_TYPES`: `EntityId::is_client_allocated(mark)`, given `open_shen_proto::ENTITY_CLIENT_MARK`
+  (008), the common client mark of the manifest.
 
 ## Design
 
@@ -525,10 +526,13 @@ pub fn destroy_created_by(world: &mut World, player: Entity);   // leave scene, 
    `warn!`.
 2. `entity_id` is the client's own and is kept, never remapped (official): it must be non-zero,
    free in the scene (`EntityIndex`), and marked as client-allocated. 3.4 marks it with non-zero
-   bits above its 24-bit layout (`entity_id >> 29`); the gate's per-version decoder exposes the mark
-   as `EntityId::is_client_allocated()` (003), and the 7.2 mark is recovered from the 7.2 client's
-   local id allocator by runtime inspection or static analysis. Until it is recovered, any free id
-   of category `Gadget` is accepted. Anything else is dropped with a throttled `warn!`.
+   bits above its 24-bit layout (`entity_id >> 29`). Here the mark is index bits that pass the
+   gate's conversion unchanged (003, 007, 008), so the check is
+   `id.is_client_allocated(open_shen_proto::ENTITY_CLIENT_MARK)` (003). The 7.2 mark is recovered
+   from the 7.2 client's local id allocator by runtime inspection or static analysis and written
+   into the v72 manifest's `client_entity_mark` (009). While the mark is 0 the call returns false,
+   so any free id of category `Gadget` is accepted instead. Anything else is dropped with a
+   throttled `warn!`.
 3. The owner entity, when given, is looked up among living and dead entities of the scene
    (official `findEntityWithDead`). `is_true_life_time_by_owner` sets `ByOwner`; when that owner is
    missing or not alive, push `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's
@@ -650,7 +654,8 @@ Published (mechanism 1), types in this crate:
 - `GadgetStateChanged { gadget_id, group_id, config_id, old: u32, new: u32 }`: quest content
   `GADGET_STATE_CHANGE`.
 - `GadgetDied { scene: Entity, pos: Vec3, gadget_id, group_id, config_id, killer: Option<Uid>,
-  drop: Option<DropId>, owners: Vec<Uid> }`: seam drop route, quest `DESTROY_GADGET`.
+  drop: Option<DropId>, drop_count: u32, owners: Vec<Uid> }`: seam drop route (`drop_count` is
+  the gadget's script drop_count, 1 when absent), quest `DESTROY_GADGET`.
 - `WorktopSelected { uid, gadget_id, group_id, config_id, option }`: quest and watcher.
 - `GadgetInteracted { uid, gadget_id, group_id, config_id, kind: InteractKind }`: quest content
   `INTERACT_GADGET`.
@@ -837,7 +842,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03`, the
-  interaction distance, and the client-allocated entity id mark; record how each was obtained.
+  interaction distance, and the client-allocated entity id mark (handed to 009 for the v72
+  manifest's `client_entity_mark`); record how each was obtained.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
 - [ ] `INDEX.md` with the in-game items; full gate.
 

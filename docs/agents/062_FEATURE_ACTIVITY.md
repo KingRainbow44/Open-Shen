@@ -55,6 +55,9 @@ to add).
   condition kinds and evaluates them (below).
 - 022_SERVER_FACADE, 030_GAME_RUNTIME: `GameBuilder`, `BuildError`, the process-wide `Arc`
   resource inserted into every world (030).
+- 007_PROTOBUF_COMPILER, 009_PROTO_V72: `open_shen_proto::client_codes(version) -> &'static
+  [ClientCode]` and `ClientCode { family, name, code }`, read with `"v72"` for the recovered
+  activity type (`"activity_type"`) and cond type (`"activity_cond_type"`) codes.
 - 032_GAME_SEAM: the activity crossing (crossing 5). 032 names
   `feature_activity::on_gallery_settled(world, player, gallery_id, &GalleryResult)`; a leaf cannot
   name a world-play type, so this plan replaces it with `on_play_settled(world, player,
@@ -175,7 +178,7 @@ pub enum CalendarReject {
     UnknownActivity(ActivityId),
     NoClientCode(ActivityId),        // its type has no numeric code (Data)
     EmptyWindow(ActivityScheduleId), // end <= begin
-    BadCondition(ActivityScheduleId), // a kind with no 3.4 cond code, or a payload
+    BadCondition(ActivityScheduleId), // a kind with no 3.4 or recovered code, or a payload
     Overlap { kept: ActivityScheduleId, dropped: ActivityScheduleId },
 }
 ```
@@ -188,10 +191,11 @@ Rules (agent):
   an `Activity` entry; the ones `eval_item` answers without a record are the useful ones for an
   open condition (`PLAYER_LEVEL_GREAT_EQUAL`, `PLAYER_LEVEL_GREATER`, `QUEST_FINISH`,
   `QUEST_GLOBAL_VAR_EQUAL`, `TIME_GREATER`). A post-3.4 type such as `REGISTER_DAYS_LESS_EQUAL`
-  has no 3.4 code: its code is recovered from the 7.2 client's cond type enum and recorded in the
-  protocol repository, as the activity type codes are (Data), and until then it cannot be set. A
-  code outside the enum, or a non-empty payload (the `Activity` kind has none), rejects
-  the entry with `BadCondition`.
+  has no 3.4 code: its code is recovered from the 7.2 client's cond type enum, written in
+  `v72/client_codes.toml` under family `"activity_cond_type"` (009) and read from
+  `open_shen_proto::client_codes("v72")` as the activity type codes are (Data); until then it
+  cannot be set. A code that is neither a 3.4 code nor a recovered one, or a non-empty payload
+  (the `Activity` kind has none), rejects the entry with `BadCondition`.
 - `normalise` drops rejected entries with one `warn!` each, sorts by `(activity_id, begin)`, and
   where two entries of one activity overlap keeps the one that begins later.
 - A revision not newer than the held one is ignored, so a late reply cannot roll the copy back.
@@ -648,14 +652,16 @@ table have one, and they agree with Grasscutter's `ActivityType` where both list
 128 are recovered from the 7.2 client: the client's activity type enum is found by its member names
 (the names are in the client metadata, Genshin-Reverse's 7.1 list is the starting point) and each
 member's constant value read by static analysis, then checked in-game by scheduling one activity
-of the type. A recovered code is a per-version client fact, so it is recorded with the 7.2 version
-in the protocol repository (009) and read from there; it is never inferred from a neighbouring
-type's code. Until a type's code is recovered it is `Unknown` and `normalise` rejects its entries
-with `NoClientCode`. Every type below runs as the base kind, none is designed. Each item is the
-type without its `NEW_ACTIVITY_` prefix, its 3.4 code (`none` = to recover from the 7.2 client),
-and its row count in the 7.2 table; the group line says what those rows use (watcher lists,
-dungeon lists, activity coins, a scene tag or terrain, conds), which is the base behaviour each one
-gets:
+of the type. A recovered code is a per-version client fact, so it is written in
+Open-Shen-Protocol's `v72/client_codes.toml` with how it was read (009), and this crate reads it
+from `open_shen_proto::client_codes("v72")`, filtered to family `"activity_type"` and matched by
+the type's excel name (the client enum member name); it is never inferred from a neighbouring
+type's code. Until a type's code is recovered it has no entry there, and `normalise` rejects its
+entries with `NoClientCode`. Every type below runs as the base kind, none is designed. Each item is
+the type without its `NEW_ACTIVITY_` prefix, its 3.4 code (`none` = to recover from the 7.2
+client), and its row count in the 7.2 table; the group line says what those rows use (watcher
+lists, dungeon lists, activity coins, a scene tag or terrain, conds), which is the base behaviour
+each one gets:
 
 - Watchers (62): `AGENTRECON` none/1, `ALCHEMY_SIM` none/1, `ANECDOTE` none/5, `ANIMAL_VIEW`
   none/2, `ARENA_CHALLENGE` 1402/4, `ASTER` 1100/1, `BARTENDER` 2502/1, `BLITZ_RUSH` 2001/1,
@@ -828,10 +834,12 @@ entry, set through admin):
   `SetActivityCondState` executors, the `on_play_settled` rename), the 018 name map entry for the
   cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
   entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`.
-- [ ] Recover the 128 missing activity type codes from the 7.2 client; record them with the 7.2
-  version in the protocol repository (009) with how they were read.
+- [ ] Recover the 128 missing activity type codes from the 7.2 client; write them in
+  Open-Shen-Protocol's `v72/client_codes.toml`, family `"activity_type"`, with how each was read
+  (009).
 - [ ] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
-  (`REGISTER_DAYS_LESS_EQUAL`) the same way; record them in the protocol repository (009).
+  (`REGISTER_DAYS_LESS_EQUAL`) the same way; write them in `v72/client_codes.toml`, family
+  `"activity_cond_type"` (009).
 - [ ] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
   `ScoreRewardRow`, `NewActivityType` (codes from the 3.4 file) in `Area::Activity`.
 - [ ] Crate skeleton, `ids.rs`, `record.rs`, `save.proto` with the golden and round-trip tests.

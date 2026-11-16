@@ -203,7 +203,7 @@ neighbouring code:
 
 ```toml
 [[code]]
-family = "activity_type"         # or "gacha_type"
+family = "activity_type"         # or "activity_cond_type", "gacha_type"
 name = "NEW_ACTIVITY_EXAMPLE"    # the client enum member name
 code = 0
 read = "static analysis of the client's activity type enum; in-game check of 062"
@@ -212,6 +212,9 @@ read = "static analysis of the client's activity type enum; in-game check of 062
 - `activity_type`: the 128 activity types of the 7.2 table without a 3.4 code (062), found by
   member name in the client metadata (Genshin-Reverse's 7.1 list as the starting point) and read
   by static analysis.
+- `activity_cond_type`: the post-3.4 `NewActivityCondType` codes 062's `eval_item` answers
+  (`REGISTER_DAYS_LESS_EQUAL`), read from the client's activity cond type enum by static
+  analysis.
 - `gacha_type`: the chronicled wish (063), read from the client's gacha type enum by static
   analysis.
 - A type not yet recovered has no entry; its consumer treats it as unknown (062, 063).
@@ -396,8 +399,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   command id, its entity id marks and a blessed lock, and regenerate.
 - [ ] At M4, add the messages and fields listed under "Base gaps" (056, 057, 068), with the
   `names.toml` entries for the forge messages, and regenerate.
-- [ ] Recover the 128 activity type codes (062) and the chronicled wish gacha type code (063) from
-  the 7.2 client; write each into `v72/client_codes.toml` with how it was read.
+- [ ] Recover the 128 activity type codes and the post-3.4 activity cond type codes
+  (`REGISTER_DAYS_LESS_EQUAL`) of 062, and the chronicled wish gacha type code (063), from the 7.2
+  client; write each into `v72/client_codes.toml` with how it was read.
 - [ ] Run the in-game checks once 026 and the M1 game plans allow; tick only what the screenshots
   show; record the unknown field report and every blocked gap in this file's progress notes.
 

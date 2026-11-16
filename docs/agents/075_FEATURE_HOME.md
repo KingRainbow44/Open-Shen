@@ -64,10 +64,11 @@ stackable items are 055.
   furniture_counts, placed_avatars, suites_with_avatar, unlocked_blocks }` and `HomeComfortChanged {
   owner, modules }`, from which 032 calls `snapshot::on_arrangement` and `snapshot::on_comfort`;
   `HomeLevelChanged { owner, level, exp }` (the home aggregate's `HomeLevel`, `world-home/basic`;
-  032 passes the level to `snapshot::on_level`); `HomeShopRefreshed { owner, refresh, djinn }` (to
-  `shop::on_refreshed`); `HomeSummonFinished { owner, avatar, event }`; executor of this crate's
-  `AddHomeExp` intent (`add_home_exp`, in the owner's home world). 052 composes
-  `HomeBasicInfoNotify` and owns the limited shop requests.
+  032 passes the level to `snapshot::on_level`); `HomeShopRefreshed { owner, refresh, djinn:
+  Vec<(module_id, DjinnSpot { scene_id, block, index })> }` (032 flattens each pair into this
+  crate's `shop::DjinnSpot` for `shop::on_refreshed`); `HomeSummonFinished { owner, avatar,
+  event }`; executor of this crate's `AddHomeExp` intent (`add_home_exp`, in the owner's home
+  world). 052 composes `HomeBasicInfoNotify` and owns the limited shop requests.
 - 033_GAME_COOP_TRANSFER: executor for `EnterHome`, which sends every `TryEnterHomeRsp` once the
   intent is pushed; failure event `EnterHomeFailed { uid, owner, retcode }`.
 - 036_MULTI_SERVICES: the blueprint share-code index (below), reached by intents the game
@@ -231,8 +232,8 @@ pub fn max_slots(row: &HomeworldLevelRow, fallback: &[u32]) -> u32;
   in 7.2 the obfuscated `EMPOBPPEDJI`, 1 to 9 and 15 at level 10). It is located through the 3.4
   name: the row's two unnamed counts are `furniture_make_slot_count` and `deploy_npc_count`, and
   AstaPS-Resource names `deployNpcCount` with the values of the other field (`MOJLHFEFMBB`, 1 to 8).
-  When 018's map lacks the name, `home.furniture_make_slots_fallback` (a count per level, filled
-  from the 7.2 client's craft screen in-game) is used.
+  When 018's map lacks the name, `game.home.furniture_make_slots_fallback` (030's `[game.home]`, a
+  count per level, filled from the 7.2 client's craft screen in-game) is used.
 - `FurnitureMakeStartReq { make_id, avatar_id }`: formula unlocked (`FurnitureMakeLocked`), row
   exists (`FurnitureMakeConfigError`), a free slot below `max_slots` (`FurnitureMakeSlotFull`), pay
   `materialItems` (`check_cost` with `ActionReason::FURNITURE_MAKE_START`, then `pay`;
@@ -286,6 +287,7 @@ merchant's time and spot from anywhere:
 ```rust
 #[derive(Component, Debug, Default)]
 pub struct LimitedShopInfo { pub last_refresh: UnixMillis, pub djinn: Vec<DjinnSpot> }
+/// Plain values 032 copies out of each `(module_id, DjinnSpot)` of 052's `HomeShopRefreshed`.
 pub struct DjinnSpot { pub module: HomeModuleId, pub scene: SceneId, pub block: u32, pub index: u32 }
 
 pub fn on_refreshed(world: &mut World, owner: Entity, refresh: UnixMillis, djinn: Vec<DjinnSpot>);
@@ -551,8 +553,8 @@ Login burst (031, `login_notify` at rank 5300), in this order: `PlayerHomeCompIn
 | `ProudSkillExcelConfigData` | `PROUD_EFFECT_FURNITURE_MAKE_RETURN_MATERIAL` | present |
 
 The shop tables (`HomeWorldLimitShopExcelConfigData`, `HomeWorldLeastShopExcelConfigData`,
-`CONST_VALUE_HOME_WEEKEND_DJINN_PARAM`) are read by 052. `home.furniture_make_slots_fallback` is
-read only when 018's map lacks `furnitureMakeSlotCount`.
+`CONST_VALUE_HOME_WEEKEND_DJINN_PARAM`) are read by 052.
+`game.home.furniture_make_slots_fallback` is read only when 018's map lacks `furnitureMakeSlotCount`.
 
 ## Tests
 
@@ -599,8 +601,8 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
 - [ ] **In-game:** on Saturday after 04:00, visit a friend's home and buy from their merchant;
   the goods arrive in the visitor's bag and the owner's remaining count drops.
 - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count
-  matches the level row's `furnitureMakeSlotCount` (fill `home.furniture_make_slots_fallback`
-  from what the client shows if the name map lacks it).
+  matches the level row's `furnitureMakeSlotCount` (fill
+  `game.home.furniture_make_slots_fallback` from what the client shows if the name map lacks it).
 - [ ] **In-game:** with a friend visiting, log the owner out; the visitor stays in the home and
   can keep moving and buying.
 - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon
@@ -654,7 +656,8 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
 - [ ] `blueprint.rs` (stage 2): tests, then handlers; report the share-code index service and
   its subjects to the lead for 036.
 - [ ] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
-  `HomeComfortChanged`, `FurniturePlaced` and `HomeSummonFinished` into this crate's calls.
+  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
+  this crate's calls.
 - [ ] `persist.rs`; login burst; in-game items; full gate.
 
 ## Open questions

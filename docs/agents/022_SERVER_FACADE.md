@@ -214,7 +214,8 @@ utc_offset_minutes = 0
 # rotate_anchor = "2020-10-01T04:00:01+08:00"   unset: each row's own beginTime
 [game.gcg]                    # 074
 match_punish_secs = []
-[game.home]                   # 075
+[game.home]                   # 052, 075
+# limited_shop_pools = [{ level = 1, pool_id = 1, count = 2 }]   unset: AstaPS-Resource's rows
 # furniture_make_slots_fallback = [1, 2, 3, 4, 5, 6, 7, 8, 9, 15]   unset: name map only
 [game.mail]                   # 065
 [multi]                       # 036, 037
