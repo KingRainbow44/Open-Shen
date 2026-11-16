@@ -15,6 +15,8 @@ use tokio_rustls::{TlsAcceptor, TlsConnector};
 #[cfg(unix)]
 use tracing::{debug, warn};
 
+#[cfg(unix)]
+use crate::hub::server::SOCKET_MODE;
 use crate::identity::{Region, ServerId};
 use crate::in_process::{InProcessBus, TunnelSlot};
 use crate::tunnel::TunnelError;
@@ -170,7 +172,7 @@ pub(crate) struct UnixSocket {
 impl UnixSocket {
     /// Takes over a stale socket file a crashed game left, never a live one or a regular file.
     async fn bind(path: &Path) -> io::Result<Self> {
-        use std::os::unix::fs::FileTypeExt;
+        use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 
         if path.exists() {
             match UnixStream::connect(path).await {
@@ -187,8 +189,12 @@ impl UnixSocket {
             std::fs::remove_file(path)?;
         }
         let listener = UnixListener::bind(path)?;
-        let path = path.to_owned();
-        Ok(Self { listener, path })
+        let socket = Self {
+            listener,
+            path: path.to_owned(),
+        };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(SOCKET_MODE))?;
+        Ok(socket)
     }
 }
 
@@ -301,6 +307,21 @@ mod tests {
         drop(endpoint.bind(None, &identity).await.unwrap());
         assert!(!path.exists(), "the dropped listener left its socket file");
         drop(endpoint.bind(None, &identity).await.unwrap());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_unix_socket_file_takes_the_hub_socket_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let identity = TunnelIdentity::generate().unwrap();
+        let path = socket_path("mode");
+        let _bound = TunnelEndpoint::Unix(path.clone())
+            .bind(None, &identity)
+            .await
+            .unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, SOCKET_MODE);
     }
 
     #[cfg(unix)]

@@ -3,7 +3,7 @@
 mod auth;
 mod client;
 mod frame;
-mod server;
+pub(crate) mod server;
 
 use std::io;
 use std::net::SocketAddr;
