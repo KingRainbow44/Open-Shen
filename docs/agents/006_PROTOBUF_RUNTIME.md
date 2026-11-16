@@ -682,4 +682,11 @@ those checks are in 009_PROTO_V72.
 
 ## Open questions
 
-None.
+1. Payload fields on the reflective path. 007 writes fields in base field order, yet says encode
+   writes "the selector from the variant, then the payload", and `combat_data = 1` precedes
+   `argument_type = 2`. It also says an empty `Raw` "is always written", against implicit default
+   omission, and does not say whether `to_dynamic` fills the selector's own slot. Until 007
+   settles these, `encode_dynamic` drops a `Value::Payload` and `merge_dynamic` reads `bytes`.
+2. Drop counting on the reflective path. 007 counts every entity id and `Raw` entry left out in
+   `encode_drops`, but `encode_dynamic` above returns nothing, so a remapped message cannot report
+   one. Recommended: `encode_dynamic` returns the number of values it left out, split by cause.
