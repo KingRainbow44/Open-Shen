@@ -1916,6 +1916,25 @@ version = "0.1.0"
 [[package]]
 name = "open-shen-dispatch"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "open-shen-bootstrap",
+ "open-shen-crypto",
+ "open-shen-proto",
+ "open-shen-transport",
+ "open-shen-types",
+ "rand 0.10.4",
+ "rsa",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tower",
+ "tracing",
+]
 
 [[package]]
 name = "open-shen-ecs"

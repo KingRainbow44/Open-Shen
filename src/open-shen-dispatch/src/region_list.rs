@@ -1,0 +1,198 @@
+use axum::http::HeaderMap;
+use open_shen_proto::game::{QueryRegionListHttpRsp, RegionSimpleInfo};
+use open_shen_types::Retcode;
+
+use crate::DispatchState;
+use crate::config::DispatchConfig;
+use crate::seal::xor_client_config;
+use crate::version::ClientVersion;
+
+/// Every region accepting the client's `major.minor`, in name order; no version is `FAIL` only.
+pub fn build_region_list(
+    state: &DispatchState,
+    version: Option<&str>,
+    base: &str,
+) -> QueryRegionListHttpRsp {
+    let Some(version) = version.and_then(ClientVersion::parse) else {
+        return QueryRegionListHttpRsp {
+            retcode: Retcode::FAIL.0,
+            ..QueryRegionListHttpRsp::default()
+        };
+    };
+    let major_minor = version.major_minor();
+    let region_list = state
+        .config
+        .regions
+        .iter()
+        .filter(|(_, region)| region.accept_versions.contains(&major_minor))
+        .map(|(name, region)| RegionSimpleInfo {
+            name: name.clone(),
+            title: region.title.clone(),
+            r#type: region.kind.clone(),
+            dispatch_url: region
+                .dispatch_url
+                .clone()
+                .unwrap_or_else(|| format!("{base}/query_cur_region/{name}")),
+            ..RegionSimpleInfo::default()
+        })
+        .collect();
+    QueryRegionListHttpRsp {
+        retcode: Retcode::SUCC.0,
+        region_list,
+        client_secret_key: state.ec2b.as_bytes().to_vec(),
+        client_custom_config_encrypted: xor_client_config(
+            &state.config.client_custom_config,
+            &state.ec2b,
+        ),
+        enable_login_pc: true,
+        ..QueryRegionListHttpRsp::default()
+    }
+}
+
+/// `public_url`, else the forwarded origin when trusted, else `http://` and `Host`.
+pub fn base_url(config: &DispatchConfig, headers: &HeaderMap) -> String {
+    if let Some(public) = &config.public_url {
+        return public.trim_end_matches('/').to_owned();
+    }
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    if config.trust_forwarded
+        && let (Some(proto), Some(host)) = (header("x-forwarded-proto"), header("x-forwarded-host"))
+    {
+        return format!("{proto}://{host}");
+    }
+    format!("http://{}", header("host").unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use open_shen_crypto::Ec2b;
+    use open_shen_proto::Message;
+
+    use super::*;
+    use crate::testing::{DEV, state};
+
+    const EU: &str = "[dispatch.regions.eu]\ntitle = \"Europe\"\nkind = \"BETA_PUBLIC\"\n\
+                      accept_versions = [\"7.1\", \"7.2\"]\n\
+                      dispatch_url = \"https://eu.example.org/query_cur_region/eu\"\n";
+    const OLD: &str = "[dispatch.regions.old]\ntitle = \"Old\"\naccept_versions = [\"7.1\"]\n";
+
+    fn names(rsp: &QueryRegionListHttpRsp) -> Vec<&str> {
+        rsp.region_list
+            .iter()
+            .map(|region| region.name.as_str())
+            .collect()
+    }
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+            headers.insert(*name, value.parse().unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn the_region_list_offers_only_regions_accepting_the_client_version() {
+        let state = state("", &format!("{OLD}{EU}{DEV}"));
+        let rsp = build_region_list(&state, Some("OSRELWin7.2.0"), "http://127.0.0.1:8081");
+        assert_eq!(names(&rsp), ["dev", "eu"]);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.enable_login_pc);
+        assert_eq!(rsp.client_secret_key, state.ec2b.as_bytes());
+        let dev = &rsp.region_list[0];
+        assert_eq!(
+            (dev.title.as_str(), dev.r#type.as_str()),
+            ("Open Shen", "DEV_PUBLIC")
+        );
+        assert_eq!(
+            dev.dispatch_url,
+            "http://127.0.0.1:8081/query_cur_region/dev"
+        );
+        let eu = &rsp.region_list[1];
+        assert_eq!(
+            eu.dispatch_url,
+            "https://eu.example.org/query_cur_region/eu"
+        );
+        let old = build_region_list(&state, Some("OSRELWin7.1.5"), "http://x");
+        assert_eq!(names(&old), ["eu", "old"]);
+        let none = build_region_list(&state, Some("OSRELWin6.0.0"), "http://x");
+        assert!(none.region_list.is_empty());
+        assert_eq!(none.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn the_dispatch_url_uses_public_url_then_forwarded_headers_then_host() {
+        let forwarded = headers(&[
+            ("host", "10.0.0.5:8081"),
+            ("x-forwarded-proto", "https"),
+            ("x-forwarded-host", "play.example.org"),
+        ]);
+        let public = state("public_url = \"https://public.example.org/\"", DEV);
+        assert_eq!(
+            base_url(&public.config, &forwarded),
+            "https://public.example.org"
+        );
+        let trusted = state("trust_forwarded = true", DEV);
+        assert_eq!(
+            base_url(&trusted.config, &forwarded),
+            "https://play.example.org"
+        );
+        let host_only = headers(&[("host", "10.0.0.5:8081")]);
+        assert_eq!(
+            base_url(&trusted.config, &host_only),
+            "http://10.0.0.5:8081"
+        );
+        let untrusted = state("", DEV);
+        assert_eq!(
+            base_url(&untrusted.config, &forwarded),
+            "http://10.0.0.5:8081"
+        );
+    }
+
+    #[test]
+    fn a_region_list_without_a_version_is_retcode_fail_only() {
+        let state = state("", DEV);
+        for version in [None, Some(""), Some("7.2"), Some("OSRELWin7.2")] {
+            let rsp = build_region_list(&state, version, "http://x");
+            let fail = QueryRegionListHttpRsp {
+                retcode: Retcode::FAIL.0,
+                ..QueryRegionListHttpRsp::default()
+            };
+            assert_eq!(rsp, fail, "{version:?}");
+        }
+    }
+
+    #[test]
+    fn region_list_golden_bytes_match_for_a_fixed_ec2b() {
+        let config = "client_custom_config = '{\"sdkenv\":\"2\"}'";
+        let mut state = state(config, DEV);
+        state.ec2b = Ec2b::for_region("golden");
+        let rsp = build_region_list(&state, Some("OSRELWin7.2.0"), "http://h");
+        let url = "http://h/query_cur_region/dev";
+        let mut region = vec![0x0A, 3];
+        region.extend_from_slice(b"dev");
+        region.extend_from_slice(&[0x12, 9]);
+        region.extend_from_slice(b"Open Shen");
+        region.extend_from_slice(&[0x1A, 10]);
+        region.extend_from_slice(b"DEV_PUBLIC");
+        region.extend_from_slice(&[0x22, url.len() as u8]);
+        region.extend_from_slice(url.as_bytes());
+        let mut expected = vec![0x12, region.len() as u8];
+        expected.extend_from_slice(&region);
+        // client_secret_key 5, 2076 bytes: length varint 0x9C 0x10.
+        expected.extend_from_slice(&[0x2A, 0x9C, 0x10]);
+        expected.extend_from_slice(Ec2b::for_region("golden").as_bytes());
+        let mut custom = br#"{"sdkenv":"2"}"#.to_vec();
+        Ec2b::for_region("golden").derive_pad().apply(&mut custom);
+        expected.extend_from_slice(&[0x32, custom.len() as u8]);
+        expected.extend_from_slice(&custom);
+        expected.extend_from_slice(&[0x38, 0x01]);
+        assert_eq!(
+            STANDARD.encode(rsp.encode_to_vec()),
+            STANDARD.encode(&expected)
+        );
+        assert_eq!(QueryRegionListHttpRsp::decode(&expected).unwrap(), rsp);
+    }
+}
