@@ -6,7 +6,9 @@ use protox::prost_reflect::{
 };
 
 use crate::diag::{DiagnosticKind, Diagnostics};
-use crate::names::{camel_ident, enum_constant, snake_ident, strip_marker, type_ident};
+use crate::names::{
+    camel_ident, codec_suffix, enum_constant, snake_ident, strip_marker, type_ident,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -665,6 +667,44 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             diags.error(DiagnosticKind::NameCollision, location, text);
         }
     };
+    let mut codecs = HashSet::new();
+    let mut kinds = HashSet::new();
+    let mut standalones = HashSet::new();
+    let mut unique = |set: &mut HashSet<String>, name: String, what: &str, location: &str| {
+        if !set.insert(name.clone()) {
+            let text = format!("{what} `{name}` is also generated for another message");
+            diags.error(DiagnosticKind::NameCollision, location, text);
+        }
+    };
+    for message in &schema.messages {
+        if message.role == Role::Common {
+            continue;
+        }
+        let location = &message.dotted;
+        let variant = message
+            .rust_path
+            .last()
+            .expect("rust paths are never empty");
+        let variant = variant.trim_start_matches("r#").to_owned();
+        let suffix = codec_suffix(&message.rust_path);
+        unique(&mut codecs, suffix, "codec suffix", location);
+        if message.command_id.is_some() {
+            unique(
+                &mut kinds,
+                variant.clone(),
+                "`MessageKind` variant",
+                location,
+            );
+        }
+        if message.standalone {
+            unique(
+                &mut standalones,
+                variant,
+                "`StandaloneRef` variant",
+                location,
+            );
+        }
+    }
     for message in &schema.messages {
         if message.role == Role::Common {
             continue;
@@ -724,8 +764,9 @@ mod tests {
         assert!(schema.is_none());
         let (_, kinds) = base("message A { uint32 unknown_fields = 1; }");
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+        // `a` takes both the module of `A` and its codec names.
         let (_, kinds) = base("message A { message B {} } message a {}");
-        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+        assert_eq!(kinds, [DiagnosticKind::NameCollision; 2]);
     }
 
     #[test]
@@ -735,6 +776,26 @@ mod tests {
              message A { google.protobuf.Any any = 1; uint32 b = 2; }",
         );
         assert_eq!(kinds, [DiagnosticKind::ReferencedMessageMissing]);
+    }
+
+    #[test]
+    fn messages_sharing_a_codec_name_are_an_error() {
+        let (_, kinds) = base("message FooBar { uint32 a = 1; } message Foo_Bar { uint32 b = 1; }");
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+    }
+
+    #[test]
+    fn nested_commands_sharing_a_simple_name_are_an_error() {
+        let (_, kinds) = base(
+            "message A { message Ping { option (open_shen.command) = 1; } }\n\
+             message B { message Ping { option (open_shen.command) = 2; } }",
+        );
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+        let (_, kinds) = base(
+            "message A { message Rsp { option (open_shen.standalone) = true; } }\n\
+             message B { message Rsp { option (open_shen.standalone) = true; } }",
+        );
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
     }
 
     #[test]
