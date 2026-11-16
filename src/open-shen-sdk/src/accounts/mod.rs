@@ -6,9 +6,11 @@ mod standing;
 mod sweep;
 mod token;
 
+use std::fmt::Display;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password};
@@ -31,6 +33,8 @@ pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 const CHANGED_CAPACITY: usize = 1024;
+
+static THROTTLED: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone)]
 pub struct Accounts {
@@ -174,8 +178,7 @@ impl Accounts {
             .limiter
             .reserve(LimitKey::Address(client), now)
             .map_err(|retry_after_secs| {
-                info!("throttled a login from {client}");
-                AccountError::Throttled { retry_after_secs }
+                throttled(format_args!("from {client}"), retry_after_secs)
             })?;
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
         let (account, created) = match self.find(identifier).await? {
@@ -480,8 +483,7 @@ impl Accounts {
     ) -> Result<(), AccountError> {
         let key = LimitKey::Account(account.id);
         let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
-            info!("throttled a login to account {}", account.id);
-            AccountError::Throttled { retry_after_secs }
+            throttled(format_args!("to account {}", account.id), retry_after_secs)
         })?;
         if !verify(password, account.password_hash.clone()).await? {
             reserved.keep();
@@ -538,6 +540,14 @@ impl Accounts {
         // Err only means nobody subscribed yet, which leaves nothing to tell.
         let _ = self.changed.send((row.clone(), change));
     }
+}
+
+fn throttled(target: impl Display, retry_after_secs: u64) -> AccountError {
+    let count = THROTTLED.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    if count == 1 || count.is_power_of_two() {
+        info!("throttled a login {target} ({count} so far)");
+    }
+    AccountError::Throttled { retry_after_secs }
 }
 
 fn check_active(row: &AccountRow, now: UnixMillis) -> Result<(), AccountError> {
