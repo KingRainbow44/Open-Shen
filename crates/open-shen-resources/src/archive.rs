@@ -39,25 +39,30 @@ impl ZipPack {
             });
         }
         let mut names = BTreeMap::new();
+        let mut refused = Vec::new();
         let mut declared = 0u64;
         for index in 0..archive.len() {
             let entry = archive.by_index_data(index).map_err(archive_error)?;
             let name = entry.name().map_err(archive_error)?.into_owned();
             declared = declared.saturating_add(entry.size());
-            let refused = |message: &str| PackError::Zip {
-                path: name.clone(),
-                message: message.to_owned(),
-            };
             if !is_confined(&name) {
-                return Err(refused("entry name leaves the pack root"));
+                refused.push((name.clone(), "entry name leaves the pack root"));
+            } else if entry.is_symlink() {
+                refused.push((name.clone(), "symbolic link entries are refused"));
             }
-            if entry.is_symlink() {
-                return Err(refused("symbolic link entries are refused"));
+            if names.insert(name.clone(), index).is_some() {
+                refused.push((name, "two entries share one name"));
             }
-            if names.contains_key(&name) {
-                return Err(refused("two entries share one name"));
-            }
-            names.insert(name, index);
+        }
+        let prefix = pack_prefix(&names);
+        if let Some((name, message)) = refused.into_iter().next() {
+            let relative = prefix
+                .as_deref()
+                .and_then(|prefix| name.strip_prefix(prefix));
+            return Err(PackError::Zip {
+                path: relative.unwrap_or(&name).to_owned(),
+                message: message.to_owned(),
+            });
         }
         if declared > MAX_PACK_BYTES {
             return Err(PackError::Zip {
@@ -65,7 +70,7 @@ impl ZipPack {
                 message: format!("entries declare more than the {MAX_PACK_BYTES} byte pack cap"),
             });
         }
-        let Some(prefix) = pack_prefix(&names) else {
+        let Some(prefix) = prefix else {
             return Err(PackError::Io {
                 path: MANIFEST_PATH.to_owned(),
                 source: io::Error::new(
@@ -270,9 +275,8 @@ pub(crate) mod tests {
     }
 
     /// Writer-made names patched in place; the writer refuses what these tests need.
-    fn patched(bytes: Vec<u8>, from: &str, to: &str) -> Vec<u8> {
+    fn patched(bytes: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
         assert_eq!(from.len(), to.len());
-        let (from, to) = (from.as_bytes(), to.as_bytes());
         let mut bytes = bytes;
         let mut at = 0;
         while let Some(offset) = bytes[at..]
@@ -336,25 +340,31 @@ pub(crate) mod tests {
     #[test]
     fn a_zip_entry_name_leaving_the_pack_root_is_refused() {
         let temp = TempPath::new("zip-names.zip");
-        for bad in [
+        let bad_names = [
             "/x/a.json",
             "x/../a.json",
             "x/./a.json",
             "x//a.json",
             "x\\a.json",
-        ] {
-            let placeholder = "y".repeat(bad.len());
-            let bytes = zip_bytes(&[("pack.toml", MANIFEST.as_bytes()), (&placeholder, b"{}")]);
+        ];
+        for folder in ["", "7.2.0/"] {
+            for bad in bad_names {
+                let placeholder = format!("{folder}{}", "y".repeat(bad.len()));
+                let bytes = zip_bytes(&[
+                    (&format!("{folder}pack.toml"), MANIFEST.as_bytes()),
+                    (&placeholder, b"{}"),
+                ]);
+                let raw = format!("{folder}{bad}");
 
-            let error = open_zip(&temp, &patched(bytes, &placeholder, bad))
-                .err()
-                .unwrap();
+                let patched = patched(bytes, placeholder.as_bytes(), raw.as_bytes());
+                let error = open_zip(&temp, &patched).err().unwrap();
 
-            assert_eq!(
-                zip_error(&error),
-                (bad, "entry name leaves the pack root"),
-                "{bad}"
-            );
+                assert_eq!(
+                    zip_error(&error),
+                    (bad, "entry name leaves the pack root"),
+                    "{raw}"
+                );
+            }
         }
     }
 
@@ -367,7 +377,7 @@ pub(crate) mod tests {
             ("b.json", b"[]"),
         ]);
 
-        let error = open_zip(&temp, &patched(bytes, "b.json", "a.json"))
+        let error = open_zip(&temp, &patched(bytes, b"b.json", b"a.json"))
             .err()
             .unwrap();
 
@@ -377,23 +387,48 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_symbolic_link_entry_is_refused() {
-        let temp = TempPath::new("zip-link.zip");
-        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        let options = SimpleFileOptions::default();
-        writer.start_file("pack.toml", options).unwrap();
-        writer.write_all(MANIFEST.as_bytes()).unwrap();
-        writer
-            .add_symlink("Scripts/link.lua", "/etc/passwd", options)
-            .unwrap();
-        let bytes = writer.finish().unwrap().into_inner();
+    fn two_raw_names_that_decode_to_one_are_refused() {
+        let temp = TempPath::new("zip-decoded.zip");
+        let bytes = zip_bytes(&[
+            ("7.2.0/pack.toml", MANIFEST.as_bytes()),
+            ("7.2.0/\u{c7}.json", b"{}"),
+            ("7.2.0/b.json", b"[]"),
+        ]);
 
-        let error = open_zip(&temp, &bytes).err().unwrap();
+        // Not UTF-8, so the crate reads it as CP437, where 0x80 is the same `Ç`.
+        let error = open_zip(&temp, &patched(bytes, b"0/b.json", b"0/\x80.json"))
+            .err()
+            .unwrap();
 
         assert_eq!(
             zip_error(&error),
-            ("Scripts/link.lua", "symbolic link entries are refused")
+            ("\u{c7}.json", "two entries share one name")
         );
+    }
+
+    #[test]
+    fn a_symbolic_link_entry_is_refused() {
+        let temp = TempPath::new("zip-link.zip");
+        for folder in ["", "7.2.0/"] {
+            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+            let options = SimpleFileOptions::default();
+            writer
+                .start_file(format!("{folder}pack.toml"), options)
+                .unwrap();
+            writer.write_all(MANIFEST.as_bytes()).unwrap();
+            writer
+                .add_symlink(format!("{folder}Scripts/link.lua"), "/etc/passwd", options)
+                .unwrap();
+            let bytes = writer.finish().unwrap().into_inner();
+
+            let error = open_zip(&temp, &bytes).err().unwrap();
+
+            assert_eq!(
+                zip_error(&error),
+                ("Scripts/link.lua", "symbolic link entries are refused"),
+                "{folder}"
+            );
+        }
     }
 
     #[test]
