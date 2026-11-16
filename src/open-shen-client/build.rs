@@ -8,6 +8,9 @@ use rsa::pkcs8::DecodePrivateKey;
 use rsa::traits::PublicKeyParts;
 use rsa::{PrivateKey, PublicKey};
 
+#[path = "src/proxy.rs"]
+mod proxy;
+
 /// The client writes `30 82` itself and takes the other 268 bytes of the 270-byte PKCS#1 key.
 const SERVER_KEY_DER_LEN: usize = 270;
 
@@ -31,6 +34,19 @@ fn main() {
 
     let password = public_half(&keys_dir, "password");
     fs::write(out_dir.join("sdk_key.xml"), sdk_key_xml(&password)).expect("OUT_DIR is writable");
+
+    forward_astrolabe_exports();
+}
+
+fn forward_astrolabe_exports() {
+    println!("cargo::rerun-if-changed=src/proxy.rs");
+    // Only the MSVC linker takes `/EXPORT`; on Linux the cdylib is an empty `.so`.
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+        return;
+    }
+    for name in proxy::ASTROLABE_EXPORTS {
+        println!("cargo::rustc-cdylib-link-arg={}", proxy::export_arg(name));
+    }
 }
 
 fn public_half(dir: &Path, stem: &str) -> PublicKey {
