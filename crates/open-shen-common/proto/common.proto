@@ -1,7 +1,7 @@
 syntax = "proto3";
 package open_shen.common;
 
-// Saves embed every message here, so none of them may ever change shape.
+// Saves embed these shapes and every server answers ping, so none may ever change shape.
 
 message VecBin {
   float x = 1;
@@ -18,4 +18,12 @@ message CountBin {
 message ItemCount {
   uint32 item = 1;
   uint32 count = 2;
+}
+
+message PingReq {}
+
+// What a server answers on `server.ping`; a new incarnation means it restarted.
+message PingRsp {
+  fixed64 incarnation = 1;
+  uint64 uptime_ms = 2;
 }
