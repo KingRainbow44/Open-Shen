@@ -149,7 +149,7 @@ fn validate_region(name: &str, region: &RegionConfig) -> Result<(), (&'static st
     }
     check_json(&region.region_custom_config).map_err(|detail| ("region_custom_config", detail))?;
     match &region.stop_server {
-        Some(window) if window.begin >= window.end => {
+        Some(window) if window.begin_unix_secs >= window.end_unix_secs => {
             Err(("stop_server", "`begin` must be before `end`".into()))
         }
         _ => Ok(()),

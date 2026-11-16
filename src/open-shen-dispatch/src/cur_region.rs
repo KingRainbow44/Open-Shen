@@ -99,7 +99,7 @@ pub fn decide<'a>(
         };
     }
     if let Some(window) = maintenance.window(region, config)
-        && (window.begin..window.end).contains(&now.unix_secs)
+        && (window.begin_unix_secs..window.end_unix_secs).contains(&now.unix_secs)
         && !window.allow_ips.contains(&ask.client_ip)
     {
         return Decision::Stopped {
@@ -151,8 +151,8 @@ pub fn build_cur_region(
         Decision::Stopped { proto, window } => {
             let mut rsp = failure(Retcode::STOP_SERVER, &window.message);
             rsp.detail = Some(Detail::StopServer(StopServerInfo {
-                stop_begin_time: unix_u32(window.begin),
-                stop_end_time: unix_u32(window.end),
+                stop_begin_time: unix_u32(window.begin_unix_secs),
+                stop_end_time: unix_u32(window.end_unix_secs),
                 url: window.url,
                 content_msg: window.message,
                 ..StopServerInfo::default()

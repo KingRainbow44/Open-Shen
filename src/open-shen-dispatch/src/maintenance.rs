@@ -52,7 +52,7 @@ impl Maintenance {
                 key: key.to_owned(),
                 source,
             })?;
-        if window.begin >= window.end {
+        if window.begin_unix_secs >= window.end_unix_secs {
             return Err(MaintenanceError::Inverted {
                 key: key.to_owned(),
             });
@@ -96,8 +96,8 @@ mod tests {
 
     fn window(begin: i64, end: i64, message: &str) -> StopServerWindow {
         StopServerWindow {
-            begin,
-            end,
+            begin_unix_secs: begin,
+            end_unix_secs: end,
             url: String::new(),
             message: message.into(),
             allow_ips: Vec::new(),

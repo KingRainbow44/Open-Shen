@@ -11,9 +11,11 @@ pub const MAINTENANCE_PREFIX: &str = "maintenance/";
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct StopServerWindow {
-    /// Unix seconds, like `end`; the window is `begin <= now < end`.
-    pub begin: i64,
-    pub end: i64,
+    /// Half-open: `begin <= now < end`.
+    #[serde(rename = "begin")]
+    pub begin_unix_secs: i64,
+    #[serde(rename = "end")]
+    pub end_unix_secs: i64,
     #[serde(default)]
     pub url: String,
     #[serde(default)]
