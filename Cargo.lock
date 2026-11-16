@@ -2162,15 +2162,18 @@ dependencies = [
 name = "open-shen-transport"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "hmac",
  "metrics",
  "metrics-util",
  "open-shen-common",
+ "open-shen-crypto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-types",
  "rand 0.10.4",
+ "rsa",
  "serde",
  "sha2 0.11.1",
  "thiserror",
