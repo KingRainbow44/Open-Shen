@@ -10,6 +10,7 @@ mod ids;
 mod item;
 mod math;
 mod retcode;
+mod session;
 mod time;
 
 pub use entity::{EntityCategory, EntityId, EntityIdError};
@@ -23,4 +24,5 @@ pub use ids::{
 pub use item::ItemCount;
 pub use math::{Vec2, Vec3};
 pub use retcode::Retcode;
+pub use session::{ClientSeq, CloseReason};
 pub use time::UnixMillis;
