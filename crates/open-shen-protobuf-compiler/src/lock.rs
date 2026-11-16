@@ -161,7 +161,7 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
                             old: old_field.label.clone(),
                             new: new_field.label.clone(),
                         });
-                    } else if new_field.oneof.is_some() != old_field.oneof.is_some() {
+                    } else if oneof_moved(old_message, new_message, number) {
                         violations.push(LockViolation::OneofChanged { message, number });
                     }
                 }
@@ -215,6 +215,23 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
         }
     }
     violations
+}
+
+/// True when field `number` entered or left a oneof, or no longer shares one with the same fields.
+fn oneof_moved(old: &MessageLock, new: &MessageLock, number: u32) -> bool {
+    fn oneof(message: &MessageLock, field: u32) -> Option<&str> {
+        message.fields.get(&field)?.oneof.as_deref()
+    }
+    let shares = |message: &MessageLock, other: u32| {
+        oneof(message, number).is_some() && oneof(message, number) == oneof(message, other)
+    };
+    if oneof(old, number).is_some() != oneof(new, number).is_some() {
+        return true;
+    }
+    old.fields
+        .keys()
+        .filter(|other| **other != number && new.fields.contains_key(other))
+        .any(|other| shares(old, *other) != shares(new, *other))
 }
 
 /// The lock `check` wants on disk: `new`, keeping every reserved line and retired command of `old`.
@@ -704,6 +721,31 @@ mod tests {
                 new: 2
             }]
         );
+    }
+
+    #[test]
+    fn lock_compare_rejects_a_field_moved_between_oneofs() {
+        let two = "  field 1 seq uint32 implicit oneof o\n  field 2 at Point implicit oneof o\n";
+        let old = lock(&OLD.replace(
+            "  field 1 seq uint32 implicit\n  field 2 at Point implicit\n",
+            two,
+        ));
+        let renamed = lock(&OLD.replace(
+            "  field 1 seq uint32 implicit\n  field 2 at Point implicit\n",
+            &two.replace("oneof o", "oneof p"),
+        ));
+        assert_eq!(compare(&old, &renamed), []);
+        let split = lock(&OLD.replace(
+            "  field 1 seq uint32 implicit\n  field 2 at Point implicit\n",
+            "  field 1 seq uint32 implicit oneof o\n  field 2 at Point implicit oneof p\n",
+        ));
+        assert!(matches!(
+            compare(&old, &split)[..],
+            [
+                LockViolation::OneofChanged { .. },
+                LockViolation::OneofChanged { .. }
+            ]
+        ));
     }
 
     #[test]
