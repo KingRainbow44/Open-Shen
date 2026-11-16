@@ -17,4 +17,6 @@ swap, signature check, SDK key, HTTP and WinHTTP redirect, official dispatch blo
   268-byte server key blob and the SDK key XML.
 - `config.example.toml`: Every `config.toml` key with its default; copied beside the game
   executable as `config.toml`.
+- `examples/scan.rs`: Offline signature report for a client executable, one line per site; exit
+  code 1 when a Required site is not `ok`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.

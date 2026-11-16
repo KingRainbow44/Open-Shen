@@ -14,4 +14,6 @@ The crate's modules. Everything outside `win/` is pure and tested on Linux.
   `server_key_blob_from_pem`, `fingerprint`.
 - `lib.rs`: Module list only.
 - `pattern.rs`: `Pattern`, hex byte signatures with `?` wildcards, `find_all`.
+- `pe.rs`: `PeHeaders` and `SectionHeader`, the AMD64 PE section table.
+- `scan.rs`: `resolve`, `ScanReport`; a signature resolves only when it matches exactly once.
 - `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.
