@@ -25,6 +25,8 @@ use crate::router::{ConnId, Delivery, Router, RouterError};
 use crate::subject::{QueueGroup, ReplyTo, Subject};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+/// Keeps an ERR frame inside the handshake limit whatever the client sent.
+const MAX_ERR_TEXT: usize = 256;
 /// A client pings every 10 s, so 30 s of nothing is a dead peer.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const STALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -327,12 +329,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
             Ok(Ok(None)) => return,
             Ok(Err(error @ HubError::Frame(_))) => {
                 let code = read_error_code(&error);
-                let _ = control
-                    .send(Frame::Err {
-                        code,
-                        text: error.to_string(),
-                    })
-                    .await;
+                let _ = control.send(err(code, error.to_string())).await;
                 return;
             }
             Ok(Err(error)) => {
@@ -341,7 +338,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
             }
         };
         if let Err((code, text)) = apply(&lease, &control, frame).await {
-            let _ = control.send(Frame::Err { code, text }).await;
+            let _ = control.send(err(code, text)).await;
             return;
         }
     }
@@ -392,10 +389,7 @@ async fn apply(
         }
         Frame::Pong { .. } => Ok(()),
         Frame::Hello { .. } => Err((HubErrCode::BadFrame, "second HELLO".into())),
-        other => Err((
-            HubErrCode::BadFrame,
-            format!("{other:?} is not a client frame"),
-        )),
+        _ => Err((HubErrCode::BadFrame, "only the hub sends this frame".into())),
     }
 }
 
@@ -476,15 +470,14 @@ async fn send<W: AsyncWrite + Unpin>(writer: &mut W, frame: &Frame) -> io::Resul
 }
 
 async fn refuse<W: AsyncWrite + Unpin>(writer: &mut W, code: HubErrCode, text: &str) {
-    let _ = send(
-        writer,
-        &Frame::Err {
-            code,
-            text: text.to_owned(),
-        },
-    )
-    .await;
+    let _ = send(writer, &err(code, text.to_owned())).await;
     let _ = timeout(STALL_TIMEOUT, writer.shutdown()).await;
+}
+
+/// Cut to `MAX_ERR_TEXT`, since the text can echo a client's subject or group.
+fn err(code: HubErrCode, mut text: String) -> Frame {
+    text.truncate(text.floor_char_boundary(MAX_ERR_TEXT));
+    Frame::Err { code, text }
 }
 
 fn read_error_code(error: &HubError) -> HubErrCode {
@@ -649,6 +642,43 @@ mod tests {
             })
         ));
         assert_eq!(peer.read().await, None);
+    }
+
+    #[tokio::test]
+    async fn oversized_client_frames_get_a_short_err_instead_of_a_panic() {
+        let hub = Hub::new(128 * 1024, None);
+        let cases = [
+            (
+                Frame::Msg {
+                    sid: 1,
+                    target: "dev.game.a".into(),
+                    reply: None,
+                    payload: Bytes::from(vec![0xff; 40_000]),
+                },
+                HubErrCode::BadFrame,
+            ),
+            (
+                Frame::Sub {
+                    sid: 1,
+                    subject: "dev.game.a".into(),
+                    group: Some("A".repeat(65_500)),
+                },
+                HubErrCode::InvalidSubject,
+            ),
+        ];
+        for (index, (frame, code)) in cases.into_iter().enumerate() {
+            let mut peer = connect(&hub, 128 * 1024);
+            peer.hello(None, &inbox(index as u64)).await;
+            assert!(matches!(peer.read().await, Some(Frame::HelloOk { .. })));
+
+            peer.send(&frame).await;
+
+            let refused = peer.read().await;
+            assert!(
+                matches!(&refused, Some(Frame::Err { code: got, .. }) if *got == code),
+                "{index}: {refused:?}"
+            );
+        }
     }
 
     #[tokio::test]
