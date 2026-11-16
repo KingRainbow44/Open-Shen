@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use bevy_ecs::archetype::ArchetypeId;
 use bevy_ecs::system::SystemChangeTick;
 use open_shen_types::Guid;
 
@@ -49,6 +50,8 @@ pub struct DirtyCx<'w> {
     last: Tick,
     now: Tick,
     membership_changed: bool,
+    root_archetype: ArchetypeId,
+    members: &'w [(Guid, ArchetypeId)],
 }
 
 impl<'w> DirtyCx<'w> {
@@ -56,13 +59,13 @@ impl<'w> DirtyCx<'w> {
         world: &'w World,
         root: Entity,
         objects: &'w [(Guid, Entity)],
-        cursor: &SaveCursor,
+        cursor: &'w SaveCursor,
         now: Tick,
     ) -> Self {
         let membership_changed = !objects
             .iter()
             .map(|(guid, _)| *guid)
-            .eq(cursor.members.iter().copied());
+            .eq(cursor.members.iter().map(|(guid, _)| *guid));
         Self {
             save: SaveCx {
                 world,
@@ -72,6 +75,8 @@ impl<'w> DirtyCx<'w> {
             last: cursor.last,
             now,
             membership_changed,
+            root_archetype: cursor.root_archetype,
+            members: &cursor.members,
         }
     }
 
@@ -92,30 +97,45 @@ impl<'w> DirtyCx<'w> {
         self.membership_changed
     }
 
-    fn changed<C: Component>(&self, entity: EntityRef) -> bool {
-        entity
-            .get_change_ticks::<C>()
-            .is_some_and(|ticks| ticks.is_changed(self.last, self.now))
+    /// Added, changed, or held by `was` (its archetype at the last snapshot) and gone since.
+    fn changed<C: Component>(&self, entity: EntityRef, was: ArchetypeId) -> bool {
+        if let Some(ticks) = entity.get_change_ticks::<C>() {
+            return ticks.is_changed(self.last, self.now);
+        }
+        let world = self.save.world;
+        world.component_id::<C>().is_some_and(|id| {
+            world
+                .archetypes()
+                .get(was)
+                .is_some_and(|archetype| archetype.contains(id))
+        })
     }
 }
 
-/// `C` on the root was added or changed.
+/// `C` on the root was added, changed or removed.
 pub fn changed_on_root<C: Component>(cx: &DirtyCx) -> bool {
-    cx.changed::<C>(cx.save.root())
+    cx.changed::<C>(cx.save.root(), cx.root_archetype)
 }
 
-/// `C` on any object was added or changed, or an object joined or left.
+/// `C` on any object was added, changed or removed, or an object joined or left.
 pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
-    cx.membership_changed || cx.save.objects().any(|(_, object)| cx.changed::<C>(object))
+    cx.membership_changed
+        || cx
+            .save
+            .objects()
+            .zip(cx.members)
+            .any(|((_, object), (_, was))| cx.changed::<C>(object, *was))
 }
 
-/// Runtime only: the root's scopes, the last snapshot's tick, its blobs and the guids it covered.
+/// Runtime only: scopes, last snapshot tick, blobs, and the root's and each object's archetype.
 #[derive(Component)]
 pub struct SaveCursor {
     pub(super) scopes: &'static [PersistScope],
     pub(super) last: Tick,
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
-    pub(super) members: Vec<Guid>,
+    /// Bevy never frees an archetype, so these still say which components were saved.
+    pub(super) root_archetype: ArchetypeId,
+    pub(super) members: Vec<(Guid, ArchetypeId)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,11 +217,13 @@ pub fn snapshot(
         outcome.envelope.components.extend(preserved.0.clone());
     }
 
-    let members = objects.into_iter().map(|(guid, _)| guid).collect();
+    let members = archetypes_of(world_ref, &objects);
+    let root_archetype = world_ref.entity(root).archetype().id();
     let mut cursor = world
         .get_mut::<SaveCursor>(root)
         .expect("checked at the top of snapshot");
     cursor.cache = cache;
+    cursor.root_archetype = root_archetype;
     cursor.members = members;
     cursor.last = now;
     // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
@@ -227,6 +249,13 @@ pub(crate) fn clamp_save_cursors(
             cursor.last = Tick::new(now.wrapping_sub(Tick::MAX.get()));
         }
     }
+}
+
+pub(super) fn archetypes_of(world: &World, objects: &[(Guid, Entity)]) -> Vec<(Guid, ArchetypeId)> {
+    objects
+        .iter()
+        .map(|(guid, entity)| (*guid, world.entity(*entity).archetype().id()))
+        .collect()
 }
 
 /// `ObjectGuid` descendants over `Children`, by guid; a child without one hides its subtree.
@@ -338,6 +367,31 @@ mod tests {
             blob(&outcome.envelope, "test/bag"),
             bag_bytes(&[(1, 10), (2, 20)])
         );
+    }
+
+    #[test]
+    fn removing_a_saved_root_component_makes_the_player_dirty() {
+        let (mut world, registry, player) = restored(PLAYER_TAGS);
+        world.entity_mut(player).remove::<Level>();
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!((outcome.encoded, outcome.reused), (1, 2));
+        assert_eq!(blob(&outcome.envelope, "test/level"), level_bytes(0));
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+    }
+
+    #[test]
+    fn removing_a_saved_object_component_makes_collection_tags_dirty() {
+        let (mut world, registry, player) = restored(PLAYER_TAGS);
+        let second = object(&world, 2);
+        world.entity_mut(second).remove::<Item>();
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!((outcome.encoded, outcome.reused), (1, 2));
+        assert_eq!(blob(&outcome.envelope, "test/bag"), bag_bytes(&[(1, 10)]));
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
     }
 
     #[test]

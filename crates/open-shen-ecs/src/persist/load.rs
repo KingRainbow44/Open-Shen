@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use open_shen_types::{Guid, Uid};
 use tracing::warn;
 
-use super::save::collect_objects;
+use super::save::{archetypes_of, collect_objects};
 use super::{
     PartError, PersistError, PersistRegistry, PersistScope, PreservedComponents, SaveCursor,
     SaveEnvelope, StoredBlob, migrate,
@@ -169,16 +169,15 @@ fn restore_root(
             .insert(PreservedComponents(preserved));
     }
 
-    let members = collect_objects(world, root)
-        .into_iter()
-        .map(|(guid, _)| guid)
-        .collect();
+    let members = archetypes_of(world, &collect_objects(world, root));
+    let root_archetype = world.entity(root).archetype().id();
     // Everything loaded is stamped at most `last`, so a fresh restore is `Clean`.
     let last = world.increment_change_tick();
     world.entity_mut(root).insert(SaveCursor {
         scopes,
         last,
         cache,
+        root_archetype,
         members,
     });
     Ok(())
