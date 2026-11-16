@@ -9,6 +9,9 @@
 <!-- PROJECT LOGO -->
 <br />
 <div align="center">
+<a href="https://github.com/KingRainbow44/Open-Shen">
+    <img src="docs/images/logo.png" alt="Logo" width="80" height="80">
+  </a>
 <h3 align="center">Open Shen</h3>
 
   <p align="center">
