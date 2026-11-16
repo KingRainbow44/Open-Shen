@@ -7,6 +7,8 @@ publish.workspace = true
 
 [dependencies]
 open-shen-crypto = { workspace = true }
+open-shen-data = { workspace = true, features = ["sqlite", "postgres"] }
+open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }

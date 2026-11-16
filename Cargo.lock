@@ -1834,6 +1834,8 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "open-shen-crypto",
+ "open-shen-data",
+ "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",
  "serde",
