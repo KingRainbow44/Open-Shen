@@ -9,8 +9,8 @@ in `src/`.
 
 ---
 
-- `open-shen-bootstrap/`: Shared process plumbing: TOML config with environment overlay, common
-  config sections, logging, signal shutdown, the HTTP listener helper.
+- `open-shen-bootstrap/`: Process plumbing every server binary shares: TOML config with
+  environment overlay, logging, metrics, signal shutdown, HTTP serving.
 - `open-shen-common/`: The `open_shen.common` internal protobuf package and its conversions to
   `open-shen-types`.
 - `open-shen-crypto/`: Region and session XOR pads, Ec2b, RSA key loading and signing, Argon2id.
