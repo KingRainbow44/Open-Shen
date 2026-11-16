@@ -627,7 +627,11 @@ In-game checks:
 
 ## Open questions
 
-None.
+1. (agent) The 18 entity ids in shared `define.proto`, `SceneEntityInfo.entity_id` among them,
+   cannot carry the mark: 007 refuses `entity_id` on a `Shared` field, whose one codec serves every
+   version. Either the compiler gives shared messages a per-version entity id transform (007), or
+   the messages carrying them move from shared to base (this plan's layout). Until one is chosen
+   they go out unshifted, which breaks 001's mixed-shift world.
 
 ## Progress
 
@@ -650,3 +654,24 @@ None.
   009. The two-version `detect` tests and the mismatch test run on `v66` and `v70`. The
   generated version code fails `clippy::needless_return` (empty remap gates); base works around
   `clippy::match_single_binding` on `client_codes` with a module. `DEV_SETUP.md` waits on 038.
+- [11-16-2026] (08:51:03) Review fixes. The hand list gains `AbilityInvokeEntryHead.target_id`,
+  `EvtBeingHealedNotify.source_id` and `target_id` and `EvtDoSkillSuccNotify.caster_id`, each
+  used as an entity by hk4e-sources, Grasscutter or AstaPS; `entity_ids.rs` checks every hand list
+  entry is marked. The 18 shared ids move from `EXEMPT` to `UNMARKED_SHARED`: they go out
+  unshifted, so a shift-21 session sees one entity under two ids until the shared mark is decided.
+  CI reads Open Shen's repository from the `OPEN_SHEN_REPOSITORY` variable instead of a guessed
+  owner. Deviations from the test list, forced by `v72` not existing yet: the single-reading
+  `detect` tests run on `v70`, the two-version and mismatch tests on `v66` and `v70`, and with
+  default features empty `cargo test --workspace` runs only `no_reading_is_rejected_as_unknown`
+  and loops `tests/versions.rs` over an empty `Version::ALL`; the `all-versions` run covers them.
+- Blocked: the workspace clippy gate stays red on the 007 generator's trailing `return;` in empty
+  version encoders, so nothing in this slice can merge or be committed green until 007 fixes it.
+  The branch must not merge before Open-Shen-Protocol is published, since the relative submodule
+  url resolves to nothing until then.
+- [11-16-2026] (09:02:46) Critique fixes. The review round above was only in the submodule's
+  working tree; it is now six signed commits on Open-Shen-Protocol's `main` and the superproject
+  pins them. The shared entity id gap is Open question 1. Kept as is: the relative submodule url
+  and the empty default features (both as instructed), the 007 generator's `needless_return` in
+  the version crates (rust.md: a gate failing in code this slice didn't write is reported, not
+  fixed), and the `kitkat-multiverse` qualifier, which predates this slice and appears across the
+  plans.
