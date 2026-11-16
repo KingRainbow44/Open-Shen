@@ -107,9 +107,11 @@ Enforcement: a root `clippy.toml` with `disallowed-types` and `disallowed-method
 `World::write_message`, `Commands::trigger` and anything under `bevy_ecs::reflect` (agent). The ban
 covers every crate in the workspace, `src/open-shen-game` included (human): its bridges are
 change-detection systems in the react schedule (032), so the game never needs an observer, and one
-rule is easier to lint than two. The derive macros `Message` and `Event` are caught by review; the
-task list checks whether clippy also catches them. Component hooks are allowed only when they touch
-the defining crate's own types (001 section 4); this crate's index hooks are the model.
+rule is easier to lint than two. Clippy cannot flag the derive macros `Message` and `Event` (task
+below), so review enforces those two (human). Component hooks are allowed only when they touch the
+defining crate's own types (001 section 4); this crate's index hooks are the model. A crate that
+writes a hook imports `HookContext` and `DeferredWorld` from `bevy_ecs` directly; they stay out of
+the prelude (human).
 
 Rules every crate follows (agent):
 
@@ -386,6 +388,8 @@ pub fn fire_due(world: &mut World, after_each: &mut dyn FnMut(&mut World)) -> u3
 pub enum TimerError {
     #[error("{0} has no PausableClock")]
     NoClock(Entity),
+    #[error("a repeating timer needs a non-zero period")]
+    ZeroPeriod,
 }
 ```
 
@@ -398,6 +402,7 @@ Rules:
 - A timer whose owner no longer exists is dropped unfired; despawn needs no cleanup call.
 - A paused clock fires nothing, not even a timer that came due before the pause; it fires on
   resume. The official `PausableTimerMgr::update` runs `TimerMgr::update` only while unpaused.
+- `Repeat::Every(Duration::ZERO)` is refused at `schedule` with `TimerError::ZeroPeriod` (human).
 - `Repeat::Every(p)`: next due is `due + p`; if that is already past, the first future multiple,
   so a sleeping world fires once on wake, not in a burst (agent).
 - Timers are runtime state. A crate that needs one across a save stores the end time in its own
@@ -414,6 +419,7 @@ impl WorldRng {
     pub fn next_u64(&mut self) -> u64;
     /// Unbiased value in `0..bound` (widening multiply with rejection); 0 when `bound` is 0.
     pub fn below(&mut self, bound: u32) -> u32;
+    /// Panics when `start > end`, like `rand`'s `random_range` (human).
     pub fn range(&mut self, range: RangeInclusive<u32>) -> u32;
     pub fn chance(&mut self, numerator: u32, denominator: u32) -> bool;
     pub fn pick_weighted<'a, T>(&mut self, items: &'a [(T, u32)]) -> Option<&'a T>;
@@ -750,10 +756,11 @@ Unit tests, in the file they cover:
   `a_timer_scheduled_during_fire_due_waits_for_the_next_pass`,
   `a_repeating_timer_fires_once_after_a_long_sleep`,
   `a_timer_whose_owner_was_despawned_never_fires`, `a_cancelled_timer_never_fires`,
-  `next_deadline_ignores_paused_clocks`, `scheduling_on_an_entity_without_a_clock_fails`.
+  `next_deadline_ignores_paused_clocks`, `scheduling_on_an_entity_without_a_clock_fails`,
+  `a_zero_period_repeating_timer_is_refused`.
 - `rng.rs`: `the_same_seed_repeats_the_same_sequence`,
   `below_stays_under_its_bound_and_reaches_every_value`,
-  `pick_weighted_never_returns_a_zero_weight_item`.
+  `pick_weighted_never_returns_a_zero_weight_item`, `range_panics_on_an_empty_range`.
 - `seam.rs`: `setting_an_equal_prop_map_does_not_mark_the_component_changed`.
 - `convert.rs`: `vec3_round_trips_through_the_protocol_vector`.
 - `plugin.rs`: `a_plugin_written_for_another_api_version_fails_finish`,
@@ -793,8 +800,7 @@ client-visible checks.
 
 - [x] Create `crates/open-shen-ecs` (Cargo.toml, `src/lib.rs`) and add the three workspace
   dependencies in sorted position.
-- [ ] Add the crate to its folder's `INDEX.md`. Blocked: `crates/` has no `INDEX.md` (see Open
-  questions).
+- [x] Create `crates/INDEX.md` listing every crate in `crates/` (human), this one included.
 - [x] `prelude.rs`: write the re-export list, checking every path against the 0.20.1 docs.
 - [x] Root `clippy.toml` with the banned bevy paths; write
   `clippy_config_bans_messages_and_observers`; check whether `#[derive(Message)]` in a scratch
@@ -810,6 +816,8 @@ client-visible checks.
 - [x] `clock.rs`: tests, then implementation.
 - [x] `timer.rs`: tests, then implementation.
 - [x] `rng.rs`: tests, then implementation.
+- [ ] Human answers: tests, then `TimerError::ZeroPeriod` at `schedule` and a panicking
+  `WorldRng::range` on an empty range.
 - [x] `seam.rs`: the change-detection test, then the components; `convert.rs` with its test.
 - [x] `world.rs` and `plugin.rs`: tests, then `PLUGIN_API`, `Registrar` (with
   `on_request_fallback`), `Registry`, `new_world`, schedules, `login_notify` and
@@ -818,16 +826,7 @@ client-visible checks.
 
 ## Open questions
 
-- `crates/` has no `INDEX.md`. Create one (listing every crate in `crates/`, owned by no single
-  plan), or drop the "add the crate to its folder's `INDEX.md`" step?
-- Component hooks in logic crates follow "this crate's index hooks are the model", but a hook
-  needs `bevy_ecs::lifecycle::HookContext` and `bevy_ecs::world::DeferredWorld`, and the prelude
-  is "exactly this, and nothing else". Add both to the prelude, or let a crate that writes hooks
-  import them from `bevy_ecs` directly?
-- `Repeat::Every(Duration::ZERO)` currently repeats every millisecond. Keep that, or reject it at
-  `schedule` with a new `TimerError` variant?
-- `WorldRng::range` with an empty range (`start > end`) returns `start`, as `below(0)` returns 0.
-  Keep that, or panic like `rand`'s `random_range`?
+None.
 
 ## Progress
 
