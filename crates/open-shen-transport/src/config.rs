@@ -35,6 +35,7 @@ pub enum BackendConfig {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HubConfig {
     pub address: HubAddress,
     /// True on the one node per host that hosts the hub.
@@ -219,6 +220,22 @@ mod tests {
     #[test]
     fn a_subscription_capacity_of_zero_is_refused_at_load() {
         let text = "[broker]\nkind = \"in_process\"\nsubscription_capacity = 0\n";
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
+    }
+
+    #[test]
+    fn a_misspelled_hub_key_is_refused_at_load() {
+        let text = r#"
+            [broker]
+            kind = "hub"
+
+            [broker.hub]
+            address = "unix:/run/open-shen/hub.sock"
+            secret_fle = "/run/secrets/hub.secret"
+            "#;
 
         let refused = toml::from_str::<Root>(text);
 
