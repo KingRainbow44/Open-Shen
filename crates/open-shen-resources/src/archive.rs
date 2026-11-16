@@ -14,6 +14,9 @@ use crate::pack::Depth;
 /// Largest decompressed entry; must stay above the pack's largest file, `TalkExcelConfigData`.
 pub(crate) const MAX_ENTRY_BYTES: u64 = 256 << 20;
 
+/// All declared sizes summed; must stay above a whole pack, as `read_scripts` holds every script.
+pub(crate) const MAX_PACK_BYTES: u64 = 2 << 30;
+
 /// A pack inside a `.zip`, at its root or under its one top-level folder.
 pub(crate) struct ZipPack {
     // One lock for every area thread: decompression queues, parsing stays parallel.
@@ -36,9 +39,11 @@ impl ZipPack {
             });
         }
         let mut names = BTreeMap::new();
+        let mut declared = 0u64;
         for index in 0..archive.len() {
             let entry = archive.by_index_data(index).map_err(archive_error)?;
             let name = entry.name().map_err(archive_error)?.into_owned();
+            declared = declared.saturating_add(entry.size());
             let refused = |message: &str| PackError::Zip {
                 path: name.clone(),
                 message: message.to_owned(),
@@ -53,6 +58,12 @@ impl ZipPack {
                 return Err(refused("two entries share one name"));
             }
             names.insert(name, index);
+        }
+        if declared > MAX_PACK_BYTES {
+            return Err(PackError::Zip {
+                path: path.display().to_string(),
+                message: format!("entries declare more than the {MAX_PACK_BYTES} byte pack cap"),
+            });
         }
         let Some(prefix) = pack_prefix(&names) else {
             return Err(PackError::Io {
@@ -155,21 +166,21 @@ fn pack_prefix(names: &BTreeMap<String, usize>) -> Option<String> {
     (inside && names.contains_key(&format!("{prefix}{MANIFEST_PATH}"))).then_some(prefix)
 }
 
-/// Checks the declared size first, then stops the stream at `cap + 1` bytes in case it lied.
+/// Refuses a declared size past `cap`, then stops the stream one byte past the declared size.
 fn read_capped(entry: impl Read, declared: u64, cap: u64) -> io::Result<Vec<u8>> {
-    let too_large = || {
-        io::Error::new(
+    if declared > cap {
+        return Err(io::Error::new(
             ErrorKind::FileTooLarge,
             format!("decompressed entry passes the {cap} byte cap"),
-        )
-    };
-    if declared > cap {
-        return Err(too_large());
+        ));
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(declared).unwrap_or_default());
-    entry.take(cap + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > cap {
-        return Err(too_large());
+    let mut bytes = Vec::new();
+    entry.take(declared + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > declared {
+        return Err(io::Error::new(
+            ErrorKind::FileTooLarge,
+            format!("decompressed entry passes its declared {declared} bytes"),
+        ));
     }
     Ok(bytes)
 }
@@ -275,15 +286,51 @@ pub(crate) mod tests {
         bytes
     }
 
+    /// Sets the central directory's uncompressed size of every entry under `Scripts/`.
+    fn declaring(bytes: Vec<u8>, size: u32) -> Vec<u8> {
+        let mut bytes = bytes;
+        let mut at = 0;
+        while let Some(offset) = bytes[at..].windows(4).position(|w| w == b"PK\x01\x02") {
+            let header = at + offset;
+            let name_len = u16::from_le_bytes([bytes[header + 28], bytes[header + 29]]) as usize;
+            if bytes[header + 46..header + 46 + name_len].starts_with(b"Scripts/") {
+                bytes[header + 24..header + 28].copy_from_slice(&size.to_le_bytes());
+            }
+            at = header + 46;
+        }
+        bytes
+    }
+
     #[test]
-    fn an_entry_larger_than_the_cap_is_refused_whatever_size_it_declares() {
+    fn an_entry_past_the_cap_or_its_declared_size_is_refused() {
         assert_eq!(read_capped(&[7u8; 10][..], 10, 10).unwrap(), [7u8; 10]);
 
         let declared = read_capped(&[7u8; 4][..], 11, 10).unwrap_err();
-        let streamed = read_capped(&[7u8; 11][..], 4, 10).unwrap_err();
+        let streamed = read_capped(&[7u8; 5][..], 4, 10).unwrap_err();
 
         assert_eq!(declared.kind(), ErrorKind::FileTooLarge);
         assert_eq!(streamed.kind(), ErrorKind::FileTooLarge);
+    }
+
+    #[test]
+    fn a_zip_whose_entries_declare_more_than_the_pack_cap_is_refused() {
+        let temp = TempPath::new("zip-total.zip");
+        let entry_size = (MAX_PACK_BYTES / 8 - (1 << 20)) as u32;
+        let scripts: Vec<String> = (0..9).map(|n| format!("Scripts/{n}.lua")).collect();
+        let mut files = vec![("pack.toml", MANIFEST.as_bytes())];
+        files.extend(scripts.iter().map(|name| (name.as_str(), &b""[..])));
+
+        let fits = declaring(zip_bytes(&files[..9]), entry_size);
+        let too_large = declaring(zip_bytes(&files), entry_size);
+
+        assert!(open_zip(&temp, &fits).is_ok());
+        let error = open_zip(&temp, &too_large).err().unwrap();
+        let (path, message) = zip_error(&error);
+        assert_eq!(path, temp.0.display().to_string());
+        assert_eq!(
+            message,
+            format!("entries declare more than the {MAX_PACK_BYTES} byte pack cap")
+        );
     }
 
     #[test]

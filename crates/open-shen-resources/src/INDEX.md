@@ -9,7 +9,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 ---
 
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
-  or one-folder layout, `MAX_ENTRY_BYTES` capped reads.
+  or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` and the per-area tables (`AvatarTables`, `WeaponTables`, `ItemTables`,
   `SceneTables`) with their loaders, which collect every error of the area.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
