@@ -809,6 +809,12 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   agent-index skill, the in-game items on the `store.rs` entry.
 - [x] Metrics above, with their counting test.
 - [x] Full gate: fmt, clippy, test.
+- [x] Apply the human answers to the M1 review's questions: `0008_offline_op_trimmed.sql` and the
+  trim mark, a repeat delete keeps the first grace, `BlobError::Reserved`,
+  `DataError::UidRangeExhausted`, one SQLite file per server.
+- [x] 023's email-shaped name rule as the `account_name` unique key (`0009_account_name.sql`); run
+  the suite against SQLite and a local Postgres.
+- [ ] `purge_due_players` ordering, once open question 1 is answered.
 - [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
 
@@ -837,3 +843,11 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   `SdkConfig`. The ledger test is renamed to what it checks: reserved rows (0003, 0004) have no
   file yet. Out-of-order 0003 and 0004 after 0007 stay as the ledger allocated them; sqlx and
   `migrate` match applied versions as a set. No new in-game checks.
+- [11-16-2026] (12:48:11) Human answers applied. Offline op seqs survive a trim that
+  empties the queue through `offline_op_trimmed` (0008); a repeat delete keeps the first grace; a
+  purged uid keeps its tombstone, as built; `open` and `verify` reject nonzero reserved bytes; an
+  exhausted uid range is `UidRangeExhausted`; `max_connections` stays `Option<u32>` and timeouts
+  stay `_ms` keys; one SQLite file per server. 023's email-shaped name rule is the `account_name`
+  unique key, kept by triggers (0009). Every new test was seen failing first except
+  `purging_an_account_frees_its_names`, which guards the delete trigger. The suite ran against
+  SQLite and Postgres 17. The purge ordering stays open; no new in-game checks.
