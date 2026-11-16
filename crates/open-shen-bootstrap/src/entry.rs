@@ -99,6 +99,14 @@ where
         eprintln!("--health: the probe is not built yet");
         return Exit::Failed;
     }
+    // Before the hub, or a peer's `hub_connections` increment is lost but its decrement is not.
+    let exporter = match install_metrics(&common.metrics, kind.label(), &common.server) {
+        Ok(exporter) => exporter,
+        Err(error) => {
+            error!("{error}");
+            return Exit::Failed;
+        }
+    };
     let hub = match serve_own_hub(kind, &common).await {
         Ok(hub) => hub,
         Err(error) => {
@@ -106,7 +114,7 @@ where
             return Exit::Failed;
         }
     };
-    let exit = serve(kind, &common, identity, config, run).await;
+    let exit = serve(kind, &common, identity, config, exporter, run).await;
     if let Some(hub) = hub {
         hub.stop().await;
     }
@@ -153,19 +161,13 @@ async fn serve<C, E, Fut>(
     common: &CommonConfig,
     identity: Identity,
     config: C,
+    exporter: Option<ExporterFuture>,
     run: impl FnOnce(C, Broker, CancellationToken) -> Fut,
 ) -> Exit
 where
     Fut: Future<Output = Result<(), E>>,
     E: std::error::Error,
 {
-    let exporter = match install_metrics(&common.metrics, kind.label(), &common.server) {
-        Ok(exporter) => exporter,
-        Err(error) => {
-            error!("{error}");
-            return Exit::Failed;
-        }
-    };
     let broker = match Broker::connect(&common.broker, identity).await {
         Ok(broker) => broker,
         Err(error) => {
