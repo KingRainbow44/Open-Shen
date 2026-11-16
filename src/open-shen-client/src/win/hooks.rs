@@ -125,30 +125,39 @@ fn find_exports(failures: &mut Vec<InstallError>) -> Option<Exports> {
     let connect = export("winhttp.dll", c"WinHttpConnect");
     let open_request = export("winhttp.dll", c"WinHttpOpenRequest");
     let close_handle = export("winhttp.dll", c"WinHttpCloseHandle");
-    // SAFETY: each address is the export of that name, whose signature the alias spells out.
-    unsafe {
-        Some(Exports {
-            getaddrinfo: transmute::<RawExport, dns::GetAddrInfoFn>(getaddrinfo?),
-            connect: transmute::<RawExport, winhttp::ConnectFn>(connect?),
-            open_request: transmute::<RawExport, winhttp::OpenRequestFn>(open_request?),
-            close_handle: transmute::<RawExport, winhttp::CloseHandleFn>(close_handle?),
-        })
-    }
+    let (getaddrinfo, connect, open_request, close_handle) =
+        (getaddrinfo?, connect?, open_request?, close_handle?);
+    // SAFETY: the address is `getaddrinfo`, whose signature the alias spells out.
+    let getaddrinfo = unsafe { transmute::<RawExport, dns::GetAddrInfoFn>(getaddrinfo) };
+    // SAFETY: the address is `WinHttpConnect`, whose signature the alias spells out.
+    let connect = unsafe { transmute::<RawExport, winhttp::ConnectFn>(connect) };
+    // SAFETY: the address is `WinHttpOpenRequest`, whose signature the alias spells out.
+    let open_request = unsafe { transmute::<RawExport, winhttp::OpenRequestFn>(open_request) };
+    // SAFETY: the address is `WinHttpCloseHandle`, whose signature the alias spells out.
+    let close_handle = unsafe { transmute::<RawExport, winhttp::CloseHandleFn>(close_handle) };
+    Some(Exports {
+        getaddrinfo,
+        connect,
+        open_request,
+        close_handle,
+    })
 }
 
 fn enable(config: &PatchConfig, exports: &Exports) -> Result<usize, InstallError> {
     let hook_error = |addr: usize| move |source| InstallError::Hook { addr, source };
-    // SAFETY: the targets are the exports `find_exports` looked up by name.
+    // SAFETY: the target is the `getaddrinfo` export `find_exports` looked up by name.
+    unsafe { dns::initialize(exports.getaddrinfo) }
+        .map_err(hook_error(exports.getaddrinfo as usize))?;
+    // SAFETY: the targets are the WinHTTP exports `find_exports` looked up by name.
     unsafe {
-        dns::initialize(exports.getaddrinfo).map_err(hook_error(exports.getaddrinfo as usize))?;
         winhttp::initialize(
             config,
             exports.connect,
             exports.open_request,
             exports.close_handle,
         )
-        .map_err(hook_error(exports.connect as usize))?;
     }
+    .map_err(hook_error(exports.connect as usize))?;
     let mut transaction = Transaction::new();
     transaction
         .enable(&dns::GetAddrInfo)

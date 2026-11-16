@@ -100,12 +100,12 @@ pub(super) unsafe fn initialize(
         unsafe { CloseHandle.call(handle) }
     };
 
-    // SAFETY: forwarded from the caller.
-    unsafe {
-        Connect.initialize(connect, connect_detour)?;
-        OpenRequest.initialize(open_request, open_request_detour)?;
-        CloseHandle.initialize(close_handle, close_handle_detour)?;
-    }
+    // SAFETY: the caller passes `WinHttpConnect`.
+    unsafe { Connect.initialize(connect, connect_detour) }?;
+    // SAFETY: the caller passes `WinHttpOpenRequest`.
+    unsafe { OpenRequest.initialize(open_request, open_request_detour) }?;
+    // SAFETY: the caller passes `WinHttpCloseHandle`.
+    unsafe { CloseHandle.initialize(close_handle, close_handle_detour) }?;
     Ok(())
 }
 
