@@ -359,7 +359,7 @@ impl KcpServer {
         }
         session.control.input(datagram)?;
 
-        // Moved only after the conv, token and check passed, unlike the official server.
+        // Moved only after the conv and token passed, unlike the official server.
         session.peer = from;
         session.last_input = now;
         if let Some(pending_from) = session.pending_from.take() {
