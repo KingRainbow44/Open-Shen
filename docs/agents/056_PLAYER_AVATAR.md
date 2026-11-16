@@ -53,7 +53,7 @@ quests take mirror snapshots (062, 058).
   `PropSources`, `PropSource`, `PropMap`, `GrantedAbilities`, `GrantedTalents`, `GrantedTalent`,
   `AbilitySource`, `spawn_object`,
   `GuidIndex`, `Timers`. 021: `PersistEntry`, `changed_on_objects`, `LoadCx::claim`,
-  `LoadCx::object`. 015: string tag `player-core/avatars` (021's example).
+  `LoadCx::link`. 015: string tag `player-core/avatars` (021's example).
 - 017_RESOURCES_TABLES: `formula::avatar_base_props`, `formula::weapon_base_props`,
   `drop::roll`, `reward::items`; rows under Data.
 - 003_TYPES (assumed): `AvatarId`, `Guid`, `ItemId`, `SkillId`, `SkillDepotId`, `FightProp`,
@@ -642,8 +642,11 @@ Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
 `AvatarFashion`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
 `changed_on_root::<Wardrobe>` and `WeaponSkins`. It claims every avatar entity (formal, trial and
 mirror) and every `TrialEquip` entity;
-equipment guids in `AvatarEquip` are resolved with `LoadCx::object`, whichever of this tag and
-`player-core/items` loads first (021's fix-up).
+equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of this tag and
+`player-core/items` loads first (021's fix-up). A `None` from `link` (an item no tag claims; 021
+restarts the restore with it gone) leaves that slot empty in both `AvatarEquip` and `Equipment`,
+so the next save drops the guid, or keeps the stored blob when 021 pins it.
+
 
 ```proto
 message AvatarCompBin {
@@ -923,3 +926,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (13:51:31) 021 agent: equip references load through `LoadCx::link`, not
+  `LoadCx::object`, per the human answer on 021's restore edges (Depends on, Persistence).
