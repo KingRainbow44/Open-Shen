@@ -48,6 +48,9 @@ pub enum ConfigError {
         #[source]
         source: toml::de::Error,
     },
+    /// The section holds an environment override, and those values may be secrets.
+    #[error("[{path}]: invalid, set from the environment, value hidden")]
+    SectionFromEnv { path: String },
     #[error("[{path}] {key}: {detail}")]
     Invalid {
         path: String,
@@ -135,7 +138,7 @@ impl ConfigDoc {
         let value = self
             .lookup(path)?
             .ok_or_else(|| ConfigError::MissingSection(path.into()))?;
-        deserialize(path, value.clone())
+        self.deserialize(path, value.clone())
     }
 
     /// Absent section deserialises from an empty table, so `#[serde(default)]` fills it.
@@ -144,7 +147,33 @@ impl ConfigDoc {
             .lookup(path)?
             .cloned()
             .unwrap_or_else(|| Value::Table(Table::new()));
-        deserialize(path, value)
+        self.deserialize(path, value)
+    }
+
+    /// Through `Value` rather than text, so the error names the bad key.
+    fn deserialize<T: DeserializeOwned>(&self, path: &str, value: Value) -> Result<T, ConfigError> {
+        value.try_into().map_err(|source| {
+            if self.overrides_any_of(path) {
+                ConfigError::SectionFromEnv { path: path.into() }
+            } else {
+                ConfigError::Section {
+                    path: path.into(),
+                    source,
+                }
+            }
+        })
+    }
+
+    /// True when an override sits inside `path` or replaced a table above it.
+    fn overrides_any_of(&self, path: &str) -> bool {
+        let within = |outer: &str, inner: &str| {
+            inner
+                .strip_prefix(outer)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        self.overridden
+            .iter()
+            .any(|key| within(path, key) || within(key, path))
     }
 
     /// A value where a table belongs is an error, so a malformed parent can't pass as absent.
@@ -176,14 +205,6 @@ fn location<'a>(explicit: Option<&'a Path>, from_env: Option<&'a Path>) -> Locat
         Some(path) => Location::Explicit(path),
         None => Location::Default(Path::new(DEFAULT_PATH)),
     }
-}
-
-/// Through `Value` rather than text, so the error names the bad key.
-fn deserialize<T: DeserializeOwned>(path: &str, value: Value) -> Result<T, ConfigError> {
-    value.try_into().map_err(|source| ConfigError::Section {
-        path: path.into(),
-        source,
-    })
 }
 
 /// Lossy, so a stray non-UTF-8 variable elsewhere in the environment can't stop startup.
@@ -269,6 +290,36 @@ mod tests {
     }
 
     #[test]
+    fn a_section_error_hides_a_value_set_from_the_environment() {
+        let overrides = [
+            ("OPEN_SHEN__GAME__WORLD__DROP__MAX_SPLIT_COUNT", "hunter2"),
+            (
+                "OPEN_SHEN__GAME",
+                r#"{ world = { drop = { max_split_count = "hunter2" } } }"#,
+            ),
+        ];
+        for (var, value) in overrides {
+            let doc = ConfigDoc::from_parts("", [(var.to_string(), value.to_string())]).unwrap();
+            assert_eq!(doc.overridden().len(), 1);
+            let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
+            assert!(
+                matches!(&error, ConfigError::SectionFromEnv { path } if path == "game.world.drop"),
+                "{error}"
+            );
+            assert!(!error.to_string().contains("hunter2"), "{error}");
+        }
+    }
+
+    #[test]
+    fn an_override_in_another_section_leaves_the_error_text_alone() {
+        let env = [("OPEN_SHEN__GAME__WORLD__DROPS".to_string(), "1".to_string())];
+        let doc =
+            ConfigDoc::from_parts("[game.world.drop]\nmax_split_count = \"x\"\n", env).unwrap();
+        let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
+        assert!(matches!(error, ConfigError::Section { .. }), "{error}");
+    }
+
+    #[test]
     fn section_or_default_deserialises_an_absent_section_from_defaults() {
         let doc = ConfigDoc::from_parts("[game]\n", no_env()).unwrap();
         let drop: DropSection = doc.section_or_default("game.world.drop").unwrap();
@@ -282,12 +333,7 @@ mod tests {
 
     #[test]
     fn an_unknown_key_in_a_deny_unknown_fields_section_is_rejected() {
-        let env = [(
-            "OPEN_SHEN__GAME__WORLD__DROP__MAX_SPLITS".to_string(),
-            "3".to_string(),
-        )];
-        let doc = ConfigDoc::from_parts("", env).unwrap();
-        assert_eq!(doc.overridden(), ["game.world.drop.max_splits"]);
+        let doc = ConfigDoc::from_parts("[game.world.drop]\nmax_splits = 3\n", no_env()).unwrap();
         let error = doc
             .section::<DropSection>("game.world.drop")
             .unwrap_err()
