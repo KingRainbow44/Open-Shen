@@ -295,6 +295,8 @@ suite!(
         a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_untouched,
         reactivating_within_the_grace_clears_the_delete_columns,
         purge_due_removes_only_accounts_past_purge_after,
+        purge_due_takes_accounts_in_purge_after_order,
+        purge_due_players_takes_uids_in_purge_after_order,
         purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused,
         a_purged_player_stays_purged_when_deleted_again,
         gacha_records_page_newest_first_per_gacha_type,
@@ -1198,6 +1200,43 @@ async fn purge_due_removes_only_accounts_past_purge_after(db: &TestDb) {
     );
     assert!(store.account_by_id(kept).await.unwrap().is_some());
     assert!(store.purge_due(UnixMillis(200)).await.unwrap().is_empty());
+}
+
+async fn purge_due_takes_accounts_in_purge_after_order(db: &TestDb) {
+    let store = db.store().await;
+    let mut ids = Vec::new();
+    for (name, purge_after) in [("first", 300), ("second", 100), ("third", 200)] {
+        let id = account(&store, name).await.id;
+        store
+            .mark_account_deleted(id, UnixMillis(1), UnixMillis(purge_after))
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    assert_eq!(
+        store.purge_due(UnixMillis(400)).await.unwrap(),
+        [ids[1], ids[2], ids[0]]
+    );
+}
+
+async fn purge_due_players_takes_uids_in_purge_after_order(db: &TestDb) {
+    let store = db.store().await;
+    let mut uids = Vec::new();
+    for (account, purge_after) in [(1, 300), (2, 100), (3, 200)] {
+        let uid = store
+            .allocate_uid(AccountId(account), FIRST_UID, UnixMillis(1))
+            .await
+            .unwrap();
+        store
+            .mark_player_deleted(uid, UnixMillis(1), UnixMillis(purge_after))
+            .await
+            .unwrap();
+        uids.push(uid);
+    }
+    assert_eq!(
+        store.purge_due_players(UnixMillis(400)).await.unwrap(),
+        [uids[1], uids[2], uids[0]]
+    );
 }
 
 async fn purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused(db: &TestDb) {

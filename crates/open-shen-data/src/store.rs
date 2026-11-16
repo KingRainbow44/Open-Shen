@@ -132,7 +132,7 @@ impl Store {
         forward!(self.reactivate_account(account))
     }
 
-    /// Removes accounts whose `purge_after` has passed, and their tokens.
+    /// Removes accounts whose `purge_after` has passed, oldest first, and their tokens.
     pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError> {
         forward!(self.purge_due(now))
     }
@@ -229,7 +229,7 @@ impl Store {
         forward!(self.reactivate_player(uid))
     }
 
-    /// Deletes game data and wish rows; the `player_uid` row and a raised trim mark stay.
+    /// Oldest `purge_after` first; game data and wish rows go, `player_uid` and the trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
         forward!(self.purge_due_players(now))
     }

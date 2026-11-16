@@ -53,7 +53,8 @@ const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = $2, purge_af
     WHERE id = $1 AND deleted_at IS NULL";
 const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
     WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
-const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= $1 ORDER BY id";
+const ACCOUNTS_DUE: &str =
+    "SELECT id FROM account WHERE purge_after <= $1 ORDER BY purge_after, id";
 const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = $1";
 const DELETE_DUE_ACCOUNT: &str =
     "DELETE FROM account WHERE id = $1 AND purge_after <= $2 RETURNING id";
@@ -98,7 +99,8 @@ const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_
 // A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
-const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
+const PLAYERS_DUE: &str =
+    "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY purge_after, uid";
 // Live ops go through MARK_TRIMMED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
 const DELETE_PLAYER_DATA: [&str; 5] = [
     "DELETE FROM player WHERE uid = $1",
