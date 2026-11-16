@@ -31,7 +31,6 @@ pub struct Broker {
     backend: Backend,
     identity: Arc<Identity>,
     request_timeout: Duration,
-    started: Instant,
 }
 
 /// An enum, not a trait: the set is closed, and `async fn` in a trait is not dyn-compatible.
@@ -150,7 +149,6 @@ impl Broker {
             backend: Backend::Hub(client),
             identity: Arc::new(identity),
             request_timeout: Duration::from_millis(config.request_timeout_ms),
-            started: Instant::now(),
         })
     }
 
@@ -161,7 +159,6 @@ impl Broker {
             backend: Backend::InProcess(client),
             identity: Arc::new(identity),
             request_timeout: Duration::from_millis(config.request_timeout_ms),
-            started: Instant::now(),
         }
     }
 
@@ -313,7 +310,7 @@ impl Broker {
         let identity = &self.identity;
         let route = server::PING.to(&identity.scope, identity.kind, identity.id)?;
         let mut service = self.serve(&route, Delivery::Fanout).await?;
-        let (incarnation, started) = (identity.incarnation.get(), self.started);
+        let incarnation = identity.incarnation.get();
         Ok(tokio::spawn(async move {
             loop {
                 let request = tokio::select! {
@@ -321,10 +318,8 @@ impl Broker {
                     request = service.next() => request,
                 };
                 let Some(request) = request else { return };
-                let uptime_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                 let reply = PingRsp {
                     incarnation,
-                    uptime_ms,
                     ..PingRsp::default()
                 };
                 if let Err(error) = request.reply(&reply).await {
@@ -641,7 +636,6 @@ mod tests {
         );
         let shutdown = CancellationToken::new();
         let pinger = server.serve_ping(shutdown.clone()).await.unwrap();
-        tokio::time::advance(Duration::from_secs(3)).await;
         let game = ServerId::new(1).unwrap();
         let route = server::PING
             .to(client.scope(), ServiceKind::Game, game)
@@ -656,7 +650,6 @@ mod tests {
 
         assert_eq!(route.subject.as_str(), "dev.game.1.server.ping");
         assert_eq!(reply.incarnation, server.identity().incarnation.get());
-        assert_eq!(reply.uptime_ms, 3000);
         assert!(matches!(after, Err(BrokerError::NoResponders { .. })));
     }
 
