@@ -600,24 +600,33 @@ In-game checks, recorded on `crates/open-shen-types/src/INDEX.md` under `entity.
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-types` with `Cargo.toml`, `src/lib.rs` and an `INDEX.md` from the
+- [x] Create `crates/open-shen-types` with `Cargo.toml`, `src/lib.rs` and an `INDEX.md` from the
   agent-index template in one change; add it to `[workspace.dependencies]` in sorted position.
-- [ ] `macros.rs` and `ids.rs`: tests with `todo!()` bodies for `Guid` and `AbilityHash`, watch
+- [x] `macros.rs` and `ids.rs`: tests with `todo!()` bodies for `Guid` and `AbilityHash`, watch
   them fail, implement; then the plain ids.
-- [ ] `entity.rs`: layout, wire conversion, client mark and `i64` tests first, then `EntityId`
+- [x] `entity.rs`: layout, wire conversion, client mark and `i64` tests first, then `EntityId`
   with `NEUTRAL_SHIFT = 27`, `to_wire`, `from_wire`, `is_client_allocated` and the `i64`
   conversions.
-- [ ] `math.rs` and `time.rs`, tests first.
-- [ ] `code_enum!` with `FightProp`, then the six enums in `enums.rs`; fill the `FightProp`
+- [x] `math.rs` and `time.rs`, tests first.
+- [x] `code_enum!` with `FightProp`, then the six enums in `enums.rs`; fill the `FightProp`
   table from Grasscutter and check every 7.2 excel string against it.
 - [ ] `retcode.rs` plus `tests/retcode_matches_protocol.rs` (lands once 008's crate builds).
-- [ ] `session.rs`; in the same change switch 013's `tunnel/ids.rs` to re-export, if 013 has
+- [x] `session.rs`; in the same change switch 013's `tunnel/ids.rs` to re-export, if 013 has
   landed (otherwise 013's task picks it up).
-- [ ] `permission.rs`: grammar, matching, negation and `covers` tests, then the implementation.
-- [ ] Serde feature tests with `serde_json`.
-- [ ] Record the in-game checks in `crates/open-shen-types/src/INDEX.md`; run the full gate.
+- [x] `permission.rs`: grammar, matching, negation and `covers` tests, then the implementation.
+- [x] Serde feature tests with `serde_json`.
+- [x] Record the in-game checks in `crates/open-shen-types/src/INDEX.md`; run the full gate.
 - [ ] Once 039 and 041 can spawn entities, run the entity in-game checks.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (05:53:04) M0 and M1 slice built on `feat/types-core`. Not built: the
+  `open-shen-proto` dev-dependency and `tests/retcode_matches_protocol.rs`, which wait for 008's
+  crate; `tunnel/ids.rs` re-export, since 013 has not landed. The `code_enum!` enums derive
+  `Default` as their zero-code variant, which 017's `#[derive(Default)]` rows need. Beyond the
+  strings listed above, 7.2 also uses `ITEM_TPS_WEAPON` (`TpsWeaponExcelConfigData`) and the
+  element strings `Wood` and `Overdose` (`ElementStateExcelConfigData`); they read as `Unknown`.
