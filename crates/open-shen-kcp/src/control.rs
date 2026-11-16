@@ -55,6 +55,7 @@ pub(crate) struct Control {
     out: Vec<u8>,
     check_code_mismatches: u64,
     outside_window: u64,
+    bad_length: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -109,6 +110,7 @@ impl Control {
             out: Vec::new(),
             check_code_mismatches: 0,
             outside_window: 0,
+            bad_length: 0,
         }
     }
 
@@ -302,6 +304,10 @@ impl Control {
         std::mem::take(&mut self.outside_window)
     }
 
+    pub fn take_bad_length(&mut self) -> u64 {
+        std::mem::take(&mut self.bad_length)
+    }
+
     /// Returns how many pushes carried a wrong check code; counted, not enforced yet.
     fn validate(&self, datagram: &[u8], form: HeaderForm) -> Result<u64, Rejection> {
         let mut mismatches = 0;
@@ -315,14 +321,11 @@ impl Control {
             if header.token != self.token {
                 return Err(Rejection::TokenMismatch);
             }
-            if header.cmd == Command::Push {
-                if self.cap_push_length && decoded.data.len() > self.mtu {
-                    return Err(Rejection::BadLength);
-                }
-                if form == HeaderForm::Checked && decoded.check != segment::check_code(decoded.data)
-                {
-                    mismatches += 1;
-                }
+            if header.cmd == Command::Push
+                && form == HeaderForm::Checked
+                && decoded.check != segment::check_code(decoded.data)
+            {
+                mismatches += 1;
             }
             rest = tail;
             // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
@@ -349,6 +352,10 @@ impl Control {
                 }
             }
             Command::Push => {
+                if self.cap_push_length && data.len() > self.mtu {
+                    self.bad_length += 1;
+                    return;
+                }
                 let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
                 if diff(header.sn, window_end) >= 0 {
                     self.outside_window += 1;
@@ -810,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_rejects_the_datagram() {
+    fn push_longer_than_the_mtu_is_skipped_and_the_rest_of_the_datagram_applies() {
         let config = KcpConfig {
             mtu: 100,
             cap_push_length: true,
@@ -818,11 +825,15 @@ mod tests {
         };
         let mut server = Control::new(CONV, TOKEN, &config);
         server.update(0, &mut |_| {});
-        assert_eq!(server.input(&push(0, &[1; 100])), Ok(()));
-        let datagram = [push(1, b"ok"), push(2, &[2; 101])].concat();
-        assert_eq!(server.input(&datagram), Err(Rejection::BadLength));
-        assert_eq!(server.acks.len(), 1);
-        assert_eq!(server.rcv_nxt, 1);
+        let oversized = push_with_wnd(1, 7, &[2; 101]);
+        let datagram = [push(0, &[1; 100]), push(2, b"ok"), oversized].concat();
+        assert_eq!(server.input(&datagram), Ok(()));
+        assert_eq!(server.acks, [(0, 0), (2, 0)]);
+        assert_eq!(server.take_bad_length(), 1);
+        assert_eq!(server.take_bad_length(), 0);
+        assert_eq!(server.rmt_wnd, 7);
+        assert_eq!(server.rcv_buf.len(), 1);
+        assert_eq!(received(&mut server), [vec![1; 100]]);
     }
 
     #[test]
