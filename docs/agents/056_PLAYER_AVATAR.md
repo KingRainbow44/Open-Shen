@@ -643,10 +643,7 @@ Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
 `changed_on_root::<Wardrobe>` and `WeaponSkins`. It claims every avatar entity (formal, trial and
 mirror) and every `TrialEquip` entity;
 equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of this tag and
-`player-core/items` loads first (021's fix-up). A `None` from `link` (an item no tag claims; 021
-restarts the restore with it gone) leaves that slot empty in both `AvatarEquip` and `Equipment`,
-so the next save drops the guid, or keeps the stored blob when 021 pins it.
-
+`player-core/items` loads first (021's fix-up).
 
 ```proto
 message AvatarCompBin {
@@ -931,3 +928,6 @@ None.
 
 - [11-16-2026] (13:51:31) 021 agent: equip references load through `LoadCx::link`, not
   `LoadCx::object`, per the human answer on 021's restore edges (Depends on, Persistence).
+- [11-16-2026] (14:28:45) 021 agent: what a `None` from `link` does to an equip slot is not
+  decided; for the weapon slot it meets the rule that a weapon cannot be taken off. Left to this
+  plan's owner.
