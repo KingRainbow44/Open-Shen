@@ -414,7 +414,7 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 - [x] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
   a `save.proto` follow these rules, including the lock test, and that 001's crate table needs the
   `open-shen-common` row.
-- [x] Full gate from `rust.md`.
+- [ ] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -432,3 +432,9 @@ None.
   on 011's transport `build.rs` and `src/proto.rs`, and `open-shen-transport` is still an empty
   crate on this branch.
 - 001's crate table already carries the `open-shen-common` row.
+- [11-16-2026] (09:21:20) Review fixes. Added
+  `links_metadata_yields_the_env_name_the_compiler_reads`, which pins `links`, the `proto_dir`
+  metadata key, `common.proto` and the compiler's `DEP_OPEN_SHEN_COMMON_PROTO_DIR`; seen failing
+  with `links` and the key renamed. Saw
+  `count_bin_encoding_matches_the_golden_bytes` fail with `CountBin.value` renumbered to 3. The
+  gate passed for the M1 slice only, so the gate task stays open until tasks 3 and 4 land.

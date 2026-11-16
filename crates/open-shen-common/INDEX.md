@@ -13,7 +13,6 @@ conversions to `open-shen-types`.
   metadata (`DEP_OPEN_SHEN_COMMON_PROTO_DIR`).
 - `proto/common.proto`: `VecBin`, `CountBin`, `ItemCount`; saves embed them, so they never change
   shape.
-- `proto/schema.lock`: Lock for `common.proto`.
 - `src/lib.rs`: `From` between `VecBin` and `Vec3`, and between the proto and types `ItemCount`;
   lock, `links` contract, conversion and golden-byte tests.
 - `src/proto.rs`: Includes the generated `open_shen.common.rs`.
