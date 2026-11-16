@@ -14,6 +14,8 @@ const SERVER_KEY_DER_LEN: usize = 270;
 fn main() {
     let keys_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/keys");
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    // The folder, not each file: cargo counts a missing `.pem` as changed on every build.
+    println!("cargo::rerun-if-changed={}", keys_dir.display());
 
     let server = public_half(&keys_dir, "server");
     let der = server
@@ -34,8 +36,6 @@ fn main() {
 fn public_half(dir: &Path, stem: &str) -> PublicKey {
     let pem = dir.join(format!("{stem}.pem"));
     let der = dir.join(format!("{stem}.der"));
-    println!("cargo::rerun-if-changed={}", pem.display());
-    println!("cargo::rerun-if-changed={}", der.display());
     let path = match (pem.is_file(), der.is_file()) {
         (true, true) => panic!("{} holds both {stem}.pem and {stem}.der", dir.display()),
         (true, false) => pem,
