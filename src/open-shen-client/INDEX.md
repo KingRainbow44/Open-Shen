@@ -18,5 +18,6 @@ swap, signature check, SDK key, HTTP and WinHTTP redirect, official dispatch blo
 - `config.example.toml`: Every `config.toml` key with its default; copied beside the game
   executable as `config.toml`.
 - `examples/scan.rs`: Offline signature report for a client executable, one line per site; exit
-  code 1 when a Required site is not `ok`.
+  code 1 when a Required site is not `ok`. On 7.2: the four il2cpp sites `ok`, the two `.text` ones
+  `MISSING`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
