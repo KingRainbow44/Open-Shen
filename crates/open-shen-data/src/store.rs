@@ -311,7 +311,7 @@ impl Store {
         forward!(self.offline_ops_after(uid, after, limit))
     }
 
-    /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`.
+    /// Parks the `dead` seqs, raises the trim mark, deletes up to `upto` but not past the mark.
     pub async fn trim_offline_ops(
         &self,
         uid: Uid,

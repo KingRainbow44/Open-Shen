@@ -157,7 +157,9 @@ const MARK_TRIMMED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
     SELECT $1, top FROM (SELECT MAX(seq) AS top FROM offline_op WHERE uid = $1 AND seq <= $2) \
     AS trimmed WHERE top IS NOT NULL ON CONFLICT (uid) DO UPDATE SET seq = excluded.seq \
     WHERE offline_op_trimmed.seq < excluded.seq";
-const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 RETURNING seq";
+// Capped at the mark, so an op appended since MARK_TRIMMED keeps its seq and its row.
+const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 \
+    AND seq <= (SELECT seq FROM offline_op_trimmed WHERE uid = $1) RETURNING seq";
 const PARK_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING";

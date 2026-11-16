@@ -120,6 +120,22 @@ impl TestDb {
         }
     }
 
+    async fn run(&self, sql: &'static str) {
+        match self.backend {
+            Backend::Sqlite => {
+                let pool = sqlx::SqlitePool::connect(&self.url).await.unwrap();
+                sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+            }
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                let pool = sqlx::PgPool::connect(&self.url).await.unwrap();
+                sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+            }
+            #[cfg(not(feature = "postgres"))]
+            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+        }
+    }
+
     async fn insert_future_migration(&self) {
         const SQL: &str = "INSERT INTO _sqlx_migrations \
             (version, description, success, checksum, execution_time) \
@@ -305,6 +321,7 @@ suite!(
         concurrent_appends_stop_at_the_pending_limit,
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
+        a_trim_never_deletes_an_op_appended_after_its_mark,
         purging_a_player_removes_its_trim_mark,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
@@ -1339,6 +1356,47 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(next, OfflineOpSeq(6));
+}
+
+const APPEND_ON_MARK_SQLITE: &str = "CREATE TRIGGER append_on_mark \
+    AFTER INSERT ON offline_op_trimmed BEGIN \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); END";
+#[cfg(feature = "postgres")]
+const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS trigger \
+    LANGUAGE plpgsql AS $$ BEGIN \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); RETURN NULL; END $$; \
+    CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
+    FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
+
+async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 5).await;
+    // Stands in for an append that commits between the trim's mark and its delete.
+    match db.backend {
+        Backend::Sqlite => db.run(APPEND_ON_MARK_SQLITE).await,
+        #[cfg(feature = "postgres")]
+        Backend::Postgres => db.run(APPEND_ON_MARK_POSTGRES).await,
+        #[cfg(not(feature = "postgres"))]
+        Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+    }
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(10), &[], UnixMillis(5))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (5, 0));
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(7));
+    let live = store
+        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
+    assert_eq!(seqs, [OfflineOpSeq(6), OfflineOpSeq(7)]);
 }
 
 async fn purging_a_player_removes_its_trim_mark(db: &TestDb) {
