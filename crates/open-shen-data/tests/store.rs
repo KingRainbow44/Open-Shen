@@ -224,6 +224,7 @@ suite!(
         expired_tokens_are_deleted_and_live_ones_kept,
         allocate_uid_returns_the_same_uid_for_the_same_account,
         the_first_allocated_uid_is_the_configured_first_uid,
+        allocating_past_the_last_u32_uid_fails_without_writing_a_row,
         a_first_save_inserts_the_player_row,
         a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version,
         a_save_with_an_equal_data_version_overwrites,
@@ -561,6 +562,25 @@ async fn the_first_allocated_uid_is_the_configured_first_uid(db: &TestDb) {
         .unwrap();
     assert_eq!(first, FIRST_UID);
     assert_eq!(second, Uid(FIRST_UID.0 + 1));
+}
+
+async fn allocating_past_the_last_u32_uid_fails_without_writing_a_row(db: &TestDb) {
+    let store = db.store().await;
+    let last = Uid(u32::MAX);
+    let uid = store
+        .allocate_uid(AccountId(1), last, UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(uid, last);
+    let error = store
+        .allocate_uid(AccountId(2), last, UnixMillis(1))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        DataError::UidAllocationFailed(AccountId(2))
+    ));
+    assert!(store.uid_for_account(AccountId(2)).await.unwrap().is_none());
 }
 
 async fn parallel_uid_allocations_for_different_accounts_never_collide(db: &TestDb) {

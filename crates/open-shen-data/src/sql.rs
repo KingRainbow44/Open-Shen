@@ -85,7 +85,8 @@ const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason,
     purge_after FROM player_uid WHERE account_id = $1";
 // Uids below `first` are reserved, so they never seed the next one.
 const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
-    SELECT COALESCE(MAX(uid) + 1, $2), $1, $3 FROM player_uid WHERE uid >= $2 RETURNING uid";
+    SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
+    WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
 const MARK_PLAYER_DELETED: &str =
     "UPDATE player_uid SET deleted_at = $2, purge_after = $3 WHERE uid = $1";
@@ -524,13 +525,16 @@ where
                 .bind(i64::from(account.0))
                 .bind(i64::from(first.0))
                 .bind(sql_millis(now))
-                .fetch_one(&self.pool)
+                .bind(i64::from(u32::MAX))
+                .fetch_optional(&self.pool)
                 .await;
             match inserted {
-                Ok(row) => {
+                Ok(Some(row)) => {
                     let uid: i64 = row.try_get(0)?;
                     return Ok(Uid(read_u32("player_uid", uid, "uid", uid)?));
                 }
+                // Every uid from `first` up to `u32::MAX` is taken.
+                Ok(None) => return Err(DataError::UidAllocationFailed(account)),
                 // Either another dbgate took this uid, or gave this account one; recheck both.
                 Err(error) if is_unique_violation(&error) => continue,
                 Err(error) => return Err(error.into()),
