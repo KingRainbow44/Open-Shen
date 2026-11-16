@@ -1,0 +1,40 @@
+//! The only `bevy_ecs` names a logic crate may use, plus this crate's own.
+
+pub use bevy_ecs::{
+    change_detection::{DetectChanges, DetectChangesMut, Mut, Ref, Tick},
+    component::Component,
+    entity::Entity,
+    entity_disabling::Disabled,
+    hierarchy::{ChildOf, Children},
+    query::{Added, Allow, AnyOf, Changed, Has, Or, With, Without},
+    resource::Resource,
+    schedule::{IntoScheduleConfigs, Schedule, ScheduleLabel, SystemSet},
+    system::{Commands, In, Local, Query, Res, ResMut, Single, SystemId},
+    world::{EntityRef, EntityWorldMut, World},
+};
+
+pub use crate::clock::{ClockState, PausableClock, WallClock, advance_clocks};
+pub use crate::convert::{from_vector, to_vector};
+pub use crate::ids::{
+    GuidIndex, IdError, ObjectGuid, PlayerIndex, PlayerUid, owner_of, spawn_object, spawn_player,
+};
+pub use crate::outbox::{Outbound, Outbox, Recipient, send};
+pub use crate::plugin::{
+    Handler, HandlerCtx, LoginRank, PLUGIN_API, Phase, PlayerPhase, Plugin, ReactSchedule,
+    Registrar, Registry, RegistryError, TickSchedule,
+};
+pub use crate::rng::WorldRng;
+pub use crate::seam::{
+    AbilitySource, ActiveTeam, Avatar, AvatarSceneInfo, EquipSummary, Equipment, EquippedBy,
+    GrantedAbilities, GrantedTalent, GrantedTalents, PlayerCard, PlayerLevel, PropMap, PropSource,
+    PropSources, Stamina, StaminaValue, WorldLevel,
+};
+pub use crate::signal::{
+    Event, GuardTrip, Intent, Routes, SettleLimits, SettleReport, SignalQueue, emit, request,
+    settle,
+};
+pub use crate::timer::{
+    Clock, Fired, Repeat, TimerError, TimerFn, TimerId, TimerSpec, Timers, cancel, fire_due,
+    next_deadline, schedule,
+};
+pub use crate::world::{GameData, RegistryRef, WorldInit, WorldKind, WorldOwner, WorldParts};

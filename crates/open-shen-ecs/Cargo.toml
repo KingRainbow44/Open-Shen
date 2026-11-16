@@ -1,0 +1,16 @@
+[package]
+name = "open-shen-ecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_ecs = { workspace = true }
+open-shen-proto = { workspace = true }
+open-shen-resources = { workspace = true }
+open-shen-types = { workspace = true }
+rand_core = { workspace = true }
+rand_pcg = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

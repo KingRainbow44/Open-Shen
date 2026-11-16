@@ -1,0 +1,143 @@
+use open_shen_types::UnixMillis;
+
+use crate::prelude::*;
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct WallClock {
+    now: UnixMillis,
+}
+
+impl WallClock {
+    pub fn new(now: UnixMillis) -> Self {
+        Self { now }
+    }
+
+    pub fn now(&self) -> UnixMillis {
+        self.now
+    }
+
+    /// Ignores a value earlier than the current one.
+    pub fn set(&mut self, now: UnixMillis) {
+        self.now = self.now.max(now);
+    }
+}
+
+/// Game time that stops while paused, as the official `PausableTimerMgr` counts it.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct PausableClock {
+    game_ms: u64,
+    state: ClockState,
+    last_wall: UnixMillis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockState {
+    Running,
+    Paused,
+}
+
+impl PausableClock {
+    pub fn new(game_ms: u64, now: UnixMillis) -> Self {
+        Self {
+            game_ms,
+            state: ClockState::Running,
+            last_wall: now,
+        }
+    }
+
+    pub fn now_ms(&self) -> u64 {
+        self.game_ms
+    }
+
+    pub fn state(&self) -> ClockState {
+        self.state
+    }
+
+    pub fn pause(&mut self, now: UnixMillis) {
+        self.advance(now);
+        self.state = ClockState::Paused;
+    }
+
+    pub fn resume(&mut self, now: UnixMillis) {
+        self.advance(now);
+        self.state = ClockState::Running;
+    }
+
+    /// Game time at wall time `now`, without moving the clock.
+    pub(crate) fn projected_ms(&self, now: UnixMillis) -> u64 {
+        match self.state {
+            ClockState::Running => {
+                let elapsed = now.0.saturating_sub(self.last_wall.0);
+                self.game_ms.saturating_add(elapsed)
+            }
+            ClockState::Paused => self.game_ms,
+        }
+    }
+
+    fn advance(&mut self, now: UnixMillis) {
+        self.game_ms = self.projected_ms(now);
+        self.last_wall = self.last_wall.max(now);
+    }
+}
+
+/// Brings every running clock up to `WallClock::now`.
+pub fn advance_clocks(world: &mut World) {
+    let now = world.resource::<WallClock>().now();
+    let mut clocks = world.query::<&mut PausableClock>();
+    for mut clock in clocks.iter_mut(world) {
+        clock.advance(now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_paused_clock_does_not_count_the_pause() {
+        let mut world = World::new();
+        world.insert_resource(WallClock::new(UnixMillis(1_000)));
+        let entity = world.spawn(PausableClock::new(50, UnixMillis(1_000))).id();
+        let clock = |world: &World| *world.get::<PausableClock>(entity).unwrap();
+
+        world.resource_mut::<WallClock>().set(UnixMillis(1_300));
+        advance_clocks(&mut world);
+        assert_eq!(clock(&world).now_ms(), 350);
+
+        world
+            .get_mut::<PausableClock>(entity)
+            .unwrap()
+            .pause(UnixMillis(1_400));
+        world.resource_mut::<WallClock>().set(UnixMillis(9_000));
+        advance_clocks(&mut world);
+        assert_eq!(clock(&world).now_ms(), 450);
+        assert_eq!(clock(&world).state(), ClockState::Paused);
+
+        world
+            .get_mut::<PausableClock>(entity)
+            .unwrap()
+            .resume(UnixMillis(9_000));
+        world.resource_mut::<WallClock>().set(UnixMillis(9_100));
+        advance_clocks(&mut world);
+        assert_eq!(clock(&world).now_ms(), 550);
+        assert_eq!(clock(&world).state(), ClockState::Running);
+    }
+
+    #[test]
+    fn projected_time_matches_an_advance_without_moving_the_clock() {
+        let mut clock = PausableClock::new(0, UnixMillis(100));
+        assert_eq!(clock.projected_ms(UnixMillis(250)), 150);
+        assert_eq!(clock.now_ms(), 0);
+        clock.pause(UnixMillis(200));
+        assert_eq!(clock.projected_ms(UnixMillis(900)), 100);
+    }
+
+    #[test]
+    fn wall_clock_ignores_a_time_in_the_past() {
+        let mut clock = WallClock::new(UnixMillis(500));
+        clock.set(UnixMillis(400));
+        assert_eq!(clock.now(), UnixMillis(500));
+        clock.set(UnixMillis(600));
+        assert_eq!(clock.now(), UnixMillis(600));
+    }
+}
