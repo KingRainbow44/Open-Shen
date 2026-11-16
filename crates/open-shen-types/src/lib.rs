@@ -5,6 +5,9 @@ mod macros;
 
 mod entity;
 mod ids;
+mod item;
+mod math;
+mod time;
 
 pub use entity::{EntityCategory, EntityId, EntityIdError};
 pub use ids::{
@@ -12,3 +15,6 @@ pub use ids::{
     GroupId, Guid, ItemId, MainQuestId, MonsterId, NpcId, PeerId, PointId, QuestId, RewardId,
     SceneId, SkillDepotId, SkillId, TalkId, Uid,
 };
+pub use item::ItemCount;
+pub use math::{Vec2, Vec3};
+pub use time::UnixMillis;
