@@ -194,7 +194,6 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    is `SeedRules::Strict` when 026's `[gate] strict_seed_exchange` is on and
    `SeedRules::Official` otherwise (the default); a `CryptoError` is `Retcode::FAIL` (the
    official server answers -1 when `client_rand_key` does not decrypt).
-
    Otherwise the official fallback: `session = SessionSeed::plain(server)`, the seed goes in
    `secret_key_seed`, and a `warn!` names the key id. This covers `key_id` 0 and an unknown
    `key_id` alike, as the official gate does (004).

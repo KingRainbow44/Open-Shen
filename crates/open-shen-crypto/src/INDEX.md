@@ -27,8 +27,8 @@ random source (RSA padding and blinding, salts, random seeds).
 - `rsa.rs`: `RsaKeys` (key directory loading, `seal_region`, `exchange_seed`, `encrypt_to_server`,
   `sign_server`), `SeedRules`, `verify_server`, and `PasswordKey` for sdk passwords.
   - [ ] **In-game:** with `[gate] strict_seed_exchange = true`, log in fresh; the login gets past
-    `GetPlayerTokenRsp` and the avatar spawns (the 7.2 client sends one block and an 8-byte seed).
-
+    `GetPlayerTokenRsp` and the avatar spawns (this checks whether the 7.2 client sends one
+    block and an 8-byte seed).
   - [ ] **In-game:** with the default `keys_dir` and the patched 7.2 client, start the client
     against dispatch; the region list loads and the login screen offers the region (the client
     accepted the Ec2b blob and the signed region payload).

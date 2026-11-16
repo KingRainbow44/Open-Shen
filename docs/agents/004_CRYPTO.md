@@ -527,9 +527,11 @@ Unit tests:
   `exchange_recovers_the_client_seed_and_combines_it`,
   `server_rand_key_decrypts_to_the_big_endian_server_seed`,
   `exchange_signature_covers_the_server_seed_bytes`, `exchange_with_an_unknown_key_id_fails`,
-  `exchange_rejects_a_rand_key_over_512_bytes`, `seed_rules_default_to_official`,
+  `exchange_rejects_a_rand_key_over_512_bytes`,
   `official_rules_zero_fill_a_seed_under_8_bytes`, `strict_rules_reject_a_seed_under_8_bytes`,
-  `official_rules_read_the_seed_from_the_first_of_two_blocks`,
+  `official_rules_read_the_seed_from_the_first_of_two_blocks` (a first block under 8 bytes is
+  zero-filled, not topped up from the second),
+  `official_rules_reject_a_rand_key_that_is_not_whole_blocks` (257, 300 and 511 bytes),
   `official_rules_check_the_padding_of_every_block`, `strict_rules_reject_a_two_block_rand_key`,
   `exchange_rejects_an_empty_rand_key` (both rule sets),
   `exchange_rejects_a_rand_key_encrypted_to_another_key`,
@@ -560,7 +562,8 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 - [ ] **In-game:** log in fresh; the gate log shows the first frame after `GetPlayerTokenRsp`
   decoding under the session pad, and the avatar spawns.
 - [ ] **In-game:** with `[gate] strict_seed_exchange = true`, log in fresh; the login gets past
-  `GetPlayerTokenRsp` and the avatar spawns (the 7.2 client sends one block and an 8-byte seed).
+  `GetPlayerTokenRsp` and the avatar spawns (this checks whether the 7.2 client sends one
+  block and an 8-byte seed).
 - [ ] **In-game:** with two gates in one region, log in until each gate has been chosen once;
   both logins get past `GetPlayerTokenReq` (every server derived the same region Ec2b).
 - [ ] **In-game:** register an account through the sdk page, log out, log in with the same
@@ -616,7 +619,6 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 
 None.
 
-
 ## Progress
 
 - [11-16-2026] (05:55:40) All tasks built; the gate passes. `tracing` was left out of the crate
@@ -646,3 +648,7 @@ None.
   `SeedRules`, `Official` by default (any whole number of blocks, every block's padding checked,
   the seed zero-filled from the first block), `Strict` for one block and an 8-byte seed. 026
   carries `[gate] strict_seed_exchange` and 027 step 4 passes it; the gate passes.
+- [11-16-2026] (13:49:42) Review fixes: tests now pin the whole-block rule (257, 300 and 511
+  bytes fail) and the zero-filled short first block of two; `seed_rules_default_to_official` is
+  dropped (it passed against the stub); the strict in-game check no longer states the 7.2
+  client's block count as fact. The gate passes.

@@ -730,7 +730,6 @@ Unit tests:
   `log_packets_is_off_by_default`, `an_ec2b_seed_key_is_rejected_as_unknown`,
   `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
   `strict_seed_exchange_is_off_by_default`.
-
 - `table.rs` also: `a_session_without_a_routed_game_reports_none`,
   `set_peer_replaces_the_address_peer_reports`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
