@@ -265,11 +265,10 @@ impl NodeStore {
             }
             LoginIntent::TransferToHome(owner) => self.home_target(owner)?,
         };
-        if let Some(guest) = self.players.get(&uid)
-            && matches!(guest.state, PlayerState::Online | PlayerState::SaveWait)
-            && guest.game != target
+        if let Some(held) = self.players.get(&uid).and_then(unsaved_game)
+            && held != target
         {
-            return Err(LoginRefusal::StillOnlineElsewhere(guest.game));
+            return Err(LoginRefusal::StillOnlineElsewhere(held));
         }
         Ok(target)
     }
@@ -296,6 +295,14 @@ fn settled(state: ReportedState) -> Option<PlayerState> {
         ReportedState::Online => Some(PlayerState::Online),
         ReportedState::SaveWait => Some(PlayerState::SaveWait),
         ReportedState::Offline => None,
+    }
+}
+
+/// The game holding the player's unsaved data, seen through a pending relogin.
+fn unsaved_game(entry: &PlayerEntry) -> Option<ServerId> {
+    match entry.state {
+        PlayerState::Online | PlayerState::SaveWait => Some(entry.game),
+        PlayerState::Pending => entry.pending.as_ref()?.previous.as_ref().map(|p| p.game),
     }
 }
 
@@ -657,6 +664,23 @@ mod tests {
         assert_eq!(host_game, sid(2));
         let elsewhere = Err(LoginRefusal::StillOnlineElsewhere(sid(1)));
         assert_eq!((online, save_wait), (elsewhere, elsewhere));
+    }
+
+    #[test]
+    fn transfer_during_a_relogin_over_unsaved_data_elsewhere_is_refused() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let first = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        add_game(&mut store, 2, now);
+        drain(&mut store, &first);
+        log_in(&mut store, 8, now);
+        begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
+
+        let refused = begin(&mut store, 7, LoginIntent::TransferToPlayer(Uid(8)), now);
+
+        assert_eq!(refused, Err(LoginRefusal::StillOnlineElsewhere(sid(1))));
+        assert_eq!(state(&store, 7), Some((PlayerState::Pending, sid(1))));
     }
 
     #[test]
