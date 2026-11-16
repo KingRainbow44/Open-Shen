@@ -178,7 +178,11 @@ pub(crate) async fn serve(
         .add("gacha.list", &dbgate::GACHA_LIST, gacha_list)
         .await?;
     let mut tasks = listeners.tasks;
-    while tasks.join_next().await.is_some() {}
+    while let Some(finished) = tasks.join_next().await {
+        if let Err(error) = finished {
+            error!("a dbgate listener failed: {error}");
+        }
+    }
 
     let shared = Arc::into_inner(shared).expect("every listener holding `Shared` has finished");
     let abandoned = shared.lanes.drain(shared.drain_timeout).await;
