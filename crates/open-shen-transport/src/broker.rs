@@ -389,7 +389,7 @@ mod tests {
     use crate::in_process::InProcessBus;
     use crate::incoming::Request;
     use crate::proto::Envelope;
-    use crate::subject::SubjectError;
+    use crate::subject::{QueueGroup, SubjectError};
 
     /// Any generated message serves as a body; `uid` numbers it, `error` pads it.
     const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
@@ -640,16 +640,21 @@ mod tests {
         let route = server::PING
             .to(client.scope(), ServiceKind::Game, game)
             .unwrap();
+        // Never read: a ping sharing its queue group would lose every other request to it.
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Game));
+        let silent = server.serve(&route, group).await.unwrap();
         let (request, context) = (PingReq::default(), Context::default());
         let ping = || client.request(&route, &request, &context);
 
-        let reply = ping().await.unwrap();
+        let replies = [ping().await.unwrap(), ping().await.unwrap()];
         shutdown.cancel();
         pinger.await.unwrap();
+        drop(silent);
         let after = ping().await;
 
         assert_eq!(route.subject.as_str(), "dev.game.1.server.ping");
-        assert_eq!(reply.incarnation, server.identity().incarnation.get());
+        let incarnation = server.identity().incarnation.get();
+        assert!(replies.iter().all(|reply| reply.incarnation == incarnation));
         assert!(matches!(after, Err(BrokerError::NoResponders { .. })));
     }
 
