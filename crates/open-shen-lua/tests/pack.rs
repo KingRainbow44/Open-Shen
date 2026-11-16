@@ -28,6 +28,20 @@ fn scene_file(scene: SceneId, name: &str) -> Option<SceneFile> {
     group.parse().ok().map(|id| SceneFile::Group(GroupId(id)))
 }
 
+/// Every `.lua` under `dir`, as the `/`-separated path relative to `root` the cache keys on.
+fn script_paths(root: &Path, dir: &Path, paths: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            script_paths(root, &path, paths);
+        } else if path.extension().is_some_and(|extension| extension == "lua") {
+            let relative = path.strip_prefix(root).unwrap();
+            let parts: Vec<_> = relative.iter().map(|part| part.to_string_lossy()).collect();
+            paths.push(parts.join("/"));
+        }
+    }
+}
+
 fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
     match file {
         SceneFile::Meta => vm.load_scene(scene).map(drop),
@@ -57,9 +71,18 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
         memory_bytes: 1 << 30,
         ..VmLimits::default()
     };
-    let mut vm = Vm::new(cache, &SandboxSpec { constants }, limits).unwrap();
+    let mut vm = Vm::new(cache.clone(), &SandboxSpec { constants }, limits).unwrap();
 
     let mut failures = Vec::new();
+    let mut paths = Vec::new();
+    script_paths(&scripts, &scripts, &mut paths);
+    for path in &paths {
+        if let Err(error) = cache.get(path) {
+            failures.push(error.to_string());
+        }
+    }
+    eprintln!("{} scripts compiled", paths.len());
+
     let mut loaded = 0;
     for scene_dir in fs::read_dir(scripts.join("Scene")).unwrap() {
         let scene_dir = scene_dir.unwrap().path();
