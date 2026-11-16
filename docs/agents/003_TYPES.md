@@ -634,3 +634,5 @@ None.
   hand-kept list until the pin test lands; `#[must_use]` on `allows`, `covers`, `to_wire` and
   `from_wire`. 7.2 also uses the element string `Frozen` (`ElementStateExcelConfigData`), which
   maps to code 6.
+- [11-16-2026] (06:16:59) Cross-branch review: `to_wire` and `from_wire` refuse shift 32 like 006's
+  `entity_id`; `thiserror` is spelled `"2"` as on the other branches.
