@@ -339,8 +339,9 @@ Format detection: a file whose first bytes are `-----BEGIN` is PEM and is tried 
 PKCS#1 by its label; anything else is DER, tried as PKCS#8 private, SPKI public, PKCS#1 private,
 PKCS#1 public in that order. A `client/` file name that is not `<decimal u32>.<pem|der>` is
 `KeyName`, an error at startup rather than a silently missing key (agent). Two files for one key
-id are `DuplicateKeyId`. A server key whose modulus is not 2048 bits or whose public exponent is
-not 65537 is `ServerKeyShape`: the patched client stores the server key in a fixed 2048-bit slot
+id are `DuplicateKeyId`; `server.pem` beside `server.der` is `DuplicateServerKey` (agent). A
+server key whose modulus is not 2048 bits or whose public exponent is not 65537 is
+`ServerKeyShape`: the patched client stores the server key in a fixed 2048-bit slot
 (Starlight-Patch overwrites a 268-byte key body), so a larger key loads here and breaks every
 client. The password key keeps any size; the client takes it as XML.
 
@@ -393,6 +394,8 @@ pub enum CryptoError {
     DuplicateKeyId(KeyId),
     #[error("no server key in {0}")]
     MissingServerKey(PathBuf),
+    #[error("{0} holds both server.pem and server.der")]
+    DuplicateServerKey(PathBuf),
     #[error("server key must be RSA-2048 with e = 65537, the size the 7.x client stores; got {bits} bits")]
     ServerKeyShape { bits: usize },
     #[error("no client key for key id {0:?}")]
@@ -480,7 +483,8 @@ Unit tests:
   `exchange_signature_covers_the_server_seed_bytes`, `exchange_with_an_unknown_key_id_fails`,
   `exchange_rejects_a_rand_key_over_512_bytes`, `exchange_rejects_a_seed_under_8_bytes`,
   `load_reads_pem_and_der_in_pkcs1_and_pkcs8`, `load_rejects_a_client_file_without_a_key_id`,
-  `load_rejects_two_files_for_one_key_id`, `load_without_a_server_key_fails`,
+  `load_rejects_two_files_for_one_key_id`, `load_rejects_both_server_pem_and_der`,
+  `load_without_a_server_key_fails`,
   `load_rejects_a_server_key_that_is_not_rsa_2048`,
   `password_key_decrypts_a_client_encrypted_password`,
   `encrypt_to_server_decrypts_with_the_server_private_key`,
@@ -529,25 +533,46 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-crypto` with `Cargo.toml`, `src/lib.rs`, `STARLIGHT-LICENSE` and an
+- [x] Create `crates/open-shen-crypto` with `Cargo.toml`, `src/lib.rs`, `STARLIGHT-LICENSE` and an
   `INDEX.md` in one change; add the workspace dependencies in sorted position.
-- [ ] `pad.rs`: tests, then `XorPad`.
-- [ ] `mt64.rs`: the standard check value and the three pad vectors as failing tests, then the
+- [x] `pad.rs`: tests, then `XorPad`.
+- [x] `mt64.rs`: the standard check value and the three pad vectors as failing tests, then the
   engine and `session_pad`.
-- [ ] `ec2b/tables.rs`: port `KEY_XORPAD` and `AES_XORPAD` from Starlight; write the inverse AES
+- [x] `ec2b/tables.rs`: port `KEY_XORPAD` and `AES_XORPAD` from Starlight; write the inverse AES
   tables from FIPS-197 with their test.
-- [ ] `ec2b/aes.rs` and `ec2b/mod.rs`: golden tests first (`generate`, `for_region`,
+- [x] `ec2b/aes.rs` and `ec2b/mod.rs`: golden tests first (`generate`, `for_region`,
   `derive_pad`), then the code.
-- [ ] Generate the test keys into `tests/keys/` with `openssl` (2048-bit, PKCS#8 and PKCS#1
+- [x] Generate the test keys into `tests/keys/` with `openssl` (2048-bit, PKCS#8 and PKCS#1
   copies), note the command in the crate's `INDEX.md`.
-- [ ] `rsa.rs`: `load` tests, then loading; `sign_server` and `verify_server` tests, then both;
+- [x] `rsa.rs`: `load` tests, then loading; `sign_server` and `verify_server` tests, then both;
   `seal_region`, `exchange_seed` and `encrypt_to_server` tests, then all three; `PasswordKey`; the
   public-half accessors.
-- [ ] Commit the community key set under `resources/keys/` from the sources above, with the
+- [x] Commit the community key set under `resources/keys/` from the sources above, with the
   password key pin test.
-- [ ] `password.rs`, tests first.
-- [ ] Record the in-game checks in `INDEX.md`; run the full gate.
+- [x] `password.rs`, tests first.
+- [x] Record the in-game checks in `INDEX.md`; run the full gate.
 
 ## Open questions
 
-None.
+- `rsa` 0.10.0's `pkcs1v15_decrypt` uses implicit rejection: a `client_rand_key` or password
+  encrypted to another key returns `Ok` with synthetic plaintext, not `CryptoError::Rsa`, so
+  `exchange_seed` hands the gate a session seed the client does not share instead of the official
+  `-1`. The crate has no explicit-rejection call. Options: keep it (the client fails on the next
+  frame), or check the padding by hand behind the `hazmat` feature (an explicit padding oracle,
+  which matters once a deployment runs private keys). Not built until decided. 027 step 4 is
+  written against the explicit form (a `CryptoError` answers `Retcode::FAIL`); whichever option
+  is taken, 027 or this plan changes to match.
+
+## Progress
+
+- [11-16-2026] (05:55:40) All tasks built; the gate passes. `tracing` was left out of the crate
+  because nothing here logs. With both `server.pem` and `server.der` present, `load` takes the PEM.
+  The golden vectors live in `tests/vectors.rs`; `committed_key_set_loads_with_key_ids_2_to_5`
+  also loads `resources/keys/` as a whole.
+- [11-16-2026] (06:06:35) Review fixes: a 512-byte `client_rand_key` test pins the limit from the
+  accepted side, the two decrypt calls carry the implicit-rejection trap, and the test key
+  commands in the crate `INDEX.md` now reproduce every file. The implicit rejection itself is an
+  open question above; nothing was changed in how decryption fails.
+- [11-16-2026] (06:16:54) Cross-branch review: `load` now refuses `server.pem` beside `server.der`
+  with `DuplicateServerKey` instead of taking the PEM. The 027 mismatch over implicit rejection
+  is added to the open question; decryption is unchanged.
