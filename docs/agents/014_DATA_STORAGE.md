@@ -615,8 +615,8 @@ rerun, so rule 1 holds: one insert per `dead` seq copying its live row into `off
 given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or a random nonzero
 one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
 `offline_op_trimmed.seq` to `upto` itself (human), guarded so it never lowers; then one `DELETE` of
-the live rows up to `upto` and never past the mark, so an op appended between the upsert and the
-delete lands above `upto` and keeps its row and its seq. A crash between them leaves the parked
+the live rows up to `upto` and never past the mark, so an append that reads the raised mark lands
+above `upto` and keeps its row and its seq (open question 3 covers one that does not). A crash between them leaves the parked
 copies, the mark and the live rows, and the retried trim skips the seqs already parked. Taking
 `upto` itself means a cursor above every seq the uid was given still sees the next op; an `upto`
 past the queue pushes the sequence ahead for good, and a number is never reused. The purge trims to
@@ -759,10 +759,9 @@ Postgres half as not run).
 - `an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue`
 - `a_trim_past_the_queue_raises_the_trim_mark_to_upto`
 - `a_lower_trim_never_lowers_the_trim_mark`
-- `a_trim_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
-  append; SQLite on a temporary file, and Postgres)
-- `a_purge_never_deletes_an_op_appended_after_its_mark` (the same trigger, against the purge,
-  where the cap at the mark is the only guard)
+- `a_purge_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
+  append, against the purge, where the cap at the mark is the only guard; SQLite on a temporary
+  file, and Postgres)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_repeat_delete_keeps_the_first_grace`
 - `an_email_shaped_name_names_only_one_account`
@@ -842,9 +841,16 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 2. A trim raises the mark to `upto` itself, and `upto` above `i64::MAX` saturates to it. A mark of
    `i64::MAX` leaves no next seq: on SQLite the next append writes a `REAL` seq and the uid's
    queue can no longer be read, written or trimmed; on Postgres every later append fails with
-   bigint out of range. Neither 014 nor 029 bounds `upto`. Reject such an `upto` in 029 or the
+   bigint out of range. A bad cursor below that still pushes the sequence ahead for good.
+   Neither 014 nor 029 bounds `upto`. Reject such an `upto` in 029 or the
    store (with which error), cap the mark below `i64::MAX`, or end the sequence with its own
    `DataError` the way `UidRangeExhausted` ends the uid range? Built as is until answered.
+3. On Postgres an append is one `INSERT ... SELECT` that reads the trim mark without a lock. One
+   whose snapshot predates a trim's mark upsert, from a second dbgate (lanes order one instance
+   only), still takes the live top plus one. When `upto` is past the queue that seq is below
+   `upto`: the trim's `DELETE` removes it unapplied, or it lands below the game's cursor. Close it
+   by locking the mark row in the append (a second statement, against rule 1), or leave it, since
+   only a cursor past the queue meets it? Not built until answered.
 
 ## Progress
 
@@ -893,3 +899,9 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   schema text names the mark as a seq floor, and the purge's live-row mark is tagged as the
   agent's. The purge step order goes back to the open questions, beside the unbounded `upto`
   mark. No new in-game checks.
+- [11-16-2026] (14:39:30) Final cross-branch critique fixes. The trim race test
+  `a_trim_never_deletes_an_op_appended_after_its_mark` is removed: with the mark at `upto` its
+  stand-in append lands above `upto`, so it passed with the cap removed (seen). 029's trim text
+  now names the mark step and the unbounded `upto`. Bounding `upto` stays open question 2; the
+  Postgres append whose snapshot predates the mark is open question 3. The suite ran against
+  SQLite and Postgres 17. No new in-game checks.
