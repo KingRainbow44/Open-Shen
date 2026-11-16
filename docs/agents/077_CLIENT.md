@@ -663,18 +663,18 @@ README-level description only.
 
 ## Tasks
 
-- [ ] `Cargo.toml`: crate types `cdylib` and `rlib`, the dependencies above (detour and
+- [x] `Cargo.toml`: crate types `cdylib` and `rlib`, the dependencies above (detour and
   windows-sys under `[target.'cfg(windows)'.dependencies]`); `INDEX.md` with the Windows target
   step.
-- [ ] `build.rs` and `keys.rs`: the golden key tests with `todo!()` bodies, watch them fail, then
+- [x] `build.rs` and `keys.rs`: the golden key tests with `todo!()` bodies, watch them fail, then
   the build script and the parsers (after 004 has committed `resources/keys/`).
-- [ ] `config.rs` and `config.example.toml`: tests, then implementation.
-- [ ] `pattern.rs` and `sites.rs`: tests, then implementation.
-- [ ] `pe.rs` and `scan.rs`: tests on hand-built images, then implementation.
+- [x] `config.rs` and `config.example.toml`: tests, then implementation.
+- [x] `pattern.rs` and `sites.rs`: tests, then implementation.
+- [x] `pe.rs` and `scan.rs`: tests on hand-built images, then implementation.
 - [ ] Derive every signature from the 7.2 client, cross-check the il2cpp ones against the metadata
   method table, and confirm the `ServerKeyLoad` registers and relocatable bytes; `examples/scan.rs`
   reports every site `ok`; record the report in `INDEX.md`.
-- [ ] `redirect.rs` and `syscall.rs`: tests, then implementation.
+- [x] `redirect.rs` and `syscall.rs`: tests, then implementation.
 - [ ] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks` with the register stub, `dns`,
   `security`, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
