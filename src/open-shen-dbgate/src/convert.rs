@@ -37,6 +37,8 @@ pub(crate) enum InvalidRequest {
     PayloadTooLarge(usize),
     #[error("block {0} listed twice")]
     DuplicateBlock(u32),
+    #[error("block id 0, the paging cursor's start")]
+    ZeroBlock,
     #[error("nickname of {0} bytes is over 64")]
     NicknameTooLong(usize),
     #[error("dead seq {seq} is above upto_seq {upto}")]
@@ -98,6 +100,9 @@ pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>),
     let mut seen = HashSet::with_capacity(req.blocks.len());
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
+        if block.block_id == 0 {
+            return Err(InvalidRequest::ZeroBlock);
+        }
         if !seen.insert(block.block_id) {
             return Err(InvalidRequest::DuplicateBlock(block.block_id));
         }
@@ -421,6 +426,19 @@ mod tests {
             ..SaveBlocksReq::default()
         };
         assert_eq!(block_writes(req), Err(InvalidRequest::DuplicateBlock(3)));
+    }
+
+    #[test]
+    fn a_block_id_of_zero_is_invalid_since_no_page_can_return_it() {
+        let req = SaveBlocksReq {
+            uid: 7,
+            blocks: vec![BlockData {
+                data_version: 1,
+                ..BlockData::default()
+            }],
+            ..SaveBlocksReq::default()
+        };
+        assert_eq!(block_writes(req), Err(InvalidRequest::ZeroBlock));
     }
 
     #[test]
