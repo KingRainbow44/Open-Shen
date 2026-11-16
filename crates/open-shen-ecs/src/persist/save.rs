@@ -250,7 +250,7 @@ pub fn snapshot(
     Ok(outcome)
 }
 
-/// After a save dbgate never acknowledged: drops the cache so the next `needs_save` is `Dirty`.
+/// After a save dbgate never acknowledged: drops the cache, so every unpinned tag is re-encoded.
 pub fn mark_dirty(world: &mut World, root: Entity) {
     if let Some(mut cursor) = world.get_mut::<SaveCursor>(root) {
         cursor.cache.clear();
