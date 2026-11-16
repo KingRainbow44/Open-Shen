@@ -3,12 +3,16 @@
 mod dns;
 mod fetch;
 mod hooks;
+mod http;
+mod il2cpp;
 mod log;
 mod memprotect;
+mod security;
 mod winhttp;
 
 use std::ffi::c_void;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::{env, fs, panic, thread};
 
 use tracing::{error, info};
@@ -19,9 +23,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBo
 use windows_sys::core::BOOL;
 
 use crate::config::PatchConfig;
-use crate::keys::fingerprint;
+use crate::keys::{PatchKeys, fingerprint};
 
 use self::hooks::InstallError;
+
+/// Set once in `init` before any hook exists; the hooks read it.
+static KEYS: OnceLock<PatchKeys> = OnceLock::new();
 
 /// The client calls this as it loads the DLL in place of its own `Astrolabe.dll`.
 ///
@@ -81,6 +88,8 @@ fn init(game_dir: &Path) {
         keys.source,
         fingerprint(&keys.server)
     );
+    // Ignored: `init` runs once per process, so the cell is always empty here.
+    let _ = KEYS.set(keys);
 
     memprotect::restore();
 

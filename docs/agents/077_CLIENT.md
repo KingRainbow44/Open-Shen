@@ -91,6 +91,9 @@ the patch config endpoint (`024_SDK_ENDPOINTS`); the HTTP origin and the reverse
     message boxes, threads, WinHTTP and Winsock).
   - On every target: `serde`, `serde_json`, `toml`, `tracing`, `tracing-subscriber`, `thiserror`
     (workspace versions from 022); build dependencies `rsa` 0.10.0 (004's line) and `base64`.
+  - Dev dependency on every target: `iced-x86` 1.22.0, decoder only, the version detour 0.11.1
+    already locks, so the `scan` example can report the instruction lengths at `ServerKeyLoad`
+    on Linux (agent).
 
 ## Design
 
@@ -115,11 +118,11 @@ src/open-shen-client/
   src/win/mod.rs      DllMain, init sequence, failure path
   src/win/log.rs      tracing to the log file and the optional console
   src/win/fetch.rs    the patch config request over WinHTTP
-  src/win/hooks.rs    resolve every site, one Transaction, register stub
+  src/win/hooks.rs    resolve every site, one Transaction
   src/win/memprotect.rs  restores NtProtectVirtualMemory
   src/win/il2cpp.rs   read_managed_string, new_managed_string
   src/win/dns.rs      getaddrinfo block
-  src/win/security.rs server key swap, sign check, SDK key swap
+  src/win/security.rs server key register stub and swap, sign check, SDK key swap
   src/win/http.rs     MakeInitialUrl, Browser.LoadURL
   src/win/winhttp.rs  WinHttpConnect, WinHttpOpenRequest, WinHttpCloseHandle
 ```
@@ -319,9 +322,11 @@ pub struct Registers { pub gpr: [u64; 16], pub rflags: u64 }
 unsafe extern "C" fn server_key_stub();
 
 /// `RawDetour::trampoline()` of the site, written once before the transaction commits.
-static SERVER_KEY_TRAMPOLINE: OnceLock<usize>;
+static SERVER_KEY_TRAMPOLINE: AtomicUsize;
 ```
 
+  The trampoline is an `AtomicUsize`, not a `OnceLock`, because the stub reads it with a bare
+  `jmp qword ptr [rip + sym]`, and the stub and its statics live in `win/security.rs` (agent).
   `naked_asm!` is stable since Rust 1.88, below the pinned toolchain. `RawDetour` relocates the
   first instructions at the site into the trampoline, so the site must start on an instruction
   boundary with at least 5 bytes of relocatable instructions after it and no branch into them;
@@ -410,7 +415,8 @@ pub enum PeError {
 ```
 
 `resolve`: try candidates in order; the first with exactly one match gives
-`Found { rva: view.rva + start + offset, candidate }`. A candidate with several matches is
+`Found { rva: view.rva + start + offset, candidate }`; a match whose `start + offset` falls
+outside the section does not count (agent). A candidate with several matches is
 skipped; when no candidate is unique, the result is `Ambiguous` with the first four RVAs if any
 candidate matched more than once, else `Missing`. A first match is never taken (agent): a
 signature that matches twice is lengthened until it is unique.
@@ -592,6 +598,7 @@ Unit tests, all on Linux:
   `a_truncated_section_table_is_an_error`, `a_non_amd64_image_is_rejected`,
   `mapped_length_is_the_smaller_of_virtual_and_raw_size`.
 - `scan.rs`: `a_single_match_resolves_to_section_rva_plus_start_plus_offset`,
+  `a_match_whose_site_falls_past_its_section_is_not_found`,
   `two_matches_are_reported_as_ambiguous_never_as_the_first`,
   `a_later_candidate_is_used_when_an_earlier_one_is_missing`,
   `a_missing_required_site_fails_the_report`, `a_missing_optional_site_does_not_fail_the_report`.
@@ -673,15 +680,15 @@ README-level description only.
 - [x] `config.rs` and `config.example.toml`: tests, then implementation.
 - [x] `pattern.rs` and `sites.rs`: tests, then implementation.
 - [x] `pe.rs` and `scan.rs`: tests on hand-built images, then implementation.
-- [ ] Derive every signature from the 7.2 client, cross-check the il2cpp ones against the metadata
+- [x] Derive every signature from the 7.2 client, cross-check the il2cpp ones against the metadata
   method table, and confirm the `ServerKeyLoad` registers and relocatable bytes; `examples/scan.rs`
   reports every site `ok`; record the report in `INDEX.md`.
 - [x] `redirect.rs` and `syscall.rs`: tests, then implementation.
-- [ ] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks` with the register stub, `dns`,
-  `security`, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
+- [x] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks`, `dns`,
+  `security` with the register stub, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
   tick only what a screenshot showed.
-- [ ] Full gate plus the Windows clippy gate.
+- [x] Full gate plus the Windows clippy gate.
 
 ## Open questions
 
@@ -692,11 +699,12 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   embedded keys. It is also a downgrade: whoever answers the plain request first supplies the
   server and SDK keys the client then trusts, against principle 3. Should `https = true` try
   `https` first, or only?
-- `ServerKeyLoad` and `SignCheck` have no signature: the 7.2 `.text` holds no plain RSA key
-  (`RSA1`, PKCS#1 or SPKI DER), so finding the two routines needs a disassembly pass of its own,
-  which also has to name the key registers and the `SignCheck` signature and success value. Until
-  then every start takes the failure path. Who does that pass, and are `security.rs` and
-  `http.rs` built before it?
+- `ServerKeyLoad` is found by its function's first 80 bytes plus a fixed `+0x2bf2`, and its
+  registers (`rdi`, `rbx`) are named once for the whole table. A later build that keeps that
+  prologue but changes the body resolves `ok` and gets a jump written mid-instruction: a crash,
+  not the failure path. `offset` is also one value per `Signature`, so a candidate for such a
+  build cannot carry its own. Should each candidate carry its offset, registers and a pattern
+  for the site's own bytes (`41 8B 04 24 83 C0 9C` on 7.2) that must match before hooking?
 - WinHTTP has no per-request timeout: 3 s applies to each of resolve, connect, send and receive,
   so one attempt can take about 12 s while the game runs unhooked. Is that acceptable, or how
   should the 3 s be split?
@@ -712,8 +720,6 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
 - `rewrite_url` keeps a query or fragment that follows the authority directly
   (`https://hoyoverse.com?lang=en` gives `<origin>?lang=en`), where the redirect rules say "the
   bare origin". Keep it?
-- The `win/http.rs` and `win/security.rs` in-game checks have no file to sit under yet, and the
-  index check refuses a dead path. Record them under another entry now, or with those files?
 
 ## Progress
 
@@ -729,3 +735,25 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   (`MiHoYo.SDK.SDKUtil.RSAEncrypt`) `0x199af3d0`, `MakeInitialUrl` `0x1a378620`, `BrowserLoadUrl` (`Browser.LoadURL(string, bool)`)
   `0x1a3983f0`, each `ok` in `scan`; call, jump and RIP-relative displacements are wildcards.
   `ServerKeyLoad` and `SignCheck` are still `MISSING` (open questions).
+- [11-16-2026] (08:07:28) The disassembly pass for the two `.text` sites. `ServerKeyLoad` is the
+  routine at `0x572eb0` that rebuilds a key's DER from a length-prefixed body (writes `30 82`, then
+  copies the rest), checks that DER's SHA-256 signature against a root key it assembles as an
+  obfuscated `RSA PUBLIC KEY` PEM, and then runs the requested RSA operation (`'d'`, `'e'`, `'f'`
+  or `'g'`, verify) with it. The site is `+0x2bf2` (`0x575aa2`), after the root check passed and
+  before the operation, so the root check still sees the client's own key: there `rdi` holds the
+  DER buffer from its header and `rbx` its length (270 for RSA-2048), and detour relocates a
+  4-byte and a 3-byte instruction with no branch into them. `SignCheck` is the `'g'` routine at
+  `0x78cb90`, `extern "C" fn(digest, digest_len, signature, signature_len, der, der_len) -> u32`,
+  1 meaning valid. Both, and the four il2cpp sites, are `ok` in `scan`. The key routine first
+  jumps elsewhere through a `.data` slot that nothing in the image writes; if something sets it at
+  run time neither hook runs, because `SignCheck`'s one caller (`0x575b8c`, the `'g'` case) is in
+  that routine's body too; the first in-game check shows which. Built:
+  `cargo xwin build -p open-shen-client --release --target x86_64-pc-windows-msvc`, giving
+  `target/x86_64-pc-windows-msvc/release/openshen.dll`. In-game checks recorded, not run.
+- [11-16-2026] (08:24:30) Review fixes: `resolve` drops a match whose site falls past its section,
+  which made `scan` panic; the stub's `gpr[4]` is now the site's `rsp`; the plan records the
+  `iced-x86` dev dependency, the `AtomicUsize` trampoline and the stub's home in `win/security.rs`;
+  the two answered open questions are gone and the `ServerKeyLoad` site guard is a new one; the
+  slot note now says it would skip `SignCheck` too; the crate index carries the full scan report.
+- [11-16-2026] (08:58:46) Cross-branch critique: the http-first fetch and the unguarded
+  `ServerKeyLoad` site are open questions one and two; both keep the plan's behaviour until answered.
