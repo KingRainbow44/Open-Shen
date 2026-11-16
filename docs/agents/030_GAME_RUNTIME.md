@@ -789,3 +789,13 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (14:03:01) Note from 016's zip pack slice, for this plan's owner: the interface
+  lines above name APIs that slice removed. `ResourcePack::scripts_root()` is gone; scripts come
+  from `PackDir::open(&config.resources)?.read_scripts()`, a `Vec<(String, Vec<u8>)>` keyed by
+  the path under `Scripts/`, failing with `PackError`. `ScriptCache::preload` now takes those
+  pairs and returns `Arc<ScriptCache>` with no `Result`, and `LuaError::Io` is gone, so
+  `GameError::Scripts(LuaError)` no longer covers a script read failure. The `run` wiring and the
+  019 dependency line are left for the owner to rewrite.
