@@ -2,7 +2,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use open_shen_protobuf::CmdId;
 use open_shen_protobuf::reflect::{FieldRemap, RemapError};
-use open_shen_protobuf_fixtures::game::{PingReq, PingRsp};
+use open_shen_protobuf_fixtures::game::combat_invoke_entry::CombatData;
+use open_shen_protobuf_fixtures::game::{
+    CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument, PingReq, PingRsp,
+    SceneEntityAppearNotify, SceneEntityInfo,
+};
 use open_shen_protobuf_fixtures::{Packet, Version};
 
 /// Remaps are process-wide per version, so these tests take turns.
@@ -99,4 +103,56 @@ fn remap_to_a_number_already_used_in_the_message_is_refused() {
         Err(RemapError::UnknownMessage("Nope".to_owned()))
     );
     assert_eq!(encode(ping(150)), [0x20, 0x96, 0x01]);
+}
+
+#[test]
+fn remapped_encoder_counts_left_out_ids_and_raw_entries() {
+    let _turn = turn();
+    Version::V98.clear_remaps();
+    let remaps = [
+        FieldRemap {
+            message: "SceneEntityInfo",
+            field: "motion",
+            number: 20,
+        },
+        FieldRemap {
+            message: "CombatInvocationsNotify",
+            field: "last",
+            number: 20,
+        },
+    ];
+    Version::V98.remap(&remaps).unwrap();
+    let before = Version::V98.encode_drops();
+    let too_wide = 1 << 27 | 1 << 21;
+    let appear = SceneEntityAppearNotify {
+        entity_list: vec![SceneEntityInfo {
+            entity_id: too_wide,
+            guest_ids: vec![too_wide],
+            ..SceneEntityInfo::default()
+        }],
+        ..SceneEntityAppearNotify::default()
+    };
+    Version::V98
+        .encode(&appear.into(), &mut Vec::new())
+        .unwrap();
+    let from_v99 = CombatInvokeEntry {
+        combat_data: CombatData::Raw {
+            argument: CombatTypeArgument::FACE_TO_DIR,
+            origin: 99,
+            bytes: vec![1],
+        },
+        ..CombatInvokeEntry::default()
+    };
+    let notify = CombatInvocationsNotify {
+        invoke_list: vec![from_v99.clone()],
+        last: Some(from_v99),
+        ..CombatInvocationsNotify::default()
+    };
+    Version::V98
+        .encode(&notify.into(), &mut Vec::new())
+        .unwrap();
+    let after = Version::V98.encode_drops();
+    Version::V98.clear_remaps();
+    assert_eq!(after.entity_ids - before.entity_ids, 2);
+    assert_eq!(after.raw_entries - before.raw_entries, 2);
 }

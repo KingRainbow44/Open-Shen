@@ -100,3 +100,29 @@ message MiscNotify {
 }
 
 message EmptyInfo {}
+
+enum CombatTypeArgument {
+  COMBAT_TYPE_ARGUMENT_NONE = 0;
+}
+
+message EvtBeingHitInfo {
+  uint32 attacker_id = 2;
+  float damage = 1;
+}
+
+message EntityMoveInfo {
+  uint32 scene_time = 4;
+}
+
+message CombatInvokeEntry {
+  bytes combat_data = 6;
+  CombatTypeArgument argument_type = 2;
+  uint32 forward_type = 1;
+}
+
+message CombatInvocationsNotify {
+  option (open_shen.cmd_id) = 108;
+  repeated CombatInvokeEntry invoke_list = 3;
+  CombatInvokeEntry last = 1;
+  map<uint32, CombatInvokeEntry> by_id = 2;
+}

@@ -101,3 +101,33 @@ message MiscNotify {
 
 // Field-less on purpose: clippy checks the codecs generated for it.
 message EmptyInfo {}
+
+enum CombatTypeArgument {
+  COMBAT_TYPE_ARGUMENT_NONE = 0;
+  COMBAT_TYPE_ARGUMENT_EVT_BEING_HIT = 1 [(open_shen.payload) = "EvtBeingHitInfo"];
+  COMBAT_TYPE_ARGUMENT_ENTITY_MOVE = 2 [(open_shen.payload) = "EntityMoveInfo"];
+  COMBAT_TYPE_ARGUMENT_FACE_TO_DIR = 3;
+  COMBAT_TYPE_ARGUMENT_SET_POS = 4 [(open_shen.payload) = "Vector"];
+}
+
+message EvtBeingHitInfo {
+  uint32 attacker_id = 1 [(open_shen.entity_id) = true];
+  float damage = 2;
+}
+
+message EntityMoveInfo {
+  uint32 scene_time = 1;
+}
+
+message CombatInvokeEntry {
+  bytes combat_data = 1 [(open_shen.payload_by) = "argument_type"];
+  CombatTypeArgument argument_type = 2;
+  uint32 forward_type = 3;
+}
+
+message CombatInvocationsNotify {
+  option (open_shen.command) = 8;
+  repeated CombatInvokeEntry invoke_list = 1;
+  CombatInvokeEntry last = 2;
+  map<uint32, CombatInvokeEntry> by_id = 3;
+}
