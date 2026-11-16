@@ -32,6 +32,6 @@ generic `main` every server binary calls.
 - `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C on Windows) cancels its token, a
   second one exits with 130.
   - [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
-    stopping from `Edge` to `Registry`, the process exits 0 within 30 s, and after a restart the
-    avatar spawns where it stood.
+    stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`,
+    the process exits 0, and after a restart the avatar spawns where it stood.
 - `tests/metrics_disabled.rs`: `install_metrics` with `enabled = false` sets no recorder.

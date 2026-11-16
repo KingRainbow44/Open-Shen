@@ -107,7 +107,7 @@ mod defaults {
     }
 
     pub(super) fn shutdown_timeout_ms() -> u64 {
-        30_000
+        90_000
     }
 
     pub(super) fn level() -> String {
@@ -136,7 +136,7 @@ mod tests {
         let config = common("").unwrap();
         assert_eq!(config.server.region, None);
         assert_eq!(config.server.id.get(), 1);
-        assert_eq!(config.server.shutdown_timeout_ms, 30_000);
+        assert_eq!(config.server.shutdown_timeout_ms, 90_000);
         assert_eq!(config.logging.level, "info");
         assert!(config.metrics.enabled);
     }
