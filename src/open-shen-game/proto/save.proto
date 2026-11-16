@@ -1,0 +1,35 @@
+syntax = "proto3";
+package open_shen.game;
+
+// The sealed save envelopes; field numbers are the save format and never change.
+
+message PlayerData {
+  uint32 format = 1;
+  // Sorted by tag bytes, so unchanged state encodes to identical bytes.
+  repeated PartData parts = 2;
+}
+
+message PartData {
+  // `<crate>/<component>`, the crate name without `open-shen-`: `game/offline-op-cursor`.
+  string tag = 1;
+  // The component's schema version at save time.
+  uint32 version = 2;
+  // Encoded by the owning crate; this envelope never looks inside.
+  bytes bytes = 3;
+}
+
+message GroupData {
+  uint32 group_id = 1;
+  repeated PartData parts = 2;
+}
+
+message BlockData {
+  uint32 format = 1;
+  // Sorted by group id.
+  repeated GroupData groups = 2;
+}
+
+message HomeData {
+  uint32 format = 1;
+  repeated PartData parts = 2;
+}

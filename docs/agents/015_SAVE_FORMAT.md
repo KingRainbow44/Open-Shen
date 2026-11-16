@@ -600,8 +600,8 @@ In-game checks:
 
 ## Tasks
 
-- [ ] `open-shen-data::blob`: tests first (`todo!()` bodies), then `seal`, `verify`, `open`.
-- [ ] `src/open-shen-game/proto/save.proto` with the envelope messages; build wiring per 010.
+- [x] `open-shen-data::blob`: tests first (`todo!()` bodies), then `seal`, `verify`, `open`.
+- [x] `src/open-shen-game/proto/save.proto` with the envelope messages; build wiring per 010.
 - [ ] `save/envelope.rs`: tests red, then `encode_player`, `decode_player`, `seal_player`,
   `open_player`; goldens.
 - [ ] Block and home envelope functions once 046 and 052 save their roots.
@@ -614,9 +614,42 @@ In-game checks:
 - [ ] Dead-letter messages in `dbgate.proto`, the park step in the game's offline runner, park
   tests; the dbgate handlers land with 029, the operator commands with 035.
 - [ ] Metrics above.
-- [ ] Record the in-game checks in the owning folders' `INDEX.md` files.
+- [x] Record the in-game checks in the owning folders' `INDEX.md` files.
 - [ ] Full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (10:26:39) M1 slice. The blob task was already built by 014; its seven tests are in
+  `open-shen-data::blob` and pass. Added `src/open-shen-game/proto/save.proto` with
+  `build.rs`, `src/proto.rs`, a blessed `schema.lock`, the lock test and
+  `player_data_`, `block_data_` and `home_data_encoding_matches_the_golden_bytes`, seen failing
+  with `PartData.version` and `GroupData.group_id` renumbered. `open-shen-game` gained `lib.rs`
+  for these modules; `main.rs` is unchanged.
+- Offline runner, partial: `pending`, `run`, `OpOutcome { Applied, Rejected }` and
+  `RunStop { Done, Park }` in `save/offline.rs`, with the two cursor tests,
+  `a_rejected_offline_op_is_parked_before_the_cursor_passes_it`,
+  `ops_after_a_rejected_op_wait_for_its_park` and the 1024-byte reason test, all seen failing on
+  `todo!()` first.
+  `open-shen-data` joined `[workspace.dependencies]` without its backend features.
+- Not built, waiting on code not on this branch: `save/envelope.rs` and `save/retired.rs` (021's
+  `SaveEnvelope` and registry); `offline_op.proto`, its lock lines and the dead-letter messages
+  (011's transport `build.rs` and `src/proto.rs`); `OfflineOpKind`, `OfflineOpCursor`,
+  `OfflineOpHandler`, `OfflineOpRejected` and the `GrantItems` handler (the generated `OfflineOp`,
+  021's `PersistEntry`, 022's `GameBuilder::offline_op`, 055's grant);
+  `an_offline_op_kind_without_a_handler_is_parked_with_its_kind_in_the_reason` (the handler
+  table); `a_failed_park_leaves_the_cursor_before_the_op` (the park step, which needs the
+  dead-letter messages); the metrics (031's save path and the offline glue). Handoff and `SendMail` wait for 065.
+- Gate passed for this slice; the gate task stays open until the rest lands.
+- [11-16-2026] (10:31:04) Review fixes. `run` skips a seq at or below the cursor it has reached,
+  not the one it started from, so a repeated or lower seq in the slice is no longer applied twice
+  or moves the cursor back (`a_seq_the_run_already_passed_is_skipped`). `run` cuts the park reason
+  to 1024 bytes itself and `park_reason` is gone; the reason test now goes through `run`. Removed
+  the earlier `a_failed_park_leaves_the_cursor_before_the_op`, which modelled no park and repeated
+  the two park tests above.
+- [11-16-2026] (10:55:04) Critique fix. `pending` now skips by the seq it last yielded and
+  `run` iterates it, so the skip test covers the path that applies ops; the test gained a
+  repeated and a lower seq.
