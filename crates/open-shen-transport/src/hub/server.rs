@@ -652,7 +652,7 @@ mod tests {
 
         assert!(matches!(peer.read().await, Some(Frame::Challenge { .. })));
         assert_eq!(peer.read().await, None);
-        assert!(started.elapsed() >= HELLO_TIMEOUT);
+        assert_eq!(started.elapsed(), Duration::from_secs(5));
     }
 
     #[tokio::test]
