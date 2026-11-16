@@ -472,13 +472,21 @@ pub fn emit_cargo(result: &Result<Report, CompileError>) {
             println!("cargo::error={diagnostic}");
         }
     }
+    let dir = std::env::var("OUT_DIR").unwrap_or_default();
+    if let Some(line) = warning_summary(report, Path::new(&dir)) {
+        println!("cargo::warning={line}");
+    }
+}
+
+/// One line per build; names the report file only when the build wrote one.
+fn warning_summary(report: &Report, out_dir: &Path) -> Option<String> {
     let warnings: Vec<&Diagnostic> = report
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.severity == Severity::Warning)
         .collect();
     if warnings.is_empty() {
-        return;
+        return None;
     }
     let count = |kind| warnings.iter().filter(|d| d.kind == kind).count();
     let fields = count(DiagnosticKind::FieldMissing);
@@ -493,11 +501,10 @@ pub fn emit_cargo(result: &Result<Report, CompileError>) {
     if other > 0 {
         line.push_str(&format!(", {other} other warnings"));
     }
-    if !file.is_empty() {
-        let dir = std::env::var("OUT_DIR").unwrap_or_default();
-        line.push_str(&format!("; see {}", Path::new(&dir).join(file).display()));
+    if !file.is_empty() && !report.has_errors() {
+        line.push_str(&format!("; see {}", out_dir.join(file).display()));
     }
-    println!("cargo::warning={line}");
+    Some(line)
 }
 
 /// Parses base and shared files into the IR; None once an error stops the build.
@@ -758,6 +765,34 @@ mod tests {
             report.diagnostics
         );
         assert!(!dir.0.join("v1.rs").exists());
+    }
+
+    #[test]
+    fn warning_summary_names_the_report_file_only_when_it_was_written() {
+        let warning = Diagnostic {
+            severity: Severity::Warning,
+            kind: DiagnosticKind::FieldMissing,
+            scope: Scope::Version("v1".to_owned()),
+            location: "A.b".to_owned(),
+            message: String::new(),
+        };
+        let mut report = Report {
+            diagnostics: vec![warning.clone()],
+            inputs: vec![],
+        };
+        assert_eq!(
+            warning_summary(&report, Path::new("out")).as_deref(),
+            Some("v1: 1 base fields, 0 commands missing; see out/v1.report.txt")
+        );
+        report.diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            kind: DiagnosticKind::FieldShapeMismatch,
+            ..warning
+        });
+        assert_eq!(
+            warning_summary(&report, Path::new("out")).as_deref(),
+            Some("v1: 1 base fields, 0 commands missing")
+        );
     }
 
     #[test]
