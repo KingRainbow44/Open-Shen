@@ -1,3 +1,23 @@
 //! Sandboxed Lua 5.4 for scene, group, gadget and quest scripts.
 
+mod cache;
+mod config;
+mod context;
+mod error;
+mod extract;
+mod sandbox;
+mod vm;
+
 pub use mlua;
+
+pub use cache::{CompiledScript, ScriptCache};
+pub use config::group::{
+    Explore, GadgetScript, GroupScript, InitConfig, MonsterScript, NpcScript, PointScript,
+    RegionScript, SuiteScript, TriggerScript, VariableScript,
+};
+pub use config::scene::{BlockGroupEntry, BlockScript, Replaceable, SceneScript};
+pub use context::{ContextFields, ScriptEvent, host};
+pub use error::LuaError;
+pub use extract::TableReader;
+pub use sandbox::{ConstTable, SandboxSpec, UNKNOWN_CONSTANT};
+pub use vm::{ChunkKey, ENVS_REGISTRY, Vm, VmLimits};

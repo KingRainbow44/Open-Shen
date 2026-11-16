@@ -1,0 +1,257 @@
+use open_shen_types::{BlockId, GroupId, SceneId, Vec2, Vec3};
+
+use crate::error::LuaError;
+use crate::extract::TableReader;
+
+/// Plane values (`begin_pos`, `size`, `vision_anchor`, rects) hold the Lua `z` in `y`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneScript {
+    pub scene: SceneId,
+    pub begin_pos: Vec2,
+    pub size: Vec2,
+    pub born_pos: Vec3,
+    pub born_rot: Vec3,
+    pub die_y: f32,
+    pub vision_anchor: Vec2,
+    pub blocks: Vec<BlockId>,
+    /// Parallel to `blocks`: `(min, max)`.
+    pub block_rects: Vec<(Vec2, Vec2)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockScript {
+    pub block: BlockId,
+    pub groups: Vec<BlockGroupEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockGroupEntry {
+    pub id: GroupId,
+    pub pos: Vec3,
+    pub area: Option<u32>,
+    pub refresh_id: Option<u32>,
+    pub dynamic_load: bool,
+    /// Lua key `is_replaceable`.
+    pub replaceable: Option<Replaceable>,
+    /// Lua `business.type`.
+    pub business_type: Option<u32>,
+    pub vision_type: Option<u32>,
+    pub load_strategy: Option<u32>,
+    /// Lua `life_cycle = { { from, to } }`, hours.
+    pub life_cycle: Vec<(u32, u32)>,
+    pub weathers: Vec<u32>,
+    /// Lua `rely_start_world_level_limit_activity_id`.
+    pub activity_id: Option<u32>,
+    pub force_unload_nodelay: bool,
+    pub unload_when_disconnect: bool,
+    pub is_ignore_world_level_revise: bool,
+    pub is_load_by_vision_type: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Replaceable {
+    pub value: bool,
+    pub version: u32,
+    pub new_bin_only: bool,
+}
+
+pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneScript, LuaError> {
+    let config = root
+        .child("scene_config")?
+        .ok_or_else(|| root.error("scene_config", "missing"))?;
+    let blocks = root.ids("blocks")?;
+    let mut block_rects = Vec::new();
+    for rect in root.list("block_rects")? {
+        block_rects.push((
+            rect.vec2_or_zero("min", "z")?,
+            rect.vec2_or_zero("max", "z")?,
+        ));
+    }
+    if blocks.len() != block_rects.len() {
+        let message = format!("{} rects for {} blocks", block_rects.len(), blocks.len());
+        return Err(root.error("block_rects", message));
+    }
+    Ok(SceneScript {
+        scene,
+        begin_pos: config.vec2_or_zero("begin_pos", "z")?,
+        size: config.vec2_or_zero("size", "z")?,
+        born_pos: config.vec3_or_zero("born_pos")?,
+        born_rot: config.vec3_or_zero("born_rot")?,
+        die_y: config.opt("die_y")?.unwrap_or_default(),
+        vision_anchor: config.vec2_or_zero("vision_anchor", "z")?,
+        blocks,
+        block_rects,
+    })
+}
+
+pub(crate) fn extract_block(block: BlockId, root: &TableReader) -> Result<BlockScript, LuaError> {
+    let mut groups = Vec::new();
+    for entry in root.list("groups")? {
+        groups.push(group_entry(&entry)?);
+    }
+    Ok(BlockScript { block, groups })
+}
+
+fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
+    let replaceable = match reader.child("is_replaceable")? {
+        Some(replaceable) => Some(Replaceable {
+            value: replaceable.flag("value")?,
+            version: replaceable.opt("version")?.unwrap_or_default(),
+            new_bin_only: replaceable.flag("new_bin_only")?,
+        }),
+        None => None,
+    };
+    let business_type = match reader.child("business")? {
+        Some(business) => business.opt("type")?,
+        None => None,
+    };
+    let mut life_cycle = Vec::new();
+    for span in reader.list("life_cycle")? {
+        life_cycle.push((span.req("from")?, span.req("to")?));
+    }
+    Ok(BlockGroupEntry {
+        id: reader.req::<u32>("id")?.into(),
+        pos: reader.vec3("pos")?,
+        area: reader.opt("area")?,
+        refresh_id: reader.opt("refresh_id")?,
+        dynamic_load: reader.flag("dynamic_load")?,
+        replaceable,
+        business_type,
+        vision_type: reader.opt("vision_type")?,
+        load_strategy: reader.opt("load_strategy")?,
+        life_cycle,
+        weathers: reader.ids("weathers")?,
+        activity_id: reader.opt("rely_start_world_level_limit_activity_id")?,
+        force_unload_nodelay: reader.flag("force_unload_nodelay")?,
+        unload_when_disconnect: reader.flag("unload_when_disconnect")?,
+        is_ignore_world_level_revise: reader.flag("is_ignore_world_level_revise")?,
+        is_load_by_vision_type: reader.flag("is_load_by_vision_type")?,
+    })
+}
+
+/// `replacements = { { id, replace_groups = { .. } } }`.
+pub(crate) fn extract_replacements(
+    root: &TableReader,
+) -> Result<Vec<(GroupId, Vec<GroupId>)>, LuaError> {
+    let mut replacements = Vec::new();
+    for entry in root.list("replacements")? {
+        let id = GroupId(entry.req("id")?);
+        replacements.push((id, entry.ids("replace_groups")?));
+    }
+    Ok(replacements)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vm::test_vm;
+
+    const SCENE: &str = r#"
+scene_config = {
+    begin_pos = { x = -8704.0, z = -6656.0 },
+    size = { x = 50000.0, z = 30000.0 },
+    born_pos = { x = 2747.562, y = 194.633, z = -1719.386 },
+    born_rot = { x = 0.0, y = 307.0, z = 0.0 },
+    die_y = -1100,
+    vision_anchor = { x = -9192.0, z = -8192.0 }
+}
+
+blocks = { 3001, 3002 }
+
+block_rects = {
+    { min = { x = 1024.0, z = -2048.0 }, max = { x = 2048.0, z = -1024.0 } },
+    { min = { x = 1024.0, z = -1024.0 }, max = { x = 2048.0, z = 0.0 } }
+}
+"#;
+
+    #[test]
+    fn scene_extraction_pairs_blocks_with_their_rects() {
+        let scene = test_vm(&[("Scene/3/scene3.lua", SCENE)])
+            .load_scene(SceneId(3))
+            .unwrap();
+        assert_eq!(scene.scene, SceneId(3));
+        assert_eq!(scene.begin_pos, Vec2::new(-8704.0, -6656.0));
+        assert_eq!(scene.size, Vec2::new(50000.0, 30000.0));
+        assert_eq!(scene.born_pos, Vec3::new(2747.562, 194.633, -1719.386));
+        assert_eq!(scene.born_rot, Vec3::new(0.0, 307.0, 0.0));
+        assert_eq!(scene.die_y, -1100.0);
+        assert_eq!(scene.vision_anchor, Vec2::new(-9192.0, -8192.0));
+        assert_eq!(scene.blocks, [BlockId(3001), BlockId(3002)]);
+        assert_eq!(
+            scene.block_rects[1],
+            (Vec2::new(1024.0, -1024.0), Vec2::new(2048.0, 0.0))
+        );
+
+        let uneven = SCENE.replace("blocks = { 3001, 3002 }", "blocks = { 3001 }");
+        let error = test_vm(&[("Scene/3/scene3.lua", uneven.as_str())])
+            .load_scene(SceneId(3))
+            .err()
+            .unwrap();
+        assert!(matches!(error, LuaError::Extract { .. }), "{error}");
+    }
+
+    #[test]
+    fn block_extraction_reads_the_renamed_lua_keys() {
+        let block = test_vm(&[(
+            "Scene/3/scene3_block3001.lua",
+            r#"
+groups = {
+	{ id = 133001001, area = 2, pos = { x = 1948.522, y = 194.834, z = -1612.977 }, dynamic_load = true, is_replaceable = { value = true, version = 3, new_bin_only = true }, business = { type = 4 } },
+	{ id = 133003124, refresh_id = 1001, area = 1, pos = { x = 2282.443, y = 247.187, z = -1448.715 }, life_cycle = { { from = 0, to = 6 }, { from = 18, to = 24 } }, weathers = { 0, 2 }, rely_start_world_level_limit_activity_id = 5085, vision_type = 32130003, load_strategy = 1, is_load_by_vision_type = true }
+}
+"#,
+        )])
+        .load_block(SceneId(3), BlockId(3001))
+        .unwrap();
+        assert_eq!(block.block, BlockId(3001));
+        let first = &block.groups[0];
+        assert_eq!(first.id, GroupId(133001001));
+        assert!(first.dynamic_load);
+        assert_eq!(
+            first.replaceable,
+            Some(Replaceable {
+                value: true,
+                version: 3,
+                new_bin_only: true
+            })
+        );
+        assert_eq!(first.business_type, Some(4));
+        assert!(first.life_cycle.is_empty());
+
+        let second = &block.groups[1];
+        assert_eq!(second.replaceable, None);
+        assert_eq!(second.business_type, None);
+        assert_eq!(second.refresh_id, Some(1001));
+        assert_eq!(second.life_cycle, [(0, 6), (18, 24)]);
+        assert_eq!(second.weathers, [0, 2]);
+        assert_eq!(second.activity_id, Some(5085));
+        assert_eq!(second.vision_type, Some(32130003));
+        assert_eq!(second.load_strategy, Some(1));
+        assert!(second.is_load_by_vision_type);
+    }
+
+    #[test]
+    fn replacements_extract_each_group_with_the_groups_it_replaces() {
+        let replacements = test_vm(&[(
+            "Scene/groups_replacement.lua",
+            r#"
+replacements = {
+	{ id = 111101130, replace_groups = { 111101129 } },
+	{ id = 302001035, replace_groups = { 133003378, 133003446 } }
+}
+"#,
+        )])
+        .load_replacements()
+        .unwrap();
+        assert_eq!(
+            replacements,
+            [
+                (GroupId(111101130), vec![GroupId(111101129)]),
+                (
+                    GroupId(302001035),
+                    vec![GroupId(133003378), GroupId(133003446)]
+                ),
+            ]
+        );
+    }
+}

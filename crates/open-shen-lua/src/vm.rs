@@ -1,0 +1,585 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use mlua::{Function, HookTriggers, Lua, Table, Value, VmState};
+use open_shen_types::{BlockId, GroupId, MainQuestId, SceneId};
+use serde::Deserialize;
+use tracing::warn;
+
+use crate::cache::ScriptCache;
+use crate::config::group::{GroupScript, extract_group};
+use crate::config::scene::{
+    BlockScript, SceneScript, extract_block, extract_replacements, extract_scene,
+};
+use crate::context::{ContextFields, ScriptEvent, context_table, event_table};
+use crate::error::{BudgetExhausted, Failure, LuaError, classify};
+use crate::extract::TableReader;
+use crate::sandbox::{self, SandboxSpec};
+
+/// `[game.lua]` (030).
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default)]
+pub struct VmLimits {
+    pub memory_bytes: usize,
+    pub instructions_per_call: u64,
+}
+
+impl Default for VmLimits {
+    fn default() -> Self {
+        Self {
+            memory_bytes: 64 << 20,
+            instructions_per_call: 5_000_000,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ChunkKey {
+    Group(GroupId),
+    Gadget(String),
+    QuestShare(MainQuestId),
+}
+
+/// Name of the Lua registry table mirroring `envs`, keyed by `format!("{key:?}")`.
+pub const ENVS_REGISTRY: &str = "open_shen.envs";
+
+const HOOK_INTERVAL: u32 = 1000;
+
+struct LoadedChunk {
+    path: String,
+    env: Table,
+    group: Option<Arc<GroupScript>>,
+}
+
+/// One per world task; every chunk runs in its own environment over one sandboxed state.
+pub struct Vm {
+    lua: Lua,
+    cache: Arc<ScriptCache>,
+    chunks: HashMap<ChunkKey, LoadedChunk>,
+    env_meta: Table,
+    bind_require: Function,
+    budget: Arc<AtomicI64>,
+    limits: VmLimits,
+}
+
+impl Vm {
+    pub fn new(
+        cache: Arc<ScriptCache>,
+        sandbox: &SandboxSpec,
+        limits: VmLimits,
+    ) -> Result<Self, LuaError> {
+        let budget = Arc::new(AtomicI64::new(0));
+        let build = || -> mlua::Result<(Lua, Table, Function)> {
+            let lua = sandbox::new_state(sandbox)?;
+            let env_meta = lua.create_table()?;
+            env_meta.raw_set("__index", lua.globals())?;
+            let bind_require = sandbox::require_binder(&lua, cache.clone())?;
+            lua.set_named_registry_value(ENVS_REGISTRY, lua.create_table()?)?;
+            let hook_budget = budget.clone();
+            let triggers = HookTriggers::new().every_nth_instruction(HOOK_INTERVAL);
+            lua.set_hook(triggers, move |_, _| {
+                let step = i64::from(HOOK_INTERVAL);
+                if hook_budget.fetch_sub(step, Ordering::Relaxed) - step < 0 {
+                    return Err(mlua::Error::external(BudgetExhausted));
+                }
+                Ok(VmState::Continue)
+            })?;
+            lua.set_memory_limit(limits.memory_bytes)?;
+            Ok((lua, env_meta, bind_require))
+        };
+        let (lua, env_meta, bind_require) = build().map_err(|error| LuaError::Runtime {
+            path: "sandbox".into(),
+            message: error.to_string(),
+        })?;
+        Ok(Self {
+            lua,
+            cache,
+            chunks: HashMap::new(),
+            env_meta,
+            bind_require,
+            budget,
+            limits,
+        })
+    }
+
+    /// Lands in the base table every environment reads through; call before the first load.
+    pub fn install_global(&self, name: &str, value: Value) -> Result<(), LuaError> {
+        self.lua
+            .globals()
+            .raw_set(name, value)
+            .map_err(|error| self.load_error(&error, &format!("global {name}")))
+    }
+
+    pub fn lua(&self) -> &Lua {
+        &self.lua
+    }
+
+    pub fn load_scene(&mut self, scene: SceneId) -> Result<SceneScript, LuaError> {
+        let path = format!("Scene/{scene}/scene{scene}.lua");
+        let result = self
+            .run(&path)
+            .and_then(|env| extract_scene(scene, &TableReader::root(env, &path)));
+        self.reported(&path, result)
+    }
+
+    pub fn load_block(&mut self, scene: SceneId, block: BlockId) -> Result<BlockScript, LuaError> {
+        let path = format!("Scene/{scene}/scene{scene}_block{block}.lua");
+        let result = self
+            .run(&path)
+            .and_then(|env| extract_block(block, &TableReader::root(env, &path)));
+        self.reported(&path, result)
+    }
+
+    /// A failure is already logged once per path; callers skip the group and carry on.
+    pub fn load_group(
+        &mut self,
+        scene: SceneId,
+        group: GroupId,
+    ) -> Result<Arc<GroupScript>, LuaError> {
+        let key = ChunkKey::Group(group);
+        if let Some(script) = self.chunks.get(&key).and_then(|chunk| chunk.group.clone()) {
+            return Ok(script);
+        }
+        let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+        let result = self.load_group_from(key, group, &path);
+        self.reported(&path, result)
+    }
+
+    fn load_group_from(
+        &mut self,
+        key: ChunkKey,
+        group: GroupId,
+        path: &str,
+    ) -> Result<Arc<GroupScript>, LuaError> {
+        let env = self.run(path)?;
+        let script = match self.cache.group(path) {
+            Some(script) => script,
+            None => {
+                let script = Arc::new(extract_group(group, &TableReader::root(env.clone(), path))?);
+                self.cache.set_group(path, script.clone());
+                script
+            }
+        };
+        self.keep(key, path, env, Some(script.clone()))?;
+        Ok(script)
+    }
+
+    /// `Scene/groups_replacement.lua`: each group id and the groups it replaces.
+    pub fn load_replacements(&mut self) -> Result<Vec<(GroupId, Vec<GroupId>)>, LuaError> {
+        let path = "Scene/groups_replacement.lua";
+        let result = self
+            .run(path)
+            .and_then(|env| extract_replacements(&TableReader::root(env, path)));
+        self.reported(path, result)
+    }
+
+    /// Runs a chunk into a kept environment and returns a reader over it (048, 058).
+    pub fn load_chunk(&mut self, key: ChunkKey, path: &str) -> Result<TableReader, LuaError> {
+        if let Some(chunk) = self.chunks.get(&key) {
+            return Ok(TableReader::root(chunk.env.clone(), &chunk.path));
+        }
+        let result = self.run(path).and_then(|env| {
+            self.keep(key, path, env.clone(), None)?;
+            Ok(TableReader::root(env, path))
+        });
+        self.reported(path, result)
+    }
+
+    pub fn unload(&mut self, key: &ChunkKey) {
+        if self.chunks.remove(key).is_none() {
+            return;
+        }
+        let unset = self
+            .lua
+            .named_registry_value::<Table>(ENVS_REGISTRY)
+            .and_then(|envs| envs.raw_set(format!("{key:?}"), Value::Nil));
+        if let Err(error) = unset {
+            warn!("{key:?}: environment left in {ENVS_REGISTRY}: {error}");
+        }
+    }
+
+    pub fn is_loaded(&self, key: &ChunkKey) -> bool {
+        self.chunks.contains_key(key)
+    }
+
+    pub fn has_function(&self, key: &ChunkKey, name: &str) -> bool {
+        self.chunks
+            .get(key)
+            .is_some_and(|chunk| matches!(chunk.env.raw_get::<Value>(name), Ok(Value::Function(_))))
+    }
+
+    pub fn condition<C: 'static>(
+        &mut self,
+        key: &ChunkKey,
+        function: &str,
+        host: &mut C,
+        context: &ContextFields,
+        event: &ScriptEvent,
+    ) -> Result<bool, LuaError> {
+        let value = self.call(key, function, host, context, event)?;
+        Ok(!matches!(value, Value::Nil | Value::Boolean(false)))
+    }
+
+    pub fn action<C: 'static>(
+        &mut self,
+        key: &ChunkKey,
+        function: &str,
+        host: &mut C,
+        context: &ContextFields,
+        event: &ScriptEvent,
+    ) -> Result<i64, LuaError> {
+        match self.call(key, function, host, context, event)? {
+            Value::Nil => Ok(0),
+            Value::Integer(value) => Ok(value),
+            Value::Number(value) if value.fract() == 0.0 => Ok(value as i64),
+            other => {
+                warn!(
+                    "{key:?}: {function} returned a {}, read as 0",
+                    other.type_name()
+                );
+                Ok(0)
+            }
+        }
+    }
+
+    fn call<C: 'static>(
+        &mut self,
+        key: &ChunkKey,
+        function: &str,
+        host: &mut C,
+        context: &ContextFields,
+        event: &ScriptEvent,
+    ) -> Result<Value, LuaError> {
+        let chunk = self
+            .chunks
+            .get(key)
+            .ok_or_else(|| LuaError::NotLoaded(key.clone()))?;
+        let Ok(Value::Function(body)) = chunk.env.raw_get::<Value>(function) else {
+            return Err(LuaError::MissingFunction {
+                key: key.clone(),
+                function: function.to_owned(),
+            });
+        };
+        self.reset_budget();
+        let lua = &self.lua;
+        let result = lua.scope(|scope| {
+            let host = scope.create_any_userdata_ref_mut(host)?;
+            let context = context_table(lua, context, host)?;
+            let evt = event_table(lua, event)?;
+            body.call::<Value>((context, evt))
+        });
+        result.map_err(|error| match classify(&error) {
+            Failure::Budget => LuaError::Budget {
+                key: key.clone(),
+                function: function.to_owned(),
+                budget: self.limits.instructions_per_call,
+            },
+            Failure::Memory => LuaError::Memory {
+                limit: self.limits.memory_bytes,
+            },
+            Failure::Syntax(message) | Failure::Other(message) => LuaError::Call {
+                key: key.clone(),
+                function: function.to_owned(),
+                message,
+            },
+        })
+    }
+
+    /// Runs a chunk into a fresh environment under a fresh budget.
+    fn run(&mut self, path: &str) -> Result<Table, LuaError> {
+        let script = self.cache.get(path)?;
+        self.reset_budget();
+        let env = sandbox::new_env(&self.lua, &self.env_meta, &self.bind_require)
+            .map_err(|error| self.load_error(&error, path))?;
+        script
+            .load(&self.lua, &env)
+            .and_then(|chunk| chunk.call::<()>(()))
+            .map_err(|error| self.load_error(&error, path))?;
+        Ok(env)
+    }
+
+    /// Kept environments are mirrored in the registry for `ScriptLib` bindings holding `&Lua`.
+    fn keep(
+        &mut self,
+        key: ChunkKey,
+        path: &str,
+        env: Table,
+        group: Option<Arc<GroupScript>>,
+    ) -> Result<(), LuaError> {
+        self.lua
+            .named_registry_value::<Table>(ENVS_REGISTRY)
+            .and_then(|envs| envs.raw_set(format!("{key:?}"), env.clone()))
+            .map_err(|error| self.load_error(&error, path))?;
+        let chunk = LoadedChunk {
+            path: path.to_owned(),
+            env,
+            group,
+        };
+        self.chunks.insert(key, chunk);
+        Ok(())
+    }
+
+    fn reset_budget(&self) {
+        let budget = i64::try_from(self.limits.instructions_per_call).unwrap_or(i64::MAX);
+        self.budget.store(budget, Ordering::Relaxed);
+    }
+
+    fn load_error(&self, error: &mlua::Error, path: &str) -> LuaError {
+        match classify(error) {
+            Failure::Budget => LuaError::Runtime {
+                path: path.to_owned(),
+                message: format!(
+                    "instruction budget of {} exhausted",
+                    self.limits.instructions_per_call
+                ),
+            },
+            Failure::Memory => LuaError::Memory {
+                limit: self.limits.memory_bytes,
+            },
+            Failure::Syntax(message) => LuaError::Syntax {
+                path: path.to_owned(),
+                message,
+            },
+            Failure::Other(message) => LuaError::Runtime {
+                path: path.to_owned(),
+                message,
+            },
+        }
+    }
+
+    fn reported<T>(&self, path: &str, result: Result<T, LuaError>) -> Result<T, LuaError> {
+        if let Err(error) = &result {
+            self.cache.report(path, error);
+        }
+        result
+    }
+
+    pub fn used_memory(&self) -> usize {
+        self.lua.used_memory()
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_vm(files: &[(&str, &str)]) -> Vm {
+    test_vm_with(files, VmLimits::default())
+}
+
+#[cfg(test)]
+fn test_vm_with(files: &[(&str, &str)], limits: VmLimits) -> Vm {
+    use crate::sandbox::ConstTable;
+
+    let sources = files
+        .iter()
+        .map(|(path, source)| (path.to_string(), source.as_bytes().to_vec()));
+    let cache = Arc::new(ScriptCache::compile(sources));
+    let spec = SandboxSpec {
+        constants: vec![
+            ConstTable {
+                name: "EventType",
+                members: &[
+                    ("EVENT_ANY_MONSTER_DIE", 1),
+                    ("EVENT_ENTER_REGION", 4),
+                    ("EVENT_GADGET_STATE_CHANGE", 7),
+                ],
+            },
+            ConstTable {
+                name: "GadgetState",
+                members: &[("Default", 0), ("ChestLocked", 101)],
+            },
+            ConstTable {
+                name: "RegionShape",
+                members: &[("SPHERE", 1), ("CUBIC", 2), ("CYLINDER", 3), ("POLYGON", 4)],
+            },
+        ],
+    };
+    Vm::new(cache, &spec, limits).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: ChunkKey = ChunkKey::Group(GroupId(7));
+    const PATH: &str = "Scene/1/scene1_group7.lua";
+
+    fn group_vm(source: &str, limits: VmLimits) -> Vm {
+        let mut vm = test_vm_with(&[(PATH, source)], limits);
+        vm.load_group(SceneId(1), GroupId(7)).unwrap();
+        vm
+    }
+
+    fn context() -> ContextFields {
+        ContextFields {
+            group_id: GroupId(7),
+            ..ContextFields::default()
+        }
+    }
+
+    fn act(vm: &mut Vm, function: &str, param1: i64) -> Result<i64, LuaError> {
+        let event = ScriptEvent {
+            param1,
+            ..ScriptEvent::default()
+        };
+        vm.action(&KEY, function, &mut (), &context(), &event)
+    }
+
+    const BUDGET: VmLimits = VmLimits {
+        memory_bytes: 64 << 20,
+        instructions_per_call: 30_000,
+    };
+
+    const LOOPS: &str = "\
+function action_spin(context, evt)
+    if evt.param1 == 1 then
+        while true do end
+    end
+    local total = 0
+    for i = 1, 5000 do total = total + i end
+    return 5
+end
+
+function action_count(context, evt)
+    local total = 0
+    for i = 1, 10000 do total = total + i end
+    return total
+end";
+
+    #[test]
+    fn a_vm_moves_into_a_world_task_and_the_cache_is_shared_between_them() {
+        fn assert_send<T: Send>() {}
+        fn assert_sync<T: Send + Sync>() {}
+        assert_send::<Vm>();
+        assert_sync::<ScriptCache>();
+    }
+
+    #[test]
+    fn an_infinite_loop_stops_with_a_budget_error() {
+        let mut vm = group_vm(LOOPS, BUDGET);
+        let error = act(&mut vm, "action_spin", 1).err().unwrap();
+        let LuaError::Budget {
+            key,
+            function,
+            budget,
+        } = error
+        else {
+            panic!("{error}");
+        };
+        assert_eq!(
+            (key, function.as_str(), budget),
+            (KEY, "action_spin", 30_000)
+        );
+    }
+
+    #[test]
+    fn the_budget_resets_between_calls() {
+        let mut vm = group_vm(LOOPS, BUDGET);
+        for _ in 0..3 {
+            assert_eq!(act(&mut vm, "action_count", 0).unwrap(), 50_005_000);
+        }
+    }
+
+    #[test]
+    fn a_function_that_ran_out_of_budget_runs_again_on_its_next_call() {
+        let mut vm = group_vm(LOOPS, BUDGET);
+        assert!(matches!(
+            act(&mut vm, "action_spin", 1),
+            Err(LuaError::Budget { .. })
+        ));
+        assert_eq!(act(&mut vm, "action_spin", 0).unwrap(), 5);
+    }
+
+    #[test]
+    fn a_runaway_allocation_stops_with_a_memory_error() {
+        let limits = VmLimits {
+            memory_bytes: 4 << 20,
+            instructions_per_call: 50_000_000,
+        };
+        let mut vm = group_vm(
+            "function action_hoard(context, evt)\n\
+                 hoard = {}\n\
+                 for i = 1, 100000000 do hoard[i] = string.rep('x', 100) .. i end\n\
+             end",
+            limits,
+        );
+        let error = act(&mut vm, "action_hoard", 0).err().unwrap();
+        assert!(
+            matches!(error, LuaError::Memory { limit } if limit == 4 << 20),
+            "{error}"
+        );
+        assert!(vm.used_memory() <= 4 << 20);
+    }
+
+    #[test]
+    fn a_condition_returning_nil_is_false() {
+        let mut vm = group_vm(
+            "function condition_nil(context, evt) return nil end\n\
+             function condition_zero(context, evt) return 0 end",
+            VmLimits::default(),
+        );
+        let event = ScriptEvent::default();
+        let nil = vm.condition(&KEY, "condition_nil", &mut (), &context(), &event);
+        assert!(!nil.unwrap());
+        let zero = vm.condition(&KEY, "condition_zero", &mut (), &context(), &event);
+        assert!(zero.unwrap());
+    }
+
+    #[test]
+    fn an_action_returning_nothing_is_zero() {
+        let mut vm = group_vm(
+            "function action_nothing(context, evt) end\n\
+             function action_text(context, evt) return 'done' end",
+            VmLimits::default(),
+        );
+        assert_eq!(act(&mut vm, "action_nothing", 0).unwrap(), 0);
+        assert_eq!(act(&mut vm, "action_text", 0).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_runtime_error_in_an_action_names_the_group_and_function() {
+        let mut vm = group_vm(
+            "function action_boom(context, evt)\n    error('boom')\nend",
+            VmLimits::default(),
+        );
+        let error = act(&mut vm, "action_boom", 0).err().unwrap();
+        assert!(matches!(error, LuaError::Call { .. }), "{error}");
+        let message = error.to_string();
+        assert!(
+            message.starts_with("Group(GroupId(7)): action_boom: "),
+            "{message}"
+        );
+        assert!(message.contains("scene1_group7.lua:2: boom"), "{message}");
+        assert!(!message.contains('\n'), "{message}");
+    }
+
+    #[test]
+    fn a_loaded_chunk_is_reachable_through_the_envs_registry_and_unload_removes_it() {
+        let mut vm = test_vm(&[("Gadget/Lift.lua", "function OnTimer(context) return 3 end")]);
+        let key = ChunkKey::Gadget("Lift".into());
+        vm.load_chunk(key.clone(), "Gadget/Lift.lua").unwrap();
+        let envs: Table = vm.lua().named_registry_value(ENVS_REGISTRY).unwrap();
+        let env: Table = envs.get(format!("{key:?}")).unwrap();
+        let on_timer: Function = env.get("OnTimer").unwrap();
+        assert_eq!(on_timer.call::<i64>(()).unwrap(), 3);
+
+        vm.unload(&key);
+        assert!(!vm.is_loaded(&key));
+        assert_eq!(envs.get::<Value>(format!("{key:?}")).unwrap(), Value::Nil);
+    }
+
+    #[test]
+    fn unloading_a_group_removes_its_functions() {
+        let mut vm = group_vm(
+            "function action_one(context, evt) return 1 end",
+            VmLimits::default(),
+        );
+        assert!(vm.has_function(&KEY, "action_one"));
+        assert!(!vm.has_function(&KEY, "action_two"));
+        vm.unload(&KEY);
+        assert!(!vm.has_function(&KEY, "action_one"));
+        assert!(matches!(
+            act(&mut vm, "action_one", 0),
+            Err(LuaError::NotLoaded(_))
+        ));
+    }
+}
