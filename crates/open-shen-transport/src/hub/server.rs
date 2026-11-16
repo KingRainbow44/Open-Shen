@@ -165,7 +165,11 @@ async fn accept_loop(listener: Listener, hub: Arc<Hub>, shutdown: CancellationTo
     loop {
         tokio::select! {
             () = shutdown.cancelled() => break,
-            Some(_) = connections.join_next(), if !connections.is_empty() => {}
+            Some(joined) = connections.join_next(), if !connections.is_empty() => {
+                if let Err(error) = joined {
+                    warn!("hub connection task failed: {error}");
+                }
+            }
             accepted = listener.accept() => match accepted {
                 Ok((stream, peer)) => {
                     let connection = serve_connection(stream, peer, hub.clone(), shutdown.clone());
