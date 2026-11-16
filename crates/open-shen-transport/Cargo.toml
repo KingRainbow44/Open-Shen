@@ -7,17 +7,20 @@ publish.workspace = true
 
 [dependencies]
 bytes = { workspace = true }
+metrics = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing = { workspace = true }
 
 [build-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
+metrics-util = { version = "0.20.4", default-features = false, features = ["debugging"] }
 open-shen-protobuf-compiler = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }

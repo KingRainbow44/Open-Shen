@@ -70,10 +70,6 @@ pub struct Sender {
     pub incarnation: Incarnation,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "broker.rs, its caller, is not built yet")
-)]
 pub(crate) struct Header {
     pub sender: Sender,
     pub context: Context,
@@ -82,10 +78,6 @@ pub(crate) struct Header {
 }
 
 /// `header_len: u16 BE`, the `Envelope`, then the body; `error` is cut to 1024 bytes.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "broker.rs, its caller, is not built yet")
-)]
 pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
     let error = &header.error[..header.error.floor_char_boundary(MAX_ERROR_LEN)];
     let sender_region = match &header.sender.scope {
@@ -113,10 +105,6 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
 }
 
 /// The body is a slice of `payload`, never a copy; player blobs reach several MiB.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "broker.rs, its caller, is not built yet")
-)]
 pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), EnvelopeError> {
     let prefix = payload.first_chunk().ok_or(EnvelopeError::Truncated)?;
     let header_len = usize::from(u16::from_be_bytes(*prefix));
