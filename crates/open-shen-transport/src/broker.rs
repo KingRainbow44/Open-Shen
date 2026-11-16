@@ -2,10 +2,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
+use open_shen_common::proto::PingRsp;
 use open_shen_protobuf::Message;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+use tracing::debug;
 
+use crate::catalogue::server;
 use crate::client_core::RawMessage;
 use crate::config::{BackendConfig, BrokerConfig};
 use crate::envelope::{Context, Header, ReplyStatus, Sender, decode_header, encode_payload};
@@ -26,6 +31,7 @@ pub struct Broker {
     backend: Backend,
     identity: Arc<Identity>,
     request_timeout: Duration,
+    started: Instant,
 }
 
 /// An enum, not a trait: the set is closed, and `async fn` in a trait is not dyn-compatible.
@@ -144,6 +150,7 @@ impl Broker {
             backend: Backend::Hub(client),
             identity: Arc::new(identity),
             request_timeout: Duration::from_millis(config.request_timeout_ms),
+            started: Instant::now(),
         })
     }
 
@@ -154,6 +161,7 @@ impl Broker {
             backend: Backend::InProcess(client),
             identity: Arc::new(identity),
             request_timeout: Duration::from_millis(config.request_timeout_ms),
+            started: Instant::now(),
         }
     }
 
@@ -297,6 +305,35 @@ impl Broker {
         Ok(Service::new(raw, backend, identity, subject.clone()))
     }
 
+    /// Answers `<region>.<kind>.<id>.server.ping` until `shutdown`; a global kind has none.
+    pub async fn serve_ping(
+        &self,
+        shutdown: CancellationToken,
+    ) -> Result<JoinHandle<()>, BrokerError> {
+        let identity = &self.identity;
+        let route = server::PING.to(&identity.scope, identity.kind, identity.id)?;
+        let mut service = self.serve(&route, Delivery::Fanout).await?;
+        let (incarnation, started) = (identity.incarnation.get(), self.started);
+        Ok(tokio::spawn(async move {
+            loop {
+                let request = tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    request = service.next() => request,
+                };
+                let Some(request) = request else { return };
+                let uptime_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                let reply = PingRsp {
+                    incarnation,
+                    uptime_ms,
+                    ..PingRsp::default()
+                };
+                if let Err(error) = request.reply(&reply).await {
+                    debug!("ping reply failed: {error}");
+                }
+            }
+        }))
+    }
+
     /// Unsubscribes everything, flushes pending publishes, then closes the connection.
     pub async fn close(self) -> Result<(), BrokerError> {
         self.backend.close().await;
@@ -349,14 +386,15 @@ pub(crate) fn own_header(identity: &Identity, context: &Context) -> Header {
 #[cfg(test)]
 mod tests {
     use metrics_util::debugging::{DebugValue, DebuggingRecorder};
+    use open_shen_common::proto::PingReq;
     use open_shen_types::Uid;
-    use tokio::task::JoinHandle;
 
     use super::*;
     use crate::identity::{Region, ServiceKind};
     use crate::in_process::InProcessBus;
     use crate::incoming::Request;
     use crate::proto::Envelope;
+    use crate::subject::SubjectError;
 
     /// Any generated message serves as a body; `uid` numbers it, `error` pads it.
     const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
@@ -592,6 +630,46 @@ mod tests {
             matches!(result, Err(BrokerError::Timeout { timeout: after, .. }) if after == timeout)
         );
         handler.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn serve_ping_answers_on_the_instance_ping_subject() {
+        let bus = InProcessBus::new();
+        let (server, client) = (
+            broker(&bus, ServiceKind::Game),
+            broker(&bus, ServiceKind::Node),
+        );
+        let shutdown = CancellationToken::new();
+        let pinger = server.serve_ping(shutdown.clone()).await.unwrap();
+        tokio::time::advance(Duration::from_secs(3)).await;
+        let game = ServerId::new(1).unwrap();
+        let route = server::PING
+            .to(client.scope(), ServiceKind::Game, game)
+            .unwrap();
+        let (request, context) = (PingReq::default(), Context::default());
+        let ping = || client.request(&route, &request, &context);
+
+        let reply = ping().await.unwrap();
+        shutdown.cancel();
+        pinger.await.unwrap();
+        let after = ping().await;
+
+        assert_eq!(route.subject.as_str(), "dev.game.1.server.ping");
+        assert_eq!(reply.incarnation, server.identity().incarnation.get());
+        assert_eq!(reply.uptime_ms, 3000);
+        assert!(matches!(after, Err(BrokerError::NoResponders { .. })));
+    }
+
+    #[tokio::test]
+    async fn serve_ping_fails_for_a_global_kind() {
+        let bus = InProcessBus::new();
+        let identity = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
+        let sdk = Broker::in_process(&bus, identity.unwrap(), &config());
+
+        let result = sdk.serve_ping(CancellationToken::new()).await;
+
+        let error = SubjectError::InstanceOfGlobal(ServiceKind::Sdk);
+        assert!(matches!(result, Err(BrokerError::Subject(found)) if found == error));
     }
 
     #[test]
