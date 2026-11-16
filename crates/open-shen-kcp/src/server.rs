@@ -13,7 +13,7 @@ use crate::config::{DEAD_LINK_GRACE_MS, KcpConfig};
 use crate::control::{Control, LinkState};
 use crate::error::{KcpError, Rejection};
 use crate::handshake::Handshake;
-use crate::segment::HeaderForm;
+use crate::segment::{self, HeaderForm};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Conv(NonZeroU32);
@@ -352,8 +352,9 @@ impl KcpServer {
     }
 
     fn input(&mut self, now: Instant, from: SocketAddr, datagram: &[u8]) -> Result<(), Rejection> {
-        let raw_conv = u32::from_le_bytes([datagram[0], datagram[1], datagram[2], datagram[3]]);
-        let conv = Conv::new(raw_conv).ok_or(Rejection::UnknownConv)?;
+        let conv = segment::conv_of(datagram)
+            .and_then(Conv::new)
+            .ok_or(Rejection::UnknownConv)?;
         let session = self.sessions.get_mut(&conv).ok_or(Rejection::UnknownConv)?;
         if self.config.pin_peer_address && session.peer != from {
             return Err(Rejection::PeerMismatch);

@@ -4,6 +4,14 @@ use crate::error::Rejection;
 
 const PLAIN_HEADER_LEN: usize = 28;
 const CHECK_LEN: usize = 4;
+const CONV_OFFSET: usize = 0;
+const TOKEN_OFFSET: usize = 4;
+const CMD_OFFSET: usize = 8;
+const FRG_OFFSET: usize = 9;
+const WND_OFFSET: usize = 10;
+const TS_OFFSET: usize = 12;
+const SN_OFFSET: usize = 16;
+const UNA_OFFSET: usize = 20;
 const LEN_OFFSET: usize = 24;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,18 +99,18 @@ pub(crate) fn decode(bytes: &[u8], form: HeaderForm) -> Result<(Decoded<'_>, &[u
         .split_at_checked(form.header_len())
         .ok_or(Rejection::BadLength)?;
     let word = |offset: usize| read_u32(head, offset).expect("header length checked above");
-    let cmd = Command::from_u8(head[8]).ok_or(Rejection::UnsupportedCmd)?;
+    let cmd = Command::from_u8(head[CMD_OFFSET]).ok_or(Rejection::UnsupportedCmd)?;
     let len = usize::try_from(word(LEN_OFFSET)).map_err(|_| Rejection::BadLength)?;
     let (data, rest) = body.split_at_checked(len).ok_or(Rejection::BadLength)?;
     let header = SegmentHeader {
-        conv: word(0),
-        token: word(4),
+        conv: word(CONV_OFFSET),
+        token: word(TOKEN_OFFSET),
         cmd,
-        frg: head[9],
-        wnd: u16::from_le_bytes([head[10], head[11]]),
-        ts: word(12),
-        sn: word(16),
-        una: word(20),
+        frg: head[FRG_OFFSET],
+        wnd: u16::from_le_bytes([head[WND_OFFSET], head[WND_OFFSET + 1]]),
+        ts: word(TS_OFFSET),
+        sn: word(SN_OFFSET),
+        una: word(UNA_OFFSET),
     };
     let check = match form {
         HeaderForm::Plain => 0,
@@ -118,13 +126,17 @@ pub(crate) fn decode(bytes: &[u8], form: HeaderForm) -> Result<(Decoded<'_>, &[u
     ))
 }
 
+pub(crate) fn conv_of(datagram: &[u8]) -> Option<u32> {
+    read_u32(datagram, CONV_OFFSET)
+}
+
 pub(crate) fn check_code(data: &[u8]) -> u32 {
     xxh3_64(data) as u32
 }
 
 /// Reads the form off a session's first datagram, as Starlight's `DetermineKcpVersion` does.
 pub(crate) fn detect_form(datagram: &[u8]) -> Option<HeaderForm> {
-    let conv = read_u32(datagram, 0)?;
+    let conv = conv_of(datagram)?;
     let len = read_u32(datagram, LEN_OFFSET)? as usize;
     let rest = datagram.len().checked_sub(PLAIN_HEADER_LEN)?;
     if len > rest {
