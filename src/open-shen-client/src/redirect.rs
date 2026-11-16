@@ -145,6 +145,10 @@ mod tests {
             rewrite_url(ORIGIN, "https://hoyoverse.com"),
             replaced(ORIGIN)
         );
+    }
+
+    #[test]
+    fn a_url_without_a_path_keeps_its_query_on_the_origin() {
         assert_eq!(
             rewrite_url(ORIGIN, "https://hoyoverse.com?lang=en"),
             replaced("http://127.0.0.1:8080?lang=en")
