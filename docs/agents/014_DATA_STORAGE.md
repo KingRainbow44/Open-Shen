@@ -283,12 +283,12 @@ an applied migration is never edited (sqlx checksums them).
 ```rust
 // config.rs
 #[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct DatabaseConfig {
     pub url: String,                 // "sqlite://data/region-dev.db" | "postgres://..."
     pub max_connections: u32,        // default: 4 for SQLite, 16 for Postgres
-    pub acquire_timeout: Duration,   // default 10 s
-    pub sqlite_busy_timeout: Duration, // default 5 s, ignored by Postgres
+    pub acquire_timeout: Duration,   // TOML `acquire_timeout_ms`, default 10 s
+    pub sqlite_busy_timeout: Duration, // TOML `sqlite_busy_timeout_ms`, default 5 s, not Postgres
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -650,6 +650,8 @@ Postgres half as not run).
 - `sqlite_and_postgres_url_schemes_select_their_backend`
 - `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
 - `an_in_memory_sqlite_url_forces_a_single_connection`
+- `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
+- `database_timeouts_are_read_as_integer_milliseconds`
 - `migrations_apply_to_an_empty_database_and_a_second_connect_applies_none`
 - `a_database_with_an_unknown_newer_migration_refuses_to_connect`
 - `creating_an_account_with_a_taken_username_returns_username_taken`
@@ -689,7 +691,7 @@ Postgres half as not run).
 - `parked_ops_do_not_count_toward_the_pending_limit`
 - `purging_a_player_removes_its_dead_offline_ops`
 - `a_stale_save_is_counted_in_db_saves_total` (local `metrics` recorder)
-- `migration_ledger_numbers_match_the_files_on_disk`
+- `every_migration_file_has_a_row_in_the_migration_ledger`
 
 `cargo check -p open-shen-data --no-default-features` (the game's build) must pass too; the
 workspace gate alone does not build that feature set.
@@ -783,3 +785,9 @@ Raised by the review of the M1 build; nothing below was built past what the plan
   own schema with no `format!` SQL, and prints a skip line when its URL is unset. Every behaviour
   fix but the `purge_due` reorder (a race no test can pin) has a test, seen failing first; no new
   in-game checks.
+- [11-16-2026] (21:30:00) Cross-branch critique fixes. `DatabaseConfig` reads its timeouts as
+  `acquire_timeout_ms` and `sqlite_busy_timeout_ms` integers, the `_ms` form 012 and 026 use, since
+  a bare `Duration` only parsed as `{ secs, nanos }`; it denies unknown keys like 023's
+  `SdkConfig`. The ledger test is renamed to what it checks: reserved rows (0003, 0004) have no
+  file yet. Out-of-order 0003 and 0004 after 0007 stay as the ledger allocated them; sqlx and
+  `migrate` match applied versions as a set. No new in-game checks.
