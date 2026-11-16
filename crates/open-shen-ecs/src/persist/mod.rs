@@ -44,7 +44,7 @@ pub struct PersistEntry {
 #[derive(Debug, thiserror::Error)]
 pub enum PartError {
     #[error("decode: {0}")]
-    Decode(#[from] open_shen_protobuf::DecodeError),
+    Decode(#[from] open_shen_proto::DecodeError),
     #[error("guid {0} is not owned by this root")]
     ForeignObject(Guid),
     #[error("{0} has no saved identity")]

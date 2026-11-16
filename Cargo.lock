@@ -1617,7 +1617,6 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "open-shen-proto",
- "open-shen-protobuf",
  "open-shen-resources",
  "open-shen-types",
  "rand_core 0.10.1",
