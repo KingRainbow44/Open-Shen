@@ -10,6 +10,7 @@ Read these files only when relevant. Once relevant, they are binding, not advice
 | Before you...                                  | Read                                  |
 |------------------------------------------------|---------------------------------------|
 | write or edit Rust or a `Cargo.toml`           | `.claude/rules/rust.md`               |
+| need a Rust rule `rust.md` doesn't state       | `.claude/skills/rust-skills/SKILL.md` |
 | write or edit TypeScript or JavaScript         | `.claude/rules/typescript.md`         |
 | write or edit a code comment, in any language  | `.claude/rules/comments.md`           |
 | write a test, or decide whether one is needed  | `.claude/rules/testing.md`            |
