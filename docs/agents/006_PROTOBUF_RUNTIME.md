@@ -131,6 +131,8 @@ impl<'a> Reader<'a> {
     pub fn new(buf: &'a [u8]) -> Self;
     pub fn is_empty(&self) -> bool;
     pub fn offset(&self) -> usize;
+    /// The unread rest of the buffer; a payload decodes from it at its nested reader's depth.
+    pub fn remaining(&self) -> &'a [u8];
     /// Validated raw tag: field number in 1..=MAX_FIELD_NUMBER, wire type known, not a group.
     pub fn read_tag(&mut self) -> Result<u32, DecodeError>;
     pub fn read_varint(&mut self) -> Result<u64, DecodeError>;
@@ -354,7 +356,15 @@ pub struct Numbering<'a> {
     pub origin: u16,                      // version tag for raw payloads (007); 0 for base
 }
 
-pub fn encode_dynamic(n: &Numbering<'_>, message: u32, m: &DynamicMessage, out: &mut Vec<u8>);
+/// What an encoder left out because the receiver could not read it; base crates re-export it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EncodeDrops {
+    pub raw_entries: u64,                 // `Raw` payload entries decoded under another version
+    pub entity_ids: u64,                  // ids that do not fit this numbering's layout
+}
+
+pub fn encode_dynamic(n: &Numbering<'_>, message: u32, m: &DynamicMessage, out: &mut Vec<u8>)
+    -> EncodeDrops;
 pub fn encoded_len_dynamic(n: &Numbering<'_>, message: u32, m: &DynamicMessage) -> usize;
 pub fn merge_dynamic(
     n: &Numbering<'_>,
@@ -374,6 +384,28 @@ pub fn merge_dynamic(
   field order, default omission, packing, mask presence rule, entity id transform and payload
   rules (007). The compiler's fixtures compare the two byte for byte.
 - `merge_dynamic` follows the decoding rules above; a field with number 0 is never read.
+- `encode_dynamic` returns how many values it left out, split into raw entries and entity ids
+  (human), so a remapped message reports drops as the compiled encoders do. `encoded_len_dynamic`
+  encodes to measure and discards the count.
+
+Payload fields (007's embedded payloads):
+
+- The selector and the bytes field are written in field order like any other field (human),
+  with the proto3 default rule: the selector when the argument is non-zero, the bytes when they
+  are non-empty. An empty default payload (argument 0, empty `Raw`) writes nothing (human), and
+  `is_default` treats it as a default value, so JSON omits it too.
+- In a `DynamicMessage` the payload field's slot holds `Value::Payload`, which carries the
+  argument; the selector's own slot stays `None` (agent). `encode_dynamic` writes the selector
+  from the payload value, and `merge_dynamic` folds the selector it reads into it, whichever
+  arrives first. The inner message decodes at the payload's nested depth. An empty `Raw` decodes
+  with origin 0, since it carries no numbering.
+- `PayloadDescriptor::messages` lists only the mappings whose message the set's numbering has.
+  Any other argument decodes as `Raw`, and a typed payload for it writes no bytes.
+- Under a version numbering (`origin` non-zero), a message value holding a non-empty `Raw` from
+  another origin is left out where it sits (a list skips it, a map skips the entry, a singular or
+  oneof field is written as absent) and counted in `raw_entries`. Under the base numbering
+  (`origin` 0) nothing is left out, and a non-empty `Raw`'s non-zero origin is written as varint
+  field `MAX_FIELD_NUMBER` of its message and read back.
 
 ```rust
 /// One version's live overrides; generated as a `static` in each version crate.
@@ -624,6 +656,12 @@ specification, the way Starlight's `ScalarMatrixTests` compare against the refer
   - `dynamic_encode_shifts_the_entity_id_before_masking`
   - `publish_switches_only_the_changed_messages_to_the_reflective_path`
   - `clear_returns_every_message_to_the_compiled_path`
+  - `dynamic_payload_fields_are_written_in_field_order`
+  - `empty_default_payload_writes_nothing`
+  - `dynamic_merge_folds_the_selector_into_the_payload_in_either_order`
+  - `raw_payload_from_another_origin_is_left_out_and_counted`
+  - `entity_id_that_does_not_fit_is_counted_in_the_returned_drops`
+  - `base_numbering_keeps_a_raw_payloads_origin`
 - `json.rs`
   - `base64_matches_the_rfc_4648_test_vectors`
   - `json_escapes_quotes_control_characters_and_non_ascii`
@@ -674,19 +712,11 @@ those checks are in 009_PROTO_V72.
 - [x] Write the `mask.rs` tests, watch them fail, implement `Mask` as `const fn`.
 - [x] Write the `entity_id.rs` tests, watch them fail, implement the transform as `const fn`.
 - [ ] Write the `reflect.rs` tests, watch them fail, implement the descriptor engine and
-  `RemapState`. Built except payload fields: `encode_dynamic` and `merge_dynamic` ignore
-  `PayloadDescriptor` until 007 fixes where the selector is written and how a default `Raw` encodes.
+  `RemapState`, payload fields and the `EncodeDrops` that `encode_dynamic` returns.
 - [x] Write the `json.rs` tests, watch them fail, implement the writer and base64.
 - [x] Add `Message`, `CmdId` and the `message.rs` test.
 - [x] Run the full gate from `rust.md`; record nothing in-game (none apply).
 
 ## Open questions
 
-1. Payload fields on the reflective path. 007 writes fields in base field order, yet says encode
-   writes "the selector from the variant, then the payload", and `combat_data = 1` precedes
-   `argument_type = 2`. It also says an empty `Raw` "is always written", against implicit default
-   omission, and does not say whether `to_dynamic` fills the selector's own slot. Until 007
-   settles these, `encode_dynamic` drops a `Value::Payload` and `merge_dynamic` reads `bytes`.
-2. Drop counting on the reflective path. 007 counts every entity id and `Raw` entry left out in
-   `encode_drops`, but `encode_dynamic` above returns nothing, so a remapped message cannot report
-   one. Recommended: `encode_dynamic` returns the number of values it left out, split by cause.
+None.
