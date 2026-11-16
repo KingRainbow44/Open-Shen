@@ -63,7 +63,7 @@ pub struct Tunnel {
     pub rx: TunnelRx,
 }
 
-/// Ends after `TunnelEvent::Lost`.
+/// Ends after `TunnelEvent::Lost`; dropping it closes the tunnel.
 pub struct TunnelRx(mpsc::Receiver<TunnelEvent>);
 
 impl TunnelRx {

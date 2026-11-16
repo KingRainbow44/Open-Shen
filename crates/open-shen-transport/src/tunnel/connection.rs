@@ -129,6 +129,8 @@ async fn run<S: AsyncRead + AsyncWrite>(
         reason = write_loop(writer, &inner, outbound) => reason,
         // `lose` already stored the reason that cancelled us.
         () = inner.stop.cancelled() => LostReason::LocalClose,
+        // Pings never touch `events`, so an idle tunnel would outlive its dropped `TunnelRx`.
+        () = events.closed() => LostReason::LocalClose,
     };
     let reason = inner.lose(reason);
     gauge!("tunnels_open", "role" => role).decrement(1.0);
@@ -596,6 +598,17 @@ mod tests {
         };
         gate.write(&transfer).await.unwrap();
         assert_eq!(expect_lost(&mut game).await, LostReason::Protocol);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropping_every_handle_of_one_end_loses_the_tunnel_at_the_other() {
+        let (gate, mut game) = pair(DEFAULT_MAX_QUEUED_BYTES);
+        drop(gate);
+        let lost = tokio::time::timeout(PING_TIMEOUT, expect_lost(&mut game)).await;
+        assert_eq!(
+            lost.expect("the dropped end kept the tunnel up"),
+            LostReason::Io
+        );
     }
 
     #[tokio::test(start_paused = true)]
