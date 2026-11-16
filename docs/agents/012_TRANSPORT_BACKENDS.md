@@ -809,3 +809,19 @@ None.
     bind-to-chmod window (under any umask that clears the others' write bit, the fresh socket
     is never more open than `0o660`); rewriting history so the router-only commit passes clippy
     alone.
+- [11-16-2026] (12:06:40) Cross-branch critique fixes.
+  - `HubConfig` denies unknown keys, so a misspelled `secret_file` fails at load instead of
+    starting a Unix hub with no secret (022's rule for config structs without `flatten`).
+    `BrokerConfig` keeps accepting them: it flattens `BackendConfig`, which serde cannot combine
+    with `deny_unknown_fields`.
+  - The hub logs a client's `HELLO` name quoted and escaped, so an unauthenticated peer cannot
+    write its own log lines.
+  - Hub conformance now runs on paused time too, S7 with the same 5 s timeout as in-process: a
+    Unix socket write is readable at once, so the clock only advances once the hub and both
+    clients are idle and the quiet windows of S1, S3 and S8 prove absence instead of lateness.
+    Checked by breaking each of the three rules (all fail) and by 400 parallel runs (all pass).
+    This replaces the real-time note in the previous entry.
+  - Rejected: a reply with retcode `FAIL` and the reason in the envelope error text (023). 011
+    sets `error` only with a non-OK status and `request` returns only the body, so carrying it on
+    an OK reply changes both plans' contract; left as an open question for whoever owns 011 and
+    023. The server and client tests written after their code stay as recorded above.
