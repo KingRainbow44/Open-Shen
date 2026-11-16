@@ -2,12 +2,17 @@ use std::collections::BTreeMap;
 
 use open_shen_protobuf::Message;
 use open_shen_protobuf::reflect::{Numbering, encode_dynamic};
+use open_shen_protobuf_fixtures::game::misc_notify::Pick;
 use open_shen_protobuf_fixtures::game::scene_entity_info::{Entity, Motion};
 use open_shen_protobuf_fixtures::game::{
-    AvatarInfo, EnterSceneDoneRsp, EnterType, OnlyInV99Req, PingReq, PingRsp,
-    SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify, Vector,
+    AvatarInfo, EnterSceneDoneRsp, EnterType, EntityOwner, MiscNotify, OnlyInV99Req, PingReq,
+    PingRsp, QueryRegionRsp, SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify,
+    Vector,
 };
-use open_shen_protobuf_fixtures::{Command, DESCRIPTORS, Packet, Version};
+use open_shen_protobuf_fixtures::{Command, DESCRIPTORS, Packet, StandaloneRef, Version};
+
+/// `(Avatar, 1)` in the neutral layout.
+const AVATAR_ONE: u32 = 0x0800_0001;
 
 fn numbering(version: Version) -> Numbering<'static> {
     let (set, shift) = match version {
@@ -32,18 +37,22 @@ fn descriptor_index<T: Message>(_: &T) -> u32 {
     T::descriptor().1
 }
 
-fn assert_paths_agree<T: Command + Clone + PartialEq + std::fmt::Debug>(message: T) {
+fn assert_base_agrees<T: Message + PartialEq + std::fmt::Debug>(message: &T) {
     let base = Numbering {
         set: &DESCRIPTORS,
         entity_id_shift: None,
         origin: 0,
     };
     assert_eq!(
-        reflective(&base, &message),
+        reflective(&base, message),
         message.encode_to_vec(),
         "base {message:?}"
     );
-    assert_eq!(T::from_dynamic(message.to_dynamic()), message);
+    assert_eq!(&T::from_dynamic(message.to_dynamic()), message);
+}
+
+fn assert_paths_agree<T: Command + Clone + PartialEq + std::fmt::Debug>(message: T) {
+    assert_base_agrees(&message);
     let packet: Packet = message.clone().into();
     for version in Version::ALL {
         let mut compiled = Vec::new();
@@ -123,8 +132,84 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         }),
         ..TreeNotify::default()
     });
+    assert_paths_agree(MiscNotify {
+        weights: vec![1.5, -0.0],
+        ratios: vec![0.25, 0.0],
+        stamp: 0,
+        pick: Some(Pick::Kind(EnterType::SELF)),
+        owner: Some(EntityOwner {
+            owner_id: AVATAR_ONE,
+            ..EntityOwner::default()
+        }),
+        ..MiscNotify::default()
+    });
+    assert_paths_agree(MiscNotify {
+        pick: Some(Pick::Angle(0.0)),
+        stamp: 9,
+        ..MiscNotify::default()
+    });
+    let too_wide = SceneEntityInfo {
+        entity_id: 1 << 27 | 1 << 21,
+        guest_ids: vec![1 << 21, AVATAR_ONE],
+        owners: BTreeMap::from([(1 << 21, 2), (AVATAR_ONE, 3)]),
+        ..SceneEntityInfo::default()
+    };
+    assert_paths_agree(SceneEntityAppearNotify {
+        entity_list: vec![too_wide],
+        ..SceneEntityAppearNotify::default()
+    });
     assert_paths_agree(OnlyInV99Req {
         a: 4,
         ..OnlyInV99Req::default()
     });
+}
+
+#[test]
+fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
+    let region = QueryRegionRsp {
+        retcode: 3,
+        region: "r".to_owned(),
+        ..QueryRegionRsp::default()
+    };
+    assert_base_agrees(&region);
+    for version in Version::ALL {
+        let mut compiled = Vec::new();
+        version
+            .encode_standalone(StandaloneRef::QueryRegionRsp(&region), &mut compiled)
+            .expect("both versions pair it");
+        assert_eq!(
+            reflective(&numbering(*version), &region),
+            compiled,
+            "{version:?}"
+        );
+    }
+    let vector = Vector {
+        x: 1.0,
+        z: -2.0,
+        ..Vector::default()
+    };
+    let motion = Motion {
+        speed: 4.0,
+        ..Motion::default()
+    };
+    let owner = EntityOwner {
+        owner_id: AVATAR_ONE,
+        ..EntityOwner::default()
+    };
+    assert_base_agrees(&vector);
+    assert_base_agrees(&motion);
+    assert_base_agrees(&owner);
+    let mut compiled = Vec::new();
+    open_shen_protobuf_fixtures_v98::__codec::encode_scene_entity_info__motion(&motion, &mut compiled);
+    assert_eq!(reflective(&numbering(Version::V98), &motion), compiled);
+    let mut compiled = Vec::new();
+    open_shen_protobuf_fixtures_v98::__codec::encode_entity_owner(&owner, &mut compiled);
+    assert_eq!(reflective(&numbering(Version::V98), &owner), compiled);
+    for version in Version::ALL {
+        assert_eq!(
+            reflective(&numbering(*version), &vector),
+            vector.encode_to_vec(),
+            "{version:?}"
+        );
+    }
 }

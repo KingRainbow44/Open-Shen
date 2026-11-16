@@ -5,6 +5,7 @@ command 3 SceneEntityAppearNotify
 command 4 EnterSceneDoneRsp
 command 5 TreeNotify
 command 6 OnlyInV99Req
+command 7 MiscNotify
 message AvatarInfo
   field 1 guid uint64 implicit
   field 2 name string implicit
@@ -12,6 +13,15 @@ message EnterSceneDoneRsp
   field 1 retcode int32 implicit
   field 2 enter_scene_token uint32 implicit
   field 3 host_entity_id uint32 implicit
+message EntityOwner
+  field 1 owner_id uint32 implicit
+message MiscNotify
+  field 1 weights double repeated
+  field 2 ratios float repeated
+  field 3 stamp fixed32 implicit
+  field 4 kind EnterType implicit oneof pick
+  field 5 angle float implicit oneof pick
+  field 6 owner EntityOwner implicit
 message OnlyInV99Req
   field 1 a uint32 implicit
 message PingReq

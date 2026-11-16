@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 
 use open_shen_protobuf::{CmdId, DecodeError, Message, UnknownValue};
 use open_shen_protobuf_fixtures::game::scene_entity_info::{Entity, Motion};
+use open_shen_protobuf_fixtures::game::misc_notify::Pick;
 use open_shen_protobuf_fixtures::game::{
-    AvatarInfo, EnterSceneDoneRsp, EnterType, OnlyInV99Req, PingReq, PingRsp, QueryRegionRsp,
-    SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify, Vector,
+    AvatarInfo, EnterSceneDoneRsp, EnterType, EntityOwner, MiscNotify, OnlyInV99Req, PingReq,
+    PingRsp, QueryRegionRsp, SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify,
+    Vector,
 };
 use open_shen_protobuf_fixtures::{
     MessageKind, Packet, ProtoError, StandaloneRef, Version, client_codes,
@@ -216,6 +218,72 @@ fn absent_masked_field_decodes_to_the_inverse_of_zero() {
 }
 
 #[test]
+fn absent_masked_entity_id_that_unmasks_to_an_invalid_id_fails_the_decode() {
+    let empty_owner = [0x0a, 0x00];
+    let result = Version::V98.decode(CmdId(207), &empty_owner);
+    assert!(
+        matches!(
+            result,
+            Err(ProtoError::Decode {
+                kind: MessageKind::MiscNotify,
+                source: DecodeError::InvalidEntityId { field: 2 }
+            })
+        ),
+        "{result:?}"
+    );
+    let mut dynamic = open_shen_protobuf::reflect::DynamicMessage::default();
+    let numbering = open_shen_protobuf::reflect::Numbering {
+        set: &open_shen_protobuf_fixtures_v98::DESCRIPTORS,
+        entity_id_shift: Some(21),
+        origin: 98,
+    };
+    let reflective = open_shen_protobuf::reflect::merge_dynamic(
+        &numbering,
+        EntityOwner::descriptor().1,
+        &mut dynamic,
+        &mut open_shen_protobuf::Reader::new(&[]),
+    );
+    assert_eq!(reflective, Err(DecodeError::InvalidEntityId { field: 2 }));
+    let owner = MiscNotify {
+        owner: Some(EntityOwner {
+            owner_id: AVATAR_ONE,
+            ..EntityOwner::default()
+        }),
+        ..MiscNotify::default()
+    };
+    let (cmd_id, bytes) = encode(Version::V98, owner.clone());
+    assert_eq!(Version::V98.decode(cmd_id, &bytes).unwrap(), owner.into());
+}
+
+#[test]
+fn fixed_width_repeats_and_oneof_enums_round_trip_in_every_numbering() {
+    let misc = MiscNotify {
+        weights: vec![1.5, -0.0],
+        ratios: vec![0.25],
+        stamp: 7,
+        pick: Some(Pick::Kind(EnterType::SELF)),
+        ..MiscNotify::default()
+    };
+    let weights = [&[0x0a, 0x10][..], &1.5f64.to_le_bytes(), &(-0.0f64).to_le_bytes()].concat();
+    let ratios = [&[0x12, 0x04][..], &0.25f32.to_le_bytes()].concat();
+    let stamp = [&[0x1d][..], &7u32.to_le_bytes()].concat();
+    assert_eq!(base(misc.clone()), [weights, ratios, stamp, vec![0x20, 0x01]].concat());
+    for version in Version::ALL {
+        let (cmd_id, bytes) = encode(*version, misc.clone());
+        assert_eq!(
+            version.decode(cmd_id, &bytes).unwrap(),
+            misc.clone().into(),
+            "{version:?}"
+        );
+    }
+    let angle = MiscNotify {
+        pick: Some(Pick::Angle(0.0)),
+        ..MiscNotify::default()
+    };
+    assert_eq!(base(angle), [0x2d, 0, 0, 0, 0]);
+}
+
+#[test]
 fn entity_id_is_shifted_per_version_and_neutral_in_base() {
     let entity = SceneEntityInfo {
         entity_id: AVATAR_ONE,
@@ -412,13 +480,14 @@ fn message_kind_values_are_the_declared_command_ids() {
         (MessageKind::EnterSceneDoneRsp, 4),
         (MessageKind::TreeNotify, 5),
         (MessageKind::OnlyInV99Req, 6),
+        (MessageKind::MiscNotify, 7),
     ];
     for (kind, id) in declared {
         assert_eq!(kind.to_u16(), id);
         assert_eq!(MessageKind::from_u16(id), Some(kind));
     }
     assert_eq!(MessageKind::ALL.len(), declared.len());
-    assert_eq!(MessageKind::from_u16(7), None);
+    assert_eq!(MessageKind::from_u16(8), None);
     assert_eq!(MessageKind::TreeNotify.name(), "TreeNotify");
 }
 

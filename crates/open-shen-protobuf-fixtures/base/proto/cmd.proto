@@ -82,3 +82,19 @@ message QueryRegionRsp {
   int32 retcode = 1;
   string region = 2;
 }
+
+message EntityOwner {
+  uint32 owner_id = 1 [(open_shen.entity_id) = true];
+}
+
+message MiscNotify {
+  option (open_shen.command) = 7;
+  repeated double weights = 1;
+  repeated float ratios = 2;
+  fixed32 stamp = 3;
+  oneof pick {
+    EnterType kind = 4;
+    float angle = 5;
+  }
+  EntityOwner owner = 6;
+}
