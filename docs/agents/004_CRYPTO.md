@@ -72,7 +72,7 @@ crates/open-shen-crypto/
   src/ec2b/mod.rs          Ec2b, Ec2bError, generate, parse, derive_pad
   src/ec2b/aes.rs          the client's inverted AES round function
   src/ec2b/tables.rs       KEY_XORPAD, AES_XORPAD (ported), standard AES inverse tables
-  src/rsa.rs               KeyId, RsaKeys, SealedRegion, SeedExchange, PasswordKey
+  src/rsa.rs               KeyId, RsaKeys, SealedRegion, SeedExchange, SeedRules, PasswordKey
   src/password.rs          hash_password, verify_password
   src/error.rs             CryptoError
   tests/vectors.rs         golden vectors below
@@ -251,6 +251,7 @@ impl RsaKeys {
         key: KeyId,
         client_rand_key: &str,
         server: ServerSeed,
+        rules: SeedRules,
     ) -> Result<SeedExchange, CryptoError>;
 
     /// 7.2 region config (025): chunked PKCS#1 v1.5 to the server key's own public half, unsigned.
@@ -269,6 +270,14 @@ pub fn verify_server(key: &rsa::PublicKey, data: &[u8], sig: &[u8]) -> bool;
 pub struct SealedRegion { pub content: String, pub sign: String }        // base64, standard
 
 pub struct SeedExchange { pub session: SessionSeed, pub server_rand_key: String, pub sign: String }
+
+/// Official by default; `Strict` is 001 principle 3's off-by-default switch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SeedRules {
+    #[default]
+    Official,
+    Strict, // exactly one block, and a seed under 8 bytes is `SeedTooShort`
+}
 ```
 
 One server private key for every key id, per key id one client public key (agent). The official
@@ -292,24 +301,30 @@ the gate ticket, 026 checks it and falls back to the cmd id on `false`).
 and no base64 or signature; the caller frames the bytes. It is what AstaPS sends 7.2 clients for
 the region config (025).
 
-`exchange_seed(key, client_rand_key, server)`, as the official `LoginHandler::genSecretSeed`:
+`exchange_seed(key, client_rand_key, server, rules)`, as the official
+`LoginHandler::genSecretSeed` and `RsaUtils::privateDecryp` (human: official rules by default):
 
 1. `public = clients[key]`, else `UnknownKeyId`; `server_key` is the loaded server key.
 2. Base64-decode `client_rand_key`; more than 512 decoded bytes is `RandKeyTooLong` (the
    official limit, `0x200`).
-3. `plain = decrypt_explicit(server_key, ..)`; fewer than 8 bytes is `SeedTooShort`; the client
-   seed is the first 8 bytes, big-endian.
-4. `wire = server.0.to_be_bytes()`; `server_rand_key = base64(public.pkcs1v15_encrypt(wire))`;
+3. An empty ciphertext, or one that is not a whole number of `server_key.size()`-byte blocks, is
+   `Rsa(rsa::Error::Decryption)`. Every block goes through `decrypt_explicit`; any block that
+   fails fails the exchange.
+4. The client seed is the first 8 bytes of the first block's plaintext, big-endian, zero-filled
+   on the right when that plaintext is shorter. The official gate decrypts into a zeroed buffer of
+   `size - 11` bytes per block and reads 8 bytes from its start, so its `> 7` length check always
+   passes.
+5. `wire = server.0.to_be_bytes()`; `server_rand_key = base64(public.pkcs1v15_encrypt(wire))`;
    `sign = base64(server_key.pkcs1v15_sign::<Sha256>(wire))`.
-5. `session = SessionSeed::combine(client, server)`.
+6. `session = SessionSeed::combine(client, server)`.
 
-Two of these rules are stricter than the official gate (agent; open question below). The official
-`RsaUtils::privateDecryp` takes any non-empty multiple of the key size and decrypts each block, so a
-two-block, 512-byte `client_rand_key` it accepts is -1 here, and with a 2048-bit key the 512-byte
-limit only picks which error a longer one gets. It also sizes its output to `size - 11` bytes per
-block before decrypting, so the official `> 7` length check always passes and a short plaintext
-gives a zero-filled seed, where this is `SeedTooShort`. Grasscutter and AstaPS decrypt
-`client_rand_key` as one block and read 8 bytes, so a client they log in tells neither rule apart.
+With a 2048-bit key the 512-byte limit allows two blocks at most. `SeedRules::Strict` keeps the
+two rules stricter than the official gate behind 001 principle 3's switch (human): a ciphertext
+that is not exactly one block is `Rsa(rsa::Error::Decryption)` in step 3, and a first-block
+plaintext under 8 bytes is `SeedTooShort` in step 4 instead of zero-filled. The gate reads it from
+`[gate] strict_seed_exchange` (026, default `false`) and passes it in 027 step 4. Grasscutter and
+AstaPS decrypt `client_rand_key` as one block and read 8 bytes, so a client they log in passes
+under either rule set.
 
 When `key_id` is 0 or unknown the gate takes the official fallback (human): `SessionSeed::plain`,
 the seed sent in `GetPlayerTokenRsp.secret_key_seed`, and 027 logs the login at `warn!`.
@@ -319,8 +334,7 @@ and answer -1, as official"). `rsa` 0.10's `pkcs1v15_decrypt` uses implicit reje
 ciphertext with bad padding, such as a `client_rand_key` encrypted to another key, returns `Ok`
 with synthetic plaintext. So the seed exchange checks the padding itself:
 
-1. A ciphertext that is not `server_key.size()` bytes (one block) is
-   `Rsa(rsa::Error::Decryption)`.
+1. A block that is not `server_key.size()` bytes is `Rsa(rsa::Error::Decryption)`.
 2. `m = rsa::hazmat::rsa_decrypt_and_check(server_key, .., c)`, blinded with `rand::rng()`, then
    `EM` = `m` as `server_key.size()` big-endian bytes.
 3. `EM = 0x00 || 0x02 || PS || 0x00 || M` with `PS` at least 8 nonzero bytes, else
@@ -513,7 +527,11 @@ Unit tests:
   `exchange_recovers_the_client_seed_and_combines_it`,
   `server_rand_key_decrypts_to_the_big_endian_server_seed`,
   `exchange_signature_covers_the_server_seed_bytes`, `exchange_with_an_unknown_key_id_fails`,
-  `exchange_rejects_a_rand_key_over_512_bytes`, `exchange_rejects_a_seed_under_8_bytes`,
+  `exchange_rejects_a_rand_key_over_512_bytes`, `seed_rules_default_to_official`,
+  `official_rules_zero_fill_a_seed_under_8_bytes`, `strict_rules_reject_a_seed_under_8_bytes`,
+  `official_rules_read_the_seed_from_the_first_of_two_blocks`,
+  `official_rules_check_the_padding_of_every_block`, `strict_rules_reject_a_two_block_rand_key`,
+  `exchange_rejects_an_empty_rand_key` (both rule sets),
   `exchange_rejects_a_rand_key_encrypted_to_another_key`,
   `exchange_rejects_a_rand_key_shorter_than_the_server_key` (a ciphertext with a leading zero byte
   decrypts in full and fails with that byte stripped),
@@ -541,6 +559,8 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   client accepted the Ec2b blob and the signed region payload).
 - [ ] **In-game:** log in fresh; the gate log shows the first frame after `GetPlayerTokenRsp`
   decoding under the session pad, and the avatar spawns.
+- [ ] **In-game:** with `[gate] strict_seed_exchange = true`, log in fresh; the login gets past
+  `GetPlayerTokenRsp` and the avatar spawns (the 7.2 client sends one block and an 8-byte seed).
 - [ ] **In-game:** with two gates in one region, log in until each gate has been chosen once;
   both logins get past `GetPlayerTokenReq` (every server derived the same region Ec2b).
 - [ ] **In-game:** register an account through the sdk page, log out, log in with the same
@@ -589,17 +609,13 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 - [x] `password.rs`, tests first.
 - [x] Record the in-game checks in `INDEX.md`; run the full gate.
 - [x] `exchange_seed`: explicit padding check through `decrypt_explicit`, tests first.
+- [ ] `exchange_seed`: the official block and seed rules by default, the strict ones behind
+  `SeedRules::Strict`, tests first; describe `strict_seed_exchange` in 026 and 027.
 
 ## Open questions
 
-- The seed exchange is stricter than the official gate in two ways (see `exchange_seed`): it
-  takes one RSA block where the official decrypt takes any multiple of the key size, and a
-  plaintext under 8 bytes is `SeedTooShort` (-1) where the official gate zero-fills the seed.
-  Match the official decrypt (every block's padding checked, the seed read from the first block,
-  zero-filled), or keep the stricter rules? 001 principle 3 points to a third answer (agent's
-  recommendation): the official rules by default, the one-block and 8-byte rules behind a config
-  switch that is off by default, which needs a field in 022's config passed through 027 step 4.
-  Not changed until decided.
+None.
+
 
 ## Progress
 
