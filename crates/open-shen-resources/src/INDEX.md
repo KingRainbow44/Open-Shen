@@ -37,6 +37,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   setters, the dangling reference count.
   - [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
     log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
+  - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point
+    `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue
+    and the nearby teleport waypoint are interactable.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact

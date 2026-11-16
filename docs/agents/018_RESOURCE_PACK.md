@@ -134,7 +134,7 @@ packs/<version>/
 ```toml
 [pack]
 format = 1
-format_minor = 0
+format_minor = 1
 client_version = "7.2.0"
 built_at = "2026-11-16T00:00:00Z"
 builder = "open-shen-pack 0.1.0"
@@ -235,7 +235,7 @@ entry exists its consumer runs on its configured fallback.
 - `name_map`: from `names/paths.json`.
 - `convention`: an excel row whose hash field (for monsters `combatConfigHash`) matches no file,
   while the file named by the client's own convention (`ConfigMonster_<monsterName>.json`)
-  exists. In 7.2, of 3,518 monster rows, 1,277 resolve by file name and 995 by convention. Further
+  exists. In 7.2, of 3,518 monster rows, 1,335 resolve by file name and 1,047 by convention. Further
   conventions, after Starlight (kitkat-multiverse) on 7.0: a monster tries
   `ConfigMonster_<monsterName>_<id>.json` before `ConfigMonster_<monsterName>.json`, and an avatar
   `ConfigAvatar_<last _ segment of iconName>.json`, since several avatar rows share one `name`.
@@ -311,17 +311,20 @@ when every step passes:
 
 ```json
 {
+  "namesUnresolved": { "EN": { "ITEM": 312, "MONSTER": 1647, "QUEST": 1882 } },
   "obfuscatedKeys": { "<Table>": ["<key>", "..."] },
-  "unresolvedHashes": { "<Table>.<field>": 123 },
-  "scriptsExcluded": ["Scene/20136/scene20136_group220136003.lua"],
+  "pathHashSources": { "convention": 594, "file_name": 5473 },
+  "pointArrays": { "arrays": 1550, "scenes": 86 },
+  "resolvedHashes": { "<Table>.<field>": { "file_name": 1335, "monster_name": 1047 } },
+  "rowCounts": { "<Table>": 3518 },
   "scriptStubs": 189,
-  "danglingReferences": { "<Table>.<field>": 4 },
-  "namesUnresolved": { "MONSTER": 1647 },
-  "watcherIdClashes": [ { "id": 70001, "kinds": ["Achievement", "Activity"] } ],
-  "pointArrays": { "scenes": 86, "arrays": 1550 },
-  "rowCounts": { "<Table>": 3518 }
+  "scriptsExcluded": ["Scene/20136/scene20136_group220136003.lua"],
+  "unresolvedHashes": { "<Table>.<field>": 1136 }
 }
 ```
+
+`danglingReferences` (`{ "<Table>.<field>": 4 }`) and `watcherIdClashes` (`[{ "id": 70001,
+"kinds": ["Achievement", "Activity"] }]`) join it with `validate`, which is not built yet.
 
 `validate`: parse `pack.toml`, run `open_shen_resources::ResourcePack::load` with `Area::ALL`, and
 compile every script again. `--strict` turns dangling references and `DropTable` cycles (which
@@ -512,13 +515,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 
 ## Tasks
 
-- [ ] Create the repository with README, LICENSE, SPEC.md for format 1.
-- [ ] Tool skeleton and `schema` command (useful on raw dumps on day one).
-- [ ] Excel step with merge, rename, normalisation; tests first.
-- [ ] BinOutput step and `Index/PathHash.json`; tests first.
-- [ ] `Index/Names/` from both text map sets, the six kinds in the name index table; tests first
+- [x] Create the repository with README, LICENSE, SPEC.md for format 1.
+- [x] Tool skeleton and `schema` command (useful on raw dumps on day one).
+- [x] Excel step with merge, rename, normalisation; tests first.
+- [x] BinOutput step and `Index/PathHash.json`; tests first.
+- [x] `Index/Names/` from both text map sets, the six kinds in the name index table; tests first
   (034 reads it through 017).
-- [ ] Scripts step with compile check, and the scene point arrays written to
+- [x] Scripts step with compile check, and the scene point arrays written to
   `BinOutput/Scene/PointArray/` (041 reads them through 017); tests first.
 - [ ] Overlay merge, including rule 6 directories; seed `VisionLevel`, `DropTable`,
   `DropSubTable`, `DropMaterial`, `MonsterDrop`, `GadgetDropTag`, `MonsterDropTag`,
@@ -552,4 +555,66 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 
 ## Open questions
 
-None.
+- Rows sharing a `combatConfigHash` whose conventions name different files: 14 monster hashes
+  (64 rows) and 4 avatar hashes (15 rows: 10000002 Ayaka, 10000003 Jean, 10000015 Kaeya and
+  10000016 Diluc each share theirs with `11000xxx` rows whose `iconName` differs). The plan names
+  no tie-break, so the build leaves these hashes out of the index. Should a rule pick one (lowest
+  id, the `10000xxx` row), or should the real path hash be computed so no convention is needed?
+- `file_name` takes every all-digit stem as a hash, so the 4,543 `BinOutput/Quest/<id>.json`
+  files, named by main quest id, are indexed as hashes. Keep them, leave `Quest` out of the index,
+  or index only stems above `u32::MAX`?
+- `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
+  `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
+  the intended shape?
+- "`report.json` counts each kind" is read as counting rows per source and convention
+  (`resolvedHashes`). Is that the count meant?
+- A convention file can be claimed by several hashes: in the 7.2 pack 57 files carry 128 hashes,
+  up to 7 on one file (`ConfigMonster_Eremite_Female_Slim_PushDagger_01.json`), and for 90 monster
+  names some hashes have their own hash-named file while their siblings fall back to
+  `ConfigMonster_<monsterName>.json`. This follows the plan and Starlight (kitkat-multiverse),
+  which keys monster configs by name alone, but at most one of those hashes can be that file's real
+  path hash. Keep them, leave a file claimed by several hashes out, or compute the real hashes?
+- Overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool has no
+  per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that the
+  intended stand-in?
+- The pack repository's licence is AGPL-3.0-only, picked to match Open Shen and
+  Open-Shen-Protocol; the plan says only "an open license". Confirm before the first push or
+  release.
+
+## Progress
+
+- [11-16-2026] (08:14:22) M1 slice built in `Open-Shen-Resources`, a local repository with no
+  remote yet: README, AGPL-3.0 LICENSE (the same as Open-Shen-Protocol), SPEC.md for format 1.1,
+  `open-shen-pack build` (excel, binout, path index, name index, scripts and point arrays,
+  overlay merge with directory overlays, `<out>.partial` swap) and `schema`, `sources/7.2.0.toml`,
+  `names/excel/OverflowTransformExcelConfigData.json` with `names/SOURCES.md`. 18 of the 24 listed
+  tests plus 11 more; tool gate passes. The first 7.2.0 pack (927 MB, about 30 s to build, byte
+  identical on rebuild apart from `built_at`) passes `the_real_pack_loads_without_errors`, which
+  loads it in 0.36 s in release. Report: 4 scripts excluded (2 in scene 20136,
+  `Gadget/TestGravity.lua`, `Scene/3/scene3_block901102.lua`), 189 stubs, 86 scenes and 1,550
+  point arrays, 1,358 monster rows resolving by neither hash nor convention, and rows sharing a
+  `combatConfigHash` with different convention files (16 monster, 10 avatar), where the lowest id
+  wins. Not built: `validate` (the git revision dependency on Open Shen has no remote to pin, and
+  061 is not on main), `gcg-text` (undesigned), the overlay seeds (their consumers are M2 and
+  later, and `VisionLevel`'s row shape is undesigned), value-only `$type` entries (their name map
+  form is undesigned), the release, the map data set.
+- [11-16-2026] (08:33:06) Review fixes in `Open-Shen-Resources`: a row whose hash another row
+  resolved by convention now counts as resolved, a hash whose rows' conventions disagree is left
+  unresolved instead of the lowest id winning (open question), `resolvedHashes` counts rows per
+  source and convention, `namesUnresolved` is per language, floats keep the dump's exact value
+  (`float_roundtrip`), a name id outside `u32` and two binout files with one hash stem fail the
+  build, directory overlays must be `<Area>/<Kind>/<name>.json` objects, unknown or repeated flags
+  are refused, and an interrupted swap no longer loses the last pack. The rebuilt pack supersedes
+  the figures above: 1,136 monster and 15 avatar rows unresolved; 1,335 monster rows resolve by
+  file name and 1,047 by `ConfigMonster_<monsterName>.json`, none by `_<id>`; English leaves out
+  312 items, 1,647 monsters and 1,882 main quests. 18 of the 24 listed tests plus 21 more; tool
+  gate passes; `the_real_pack_loads_without_errors` passes on the rebuilt pack (0.33 s).
+- [11-16-2026] (08:45:00) Critique fixes in `Open-Shen-Resources`: `pack.toml` is written through
+  the `toml` serializer, a symbolic link in any input tree and a `Scripts/` file that is neither Lua
+  nor JSON fail the build, and the overlay merge keys every table by `id` instead of a key list of
+  its own (open question); SPEC.md describes the scene JSON files under `Scripts/Scene/`. The plan
+  body now shows `format_minor = 1`, the built `report.json` shape and the rebuilt counts. 18 of the
+  24 listed tests plus 25 more; tool gate passes. The rebuilt pack passes
+  `the_real_pack_loads_without_errors` (0.32 s), which covers the excel tables, scene points and the
+  name index only: no reader loads `Index/PathHash.json`, `BinOutput/Scene/PointArray/`,
+  `Scripts/` or `Server/` from a real pack until `validate` and 017's slots for them exist.
