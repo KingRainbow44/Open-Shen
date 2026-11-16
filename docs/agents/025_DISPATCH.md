@@ -178,8 +178,10 @@ pub struct RegionConfig {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct StopServerWindow {
-    pub begin: i64,
-    pub end: i64,
+    #[serde(rename = "begin")]
+    pub begin_unix_secs: i64,
+    #[serde(rename = "end")]
+    pub end_unix_secs: i64,
     #[serde(default)]
     pub url: String,
     #[serde(default)]
@@ -443,6 +445,7 @@ pub fn build_cur_region(decision: Decision<'_>, state: &DispatchState)
 6. Otherwise `SUCC`, below.
 
 The client IP is the peer address, or the first `X-Forwarded-For` hop with `trust_forwarded`.
+With neither, it is unknown and matches no `allow_ips` entry (`0.0.0.0` included).
 The stop window is `begin <= now < end` in Unix seconds.
 
 `SUCC` response:
@@ -514,7 +517,7 @@ impl GateTicket {
     pub fn body(&self) -> String;
     /// `<body>:<sig>`, `sig` the unpadded base64url SHA256withRSA of `body` by the server key.
     pub fn encode_signed(&self, keys: &RsaKeys) -> String;
-    /// Checks the signature against the server key's public half before reading the fields.
+    /// Version and region are checked only after the signature verifies.
     pub fn parse(text: &str, server: &rsa::PublicKey) -> Result<Self, TicketError>;
 }
 
@@ -598,6 +601,7 @@ pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig
 | `GET /query_region_list` | above |
 | `GET /query_cur_region/{region}` | above |
 | `GET /query_security_file` | empty `text/plain` body (hk4e-api does the same) |
+| `GET /healthz` | 200, empty body (human answer on 011's global ping: HTTP health, no broker ping) |
 
 No other route; the fallback is 404. `start` returns `HttpService { router, background }` with
 the heartbeat loop, the expiry sweep, the maintenance reload and subscription, and one
@@ -766,25 +770,106 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 
 ## Tasks
 
-- [ ] `ticket.rs` and `settings.rs` in `open-shen-transport`: tests with a `todo!()` body, watch
-  them fail, implement (after 004's `sign_server`); tell the `026_GATE_SESSION` owner the API.
-- [ ] `proto/dispatch.proto` with its lock file entries, and the `G.dispatch.gate.heartbeat`
+- [x] `ticket.rs` and `settings.rs` in `open-shen-transport`: tests with a `todo!()` body, watch
+  them fail, implement (after 004's `sign_server`).
+- [ ] Tell the `026_GATE_SESSION` owner the `GateTicket` API (so far only in the run report).
+- [x] `proto/dispatch.proto` with its lock file entries, and the `G.dispatch.gate.heartbeat`
   catalogue constant.
-- [ ] `version.rs` and `config.rs` with `load_config` validation, tests first.
-- [ ] `hotfix.rs`: the built-in revision tests first, then `hotfix_for`.
-- [ ] `gates.rs`: table tests first, then `GateTable`.
+- [x] `version.rs` and `config.rs` with `load_config` validation, tests first.
+- [x] `hotfix.rs`: the built-in revision tests first, then `hotfix_for`.
+- [x] `gates.rs`: table tests first, then `GateTable`.
 - [ ] `maintenance.rs`: tests first, then `Maintenance` and its reload task (after 023's settings
   subjects).
-- [ ] `encrypt_to_server` in `open-shen-crypto` (with 004's owner); `seal.rs` with the test key
+- [x] `encrypt_to_server` in `open-shen-crypto` (with 004's owner); `seal.rs` with the test key
   fixtures, tests first.
-- [ ] `region_list.rs` and `cur_region.rs`: decision and builder tests, the golden region list,
+- [x] `region_list.rs` and `cur_region.rs`: decision and builder tests, the golden region list,
   then implementation (after `RegionInfo` and `QueryCurrRegionHttpRsp` are Base messages with
   `Version::encode_standalone`).
 - [ ] `heartbeat.rs`, `http.rs`, `lib.rs` (`start` with one `Presence` per configured region,
   `run`); the integration test.
-- [ ] Create `src/open-shen-dispatch/INDEX.md` with the in-game checks above.
-- [ ] Full gate from `rust.md`.
+- [x] Create `src/open-shen-dispatch/INDEX.md` with the in-game checks above.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
-None.
+1. The `G.sdk.setting.list` and `G.sdk.setting.changed` lines and their `Setting*` messages:
+   011 adds a catalogue line only with its owning plan, and names 023's `proto/sdk.proto` task
+   for them, while this plan's reload task needs them first. Should this plan add the four
+   `Setting*` messages and the two lines (023 then extends `sdk.proto`), or wait for 023?
+2. `serve_http` (022) serves the router without `into_make_service_with_connect_info`, so no
+   handler sees the peer address: dispatch's `allow_ips` matches only through `X-Forwarded-For`
+   with `trust_forwarded`, and sdk's `ConnectInfo<SocketAddr>` extractor in `register.rs` would
+   answer 500 once served through it. Should `serve_http` add the connect info?
+3. `001_ARCHITECTURE` section 2 lets `open-shen-transport` depend on protobuf, types, proto and
+   common only, but this plan puts the signed `GateTicket` there, so transport now depends on
+   `open-shen-crypto` (and `rsa`, `base64`) for `sign_server` and `verify_server`. Add crypto to
+   transport's row in 001, or keep transport crypto-free and have `encode_signed` and `parse`
+   take the signing and verifying functions from the caller?
+4. The human answer on 023's client IP sets the order `CF-Connecting-IP` from a trusted proxy,
+   then the `X-Forwarded-For` hop per a trusted proxy count, then the peer. This plan has only
+   `trust_forwarded: bool` and still takes the first hop. Does dispatch follow the same order,
+   with which config keys (sdk's, shared?), and does one `client_ip` serve both servers? Until
+   then, behind a proxy that appends to `X-Forwarded-For` (nginx's `$proxy_add_x_forwarded_for`)
+   the first hop is the client's own text, so `X-Forwarded-For: 127.0.0.1` passes the example
+   `allow_ips` and skips a stop window; only a replacing proxy (038's Caddy) is safe.
+5. `choose` counts a pick against `max` through `pending`, and only the gate's next beat clears
+   it, so `max - online` unauthenticated `GET /query_cur_region` calls per beat interval make a
+   capped gate look full and real clients get "No gate available"; each call also costs two RSA
+   private key operations. 001 principle 3 puts rate limits on by default, but this plan names
+   none. Should the cap check use `online` only (with `pending` kept for ordering), should
+   `pending` age out before the next beat, and what limit (per address, needing question 4's
+   client IP, or global, with which config keys) guards the route?
+6. A gate reports liveness and load twice: to node through `ServerHeartbeatReq` (`028_NODE`,
+   `ServerStatus`, expiry by `server_ttl_ms`, least `current + optimistic` with ties to the
+   lowest id) and to dispatch through `GateHeartbeatNotify` (`GateState`, expiry at three
+   self-reported intervals, least `online + pending` with random ties). The two tables can
+   disagree on whether a gate is alive. Keep both, or have dispatch read node's list and drop
+   `GateHeartbeatNotify`?
+
+## Progress
+
+- [11-16-2026] (14:01:59) M1 slice, everything that needs no node presence and no sdk settings
+  rpc. Built `ticket.rs`, `settings.rs` (with `MAINTENANCE_PREFIX`), `proto/dispatch.proto` and
+  `catalogue::dispatch::GATE_HEARTBEAT` in `open-shen-transport`; in dispatch `version.rs`,
+  `config.rs`, `hotfix.rs`, `gates.rs`, `maintenance.rs`, `seal.rs`, `region_list.rs`,
+  `cur_region.rs`, `heartbeat.rs`, `http.rs`, `lib.rs` and the three-line `main.rs`; the first
+  integration test. Every listed unit test was written first and seen failing on `todo!()`.
+  - Not built: one `Presence` per region in `start` (`028_NODE` is not on main); the maintenance
+    reload task and its `G.sdk.setting.*` subscription (open question 1); the integration tests
+    for the fake sdk and the fake nodes. `run` skips `serve_ping`, which fails for global kinds
+    (011 open question 3, since answered: HTTP `/healthz`, below).
+  - Deviations: `Maintenance::apply` and `reload` take `(key, value_json)` pairs instead of the
+    `Setting` message, so the reload task maps `Setting` once it exists. `decide` takes an `Ask`
+    (region, query, client IP) and a `Now` (monotonic gate ms, Unix seconds for windows), since
+    one `now_ms` cannot serve both clocks and the plan's list trips clippy's argument limit.
+    `ForceUpdate`, `Stopped` and `NoGate` carry the client's `Version`, so `NoGate` is encoded
+    per version too. The hotfix is looked up in `build_cur_region`, not carried in `Serve`
+    (clippy's variant size limit). `DispatchState` keys its maps with `HashMap`, as `Region` has
+    no `Ord`. `DispatchError` adds `Proto` and `Http`. No `KeyConfig`: `keys_dir` sits on
+    `DispatchConfig`.
+- [11-16-2026] (14:21:38) Review fixes. An unknown client IP (no peer, nothing trusted forwarded)
+  now matches no allow list, where it was `0.0.0.0` and matched a listed `0.0.0.0`; the stop
+  window in-game check says it needs `trust_forwarded` behind a proxy. `GateTable::expire` logs
+  each expiry itself, so one found by `choose` is logged too. `accept_versions` entries must be
+  in the form `major_minor` prints (`07.2` refused). The cur region answer is decided, signed
+  and sealed under `spawn_blocking`. Clock conversions saturate through `TryFrom`.
+  `StopServerWindow` fields are `begin_unix_secs` and `end_unix_secs`, still `begin` and `end`
+  in JSON and TOML. `GET /healthz` answers 200, per the human answer on 011's global ping. The
+  pending reset and check order tests now fail on the regressions they name, and the golden
+  region list is pinned to `tests/fixtures/region_list.b64`. The `GateTicket::parse` doc says
+  shape is checked before the signature. Open questions 3 and 4 added.
+  - Rejected: bounding `GateTable`'s expired set (server ids come from each server's `[server]
+    id`, and only configured regions reach the table, so both are bounded by the deployment);
+    switching to the last or a counted `X-Forwarded-For` hop (open question 4); reusing
+    `open-shen-crypto`'s test keys (that directory also loads `client/3.der`, which dispatch's
+    unloaded key id test needs absent, and transport's tests would read another crate's
+    fixtures); rewriting the branch history to move the
+    `proto/dispatch.proto` index line and split the `GateTicket` and `StopServerWindow` commit
+    (`commits.md` forbids rebasing a branch this agent did not create).
+  - Deviation: dev-only `tower` (`ServiceExt::oneshot` in `tests/dispatch.rs`), already in the
+    lock through `axum`, is not in the checked crate list above.
+- [11-16-2026] (15:22:18) Cross-branch critique. `trust_forwarded`'s doc now says the proxy must
+  replace `X-Forwarded-*`, never append. Open questions 4 (the spoofable first hop), 5 (`pending`
+  exhaustion and the missing rate limit) and 6 (gate liveness reported to node and to dispatch)
+  carry the rest; none is built, since each needs a design answer. Transport's crypto dependency
+  stays as built, pending open question 3.

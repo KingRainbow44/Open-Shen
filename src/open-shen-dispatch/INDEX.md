@@ -1,0 +1,65 @@
+# Index of `open-shen-dispatch/`
+
+The dispatch server: region list, gate liveness and choice from heartbeats, the sealed cur region
+answer with its signed gate ticket.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `HotfixConfig`,
+  `ResVersionConfigToml`), `load_config` and its checks, the default custom configs.
+- `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
+  `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
+  - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
+    region title, choosing it reaches the door screen, and the gate log shows the first packet
+    decrypted with the region's derived Ec2b.
+  - [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the
+    version taken from it (once v72 maps `gate_ticket`); with a ticket altered in flight, the gate
+    logs the signature failure and falls back to the cmd id.
+  - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (built-in 7.2 revisions only), log in; the
+    client does not start a resource download and enters the world. If it does, record which
+    fields it asked for.
+  - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
+    log in; the client shows the maintenance dialog with the configured message and times. Add
+    your IP; login works again. Run it behind a proxy with `trust_forwarded = true`: served
+    directly, dispatch sees no peer address and the allow list matches nobody.
+  - [ ] **In-game:** with no config window, set one through the admin CLI's maintenance command
+    while dispatch runs; the next login shows the maintenance dialog without a dispatch restart.
+    Clear it; login works again.
+  - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required
+    dialog.
+  - [ ] **In-game:** configure two regions with a gate each; the region list shows both and each
+    login reaches the gate of the region chosen.
+- `src/gates.rs`: `GateTable` (`observe`, `expire`, `choose`), `GateEntry`, `GateAddress`,
+  `Observe`, `Chosen`: least loaded live gate, pending picks, three missed beats expire.
+  - [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log
+    in again until a login lands on it; the first packet decrypts there with no dispatch restart.
+  - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
+    (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
+- `src/heartbeat.rs`: The `G.dispatch.gate.heartbeat` loop into the gate table and the 5 s
+  expiry sweep.
+- `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
+  `hotfix_for`.
+- `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
+  `/query_security_file`, `/healthz`) and `client_ip`.
+- `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `start` and `run`.
+- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
+  `MaintenanceError`.
+- `src/region_list.rs`: `build_region_list` and `base_url`; golden bytes for one region.
+- `src/seal.rs`: `Sealed`, `seal_response` (RSA per `key_id`, else plain), `seal_region_config`,
+  `xor_client_config`.
+  - [ ] **In-game:** with the RSA-sealed `region_custom_config_encrypted`, log in with debug
+    logging in the client tooling and confirm the custom config is applied (for example
+    `showexception` changes the exception popup); if not, send the field empty, record that here,
+    and confirm login still works.
+- `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
+- `tests/dispatch.rs`: A gate beating on the in-process broker is served, then expires (paused
+  time); the region list, security file and health routes through the router.
+- `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
+  `client/2.pem` (`openssl rsa -traditional`).
+- `tests/fixtures/region_list.b64`: The pinned base64 region list of
+  `region_list_golden_bytes_match_for_a_fixed_ec2b`.

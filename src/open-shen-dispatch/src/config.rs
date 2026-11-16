@@ -1,0 +1,280 @@
+use std::collections::{BTreeMap, HashSet};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
+use open_shen_crypto::RsaKeys;
+use open_shen_transport::{Region, StopServerWindow};
+use serde::Deserialize;
+
+use crate::version::{ClientVersion, is_major_minor};
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DispatchConfig {
+    /// Origin the region list points the client at; else taken from the request.
+    pub public_url: Option<String>,
+    /// Only behind a proxy that replaces `X-Forwarded-*` (Caddy does), never one that appends.
+    #[serde(default)]
+    pub trust_forwarded: bool,
+    /// Sent verbatim, never re-serialised: the client is reported to care about key order.
+    #[serde(default = "defaults::client_custom_config")]
+    pub client_custom_config: String,
+    pub http: DispatchHttpConfig,
+    /// From `[crypto]`, set by `load_config`.
+    #[serde(skip)]
+    pub keys_dir: PathBuf,
+    pub regions: BTreeMap<String, RegionConfig>,
+    #[serde(default)]
+    pub hotfix: Vec<HotfixConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DispatchHttpConfig {
+    pub listen: SocketAddr,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegionConfig {
+    pub title: String,
+    /// `RegionSimpleInfo.type`.
+    #[serde(default = "defaults::kind")]
+    pub kind: String,
+    pub dispatch_url: Option<String>,
+    /// `major.minor`, compared with the client's `version` parameter.
+    pub accept_versions: Vec<String>,
+    #[serde(default)]
+    pub force_update_url: String,
+    #[serde(default = "defaults::region_custom_config")]
+    pub region_custom_config: String,
+    /// A runtime `maintenance/<region>` setting replaces it.
+    pub stop_server: Option<StopServerWindow>,
+}
+
+/// The resource and data version fields of `RegionInfo` for one exact client version.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HotfixConfig {
+    pub version: String,
+    #[serde(default)]
+    pub area_type: String,
+    #[serde(default)]
+    pub game_biz: String,
+    #[serde(default)]
+    pub resource_url: String,
+    #[serde(default)]
+    pub resource_url_bak: String,
+    #[serde(default)]
+    pub next_resource_url: String,
+    #[serde(default)]
+    pub data_url: String,
+    #[serde(default)]
+    pub data_url_bak: String,
+    #[serde(default)]
+    pub client_data_version: u32,
+    #[serde(default)]
+    pub client_silence_data_version: u32,
+    #[serde(default)]
+    pub client_data_md5: String,
+    #[serde(default)]
+    pub client_silence_data_md5: String,
+    #[serde(default)]
+    pub client_version_suffix: String,
+    #[serde(default)]
+    pub client_silence_version_suffix: String,
+    pub res_version_config: Option<ResVersionConfigToml>,
+    pub next_res_version_config: Option<ResVersionConfigToml>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ResVersionConfigToml {
+    pub version: u32,
+    pub md5: String,
+    pub release_total_size: String,
+    pub version_suffix: String,
+    pub branch: String,
+    pub relogin: bool,
+}
+
+/// Reads `[dispatch]` and `[crypto]`; the keys are loaded here so a bad one fails startup.
+pub fn load_config(doc: &ConfigDoc) -> Result<DispatchConfig, ConfigError> {
+    let mut config: DispatchConfig = doc.section("dispatch")?;
+    let crypto: CryptoConfig = doc.section_or_default("crypto")?;
+    config.keys_dir = crypto.keys_dir;
+    validate(&config).map_err(|(path, key, detail)| ConfigError::Invalid { path, key, detail })?;
+    Ok(config)
+}
+
+type Invalid = (String, &'static str, String);
+
+fn validate(config: &DispatchConfig) -> Result<(), Invalid> {
+    let top = |key, detail| ("dispatch".to_owned(), key, detail);
+    check_json(&config.client_custom_config)
+        .map_err(|detail| top("client_custom_config", detail))?;
+    for (name, region) in &config.regions {
+        validate_region(name, region)
+            .map_err(|(key, detail)| (format!("dispatch.regions.{name}"), key, detail))?;
+    }
+    let mut versions = HashSet::new();
+    for entry in &config.hotfix {
+        if ClientVersion::parse(&entry.version).is_none() {
+            return Err(top(
+                "hotfix",
+                format!("`{}` is not a client version", entry.version),
+            ));
+        }
+        if !versions.insert(&entry.version) {
+            return Err(top(
+                "hotfix",
+                format!("`{}` is listed twice", entry.version),
+            ));
+        }
+    }
+    RsaKeys::load(&config.keys_dir)
+        .map(drop)
+        .map_err(|error| ("crypto".to_owned(), "keys_dir", error.to_string()))
+}
+
+fn validate_region(name: &str, region: &RegionConfig) -> Result<(), (&'static str, String)> {
+    Region::new(name).map_err(|error| ("regions", format!("`{name}`: {error}")))?;
+    if let Some(bad) = region
+        .accept_versions
+        .iter()
+        .find(|version| !is_major_minor(version))
+    {
+        return Err(("accept_versions", format!("`{bad}` is not major.minor")));
+    }
+    check_json(&region.region_custom_config).map_err(|detail| ("region_custom_config", detail))?;
+    match &region.stop_server {
+        Some(window) if window.begin_unix_secs >= window.end_unix_secs => {
+            Err(("stop_server", "`begin` must be before `end`".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn check_json(text: &str) -> Result<(), String> {
+    serde_json::from_str::<serde::de::IgnoredAny>(text)
+        .map(drop)
+        .map_err(|error| format!("not JSON: {error}"))
+}
+
+mod defaults {
+    pub(super) fn kind() -> String {
+        "DEV_PUBLIC".into()
+    }
+
+    // AstaPS's and Starlight's shared switches, AstaPS's for the cur-region copy.
+    pub(super) fn client_custom_config() -> String {
+        r#"{"sdkenv":"2","checkdevice":"false","loadPatch":"false","showexception":"false","regionConfig":"pm|fk|add","downloadMode":"0","codeSwitch":[4334],"coverSwitch":[40]}"#.into()
+    }
+
+    pub(super) fn region_custom_config() -> String {
+        r#"{"sdkenv":"2","checkdevice":"false","loadPatch":"false","showexception":"false","regionConfig":"pm","downloadMode":"0","codeSwitch":[4334],"coverSwitch":[40,41,42]}"#.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn keys_section() -> String {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
+        format!("[crypto]\nkeys_dir = {:?}\n", dir.display().to_string())
+    }
+
+    fn load(regions: &str, extra: &str) -> Result<DispatchConfig, ConfigError> {
+        let text = format!(
+            "[dispatch]\n{extra}\n[dispatch.http]\nlisten = \"127.0.0.1:8081\"\n{regions}\n{}",
+            keys_section()
+        );
+        load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
+    }
+
+    const DEV: &str =
+        "[dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n";
+
+    fn rejected_key(result: Result<DispatchConfig, ConfigError>) -> &'static str {
+        match result {
+            Err(ConfigError::Invalid { key, .. }) => key,
+            Err(other) => panic!("expected an invalid key, got {other}"),
+            Ok(_) => panic!("expected an invalid key, the config loaded"),
+        }
+    }
+
+    #[test]
+    fn a_minimal_region_loads_with_its_defaults() {
+        let config = load(DEV, "").unwrap();
+        let dev = &config.regions["dev"];
+        assert_eq!(dev.kind, "DEV_PUBLIC");
+        assert!(dev.stop_server.is_none() && dev.dispatch_url.is_none());
+        assert!(!config.trust_forwarded);
+        assert!(config.keys_dir.ends_with("tests/fixtures/keys"));
+    }
+
+    #[test]
+    fn load_config_rejects_a_region_named_global() {
+        let global = DEV.replace("regions.dev", "regions.global");
+        assert_eq!(rejected_key(load(&global, "")), "regions");
+        let upper = DEV.replace("regions.dev", "regions.Dev");
+        assert_eq!(rejected_key(load(&upper, "")), "regions");
+    }
+
+    #[test]
+    fn load_config_rejects_an_accept_version_without_minor() {
+        let major = DEV.replace("[\"7.2\"]", "[\"7\"]");
+        assert_eq!(rejected_key(load(&major, "")), "accept_versions");
+        let full = DEV.replace("[\"7.2\"]", "[\"7.2.0\"]");
+        assert_eq!(rejected_key(load(&full, "")), "accept_versions");
+    }
+
+    #[test]
+    fn load_config_rejects_custom_config_that_is_not_json() {
+        let client = load(DEV, "client_custom_config = '{\"sdkenv\":'");
+        assert_eq!(rejected_key(client), "client_custom_config");
+        let region = format!("{DEV}region_custom_config = 'sdkenv=2'\n");
+        assert_eq!(rejected_key(load(&region, "")), "region_custom_config");
+    }
+
+    #[test]
+    fn load_config_rejects_an_inverted_stop_window_and_bad_hotfix_versions() {
+        let window = format!("{DEV}[dispatch.regions.dev.stop_server]\nbegin = 20\nend = 20\n");
+        assert_eq!(rejected_key(load(&window, "")), "stop_server");
+        let ok = format!("{DEV}[dispatch.regions.dev.stop_server]\nbegin = 10\nend = 20\n");
+        assert!(load(&ok, "").is_ok());
+        let entry = |version: &str| format!("[[dispatch.hotfix]]\nversion = \"{version}\"\n");
+        let bad = format!("{DEV}{}", entry("7.2.0"));
+        assert_eq!(rejected_key(load(&bad, "")), "hotfix");
+        let twice = format!("{DEV}{}{}", entry("OSRELWin7.2.0"), entry("OSRELWin7.2.0"));
+        assert_eq!(rejected_key(load(&twice, "")), "hotfix");
+        let once = format!("{DEV}{}", entry("OSRELWin7.2.0"));
+        assert_eq!(load(&once, "").unwrap().hotfix.len(), 1);
+    }
+
+    #[test]
+    fn load_config_rejects_a_keys_dir_without_keys() {
+        let text = format!(
+            "[dispatch]\n[dispatch.http]\nlisten = \"127.0.0.1:8081\"\n{DEV}\
+             [crypto]\nkeys_dir = \"does/not/exist\"\n"
+        );
+        let result = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap());
+        assert_eq!(rejected_key(result), "keys_dir");
+    }
+
+    #[test]
+    fn default_custom_configs_carry_the_agreed_code_and_cover_switches() {
+        assert_eq!(
+            defaults::client_custom_config(),
+            r#"{"sdkenv":"2","checkdevice":"false","loadPatch":"false","showexception":"false","regionConfig":"pm|fk|add","downloadMode":"0","codeSwitch":[4334],"coverSwitch":[40]}"#
+        );
+        assert_eq!(
+            defaults::region_custom_config(),
+            r#"{"sdkenv":"2","checkdevice":"false","loadPatch":"false","showexception":"false","regionConfig":"pm","downloadMode":"0","codeSwitch":[4334],"coverSwitch":[40,41,42]}"#
+        );
+    }
+}

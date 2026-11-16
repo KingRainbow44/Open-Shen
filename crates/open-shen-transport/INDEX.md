@@ -12,6 +12,7 @@ the `Broker` handle and its hub and in-process backends.
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, import, bans and deletes, wish history.
+- `proto/dispatch.proto`: `GateHeartbeatNotify` and `GateState`, what each gate tells dispatch.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
@@ -22,7 +23,7 @@ the `Broker` handle and its hub and in-process backends.
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
-  `game::PLAYER_KICK`, every `node::*` subject, `server::PING`.
+  `dispatch::GATE_HEARTBEAT`, `game::PLAYER_KICK`, every `node::*` subject, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
@@ -44,9 +45,15 @@ the `Broker` handle and its hub and in-process backends.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.
+- `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
+  `maintenance_key`.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
+- `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server
+  key) and `TicketError`.
 - `src/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.
+- `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each
+  a `server.pem` and a `client/2.pem` (`openssl rsa -traditional`).

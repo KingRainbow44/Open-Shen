@@ -1969,6 +1969,25 @@ dependencies = [
 [[package]]
 name = "open-shen-dispatch"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "open-shen-bootstrap",
+ "open-shen-crypto",
+ "open-shen-proto",
+ "open-shen-transport",
+ "open-shen-types",
+ "rand 0.10.4",
+ "rsa",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tower",
+ "tracing",
+]
 
 [[package]]
 name = "open-shen-ecs"
@@ -2233,15 +2252,18 @@ dependencies = [
 name = "open-shen-transport"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "hmac",
  "metrics",
  "metrics-util",
  "open-shen-common",
+ "open-shen-crypto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-types",
  "rand 0.10.4",
+ "rsa",
  "serde",
  "sha2 0.11.1",
  "thiserror",

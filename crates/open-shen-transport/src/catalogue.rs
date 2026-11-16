@@ -58,6 +58,15 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "gacha.list");
 }
 
+pub mod dispatch {
+    use crate::proto::GateHeartbeatNotify;
+    use crate::typed::Topic;
+
+    /// `G.dispatch.gate.heartbeat`, fan-out so every dispatch instance keeps its own gate table.
+    pub const GATE_HEARTBEAT: Topic<GateHeartbeatNotify> =
+        Topic::new(crate::identity::ServiceKind::Dispatch, "gate.heartbeat");
+}
+
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::KickPlayerNotify;
@@ -142,6 +151,7 @@ mod tests {
         let mut subjects: Vec<Subject> = regional
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
             .collect();
+        subjects.push(dispatch::GATE_HEARTBEAT.to(&dev).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.extend(node_subjects(&dev));
         subjects
