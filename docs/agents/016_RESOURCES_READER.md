@@ -164,8 +164,8 @@ pub enum PackError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{} resource errors; first: {}", .0.len(), .0[0])]
 pub struct LoadError(pub Vec<PackError>);
+// Display: "{n} resource errors; first: {error}", or "0 resource errors" when empty.
 ```
 
 `Json` is built from `serde_json::Error::line()` and `column()`, so a broken row points at its place
@@ -348,3 +348,9 @@ None.
   `Presence` (018's format 1.0 packs have no `Server/<Area>/<Kind>/` directories), whether
   `LoadError` keeps its public field given its `Display` panics when empty, and where the in-game
   item lives until `load.rs` exists.
+- [11-16-2026] (07:10:00) Cross-branch critique. `LoadError`'s `Display` is hand-written so an
+  empty list prints `0 resource errors` instead of panicking on `.0[0]`; the public field stays,
+  since 030 and the plan name it. `ResourcePack`, `ResourcePack::load` and `scripts_root()` still
+  wait for 017's `Area` (016 and 017 depend on each other; the plan owner decides which lands the
+  first `Area`). 019's `ScriptCache::preload` takes a `&Path`, so the Lua crate is not blocked;
+  only 030's wiring is, and `PackDir::scripts_root()` returns the same path meanwhile.
