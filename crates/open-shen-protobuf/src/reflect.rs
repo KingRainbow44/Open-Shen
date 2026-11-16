@@ -219,8 +219,12 @@ fn encode_payload(
     let bytes = match body {
         PayloadBody::Raw(bytes) => bytes,
         PayloadBody::Message(inner) => {
-            if let Some(target) = payload_target(payload, argument) {
-                encode_message(n, target, inner, &mut typed, drops);
+            match payload_target(payload, argument) {
+                Some(target) if deliverable(n, target, inner) => {
+                    encode_message(n, target, inner, &mut typed, drops);
+                }
+                Some(_) => drops.raw_entries += 1,
+                None => {}
             }
             &typed
         }

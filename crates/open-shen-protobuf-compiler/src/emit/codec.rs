@@ -1094,26 +1094,31 @@ impl Codec<'_> {
                 continue;
             }
             let leaf = Leaf::Message(variant.message);
+            let encode = self.fn_name_or_trait("encode", &leaf);
             w.open(format!("{path}::{}(v) => {{", variant.rust_name));
-            w.line(format!(
-                "let inner = {}(v);",
-                self.fn_name_or_trait("len", &leaf)
-            ));
-            w.open("if inner != 0 {");
-            match mode {
-                Mode::Len => w.line(format!(
-                    "len += {tag_len} + {RT}::encode::bytes_len(inner);"
-                )),
-                Mode::Encode { .. } => {
-                    w.line(put_tag(wire.number, WIRE_LEN));
-                    w.line(format!("{RT}::encode::put_varint(out, inner as u64);"));
-                    w.line(format!(
-                        "{}(v, out);",
-                        self.fn_name_or_trait("encode", &leaf)
-                    ));
+            self.delivered(w, variant.message, mode, |w| {
+                w.line(format!(
+                    "let inner = {}(v);",
+                    self.fn_name_or_trait("len", &leaf)
+                ));
+                w.open("if inner != 0 {");
+                match mode {
+                    Mode::Len => w.line(format!(
+                        "len += {tag_len} + {RT}::encode::bytes_len(inner);"
+                    )),
+                    Mode::Encode { .. } => {
+                        w.line(put_tag(wire.number, WIRE_LEN));
+                        w.line(format!("{RT}::encode::put_varint(out, inner as u64);"));
+                        w.line(format!("{encode}(v, out);"));
+                    }
                 }
-            }
-            w.close("}");
+                if mode == (Mode::Encode { count: true }) {
+                    // Encoding nothing still counts what the inner encode leaves out.
+                    w.reopen("} else {");
+                    w.line(format!("{encode}(v, &mut ::std::vec::Vec::new());"));
+                }
+                w.close("}");
+            });
             w.close("}");
         }
         w.close("}");
