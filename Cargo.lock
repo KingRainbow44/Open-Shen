@@ -1833,6 +1833,7 @@ name = "open-shen-sdk"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-data",
  "open-shen-transport",

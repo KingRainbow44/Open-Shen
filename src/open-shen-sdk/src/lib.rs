@@ -2,3 +2,5 @@
 
 pub mod accounts;
 pub mod config;
+
+pub use config::{SdkConfig, load_config};

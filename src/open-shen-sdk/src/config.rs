@@ -1,4 +1,69 @@
+use std::collections::HashSet;
+use std::net::SocketAddr;
+use std::path::Path;
+
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
+use open_shen_crypto::PasswordKey;
+use open_shen_data::DatabaseConfig;
+use open_shen_transport::Region;
+use open_shen_types::PermissionSet;
 use serde::Deserialize;
+use zeroize::Zeroizing;
+
+const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SdkConfig {
+    /// Every region whose node lists this sdk; sdk serves every region's players either way.
+    #[serde(default)]
+    pub regions: Vec<String>,
+    #[serde(default)]
+    pub auto_create: bool,
+    #[serde(default)]
+    pub registration: Registration,
+    #[serde(default)]
+    pub password_transport: PasswordTransport,
+    /// Copied into each new account; existing accounts keep the set they were created with.
+    #[serde(default)]
+    pub default_permissions: Vec<String>,
+    #[serde(default = "defaults::session_ttl")]
+    pub session_token_ttl_secs: u64,
+    #[serde(default = "defaults::combo_ttl")]
+    pub combo_token_ttl_secs: u64,
+    #[serde(default = "defaults::authkey_ttl")]
+    pub authkey_ttl_secs: u64,
+    #[serde(default = "defaults::delete_grace")]
+    pub delete_grace_secs: u64,
+    #[serde(default = "defaults::login_failures_per_account")]
+    pub login_failures_per_account: u32,
+    #[serde(default = "defaults::login_failures_per_address")]
+    pub login_failures_per_address: u32,
+    /// 0 keeps audit rows forever.
+    #[serde(default = "defaults::audit_keep_days")]
+    pub audit_keep_days: u32,
+    /// Required when `registration = "open"`.
+    pub turnstile: Option<TurnstileConfig>,
+    pub http: SdkHttpConfig,
+    pub database: DatabaseConfig,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnstileConfig {
+    pub site_key: String,
+    pub secret: Option<String>,
+    pub secret_env: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SdkHttpConfig {
+    pub listen: SocketAddr,
+    /// True behind the Compose proxy: the client address is the first `X-Forwarded-For` hop.
+    #[serde(default)]
+    pub trust_forwarded_for: bool,
+}
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -14,4 +79,250 @@ pub enum PasswordTransport {
     #[default]
     Rsa,
     RsaOrPlain,
+}
+
+impl TurnstileConfig {
+    /// The error text names the variable, never a value.
+    pub fn secret(&self) -> Result<Zeroizing<String>, String> {
+        let secret = match (&self.secret, &self.secret_env) {
+            (Some(secret), None) => secret.clone(),
+            (None, Some(name)) => std::env::var(name)
+                .map_err(|_| format!("environment variable `{name}` is not set"))?,
+            _ => return Err("set exactly one of `secret` and `secret_env`".into()),
+        };
+        if secret.is_empty() {
+            return Err("the secret is empty".into());
+        }
+        Ok(Zeroizing::new(secret))
+    }
+}
+
+impl SdkConfig {
+    pub fn default_permission_set(&self) -> Result<PermissionSet, String> {
+        PermissionSet::parse(&self.default_permissions.join(",")).map_err(|error| error.to_string())
+    }
+}
+
+/// Reads `[sdk]` and `[crypto]`; the password key is loaded here so a bad one fails startup.
+pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
+    let config: SdkConfig = doc.section("sdk")?;
+    let crypto: CryptoConfig = doc.section_or_default("crypto")?;
+    validate(&config, &crypto).map_err(|(key, detail)| ConfigError::Invalid {
+        path: "sdk".into(),
+        key,
+        detail,
+    })?;
+    Ok(config)
+}
+
+/// `pem` or `der` under `keys_dir`, never both.
+pub fn load_password_key(keys_dir: &Path) -> Result<PasswordKey, String> {
+    let found: Vec<_> = PASSWORD_KEY_FILES
+        .iter()
+        .map(|name| keys_dir.join(name))
+        .filter(|path| path.exists())
+        .collect();
+    match found.as_slice() {
+        [path] => PasswordKey::load(path).map_err(|error| error.to_string()),
+        [] => Err(format!(
+            "no password.pem or password.der in {}",
+            keys_dir.display()
+        )),
+        _ => Err(format!(
+            "{} holds both password.pem and password.der",
+            keys_dir.display()
+        )),
+    }
+}
+
+fn validate(config: &SdkConfig, crypto: &CryptoConfig) -> Result<(), (&'static str, String)> {
+    let mut seen = HashSet::new();
+    for region in &config.regions {
+        Region::new(region).map_err(|error| ("regions", error.to_string()))?;
+        if !seen.insert(region) {
+            return Err(("regions", format!("`{region}` is listed twice")));
+        }
+    }
+    if config.password_transport == PasswordTransport::Rsa {
+        load_password_key(&crypto.keys_dir).map_err(|detail| ("password_transport", detail))?;
+    }
+    config
+        .default_permission_set()
+        .map_err(|detail| ("default_permissions", detail))?;
+    let nonzero = [
+        ("session_token_ttl_secs", config.session_token_ttl_secs),
+        ("combo_token_ttl_secs", config.combo_token_ttl_secs),
+        ("authkey_ttl_secs", config.authkey_ttl_secs),
+        ("delete_grace_secs", config.delete_grace_secs),
+        (
+            "login_failures_per_account",
+            config.login_failures_per_account.into(),
+        ),
+        (
+            "login_failures_per_address",
+            config.login_failures_per_address.into(),
+        ),
+    ];
+    if let Some((key, _)) = nonzero.into_iter().find(|&(_, value)| value == 0) {
+        return Err((key, "must be above 0".into()));
+    }
+    match (&config.turnstile, config.registration) {
+        (None, Registration::Open) => Err((
+            "turnstile",
+            "registration = \"open\" needs [sdk.turnstile]".into(),
+        )),
+        (Some(turnstile), _) => turnstile
+            .secret()
+            .map(drop)
+            .map_err(|detail| ("turnstile", detail)),
+        (None, Registration::Closed) => Ok(()),
+    }
+}
+
+mod defaults {
+    pub(super) fn session_ttl() -> u64 {
+        30 * 24 * 60 * 60
+    }
+
+    pub(super) fn combo_ttl() -> u64 {
+        24 * 60 * 60
+    }
+
+    pub(super) fn authkey_ttl() -> u64 {
+        24 * 60 * 60
+    }
+
+    pub(super) fn delete_grace() -> u64 {
+        7 * 24 * 60 * 60
+    }
+
+    pub(super) fn login_failures_per_account() -> u32 {
+        5
+    }
+
+    pub(super) fn login_failures_per_address() -> u32 {
+        20
+    }
+
+    pub(super) fn audit_keep_days() -> u32 {
+        365
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    const BASE: &str = r#"
+[sdk]
+password_transport = "rsa_or_plain"
+[sdk.http]
+listen = "127.0.0.1:8080"
+[sdk.database]
+url = "sqlite::memory:"
+"#;
+
+    fn load(extra_sdk: &str, rest: &str) -> Result<SdkConfig, ConfigError> {
+        let text = BASE.replacen("[sdk]\n", &format!("[sdk]\n{extra_sdk}\n"), 1);
+        let doc = ConfigDoc::from_parts(&format!("{text}\n{rest}"), Vec::new()).unwrap();
+        load_config(&doc)
+    }
+
+    fn rejected_key(result: Result<SdkConfig, ConfigError>) -> &'static str {
+        match result {
+            Err(ConfigError::Invalid { key, .. }) => key,
+            Err(other) => panic!("expected an invalid key, got {other}"),
+            Ok(_) => panic!("expected an invalid key, the config loaded"),
+        }
+    }
+
+    fn fixture_keys() -> String {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
+        format!("[crypto]\nkeys_dir = {:?}", dir.display().to_string())
+    }
+
+    #[test]
+    fn the_defaults_load_from_the_minimal_sections() {
+        let config = load("", "").unwrap();
+        assert!(!config.auto_create);
+        assert_eq!(config.registration, Registration::Closed);
+        assert_eq!(config.session_token_ttl_secs, 2_592_000);
+        assert_eq!(config.combo_token_ttl_secs, 86_400);
+        assert_eq!(config.delete_grace_secs, 604_800);
+        assert_eq!(config.login_failures_per_account, 5);
+        assert_eq!(config.login_failures_per_address, 20);
+        assert!(!config.http.trust_forwarded_for);
+    }
+
+    #[test]
+    fn open_registration_without_turnstile_fails_to_load() {
+        let result = load(r#"registration = "open""#, "");
+        assert_eq!(rejected_key(result), "turnstile");
+        let with = "[sdk.turnstile]\nsite_key = \"1x00000000000000000000AA\"\nsecret = \"s\"";
+        assert!(load(r#"registration = "open""#, with).is_ok());
+    }
+
+    #[test]
+    fn turnstile_needs_exactly_one_of_secret_and_secret_env() {
+        let section = |keys: &str| format!("[sdk.turnstile]\nsite_key = \"k\"\n{keys}");
+        let both = section("secret = \"s\"\nsecret_env = \"PATH\"");
+        assert_eq!(rejected_key(load("", &both)), "turnstile");
+        assert_eq!(rejected_key(load("", &section(""))), "turnstile");
+        let unset = section("secret_env = \"OPEN_SHEN_TEST_UNSET_TURNSTILE_SECRET\"");
+        assert_eq!(rejected_key(load("", &unset)), "turnstile");
+        assert!(load("", &section("secret_env = \"PATH\"")).is_ok());
+        assert!(load("", &section("secret = \"s\"")).is_ok());
+    }
+
+    #[test]
+    fn load_config_rejects_a_region_named_global_or_listed_twice() {
+        assert_eq!(rejected_key(load(r#"regions = ["global"]"#, "")), "regions");
+        assert_eq!(
+            rejected_key(load(r#"regions = ["dev", "dev"]"#, "")),
+            "regions"
+        );
+        assert_eq!(rejected_key(load(r#"regions = ["Dev"]"#, "")), "regions");
+        assert_eq!(
+            load(r#"regions = ["dev", "eu"]"#, "")
+                .unwrap()
+                .regions
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn zero_ttls_grace_and_limits_fail_to_load() {
+        for key in [
+            "session_token_ttl_secs",
+            "combo_token_ttl_secs",
+            "authkey_ttl_secs",
+            "delete_grace_secs",
+            "login_failures_per_account",
+            "login_failures_per_address",
+        ] {
+            assert_eq!(rejected_key(load(&format!("{key} = 0"), "")), key);
+        }
+        assert!(load("audit_keep_days = 0", "").is_ok());
+    }
+
+    #[test]
+    fn a_default_permission_that_does_not_parse_fails_to_load() {
+        let result = load(r#"default_permissions = ["player.*", "Bad Node"]"#, "");
+        assert_eq!(rejected_key(result), "default_permissions");
+        assert!(load(r#"default_permissions = ["*", "-admin.*"]"#, "").is_ok());
+    }
+
+    #[test]
+    fn the_rsa_transport_needs_a_password_key_that_parses() {
+        let rsa = r#"password_transport = "rsa""#;
+        let text = BASE.replace(r#"password_transport = "rsa_or_plain""#, rsa);
+        let doc = ConfigDoc::from_parts(&format!("{text}\n{}", fixture_keys()), Vec::new());
+        assert!(load_config(&doc.unwrap()).is_ok());
+        let missing = "[crypto]\nkeys_dir = \"does/not/exist\"";
+        let doc = ConfigDoc::from_parts(&format!("{text}\n{missing}"), Vec::new()).unwrap();
+        assert_eq!(rejected_key(load_config(&doc)), "password_transport");
+    }
 }
