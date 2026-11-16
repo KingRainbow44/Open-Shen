@@ -89,7 +89,7 @@ impl EntityId {
     /// `category << shift | index`; None when the index or category does not fit that layout.
     #[must_use]
     pub const fn to_wire(self, shift: u32) -> Option<u32> {
-        if shift > u32::BITS || self.index() as u64 >= 1 << shift {
+        if shift >= u32::BITS || self.index() as u64 >= 1 << shift {
             return None;
         }
         let wire = (self.category_code() as u64) << shift | self.index() as u64;
@@ -102,7 +102,7 @@ impl EntityId {
     /// The inverse; None when the category exceeds 31 or the index exceeds `MAX_INDEX`.
     #[must_use]
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self> {
-        if shift > u32::BITS {
+        if shift >= u32::BITS {
             return None;
         }
         let wire = wire as u64;
@@ -243,7 +243,7 @@ mod tests {
         );
         let eye_point = EntityId::new(EntityCategory::EyePoint, 1).unwrap();
         assert_eq!(eye_point.to_wire(29), None);
-        assert_eq!(avatar(1).to_wire(33), None);
+        assert_eq!(EntityId::from_raw(1).to_wire(32), None);
     }
 
     #[test]
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn from_wire_refuses_an_index_above_max_index() {
         assert_eq!(EntityId::from_wire(1 << 27, 28), None);
-        assert_eq!(EntityId::from_wire(1, 33), None);
+        assert_eq!(EntityId::from_wire(1, 32), None);
     }
 
     #[test]
