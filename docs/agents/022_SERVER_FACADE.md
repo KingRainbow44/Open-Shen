@@ -1024,14 +1024,14 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-bootstrap` with `Cargo.toml` and an empty `lib.rs`, add it and the
+- [x] Create `crates/open-shen-bootstrap` with `Cargo.toml` and an empty `lib.rs`, add it and the
   workspace dependencies above in sorted position; create its `INDEX.md`.
-- [ ] `env.rs`: write the overlay tests with a `todo!()` body, watch them fail, implement.
+- [x] `env.rs`: write the overlay tests with a `todo!()` body, watch them fail, implement.
 - [ ] `doc.rs` and `common.rs`: tests, then `ConfigDoc`, `ConfigError`, `CommonConfig`.
-- [ ] `args.rs`, `entry.rs::classify`: tests, then implementation.
+- [x] `args.rs`, `entry.rs::classify`: tests, then implementation.
 - [ ] `metrics.rs`: config tests, then `install_metrics`, checked against the 0.18.3 docs.
 - [ ] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
-- [ ] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
+- [x] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
 - [ ] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
   lib gains `load_config` and `run` (each server plan's own task; this one lands the helper).
 - [ ] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
@@ -1055,3 +1055,15 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (07:58:30) Bootstrap slice landed without `open-shen-transport` (011, 012), which
+  is still an empty crate. Built: `ConfigDoc`, `ConfigSource`, `ConfigError`, the environment
+  overlay, `LoggingConfig`, `LogFormat`, `CryptoConfig`, `MetricsConfig`, `parse_args`, `Exit`,
+  `classify`, `init_logging`, `ShutdownSignal`, `serve_http`. Waiting on 011 and 012:
+  `ServerSection` (`Region`), `CommonConfig` (`BrokerConfig`, `Identity`), `install_metrics` and
+  `MetricsError` (their labels come from `ServerSection`), `health::probe`, `entry::main`, and the
+  `common.rs` and `disabled_metrics_install_no_recorder` tests. `ConfigDoc::from_parts` records no
+  source (`source()` is `None`) and names its parse errors `<inline>`. The workspace has no
+  `open-shen-bootstrap` path entry yet; its first consumer adds it.
