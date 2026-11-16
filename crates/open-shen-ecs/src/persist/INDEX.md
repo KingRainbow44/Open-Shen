@@ -1,7 +1,7 @@
 # Index of `persist/`
 
 The persistence registry: per-tag save and load entries, the in-memory envelope, dirty tracking,
-restoring roots from an envelope.
+restoring roots from an envelope and moving a player out of a world.
 
 ## Notes
 
@@ -14,6 +14,7 @@ restoring roots from an envelope.
   fix-up, unclaimed objects despawned, atomic restore.
 - `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
 - `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
+- `moving.rs`: `extract_player`, snapshot then recursive despawn.
 - `save.rs`: `SaveCx`, `DirtyCx`, `changed_on_root`, `changed_on_objects`, `SaveCursor`,
   `needs_save`, `snapshot`, `mark_dirty`.
   - [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the

@@ -1,8 +1,9 @@
-//! Per-tag save and load functions, dirty tracking and restoring roots.
+//! Per-tag save and load functions, dirty tracking, restoring roots and moving players.
 
 mod envelope;
 mod load;
 mod migrate;
+mod moving;
 mod save;
 mod tag;
 #[cfg(test)]
@@ -15,6 +16,7 @@ use open_shen_types::{Guid, Uid};
 pub use envelope::{PreservedComponents, SaveEnvelope, StoredBlob};
 pub use load::{LoadCx, WorldRole, restore_into, restore_player};
 pub use migrate::{MigrateError, MigrationStep, SchemaVersion, migrate};
+pub use moving::extract_player;
 pub use save::{
     DirtyCx, SaveCursor, SaveCx, SaveNeed, SaveOutcome, changed_on_objects, changed_on_root,
     mark_dirty, needs_save, snapshot,
