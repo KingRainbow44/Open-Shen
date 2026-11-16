@@ -1089,25 +1089,61 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 
 ## Tasks
 
-- [ ] `0002_accounts.sql` and `0007_sdk_settings_audit.sql` for both backends and their `014`
+- [x] `0002_accounts.sql` and `0007_sdk_settings_audit.sql` for both backends and their `014`
   ledger rows, `TokenKind` and store additions, with both migration tests.
-- [ ] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
+- [x] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
   implement; add the test RSA key fixture.
 - [ ] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
   `start`.
-- [ ] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
-- [ ] `accounts/mod.rs`: write the integration tests above, then `Accounts`, including ban,
+- [x] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
+- [x] `accounts/mod.rs`: write the integration tests above, then `Accounts`, including ban,
   delete, reactivate and the authkey.
 - [ ] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
 - [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
   pruning).
 - [ ] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
   constants for the `G.sdk.*` lines, `broker.rs` with the broker integration tests.
-- [ ] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
-- [ ] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
-- [ ] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
+- [x] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
+- [x] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
+- [x] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (11:27:18) M1 slice, broker-independent part. Built `name.rs`, `token.rs`,
+  `password.rs` (with `tests/fixtures/keys/password.der`), `standing.rs`, `authkey.rs`,
+  `limiter.rs`, `config.rs` with `load_config`, `accounts/mod.rs`, `sweep.rs`, `settings.rs`,
+  `http/turnstile.rs`, `http/register.rs` with `static/register.html`, `broker::retcode` and
+  `INDEX.md` with the in-game checks. Every listed unit and integration test that does not need
+  the broker was seen failing on `todo!()` first, except the two migration tests: 014 had
+  already shipped `0002`, `0007`, `TokenKind::Authkey` and the store additions, so those pass on
+  arrival. Gate passed for this slice; the gate task stays open until the broker tasks land.
+- Deviations: `PasswordError::NoKey` (an encrypted password while no key is loaded, possible
+  under `rsa_or_plain`); `TokenTtl` carries `authkey`; `issue_authkey` returns
+  `(Authkey, UnixMillis)`, since an authkey is not a 32-character `TokenSecret`; `Authkey` keeps
+  its parsed region and uid; `Accounts` holds `Arc<Store>` (`Store` is not `Clone`), built with
+  `Accounts::new(store, &config, key)`, changes read from `Accounts::changes`; `SettingError`
+  is `NotJson`, `TooLarge`, `Store`; `load_password_key` takes `password.pem` or `password.der`
+  and refuses both. `http/register.rs` has its own `Register` state and `router()` until 024's
+  `SdkState` exists, and holds `client_ip`.
+- Test changes: the sweep is tested through `Accounts::sweep(now)` with explicit times; a
+  paused-clock test of `run_sweep` was dropped because tokio's auto-advance fires sqlx's pool
+  acquire timeout (`PoolTimedOut`).
+  `a_banned_account_is_refused_at_verify_token_with_account_freeze` bans through the store, since `Accounts::ban` revokes the combo token first and verify then
+  answers `TOKEN_ERROR`. Without a broker, `banning_an_account_sends_account_changed_with_banned`,
+  `setting_permissions_sends_account_changed` and `a_setting_put_is_listed_by_prefix` check the
+  `changes()` channel or the store instead of a publish.
+- Not built: `start`, `run`, `SdkError` and one `Presence` per region (028's `Presence`, 011's
+  `Broker`, 022's `run`); `proto/sdk.proto`, its lock lines, the `G.sdk.*` catalogue constants and
+  the rpc handlers (011's `Broker` and `catalogue.rs` are not on this branch);
+  `verify_token_over_the_broker_returns_the_account_with_its_permissions` and
+  `sdk_registers_with_the_node_of_each_configured_region`; `audit.rs`, its tests and the sweep's
+  audit retention (the roadmap puts the audit table in M6 with 035).
+- Found: bootstrap's `serve_http` serves the router without `ConnectInfo`, so
+  `/account/register` (and 024's client address) needs it served through
+  `into_make_service_with_connect_info::<SocketAddr>`. `create_account` leaves
+  `password_changed_at` at 0; this plan does not say whether a new account sets it.
