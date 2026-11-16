@@ -1096,8 +1096,8 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [ ] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
   `start`.
 - [x] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
-- [x] `accounts/mod.rs`: write the integration tests above, then `Accounts`, including ban,
-  delete, reactivate and the authkey.
+- [x] `accounts/mod.rs`: write the integration tests above that need neither the broker nor the
+  audit table, then `Accounts`, including ban, delete, reactivate and the authkey.
 - [ ] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
 - [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
   pruning).
@@ -1110,7 +1110,13 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 
 ## Open questions
 
-None.
+- `ban` with `BanUntil::At(t)` where `t <= now` revokes the tokens and sends `Banned`, yet the
+  account reads `Active`. Refuse it (with which retcode), or treat it as an unban?
+- Should `delete` (and `ban`) also revoke authkeys? Today an authkey issued before a delete or a
+  ban works again after `reactivate` or `unban`, until it expires.
+- `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
+  `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
+  bans through the store (a ban racing a combo issue). Keep that, or change the design?
 
 ## Progress
 
@@ -1148,3 +1154,15 @@ None.
   `/account/register` (and 024's client address) needs it served through
   `into_make_service_with_connect_info::<SocketAddr>`. `create_account` leaves
   `password_changed_at` at 0; this plan does not say whether a new account sets it.
+- [11-16-2026] (11:44:39) Review fixes. `set_permissions` and `set_country` now write one column
+  each through 014's new `set_account_permissions` and `set_account_country`, so they cannot
+  undo each other. Logins reserve their limiter slot (`LoginLimiter::reserve`, a `Reserved`
+  guard) before the password check, so parallel guesses no longer outrun the limits;
+  `LoginLimiter::new` takes `NonZeroU32`. Throttled-login `info!` lines use the power-of-two gate
+  from `rust.md`. A repeat `delete` keeps the first grace and sends nothing; `reactivate` past
+  `purge_after` is `UnknownAccount` even before the sweep. `/account/register` 404s whenever
+  `sdk.registration` is closed, Turnstile or not. `RegisterLimiter` counts IPv6 per /64, like
+  the login limiter. `TurnstileConfig`'s `Debug` hides the secret. `run_sweep` sweeps at start,
+  then hourly. Rejected: counting malformed registration POSTs (axum's `Form` rejects them before
+  any siteverify or Argon2 work), and the `expect`s in `Accounts::new` (config invariants
+  `load_config` checks, now named in its doc). Gate passed.
