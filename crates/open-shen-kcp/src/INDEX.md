@@ -14,7 +14,8 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
   limit, `pin_peer_address`, `max_pending_sessions`) and the fixed `nodelay` constants.
 - `control.rs`: `Control`, one session's ARQ state ported from Starlight's `Kcp`: message mode,
   `nodelay`, no cwnd, atomic datagram validation, `LinkState` that clears on the late ack.
-- `error.rs`: `KcpError` for callers, `Rejection` for dropped inbound datagrams.
+- `error.rs`: `KcpError` for callers, `Rejection` for dropped inbound datagrams and
+  segments.
 - `handshake.rs`: `Handshake`, the 20-byte connect, establish and disconnect frames, and their
   magics.
 - `lib.rs`: Re-exports only.
