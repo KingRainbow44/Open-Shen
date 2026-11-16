@@ -221,6 +221,7 @@ suite!(
         creating_an_account_with_a_taken_username_returns_username_taken,
         usernames_and_emails_are_matched_case_insensitively,
         permissions_round_trip_through_the_account_row,
+        updating_an_account_from_a_stale_row_keeps_its_ban_and_delete,
         expired_tokens_are_deleted_and_live_ones_kept,
         allocate_uid_returns_the_same_uid_for_the_same_account,
         the_first_allocated_uid_is_the_configured_first_uid,
@@ -469,6 +470,30 @@ async fn permissions_round_trip_through_the_account_row(db: &TestDb) {
     assert_eq!(stored.country, "SE");
     assert_eq!(stored.password_changed_at, UnixMillis(7));
     assert_eq!(stored.updated_at, UnixMillis(9));
+}
+
+async fn updating_an_account_from_a_stale_row_keeps_its_ban_and_delete(db: &TestDb) {
+    let store = db.store().await;
+    let mut stale = account(&store, "keqing").await;
+    store
+        .set_account_ban(stale.id, Some(BAN_PERMANENT), "botting")
+        .await
+        .unwrap();
+    store
+        .mark_account_deleted(stale.id, UnixMillis(10), UnixMillis(20))
+        .await
+        .unwrap();
+
+    stale.country = "CN".into();
+    store.update_account(&stale, UnixMillis(30)).await.unwrap();
+    let stored = store.account_by_id(stale.id).await.unwrap().unwrap();
+    assert_eq!(stored.country, "CN");
+    assert_eq!(stored.banned_until, Some(BAN_PERMANENT));
+    assert_eq!(stored.ban_reason.as_deref(), Some("botting"));
+    assert_eq!(
+        (stored.deleted_at, stored.purge_after),
+        (Some(UnixMillis(10)), Some(UnixMillis(20)))
+    );
 }
 
 async fn expired_tokens_are_deleted_and_live_ones_kept(db: &TestDb) {

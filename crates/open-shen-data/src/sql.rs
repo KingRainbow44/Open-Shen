@@ -41,8 +41,7 @@ const ACCOUNT_BY_EMAIL: &str = concat!(
     " FROM account WHERE email = $1"
 );
 const UPDATE_ACCOUNT: &str = "UPDATE account SET username = $2, email = $3, password_hash = $4, \
-    permissions = $5, banned_until = $6, ban_reason = $7, deleted_at = $8, purge_after = $9, \
-    password_changed_at = $10, country = $11, updated_at = $12 WHERE id = $1";
+    permissions = $5, password_changed_at = $6, country = $7, updated_at = $8 WHERE id = $1";
 const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = $2, ban_reason = $3 WHERE id = $1";
 const MARK_ACCOUNT_DELETED: &str =
     "UPDATE account SET deleted_at = $2, purge_after = $3 WHERE id = $1";
@@ -243,10 +242,6 @@ where
             .bind(email.as_deref())
             .bind(row.password_hash.as_str())
             .bind(row.permissions.to_db_string())
-            .bind(row.banned_until.map(sql_millis))
-            .bind(row.ban_reason.as_deref())
-            .bind(row.deleted_at.map(sql_millis))
-            .bind(row.purge_after.map(sql_millis))
             .bind(sql_millis(row.password_changed_at))
             .bind(row.country.as_str())
             .bind(sql_millis(now))

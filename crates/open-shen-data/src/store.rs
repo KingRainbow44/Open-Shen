@@ -84,6 +84,7 @@ impl Store {
         forward!(self.account_by_email(email))
     }
 
+    /// Leaves the ban and delete columns alone: only their own operations write those.
     pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError> {
         forward!(self.update_account(row, now))
     }
