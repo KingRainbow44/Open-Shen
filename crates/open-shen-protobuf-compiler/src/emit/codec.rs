@@ -709,8 +709,15 @@ impl Codec<'_> {
 
     fn len_expr(&self, leaf: &Leaf, value: &Val) -> String {
         match leaf {
-            Leaf::Scalar(Scalar::Double | Scalar::Fixed64 | Scalar::SFixed64) => "8".to_owned(),
-            Leaf::Scalar(Scalar::Float | Scalar::Fixed32 | Scalar::SFixed32) => "4".to_owned(),
+            // Names the value so its binding counts as used; each Rust width is the wire width.
+            Leaf::Scalar(
+                Scalar::Double
+                | Scalar::Fixed64
+                | Scalar::SFixed64
+                | Scalar::Float
+                | Scalar::Fixed32
+                | Scalar::SFixed32,
+            ) => format!("::core::mem::size_of_val({})", value.borrow()),
             Leaf::Scalar(Scalar::String | Scalar::Bytes) => {
                 format!("{RT}::encode::bytes_len({}.len())", value.expr)
             }
