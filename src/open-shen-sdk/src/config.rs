@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::fmt;
 use std::net::SocketAddr;
 use std::path::Path;
 
@@ -48,7 +49,7 @@ pub struct SdkConfig {
     pub database: DatabaseConfig,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
@@ -79,6 +80,17 @@ pub enum PasswordTransport {
     #[default]
     Rsa,
     RsaOrPlain,
+}
+
+/// Hand-written so `{config:?}` never prints the secret.
+impl fmt::Debug for TurnstileConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TurnstileConfig")
+            .field("site_key", &self.site_key)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("secret_env", &self.secret_env)
+            .finish()
+    }
 }
 
 impl TurnstileConfig {
@@ -274,6 +286,13 @@ url = "sqlite::memory:"
         assert_eq!(rejected_key(load("", &unset)), "turnstile");
         assert!(load("", &section("secret_env = \"PATH\"")).is_ok());
         assert!(load("", &section("secret = \"s\"")).is_ok());
+    }
+
+    #[test]
+    fn the_turnstile_secret_never_shows_in_debug_output() {
+        let section = "[sdk.turnstile]\nsite_key = \"k\"\nsecret = \"hunter2-secret\"";
+        let config = load("", section).unwrap();
+        assert!(!format!("{config:?}").contains("hunter2-secret"));
     }
 
     #[test]
