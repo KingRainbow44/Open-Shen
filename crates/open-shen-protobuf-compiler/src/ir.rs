@@ -448,11 +448,17 @@ impl Builder<'_> {
         let mut fields = Vec::new();
         let mut rust_names = HashSet::new();
         for field in message.fields() {
-            let Some(ty) = self.field_type(&field) else {
-                continue;
-            };
             let proto_name = strip_marker(field.name()).to_owned();
             let location = format!("{dotted}.{proto_name}");
+            let ty = match self.field_type(&field) {
+                Ok(Some(ty)) => ty,
+                Ok(None) => continue,
+                Err(referent) => {
+                    let text = format!("{referent} is not in any schema file of this build");
+                    diags.error(DiagnosticKind::ReferencedMessageMissing, &location, text);
+                    continue;
+                }
+            };
             let rust_name = snake_ident(&proto_name);
             if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
                 let text = format!("field name `{rust_name}` collides in {dotted}");
@@ -524,35 +530,39 @@ impl Builder<'_> {
         }
     }
 
-    /// None for a placeholder field, which is left out.
-    fn field_type(&self, field: &FieldDescriptor) -> Option<FieldType> {
+    /// None for a placeholder field, which is left out; Err names a referent outside the IR.
+    fn field_type(&self, field: &FieldDescriptor) -> Result<Option<FieldType>, String> {
         if field.is_map() {
             let Kind::Message(entry) = field.kind() else {
                 unreachable!("map fields are entry messages");
             };
-            let key = Scalar::of(&entry.map_entry_key_field().kind())?;
+            let key = Scalar::of(&entry.map_entry_key_field().kind())
+                .expect("protoc allows only scalar map keys");
             let value = self.single_type(&entry.map_entry_value_field().kind())?;
-            return Some(FieldType::Map {
+            return Ok(value.map(|value| FieldType::Map {
                 key,
                 value: Box::new(value),
-            });
+            }));
         }
         self.single_type(&field.kind())
     }
 
-    fn single_type(&self, kind: &Kind) -> Option<FieldType> {
+    fn single_type(&self, kind: &Kind) -> Result<Option<FieldType>, String> {
+        let missing = |name: &str| name.to_owned();
         match kind {
-            Kind::Message(message) if is_placeholder(message.name()) => None,
-            Kind::Enum(enumeration) if is_placeholder(enumeration.name()) => None,
+            Kind::Message(message) if is_placeholder(message.name()) => Ok(None),
+            Kind::Enum(enumeration) if is_placeholder(enumeration.name()) => Ok(None),
             Kind::Message(message) => self
                 .by_name
                 .get(message.full_name())
-                .map(|id| FieldType::Message(*id)),
+                .map(|id| Some(FieldType::Message(*id)))
+                .ok_or_else(|| missing(message.full_name())),
             Kind::Enum(enumeration) => self
                 .enum_by_name
                 .get(enumeration.full_name())
-                .map(|id| FieldType::Enum(*id)),
-            scalar => Scalar::of(scalar).map(FieldType::Scalar),
+                .map(|id| Some(FieldType::Enum(*id)))
+                .ok_or_else(|| missing(enumeration.full_name())),
+            scalar => Ok(Scalar::of(scalar).map(FieldType::Scalar)),
         }
     }
 
@@ -716,6 +726,15 @@ mod tests {
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
         let (_, kinds) = base("message A { message B {} } message a {}");
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+    }
+
+    #[test]
+    fn field_of_a_type_outside_the_schema_is_an_error() {
+        let (_, kinds) = base(
+            "import \"google/protobuf/any.proto\";\n\
+             message A { google.protobuf.Any any = 1; uint32 b = 2; }",
+        );
+        assert_eq!(kinds, [DiagnosticKind::ReferencedMessageMissing]);
     }
 
     #[test]
