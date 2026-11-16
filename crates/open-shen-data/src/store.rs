@@ -229,7 +229,7 @@ impl Store {
         forward!(self.reactivate_player(uid))
     }
 
-    /// Deletes the player, block, home, offline op, dead-letter and wish rows; keeps `player_uid`.
+    /// Deletes the uid's game data and wish rows; its `player_uid` row and trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
         forward!(self.purge_due_players(now))
     }

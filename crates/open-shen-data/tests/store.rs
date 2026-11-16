@@ -322,7 +322,7 @@ suite!(
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
         a_trim_never_deletes_an_op_appended_after_its_mark,
-        purging_a_player_removes_its_trim_mark,
+        purging_a_player_keeps_its_trim_mark,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
     ],
@@ -1399,7 +1399,7 @@ async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
     assert_eq!(seqs, [OfflineOpSeq(6), OfflineOpSeq(7)]);
 }
 
-async fn purging_a_player_removes_its_trim_mark(db: &TestDb) {
+async fn purging_a_player_keeps_its_trim_mark(db: &TestDb) {
     let store = db.store().await;
     let uid = store
         .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
@@ -1410,14 +1410,16 @@ async fn purging_a_player_removes_its_trim_mark(db: &TestDb) {
         .trim_offline_ops(uid, OfflineOpSeq(1), &[], UnixMillis(2))
         .await
         .unwrap();
-    let marks = "SELECT COUNT(*) FROM offline_op_trimmed";
-    assert_eq!(db.scalar(marks).await, 1);
     store
         .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
         .await
         .unwrap();
     store.purge_due_players(UnixMillis(200)).await.unwrap();
-    assert_eq!(db.scalar(marks).await, 0);
+    let next = store
+        .append_offline_op(uid, 1, b"", UnixMillis(300))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(2));
 }
 
 async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {

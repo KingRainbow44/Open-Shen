@@ -99,13 +99,13 @@ const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
-const DELETE_PLAYER_DATA: [&str; 7] = [
+// The trim mark stays with the tombstone, so a later op on the uid never reuses a seq.
+const DELETE_PLAYER_DATA: [&str; 6] = [
     "DELETE FROM player WHERE uid = $1",
     "DELETE FROM block WHERE uid = $1",
     "DELETE FROM home WHERE uid = $1",
     "DELETE FROM offline_op WHERE uid = $1",
     "DELETE FROM offline_op_dead WHERE uid = $1",
-    "DELETE FROM offline_op_trimmed WHERE uid = $1",
     "DELETE FROM gacha_record WHERE uid = $1",
 ];
 const FINISH_PLAYER_PURGE: &str = "UPDATE player_uid SET purge_after = NULL \
