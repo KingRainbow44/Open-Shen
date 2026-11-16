@@ -675,10 +675,10 @@ In-game checks, recorded on `src/open-shen-client/src/INDEX.md` under the file n
   kept and login succeeds.
 - [ ] **In-game:** (`win/mod.rs`) restore `Astrolabe.dll.orig`; the client starts as before the
   patch.
-- [ ] **In-game:** (`proxy.rs`) deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a
+- [x] **In-game:** (`proxy.rs`) deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a
   listener on the origin; the client reaches its login screen, and the patch log shows
   `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
-- [ ] **In-game:** (`win/fetch.rs`) with `https = true` and a plain HTTP listener on the port, the
+- [x] **In-game:** (`win/fetch.rs`) with `https = true` and a plain HTTP listener on the port, the
   listener receives no plain `GET /starlight/patchConfig` and the patch log names the embedded keys.
 
 ## References
@@ -721,9 +721,9 @@ README-level description only.
   method table, and confirm the `ServerKeyLoad` registers and relocatable bytes; `examples/scan.rs`
   reports every site `ok`; record the report in `INDEX.md`.
 - [x] `redirect.rs` and `syscall.rs`: tests, then implementation.
-- [ ] `proxy.rs` and the forwarders in `build.rs`: tests, then implementation; the built DLL
+- [x] `proxy.rs` and the forwarders in `build.rs`: tests, then implementation; the built DLL
   forwards every export of the client's `Astrolabe.dll`.
-- [ ] `win/fetch.rs`: the key fetch uses the configured scheme only.
+- [x] `win/fetch.rs`: the key fetch uses the configured scheme only.
 - [x] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks`, `dns`,
   `security` with the register stub, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
@@ -806,3 +806,14 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   `win/mod.rs` check is ticked. Injected 25 s after start, the hooks go in after the client's
   dispatch and SDK requests, which then reach the official servers: the patch must load early.
   Not tried: deploying as `Astrolabe.dll`, which waits on the exports open question.
+- [11-16-2026] (12:26:42) `Astrolabe.dll` proxy and https-only fetch on
+  `feat/client-astrolabe-proxy`. The 7.2 client's `Astrolabe.dll` in `GenshinImpact_Data/Plugins/`
+  exports 47 `Astrolabe_*` names, not the 38 the human's decision counted; all 47 are forwarded.
+  Deployed as `Astrolabe.dll` beside `Astrolabe.dll.orig` with no `config.toml` (the 7.2 client
+  under Proton, a logging listener on `127.0.0.1:8080`): the game loaded the patch and found the
+  original through the forwarders with no preload, `patched: 9 hooks` came 18 s before the first
+  `GET /query_region_list`, and the listener got `GET /starlight/patchConfig` (answered 404, so the
+  keys were embedded), the redirected `/log` and `/crash/dataUpload` posts, and `getaddrinfo`
+  blocked `dispatchosglobal.yuanshen.com`; the login screen came up. With `https = true` the fetch
+  sent one TLS handshake and no plain request, failed with WinHTTP error 12157, and fell back to the
+  embedded keys. Original `Astrolabe.dll` restored afterwards; the restored client was not started.
