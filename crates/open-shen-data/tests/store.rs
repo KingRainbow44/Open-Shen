@@ -255,6 +255,7 @@ suite!(
         dead_offline_ops_page_by_uid_and_seq_and_filter_by_uid,
         parked_ops_do_not_count_toward_the_pending_limit,
         purging_a_player_removes_its_dead_offline_ops,
+        an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue,
         a_repeat_delete_keeps_the_first_grace,
     ],
     file: [
@@ -263,6 +264,8 @@ suite!(
         parallel_uid_allocations_for_different_accounts_never_collide,
         concurrent_appends_stop_at_the_pending_limit,
         a_permanent_ban_is_stored_as_i64_max,
+        a_lower_trim_never_lowers_the_trim_mark,
+        purging_a_player_removes_its_trim_mark,
     ],
     postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
 );
@@ -1251,6 +1254,70 @@ async fn purging_a_player_removes_its_dead_offline_ops(db: &TestDb) {
         .unwrap();
     let uids: Vec<Uid> = left.iter().map(|row| row.uid).collect();
     assert_eq!(uids, [other]);
+}
+
+async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 3).await;
+    let dead = [(OfflineOpSeq(3), "rejected")];
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(3), &dead, UnixMillis(5))
+        .await
+        .unwrap();
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(4));
+    let dead = [(OfflineOpSeq(4), "rejected")];
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(4), &dead, UnixMillis(7))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (1, 1));
+}
+
+async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 5).await;
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(5), &[], UnixMillis(5))
+        .await
+        .unwrap();
+    // A live row under the mark, as a trim that lost its delete to a racing trim leaves one.
+    let stray = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+        VALUES (100000000, 2, 1, '', 1) RETURNING seq";
+    assert_eq!(db.scalar(stray).await, 2);
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(6))
+        .await
+        .unwrap();
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(7))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(6));
+}
+
+async fn purging_a_player_removes_its_trim_mark(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(&store, uid, 1).await;
+    store
+        .trim_offline_ops(uid, OfflineOpSeq(1), &[], UnixMillis(2))
+        .await
+        .unwrap();
+    let marks = "SELECT COUNT(*) FROM offline_op_trimmed";
+    assert_eq!(db.scalar(marks).await, 1);
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
+        .await
+        .unwrap();
+    store.purge_due_players(UnixMillis(200)).await.unwrap();
+    assert_eq!(db.scalar(marks).await, 0);
 }
 
 async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {

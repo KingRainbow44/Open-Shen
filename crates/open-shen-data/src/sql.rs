@@ -99,12 +99,13 @@ const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
-const DELETE_PLAYER_DATA: [&str; 6] = [
+const DELETE_PLAYER_DATA: [&str; 7] = [
     "DELETE FROM player WHERE uid = $1",
     "DELETE FROM block WHERE uid = $1",
     "DELETE FROM home WHERE uid = $1",
     "DELETE FROM offline_op WHERE uid = $1",
     "DELETE FROM offline_op_dead WHERE uid = $1",
+    "DELETE FROM offline_op_trimmed WHERE uid = $1",
     "DELETE FROM gacha_record WHERE uid = $1",
 ];
 const FINISH_PLAYER_PURGE: &str = "UPDATE player_uid SET purge_after = NULL \
@@ -138,11 +139,12 @@ const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) 
     WHERE home.data_version <= excluded.data_version RETURNING uid";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
 
-// Count and insert are one statement so racers can't overfill; the seq key makes them retry.
+// One statement so racers can't overfill or slip under a trim mark; the seq key makes them retry.
 const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
-    SELECT $1, next, $2, $3, $4 FROM (SELECT COALESCE(MAX(seq), 0) + 1 AS next, \
-    COUNT(*) AS pending FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 \
-    RETURNING seq";
+    SELECT $1, CASE WHEN live > trimmed THEN live ELSE trimmed END + 1, $2, $3, $4 \
+    FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
+    COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
+    FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
 // SQLite needs the WHERE here: without it, `ON CONFLICT` parses as a join constraint.
@@ -150,6 +152,11 @@ const PARK_LIVE_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
     SELECT uid, seq, kind, payload, $3, $4, created_at, $5 FROM offline_op \
     WHERE uid = $1 AND seq = $2 ON CONFLICT DO NOTHING RETURNING seq";
+// From live rows, not `upto`, so an `upto` past the queue never skips the sequence ahead.
+const MARK_TRIMMED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
+    SELECT $1, top FROM (SELECT MAX(seq) AS top FROM offline_op WHERE uid = $1 AND seq <= $2) \
+    AS trimmed WHERE top IS NOT NULL ON CONFLICT (uid) DO UPDATE SET seq = excluded.seq \
+    WHERE offline_op_trimmed.seq < excluded.seq";
 const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 RETURNING seq";
 const PARK_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
@@ -876,6 +883,11 @@ where
                 .await?;
             parked += u64::from(row.is_some());
         }
+        sqlx::query(MARK_TRIMMED)
+            .bind(i64::from(uid.0))
+            .bind(sql_u64(upto.0))
+            .execute(&self.pool)
+            .await?;
         let removed = sqlx::query(TRIM_OFFLINE_OPS)
             .bind(i64::from(uid.0))
             .bind(sql_u64(upto.0))
