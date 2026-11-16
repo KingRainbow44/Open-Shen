@@ -10,5 +10,6 @@ errors.
 ---
 
 - `src/`: The crate source, indexed in `src/INDEX.md`.
-- `tests/fixtures/pack-minimal/`: Hand-written format 1 pack (`pack.toml`), no copied game data.
+- `tests/fixtures/pack-minimal/`: Hand-written format 1 pack (`pack.toml`, `Index/PathHash.json`),
+  no copied game data.
 - `tests/load.rs`: `PackDir::open` against a missing pack directory and a path naming a file.
