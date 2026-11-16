@@ -11,7 +11,7 @@ pub struct KcpConfig {
     pub idle_timeout: Duration,
     pub max_sessions: usize,
     pub connects_per_second_per_ip: u32,
-    /// In segments, `snd_buf` plus `snd_queue`.
+    /// Checked against the length of `snd_buf` plus `snd_queue`.
     pub wait_snd_max: usize,
     pub wait_snd_check_interval: Duration,
     /// Stricter than the official server, which follows a session to any source address.
