@@ -17,6 +17,12 @@ pub struct InstanceRpc<Q, R> {
     _types: PhantomData<fn(Q) -> R>,
 }
 
+/// An instance rpc every regional kind serves; the kind is given per call.
+pub struct KindRpc<Q, R> {
+    operation: &'static str,
+    _types: PhantomData<fn(Q) -> R>,
+}
+
 pub struct PartitionRpc<Q, R> {
     kind: ServiceKind,
     operation: &'static str,
@@ -105,6 +111,24 @@ impl<Q: Message, R: Message> InstanceRpc<Q, R> {
 
     pub fn to(&self, scope: &Scope, server: ServerId) -> Result<Route<Q, R>, SubjectError> {
         Subject::instance(scope, self.kind, server, self.operation).map(Route::new)
+    }
+}
+
+impl<Q: Message, R: Message> KindRpc<Q, R> {
+    pub const fn new(operation: &'static str) -> Self {
+        Self {
+            operation,
+            _types: PhantomData,
+        }
+    }
+
+    pub fn to(
+        &self,
+        scope: &Scope,
+        kind: ServiceKind,
+        server: ServerId,
+    ) -> Result<Route<Q, R>, SubjectError> {
+        Subject::instance(scope, kind, server, self.operation).map(Route::new)
     }
 }
 
@@ -240,6 +264,28 @@ mod tests {
             InstanceRpc::new(ServiceKind::Sdk, "server.ping");
         let error = SubjectError::InstanceOfGlobal(ServiceKind::Sdk);
         assert_eq!(ping.to(&Scope::Global, id(1)).err(), Some(error));
+    }
+
+    #[test]
+    fn ping_routes_take_the_kind_per_call() {
+        let ping: KindRpc<Envelope, Envelope> = KindRpc::new("server.ping");
+        assert_eq!(
+            ping.to(&dev(), ServiceKind::Gate, id(2))
+                .unwrap()
+                .subject
+                .as_str(),
+            "dev.gate.2.server.ping"
+        );
+        assert_eq!(
+            ping.to(&dev(), ServiceKind::Multi, id(9))
+                .unwrap()
+                .subject
+                .as_str(),
+            "dev.multi.9.server.ping"
+        );
+        let error = SubjectError::InstanceOfGlobal(ServiceKind::Dispatch);
+        let global = ping.to(&Scope::Global, ServiceKind::Dispatch, id(1));
+        assert_eq!(global.err(), Some(error));
     }
 
     #[test]

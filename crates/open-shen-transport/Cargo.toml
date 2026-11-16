@@ -9,6 +9,7 @@ publish.workspace = true
 bytes = { workspace = true }
 hmac = { workspace = true }
 metrics = { workspace = true }
+open-shen-common = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }

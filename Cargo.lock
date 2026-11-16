@@ -2085,6 +2085,7 @@ dependencies = [
  "hmac",
  "metrics",
  "metrics-util",
+ "open-shen-common",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-types",
