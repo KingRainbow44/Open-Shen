@@ -4,8 +4,10 @@ mod chooser;
 mod config;
 mod epoch;
 mod homes;
+mod metrics;
 mod online;
 mod registry;
+mod service;
 mod store;
 
 pub use config::{NodeConfig, load_config};
@@ -16,6 +18,7 @@ pub use online::{
     PlayerEntry, PlayerState, ReportedState, StatusUpdate,
 };
 pub use registry::{HeartbeatOutcome, RegisteredCommand, ServerRecord, ServerRegistry};
+pub use service::{NodeError, run};
 pub use store::{
     AnnouncedHome, AnnouncedPlayer, DownReason, GameCount, Mode, NodeStore, OnlineCount,
     ReannounceOutcome, StoreChange, StoreConfig,

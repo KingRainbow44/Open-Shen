@@ -283,9 +283,8 @@ fn warn_conflict(name: &str, listed: ServerId, other: ServerId) {
     let count = CONFLICTS.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
         let (listed, other) = (listed.get(), other.get());
-        warn!(
-            "command `{name}` differs on games {listed} and {other}, listing {listed}'s ({count} so far)"
-        );
+        let detail = format!("listing {listed}'s ({count} so far)");
+        warn!("command `{name}` differs on games {listed} and {other}, {detail}");
     }
 }
 

@@ -17,7 +17,9 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 - `src/homes.rs`: `HomeEntry`, `HomeClaim`; `NodeStore::home_claim`, `home_release`,
   `home_locate`.
 - `src/lib.rs`: Re-exports.
-- `src/main.rs`: Placeholder `main`.
+- `src/main.rs`: `open_shen_bootstrap::main(ServiceKind::Node, load_config, run)`; the bootstrap
+  hosts the hub here when `broker.hub.serve` is set.
+- `src/metrics.rs`: The `open_shen_node_*` counters and gauges.
 - `src/online.rs`: `PlayerEntry`, `PlayerState`, `LoginIntent`, the refusals and `MAX_HOLD`; login
   begin, commit, abort, player status, locate, holds and pending expiry on `NodeStore`.
   - [ ] **In-game:** log in on client A, then log in to the same account on client B; A is
@@ -31,6 +33,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
   - [ ] **In-game:** with two game servers, log in, kill the game holding the player, and log in
     again at once; the avatar spawns on the other game server at the last saved position, with no
     wait for the 15 s heartbeat TTL.
+- `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the
+  select loop over every `node.*` subject, liveness probes, kick publishing and the replies.
 - `src/store.rs`: `NodeStore`, `StoreConfig`, `Mode`, `StoreChange`, `DownReason`, re-announce and
   `online_count`; `testing` helpers for the other modules' tests.
   - [ ] **In-game:** while logged in and walking, restart node; keep walking for 30 s without a

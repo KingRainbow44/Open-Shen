@@ -1,0 +1,1052 @@
+use std::collections::HashSet;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use open_shen_common::proto::PingReq;
+use open_shen_transport::catalogue::{game, node, server};
+use open_shen_transport::proto::{
+    ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, CommitOutcome,
+    HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome, KickPlayerNotify,
+    KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp, ListServersReq, ListServersRsp,
+    LocateHomeReq, LocateHomeRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify,
+    LoginBeginReq, LoginBeginRsp, LoginCommitReq, LoginCommitRsp, LoginOutcome, NodeStartedNotify,
+    OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerPresence, PlayerStatus,
+    PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
+    RegisteredCommand as CommandRow, ReleaseHomeNotify, ServerChange, ServerChangedNotify,
+    ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerUnreachableNotify,
+    UnregisterServerNotify, login_begin_req, online_count_rsp,
+};
+use open_shen_transport::{
+    Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
+    QueueGroup, Request, Scope, Sender, ServerId, ServerState, Service, ServiceKind, Subscription,
+};
+use open_shen_types::{Retcode, Uid};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, MissedTickBehavior};
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, info, warn};
+
+use crate::config::NodeConfig;
+use crate::epoch::{HomeEpoch, LoginEpoch};
+use crate::homes::HomeClaim;
+use crate::metrics;
+use crate::online::{
+    CommitRefusal, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
+};
+use crate::registry::{HeartbeatOutcome, ServerRecord};
+use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
+
+/// How long startup waits for another node to answer `server.list`.
+const ANOTHER_NODE_TIMEOUT: Duration = Duration::from_secs(1);
+const EXPIRE_INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(Debug, thiserror::Error)]
+pub enum NodeError {
+    #[error("another node already serves region {0}")]
+    AnotherNode(String),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+}
+
+/// Serves the region's `node.*` subjects until `shutdown`; refuses to start beside a live node.
+pub async fn run(
+    config: NodeConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), NodeError> {
+    let Scope::Region(region) = broker.scope().clone() else {
+        unreachable!("node is a regional kind, so its identity carries a region");
+    };
+    refuse_another_node(&broker, region.as_str()).await?;
+    let incarnation = broker.identity().incarnation;
+    let store = NodeStore::new(
+        region,
+        incarnation,
+        config.store(),
+        Instant::now(),
+        wall_micros(),
+    );
+    let mut subjects = Subjects::serve(&broker).await?;
+    let mut node = Node {
+        broker,
+        store,
+        probe_timeout: config.probe_timeout(),
+        probes: JoinSet::new(),
+        probing: HashSet::new(),
+    };
+    node.announce_start().await?;
+    node.serve(&mut subjects, shutdown).await;
+    Ok(())
+}
+
+async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeError> {
+    let route = broker.route(&node::SERVER_LIST);
+    let request = ListServersReq::default();
+    let context = Context::default();
+    let answer = broker
+        .request_with_timeout(&route, &request, &context, ANOTHER_NODE_TIMEOUT)
+        .await;
+    match answer {
+        Ok(_) | Err(BrokerError::Remote { .. }) => Err(NodeError::AnotherNode(region.to_owned())),
+        Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. }) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn wall_micros() -> u64 {
+    let since_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    u64::try_from(since_epoch.as_micros()).unwrap_or(u64::MAX)
+}
+
+type ProbeKey = (ServiceKind, ServerId, Incarnation);
+
+struct Node {
+    broker: Broker,
+    store: NodeStore,
+    probe_timeout: Duration,
+    probes: JoinSet<(ProbeKey, bool)>,
+    probing: HashSet<ProbeKey>,
+}
+
+struct Subjects {
+    register: Service<RegisterServerReq, RegisterServerRsp>,
+    heartbeat: Service<ServerHeartbeatReq, ServerHeartbeatRsp>,
+    unregister: Subscription<UnregisterServerNotify>,
+    list: Service<ListServersReq, ListServersRsp>,
+    unreachable: Subscription<ServerUnreachableNotify>,
+    login_begin: Service<LoginBeginReq, LoginBeginRsp>,
+    login_commit: Service<LoginCommitReq, LoginCommitRsp>,
+    login_abort: Subscription<LoginAbortNotify>,
+    player_status: Subscription<PlayerStatusNotify>,
+    reannounce: Service<ReannounceReq, ReannounceRsp>,
+    locate: Service<LocatePlayersReq, LocatePlayersRsp>,
+    kick: Service<KickPlayerReq, KickPlayerRsp>,
+    count: Service<OnlineCountReq, OnlineCountRsp>,
+    hold: Service<HoldLoginsReq, HoldLoginsRsp>,
+    home_claim: Service<ClaimHomeReq, ClaimHomeRsp>,
+    home_release: Subscription<ReleaseHomeNotify>,
+    home_locate: Service<LocateHomeReq, LocateHomeRsp>,
+    commands_list: Service<ListCommandsReq, ListCommandsRsp>,
+    command_servers: Service<CommandServersReq, CommandServersRsp>,
+}
+
+impl Subjects {
+    async fn serve(broker: &Broker) -> Result<Self, BrokerError> {
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        Ok(Self {
+            register: broker
+                .serve(&broker.route(&node::SERVER_REGISTER), group())
+                .await?,
+            heartbeat: broker
+                .serve(&broker.route(&node::SERVER_HEARTBEAT), group())
+                .await?,
+            unregister: broker
+                .subscribe(&broker.topic(&node::SERVER_UNREGISTER), group())
+                .await?,
+            list: broker
+                .serve(&broker.route(&node::SERVER_LIST), group())
+                .await?,
+            unreachable: broker
+                .subscribe(&broker.topic(&node::SERVER_UNREACHABLE), group())
+                .await?,
+            login_begin: broker
+                .serve(&broker.route(&node::LOGIN_BEGIN), group())
+                .await?,
+            login_commit: broker
+                .serve(&broker.route(&node::LOGIN_COMMIT), group())
+                .await?,
+            login_abort: broker
+                .subscribe(&broker.topic(&node::LOGIN_ABORT), group())
+                .await?,
+            player_status: broker
+                .subscribe(&broker.topic(&node::PLAYER_STATUS), group())
+                .await?,
+            reannounce: broker
+                .serve(&broker.route(&node::PLAYER_REANNOUNCE), group())
+                .await?,
+            locate: broker
+                .serve(&broker.route(&node::PLAYER_LOCATE), group())
+                .await?,
+            kick: broker
+                .serve(&broker.route(&node::PLAYER_KICK), group())
+                .await?,
+            count: broker
+                .serve(&broker.route(&node::PLAYER_COUNT), group())
+                .await?,
+            hold: broker
+                .serve(&broker.route(&node::PLAYER_HOLD), group())
+                .await?,
+            home_claim: broker
+                .serve(&broker.route(&node::HOME_CLAIM), group())
+                .await?,
+            home_release: broker
+                .subscribe(&broker.topic(&node::HOME_RELEASE), group())
+                .await?,
+            home_locate: broker
+                .serve(&broker.route(&node::HOME_LOCATE), group())
+                .await?,
+            commands_list: broker
+                .serve(&broker.route(&node::COMMANDS_LIST), group())
+                .await?,
+            command_servers: broker
+                .serve(&broker.route(&node::COMMAND_SERVERS), group())
+                .await?,
+        })
+    }
+}
+
+impl Node {
+    async fn announce_start(&self) -> Result<(), BrokerError> {
+        let notify = NodeStartedNotify {
+            node_incarnation: self.store.incarnation().get(),
+            ..NodeStartedNotify::default()
+        };
+        let topic = self.broker.topic(&node::STARTED);
+        self.broker
+            .publish(&topic, &notify, &Context::default())
+            .await?;
+        info!(
+            "node for {} recovering for its window",
+            self.store.region().as_str()
+        );
+        metrics::gauges(&self.store);
+        Ok(())
+    }
+
+    /// One message at a time, so every store decision is atomic.
+    async fn serve(&mut self, subjects: &mut Subjects, shutdown: CancellationToken) {
+        let mut ticker = tokio::time::interval(EXPIRE_INTERVAL);
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                _ = ticker.tick() => {
+                    let changes = self.store.expire(Instant::now());
+                    self.publish_changes(changes).await;
+                }
+                Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
+                    self.on_probe(probe).await;
+                }
+                Some(request) = subjects.register.next() => self.on_register(request).await,
+                Some(request) = subjects.heartbeat.next() => self.on_heartbeat(request).await,
+                Some(notify) = subjects.unregister.next() => self.on_unregister(notify).await,
+                Some(request) = subjects.list.next() => self.on_list(request).await,
+                Some(notify) = subjects.unreachable.next() => self.on_unreachable(notify),
+                Some(request) = subjects.login_begin.next() => self.on_login_begin(request).await,
+                Some(request) = subjects.login_commit.next() => self.on_login_commit(request).await,
+                Some(notify) = subjects.login_abort.next() => self.on_login_abort(notify),
+                Some(notify) = subjects.player_status.next() => self.on_player_status(notify),
+                Some(request) = subjects.reannounce.next() => self.on_reannounce(request).await,
+                Some(request) = subjects.locate.next() => self.on_locate(request).await,
+                Some(request) = subjects.kick.next() => self.on_kick(request).await,
+                Some(request) = subjects.count.next() => self.on_count(request).await,
+                Some(request) = subjects.hold.next() => self.on_hold(request).await,
+                Some(request) = subjects.home_claim.next() => self.on_home_claim(request).await,
+                Some(notify) = subjects.home_release.next() => self.on_home_release(notify),
+                Some(request) = subjects.home_locate.next() => self.on_home_locate(request).await,
+                Some(request) = subjects.commands_list.next() => {
+                    self.on_commands_list(request).await;
+                }
+                Some(request) = subjects.command_servers.next() => {
+                    self.on_command_servers(request).await;
+                }
+            }
+            metrics::gauges(&self.store);
+        }
+    }
+
+    async fn on_register(&mut self, request: Request<RegisterServerReq, RegisterServerRsp>) {
+        let (message, sender, _, responder) = request.into_parts();
+        let identity = identity(&sender);
+        let changes = self.store.register(
+            identity,
+            message.endpoints,
+            message.commands,
+            Instant::now(),
+        );
+        // Before the reply, so a watcher subscribed after it never sees this up.
+        self.publish_changes(changes).await;
+        let reply = RegisterServerRsp {
+            retcode: Retcode::SUCC.0,
+            node_incarnation: self.store.incarnation().get(),
+            ..RegisterServerRsp::default()
+        };
+        answer(responder.reply(&reply).await);
+    }
+
+    async fn on_heartbeat(&mut self, request: Request<ServerHeartbeatReq, ServerHeartbeatRsp>) {
+        let message = &request.message;
+        let load = Load {
+            current: message.load,
+            max: message.max_load,
+        };
+        let state = ServerState::from_status(message.status);
+        let outcome = self
+            .store
+            .heartbeat(&request.sender, load, state, Instant::now());
+        let result = match outcome {
+            HeartbeatOutcome::Known => HeartbeatResult::KNOWN,
+            HeartbeatOutcome::Unknown => HeartbeatResult::UNKNOWN,
+            HeartbeatOutcome::Superseded => HeartbeatResult::SUPERSEDED,
+        };
+        let reply = ServerHeartbeatRsp {
+            retcode: Retcode::SUCC.0,
+            result,
+            node_incarnation: self.store.incarnation().get(),
+            ..ServerHeartbeatRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_unregister(&mut self, notify: Incoming<UnregisterServerNotify>) {
+        let changes = self.store.unregister(&notify.sender);
+        self.publish_changes(changes).await;
+    }
+
+    async fn on_list(&mut self, request: Request<ListServersReq, ListServersRsp>) {
+        let kind = match request.message.kind {
+            0 => None,
+            value => match u8::try_from(value).ok().and_then(ServiceKind::from_u8) {
+                Some(kind) => Some(kind),
+                None => {
+                    answer(request.reply(&ListServersRsp::default()).await);
+                    return;
+                }
+            },
+        };
+        let servers = self.store.list(kind).into_iter().map(server_info).collect();
+        let reply = ListServersRsp {
+            retcode: Retcode::SUCC.0,
+            servers,
+            ..ListServersRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    fn on_unreachable(&mut self, notify: Incoming<ServerUnreachableNotify>) {
+        let report = &notify.message;
+        let kind = u8::try_from(report.kind)
+            .ok()
+            .and_then(ServiceKind::from_u8);
+        let id = ServerId::new(report.server_id);
+        let incarnation = Incarnation::new(report.incarnation);
+        let (Some(kind), Some(id), Some(incarnation)) = (kind, id, incarnation) else {
+            debug!("malformed unreachable report ignored: {report:?}");
+            return;
+        };
+        if kind.is_global() {
+            debug!(
+                "unreachable report for global {} {} ignored",
+                kind.label(),
+                id.get()
+            );
+            return;
+        }
+        let key = (kind, id, incarnation);
+        if !self.store.servers.probe_wanted(kind, id, incarnation) || !self.probing.insert(key) {
+            return;
+        }
+        let route = server::PING
+            .to(self.broker.scope(), kind, id)
+            .expect("regional kinds have ping subjects");
+        let (broker, timeout) = (self.broker.clone(), self.probe_timeout);
+        self.probes.spawn(async move {
+            let request = PingReq::default();
+            let context = Context::default();
+            let answer = broker
+                .request_with_timeout(&route, &request, &context, timeout)
+                .await;
+            let failed = matches!(
+                answer,
+                Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. })
+            );
+            (key, failed)
+        });
+    }
+
+    async fn on_probe(&mut self, probe: Result<(ProbeKey, bool), tokio::task::JoinError>) {
+        let ((kind, id, incarnation), failed) = match probe {
+            Ok(result) => result,
+            Err(error) => {
+                warn!("liveness probe task failed: {error}");
+                return;
+            }
+        };
+        self.probing.remove(&(kind, id, incarnation));
+        if failed {
+            let changes = self
+                .store
+                .mark_down(id, kind, incarnation, DownReason::ProbeFailed);
+            self.publish_changes(changes).await;
+        }
+    }
+
+    async fn on_login_begin(&mut self, request: Request<LoginBeginReq, LoginBeginRsp>) {
+        let message = &request.message;
+        let intent = match message.intent {
+            Some(login_begin_req::Intent::Fresh(_)) => LoginIntent::Fresh,
+            Some(login_begin_req::Intent::TransferToPlayer(host)) => {
+                LoginIntent::TransferToPlayer(Uid(host))
+            }
+            Some(login_begin_req::Intent::TransferToHome(owner)) => {
+                LoginIntent::TransferToHome(Uid(owner))
+            }
+            None => {
+                answer(
+                    request
+                        .fail(FailStatus::BadRequest, "login intent is unset")
+                        .await,
+                );
+                return;
+            }
+        };
+        let (gate, uid, session) = (request.sender.id, Uid(message.uid), message.session_id);
+        let result = self
+            .store
+            .login_begin(gate, session, uid, intent, Instant::now());
+        let mut reply = LoginBeginRsp {
+            retcode: Retcode::SUCC.0,
+            ..LoginBeginRsp::default()
+        };
+        reply.outcome = match result {
+            Ok(grant) => {
+                reply.game_server_id = grant.game.get();
+                reply.login_epoch = grant.epoch.get();
+                LoginOutcome::GRANTED
+            }
+            Err(LoginRefusal::StillOnlineElsewhere(game)) => {
+                reply.game_server_id = game.get();
+                LoginOutcome::STILL_ONLINE_ELSEWHERE
+            }
+            Err(LoginRefusal::Recovering) => LoginOutcome::NODE_RECOVERING,
+            Err(LoginRefusal::NoGameServer) => LoginOutcome::NO_GAME_SERVER,
+            Err(LoginRefusal::TargetOffline) => LoginOutcome::TARGET_OFFLINE,
+            Err(LoginRefusal::Held) => LoginOutcome::HELD,
+        };
+        metrics::login(reply.outcome);
+        if reply.outcome == LoginOutcome::GRANTED {
+            debug!("login of {uid} granted on game {}", reply.game_server_id);
+        }
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_login_commit(&mut self, request: Request<LoginCommitReq, LoginCommitRsp>) {
+        let (game, uid) = (request.sender.id, Uid(request.message.uid));
+        let result = match LoginEpoch::new(request.message.login_epoch) {
+            Some(epoch) => self.store.login_commit(game, uid, epoch),
+            None => Err(CommitRefusal::NotPending),
+        };
+        let (outcome, current) = match result {
+            Ok(()) => (CommitOutcome::COMMITTED, 0),
+            Err(CommitRefusal::Superseded { current }) => {
+                (CommitOutcome::SUPERSEDED, current.get())
+            }
+            Err(CommitRefusal::NotPending) => (CommitOutcome::NOT_PENDING, 0),
+        };
+        metrics::commit(outcome);
+        let reply = LoginCommitRsp {
+            retcode: Retcode::SUCC.0,
+            outcome,
+            current_epoch: current,
+            ..LoginCommitRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    fn on_login_abort(&mut self, notify: Incoming<LoginAbortNotify>) {
+        if let Some(epoch) = LoginEpoch::new(notify.message.login_epoch) {
+            self.store.login_abort(Uid(notify.message.uid), epoch);
+        }
+    }
+
+    fn on_player_status(&mut self, notify: Incoming<PlayerStatusNotify>) {
+        let updates: Vec<StatusUpdate> = notify
+            .message
+            .players
+            .iter()
+            .filter_map(|status| {
+                Some(StatusUpdate {
+                    uid: Uid(status.uid),
+                    state: reported_state(status.presence)?,
+                    epoch: LoginEpoch::new(status.login_epoch)?,
+                })
+            })
+            .collect();
+        self.store.player_status(notify.sender.id, &updates);
+    }
+
+    async fn on_reannounce(&mut self, request: Request<ReannounceReq, ReannounceRsp>) {
+        let players: Vec<AnnouncedPlayer> = request
+            .message
+            .players
+            .iter()
+            .filter_map(announced_player)
+            .collect();
+        let homes: Vec<AnnouncedHome> = request
+            .message
+            .homes
+            .iter()
+            .filter_map(|home| {
+                Some(AnnouncedHome {
+                    owner: Uid(home.owner_uid),
+                    epoch: HomeEpoch::new(home.home_epoch)?,
+                })
+            })
+            .collect();
+        let outcome = self.store.reannounce(&request.sender, &players, &homes);
+        let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
+        let reply = ReannounceRsp {
+            retcode: Retcode::SUCC.0,
+            conflicting_uids: uids(outcome.conflicting_players),
+            conflicting_homes: uids(outcome.conflicting_homes),
+            ..ReannounceRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_locate(&mut self, request: Request<LocatePlayersReq, LocatePlayersRsp>) {
+        let players = request
+            .message
+            .uids
+            .iter()
+            .filter_map(|uid| self.player_location(Uid(*uid)))
+            .collect();
+        let reply = LocatePlayersRsp {
+            retcode: Retcode::SUCC.0,
+            players,
+            ..LocatePlayersRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    /// `None` for an unknown uid and for a pending login, which `PlayerPresence` cannot name.
+    fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
+        let entry = self.store.locate(uid)?;
+        let presence = match entry.state {
+            PlayerState::Online => PlayerPresence::ONLINE,
+            PlayerState::SaveWait => PlayerPresence::SAVE_WAIT,
+            PlayerState::Pending => return None,
+        };
+        let (gate_id, session_id) = entry
+            .gate
+            .map_or((0, 0), |(gate, session)| (gate.get(), session));
+        Some(PlayerLocation {
+            uid: uid.0,
+            presence,
+            game_id: entry.game.get(),
+            gate_id,
+            session_id,
+            ..PlayerLocation::default()
+        })
+    }
+
+    async fn on_kick(&mut self, request: Request<KickPlayerReq, KickPlayerRsp>) {
+        let (uid, reason) = (Uid(request.message.uid), request.message.reason);
+        let mut outcome = KickOutcome::NOT_ONLINE;
+        if let Some(entry) = self.store.locate(uid) {
+            let topic = self.broker.topic_to(&game::PLAYER_KICK, entry.game);
+            let notify = KickPlayerNotify {
+                uid: uid.0,
+                reason,
+                ..KickPlayerNotify::default()
+            };
+            let context = Context::for_player(uid);
+            if let Err(error) = self.broker.publish(&topic, &notify, &context).await {
+                warn!(
+                    "kick of {uid} not sent to game {}: {error}",
+                    entry.game.get()
+                );
+                answer(request.fail(FailStatus::Internal, &error.to_string()).await);
+                return;
+            }
+            outcome = KickOutcome::KICKED;
+        }
+        metrics::kick(outcome);
+        let reply = KickPlayerRsp {
+            retcode: Retcode::SUCC.0,
+            outcome,
+            ..KickPlayerRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_count(&mut self, request: Request<OnlineCountReq, OnlineCountRsp>) {
+        let count = self.store.online_count();
+        let games = count
+            .games
+            .iter()
+            .map(|game| online_count_rsp::PerGame {
+                game_id: game.game.get(),
+                online: game.online,
+                save_wait: game.save_wait,
+                ..online_count_rsp::PerGame::default()
+            })
+            .collect();
+        let reply = OnlineCountRsp {
+            retcode: Retcode::SUCC.0,
+            total: count.total,
+            games,
+            ..OnlineCountRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_hold(&mut self, request: Request<HoldLoginsReq, HoldLoginsRsp>) {
+        let hold = Duration::from_millis(u64::from(request.message.hold_ms));
+        let held = self
+            .store
+            .hold(Uid(request.message.uid), hold, Instant::now());
+        let retcode = match held {
+            Ok(()) => Retcode::SUCC,
+            Err(_) => Retcode::ANOTHER_LOGIN,
+        };
+        let reply = HoldLoginsRsp {
+            retcode: retcode.0,
+            ..HoldLoginsRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_home_claim(&mut self, request: Request<ClaimHomeReq, ClaimHomeRsp>) {
+        let game = request.sender.id;
+        let claim = self.store.home_claim(game, Uid(request.message.owner_uid));
+        let (outcome, game_id, home_epoch) = match claim {
+            HomeClaim::Granted(epoch) => (HomeClaimOutcome::GRANTED, game.get(), epoch.get()),
+            HomeClaim::HostedElsewhere(host) => (HomeClaimOutcome::HOSTED_ELSEWHERE, host.get(), 0),
+        };
+        let reply = ClaimHomeRsp {
+            retcode: Retcode::SUCC.0,
+            outcome,
+            game_id,
+            home_epoch,
+            ..ClaimHomeRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
+        if let Some(epoch) = HomeEpoch::new(notify.message.home_epoch) {
+            let owner = Uid(notify.message.owner_uid);
+            self.store.home_release(notify.sender.id, owner, epoch);
+        }
+    }
+
+    async fn on_home_locate(&mut self, request: Request<LocateHomeReq, LocateHomeRsp>) {
+        let host = self.store.home_locate(Uid(request.message.owner_uid));
+        let reply = LocateHomeRsp {
+            retcode: Retcode::SUCC.0,
+            hosted: host.is_some(),
+            game_id: host.map_or(0, ServerId::get),
+            ..LocateHomeRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_commands_list(&mut self, request: Request<ListCommandsReq, ListCommandsRsp>) {
+        let commands = self
+            .store
+            .commands()
+            .into_iter()
+            .map(|row| CommandRow {
+                info: Some(row.info.clone()),
+                server_ids: row.servers.iter().map(|id| id.get()).collect(),
+                ..CommandRow::default()
+            })
+            .collect();
+        let reply = ListCommandsRsp {
+            retcode: Retcode::SUCC.0,
+            commands,
+            ..ListCommandsRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_command_servers(&mut self, request: Request<CommandServersReq, CommandServersRsp>) {
+        let servers = self.store.command_servers(&request.message.name);
+        let reply = CommandServersRsp {
+            retcode: Retcode::SUCC.0,
+            server_ids: servers.iter().map(|id| id.get()).collect(),
+            ..CommandServersRsp::default()
+        };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn publish_changes(&self, changes: Vec<StoreChange>) {
+        let topic = self.broker.topic(&node::SERVER_CHANGED);
+        for change in changes {
+            let notify = match change {
+                StoreChange::ServerUp(identity) => {
+                    info!("{} {} registered", identity.kind.label(), identity.id.get());
+                    let record = self.store.servers.get(identity.kind, identity.id);
+                    ServerChangedNotify {
+                        server: Some(record.map_or_else(|| identity_info(&identity), server_info)),
+                        change: ServerChange::UP,
+                        ..ServerChangedNotify::default()
+                    }
+                }
+                StoreChange::ServerDown {
+                    identity,
+                    reason,
+                    players_purged,
+                    homes_purged,
+                } => {
+                    let (kind, id) = (identity.kind.label(), identity.id.get());
+                    let (label, players, homes) = (reason.label(), players_purged, homes_purged);
+                    info!("{kind} {id} down ({label}), dropped {players} players, {homes} homes");
+                    metrics::server_down(reason);
+                    ServerChangedNotify {
+                        server: Some(identity_info(&identity)),
+                        change: ServerChange::DOWN,
+                        down_reason: reason.code(),
+                        ..ServerChangedNotify::default()
+                    }
+                }
+                StoreChange::RecoveryFinished => {
+                    info!("recovery window over, serving logins");
+                    continue;
+                }
+            };
+            if let Err(error) = self
+                .broker
+                .publish(&topic, &notify, &Context::default())
+                .await
+            {
+                warn!("server change not published: {error}");
+            }
+        }
+    }
+}
+
+fn identity(sender: &Sender) -> Identity {
+    Identity {
+        scope: sender.scope.clone(),
+        kind: sender.kind,
+        id: sender.id,
+        incarnation: sender.incarnation,
+    }
+}
+
+fn identity_info(identity: &Identity) -> ServerInfo {
+    ServerInfo {
+        kind: u32::from(identity.kind as u8),
+        server_id: identity.id.get(),
+        incarnation: identity.incarnation.get(),
+        ..ServerInfo::default()
+    }
+}
+
+fn server_info(record: &ServerRecord) -> ServerInfo {
+    ServerInfo {
+        endpoints: record.endpoints.clone(),
+        load: record.load.current.saturating_add(record.optimistic),
+        max_load: record.load.max,
+        status: record.state.status(),
+        ..identity_info(&record.identity)
+    }
+}
+
+fn reported_state(presence: PlayerPresence) -> Option<ReportedState> {
+    match presence {
+        PlayerPresence::ONLINE => Some(ReportedState::Online),
+        PlayerPresence::SAVE_WAIT => Some(ReportedState::SaveWait),
+        PlayerPresence::OFFLINE => Some(ReportedState::Offline),
+        _ => None,
+    }
+}
+
+fn announced_player(status: &PlayerStatus) -> Option<AnnouncedPlayer> {
+    let gate = ServerId::new(status.gate_id).map(|gate| (gate, status.session_id));
+    Some(AnnouncedPlayer {
+        uid: Uid(status.uid),
+        state: reported_state(status.presence)?,
+        epoch: LoginEpoch::new(status.login_epoch)?,
+        gate,
+    })
+}
+
+/// A failed reply only means the caller times out, so it is not worth more than a debug line.
+fn answer(sent: Result<(), BrokerError>) {
+    if let Err(error) = sent {
+        debug!("node reply failed: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_transport::catalogue::{game, node};
+    use open_shen_transport::proto::{
+        KickOutcome, KickPlayerReq, ListServersReq, LoginBeginReq, LoginOutcome, NodeStartedNotify,
+        RegisterServerReq, ServerChange, ServerUnreachableNotify, login_begin_req,
+    };
+    use open_shen_transport::{
+        Context, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
+        Subscription,
+    };
+    use open_shen_types::CloseReason;
+    use tokio::task::JoinHandle;
+
+    use super::*;
+    use crate::store::DownReason;
+
+    const PROBE_WAIT: Duration = Duration::from_secs(2);
+    /// A missing message fails the test instead of hanging it.
+    const WAIT: Duration = Duration::from_secs(30);
+
+    fn dev() -> Scope {
+        Scope::Region(Region::new("dev").unwrap())
+    }
+
+    fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
+        let scope = if kind.is_global() {
+            Scope::Global
+        } else {
+            dev()
+        };
+        let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
+        let config = toml::from_str("kind = \"in_process\"").unwrap();
+        Broker::in_process(bus, identity, &config)
+    }
+
+    struct Running {
+        task: JoinHandle<Result<(), NodeError>>,
+        shutdown: CancellationToken,
+        started: NodeStartedNotify,
+    }
+
+    impl Running {
+        async fn stop(self) {
+            self.shutdown.cancel();
+            self.task.await.unwrap().unwrap();
+        }
+    }
+
+    /// Spawns node 1 and waits for its `node.started`, so every subject is served.
+    async fn start_node(bus: &InProcessBus) -> Running {
+        let watcher = broker(bus, ServiceKind::Admin, 1);
+        let mut started = watcher
+            .subscribe(&watcher.topic(&node::STARTED), Delivery::Fanout)
+            .await
+            .unwrap();
+        let shutdown = CancellationToken::new();
+        let node = broker(bus, ServiceKind::Node, 1);
+        let task = tokio::spawn(run(NodeConfig::default(), node, shutdown.clone()));
+        let started = tokio::time::timeout(WAIT, started.next()).await;
+        let started = started.expect("node started in time").unwrap().message;
+        Running {
+            task,
+            shutdown,
+            started,
+        }
+    }
+
+    async fn register(server: &Broker) {
+        let route = node::SERVER_REGISTER.to(&dev()).unwrap();
+        let request = RegisterServerReq::default();
+        server
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    async fn changes(
+        watcher: &Broker,
+    ) -> Subscription<open_shen_transport::proto::ServerChangedNotify> {
+        let topic = watcher.topic(&node::SERVER_CHANGED);
+        watcher.subscribe(&topic, Delivery::Fanout).await.unwrap()
+    }
+
+    async fn report_unreachable(gate: &Broker, server: &Broker) {
+        let identity = server.identity();
+        let notify = ServerUnreachableNotify {
+            kind: u32::from(identity.kind as u8),
+            server_id: identity.id.get(),
+            incarnation: identity.incarnation.get(),
+            ..ServerUnreachableNotify::default()
+        };
+        let topic = gate.topic(&node::SERVER_UNREACHABLE);
+        gate.publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    async fn listed(client: &Broker) -> Vec<(u32, u32)> {
+        let route = node::SERVER_LIST.to(&dev()).unwrap();
+        let request = ListServersReq::default();
+        let reply = client
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+        reply
+            .servers
+            .iter()
+            .map(|server| (server.kind, server.server_id))
+            .collect()
+    }
+
+    async fn kick(admin: &Broker, uid: u32) -> KickOutcome {
+        let request = KickPlayerReq {
+            uid,
+            reason: CloseReason::ServerKick.code(),
+            ..KickPlayerReq::default()
+        };
+        let route = admin.route(&node::PLAYER_KICK);
+        admin
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap()
+            .outcome
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn node_started_is_published_on_startup() {
+        let bus = InProcessBus::new();
+
+        let node = start_node(&bus).await;
+
+        assert_ne!(node.started.node_incarnation, 0);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn second_node_in_one_region_refuses_to_start() {
+        let bus = InProcessBus::new();
+        let first = start_node(&bus).await;
+
+        let second = broker(&bus, ServiceKind::Node, 2);
+        let refused = run(NodeConfig::default(), second, CancellationToken::new()).await;
+
+        assert!(matches!(refused, Err(NodeError::AnotherNode(region)) if region == "dev"));
+        first.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kick_is_published_to_the_game_holding_the_player() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate, admin) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+            broker(&bus, ServiceKind::Admin, 1),
+        );
+        register(&game_server).await;
+        let kick_topic = game_server.topic_to(&game::PLAYER_KICK, ServerId::new(1).unwrap());
+        let mut kicks = game_server
+            .subscribe(&kick_topic, Delivery::Fanout)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let login = LoginBeginReq {
+            uid: 7,
+            session_id: 3,
+            intent: Some(login_begin_req::Intent::Fresh(true)),
+            ..LoginBeginReq::default()
+        };
+        let route = gate.route(&node::LOGIN_BEGIN);
+        let granted = gate
+            .request(&route, &login, &Context::default())
+            .await
+            .unwrap();
+
+        let outcome = kick(&admin, 7).await;
+        let notify = tokio::time::timeout(WAIT, kicks.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        assert_eq!(
+            (granted.outcome, granted.game_server_id),
+            (LoginOutcome::GRANTED, 1)
+        );
+        assert_eq!(outcome, KickOutcome::KICKED);
+        assert_eq!(
+            (notify.uid, notify.reason),
+            (7, CloseReason::ServerKick.code())
+        );
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kick_for_an_offline_player_reports_not_online() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+
+        assert_eq!(kick(&admin, 7).await, KickOutcome::NOT_ONLINE);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_with_no_ping_responder_takes_the_server_down() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+
+        report_unreachable(&gate, &game_server).await;
+        let change = tokio::time::timeout(WAIT, changed.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        let server = change.server.unwrap();
+        assert_eq!((server.kind, server.server_id), (5, 1));
+        assert_eq!(change.change, ServerChange::DOWN);
+        assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
+        assert!(listed(&gate).await.is_empty());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_for_a_live_server_changes_nothing() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = game_server
+            .serve_ping(CancellationToken::new())
+            .await
+            .unwrap();
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+
+        report_unreachable(&gate, &game_server).await;
+        tokio::time::sleep(PROBE_WAIT).await;
+
+        assert_eq!(listed(&gate).await, [(5, 1)]);
+        let quiet = tokio::time::timeout(Duration::from_millis(10), changed.next()).await;
+        assert!(quiet.is_err());
+        ping.abort();
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_for_a_global_server_starts_no_probe() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (dispatch, gate) = (
+            broker(&bus, ServiceKind::Dispatch, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&dispatch).await;
+        let mut changed = changes(&gate).await;
+
+        report_unreachable(&gate, &dispatch).await;
+        tokio::time::sleep(PROBE_WAIT).await;
+
+        assert_eq!(listed(&gate).await, [(2, 1)]);
+        let quiet = tokio::time::timeout(Duration::from_millis(10), changed.next()).await;
+        assert!(quiet.is_err());
+        node.stop().await;
+    }
+}
