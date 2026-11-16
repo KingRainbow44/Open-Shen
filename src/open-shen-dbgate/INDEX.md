@@ -1,0 +1,44 @@
+# Index of `open-shen-dbgate/`
+
+The dbgate server: the region's only door to player, block and home rows, offline ops and their
+dead-letter list, region bans, player deletes and wish history, served as queue-group rpcs.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks.
+- `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
+  ways.
+- `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
+  `SupersedeTable`.
+- `src/lib.rs`: `run`, `DbgateError` and the `load_config` re-export.
+- `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
+- `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
+  verification, offline ops, find, import, bans, deletes, wish history.
+  - [ ] **In-game:** log in on a new account; the avatar spawns and the dbgate log shows the uid
+    created once. Log out and in again; the same uid shows in the bottom-right corner.
+  - [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in
+    different areas), log out, restart dbgate and game, log in; all three chests stay opened.
+  - [ ] **In-game:** region-ban a uid through the admin CLI, log in with its account; the client
+    shows the black-uid prompt. Unban it; login works.
+  - [ ] **In-game:** delete a player through the admin CLI, try to log in (refused), reactivate it
+    and log in; the avatar spawns where it stood.
+  - [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item
+    id the 7.2 data lacks) through the admin CLI, log in; the login completes, the admin
+    dead-letter list shows the op with its reason, and discarding it empties the list.
+  - [ ] **In-game:** export a logged-out player, log in and open a chest in a new area, log out,
+    import the export; logging in shows the chest closed again (its block was deleted).
+- `src/paging.rs`: `BlockPage` and the block page cursor rule.
+- `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
+- `src/service.rs`: `Shared`, `serve`: one listener per subject, the caller kind check,
+  validation, lane submit, the supersede skip, replies, metrics and the shutdown drain.
+  - [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
+    through both (log lines from each), log out and in; progress from the last minute is there.
+  - [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,
+    log out and in; the avatar spawns where it logged out.
+- `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
+- `tests/service.rs`: `run` on the in-process broker: undecodable requests, two instances on one
+  SQLite file.

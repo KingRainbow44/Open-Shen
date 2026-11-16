@@ -54,8 +54,15 @@ impl SealedBlob {
         Ok(Self(frame))
     }
 
-    /// Checks header and checksum by decompressing into a counting sink; dbgate calls this.
+    /// Checks size, header and checksum by decompressing into a counting sink; dbgate calls this.
     pub fn verify(&self, kind: BlobKind) -> Result<(), BlobError> {
+        if self.0.len() > kind.max_sealed() {
+            return Err(BlobError::TooLargeSealed {
+                kind,
+                size: self.0.len(),
+                limit: kind.max_sealed(),
+            });
+        }
         let declared = self.check_header(kind)?;
         self.decompress_into(declared, &mut io::sink())
     }
@@ -248,6 +255,25 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn verifying_a_blob_over_the_kind_limit_fails_before_decompressing() {
+        let fits = SealedBlob::seal(BlobKind::Block, &[0; 1024]).unwrap();
+        let mut bytes = fits.0.clone();
+        bytes.resize(BlobKind::Block.max_sealed() + 1, 0);
+        let error = SealedBlob::from_stored(bytes)
+            .verify(BlobKind::Block)
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            BlobError::TooLargeSealed {
+                kind: BlobKind::Block,
+                size: 262_145,
+                limit: 262_144,
+            }
+        ));
+        fits.verify(BlobKind::Block).unwrap();
     }
 
     #[test]

@@ -1,0 +1,538 @@
+use std::collections::HashSet;
+use std::num::NonZeroU64;
+
+use open_shen_data::{
+    BAN_PERMANENT, BlockRecord, BlockWrite, DataVersion, DeadOfflineOpRow, GachaRecordRow,
+    GachaRecordWrite, HomeWrite, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerSummary,
+    PlayerWrite, SealedBlob, UidRow,
+};
+use open_shen_transport::proto::{
+    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
+    GachaRecordData, ImportPlayerReq, LoadPlayerRsp, OfflineOpData, ParkOfflineOpReq,
+    PlayerRowSummary, SaveBlocksReq, SaveHomeReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp,
+    find_player_req,
+};
+use open_shen_types::{AccountId, BlockId, ItemId, Retcode, Uid, UnixMillis};
+
+use crate::ops::{
+    FindBy, FoundPlayer, ImportRequest, LoadedPlayer, NewOfflineOp, SaveResult, Trim,
+};
+
+/// 015's offline op limit, checked by the senders too.
+const MAX_OFFLINE_OP_PAYLOAD: usize = 64 * 1024;
+const MAX_NICKNAME: usize = 64;
+const MAX_REASON: usize = 1024;
+const DEFAULT_FIND_LIMIT: u32 = 20;
+const MAX_FIND_LIMIT: u32 = 100;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum InvalidRequest {
+    #[error("uid 0")]
+    ZeroUid,
+    #[error("account id 0")]
+    ZeroAccount,
+    #[error("data_version 0 on a save")]
+    ZeroVersion,
+    #[error("offline op payload of {0} bytes is over 65536")]
+    PayloadTooLarge(usize),
+    #[error("block {0} listed twice")]
+    DuplicateBlock(u32),
+    #[error("block id 0, the paging cursor's start")]
+    ZeroBlock,
+    #[error("nickname of {0} bytes is over 64")]
+    NicknameTooLong(usize),
+    #[error("dead seq {seq} is above upto_seq {upto}")]
+    DeadAboveUpto { seq: u64, upto: u64 },
+    #[error("park reason of {0} bytes is over 1024")]
+    ReasonTooLong(usize),
+    #[error("park without a replay request id")]
+    ZeroReplayRequest,
+    #[error("find without a uid, account id or nickname")]
+    NoFindKey,
+    #[error("import expects data_version {}, which has no next version", u32::MAX)]
+    VersionExhausted,
+}
+
+pub(crate) fn uid(raw: u32) -> Result<Uid, InvalidRequest> {
+    if raw == 0 {
+        return Err(InvalidRequest::ZeroUid);
+    }
+    Ok(Uid(raw))
+}
+
+pub(crate) fn account(raw: u32) -> Result<AccountId, InvalidRequest> {
+    if raw == 0 {
+        return Err(InvalidRequest::ZeroAccount);
+    }
+    Ok(AccountId(raw))
+}
+
+fn version(raw: u32) -> Result<DataVersion, InvalidRequest> {
+    if raw == 0 {
+        return Err(InvalidRequest::ZeroVersion);
+    }
+    Ok(DataVersion(raw))
+}
+
+fn summary(nickname: String, level: u32) -> Result<PlayerSummary, InvalidRequest> {
+    if nickname.len() > MAX_NICKNAME {
+        return Err(InvalidRequest::NicknameTooLong(nickname.len()));
+    }
+    Ok(PlayerSummary { nickname, level })
+}
+
+fn reason(text: &str) -> Result<(), InvalidRequest> {
+    if text.len() > MAX_REASON {
+        return Err(InvalidRequest::ReasonTooLong(text.len()));
+    }
+    Ok(())
+}
+
+pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidRequest> {
+    Ok(PlayerWrite {
+        uid: uid(req.uid)?,
+        data_version: version(req.data_version)?,
+        summary: summary(req.nickname, req.level)?,
+        blob: SealedBlob::from_stored(req.blob),
+    })
+}
+
+pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest> {
+    let owner = uid(req.uid)?;
+    let mut seen = HashSet::with_capacity(req.blocks.len());
+    let mut writes = Vec::with_capacity(req.blocks.len());
+    for block in req.blocks {
+        if block.block_id == 0 {
+            return Err(InvalidRequest::ZeroBlock);
+        }
+        if !seen.insert(block.block_id) {
+            return Err(InvalidRequest::DuplicateBlock(block.block_id));
+        }
+        writes.push(BlockWrite {
+            block_id: BlockId(block.block_id),
+            data_version: version(block.data_version)?,
+            blob: SealedBlob::from_stored(block.blob),
+        });
+    }
+    Ok((owner, writes))
+}
+
+pub(crate) fn home_write(req: SaveHomeReq) -> Result<HomeWrite, InvalidRequest> {
+    Ok(HomeWrite {
+        uid: uid(req.owner_uid)?,
+        data_version: version(req.data_version)?,
+        blob: SealedBlob::from_stored(req.blob),
+    })
+}
+
+pub(crate) fn new_offline_op(req: AppendOfflineOpReq) -> Result<NewOfflineOp, InvalidRequest> {
+    if req.payload.len() > MAX_OFFLINE_OP_PAYLOAD {
+        return Err(InvalidRequest::PayloadTooLarge(req.payload.len()));
+    }
+    Ok(NewOfflineOp {
+        uid: uid(req.uid)?,
+        request_id: NonZeroU64::new(req.request_id).map(OfflineOpRequestId),
+        kind: req.kind,
+        payload: req.payload,
+    })
+}
+
+pub(crate) fn trim(req: TrimOfflineOpsReq) -> Result<Trim, InvalidRequest> {
+    let owner = uid(req.uid)?;
+    let mut dead = Vec::with_capacity(req.dead.len());
+    for letter in req.dead {
+        if letter.seq > req.upto_seq {
+            return Err(InvalidRequest::DeadAboveUpto {
+                seq: letter.seq,
+                upto: req.upto_seq,
+            });
+        }
+        reason(&letter.reason)?;
+        dead.push((OfflineOpSeq(letter.seq), letter.reason));
+    }
+    Ok(Trim {
+        uid: owner,
+        upto: OfflineOpSeq(req.upto_seq),
+        dead,
+    })
+}
+
+pub(crate) fn dead_op(
+    req: ParkOfflineOpReq,
+    parked_at: UnixMillis,
+) -> Result<DeadOfflineOpRow, InvalidRequest> {
+    reason(&req.reason)?;
+    let replay_request =
+        NonZeroU64::new(req.replay_request).ok_or(InvalidRequest::ZeroReplayRequest)?;
+    Ok(DeadOfflineOpRow {
+        uid: uid(req.uid)?,
+        op: OfflineOpRow {
+            seq: OfflineOpSeq(req.seq),
+            kind: req.kind,
+            payload: req.payload,
+            created_at: UnixMillis(req.created_at),
+        },
+        reason: req.reason,
+        replay_request,
+        parked_at,
+    })
+}
+
+pub(crate) fn find_by(req: FindPlayerReq) -> Result<(FindBy, u32), InvalidRequest> {
+    let by = match req.by.ok_or(InvalidRequest::NoFindKey)? {
+        find_player_req::By::Uid(raw) => FindBy::Uid(uid(raw)?),
+        find_player_req::By::AccountId(raw) => FindBy::Account(account(raw)?),
+        find_player_req::By::Nickname(nickname) => FindBy::Nickname(nickname),
+    };
+    let limit = match req.limit {
+        0 => DEFAULT_FIND_LIMIT,
+        limit => limit.min(MAX_FIND_LIMIT),
+    };
+    Ok((by, limit))
+}
+
+pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest> {
+    if req.expected_data_version == u32::MAX {
+        return Err(InvalidRequest::VersionExhausted);
+    }
+    Ok(ImportRequest {
+        uid: uid(req.uid)?,
+        expected: DataVersion(req.expected_data_version),
+        summary: summary(req.nickname, req.level)?,
+        blob: SealedBlob::from_stored(req.blob),
+    })
+}
+
+/// `until_ms` 0 is a permanent ban.
+pub(crate) fn ban_until(until_ms: u64) -> UnixMillis {
+    match until_ms {
+        0 => BAN_PERMANENT,
+        until => UnixMillis(until),
+    }
+}
+
+pub(crate) fn gacha_writes(
+    req: AppendGachaRecordsReq,
+) -> Result<(Uid, Vec<GachaRecordWrite>), InvalidRequest> {
+    let owner = uid(req.uid)?;
+    let writes = req
+        .item_ids
+        .into_iter()
+        .map(|item| GachaRecordWrite {
+            gacha_type: req.gacha_type,
+            schedule_id: req.schedule_id,
+            item_id: ItemId(item),
+            at: UnixMillis(req.at_ms),
+        })
+        .collect();
+    Ok((owner, writes))
+}
+
+pub(crate) fn block_data(block: BlockRecord) -> BlockData {
+    BlockData {
+        block_id: block.block_id.0,
+        data_version: block.data_version.0,
+        blob: block.blob.as_bytes().to_vec(),
+        ..BlockData::default()
+    }
+}
+
+pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
+    match result {
+        SaveResult::Written => (proto::SaveResult::WRITTEN, 0),
+        SaveResult::Stale { stored } => (proto::SaveResult::STALE, stored.0),
+        SaveResult::Superseded => (proto::SaveResult::SUPERSEDED, 0),
+        SaveResult::Rejected => (proto::SaveResult::REJECTED, 0),
+    }
+}
+
+/// `ACCOUNT_NOT_EXIST` when the uid has no row; a permanent ban reads as `u64::MAX`.
+pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
+    let Some(row) = row else {
+        return UidStandingRsp {
+            retcode: Retcode::ACCOUNT_NOT_EXIST.0,
+            ..UidStandingRsp::default()
+        };
+    };
+    let banned_until_ms = match row.banned_until {
+        None => 0,
+        Some(BAN_PERMANENT) => u64::MAX,
+        Some(until) => until.0,
+    };
+    UidStandingRsp {
+        retcode: Retcode::SUCC.0,
+        banned_until_ms,
+        deleted_at_ms: row.deleted_at.map_or(0, |at| at.0),
+        purge_after_ms: row.purge_after.map_or(0, |at| at.0),
+        ..UidStandingRsp::default()
+    }
+}
+
+pub(crate) fn offline_op_data(op: OfflineOpRow) -> OfflineOpData {
+    OfflineOpData {
+        seq: op.seq.0,
+        kind: op.kind,
+        payload: op.payload,
+        created_at_ms: op.created_at.0,
+        ..OfflineOpData::default()
+    }
+}
+
+pub(crate) fn dead_offline_op(dead: DeadOfflineOpRow) -> DeadOfflineOp {
+    DeadOfflineOp {
+        uid: dead.uid.0,
+        seq: dead.op.seq.0,
+        kind: dead.op.kind,
+        payload: dead.op.payload,
+        reason: dead.reason,
+        replay_request: dead.replay_request.get(),
+        created_at: dead.op.created_at.0,
+        parked_at: dead.parked_at.0,
+        ..DeadOfflineOp::default()
+    }
+}
+
+pub(crate) fn found_player(found: FoundPlayer) -> PlayerRowSummary {
+    PlayerRowSummary {
+        uid: found.uid.0,
+        nickname: found.nickname,
+        level: found.level,
+        data_version: found.data_version.0,
+        updated_at_ms: found.updated_at.0,
+        sealed_bytes: u32::try_from(found.sealed_bytes).unwrap_or(u32::MAX),
+        ..PlayerRowSummary::default()
+    }
+}
+
+pub(crate) fn gacha_record(record: GachaRecordRow) -> GachaRecordData {
+    GachaRecordData {
+        gacha_type: record.gacha_type,
+        seq: record.seq,
+        schedule_id: record.schedule_id,
+        item_id: record.item_id.0,
+        at_ms: record.at.0,
+        ..GachaRecordData::default()
+    }
+}
+
+pub(crate) fn loaded_player(loaded: LoadedPlayer) -> LoadPlayerRsp {
+    let mut reply = LoadPlayerRsp {
+        retcode: Retcode::SUCC.0,
+        blocks: loaded.blocks.blocks.into_iter().map(block_data).collect(),
+        next_block_id: loaded.blocks.next.map_or(0, |next| next.0),
+        created_at_ms: loaded.created_at.map_or(0, |at| at.0),
+        ..LoadPlayerRsp::default()
+    };
+    if let Some(record) = loaded.record {
+        reply.exists = true;
+        reply.data_version = record.data_version.0;
+        reply.nickname = record.summary.nickname;
+        reply.level = record.summary.level;
+        reply.blob = record.blob.as_bytes().to_vec();
+        reply.updated_at_ms = record.updated_at.0;
+    }
+    reply
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::proto::DeadLetter;
+
+    use super::*;
+
+    fn save(data_version: u32) -> SavePlayerReq {
+        SavePlayerReq {
+            uid: 7,
+            data_version,
+            nickname: "Traveler".into(),
+            level: 1,
+            ..SavePlayerReq::default()
+        }
+    }
+
+    fn trim_with(dead: &[(u64, &str)]) -> TrimOfflineOpsReq {
+        TrimOfflineOpsReq {
+            uid: 7,
+            upto_seq: 5,
+            dead: dead
+                .iter()
+                .map(|&(seq, reason)| DeadLetter {
+                    seq,
+                    reason: reason.into(),
+                    ..DeadLetter::default()
+                })
+                .collect(),
+            ..TrimOfflineOpsReq::default()
+        }
+    }
+
+    #[test]
+    fn a_save_with_data_version_zero_is_invalid() {
+        assert_eq!(player_write(save(0)), Err(InvalidRequest::ZeroVersion));
+        assert_eq!(player_write(save(1)).unwrap().data_version, DataVersion(1));
+        let home = SaveHomeReq {
+            owner_uid: 7,
+            ..SaveHomeReq::default()
+        };
+        assert_eq!(home_write(home), Err(InvalidRequest::ZeroVersion));
+    }
+
+    #[test]
+    fn a_save_for_uid_zero_is_invalid() {
+        let save = SavePlayerReq { uid: 0, ..save(1) };
+        assert_eq!(player_write(save), Err(InvalidRequest::ZeroUid));
+    }
+
+    #[test]
+    fn a_nickname_over_64_bytes_is_invalid() {
+        let long = SavePlayerReq {
+            nickname: "x".repeat(65),
+            ..save(1)
+        };
+        assert_eq!(player_write(long), Err(InvalidRequest::NicknameTooLong(65)));
+    }
+
+    #[test]
+    fn an_offline_op_payload_over_64_kib_is_invalid() {
+        let op = |size: usize| AppendOfflineOpReq {
+            uid: 7,
+            payload: vec![0; size],
+            ..AppendOfflineOpReq::default()
+        };
+        assert_eq!(
+            new_offline_op(op(65537)).unwrap_err(),
+            InvalidRequest::PayloadTooLarge(65537)
+        );
+        let fits = new_offline_op(op(65536)).unwrap();
+        assert_eq!((fits.payload.len(), fits.request_id), (65536, None));
+    }
+
+    #[test]
+    fn a_nonzero_request_id_becomes_the_dedup_key() {
+        let op = AppendOfflineOpReq {
+            uid: 7,
+            request_id: u64::MAX,
+            ..AppendOfflineOpReq::default()
+        };
+        let request = new_offline_op(op).unwrap().request_id.unwrap();
+        assert_eq!(request.0.get(), u64::MAX);
+    }
+
+    #[test]
+    fn a_block_listed_twice_in_one_save_is_invalid() {
+        let block = |block_id| BlockData {
+            block_id,
+            data_version: 1,
+            ..BlockData::default()
+        };
+        let req = SaveBlocksReq {
+            uid: 7,
+            blocks: vec![block(3), block(4), block(3)],
+            ..SaveBlocksReq::default()
+        };
+        assert_eq!(block_writes(req), Err(InvalidRequest::DuplicateBlock(3)));
+    }
+
+    #[test]
+    fn a_block_id_of_zero_is_invalid_since_no_page_can_return_it() {
+        let req = SaveBlocksReq {
+            uid: 7,
+            blocks: vec![BlockData {
+                data_version: 1,
+                ..BlockData::default()
+            }],
+            ..SaveBlocksReq::default()
+        };
+        assert_eq!(block_writes(req), Err(InvalidRequest::ZeroBlock));
+    }
+
+    #[test]
+    fn an_import_expecting_the_last_data_version_is_invalid() {
+        let import_at = |expected_data_version| ImportPlayerReq {
+            uid: 7,
+            expected_data_version,
+            ..ImportPlayerReq::default()
+        };
+        assert_eq!(
+            import(import_at(u32::MAX)).unwrap_err(),
+            InvalidRequest::VersionExhausted
+        );
+        let below = import(import_at(u32::MAX - 1)).unwrap();
+        assert_eq!(below.expected, DataVersion(u32::MAX - 1));
+    }
+
+    #[test]
+    fn a_dead_seq_above_upto_is_invalid() {
+        assert_eq!(
+            trim(trim_with(&[(6, "late")])).unwrap_err(),
+            InvalidRequest::DeadAboveUpto { seq: 6, upto: 5 }
+        );
+        let parked = trim(trim_with(&[(5, "kept")])).unwrap();
+        assert_eq!(parked.dead, [(OfflineOpSeq(5), "kept".to_owned())]);
+    }
+
+    #[test]
+    fn a_dead_reason_over_1024_bytes_is_invalid() {
+        let long = "x".repeat(1025);
+        assert_eq!(
+            trim(trim_with(&[(1, &long)])).unwrap_err(),
+            InvalidRequest::ReasonTooLong(1025)
+        );
+        let park = ParkOfflineOpReq {
+            uid: 7,
+            reason: long,
+            replay_request: 1,
+            ..ParkOfflineOpReq::default()
+        };
+        assert_eq!(
+            dead_op(park, UnixMillis(1)).unwrap_err(),
+            InvalidRequest::ReasonTooLong(1025)
+        );
+    }
+
+    #[test]
+    fn a_park_without_a_replay_request_is_invalid() {
+        let park = ParkOfflineOpReq {
+            uid: 7,
+            seq: 3,
+            ..ParkOfflineOpReq::default()
+        };
+        assert_eq!(
+            dead_op(park, UnixMillis(1)).unwrap_err(),
+            InvalidRequest::ZeroReplayRequest
+        );
+    }
+
+    #[test]
+    fn a_find_limit_of_zero_means_twenty_and_is_capped_at_one_hundred() {
+        let by_name = |limit| FindPlayerReq {
+            by: Some(find_player_req::By::Nickname("Paimon".into())),
+            limit,
+            ..FindPlayerReq::default()
+        };
+        assert_eq!(find_by(by_name(0)).unwrap().1, 20);
+        assert_eq!(find_by(by_name(500)).unwrap().1, 100);
+        assert_eq!(
+            find_by(FindPlayerReq::default()).unwrap_err(),
+            InvalidRequest::NoFindKey
+        );
+    }
+
+    #[test]
+    fn a_ban_until_zero_is_permanent_and_reads_back_as_u64_max() {
+        assert_eq!(ban_until(0), BAN_PERMANENT);
+        assert_eq!(ban_until(5000), UnixMillis(5000));
+        let row = UidRow {
+            uid: Uid(7),
+            account_id: AccountId(1),
+            banned_until: Some(BAN_PERMANENT),
+            ban_reason: Some("cheating".into()),
+            deleted_at: None,
+            purge_after: None,
+        };
+        let reply = standing(Some(row));
+        assert_eq!(reply.retcode, Retcode::SUCC.0);
+        assert_eq!(reply.banned_until_ms, u64::MAX);
+        assert_eq!(standing(None).retcode, Retcode::ACCOUNT_NOT_EXIST.0);
+    }
+}

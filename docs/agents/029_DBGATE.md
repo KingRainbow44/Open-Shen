@@ -820,25 +820,45 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
 
 ## Tasks
 
-- [ ] Create `src/open-shen-dbgate` lib layout (`lib.rs`, `config.rs`) next to the existing
+- [x] Create `src/open-shen-dbgate` lib layout (`lib.rs`, `config.rs`) next to the existing
   `main.rs`, and `src/open-shen-dbgate/INDEX.md` from the agent-index template.
-- [ ] `dbgate.proto` per `010_INTERNAL_MESSAGES` and its entries in 010's lock file; add the
+- [x] `dbgate.proto` per `010_INTERNAL_MESSAGES` and its entries in 010's lock file; add the
   `dbgate` catalogue constants and the new rows to 011's catalogue table in the same change.
-- [ ] `open-shen-data`: tests for `load_blocks_after`, `uid_created_at`, the idempotent append,
+- [x] `open-shen-data`: tests for `load_blocks_after`, `uid_created_at`, the idempotent append,
   `delete_blocks`, the dead-letter methods, the moving `trim_offline_ops` and `gacha_records` with
   `since`, then migration `0004_offline_op_request` for both backends and the store methods (with
   015's `0006_offline_op_dead`).
 - [ ] `convert.rs`: validation tests with `todo!()` bodies, watch them fail, implement.
-- [ ] `lanes.rs`: ordering, full-lane and supersede tests on paused time, then `Lanes` and
+- [x] `lanes.rs`: ordering, full-lane and supersede tests on paused time, then `Lanes` and
   `SupersedeTable`.
-- [ ] `paging.rs`: tests, then the cursor rules.
+- [x] `paging.rs`: tests, then the cursor rules.
 - [ ] `ops.rs`: the integration suite red, then each operation until green.
 - [ ] `purge.rs`: purge tests on paused time, then the task.
 - [ ] `service.rs` and `run`: service tests on the in-process broker, then the serve loop,
   presence, drain and the metrics.
-- [ ] `load_config` and the three-line `main.rs` (022).
-- [ ] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
+- [x] `load_config` and the three-line `main.rs` (022).
+- [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (14:18:31) M1 slice built without the parts that wait on other plans: the multi
+  blob operations (036's messages and store methods), block delete (028's `R.node.player.hold`),
+  presence registration (028) and `open_shen_dbgate_login_block_pages`; no value was given for
+  `MAX_BLOCKS_PER_SAVE`, so that check is not built. Service and purge tests run on real time,
+  since paused time fires sqlx's acquire timeout while SQLite works on its own thread.
+- [11-16-2026] (14:39:52) Review fixes: `verify` now refuses a blob over its sealed limit, block
+  id 0 and an import expecting `u32::MAX` are `BadRequest`, reactivation past `purge_after` leaves
+  the player deleted, a panicking job no longer closes its lane, save outcomes and failed replies
+  are logged, and the two-instance test proves both instances serve. Open for a human:
+  `block_page = 30` puts a full `LoadPlayerRsp` over the 8 MiB cap (28 is the largest that fits);
+  029 answers a refused reactivation `SUCC` with the delete columns while 035 expects
+  `ACCOUNT_NOT_EXIST`; `tests/ops.rs` needs `ops` public although this plan declares it
+  `pub(crate)`; no ceiling is given for `lanes`.
+- [11-16-2026] (15:24:33) Cross-branch critique fixes: every subject now refuses, with
+  `BadRequest`, a sender kind its row in the operations table does not name, as node and dispatch
+  already do; `main` is merged in, so the branch carries the purge order by `purge_after` and the
+  trim mark raised to `upto`, and its own store tests use the request id append.

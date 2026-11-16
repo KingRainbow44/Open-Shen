@@ -10,6 +10,8 @@ the `Broker` handle and its hub and in-process backends.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
+- `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
+  offline ops and their dead-letter list, find, import, bans and deletes, wish history.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
@@ -19,8 +21,8 @@ the `Broker` handle and its hub and in-process backends.
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
-- `src/catalogue.rs`: Subject constants, one module per serving service; `server::PING`, every
-  `node::*` subject, `game::PLAYER_KICK`.
+- `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
+  `game::PLAYER_KICK`, every `node::*` subject, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`

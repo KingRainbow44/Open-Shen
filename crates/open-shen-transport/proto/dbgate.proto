@@ -1,0 +1,150 @@
+syntax = "proto3";
+package open_shen.transport;
+
+enum SaveResult {
+  SAVE_RESULT_NONE = 0;
+  SAVE_RESULT_WRITTEN = 1;     // row now holds this version
+  SAVE_RESULT_STALE = 2;       // stored version is newer; stored_data_version says which
+  SAVE_RESULT_SUPERSEDED = 3;  // a newer save for this aggregate was queued here; not written
+  SAVE_RESULT_REJECTED = 4;    // blob failed verification; nothing written
+}
+
+message GetPlayerUidReq { uint32 account_id = 1; }
+message GetPlayerUidRsp { int32 retcode = 1; uint32 uid = 2; bool created = 3; }
+
+message BlockData { uint32 block_id = 1; uint32 data_version = 2; bytes blob = 3; }
+
+message LoadPlayerReq { uint32 uid = 1; }
+message LoadPlayerRsp {
+  int32 retcode = 1;
+  bool exists = 2;                 // false: new player, fields 3 to 9 are empty
+  uint32 data_version = 3;
+  string nickname = 4;
+  uint32 level = 5;
+  bytes blob = 6;                  // sealed, kind player, opened by the game
+  repeated BlockData blocks = 7;   // first page, ascending block_id
+  uint32 next_block_id = 8;        // 0 = no more pages; else the after_block_id of the next page
+  fixed64 updated_at_ms = 9;
+  fixed64 created_at_ms = 10;      // player_uid.created_at, filled even when exists = false
+}
+message LoadBlocksReq { uint32 uid = 1; uint32 after_block_id = 2; }
+message LoadBlocksRsp {
+  int32 retcode = 1; repeated BlockData blocks = 2; uint32 next_block_id = 3;
+}
+
+message SavePlayerReq {
+  uint32 uid = 1; uint32 data_version = 2; string nickname = 3; uint32 level = 4; bytes blob = 5;
+}
+message SavePlayerRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
+
+message SaveBlocksReq { uint32 uid = 1; repeated BlockData blocks = 2; }
+message BlockSaveResult {
+  uint32 block_id = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+}
+message SaveBlocksRsp { int32 retcode = 1; repeated BlockSaveResult results = 2; }
+message DeleteBlocksReq { uint32 uid = 1; repeated uint32 block_ids = 2; }
+message DeleteBlocksRsp {
+  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
+  uint32 deleted = 2;
+}
+
+message LoadHomeReq { uint32 owner_uid = 1; }
+message LoadHomeRsp { int32 retcode = 1; bool exists = 2; uint32 data_version = 3; bytes blob = 4; }
+message SaveHomeReq { uint32 owner_uid = 1; uint32 data_version = 2; bytes blob = 3; }
+message SaveHomeRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
+
+enum AppendResult {
+  APPEND_RESULT_NONE = 0;
+  APPEND_RESULT_APPENDED = 1;
+  APPEND_RESULT_DUPLICATE = 2;      // request_id already queued; seq is the original one
+  APPEND_RESULT_QUEUE_FULL = 3;
+  APPEND_RESULT_NO_SUCH_PLAYER = 4; // uid has no player_uid row
+}
+message AppendOfflineOpReq {
+  uint32 uid = 1; uint32 kind = 2; bytes payload = 3;
+  fixed64 request_id = 4;          // 0: no deduplication; else reused on every retry
+}
+message AppendOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; AppendResult result = 3; }
+message OfflineOpData {
+  uint64 seq = 1; uint32 kind = 2; bytes payload = 3; fixed64 created_at_ms = 4;
+}
+message ListOfflineOpsReq { uint32 uid = 1; uint64 after_seq = 2; uint32 limit = 3; }
+message ListOfflineOpsRsp { int32 retcode = 1; repeated OfflineOpData ops = 2; bool more = 3; }
+message DeadLetter { uint64 seq = 1; string reason = 2; }   // reason at most 1024 bytes
+message TrimOfflineOpsReq {
+  uint32 uid = 1; uint64 upto_seq = 2;
+  repeated DeadLetter dead = 3;    // seqs <= upto_seq to park; the game sends none
+}
+message TrimOfflineOpsRsp { int32 retcode = 1; uint32 removed = 2; uint32 parked = 3; }
+
+message ParkOfflineOpReq {
+  uint32 uid = 1;
+  uint64 seq = 2;
+  uint32 kind = 3;
+  bytes payload = 4;              // offline_op.payload as stored
+  string reason = 5;              // at most 1024 bytes, cut at a char boundary
+  fixed64 replay_request = 6;     // random, nonzero, chosen by the game
+  uint64 created_at = 7;          // the op's queue time, Unix ms
+}
+message ParkOfflineOpRsp { int32 retcode = 1; }
+message ListDeadOfflineOpsReq {
+  uint32 uid = 1;                 // 0: every uid
+  uint32 after_uid = 2;           // paging cursor, (0, 0) for the first page
+  uint64 after_seq = 3;
+  uint32 limit = 4;               // clamped to 1..=100
+}
+message DeadOfflineOp {
+  uint32 uid = 1; uint64 seq = 2; uint32 kind = 3; bytes payload = 4; string reason = 5;
+  fixed64 replay_request = 6; uint64 created_at = 7; uint64 parked_at = 8;
+}
+message ListDeadOfflineOpsRsp { int32 retcode = 1; repeated DeadOfflineOp ops = 2; }
+message DeleteDeadOfflineOpReq { uint32 uid = 1; uint64 seq = 2; }
+message DeleteDeadOfflineOpRsp { int32 retcode = 1; bool deleted = 2; }
+
+message FindPlayerReq {
+  oneof by { uint32 uid = 1; uint32 account_id = 2; string nickname = 3; }
+  uint32 limit = 4;                // nickname only; 0 means 20, capped at 100
+}
+message PlayerRowSummary {
+  uint32 uid = 1; string nickname = 2; uint32 level = 3; uint32 data_version = 4;
+  fixed64 updated_at_ms = 5; uint32 sealed_bytes = 6;
+}
+message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2; }
+
+message ImportPlayerReq {
+  uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
+  bytes blob = 5;
+}
+message ImportPlayerRsp {
+  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+}
+
+message BanUidReq {
+  uint32 uid = 1;
+  uint64 until_ms = 2;             // 0: permanent
+  string reason = 3;
+}
+message UidReq { uint32 uid = 1; } // unban, delete, reactivate
+message UidStandingRsp {
+  int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST when the uid has no row
+  uint64 banned_until_ms = 2;      // 0: not banned, u64::MAX: permanent
+  uint64 deleted_at_ms = 3;        // 0: not deleted
+  uint64 purge_after_ms = 4;
+}
+
+message GachaRecordData {
+  uint32 gacha_type = 1; uint64 seq = 2; uint32 schedule_id = 3; uint32 item_id = 4;
+  uint64 at_ms = 5;
+}
+message AppendGachaRecordsReq {
+  uint32 uid = 1; uint32 gacha_type = 2; uint32 schedule_id = 3; uint64 at_ms = 4;
+  repeated uint32 item_ids = 5;    // pull order; seq is assigned by the store
+}
+message AppendGachaRecordsRsp { int32 retcode = 1; }
+message ListGachaRecordsReq {
+  uint32 uid = 1; uint32 gacha_type = 2; uint32 page = 3; uint32 size = 4;
+  uint64 since_ms = 5;             // 0: every record; the page sends now minus six months
+}
+message ListGachaRecordsRsp {
+  int32 retcode = 1; repeated GachaRecordData records = 2; bool more = 3;
+}

@@ -1,0 +1,416 @@
+//! One function per dbgate operation over a `Store`, with no broker types.
+
+use std::time::Duration;
+
+use open_shen_data::{
+    BlobKind, BlockWrite, DataError, DataVersion, DeadOfflineOpRow, GachaRecordRow, HomeWrite,
+    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite,
+    SaveOutcome, SealedBlob, Store, UidRow,
+};
+use open_shen_types::{AccountId, BlockId, Retcode, Uid, UnixMillis};
+use tracing::error;
+
+use crate::paging;
+pub use crate::paging::BlockPage;
+
+const MAX_LIST_LIMIT: u32 = 100;
+const MAX_GACHA_PAGE: u32 = 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveResult {
+    Written,
+    Stale {
+        stored: DataVersion,
+    },
+    /// A newer save of the same row was queued behind this one, so this one was skipped.
+    Superseded,
+    /// The blob failed verification; nothing was written.
+    Rejected,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UidOutcome {
+    Ready { uid: Uid, created: bool },
+    Banned,
+    Deleted,
+}
+
+impl UidOutcome {
+    pub fn retcode(self) -> Retcode {
+        match self {
+            Self::Ready { .. } => Retcode::SUCC,
+            Self::Banned => Retcode::BLACK_UID,
+            // No 7.2 retcode for a deleted player is known.
+            Self::Deleted => Retcode::ACCOUNT_NOT_EXIST,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadedPlayer {
+    pub record: Option<PlayerRecord>,
+    pub blocks: BlockPage,
+    /// `None` for a uid with no `player_uid` row.
+    pub created_at: Option<UnixMillis>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewOfflineOp {
+    pub uid: Uid,
+    pub request_id: Option<OfflineOpRequestId>,
+    pub kind: u32,
+    pub payload: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppendOutcome {
+    Appended(OfflineOpSeq),
+    /// The request id was already queued; this is its original seq.
+    Duplicate(OfflineOpSeq),
+    QueueFull,
+    NoSuchPlayer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trim {
+    pub uid: Uid,
+    pub upto: OfflineOpSeq,
+    /// Each at most `upto`, parked with its reason before the range is deleted.
+    pub dead: Vec<(OfflineOpSeq, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FindBy {
+    Uid(Uid),
+    Account(AccountId),
+    Nickname(String),
+}
+
+/// What an admin find reports; a nickname match fills only uid, nickname and level.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FoundPlayer {
+    pub uid: Uid,
+    pub nickname: String,
+    pub level: u32,
+    pub data_version: DataVersion,
+    pub updated_at: UnixMillis,
+    pub sealed_bytes: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportRequest {
+    pub uid: Uid,
+    pub expected: DataVersion,
+    pub summary: PlayerSummary,
+    pub blob: SealedBlob,
+}
+
+/// An active region ban answers `Banned`, a deleted player `Deleted`; the store races safely.
+pub async fn player_uid(
+    store: &Store,
+    account: AccountId,
+    first: Uid,
+    now: UnixMillis,
+) -> Result<UidOutcome, DataError> {
+    let Some(row) = store.uid_for_account(account).await? else {
+        let uid = store.allocate_uid(account, first, now).await?;
+        return Ok(UidOutcome::Ready { uid, created: true });
+    };
+    if row.banned_until.is_some_and(|until| until > now) {
+        return Ok(UidOutcome::Banned);
+    }
+    if row.deleted_at.is_some() {
+        return Ok(UidOutcome::Deleted);
+    }
+    Ok(UidOutcome::Ready {
+        uid: row.uid,
+        created: false,
+    })
+}
+
+pub async fn load_player(store: &Store, uid: Uid, page: u32) -> Result<LoadedPlayer, DataError> {
+    Ok(LoadedPlayer {
+        record: store.load_player(uid).await?,
+        blocks: load_blocks(store, uid, BlockId(0), page).await?,
+        created_at: store.uid_created_at(uid).await?,
+    })
+}
+
+pub async fn load_blocks(
+    store: &Store,
+    uid: Uid,
+    after: BlockId,
+    page: u32,
+) -> Result<BlockPage, DataError> {
+    let blocks = store.load_blocks_after(uid, after, page).await?;
+    Ok(paging::page(blocks, page))
+}
+
+pub async fn save_player(
+    store: &Store,
+    write: PlayerWrite,
+    now: UnixMillis,
+) -> Result<SaveResult, DataError> {
+    let (write, valid) = verify(write, |write| (&write.blob, BlobKind::Player, write.uid)).await;
+    if !valid {
+        return Ok(SaveResult::Rejected);
+    }
+    Ok(store.save_player(&write, now).await?.into())
+}
+
+/// Verifies every block; the good ones are written even when another is rejected.
+pub async fn save_blocks(
+    store: &Store,
+    uid: Uid,
+    writes: Vec<BlockWrite>,
+    now: UnixMillis,
+) -> Result<Vec<(BlockId, SaveResult)>, DataError> {
+    let checked = tokio::task::spawn_blocking(move || {
+        writes
+            .into_iter()
+            .map(|write| {
+                let valid = verified(&write.blob, BlobKind::Block, uid);
+                (write, valid)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked.into_panic()));
+    let mut order = Vec::with_capacity(checked.len());
+    let mut good = Vec::with_capacity(checked.len());
+    for (write, valid) in checked {
+        order.push((write.block_id, valid));
+        if valid {
+            good.push(write);
+        }
+    }
+    // The store answers the good blocks in the order it was given them.
+    let mut written = store.save_blocks(uid, &good, now).await?.into_iter();
+    let mut results = Vec::with_capacity(order.len());
+    for (block_id, valid) in order {
+        let result = match valid.then(|| written.next()).flatten() {
+            Some((_, outcome)) => outcome.into(),
+            None => SaveResult::Rejected,
+        };
+        results.push((block_id, result));
+    }
+    Ok(results)
+}
+
+pub async fn save_home(
+    store: &Store,
+    write: HomeWrite,
+    now: UnixMillis,
+) -> Result<SaveResult, DataError> {
+    let (write, valid) = verify(write, |write| (&write.blob, BlobKind::Home, write.uid)).await;
+    if !valid {
+        return Ok(SaveResult::Rejected);
+    }
+    Ok(store.save_home(&write, now).await?.into())
+}
+
+pub async fn append(
+    store: &Store,
+    op: NewOfflineOp,
+    now: UnixMillis,
+) -> Result<AppendOutcome, DataError> {
+    if !store.player_uid_exists(op.uid).await? {
+        return Ok(AppendOutcome::NoSuchPlayer);
+    }
+    let appended = store
+        .append_offline_op(op.uid, op.request_id, op.kind, &op.payload, now)
+        .await;
+    match appended {
+        Ok((seq, true)) => Ok(AppendOutcome::Appended(seq)),
+        Ok((seq, false)) => Ok(AppendOutcome::Duplicate(seq)),
+        Err(DataError::OfflineQueueFull(_)) => Ok(AppendOutcome::QueueFull),
+        Err(error) => Err(error),
+    }
+}
+
+/// `limit` is clamped to 1..=100; the flag is set when exactly `limit` came back.
+pub async fn list_offline_ops(
+    store: &Store,
+    uid: Uid,
+    after: OfflineOpSeq,
+    limit: u32,
+) -> Result<(Vec<OfflineOpRow>, bool), DataError> {
+    let limit = limit.clamp(1, MAX_LIST_LIMIT);
+    let ops = store.offline_ops_after(uid, after, limit).await?;
+    let more = ops.len() == limit as usize;
+    Ok((ops, more))
+}
+
+/// Returns (removed, parked).
+pub async fn trim(store: &Store, trim: &Trim, now: UnixMillis) -> Result<(u64, u64), DataError> {
+    let dead: Vec<(OfflineOpSeq, &str)> = trim
+        .dead
+        .iter()
+        .map(|(seq, reason)| (*seq, reason.as_str()))
+        .collect();
+    store
+        .trim_offline_ops(trim.uid, trim.upto, &dead, now)
+        .await
+}
+
+/// `uid` `None` pages every uid; `limit` is clamped to 1..=100.
+pub async fn dead_offline_ops(
+    store: &Store,
+    uid: Option<Uid>,
+    after: (Uid, OfflineOpSeq),
+    limit: u32,
+) -> Result<Vec<DeadOfflineOpRow>, DataError> {
+    let limit = limit.clamp(1, MAX_LIST_LIMIT);
+    store.dead_offline_ops(uid, after, limit).await
+}
+
+/// Never reads a blob into the result; `sealed_bytes` is its length.
+pub async fn find(store: &Store, by: FindBy, limit: u32) -> Result<Vec<FoundPlayer>, DataError> {
+    let uid = match by {
+        FindBy::Uid(uid) => uid,
+        FindBy::Account(account) => match store.uid_for_account(account).await? {
+            Some(row) => row.uid,
+            None => return Ok(Vec::new()),
+        },
+        FindBy::Nickname(nickname) => {
+            let found = store.find_players_by_nickname(&nickname, limit).await?;
+            let players = found.into_iter().map(|(uid, summary)| FoundPlayer {
+                uid,
+                nickname: summary.nickname,
+                level: summary.level,
+                ..FoundPlayer::default()
+            });
+            return Ok(players.collect());
+        }
+    };
+    let Some(record) = store.load_player(uid).await? else {
+        return Ok(Vec::new());
+    };
+    Ok(vec![FoundPlayer {
+        uid,
+        nickname: record.summary.nickname,
+        level: record.summary.level,
+        data_version: record.data_version,
+        updated_at: record.updated_at,
+        sealed_bytes: record.blob.as_bytes().len(),
+    }])
+}
+
+/// Writes at `expected + 1` only when the stored version is still `expected`.
+pub async fn import_player(
+    store: &Store,
+    request: ImportRequest,
+    now: UnixMillis,
+) -> Result<SaveResult, DataError> {
+    let stored = store
+        .load_player(request.uid)
+        .await?
+        .map_or(DataVersion(0), |record| record.data_version);
+    if stored != request.expected {
+        return Ok(SaveResult::Stale { stored });
+    }
+    let write = PlayerWrite {
+        uid: request.uid,
+        data_version: DataVersion(request.expected.0.saturating_add(1)),
+        summary: request.summary,
+        blob: request.blob,
+    };
+    save_player(store, write, now).await
+}
+
+pub async fn ban(
+    store: &Store,
+    uid: Uid,
+    until: UnixMillis,
+    reason: &str,
+) -> Result<Option<UidRow>, DataError> {
+    store.set_uid_ban(uid, Some(until), reason).await?;
+    store.uid_row(uid).await
+}
+
+pub async fn unban(store: &Store, uid: Uid) -> Result<Option<UidRow>, DataError> {
+    store.set_uid_ban(uid, None, "").await?;
+    store.uid_row(uid).await
+}
+
+/// A repeat delete keeps the first grace; a purged player stays purged.
+pub async fn delete_player(
+    store: &Store,
+    uid: Uid,
+    now: UnixMillis,
+    grace: Duration,
+) -> Result<Option<UidRow>, DataError> {
+    store
+        .mark_player_deleted(uid, now, now.saturating_add(grace))
+        .await?;
+    store.uid_row(uid).await
+}
+
+/// Only inside the grace: once `purge_after` has passed, the purge may already be removing it.
+pub async fn reactivate_player(
+    store: &Store,
+    uid: Uid,
+    now: UnixMillis,
+) -> Result<Option<UidRow>, DataError> {
+    let row = store.uid_row(uid).await?;
+    let in_grace = row
+        .as_ref()
+        .and_then(|row| row.purge_after)
+        .is_some_and(|purge_after| now < purge_after);
+    if !in_grace {
+        return Ok(row);
+    }
+    store.reactivate_player(uid).await?;
+    store.uid_row(uid).await
+}
+
+/// Newest first from `since`; `size` is clamped to 1..=20 and page `page` starts at 0.
+pub async fn gacha_records(
+    store: &Store,
+    uid: Uid,
+    gacha_type: u32,
+    page: u32,
+    size: u32,
+    since: UnixMillis,
+) -> Result<(Vec<GachaRecordRow>, bool), DataError> {
+    let size = size.clamp(1, MAX_GACHA_PAGE);
+    let offset = page.saturating_mul(size);
+    let records = store
+        .gacha_records(uid, gacha_type, since, offset, size)
+        .await?;
+    let more = records.len() == size as usize;
+    Ok((records, more))
+}
+
+impl From<SaveOutcome> for SaveResult {
+    fn from(outcome: SaveOutcome) -> Self {
+        match outcome {
+            SaveOutcome::Written => Self::Written,
+            SaveOutcome::Stale { stored } => Self::Stale { stored },
+        }
+    }
+}
+
+/// Off the runtime threads: a 1 MB decompress must not stall a lane's worker.
+async fn verify<W: Send + 'static>(
+    write: W,
+    blob: fn(&W) -> (&SealedBlob, BlobKind, Uid),
+) -> (W, bool) {
+    tokio::task::spawn_blocking(move || {
+        let (sealed, kind, uid) = blob(&write);
+        let valid = verified(sealed, kind, uid);
+        (write, valid)
+    })
+    .await
+    .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked.into_panic()))
+}
+
+fn verified(blob: &SealedBlob, kind: BlobKind, uid: Uid) -> bool {
+    match blob.verify(kind) {
+        Ok(()) => true,
+        Err(error) => {
+            error!("rejected a {kind:?} save for uid {uid}: {error}");
+            false
+        }
+    }
+}
