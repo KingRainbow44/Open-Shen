@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// Same on every backend, so a save that fits one fits all.
 pub(crate) const DEFAULT_MAX_PAYLOAD: usize = 8 * 1024 * 1024;
@@ -17,8 +17,11 @@ pub struct BrokerConfig {
     /// Read by the presence helper, not by the broker.
     #[serde(default = "defaults::heartbeat_interval_ms")]
     pub heartbeat_interval_ms: u64,
-    /// Messages buffered per subscription before new ones are dropped.
-    #[serde(default = "defaults::subscription_capacity")]
+    /// Messages buffered per subscription before new ones are dropped; at least 1.
+    #[serde(
+        default = "defaults::subscription_capacity",
+        deserialize_with = "nonzero"
+    )]
     pub subscription_capacity: usize,
     #[serde(default = "defaults::connect_timeout_ms")]
     pub connect_timeout_ms: u64,
@@ -94,6 +97,15 @@ impl fmt::Display for HubAddress {
             Self::Tcp(address) => write!(f, "tcp:{address}"),
         }
     }
+}
+
+/// Zero would reach `mpsc::channel`, which panics on it at the first subscribe.
+fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
+    let value = usize::deserialize(deserializer)?;
+    if value == 0 {
+        return Err(serde::de::Error::custom("must be at least 1"));
+    }
+    Ok(value)
 }
 
 mod defaults {
@@ -202,6 +214,15 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn a_subscription_capacity_of_zero_is_refused_at_load() {
+        let text = "[broker]\nkind = \"in_process\"\nsubscription_capacity = 0\n";
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
     }
 
     #[test]
