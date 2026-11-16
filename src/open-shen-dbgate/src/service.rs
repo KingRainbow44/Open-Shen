@@ -36,6 +36,15 @@ const SUCC: i32 = Retcode::SUCC.0;
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
 type Plan<Q, R> = fn(&Shared, Q) -> Result<Planned<R>, InvalidRequest>;
+/// An operation's name and the only server kinds allowed to call it.
+type Subject = (&'static str, &'static [ServiceKind]);
+
+const GATE: &[ServiceKind] = &[ServiceKind::Gate];
+const GAME: &[ServiceKind] = &[ServiceKind::Game];
+const ADMIN: &[ServiceKind] = &[ServiceKind::Admin];
+const SDK: &[ServiceKind] = &[ServiceKind::Sdk];
+const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
+const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
 
 /// What every subject's listener and job share on one instance.
 pub(crate) struct Shared {
@@ -107,59 +116,90 @@ pub(crate) async fn serve(
         tasks: JoinSet::new(),
     };
     listeners
-        .add("player.uid", &dbgate::PLAYER_UID, player_uid)
+        .add("player.uid", GATE, &dbgate::PLAYER_UID, player_uid)
         .await?;
     listeners
-        .add("player.load", &dbgate::PLAYER_LOAD, load_player)
+        .add(
+            "player.load",
+            GAME_OR_ADMIN,
+            &dbgate::PLAYER_LOAD,
+            load_player,
+        )
         .await?;
     listeners
-        .add("player.save", &dbgate::PLAYER_SAVE, save_player)
+        .add("player.save", GAME, &dbgate::PLAYER_SAVE, save_player)
         .await?;
     listeners
-        .add("player.find", &dbgate::PLAYER_FIND, find_player)
+        .add("player.find", ADMIN, &dbgate::PLAYER_FIND, find_player)
         .await?;
     listeners
-        .add("player.import", &dbgate::PLAYER_IMPORT, import_player)
+        .add(
+            "player.import",
+            ADMIN,
+            &dbgate::PLAYER_IMPORT,
+            import_player,
+        )
         .await?;
     listeners
-        .add("player.ban", &dbgate::PLAYER_BAN, ban)
+        .add("player.ban", ADMIN, &dbgate::PLAYER_BAN, ban)
         .await?;
     listeners
-        .add("player.unban", &dbgate::PLAYER_UNBAN, unban)
+        .add("player.unban", ADMIN, &dbgate::PLAYER_UNBAN, unban)
         .await?;
     listeners
-        .add("player.delete", &dbgate::PLAYER_DELETE, delete_player)
+        .add(
+            "player.delete",
+            ADMIN,
+            &dbgate::PLAYER_DELETE,
+            delete_player,
+        )
         .await?;
     listeners
-        .add("player.reactivate", &dbgate::PLAYER_REACTIVATE, reactivate)
+        .add(
+            "player.reactivate",
+            ADMIN,
+            &dbgate::PLAYER_REACTIVATE,
+            reactivate,
+        )
         .await?;
     listeners
-        .add("block.load", &dbgate::BLOCK_LOAD, load_blocks)
+        .add(
+            "block.load",
+            GAME_OR_ADMIN,
+            &dbgate::BLOCK_LOAD,
+            load_blocks,
+        )
         .await?;
     listeners
-        .add("block.save", &dbgate::BLOCK_SAVE, save_blocks)
+        .add("block.save", GAME, &dbgate::BLOCK_SAVE, save_blocks)
         .await?;
     listeners
-        .add("home.load", &dbgate::HOME_LOAD, load_home)
+        .add("home.load", GAME, &dbgate::HOME_LOAD, load_home)
         .await?;
     listeners
-        .add("home.save", &dbgate::HOME_SAVE, save_home)
+        .add("home.save", GAME, &dbgate::HOME_SAVE, save_home)
         .await?;
     listeners
-        .add("offline_op.append", &dbgate::OFFLINE_OP_APPEND, append)
+        .add(
+            "offline_op.append",
+            MULTI_OR_GAME,
+            &dbgate::OFFLINE_OP_APPEND,
+            append,
+        )
         .await?;
     listeners
-        .add("offline_op.list", &dbgate::OFFLINE_OP_LIST, list_ops)
+        .add("offline_op.list", GAME, &dbgate::OFFLINE_OP_LIST, list_ops)
         .await?;
     listeners
-        .add("offline_op.trim", &dbgate::OFFLINE_OP_TRIM, trim)
+        .add("offline_op.trim", GAME, &dbgate::OFFLINE_OP_TRIM, trim)
         .await?;
     listeners
-        .add("offline_op.park", &dbgate::OFFLINE_OP_PARK, park)
+        .add("offline_op.park", GAME, &dbgate::OFFLINE_OP_PARK, park)
         .await?;
     listeners
         .add(
             "offline_op.dead.list",
+            ADMIN,
             &dbgate::OFFLINE_OP_DEAD_LIST,
             dead_list,
         )
@@ -167,15 +207,16 @@ pub(crate) async fn serve(
     listeners
         .add(
             "offline_op.dead.delete",
+            ADMIN,
             &dbgate::OFFLINE_OP_DEAD_DELETE,
             dead_delete,
         )
         .await?;
     listeners
-        .add("gacha.append", &dbgate::GACHA_APPEND, gacha_append)
+        .add("gacha.append", GAME, &dbgate::GACHA_APPEND, gacha_append)
         .await?;
     listeners
-        .add("gacha.list", &dbgate::GACHA_LIST, gacha_list)
+        .add("gacha.list", SDK, &dbgate::GACHA_LIST, gacha_list)
         .await?;
     let mut tasks = listeners.tasks;
     while let Some(finished) = tasks.join_next().await {
@@ -204,6 +245,7 @@ impl Listeners<'_> {
     async fn add<Q, R>(
         &mut self,
         operation: &'static str,
+        callers: &'static [ServiceKind],
         rpc: &Rpc<Q, R>,
         plan: Plan<Q, R>,
     ) -> Result<(), BrokerError>
@@ -214,8 +256,13 @@ impl Listeners<'_> {
         let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
         let service = self.broker.serve(&self.broker.route(rpc), delivery).await?;
         let (shared, shutdown) = (Arc::clone(self.shared), self.shutdown.clone());
-        self.tasks
-            .spawn(listen(service, shared, shutdown, operation, plan));
+        self.tasks.spawn(listen(
+            service,
+            shared,
+            shutdown,
+            (operation, callers),
+            plan,
+        ));
         Ok(())
     }
 }
@@ -224,7 +271,7 @@ async fn listen<Q, R>(
     mut service: Service<Q, R>,
     shared: Arc<Shared>,
     shutdown: CancellationToken,
-    operation: &'static str,
+    subject: Subject,
     plan: Plan<Q, R>,
 ) where
     Q: Message + Send + Sync + 'static,
@@ -236,20 +283,27 @@ async fn listen<Q, R>(
             request = service.next() => request,
         };
         let Some(request) = request else { return };
-        accept(&shared, operation, request, plan).await;
+        accept(&shared, subject, request, plan).await;
     }
 }
 
 async fn accept<Q, R>(
     shared: &Shared,
-    operation: &'static str,
+    (operation, callers): Subject,
     request: Request<Q, R>,
     plan: Plan<Q, R>,
 ) where
     R: Message + Send + Sync + 'static,
 {
-    let (message, _, context, responder) = request.into_parts();
+    let (message, sender, context, responder) = request.into_parts();
     let span = rpc_span(&context);
+    if !callers.contains(&sender.kind) {
+        let refusal = format!("{} may not call {operation}", sender.kind.label());
+        warn!(parent: &span, "{operation} refused: {refusal}");
+        count_job(operation, "wrong_caller");
+        refuse(responder, FailStatus::BadRequest, &refusal).await;
+        return;
+    }
     let planned = match plan(shared, message) {
         Ok(planned) => planned,
         Err(invalid) => {
@@ -763,7 +817,7 @@ mod tests {
     use open_shen_data::{BlobKind, SealedBlob};
     use open_shen_transport::catalogue::dbgate;
     use open_shen_transport::proto::SaveResult;
-    use open_shen_transport::proto::{LoadPlayerReq, SavePlayerReq};
+    use open_shen_transport::proto::{LoadPlayerReq, SavePlayerReq, UidReq};
     use open_shen_transport::{
         BrokerConfig, Context, FailStatus, Identity, InProcessBus, Region, Scope, ServerId,
         ServiceKind,
@@ -870,6 +924,34 @@ mod tests {
             panic!("uid 0 was accepted");
         };
         assert_eq!((status, error.as_str()), (FailStatus::BadRequest, "uid 0"));
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_subject_refuses_a_kind_its_table_row_does_not_name() {
+        let bus = InProcessBus::new();
+        let (server, game) = (
+            broker(&bus, ServiceKind::Dbgate),
+            broker(&bus, ServiceKind::Game),
+        );
+        let shutdown = CancellationToken::new();
+        let served = start(server, shared(2, 8).await, &shutdown);
+        until_served(&game).await;
+
+        let route = game.route(&dbgate::PLAYER_DELETE);
+        let req = UidReq {
+            uid: 100_000_000,
+            ..UidReq::default()
+        };
+        let result = game.request(&route, &req, &Context::default()).await;
+        let Err(BrokerError::Remote { status, error, .. }) = result else {
+            panic!("a game deleted a player");
+        };
+        assert_eq!(
+            (status, error.as_str()),
+            (FailStatus::BadRequest, "game may not call player.delete")
+        );
         shutdown.cancel();
         served.await.unwrap().unwrap();
     }
