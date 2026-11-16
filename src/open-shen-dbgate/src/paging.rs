@@ -24,7 +24,7 @@ mod tests {
 
     use super::*;
 
-    /// The envelope header cap plus its `u16` length prefix.
+    /// The envelope header cap plus its `u16` length prefix, pinned below.
     const ENVELOPE_ALLOWANCE: usize = 4096 + 2;
 
     fn blocks(ids: impl IntoIterator<Item = u32>) -> Vec<BlockRecord> {
@@ -35,6 +35,13 @@ mod tests {
                 blob: SealedBlob::from_stored(Vec::new()),
             })
             .collect()
+    }
+
+    #[test]
+    fn the_envelope_allowance_matches_the_transport_header_caps() {
+        let envelope = include_str!("../../../crates/open-shen-transport/src/envelope.rs");
+        assert!(envelope.contains("const LENGTH_PREFIX: usize = 2;"));
+        assert!(envelope.contains("const MAX_HEADER_LEN: usize = 4096;"));
     }
 
     #[test]
