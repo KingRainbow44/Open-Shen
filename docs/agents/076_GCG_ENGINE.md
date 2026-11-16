@@ -1,0 +1,894 @@
+# Human - GCG Engine
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"As proposed"
+
+"Own resource pack repo"
+
+"World first"
+
+"Engine + authored card scripts in the pack"
+
+"Add a reminder somewhere regarding the GCG system: since we don't have the cards' behavior, we can technically rewrite it ourselves using the descriptions of the cards' abilities. These descriptions are in the game's textmaps, so we can use those. We just need to find a way to pull the textmap strings for the GCG system exclusively. Then, an agent can pick at each card."
+
+---
+
+# Agent - GCG Engine
+
+## Scope
+
+Builds `crates/open-shen-gcg-engine`: the card duel (Genius Invokation) as a pure, deterministic
+state machine, plus its AI. Input is a setup, a seed, operations and elapsed time; output is the
+ordered message log the client renders and the final outcome. No I/O, no clock, no ECS, no broker.
+
+Left to other plans: hosting duels, seats, timers in wall time, relaying and settling
+(`037_MULTI_MATCH_MP`); mapping engine output to base client messages (`037`, `gcg/wire.rs`);
+player decks, progression and starting a duel (`074_FEATURE_GCG`); the GCG tables' row structs in
+`open-shen-resources` (this plan adds them, in `excel/gcg.rs`, following `017_RESOURCES_TABLES`);
+the authored skill scripts, which are pack content (`018_RESOURCE_PACK` repository).
+
+### Honest size
+
+The official engine (`multiserver/src/card_game`, `card_ai`) is about 7 MB of decompiled code. It
+is data driven: each of 3,582 skills in `GCGSkillExcelConfigData` names a `skillJson` (3,168
+distinct names), and a server-only config per name lists triggers, conditions (about 60 kinds,
+`ConfigGCGCondition*`) and effects (about 43 kinds, `GCGExecEffect*` and `GCGEffect*`). Those
+configs are not in any client dump. What the 7.2 client does carry: every card, character, skill,
+cost, deck, rule and reaction table, and `BinOutput/GCG/Gcg_DeclaredValueSet` (903 files of the
+numbers each skill declares, such as damage and element). So the rules engine and the effect
+vocabulary are code here, and per-card behaviour is authored data, blocked until written.
+
+| Stage | Contents | Estimate |
+|---|---|---|
+| 1 Core rules | state, guids, dice and costs, phases, operations, generic damage skills, energy, auras and the reaction matrix, death and forced switch, round limit, message log, views | 4 to 6 k lines |
+| 2 Vocabulary | script schema and interpreter: triggers, conditions, effects, modifiers, statuses, combat statuses, summons, supports, equipment, usage tokens, declared values | 4 to 5 k lines |
+| 3 Content | authored scripts for the starter deck (`CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK`) and the 7.2 tavern NPC decks first, then the rest | pack work, per card |
+| 4 AI | the official behaviour tree runtime, its node set and plan manager, authored trees | 2 to 3 k lines |
+| 5 Extras | skill preview, reconnect history, PvE intentions, vehicles, discover | later |
+
+Card behaviour is authored pack content, as the human ruled ("Engine + authored card scripts in
+the pack"): scripts in this crate's schema, using `Gcg_DeclaredValueSet` numbers, written from
+the cards' text map descriptions (the reminder under Data), starting with the starter deck and
+the tavern NPC decks. A duel starts only when every card in both decks is playable (stage 3
+content exists), so partial content is safe: decks with unwritten cards are refused at setup.
+
+## Depends on
+
+- `003_TYPES` (assumed): nothing beyond std types; ids here are the engine's own newtypes.
+- `016_RESOURCES_READER` and `017_RESOURCES_TABLES`: `ResourcePack::gcg()`, `Area::Gcg`,
+  `Table`, `MultiTable`, row conventions, `PackError`.
+- `018_RESOURCE_PACK`: name maps for the obfuscated `GCGRuleExcelConfigData` fields, and a
+  `Server/Gcg/Skill/<skillJson>.json` overlay directory (to be added to the pack format).
+- `010_INTERNAL_MESSAGES`: a logic crate's own `proto/` package, compiled by its `build.rs`
+  through 007's `InternalBuild`, with a `schema.lock` and the persisted-schema rules; encoded with
+  `open-shen-protobuf`'s base codec (006).
+- Crates: `serde`, `serde_json` (script parsing), `thiserror`, `tracing`, `open-shen-protobuf`;
+  build dependency `open-shen-protobuf-compiler`. No `rand`: the engine carries its own generator
+  so a seed means the same duel forever (agent).
+
+## Design
+
+### Crate layout
+
+```
+crates/open-shen-gcg-engine/src/
+  lib.rs        re-exports Duel, DuelSetup, Operation, Pack, Msg, Outcome, CardCatalog, ai
+  ids.rs        Controller, CardGuid, CardId, SkillId, RuleId, DeckId, TokenKey
+  rng.rs        DuelRng (SplitMix64 seeding xoshiro256**)
+  catalog.rs    CardCatalog from GcgTables plus scripts; playability
+  script.rs     SkillScript schema: Trigger, TriggerPoint, Condition, Effect, Modifier, Value
+  dice.rs       DieFace, Dice, Cost, CostKind, pay, sort order
+  state.rs      Duel, Field, CardState, CharacterState, Aura, Zone
+  phase.rs      Phase, transitions, awaiting, default operations
+  ops.rs        Operation and validation
+  resolve.rs    action queue, trigger collection, death checks
+  damage.rs     Damage and its pipeline
+  reaction.rs   aura rules and the reaction matrix
+  output.rs     Msg, Pack, ActionKind
+  view.rs       DuelView and per-viewer redaction
+  ai/           tree.rs (runtime), nodes.rs, plans.rs (plan manager), mod.rs (decide)
+  error.rs      SetupError, OpError, CatalogError, StoreError
+  proto.rs      the generated `open_shen.gcg_engine` messages (010)
+  store.rs      DuelSetup and Operation to and from their store messages
+```
+
+`proto/store.proto` (package `open_shen.gcg_engine`) and its `schema.lock` sit beside `src/`,
+compiled by the crate's `build.rs` (010).
+
+### Ids and time
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Controller { A, B }                      // GCG_CONTROLLER_A = 1, B = 2
+impl Controller {
+    pub const fn wire(self) -> u32;               // 1 or 2
+    pub const fn index(self) -> usize;            // 0 or 1
+    pub const fn other(self) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CardGuid(NonZeroU32);                  // per duel, from 1, never reused
+pub struct CardId(pub u32);                       // GCGChar or GCGCard excel id
+pub struct SkillId(pub u32);                      // GCGSkillExcelConfigData id
+pub struct RuleId(pub u32);
+pub struct DeckId(pub u32);
+pub struct TokenKey(pub u32);                     // GCGToken.key
+
+/// Milliseconds since the duel was created; the host converts its clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DuelTime(pub u64);
+```
+
+Determinism rules (agent): all randomness from `DuelRng`; all iteration over `BTreeMap` or `Vec`
+in a defined order; no floating point in rules. Same catalog, setup, seed and operation list give
+byte-identical output, which a golden test pins.
+
+Replay (037 snapshots rooms this way): a duel is a function of `(seed, DuelSetup, ordered
+operations)`, where the list holds every operation applied, timeout defaults and AI moves
+included. `tick` returns the default operations it applied and the AI's `decide` returns a plain
+`Operation`, so the host logs both, and a replay is `Duel::new`, `start`, then `apply` for each
+entry in order; it never re-runs a timer choice or the AI. `now` only places timer deadlines: it
+changes no rule state, no pack count and no message order, so a replay at the restore time
+reaches the same state and the same number of packs. An entry `apply` refuses during a replay
+fails the replay.
+
+### State
+
+```rust
+#[derive(Clone)]
+pub struct Duel {
+    rule: RuleConfig,
+    round: u32,
+    phase: Phase,
+    first: Controller,                    // acts first this round
+    current: Controller,
+    fields: [Field; 2],
+    cards: BTreeMap<CardGuid, CardState>,
+    next_guid: u32,
+    rng: DuelRng,
+    op_seq: u32,
+    pending: Option<Awaiting>,
+    outcome: Option<Outcome>,
+    log: Vec<Pack>,                       // packs produced by the current call
+}
+
+#[derive(Clone)]
+pub struct Field {
+    pub deck: Vec<CardGuid>,              // top is last
+    pub hand: Vec<CardGuid>,
+    pub characters: [CardGuid; 3],
+    pub active: Option<usize>,
+    pub combat_statuses: Vec<CardGuid>,   // GCG_ZONE_TYPE_ONSTAGE
+    pub summons: Vec<CardGuid>,           // at most 4
+    pub supports: Vec<CardGuid>,          // GCG_ZONE_TYPE_ASSIST, at most 4
+    pub dice: Dice,
+    pub passed: bool,
+    pub round_vars: RoundVars,            // plays, switches, tunes this round
+    pub used_legend: bool,
+}
+
+#[derive(Clone)]
+pub struct CardState {
+    pub guid: CardGuid,
+    pub id: CardId,
+    pub owner: Controller,
+    pub zone: Zone,
+    pub tokens: BTreeMap<TokenKey, i32>,  // usages, shield points, counters
+    pub character: Option<CharacterState>,
+    pub attached_to: Option<CardGuid>,    // statuses and equipment on a character
+}
+
+#[derive(Clone)]
+pub struct CharacterState {
+    pub hp: u32, pub max_hp: u32,
+    pub energy: u32, pub max_energy: u32,
+    pub aura: Aura,
+    pub alive: Life,
+    pub attachments: Vec<CardGuid>,       // GCG_ZONE_TYPE_MODIFY of this character
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Life { Alive, Defeated }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zone { Deck, Hand, Character, Modify, Summon, Assist, OnStage, Removed }
+```
+
+Zone values map one to one onto `GCGZoneType`. Card guids are allocated A's characters, B's
+characters, then each deck after its shuffle, then cards created in play (agent).
+
+### Dice and costs
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Element { Cryo, Hydro, Pyro, Electro, Anemo, Geo, Dendro }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DieFace { Omni, Of(Element) }              // GCGDiceSideType, PAIMON = Omni
+
+pub struct Dice(Vec<DieFace>);                      // always in display order
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CostKind { Element(Element), Matching, Unaligned, Energy, Legend }
+pub struct CostItem { pub kind: CostKind, pub count: u8 }
+pub struct Cost(pub Vec<CostItem>);                 // from costList; empty entries skipped
+
+impl Dice {
+    /// Omni first, then elements of the owner's living characters (active first), then the
+    /// rest by count descending, then by `Element` order.
+    pub fn sort(&mut self, priority: &[Element]);
+    pub fn roll(count: u8, rng: &mut DuelRng) -> Self;
+}
+
+/// Checks that `selected` (indices into dice) pays `cost` exactly, after revisions.
+pub fn pay(dice: &Dice, selected: &[u32], cost: &Cost, energy: u32) -> Result<Payment, OpError>;
+```
+
+`CostKind` comes from `GCGCostExcelConfigData` types: the seven `GCG_COST_DICE_<ELEMENT>`,
+`SAME` is `Matching` (all dice one face, Omni wild), `VOID` is `Unaligned` (any), `ENERGY`,
+`LEGEND` (once per duel). The client sends die indices; `pay` accepts only an exact cover, no
+extra dice. The display order rule is (agent) and has an in-game check: the client addresses dice
+by index, so a different order would pay with the wrong dice.
+
+### Phases and turns
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase { Start, Draw, OnStage, Dice, PreMain, Main, End, Die, Reroll, Redraw, Fin }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Awaiting {
+    Redraw { who: BTreeSet<Controller> },
+    SelectOnStage { who: BTreeSet<Controller> },
+    Reroll { who: BTreeSet<Controller>, left: [u8; 2] },
+    Action { who: Controller },
+    DieSelect { who: Controller },
+    Nothing,
+}
+```
+
+Order, from the official `GCGPhaseMgr::getNextPhase`: `Start, Draw, OnStage, Dice, PreMain, Main`,
+`Main` repeats until both passed, then `End`, then `Dice` again. `Redraw`, `Reroll` and `Die` are
+special phases entered from inside another and returned from; `Fin` is terminal.
+
+- Start: shuffle decks, deal the opening hand (5, agent pending the rule name map), decide `first`
+  (`FirstHand::Random` or fixed), then `Redraw` for both.
+- Draw: hands; OnStage: both choose an active character simultaneously.
+- Dice: roll 8 each (base, modified by effects), then `Reroll` with one reroll each.
+- PreMain: round-start triggers, `first` side then the other.
+- Main: `current` acts. Combat actions (attack, switch, pass) hand the turn to the other side
+  unless it passed; fast actions (play card, tune, a switch made fast by a modifier) keep it. The
+  first side to pass becomes next round's `first`.
+- End: end-phase triggers in board order for `first` then the other, each side draws
+  `drawCardNum` (2 in rules 1 to 3), round increases. Past `CONST_VALUE_GCG_ROUND_LIMIT` (15) the
+  duel ends with `EndReason::RoundLimit` and no winner.
+- Die: when an active character is defeated and others live, its controller selects a new one;
+  nothing else runs until they do.
+
+Default operations on timeout (agent, matching the official `defaultOperation` hooks): redraw
+nothing, select the first living character, reroll nothing, pass in `Main`, select the first
+living character in `Die`. Timeouts come from `GCGRuleExcelConfigData`; its timer fields are
+obfuscated, so until 018 names them `RuleConfig::timers` takes `DuelSetup.timers` (Data), and with
+neither nothing times out.
+
+### Operations
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Operation {
+    Redraw { cards: Vec<CardGuid> },
+    SelectOnStage { character: CardGuid, dice: Vec<u32> },
+    Reroll { dice: Vec<u32> },
+    Attack { skill: SkillId, dice: Vec<u32> },
+    PlayCard { card: CardGuid, dice: Vec<u32>, targets: Vec<CardGuid>, replace: Option<CardGuid> },
+    Tune { card: CardGuid, die: u32 },               // GCGOperationReboot
+    Pass,
+    Surrender,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum OpError {
+    #[error("duel is over")] Finished,
+    #[error("not this controller's operation")] NotYourTurn,
+    #[error("operation not allowed in {0:?}")] WrongPhase(Phase),
+    #[error("card {0:?} is not where the operation needs it")] BadCard(CardGuid),
+    #[error("dice selection does not pay the cost")] CannotPay,
+    #[error("die index {0} out of range")] BadDie(u32),
+    #[error("skill {0:?} cannot be used now")] SkillUnavailable(SkillId),
+    #[error("target is not valid for this card")] BadTarget,
+    #[error("character is defeated")] Defeated,
+}
+```
+
+`SelectOnStage` covers both the initial choice and switching in `Main` (cost one unaligned die,
+revisable). An `OpError` changes nothing and produces no pack; the host answers the client's
+`GCGOperationRsp` with the matching retcode.
+
+### Resolution
+
+```rust
+pub(crate) enum Action {
+    UseSkill { source: CardGuid, skill: SkillId },
+    Effect { source: CardGuid, effect: Effect, ctx: EffectCtx },
+    Damage(Damage),
+    Switch { controller: Controller, to: usize, reason: SwitchReason },
+    Fire { point: TriggerPoint, ctx: EventCtx },
+}
+```
+
+`resolve` (the shape of the official `GCGActionMgr::tryLoop`):
+
+1. Start with the operation's actions in a `VecDeque`.
+2. Pop the front, execute it, append its messages to the current pack.
+3. Each event it raises (damage dealt, character defeated, card played, switch, skill used)
+   collects matching triggers in board order. The order is recovered from the 7.2 client (the
+   order its own duel logic collects triggers in, by runtime inspection or static analysis),
+   recorded with how it was obtained. Until then this reconstructed order is the fallback: the
+   acting controller's field, then the other's; within a field the active character, then the
+   others left to right, each with its statuses then its equipment; then combat statuses,
+   summons, supports, each in zone order.
+4. Triggered actions go to the front of the queue in that order, so a reaction to an effect
+   resolves before the next effect of the same skill.
+5. After the queue empties: defeated characters are processed (usage tokens, `CharacterDie`
+   triggers), then the win check (all characters of a side defeated), then a `Die` phase if an
+   active character fell.
+6. More than 4,096 actions in one resolve ends the duel with `EndReason::Effect` and an
+   `error!` naming the last card (agent): an infinite trigger loop is a content bug.
+
+### Damage and reactions
+
+```rust
+#[derive(Clone, Debug)]
+pub struct Damage {
+    pub source: CardGuid,
+    pub target: CardGuid,
+    pub element: DamageElement,
+    pub amount: i32,
+    pub kind: DamageKind,           // Skill(SkillTag), Summon, Status, Reaction
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DamageElement { Physical, Piercing, Of(Element) }
+```
+
+Pipeline, in order:
+
+1. Element change modifiers (`SetDamageElement`, `AttachPhysicDamageToElement`).
+2. Aura and reaction (`reaction.rs`): the target's aura and the incoming element look up
+   `GCGElementReactionExcelConfigData` (`elementType1`, `elementType2` to a reaction id), limited
+   to the rule's `elementReactionList`. A reaction runs the reaction skill's script (`skillId` of
+   the row) for its bonus and side effects; with no reaction the element is applied to the aura.
+   Cryo and Dendro may coexist; Anemo and Geo never stay on a character.
+3. Additive revisions (`DamageRevise`), then multiplicative (`DamageMultiple`, rounded up).
+4. Being-hit modifiers on the target (`BeingHitDamageRevise`, `BeingHitDamageReduceToHalf`).
+5. Shields: character statuses with shield points, then combat status shields, in board order.
+6. HP. Piercing damage skips steps 2 to 5. HP at 0 marks `Defeated` (revive effects are triggers).
+
+`reaction.rs` holds only aura bookkeeping and the table lookup; what each reaction does (melt's
+bonus, frozen, crystallize's shield, the summons of burning) is the reaction skills' scripts
+(stage 3), so the engine carries no reaction numbers.
+
+### Script vocabulary (stage 2)
+
+Scripts are JSON under the pack's `Server/Gcg/Skill/`, one file per `skillJson` name, in this
+crate's schema (the pack repository authors them). The vocabulary follows the official class
+names one to one, so a script reads like the official config would have.
+
+```rust
+#[derive(Clone, Debug, Deserialize)]
+pub struct SkillScript {
+    pub name: String,
+    #[serde(default)] pub on_use: Vec<Effect>,      // skills, event cards, entering play
+    #[serde(default)] pub triggers: Vec<Trigger>,   // statuses, summons, supports, equipment
+    #[serde(default)] pub modifiers: Vec<Modifier>, // passive while the card is in play
+    #[serde(default)] pub usage: Option<Usage>,     // token that removes the card at 0
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Trigger { pub point: TriggerPoint, #[serde(default)] pub when: Condition,
+                     pub then: Vec<Effect>, #[serde(default)] pub consume: u8 }
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum TriggerPoint { RoundStart, EndPhase, BeforeSkill, AfterSkill, AfterPlayCard,
+                        AfterSwitch, DealDamage, TakeDamage, Reaction, CharacterDefeated,
+                        EnterPlay, LeavePlay }
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "type")]
+pub enum Effect {                              // official GCGExecEffect*
+    Damage { element: DamageElement, amount: Value, target: Target },
+    Heal { amount: Value, target: Target },
+    Revive { hp: Value, target: Target },
+    AttachElement { element: Element, target: Target },
+    CreateCard { card: CardId, place: Place },          // status, combat status, summon, support
+    DestroyCard { target: Target },
+    TransferModifyCard { target: Target },
+    Draw { count: Value, filter: Option<CardFilter> },
+    GenDice { face: DiceGen, count: Value },
+    Reroll { times: Value },
+    AbsorbUnusedDice,
+    Charge { amount: Value, target: Target },
+    TransferEnergy { from: Target, to: Target },
+    ChangeOnstage { to: SwitchTo },
+    ChangeCardVar { token: TokenKey, op: VarOp, value: Value },
+    FinishDuel { winner: Side },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "type")]
+pub enum Modifier {                            // official GCGEffect*
+    AddShield { points: Value },
+    BeingHitDamageRevise { delta: Value },
+    BeingHitDamageReduceToHalf,
+    DamageRevise { delta: Value, when: Condition },
+    AttachPhysicDamageToElement { element: Element },
+    SkillUseCostRevise { delta: CostDelta, when: Condition },
+    PlayCardCostRevise { delta: CostDelta, when: Condition },
+    ChangeCharacterReviseCost { delta: CostDelta },
+    ChangeCharacterSetQuick,
+    FixRerollDice { face: DieFace },
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(tag = "type")]
+pub enum Condition {                           // official ConfigGCGCondition*, added on demand
+    #[default] Always,
+    All { of: Vec<Condition> }, Any { of: Vec<Condition> }, Not { of: Box<Condition> },
+    CurSkillHasTag { tag: SkillTag },
+    CurCharacterHp { cmp: Cmp, value: Value },
+    CurCharacterEnergy { cmp: Cmp, value: Value },
+    CurCardHasTag { tag: CardTag },
+    CheckParity { of: Count, parity: Parity },
+    CurRoundHasCharacterDie,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Value { Const(i32), Declared { declared: u32 }, Var { token: TokenKey } }
+```
+
+`Value::Declared` reads the skill's entry in `Gcg_DeclaredValueSet` by its key hash, so authored
+scripts take their numbers from client data wherever it has them. A variant is added only when a
+script needs it, each named after its official class, with a unit test.
+
+Generic damage skills need no file: a `skillJson` matching `Effect_Damage_<Element>_<N>`
+(`Physic`, `Ice`, `Water`, `Fire`, `Elec`, `Wind`, `Rock`, `Grass`) is synthesised by the catalog
+as one `Damage` effect of `N` on the opposing active character (agent; 94 names follow it).
+
+### Catalog
+
+```rust
+pub struct CardCatalog {
+    characters: BTreeMap<CardId, CharacterDef>,
+    cards: BTreeMap<CardId, CardDef>,
+    skills: BTreeMap<SkillId, SkillDef>,       // cost, tags, energy recharge, script name
+    scripts: BTreeMap<String, SkillScript>,
+    declared: BTreeMap<String, DeclaredValues>,
+    reactions: ReactionTable,
+    rules: BTreeMap<RuleId, RuleConfig>,
+    decks: BTreeMap<DeckId, DeckList>,         // GCGDeckExcelConfigData, for NPC seats
+}
+
+impl CardCatalog {
+    pub fn load(tables: &GcgTables) -> Result<Self, Vec<CatalogError>>;
+    /// True when every skill of the card resolves to a script or a synthesised generic skill.
+    pub fn is_playable(&self, card: CardId) -> bool;
+    pub fn unplayable(&self, deck: &DeckList) -> Vec<CardId>;
+    #[cfg(any(test, feature = "test-catalog"))]
+    pub fn for_tests() -> TestCatalog;          // builder with a handful of cards
+}
+
+pub struct RuleConfig {
+    pub id: RuleId,
+    pub draw_per_round: u8,                    // drawCardNum
+    pub reactions: Vec<u32>,                   // elementReactionList
+    pub round_limit: u32,                      // CONST_VALUE_GCG_ROUND_LIMIT
+    pub timers: Option<PhaseTimers>,           // rule fields once named, else DuelSetup.timers
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CatalogError {
+    #[error("skill {skill:?} names script {name} which does not parse: {source}")]
+    Script { skill: SkillId, name: String, source: serde_json::Error },
+    #[error("card {0:?} references missing skill {1:?}")]
+    MissingSkill(CardId, SkillId),
+    #[error("script {script} creates unknown card {card:?}")]
+    UnknownCreatedCard { script: String, card: CardId },
+}
+```
+
+A missing script is not an error: the card is simply unplayable. `GcgTables` (in
+`open-shen-resources`, `excel/gcg.rs`) holds `GcgCharRow`, `GcgCardRow`, `GcgSkillRow`,
+`GcgDeckRow`, `GcgRuleRow`, `GcgReactionRow`, `GcgGameRow`, `GcgCostRow`, plus the tables 074
+reads, and `scripts: BTreeMap<String, Box<[u8]>>` with the raw script files, parsed here so the
+resources crate never depends on the engine (agent).
+
+### Setup and the public API
+
+```rust
+pub struct DuelSetup {
+    pub rule: RuleId,
+    pub first: FirstHand,
+    pub seats: [SeatSetup; 2],                 // index = Controller::index()
+    pub timers: Option<PhaseTimers>,           // multi's configured fallback, default None
+}
+pub enum FirstHand { Random, Fixed(Controller) }
+pub struct SeatSetup {
+    pub deck: DeckList,
+    pub card_faces: BTreeMap<CardId, u32>,
+    pub card_back: u32,
+    pub field_show: u32,
+    pub hp_override: Vec<u32>,                 // NPC decks' initHpList, empty for players
+}
+pub struct DeckList { pub characters: [CardId; 3], pub cards: Vec<CardId> }
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum SetupError {
+    #[error("seat {0:?}: deck has {1} cards, needs 30")] DeckSize(Controller, usize),
+    #[error("seat {0:?}: {1:?} appears {2} times, limit 2")]
+    TooManyCopies(Controller, CardId, usize),
+    #[error("seat {0:?}: unknown card {1:?}")] UnknownCard(Controller, CardId),
+    #[error("seat {0:?}: cards not playable yet: {1:?}")] Unplayable(Controller, Vec<CardId>),
+    #[error("unknown rule {0:?}")] UnknownRule(RuleId),
+}
+
+impl Duel {
+    pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError>;
+    pub fn start(&mut self, catalog: &CardCatalog, now: DuelTime) -> Vec<Pack>;
+    pub fn apply(&mut self, catalog: &CardCatalog, who: Controller, op: Operation,
+        now: DuelTime) -> Result<Vec<Pack>, OpError>;
+    /// Runs the default operation of each expired timer, as `apply` would, and returns each
+    /// one with its packs in order so the host can log it for replay.
+    pub fn tick(&mut self, catalog: &CardCatalog, now: DuelTime)
+        -> Vec<(Controller, Operation, Vec<Pack>)>;
+    pub fn awaiting(&self) -> &Awaiting;
+    pub fn outcome(&self) -> Option<&Outcome>;
+    pub fn view(&self, viewer: Controller) -> DuelView;
+    /// The same pack as `viewer` may see it.
+    pub fn render(&self, pack: &Pack, viewer: Controller) -> Pack;
+}
+
+pub struct Outcome {
+    pub winner: Option<Controller>,
+    pub reason: EndReason,
+    pub rounds: u32,
+    pub stats: [DuelStats; 2],                 // per Controller::index()
+}
+
+/// Counters a settle needs to judge challenges; names follow GCGStatisticSpecifyItemType.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DuelStats {
+    pub defeated_characters: u32,              // own characters defeated
+    pub alive_hp_sum: u32,
+    pub damage_taken: u32,
+    pub healing_received: u32,
+    pub shield_absorbed: u32,
+    pub reactions: u32,
+    pub max_single_hit: u32,
+    pub cards_played: u32,
+    pub summons_created: u32,
+    pub bursts_used: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndReason { Defeated, Surrender, Disconnected, RoundLimit, NoPlayer, GiveUp,
+                     InitTimeout, Effect, ExpireTimeout }    // GCGEndReason without DEFAULT, GM
+```
+
+The deck limits are `CONST_VALUE_GCG_DECK_LIMIT_SIZE` (30), `CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3)
+and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog; NPC decks skip the copy limit (agent,
+some official NPC decks break it).
+
+### Output
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pack { pub action: ActionKind, pub controller: Option<Controller>, pub msgs: Vec<Msg> }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionKind { SpecialPhase, NextPhase, Draw, Redraw, SelectOnStage, Roll, Reroll,
+                      Attack, PlayCard, Pass, Reboot, GameOver, Trigger, PhaseExit,
+                      NotifyCost, AfterOperation, UseSkill, SendMessage }   // GCGActionType
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Msg {                                  // GCGMessage oneof, same names
+    PhaseChange { before: Phase, after: Phase, allowed: Vec<Controller> },
+    AddCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason },
+    RemoveCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason },
+    MoveCard { controller: Controller, from: Zone, to: Zone, cards: Vec<CardGuid>, reason: Reason },
+    NewCard { card: CardSnapshot },
+    CardUpdate { card: CardSnapshot },
+    SelectOnStage { controller: Controller, card: CardGuid, reason: Reason },
+    DiceRoll { controller: Controller, faces: Vec<DieFace> },
+    DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<DieFace> },
+    CostDice { controller: Controller, selected: Vec<u32>, reason: Reason },
+    AddDice { controller: Controller, before: Vec<DieFace>, after: Vec<DieFace>, reason: Reason },
+    TokenChange { card: CardGuid, token: TokenKey, before: i32, after: i32, reason: Reason },
+    UseSkill { card: CardGuid, skill: SkillId },
+    UseSkillEnd { card: CardGuid, skill: SkillId },
+    SkillResult { seq: u32, from_seq: u32, source: CardGuid, target: CardGuid, skill: SkillId,
+                  element: u32, damage: u32, hp_before: u32, hp_after: u32 },
+    ReactionBegin { card: CardGuid, skill: SkillId }, ReactionEnd { skill: SkillId },
+    ModifyAdd { controller: Controller, owner: CardGuid, cards: Vec<CardGuid>, reason: Reason },
+    ModifyRemove { controller: Controller, owner: CardGuid, cards: Vec<CardGuid>, reason: Reason },
+    Pass { controller: Controller },
+    UpdateController { allowed: Vec<Controller> },
+    DuelDataChange { round: u32 },
+    ClientPerform { kind: PerformKind, params: Vec<u32> },
+    CharDie { card: CardGuid },
+    OpTimer { controller: Controller, phase: Phase, begin: DuelTime, deadline: DuelTime },
+    GameOver { winner: Option<Controller>, reason: EndReason },
+}
+```
+
+`Reason` mirrors `GCGReason`. Stage 1 emits every variant above; `PVEIntention*`,
+`SkillLimitsChange`, `CostRevise` and `WaitingListChange` come with stage 5.
+
+Redaction in `render` (agent, checked in-game): a card in the opponent's hand or deck appears in
+`NewCard`, `CardUpdate` and `AddCards` with id 0 and `is_show` false; the opponent's rolled and
+rerolled faces are replaced by their count; everything on the table is public.
+
+`DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
+and the opponent's dice count, phase, round, current controller, timers, the controller ids.
+
+### AI (stage 4)
+
+Data-driven, as the official `card_ai`: a behaviour tree runtime runs a tree chosen per NPC deck,
+and the tree's action nodes feed a plan manager that prices and orders candidate plans.
+
+```rust
+/// Picks one operation for `who`; never returns an operation `apply` would reject.
+pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller,
+    rng: &mut DuelRng) -> Operation;
+
+pub struct AiTree { pub root: AiNode }
+pub enum AiNode {
+    Sequence(Vec<AiNode>), Selector(Vec<AiNode>), Switch { on: AiKey, arms: Vec<(i32, AiNode)> },
+    ForceSuccess(Box<AiNode>), Subtree(String),
+    PhaseCheck(Vec<PhaseKind>), Assign { key: AiKey, value: i32 },
+    Action(AiAction),
+}
+pub enum AiAction {
+    Redraw(RedrawParams), RerollDice(RerollParams), SelectOnstage(SelectParams),
+    GenCandidateOnstageCharacter, GenCharacterAttackPlan(AttackParams), GenPlayCardPlan(CardParams),
+    GenChangeCharacter(ChangeParams), GenChangeToCanAttackCharacter, GenRebootPlan,
+    ReserveDiceByHand, ReserveDiceByRole, ReserveHandCardByTag(Vec<TagId>), SortAndExecPlan, DoPass,
+}
+```
+
+- Runtime (`tree.rs`), as `card_ai/behavior_tree.cpp` and the `controls`, `decorators` and
+  `conditions` nodes: sequence, selector, switch, force success, subtree includes (depth-limited,
+  as `MAX_INCLUDE_RECURSIVE_DEPTH`), the phase check condition and integer assignment into a
+  blackboard; one tick per decision.
+- Nodes (`nodes.rs`), one per official `card_ai/actions/action_*` class, each reading its own
+  parameter block as the official `BTAction*Config`.
+- Plan manager (`plans.rs`), as `ActionPlanMgr`: the generator nodes add plans (current character
+  attack, play card with its target, change character, reboot); `calculatePriority` and
+  `calculatePayPriority` rank them, `calSelectDiceSet` and `tryPayDiceWithFilter` pick the dice,
+  `SortAndExecPlan` executes the best plan whose dice can be paid, `DoPass` passes.
+- Trees are pack data: `Server/Gcg/Ai/<name>.json` in this crate's node schema, and
+  `Server/Gcg/AiDecks.json` mapping a deck id to its tree, since the official
+  `behavior_tree_file_name` of each card group and the tree files are server-only config that no
+  reference holds. A deck with no entry uses `default`, a tree reconstructed from the official
+  node set (phase check, then redraw, reroll and onstage selection outside Main; in Main,
+  reserve dice, generate attack, card, change and reboot plans, sort and execute, else pass),
+  marked as reconstructed so it can be tuned per deck against tavern challenges in-game.
+
+## Persistence
+
+No store of its own. Duels live in multi's memory, and 037 snapshots each running room as its
+seed, setup and ordered operation list (Replay, above); results are settled by 037 into 074's
+offline op. This crate owns the bytes of the two messages in that snapshot, in
+`proto/store.proto`, package `open_shen.gcg_engine`, under 010's persisted-schema rules
+(additive only, `schema.lock`, golden tests):
+
+```proto
+message DuelSetupBin {
+  uint32 rule = 1;
+  uint32 first = 2;                   // 0 random, else Controller::wire()
+  repeated SeatSetupBin seats = 3;    // two, Controller::index() order
+  PhaseTimersBin timers = 4;          // absent when DuelSetup.timers is None
+}
+message SeatSetupBin {
+  repeated uint32 characters = 1; repeated uint32 cards = 2;
+  map<uint32, uint32> card_faces = 3; uint32 card_back = 4; uint32 field_show = 5;
+  repeated uint32 hp_override = 6;
+}
+message OperationBin {
+  oneof op {
+    RedrawBin redraw = 1; SelectOnStageBin select_on_stage = 2; RerollBin reroll = 3;
+    AttackBin attack = 4; PlayCardBin play_card = 5; TuneBin tune = 6;
+    PassBin pass = 7; SurrenderBin surrender = 8;
+  }
+}
+```
+
+One message per `Operation` variant carries its fields with the same names (`CardGuid` as
+`uint32`, `replace` absent for `None`); `PhaseTimersBin` carries `PhaseTimers` field for field.
+
+```rust
+// store.rs (StoreError in error.rs)
+impl DuelSetup {
+    pub fn to_bin(&self) -> proto::DuelSetupBin;
+    pub fn from_bin(bin: proto::DuelSetupBin) -> Result<Self, StoreError>;
+}
+impl Operation {
+    pub fn to_bin(&self) -> proto::OperationBin;
+    pub fn from_bin(bin: proto::OperationBin) -> Result<Self, StoreError>;
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum StoreError {
+    #[error("missing field {0}")] Missing(&'static str),
+    #[error("{field} has invalid value {value}")] Invalid { field: &'static str, value: u64 },
+}
+```
+
+## Events and intents
+
+None. Pure crate with no ECS.
+
+## Packets
+
+None directly. Output maps onto `GCGMessagePack`, `GCGDuel` and `GCGOperation` (037's
+`wire.rs`). Ordering the client depends on: packs in emission order; within a pack, messages in
+resolution order; `GameOver` is the last message of the last pack.
+
+## Data
+
+| Table | Use | 7.2 |
+|---|---|---|
+| `GCGCharExcelConfigData` | hp, maxEnergy, skillList, tagList | exists, names clean |
+| `GCGCardExcelConfigData` | cardType, costList, skillList, tagList, chooseTargetList | exists; a few obfuscated fields unused |
+| `GCGSkillExcelConfigData` | costList, energyRecharge, skillTagList, skillJson | exists |
+| `GCGCostExcelConfigData`, `GCGTagExcelConfigData`, `GCGTokenDescConfigData` | enums | exist |
+| `GCGDeckExcelConfigData` | NPC decks, initHpList | exists |
+| `GCGRuleExcelConfigData` | drawCardNum, elementReactionList; timers | partial: timer fields obfuscated, located through 3.4 names in 018's map, config fallback |
+| `GCGElementReactionExcelConfigData` | reaction matrix | exists |
+| `GCGGameExcelConfigData` | rule and decks per game id | exists |
+| `ConstValueExcelConfigData` | `CONST_VALUE_GCG_*` limits | exists, names clean |
+| `BinOutput/GCG/Gcg_DeclaredValueSet` | declared numbers per skill script | exists (903 files) |
+| `Server/Gcg/Skill/*.json` | skill scripts | **blocked**: does not exist, must be authored |
+| `Server/Gcg/Ai/*.json`, `Server/Gcg/AiDecks.json` | AI trees and the deck to tree map | authored; `default` reconstructed from the official node set |
+
+Stage 1 can be built and tested with the test catalog; a real duel needs stage 3 content.
+Operation timers: the rule table's timer fields are located through their 3.4
+`GCGRuleExcelConfig` names in 018's name map. Until they are named, the durations come from
+`DuelSetup.timers`, which multi fills from its config (`gcg.operation_timers`, default none, so no
+timer runs) and `RuleConfig::timers` takes when the rule row has none; no duration is invented.
+
+### Reminder: authoring card behaviour from the text maps
+
+The missing skill scripts can be written from the cards' own ability descriptions. Every card,
+skill, status and summon row in the `GCG*ExcelConfigData` tables carries text map hashes for its
+name and description, and the description states what the ability does in the game's own words.
+The work has two parts:
+
+1. **Extract.** A pack tool walks the `GCG*` excel tables, collects every text map hash they
+   reference, and writes only those strings (one language is enough; English) next to the id of
+   the card or skill they belong to, with the description's value placeholders resolved from
+   `Gcg_DeclaredValueSet`. How to pull exactly this subset and nothing else from the text maps is
+   not designed yet; it belongs to `018_RESOURCE_PACK`.
+2. **Author.** One agent per card reads the extracted description and writes that card's skill
+   script in the effect language of this plan, with a unit test built from the description's
+   numbers. A description the effect language cannot express is a request to extend the language,
+   not a reason to approximate the card.
+
+A script written this way is Open Shen's reading of the description, not recovered official
+logic. Mark it as such in the overlay so it can be corrected against the real client later.
+
+## Tests
+
+Unit tests:
+
+- `the_same_seed_setup_and_operations_produce_identical_packs`
+- `controller_wire_values_match_gcg_controller_value`
+- `zone_values_match_gcg_zone_type`
+- `dice_sort_puts_omni_first_then_living_character_elements`
+- `matching_cost_accepts_one_face_with_omni_wild_and_rejects_mixed`
+- `pay_rejects_a_selection_with_an_extra_die`
+- `energy_cost_requires_full_energy_and_empties_it`
+- `phases_run_start_draw_onstage_dice_premain_main_end_then_dice`
+- `main_ends_only_after_both_controllers_pass`
+- `the_first_controller_to_pass_acts_first_next_round`
+- `a_fast_action_keeps_the_turn_and_a_combat_action_passes_it`
+- `the_duel_ends_without_a_winner_after_the_round_limit`
+- `a_defeated_active_character_forces_a_die_select_before_anything_else`
+- `defeating_all_three_characters_ends_the_duel_with_a_winner`
+- `outcome_stats_count_defeats_damage_reactions_and_cards_per_controller`
+- `cryo_and_dendro_coexist_and_anemo_never_stays`
+- `a_reaction_runs_the_reaction_skill_named_by_the_matrix`
+- `piercing_damage_skips_shields_and_reactions`
+- `shields_absorb_before_hp_in_board_order`
+- `triggered_effects_resolve_before_the_rest_of_the_skill`
+- `an_effect_loop_past_the_action_cap_ends_the_duel_with_effect`
+- `generic_damage_skill_names_synthesise_one_damage_effect`
+- `a_deck_with_an_unplayable_card_is_refused_at_setup`
+- `opponent_hand_cards_render_with_id_zero`
+- `an_op_error_changes_nothing_and_emits_no_pack`
+- `timeouts_play_the_default_operation_of_each_phase`
+- `tick_returns_each_default_operation_it_applied`
+- `replaying_the_logged_operations_reaches_the_same_state_and_pack_count`, with the log holding
+  timeout defaults and AI moves, and the replay run at a later `now`
+- `a_replay_entry_apply_refuses_fails_the_replay`
+- `duel_setup_and_operation_store_bins_match_their_golden_bytes_and_round_trip`
+- `schema_matches_the_lock_file`
+- `ai_never_returns_an_operation_apply_rejects` (property test over seeded random duels)
+- `a_selector_stops_at_the_first_succeeding_child`, `a_subtree_include_past_the_depth_limit_fails`
+- `the_highest_priority_plan_whose_dice_can_be_paid_is_executed`
+- `a_deck_without_a_tree_entry_uses_the_default_tree`
+- one test per `Effect`, `Modifier` and `Condition` variant, named for its rule
+
+In-game checks are recorded by 037 (duel play) and 074 (player side). These belong to this crate
+(on `crates/open-shen-gcg-engine` in its `INDEX.md`):
+
+- [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
+  selected dice disappear and the rest keep their order.
+- [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
+  no card face is revealed until played.
+- [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
+  shows the reactions in the order the engine resolved them, with no desync.
+- [ ] **In-game:** play a tavern NPC duel through; the NPC rerolls, plays cards, switches and
+  attacks without stalling, and never sends an operation the duel refuses.
+
+## References
+
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/multiserver/src/`):
+  `card_game/phase/gcg_phase_mgr.cpp` (`getNextPhase`), `card_game/phase/gcg_phase_main.cpp`
+  (`attack`, `playCard`, `reboot`, `pass`, `selectOnstage`, `defaultOperation`),
+  `card_game/phase/gcg_phase_start.cpp`, `gcg_phase_dice.cpp`, `gcg_phase_die.cpp`,
+  `gcg_phase_end.cpp`.
+- hk4e-sources: `card_game/action/gcg_action_mgr.cpp` (`tryLoop`), `card_game/action/gcg_action.cpp`
+  (action kinds), `card_game/skill/gcg_effect.cpp` and `gcg_config_effect.cpp` (effect classes),
+  `card_game/skill/gcg_condition.cpp` (condition classes), `card_game/skill/gcg_skill_logic.cpp`.
+- hk4e-sources: `card_game/zone/gcg_dice_zone.cpp`, `card_game/zone/gcg_card_zone.cpp`,
+  `card_game/duel/gcg_duel.cpp`, `card_game/duel/gcg_field.cpp`, `card_game/msg/gcg_message.cpp`,
+  `card_game/game_mode/gcg_game_mode.cpp` (`process`, snapshot during preview),
+  `card_game/common/gcg_operation_timer.cpp`.
+- hk4e-sources: `card_ai/logic/action_plan_mgr.cpp` (`sortPlan`, `calculatePriority`,
+  `calculatePayPriority`, `calSelectDiceSet`, `tryPayDiceWithFilter`),
+  `card_ai/logic/action_plan.cpp`, `card_ai/actions/action_*` (every node), `card_ai/controls/`,
+  `card_ai/decorators/`, `card_ai/conditions/condition_phase_check.cpp`,
+  `card_ai/behavior_tree.cpp`, `card_ai/parser/node_config_parser.cpp` (tree config shape),
+  `handler/gcg_handler.cpp` (the card group's `behavior_tree_file_name`).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_gcg.proto` (`GCGMessage`, `GCGOperation`,
+  `GCGDuel`, `GCGCard`, `GCGPlayerField`), `cmd_gcg_common.proto` (`GCGPhaseType`, `GCGZoneType`,
+  `GCGDiceSideType`, `GCGReason`, `GCGEndReason`, `GCGActionType`).
+- animegamedata2: `ExcelBinOutput/GCG*ExcelConfigData.json`,
+  `ExcelBinOutput/ConstValueExcelConfigData.json`,
+  `BinOutput/GCG/Gcg_DeclaredValueSet/`.
+
+## Tasks
+
+- [ ] Stage 1: `open-shen-resources` `excel/gcg.rs` rows and `GcgTables`, with parsing tests on
+  inline JSON.
+- [ ] Stage 1: crate skeleton, `ids.rs`, `rng.rs` with a fixed-seed golden test.
+- [ ] Stage 1: `dice.rs` tests (sort, pay, roll), then implement.
+- [ ] Stage 1: `state.rs`, `phase.rs` with phase and turn tests against `todo!()`, implement.
+- [ ] Stage 1: `ops.rs` validation tests, implement.
+- [ ] Stage 1: `damage.rs`, `reaction.rs` and `resolve.rs` with generic damage skills only.
+- [ ] Stage 1: `output.rs`, `view.rs` and redaction tests.
+- [ ] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
+- [ ] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
+  the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
+- [ ] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
+  one variant per test.
+- [ ] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
+- [ ] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
+  reaction skills and the starter deck's scripts; report which decks become playable.
+- [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
+  reminder under Data), then author the remaining cards from their descriptions, one card per
+  agent sitting.
+- [ ] Recover the trigger collection order from the 7.2 client; record how it was obtained and
+  replace the fallback order where it differs.
+- [ ] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree and the
+  tavern NPC deck trees in the pack, with the never-illegal property test.
+- [ ] Full gate from `rust.md` after each stage.
+
+## Open questions
+
+1. Recommended: expose a rules fingerprint (`CardCatalog::fingerprint() -> u64`, a hash of the
+   catalog rows, the skill scripts and the engine's rules revision) that 037 stores in `RoomBin`,
+   so a multi restarted on a build with different rules replays a stored room only when the
+   fingerprint matches and otherwise settles it as an unreplayable snapshot. Without it, a rules
+   change can replay into a different but valid duel with no error. Alternative: replay anyway
+   and log the mismatch at `warn!`.

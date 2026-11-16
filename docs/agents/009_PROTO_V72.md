@@ -1,0 +1,406 @@
+# Human - Protocol v72
+
+7.2: add V72 first
+
+This is what Starlight uses. You will have to port it to a Rust-friendly format.
+
+Ticket + first-packet fallback, mixed worlds allowed
+
+Numbers derived from AstaPS, with credit
+
+Regarding v7.2 messages, you might need to pull names during runtime or by static analysis. Is this
+part of the plan, as necessary?
+
+Add to base when a milestone needs it
+
+Agent proposes, recorded as unofficial
+
+---
+
+# Agent - Protocol v72
+
+## Scope
+
+Produces `v72/` in Open-Shen-Protocol: the crate `open-shen-proto-v72` and its `proto/` files, the
+7.2 client's messages under base names, with 7.2 field numbers, cmd ids and masks, plus its
+manifest entry (entity id shift 27), so `open-shen-proto` builds with `--features v72` and the gate
+can talk to the 7.2 client. Includes the tooling that generates it (`scripts/v72/`), golden tests,
+the in-game checks with the patched client, and the record of what is still missing. A 7.2-only
+message enters base only when a plan in the current milestone handles it (human; "Base gaps"
+below).
+
+Not in scope: the compiler (007_PROTOBUF_COMPILER), the repository, manifest and port
+(008_PROTO_REPO), how the gate logs unknown fields (026_GATE_SESSION), and completing commands for
+later milestones (each feature plan lists the commands it needs and fills them when it starts).
+
+## Depends on
+
+- 008_PROTO_REPO: ported `base/` and `v70/`, `protocol.toml`, the payload mapping annotations,
+  the entity id marks, the dispatch messages in the base role, the stable command ids and
+  `base/proto/schema.lock`, the version crate layout.
+- 007_PROTOBUF_COMPILER: correlation rules (exact stripped names, `alts`, shape check), the
+  bundled options, the per-version report file, `Version::remap` and `Version::load_schema`.
+- 006_PROTOBUF_RUNTIME: mask direction and the masked presence rule this plan validates, the
+  entity id transform.
+- For the in-game checks: the patched 7.2 client (077_CLIENT, M0), 004_CRYPTO, 005_KCP,
+  026_GATE_SESSION and enough of 031_GAME_LOGIN_SAVE and 041_WORLD_SCENE_ENTER to reach the world.
+  The gate logs, at `trace`, the unknown field numbers of each decoded packet from 007's
+  `Packet::unknown_field_numbers` (026 owns the exact line).
+
+## Design
+
+### Inputs
+
+1. The maintainer-supplied 7.2 version dump, the primary input: 56 per-topic files already in
+   Starlight-Protocol's version format (a `// CmdId: N` comment plus a nested
+   `enum CmdId { NONE = 0; CMD_ID = N; }` on each command, real names where known, obfuscated
+   names elsewhere, no masks), with `cmdids.json` (the command names), `defs.json` and
+   `extra.proto`. It is correlated onto base by marker-stripped name exactly like v70 (008).
+2. Ported `base/proto/`: curated names and shapes. Some 7.2 commands are missing.
+3. Ported `v70/proto/`: 7.0 numbers and cmd ids, and 27 masks. Numbers and cmd ids reshuffle every
+   version, so only names and masks carry over.
+4. AstaPS, a supplement only for base names the dump leaves obfuscated or lacks:
+   `src/main/proto/` (7.2 numbers under mostly real names; unmatched fields parked at numbers
+   20000 and up), `PacketOpcodes.java` (7.2 cmd ids by name, 0 meaning no 7.2 id),
+   `docs/protocol-7.2-gaps.md`, and the packet classes that apply masks by hand on 7.2. Numbers
+   taken from it are committed with credit in Open-Shen-Protocol's `README.md` (human: "Numbers
+   derived from AstaPS, with credit").
+5. Genshin-Reverse `versions/7.1.0-global/`: a 7.1 cmd id to type map. A cross-check only, never a
+   source of 7.2 ids.
+6. hk4e-sources: real 3.4 names, for naming obfuscated types, never for numbers.
+7. The 7.2 client itself, as necessary and only after inputs 1 and 4: message, field and cmd id
+   names and numbers recovered by runtime inspection of the running client or by static analysis
+   of its binary (human, approved). Each recovered value goes into `overrides.json` with how it
+   was obtained; the tools used are named only in untracked local instructions. A candidate
+   number can be tried against the running client first through the gate's live remap or a
+   runtime-loaded `.proto` file (007, 026), without a rebuild; only what the in-game check
+   confirms is committed.
+
+The obfuscated identifiers are re-rolled per client version, so nothing obfuscated from 7.0 or 7.1
+matches 7.2 by name; inside 7.2 the dump and AstaPS share them, which is what lets AstaPS fill a
+name the dump lacks. The dump's project and path are never named in tracked files.
+
+### Open Shen names
+
+When inputs 1, 4 and 7 yield only an obfuscated name for a message, field or enum that enters base,
+the agent derives a descriptive name from how the client uses it, in official naming style
+(`PascalCase` messages, commands ending in `Req`, `Rsp` or `Notify`, `snake_case` fields, enum
+values in upper case with the enum's prefix), and records it in 008's `names.toml` as an Open Shen
+name with its obfuscated 7.2 name and the evidence (human: "Agent proposes, recorded as
+unofficial"). When an official name turns up later, base takes it and the old name moves to the
+entry's `aliases`, so nothing keyed by the old name breaks; the tool then regenerates `v72/proto/`.
+
+### Tool (`scripts/v72/`, bun)
+
+```
+scripts/v72/
+  model.ts      Schema, Message, Field, Enum types shared by every step
+  load.ts       parse a proto tree into the model (protobufjs 8.8.1 parse, keepCase)
+  dump.ts       read the dump: cmd id comments, nested CmdId enums, cmdids.json
+  opcodes.ts    read AstaPS's PacketOpcodes.java into name -> cmd id
+  names.ts      read 008's names.toml: each Open Shen name and its obfuscated v72 name
+  correlate.ts  dump messages and fields onto base, then AstaPS for what is left
+  cmdids.ts     assign and cross-check cmd ids
+  masks.ts      carry v70 masks over and check them against the hand-applied list
+  shared.ts     check shared types keep their numbering in 7.2
+  emit.ts       write v72/*.proto
+  report.ts     print the gap summary
+  overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
+                  client (runtime or static), with how it was obtained
+  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto
+```
+
+Check protobufjs's `parse` options against its 8.8.1 documentation before writing `load.ts`; if it
+rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-Protocol's
+`scripts/info.ts`.
+
+### Algorithm
+
+1. **Load** base, v70 and the dump; the AstaPS tree and its opcodes only when `--astaps` is given.
+   In the dump, each `// CmdId: N` above a message becomes its cmd id; the nested `CmdId` enum is
+   dropped after checking it carries the same `N`, and a disagreement fails the run.
+2. **Messages by name.** Pair each dump message with the base message of the same
+   marker-stripped name, top level and nested by parent, as 008's port does for v70. A
+   `names.toml` entry pairs its obfuscated v72 name with its Open Shen base name the same way.
+3. **Messages through fields.** For every paired message, a base field and a dump field with the
+   same normalised name (lower case, underscores removed) whose types are a base type `T` and an
+   unpaired dump type `X` pair `X` with `T`. Repeat until nothing changes. A type pulled towards
+   two base types is reported and left unpaired. Enums pair the same way.
+4. **Fields.** In each pair, a base field takes the dump field of the same normalised name and is
+   written with the base spelling, so 007's exact match succeeds. A shape mismatch (type,
+   repeatedness, map) is reported and the field is left out rather than failing the build.
+5. **AstaPS supplement.** For a base message or field still unpaired, an AstaPS message or field
+   of the same name gives the 7.2 number, and its obfuscated 7.2 type name gives the matching dump
+   type. AstaPS numbers of 20000 and up are parked fields and count as absent. Anything taken this
+   way is listed in the report as AstaPS-sourced.
+6. **Cmd ids.** A base command takes the dump's cmd id for its name, cross-checked against
+   `cmdids.json`. A command only AstaPS names takes the AstaPS opcode when non-zero, and the dump
+   message carrying that cmd id must have the same set of (field number, wire type) pairs as the
+   AstaPS message; on a mismatch the cmd id is left out and reported.
+7. **Masks.** Copy each v70 mask whose message and field both exist in v72. Then compare against
+   the masks AstaPS applies by hand on 7.2 (list below); a disagreement fails the run, since
+   AstaPS's values are known to work against the 7.2 client.
+8. **Shared check.** For every shared message (`define.proto`, `packet_head.proto`), the dump's
+   numbering must equal the shared numbering. A mismatch is reported; the fix, moving the type
+   from shared to base and giving it counterparts in every version, is a base change made by hand.
+   `RegionInfo` and `QueryCurrRegionHttpRsp` are base already (008), so the dump's copies
+   correlate like any other base message and land in `v72/proto/dispatch.proto`; the region list
+   bodies and the messages they reference stay shared and go through this check. Their existing
+   fields keep today's numbers in v72, as in every ported version; a mismatch the dump shows is
+   reported and goes into `overrides.json` only after the in-game login check. `RegionInfo`'s
+   unnamed 7.2 string fields after 36 (37 to 47 in v70) enter base under the "Base gaps" rule when
+   a dispatch check (025) shows the client needs one.
+9. **Base gaps.** A 7.2 command or message base lacks is reported in the gap report; the tool
+   never adds it. It enters base by a hand edit only when a plan in the current milestone handles
+   it (human: "Add to base when a milestone needs it"): under its recovered name, or an Open Shen
+   name when only an obfuscated one is recoverable, with structural field numbers 1 to n in the
+   order of its 7.2 fields (base numbers are structural, as in Starlight-Protocol),
+   `(open_shen.command) = N` with the next stable command id after the highest in
+   `base/proto/schema.lock` for a command, and `(open_shen.entity_id) = true` on every entity id
+   field. A field added to an existing base message takes the next unused number in it. Each
+   base edit blesses the lock in the same commit (008). v65, v66 and v70 lack the message, so
+   encoding it for them is `ProtoError::NotInVersion` (007). A 7.2 message no current plan handles
+   stays out. Already known for M4, each command with a stable command id:
+   - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
+     `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
+     `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
+     fields for the trace effect, the weapon skin, the extra level tier and the effective max
+     level; `AvatarDataNotify.owned_trace_effect_list`. Names and fields from the dump.
+   - 057_PLAYER_TEAM_PROGRESS: `AddCustomTeamReq`/`Rsp`, `RemoveCustomTeamReq`/`Rsp`, `CustomTeamListNotify`.
+   - 068_FEATURE_CRAFT: `TakeAllForgeOutputReq` (no fields) and `TakeAllForgeOutputRsp`
+     (`output_item_list`, `extra_output_item_list` and `return_item_list` of `ItemHint`,
+     `retcode`, and one repeated `int32` AstaPS leaves unnamed, given an Open Shen name). The
+     dump has them only obfuscated, so the AstaPS names go into `names.toml` as Open Shen names
+     with the obfuscated 7.2 names and AstaPS as evidence.
+10. **Emit** `v72/proto/<base file>.proto` for every base file with counterparts:
+   `package open_shen.proto.v72;`, imports of `open_shen/options.proto` and the shared files used,
+   enums referenced by fields copied from base, messages in base order with
+   `option (open_shen.cmd_id) = N;` and `[(open_shen.mask) = "..."]`.
+11. **Build** `cargo build -p open-shen-proto --features v72`, then `all-versions`; fix every
+    error in the tool or by a base edit, never by hand in `v72/proto/`.
+12. **Report.** `report.ts` prints counts and lists: commands without a cmd id, base fields absent,
+    dump types left unpaired, values taken from AstaPS, commands base lacks. The summary goes in
+    this file's progress notes; the full list is regenerated, not committed.
+
+The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool or into
+`base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`, `src/lib.rs`) are written
+once by hand in the shape 008 gives.
+
+### Entity ids
+
+The 7.2 shift is 27 (human: "The entity ID bitshift is 27 for 7.2"), written as
+`entity_id_shift = 27` and `entity_index_bits = 27` on the `v72` manifest entry. It equals the
+neutral shift (006), so the v72 codecs carry entity ids unchanged; a session on a narrower version
+in the same world gets them shifted by its own codec. `client_entity_mark` starts at 0 and takes
+the 7.2 mark once 048's task recovers it from the client's own id allocator.
+
+### Client codes
+
+Enum codes the 7.2 client defines and the 3.4 server never had are per-version client facts, so
+they live with the version: `v72/client_codes.toml`, one entry per code with its family and how
+it was read. Each is recovered from the 7.2 client and marked as such, never inferred from a
+neighbouring code:
+
+```toml
+[[code]]
+family = "activity_type"         # or "gacha_type"
+name = "NEW_ACTIVITY_EXAMPLE"    # the client enum member name
+code = 0
+read = "static analysis of the client's activity type enum; in-game check of 062"
+```
+
+- `activity_type`: the 128 activity types of the 7.2 table without a 3.4 code (062), found by
+  member name in the client metadata (Genshin-Reverse's 7.1 list as the starting point) and read
+  by static analysis.
+- `gacha_type`: the chronicled wish (063), read from the client's gacha type enum by static
+  analysis.
+- A type not yet recovered has no entry; its consumer treats it as unknown (062, 063).
+- The base part generates `open_shen_proto::client_codes(version) -> &'static [ClientCode]` from
+  every manifest version's file (007), so the game reads them without version features.
+
+### Masks expected in v72
+
+From v70, unchanged since 6.5 in Starlight-Protocol. The first list is applied by hand in AstaPS's
+7.2 packet classes with the same values; the second is validated only in-game.
+
+Confirmed by AstaPS:
+
+- `PlayerEnterSceneNotify`: `scene_id`, `scene_begin_time`, `target_uid`, `enter_scene_token`,
+  `world_level`, `enter_reason`, `dungeon_id`.
+- `EnterSceneReadyRsp` and `EnterSceneDoneRsp`: `enter_scene_token`, `retcode`.
+- `SetUpAvatarTeamReq`: `team_id`.
+- `SetUpAvatarTeamRsp`: `team_id`, `cur_avatar_guid`, `retcode`.
+
+Validated only in-game:
+
+- `PlayerEnterSceneNotify`: `prev_scene_id`, `world_type`, `create_player_uid`,
+  `_dungeon_difficulty_type`, `_template_loading_id`, and one field still obfuscated in v70.
+- `EnterSceneReadyReq`, `EnterSceneDoneReq`, `SceneInitFinishReq`, `PostEnterSceneReq`:
+  `enter_scene_token`.
+- `SceneInitFinishRsp`, `PostEnterSceneRsp`: `enter_scene_token`, `retcode`.
+- `SetUpAvatarTeamReq`: `cur_avatar_guid`.
+
+The client-to-server entries confirm the decode direction; the server-to-client ones confirm the
+presence rule from 006 (a masked zero retcode is written). If the enter-scene sequence stalls with
+masks that agree with AstaPS, the presence rule is the first suspect.
+
+### M1 command set
+
+This set is validated in-game before M1 work counts as done; every other command is whatever the
+tool produces, and each later milestone fills and validates the commands its plans list when it
+starts. Exact order and contents are owned by 031_GAME_LOGIN_SAVE and 041_WORLD_SCENE_ENTER; this
+list is what v72 must cover for them:
+
+- Session: `GetPlayerTokenReq`/`Rsp`, `PlayerLoginReq`/`Rsp`, `PingReq`/`Rsp`, `UnionCmdNotify`,
+  `PlayerLogoutReq`.
+- Login burst: `PlayerDataNotify`, `OpenStateUpdateNotify`, `StoreWeightLimitNotify`,
+  `PlayerStoreNotify`, `AvatarDataNotify`, `PlayerEnterSceneNotify`.
+- Scene entry: `EnterSceneReadyReq`/`Rsp`, `EnterScenePeerNotify`, `SceneInitFinishReq`/`Rsp`,
+  `EnterSceneDoneReq`/`Rsp`, `PostEnterSceneReq`/`Rsp`, `SceneEntityAppearNotify`,
+  `SceneTeamUpdateNotify`.
+- Movement: `CombatInvocationsNotify` with the `EntityMove` payload, `AbilityInvocationsNotify`,
+  `ClientAbilityInitFinishNotify`, `EntityFightPropUpdateNotify`.
+- Team: `SetUpAvatarTeamReq`/`Rsp`, `ChangeAvatarReq`/`Rsp`.
+
+### Known gaps at the start
+
+From AstaPS's own accounting, before this plan's tool runs; the dump is expected to close some of
+them (it names `GetPlayerTokenReq.account_type` and `sub_channel_id`, for example):
+
+- 92 commands without a 7.2 cmd id, among them co-op (`PlayerApplyEnterMpReq`,
+  `PlayerApplyEnterMpResultReq`), mail (`DelMailReq`, `GetMailItemReq`), home, tower and the ice
+  creature and music game activities. They block M6 (co-op), M7 (tower) and M8 features, not M1.
+- 105 messages with no 7.2 counterpart and 290 fields parked in 95 messages, including
+  `AttackResult` (26 fields, M3 combat), `EvtBeingHealedNotify` heal amounts and seven
+  `GadgetInteractReq` fields (M2).
+- `GetPlayerTokenReq.gate_ticket` is parked in AstaPS and still among the dump's obfuscated string
+  fields (v70 has it at 986). Until it is recovered, the signed dispatch ticket cannot be read on
+  v72 and detection uses the first-packet fallback. With only v72 enabled there is one candidate;
+  with `all-versions` v70's `GetPlayerTokenReq` is 25580 and v72's is 24604, so there is still no
+  ambiguity.
+- `GetPlayerTokenReq.account_type`, `sub_channel_id` and several `GetPlayerTokenRsp` fields
+  (`gm_uid`, `reg_platform`, `account_type`, `sub_channel_id`, `is_proficient_player`) are parked.
+  Login may work without them; the in-game check says.
+
+A gap the dump and AstaPS cannot fill is recovered from the 7.2 client (input 7) when a feature
+needs it; until then the feature that needs it is blocked on it. A value is fixed by hand only
+through `scripts/v72/overrides.json` (message, field, number or cmd id, which input it came from
+and, for the client, how it was obtained), never in `v72/proto/`.
+
+## Persistence
+
+None.
+
+## Events and intents
+
+None.
+
+## Packets
+
+No handlers. The M1 set and the masks above are what this plan makes decodable. The client
+watermark is a v72 command AstaPS maps explicitly (`_PlayerNormalLuaShellNotify`, cmd id 21002,
+payload field 15); it is carried over like any other.
+
+## Data
+
+None. animegamedata2 matches the 7.2 client's data revisions but holds no protocol.
+
+## Tests
+
+Tool tests (bun, in `scripts/v72/`):
+
+- `dump_cmd_id_comment_and_nested_enum_must_agree`
+- `messages_pair_by_marker_stripped_name`
+- `an_obfuscated_type_is_inferred_through_a_named_parent_field`
+- `a_type_inferred_towards_two_base_types_is_left_unpaired`
+- `fields_pair_by_name_ignoring_case_and_underscores`
+- `astaps_fills_only_names_the_dump_lacks`
+- `parked_field_numbers_are_left_out`
+- `a_command_base_lacks_is_reported_and_not_added`
+- `an_open_shen_name_pairs_its_obfuscated_dump_type`
+- `an_open_shen_name_without_evidence_fails_the_run`
+- `cmd_id_with_a_fingerprint_mismatch_is_dropped_and_reported`
+- `mask_disagreeing_with_the_hand_checked_list_fails_the_run`
+- `emitted_files_use_the_base_spelling_of_field_names`
+- `an_override_without_its_source_fails_the_run`
+
+Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
+bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
+tokens):
+
+- `v72_ping_req_decodes_hand_built_bytes`
+- `v72_get_player_token_req_decodes_hand_built_bytes`
+- `v72_enter_scene_done_rsp_writes_the_masked_token_and_retcode`
+- `v72_set_up_avatar_team_req_unmasks_the_team_id`
+- `v72_entity_move_payload_decodes_as_entity_move`
+- `v72_scene_entity_info_entity_id_is_carried_unshifted`
+- `v72_query_curr_region_http_rsp_uses_the_7_2_numbering` (existing `RegionInfo` fields at
+  today's numbers)
+
+In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` entry:
+
+- [ ] **In-game:** log in fresh with the patched 7.2 client (077); login completes and the world
+  loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it
+  lists per command are all accounted for in this plan's gap notes.
+- [ ] **In-game:** after login, watch the loading screen; it clears and the avatar spawns and can
+  be controlled, which needs the masked enter-scene sequence (ready, init finish, done, post
+  enter) to round-trip and the avatar's entity id to be read with the 27-bit shift.
+- [ ] **In-game:** teleport to a waypoint; the new area loads and the avatar stands on the
+  waypoint, which needs every masked `PlayerEnterSceneNotify` field right.
+- [ ] **In-game:** walk and sprint for 30 seconds; the gate's trace shows the
+  `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
+- [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
+  server log shows the same team id the client chose.
+- [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
+  `PingRsp`.
+
+## References
+
+- The maintainer-supplied 7.2 version dump (primary input; not named further).
+- AstaPS: `docs/protocol-generation-7.2.md` (how its 7.2 tree was built),
+  `docs/protocol-7.2-gaps.md`.
+- AstaPS: `src/main/proto/` (7.2 tree),
+  `src/main/java/emu/grasscutter/net/packet/PacketOpcodes.java`.
+- AstaPS: `tools/protocol/remap/remap_71_to_72.py`, `recover_lost_72.py`, `export_proto_72.py`.
+- AstaPS: `src/main/java/emu/grasscutter/server/packet/send/PacketEnterSceneReadyRsp.java`,
+  `PacketEnterSceneDoneRsp.java`, `PacketPlayerEnterSceneNotify.java`,
+  `PacketSetUpAvatarTeamRsp.java`, and `.../packet/recv/HandlerSetUpAvatarTeamReq.java` (masks).
+- Starlight-Protocol: `Starlight.Protocol.V70/mask.json`, `Starlight.Protocol.V70/cmd_scene.proto`,
+  `Starlight.Protocol.V70/cmd_player.proto` (`gate_ticket = 986`, `GetPlayerTokenReq` cmd id 25580).
+- Starlight-Protocol: `scripts/info.ts` (fallback proto line scanner).
+- Genshin-Reverse: `versions/7.1.0-global/windows-x64/registry/registry.csv`,
+  `versions/7.1.0-global/windows-x64/proto/message-shapes.json`.
+- hk4e-sources: `gateserver/src/service/login_handler.cpp` (login packet order),
+  `gameserver/src/handler/player_handler.cpp`.
+
+## Tasks
+
+- [ ] Write `scripts/v72/model.ts`, `load.ts`, `dump.ts` and `opcodes.ts`; load all inputs and
+  print counts.
+- [ ] Write the correlation tests, then `correlate.ts` (dump first, AstaPS supplement second).
+- [ ] Write the cmd id and mask tests, then `cmdids.ts` and `masks.ts`.
+- [ ] Write `shared.ts`; resolve any shared numbering change by a base edit.
+- [ ] Write `v72/Cargo.toml`, `build.rs` and `src/lib.rs` in 008's shape; add `v72` to
+  `protocol.toml` with `entity_id_shift = 27`, `entity_index_bits = 27` and
+  `client_entity_mark = 0`.
+- [ ] Write `emit.ts` and `report.ts`; generate `v72/proto/`; build with `--features v72` and
+  `all-versions` until clean.
+- [ ] Set `default = ["v72"]` (008_PROTO_REPO).
+- [ ] Write the golden tests in `v72/tests/golden.rs`.
+- [ ] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
+- [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
+  (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
+  with its source, and regenerate.
+- [ ] For each 7.2-only message an M1 plan handles, add it to base by hand ("Base gaps"), with an
+  Open Shen name in 008's `names.toml` where only an obfuscated name is recoverable, a stable
+  command id, its entity id marks and a blessed lock, and regenerate.
+- [ ] At M4, add the messages and fields listed under "Base gaps" (056, 057, 068), with the
+  `names.toml` entries for the forge messages, and regenerate.
+- [ ] Recover the 128 activity type codes (062) and the chronicled wish gacha type code (063) from
+  the 7.2 client; write each into `v72/client_codes.toml` with how it was read.
+- [ ] Run the in-game checks once 026 and the M1 game plans allow; tick only what the screenshots
+  show; record the unknown field report and every blocked gap in this file's progress notes.
+
+## Open questions
+
+None.

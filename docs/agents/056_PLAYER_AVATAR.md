@@ -1,0 +1,922 @@
+# Human - Player Avatars
+
+"One entity, components from both sides"
+
+"Equipment as entities, materials as a map"
+
+"As proposed"
+
+"World / player / features"
+
+"Official model"
+
+"Pure logic, outbox + events"
+
+"Own schema, modelled on official"
+
+"World first"
+
+- What a duplicate at constellation six gives: "In recent versions, there is an item called `Masterless Stella Fortuna` which is given to the player when they receive a copy of an avatar at C6."
+
+---
+
+# Agent - Player Avatars
+
+## Scope
+
+Builds `crates/open-shen-player-core/src/avatar/` and `src/equip/`: the avatar roster on the one
+shared avatar entity, obtaining avatars (and turning duplicates into constellation materials or
+the Masterless Stella Fortuna), level, promotion, levels 95 to 100, skill, constellation and
+passive upgrades, skill depot switching for the traveler's elements, costumes, wings, weapon skins
+and trace effects, friendship and expeditions, wearing and taking off equipment as relation
+changes that feed `PropSources` and `GrantedAbilities`, trial avatars as granted temporary roster
+entries, mirror avatars as snapshots, the avatar notifies, and the `player-core/avatars` save tag.
+
+Left to other plans: HP, energy, life state, satiation, buffs, fight property totals and the
+weapon gadget (042, 043, 048); executing abilities and talent mixins (044); scene entry of the team
+and `SceneTeamUpdateNotify` (041); teams, custom teams and resonance (057); the `WearEquipReq`,
+`TakeoffEquipReq` and `AvatarUpgradeReq` handlers (032); gacha duplicates and their starglitter
+(063, which calls `duplicate_item` here for the transfer item); which activities and
+quests take mirror snapshots (062, 058).
+
+## Depends on
+
+- 054_PLAYER_BASIC: `PlayerEvent`, `emit_player`, `next_guid`, `cond::{CondKey, eval}`,
+  `profile` head image checks, `PlayerProps`, `DailyRefresh`.
+- 055_PLAYER_ITEM: `grant`, `grant_equipment`, `EquipInit`, `check_cost`,
+  `check_equipment_cost`, `pay`, `Weapon`, `Reliquary`, `TrialEquip`, `weapon::apply_exp`,
+  `ActionReason`.
+- 057_PLAYER_TEAM_PROGRESS: `team::active_avatars`, `team::fill_avatar_data`,
+  `team::on_avatar_removed`, `scene_progress::is_area_unlocked`, `is_point_unlocked`,
+  `WorldFacts`.
+- 020_ECS_CORE: `Avatar`, `AvatarSceneInfo`, `Equipment`, `EquippedBy`, `EquipSummary`,
+  `PropSources`, `PropSource`, `PropMap`, `GrantedAbilities`, `GrantedTalents`, `GrantedTalent`,
+  `AbilitySource`, `spawn_object`,
+  `GuidIndex`, `Timers`. 021: `PersistEntry`, `changed_on_objects`, `LoadCx::claim`,
+  `LoadCx::object`. 015: string tag `player-core/avatars` (021's example).
+- 017_RESOURCES_TABLES: `formula::avatar_base_props`, `formula::weapon_base_props`,
+  `drop::roll`, `reward::items`; rows under Data.
+- 003_TYPES (assumed): `AvatarId`, `Guid`, `ItemId`, `SkillId`, `SkillDepotId`, `FightProp`,
+  `ElementType`, `WeaponType`, `AbilityHash` with `AbilityHash::of(&str)`, `UnixMillis`, and the
+  version-neutral `EntityId` that entity id fields carry (the gate's serializer shifts it per
+  client version).
+- 008_PROTO_REPO and 009_PROTO_V72: the 7.2-only messages under Packets enter the base schema
+  with M4, each with a stable command id, field names from the maintainer-supplied 7.2 version
+  dump.
+- 032_GAME_SEAM must add: `AvatarUpgradeReq` as a crossing (its response carries fight property
+  maps), and the registration of `WorldAvatarView` (below). 032's `equip::{check_wear, wear,
+  WearPlan}` are defined here with those names.
+
+## Design
+
+### Module layout
+
+```
+src/avatar/mod.rs        register, AvatarCore, RosterKind, Roster, Spawned hook
+src/avatar/obtain.rs     obtain, ObtainOutcome, add_talent_material
+src/avatar/level.rs      add_exp, upgrade, promote, promote rewards, extra levels 95 to 100
+src/avatar/skill.rs      AvatarDepots, DepotState, skill upgrade, talent unlock, extra levels
+src/avatar/depot.rs      traveler element switch
+src/avatar/fashion.rs    AvatarFashion, Wardrobe, costumes, wings
+src/avatar/skin.rs       WeaponSkins, weapon skins, trace effects
+src/avatar/mirror.rs     SnapshotKind, snapshot, remove_kind
+src/avatar/fetter.rs     AvatarFetter, add_exp, fetter list, level reward
+src/avatar/expedition.rs AvatarExpedition, start, call back, take reward, timers
+src/avatar/props.rs      PropSources and GrantedAbilities writers, pure prop math
+src/avatar/talent_cfg.rs open config resolution: abilities, mixins, extra levels
+src/avatar/trial.rs      trial grants and removal
+src/avatar/info.rs       AvatarInfo builder, WorldAvatarView, notifies
+src/avatar/persist.rs    AVATARS entry
+src/equip/mod.rs         EquipSlot, AvatarEquip, check_wear, wear, check_takeoff, takeoff
+```
+
+### The avatar entity, player-core half
+
+`ChildOf(player)` through 020's `spawn_object`, guid from `next_guid`. Components written here:
+
+```rust
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct AvatarCore { pub level: u32, pub exp: u32, pub promote_level: u32, pub born: UnixMillis }
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub enum RosterKind {
+    Formal { repeat_count: u32, taken_promote_rewards: BTreeSet<u32> },
+    Trial { trial_id: TrialId, grant: TrialGrant },
+    /// A copy of formal avatar `source` taken for an activity or quest.
+    Mirror { kind: SnapshotKind, source: Guid },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrialGrant { Quest { main_quest: MainQuestId }, Activity { activity_id: u32 }, Command }
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AvatarDepots {
+    pub current: SkillDepotId,
+    pub depots: BTreeMap<SkillDepotId, DepotState>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DepotState {
+    pub skill_levels: BTreeMap<SkillId, u32>,
+    pub talents: BTreeSet<TalentId>,          // constellations; core proud level is the count
+    pub inherent_proud: BTreeSet<ProudSkillId>,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarFashion { pub costume: Option<CostumeId>, pub flycloak: FlycloakId,
+    pub trace_effect: Option<TraceEffectId>, pub weapon_skin: Option<WeaponSkinId> }
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AvatarFetter { pub level: u32, pub exp: u32, pub rewarded: BTreeSet<u32> }
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AvatarExtraProps(pub BTreeMap<u32, u32>);   // AvatarExtraPropExcel id to count
+/// `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY`; stored now, applied once the excel's props are named.
+pub fn add_extra_prop(world: &mut World, avatar: Entity, id: u32, count: u32);
+
+// Equipment part, saved as guids: equip/mod.rs
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AvatarEquip { pub weapon: Option<Guid>, pub relics: [Option<Guid>; 5] }
+```
+
+Shared components the module writes (020): `Avatar { avatar_id }`, `AvatarSceneInfo`,
+`Equipment`, `EquippedBy` on items, `PropSources` (`Base`, `Equip`, `Talent`, `Extra`),
+`GrantedAbilities` (`SkillDepot`, `Talent`, `EquipAffix`, `Trial`), `GrantedTalents`.
+On the player entity: `Wardrobe` (owned costumes, wings and trace effects), `WeaponSkins`, and
+the runtime `Roster` index
+(`AvatarId -> Entity`, formal avatars only), read through:
+
+```rust
+pub fn by_id(world: &World, player: Entity, avatar_id: AvatarId) -> Option<Entity>;
+/// Formal and trial avatars of this player, through 020's `GuidIndex`.
+pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity>;
+pub fn count(world: &World, player: Entity) -> usize;   // formal avatars
+pub fn is_trial(world: &World, avatar: Entity) -> bool;
+/// The unlocked inherent proud skills of the current depot.
+pub fn proud_skills(world: &World, avatar: Entity) -> impl Iterator<Item = ProudSkillId> + '_;
+/// Unlocked constellations of the current depot.
+pub fn talent_count(world: &World, avatar: Entity) -> u32;
+/// `mainCostItemId` of the avatar's first talent, the material a duplicate card turns into.
+pub fn constellation_item(pack: &ResourcePack, avatar_id: AvatarId) -> Option<ItemId>;
+/// A duplicate's transfer item: the constellation item below six, the Masterless Stella
+/// Fortuna for a five-star at six, `None` for a four-star at six.
+pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32)
+    -> Option<ItemCount>;
+```
+
+Id newtypes defined here: `TalentId(u32)`, `ProudSkillId(u32)`, `CostumeId(u32)`,
+`FlycloakId(u32)`, `ExpeditionId(u32)`, `TrialId(u32)` (`TrialAvatarExcelConfigData` id),
+`WeaponSkinId(u32)`, `TraceEffectId(u32)`, `SnapshotKind(u32)`, and
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u32)]
+pub enum EquipSlot { Bracer = 1, Necklace = 2, Shoes = 3, Ring = 4, Dress = 5, Weapon = 6 }
+impl EquipSlot { pub const fn relic_index(self) -> Option<usize>; }   // Bracer 0 .. Dress 4
+```
+
+The numbers are the client's `EquipType` (`EQUIP_BRACER` 1 to `EQUIP_WEAPON` 6), so they go on
+the wire unchanged; the relic array of 020's `Equipment` is indexed by `relic_index`.
+
+### Obtaining (`obtain.rs`)
+
+```rust
+pub fn obtain(world: &mut World, player: Entity, avatar_id: AvatarId, card: Option<ItemId>,
+    reason: ActionReason) -> ObtainOutcome;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ObtainOutcome { Created { guid: Guid }, Converted { items: Vec<ItemCount> }, Unknown }
+
+pub fn add_talent_material(world: &mut World, player: Entity, avatar_id: AvatarId, count: u32);
+```
+
+New avatar:
+
+1. Row from `AvatarExcelConfigData`; missing row is `Unknown` with a `warn!`.
+2. Spawn with `AvatarCore { level: 1, exp: 0, promote_level: 0, born: now }` (a card's
+   `ITEM_USE_GAIN_AVATAR` params 2 and 3 can set level and constellations, as Grasscutter reads
+   them), `RosterKind::Formal`, the row's `skillDepotId` as current depot with every skill and the
+   energy skill at level 1 and the inherent proud skills whose `needAvatarPromoteLevel` is 0,
+   the default costume (`AvatarCostumeExcelConfigData.isDefault` for that avatar, else none), wing
+   140001, fetter level 1.
+3. The initial weapon (`initialWeapon`) through `grant_equipment` with reason `ADD_AVATAR`, worn
+   at once, even past the bag limit (the official `forceAddEquipByAddAvatar`).
+4. Insert into `Roster`, write every shared component (`props::rebuild_all`), send
+   `AvatarAddNotify { avatar, is_in_team: false }` from the react system in `Phase::Player`, so
+   world-combat's `Added<Avatar>` init in `Phase::World` has run and `WorldAvatarView` can fill
+   the world fields. Emit `AvatarObtained`.
+
+Duplicate (the avatar id is already in `Roster`): `duplicate_item(pack, avatar_id,
+talent_count)` is granted with the same reason, `AddNoGachaAvatarCardNotify { avatar_id, item_id:
+card, is_transfer_to_item, transfer_item_list, reason }` is sent, and `repeat_count` rises; with
+no transfer item, `is_transfer_to_item` is false and the list is empty (agent).
+`duplicate_item` follows `CONST_VALUE_RARE_GROWTH_PARAM` (7.2: `[5, 225, 104300, 7016, 6]`):
+below `[4]` (6) constellations the result is one constellation material, `mainCostItemId` of the
+current depot's first talent; at six or more, an avatar whose `qualityType` is five-star
+(`QUALITY_ORANGE`, `QUALITY_ORANGE_SP`; value `[0]`) gets one `[2]`, item 104300 Masterless
+Stella Fortuna, and a four-star gets `None`, as Grasscutter's `GachaSystem` gives no
+constellation item at six. Values `[1]` (225) and `[3]` (7016, the push tip the client shows)
+are not read. The rule is recovered from the 7.2 data (the item's tutorial: obtained when a
+five-star character already at constellation six gets a Stella Fortuna), marked as recovered, and
+checked in-game; the official 3.4 rule reads the server-only `AvatarCardChangeExcelConfig` by
+repeat count (`MaterialExcelConfigMgr::findAvatarRepeatAward`), which 7.2 data does not carry.
+Gacha uses its own conversion (063): it calls `obtain` only for an avatar `by_id` does not find,
+and for a duplicate grants `duplicate_item` plus its starglitter itself through 055's `grant`.
+`add_talent_material` serves `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`.
+
+### Level and promotion (`level.rs`)
+
+```rust
+pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome;
+pub fn check_upgrade(world: &World, player: Entity, guid: Guid, item: ItemId, count: u32)
+    -> Result<UpgradePlan, Retcode>;
+pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome;
+pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode>;
+pub fn promote(world: &mut World, plan: PromotePlan);
+pub fn take_promote_reward(world: &mut World, player: Entity, guid: Guid, promote_level: u32)
+    -> Result<RewardId, Retcode>;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32, pub leftover: u32 }
+```
+
+- Exp walks `AvatarLevelExcelConfigData.exp` with 055's `weapon::apply_exp` (the same walk),
+  capped at the `unlockMaxLevel` of the current promote row.
+- `check_upgrade`: the item has `ITEM_USE_ADD_EXP`; exp is its param times count; Mora is
+  `floor(exp * CONST_VALUE_AVATAR_UPGRADE_COST_RATIO[0])` (0.2); already at the cap is
+  `AVATAR_LIMIT_LEVEL_ERROR`; a leftover of at least one item's exp is
+  `AVATAR_UPGRADE_ITEM_EXP_OVERFLOW`, a smaller leftover is lost (agent). The plan carries a
+  `CostToken`; `upgrade` pays then applies. 032 handles the request: it reads the old fight
+  property map, calls `upgrade`, has world-combat recalculate, and fills `AvatarUpgradeRsp`.
+- `check_promote`: level equals the cap (`AVATAR_LEVEL_LESS_THAN`), a next promote row exists
+  (`AVATAR_ON_MAX_BREAK_LEVEL`, max `CONST_VALUE_AVATAR_MAX_PROMOTE_LEVEL` 6),
+  `requiredPlayerLevel` (`PLAYER_LEVEL_LESS_THAN`), `costItems` and `scoinCost` payable.
+  `promote` raises the level, unlocks inherent proud skills now reached, rebuilds `Base` and
+  `Talent`, emits `AvatarPromoted`, sends `AvatarPropNotify`.
+- Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
+  row; a reached level not in `taken_promote_rewards` is listed in
+  `AvatarInfo.pending_promote_reward_list`; `AvatarPromoteGetRewardReq` grants it once with
+  `AVATAR_PROMOTE_REWARD`.
+- Every change of level, exp or promote sends `AvatarPropNotify { avatar_guid, prop_map }` with
+  `PROP_LEVEL` 4001, `PROP_EXP` 1001, `PROP_BREAK_LEVEL` 1002 (the avatar prop ids).
+
+Levels 95 to 100 (7.2 only, recovered from the data and AstaPS's working 7.2 handler):
+
+```rust
+pub fn check_extra_level(world: &World, player: Entity, guid: Guid)
+    -> Result<ExtraLevelPlan, Retcode>;
+pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome;
+```
+
+- `AvatarExtraLevelExcelConfigData` has two rows: 90 to 95 for one Masterless Stella Fortuna and
+  95 to 100 for two (`costItems`; the from and to levels sit under obfuscated keys that 018's name
+  map names `fromLevel` and `toLevel`, matched by their values).
+- `check_extra_level`: a formal avatar at promote level 6 whose level equals a row's `fromLevel`
+  (`FAIL` otherwise); `costItems` payable through `check_cost`.
+- `extra_level` pays, sets the level to `toLevel` with exp 0, rebuilds `Base` (017's curves reach
+  100; `AvatarLevelExcelConfigData` stops at 90, so these levels are never walked by exp), sends
+  `AvatarPropNotify`, emits `AvatarLevelUp`, and answers `AvatarExtraLevelUpgradeRsp {
+  avatar_guid, old_level, cur_level }`. World-combat recalculates fight props from the changed
+  `Base` source; the order against `AvatarFightPropNotify` is checked in-game.
+- `AvatarInfo` carries the extra level tier and the effective max level (two 7.2 fields named in
+  the 7.2 version dump): tier 0, 1, 2 and max level 90, 95, 100.
+
+### Skills and constellations (`skill.rs`)
+
+```rust
+pub fn check_skill_upgrade(world: &World, player: Entity, guid: Guid, skill: SkillId,
+    old_level: u32) -> Result<SkillPlan, Retcode>;
+pub fn upgrade_skill(world: &mut World, plan: SkillPlan);
+pub fn check_unlock_talent(world: &World, player: Entity, guid: Guid, talent: TalentId)
+    -> Result<TalentPlan, Retcode>;
+pub fn unlock_talent(world: &mut World, plan: TalentPlan);
+/// Pure: `proud_skill_extra_level_map` (proud skill group to bonus) for a depot's talents.
+pub fn extra_levels(depot: &DepotRow, skills: &AvatarSkillTable, talents: &BTreeSet<TalentId>,
+    configs: &OpenConfigTable) -> BTreeMap<u32, u32>;
+```
+
+- Skill upgrade: the skill is one of the current depot's `skills` or its `energySkill`
+  (`SKILL_DEPOT_NOT_FOUND`); `old_level` matches; the next `ProudSkillExcelConfigData` row of the
+  skill's `proudSkillGroupId` exists and is at most `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL` (10);
+  `breakLevel <= promote_level` (`AVATAR_BREAK_LEVEL_LESS_THAN`); `costItems` and `coinCost`.
+  Sends `AvatarSkillChangeNotify { avatar_guid, entity_id, skill_depot_id, avatar_skill_id,
+  old_level, cur_level }`, emits `SkillUpgraded`.
+- Talent unlock: the talent is in the depot's `talents`, its `prevTalent` (if any) is unlocked,
+  not already unlocked (`TALENT_ALREAY_UNLOCKED`), pays `mainCostItemId` times
+  `mainCostItemCount`. Sends `AvatarUnlockTalentNotify`, then `ProudSkillExtraLevelNotify` when
+  `extra_levels` changed (the constellations that add three skill levels), rebuilds `Talent`,
+  emits `TalentUnlocked`.
+- `entity_id` in these notifies comes from `WorldAvatarView::entity_id` as a version-neutral
+  `EntityId` (absent, so 0 on the wire, when off field); the gate's serializer shifts it to the
+  receiving client's layout (003).
+- `extra_levels`: the config's `talentIndex` 9 is the energy skill, 1 the depot's `skills[0]`, 2
+  its `skills[1]`; each bonus is capped at the proud group's max level minus the skill's current
+  level (Starlight (kitkat-multiverse) `Game/Starlight.Game.Player/Avatar.cs`).
+
+### Open configs (`talent_cfg.rs`)
+
+Talents, proud skills, weapon refinements and artifact sets name an `openConfig`, a list of
+talent mixins in `BinOutput/Talent` (`AvatarTalents`, `EquipTalents`, `RelicTalents`,
+`TeamTalents`). player-core resolves them; the world executes them:
+
+```rust
+pub struct OpenConfigTable { /* 017: name to Vec<TalentMixin> */ }
+pub enum TalentMixin {
+    AddAbility { ability: AbilityHash },
+    AddTalentExtraLevel { talent_type: SkillSlot, extra_level: u32 },
+    ModifySkillPoint { skill_id: SkillId, point_delta: i32 },
+    Other { type_name: String },   // ModifyAbility, ModifySkillCD, ... executed by 044
+}
+```
+
+020 defines the shared `GrantedTalents(BTreeMap<AbilitySource, Vec<GrantedTalent>>)` and
+`GrantedTalent { open_config, params }`; player-core writes them (this plan and 057), 044 reads
+them. `GrantedAbilities` stays hash-only.
+
+`AddAbility` entries go to `GrantedAbilities`, `AddTalentExtraLevel` to `extra_levels`,
+`ModifySkillPoint` to the skill's `max_charge_count` in `info.rs`, and the whole entry with its
+`paramList` to `GrantedTalents`, which world-ability reads for the parameter mixins (`ModifyAbility`
+with `%1` style deltas). Four of the six top-level Talent files are hash-named in 7.2 and need 018's
+name map; the four subfolders are named.
+
+### Traveler elements (`depot.rs`)
+
+```rust
+pub fn check_change_element(world: &World, player: Entity, area_id: u32)
+    -> Result<DepotPlan, Retcode>;
+/// Quest exec `CHANGE_AVATAR_ELEMET`: the same checks with the element given, no area needed.
+pub fn check_change_element_to(world: &World, player: Entity, element: ElementType)
+    -> Result<DepotPlan, Retcode>;
+/// Quest exec `CHANGE_SKILL_DEPOT`: any depot of the avatar's `candSkillDepotIds`.
+pub fn check_set_depot(world: &World, player: Entity, avatar_id: AvatarId, depot: SkillDepotId)
+    -> Result<DepotPlan, Retcode>;
+pub fn change_element(world: &mut World, plan: DepotPlan);
+/// The `costElemType` of the current depot's energy skill.
+pub fn element(world: &World, avatar: Entity) -> ElementType;
+/// Elements whose traveler depot the player may switch to (areas unlocked in 057).
+pub fn unlocked_elements(world: &World, player: Entity) -> BTreeSet<ElementType>;
+```
+
+`AvatarChangeElementTypeReq { area_id, scene_id }`, handled here (agent: the official handler is
+on the avatar comp): the area's `WorldAreaConfigData.elementType` picks the depot among the
+traveler's `candSkillDepotIds` whose energy skill `costElemType` matches
+(`AVATAR_CAN_NOT_CHANGE_ELEMENT` if none); the area must be unlocked in 057's records (the statue
+was activated); the same depot is `SKILL_DEPOT_IS_THE_SAME`. The new depot gets a fresh
+`DepotState` on first use (skills level 1), so each element keeps its own levels and
+constellations, as `AvatarBin.depot_map` does. Sends `AvatarSkillDepotChangeNotify`, rebuilds
+`SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. Depots needing an obfuscated quest
+condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 names the field.
+
+### Costumes and wings (`fashion.rs`)
+
+- `AvatarChangeCostumeReq { avatar_guid, costume_id }`: 0 resets to default; otherwise owned and
+  `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
+  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054), emits
+  `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info when the
+  avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`); off the field only the
+  response tells the client (agent, in-game check).
+- `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
+  `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
+- `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
+  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; emit `CostumeObtained` or
+  `FlycloakObtained`.
+
+### Weapon skins and trace effects (`skin.rs`)
+
+7.2-only cosmetics, designed from the 7.2 data and the working 7.x handlers (AstaPS, Starlight
+(kitkat-multiverse)), marked as recovered:
+
+```rust
+/// Player entity: owned weapon skins and which avatars wear each.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct WeaponSkins(BTreeMap<WeaponSkinId, OwnedSkin>);
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OwnedSkin { pub expire: Option<UnixMillis>, pub worn_by: BTreeSet<Guid> }
+
+/// `ITEM_USE_ADD_WEAPON_SKIN`: param 0 lists one skin id per weapon type of the group.
+pub fn unlock_weapon_skins(world: &mut World, player: Entity, skins: &[WeaponSkinId]);
+pub fn check_wear_skin(world: &World, player: Entity, avatars: &[Guid], skin: Option<WeaponSkinId>)
+    -> Result<SkinPlan, Retcode>;
+pub fn wear_skin(world: &mut World, plan: SkinPlan);
+/// `ITEM_USE_UNLOCK_AVATAR_TRACE`: param 0 is the trace effect id.
+pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffectId);
+pub fn check_trace(world: &World, player: Entity, avatar: Guid, trace: Option<TraceEffectId>)
+    -> Result<TracePlan, Retcode>;
+pub fn set_trace(world: &mut World, plan: TracePlan);
+```
+
+- Weapon skins: `AvatarWeaponSkinExcelConfigData` rows carry `itemId`, `weaponType` and the group
+  (`AvatarWeaponSkinGroupExcelConfigData`, one skin per weapon type). `AvatarChangeWeaponSkinReq
+  { avatar_guid_list, weapon_skin_id }` wears one skin on several avatars at once, 0 taking it off:
+  each avatar formal and owned (`CAN_NOT_FIND_AVATAR`), its `weaponType` equal to the skin's
+  (`AVATAR_CAN_NOT_USE`), the skin owned (`FAIL`). It updates `AvatarFashion.weapon_skin`, 020's
+  `AvatarSceneInfo` weapon skin, `OwnedSkin.worn_by`, and sends `AvatarWeaponSkinDataNotify {
+  weapon_skin_info_list { weapon_skin_id, equipped_avatar_guid_list, expire_time },
+  record_weapon_skin_id_list }` before the response. That notify is also in the login burst, after
+  `AvatarDataNotify`. Skins whose row has a use time type (an obfuscated field, value
+  `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
+  client.
+- Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
+  effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
+  `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
+  owned and the row's `avatarId` equal to the avatar's (`FAIL`), 0 removing it. It updates
+  `AvatarFashion.trace_effect` and `AvatarSceneInfo`; world-scene sends
+  `AvatarChangeTraceEffectNotify { entity_info }` when the avatar is on the field (reacting to
+  `Changed<AvatarSceneInfo>`, as for costumes); the response follows.
+- `AvatarDataNotify.owned_trace_effect_list` lists the owned trace effects.
+
+### Friendship (`fetter.rs`)
+
+- `level(world, avatar) -> u32`: the fetter level, 0 for an entity that is not an avatar.
+- `add_exp(world, avatar, exp)`: walks `AvatarFettersLevelExcelConfigData.needExp` to level 10;
+  trial avatars and the traveler gain nothing. Each level emits `FetterLevelUp` and sends
+  `AvatarFetterDataNotify { fetter_info_map }` once per settle round.
+- `AvatarFetterLevelRewardReq { avatar_guid, fetter_level }`: level 10 grants
+  `FetterCharacterCardExcelConfigData.rewardId` (the name card) once
+  (`FETTER_REWARD_ALREADY_GOT`, `FETTER_REWARD_LEVEL_NOT_ENOUGH`).
+- The fetter list (voice and story entries) is computed, not saved: an entry is open when its
+  `FetterInfoExcelConfigData` and `FettersExcelConfigData` conds hold through 054's `cond::eval`
+  plus local kinds (fetter level, promote level). It is rebuilt on level and promote changes.
+
+### Expeditions (`expedition.rs`)
+
+```rust
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AvatarExpedition {
+    #[default] None,
+    Doing { id: ExpeditionId, hours: u32, started: UnixMillis },
+    FinishWaitReward { id: ExpeditionId, hours: u32 },
+}
+```
+
+- `AvatarExpeditionStartReq { avatar_guid, exp_id, hour_time }`: row in
+  `ExpeditionDataExcelConfigData` with `hour_time` in `timeRewardVec`; `openConditionVec` holds
+  (player level and `EXP_OPEN_COND_POINT` through 057's `is_point_unlocked`); formal, not the
+  traveler (`AVATAR_EXPEDITION_MAIN_FORBID`), not trial (`AVATAR_EXPEDITION_TRIAL_FORBID`), not
+  in the active team; count below the slot limit (`AVATAR_EXPEDITION_COUNT_LIMIT`).
+- The slot limit is the official `getAvatarExpeditionCountLimit`:
+  `CONST_VALUE_EXPEDITION_INIT_LIMIT` (2) plus the sum of `PlayerLevelExcelConfigData
+  .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
+  from rank 36). A pure `expedition_slots(init, adds, level) -> u32` holds it.
+- A wall timer at `started + hours` sets `FinishWaitReward` and sends
+  `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules.
+- `AvatarExpeditionCallBackReq` returns `Doing` to `None` with no reward (agent).
+- `AvatarExpeditionGetRewardReq`: `drop::roll(pack, rewardDropId, 1, player_level, below)`
+  (count 1, as the official `ExpeditionComp` calls `DropUtils::dropItems`) granted with
+  `EXPEDITION_REWARD`, emits `ExpeditionFinished`. `AvatarExpeditionAllDataReq` answers the
+  whole map.
+
+### Mirror avatars (`mirror.rs`)
+
+The official mirror avatar (`MirrorAvatar::initByAvatar`): a frozen copy of a formal avatar that
+an activity or quest lends to a team, so the source can change or level without touching it.
+
+```rust
+/// The official `AvatarSnapshotType`; 3.4 names three, 7.2 ones are recovered as their users are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SnapshotKind(pub u32);
+impl SnapshotKind {
+    pub const ROGUE_ACTIVITY: Self = Self(1);
+    pub const MIST_TRIAL_ACTIVITY: Self = Self(2);
+    pub const TEAM_CHAIN_ACTIVITY: Self = Self(3);
+}
+pub fn snapshot(world: &mut World, player: Entity, source: Guid, kind: SnapshotKind)
+    -> Result<Guid, Retcode>;
+/// The snapshot of `source` for `kind`, if one was taken.
+pub fn mirror_of(world: &World, player: Entity, source: Guid, kind: SnapshotKind) -> Option<Guid>;
+pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32;
+```
+
+- `snapshot` copies the source as it is: `AvatarCore`, the current depot only (the other depots
+  dropped), skill levels and talents, `AvatarFashion`, extra props, and each worn weapon and
+  artifact as a new entity with a fresh guid and 055's `TrialEquip` marker, so it is outside the
+  bag. A second snapshot of one source and kind replaces the first.
+- A mirror is its own entity with `RosterKind::Mirror`, not in `Roster`, `avatar_type` 3 in
+  `AvatarInfo`. Upgrades, promotion, skills, talents, wearing, fashion changes, fetter exp and
+  expeditions refuse it (`FAIL`), and world-combat resets its cooldowns, as the official snapshot
+  clears them.
+- It reaches a team through 057's overrides (`OverrideSource::Activity` or `Quest`); `remove_kind`
+  despawns every mirror of a kind and its gear, sends `AvatarDelNotify`, calls
+  `team::on_avatar_removed`, emits `AvatarRemoved`. The owning activity or quest calls it when it
+  ends (official `isMirrorAvatarOrSnapshotNeedToKeep` keeps team chain mirrors while their dungeon
+  runs).
+- Mirrors are saved with their kind and source, so a relog mid-activity keeps them.
+
+### Equipment relations (`equip/mod.rs`)
+
+```rust
+pub struct WearPlan { avatar: Entity, item: Entity, slot: EquipSlot,
+    previous: Option<Entity>, other_avatar: Option<Entity> }
+pub fn check_wear(world: &World, player: Entity, avatar_guid: Guid, equip_guid: Guid)
+    -> Result<WearPlan, Retcode>;
+pub fn wear(world: &mut World, plan: WearPlan);
+pub struct TakeoffPlan { avatar: Entity, item: Entity, slot: EquipSlot }
+pub fn check_takeoff(world: &World, player: Entity, avatar_guid: Guid, slot: EquipSlot)
+    -> Result<TakeoffPlan, Retcode>;
+pub fn takeoff(world: &mut World, plan: TakeoffPlan);
+```
+
+Checks: both owned by `player` (`CAN_NOT_FIND_AVATAR`, `ITEM_NOT_EXIST`); the slot from the item's
+`equipType`; a weapon's `weaponType` equals the avatar's (`AVATAR_CAN_NOT_USE`); a weapon cannot be
+taken off (`EQUIP_CAN_NOT_WAKE_OFF_WEAPON`); trial avatars wear only their `TrialEquip` and trial
+equipment goes on no one else (`Retcode::FAIL`). World-side checks (on field, equip switch closed)
+are 032's `can_change_equip`.
+
+`wear`:
+
+1. If another avatar B wears the item, B receives this avatar's `previous` item in that slot
+   (weapons always have one; an empty relic slot leaves B's slot empty).
+2. Update `AvatarEquip` (guids) of both avatars, 020's `Equipment` of both, `EquippedBy` on the
+   moved items (removed from an item that is now unworn).
+3. `props::rebuild_equip` on each affected avatar (`PropSource::Equip`,
+   `AbilitySource::EquipAffix`, `GrantedTalents[EquipAffix]`), and their `AvatarSceneInfo`
+   weapon and relic fields.
+4. Emit `EquipChanged` per avatar and slot. world-gadget's `respawn_weapon_gadget` sends
+   `AvatarEquipChangeNotify` (032's order).
+
+A react system re-runs `rebuild_equip` for wearers of items whose `Weapon` or `Reliquary`
+changed (055 upgrades), so world-combat recalculates without this module knowing why.
+
+### Property and ability sources (`props.rs`)
+
+Pure functions, tested with 7.2 rows:
+
+```rust
+/// Base HP, ATK, DEF from 017's `avatar_base_props`, the row's `critical`, `criticalHurt`,
+/// `chargeEfficiency`, and the promote row's other `addProps`.
+pub fn base_props(pack: &ResourcePack, avatar: AvatarId, level: u32, promote: u32) -> PropMap;
+/// Weapon base and sub stat, refinement affix props, artifact main stat by level, sub stats,
+/// and active set bonuses.
+pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary])
+    -> EquipGrants;
+pub struct EquipGrants { pub props: PropMap, pub affixes: Vec<u32> }   // EquipAffix ids
+/// Set bonuses: affix `equipAffixId * 10 + i` is active when the set count reaches
+/// `setNeedNum[i]`.
+pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &ReliquarySetTable) -> Vec<u32>;
+pub fn talent_props(pack: &ResourcePack, depot: &DepotState) -> PropMap;
+pub fn extra_props(pack: &ResourcePack, extra: &AvatarExtraProps) -> PropMap;
+
+pub fn rebuild_all(world: &mut World, avatar: Entity);
+pub fn rebuild_base(world: &mut World, avatar: Entity);
+pub fn rebuild_equip(world: &mut World, avatar: Entity);
+pub fn rebuild_talent(world: &mut World, avatar: Entity);
+```
+
+- Weapon affix ids are `skillAffix[i] * 10 + refinement` (7.2: 1155020 to 1155024 for 115502).
+  Main stat value is the `ReliquaryLevelExcelConfigData.addProps` entry of the main stat's
+  `propType` at `(rank, level)`; sub stats sum `propValue` of every append id.
+- `SkillDepot` abilities: first the depot's `abilityGroup` `targetAbilities` (044's
+  `BinOutput/AbilityGroup` table), then the depot's skills' `abilityName`, `extraAbilities`, and
+  the leader talent; `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
+  proud skill `openConfig` abilities (level 1, by proud skill id); `EquipAffix`: affix open
+  configs; `Trial`: none beyond the avatar's own. Embryo ids are positional, so 044 relies on
+  this order.
+- Writes go through 020's `PropSources::set` and `GrantedAbilities::set`, so an unchanged rebuild
+  trips no change detection. Totals are world-combat's (`recalc_fight_props`).
+
+### Trial avatars (`trial.rs`)
+
+```rust
+pub fn grant(world: &mut World, player: Entity, trial_id: TrialId, grant: TrialGrant)
+    -> Result<Guid, Retcode>;
+pub fn remove(world: &mut World, player: Entity, trial_id: TrialId) -> bool;
+pub fn remove_by_grant(world: &mut World, player: Entity, grant: TrialGrant) -> u32;
+```
+
+- `TrialAvatarExcelConfigData.trialAvatarParamList` is `[avatar_id, level]`; `isDynamicLevel`
+  takes the level from the world level of `WorldFacts` (agent: the official
+  `getDynamicLevelByWorldLevel`, exact mapping to verify). `TrialAvatarTemplateExcelConfigData`
+  by level gives skill levels and artifacts.
+- The trial avatar is its own entity with `RosterKind::Trial`, a fresh guid, the avatar row's
+  initial weapon at the trial level as `TrialEquip`, and no fetter, wing choice or expedition.
+  It is not in `Roster` and never collides with a formal avatar of the same id.
+- Quest grants (058) put it in a trial team (057's `TeamMode::Trial`); removal despawns it and
+  its trial gear, sends `AvatarDelNotify`, calls `team::on_avatar_removed`, emits `AvatarRemoved`.
+- Trial avatars are saved with their grant; on load a trial whose grant names a quest the quest
+  crate reports as finished is removed by 058 through `remove_by_grant`.
+
+### Info and notifies (`info.rs`)
+
+```rust
+/// Registered by the game (032) to fill the world-owned fields; None means player fields only.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct WorldAvatarView {
+    pub fill_info: Option<fn(&World, Entity, &mut AvatarInfo)>,
+    pub entity_id: Option<fn(&World, Entity) -> Option<EntityId>>,
+}
+pub fn avatar_info(world: &World, avatar: Entity) -> AvatarInfo;
+pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify;
+pub fn notify_all(world: &mut World, player: Entity);
+```
+
+Player-owned `AvatarInfo` fields: `avatar_id`, `guid`, `prop_map`, `equip_guid_list`,
+`talent_id_list`, `skill_depot_id`, `skill_level_map`, `core_proud_skill_level`,
+`inherent_proud_skill_list`, `proud_skill_extra_level_map`, `fetter_info`, `expedition_state`,
+`avatar_type` (1 formal, 2 trial, 3 mirror), `wearing_flycloak_id`, `born_time`,
+`pending_promote_reward_list`, `costume_id`, `trial_avatar_info`, `cand_skill_depot_id_list`,
+`team_resonance_list` (057), and the 7.2 fields for the trace effect, the weapon skin, the extra
+level tier and the effective max level. World-owned and filled through `WorldAvatarView`:
+`life_state`, `fight_prop_map`, `skill_map` cooldowns, `equip_affix_list`. A function table set by
+the game is used instead of a trait, so player-core builds `AvatarDataNotify` without naming
+world-combat.
+
+Player-side rules in `avatar_info` (Starlight (kitkat-multiverse) `Avatar.cs`): a proud skill id
+is `group * 100 + 1`; `core_proud_skill_level` is the smallest `talent id % 10` among the
+depot's locked talents minus one, or 6 when every talent is unlocked; `skill_map`'s
+`max_charge_count` is the skill row's `maxChargeNum` plus every `ModifySkillPoint` delta for
+that skill (the world fills only the cooldowns).
+
+`notify_all` (031, after 055) sends `AvatarDataNotify { avatar_list, owned_costume_list,
+owned_flycloak_list, temp_avatar_guid_list, avatar_team_map, cur_avatar_team_id,
+backup_avatar_team_order_list, choose_avatar_guid }` (the team fields from
+`team::fill_avatar_data`, plus `owned_trace_effect_list`), then `AvatarWeaponSkinDataNotify`,
+then `AvatarExpeditionDataNotify` (the skin notify's place is AstaPS's, to verify). world-combat
+sends
+`AvatarSatiationDataNotify` itself.
+
+## Persistence
+
+Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
+`changed_on_objects` for `AvatarCore`, `RosterKind`, `AvatarDepots`, `AvatarEquip`,
+`AvatarFashion`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
+`changed_on_root::<Wardrobe>` and `WeaponSkins`. It claims every avatar entity (formal, trial and
+mirror) and every `TrialEquip` entity;
+equipment guids in `AvatarEquip` are resolved with `LoadCx::object`, whichever of this tag and
+`player-core/items` loads first (021's fix-up).
+
+```proto
+message AvatarCompBin {
+  repeated AvatarBin avatars = 1;
+  repeated uint32 costumes = 2;
+  repeated uint32 flycloaks = 3;
+  repeated TrialGearBin trial_gear = 4;         // trial and mirror gear
+  repeated uint32 trace_effects = 5;
+  repeated WeaponSkinBin weapon_skins = 6;
+}
+message WeaponSkinBin { uint32 skin_id = 1; fixed64 expire_ms = 2; repeated fixed64 worn_by = 3; }
+message MirrorBin { uint32 kind = 1; fixed64 source_guid = 2; }
+message AvatarBin {
+  fixed64 guid = 1;  uint32 avatar_id = 2;  uint32 level = 3;  uint32 exp = 4;
+  uint32 promote_level = 5;  fixed64 born_ms = 6;  uint32 depot_id = 7;
+  repeated DepotBin depots = 8;
+  fixed64 weapon_guid = 9;  repeated fixed64 relic_guids = 10;   // five slots, 0 empty
+  uint32 costume_id = 11;  uint32 flycloak_id = 12;
+  FetterBin fetter = 13;  ExpeditionBin expedition = 14;
+  map<uint32, uint32> extra_props = 15;
+  repeated uint32 taken_promote_rewards = 16;  uint32 repeat_count = 17;
+  TrialBin trial = 18;                                           // set only for trial avatars
+  uint32 trace_effect_id = 19;  uint32 weapon_skin_id = 20;
+  MirrorBin mirror = 21;                                         // set only for mirror avatars
+}
+message DepotBin { uint32 depot_id = 1; map<uint32, uint32> skill_levels = 2;
+  repeated uint32 talents = 3; repeated uint32 inherent_proud = 4; }
+message FetterBin { uint32 level = 1; uint32 exp = 2; repeated uint32 rewarded = 3; }
+message ExpeditionBin { uint32 state = 1; uint32 id = 2; uint32 hours = 3; fixed64 started_ms = 4; }
+message TrialBin { uint32 trial_id = 1; uint32 grant_kind = 2; uint32 grant_id = 3; }
+message TrialGearBin { fixed64 guid = 1; fixed64 avatar_guid = 2; uint32 item_id = 3;
+  uint32 level = 4; uint32 promote_level = 5; uint32 refinement = 6; uint32 main_prop_id = 7;
+  repeated uint32 append_prop_ids = 8; }
+```
+
+The official `AvatarBin` holds both halves; here world-combat saves HP, energy, life state,
+satiation and buffs under its own tag keyed by the same guid (032 crossing 2). `Spawned` rebuilds
+`Roster`, `Avatar`, `Equipment`, `EquippedBy`, `AvatarSceneInfo`, `PropSources`,
+`GrantedAbilities`, `GrantedTalents`, and expedition timers. A save naming an avatar id the pack no
+longer has keeps the avatar unchanged and hides it from notifies (agent, as 055 does for items).
+New fields get their lines in the crate's lock file (007, 010).
+
+## Events and intents
+
+Publishes `PlayerEvent` variants `AvatarObtained`, `AvatarRemoved`, `AvatarLevelUp`,
+`AvatarPromoted`, `SkillUpgraded`, `TalentUnlocked`, `SkillDepotChanged`, `CostumeObtained`,
+`FlycloakObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted`, `ExpeditionFinished`,
+`EquipChanged` (mechanism 1). Writes shared `Avatar`, `AvatarSceneInfo`, `Equipment`,
+`EquippedBy`, `PropSources`, `GrantedAbilities`, `GrantedTalents` (mechanism 3). `check_wear`,
+`wear`, `check_upgrade`, `upgrade` are steps of 032 transactions (mechanism 5). Reads 057's
+`WorldFacts` (mechanism 6) and world fields only through `WorldAvatarView`. Pushes no intents.
+
+## Packets
+
+Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgradeReq`,
+`UnlockAvatarTalentReq`, `AvatarChangeElementTypeReq`, `AvatarChangeCostumeReq`,
+`AvatarWearFlycloakReq`, `AvatarFetterLevelRewardReq`, `AvatarExpeditionAllDataReq`,
+`AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
+`AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`.
+Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
+
+Sent: `AvatarDataNotify`, `AvatarAddNotify`, `AvatarDelNotify`, `AddNoGachaAvatarCardNotify`,
+`AvatarPropNotify`, `AvatarSkillChangeNotify`, `AvatarUnlockTalentNotify`,
+`ProudSkillChangeNotify`, `ProudSkillExtraLevelNotify`, `AvatarSkillDepotChangeNotify`,
+`AvatarFlycloakChangeNotify`, `AvatarGainCostumeNotify`, `AvatarGainFlycloakNotify`,
+`AvatarFetterDataNotify`, `AvatarExpeditionDataNotify`, `AvatarWeaponSkinDataNotify`,
+`AvatarGainTraceEffectNotify`, and the responses. world-scene sends
+`AvatarChangeTraceEffectNotify`.
+
+Orderings (agent, to verify): promote sends `AvatarPropNotify`, then (from world-combat)
+`AvatarFightPropNotify`, then the response. Talent unlock: `AvatarUnlockTalentNotify`,
+`ProudSkillExtraLevelNotify`, ability change, fight props, response, matching Grasscutter's
+`unlockConstellation`. A new avatar: `AvatarAddNotify` precedes the store notifies of the grant
+that created it.
+
+The 7.2-only messages `AvatarChangeWeaponSkinReq` and `Rsp`, `AvatarWeaponSkinDataNotify`,
+`AvatarChangeTraceEffectReq` and `Rsp`, `AvatarChangeTraceEffectNotify`,
+`AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq` and `Rsp`, and the new `AvatarInfo`
+and `AvatarDataNotify` fields enter the base schema with M4, each message with a stable command id
+(008), names and fields from the maintainer-supplied 7.2 version dump. Custom teams are 057's.
+
+## Data
+
+Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
+
+- `AvatarExcelConfigData`: `id`, `qualityType`, `skillDepotId`, `candSkillDepotIds`,
+  `initialWeapon`, `weaponType`, `avatarPromoteId`, `avatarPromoteRewardLevelList`,
+  `avatarPromoteRewardIdList`, `critical`, `criticalHurt`, `chargeEfficiency`, base and curve
+  fields (017).
+- `AvatarLevelExcelConfigData`, `AvatarPromoteExcelConfigData` (`costItems`, `scoinCost`,
+  `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
+- `AvatarSkillDepotExcelConfigData` (`skills`, `subSkills`, `energySkill`, `talents`,
+  `inherentProudSkillOpens`, `extraAbilities`, `leaderTalent`, `abilityGroup`), with
+  `BinOutput/AbilityGroup` for its `targetAbilities`; the special proud skill list is
+  obfuscated (`LHFOOPMJHBN`).
+- `AvatarSkillExcelConfigData` (`proudSkillGroupId`, `abilityName`, `costElemType`),
+  `ProudSkillExcelConfigData` (`proudSkillGroupId`, `level`, `breakLevel`, `costItems`,
+  `coinCost`, `openConfig`, `addProps`, `paramList`), `AvatarTalentExcelConfigData`
+  (`talentId`, `mainCostItemId`, `mainCostItemCount`, `prevTalent`, `openConfig`, `paramList`).
+- `AvatarCostumeExcelConfigData` (`skinId`, `characterId`, `itemId`, `isDefault`);
+  `AvatarFlycloakExcelConfigData` has its id under obfuscated keys (`FBBOPPGICOK`): wings are
+  blocked on 018's name map apart from the default 140001.
+- `AvatarFettersLevelExcelConfigData`, `FetterCharacterCardExcelConfigData`,
+  `FetterInfoExcelConfigData`, `FettersExcelConfigData`.
+- `ExpeditionDataExcelConfigData` (`openConditionVec`, `timeRewardVec { htime, rewardDropId }`);
+  the expedition reward drops are overlay drop tables (017). `PlayerLevelExcelConfigData
+  .expeditionLimitAdd` (054's rows) for the slot limit.
+- `AvatarExtraLevelExcelConfigData` (2 rows: `costItems`, from and to level under obfuscated keys,
+  018 name map entries `fromLevel` and `toLevel`).
+- `AvatarWeaponSkinExcelConfigData` (26 rows: `itemId`, `weaponType`, group id),
+  `AvatarWeaponSkinGroupExcelConfigData` (`groupId`, the skin list), and
+  `AvatarTraceEffectExcelConfigData` (25 rows: `avatarId`, `itemId`).
+- `MaterialExcelConfigData` row 104300 (Masterless Stella Fortuna, `MATERIAL_RARE_GROWTH_MATERIAL`).
+- `TrialAvatarExcelConfigData`, `TrialAvatarTemplateExcelConfigData`.
+- `AvatarExtraPropExcelConfigData`: its prop list is obfuscated (`ELFNAOBKMPA`), blocked.
+- `WorldAreaConfigData.elementType`, `ReliquarySetExcelConfigData` (`setNeedNum`,
+  `equipAffixId`), `EquipAffixExcelConfigData` (`affixId`, `addProps`, `openConfig`,
+  `paramList`), `ConstValueExcelConfigData` (`CONST_VALUE_AVATAR_UPGRADE_COST_RATIO`,
+  `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`, `CONST_VALUE_AVATAR_MAX_PROMOTE_LEVEL`,
+  `CONST_VALUE_EXPEDITION_INIT_LIMIT`, `CONST_VALUE_RARE_GROWTH_PARAM`).
+- `BinOutput/Talent` open configs (017 `OpenConfigTable`): subfolders named, top level hashed.
+
+## Tests
+
+Unit tests, in the file they cover:
+
+- `obtain.rs`: `a_new_avatar_has_level_one_its_depot_and_its_initial_weapon_worn`,
+  `a_duplicate_card_becomes_the_constellation_material`,
+  `a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna`,
+  `a_four_star_duplicate_at_six_constellations_gives_no_transfer_item`,
+  `the_initial_weapon_is_granted_even_with_a_full_bag`, `an_unknown_avatar_id_creates_nothing`,
+  `constellation_item_is_the_first_talent_cost_item`,
+  `talent_count_counts_only_the_current_depot`, `by_guid_finds_formal_and_trial_avatars`.
+- `level.rs`: `six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp` (7.2 golden),
+  `upgrade_mora_is_one_fifth_of_the_exp`, `exp_stops_at_the_promote_cap`,
+  `an_upgrade_that_overflows_by_a_whole_book_is_refused`,
+  `promotion_needs_the_cap_level_and_the_player_level`,
+  `promotion_unlocks_the_inherent_proud_skill_of_that_level`,
+  `a_promote_reward_is_listed_until_taken_and_granted_once`,
+  `extra_level_takes_a_level_ninety_avatar_to_ninety_five_for_one_stella`,
+  `extra_level_needs_promote_six_and_a_row_for_the_level`.
+- `skin.rs`: `a_weapon_skin_goes_only_on_its_weapon_type`,
+  `one_skin_is_worn_by_several_avatars`, `skin_id_zero_takes_the_skin_off`,
+  `a_trace_effect_goes_only_on_its_avatar`, `unlocking_a_trace_effect_adds_it_to_the_wardrobe`.
+- `mirror.rs`: `a_snapshot_keeps_the_source_stats_after_the_source_levels`,
+  `a_snapshot_keeps_only_the_current_depot`, `snapshot_gear_is_outside_the_bag`,
+  `a_mirror_refuses_upgrades`, `remove_kind_despawns_mirrors_and_their_gear`.
+- `skill.rs`: `a_skill_upgrade_charges_the_next_proud_skill_row`,
+  `a_skill_needs_the_break_level_of_its_row`, `talents_unlock_only_after_their_previous_one`,
+  `the_third_constellation_adds_three_levels_to_its_skill_group`,
+  `extra_level_index_9_targets_the_energy_skill`.
+- `info.rs`: `modify_skill_point_raises_max_charge_count`,
+  `core_proud_level_is_six_with_every_constellation`.
+- `depot.rs`: `an_area_element_picks_the_matching_traveler_depot`,
+  `each_traveler_depot_keeps_its_own_skill_levels`, `switching_to_the_same_depot_is_refused`.
+- `fetter.rs`: `fetter_exp_crosses_each_level_of_the_7_2_table`,
+  `the_level_ten_reward_is_granted_once`, `trial_avatars_gain_no_fetter_exp`.
+- `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
+  `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
+  `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`.
+- `equip/mod.rs`: `wearing_a_weapon_worn_by_another_avatar_swaps_both`,
+  `wearing_an_artifact_from_another_avatar_leaves_its_slot_empty_when_ours_was_empty`,
+  `a_bow_cannot_go_on_a_sword_user`, `a_weapon_cannot_be_taken_off`,
+  `wear_updates_equipment_equipped_by_and_the_equip_prop_source`.
+- `props.rs`: `ayaka_level_90_promote_6_base_hp_is_12858` (017's golden, through `base_props`),
+  `a_four_piece_set_activates_both_set_affixes`, `a_two_piece_set_activates_only_the_first`,
+  `main_stat_value_is_the_level_row_entry_of_its_prop_type`,
+  `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`,
+  `an_unchanged_rebuild_does_not_mark_prop_sources_changed`.
+- `trial.rs`: `a_trial_avatar_does_not_replace_the_formal_one_of_the_same_id`,
+  `removing_a_trial_avatar_despawns_its_trial_gear`, `trial_gear_cannot_be_worn_by_others`.
+- `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
+  `equipment_links_survive_a_load_in_either_tag_order`,
+  `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
+
+In-game checks, recorded on each file in `crates/open-shen-player-core/src/avatar/INDEX.md`:
+
+- [ ] **In-game:** obtain an avatar through a command; it appears in the character list at level
+  1 holding its starting weapon. Obtain it again; a constellation item appears in the bag.
+- [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
+  Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
+- [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
+  constellation item is added and the card screen shows no transfer item.
+- [ ] **In-game:** raise a level 90 avatar at full ascension with Masterless Stella Fortuna; it
+  reaches 95, then 100 for two more, the attributes page shows the new level, and the cap shown
+  matches.
+- [ ] **In-game:** unlock a weapon skin, put it on two sword users; both show the skin on the
+  field, and a catalyst user cannot select it.
+- [ ] **In-game:** unlock a trace effect and apply it; the effect shows on the field.
+- [ ] **In-game:** reach rank 36 by command and open the expedition screen; five expeditions can
+  run at once.
+- [ ] **In-game:** level an avatar with experience books, then ascend it; the level, the new cap
+  and the stats on the attributes page update, and Mora drops by the shown cost.
+- [ ] **In-game:** upgrade a talent and unlock a constellation; the talent level and the
+  constellation screen update, and a third constellation shows a +3 talent level.
+- [ ] **In-game:** resonate the traveler with another element at a statue; the traveler's skills
+  change to that element and keep their own levels when switching back.
+- [ ] **In-game:** equip a weapon held by another avatar; the two avatars swap weapons and both
+  attribute pages change.
+- [ ] **In-game:** equip a four-piece artifact set; both set bonuses show as active.
+- [ ] **In-game:** change an avatar's outfit and wing glider; the model and the glider change,
+  and a co-op partner sees the new glider.
+- [ ] **In-game:** send an avatar on a four hour expedition, wait it out (or advance server time),
+  claim it; the reward is added and the avatar is free again.
+- [ ] **In-game:** reach friendship level 10 with an avatar by command and claim the reward; the
+  name card is unlocked.
+- [ ] **In-game:** accept a quest that grants a trial avatar; it joins the party with its trial
+  weapon and leaves after the quest step.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/avatar/player_avatar_comp.cpp` (`addFormalAvatar`,
+  `avatarUpgrade`, `avatarPromote`, `takeAvatarPromoteReward`, `avatarChangeElementType`,
+  `avatarChangeCostume`, `addCostume`, `addFlycloak`, `notifyAllData`, `addTrialAvatar`,
+  `getAvatarExpeditionCountLimit`, `addMirrorAvatars`, `findMirrorAvatarOrCreateFromSnapshot`,
+  `isMirrorAvatarOrSnapshotNeedToKeep`), `gameserver/src/player/avatar/mirror_avatar.cpp`
+  (`initByAvatar`, `toClient`), `hk4e_data/src/txt_data_manual/PlayerExcelConfig.cpp`
+  (`getExpeditionLimitAddByPlayerLevel`, the prefix sum of `expedition_limit_add`),
+  `hk4e_proto/src/server_only/enum.server.pb.h` (`AvatarSnapshotType`),
+  `gameserver/src/player/avatar/avatar.cpp` (`assignProp`, `changeSkillDepotId`,
+  `wearCostume`), `gameserver/src/player/avatar/formal_avatar.cpp` (`addExp`,
+  `upgradePromoteLevel`), `gameserver/src/player/avatar/trial_avatar.cpp`,
+  `gameserver/src/player/avatar/player_trial_avatar_comp.cpp`,
+  `gameserver/src/player/avatar/fetter/fetter_comp.cpp`,
+  `gameserver/src/player/avatar/expedition/expedition_comp.cpp`,
+  `gameserver/src/player/avatar/fashion/fashion_comp.cpp`, `gameserver/src/item/equip_comp.cpp`
+  (`wearEquip`, `internalWearEquip`, `refreshAffix`), `gameserver/src/skill/skill_comp.cpp`,
+  `gameserver/src/talent/talent_comp.cpp`, `gameserver/src/talent/talent_mixin.cpp`,
+  `gameserver/src/extra_prop/extra_prop_comp.cpp`, `hk4e_proto/src/server_only/bin.server.pb.cc`
+  (`AvatarBin`, `FormalAvatarBin`, `TrialAvatarBin`, `AvatarSkillDepotBin`),
+  `gameserver/src/player/item/player_item_comp.cpp` (`internalUseItem`, `ITEM_USE_GAIN_AVATAR`),
+  `hk4e_data/src/txt_data_manual/MaterialExcelConfig.cpp` (`findAvatarRepeatAward`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/avatar/Avatar.java` (`recalcStats`,
+  `equipItem`, `upgradeSkill`, `unlockConstellation`, `calcConstellationExtraLevels`,
+  `changeElement`), `src/main/java/emu/grasscutter/game/systems/InventorySystem.java`
+  (`upgradeAvatar`, `promoteAvatar`, `upgradeAvatarFetterLevel`),
+  `src/main/java/emu/grasscutter/game/gacha/GachaSystem.java` (no transfer item at six),
+  `src/main/java/emu/grasscutter/game/props/ItemUseAction/ItemUseGainAvatar.java`,
+  `src/main/java/emu/grasscutter/game/expedition/ExpeditionSystem.java`.
+- AstaPS: `src/main/java/emu/grasscutter/server/packet/recv/HandlerAvatarChangeElementTypeReq.java`,
+  `src/main/java/emu/grasscutter/game/player/TeamManager.java` (trial avatar grants),
+  `src/main/java/emu/grasscutter/game/avatar/AvatarExtraLevelHelper.java` (levels 95 to 100),
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerAvatarChangeWeaponSkinReq.java`,
+  `HandlerAvatarChangeTraceEffectReq.java`.
+- Starlight (kitkat-multiverse): `Protocol/Starlight.Protocol.V70/autogenerated/all.proto`
+  (`AvatarChangeWeaponSkinReq`, `WeaponSkinInfo`, `AvatarChangeTraceEffectReq`,
+  `AvatarExtraLevelUpgradeRsp`).
+- animegamedata2: `ExcelBinOutput/TutorialDetailExcelConfigData.json` (detail 71601, the
+  Masterless Stella Fortuna rule), `ExcelBinOutput/AvatarExtraLevelExcelConfigData.json`.
+- Starlight: `Libraries/Starlight.Game.Resources/Excel/Avatars.cs` (`AvatarTalentData`).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_avatar.proto`, `cmd_skill.proto`,
+  `cmd_item.proto` (`AvatarEquipChangeNotify`), `cmd_property.proto` (`AvatarPropNotify`).
+- animegamedata2: `ExcelBinOutput/AvatarSkillDepotExcelConfigData.json`,
+  `ExcelBinOutput/EquipAffixExcelConfigData.json`, `BinOutput/Talent/EquipTalents/`.
+
+## Tasks
+
+- [ ] 017 rows for avatar, depot, skill, proud skill, talent, costume, fetter, expedition, trial,
+  set and affix tables; the `OpenConfigTable` loader over `BinOutput/Talent`.
+- [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
+- [ ] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
+- [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
+- [ ] `skill.rs`, `talent_cfg.rs`: tests, then skill upgrade, talent unlock, extra levels.
+- [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
+- [ ] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
+- [ ] `trial.rs`: tests, then grants and removal.
+- [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
+  the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
+- [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
+  that lends one); hand 057 and 062 the contract.
+- [ ] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`.
+- [ ] `persist.rs`: golden and fix-up tests, then `AVATARS`.
+- [ ] Record the in-game items; run the full gate.
+
+## Open questions
+
+None.

@@ -1,0 +1,753 @@
+# Human - Game Runtime
+
+"One task per world"
+
+"In the host's world task"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"Packets + timers + slow tick"
+
+"Gate decodes"
+
+"Tunnel negotiated over broker"
+
+---
+
+# Agent - Game Runtime
+
+## Scope
+
+Builds the runtime half of `src/open-shen-game`: the world directory and world task lifecycle,
+inbound routing from a tunnel session to its world task, packet dispatch through the registry's
+handlers, the settle step after every input, the outbox flush as one ordered batch per receiver, the
+10 Hz tick and timer wakes, sleeping and unloading idle worlds, panic isolation per world, the
+tracing spans, counters and the runtime's Prometheus metrics, and the game crate's public surface:
+`GameConfig` (every `[game.*]` section), `GameServer`, `GameError` and `load_config`.
+
+Human decisions this plan follows, in the ledger's words: each world (host, guests and their
+scenes) is one tokio task owning one ECS `World`, with synchronous `&mut` logic and I/O outside
+via messages; dungeons, domains and tower floors run in the host's world task, homes get their
+own; logic crates never see sessions, broker or database and push outbound messages to an outbox
+and events and intents to queues the game drains to a fixpoint after each handler, then flushes
+the outbox as one ordered batch; a world wakes on inbound messages and timers and runs one
+fixed-rate schedule (10 Hz by default, configurable), idle worlds sleep; the gate decodes, so the
+game is version-blind; client packets arrive on one tunnel per gate, tagged with the session id.
+
+Left to other plans: the handler, event, intent and timer mechanisms themselves (020_ECS_CORE);
+snapshots and moves (021_ECS_PERSIST_MOVE); the login sequence, first login, save cadence, kicks
+and logout (031_GAME_LOGIN_SAVE); cross-seam routes, bridges and transactions (032_GAME_SEAM);
+co-op and home transfer (033_GAME_COOP_TRANSFER); console commands (034_GAME_COMMANDS); the
+tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and process shutdown
+(022_SERVER_FACADE).
+
+## Depends on
+
+- 020_ECS_CORE and 021_ECS_PERSIST_MOVE: `Registry`, `Handler`, `HandlerCtx`, `Outbox`,
+  `Outbound`, `Recipient`, `SignalQueue`, `settle`, `SettleLimits`, `SettleReport`, `WallClock`,
+  `advance_clocks`, `fire_due`, `next_deadline`, `PlayerIndex`, `WorldKind`, `WorldInit`,
+  `WorldParts`, `GameData(Arc<ResourcePack>)`, `Registry::new_world(self: &Arc<Self>,
+  &WorldInit)` (inserts `RegistryRef`), `Registry::restore_player`, `Registry::extract_player`.
+- 013_TRANSPORT_TUNNEL: `Tunnel`, `TunnelRx`, `TunnelTx::send(OutboundBatch)`, `OutboundBatch`
+  (`frames`, `fanout`, `session_close`), `OutFrame::encode(&Packet, ClientSeq)`, `TunnelEvent`
+  (`Opened`, `Frame`, `Closed`, `GoAway`, `Lost`), `TunnelSessionOpen`, `SessionId`,
+  `SessionKey`, `ClientSeq`, `CloseReason`, `TunnelError`, `TunnelListener::accept`, and its
+  ordering rules O1 to O6. `TunnelIdentity::generate()` and `TunnelListener::start(&Broker,
+  &TunnelListenConfig, TunnelIdentity, CancellationToken)`. A `Frame` event always carries a
+  message kind this build knows: 013 drops a `Data` or `DataFanout` frame whose kind the build
+  lacks (`tunnel_unknown_kind_total`) before it reaches the reader.
+- 011_TRANSPORT_BROKER: `ServerId` (the gate half of `SessionKey`).
+- 007_PROTOBUF_COMPILER and 008_PROTO_REPO: `open_shen_proto::{Packet, MessageKind}`,
+  `Packet::kind`, `Packet::decode_base(MessageKind, &[u8]) -> Result<Packet, DecodeError>`.
+- 016_RESOURCES_READER: `open_shen_resources::{ResourcePack, ResourcesConfig, LoadError}`,
+  `ResourcePack::scripts_root()`; 017_RESOURCES_TABLES: `Area::ALL`.
+- 019_LUA: `ScriptCache::preload(&Path) -> Result<Arc<ScriptCache>, LuaError>`, `LuaError`,
+  `VmLimits` (`[game.lua]`; `Default` is 64 MiB and 5,000,000 instructions per call).
+- 015_SAVE_FORMAT: `OfflineOpKind`, `OfflineOpHandler`; 022 builds the `OfflineOpTable`.
+- 039_WORLD_SCENE_CORE (assumed): `open_shen_world_scene::players_in_scene(&World, Entity) ->
+  Vec<Uid>`. 040_WORLD_SCENE_AOI: the `AoiStats` world resource, exported on `/metrics`.
+- 059_QUEST_HANDLERS: `QuestExecFailures`, one per process, shared by every world.
+  062_FEATURE_ACTIVITY: `ActivityKinds`, built by `GameBuilder::build` (022).
+- The plans that own a `[game.*]` section's fields and defaults, each listed on its
+  `GameConfig` field below.
+- 031_GAME_LOGIN_SAVE: `LoginService`, `SaveQueue`, `LoginSaveConfig`,
+  `login::on_session_open(&Arc<LoginService>, SessionRef, TunnelSessionOpen)`,
+  `login::on_frame(&Arc<LoginService>, SessionKey, ClientSeq, Packet)` for sessions not yet in a
+  world, `login::on_session_closed(&Arc<LoginService>, SessionKey, CloseReason)`,
+  `save::leave_world(&mut WorldCx, uid, LeaveReason)` which extracts and queues the save.
+- 034_GAME_COMMANDS: `CommandRegistry`, `ConsoleConfig`, `ConsoleHandle`; 036_MULTI_SERVICES:
+  `ServerCalls` (lives in `src/multi/`).
+- 022_SERVER_FACADE: `ConfigDoc`, `ConfigError`, the server shape (`load_config`, `run`),
+  `BuildError`, `GameBuilder` (which calls `GameServer::new`), the process `CancellationToken`,
+  the process metrics recorder and its naming rules.
+- 011_TRANSPORT_BROKER: `Broker`, `BrokerError`. 013: `TunnelListenConfig`.
+- Crates: `tokio` (rt, sync, time, macros), `tokio-util` (`CancellationToken`), `bytes`,
+  `tracing`, `thiserror`, `metrics` 0.24.6 (workspace, 022), `reqwest` 0.13.5 (workspace, 023's
+  features plus `json`) for 032's audit callout. The bootstrap's
+  `metrics-exporter-prometheus` 0.18.3 is the current release built on that `metrics` 0.24 facade,
+  so it exports what this crate, transport (011 to 013) and data (014) record.
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-game/src/
+  lib.rs              GameServer, GameError, load_config, used by main.rs and the facade
+  main.rs             thin
+  config.rs           GameConfig and the game-owned section structs
+  preset.rs           ProcessResources, WorldPreset: resources every new world starts with
+  runtime/mod.rs      re-exports
+  runtime/config.rs   RuntimeConfig
+  runtime/clock.rs    RuntimeClock: monotonic unix millis
+  runtime/directory.rs  WorldKey, WorldHandle, WorldDirectory, WorldError
+  runtime/sessions.rs SessionTable, Route, SessionRef, the tunnel reader
+  runtime/task.rs     WorldTask, TaskState, the select loop
+  runtime/input.rs    WorldInput, InboundPacket, WorldCx
+  runtime/dispatch.rs packet dispatch and response placement
+  runtime/flush.rs    recipient resolution, grouping, encoding, sending
+  runtime/guard.rs    panic catching, PanicWindow, schedule rebuild
+  runtime/stats.rs    WorldStats
+  login/ save/        031
+  seam/               032
+  coop/               033
+  console/            034
+  multi/              036 (ServerCalls, push subscriptions)
+```
+
+### Config
+
+```rust
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RuntimeConfig {
+    pub tick_hz: u32,              // 10
+    pub inbox_capacity: usize,     // 1024
+    pub max_signals: u32,          // 800, the official EventCenter cap
+    pub max_rounds: u32,           // 16
+    pub idle_unload_ms: u64,       // 30000
+    pub slow_input_ms: u64,        // 50
+    pub panic_limit: u32,          // 3
+    pub panic_window_ms: u64,      // 60000
+}
+
+impl RuntimeConfig {
+    pub fn idle_unload(&self) -> Duration;   // and slow_input(), panic_window()
+}
+```
+
+Every value except `tick_hz` (human) and `max_signals` (official) is (agent). The TOML section is
+`[game.runtime]`, overridable as `OPEN_SHEN__GAME__RUNTIME__TICK_HZ` and so on (022).
+
+`GameConfig` is the whole `[game]` table, one field per section, each with its owning plan:
+
+```rust
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GameConfig {
+    pub runtime: RuntimeConfig,          // [game.runtime], this plan
+    pub tunnel: TunnelListenConfig,      // [game.tunnel], 013
+    pub login_save: LoginSaveConfig,     // [game.login_save], 031
+    pub console: ConsoleConfig,          // [game.console], 034
+    pub lua: VmLimits,                   // [game.lua], 019
+    pub world: WorldSection,             // [game.world] and its subsections, 039 048 049
+    pub combat: CombatSection,           // [game.combat] -> CombatLimits 043, 042's limbo switch
+    pub ability: AbilitySection,         // [game.ability], 044
+    pub groups: GroupsSection,           // [game.groups] -> GroupLoadConfig 046, SpawnTableMode 049
+    pub audit: AuditSection,             // [game.audit] -> AuditRules 054, 032's audit callout
+    pub daily: DailySection,             // [game.daily] -> DailyRules, 054
+    pub player: PlayerSection,           // [game.player.bag] -> BagLimits, 055
+    pub shop: ShopSection,               // [game.shop], 064
+    pub gcg: GcgSection,                 // [game.gcg], 074
+    pub home: HomeSection,               // [game.home], 075
+    pub mail: MailSection,               // [game.mail] -> MailSettings, 065
+    #[serde(skip)]
+    pub resources: ResourcesConfig,      // [resources], 016, set by load_config
+}
+
+/// Reads `[game]` (absent: defaults) and `[resources]`; checks `tick_hz` in 1..=60.
+pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError>;
+```
+
+A section whose values end up in a logic crate's resource is a plain serde struct in `config.rs`
+with that resource's fields and the owning plan's defaults; the world preset (below) builds the
+resource from it, so logic crates take no serde dependency for config. The sections and keys, all
+off or unset by default where they are stricter than the official server (001 principle 3):
+
+| Section | Keys and defaults | Owner |
+|---|---|---|
+| `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
+| `[game.world]` | `area_polygon_check = false`, `world_spawns = false` | 039, 049 |
+| `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
+| `[game.world.drop]` | `max_split_count = 10` | 048 |
+| `[game.combat]` | `check_hit_sender = false`, `max_hit_damage` unset, `recompute_damage = false`, `abyss_kill_limbo_monster = true` | 043, 042 |
+| `[game.ability]` | `max_instanced_modifier_id` unset | 044 |
+| `[game.groups]` | 046's `GroupLoadConfig`, 049's `SpawnTableMode` | 046, 049 |
+| `[game.audit]` | `url` unset (audit off), `timeout_ms`, `language`, `nickname_monthly_limit = 5`, `signature_monthly_limit = 5`, `auto_pass_hours = 72` | 054, 032 |
+| `[game.daily]` | `utc_offset_minutes = 0` | 054 |
+| `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants | 055 |
+| `[game.shop]` | `rotate_anchor` unset (RFC 3339) | 064 |
+| `[game.gcg]` | `match_punish_secs = []` | 074 |
+| `[game.home]` | `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field | 075 |
+| `[game.mail]` | 065's `MailSettings` | 065 |
+
+```rust
+/// Process-wide values shared by every world; `GameBuilder::build` (022) fills it.
+#[derive(Clone, Default)]
+pub struct ProcessResources {
+    #[cfg(feature = "feature-activity")]
+    pub activity_kinds: ActivityKinds,               // 062, from GameBuilder::activity_kind
+    #[cfg(feature = "player-quest")]
+    pub quest_exec_failures: QuestExecFailures,      // 059, one shared counter table
+}
+
+/// Every resource a new world starts with before any plugin's `init_world`; built once by `run`.
+#[derive(Clone)]
+pub struct WorldPreset { /* one cloneable value per resource below */ }
+
+impl WorldPreset {
+    pub fn new(config: &GameConfig, data: &ResourcePack, scripts: Arc<ScriptCache>,
+        process: ProcessResources) -> Self;
+    /// Passed to `Registry::new_world` as its `preset` (020).
+    pub fn insert(&self, world: &mut World);
+}
+```
+
+`insert` clones in, for the crates compiled in: every section resource of the table above
+(`CombatLimits`, `GroupLoadConfig`, `SpawnTableMode`, `AuditRules`, `DailyRules`, `BagLimits`,
+`MailSettings` and the rest, each in its owner's type), 046's script inputs (the shared
+`ScriptCache` and the `[game.lua]` `VmLimits`), and both process resources. Every world of the
+process therefore shares one `ActivityKinds` map and one `QuestExecFailures` table.
+
+### The game server
+
+```rust
+pub struct GameServer {
+    registry: Arc<Registry>,
+    commands: Arc<CommandRegistry>,
+    offline_ops: Arc<OfflineOpTable>,
+    process: ProcessResources,
+}
+
+impl GameServer {
+    /// Built by `GameBuilder::build` (022).
+    pub fn new(registry: Arc<Registry>, commands: Arc<CommandRegistry>,
+        offline_ops: Arc<OfflineOpTable>, process: ProcessResources) -> Self;
+    pub fn console(&self) -> ConsoleHandle;                       // 034
+    pub async fn run(self, config: GameConfig, broker: Broker, shutdown: CancellationToken)
+        -> Result<(), GameError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GameError {
+    #[error(transparent)]
+    Build(#[from] BuildError),
+    #[error("resources: {0}")]
+    Resources(#[from] LoadError),
+    #[error("scripts: {0}")]
+    Scripts(#[from] LuaError),
+    #[error("tunnel: {0}")]
+    Tunnel(#[from] TunnelError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+}
+```
+
+`run`: `broker.serve_ping`; `ResourcePack::load(&config.resources, &Area::ALL)` on
+`spawn_blocking`, then `open_shen_lua::ScriptCache::preload(pack.scripts_root())` on a second
+`spawn_blocking` (019; one cache per process, shared by every world task); build the
+`WorldPreset` and `RuntimeEnv` (031's `LoginService` and `SaveQueue` included); call
+`TunnelIdentity::generate()` once and pass it to `TunnelListener::start` (013), which binds the
+listener; then the accept loop
+below until `shutdown`, then `Shutdown` to every world and 031's save drain. Every task it
+spawns is owned by a `JoinSet` (022 rule 3).
+
+### Identity and the directory
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldKey { pub kind: WorldKind, pub owner: Uid }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldTaskId(u64);
+
+#[derive(Clone)]
+pub struct WorldHandle { key: WorldKey, id: WorldTaskId, tx: mpsc::Sender<WorldInput> }
+
+impl WorldHandle {
+    pub fn key(&self) -> WorldKey;
+    pub fn try_packet(&self, packet: InboundPacket) -> Result<(), InboundError>;
+    /// Runs `f` on the world task, then settles and flushes like any other input.
+    pub async fn run<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut WorldCx) -> T + Send + 'static,
+    ) -> Result<T, WorldError>;
+}
+
+pub struct WorldDirectory { worlds: Mutex<HashMap<WorldKey, WorldHandle>>, next_id: AtomicU64 }
+
+impl WorldDirectory {
+    /// Returns the live task for `key`, or spawns one; a closed handle is replaced.
+    pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle;
+    pub fn get(&self, key: WorldKey) -> Option<WorldHandle>;
+    pub fn len(&self) -> usize;
+}
+
+/// What every world task needs from the process.
+#[derive(Clone)]
+pub struct RuntimeEnv {
+    pub registry: Arc<Registry>,
+    pub data: Arc<ResourcePack>,
+    pub config: RuntimeConfig,
+    pub clock: RuntimeClock,
+    pub directory: Arc<WorldDirectory>,
+    pub sessions: Arc<SessionTable>,
+    pub broker: Broker,
+    pub login: Arc<LoginService>,        // 031
+    pub saves: SaveQueue,                // 031
+    pub commands: Arc<CommandRegistry>,  // 034
+    pub offline_ops: Arc<OfflineOpTable>, // 022, applied by 031
+    pub scripts: Arc<ScriptCache>,       // 019
+    pub preset: Arc<WorldPreset>,        // inserted into every new world
+    pub http: reqwest::Client,           // 032's audit callout, built once by run
+    pub shutdown: CancellationToken,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum WorldError {
+    #[error("world {0:?} has stopped")]
+    Gone(WorldKey),
+    #[error("world {0:?} panicked while running a call")]
+    Panicked(WorldKey),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum InboundError {
+    #[error("world inbox is full")]
+    Full,
+    #[error("world task has stopped")]
+    Gone,
+}
+```
+
+`get_or_start` builds the new task's world with `env.registry.new_world(&WorldInit { owner, kind,
+seed, data: env.data.clone(), now }, &|w| env.preset.insert(w))` (020), which wraps the pack in
+`GameData`, clones the registry `Arc` into `RegistryRef` and inserts the preset before any
+plugin's `init_world`. The directory is a `std::sync::Mutex`, never held across an
+await. Big worlds are keyed by their
+host, homes by their owner; dungeons, domains and tower floors are scenes inside the host's world
+and have no key of their own. The task removes its own entry on exit, only if the entry still
+carries its `WorldTaskId`.
+
+### Sessions and inbound routing
+
+```rust
+pub struct SessionTable(RwLock<HashMap<SessionKey, Route>>);   // std lock, never across an await
+
+#[derive(Clone)]
+pub enum Route {
+    Login,
+    InWorld { uid: Uid, world: WorldHandle },
+    Transferring { uid: Uid },
+}
+
+#[derive(Clone)]
+pub struct SessionRef { pub key: SessionKey, pub tunnel: TunnelTx }
+
+pub struct InboundPacket {
+    pub uid: Uid,
+    pub client_seq: ClientSeq,
+    pub kind: MessageKind,
+    pub body: Bytes,
+    pub received: Instant,
+}
+
+/// One per accepted tunnel; ends with the tunnel.
+pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv);
+```
+
+The game's `TunnelListener::accept` loop (lib.rs) spawns one reader per tunnel and keeps its
+`JoinHandle`. Keys are `SessionKey { gate: tunnel.peer's server id, session }`. For each event:
+
+- `Opened { session, open }`: insert `Route::Login`, call 031's
+  `login::on_session_open(&env.login, SessionRef { key, tunnel }, open)`.
+- `Frame`: its kind is one this build knows (013 dropped any other). By route. `InWorld` goes
+  to `world.try_packet` undecoded; the world task decodes with
+  `Packet::decode_base`, so one reader never decodes for every world (013). `Login` is decoded here
+  and goes to 031's `login::on_frame(&env.login, key, client_seq, packet)`. `Transferring` is
+  dropped at `debug!` (033 re-points the session when the transfer finishes). No route: throttled
+  `debug!` (O5 in 013: a close can cross in flight).
+- `try_packet` returning `Full`: close the session with `CloseReason::ServerKick` through
+  `OutboundBatch::session_close` and run 031's leave path, as 013's backpressure rule requires. A
+  dropped message would desync the client; holding the reader would stall every session on the
+  gate. `Gone`: drop; the logout path cleans the route.
+- `Closed`: remove the route; for `Login`, call 031's
+  `login::on_session_closed(&env.login, key, reason)`; for `InWorld`, ask the world to run 031's
+  `save::leave_world(cx, uid, LeaveReason::Disconnect)`.
+- `Lost(_)`: every session whose key names this gate is handled as `Closed` (013, "When an end
+  dies"). `GoAway`: nothing; the gate closes its sessions itself.
+
+The reader never awaits anything slow (013 backpressure rule): `try_packet` and the table lock are
+the only work per frame. A gate's frames for one session ride one tunnel and one reader, so
+per-session order reaches the world unchanged. Who writes `InWorld` and `Transferring` is 031 and
+033.
+
+A base decode failure in the world task is dropped with a throttled `warn!` (power-of-two gate
+from `rust.md`) and counted: the gate produced those bytes from a `Packet`, so a failure means the
+gate and game builds disagree on a message under the same stable command id (008), which the
+checked-in lock file test (010) exists to stop. It is never client input.
+
+### World task
+
+```rust
+pub enum WorldInput {
+    Packet(InboundPacket),
+    Run(Box<dyn FnOnce(&mut WorldCx) + Send>),
+    Shutdown,
+}
+
+pub struct WorldCx<'a> {
+    pub world: &'a mut World,
+    pub registry: &'a Registry,
+    sessions: &'a mut HashMap<Uid, SessionRef>,
+    key: WorldKey,
+    env: &'a RuntimeEnv,
+}
+
+impl WorldCx<'_> {
+    pub fn key(&self) -> WorldKey;
+    pub fn env(&self) -> &RuntimeEnv;
+    pub fn attach(&mut self, uid: Uid, session: SessionRef);
+    pub fn detach(&mut self, uid: Uid) -> Option<SessionRef>;
+    /// Players present in `PlayerIndex`, attached or held for reconnect (031).
+    pub fn players(&self) -> usize;
+}
+
+/// Queues `f` to run on this world after the current flush, then settles and flushes again.
+pub fn defer(world: &mut World, f: impl FnOnce(&mut WorldCx) + Send + 'static);
+```
+
+`defer` pushes onto a `Deferred` world resource that the task drains, in push order, after each
+flush; a deferred closure that defers again runs in the same drain. Handlers use it to leave the
+world (logout, 031) or to start async work, which the closure spawns through its owner (036's
+`ServerCalls`, 033's transfer driver) and which comes back with `WorldHandle::run`.
+
+```rust
+struct WorldTask {
+    key: WorldKey,
+    id: WorldTaskId,
+    parts: WorldParts,                         // world, tick schedule, react schedule
+    sessions: HashMap<Uid, SessionRef>,
+    rx: mpsc::Receiver<WorldInput>,
+    state: TaskState,
+    panics: PanicWindow,
+    stats: WorldStats,
+    env: RuntimeEnv,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TaskState { Running, Sleeping { since: Instant }, Stopping }
+```
+
+Lifecycle (agent):
+
+```
+spawned --------------------------------> Sleeping   (no players yet; 031 attaches the first)
+Sleeping --attach--> Running
+Running --last detach--> Sleeping
+Sleeping --idle_unload elapsed--> Stopping
+Running | Sleeping --Shutdown input, process shutdown, or panic limit--> Stopping
+Stopping: run save::leave_world for every present uid, attached or not, wait for 031's hand-off
+```
+
+`Sleeping` runs no tick schedule and fires no timers; only inputs wake it. A world with no players
+has nobody to send to and no player clock to advance, so nothing is lost; wall timers that came due
+fire on the first wake after, once each (020 repeat rule). Leaving a `Big` world empty normally
+means its host logged out, so 031 sends `Shutdown` right away and `idle_unload` only covers homes
+and aborted logins.
+
+The loop, one `tokio::select!` with `biased;` in this order:
+
+1. `env.shutdown.cancelled()`, then `Stopping`.
+2. `sleep_until(next timer deadline)`, if `Running` and a deadline exists: timer wake.
+3. `tick.tick()`, if `Running`: tick wake. `interval(1 s / tick_hz)` with
+   `MissedTickBehavior::Delay`, so a slow tick shifts the next one instead of bursting.
+4. `sleep_until(since + idle_unload)`, if `Sleeping`: `Stopping`.
+5. `rx.recv()`: input wake; `None` means every handle dropped, then `Stopping`.
+
+Timers and ticks come before inputs so a packet flood cannot starve them; inputs cannot starve
+ticks either, since ticks are rare. After each wake the state follows `players()`.
+
+### What each wake does
+
+Every wake starts the same way: set `WallClock` from `RuntimeClock::now()` (start unix millis plus
+`tokio::time::Instant` elapsed, so it is monotonic and follows paused test time), then
+`advance_clocks`. Then:
+
+| Wake | Body (inside the panic guard) | Settles | Flushes |
+|---|---|---|---|
+| `Packet` | dispatch (below) | once after the handler | once |
+| `Run(f)` | `f(cx)` | once after `f` | once |
+| timer | `fire_due` | after each fired timer | once after all |
+| tick | `fire_due`, then `tick.run(world)` | after each timer, then after the schedule | once |
+
+`settle` is 020's: drain signals to the fixpoint and run the react schedule between rounds, within
+`SettleLimits { max_signals, max_rounds }`. A `GuardTrip` is logged at `error!` with the world key
+and the sample of signal type names, counted, and processing continues.
+
+### Dispatch and response order
+
+```rust
+fn dispatch(task: &mut WorldTask, input: InboundPacket);
+```
+
+1. `PlayerIndex::get(uid)`; missing means the player left after the packet was queued: drop at
+   `debug!`.
+2. `Packet::decode_base(kind, &body)`; a failure is dropped as above.
+3. `registry.handler(kind)`; missing: drop with a throttled `debug!` naming the kind. No
+   generic error response exists in the protocol, so none is sent.
+4. `HandlerCtx { uid, player, client_seq }`.
+5. `Handler::Notify(f)`: call. `Handler::Request(f)`: call and keep the returned response.
+6. `settle`.
+7. Push the response, if any, as `Outbound { to: Recipient::Player(uid), packet, client_seq:
+   Some(client_seq) }`, after everything the handler and settle pushed.
+8. Flush.
+
+Client-visible ordering this guarantees, per receiver: everything a request caused (its own
+notifies, every event chain, every react-schedule reaction such as fight property recalculation)
+arrives before its response, and in push order. That is the official order: the handler wrapper
+sends the Rsp after `on*Req` returns, and `FightPropGuard` recalculates inside the handler. A
+handler that needs a different order (a response the client must see before a following notify)
+registers with `on_notify` and places it with `Outbox::respond` (020).
+
+The time from `received` to the end of the flush is measured; above `slow_input` it is logged at
+`warn!` (throttled) with the kind, as the official `checkPacketCostTimeOnPacketEnd` does.
+
+### Flush
+
+```rust
+pub(crate) struct Resolved { pub entry: Outbound, pub receivers: Vec<Uid> }
+
+pub(crate) fn resolve(world: &World, attached: &HashMap<Uid, SessionRef>, to: &Recipient)
+    -> Vec<Uid>;
+
+/// One batch per tunnel, frames in outbox order.
+pub(crate) fn build_batches(
+    entries: Vec<Resolved>,
+    attached: &HashMap<Uid, SessionRef>,
+) -> Vec<(TunnelTx, OutboundBatch)>;
+```
+
+1. `Outbox::take()`.
+2. Resolve each entry: `Player` and `Players` as given; `Scene { scene, except }` through
+   `players_in_scene`; `World { except }` as every attached uid. Remove `except`, deduplicate,
+   drop uids that are not attached (`trace!`).
+3. Encode each entry once with `OutFrame::encode(&packet, client_seq)` (`ClientSeq(0)` when the
+   entry has none); every receiver shares the body.
+4. Walk the entries in order and split receivers by tunnel. On each tunnel, an entry with one
+   receiver there is `batch.frames(session, &[frame])`; with several, `batch.fanout(&sessions,
+   &frame)`. Each receiver's frames therefore keep outbox order, which is the "one ordered batch"
+   per receiver.
+5. `TunnelTx::send(batch)` once per tunnel. 013 writes a batch contiguously (O4) and marks the
+   last frame of each session `BATCH_END`, where the gate flushes KCP. An error means the tunnel is
+   stalled or gone as a whole; it is logged at `debug!` and the reader's `Lost` event cleans up.
+
+Version re-encoding per receiver happens in the gate (026_GATE_SESSION, 027_GATE_ROUTING); the
+world never sees a client version.
+
+### Panic isolation
+
+Every wake body runs inside `std::panic::catch_unwind(AssertUnwindSafe(..))`. On a panic:
+
+1. `error!` with the world key, the input kind or wake type, and the panic message.
+2. `SignalQueue::clear()`: the chain that panicked does not continue.
+3. Flush what is already in the outbox (agent): those packets describe changes that did happen; no
+   response is sent for a panicked request. If the input was a request of a scene-entry or login
+   step (`PlayerLoginReq`, `EnterSceneReadyReq`, `SceneInitFinishReq`, `EnterSceneDoneReq`,
+   `PostEnterSceneReq`), kick that session with `CloseReason::ServerKick` through 031 after the
+   flush, since the client would sit on the loading screen waiting for the response; other
+   requests leave the session open (agent; Starlight (kitkat-multiverse) kicks on every fault).
+4. Rebuild both schedules from the registry. Verified in 0.20.1: the single-threaded executor keeps
+   its `completed_systems` bits when a system unwinds, so a reused schedule would skip systems on
+   its next run.
+5. Record the time in `PanicWindow`; `panic_limit` panics inside `panic_window` move the task to
+   `Stopping`, which saves and kicks its players through 031 (agent, accepted: most panics are a
+   bad index in one handler and leave the rest of the state sound).
+
+`Run` closures that panic answer their caller with `WorldError::Panicked`. The task future itself
+is spawned with its `JoinHandle` kept by the directory; if it ever ends with a `JoinError` (a bug
+outside the guard), the directory logs `error!`, removes the entry, and kicks every session whose
+route names that `WorldTaskId`. Unwinding must stay enabled: no `panic = "abort"` in any profile.
+
+### Tracing and counters
+
+Spans: `world{kind, owner}` for the task's life; `input{uid, kind}` per packet; `call` per `Run`;
+`tick`; `timers{count}`; `flush{receivers, frames}` at `trace`. Ids ride on spans, values are
+interpolated into messages (`rust.md`). Lifecycle lines at `info!`: world started, stopped.
+
+```rust
+#[derive(Clone, Debug, Default)]
+pub struct WorldStats {
+    pub inputs: u64,
+    pub ticks: u64,
+    pub timers_fired: u64,
+    pub signals: u64,
+    pub guard_trips: u64,
+    pub panics: u64,
+    pub frames_sent: u64,
+    pub slow_inputs: u64,
+}
+```
+
+Kept on the task, read through `WorldHandle::run(|cx| ...)` by the console and admin (034, 035),
+and summarised at `debug!` every 60 s. The process-wide `inbound_dropped` counter lives in
+`SessionTable`.
+
+Every increment of a `WorldStats` field also records the process-wide metric of the same name
+through the `metrics` macros, so `/metrics` (022) serves the sum over all worlds (human) and the
+console keeps the per-world view. After each wake the task also adds the growth of 040's
+`AoiStats` resource since the last wake to the AOI counters. No metric carries a world key or
+uid label (022's rules). `run` describes every metric below with `describe_counter!` and its
+siblings before the first world starts:
+
+| Metric | Kind | Source |
+|---|---|---|
+| `open_shen_game_worlds` | gauge, label `kind` (`big`, `home`) | directory, on task start and exit |
+| `open_shen_game_inputs_total` | counter | `WorldStats::inputs` |
+| `open_shen_game_ticks_total` | counter | `ticks` |
+| `open_shen_game_timers_fired_total` | counter | `timers_fired` |
+| `open_shen_game_signals_total` | counter | `signals` |
+| `open_shen_game_guard_trips_total` | counter | `guard_trips` |
+| `open_shen_game_panics_total` | counter | `panics` |
+| `open_shen_game_frames_sent_total` | counter | `frames_sent` |
+| `open_shen_game_slow_inputs_total` | counter | `slow_inputs` |
+| `open_shen_game_inbound_dropped_total` | counter, label `reason` (`full`, `gone`, `no_route`, `decode`) | `SessionTable`, the world task |
+| `open_shen_game_input_seconds` | histogram | `received` to the end of the flush |
+| `aoi_recomputes_total` | counter | 040's `AoiStats::recomputes` |
+| `aoi_relocations_total` | counter | `AoiStats::relocations` |
+| `aoi_appears_total` | counter | `AoiStats::appears` |
+| `aoi_disappears_total` | counter | `AoiStats::disappears` |
+| `aoi_slow_ticks_total` | counter | `AoiStats::slow_ticks`, ticks whose `update_sight` took over 5 ms |
+| `open_shen_quest_exec_failures_total` | counter, label `exec` (the exec type name) | 059's `run_execs`, beside `QuestExecFailures::record` |
+
+The player gauges and the login and save counters are 031's. The quest counter is the one a
+logic crate records itself (059), through the same process recorder; it is listed here because
+059 is not a server plan.
+
+## Persistence
+
+None. The runtime calls 031's save path and 021's snapshot functions; it stores nothing.
+
+## Events and intents
+
+None of its own. It runs `settle` after every input and wake.
+
+## Packets
+
+Handles none itself and sends none itself. Ordering it guarantees for every handler: per receiver,
+push order; a request's response after every notify the request caused. Packets for sessions still
+logging in go to 031.
+
+## Data
+
+None.
+
+## Tests
+
+Unit tests in `src/open-shen-game`, with tokio time paused (`#[tokio::test(start_paused = true)]`)
+and a real in-process tunnel pair from 013 where a tunnel is needed:
+
+- `runtime/flush.rs`: `entries_for_one_receiver_keep_push_order`,
+  `a_scene_recipient_skips_its_except_uid`, `a_world_recipient_reaches_every_attached_player_once`,
+  `an_entry_for_a_detached_player_is_dropped`, `an_entry_is_encoded_once_for_all_receivers`,
+  `receivers_on_two_gates_get_one_batch_per_tunnel`,
+  `an_entry_for_several_receivers_on_one_gate_becomes_one_fanout_frame`.
+- `runtime/dispatch.rs`: `a_response_is_flushed_after_the_notifies_its_request_caused`,
+  `a_response_carries_its_request_client_seq`, `a_packet_for_a_player_not_in_the_world_is_dropped`,
+  `an_unhandled_kind_is_dropped_without_a_response`.
+- `runtime/task.rs`: `a_world_with_players_ticks_ten_times_per_second`,
+  `a_world_without_players_neither_ticks_nor_fires_timers`,
+  `a_due_timer_fires_between_ticks_at_its_deadline`,
+  `an_empty_world_stops_after_the_unload_delay`, `attaching_a_player_wakes_a_sleeping_world`,
+  `a_guard_trip_is_counted_and_the_world_keeps_running`.
+- `runtime/guard.rs`: `a_panicking_handler_does_not_stop_the_world`,
+  `signals_left_by_a_panic_are_cleared`, `the_tick_schedule_runs_every_system_after_a_panic`,
+  `three_panics_within_a_minute_stop_the_world`, `a_panicking_run_call_returns_panicked`,
+  `a_panic_in_a_scene_entry_request_kicks_its_session`,
+  `a_panic_in_another_request_leaves_the_session_open`.
+- `runtime/sessions.rs`: `frames_of_one_session_reach_the_world_in_order`,
+  `a_full_world_inbox_closes_the_session_with_server_kick`,
+  `a_frame_for_a_transferring_session_is_dropped`, `a_closed_session_leaves_its_world`,
+  `a_lost_tunnel_closes_every_session_of_that_gate`,
+  `the_same_session_id_on_two_gates_routes_to_two_players`.
+- `runtime/directory.rs`: `get_or_start_returns_the_running_world_for_a_key`,
+  `a_stopped_world_is_replaced_by_a_fresh_task`,
+  `a_new_world_holds_the_registry_and_the_pack`,
+  `a_stopping_task_does_not_remove_its_successor_entry`.
+- `runtime/config.rs`: `no_profile_sets_panic_abort` (reads the root `Cargo.toml`),
+  `an_empty_runtime_section_loads_the_defaults`, `an_unknown_runtime_key_is_rejected`.
+- `config.rs`: `an_empty_game_table_loads_every_section_default`,
+  `a_tick_rate_of_zero_is_a_config_error`, `an_unknown_game_section_is_rejected`,
+  `the_lua_section_defaults_to_64_mib_and_five_million_instructions`.
+- `preset.rs`: `two_worlds_share_one_quest_exec_failures_table`,
+  `every_new_world_holds_the_builder_activity_kinds`,
+  `a_plugin_init_world_reads_the_combat_limits_from_the_config`.
+- `runtime/stats.rs`: `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`.
+- `runtime/task.rs` also: `a_deferred_closure_runs_after_the_flush_in_push_order`,
+  `a_player_held_for_reconnect_keeps_the_world_running`.
+- `runtime/sessions.rs` also: `a_closed_login_session_reaches_on_session_closed`.
+
+In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime/INDEX.md`:
+
+- [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
+  rubber-banding, and the ping display stays steady.
+- [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading screen
+  clears and the avatar lands on the chosen waypoint every time.
+- [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood,
+  with the same team and HP.
+
+## References
+
+- hk4e-sources: `gameserver/src/gameserver_service.cpp` (`packetThreadRoute`, `workThreadProc`:
+  timers, save queues, thread pinning), `gameserver/src/player/player.cpp` (`corotinueLoop`,
+  `checkPacketCostTimeOnPacketEnd`), `gameserver/src/misc/player_handler_base.h` (handler map per
+  cmd id), `gameserver/src/handler/item_handler.cpp` (wrapper sends the Rsp after the handler),
+  `gameserver/src/network/gateserver_session.cpp` and
+  `gameserver/src/network/player_session_proxy.cpp`
+  (session to player mapping), `gameserver/src/player/event/event_center.cpp` (800 item guard).
+- Starlight (kitkat-multiverse), 7.0 evidence: `Source/Starlight.Game/GameServerService.cs` and
+  `Source/Starlight.Game/Player/PlayerModule.cs` (a handler fault disconnects the client with
+  ServerKick).
+- Grasscutter: `src/main/java/emu/grasscutter/server/game/GameServer.java` (`onTick` once per
+  second over every world),
+  `src/main/java/emu/grasscutter/server/game/GameServerPacketHandler.java` (opcode to handler map,
+  session state gating).
+- AstaPS: `src/main/java/emu/grasscutter/server/game/GameSessionManager.java` (all logic on one
+  event loop; the single-writer idea, here per world instead of per process).
+- Starlight: `Libraries/Starlight.Rpc.Tunnel/TunnelHost.cs`,
+  `Libraries/Starlight.Rpc.Tunnel/RpcTunnel.cs` (tunnel ends and close semantics the reader builds
+  on).
+
+## Tasks
+
+- [ ] `config.rs` (`GameConfig` with every section of the table, `load_config`),
+  `runtime/config.rs` and `runtime/clock.rs` with their tests; the `panic = "abort"` test.
+- [ ] `preset.rs`: tests, then `ProcessResources` and `WorldPreset`.
+- [ ] `lib.rs`: `GameServer`, `GameError`, `run` (pack load, script preload, the preset,
+  `TunnelIdentity::generate` and `TunnelListener::start`) and the accept loop.
+- [ ] `runtime/flush.rs`: resolution and batching tests, then `resolve`, `build_batches`, send.
+- [ ] `runtime/input.rs` and `runtime/dispatch.rs`: response-order tests with a two-handler test
+  registry, then dispatch.
+- [ ] `runtime/guard.rs`: panic tests, then the guard, `PanicWindow` and schedule rebuild.
+- [ ] `runtime/task.rs`: lifecycle and timing tests with paused time, then the select loop.
+- [ ] `runtime/directory.rs`: tests, then `WorldDirectory` and `WorldHandle::run`.
+- [ ] `runtime/sessions.rs`: tests on an in-process tunnel pair, then the reader.
+- [ ] `runtime/stats.rs`, the spans and the metrics in the table above, the AOI deltas and the
+  metric descriptions.
+- [ ] Create `src/open-shen-game/src/runtime/INDEX.md` with the in-game items; run the full gate.
+
+## Open questions
+
+None.

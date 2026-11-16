@@ -1,0 +1,1028 @@
+# Human - Protobuf Compiler
+
+The protobuf library is reflective but *compiled*: a version is included at compile time, then it
+is detected at runtime. When protocol data needs to be written to the network, the writing part is
+already compiled.
+
+is the space for **your custom protobuf library** just like how Starlight does protobuf all custom.
+You would have `open-shen-proto` as the entire submodule, with `Open-Shen-Protocol` being a crate
+that is submodule'd into the repository.
+
+Custom library for everything
+
+Gate decodes
+
+Ticket + first-packet fallback, mixed worlds allowed
+
+---
+
+# Agent - Protobuf Compiler
+
+## Scope
+
+Builds `crates/open-shen-protobuf-compiler`, a library called from build scripts. It parses
+`.proto` files, correlates each client version's schema to the base schema by name, and emits Rust
+for one part of the protocol per call: the base part (message structs once, the base codec,
+`MessageKind`, `Packet`, descriptors and JSON), one version part per client version (that version's
+codecs, cmd id tables and descriptors, each in its own crate) and the facade (`Version` over the
+enabled version crates). It also compiles internal schemas in the version-independent role
+(010_INTERNAL_MESSAGES), writes and checks the schema lock files, and, behind its `runtime`
+feature, loads a version's `.proto` files at runtime for the reflective slow path. Every schema
+problem becomes a build error or a summarised warning.
+
+Also builds `crates/open-shen-protobuf-fixtures` (agent), a test-only set of crates whose build
+scripts run the compiler over synthetic schemas, as Starlight's `Starlight.Protobuf.Fixtures`
+does, so the generated code is tested in the same crate layout as the real protocol without it.
+
+Out of scope: wire primitives, `Mask`, the entity id arithmetic and the reflective engine
+(006_PROTOBUF_RUNTIME), the repository layout, manifest contents, port script and hand-written
+parts of `open-shen-proto` (008_PROTO_REPO), producing the v72 schema (009_PROTO_V72), naming and
+evolution rules for internal schemas (010_INTERNAL_MESSAGES), splitting `UnionCmdNotify` into its
+inner packets, which the gate does (026_GATE_SESSION), and the operator commands that remap fields
+or load a runtime schema (026_GATE_SESSION).
+
+## Depends on
+
+- 006_PROTOBUF_RUNTIME: `Reader`, `Message`, `UnknownFields`, `Mask`, `MaskStep`, `CmdId`,
+  `DecodeError`, `open_shen_protobuf::{encode, entity_id, reflect, json}`.
+- 008_PROTO_REPO: the manifest format (`protocol.toml`) this crate parses. Names assumed there:
+  `[base] dir, shared, crate_prefix`, `[[version]] name, client, first_packets, entity_id_shift,
+  entity_index_bits, client_entity_mark`.
+- External, checked on crates.io on 2026-11-16: `protox` 0.10.0 (re-exports `prost_reflect`
+  0.16), `heck` 0.5.0, `serde` 1.0 with `derive`, `toml` 1.2, `thiserror` 2.0. All are
+  build-time only for every crate that uses this one, except through the `runtime` feature
+  (below).
+
+## Design
+
+### Parser choice
+
+`protox` 0.10.0 (human: "protox with prost as build-time-only dependency is fine"): pure Rust, no
+`protoc` binary, links imports, reports `file:line:col` errors, and its
+`Compiler::descriptor_pool()` gives a `prost_reflect::DescriptorPool` whose
+`FieldDescriptor::options()`, `MessageDescriptor::options()` and `EnumValueDescriptor::options()`
+return custom extension values. A probe on 2026-11-16 parsed Starlight-Protocol's Base (3855
+messages including nested) in about 50 ms and each of V65, V66 and V70 in under 50 ms, reading all
+27 to 30 masks per version through `get_extension`. protox brings `prost`, `prost-types` and
+`prost-reflect` into the build graph of the crates that build-depend on this one; no generated code
+and no runtime crate uses prost.
+
+protox is stricter than Starlight's protobuf-net: it rejects enum value names repeated in one
+package and proto3 fields whose names collide once underscores and case are dropped. The probe found
+five such cases in Starlight-Protocol; the port script fixes them (008_PROTO_REPO).
+
+No pre-pass: Open-Shen-Protocol uses real custom options declared in a bundled `options.proto`
+instead of Starlight's bare `[mask = "..."]` (agent). protox resolves bare options against nothing
+and fails, and a text pre-pass would duplicate the parser.
+
+### Bundled options
+
+`src/options.proto`, served to protox under the import name `open_shen/options.proto` by an
+in-memory `FileResolver`, so no repository needs a copy:
+
+```proto
+syntax = "proto3";
+package open_shen;
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.MessageOptions {
+  uint32 command = 50100;
+  uint32 cmd_id = 50101;
+  bool standalone = 50102;
+}
+extend google.protobuf.FieldOptions {
+  string mask = 50110;
+  repeated string alts = 50111;
+  string payload_by = 50112;
+  bool entity_id = 50113;
+}
+extend google.protobuf.EnumValueOptions {
+  string payload = 50120;
+}
+```
+
+| Option | Where | Meaning |
+|---|---|---|
+| `(open_shen.command) = N` | base message | A client command; `N` is its stable command id and `MessageKind` value |
+| `(open_shen.cmd_id) = N` | version message | Its cmd id in that version (replaces `// CmdId: N`) |
+| `(open_shen.standalone) = true` | base message | Encoded per version outside a packet (dispatch bodies) |
+| `(open_shen.mask) = "..."` | version field | Value mask, real to wire |
+| `(open_shen.alts) = "name"` | base field | Another version field name that pairs with it |
+| `(open_shen.payload_by) = "field"` | base `bytes` field | Holds a message chosen by that enum sibling |
+| `(open_shen.entity_id) = true` | base `uint32` field or `map<uint32, _>` | An entity id (the key, on a map): neutral in structs, shifted per version |
+| `(open_shen.payload) = "Msg"` | base enum value | Message carried for this selector value |
+
+### Roles
+
+```rust
+pub(crate) enum Role {
+    Base,     // structs, base codec, MessageKind for `command` messages
+    Shared,   // structs and one codec used by base and every version; unknown fields re-emitted
+    Version,  // codecs and cmd ids only, correlated to Base by name
+    Internal, // structs and one codec; unknown fields re-emitted (010)
+}
+```
+
+Starlight's `Reference` and `Import` roles disappear: a version group is always parsed with the base
+directory on its include path, and only `Shared` files may be imported from it. A version file that
+imports a non-shared base file is an error (`ImportOutsideVersion`), because base messages would
+then enter the version pool and resolve silently.
+
+### Crate layout
+
+```
+crates/open-shen-protobuf-compiler/
+  src/lib.rs           ProtocolBuild, Part, InternalBuild, Report, emit_cargo
+  src/options.proto
+  src/manifest.rs      Manifest, BaseSection, VersionSection (serde)
+  src/load.rs          one protox Compiler per group, options and common resolver, import checks
+  src/ir.rs            Schema IR built from a DescriptorPool
+  src/names.rs         marker stripping, Rust identifiers, collision checks
+  src/correlate.rs     base to version pairing, producing a Numbering
+  src/mask.rs          mask expression parser
+  src/payload.rs       payload_by and payload resolution
+  src/boxing.rs        recursion detection, which fields get Box
+  src/lock.rs          schema lock rendering, comparison and blessing
+  src/runtime.rs       runtime schema loading (feature `runtime`)
+  src/diag.rs          Diagnostic, Severity, DiagnosticKind
+  src/emit/mod.rs      indenting String writer
+  src/emit/types.rs    structs, enums, oneof and payload enums, Message impls
+  src/emit/codec.rs    encode_/len_/merge_/fresh_ functions for one Numbering
+  src/emit/dynamic.rs  descriptor sets, to_dynamic/from_dynamic, remap gates
+  src/emit/packet.rs   MessageKind, Packet, Command, StandaloneRef
+  src/emit/version.rs  one version crate's codecs, tables and entry points
+  src/emit/facade.rs   Version over the enabled version crates
+```
+
+### Public API
+
+```rust
+pub enum Part {
+    Base,
+    Version(String),                      // a manifest version name, "v72"
+    Facade,
+}
+
+pub struct ProtocolBuild {
+    manifest_path: PathBuf,
+    out_dir: PathBuf,
+    part: Part,
+    enabled_versions: Vec<String>,        // Facade only
+}
+
+impl ProtocolBuild {
+    /// Reads OUT_DIR and, for the facade, the CARGO_FEATURE_<VERSION> variables.
+    pub fn from_cargo_env(manifest_path: impl Into<PathBuf>, part: Part)
+        -> Result<Self, CompileError>;
+    pub fn new(manifest_path: PathBuf, out_dir: PathBuf, part: Part, enabled_versions: Vec<String>)
+        -> Self;
+    pub fn run(&self) -> Result<Report, CompileError>;
+}
+
+pub struct InternalBuild {
+    proto_dir: PathBuf,
+    out_dir: PathBuf,
+    common_dir: Option<PathBuf>,          // from DEP_OPEN_SHEN_COMMON_PROTO_DIR (010)
+}
+
+impl InternalBuild {
+    /// Compiles every `*.proto` directly under `proto_dir`, in sorted order.
+    pub fn from_cargo_env(proto_dir: impl Into<PathBuf>) -> Result<Self, CompileError>;
+    pub fn run(&self) -> Result<Report, CompileError>;
+}
+
+pub struct Report {
+    pub diagnostics: Vec<Diagnostic>,
+    pub inputs: Vec<PathBuf>,
+}
+
+/// Prints rerun-if-changed per input file and directory, a warning summary per version, errors.
+pub fn emit_cargo(result: &Result<Report, CompileError>);
+
+pub mod lock {
+    /// Test helper: compares the checked-in lock with the build's, or rewrites it when
+    /// OPEN_SHEN_BLESS_LOCK=1 and nothing breaks the evolution rules. Panics with the violations.
+    pub fn check(lock_path: &Path, generated: &str);
+    pub fn compare(old: &str, new: &str) -> Vec<LockViolation>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CompileError {
+    #[error("reading {}: {source}", path.display())]
+    Io { path: PathBuf, source: std::io::Error },
+    #[error("manifest {}: {source}", path.display())]
+    Manifest { path: PathBuf, source: toml::de::Error },
+    #[error("{0} is not set; call this from a build script")]
+    MissingEnv(&'static str),
+}
+```
+
+A build script is three lines (`build.rs` in 008_PROTO_REPO), one per crate of the protocol.
+When any diagnostic is an error, `run` writes no output file and `emit_cargo` prints
+`cargo::error=` lines (checked with cargo 1.100 nightly: the build fails with "build script
+logged errors"), so rustc never reaches a stale or missing `include!`.
+
+### Pipeline for a protocol build
+
+1. Parse the manifest; validate names (`v` plus digits), unique versions, existing directories,
+   `first_packets` naming base messages, and the entity id layout of every version (below). The
+   three layout keys are required; a version without one is a `Manifest` error.
+2. Load the base group (base dir, options) and build the IR for `Base` and `Shared` files.
+3. Resolve payload annotations, compute boxing, check Rust name collisions and command ids.
+4. `Part::Base`: emit `base.rs` (structs, base codec, `MessageKind`, `Packet`, base descriptor
+   set, `ENTITY_MAX_INDEX`, `ENTITY_CLIENT_MARK`, `client_codes`) and `schema.lock` into
+   `OUT_DIR`. `client_codes` reads each manifest version's optional `<name>/client_codes.toml`
+   (009); an entry without `read`, or a code repeated in its family, is a `Manifest` error.
+5. `Part::Version(name)`: load that version's group (version dir, base dir for shared imports,
+   options), correlate it to the IR, producing a `Numbering`; emit `<name>.rs` and
+   `<name>.report.txt` listing every warning.
+6. `Part::Facade`: emit `facade.rs` with `Version` over the enabled versions; it reads only the
+   manifest and loads no `.proto` file.
+
+Each part reparses base (about 50 ms), so a version crate needs nothing from the base crate's
+build but its public items.
+
+### IR
+
+```rust
+pub(crate) struct Schema {
+    pub messages: Vec<MessageIr>,         // sorted by full proto name
+    pub enums: Vec<EnumIr>,
+    pub by_name: HashMap<String, MessageId>,
+}
+
+pub(crate) struct MessageIr {
+    pub full_name: String,                // "open_shen.proto.SceneEntityInfo"
+    pub role: Role,
+    pub rust_path: Vec<String>,           // ["scene_entity_info", "Motion"] for nested types
+    pub fields: Vec<FieldIr>,
+    pub oneofs: Vec<OneofIr>,
+    pub command_id: Option<u16>,
+    pub standalone: bool,
+}
+
+pub(crate) struct FieldIr {
+    pub proto_name: String,
+    pub rust_name: String,
+    pub number: u32,                      // base number
+    pub ty: FieldType,
+    pub label: Label,
+    pub oneof: Option<usize>,
+    pub alts: Vec<String>,
+    pub payload: Option<PayloadIr>,
+    pub entity_id: bool,
+    pub boxed: bool,
+}
+
+pub(crate) enum FieldType {
+    Scalar(Scalar),
+    Enum(EnumId),
+    Message(MessageId),
+    Map { key: Scalar, value: Box<FieldType> },
+    Placeholder,                          // UnknownMessage / UnknownType: field not emitted
+}
+
+pub(crate) enum Label { Implicit, Optional, Repeated }
+
+pub(crate) struct Numbering {
+    pub name: String,                     // "base" or "v72"
+    pub messages: HashMap<MessageId, MessageNumbers>,
+    pub cmd_ids: BTreeMap<MessageId, u16>,
+    pub entity_id_shift: Option<u32>,     // None for base
+}
+
+pub(crate) struct MessageNumbers {
+    pub fields: Vec<Option<WireField>>,   // parallel to MessageIr::fields; None = absent
+}
+
+pub(crate) struct WireField {
+    pub number: u32,
+    pub mask: Option<Vec<MaskStep>>,
+}
+```
+
+### Stable command ids
+
+Every base command carries a hand-maintained id, `(open_shen.command) = N`, so a gate and a game
+server built from different protocol revisions agree on what each `MessageKind` means and a region
+can upgrade one server at a time (human: "Stable cross-build numbering").
+
+- `N` is in `1..=65535` (`CommandIdRange`) and unique in base (`DuplicateCommandId`).
+- `MessageKind`'s discriminant is `N`, so `MessageKind::to_u16` and `from_u16` mean the same thing
+  in every build. `from_u16` of an id this build lacks is `None`; the caller treats it as a command
+  from a newer build.
+- An id is never reused. The base schema lock (below) keeps a removed command's id as a reserved
+  line, and blessing a lock that gives a reserved id to another command fails.
+- New commands take the next id after the highest one in the lock, retired ids included.
+
+Base field numbers are already structural and fixed (008), and the same lock pins them, so the
+base numbering a tunnel or `GamePayload` carries is the same in every build that knows the field.
+
+### Correlation (one version)
+
+1. Index version messages by marker-stripped name (`_AkaFesDetailInfo` is `AkaFesDetailInfo`), top
+   level and nested separately per parent. Two version types stripping to one name in the same
+   scope are an error (`NameCollision`); Starlight broke the tie by field overlap, here the schema
+   is fixed instead (agent).
+2. Pair each base message with the version message of the same stripped name in the paired parent
+   scope. Unpaired base messages are absent in this version.
+3. A version message that redefines a `Shared` message's name is an error (`SharedRedefined`):
+   the type must move from shared to base if its numbering ever differs (009_PROTO_V72 checks).
+4. For each base field, skipping placeholders: take the version field with the same stripped
+   name, else the first stripped `alts` name that exists. Stripped field names must be unique in
+   the version message (`NameCollision`).
+5. Shape check on each pair (`FieldShapeMismatch` on failure): same scalar kind; same
+   repeatedness; both maps or neither, with equal key kind and value shape; for enum and message
+   types, equal stripped simple referent names. Not compared (agent, as Starlight): proto3
+   `optional` versus implicit presence, oneof membership and enum value tables. The base decides
+   presence and oneof semantics; enum values go on the wire as base numbers.
+6. A paired message field whose base referent is a `Base` message must find that referent paired
+   in this version (`ReferencedMessageMissing`); shared referents use the shared codec.
+7. Two base fields landing on one version number is an error (`DuplicateWireNumber`).
+8. `cmd_id` on a version message: its base counterpart must be a `command` (`CmdIdOnNonCommand`);
+   ids are unique within the version (`DuplicateCmdId`). A version command with no base
+   counterpart is a warning (`VersionOnlyCommand`).
+9. `mask`: parsed by `mask.rs`; allowed only on a paired singular integer field (`MaskOnUnsupported`
+   otherwise) and only in version files (`MaskOutsideVersion`).
+
+`correlate.rs` works on a small view (names, numbers, shapes, options) that is built from the IR at
+build time and from a base descriptor set at runtime, so the runtime loader pairs by exactly these
+rules.
+
+Missing things are not errors (warnings, counted in the summary):
+
+| Situation | Build | Runtime |
+|---|---|---|
+| Base field absent in version | `FieldMissing` warning | Not written; decodes as default |
+| Version field with no base counterpart | counted | Lands in `unknown_fields` |
+| Command absent or without cmd id | `CommandMissing` warning | `ProtoError::NotInVersion` on encode |
+| Unknown cmd id from the client | none | `ProtoError::UnknownCmdId` on decode |
+| Payload message absent in version | `PayloadTypeMissing` | `Raw` on decode; empty bytes on encode |
+
+Starlight writes a missing command as cmd id 0 with an empty body; here it is a typed error the gate
+logs (agent).
+
+### Mask grammar
+
+`expr := 'value' | '(' expr ')' | expr op INTEGER`, `op := '+' | '-' | '^'`, left-deep only, with an
+optional leading `-` on the integer. `(value - 7) ^ 555` gives `[Sub(7), Xor(555)]`. A right operand
+that is an expression, a second `value`, or any other token is `MaskGrammar`. Since every
+left-deep chain of these operators is invertible, Starlight's separate non-invertible diagnostic is
+not needed (agent).
+
+### Entity id fields
+
+A base field marked `(open_shen.entity_id) = true` holds the neutral id (006) in its struct and in
+the base codec. Each version codec converts it with that version's `entity_id_shift` from the
+manifest, with exactly the arithmetic of 003's `EntityId::to_wire` and `from_wire`: neutral
+`category << 27 | index` to `category << shift | index` on encode, before the mask, and back on
+decode, after unmasking. A wire id `from_wire` refuses fails the whole message's decode with
+`DecodeError::InvalidEntityId`. The base marks the fields (008); a version file never carries the
+option (`OptionOutsideRole`).
+
+- Allowed on singular, optional and repeated `uint32` fields, and on a map field whose key is
+  `uint32`, where it marks the key (`EntityIdOnUnsupported` otherwise).
+- Payload messages are typed, so ids inside every mapped invoke payload convert too; `Raw`
+  payloads stay in their sender's layout and are only delivered to the same version (below).
+- The encoder stays infallible. An id `to_wire` refuses (its index or category does not fit the
+  receiver's layout) is never truncated, since that would name another entity: it is left out, as
+  a `Raw` entry for another version is (a repeated field skips it, a map skips the entry, a
+  singular field is written as absent), `len_` skips the same, and the version crate counts it in
+  `encode_drops`. Server indexes stay at or below `ENTITY_MAX_INDEX`, so a count there is an
+  allocation bug or a client-allocated id forwarded to a narrower version; the gate logs it (027).
+- A version whose shift equals `NEUTRAL_SHIFT` gets no conversion code: every wire value is
+  already a valid neutral id and every neutral id fits.
+
+Manifest layout keys, per `[[version]]` (008):
+
+- `entity_id_shift` in `1..=NEUTRAL_SHIFT`.
+- `entity_index_bits` in `1..=entity_id_shift`: the index width that layout leaves the server.
+- `client_entity_mark`: index bits the client sets on ids it allocates itself, below
+  `1 << entity_index_bits`; 0 while the mark is not recovered. The index passes through the
+  conversion as it is, so a neutral id carries its sender's mark: every non-zero mark in the
+  manifest must be equal (`Manifest` error otherwise), and a version with a different mark needs
+  the conversion extended before it is added, as 003 says of the peer layout.
+
+The base part generates two constants from every manifest version, enabled or not, so a game server
+built without version features allocates ids every gate's versions can carry:
+
+- `ENTITY_MAX_INDEX`: the smallest `(1 << entity_index_bits) - 1`, lowered below the lowest set bit
+  of a non-zero `ENTITY_CLIENT_MARK`, so a server id never looks client-allocated.
+- `ENTITY_CLIENT_MARK`: the common non-zero `client_entity_mark`, else 0.
+
+### Naming
+
+- Marker: a leading `_` is stripped from message, enum and field names before anything else.
+- Types keep the stripped proto spelling (`GCGDuelChallenge` stays as is) so Rust and proto grep
+  the same (agent). The generated root module allows `clippy::upper_case_acronyms` and
+  `non_camel_case_types` with a one-line comment naming why.
+- Nested types live in a module named by the parent's `heck` snake case:
+  `scene_entity_info::Motion`.
+- Fields use `heck` snake case (`performID` is `perform_id`). Rust keywords become raw identifiers
+  (`r#type`); `self`, `super`, `crate` and `Self` get a trailing `_`. Two fields or two modules
+  that collide after conversion, or a field named `unknown_fields`, are `NameCollision` errors.
+- Enum constants drop the enum's shouty prefix (`ENTER_TYPE_ENTER_SELF` in `EnterType` is
+  `EnterType::ENTER_SELF`) unless that leaves an empty name or a leading digit. An open enum's
+  `name()` returns that Rust constant name, prefix stripped: `Retcode::SUCC.name() == Some("SUCC")`
+  (003's retcode pin test relies on it).
+- Codec functions: `encode_`, `len_`, `merge_`, `fresh_` plus the snake case path joined by `__`
+  (`encode_scene_entity_info__motion`).
+- Generated code names std types by absolute path (`::core::option::Option`), so a proto message
+  called `Option` or `Vec` cannot shadow them.
+
+### Emitted shapes
+
+```rust
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SceneEntityInfo {
+    pub entity_type: ProtEntityType,                                   // enum: open newtype
+    pub entity_id: u32,                                                // neutral layout
+    pub motion_info: ::core::option::Option<MotionInfo>,               // singular message
+    pub prop_list: ::std::vec::Vec<PropPair>,
+    pub fight_prop_map: ::std::collections::BTreeMap<u32, f32>,        // deterministic order
+    pub entity: ::core::option::Option<scene_entity_info::Entity>,     // oneof
+    pub unknown_fields: ::open_shen_protobuf::UnknownFields,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EnterType(pub i32);
+
+impl EnterType {
+    pub const ENTER_NONE: Self = Self(0);
+    pub const ENTER_SELF: Self = Self(1);
+    pub const fn name(self) -> ::core::option::Option<&'static str>;
+}
+```
+
+- Proto3 `optional` is `Option<T>`; a singular message is `Option<T>`, boxed only when `boxing.rs`
+  finds it inside its own strongly connected component of singular, oneof and payload edges (agent).
+- Maps are `BTreeMap` so encoding is deterministic and golden tests are stable (agent).
+- Enums are open newtypes, so values the base does not list survive a decode and re-encode
+  (agent). `Debug` prints the name when known, the number otherwise.
+- Oneofs are an `Option` of an enum in the message module, one variant per member field.
+
+### Embedded payloads
+
+`CombatInvokeEntry.combat_data` and `AbilityInvokeEntry.ability_data` are `bytes` holding another
+message whose type is chosen by a sibling enum (`argument_type`), and those inner messages are
+numbered per version. The gate must re-encode them per receiver, so the compiler makes them typed
+(agent):
+
+```proto
+message CombatInvokeEntry {
+  bytes combat_data = 1 [(open_shen.payload_by) = "argument_type"];
+  CombatTypeArgument argument_type = 2;
+}
+enum CombatTypeArgument {
+  COMBAT_TYPE_ARGUMENT_NONE = 0;
+  COMBAT_TYPE_ARGUMENT_EVT_BEING_HIT = 1 [(open_shen.payload) = "EvtBeingHitInfo"];
+}
+```
+
+```rust
+pub struct CombatInvokeEntry {
+    pub combat_data: combat_invoke_entry::CombatData, // argument_type is folded in
+    pub unknown_fields: ::open_shen_protobuf::UnknownFields,
+}
+
+pub mod combat_invoke_entry {
+    pub enum CombatData {
+        /// `origin` is the decoding version's tag (`v72` is 72); 0 when built by the server.
+        Raw { argument: super::CombatTypeArgument, origin: u16, bytes: ::std::vec::Vec<u8> },
+        EvtBeingHit(super::EvtBeingHitInfo),
+    }
+    impl CombatData {
+        pub fn argument(&self) -> super::CombatTypeArgument;
+        /// False for a non-empty `Raw` from another version.
+        pub fn deliverable_to(&self, origin: u16) -> bool;
+    }
+}
+```
+
+- The selector field leaves the struct; the variant decides it, so the two cannot disagree. The
+  default is `Raw` with argument 0, origin 0 and no bytes.
+- Decode buffers the payload slice and the selector (they may arrive in either order), then decodes
+  the inner message with the same numbering's `merge_` function. An argument with no `payload`
+  mapping stays `Raw`, tagged with the decoding version's origin. A malformed inner payload fails
+  the whole decode (agent).
+- Encode writes the selector from the variant, then the payload: raw bytes, or length plus the inner
+  encode under the target numbering. A packet decoded from v70 and encoded for v72 is therefore
+  re-numbered without any gate code.
+- `Raw` bytes keep the sender's numbering, so they are delivered only to receivers on the same
+  version (human: "Drop for other-version receivers"). A version codec leaves out every entry
+  that is not `deliverable_to` its own origin: a repeated field skips the entry, a singular one is
+  written as absent, `len_` skips the same entries, and each one left out is counted in
+  `encode_drops`. Same-version receivers still get the raw bytes unchanged; an empty `Raw` carries
+  no numbering and is always written.
+- `Packet::encode_base` and `decode_base` keep `origin`, so a `Raw` entry still names the version
+  it was decoded under after the tunnel: the base codec writes it as varint field
+  `MAX_FIELD_NUMBER` of the payload-bearing message, only for a non-empty `Raw`. Version codecs
+  never write it and ignore it on decode.
+- `payload_by` must name a singular enum sibling, every `payload` must name a Base or Shared
+  message, and a version that keeps the payload field must keep its selector (`PayloadInvalid`).
+  The gate counts the `Raw` entries it forwards per argument, which is the list of mappings the
+  base schema still lacks (008), and reads the drops per receiver version from
+  `Version::encode_drops` (027).
+
+### Codec emission per numbering
+
+For every message reachable in a numbering, `emit/codec.rs` writes:
+
+```rust
+pub(crate) fn len_ping_req(m: &PingReq) -> usize;
+pub(crate) fn encode_ping_req(m: &PingReq, out: &mut ::std::vec::Vec<u8>);
+pub(crate) fn merge_ping_req(m: &mut PingReq, r: &mut Reader<'_>) -> Result<(), DecodeError>;
+pub(crate) fn fresh_ping_req() -> PingReq; // only for messages with masked fields
+```
+
+- Fields are written in base field order with precomputed tag bytes; implicit-presence scalars are
+  skipped at their default; `Option`s are written when `Some`; an active oneof member is written
+  even at its default; repeated numerics are written packed; map entries write key 1 and value 2.
+- `len_` mirrors `encode_` exactly; a nested message's length is computed by its `len_` before its
+  body is written, as prost does. Two passes over nested data, no buffer shifting (agent).
+- Masked fields follow 006: always written as `mask.encode(real)`; `fresh_` sets them to
+  `mask.decode(0)` before `merge_` runs, so an absent field reads as the client would read it.
+- Entity id fields are shifted as above; the presence check runs on the neutral value, and an id
+  that does not fit is left out before it.
+- `Shared` and `Internal` codecs write `unknown_fields` back; base and version codecs never do.
+- A version codec referencing a shared type calls the shared codec in the base crate; there is
+  one per shared type. Those functions are `#[doc(hidden)] pub` in a `__codec` module so version
+  crates can reach them.
+- Every version codec function first checks its message's remap gate (below) and, when set, hands
+  the message to the reflective path.
+
+### Reflective slow path
+
+The compiled codecs stay the only write path until an operator acts (001: "No reflection on the
+write path"). Live field-number remapping and runtime `.proto` loading are built in, as in
+Starlight (human: "Build them in"), on 006's descriptor engine.
+
+What `emit/dynamic.rs` writes:
+
+- In the base part: the base `DescriptorSet` as a `static` (names, kinds, base numbers, entity id
+  flags, payload tables), and per message `to_dynamic`/`from_dynamic` inside its `Message` impl.
+  These two are the only per-message code the reflective path needs; they convert by field index,
+  so one pair serves every numbering. `Packet::to_json` dispatches to the inner message.
+- In each version part: that version's `DescriptorSet`, parallel to base (number 0 for absent
+  fields, the version's masks), a `static GATES: [AtomicBool; N]` and a
+  `static REMAP: RemapState`, and the entry points below.
+
+Live remap: the operator names a version, a base message and field, and a wire number. The
+version crate clones its current set, changes the numbers, checks the result has no duplicate
+number in any message it touched, and publishes it with the changed message indexes. From then on
+those messages encode by `to_dynamic` plus `encode_dynamic` and decode by `merge_dynamic` plus
+`from_dynamic`; every other message stays compiled. `clear_remaps` restores the compiled path. A
+remap changes field numbers only, as Starlight's `Remap` does; cmd ids change through a runtime
+schema.
+
+Runtime schema (feature `runtime`, `src/runtime.rs`): the operator points a version at a directory
+of `.proto` files in that version's format. The loader parses them with protox and the bundled
+options, correlates them onto the base descriptor set by the rules above, and produces a full
+replacement set for the version plus a cmd id table. Base messages it covers take its numbers and
+masks; commands it gives cmd ids become decodable and encodable even where the compiled version
+lacked them; messages base lacks are appended after the base indices and decode only for the
+inspector, never into a `Packet`. Correlation errors refuse the load and leave the version as it
+was; warnings come back in a `LoadReport`, like a build's report file. Starlight's
+`ReflectionRegistry` was a first-stop resolver in front of the compiled registries; here the loaded
+set is published through the same `RemapState`, so decode consults it first and falls through to
+the compiled tables for anything it does not cover.
+
+```rust
+#[cfg(feature = "runtime")]
+pub fn load_version_schema(
+    base: &DescriptorSet,
+    version_dir: &Path,
+    shift: u32,
+) -> Result<LoadOutcome, LoadError>;
+
+pub struct LoadOutcome {
+    pub schema: LoadedSchema,             // 006's type, handed to the version crate
+    pub report: LoadReport,
+}
+```
+
+The `runtime` feature pulls protox, and with it prost, into the binary that enables it; it is off
+by default and only the gate turns it on (008, Open questions 1).
+
+### Generated files and the host contract
+
+Three crate kinds host generated code, each including one file at its root:
+
+```rust
+include!(concat!(env!("OUT_DIR"), "/base.rs"));    // the base crate
+include!(concat!(env!("OUT_DIR"), "/v72.rs"));     // a version crate
+include!(concat!(env!("OUT_DIR"), "/facade.rs"));  // the facade
+```
+
+The manifest's `crate_prefix` names them (`open_shen_proto` gives `open_shen_proto_base`,
+`open_shen_proto_v72` and `open_shen_proto`), so generated code reaches the base crate by absolute
+path. Hosts depend on `open-shen-protobuf` and `thiserror`; a version crate and the facade also on
+the base crate, and the facade on each version crate behind the feature of the same name.
+
+The base crate emits:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u16)]
+pub enum MessageKind { GetPlayerTokenReq = 117, PingReq = 2401 /* stable ids, sorted by name */ }
+
+impl MessageKind {
+    pub const ALL: &'static [MessageKind];
+    pub const fn name(self) -> &'static str;
+    pub const fn to_u16(self) -> u16;
+    pub fn from_u16(value: u16) -> ::core::option::Option<MessageKind>;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Packet { GetPlayerTokenReq(Box<game::GetPlayerTokenReq>), PingReq(Box<game::PingReq>) }
+
+impl Packet {
+    pub fn kind(&self) -> MessageKind;
+    pub fn encode_base(&self, out: &mut Vec<u8>);
+    pub fn decode_base(kind: MessageKind, body: &[u8]) -> Result<Packet, DecodeError>;
+    /// Field numbers in the inner message's top-level `unknown_fields`, wire order, deduplicated.
+    pub fn unknown_field_numbers(&self) -> Vec<u32>;
+    pub fn to_json(&self) -> String;
+}
+
+pub trait Command: Message + Into<Packet> + TryFrom<Packet, Error = Packet> {
+    const KIND: MessageKind;
+}
+
+// One per command, for handler dispatch (020): unboxes the matching variant, else the packet back.
+impl ::core::convert::TryFrom<Packet> for game::PingReq {
+    type Error = Packet;
+    fn try_from(packet: Packet) -> Result<Self, Packet>;
+}
+
+/// Every message marked `standalone`, by reference, for per-version encoding outside a packet.
+pub enum StandaloneRef<'a> {
+    QueryCurrRegionHttpRsp(&'a game::QueryCurrRegionHttpRsp),
+}
+
+/// Largest index every manifest version can carry, below the client mark (039 allocates to it).
+pub const ENTITY_MAX_INDEX: u32;
+/// Index bits a client sets on ids it allocates; 0 until recovered (048).
+pub const ENTITY_CLIENT_MARK: u32;
+
+/// What one version's encoders left out because the receiver could not read it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EncodeDrops {
+    pub raw_entries: u64,      // `Raw` invoke entries decoded under another version
+    pub entity_ids: u64,       // ids that do not fit this version's layout
+}
+
+/// One recovered client enum code; `family` is "activity_type" or "gacha_type" (009).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientCode { pub family: &'static str, pub name: &'static str, pub code: u32 }
+
+/// Codes of one manifest version by name ("v72"), enabled or not; empty for an unknown name.
+pub fn client_codes(version: &str) -> &'static [ClientCode];
+
+/// This build's base schema lock, for the lock test.
+pub const SCHEMA_LOCK: &str;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProtoError {
+    #[error("{version} has no command with cmd id {}", cmd_id.0)]
+    UnknownCmdId { version: &'static str, cmd_id: CmdId },
+    #[error("{message} does not exist in {version}")]
+    NotInVersion { version: &'static str, message: &'static str },
+    #[error("decoding {kind:?}: {source}")]
+    Decode { kind: MessageKind, source: DecodeError },
+}
+```
+
+A version crate emits (names fixed, so the facade can call them):
+
+```rust
+pub const NAME: &str = "v72";
+pub const CLIENT: &str = "7.2";
+pub const ORIGIN: u16 = 72;
+pub const ENTITY_ID_SHIFT: u32 = 27;
+pub const ENTITY_INDEX_BITS: u32 = 27;
+pub const CLIENT_ENTITY_MARK: u32;
+pub const FIRST_PACKETS: &[CmdId];
+pub fn kind(cmd_id: CmdId) -> Option<MessageKind>;
+pub fn cmd_id(kind: MessageKind) -> Option<CmdId>;
+pub fn decode(cmd_id: CmdId, body: &[u8]) -> Result<Packet, ProtoError>;
+pub fn encode(packet: &Packet, out: &mut Vec<u8>) -> Result<CmdId, ProtoError>;
+pub fn encode_standalone(message: StandaloneRef<'_>, out: &mut Vec<u8>) -> Result<(), ProtoError>;
+/// Totals since start; relaxed atomics bumped by the encoders.
+pub fn encode_drops() -> EncodeDrops;
+pub fn remap(entries: &[FieldRemap<'_>]) -> Result<(), RemapError>;
+pub fn clear_remaps();
+pub fn install_schema(schema: LoadedSchema);
+```
+
+`FieldRemap`, `RemapError` and `LoadedSchema` are 006's types, so a version crate never depends on
+this one at runtime. `install_schema` takes the `schema` of a `load_version_schema` outcome;
+`clear_remaps` also removes an installed schema.
+
+The facade emits:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Version { V72 /* one variant per enabled version */ }
+
+impl Version {
+    pub const ALL: &'static [Version];
+    pub const fn name(self) -> &'static str;
+    pub const fn origin(self) -> u16;
+    pub fn from_name(name: &str) -> Option<Version>;
+    pub fn from_client_version(client_version: &str) -> Option<Version>;
+    pub fn first_packet_candidates(cmd_id: CmdId) -> &'static [Version];
+    pub fn kind(self, cmd_id: CmdId) -> Option<MessageKind>;
+    pub fn cmd_id(self, kind: MessageKind) -> Option<CmdId>;
+    pub fn decode(self, cmd_id: CmdId, body: &[u8]) -> Result<Packet, ProtoError>;
+    pub fn encode(self, packet: &Packet, out: &mut Vec<u8>) -> Result<CmdId, ProtoError>;
+    pub fn encode_standalone(self, message: StandaloneRef<'_>, out: &mut Vec<u8>)
+        -> Result<(), ProtoError>;
+    pub fn encode_drops(self) -> EncodeDrops;
+    pub fn remap(self, entries: &[FieldRemap<'_>]) -> Result<(), RemapError>;
+    pub fn clear_remaps(self);
+    #[cfg(feature = "runtime-schema")]
+    pub fn load_schema(self, dir: &Path) -> Result<LoadReport, LoadError>;
+}
+```
+
+- `MessageKind` discriminants are the stable command ids, valid between any two builds.
+- `encode_standalone` is the per-version encoder for a base message that is not a command: dispatch
+  encodes `QueryCurrRegionHttpRsp`, `RegionInfo` inside it, with the client's version (025).
+- `from_client_version` takes the dispatch `version` parameter (for example `OSRELWin7.2.0`),
+  reads the first `major.minor` after the leading letters, and matches the manifest `client` value.
+- `first_packet_candidates` reads a sorted table from cmd id to versions, built once (a
+  `OnceLock`) from every enabled version crate's `FIRST_PACKETS`.
+- With no version enabled, `Version` is an empty enum and every method compiles to `match self {}`
+  or an empty table, so `open-shen-game` builds against base only.
+
+### Internal builds
+
+`InternalBuild` loads the directory's files with the options resolver, requires one proto package
+per build (`open_shen.<crate>`), rejects `command`, `cmd_id`, `standalone`, `mask`, `entity_id` and
+`payload` options, and writes `<package>.rs` (for example `open_shen.transport.rs`) holding
+structs, enums, `Message` impls, the package's descriptor set and `SCHEMA_LOCK`.
+
+The one cross-crate import is the common package `open_shen.common` (010_INTERNAL_MESSAGES): when
+the build script sees `DEP_OPEN_SHEN_COMMON_PROTO_DIR` (set by cargo because the crate depends on
+`open-shen-common`, whose manifest says `links = "open_shen_common"`), the resolver serves
+`open_shen/common.proto` from that directory, and references to its messages are emitted as
+`::open_shen_common::proto::<Name>`, encoded and decoded through their `Message` impls. Any other
+import of a file outside the crate's own `proto/` is `ImportOutsideCrate`.
+
+### Schema lock files
+
+Every package's numbering is pinned by a checked-in lock file, compared by a test (human:
+"Checked-in lock file + test"). The compiler renders the lock text of what it built; each crate
+with schemas has one test that hands it, with the checked-in path, to `lock::check`.
+
+```
+# open_shen.transport; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message GamePayload
+  field 1 kind uint32 implicit
+  field 2 body bytes implicit
+  reserved 3
+enum ReplyStatus
+  value 0 REPLY_STATUS_NONE
+```
+
+- Lines are sorted by message, then number, so a diff reads like the schema. The base lock also
+  lists `command <id> <Message>` lines and keeps `reserved` lines for removed commands.
+- `compare(old, new)` matches by message name and number and reports each violation of 010's
+  evolution rules: a number that vanished without a `reserved` line, a reserved number in use
+  again, a changed type or label, a field moved into or out of a oneof, a removed enum value, a
+  reused command id. A field name change is allowed (renames are).
+- A message or enum that vanished while another with identical lines appeared is a rename; its
+  referents' type names follow it.
+- `check` fails when the files differ; with `OPEN_SHEN_BLESS_LOCK=1` it rewrites the file instead,
+  as long as `compare` finds nothing, turning every removed field and command into a `reserved`
+  line. So an additive change updates the lock in the same commit, and a breaking one cannot be
+  blessed.
+- Version numberings are not locked: they follow the client.
+
+### Diagnostics
+
+```rust
+pub struct Diagnostic {
+    pub severity: Severity,
+    pub kind: DiagnosticKind,
+    pub scope: Scope,          // Base, Version(String), Internal
+    pub location: String,      // "file:line:col" from protox, or "Message.field"
+    pub message: String,
+}
+pub enum Severity { Error, Warning }
+pub enum DiagnosticKind {
+    Parse, Manifest, ImportOutsideVersion, ImportOutsideCrate, NameCollision, SharedRedefined,
+    FieldShapeMismatch, ReferencedMessageMissing, DuplicateWireNumber, CmdIdOnNonCommand,
+    DuplicateCmdId, DuplicateCommandId, CommandIdRange, MaskGrammar, MaskOnUnsupported,
+    MaskOutsideVersion, EntityIdOnUnsupported, PayloadInvalid, OptionOutsideRole,
+    FieldMissing, CommandMissing, VersionOnlyCommand, PayloadTypeMissing,
+}
+```
+
+Errors are printed one per line. Warnings are summarised as one `cargo::warning=` per version
+("v72: 412 base fields, 37 commands missing; see .../v72.report.txt"), since a version legitimately
+lacks hundreds of fields and per-field warnings would bury real ones (agent).
+
+### Compile time
+
+- Each client version's codecs are their own crate inside the protocol repository (human: "Split
+  now"), so versions build in parallel and a change to one version's files rebuilds only that
+  crate and the facade. `open-shen-game` depends on the facade without version features and
+  builds the base crate only.
+- Output is written with `std::fmt::Write`, no `syn`, `quote` or `prettyplease`: about 11 000 base
+  fields at roughly ten lines per field per codec is over 200 000 lines for base plus one version,
+  and formatting that on every build buys nothing for an `include!` (agent).
+- No generics or trait objects in codecs; every call is a direct call to a named function.
+- Budget (agent): a clean debug build of the base crate plus `open-shen-proto-v72` under 60 s on
+  the development machine; a task measures it and records the figure.
+
+## Persistence
+
+None. The lock files are checked-in build inputs, not saved state.
+
+## Events and intents
+
+None.
+
+## Packets
+
+No handler. The compiler gives `CombatInvokeEntry` and `AbilityInvokeEntry` typed payloads; the
+mapping tables live in the base schema (008_PROTO_REPO) and are consumed by 043_WORLD_COMBAT_DAMAGE
+and 044_WORLD_ABILITY_RUNTIME.
+
+## Data
+
+None.
+
+## Tests
+
+Compiler unit tests run on inline schemas through the in-memory resolver:
+
+- `mask_expression_parses_into_left_to_right_steps`
+- `mask_with_a_negative_operand_parses`
+- `right_nested_mask_expression_is_rejected`
+- `mask_with_a_foreign_token_is_rejected`
+- `leading_underscore_marker_is_stripped_for_correlation`
+- `two_version_types_stripping_to_one_name_are_an_error`
+- `version_field_matches_a_base_field_through_alts`
+- `field_with_a_different_scalar_type_in_the_version_is_an_error`
+- `field_with_a_different_label_in_the_version_is_an_error`
+- `message_field_with_a_different_referent_name_is_an_error`
+- `paired_field_whose_referent_has_no_counterpart_is_an_error`
+- `base_field_missing_in_a_version_is_a_warning`
+- `cmd_id_on_a_non_command_base_message_is_an_error`
+- `duplicate_cmd_id_within_a_version_is_an_error`
+- `duplicate_command_id_in_base_is_an_error`
+- `command_id_above_65535_is_an_error`
+- `mask_on_a_repeated_or_non_integer_field_is_an_error`
+- `mask_in_a_base_or_shared_file_is_an_error`
+- `entity_id_on_a_non_uint32_field_is_an_error`
+- `entity_id_on_a_map_with_a_uint32_key_marks_the_key`
+- `entity_id_in_a_version_file_is_an_error`
+- `entity_id_shift_above_the_neutral_shift_is_a_manifest_error`
+- `version_without_an_entity_layout_key_is_a_manifest_error`
+- `index_bits_wider_than_the_shift_are_a_manifest_error`
+- `two_different_non_zero_client_marks_are_a_manifest_error`
+- `entity_max_index_is_the_smallest_index_range_in_the_manifest`
+- `entity_max_index_stays_below_the_client_mark`
+- `client_code_without_a_read_note_is_a_manifest_error`
+- `client_code_repeated_in_its_family_is_a_manifest_error`
+- `shared_message_redefined_in_a_version_is_an_error`
+- `version_file_importing_a_non_shared_base_file_is_an_error`
+- `internal_file_importing_outside_its_crate_is_an_error`
+- `common_package_import_resolves_to_the_common_crate_path`
+- `self_recursive_singular_fields_are_boxed_and_repeated_ones_are_not`
+- `rust_keywords_become_raw_identifiers`
+- `fields_colliding_after_snake_case_are_an_error`
+- `enum_prefix_is_stripped_unless_it_leaves_a_leading_digit`
+- `payload_naming_a_missing_message_is_an_error`
+- `manifest_rejects_duplicate_version_names`
+- `internal_build_reads_every_proto_file_in_its_directory_in_sorted_order`
+- `lock_renders_fields_sorted_by_message_and_number`
+- `lock_compare_accepts_an_added_field_and_a_renamed_field`
+- `lock_compare_rejects_a_renumbered_field`
+- `lock_compare_rejects_a_changed_type_or_label`
+- `lock_compare_rejects_reuse_of_a_reserved_number`
+- `lock_compare_rejects_reuse_of_a_retired_command_id`
+- `lock_compare_treats_an_identical_renamed_message_as_a_rename`
+- `runtime_loader_correlates_by_the_same_rules_as_the_build` (feature `runtime`)
+- `runtime_loader_refuses_a_schema_with_a_correlation_error` (feature `runtime`)
+
+Golden tests in `crates/open-shen-protobuf-fixtures/tests/`, over a synthetic base and two
+versions `v98` (entity id shift 21) and `v99` (shift 27) with shuffled numbers, each in its own
+crate as the real protocol is (ported from Starlight's fixtures):
+
+- `version_encode_uses_version_field_numbers` (`PingReq.seq` 150 at v99 number 4 is `20 96 01`)
+- `base_encode_uses_base_field_numbers` (same value at base number 2 is `10 96 01`)
+- `repeated_scalars_are_written_packed` (`32 03 01 02 03`)
+- `unpacked_repeated_scalars_are_accepted_on_decode`
+- `proto3_defaults_are_omitted`
+- `proto3_optional_zero_is_written`
+- `oneof_member_at_its_default_is_written`
+- `oneof_last_occurrence_wins_on_decode`
+- `map_entries_encode_in_key_order`
+- `version_only_fields_land_in_unknown_fields`
+- `base_encode_never_re_emits_unknown_fields_captured_by_a_version`
+- `internal_message_re_emits_unknown_fields`
+- `masked_field_is_written_even_when_its_real_value_is_zero`
+- `absent_masked_field_decodes_to_the_inverse_of_zero`
+- `entity_id_is_shifted_per_version_and_neutral_in_base` (neutral `(Avatar, 1)`, `0x0800_0001`, is
+  `0x0800_0001` at v99 and `0x0020_0001` at v98, 003's golden values)
+- `masked_entity_id_is_shifted_before_masking`
+- `entity_ids_in_repeated_fields_and_map_keys_are_shifted`
+- `entity_id_inside_a_mapped_payload_is_shifted`
+- `wire_entity_id_with_a_category_above_31_fails_the_decode`
+- `entity_id_too_wide_for_the_receiver_is_left_out_and_counted`
+- `combat_payload_decodes_to_its_typed_variant`
+- `unmapped_payload_argument_stays_raw_with_the_decoding_versions_origin`
+- `raw_payload_from_another_version_is_left_out_of_the_receivers_encoding` (and counted in
+  `encode_drops`)
+- `raw_payload_is_kept_for_a_receiver_on_the_same_version`
+- `raw_payload_origin_survives_a_base_round_trip`
+- `payload_decoded_from_one_version_re_encodes_with_the_other_versions_numbers`
+- `shared_message_uses_one_numbering_in_every_version`
+- `recursive_message_round_trips`
+- `command_missing_in_a_version_returns_not_in_version`
+- `unknown_cmd_id_returns_unknown_cmd_id`
+- `every_kind_decodes_from_an_empty_body_in_every_version`
+- `message_kind_values_are_the_declared_command_ids`
+- `first_packet_candidates_lists_every_version_sharing_a_cmd_id`
+- `client_version_string_selects_by_major_and_minor`
+- `try_from_packet_returns_the_command_or_the_original_packet`
+- `unknown_field_numbers_lists_version_only_fields`
+- `open_enum_name_is_the_prefix_stripped_constant_name`
+- `standalone_message_encodes_with_each_versions_numbers`
+- `reflective_encode_matches_the_compiled_codec_for_every_fixture_message`
+- `remapped_field_is_written_and_read_at_its_new_number`
+- `remap_leaves_other_messages_on_the_compiled_path`
+- `clear_remaps_restores_the_compiled_numbers`
+- `remap_to_a_number_already_used_in_the_message_is_refused`
+- `installed_schema_gives_a_missing_command_a_cmd_id` (feature `runtime`)
+- `packet_to_json_names_fields_and_lists_unknown_ones`
+- `fixture_schemas_match_their_lock_files`
+
+In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72.
+
+## References
+
+- Starlight: `Libraries/Starlight.Protobuf.Compiler/Generator/ProtobufCompiler.cs` (roles,
+  correlation by stripped name, overlap tie-break, nested pairing).
+- Starlight: `Libraries/Starlight.Protobuf.Compiler/Generator/ProtobufCompiler.Parsing.cs` (cmd id
+  scan, suppressed option errors).
+- Starlight: `Libraries/Starlight.Protobuf.Compiler/Generator/FieldCorrelation.cs` (shape rule).
+- Starlight: `Libraries/Starlight.Protobuf.Compiler/Generator/ProtobufCompiler.Registry.cs`
+  (registry switches, `KnownFirst`).
+- Starlight: `Libraries/Starlight.Protobuf.Compiler/Emission/CodeEmitter.Serializer.cs`,
+  `CodeEmitter.Transform.cs` (codec emission, mask parsing, alts).
+- Starlight: `Libraries/Starlight.Protobuf.Compiler/Emission/CodeEmitter.Descriptor.cs`
+  (per-version descriptor tables behind the remap path).
+- Starlight: `Libraries/Starlight.Protobuf.Reflection/ReflectionSchema.cs`,
+  `ReflectionRegistry.cs`, `DynamicMessage.cs` (runtime `.proto` loading, first-stop resolver).
+- Starlight: `Tests/Starlight.Protobuf.Fixtures/` and `Tests/Starlight.Protobuf.Tests/` (fixture
+  layout and golden cases, `RemapTests.cs`, `ReflectionRegistryTests.cs`).
+- Starlight-Protocol: `Starlight.Protocol.Base/extra.proto` (option numbers),
+  `Starlight.Protocol.V70/cmd_scene.proto` (`// CmdId:` and `[mask = ...]` usage).
+- hk4e-sources: `gameserver/src/handler/fight_handler.cpp` (combat argument to message dispatch),
+  `gameserver/src/ability/ability_comp.cpp` (ability argument dispatch).
+- Grasscutter: `src/main/java/emu/grasscutter/server/packet/recv/`
+  `HandlerCombatInvocationsNotify.java` (payload parsing by argument type).
+
+## Tasks
+
+- [ ] Add `protox`, `heck`, `serde`, `toml` and the new crates to `[workspace.dependencies]` in
+  sorted position; create the compiler and fixture crate folders with `Cargo.toml` and
+  `src/lib.rs` in one change.
+- [ ] `mask.rs`: tests first, then the parser.
+- [ ] `manifest.rs`: tests first, then serde types and validation (entity id layout keys, crate
+  prefix).
+- [ ] `load.rs`: options and common resolver, per-group loading; test the import rules.
+- [ ] `ir.rs`, `names.rs`, `boxing.rs`: tests first, then implementation, including command id and
+  entity id checks.
+- [ ] `correlate.rs` and `payload.rs`: the correlation tests first, then implementation over the
+  shared view.
+- [ ] `emit/types.rs` and `emit/codec.rs` for the base numbering; create the fixture base crate;
+  write the base golden tests and make them pass.
+- [ ] Add the `v98`/`v99` fixture crates, `emit/packet.rs`, `emit/version.rs` and
+  `emit/facade.rs`; version golden tests, entity id tests.
+- [ ] Payload fixtures and tests, including the raw payload delivery rule; masked field fixtures
+  and tests.
+- [ ] `emit/dynamic.rs`: descriptor sets, `to_dynamic`/`from_dynamic`, remap gates; the
+  reflective and JSON fixture tests.
+- [ ] `lock.rs`: tests first, then rendering, comparison and `check`; lock files for the fixtures.
+- [ ] `InternalBuild` with a fixture internal proto, a fixture common import and the re-emission
+  test.
+- [ ] `runtime.rs` behind the `runtime` feature, with its tests.
+- [ ] `emit_cargo` and the per-version report file; check a deliberate error fails the build.
+- [ ] Run against the ported Starlight-Protocol (008_PROTO_REPO) with all versions; record build
+  time against the budget in this file's progress notes.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+1. Runtime `.proto` loading needs a proto parser in the running gate. Recommended: reuse protox
+   behind the compiler's `runtime` feature, enabled only through the gate's `runtime-schema`
+   feature (off by default), which puts prost into that gate binary but into no generated code.
+   Does that fit "prost only in admin", given protox was accepted as build-time only?
+   Alternative: a hand-written proto3 parser of about 1 500 lines in the compiler, so no binary
+   ever links prost.

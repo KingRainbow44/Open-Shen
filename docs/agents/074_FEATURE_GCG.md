@@ -1,0 +1,633 @@
+# Human - Feature GCG
+
+"World / player / features"
+
+"Own schema, modelled on official"
+
+"Pure logic, outbox + events"
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"Own resource pack repo"
+
+"World first"
+
+---
+
+# Agent - Feature GCG
+
+## Scope
+
+Builds `crates/open-shen-feature-gcg`: the player side of the card game. Owned cards, card faces,
+card backs, fields and decks; Invokation level, experience and level rewards; level challenges
+(world, boss, character, quest, guide); tavern character challenges, PvP guest invites and random
+PvP matching; weekly guest challenges; the save blobs for all of it; the client packets; and the
+player's half of a duel: how a start request becomes a duel in multi, how operations and message
+packs travel, and how the settle comes back and is applied.
+
+Left to other plans: the duel rules, the AI and the playability check of a deck (`076_GCG_ENGINE`,
+run by multi); hosting, relay and settle production, and the GCG match pool that pairs two
+players (`037_MULTI_MATCH_MP`); the match request flow shared with the other match types
+(`071_FEATURE_MATCH`); the game executors that
+call multi (`036_MULTI_SERVICES`'s `ServerCalls`, in `src/open-shen-game/src/multi/gcg.rs`);
+entering and leaving the duel table dungeon (`050_WORLD_DUNGEON` via 032); applying offline ops
+(`015_SAVE_FORMAT`, `031`); item grants (`055_PLAYER_ITEM`); open states (`054_PLAYER_BASIC`); the
+tavern scene's NPC placement on the world side (`046_WORLD_GROUP`, stage 3 below).
+
+## Depends on
+
+- `001` section 2: depends on `open-shen-player-core`, `open-shen-player-quest` (quest-gated
+  unlocks, `GcgLevelWin`) and `open-shen-player-watcher`. It never names `open-shen-gcg-engine`
+  (076), which sits in the join layer below the leaves: card ids and decks are this crate's own
+  `GcgCardId` and `GcgDeck`, and the settle carries plain values.
+- `020_ECS_CORE`: `Plugin`, `Registrar` (`on_notify`, `on_request`, `on_event`, `on_player`,
+  `persist`, `tick`), `HandlerCtx`, `Outbox`, `Outbox::respond_packet(&HandlerCtx, Packet)` for
+  responses multi built, `Recipient`, `Intent`, `Event`, `emit`, `request`, `PlayerPhase`,
+  `WallClock`, `WorldRng`, `GameData`.
+- `021_ECS_PERSIST_MOVE`: `PersistEntry` (string `tag`), `SchemaVersion`, `DirtyCx`, `SaveCx`,
+  `LoadCx`, `PartError`.
+- `015_SAVE_FORMAT`: tag spelling `<crate short name>/<component>`; `OfflineOp` oneof with
+  `GcgSettle gcg_settle = 2`; `OfflineOpKind::GcgSettle`.
+- `031_GAME_LOGIN_SAVE`: `Registrar::login_notify` and `LoginRank` (rank under Packets).
+- `037_MULTI_MATCH_MP`: `CreateGcgDuelReq` (its `business_type` is the `u32` of
+  `GCGGameBusinessType`, which this crate maps from its own `BusinessType`), `GcgPlayerData`,
+  `GcgPushNotify`, `GcgOperateNotify`, `GcgAskDuelReq`, `GcgBackToDuelReq`, `GcgGiveUpReq`,
+  `GCG_DUEL_NOT_FOUND`; multi refuses a deck the engine cannot play and the reply carries that
+  retcode.
+- `032_GAME_SEAM`: intent `EnterDungeon { uid, dungeon_id, point_id }`; 059's
+  `RefreshGroupSuite` (stage 3), which this crate can push since it depends on player-quest.
+- `017_RESOURCES_TABLES`: `Area::Gcg`, the `GcgTables` rows 076 adds plus the ones listed in
+  Data.
+- `071_FEATURE_MATCH`: `PlayerStartMatchReq` and `PlayerConfirmMatchReq` with `MATCH_TYPE_GCG`
+  call this crate's `check_can_match`; 071 sends `PlayerMatchSuccNotify`,
+  `PlayerGCGMatchConfirmNotify` and `PlayerGCGMatchDismissNotify`, and a refusal reaches
+  `on_match_refused` through the game glue.
+- `037_MULTI_MATCH_MP` (matching): a formed GCG team's duel is created by multi and arrives as a
+  `MatchTeamFormed` push, which the game glue hands to `duel::on_match_formed`.
+- `054_PLAYER_BASIC`: `basic::is_open(&World, Entity, OpenStateId) -> bool`;
+  `open_state::{register_cond, recheck}` with `CondKind::GcgLevel`; `PlayerEvent` with
+  `PlayerEventKind::UseOpOnGain { item_id, op, params, count }`, emitted by 055.
+- `055_PLAYER_ITEM`: `item::grant(&mut World, Entity, &[ItemCount], ActionReason) ->
+  GrantReport`, `item::check_cost` and `item::pay`; the virtual item 146 (Invokation exp), which
+  055 does not store and reports in `PlayerEventKind::ItemsObtained`.
+- `058_QUEST_CORE`: `player_quest::state(&World, Entity, QuestId) -> QuestState`, event
+  `QuestStateChanged`; `player_quest::trigger` with `QuestTrigger::GcgLevelWin { level_id }`.
+- `061_WATCHER`: `player_watcher::report(&mut World, Entity, WatcherTriggerType, param, delta)`
+  for 061's GCG rows.
+
+## Design
+
+### Crate layout
+
+```
+crates/open-shen-feature-gcg/
+  build.rs             InternalBuild over proto/
+  proto/save.proto     GcgDeckSystemCompBin, GcgProgressCompBin, GcgChallengeCompBin,
+                       GcgTavernCompBin, GcgActiveDuelCompBin
+  src/lib.rs           PLUGIN and build
+  src/model.rs         components and ids
+  src/intent.rs        LeaveDungeon and the multi intents
+  src/deck.rs          deck rules (pure) and the GCGDS* handlers
+  src/progress.rs      level, exp, level rewards
+  src/challenge.rs     unlock rules, finished challenges, settle application (pure core)
+  src/duel.rs          GcgDuelLink, start, forward, push handling, settle entry point
+  src/invite.rs        PvP guest battle invites inside one world
+  src/tavern.rs        tavern characters (stage 2); tavern scene NPCs (stage 3)
+  src/week.rs          weekly guests (stage 3)
+  src/items.rs         on-gain item ops
+  src/login.rs         data notify burst
+  src/persist.rs       PersistEntry consts
+```
+
+### Components and ids
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GameId(pub u32);                 // GCGGameExcelConfigData id; also every level id
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChallengeId(pub u32);            // GCGChallengeExcelConfigData id
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DeckSlot(pub u32);               // GCGDeckStorageExcelConfigData id, 1..=20
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GcgCardId(pub u32);              // GCGCardExcelConfigData id
+
+/// The duel-time deck sent to multi in `GcgPlayerData`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GcgDeck { pub characters: Vec<GcgCardId>, pub cards: Vec<GcgCardId> }
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct GcgDeckSystem {
+    pub cards: BTreeMap<GcgCardId, OwnedCard>,
+    pub decks: BTreeMap<DeckSlot, Deck>,
+    pub current: Option<DeckSlot>,
+    pub unlocked_slots: BTreeSet<DeckSlot>,
+    pub card_backs: BTreeSet<u32>,
+    pub fields: BTreeSet<u32>,
+}
+pub struct OwnedCard {
+    pub count: u32,
+    pub faces: BTreeSet<u32>,               // unlocked GCGCardFace face types
+    pub face: u32,                          // chosen face, 0 = normal
+    pub proficiency: u32,                   // capped by CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT
+    pub proficiency_rewards: BTreeSet<u32>, // taken indices
+}
+pub struct Deck {
+    pub name: String,
+    pub characters: Vec<GcgCardId>,
+    pub cards: Vec<GcgCardId>,
+    pub card_back: u32,
+    pub field: u32,
+    pub created_at: UnixMillis,
+    pub saved_at: UnixMillis,               // for CONST_VALUE_GCG_DECK_SAVE_CD
+}
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct GcgProgress {
+    pub level: u32, pub exp: u32, pub level_rewards: BTreeSet<u32>,
+    pub matches: BTreeMap<u32, MatchRecord>,  // GCGMatchExcelConfigData id
+    pub ban_match_until: UnixMillis,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MatchRecord { pub refuse_count: u32, pub punish_end: UnixMillis }
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct GcgChallenges {
+    pub finished: BTreeMap<GameId, BTreeSet<ChallengeId>>,
+    pub won: BTreeSet<GameId>,
+    pub world_unlocked: BTreeSet<u32>,      // GCGWorldLevelExcelConfigData ids
+    pub boss_unlocked: BTreeMap<u32, BTreeSet<GameId>>,
+    pub guide_progress: BTreeMap<u32, u32>,
+}
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct GcgTavern {
+    pub characters: BTreeMap<u32, BTreeSet<GameId>>,   // character level id to unlocked levels
+    pub last_duel_won: bool,
+    pub week: WeekState,                                // stage 3
+}
+
+/// Persisted, so a player who relogs mid-duel is told about it (official GCGGameBriefBin).
+#[derive(Component, Clone, Debug)]
+pub struct GcgActiveDuel {
+    pub duel_id: u32, pub verify_code: u32,
+    pub business: BusinessType, pub game_id: GameId,
+    pub custom_params: Vec<u32>,
+}
+
+/// Runtime only, never saved.
+#[derive(Component, Debug)]
+pub struct GcgDuelLink {
+    pub state: LinkState,
+    pub start_ctx: Option<HandlerCtx>,               // answered once multi created the duel
+    pub pending_ops: VecDeque<(u32, HandlerCtx)>,    // op_seq to the request awaiting its rsp
+    pub pending_ask: VecDeque<HandlerCtx>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkState { Creating, Loading, Running, Settling }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BusinessType { Pvp, Match, TavernChallenge, ConstChallenge, WorldChallenge,
+                        BossChallenge, WeekChallenge, BreakChallenge, Quest, GuideGroup, Other }
+```
+
+`BusinessType` maps to the `u32` of `GCGGameBusinessType` when 032's executor builds
+`CreateGcgDuelReq`. `Match` is random player-against-player matching (below). `Gm` is not
+offered. `Arena`, `PveActivity` and `ActivityJourney` belong to activities, which are stub-only:
+a request that would start one answers `FEATURE_CLOSED` and creates nothing.
+
+### Deck rules (`deck.rs`, pure)
+
+```rust
+pub struct DeckLimits { pub cards: usize, pub characters: usize, pub copies: usize,
+                        pub name_len: usize, pub save_cd: Duration }   // CONST_VALUE_GCG_*
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum DeckError {
+    #[error("slot {0:?} is locked")] SlotLocked(DeckSlot),
+    #[error("name longer than {0} characters")] NameTooLong(usize),
+    #[error("saved again before the cooldown")] Cooldown,
+    #[error("card {0:?} is not owned")] NotOwned(GcgCardId),
+    #[error("card {0:?} used {1} times, owned {2}")] NotEnoughCopies(GcgCardId, usize, u32),
+    #[error("card {0:?} is not a {1}")] WrongKind(GcgCardId, &'static str),
+}
+
+/// Validity as the client shows it: sizes, copy limit, kinds; never refuses an incomplete deck.
+pub fn is_valid(deck: &Deck, owned: &GcgDeckSystem, tables: &GcgTables, limits: &DeckLimits)
+    -> bool;
+pub fn check_save(sys: &GcgDeckSystem, slot: DeckSlot, deck: &Deck, tables: &GcgTables,
+    limits: &DeckLimits, now: UnixMillis) -> Result<(), DeckError>;
+/// The duel-time deck: the game row's fixed `cardGroupId` deck, or the current deck.
+pub fn duel_deck(sys: &GcgDeckSystem, game: &GcgGameRow, tables: &GcgTables)
+    -> Result<GcgDeck, StartError>;
+```
+
+A deck may be saved incomplete (the client allows it) and is stored with `is_valid` false; only a
+valid deck can start a duel. Limits come from `CONST_VALUE_GCG_DECK_LIMIT_SIZE` (30),
+`CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3), `CONST_VALUE_GCG_CARD_LIMIT` (2),
+`CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT` (16), `CONST_VALUE_GCG_DECK_SAVE_CD` (300 s).
+
+When the deck system opens (the open state, after `CONST_VALUE_GCG_PRE_QUEST_ID`), the player
+gets the cards and the first deck of `CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK` and slot 1 unlocked,
+as `GCGDeckSystem::onDeckSystemOpen` does.
+
+### Cards from items (`items.rs`)
+
+Materials with `useOnGain` and these `useOp`s are consumed on gain by 055 and reach this crate
+through `r.on_event::<PlayerEvent>` as `PlayerEventKind::UseOpOnGain { item_id, op, params,
+count }`:
+
+| `useOp` | Effect |
+|---|---|
+| `ITEM_USE_GAIN_GCG_CARD` | `cards[param0].count += count`, `GCGDSCardNumChangeNotify`, report `GCG_OBTAIN_CARD` (or `GCG_OBTAIN_CHARACTER_CARD`) |
+| `ITEM_USE_GAIN_GCG_CARD_FACE` | unlock the face of `GCGCardFaceExcelConfigData` for `param0`, `GCGDSCardFaceUnlockNotify` |
+| `ITEM_USE_GAIN_GCG_CARD_BACK` | unlock the back whose `itemId` is the item, `GCGDSCardBackUnlockNotify` |
+| `ITEM_USE_GAIN_GCG_CARD_FIELD` | unlock the field whose `itemId` is the item, `GCGDSFieldUnlockNotify` |
+
+Shops (064) sell these items; nothing here knows about shops.
+
+### Progress and challenges
+
+```rust
+/// Adds exp, levelling through GCGLevelExcelConfigData.
+pub fn add_exp(progress: &mut GcgProgress, levels: &Table<GcgLevelRow>, exp: u32) -> ExpGain;
+pub struct ExpGain { pub levels: Vec<u32>, pub overflow: ExpOverflow }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExpOverflow { None, AtMaxLevel }
+
+pub enum StartTarget { Level { level_type: LevelType, level_id: GameId, config_id: u32 },
+                       TavernCharacter { character_id: u32, level_id: GameId } }
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum StartError {
+    #[error("card game is not open")] NotOpen,
+    #[error("already in a duel")] InDuel,
+    #[error("level {0:?} is locked")] Locked(GameId),
+    #[error("no valid current deck")] NoValidDeck,
+    #[error("unknown level {0:?}")] UnknownLevel(GameId),
+}
+
+pub fn check_start(world: &World, player: Entity, target: &StartTarget, tables: &GcgTables)
+    -> Result<DuelPlan, StartError>;
+
+pub struct DuelPlan { pub business: BusinessType, pub game_id: GameId, pub deck: GcgDeck,
+                      pub custom_params: Vec<u32>, pub dungeon_id: u32, pub point_id: u32 }
+
+/// Which of the `CONST_VALUE_GCG_DUNGEON_ID` dungeons a duel kind loads.
+pub fn duel_dungeon(map: &GcgDungeonMap, business: BusinessType) -> u32;
+
+/// Pure core of the settle; the caller applies the returned grants.
+pub fn settle(ch: &mut GcgChallenges, tavern: &mut GcgTavern, settle: &GcgSettle,
+    tables: &GcgTables) -> SettleResult;
+
+pub struct SettleResult {
+    pub newly_finished: Vec<ChallengeId>,
+    pub rewards: Vec<RewardId>,              // GCGGameRewardExcelConfigData challengeRewardList
+    pub unlocks: Vec<Unlock>,                // boss levels, world challenges, tavern levels
+    pub proficiency: Vec<GcgCardId>,            // character cards that gain one point
+}
+```
+
+`dungeon_id` comes from `duel_dungeon`. The 7.2 `CONST_VALUE_GCG_DUNGEON_ID` lists 2162, 2163 and
+2164, where the official 3.4 `createAndEnterGCGDungeon` read a single id (2162) for every duel.
+Which duel kind loads which table is recovered from the 7.2 client (the dungeon its duel start
+expects per business type) into the `GcgDungeonMap` resource, recording how it was obtained; a kind
+with no recovered entry uses 2162, and the in-game check per kind confirms it.
+
+Unlock rules read the tables' conditions: `GCGGameRewardExcelConfigData.condList` (`GCG_LEVEL` and
+friends), `GCGBossLevelExcelConfigData.unlockCond`, `GCGCharacterLevelExcelConfigData`
+`normalLevelList[].gcgLevel`, `GCGQuestLevelExcelConfigData.questId`. A condition type with no
+implemented check keeps the level locked and logs once at `warn!` (agent). Challenge judgement uses
+`GCGChallengeExcelConfigData` (`type`, `progress`, `isAchieveFail`) against the settle's `stats`
+(the `GcgDuelStats` message below); types with no mapping to a stat are left unfinished (agent).
+
+Experience is the virtual item 146, as official: `PlayerItemComp::addVirtualItem` sends item 146 to
+`PlayerGCGComp::addExp`, so exp arrives through ordinary reward grants. In 7.2, 254
+`RewardExcelConfigData` rows carry item 146 (for example reward 4210004: 100 exp), 56 of them named
+by `GCGGameRewardExcelConfigData.challengeRewardList`. This crate matches
+`PlayerEventKind::ItemsObtained` for item 146 and calls `add_exp` with its count. Levels and their
+rewards (`GCGGrowthLevelTakeRewardReq`, reward of `GCGLevelExcelConfigData.rewardId`) follow. Each
+level gained calls `open_state::recheck(world, player, CondKind::GcgLevel)`; in `init_world` this
+crate registers the `CondKind::GcgLevel` evaluator (param: level), a read of `GcgProgress.level`,
+because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. Exp at the
+max level (`ExpOverflow::AtMaxLevel`) emits `GcgExpOverflowed { uid }`.
+
+### A duel, end to end
+
+NPC duel (world, boss, character, quest, guide levels):
+
+1. `GCGStartChallengeReq { level_id, config_id, level_type }` (or `GCGTCInviteReq` for a tavern
+   character) arrives; the handler is registered with `on_notify` and keeps the `HandlerCtx`.
+2. `check_start`. A refusal answers `GCGStartChallengeRsp` with the retcode at once. Whether
+   076 can play every card of the deck is multi's check: an unplayable deck comes back as the
+   create reply's retcode (step 4).
+3. Insert `GcgDuelLink { state: Creating, start_ctx }`, push intent `CreateDuel { uid, plan,
+   player: GcgPlayerData }`. The game executor calls `R.multi.gcg.duel.create`.
+4. Reply ok: `duel::on_created` stores `GcgActiveDuel`, sets `Loading`, sends the reply's
+   `GCGGameBriefDataNotify { is_new_game: true }`, answers `GCGStartChallengeRsp` (retcode 0),
+   then pushes `EnterDungeon { uid, dungeon_id, point_id }` (032). Reply error: remove the link,
+   answer the request with the mapped retcode.
+5. The client loads the duel table and sends `GCGInitFinishReq`: answered at once with
+   `GCGInitFinishRsp`; intent `ForwardDuelInit` publishes `R.multi.gcg.duel.init`. `Running`.
+6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
+   sent with `Outbox::respond_packet`.
+7. `GCGOperationReq { op, op_seq }`: `(op_seq, ctx)` queued; intent `ForwardDuelOperation`
+   publishes `R.multi.gcg.duel.operate` with the request as a `GamePayload`.
+8. `GcgPushNotify` reaches `duel::on_push(world, uid, packets)` in order. A `GCGOperationRsp`
+   pops the matching `op_seq` and is sent with that ctx's `client_seq`; an unmatched one is
+   dropped at `debug!`. Every other packet goes to `Recipient::Player(uid)` in arrival order.
+9. The game-over pack arrives among the pushes; then multi's `GcgSettle` offline op arrives
+   (`OfflineOpNotify`, or the next login). The game's offline op handler for
+   `OfflineOpKind::GcgSettle` calls `duel::apply_settle`: `settle`, grants through 055, unlocks,
+   proficiency, removes `GcgActiveDuel` and the link, reports the settle watcher kinds
+   (`GCG_CHALLENGE_PROGRESS`, `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`, `GCG_FINISH_*_CHALLENGE`),
+   calls `player_quest::trigger(QuestTrigger::GcgLevelWin { level_id })` on a win, and sends
+   `GCGSettleNotify`. A settle whose `duel_id` and `verify_code` do not match the active duel is
+   still applied, since multi is the authority and the offline op queue makes it exactly once,
+   and logged at `debug!`.
+10. `GCGSettleOptionReq`: `Exit` pushes this crate's `LeaveDungeon { uid }`, which 032 executes
+    with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
+    again for the same or the next level.
+
+Give up: leaving the duel table dungeon, or starting another duel while one is active, pushes
+`GiveUpDuel` (the official `tryGiveUpGame` call sites); multi ends the duel with
+the give-up end reason and the settle follows as in step 9.
+
+Relog mid-duel: `GcgActiveDuel` is saved, so on `PlayerPhase::Login` the burst includes
+`GCGGameBriefDataNotify { is_new_game: false }`. The client's `GCGBackToDuelReq` pushes
+`BackToDuel`; multi re-binds the seat (037). `GCG_DUEL_NOT_FOUND` clears `GcgActiveDuel` and
+answers the client with that retcode; otherwise the link is rebuilt `Running` and `EnterDungeon`
+is pushed again (agent).
+
+PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
+
+1. Host sends `GCGInviteGuestBattleReq { uid }` while both are in the tavern scene
+   (`CONST_VALUE_GCG_TAVERN_SCENE_ID` 1076). Both must have a valid deck and no duel.
+2. The guest gets `GCGInviteBattleNotify { confirm_end_time: now + 30 s }`
+   (`CONST_VALUE_GCG_INVITE_TIME_EXPIRE`); a wall timer (020) expires the invite.
+3. `GCGApplyInviteBattleReq { is_agree }` from the guest; the host gets
+   `GCGApplyInviteBattleNotify`. Agreed: `CreateDuel` with both players, `BusinessType::Pvp`,
+   game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` (10); both follow steps 4 to 10.
+
+Random PvP matching (`BusinessType::Match`), as the official `PlayerGCGComp::checkCanMatch`,
+`GCGBasic::onMatchConfirmRefuse` and the multiserver GCG match pool:
+
+```rust
+pub fn check_can_match(world: &World, player: Entity, match_id: u32, now: UnixMillis)
+    -> Result<(), Retcode>;
+pub fn on_match_refused(progress: &mut GcgProgress, punish: &[Duration], match_id: u32,
+    now: UnixMillis);
+```
+
+1. `PlayerStartMatchReq { match_type: MATCH_TYPE_GCG, match_id }` reaches 071, which calls
+   `check_can_match`, in order: open state `OPEN_STATE_GCG_MATCH` (3302, `OPEN_STATE_NOT_OPEN`);
+   `ban_match_until` passed (`GCG_BAN_MATCH`); a `GCGMatchExcelConfigData` row for `match_id`
+   (`FAIL`); that match's `punish_end` passed (`GCG_MATCH_IN_PUNISH`); then `check_start`'s
+   enter-game checks with the current deck (valid deck, no duel). The player's MP setting is left
+   alone, unlike the other match types.
+2. 071 adds the player as a one-player unit to 037's GCG match pool; two units form a match,
+   071 sends both `PlayerMatchSuccNotify` with `gcg_match_info`, and each answers
+   `PlayerConfirmMatchReq`; 071 sends `PlayerGCGMatchConfirmNotify` for each agree.
+3. Both agree: 037 creates the duel the way `gcg.duel.create` does (`BusinessType::Match`, game
+   `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`, both decks) and pushes `MatchTeamFormed` with its brief
+   to each player's game; the game glue calls `duel::on_match_formed(world, uid, duel)`, and each
+   player follows steps 4 to 10.
+4. A refusal, or a confirm timeout naming the player (071 sends `PlayerGCGMatchDismissNotify` with
+   `MATCH_CONFIRM_TIMEOUT`), reaches `on_match_refused` through the game glue: `refuse_count += 1`,
+   and `punish_end = now + punish[min(old refuse_count, len - 1)]`. The punish list is the match
+   row's `punishTimeList`; the 7.2 rows carry only `id`, so it is recovered from the 7.2 client,
+   with `game.gcg.match_punish_secs` as the fallback (default empty: no punishment, which is what
+   the official code does for an empty list).
+
+```proto
+// added to crates/open-shen-transport/proto/offline_op.proto as oneof field 2 (015)
+message GcgSettle {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 business_type = 3;        // GCGGameBusinessType
+  uint32 game_id = 4;
+  bool is_win = 5;
+  uint32 end_reason = 6;           // GCGEndReason
+  uint32 rounds = 7;
+  repeated uint32 custom_params = 8;
+  GcgDuelStats stats = 9;          // the settled player's stats, plain counters
+  repeated uint32 character_cards = 10;   // the player's characters, for proficiency
+}
+```
+
+`OfflineOpKind::GcgSettle = 2` in the game binary (015's rule: kind equals the oneof number).
+
+### Intents and events
+
+Intents pushed here, executed by the game (`src/open-shen-game/src/multi/gcg.rs`, through 036's
+`ServerCalls`): `CreateDuel`, `ForwardDuelInit`, `AskDuel`, `ForwardDuelOperation`, `GiveUpDuel`,
+`BackToDuel`. Each carries `uid`; replies come back as plain calls on this crate:
+`duel::on_created`, `duel::on_ask_reply`, `duel::on_back_reply`, `duel::on_push`,
+`duel::apply_settle`, all `fn(&mut World, Uid, ...)` that drop at `debug!` when the uid is no
+longer in the world.
+
+Also pushed: 032's `EnterDungeon`, and this crate's own `LeaveDungeon` (a leaf-only intent lives
+in the leaf; 032 executes it).
+
+```rust
+#[derive(Debug)] pub struct LeaveDungeon { pub uid: Uid }
+impl Intent for LeaveDungeon {}
+/// 032 sets `QuestFacts.gcg_exp_overflow` from it.
+#[derive(Debug)] pub struct GcgExpOverflowed { pub uid: Uid }
+impl Event for GcgExpOverflowed {}
+```
+
+Watchers and quests learn about duels, cards and levels through the `player_watcher::report`
+and `player_quest::trigger` calls above; no other event is published, since 061 and 067 cannot
+subscribe to a leaf.
+
+Consumed: `PlayerEventKind::UseOpOnGain` (055), `QuestStateChanged` (058, re-checks quest-gated
+unlocks).
+
+### Packets
+
+Handled (`on_request` unless noted, so the response follows its notifies):
+
+| Request | Response and notifies |
+|---|---|
+| `GCGDSDeckSaveReq` | `GCGDSDeckSaveRsp`; `GCGDSDeckUpdateNotify` |
+| `GCGDSDeleteDeckReq`, `GCGDSChangeCurDeckReq`, `GCGDSChangeDeckNameReq` | matching `Rsp`; `GCGDSCurDeckChangeNotify` on a current change |
+| `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
+| `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
+| `GCGGrowthLevelTakeRewardReq` | item grant notifies, then `Rsp`; `GCGGrowthLevelRewardNotify` |
+| `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
+| `GCGInitFinishReq` | `GCGInitFinishRsp` |
+| `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp` |
+| `GCGOperationReq` (`on_notify`) | multi's packs, then multi's `GCGOperationRsp` |
+| `GCGSkillPreviewAskReq` (`on_notify`) | `GCGSkillPreviewAskRsp`; preview notify (076 stage 5) |
+| `GCGSettleOptionReq`, `GCGClientSettleReq` | matching `Rsp` |
+| `GCGInviteGuestBattleReq`, `GCGApplyInviteBattleReq` | matching `Rsp`; invite notifies |
+| `GCGWorldPlayerGCGStateReq` | `GCGWorldPlayerGCGStateRsp` for every player in the world |
+| `GCGResourceStateNotify` (client) | records `is_complete`; a duel needs it true (agent) |
+
+Login burst (`login_notify` at rank 6800, the official GCG component's slot, so after 054's open
+state notify; order taken from `PlayerGCGComp::notifyAllData`, checked in-game):
+`GCGBasicDataNotify`, `GCGLevelChallengeNotify`, `GCGDSDataNotify`,
+`GCGTCTavernChallengeDataNotify`, `GCGWeekChallengeInfoNotify` (stage 3), `GCGTavernNpcInfoNotify`
+(stage 3), then `GCGGameBriefDataNotify { is_new_game: false }` if a duel is active.
+
+### Stages
+
+1. Deck system, cards from items, login burst, NPC duels for world, character and guide levels,
+   settle with challenges, exp from item 146. Playable only for decks whose cards 076 can run.
+2. Tavern character challenges, PvP guest invites, random PvP matching, boss and quest levels,
+   level rewards.
+3. Weekly guests and tavern scene NPC placement: `GCGWeekRefreshExcelConfigData` and the scene
+   distribution tables have obfuscated fields, located through the 3.4 names of
+   `gcg_week_challenge.cpp` and `gcg_tavern_scene_builder.cpp` in 018's name map; placement drives
+   the tavern group (`CONST_VALUE_GCG_TAVERN_GROUP_ID`) through 059's `RefreshGroupSuite`.
+
+## Persistence
+
+| Tag | Component | Message (`proto/save.proto`, package `open_shen.feature_gcg`) |
+|---|---|---|
+| `feature-gcg/deck-system` | `GcgDeckSystem` | `GcgDeckSystemCompBin` |
+| `feature-gcg/progress` | `GcgProgress` | `GcgProgressCompBin` |
+| `feature-gcg/challenges` | `GcgChallenges` | `GcgChallengeCompBin` |
+| `feature-gcg/tavern` | `GcgTavern` | `GcgTavernCompBin` |
+| `feature-gcg/active-duel` | `GcgActiveDuel` | `GcgActiveDuelCompBin` |
+
+All scope `Player`, `SchemaVersion(1)`, each with a golden test. Field shapes follow the official
+`GCGDeckSystemBin`, `GCGBasicBin`, `GCGLevelChallengeBin`, `GCGTavernBin`, `GCGWeekChallengeBin`
+and `GCGGameBriefBin`, without `app_id` and `thread_index` (multi routing is by subject, not
+recorded in the save). `GcgDuelLink` is never saved. The `GcgSettle` offline op is 015's queue.
+
+## Events and intents
+
+See "Intents and events" above. Crossings: the duel table dungeon is reached by intent (032
+mechanism 2); open states are a direct call down to player-core (same side); everything that
+talks to multi is an intent the game executes.
+
+## Packets
+
+See the table above. Orderings the client depends on: `GCGGameBriefDataNotify` before
+`GCGStartChallengeRsp`, both before the dungeon entry sequence; per operation, multi's packs
+before its `GCGOperationRsp` (037 keeps them in order, this crate forwards in arrival order);
+`GCGSettleNotify` after the last message pack.
+
+## Data
+
+| Table | Use | 7.2 |
+|---|---|---|
+| `GCGCardExcelConfigData`, `GCGCharExcelConfigData`, `GCGCardFaceExcelConfigData`, `GCGDeckBackExcelConfigData`, `GCGDeckFieldExcelConfigData`, `GCGDeckStorageExcelConfigData` | deck system | exist |
+| `GCGGameExcelConfigData`, `GCGGameRewardExcelConfigData`, `GCGChallengeExcelConfigData` | levels, rewards, challenges | exist; every level id is a game id (checked on 7.2 data) |
+| `GCGWorldLevelExcelConfigData`, `GCGBossLevelExcelConfigData`, `GCGCharacterLevelExcelConfigData`, `GCGQuestLevelExcelConfigData`, `GcgOtherLevelExcelConfigData` | level families | exist |
+| `GCGLevelExcelConfigData`, `GCGProficiencyRewardExcelConfigData` | growth and proficiency rewards | exist |
+| `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | partial: refresh weights obfuscated |
+| `MaterialExcelConfigData` (`ITEM_USE_GAIN_GCG_*`), `OpenStateConfigData`, `ConstValueExcelConfigData` (`CONST_VALUE_GCG_*`) | items, gates, limits | exist |
+| `RewardExcelConfigData` rows with item 146 | Invokation exp | exist (254 rows) |
+| `GCGMatchExcelConfigData` | match ids, `punishTimeList` | exist, `id` only; punish list recovered from the 7.2 client, config fallback |
+| `GcgDungeonMap` (recovered) | duel kind to table dungeon | recovered from the 7.2 client; 2162 fallback |
+| Skill scripts | every duel | **blocked** in 076 |
+
+## Tests
+
+Unit tests:
+
+- `a_deck_with_31_cards_is_saved_but_not_valid`
+- `a_third_copy_of_a_card_makes_the_deck_invalid`
+- `saving_a_deck_inside_the_cooldown_fails_with_cooldown`
+- `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`
+- `duel_deck_uses_the_games_fixed_deck_when_it_names_one`
+- `opening_the_deck_system_grants_the_initial_deck_once`
+- `gain_card_ops_add_counts_and_unlock_faces_backs_and_fields`
+- `add_exp_levels_through_the_level_table_and_reports_each_level`
+- `obtaining_item_146_adds_its_count_as_exp`
+- `a_duel_kind_without_a_recovered_dungeon_loads_2162`
+- `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`
+- `refusing_a_match_punishes_by_the_refuse_count_capped_at_the_list_end`
+- `an_empty_punish_list_never_punishes`
+- `an_arena_or_activity_duel_answers_feature_closed`
+- `check_start_refuses_a_locked_level_and_an_invalid_deck`
+- `an_unplayable_deck_reply_answers_the_start_with_its_retcode`
+- `the_gcg_level_cond_reads_the_progress_level`
+- `exp_at_the_max_level_reports_an_overflow`
+- `a_won_settle_triggers_gcg_level_win`
+- `business_type_maps_to_its_proto_number`
+- `settle_finishes_each_challenge_once_and_returns_its_reward`
+- `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`
+- `a_condition_type_without_a_check_keeps_the_level_locked`
+- `operation_rsp_is_sent_with_the_client_seq_of_its_request`
+- `an_unmatched_operation_rsp_is_dropped`
+- `a_settle_for_another_duel_is_still_applied_once`
+- `an_expired_invite_cannot_be_accepted`
+- `every_gcg_save_message_encoding_matches_the_golden_bytes`
+
+In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
+
+- [ ] **In-game:** finish the card game's opening quest; the deck builder opens with the initial
+  deck of three characters and 30 cards, marked valid.
+- [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
+  saved.
+- [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
+- [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
+  loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
+- [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
+  stay done after a relog.
+- [ ] **In-game:** in co-op in the tavern, invite the guest to a duel; the guest gets the prompt
+  with a 30 s timer, accepting loads both into the duel.
+- [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
+  exp bar rises by the reward's amount.
+- [ ] **In-game:** start one duel of each kind (world, character, boss, PvP); each loads the
+  table dungeon the recovered map names, with the right table art.
+- [ ] **In-game:** with two clients, start a random card game match on both; both get the
+  confirm prompt, accepting loads both into one duel; refusing on one client blocks its next
+  match attempt for the punish time.
+- [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
+  screens show correct data without any client error.
+
+## References
+
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/gameserver/src/`):
+  `player/card_game/player_gcg_comp.cpp` (`startSingleGame`, `startMultiGame`,
+  `createAndEnterGCGDungeon`, `onOfflineOpExec`, `settle`, `notifyAllData`, `checkCanEnterGame`,
+  `checkCanMatch`, `onMatchConfirmRefuse`), `player/item/player_item_comp.cpp`
+  (`addVirtualItem`: item 146 to `addExp`), `player/match/player_match_comp.cpp`
+  (`MATCH_TYPE_GCG` in `onPlayerStartMatchReq`, `startMatch`, `onPlayerConfirmMatchReq`),
+  `player/card_game/gcg_deck_system.cpp` (`saveDeck`, `checkDeckValid`, `onDeckSystemOpen`,
+  `addCard`, `unlockCardFace`), `player/card_game/gcg_basic.cpp` (`addExp`, `tryLevelUp`,
+  `invite`, `inviteApply`), `player/card_game/gcg_level_challenge.cpp` (`onSettle`,
+  `checkLevelUnlockCondIsMeet`, `tryUnlockBossChallenge`),
+  `player/card_game/gcg_tavern_challenge.cpp`,
+  `player/card_game/gcg_week_challenge.cpp`, `player/card_game/gcg_tavern_scene_builder.cpp`,
+  `handler/player_gcg_handler.cpp` (every client and server GCG message).
+- hk4e-sources: `multiserver/src/service/match/gcg_match_pool.cpp`, `gcg_match_team.cpp` (the
+  GCG match pool, for 037).
+- hk4e-sources: `hk4e_proto/src/server_only/bin.server.pb.cc` (`PlayerGCGCompBin` and its
+  parts), `bin_common.server.pb.cc` (`OfflineOpGCGSettle`), `cmd_gcg.server.pb.cc`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_gcg.proto` (`GCGDS*`, `GCGStartChallengeReq`,
+  `GCGTCInviteReq`, `GCGSettleNotify`, `GCGInviteGuestBattleReq`, `GCGBasicDataNotify`),
+  `cmd_gcg_common.proto` (`GCGGameBusinessType`, `GCGLevelType`).
+- animegamedata2: `ExcelBinOutput/GCG*ExcelConfigData.json`, `MaterialExcelConfigData.json`,
+  `OpenStateConfigData.json`, `ConstValueExcelConfigData.json`.
+
+## Tasks
+
+- [ ] Report to the lead for 032: the `LeaveDungeon` executor (050's `quit`), the
+  `GcgExpOverflowed` fact writer, and the `BusinessType` to `u32` mapping in the create executor.
+- [ ] `open-shen-resources` rows for the tables in Data (with 076's `GcgTables`), parse tests on
+  inline JSON, and the level-id-is-game-id test on the test pack.
+- [ ] `proto/save.proto` and the golden tests; `persist.rs` entries.
+- [ ] `deck.rs` tests with `todo!()`, implement, then the `GCGDS*` handlers.
+- [ ] `items.rs` with the on-gain op table.
+- [ ] `progress.rs` and `challenge.rs` tests first, implement.
+- [ ] `duel.rs`: link state machine and `on_push` ordering tests; intents; game executors in
+  `src/open-shen-game/src/multi/gcg.rs` with 036's glue.
+- [ ] `login.rs` burst at rank 6800 (report it to 031).
+- [ ] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
+  and the GCG match `punishTimeList`; record how each was obtained.
+- [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
+  `on_match_refused`, `on_match_formed`), boss and quest levels, level rewards; report the
+  `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
+- [ ] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
+  (report them to 018's owner), then `week.rs`, tavern scene builder.
+- [ ] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+None.

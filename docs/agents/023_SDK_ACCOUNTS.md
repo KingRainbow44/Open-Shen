@@ -1,0 +1,1110 @@
+# Human - SDK Accounts
+
+"Auto-create switch, admin create, and registration page. Auto-create & admin create are useful.
+Registration for production deployments."
+
+"Permissions on accounts + API tokens"
+
+"This has some of the code, but Starlight's SDK is also a good reference."
+
+"Account ban (sdk)"
+
+"Account/player delete"
+
+"Key files under `resources/`, no linking"
+
+- Registration page captcha: "Captcha with Cloudflare Turnstile"
+
+---
+
+# Agent - SDK Accounts
+
+## Scope
+
+Builds the account half of `src/open-shen-sdk`:
+
+- the account model on top of `014_DATA_STORAGE`'s rows;
+- account bans (timed or permanent) and account soft delete with a grace period, reactivation and
+  the purge;
+- how accounts carry permission nodes with wildcards (the type and its rules live in
+  `003_TYPES`);
+- session and combo tokens: generation, hashing, expiry, sweeping;
+- password handling: RSA-encrypted passwords from the client, the password policy, Argon2;
+- the failed-login limiter, per account and per client address;
+- the three ways an account is created: `sdk.auto_create`, admin create, the registration page;
+- the minimal web registration page, guarded by Cloudflare Turnstile and a per-address limit;
+- token verification and account and permission lookup served on the broker to gate, game and
+  admin, the change notification, and the bulk permission replace;
+- the authkey the game asks for on `GetAuthkeyReq`, verified by sdk's web pages (063);
+- the global runtime settings table (first user: `025_DISPATCH`'s maintenance windows) and the
+  admin audit table, both in sdk's database and served on the broker;
+- the `country` column 024's GeoIP lookup refreshes on each login.
+
+Human decisions this plan implements, in the ledger's words: config switch `sdk.auto_create`,
+admin API and CLI create, a minimal web registration page served by sdk, passwords hashed with
+Argon2; accounts carry a permission set stored by sdk, chat commands check the caller's
+permissions per command; an account ban is timed or permanent, refused at sdk login, and kicks
+online sessions; an account delete is a soft delete with a grace period and reactivation, then a
+purge; the password key is read from `crypto.keys_dir` (default `resources/keys`).
+
+Left to other plans: the client-facing HTTP endpoints that call this module, their JSON shapes and
+retcodes, the GeoIP lookup itself (`024_SDK_ENDPOINTS`); the admin side of create, permission
+changes, maintenance and audit reads, their gRPC API and the `CreateAccountReq` and
+`SetPermissionsReq` fields, and the guard that a caller grants only nodes it holds (`035_ADMIN`);
+what dispatch does with a maintenance setting (`025_DISPATCH`); the permission names each
+chat command needs (`034_GAME_COMMANDS`); the gate's use of `VerifyTokenRsp` (`027_GATE_ROUTING`);
+uid allocation, region (uid) bans and player delete (`029_DBGATE`); config loading
+(`022_SERVER_FACADE`).
+
+## Depends on
+
+- `014_DATA_STORAGE`: `Store`, `NewAccount`, `AccountRow`, `TokenRow`, `TokenKind`, `DataError`,
+  `create_account`, `account_by_id`, `account_by_username`, `account_by_email`, `update_account`,
+  `insert_token`, `token`, `delete_tokens`, `delete_expired_tokens`, and 014's ban and delete
+  additions: the `account` columns `banned_until` (NULL none, `BAN_PERMANENT` permanent),
+  `ban_reason`, `deleted_at`, `purge_after` on `AccountRow`, and `set_account_ban`,
+  `mark_account_deleted`, `reactivate_account`, `purge_due(now)`, every time a `UnixMillis`
+  (the columns hold milliseconds). Those columns are in 014's `0001_initial`, so this plan's
+  migration `0002_accounts.sql` (014's ledger) adds only `password_changed_at` and 024's
+  `country` on `AccountRow`, and its `0007_sdk_settings_audit.sql` the `setting` and
+  `admin_audit` tables; it also adds `TokenKind::Authkey` (Persistence below). `TokenKind::Registration`
+  is unused here; recommend 014 drops it.
+- `011_TRANSPORT_BROKER`: `Broker`, `Region`, `Rpc`, `Topic`, `Delivery::Queue`, `Request`,
+  `FailStatus`, catalogue lines `G.sdk.token.verify`, `G.sdk.account.get`, `G.sdk.account.create`,
+  `G.sdk.account.set_permissions`, `G.sdk.account.changed`, and the lines this plan adds for 011:
+  `G.sdk.account.ban`, `G.sdk.account.unban`, `G.sdk.account.delete`, `G.sdk.account.reactivate`,
+  `G.sdk.account.replace_permissions`, `G.sdk.authkey.issue`, `G.sdk.authkey.verify`,
+  `G.sdk.setting.list`, `G.sdk.setting.put`, `G.sdk.setting.changed` (fan-out),
+  `G.sdk.audit.append`, `G.sdk.audit.list`. sdk registers for listing only with the node of
+  every region named in `sdk.regions` and is never addressed by instance (011); every rpc is a
+  queue group.
+- `028_NODE`: `Presence::start` and `Presence::stop`; sdk runs one `Presence` per entry of
+  `sdk.regions`, each against that region's node, with its `Scope::Global` identity.
+- `010_INTERNAL_MESSAGES`: naming and evolution rules for `proto/sdk.proto`, and the checked-in
+  lock file of message, field number and type that its test compares the file against.
+- `022_SERVER_FACADE`: `ConfigDoc`, `load_config`, `run`, `start`, `HttpService`.
+- `024_SDK_ENDPOINTS`: `SdkState` and the router this module's page is merged into.
+- `003_TYPES`: `AccountId(u32)`, `Uid`, `UnixMillis`, `Retcode` consts `SUCC`, `FAIL`,
+  `TOKEN_ERROR`, `ACCOUNT_NOT_EXIST`, `ACCOUNT_VEIRFY_ERROR` (the official spelling),
+  `ACCOUNT_FREEZE`, `PermissionSet` with `parse`, `to_db_string`, `allows`, and `PermissionNode`,
+  negated `-node` denials included.
+- `004_CRYPTO`: `hash_password`, `verify_password` (Argon2id, PHC strings), `PasswordKey` with
+  `load(&Path)` and `decrypt(&str) -> Result<String, CryptoError>`, `CryptoError`, the
+  `keys_dir` layout. `022_SERVER_FACADE`: `CryptoConfig { keys_dir }`.
+- Names assumed from plans not yet written:
+  - `035_ADMIN`: `CreateAccountReq { username, email, password, permissions }` and
+    `SetPermissionsReq { account_id, permissions }`; proposed here so sdk can be built first.
+- Crates, checked on crates.io 2026-11-16: `sha2` 0.11.1, `base64` 0.23.1, `rand` 0.10.4,
+  `axum` 0.8.9 (form extractor), `serde` 1.0.229, `serde_json` 1.0.154, `zeroize` 1.9.1 (a
+  direct dependency: `argon2` 0.6.0 enables its own only behind a non-default feature),
+  `reqwest` 0.13.5 (default features, which are rustls on 0.13, plus `form` and `json`; the
+  Turnstile call here and 024's GeoIP share one `reqwest::Client`).
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-sdk/
+  Cargo.toml
+  build.rs                  none: sdk.proto lives in open-shen-transport (010)
+  static/register.html      the registration page, one file; Turnstile's widget is its only script
+  src/lib.rs                SdkConfig, SdkError, load_config, start, run
+  src/main.rs               three lines (022)
+  src/config.rs             SdkConfig and its enums
+  src/accounts/mod.rs       Accounts, AccountError, Created
+  src/accounts/name.rs      Username, Email, NameError
+  src/accounts/password.rs  PasswordPolicy, ClientPassword, PasswordError
+  src/accounts/token.rs     TokenSecret, TokenHash, TokenTtl, IssuedToken
+  src/accounts/limiter.rs   LoginLimiter, LimitKey
+  src/accounts/standing.rs  Standing, bans, delete and reactivate
+  src/accounts/authkey.rs   Authkey, issue and verify
+  src/accounts/sweep.rs     expired token sweep, account purge, audit retention, limiter pruning
+  src/settings.rs           Settings, SettingKey
+  src/audit.rs              Audit, AuditEntry, AuditFilter
+  src/broker.rs             serving G.sdk.*, AccountChangedNotify, SettingChangedNotify
+  src/http/register.rs      GET and POST /account/register, RegisterLimiter
+  src/http/turnstile.rs     Turnstile, TurnstileError
+  src/http/*                024
+crates/open-shen-transport/proto/sdk.proto
+crates/open-shen-data/migrations/{sqlite,postgres}/0002_accounts.sql
+crates/open-shen-data/migrations/{sqlite,postgres}/0007_sdk_settings_audit.sql
+```
+
+### Config
+
+```toml
+[sdk]
+regions = ["dev"]                 # every region whose node lists this sdk (011)
+auto_create = false               # human: the dev switch
+registration = "closed"           # closed | open
+password_transport = "rsa"        # rsa | rsa_or_plain
+default_permissions = []          # granted to every new account
+session_token_ttl_secs = 2592000  # 30 days
+combo_token_ttl_secs = 86400      # 1 day
+authkey_ttl_secs = 86400          # 1 day
+delete_grace_secs = 604800        # 7 days before a deleted account is purged
+login_failures_per_account = 5    # per 15 minutes, then refused until the window passes
+login_failures_per_address = 20   # per 15 minutes; IPv6 counted per /64
+audit_keep_days = 365             # 0 keeps audit rows forever
+[sdk.turnstile]                   # required when registration = "open"
+site_key = "0x4AAAAAAA..."
+secret_env = "TURNSTILE_SECRET"   # or secret = "..."; exactly one of the two
+[sdk.http]
+listen = "0.0.0.0:8080"
+trust_forwarded_for = false       # true behind the Compose proxy
+[sdk.database]                    # 014
+url = "sqlite://data/accounts.db"
+```
+
+```rust
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SdkConfig {
+    #[serde(default)]
+    pub regions: Vec<String>,
+    #[serde(default)]
+    pub auto_create: bool,
+    #[serde(default)]
+    pub registration: Registration,
+    #[serde(default)]
+    pub password_transport: PasswordTransport,
+    #[serde(default)]
+    pub default_permissions: Vec<String>,
+    #[serde(default = "defaults::session_ttl")]
+    pub session_token_ttl_secs: u64,
+    #[serde(default = "defaults::combo_ttl")]
+    pub combo_token_ttl_secs: u64,
+    #[serde(default = "defaults::authkey_ttl")]
+    pub authkey_ttl_secs: u64,
+    #[serde(default = "defaults::delete_grace")]
+    pub delete_grace_secs: u64,
+    #[serde(default = "defaults::login_failures_per_account")]
+    pub login_failures_per_account: u32,
+    #[serde(default = "defaults::login_failures_per_address")]
+    pub login_failures_per_address: u32,
+    #[serde(default = "defaults::audit_keep_days")]
+    pub audit_keep_days: u32,
+    pub turnstile: Option<TurnstileConfig>,
+    // 024's keys: country, geoip, static_dir, announcements, gacha_history_days
+    pub http: SdkHttpConfig,
+    pub database: DatabaseConfig,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnstileConfig {
+    pub site_key: String,
+    pub secret: Option<String>,
+    pub secret_env: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Registration { #[default] Closed, Open }
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PasswordTransport { #[default] Rsa, RsaOrPlain }
+```
+
+`regions` only decides where sdk registers for node's listing: sdk serves every region's
+players either way, since its subjects are global queue groups. `start` runs one `Presence` per
+entry (028); an empty list registers nowhere and logs one `warn!`, since the operator then sees no
+sdk in any region's server list.
+
+`auto_create` stays a boolean because the human named it as a switch. `load_config` fails when
+a `regions` entry fails `Region::new`, is `global` or repeats, when
+`password_transport = "rsa"` and the password key in `crypto.keys_dir` (004's layout; the default
+`resources/keys` holds the committed community key) is missing or does not parse, when a
+`default_permissions` entry does not parse, when a TTL, the grace or a login limit is 0, when
+`registration = "open"` has no `[sdk.turnstile]`, or when the Turnstile section does not set
+exactly one of `secret` and `secret_env` (or the named variable is missing). Cloudflare's
+published test keys (always pass) serve development.
+
+### Account model
+
+An account is the 014 row plus one column from migration `0002`: `password_changed_at` (the
+`password_time` the client shows). `username` is unique and stored lowercased; `email` is
+optional. The ban and delete columns are 014's (Depends on). There are no guest accounts
+(agent): no decision asks for them, and 024's endpoint sweep decides whether the 7.2 client ever
+calls the guest endpoints.
+
+### Names (`name.rs`)
+
+```rust
+/// 3 to 64 bytes of `[a-z0-9_.@+-]` after lowercasing; an email address is a valid username.
+pub struct Username(String);
+/// Contains exactly one `@` with text on both sides, at most 254 bytes, lowercased.
+pub struct Email(String);
+
+impl Username { pub fn parse(raw: &str) -> Result<Self, NameError>; pub fn as_str(&self) -> &str; }
+impl Email { pub fn parse(raw: &str) -> Result<Self, NameError>; pub fn as_str(&self) -> &str; }
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum NameError {
+    #[error("{0} bytes, expected 3 to 64")]
+    Length(usize),
+    #[error("character {0:?} is not allowed")]
+    Character(char),
+    #[error("not an email address")]
+    NotEmail,
+}
+```
+
+A login identifier containing `@` is looked up by email first, then by username; anything else by
+username only (agent). Auto-create stores the identifier as the username, so an email-shaped
+identifier works on the next login either way.
+
+### Passwords (`password.rs`)
+
+```rust
+/// What the client sent; `Encrypted` is base64 of PKCS#1 v1.5 under the password key.
+pub enum ClientPassword<'a> { Encrypted(&'a str), Plain(&'a str) }
+
+// PasswordKey is 004's, loaded once from crypto.keys_dir (default resources/keys)
+
+pub struct PasswordPolicy { pub min_chars: usize, pub max_chars: usize }  // 8 and 128 (agent)
+
+#[derive(Debug, thiserror::Error)]
+pub enum PasswordError {
+    #[error("password does not decrypt: {0}")]
+    Decrypt(CryptoError),           // also bad base64 and non-UTF-8 (PasswordKey::decrypt)
+    #[error("plain passwords are refused (sdk.password_transport = rsa)")]
+    PlainRefused,
+    #[error("password has {0} characters, expected 8 to 128")]
+    Length(usize),
+}
+
+pub(crate) fn reveal(
+    sent: ClientPassword<'_>,
+    key: Option<&PasswordKey>,
+    transport: PasswordTransport,
+) -> Result<Zeroizing<String>, PasswordError>;
+```
+
+- The client encrypts with the public half the patched client carries; the password key in
+  `crypto.keys_dir` is its private half. ma-passport encrypts the account identifier the same
+  way (`024_SDK_ENDPOINTS` calls `reveal` for it too).
+- The policy applies when a password is set (auto-create, registration, admin create), never on
+  login, so an account created under an older policy can still log in (agent).
+- Hashing and verifying run in `tokio::task::spawn_blocking`: Argon2 with the default parameters
+  takes tens of milliseconds of CPU.
+- The revealed password lives in a `Zeroizing<String>` (`zeroize`, a direct dependency) and is
+  never logged.
+
+### Tokens (`token.rs`)
+
+```rust
+/// 32 characters of `[A-Za-z0-9]` from the OS RNG; what the client holds.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TokenSecret(String);
+/// Lowercase hex SHA-256 of the secret; the only form stored (`account_token.token_key`).
+pub struct TokenHash(String);
+
+impl TokenSecret {
+    pub fn generate() -> Self;
+    /// Rejects anything but 32 alphanumerics, so junk never reaches the database.
+    pub fn parse(raw: &str) -> Option<Self>;
+    pub fn hash(&self) -> TokenHash;
+    pub fn expose(&self) -> &str;
+}
+
+pub struct TokenTtl { pub session: Duration, pub combo: Duration }
+
+pub struct IssuedToken { pub secret: TokenSecret, pub expires_at: UnixMillis }
+```
+
+- `Session`: issued by password logins (024), proves the account to the sdk, lives
+  `session_token_ttl_secs`, many per account (one per device).
+- `Combo`: issued by the combo granter login against a live session token, proves the account to
+  the gate, lives `combo_token_ttl_secs` (1 day), one per account (issuing deletes older ones),
+  and stays reusable until it expires, so a reconnect needs no new login.
+
+Only hashes are stored, so a leaked database holds no live token (agent). A token check is
+`store.token(kind, &secret.hash())`, then `row.account_id == claimed && row.expires_at > now`.
+Expiry is fixed at issue; using a token does not extend it (agent).
+
+`sweep.rs` runs `delete_expired_tokens(now)` every hour on every sdk instance (deletes are
+idempotent) and logs the count at `debug!`.
+
+### The account service (`accounts/mod.rs`)
+
+All operations take `now: UnixMillis`, as 014's store does, so tests control time. The config's
+`*_ttl_secs` and `delete_grace_secs` are seconds and convert to milliseconds at the edge
+(`now + secs * 1000`), nowhere else.
+
+```rust
+#[derive(Clone)]
+pub struct Accounts {
+    store: Store,
+    key: Option<Arc<PasswordKey>>,
+    policy: PasswordPolicy,
+    transport: PasswordTransport,
+    auto_create: bool,
+    defaults: PermissionSet,
+    ttl: TokenTtl,                              // session, combo and authkey
+    delete_grace: Duration,
+    limiter: Arc<LoginLimiter>,
+    changed: broadcast::Sender<(AccountRow, AccountChange)>,  // published on G.sdk.account.changed
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountChange { Permissions, Banned, Deleted }
+
+pub enum AccountKey<'a> { Id(AccountId), Username(&'a str) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Created { Existing, AutoCreated }
+
+pub struct Login { pub account: AccountRow, pub session: IssuedToken, pub created: Created }
+
+pub enum NewAccountSource { AutoCreate, Registration, Admin }
+
+pub struct CreateAccount<'a> {
+    pub username: &'a str,
+    pub email: Option<&'a str>,
+    pub password: &'a str,
+    pub permissions: Option<PermissionSet>,   // None: sdk.default_permissions
+}
+
+impl Accounts {
+    pub async fn login_password(&self, identifier: &str, password: ClientPassword<'_>,
+        client: IpAddr, now: UnixMillis) -> Result<Login, AccountError>;
+    pub async fn login_session(&self, account: AccountId, session: &str, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    /// The live session token's account, for 024's verifySToken when `mid` is not an id.
+    pub async fn session_owner(&self, session: &str, now: UnixMillis)
+        -> Result<AccountId, AccountError>;
+    pub async fn issue_combo(&self, account: AccountId, session: &str, now: UnixMillis)
+        -> Result<IssuedToken, AccountError>;
+    pub async fn verify_combo(&self, account: AccountId, combo: &str, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    pub async fn create(&self, new: CreateAccount<'_>, source: NewAccountSource, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    pub async fn get(&self, key: AccountKey<'_>) -> Result<AccountRow, AccountError>;
+    pub async fn set_permissions(&self, account: AccountId, set: PermissionSet, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    /// Every account whose stored set equals `from` gets `to`; returns how many changed.
+    pub async fn replace_permissions(&self, from: &PermissionSet, to: &PermissionSet,
+        now: UnixMillis) -> Result<u32, AccountError>;
+    /// 024 calls it after a lookup that differs from the stored value.
+    pub async fn set_country(&self, account: AccountId, country: &str, now: UnixMillis)
+        -> Result<(), AccountError>;
+    pub async fn ban(&self, account: AccountId, until: BanUntil, reason: &str, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    pub async fn unban(&self, account: AccountId, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    pub async fn delete(&self, account: AccountId, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    pub async fn reactivate(&self, account: AccountId, now: UnixMillis)
+        -> Result<AccountRow, AccountError>;
+    pub async fn issue_authkey(&self, account: AccountId, uid: Uid, region: &Region,
+        now: UnixMillis) -> Result<IssuedToken, AccountError>;
+    pub async fn verify_authkey(&self, authkey: &str, now: UnixMillis)
+        -> Result<AuthkeyOwner, AccountError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AccountError {
+    #[error("name: {0}")]
+    Name(#[from] NameError),
+    #[error("password: {0}")]
+    Password(#[from] PasswordError),
+    #[error("no such account")]
+    UnknownAccount,
+    #[error("wrong password")]
+    WrongPassword,
+    #[error("too many failed logins, retry in {retry_after_secs} s")]
+    Throttled { retry_after_secs: u64 },
+    #[error("token is unknown, expired or belongs to another account")]
+    TokenRejected,
+    #[error("account is banned until {until:?}")]
+    Banned { until: BanUntil },
+    #[error("account is deleted")]
+    Deleted,
+    #[error("registration is closed")]
+    RegistrationClosed,
+    #[error("username is taken")]
+    UsernameTaken,
+    #[error("email is taken")]
+    EmailTaken,
+    #[error("hash: {0}")]
+    Hash(#[from] CryptoError),
+    #[error("storage: {0}")]
+    Store(DataError),        // DataError::UsernameTaken and EmailTaken map to the variants above
+}
+```
+
+`login_password`:
+
+1. `limiter.check(LimitKey::Address(client))`: over the limit is `Throttled`, before any
+   decryption or hashing work.
+2. `reveal` the password (errors are `Password`).
+3. Look the identifier up (Names above). Not found and `auto_create` off: `UnknownAccount`, which
+   counts one failure against the address.
+4. Not found and `auto_create` on: `create(.., AutoCreate)` with the identifier as username. A
+   concurrent creator winning (`UsernameTaken`) means re-read and continue at step 5 (the race
+   Starlight's `AuthService` handles the same way).
+5. Found: `limiter.check(LimitKey::Account(id))` (`Throttled` over the limit), then `verify` on a
+   blocking thread; mismatch is `WrongPassword` and counts one failure against both the account
+   and the address. A match clears the account's failures.
+6. `standing(&row, now)` (below): a banned or deleted account is `Banned` or `Deleted`. The check
+   follows the password check, so a wrong guess learns nothing about the ban.
+7. Issue a session token: insert `TokenRow { kind: Session, expires_at: now + ttl.session }`.
+8. `info!` on auto-create (`auto-created account {id}`); `debug!` on every login. A wrong password
+   logs at `debug!` with the account id, never the identifier, so the log is not a username probe;
+   a throttled login logs at `info!` with the account id or the address.
+
+### Failed-login limiter (`limiter.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum LimitKey { Account(AccountId), Address(IpAddr) }   // IPv6 keyed by its /64
+
+pub struct LoginLimiter {
+    failures: Mutex<HashMap<LimitKey, VecDeque<UnixMillis>>>,   // std lock, never across await
+    per_account: u32,
+    per_address: u32,
+}
+
+pub const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
+
+impl LoginLimiter {
+    /// `Err(retry_after_secs)` once the key holds its limit of failures inside the window.
+    pub fn check(&self, key: LimitKey, now: UnixMillis) -> Result<(), u64>;
+    pub fn fail(&self, key: LimitKey, now: UnixMillis);
+    pub fn clear(&self, key: LimitKey);
+    /// Drops keys whose newest failure left the window; run by `sweep.rs`.
+    pub fn prune(&self, now: UnixMillis);
+}
+```
+
+- Limits are `login_failures_per_account` (5) and `login_failures_per_address` (20) per 15
+  minutes (agent). A sliding window: the refusal lasts until the oldest counted failure is 15
+  minutes old.
+- The address is the one 024 resolves (peer, or the first `X-Forwarded-For` hop behind the
+  proxy). An IPv6 address is reduced to its /64, since one host commonly holds a whole /64.
+- The counters live in memory per sdk instance; several instances behind one proxy each count on
+  their own, so the effective limit is the configured one times the instance count (agent).
+- Only password logins are limited. Session, combo and authkey checks compare 32 random
+  alphanumerics, which no guessing rate reaches.
+
+`login_session`, `issue_combo` and `verify_combo` run the same `standing` check after the token
+check. `issue_combo`: `login_session` first, then `delete_tokens(account, Combo)` and insert a
+fresh one.
+The combo granter request carries the session token and the account id; both must match
+(`TokenRejected` otherwise).
+
+`verify_combo` (the gate path): parse the secret, look it up, compare account and expiry, then
+`account_by_id`. It does not consume the token: the client presents the same combo token again
+when it reconnects (reconnect in-game check below).
+
+`create` is the single creation path:
+
+1. `RegistrationClosed` when `source` is `Registration` and `sdk.registration` is `closed`.
+2. `Username::parse`, `Email::parse` when given, the password policy.
+3. Hash, then `store.create_account(NewAccount { .. })`.
+4. `info!("account {id} created by {source:?}")`.
+
+`set_permissions` updates the row and sends it on `changed` with `AccountChange::Permissions`,
+which `broker.rs` publishes. `replace_permissions` compares `to_db_string` forms, updates each
+matching row in one transaction (014's `replace_account_permissions(from, to, now)`, returning the
+changed rows) and sends one `Permissions` change per changed account. sdk applies no grant guard
+itself: the caller's own set is checked by the admin router before either call (035).
+
+### Bans and deletion (`standing.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BanUntil { Permanent, At(UnixMillis) } // stored as banned_until, BAN_PERMANENT = Permanent
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Standing {
+    Active,
+    Banned { until: BanUntil, reason: String },
+    Deleted { purge_after: UnixMillis },
+}
+
+/// A ban whose time has passed reads as `Active`; deletion wins over a ban.
+pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing;
+```
+
+- `ban` writes `set_account_ban(account, Some(at), reason)` (`BanUntil::Permanent` as
+  `Some(BAN_PERMANENT)`, `At(t)` as `Some(t)`), deletes every session and combo
+  token of the account, and sends `AccountChange::Banned` on `changed`. `unban` clears the
+  columns; nothing is published because no game needs to act.
+- `delete` writes `mark_account_deleted(account, now, now + delete_grace)`, deletes the tokens and
+  sends `AccountChange::Deleted`. The account's player data stays untouched until the purge.
+- `reactivate` within the grace clears `deleted_at` and `purge_after`; after the purge the
+  account is gone and the call is `UnknownAccount`. Only admin (035) reactivates (agent).
+- `sweep.rs` also runs `purge_due(now)` every hour, which removes accounts whose `purge_after`
+  has passed together with their tokens, and logs each purged id at `info!`. Player blobs in each
+  region are purged by dbgate (029) on its own `player_uid` schedule.
+- The kick: each game kicks every online uid of the account on `AccountChangedNotify` with
+  `Banned` or `Deleted` (031). Gate, game and node keep no ban state of their own.
+
+### Authkeys (`authkey.rs`)
+
+The game asks for one on `GetAuthkeyReq` (065, 063); sdk's history pages verify it (024).
+
+```rust
+/// `<region>.<uid>.<32 alphanumerics>`; only the SHA-256 of the whole string is stored.
+pub struct Authkey(String);
+
+pub struct AuthkeyOwner { pub account: AccountId, pub uid: Uid, pub region: Region }
+```
+
+`issue_authkey` refuses a banned or deleted account, inserts `TokenRow { kind: Authkey,
+expires_at: now + authkey_ttl_secs }` and keeps older authkeys (several regions may hold one).
+`verify_authkey` parses region and uid out of the string, checks the hash and expiry, then the
+account's standing.
+
+### Permission nodes
+
+`003_TYPES` owns `PermissionNode`, `PermissionSet` and their matching rules: dotted lowercase
+words, a trailing `.*` granting everything below it, `*` alone granting everything, a leading `-`
+denying a node or a subtree (`*,-admin.*` is everything except admin), stored with
+`to_db_string`. A negation always wins, whatever the order or specificity of the grants beside it
+(003's rule). This plan only uses them:
+
+- `allows(node)` is the only check; sdk never interprets a node itself.
+- The empty set allows nothing. There is no implicit default set at check time; defaults are
+  copied into the row at creation, so what an operator sees in the database is what applies.
+  Changing `sdk.default_permissions` therefore leaves existing accounts alone; the admin CLI moves
+  every account still on the old set to a new one with `replace_permissions` (035).
+- `set_permissions` replaces the whole set; there is no merge operation.
+- Node names sdk and the registration page assign: none. Commands (034) and admin (035) name
+  theirs, and `sdk.default_permissions` (default `""`) lists what a new account gets, denials
+  included.
+
+### Broker operations (`broker.rs`, `proto/sdk.proto`)
+
+`sdk` serves every rpc with `Delivery::Queue(sdk)`; instances share the database and hold no
+state of their own, so any instance answers.
+
+```proto
+syntax = "proto3";
+package open_shen.transport;
+
+message AccountInfo {
+  uint32 account_id = 1;
+  string username = 2;
+  reserved 3;
+  string permissions = 4;     // PermissionSet::to_db_string
+  uint64 created_at_ms = 5;
+  uint64 banned_until_ms = 6; // 0: not banned, u64::MAX: permanent
+  string ban_reason = 7;
+  uint64 deleted_at_ms = 8;   // 0: not deleted
+}
+
+message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
+  uint32 account_id = 1;      // GetPlayerTokenReq.account_uid, parsed by the gate
+  string combo_token = 2;
+}
+message VerifyTokenRsp {
+  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST
+  AccountInfo account = 2;    // set on SUCC
+}
+
+message GetAccountReq {       // G.sdk.account.get, game and admin -> sdk
+  oneof key {
+    uint32 account_id = 1;
+    string username = 2;      // 035 looks accounts up by name
+  }
+}
+message GetAccountRsp {
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST
+  AccountInfo account = 2;
+}
+
+enum AccountChange {
+  ACCOUNT_CHANGE_NONE = 0;
+  ACCOUNT_CHANGE_PERMISSIONS = 1;
+  ACCOUNT_CHANGE_BANNED = 2;
+  ACCOUNT_CHANGE_DELETED = 3;
+}
+
+message AccountChangedNotify { // G.sdk.account.changed, sdk -> every game, fan-out
+  AccountInfo account = 1;
+  AccountChange change = 2;   // BANNED and DELETED: the game kicks (031)
+}
+
+message IssueAuthkeyReq {     // G.sdk.authkey.issue, game -> sdk
+  uint32 account_id = 1;
+  uint32 uid = 2;
+  string region = 3;
+}
+message IssueAuthkeyRsp {
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
+  string authkey = 2;
+  uint64 expires_at_ms = 3;
+}
+message VerifyAuthkeyReq {    // G.sdk.authkey.verify, sdk web pages and game -> sdk
+  string authkey = 1;
+}
+message VerifyAuthkeyRsp {
+  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_FREEZE
+  uint32 account_id = 2;
+  uint32 uid = 3;
+  string region = 4;
+}
+```
+
+Served by sdk for `035_ADMIN`:
+
+```proto
+message CreateAccountReq {    // G.sdk.account.create
+  string username = 1;
+  string email = 2;           // empty: none
+  string password = 3;        // plain; the admin channel is not the client
+  string permissions = 4;     // empty: sdk.default_permissions
+}
+message CreateAccountRsp {
+  int32 retcode = 1;          // SUCC, FAIL with the reason in the envelope error text
+  AccountInfo account = 2;
+}
+message SetPermissionsReq {   // G.sdk.account.set_permissions
+  uint32 account_id = 1;
+  string permissions = 2;
+}
+message SetPermissionsRsp {
+  int32 retcode = 1;
+  AccountInfo account = 2;
+}
+message BanAccountReq {       // G.sdk.account.ban
+  uint32 account_id = 1;
+  uint64 until_ms = 2;        // 0: permanent
+  string reason = 3;
+}
+message AccountIdReq {        // G.sdk.account.unban, .delete, .reactivate
+  uint32 account_id = 1;
+}
+message AccountRsp {          // reply to ban, unban, delete, reactivate
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST
+  AccountInfo account = 2;
+}
+message ReplacePermissionsReq { // G.sdk.account.replace_permissions
+  string from = 1;            // to_db_string of the set to look for; "" matches empty sets
+  string to = 2;
+}
+message ReplacePermissionsRsp {
+  int32 retcode = 1;          // SUCC, FAIL when either set does not parse
+  uint32 changed = 2;
+}
+
+message Setting {
+  string key = 1;             // "maintenance/<region>" (025)
+  string value_json = 2;
+  uint64 updated_at_ms = 3;
+  string updated_by = 4;      // the caller's audit form (035)
+}
+message ListSettingsReq {     // G.sdk.setting.list, dispatch and admin -> sdk
+  string prefix = 1;          // "" lists every setting
+}
+message ListSettingsRsp {
+  int32 retcode = 1;
+  repeated Setting settings = 2;
+}
+message PutSettingReq {       // G.sdk.setting.put, admin -> sdk
+  string key = 1;
+  string value_json = 2;      // empty deletes the setting
+  string updated_by = 3;
+}
+message PutSettingRsp {
+  int32 retcode = 1;          // SUCC, FAIL (bad key, value not JSON or over 16 KiB)
+}
+message SettingChangedNotify { // G.sdk.setting.changed, sdk -> every subscriber, fan-out
+  Setting setting = 1;        // value_json empty: deleted
+}
+
+message AuditEntry {
+  uint64 id = 1;
+  uint64 at_ms = 2;
+  string caller = 3;          // "player 100000001", "console 1", "token ops"
+  string op = 4;
+  string region = 5;
+  uint32 target_uid = 6;      // 0: none
+  string outcome = 7;         // "ok" or the error text
+}
+message AppendAuditReq {      // G.sdk.audit.append, admin router -> sdk
+  AuditEntry entry = 1;       // id ignored
+}
+message AppendAuditRsp { int32 retcode = 1; }
+message ListAuditReq {        // G.sdk.audit.list, admin -> sdk
+  uint64 since_ms = 1;        // 0: no lower bound
+  uint64 until_ms = 2;        // 0: no upper bound
+  string caller = 3;          // "": any
+  uint32 target_uid = 4;      // 0: any
+  uint32 limit = 5;           // 0: 100, at most 1000; newest first
+}
+message ListAuditRsp {
+  int32 retcode = 1;
+  repeated AuditEntry entries = 2;
+}
+```
+
+Failure mapping: a request that does not decode is answered by the broker (`BAD_REQUEST`); an
+`AccountError::Store` is `Request::fail(FailStatus::Internal, ..)`; every other error is a normal
+reply with the retcode in the table:
+
+| Error | Retcode |
+|---|---|
+| `TokenRejected`, unparsable token | `TOKEN_ERROR` |
+| `UnknownAccount`, `Deleted` | `ACCOUNT_NOT_EXIST` |
+| `Banned` | `ACCOUNT_FREEZE` |
+| `Name`, `Password`, `UsernameTaken`, `EmailTaken` | `FAIL`, reason in the error text |
+
+`Throttled` comes only from `login_password`, which is HTTP (024), so no broker reply carries it.
+
+The game caches each online player's `PermissionSet` from `GetAccountRsp` at login and replaces it
+on `AccountChangedNotify` (a cached fact; `034_GAME_COMMANDS` owns the cache), and kicks on
+`BANNED` or `DELETED` (`031_GAME_LOGIN_SAVE`). The gate needs only
+`VerifyTokenRsp.account` (`027_GATE_ROUTING`).
+
+### Runtime settings (`settings.rs`)
+
+Settings an operator changes while running live in sdk's database, the one global database
+(`022_SERVER_FACADE`'s rule). sdk stores and serves them without interpreting a value:
+
+```rust
+/// `[a-z0-9_.-]+` segments joined by `/`, at most 128 bytes.
+pub struct SettingKey(String);
+impl SettingKey { pub fn parse(raw: &str) -> Option<Self>; }
+
+#[derive(Clone)]
+pub struct Settings { store: Store }
+
+impl Settings {
+    pub async fn list(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
+    /// `None` deletes; `Some` must parse as JSON and be at most 16 KiB.
+    pub async fn put(&self, key: &SettingKey, value: Option<&str>, by: &str, now: UnixMillis)
+        -> Result<Option<SettingRow>, SettingError>;
+}
+```
+
+Every successful put publishes `SettingChangedNotify` on `G.sdk.setting.changed`. The only key
+family defined today is `maintenance/<region>` (`025_DISPATCH`: the value is its stop-server
+window; the admin maintenance command writes it, 035).
+
+### Audit (`audit.rs`)
+
+```rust
+#[derive(Clone)]
+pub struct Audit { store: Store, keep: Option<Duration> }   // audit_keep_days, 0 = None
+
+impl Audit {
+    pub async fn append(&self, entry: &AuditEntry) -> Result<u64, DataError>;
+    pub async fn list(&self, filter: &AuditFilter) -> Result<Vec<AuditEntry>, DataError>;
+}
+```
+
+The admin router writes one row per operation, chat and console commands included (035); sdk only
+stores them. `sweep.rs` deletes rows older than `audit_keep_days` every hour.
+
+### Registration page (`http/register.rs`)
+
+```
+GET  /account/register     the form: username, email (optional), password, password again, and
+                           the Turnstile widget
+POST /account/register     application/x-www-form-urlencoded, same fields plus
+                           cf-turnstile-response
+```
+
+```rust
+#[derive(Deserialize)]
+pub struct RegisterForm {
+    pub username: String,
+    #[serde(default)]
+    pub email: String,
+    pub password: String,
+    pub password_again: String,
+    #[serde(rename = "cf-turnstile-response", default)]
+    pub turnstile: String,
+}
+
+pub struct RegisterLimiter { recent: Mutex<HashMap<IpAddr, VecDeque<UnixMillis>>> } // std lock
+
+impl RegisterLimiter {
+    /// At most 5 attempts per address per hour (agent); prunes entries older than an hour.
+    pub fn admit(&self, ip: IpAddr, now: UnixMillis) -> bool;
+}
+```
+
+- With `registration = "closed"` both routes answer 404, so a closed server shows nothing.
+- The page is `static/register.html` (024's override directory may replace it) with two
+  placeholders: `{{message}}`, replaced by a fixed, HTML-escaped message chosen by the outcome
+  ("Account created. You can log in from the game.", "That username is taken.", and so on), and
+  `{{turnstile_site_key}}`, the configured site key, HTML-escaped. User input is never echoed back
+  (agent).
+- The page loads `https://challenges.cloudflare.com/turnstile/v0/api.js` and holds one
+  `<div class="cf-turnstile" data-sitekey="{{turnstile_site_key}}">` inside the form; the widget
+  adds the `cf-turnstile-response` field.
+- POST order: the address limiter (cheapest), then Turnstile, then the form checks and `create`. A
+  failed or missing captcha re-renders the form with HTTP 400 and "The captcha check failed.
+  Please try again."; it counts against the address limit like any other attempt.
+- No cookies and no session, so there is nothing for a cross-site request to ride on; no CSRF
+  token is needed (agent).
+- The address is the peer address, or the first `X-Forwarded-For` hop when
+  `sdk.http.trust_forwarded_for = true` (the Compose proxy).
+- Mismatched passwords and policy failures re-render the form with HTTP 400; success with 201.
+- The form posts the password in plain text, so production serves it over HTTPS at the proxy
+  (`038_COMPOSE_DEPLOY`).
+
+### Turnstile (`http/turnstile.rs`)
+
+```rust
+pub const SITEVERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+#[derive(Clone)]
+pub struct Turnstile {
+    client: reqwest::Client,
+    url: Arc<str>,                   // SITEVERIFY_URL; tests point it at a local stub
+    site_key: Arc<str>,
+    secret: Arc<Zeroizing<String>>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TurnstileError {
+    #[error("no captcha token, or one over 2048 bytes")]
+    Missing,
+    #[error("rejected: {0:?}")]
+    Rejected(Vec<String>),           // Cloudflare's error-codes
+    #[error("siteverify unreachable: {0}")]
+    Unreachable(String),
+}
+
+impl Turnstile {
+    /// POSTs `secret`, `response` and `remoteip` as a form, 5 s timeout.
+    pub async fn verify(&self, token: &str, client_ip: IpAddr) -> Result<(), TurnstileError>;
+}
+
+/// The JSON reply's `success` and `error-codes`; pure, so tested without the network.
+pub(crate) fn read_siteverify(body: &[u8]) -> Result<(), TurnstileError>;
+```
+
+- An empty token or one over 2048 bytes (Cloudflare's maximum) is `Missing` without a call.
+- Fail closed: a timeout, a non-2xx answer or a body that does not parse refuses the
+  registration and logs at `warn!`; tokens are single use, so nothing is retried.
+- The secret never appears in a log line or an error text.
+
+## Persistence
+
+Migration `0002_accounts.sql`, SQLite (Postgres identical with `BIGINT` for `INTEGER`):
+
+```sql
+ALTER TABLE account ADD COLUMN password_changed_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE account ADD COLUMN country TEXT NOT NULL DEFAULT '';   -- ISO 3166 alpha-2, '' unknown
+```
+
+Migration `0007_sdk_settings_audit.sql` (014's ledger), the runtime settings `025_DISPATCH` reads
+and the audit rows `035_ADMIN` writes, both in sdk's database:
+
+```sql
+CREATE TABLE setting (
+    key        TEXT    PRIMARY KEY,        -- SettingKey
+    value      TEXT    NOT NULL,           -- JSON, at most 16 KiB
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT    NOT NULL
+);
+
+CREATE TABLE admin_audit (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         INTEGER NOT NULL,
+    caller     TEXT    NOT NULL,
+    op         TEXT    NOT NULL,
+    region     TEXT    NOT NULL,
+    target_uid INTEGER,                    -- NULL: no target
+    outcome    TEXT    NOT NULL
+);
+CREATE INDEX admin_audit_at ON admin_audit (at);
+```
+
+Additions to `014_DATA_STORAGE`'s types and store:
+
+```rust
+pub struct AccountRow {
+    /* 014 fields, ban and delete columns included */
+    pub password_changed_at: UnixMillis,
+    pub country: String,
+}
+pub enum TokenKind { /* 014 kinds */ Authkey = 4 }
+pub struct SettingRow { pub key: String, pub value: String, pub updated_at: UnixMillis,
+                        pub updated_by: String }
+pub struct AuditRow { pub id: u64, pub at: UnixMillis, pub caller: String, pub op: String,
+                      pub region: String, pub target_uid: Option<Uid>, pub outcome: String }
+
+impl Store {
+    pub async fn replace_account_permissions(&self, from: &str, to: &str, now: UnixMillis)
+        -> Result<Vec<AccountRow>, DataError>;
+    pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError>;
+    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError>;
+    pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError>;
+    pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError>;
+    pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError>;
+}
+```
+
+`token_key` holds `TokenHash`, or the hash of the whole `Authkey` string. The ban and delete
+columns and their operations are 014's. Like every table, `setting` and `admin_audit` exist in
+dbgate's databases too and stay empty there (014's one-schema rule).
+
+## Events and intents
+
+None inside the game. Broker topics, above: `G.sdk.account.changed`, published on a permission
+change (one per account on a bulk replace), a ban and a delete; `G.sdk.setting.changed`, published
+on every setting put or delete.
+
+## Packets
+
+None. Client HTTP is `024_SDK_ENDPOINTS`; `GetPlayerTokenReq` is `027_GATE_ROUTING`.
+
+## Data
+
+None. No resource pack table is read.
+
+## Tests
+
+Unit tests:
+
+- `name.rs`: `usernames_are_lowercased_and_limited_to_the_allowed_characters`,
+  `an_email_address_is_a_valid_username`, `email_needs_exactly_one_at_with_text_on_both_sides`.
+- `standing.rs`: `an_expired_ban_reads_as_active`, `a_permanent_ban_never_expires`,
+  `deletion_wins_over_a_ban`.
+- `authkey.rs`: `an_authkey_carries_its_region_and_uid`,
+  `an_authkey_with_a_malformed_prefix_is_rejected`.
+- `password.rs` (with a 2048-bit test key under `tests/fixtures/`):
+  `an_encrypted_password_is_revealed_with_the_password_key_file`,
+  `a_plain_password_is_refused_under_the_rsa_transport`,
+  `a_plain_password_is_accepted_under_rsa_or_plain`,
+  `a_password_that_is_not_base64_is_rejected`,
+  `the_policy_rejects_passwords_shorter_than_8_or_longer_than_128_characters`.
+- `token.rs`: `generated_tokens_are_32_alphanumerics`,
+  `token_parse_rejects_anything_but_32_alphanumerics`,
+  `the_stored_hash_is_the_lowercase_hex_sha256_of_the_secret`.
+- Permission matching tests belong to `003_TYPES`.
+- `register.rs`: `the_limiter_admits_five_attempts_per_address_per_hour`,
+  `the_limiter_forgets_attempts_older_than_an_hour`,
+  `the_message_placeholder_is_html_escaped`, `the_site_key_placeholder_is_html_escaped`.
+- `limiter.rs`: `an_address_is_refused_after_its_failure_limit_until_the_window_passes`,
+  `an_account_is_refused_after_five_failures_in_fifteen_minutes`,
+  `a_successful_login_clears_the_account_failures`,
+  `ipv6_addresses_in_one_slash_64_share_a_counter`, `prune_drops_keys_outside_the_window`.
+- `turnstile.rs`: `a_success_reply_passes`, `a_failure_reply_carries_the_error_codes`,
+  `a_reply_that_is_not_json_is_unreachable`, `an_empty_or_oversized_token_is_missing`.
+- `settings.rs`: `setting_keys_accept_slash_separated_segments_only`,
+  `a_value_that_is_not_json_or_over_16_kib_is_refused`.
+- `config.rs`: `open_registration_without_turnstile_fails_to_load`,
+  `turnstile_needs_exactly_one_of_secret_and_secret_env`.
+
+Integration tests in `src/open-shen-sdk/tests/accounts.rs` on in-memory SQLite and the in-process
+broker:
+
+- `password_login_with_auto_create_off_rejects_an_unknown_account`
+- `repeated_wrong_passwords_throttle_the_account_before_the_password_is_checked`
+- `password_login_with_auto_create_on_creates_the_account_once`
+- `two_concurrent_auto_creates_of_one_name_yield_one_account`
+- `a_wrong_password_is_rejected_and_issues_no_token`
+- `a_session_token_logs_in_until_it_expires`
+- `session_owner_finds_the_account_of_a_live_session_token`
+- `issuing_a_combo_token_revokes_the_previous_one`
+- `a_combo_token_of_another_account_is_rejected`
+- `verify_token_over_the_broker_returns_the_account_with_its_permissions`
+- `verify_token_with_an_expired_combo_answers_token_error`
+- `get_account_by_username_returns_the_same_account_as_by_id`
+- `a_banned_account_cannot_log_in_until_the_ban_expires`
+- `a_banned_account_is_refused_at_verify_token_with_account_freeze`
+- `banning_an_online_account_publishes_account_changed_with_banned`
+- `a_deleted_account_is_refused_and_reactivation_restores_it`
+- `the_purge_removes_accounts_past_the_grace_period`
+- `an_issued_authkey_verifies_to_its_account_uid_and_region`
+- `an_expired_authkey_answers_token_error`
+- `registration_while_closed_answers_404`
+- `registration_creates_an_account_with_the_default_permissions` (Turnstile replaced by a local
+  stub server whose URL the test passes in)
+- `registration_with_a_rejected_captcha_answers_400_and_creates_nothing`
+- `registration_fails_closed_when_siteverify_is_unreachable`
+- `setting_permissions_publishes_account_changed`
+- `replace_permissions_changes_only_accounts_holding_the_old_set`
+- `a_setting_put_is_listed_by_prefix_and_published_as_changed`
+- `an_empty_setting_value_deletes_it`
+- `audit_entries_list_newest_first_with_the_filters_applied`
+- `the_sweep_deletes_audit_rows_older_than_the_retention`
+- `the_sweep_deletes_only_expired_tokens`
+- `migration_0002_adds_its_columns_to_an_existing_database`
+- `migration_0007_adds_the_setting_and_audit_tables`
+- `load_config_rejects_a_region_named_global_or_listed_twice`
+- `sdk_registers_with_the_node_of_each_configured_region` (fake nodes on the in-process broker)
+
+In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod.rs` and
+`src/http/register.rs`:
+
+- [ ] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name and
+  password; the client passes the login screen, and the sdk log shows `auto-created account`.
+- [ ] **In-game:** with `sdk.auto_create = false`, log in with a name that does not exist; the
+  client shows a wrong account or password message and stays on the login screen.
+- [ ] **In-game:** log in once, quit, start the client again; it logs in without asking for the
+  password (cached session token accepted).
+- [ ] **In-game:** after entering the world, disconnect the network for a minute and reconnect;
+  the client reconnects without returning to the login screen (the combo token is reused).
+- [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account on
+  `/account/register` in a browser after the Turnstile widget passes, then log in with it from the
+  client; the avatar spawns.
+- [ ] **In-game:** enter a wrong password six times in a row on the client's login screen; the
+  sixth attempt shows the too-many-attempts message, and the right password is refused until 15
+  minutes have passed.
+- [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world,
+  then send a permission-gated chat command; it runs without a relog.
+- [ ] **In-game:** ban an account through the admin CLI, then log in with it; the client shows the
+  account frozen message and stays on the login screen.
+- [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
+  disconnected within a second and cannot log in again.
+- [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it
+  and log in; the avatar spawns where it stood.
+
+## References
+
+- Cloudflare Turnstile documentation, server-side validation (`siteverify` form fields,
+  `success` and `error-codes`, 2048-byte tokens, single use, published test keys).
+- Starlight: `Source/Starlight.SDK/Services/AuthService.cs` (two-step session then combo token,
+  Argon2, RSA password decrypt, auto-create race handling),
+  `Source/Starlight.SDK/Database/Models/Account.cs`, `SdkConfig.cs` (`AllowAccountAutoCreate`,
+  `SkipRsaDecryption`, `MinPasswordLength`).
+- hk4e-api: `src/main/java/org/httpsrv/controllers/mdk/Shield.java` (password login, RSA,
+  token issue), `src/main/java/org/httpsrv/database/entity/Account.java`, `Ticket.java`,
+  `src/main/java/org/httpsrv/algorithms/RSA.java` (`DecryptPassword`, PKCS#1 v1.5).
+- AstaPS: `src/main/java/emu/grasscutter/auth/MaPassportAuthenticator.java` (7.2 ma-passport
+  login with RSA-encrypted account and password, auto-create),
+  `src/main/java/emu/grasscutter/auth/DefaultAuthenticators.java` (`SessionKeyAuthenticator`:
+  combo token issued only for a matching session key).
+- Grasscutter: `src/main/java/emu/grasscutter/game/Account.java` (`hasPermission`,
+  `permissionMatchesWildcard`, `-` denials, default permissions merged at check time).
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  `gateserver/src/service/account_sdk_mgr.cpp` (the gate asks the account service to
+  check a combo token before forwarding `GetPlayerTokenReq`; the broker verify replaces it).
+
+## Tasks
+
+- [ ] `0002_accounts.sql` and `0007_sdk_settings_audit.sql` for both backends and their `014`
+  ledger rows, `TokenKind` and store additions, with both migration tests.
+- [ ] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
+  implement; add the test RSA key fixture.
+- [ ] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
+  `start`.
+- [ ] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
+- [ ] `accounts/mod.rs`: write the integration tests above, then `Accounts`, including ban,
+  delete, reactivate and the authkey.
+- [ ] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
+- [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
+  pruning).
+- [ ] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
+  constants for the `G.sdk.*` lines, `broker.rs` with the broker integration tests.
+- [ ] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
+- [ ] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
+- [ ] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+None.

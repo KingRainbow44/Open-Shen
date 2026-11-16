@@ -1,0 +1,1190 @@
+# Human - World Ability Actions
+
+"Official model"
+
+"World first"
+
+"Own resource pack repo"
+
+"World / player / features"
+
+"M3 combat scope"
+
+"Note that a more up-to-date Starlight is at `https://github.com/kitkat-multiverse/Starlight`. I
+cannot guarentee the same level of quality or design, but it's worth having a more up-to-date
+implementation."
+
+---
+
+# Agent - World Ability Actions
+
+## Scope
+
+Builds the config-execution half of `crates/open-shen-world-ability`: the polymorphic config
+types (actions, mixins, predicates, talent mixins, dynamic floats) in `open-shen-resources`, the
+three executor families as tables of functions keyed by config kind, the signature each family
+uses, how crates above world-ability register executors for kinds they own, the list of kinds the
+server executes (taken from the official 3.4 registration, plus the HP debt kinds and two value
+actions from Starlight (kitkat-multiverse)), their implementation stages by usage and roadmap
+milestone, and how every unimplemented kind degrades.
+
+Left to other plans: instances, modifiers, values, local ids and the invoke stream that calls into
+these tables (044); HP, energy, stamina, buffs, kills and share cooldowns that the stage 1
+executors call (042, 043); gadget creation, drops and monster equip parts (048, 049); running
+Lua (046, 053; the Lua intents are defined here); weather state (039); climate meters (no plan,
+blocked); regional play and logic state (activities, stub-only, blocked).
+
+## Depends on
+
+- 044_WORLD_ABILITY_RUNTIME: `ConfigAbility`, `ConfigModifier`, `InvokeSite`, `LocalId`,
+  `Abilities`, `Modifiers`, `ModifierScope`, `InstancedAbilityId`, `InstancedModifierId`,
+  `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `EvalScope`, `eval`, `AbilityError`,
+  `dispatch_entry` (the caller), `TalentParams`, `AbilityStates`, `AbilityState`; `AbilityKey`
+  from `open-shen-resources` `binout/ability.rs` (044 puts it there, re-exported by
+  world-ability); 020's `GrantedTalents` for talent mixins.
+- 042 and 043: `change_hp`, `HpChange`, `HpReason`, `heal`, `HealAmount`, `revive`, `ReviveHp`,
+  `add_energy`, `EnergyGain`, `clear_energy`, `change_stamina`, `kill`, `DieReason`,
+  `add_server_buff`, `del_server_buff`, `BuffId`, `try_start_share_cd`, `ShareCdId`,
+  `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`, `FightProps`,
+  `ElementAura`, `HpGuards`, `Life`, `InCombat` (042's component, written here),
+  `ShieldAbsorbed` (043's event, emitted here).
+- 039_WORLD_SCENE_CORE: `set_weather_area`, `WeatherAreaId`, `EntityKind` (for `ByEntityTypes`).
+- 007_PROTOBUF_COMPILER: the typed `ability_invoke_entry::AbilityData` enum.
+- 020_ECS_CORE: prelude, `Registrar::init_world`, `request` (intents), `emit`, `WorldRng`,
+  `Timers`, `GameData`.
+- 017_RESOURCES_TABLES: `binout/ability.rs` (this plan adds `binout/ability/action.rs`,
+  `mixin.rs`, `predicate.rs`, `talent.rs`, `dynamic.rs`), `MaterialRow.item_use`,
+  `AvatarSkillRow { cost_elem_val, cost_stamina, cd_time }`.
+- Executors registered by other crates (assumed names, owned by those plans):
+  048 `world_gadget::ability::{create_gadget, summon, kill_server_gadget, change_gadget_state,
+  create_moving_platform, drop_subfield}` and the intent `SpawnTrifles`; 049
+  `world_gadget::monster::equip_parts`; 046 `world_group::ability::server_lua_trigger_event`.
+  World-scene is below world-ability and registers nothing.
+- Intents defined here and executed by 053: `GadgetLuaCall`, `AbilityLuaCall` (`exec/lua.rs`).
+- 003_TYPES: `AbilityHash`, `ElementType`, `EntityCategory`, `GroupId`, `AvatarId`; assumed
+  `ItemId`, `FightProp::from_excel_name` (never fails; an unmatched name is `FightProp::Unknown`,
+  which an executor treats as a config error and skips with a throttled `warn!`).
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-resources/src/binout/ability/
+  action.rs      ActionKind, ConfigAction, ActionParams, ActionTarget, TypeName
+  mixin.rs       MixinKind, ConfigMixin, MixinParams
+  predicate.rs   PredicateKind, ConfigPredicate, PredicateParams, Compare
+  talent.rs      TalentKind, ConfigTalentMixin, TalentConfigs
+  dynamic.rs     DynamicFloat, Token, Op
+crates/open-shen-world-ability/src/exec/
+  mod.rs         Executors, ExecError, register, run_action, run_predicates, mixin hooks
+  ctx.rs         ActionCtx, MixinCtx, PredicateCtx, TalentCtx, Trigger
+  target.rs      resolve_targets
+  unimplemented.rs  Unimplemented (log once per kind per world), UnimplementedStats
+  lua.rs         GadgetLuaCall, AbilityLuaCall, GadgetLuaReturned, AbilityLuaReturned
+  actions/hp.rs, actions/energy.rs, actions/stamina.rs, actions/buff.rs, actions/values.rs,
+  actions/skill.rs, actions/log.rs, actions/elem_ball.rs, actions/tag.rs (EntityTags),
+  actions/weather.rs, actions/debt.rs, actions/cook.rs (AbilityCookRequested)
+  mixins/stamina.rs, mixins/shield.rs, mixins/combat.rs, mixins/energy.rs, mixins/debt.rs
+  predicates.rs  the 21 server predicates, FeatureTags
+  talent.rs      talent mixin executors
+```
+
+### Config types (`open-shen-resources`)
+
+Every polymorphic config object has a `$type`. The loader reads each one into its typed struct,
+or keeps it raw when its kind has none, so an unimplemented kind keeps its nested action lists
+(044's local id numbering needs them) and fails nothing:
+
+```rust
+/// Interned `$type` string, kept for logs and for kinds the enum does not name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TypeName(pub Arc<str>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum ActionKind {
+    // one variant per server-executed kind (the 54 below), then:
+    Other,
+}
+impl ActionKind {
+    pub const COUNT: usize;
+    pub fn from_type(name: &str) -> ActionKind;   // unknown names: Other
+}
+
+pub struct ConfigAction {
+    pub kind: ActionKind,
+    pub type_name: TypeName,
+    pub target: ActionTarget,
+    pub predicates: Vec<ConfigPredicate>,
+    pub sub: Vec<Vec<ConfigAction>>,    // nested lists in 044's numbering order
+    pub params: ActionParams,           // typed fields for typed kinds, else the raw object
+}
+
+pub enum ActionParams { Raw(Box<RawValue>), HealHp(HealHpParams), LoseHp(LoseHpParams),
+    KillSelf(KillSelfParams), GenerateElemBall(ElemBallParams), AvatarSkillStart(SkillStartParams),
+    /* one per typed kind */ }
+
+pub struct HealHpParams {
+    pub amount: DynamicFloat,
+    pub by_target_max_hp: DynamicFloat,
+    pub by_caster_max_hp: DynamicFloat,
+    pub by_caster_attack: DynamicFloat,
+    pub ignore_ability_property: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionTarget { SelfEntity, Caster, Target, Owner, OriginOwner, Applier, Team,
+    CurTeamAvatars, CurLocalAvatar, AllPlayerAvatars, SelfAttackTarget, Other(u16) }
+
+pub struct ConfigMixin { pub kind: MixinKind, pub type_name: TypeName,
+    pub sub: Vec<Vec<ConfigAction>>, pub params: MixinParams }
+pub struct ConfigPredicate { pub kind: PredicateKind, pub type_name: TypeName,
+    pub target: ActionTarget, pub params: PredicateParams }
+pub struct ConfigTalentMixin { pub kind: TalentKind, pub type_name: TypeName,
+    pub params: TalentParamsConfig }
+```
+
+`MixinKind`, `PredicateKind` and `TalentKind` follow the `ActionKind` pattern. Parsing is typed
+from the start: every kind the server executes, and every kind that nests action lists (044's
+numbering table), has its own `Deserialize` struct, dispatched on `$type` (serde's internally
+tagged form, which accepts `$type` anywhere in the object). A kind with no struct, relay-only or
+unknown, keeps its object raw (`Box<serde_json::value::RawValue>`) in `ActionParams::Raw` (and
+the mixin, predicate and talent equivalents); its nested action lists are still found for 044's
+numbering, by the recovered field order or file order. All 1,420 files load at start-up; task 2
+records the load time.
+
+```rust
+pub enum DynamicFloat { Const(f32), Key(AbilityKey, Arc<str>), Expr(Box<[Token]>) }
+pub enum Token { Num(f32), Key(AbilityKey, Arc<str>), Op(Op) }
+pub enum Op { Add, Sub, Mul, Div }
+```
+
+JSON forms: a number, a string key, or an array evaluated in postfix order
+(`[0.2, "HealAmount", "MUL"]`). 044's `eval` runs the stack; a malformed expression (stack
+underflow, leftover values) evaluates to 0 with a throttled `debug!`. Talent strings `"%N"` are
+`paramList[N - 1]` of the granting row, resolved when the talent runs, never by `eval`.
+
+### Executor tables (`exec/mod.rs`)
+
+Three families plus talent mixins, each a table of plain function pointers indexed by kind:
+
+```rust
+pub type ActionFn = fn(&mut World, &ActionCtx, &ConfigAction) -> Result<(), ExecError>;
+pub type PredicateFn = fn(&World, &PredicateCtx, &ConfigPredicate) -> bool;
+pub type TalentFn = fn(&mut World, &TalentCtx, &ConfigTalentMixin) -> Result<(), ExecError>;
+
+#[derive(Clone, Copy, Default)]
+pub struct MixinHooks {
+    pub on_added: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
+    pub on_removed: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
+    /// A mixin invoke (`local_id` names the mixin, argument 100 and up).
+    pub on_invoke: Option<fn(&mut World, &MixinCtx, &ConfigMixin, &AbilityData)
+        -> Result<(), ExecError>>,
+    pub on_owner_killed: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
+    pub on_tick: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
+    /// Stage 4: may change the damage before 043 applies it.
+    pub on_being_hit: Option<fn(&World, &MixinCtx, &ConfigMixin, &mut f32)>,
+}
+
+#[derive(Resource)]
+pub struct Executors {
+    actions: Box<[Option<ActionFn>]>,         // ActionKind::COUNT
+    mixins: Box<[MixinHooks]>,                // MixinKind::COUNT
+    predicates: Box<[Option<PredicateFn>]>,   // PredicateKind::COUNT
+    talents: Box<[Option<TalentFn>]>,
+}
+
+impl Executors {
+    pub fn action(&mut self, kind: ActionKind, f: ActionFn) -> Result<(), ExecError>;
+    pub fn mixin(&mut self, kind: MixinKind, hooks: MixinHooks) -> Result<(), ExecError>;
+    pub fn predicate(&mut self, kind: PredicateKind, f: PredicateFn) -> Result<(), ExecError>;
+    pub fn talent(&mut self, kind: TalentKind, f: TalentFn) -> Result<(), ExecError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ExecError {
+    #[error("{0:?} already has an executor")]
+    Duplicate(&'static str),
+    #[error("no target for {0}")]
+    NoTarget(TypeName),
+    #[error("{0}")]
+    Combat(#[from] CombatError),
+    #[error("{0}")]
+    Ability(#[from] AbilityError),
+    #[error("invalid {field} in {kind}")]
+    Invalid { kind: TypeName, field: &'static str },
+}
+```
+
+A table instead of one `match` because the executors for gadget, monster and group kinds live in
+crates above world-ability, which world-ability cannot call (001 section 2). They
+are not traits: each family has one shape and every implementation is a function (agent).
+
+Registration: world-ability's `init_world` inserts `Executors` with its own stage executors.
+Every plugin above it that owns kinds registers them in its own `init_world`, which 020 runs after
+its dependencies:
+
+```rust
+// in world-gadget's init_world
+let mut exec = world.resource_mut::<Executors>();
+exec.action(ActionKind::CreateGadget, ability::create_gadget)
+    .expect("one executor per ability action kind");
+```
+
+The registration set is static code, so a duplicate is a programming error and `expect` names
+that invariant. A compose-your-own server that leaves world-gadget out simply has no executor for
+those kinds; they degrade as below.
+
+### Contexts (`exec/ctx.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trigger { Invoke, ServerHook }
+
+pub struct ActionCtx<'a> {
+    pub trigger: Trigger,
+    pub sender: Option<Entity>,                 // player entity; None for server hooks
+    pub owner: Entity,                          // entity holding the ability instance
+    pub caster: Entity,
+    pub target: Entity,                         // head.target_id, else owner
+    pub ability: InstancedAbilityId,
+    pub modifier: Option<(ModifierScope, InstancedModifierId)>,
+    pub site: LocalId,
+    pub payload: Option<&'a AbilityData>,       // 007's typed ability_data
+}
+pub struct MixinCtx<'a> { pub owner: Entity, pub ability: InstancedAbilityId,
+    pub modifier: Option<(ModifierScope, InstancedModifierId)>, pub site: LocalId,
+    pub sender: Option<Entity>, pub payload: Option<&'a AbilityData> }
+pub struct PredicateCtx { pub owner: Entity, pub caster: Entity, pub target: Entity,
+    pub ability: InstancedAbilityId }
+/// `open_config` and `params` come from one 020 `GrantedTalent` (written by 056 or 057).
+pub struct TalentCtx<'a> { pub entity: Entity, pub open_config: &'a str, pub params: &'a [f32] }
+```
+
+### Lua intents and results (`exec/lua.rs`)
+
+An intent lives in the lowest crate that pushes it (032), so world-ability defines both Lua calls
+and the events that carry their results back; 053 executes the intents and emits the events.
+
+```rust
+#[derive(Clone, Debug)]
+pub struct GadgetLuaCall { pub gadget: Entity, pub function: Arc<str>, pub args: Vec<i64> }
+#[derive(Clone, Debug)]
+pub struct AbilityLuaCall { pub entity: Entity, pub group_id: GroupId, pub function: Arc<str>,
+    pub param: i64 }
+#[derive(Clone, Debug)]
+pub struct GadgetLuaReturned { pub gadget: Entity, pub function: Arc<str>, pub value: i64 }
+#[derive(Clone, Debug)]
+pub struct AbilityLuaReturned { pub entity: Entity, pub function: Arc<str>, pub value: i64 }
+```
+
+The two calls are `Intent`s, the two results `Event`s (020).
+
+### World-ability components used by predicates and actions
+
+```rust
+/// Config feature tags; inserted by 044's `init_creature_abilities` from `ConfigEntity`.
+#[derive(Component, Clone, Debug, Default)]
+pub struct FeatureTags(pub BTreeSet<AbilityHash>);
+/// Entity tags set by `ChangeTag`; sent with `EntityTagChangeNotify`.
+#[derive(Component, Clone, Debug, Default)]
+pub struct EntityTags(pub BTreeSet<AbilityHash>);
+```
+
+`run_action(world, ctx, action)`:
+
+1. `Trigger::Invoke`: the executor runs on `ctx.target` without evaluating the action's
+   predicates or target selection, as the official server does: `commonInvokeEntryDispatch` calls
+   the site's `doAction`, which calls the `AbilityComp::*Handler` directly, and
+   `evaluatePredicates` is called only from server-side mixin hooks
+   (`AbilityModifyDamageMixin::checkConditionAndPredicates`,
+   `AbilityServerFinishWatcherMixin::onKill`). The authority client evaluated them before it sent
+   the invoke.
+2. `Trigger::ServerHook` (server mixins, kills, ticks): evaluate `predicates` with
+   `run_predicates`; resolve `target` with `resolve_targets`; `otherTargets` selection is not
+   implemented and logs once, leaving the primary target.
+3. Look up the executor; none: degrade (below). `Err`: 044 sends
+   `AbilityInvocationFailNotify` with the error's `Display` for invokes, `debug!` for hooks.
+4. Server hooks run nested lists (`sub`) only for kinds whose executor asks for it (`Predicated`
+   is not server-executed, so server hooks never walk client-only structure).
+
+### Degradation
+
+- An unknown `$type` loads as `Other` with its `TypeName`; nested lists are kept; no load error
+  (017 rule).
+- A kind with no executor (unimplemented, or its crate not compiled in): `Unimplemented::note`
+  logs `debug!("ability {kind} not implemented on the server, relayed only")` the first time per
+  world and counts every hit in the world-ability resource
+  `UnimplementedStats(BTreeMap<TypeName, u64>)`, which 030 may read through `WorldHandle::run`.
+  Nothing is sent to the client; the invoke was
+  already forwarded by 044, so peers behave as with any relayed invoke. No
+  `AbilityInvocationFailNotify` goes out, since the official server would have succeeded and a
+  fail notify for it is a client reaction nobody has observed.
+- A predicate with no executor evaluates to `false` and logs once (fail closed for server hooks;
+  invokes never reach it).
+- A mixin with no hooks does nothing; its invokes are forwarded.
+- A talent mixin with no executor logs once; the ability it would have changed keeps its config
+  values.
+
+### Server-executed kinds
+
+From the official `AbilityConfigImplMgr::init` registration (hk4e-sources
+`gameserver/src/ability/config_impl/ability_config_impl_mgr.cpp`): 54 actions, 32 mixins, 21
+predicates, 8 talent mixins. Ability counts are from 7.2 `BinOutput/Ability`. Stage, milestone and
+the crate that registers the executor:
+
+- **S1, M3 combat**: world-ability itself, needs only 042 and 043. HP debts are in S1: M3 scope
+  and server-executed by human decision, though the 3.4 registration predates them, so their rows
+  follow Starlight (kitkat-multiverse) on 7.0 and the debt in-game check.
+- **S2, M3 drops and M2 content**: world-gadget, world-group, script, world-scene.
+- **S3, later milestones**: climate, regional play, activities (M7 and M8+).
+- **S4, M3 combat, behind `[game.combat] recompute_damage`** (off by default): damage recompute
+  (043's `recompute.rs`), skill cooldown tracking and resistances, built with combat. With the
+  switch off, these executors are registered but return at once, so the kinds behave as relayed;
+  with it on, they run as the official server's do.
+
+Actions:
+
+| Kind | Abilities | Stage | Owner | Server behaviour |
+|---|---|---|---|---|
+| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio`; CD tracking S4 |
+| `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `healTag` and `muteHealEffect` (043's packet order); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
+| `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag` |
+| `LoseHP` | 305 | S1 | ability | same amount fields; `lethal: false` stops at 1 HP; `change_hp` with `SubAbility` |
+| `KillSelf` | 4,028 | S1 | ability | `kill(KillSelf)` on the target, after `duration` on a timer |
+| `ReviveAvatar`, `ReviveDeadAvatar` | 9, 24 | S1 | ability | `revive` with the configured ratio or amount |
+| `ReviveElemEnergy` | 275 | S1 | ability | `add_energy(Flat(value))` |
+| `ReviveStamina`, `DeductStamina` | 62, 5 | S1 | ability | `change_stamina` |
+| `AddServerBuff`, `RemoveServerBuff` | 0, 7 | S1 | ability | 043 buffs |
+| `GenerateElemBall` | 300 | S1 | ability, then 048 | count `ceil(baseEnergy * ratio / per_ball)`, `per_ball` from the material's item use param index 1 for `ITEM_USE_ADD_ELEM_ENERGY`, index 0 for `ITEM_USE_ADD_ALL_ENERGY` and `ITEM_USE_ADD_PHLOGISTON`; 21 or more balls spawn nothing, with `warn!`; valid position and rotation from the payload; `dropType BigWorldOnly` only in world scenes, `LevelControl` (or empty) skipped when the scene's level entity config disables element ball drops; intent `SpawnTrifles` for every player in the scene (Starlight (kitkat-multiverse), 7.0, for the indexes, the limit and `LevelControl`) |
+| `AvatarShareCDSkillStart` | 20 | S1 | ability | `try_start_share_cd` |
+| `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, runtime) |
+| `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
+| `SetCrashDamage` | 1 | S1 | ability | damage from the payload's `damage`, bounded as a hit (043 limits) |
+| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write 044's override map or global values so late joiners and later evals see the same numbers; the random value comes from the payload when present, else `WorldRng`; `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (Starlight (kitkat-multiverse), 7.0) |
+| `GetFightProperty` | 179 | S1 | ability | the target's `fightProp` into `GlobalValues`, the override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
+| `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
+| `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
+| `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, `EntityTagChangeNotify` to viewers |
+| `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
+| `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
+| `ExecuteGadgetLua` | 527 | S2 | ability | intent `GadgetLuaCall` on the target gadget (053 runs it) |
+| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall` with the owner's group (053 runs it) |
+| `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event |
+| `UseItem` | 2 | S3 | seam | intent to player-core (item use from an ability) |
+| `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }`, which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
+| `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
+| `ChangeEnviroWeather` | 14 | S3 | ability | 039 `set_weather_area` for the owner's player |
+| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | blocked | none | climate meters have no plan (039); relayed |
+| `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
+| `ModifyAvatarSkillCD` | 102 | S4 | ability | skill cooldown tracking |
+| `AttachAbilityStateResistance`, `AttachElementTypeResistance` | 654, 15 | S4 | ability | state and element resistance lists |
+
+`AddServerBuff`, `ResetAbilitySpecial`, `ResetClimateMeter`, `SetLogicStateValue` and
+`AddLogicStateValue` do not appear in 7.2 ability files; they are kept because gadget, monster or
+level configs may still use them (task 2 counts those folders too).
+
+Mixins (all reached through `on_invoke` unless noted):
+
+| Kind | Abilities | Stage | Owner | Server behaviour |
+|---|---|---|---|---|
+| `CostStaminaMixin` | 39 | S1 | ability | `change_stamina` per invoke (`is_swim`) |
+| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag` |
+| `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
+| `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
+| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); a drop of an avatar's shield value emits 043's `ShieldAbsorbed { uid, amount }` |
+| `AvatarCombatMixin` | 41 | S1 | ability | combat flag on the avatar (042's `InCombat`, not read yet) |
+| `AvatarSteerByCameraMixin`, `DebugMixin` | 58, 1 | S1 | ability | mirror only, `trace!` |
+| `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
+| `ServerFinishWatcherMixin` | 58 | S2 | ability | emit `WatcherFinished { uid, watcher_id }` for the seam to route to 061 |
+| `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
+| `ResistClimateMixin` | 29 | blocked | none | climate resistance; no climate plan (039); relayed |
+| `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
+| `ModifyDamageMixin`, `ModifyDamageCountMixin`, `ModifyBeHitDamageMixin`, `ClampDamageReceivedMixin`, `ElementHittingOtherPredicatedMixin`, `DamageStatisticsMixin`, `EntityDefenceMixin`, `MonsterDefendMixin`, `ModifySkillCDByModifierCountMixin`, `DoActionBySelfModifierElementDurabilityRatioMixin` | 755, 25, 21, 2, 12, 7, 1, 53, 2, 5 | S4 | ability | damage and CD modifiers, `on_being_hit` |
+
+Predicates, all registered by world-ability:
+
+| Kind | Abilities | Stage | Meaning |
+|---|---|---|---|
+| `ByAnd`, `ByAny`, `ByNot` | 249, 1,294, 1,891 | S1 | combinators over nested predicates |
+| `ByTargetIsSelf`, `ByTargetIsCaster` | 63, 27 | S1 | identity |
+| `ByEntityTypes` | 3,839 | S1 | target's kind (039's `EntityKind`) in the list |
+| `ByTargetGlobalValue` | 8,511 | S1 | compare a target global value (`compareType`, `value`, `maxValue`) |
+| `ByTargetHPRatio` | 271 | S1 | compare HP ratio |
+| `ByHasAbilityState` | 133 | S1 | 044 `AbilityStates` |
+| `ByHasElement` | 256 | S1 | 043 `ElementAura` |
+| `ByHasFeatureTag` | 283 | S1 | config feature tags (`FeatureTags`, this crate) |
+| `ByHasShield` | 74 | S1 | a shield mixin is active |
+| `ByUnlockTalentParam` | 506 | S1 | 044 `TalentParams` |
+| `ByCompareWithTarget`, `ByTargetLayoutArea`, `ByTargetForwardAndSelfPosition` | 2, 5, 37 | S1 | values and geometry from 039 transforms |
+| `ByAttackTags`, `ByAttackType`, `ByHitBoxType`, `ByHitElement`, `ByElementReactionType` | 1,589, 64, 34, 477, 11 | S4 | only meaningful with a hit context |
+
+Talent mixins: `AddAbility`, `ModifyAbility` (`paramSpecial` gets `paramDelta` added or
+`paramRatio` multiplied), `UnlockTalentParam`, `ModifySkillCD`, `UnlockControllerConditions` in S1
+by world-ability; `ModifySkillCost` (not in 7.2 talent files) in S4; `AddTalentExtraLevel` and
+`ModifySkillPoint` are read by player-core (056), not executed here.
+
+## Persistence
+
+None. `AffixCooldowns`, `InCombat`, `FeatureTags`, `EntityTags` and shield mirrors are runtime
+state.
+
+## Events and intents
+
+- Intents pushed (executed by the plans named): `SpawnTrifles { scene, item: ItemId, count,
+  pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
+  (seam to 055), `GadgetLuaCall` and `AbilityLuaCall` (defined here, 053).
+- Events defined here: `GadgetLuaReturned`, `AbilityLuaReturned` (emitted by 053).
+- Events emitted: `WatcherFinished { uid, watcher_id }`, 043's `ShieldAbsorbed`,
+  `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
+  068's `cook::ability_cook`, mechanism 1);
+  `EvtBeingHealedNotify` is a packet, not an event.
+
+## Packets
+
+Sent by executors: `EvtBeingHealedNotify` (`HealHP` on a non-avatar, to the target's viewers;
+an avatar heal follows 043's debt order), `ServerGlobalValueChangeNotify` (`GetFightProperty`),
+`ServerUpdateGlobalValueNotify` (`SetGlobalValueV2`),
+`EntityTagChangeNotify` (`ChangeTag`, to the target's viewers), plus whatever 042
+and 043 send for the changes (fight prop, life state, buff notifies). Handled: none directly;
+044's handlers call in.
+
+## Data
+
+`BinOutput/Ability` in 7.2: 1,420 files, 30,359 abilities, **1,997 distinct `$type` values**.
+Classified by where they occur (under `abilityMixins` or `modifierMixins`, under predicate lists,
+under action lists, or in the smaller config families):
+
+| Family | Distinct | Named | Obfuscated | Server-executed |
+|---|---|---|---|---|
+| Actions | 679 | 610 | 69 | 54: 49 of the official 54, 4 from Starlight (kitkat-multiverse), and `RequestEscoffierFood` (068) |
+| Mixins | 855 | 830 | 25 | 33: 31 of the official 32, plus the 2 debt mixins |
+| Predicates | 230 | 111 | 119 | all 21 |
+| Born, direction, target selection, attack shape, misc | 233 | 135 | 98 | none |
+
+`BinOutput/Talent` (146 files) holds 7 talent `$type` values (counts in 044). Everything outside
+the server-executed tables is relayed, which is the official behaviour; the full list follows so a
+later plan can promote a kind with its usage in view. Counts are abilities using the kind. Names
+that are still 11-letter obfuscated keys wait for 018's name map; a kind that must be executed
+and has no name is blocked until then.
+
+Blocked data for S1: only `GenerateElemBall`'s `LevelControl` check, which reads the level
+entity config and waits for 018's 7.2 `LevelEntity` rename table (until then nothing is
+skipped), and two debt configs: in 7.2 `LimitHpDebtsByTagMixin`'s ratio and tag list are
+obfuscated (`LEKFLPFPKLC`, `GLMIOJMEJMA`) and `SwitchHealToHPDebtsMixin`'s heal tag predicate is
+the obfuscated `EKFEGIIACOL`, so until 018's name map names them the cap stays at the default and
+the switch matches no heal. S2 needs 048's gadget configs and 046's Lua (019 notes the 7.2
+scripts are 7.1-era). S4 needs the attack configs that `AttackResult` refers to, which are inside
+the ability files already.
+
+### Type inventory (7.2)
+
+#### Actions, relay only (625)
+
+Used by 100 or more abilities, with the count (83):
+
+```text
+ApplyModifier:12151 AttachModifier:10453 AttachEffect:9739 FireEffect:9274 Predicated:7908
+SetGlobalValue:6767 TriggerAttackEvent:4362 RemoveModifier:4289 AddGlobalValue:3170
+TriggerBullet:2572 SetAnimatorTrigger:2428 RemoveUniqueModifier:2062
+TriggerAbility:1862 SendEffectTrigger:1798 SetGlobalPos:1636 SetAnimatorInt:1555
+SetAnimatorBool:1474 DamageByAttackValue:1109 EnableSceneTransformByName:1083 SetPoseBool:914
+EnablePushColliderName:909 EnableHitBoxByName:708 SetTargetToTargetKey:630
+TriggerThinkInterval:615 SetSelfAttackTarget:543 ActCameraShake:513 ShowReminder:499
+SetAnimatorFloat:478 AddGlobalValueV2:462 SetEffectFollowPath:420 HideUIBillBoard:415 Randomed:413
+SetPoseInt:406 SetMaterialParamFloatByTransform:405 SetGlobalDir:396 TriggerAudioV2:364
+FixedMonsterRushMove:361 AddElementDurability:356 KillGadget:346 TurnDirectionToPos:343
+DoWatcherSystemAction:335 TriggerSetVisible:318 ResetAnimatorTrigger:302 AvatarExitCameraShot:281
+ReTriggerAISkillInitialCD:270 FireSubEmitterEffect:245 TryFindBlinkPointByBorn:244
+AvatarCameraParam:242 RemoveVelocityForce:242 ClearGlobalValue:240 KillGadgetV2:237
+FireHitEffect:230 DoBlink:228 TriggerSetRenderersEnableV2:225 ActCameraRadialBlur:224
+TriggerHideWeapon:222 AddAvatarSkillInfo:218 TriggerAudio:218 ConfigAudioEventOp:211
+SetAISkillCDAvailableNow:206 RemoveAvatarSkillInfo:191 PredicatedBySelectTarget:181
+UseSkillEliteSet:181 TriggerSetRenderersEnable:179 CameraScreenEffect:172
+AvatarExitFocus:170 AvatarEnterFocus:169 EnablePartControl:168 EnableGadgetIntee:166
+DungeonFogEffects:163 EnableGadgetInteeMp:140 DoBlinkByGlobalPos:138 NotifyUI:137
+SetPartControlTarget:135 TriggerSetPassThrough:127 AddChargeBarValue:118 FireAISoundEvent:112
+EnableColliderByName:108 SetGlobalValueListV2:108 EnableHeadControl:107 SetAISkillGCD:107
+ClearEndura:102 EnableHDMesh:100
+```
+
+Used by 10 to 99 abilities (145):
+
+```text
+AvatarEnterCameraShot EnableBulletCollisionPluginTrigger ShowExtraAbility ChangePlayMode
+StartDither SetLockingV3Config SetPartScaleByTransform ChangePhlogiston KillMultiBullet
+TriggerTaunt ControlEmotion AttachUIEffect EnableGadgetExtraButton FixedAvatarRushMove
+SetExtraAbilityState TryFindBlinkPoint CopyGlobalPos RemoveEffect AttachModifierToParent
+ClearLockTarget TriggerSkillEvent ResetAIAttackTarget SetExtraAbilityEnable SetVelocityIgnoreAirGY
+TriggerCrystalLinkAbility ApplyCrystalModifier FireUIEffect ResetAIThreatBroadcastRange
+AddVelocityForce DoActionsLocal EnableAIStealthy SetAIHitFeeling
+TriggerNewElementReactionAttackEvent TriggerSetCastShadow CreateTile AddNyxValue ClearGlobalPos
+SetArkheGrade SetChargeBarValue SetSkillAnchor SetBulletTrackTarget PushInterActionByConfigPath
+SetCollisionPointToGlobalPos ChangeGadgetUIInteractHint EntityDoSkill
+SetCurveProgressInfoToGlobalValue DoDiffActionToTargets SetAiCommandThreatTarget
+SetTimeTrackEventNoteParamToGlobalValue Repeated SetEffectShaderStateMachineState
+ApplyLevelModifier EnableAfterImage ShowUICombatBar RogueBallDamageByAttackValue ChangePlayModeV2
+ForceUseSkillSuccess SetSpecialCamera EnableGadgetSpecialCamera RandomAction TriggerVehicleOff
+TurnDirection ClearLocalGadgets RefreshUICombatBarLayout SendCameraScreenEffectTrigger
+SetCameraEntityDampRatio VehicleSkillStart EnableRocketJump ReviveSpecialEnergy
+DoActionByRayCastTarget SendDungeonFogEffectTrigger SetWeaponAttachPointRealName CallLuaTask
+HideReminder ReportBuriedPoint SetGlobalValueList SetPosDistanceToGlobalValue
+SetTargetNumToGlobalValue MPFireUIEffect RushMove SetCameraLockTime SetLightColorIntensity
+SetNyxValue DummyAction TriggerAISkillCD DoActionByGlobalValue DoActionBySelectTargetsInShape
+SetElementDurabilityToGlobalValue AttachModifierToAbility CopyGlobalValueList SetFollowMove
+SetFollowMoveTargetType TPSToggleAimInput SetCanDieImmediately ActivitySkillShareCDStart
+MPAttachUIEffect RemoveModifierByAbilityStateResistanceID SetEmissionScaler TPSFinishReload
+AvatarSwitchStrafe DungeonFogSpecialEffectsV2 FireLineEffect FixedAvatarFlashMove RestartLCTrigger
+SetAISkillCDMultiplier AvatarExitCurveMove SetAvatarHitBuckets
+SumTargetWeightToSelfGlobalValue TriggerFaceAnimation GadgetRushMove MonsterChessTriggerSkill
+ResetCamera SetNeuronEnable SightObstructDetect EnableEntityTouchHand SetSurroundAnchor
+ForceTriggerJump GrapplingHookRushMove ModifyCurveBaseVelocity SectorCityManeuver ShowScoreText
+IssueCommand SetEntityScale SetInheritVelocity SetNewElementReactionBaseDamageRatioParam
+ShowClimateInfoDialog TriggerAttackTargetMapEvent AddFrequencyShieldCount FirmamentDeformSetLength
+GadgetReborn IgnoreMoveColToRockCol LevelBankAddStuff MPTriggerAttackEvent
+NewElementReactionDamageByAttackValue SetCommandPos SetUICombatBarAsh TPSStartReload
+PostStoryboardEvent ResetAIResistTauntLevel SetMaterialParamVector4ByTransform SetNeuronMute
+SetNyxBarAnimatorTrigger ShowProgressBarAction TPSAvatarWeaponAimRaycast TriggerAISkillGroupCD
+```
+
+Used by 2 to 9 abilities (212):
+
+```text
+AddAISpecialAlertTemperature AddGlobalValueToTarget AttachBulletAimPoint AvatarQuickTransmit
+ChangeShieldValue ChangeUGCRayTag EnableCrashDamage ForceUpdateEffect PlayerTransmitProtectAction
+RogueBallHealHP SetPostProcessEffectParam SetSquadMemberCategory SetTargetAngleToGlobalValue
+ShowCustomDamageText ShowDamageText SyncEntityPositionByNormalizedTime TriggerPlatformCurveMove
+AttachLineEffect AvatarEnterCameraShotByDistance BroadcastNeuronStimulate ClearTile
+DoWatcherSystemStageAction DungeonFogSpecialEffects ModifyVehicleSkillCD PhysicsAddForce
+ResetBornPoint SendEffectTriggerToLineEffect SetGlobalValueByTargetConfigID
+TriggerGadgetInteractive TryEndPluginMove VehicleParamMoveEnterDrop ActionsQueueOnMultiBorn
+DestroyTile DisableAffectedByWorld GetHealAmountToGlobalValue LevelBankRemoveStuff
+SetAnimatorParamToGlobalValue SetLunarisLevel SetSameElementCountToGlobalValue ShowTextMap
+TriggerGadgetInteract TryTriggerTrampolineJump ActivityBreakoutClearSpawnedBricks
+ActivityBreakoutSpawnBrickSuite ActivityBreakoutTeleport ChangeMoonOvergrowValue
+ConfigAudioPositionedEventOp EnableImitationPushColliderName EnablePositionSynchronization
+FireFishingEvent ForceAirStateFly GetDamage LevelBankClearZone MonsterChessChangeLevel
+PlayCutscene RegisterAIActionPoint ReleaseAIActionPoint RogueBallSplitBall
+SetEffectPluginPlacementDetectValidLayer SetEffectPosCheckerArgument SetMPBParamFloat
+SetUICombatBarSpark SetValueToTargetKey TriggerPhlogistonBarFocus TriggerVehicleOn
+UpdateReactionDamage AddFavorabilityValue AvatarForceToSprintDashBS ChangeAvatarByQuest
+DoActionByTargetElementType DrawPlaySetColor GetInteractIdToGlobalValue HideGadgetBubble
+KillOldestGadget PhysicsAddTorque PlayEmoSync RogueBallAttack SetCameraForwardType
+SetHitElementDurabilityToGlobalValue SetPartControlParam SetPoseFloat SetTargetCurveByBuffer
+ShowGadgetBubble SpecialChangeAvatar StartAbsorb TPSMonsterRefreshAim TriggerTPSMonsterShootAudio
+TriggerVoxelRockAttack TryDestoryIceCreature UnlockSkill UpdateWeatherWizardEnergy
+ActivityDigV2ShowScoreJumpWord AddDamageShieldValue ChangeMagnetPower DrawPlayClearBrush
+DrawPlayTriggerSave EnterLevelCurveMove FireGainCrystalSeedEvent ForceTriggerSprintBS HitAir
+KillTrueIceGadget ModifyExtraSkillCD NotifyMagnetOccupiedTarget NotifyUIQte
+ReflectBulletByCollisionPlugin SetAiCommandTarget SetGlobalValueByExtraInfo SetWeaponBindState
+ShowMainPageCoverEffect TPSSupplyAmmo TriggerSetShadowRamp TriggerUGCGadgetMove
+TryTriggerPlatformStartMove VehicleExitCurveMove ActivityBreakoutChangeWallLevel
+ActivityBreakoutStop AvatarForceStopSprint CalcDvalinS04RebornPoint ChangeFollowDampTime
+ChangeTargetGroupCameraTarget EnableAvatarMoveOnWater EnterCameraLock FireAfterImage
+FireCustomMoveEffect FlushCurveMoveByStepInterval GetHorInputDirToTarget GetMaterialParamVector
+MPFireEffect MPTurnDirection MonsterChessTryActiveArtifact MultiplyGlobalValue RogueBallKillGrid
+SendEvtElectricCoreMoveEnterP1 SendEvtElectricCoreMoveInterrupt SetAvatarCanShakeOff
+SetNearestPosIndexToGlobalValue SetShaderKeyword ShiftTransPlayerToCurve
+SnezhnayaTrainChangeToNextGraph StartThrowInPlace TPSReportTempWeapon TriggerAbilityOnEntityReady
+TriggerAuxWeaponTrans TriggerCountCheckEvent TriggerSpecialLevelEffect TryTriggerArcLightSpeedup
+UpdateNewElementReactionOwner WidgetSkillStart ActTimeSlow ActivityDigV2GridDropEntity
+ActivityFilmfestBallGameCreateColorAOE ApplyOrRefreshSameApplierModifier AvatarDoBlink
+AvatarExitClimb AvatarExitViewBias BroadcastAttractNeuronStimulate ChangeColliderSurface
+ClearAIRoute ClearPos ClearShareCD DoActionsByAbilityStartTriggerEvent DoTileAction
+DoWidgetSystemAction EnableHitAutoRedirect FireEffectForStorm FireEventOnEntityReady FireMvMEvent
+FirmamentCarEat FirmamentCarSpitOut ForceCancelAbsorbThrowGadget GetPos
+GetStrafeStaminaToGlobalValue GuidePaimonDisappearEnd HideAimingUI MPFixedAvatarRushMove
+ManipulateDiveStamina ManipulateStrafeStamina ModifySkiffPhysicsParam
+MoonCrystallizeWaterResonance NeferScanNpcEvent PaimonAction PushDvalinS01Process PushPos
+RefreshCycleDropSubfield RefreshEnviroTransitionRatios RemoveOldestUniqueModifier
+RogueBallCollectExpBall SendDungeonFogSpecialEffectTrigger SendWeaponTrigger SetAimAngle
+SetCombatFixedMovePoint SetCurrentScanMagnetIDToGV SetFlowerFieldRollerShaderValueByGV
+SetGalleryInfoToGlobalValue SetGlobalPosByOffsetToTarget SetHitImpulseToGlobalValue
+SetTeamIndexToTargetKey ShowAimingUI SpectacleBuildRecreateGadget StartGuideV2 SwitchLastTPSEquip
+TPSAmmoBoxDispatch TPSCalcShotgunSpread TPSSetCoverPointAnimParam TeasureHuntMarkShow
+TriggerGatherCollect TriggerInputActionCD TriggerLackPhlogistonAnim
+TriggerMoonCrystallizeWaterResonanceBullet TriggerNyxInstant TryBuildIceCreature
+TryFindMotionChangePosByBorn
+```
+
+Used by 1 ability (116):
+
+```text
+ActivityBreakoutChangeMirrorGroupPhaseIndex ActivityBreakoutLaunchBall
+ActivityDigV2GridReplaceEntity ActivityFilmfestBallGameSpawnWave
+ActivityFilmfestBallGameTriggerTeamBuff AddCurDamageLoan AddGlobalPos AttachEffectFirework
+AttachIceCreatureEffectByGV AvatarEnterViewBias BYDSummon BrickMatrixSendHitEvent
+CallPlayerSnezhnayaTrain CaptureAnimal CaptureAnimalByAvatar ChangeResourceGlobalValue
+CinePlayMixologyGadgetCustom ClearElementReactionInfo ClearMovingPlatformRef
+ClearParamMoveVelocity CostAvatarSkillChargeCount DoActionBySelectTargetsInShapeV2
+DoMonsterFixedJump DrawPlayTriggerLoad ElementAttachForActivityGacha ElementCubeEmitterFire
+EnableAvatarFlyStateTrail EnableBodyControl EnableEntityTouchUIAction EnableHitAutoRedirectSpacial
+EnableMainInterface EndLookAtCamera EnterMaglevCurveMove EnterZipLineCurveMove FireChargeBarEffect
+FireEarlyWarningEffectForStorm FireEffectFirework FireMonsterBeingHitAfterImage
+FireTeamButtonEffect FlushUnionPacket ForceCancelTeamAbsorbThrow ForceEnableShakeOffButton
+ForceSyncAvatarAnimation GetDamageShieldRemainValue GetHPHealedToGlobalValue GridSetTargetByOffset
+IceExcavationVoxelRockDestory IgnoreNextAnimSyncCompensation MPBlink MPDamageByAttackValue
+MPTriggerBYDBullet MPTriggerBullet MoleMole.Config.ActCameraRadialBlur
+MoleMole.Config.AttachAbilityStateResistance MoleMole.Config.AttachEffect
+MoleMole.Config.AttachModifier MoleMole.Config.Predicated MoleMole.Config.SetGlobalValue
+MoleMole.Config.TriggerAttackEvent MultiTargetGlobalValueCount NotifyNahidaTrigger
+RecordElementReactionInfo RecordGlobalValue RefreshRainOccluder RegistToStageScript
+RemoveOldestModifier ResetEnviroEular RunGM
+SendDungeonFogSpecialEffectTriggerV2 SendIceCreatureEffectTriggerByGV SendUIEffectAnimator
+SetAIRouteId SetAbilityPropertyToGlobalValue SetActivityMapMark SetAudioRTPC
+SetAvatarElementTypeToGlobalValue SetAvatarSkillLevelToGlobalValue SetAvatarUncrouch
+SetBoxColliderSizeToGV SetCalamityCrystalManagerState SetDvalinS01FlyState
+SetEffectPluginPlacementDetectRange SetEntityCurveFollowInfo SetFirstPersonV2CameraForwardDampTime
+SetFriendshipToGlobalValue SetGPUParticleSystemState SetKeepInAirVelocityForce
+SetLayerAdditiveBaseLayerIndex SetMaglevScanPointToGV SetMaxMoonOvergrowPoint
+SetMoonMirrorRTSclaeType SetMoonOvergrowBarAnimatorTrigger SetOrbitEntityCameraTarget
+SetPaimonLookAtAvatar SetPaimonLookAtCamera SetPaimonTempOffset SetShaderGlobalParamVector4
+SetSquadManagerFormationID ShowPenumbraGiveDialog ShowScreenEffect ShowSupportSkillReminderAction
+SnezhnayaPlayerTrainSetSGV StartLookAtCamera StartPluginThrowMove StartThrowToTarget
+SwitchPivotInMultiPivotCamera SyncToStageScript TPSGadgetShoot TPSTriggerSelectCoverPointAction
+ToNearstAnchorPoint TriggerBoxColliderCutHole TriggerPlayerDie TriggerRemusCatReminder
+TriggerSingleMagnet TriggerWidget WidgetHitTree
+```
+
+Obfuscated names, waiting for 018's name map (69):
+
+```text
+ACAJCCHJEDG ACPEIOBJLKD AELJBEHKFGP AFOGCJPEAGL AHBHONNBMPG AHHAGLJGKDD ANEGGLOPIGK ANFIEDNFIHO
+APGFEGFJLBP BEBFCMEPOBN BHILLHFMPHG BHKHMEDGJGH CKOMHBJACLL CMIECJOHOKI DBGFNDFDIBF DFKBABGIPEH
+DIADBHNCPGO DIAIPAGFECN DLLELNELENL DOGDPAOAJDI EHPLOGLPPAC EKEOKGEKGOG ENDHKAOAKJH ENJGNHAPPGP
+FBADPIEFIBB FCLDMCPOCEG FEKAMHHBLLF FFDKGBFBFJM FKNNJLHBIOD FLPJCANGBNE FOKPKPIIFCG GAHLGCADCKO
+GDNCKMCNDFA GNDGFLDIONL GNLJNLOMNGD HCPCNNBJEMK HDCGKAJPLBH HDEJPILECLE HIEDJBCNLJE HLHAODOBHPK
+ICFEEMGMHCG IEHMBIICEJA IJMCEELGGIH INPLALHENKA IPCEGAOJJJC JACFKHFCKAL JDFKJFKCBNG JEEHAPJPNKK
+JICGOIOFCNJ JJGLLDNNPMF JJJCOKPGFCC KEBEIINPIOE KFOCHCLOOPB KFPPDGEJMDG KHDEMEKNJOE KIBGAKKBNCL
+KPDNPCOELPP LGEEAIEMKPK LGLMGMKLKEC LMFHAOAPGKG LNNMEHKICEK NEOKFIAIKPI OGEHDGGBAOJ OHICAGJPLED
+OIDAEPDOMEP PDGILBJBOOA PICDKHFOLFE PILIKPJOGFP PJILCPCMPMG
+```
+
+#### Mixins, relay only (822)
+
+Used by 100 or more abilities, with the count (52):
+
+```text
+AttachToGadgetStateMixin:4055 AttachToStateIDMixin:2885 AttachModifierToSelfGlobalValueMixin:2697
+AttachModifierToGlobalValueMixin:2207 AttachToNormalizedTimeMixin:1409
+AttachModifierToSelfGlobalValueNoInitMixin:1341 AttachToAnimatorStateIDMixin:1252
+DoActionOnGlobalValueChangeMixin:888 CurLocalAvatarMixinV2:832 AttachActionToModifierMixin:736
+AttachToPoseIDMixin:730 SteerAttackMixin:690 ShaderStateMachineSwitchMixin:689
+AttachToMultiNormalizedTimeMixin:623 LocalAvatarsMixin:481 WidgetMpSupportMixin:458
+AttachToAIAlertnessMixin:440 DoActionByElementReactionMixin:437 ServerUpdateGlobalValueMixin:405
+ButtonHoldChargeMixin:327 WindZoneMixin:285 SwitchSkillIDMixin:283
+DoActionByAnimatorStateIDMixin:272 AttachToGadgetStateMutexMixin:258 EntityInVisibleMixin:255
+HideActionSlotMixin:231 OnAvatarUseSkillMixin:228 TriggerPostProcessEffectMixin:206
+DoActionByStateIDMixin:199 StageReadyMixin:197 CurLocalAvatarMixin:184
+AttachToAbilityStateMixin:182 AttachModifierToHPPercentMixin:181 ReplaceEventPatternMixin:176
+SubTagScanEntityMixin:168 SpawnCameraStateMixin:166 AvatarChangeSkillMixin:162
+RigidBodyFreezeMixin:153 CameraModifierMixin:150 TriggerWeatherMixin:150
+AttachModifierToPredicateMixin:146 VelocityForceMixin:140 PlatformMoveMixin:133
+SteerAttackTraceToPosMixin:133 ApplyInertiaVelocityMixin:130 ThinkIntervalMixin:127
+CameraBlurMixin:120 BillboardV2Mixin:119 DoActionByEventMixin:115
+AttachModifierToHPPercentMixinV2:112 DoActionByPoseIDMixin:111 ChargeBarMixin:104
+```
+
+Used by 10 to 99 abilities (189):
+
+```text
+EffectChangeAlphaMixin DoActionByTeamStatusMixin EntityDitherMixinV2 SkillButtonHoldChargeMixin
+ShaderLerpMixin DoActionByKillingMixin CheckSubTagScanEntityMixin FollowMoveParamOverrideMixin
+EntityDitherMixin OverrideCurveSpeedMixin FollowAttachPointEffectMixin ActivitySkillMixin
+DisableMotionBlurMixin TriggerAudioMixin HomeworldEnterEditorMixin DiePatternSwitchMixin
+LevelCurveMixin RejectAttackMixin ForbidSkillByIDMixin AttachSubEmitterEffectMixin
+TileComplexMixin TimeTrackEventReceiverMixin LocalTeamTriggerMixin WidgetDisableMixin
+PartMoveMixin SingleMagnetMixin SteerAttackTraceMixin AttachModifierToElementDurabilityMixin
+RocketJumpMixin DoActionBySkillEventMixin TPSAttachModifierToCurWeaponMixin RejectAttackMixinV2
+OverrideMassCapMixin ChangeLockTypeMixin DoActionByCreateGadgetMixin
+OverrideCameraModuleParamMixin SetEntityScaleMixin DoActionByGainCrystalSeedMixin
+SendPostionToShaderCutMixin ChangeControlledBulletMoveTypeMixin LevelCurveMoveGVMixin
+ModifyCameraMaxDistanceMixin UIInteractMixin MapGVToAnimationClipTimeMixin SpacialSteerAttackMixin
+DisableMainPageMixin EnableCharacterMoveOnWaterMixin HideTeamEnergyBtnMixin
+AttachToElementTypeMixin DynamicCollisionMixin TimeTrackPlayerMixin ElementOuterGlowEffectMixin
+ForbidAvatarIdleMixin DoActionByEnergyChangeMixin TalkStartMixin UseShootingConfigMixin
+AttachModifierToGVListMixin LocalAttachToGlobalValueMixin RotationFollowCameraMixin
+SyncGVToAudioMixin VehicleButtonHoldChargeMixin DisableChangeAvatarMixin DoActionByNyxInstantMixin
+EntityNoPauseMixin TailListenerToMainCameraMixin ChangeColliderTagMixin
+DoActionBySelfElementReactionMixin HideAvatarSkillMixin BillboardFixedMarkMixin
+CollisionHelperMixin DoActionOnEquipOwnerAndEquipsReadyMixin LaserMixin
+SetAnimatorLayerWeightMixin TDPlayMixinV2 ApplyModifierWithSharedDurabilityMixin
+AttackHittingSceneMixin CustomSkillFieldMixin DoActionBySelfArkheReactionMixin
+ElementConvertToChargeBarValueMixin InvisibleInTalkAndCSMixin SkillCanUseByLTMixin
+ThrowGrapplingHookMixin ApplyCollisionMixin ChangeBillboardMixin ExcludeGravityMixin
+ModifyNewElementReactionDamageMixin SetTrampolineAbilityMixin SwitchTargetFollowMoveMixin
+TriggerResistDamageTextMixin WidgetUseableMixin AttachModifierToPhlogistonMixin
+AttachToContextMixin AttachToDayNightMixin DoActionOnVehicleInteractPostMixin ShowMapBackMixin
+ChangePhlogistonMixin FrequencyShieldBarMixin TriggerWitchTimeMixin
+AttachToAvatarLogicMoveStateMixin AvatarCustomSkillAddMixin BulletMoveParamOverrideMixin
+CameraShakeMixin HPDebtsMixin KeepAvatarBattleStateMixin OverrideBillboardAttachPointMixin
+RaycastSelectTargetMixin RoundTripEffectMixin SimulateSteerInputMixin StreamingModifierMixin
+SwitchVehicleSkillIDMixin AttachModifierToOpenStateMixin AttachToStateGroupNormalizedTimeMixin
+AvatarSpecialMoveMixin EnergyCrystalTargetMixin GrapplingHookMoveStayInPlaceMixin
+InfinitePhlogistonMixin MultiElementShieldUIMixin AbnormalClimateMarkMixin
+AnimatorRotationCompensateMixin DoActionByAimMixinV2 ForbidAvatarFlyMixin
+ModifyElementDecrateMixin PlayerChildGadgetHelperMixin SightObstructDetectMixin DoActionByAimMixin
+AttachToEntityTouchPartMinxin AvatarColliderDisableMixin DoReviveMixin
+EntityTouchHeadFollowMouseMixin InputActionHoldChargeMixin OverrideMonsterMoveSpeedRatioMixin
+RemoveStaminaBasicCostMixin StarSuperconductorCheckFieldMixin UnitDurationMixin
+VehicleSteerByCameraMixin AnimSpeedMultiplierMixin ChangeSnezhnayaFrigidVarMixin DisableUIMixin
+GraffitiAnimatorMixin GrapplingHookMoveMixin PauseEffectMixin SIOHandlerMixin
+SendFocusUINotifyMixin TriggerWidgetMusicGameMixin ActionPanelControllerMixin
+CameraScreenEffectMixin CrossHairMixin NyxValueMonitorMixin SetVehicleStateToGlobalValueMixin
+ShaderSetGlobalValueMixin TPSFireInputMixin TPSFireTriggerMixin TileAttackManagerMixin
+WaterSurfaceEffectMixin ChairPointWatcherMixin ConnectLineMixin DisableRadarHintMixin
+DrawPlayBulletHitMixin DrawPlaySyncMixin EnableNyxSwitchAvatarMixin EntityTriggerMixin
+HittingOtherMixin IgnoreBulletAimPointMixin LaserReceiveMixin OverrideAvatarMoveSpeedRatioMixin
+SelectedPointsMaskMixin ShootFromCameraMixin SwitchPlayModeMixin SwitchSkillIconMixin
+TailListenerToContextEntityMixin AvatarForbidClimbMixin BroadcastGVMixin CameraLockingV3Mixin
+ClampVehicleMoveVelocityMixin DisableNyxBarMixin DisableStaminaAutoRecoverMixin
+DoActionByDamageReceivedMixin EnviroLerpMixin LocalAttachToTriggerCountMixin
+OverrideAttachPointMixin PartFollowMixin PhlogistonAreaMixin ReceiveGVMixin
+ScanEntitySubTagFilterMixin SetPlatfromAvatarNumToGlobalValueMixin SetSkillCanUseInStateMixin
+TPSCombatBaseMixin TpsActivateCrosshairMixin VehicleRestrictMixin
+```
+
+Used by 2 to 9 abilities (321):
+
+```text
+AIPerceptionMixin AttachModifierToSelfSurfaceTypeMixin AvatarCountsMixin BlockTpsUIMixin
+CameraCollisionMixin ChangeNyxValueMixin DoActionOnGlobalValueListChangeMixin
+ForceCanDoActivitySkillMixin GadgetSpeechBubbleMixin MagnetEnergyFlowMixin
+MapGVToEffectParticleSystemTimeMixin MapGVToRotationMixin MonsterLandMixin NyxStateMonitorMixin
+OccupyChairMixin PlacementDetectEffectMixin PreloadAbilityMixin ResistSnezhnayaFrigidMixin
+SetAvatarSkillTypeMixin SetPositionToShaderMixin TDPlayMixinV3 TimeTrackValueReceiverMixin
+WatcherSystemMixin AirFlowMixin AttachModifierByNeuronMixin AttachModifierToSurfaceTypeMixin
+AvatarLevitateMixin AvatarSkillReadyMixin AvatarSpecialMoveSubTypeMixin AvatarStrafeMixin
+CanChangeAvatarAfterSkillMixin CloseForceFieldMixin DoActionByEntityKillMixin
+ForbidAvatarJumpMixin ForbidAvatarSprintMixin ForceFieldPredicatesMixin GVPriorityMixin
+GadgetUpgradeChainMixin OperateEntityMixin OverrideVoiceItemAttrMixin SetAnimStateMoveParamMixin
+SitcomGripMixin SprayGunDriveMoverMixin VehicleFocusMixin VelocityDetectMixin
+AvatarDummyPushColliderDisableMixin ClampAvatarMoveVelocityMixin DamageShieldBarMixin
+EnableEnterLevelCurveMoveMixin EnergyCrystalSourceMixin IceFloorMixin IgnoreCollisionMixin
+ListenMultiPlayerMixin MultiAvatarCountsMixin ScanEntityMixin ShaderLerpOverrideDurationMixin
+ShowPriorityUIMixin StateLayersOverrideMixin TDPlayMixin TPSMonsterAimModifyMixin
+UINotifyAttachToGlobalValueMixin AITargetChangeMixin ActivityBreakoutBossMixin
+AttachModifierToFightPropMixin AttachModifierToUIMixin AttackCostElementMixin
+CustomOuterGlowEffectMixin ElfViewListenerMixin EntityInCombatMixin EraseBrickActivitySubMixin
+FlyGroundDistCheckMixin ForceShowNyxBarMixin GadgetUIInteractHintTextMixin
+LevelTimeScaleControlMixin ListenCurveProgressMixin LunarisLevelLockMixin MuteElementViewMixin
+OnAttackReceivedMixin OverrideCombatLockMixin OverrideRigibodyParamMixin PlayerUidNotifyMixin
+RepeatedAttackEventMixin RocketJumpLimitMixin ScanEntityTagFilterMixin SectorCityManeuverMixin
+SetGVToShaderParamMixin ShamanViewOwnerMixin SyncInputToAnimatorParamMixin
+TPSGadgetCanBeLockByElectricGunMixin ActivityFungusV3Mixin AttachModifierToTargetDistanceMixin
+AttachToWidgetStateMixin AvatarDiveMixin AvatarFollowRouteStateChangeMixin
+AxisRotAgentOverrideSourceMixin BillboardMarkMixin BlockAvatarTurnMixin ChangeFieldMixin
+ChangePickRangeMixin CheckScanEntityMixin DeathZoneMixin DoActionByCreateShieldMixin
+ExtraClimbTagMixin FixedGrapnelMoveMixin ForceCloseToGroundMixin FreeHexenzirkelMixin
+GadgetPhysicsControlMixin IgnoreExtraSurfaceMixin InLevelQTEMixin InterTriggerExtendMixin
+ListenFallOnGroundMixin MonsterFixedWarpingMixin MonsterReadyMixin OverrideActionPanelStateMixin
+OverrideHitImpulseMixin OverrideStickElemUIMixin OverrideTriggerParamMixin
+SetAnimationPauseByAbilityStateMixin ShamanViewTargetMixin SkillDepotIdChangedMixin
+StateAlwaysAnimateMixin SupportSkillMixin TPSBlockCoverMixin TemperatureGrowRateMixin
+ActivityFilmfestBallBoxMixin AlignGlobalValueMixin AnimatorSpeedSyncMixin
+ApplyOverrideAnimeGroupMixin AttachModifierToMultiHPStageMixin BlockAvatarSwimMixin
+BulletSphereCastReflectColliderMixin BuoyantForceMixin CalamityCrystalHitMixin
+ChangeMoonOvergrowMixin CheckVehicleVelocityChangeMixin DisableCombatMoveDropProtectionMixin
+DisableVehicleTurnMixin DoActionByTargetsCountMixin EnablePluginMoveMixin
+EnableSprintOnSurfaceTypeMixin EnableVehicleClimbMixin EnbreakStatisticMixin EnterSneakModeMixin
+EntityDisplacementMixin GrapnelMoveMixin HitBoxFollowAttachPointMixin HitBoxOptimizationMixin
+MultiplyMaterialsWithSequentialSubMeshMixin OceanCurrentOverrideParamMixin
+OverrideGadgetMoveSpeedRatioMixin OverrideVehicleBodyTypeMixin PenumbraInteractMixin
+PluginMoveAbsorberGadgetMixin RecordMovementToGlobalValueMixin ResetEntityPitchMixin
+RetargetScanEntityIconMixin RogueBallShieldGVMixin ScaleVehicleMoveYawSpeedMixin
+SetAnimatorParamByTargetMixin SetRendererParamMixin ShowMoonOvergrowBarMixin
+SphericalWheelRadiusOverrideMixin SprayGunDriveWheelMixin StarSuperconductorFieldMixin
+TPSEntityCanBeAimAssistMixin TpsAimButtonTriggerMixin TransparentSourceMixin
+VehicleChangeSkillMixin VehicleStrafeMixin ActivityFilmfestBallGameMixin
+AttachModifierToClimateMeterMixin AttachModifierToItemCountMixin AttachModifierToSquadNumberMixin
+AttachModifierToTivatTimeMixin AvatarCustomSkillRegistMixin BlockActivitySkillFadeInMixin
+CarpJumpSecondMoveMixin ChangeAvatarDitherCheckTransMixin ControllerTriggerEffectMixin
+CustomBarMixin DamageStatisticsWithPredicatesMixin DisableForceEnterDiveMixin
+DisableMonsterPickedUpMixin DisablePhlogistonBarMixin DisableSwitchRunAndWalkMixin
+DoActionByRayTagMixin DoActionByShieldChangeMixin DrawPlayActivityEliminateMixin
+ElectricCoreLineMixin ElectricCoreMoveMixin EmoSyncKeepDefaultMixin FindValidPointsByPointMixin
+HPMapToShieldMixin IndicatorTargetMixin InputActionUseableMixin InteractTriggerAbilityMixin
+LevelCurveOffsetMoveMixin ModifierApplierRecordMixin ModifyCameraAircraftParamMixin
+ModifyHealMixin MoonOvergrowMonitorMixin NyxValueEndlessMixin OverrideEffectMeshMixin
+OverrideVehicleTurnConfigMixin PeittaaScenePropInteractMixin PerformOperationMixin
+ReplaceFaceAnimationMixin ServerFinishStageWatcherMixin SetForceWalkMixin SkillTypeDisableMixin
+StreamingFollowCameraMixin SurfaceMoveEffectMixin TPSElectricGunAimMixin
+TailListenerToContextEntitySphereDistanceMixin TpsUIMixin TriggerElementSupportMixin
+VehicleSkillDepotChangeMixin WidgetCDSyncMixin WidgetPaintSeelieFakeBtnMixin AbsorbThrowMixin
+ActivityDigV2BombSequenceMixin ActivityDigV2RegionListenMixin ActivitySkillVFXMixin
+AddAvatarTalentMixin AddGlobalValueByAvatarHPChangeMixin ApplyLevelSettingMixin
+AttachModifierToSelfGlobalValueAndTalkStateMixin AttachModifierToWeatherMixin
+AttachToMonsterAirStateMixin AttackChainReceiverMixin AvatarClimbStaminaCostMixin
+AvatarEnableFootIKStateMixin AvatarInDivableWaterMixin AvatarSpecialClimbMixin
+AvatarSteerHorizontalMixin BeyondModifyVehicleMotionParameterMixin
+BeyondPrivateHallEnterTrialMixin CalculateAIRouteLeftDistanceMixin CameraSetReflectionMixin
+ChainKeepFollowMoveMixin CircleBarrageMixin CountCheckEventMixin CustomSkillAnimatorManagerMixin
+CustomizeProgressBarMixin DamageShareMixin DisableCheckJamedOverMonsterMixin
+DisableCineMachineMixin DisableShadowCacheMixin DisableTeamMoonOvergrowBarMixin
+DitherByNormalBetweenCameraMixin DoActionOnTriggerStarSuperconductorFieldMixin
+DrawPlayBoardUpdateMixin DvalinS01PathEffsMixin ElfViewControllerMixin EmptyActionSlotMixin
+EnergyBarMixin EntityOverrideLodMixin FirmamentCarMixin FreeMoonPhaseMixin
+GoldCarpDisperseFogMixin HPBarOverrideMixin HPCorrosionMixin HideTeamAvatarBtnMixin
+HomeworldServerEventMixin HumanDragonCollabPickPhlogistonBallMixin
+LocalAttachToNormalizedTimeMixin LunarisMixin ModifyNewElementReactionDamageCountMixin
+MonopoleTrackObjectMixin MonsterAirMoveFollowAnimatorMixin MonsterDrownIgnoreLimboMixin
+MoonCrystallizeWaterResonanceBulletMixin MuteHitEffectMixin NormalTrackAddForceMixin
+NormalTrackObjectMixin NutcrackerPositionModifyMixin OnParentAbilityStartMixin
+OverrideMoveCullingLevelMixin OverrideMoveEffectMixin OverrideScanEntityScoreConfigMixin
+OverrideSelfScanEntityIconMixin OverrideShaderDataMixin OverrideTPSNormalCameraMixin
+QuestDiscoverMixin RadarHintEffMixin RainOccluderThresholdMixin RecordElementReactionInfoMixin
+ReverseInputMixin RollerCoasterGVMixin RollerCoasterStationMixin RoundTripSingleMagnetMixin
+ScanEntityAnchorMixin SelectedPointRadiusOverrideMixin SelfAddDurabilityMixin
+SetAnimatorAvatarIKMixin SetAvatarVehicleStateToGlobalValueMixin
+SetEntityToEffectAnimatorParamMixin SetOverrideLocalBoundsMixin ShaderCutPlaneMixin
+SkillHighLightMixin SkillLeftOverrideMixin SnezhnayaFrigidDisableResistMixin
+SnezhnayaFrigidMuteMixin SpacialFloatMixin SpecialStateTimerMixin SpoutForceMixin SpringJointMixin
+SquadManagerMoveMixin SteerAttackMoveMixin TPSInfiniteMagazineAmmoMixin
+TPSSelectCoverPointMixin TPSTrackingDataMixin TornadoMixin TpsHideCombatBarMixin
+TpsMonsterSniperAimMixin TreasureHuntMarkShowMixin TryEnterVehicleMixin TumbleweedMoveMixin
+VehicleFlySpeedRatioMixin WallMagnetMixin ZipLineMixin
+```
+
+Used by 1 ability (235):
+
+```text
+AbsorbThrowGadgetMixin ActivityButtonHoldChargeMixin ActivityDigV2GridReplaceMixin
+ActivityDigV2LevelManagerMixin ActivityFilmfestBallGateMixin ActivityFungusMixin
+ActivityLanV3ShadowGameScreenMixin ActivityShowMarkMixin AddAvatarInCDMixin
+AddSubTagScanEntityInAreaMixin AddTemporaryTpsWeaponMixin AirSpecialMoveSpeedRatioMixin
+ApepFlatControlMixin ArcLightTrackDetectMixin AreaLevelOverrideMixin
+AttachModifierByActivityGachaStageMixin AttachModifierToCostumeTypeMixin
+AttachModifierToCurCutSceneMixin AttachModifierToDiveVolumeMixin
+AttachModifierToFavorabilityValueMixin AttachModifierToFlyCloakTypeMixin
+AttachModifierToOpenStateValueMixin AttachModifierToOrnamentMixin
+AttachModifierToSelfGlobalValueAndTalkStateNoInitMixin AttachToPlayStageMixin
+AttachToVehicleParamMoveStateMixin AttachToWeaponOverrideMixin AttackChainMixin
+AttackReviveEnergyMixin AutoDefenceMixin AvatarAutoEnterSprintMixin AvatarCanNyxSwitchMixin
+AvatarCloseFootPrintMixin AvatarCombatMoveSlipToAirMixin AvatarDieTeleportReviveMixin
+AvatarFluidAgitatorMixin AvatarFocusParamOverrideMixin AvatarForbidClimbJumpMixin
+AvatarInsideCabinEnvironmentMixin AvatarLockForwardFlyMixin AvatarOnSnezhnayaTrainMixin
+AvatarSkillCanUseInAimMixin AvatarStrafeFuelMixin AvatarStrafeSetAirAimParamMixin
+AvatarStruggleInteractionMixin AvatarZeroGravityMixin AxisRotSourceMixin BYDAISetMoveBackwardMixin
+BYDElementOverrideMixin BYDOverrideAirflowFieldMixin BeyondForbidAIMoveMixin BlockVehicleSwimMixin
+BoxClampWindZoneMixin BrickMatrixMixin CalSingleMagnetMixin CalamityCrystalGrowManagerMixin
+CameraAdjustRadiusMixin CameraAdjustSphericalMixin CarContinuousPushMixin
+CarVelocityDirectionChangeMixin CastScreenSpaceSphereMixin ChangeAttackModeBtnMixin
+ChangeBillboardV2ShowStateMixin ChangeRendererMotionVectorMixin ChangeStaminaTypeMixin
+CheckAvatarOnSingleMagnetMixin CheckGrapplingHookMixin CircularArrayEffectMixin
+ClearSpecialEnergyOnRemoveMixin CollisionMixin CombatBillboardHPColorMixin DamageLoanLendMixin
+DamageLoanPayMixin DamageSourceMixin DamageStatisticsByCustomRulesMixin
+DamseletteMoonPhaseAreaMixin DeathReplaceEventPatternMixin DenyElementStickMixin
+DigAttachModifierToTargetDistanceMixin DisableAllColliderMixin DisableAudioMixin
+DisableMoveColliderInTalkAndCSMixin DisablePaimonMixin DisableSpecialChangeAvatarMixin
+DisableTrampolineMixin DoActionByHourPassMixin DoActionByMultiAimMixin DoTileActionManagerMixin
+DoodleMixin DummyMixin DvalinS01BoxMoxeMixin DynamicChangeToNextCostumeMixin
+ElementCubeEmitterMixin ElementReactionShockMixin ElementViewExtraRendererMixin EmoSyncBanMixin
+EnableCollisionCheckerMixin EnableManualOcclusionMixin EnableSprintInBlackMudMixin
+EnableSyncFromTransformWithVelocityMixin EnterSceneLookMixin EntityAreaMixin EntityNoSteerMixin
+EnviroFollowRotateMixin EscenarioMixin EscoffierFoodListenMixin ExtendLifetimeByPickedGadgetMixin
+FirmamentCarPullMixin FirmamentDeformMixin FirmamentPaintMixin FishingAimParabolaMixin
+FixDvalinS04MoveMixin FixedRushMoveDetectDynamicMixin FollowMoveForceAlwaysSwitchMixin
+ForbidVehicleJumpMixin ForceBornByTargetToLargeScaleMonsterPointMixin
+ForceBornByTargetToSelectedPointMixin ForceSetDiveCameraMixin ForceShowEntityBillBoardLevel
+FreezeModifierIceApplierRecordMixin GadgetChargeMixin GrappleCannonMixin GrapplingHookPointMixin
+GuaranteeAvatarLodMixin HomeworldTemporaryBgmMixin HpDownCountMixin IgnoreCollisionLayerMixin
+IgnoreResetCameraToNormalMixin KeepAvatarRootSpeedMixin LaserNamedTransformColliderReceiverMixin
+LerpPostProcessEffectParamMixin ListenWindZoneMixin
+LocalActionAttachToTriggerMixin LockTransformOnKilledMixin LunarisLinkManagerMixin
+LunarisLinkSubMixin MaglevScanPointMixin MagnetCarrierMixin MapGVToCurvePosRotMixin
+MixedMagnetMixin ModifyBeHealByFriendshipMixin ModifyBeHitDamageCountMixin
+ModifyBeHitNewElementReactionDamageCountMixin ModifyBeHitNewElementReactionDamageMixin
+ModifyDamageCountAfterAmplifyReactionMixin MoleMole.Config.AttachModifierToSelfGlobalValueMixin
+MoleMole.Config.AttachToStateIDMixin MoleMole.Config.InvisibleInTalkAndCSMixin
+MoleMole.Config.ModifyCameraAircraftParamMixin MoleMole.Config.TriggerPostProcessEffectMixin
+MonitorAITargetMixin MonopoleTrackManagerMixin MonsterCustomSkillAddMixin
+MonsterCustomSkillRegistMixin MonsterLaunchMixin MonsterWeaknessBarMixin
+MoonCrystallizeWaterResonanceMixin MoonMirrorEffectLayerMixin MoonMirrorGadgetMixin
+MoonMirrorLayerMixin MoonShockDamageDelayMixin MovePlatformCameraCorrectionMixin
+MultiBadmintonShootMixin MultiBadmintonShootMixinV2 NPCAliveListenerMixin NahidaAimNpcGatherMixin
+NahidaHollowFlowerMixin NicoleClearMarkMixin NormalTrackManagerMixin NyxSwitchCDOverrideMixin
+OnLevelTagChangeMixin OnNotifyAttachEffectMixin OnToggleElementViewMixin
+OverrideCameraDitherAngleMixin OverrideChangeAvatarHeightLimitMixin OverrideDynamicResolutionMixin
+OverrideEnviroParamMixin OverrideEquipElementBladeDataMixin OverrideFallSpeedLevelMixin
+OverrideMoveTargetRelativeAngleMixin OverrideRigidbodyMoveAnimatorVelocityMixin
+OverrideScanEntityIconMixin OverrideSpeedupFieldMixin OverrideSurfaceTypeMixin
+OverrideTrampolineForceFieldMixin PlacementDetectTargetMixin PreloadPrefabMixin
+RankedMatchTrainOverrideCurveSpeedMixin RedirectAttachPointMixin RejectArkheHitMixin
+RelyOnElementMixin ReverseGadgetCurveMoveMixin ReviveDialogOverrideMixin RogueBallEmitterMixin
+ScreenSpaceSphereOverlapMixin SetCachedShadowCascadeLevelMixin SetColorGradingCenterMixin
+SetEntityToEffectAnimatorStateMixin SlimeBallShooterMixin SnezhnayaFrigidMixin
+SpecialEnergyMonitorMixin SprayGunDriveSliderMixin StandbyShowcaseMixin
+StarSuperconductorAddHurtDeltaMixin StarSuperconductorListenHitEventMixin StayInBornPlaceMixin
+SteerAttackClothoidMixin SwitchAvatarArkheTypeMixin SwitchEffectByIDOnSelfGlobalValueMixin
+SwitchRagdollMixin SwitchVehicleSkillIconMixin SyncRotationToAnimatorMixin
+TPSCostPreparedAmmoMixin TPSGadgetShootMixin TPSSelectCoverPointByActionMixin
+TPSSelectNormalPointMixin TPSSteerByCoverPointMixin TailListenerToStaticTransformMixin
+TeamAvatarEatMixin TileAttackMixin TileComplexManagerMixin TpsActiveTempWeaponMixin
+TpsShowHiddenCombatBarMixin TpsUIExpandMixin TpsWeaponElementUIOverrideMixin
+TriggerBeHitSupportMixin TriggerEffectByOffsetRangeMixin TriggerSkillRadialBlurMixin
+UIInteractOverrideMixin VehicleSpecialClimbMixin VoxelRockIceExcavationMixin
+WandererUnlimitedStrafeStaminaMixin WeaponAttachMixin WeightDetectRegionMixin
+WidgetLightUpControlMixin
+```
+
+Obfuscated names, waiting for 018's name map (25):
+
+```text
+ALANFIMKEMJ BCBOFODIFIN BCJDIOHHNHP BIDLBKGPCFM BLNNJBFCLOO BPPJCCMJONH CKJHGFBPGCF DHFEOAKMPOO
+EIEPEOEFDNN FEOKPPCNNDN GBFNENNJIBL GEHHPGLKECC GHFKNABJGLL IAJLMHAGKBO ILLIFONEJGN JHNDMJNEHHH
+JJOOFMFOGOA KIJJBJEKELN LIFBJIECEDK MCEDBFOPFMO NADEKDMFFKG OCADMDHFOAI PFGMIELMENC PGGDOIHBPFA
+POJNHNINLDH
+```
+
+#### Predicates, relay only (209)
+
+Used by 100 or more abilities, with the count (19):
+
+```text
+ByTargetPositionToSelfPosition:967 ByHasModifier:914 ByTargetGadgetState:716 ByHitDamage:350
+ByAnimatorFloat:329 ByHasTag:268 ByHasAttackTarget:251 ByEntityIsAlive:214 ByAnimatorInt:213
+ByTargetType:192 ByTargetAltitude:185 ByIsLocalAvatar:148 ByAvatarIsHost:142 ByTargetWeight:141
+ByLocalAvatarStamina:132 ByTargetPosToGlobalPosDistance:125 BySelfForwardAndTargetPosition:113
+ByIsCombat:109 ByAttackNotHitScene:108
+```
+
+Used by 10 to 99 abilities (40):
+
+```text
+ByHitEnBreak ByTargetOverrideMapValue BySkillReady ByAnimatorBool ByHostOrGuest
+ByAvatarInWaterDepth ByHitBoxName ByHitStrikeType BySceneSurfaceType ByAvatarWeaponType
+ByHitImpulse ByAvatarInVehicleType BySceneLoaded ByEquipAffixReady ByCurrentSceneId
+ByTargetIsGhostToEnemy ByHitElementDurability ByHasChildGadget ByGameTimeIsLocked ByIsInReconnect
+ByAvatarElementType ByHitCritical ByGlobalPosToGlobalPosDistance ByBigTeamHasElementType
+ByTargetHPValue ByCurrentSceneTypes ByIsTargetCamp ByEnergyRatio ByTargetInArea ByTargetElement
+ByEnergy ByHasShieldV2 ByDieStateFlag ByStageIsReadyTemp ByFindBlinkPointSuccess
+ByGlobalPosToGround ByDungeonSettled ByHitLevel ByAvatarBodyType ByTargetConfigID
+```
+
+Used by 2 to 9 abilities (16):
+
+```text
+ByScenePropState ByCurTeamHasFeatureTag ByInputDevice ByHasLevelTag BySummonTagValue
+ByTargetRaycastVisiable ByCurTeamWeaponTypeSort ByGatherType ByItemNumber
+ByLocalAvatarStaminaRatio ByBigTeamHasFeatureTag ByCurTeamElementTypeSort ByCurTeamHasElementType
+ByBigTeamElementTypeSort ByCurTeamBodyTypeSort ByMonsterAirState
+```
+
+Used by 1 ability (15):
+
+```text
+ByBigTeamBodyTypeSort ByBigTeamHasBodyType ByBigTeamHasWeaponType ByBigTeamWeaponTypeSort
+ByCurTeamHasBodyType ByCurTeamHasWeaponType ByElementReactionSourceType ByElementTriggerEntityType
+ByEntityAppearVisionType ByHasShieldBar ByPlayerClimateType ByRaycast ByTargetInDefinedMonsterArea
+ByTargetWeatherName ByTrampolineType
+```
+
+Obfuscated names, waiting for 018's name map (119):
+
+```text
+ACADJBPCJJI AEHBHLJCPJK AJHKNDFIBIC AKMCPNBGFFE ALBNFAKJEIG ALPEPLHMMNI ANHJOAIOEGF BANHPLJCJMF
+BCDCMNPMGKA BKLPBDPNHDG BLIHHOCKMMK BLJMEICCEJN BMMPGDFFOKK BMNDABJGDHD BOLLGABFDOM CAGMLHEMKIP
+CCAFPHLLIEO CCCBOFFALKI CFOBOLDCLGC CJJPEGMACNL DEKMHDDOFGB DHLLFMIOFPJ DJNEGBIPAOG DJOGOEOLECI
+DKEPAFNOMHB DMEIHCLOHGE EDHCOKPBGCF EEEIGHPMHND EHDABODHNFL EIBKEGAFPIM EKDKHHNBIIE EKFEGIIACOL
+EKHOKADNLPB EKNOCFCOBPB EKOBIHPGFLF FBNEAICGMBP FCFDDDOMDAB FEBCKFNGNOJ FHLDHHJENMG FKAGGFPDOFB
+FNMBGHGADJK FPOPEIDMJFM GADFGAEINJP GDCNNLLNGJB GIAFMKCNGNB GICMKEIGKGN GJBODACBLKM GKDLBDGGAJP
+GKFHHACDNGO GLADEGOCDKD GLPIGOJHCHJ HBBHADONLIE HCLIHGILBIE HHMFMANNBAO HIJNCJHBIGI HJMDIAKOPNP
+HNAEJGGKBOM HOCMGDILALI IAEJDELADNO IAMKIOEEDMI ICIKPBJIDPA IFIOOADHOEF IFOKHKLJOBM IIBLGBPFELD
+IKGHKOOFAKB IMAGOJACOBM IMGAGBKJMFO IOOMMCDALBB JANLMAIHOMH JCFEHPEIIDG JECPIKFHIKM JIBCHMGPKMN
+JKHMGBKCMAA JMIBHAGJOGM KBCFANFBOJN KCEJFPMFNPF KJKCGJGKADI KKGAFDMCEPD KNBBENALOIB KOAODPGDAFO
+KPCCADKEOCE LAFGMFOMHKK LAOGHDAIJLD LCAKNDDINIJ LEOGCOFLHFI LILEOFHCOJG LJMMPJLNJFJ LJPAPONOFIF
+LJPMFDBMJMP LKBEMPGBDIG LMENPFMINMN LNMPHLBFHCE MAIFOIJIGLM MEDEDDBEHOG MGFFOFEPAKD MJMGHFJKAIG
+MMIBOELBKMH MNJEOOIIIAP MOLJGOJFIBC MPAGICLJIHJ NHNEAKCPHAA NJNJHGLBHAO NONLKDFCOPP NPEONJCIOCA
+NPGCHEENBFO OBIPGNCOKOK OBJKOLEBGKC OEPJMMFMBIA OIDCMBKHPHC OIHDPEEJLDB OLEJKJFOBPF PCBEHLKOHEP
+PDIEBKDEADC PDLINJGOJJO PHNNEOGBDDK PIJINLPKMDC PJMJGCNGAAF PJPPEJJOPMO PKOLOJFCCIE
+```
+
+#### Other config families: born, direction, target selection, attack shape, misc (233)
+
+Named (70):
+
+```text
+AvatarDisturberMove BornRandomFromCenter ConfigAbility ConfigAttackBox ConfigAttackCircle
+ConfigAttackSphere ConfigAvatarStateIDInfo ConfigBornByActionPoint ConfigBornByAttachPoint
+ConfigBornByCamera ConfigBornByCollisionPoint ConfigBornByElementPos
+ConfigBornByFollowEffectOverPos ConfigBornByGlobalValue ConfigBornByHitPoint
+ConfigBornByPredicatePoint ConfigBornByRushToPoint ConfigBornBySelectedPoint ConfigBornBySelf
+ConfigBornBySelfOwner ConfigBornByStormLightning ConfigBornByTarget ConfigBornByTargetAimPoint
+ConfigBornByTargetLinearPoint ConfigBornByTeleportToPoint ConfigBornByWorld
+ConfigBulletMoveAngleByVelocity ConfigCombatBillboard ConfigDestroyByTargetSphere
+ConfigDirectionByAttachPoint ConfigDirectionByAttackTarget ConfigDirectionByBackToHitBoxCenter
+ConfigDirectionByCamera ConfigDirectionByDefault ConfigDirectionByEntity
+ConfigDirectionByGlobalValue ConfigDirectionByGroundNormal ConfigDirectionByGroundNormalRange
+ConfigDirectionByLookAtEntity ConfigDirectionByLookAtEntityFix ConfigDirectionByReflection
+ConfigDirectionByRefraction ConfigDirectionByWorld ConfigGadgetIconBillboard ConfigLinerBulletMove
+ConfigMonsterStateIDInfo ConfigNormalStateLayer ConfigProgressBillboard ForceCancelAbsorbThrow
+GetHPPaidDebts MoleMole.Config.ConfigAbility SelectActionPointByAllAvatarsOrientation
+SelectActionPointByAwayFromAvatar SelectActionPointByID SelectActionPointBySelfPos
+SelectActionPointByTargetOrientation SelectActionPointByTargetPos SelectTargetsByChildren
+SelectTargetsByChildrenEntityType SelectTargetsByEquipParts SelectTargetsByGrapplingHook
+SelectTargetsByLCTrigger SelectTargetsByLCTriggerAll SelectTargetsBySelfGroup SelectTargetsByShape
+SelectTargetsByTag SphereTileShapeInfo TriggerCurveCameraOffset TriggerCurveCustomCamera
+TriggerOceanCurrentCameraOffset
+```
+
+Obfuscated (163):
+
+```text
+ABLEKHNLCEE ADDLMMODHAA AHBFOPDDMPB AHFGHCHEPOI AHHALAIGBLH AHKGBOMGNKI AJDFHLJGBDB AJLDADKDJBN
+AKGKDCFCPIG AKJGDLKLFHG AMKCKIGNCMA AOCMPAAIIEH BAFOBHDFFDB BAKGIANIDJH BCIKAHIJILD BDHJPDHHIDH
+BEHPLDJAJND BIAPIALAPHF BJIDKLPGIJC BOGCCELKDGI CAADGNJLHKN CJDAECFKGGJ CJGGBFOPCHP CJLKIFAMOHE
+CJNKDMFKAAE CNHEOEGIAPO DBKPPBCMECH DCEIJMHCPGH DCIDKNMJCLI DFBLPBGCNAE DJCKGHPFLIH DKNAJJDJPIB
+DLJAPOOILJJ EAAKGBCMGIP ECIJFKLDIPB EDGIMCDNDKP EEFDEAPNDLL EFDAENKGHMM EIIDFNOJEFD EMOHNNNIDBL
+EOCHDENDHJC EPIMDDFCJDB EPJMCOJBBMP FBHFMMJBBKJ FDKBECNBKKB FEEHLIMEOLD FEFBPNDLKND FFAECJLPHCG
+FJJIOMELEMJ FMMFKMANAON FNCDMNFBGFE FNGLPHOJLLM FNLGOIJILPI FOAOIMBHGMD FPLBKICOFPE GBLKMJMIMDM
+GCDGIMABJNM GEBALNBFLKI GFMNJNKIDFL GGFLLMBKNFC GNIAPFBHMIK GPCCHEEOOPO GPHCCDGFGDC GPHDOOBCIDJ
+HAMCLHIEAAI HBCDHILLNDI HECELNJOHJM HHLBALHEGFB HIBEKJJAPBJ HIICFPFJAFE HMJJHHDAPMN ICECMPNJJOJ
+ICODLMDKPBE IEABPHHEBPC IGNFIOGBHMN IHAEEBDNCEP IHJPKBKHGFA IIOCMFGOCIN IJIALHOBAAE IKCMFNABIIA
+IMDNHDMNMBP IPBPFFNBEMC JADFABLHBEO JAKBLHFEKEE JDKGCDIMCDD JGDENBKBLLC JIEDALAELNI JJOPNHPBHIK
+JLNICGPAKAA JMCHJCCNDFB JOICOMBLNLC KAFEDPAFMAK KBELLELIMPF KBMIIECNGKP KCANOOPEFND KGDLELFNJJI
+KHBCMELAIKO KIAAJPGEOPL KJMDKGJEOLA KKCKIHBANAN KKGKIABNPKJ KKIBMLEMHCG KLAOAMGHEPE KMAIDAEOEPF
+KMDLOLNMAGD KNMJKLKDBAN KOEEOIDIENB KOPAFIMFOBH KPJFLMMEFDM LACABJNHLJJ LBADNJMAMBF LBMBHHJPPBP
+LCDNCEGFBHO LCIADDCGMPP LEJOJPPGINC LFLEGNGPOAL LGLPOIFPOAH LIEOMCOHHIC LIICLIAJCOB LJBLBMMBHPO
+LLENILNLFAH LNHBJIOONDE LOGAPGJDCDA LOGMBLCLICK LPEJICOBGCF MFBGHKHFOPA MFHEBHIIHDH MGPHPBLNJJD
+MIEJEDDBJAF MIMHFHCNIFC MJPKKJLCCPA MLNMEBCOGFL MLOBEDKHAGC MMOOLAGJPJK MPCJLJAIDAD MPLJGGJECEA
+NALDPPKHEAI NBPNPCHACPC NCIEANHIKOL NEGJAGEADAO NFDNEDIPPEK NFEIICGLMAN NFLAOLGCFCE NKHCPMLKIPJ
+NLIHHCFKEEB NOPKDFMNONK NPGLOKCAMNE OBGLCJFENKN OBHAOABGCGK OBHBPHLBGPI OBLCBFBDBBA OCCPIHMCOBG
+OHIMLIBEACB OJKAGHOMALK OJNFPIDGPDO OLFDFCJLGNE OPBMGELHHAK PAHLHOFKGKI PBDBKANDGGI PDIGMOOFJED
+PFPIFJDBHMP PJKMHJALMAE PNABDCCNCNF
+```
+
+## Tests
+
+Unit tests:
+
+- `dynamic.rs` (resources): `a_number_parses_as_a_constant`, `a_string_parses_as_a_key`,
+  `an_array_parses_as_a_postfix_expression`,
+  `an_unknown_operator_fails_the_parse_of_that_value_only`.
+- `action.rs` (resources): `an_unknown_type_loads_as_other_with_its_name`,
+  `an_unknown_type_keeps_its_raw_object`, `an_unknown_type_keeps_its_nested_action_lists`,
+  `a_type_tag_after_other_fields_still_dispatches`, `heal_hp_params_accept_number_string_and_list`,
+  `action_kind_from_type_round_trips_every_server_kind`.
+- `exec/mod.rs`: `a_second_executor_for_one_kind_fails`,
+  `an_action_without_executor_is_logged_once_per_world`,
+  `an_invoke_triggered_action_skips_its_predicates`, `a_server_hook_action_checks_its_predicates`,
+  `an_unimplemented_predicate_is_false`, `an_executor_error_becomes_a_fail_reason`.
+- `values.rs` eval with these configs: `heal_amount_expression_multiplies_point_two_by_the_key`
+  (`[0.2, "HealAmount", "MUL"]` with `HealAmount = 100` is 20), `a_malformed_expression_is_zero`.
+- `actions/hp.rs`: `heal_hp_sums_every_amount_field`, `heal_hp_applies_heal_bonuses_unless_ignored`,
+  `lose_hp_without_lethal_stops_at_one`, `kill_self_with_duration_waits_for_the_timer`,
+  `heal_hp_does_nothing_under_lock_heal`, `attack_by_energy_skips_an_invincible_target`.
+- S4 executors: `s4_kinds_return_at_once_with_recompute_off`,
+  `modify_damage_mixin_changes_the_recomputed_damage`.
+- `actions/elem_ball.rs`: `six_base_energy_makes_two_particles`,
+  `twelve_base_energy_makes_four_particles`, `twenty_one_balls_spawn_nothing`,
+  `all_energy_items_read_param_index_zero`,
+  `big_world_only_balls_are_not_spawned_in_a_dungeon`, `an_invalid_rotation_spawns_nothing`.
+- `actions/skill.rs`: `an_energy_skill_start_clears_energy`,
+  `skill_start_deducts_stamina_by_cost_and_ratio`.
+- `actions/values.rs`: `set_override_map_value_is_visible_in_the_sync_state`,
+  `copy_global_value_copies_between_entities`,
+  `a_random_override_value_outside_the_range_is_refused`,
+  `get_fight_property_writes_global_override_and_sgv`.
+- `actions/debt.rs`: `add_hp_debts_raises_the_debt_by_value`,
+  `reduce_hp_debts_lowers_it`, `a_debt_action_on_a_monster_does_nothing`.
+- `mixins/debt.rs`: `switch_heal_to_hp_debts_turns_a_heal_into_debt`,
+  `a_non_matching_heal_tag_heals_normally`, `the_switch_payload_decodes_amount_and_tag`,
+  `limit_hp_debts_by_tag_sets_and_clears_the_cap`.
+- `mixins/stamina.rs`: `cost_stamina_mixin_deducts_on_each_invoke`.
+- `actions/tag.rs`: `change_tag_adds_and_removes_entity_tags`.
+- `actions/cook.rs`: `request_escoffier_food_emits_ability_cook_requested_for_the_caster`.
+- `mixins/shield.rs`: `a_dropping_avatar_shield_emits_shield_absorbed`.
+- `predicates.rs`: one test per S1 predicate, named for its rule
+  (`by_target_global_value_compares_with_the_compare_type`, `by_not_inverts_its_child`,
+  `by_has_element_reads_the_aura`, ...).
+- `talent.rs`: `modify_ability_adds_param_delta_from_the_row`,
+  `modify_ability_ratio_multiplies_the_special`, `unlock_talent_param_sets_the_param`.
+- `tests/inventory.rs` (ignored by default, needs a pack): `server_kind_counts_match_the_7_2_pack`
+  (asserts the family counts in Data so a pack change is noticed),
+  `every_typed_kind_in_the_7_2_pack_parses` (each typed struct against every use in the pack).
+
+In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
+
+- `exec/actions/hp.rs`:
+  - [ ] **In-game:** use Barbara's or Bennett's healing skill on a damaged party; HP bars rise by
+    the healing numbers the client shows, on both co-op clients.
+- `exec/mixins/debt.rs`:
+  - [ ] **In-game:** with an HP-debt avatar in the team, take the debt skill and heal; the debt
+    bar fills then drains and HP does not rise until it is paid.
+- `exec/actions/elem_ball.rs`:
+  - [ ] **In-game:** use an elemental skill that makes particles on a monster; the particles fly
+    to the avatar and fill the burst bar; in co-op each player gets their own particles.
+- `exec/actions/skill.rs`:
+  - [ ] **In-game:** cast an elemental burst; the energy bar empties on the server too (switch out
+    and back in, it stays empty).
+- `exec/mixins/stamina.rs`:
+  - [ ] **In-game:** swim until stamina drops; the stamina wheel drains at the client's rate and
+    the avatar drowns only when it is empty.
+- `exec/mod.rs`:
+  - [ ] **In-game:** kill a monster whose ability spawns a gadget on death (a Slime that splits,
+    or a Ruin Guard's core); the gadget appears for both co-op players (S2, 048's executor).
+
+## References
+
+- hk4e-sources: `gameserver/src/ability/config_impl/ability_config_impl_mgr.cpp` (the
+  registration of every server-executed kind), `gameserver/src/ability/ability_comp.cpp`
+  (`commonInvokeEntryDispatch`: invoke sites run without predicates),
+  `gameserver/src/ability/config_impl/config_ability_action_impl.cpp`
+  (`*Impl::doAction` delegating to `AbilityComp::*Handler`),
+  `gameserver/src/ability/config_impl/config_ability_mixin_impl.cpp`,
+  `gameserver/src/ability/config_impl/config_ability_predicate_impl.cpp`,
+  `gameserver/src/ability/config_impl/config_talent_mixin_impl.cpp`,
+  `gameserver/src/ability/ability_comp.cpp` (`generateElemBallHandler`, `healHPHandler`,
+  `calcHealHpAmount`, `notifyClientBeingHealed`, `evaluatePredicates`),
+  `gameserver/src/ability/ability_mixin.cpp` (server mixin classes such as
+  `AbilityCostStaminaMixin::handleMixinInvokeEntry`),
+  `hk4e_data/src/json_data_auto/ComponentDefines/Ability/` (generated config classes).
+- Grasscutter: `src/main/java/emu/grasscutter/game/ability/actions/` (18 action handlers, the
+  annotation registry in `AbilityManager.registerHandlers`),
+  `src/main/java/emu/grasscutter/data/binout/AbilityModifier.java` (action enum, the client-side
+  view of the families), `src/main/java/emu/grasscutter/data/common/DynamicFloat.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/ability/actions/` (46 actions for 7.2),
+  `src/main/java/emu/grasscutter/game/ability/mixins/`,
+  `src/main/java/emu/grasscutter/game/ability/PredicateEvaluator.java` (and its per-character
+  helper classes, the pattern this plan avoids).
+- Starlight (kitkat-multiverse), 7.0 evidence: `Game/Starlight.Game.Ability/Handlers/Actions/`
+  (`AddHPDebtsHandler.cs`, `ReduceHPDebtsHandler.cs`, `HpDebtActionHandler.cs`,
+  `HealHPHandler.cs`, `GenerateElemBallHandler.cs`, `CreateGadgetHandler.cs`,
+  `GadgetActionHelpers.cs`, `GetFightPropertyHandler.cs`, `SetGlobalValueV2Handler.cs`,
+  `SetRandomOverrideMapValueHandler.cs`), `Game/Starlight.Game.Ability/Handlers/Mixins/`
+  (`SwitchHealToHPDebtsMixinHandler.cs`, `LimitHpDebtsByTagMixinHandler.cs`).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_ability.proto` (`AbilityActionGenerateElemBall`,
+  `AbilityMixinCostStamina`, the other action and mixin payloads), `cmd_fight.proto`
+  (`EvtBeingHealedNotify`).
+- animegamedata2: `BinOutput/Ability`, `BinOutput/Talent`,
+  `ExcelBinOutput/MaterialExcelConfigData.json` (`ITEM_USE_ADD_ELEM_ENERGY` params: element, same,
+  other).
+
+## Tasks
+
+- [ ] Resources: `dynamic.rs` parse tests, then `DynamicFloat`.
+- [ ] Resources: `action.rs`, `mixin.rs`, `predicate.rs`, `talent.rs` typed structs per server
+  and nesting kind, `Raw` for the rest, nested lists by 044's table; load every 7.2 file in the
+  ignored inventory test and time it; record the time here; count gadget, monster and level
+  configs for the five kinds absent from ability files.
+- [ ] `exec/mod.rs`, `exec/ctx.rs`, `exec/unimplemented.rs`: tests, then the tables,
+  registration and `run_action`; wire 044's `dispatch_entry` to it.
+- [ ] `predicates.rs`: S1 predicate tests, then implementations.
+- [ ] S1 actions: `hp.rs`, `energy.rs`, `stamina.rs`, `buff.rs`, `skill.rs`, `values.rs`,
+  `log.rs`, `elem_ball.rs` (with 048's `SpawnTrifles` stubbed as an intent with no executor);
+  tests first for each.
+- [ ] S1 mixins and talent mixins: tests, then implementations.
+- [ ] HP debts: `actions/debt.rs` and `mixins/debt.rs` tests, then the executors on 043's
+  `debt.rs`; the `HealHP` hook order.
+- [ ] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
+- [ ] S2: `exec/lua.rs` types, then `ExecuteGadgetLua` and `ServerLuaCall` (intents), and
+  `ChangeTag` with `EntityTags`; the rest are tasks of 046, 048 and 049, registered from their
+  crates; S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here.
+  Tell 053 the Lua intent and result types; tell 032 and 068 the `AbilityCookRequested` shape.
+- [ ] S4 in M3 behind `recompute_damage`: the damage mixins, `ModifyAvatarSkillCD`, the resistance
+  actions and the hit predicates, tests first, with 043's `recompute.rs`.
+
+## Open questions
+
+None.

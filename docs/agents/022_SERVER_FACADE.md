@@ -1,0 +1,1056 @@
+# Human - Server Facade
+
+"The `open-shen` core library is meant to be the published crate (if we do in the future) for
+developers to link against and include features from. It can also share core logic and utilities
+if you find that useful."
+
+"Compose-your-own server"
+
+"Yes, `open-shen` binary in the facade crate"
+
+"`src/open-shen-<server>` is lib + thin main".
+
+"Multi-region by design"
+
+"Key files under `resources/`, no linking"
+
+---
+
+# Agent - Server Facade
+
+## Scope
+
+Builds the process plumbing every server shares and the published facade:
+
+- `crates/open-shen-bootstrap` (new, agent): the config document (TOML file plus environment
+  overlay), the common sections, logging bootstrap, the Prometheus `/metrics` endpoint every
+  server exposes, signal-driven shutdown, the generic `main` that every
+  `src/open-shen-<server>/src/main.rs` calls, and the `--health` probe.
+- The shape every `src/open-shen-<server>` library follows (`load_config` plus `run`).
+- `GameBuilder`, which lives in `src/open-shen-game` but is specified here.
+- `src/open-shen`: re-exports behind Cargo features mirroring every logic crate, the all-in-one
+  `open-shen` binary and its stage runner, and `resources/open-shen.example.toml`.
+- The formal freeze of the public API: what is stable, `src/open-shen/CHANGELOG.md`, and how it
+  tracks 020's `PLUGIN_API`.
+
+Human decisions this plan implements, in the ledger's words: the facade re-exports logic crates
+behind Cargo features plus a builder, the stock game binary registers every feature plugin, no
+dynamic loading; config is a TOML file plus `OPEN_SHEN__SECTION__KEY` environment overrides,
+runtime operator config lives in the database; the all-in-one starts every enabled server on the
+in-process broker from one TOML file with SQLite and no Docker; each server otherwise runs
+separately, Compose starts them all and the broker connects them; every server except sdk and
+dispatch belongs to the region named in its config; key files are committed under
+`resources/keys/` and servers read them from `crypto.keys_dir`.
+
+Left to other plans: each server's own config fields (its plan), `BrokerConfig`
+(`012_TRANSPORT_BACKENDS`), `DatabaseConfig` (`014_DATA_STORAGE`), `ResourcesConfig`
+(`016_RESOURCES_READER`), `RuntimeConfig` (`030_GAME_RUNTIME`), the stdin console
+(`034_GAME_COMMANDS`), admin bearer tokens (`035_ADMIN`), Compose files and the Dockerfile
+(`038_COMPOSE_DEPLOY`).
+
+## Depends on
+
+- `011_TRANSPORT_BROKER`: `Broker`, `Broker::serve_ping`, `Identity`, `Scope`, `Region`,
+  `ServiceKind`, `ServerId`, `Incarnation`, `BrokerError`, catalogue `server::PING`.
+- `012_TRANSPORT_BACKENDS`: `BrokerConfig`, `BackendConfig`, `HubConfig` (with
+  `broker.hub.secret_file`, required for a TCP hub and optional for a Unix one), `InProcessBus`,
+  `Broker::in_process`, `serve_hub`, `HubHandle`.
+- `013_TRANSPORT_TUNNEL`: `TunnelListenConfig` and its `"mem"` listen value, `TunnelIdentity`.
+- `011` to `014`: the metric names transport and data record through the `metrics` facade.
+- `014_DATA_STORAGE`: `DatabaseConfig`. `016_RESOURCES_READER`: `ResourcesConfig`,
+  `ResourcePack::load`. `017_RESOURCES_TABLES`: `Area`. `019_LUA`: `VmLimits` (`[game.lua]`).
+  `039` to `075`: the `[game.*]` keys of 030's section table (`CombatLimits`, `GroupLoadConfig`,
+  `SpawnTableMode`, `AuditRules`, `DailyRules`, `BagLimits` and the rest).
+- `023_SDK_ACCOUNTS`, `024_SDK_ENDPOINTS`: `SdkConfig` (login limits, `audit_keep_days`,
+  `[sdk.turnstile]`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`) and the
+  `setting` table. `035_ADMIN`: `AdminConfig` with `[admin.tls]`. `036`, `076`: `MultiConfig`
+  with `[multi.gcg]`.
+- `062_FEATURE_ACTIVITY`: `ActivityKind`, `ActivityKinds`, `NewActivityType`.
+- `020_ECS_CORE`: `Plugin`, `PLUGIN_API`, `Registrar`, `Registry`, `RegistryError`.
+- `053_SCRIPT_LIB`: the core `open-shen-script`, one binding crate `open-shen-script-<provider>`
+  per provider crate, each a `Plugin`, and the unimplemented-binding stub.
+- `015_SAVE_FORMAT`: `OfflineOpKind`, `OfflineOpHandler`.
+- `030_GAME_RUNTIME`: `GameServer` (`GameServer::new(Arc<Registry>, Arc<CommandRegistry>,
+  Arc<OfflineOpTable>, ProcessResources)`,
+  `GameServer::run(self, config, broker, shutdown)`), `GameConfig`, `GameError`, `load_config`,
+  `RuntimeConfig`, `ProcessResources`.
+- `032_GAME_SEAM`: the `game-seam` plugin, added after every logic plugin.
+- `028_NODE`: `open_shen_node::run(config, broker, shutdown)`; its `main.rs` stops calling
+  `serve_hub` itself, the bootstrap does it (below).
+- Names assumed from plans not yet written: every server plan defines `<Server>Config`,
+  `<Server>Error` and `load_config` as below; `034_GAME_COMMANDS` provides
+  `open_shen_game::console::run_stdin(handle, shutdown)`, `CommandSpec`, `SpecKind` (`Op`,
+  `Custom`, `Local`, `Builtin`), `CommandError` (including `CustomNeedsTarget`), `ConsoleHandle`,
+  `GameBuilder::command` and `GameServer::console`.
+- Crates, checked on crates.io 2026-11-16: `toml` 1.2.1, `serde` 1.0.229, `tracing` 0.1.44,
+  `tracing-subscriber` 0.3.23 (features `fmt`, `env-filter`, `json`), `tokio` 1.54.1
+  (`rt-multi-thread`, `signal`, `macros`), `tokio-util` 0.7.20, `thiserror` 2.0.21, `axum` 0.8.9
+  (bootstrap feature `http` only), `anyhow` 1.0.104 (binaries only), `metrics` 0.24.6,
+  `metrics-exporter-prometheus` 0.18.3 (`default-features = false`, `features =
+  ["http-listener"]`, bootstrap only; the current release built on the `metrics` 0.24 facade that
+  every crate records through).
+- No `figment` or `config` crate (agent): `figment` 0.10.19 has had no release since 2024-05 and
+  `config` 0.15.27 brings formats we do not use. The overlay below is about 60 lines over
+  `toml::Table`, which `016_RESOURCES_READER` already pulls in.
+
+## Design
+
+### Why a bootstrap crate (agent, accepted)
+
+001 puts the config and logging bootstrap in `src/open-shen`, but the facade depends on every
+server library for the all-in-one binary, and each server's `main.rs` needs the bootstrap. Cargo
+rejects that package cycle, so the shared plumbing moves one level down into
+`crates/open-shen-bootstrap`, which depends only on `open-shen-transport`. The facade re-exports it
+as `open_shen::bootstrap`. 001's crate table carries the row.
+
+### Module layout
+
+```
+crates/open-shen-bootstrap/
+  Cargo.toml            features: http = ["dep:axum"]
+  src/lib.rs            pub use of the items below
+  src/args.rs           ServerArgs, RunMode, parse_args
+  src/doc.rs            ConfigDoc, ConfigSource, ConfigError
+  src/env.rs            apply_env, EnvError
+  src/common.rs         CommonConfig, ServerSection, LoggingConfig, LogFormat
+  src/logging.rs        init_logging, LoggingError
+  src/metrics.rs        MetricsConfig, install_metrics, MetricsError
+  src/shutdown.rs       ShutdownSignal
+  src/health.rs         probe
+  src/entry.rs          main, Exit, classify
+  src/http.rs           HttpService, serve_http (feature http)
+src/open-shen/
+  Cargo.toml            features below, [[bin]] name = "open-shen"
+  CHANGELOG.md          the stable tier's changes, from the first commit
+  src/lib.rs            re-exports
+  src/all_in_one/mod.rs PlannedServer, plan_servers, main
+  src/all_in_one/stages.rs  Stage, StageRunner, RunOutcome
+  src/bin/open-shen.rs  fn main() -> ExitCode { open_shen::all_in_one::main() }
+src/open-shen-game/src/builder.rs   GameBuilder, BuildError, stock_plugins
+resources/open-shen.example.toml    every section with its defaults, all-in-one ready
+```
+
+### The config file
+
+One TOML file serves every process. A standalone server reads `[server]`, `[logging]`, `[broker]`
+and its own section; the all-in-one reads them all. Region definitions live under the dispatch
+section as a table keyed by region name, so env overrides can address them (an array of tables
+cannot be addressed by a path) (agent).
+
+```toml
+[server]                      # this process
+region = "dev"                # required for regional kinds, ignored by sdk and dispatch
+id = 1                        # ServerId, unique per (scope, kind); default 1
+shutdown_timeout_ms = 30000
+
+[logging]
+level = "info"                # tracing EnvFilter directives; RUST_LOG wins when set
+format = "pretty"             # pretty | json
+
+[metrics]                     # this plan
+enabled = true
+listen = "0.0.0.0:9464"       # GET /metrics, Prometheus text format
+
+[broker]                      # 012
+kind = "nats"
+[broker.nats]
+urls = ["nats://nats:4222"]
+# [broker.hub] secret_file: required for a tcp hub, optional for a unix one (012)
+
+[resources]                   # 016, read by game and multi
+path = "/pack/7.2"
+
+[crypto]                      # 004, read by sdk, dispatch and gate
+keys_dir = "resources/keys"   # committed community set (001); override for private keys
+
+[sdk]                         # 023, 024: login limits, audit_keep_days, country, static_dir
+# [sdk.turnstile]             # 023, required when registration = "open"
+[sdk.geoip]                   # 024
+[sdk.announcements]           # 024, entries under [[sdk.announcements.entry]]
+[sdk.database]                # 014
+url = "sqlite://data/accounts.db"
+[dispatch]                    # 025
+[dispatch.regions.dev]
+title = "Open Shen"
+[gate]                        # 026, 027
+[node]                        # 028
+[dbgate]                      # 029
+[dbgate.database]
+url = "sqlite://data/region-dev.db"   # sqlite://data/region-<name>.db per region
+[game.runtime]                # 030
+[game.tunnel]                 # 013
+listen = "tcp:0.0.0.0:22301"
+[game.login_save]             # 031
+[game.console]                # 034
+[game.lua]                    # 019 VmLimits
+memory_bytes = 67108864
+instructions_per_call = 5000000
+[game.world]                  # 039, 049
+area_polygon_check = false
+world_spawns = false
+[game.world.speed_check]      # 039
+enforce = false
+kick = false
+[game.world.drop]             # 048
+max_split_count = 10
+[game.combat]                 # 043 CombatLimits, 042
+check_hit_sender = false
+# max_hit_damage = 100000000.0   unset: no cap
+recompute_damage = false
+abyss_kill_limbo_monster = true
+[game.ability]                # 044
+# max_instanced_modifier_id = 2000   unset: no bound
+[game.groups]                 # 046 GroupLoadConfig, 049 SpawnTableMode
+[game.audit]                  # 054, executed by 032
+# url = "https://moderation.example/audit"   unset: audit off
+nickname_monthly_limit = 5
+signature_monthly_limit = 5
+auto_pass_hours = 72
+[game.daily]                  # 054
+utc_offset_minutes = 0
+[game.player.bag]             # 055; an unset store keeps the pack's 7.2 constants
+# weapons = { soft = 2000, hard = 2400 }
+[game.shop]                   # 064
+# rotate_anchor = "2020-10-01T04:00:01+08:00"   unset: each row's own beginTime
+[game.gcg]                    # 074
+match_punish_secs = []
+[game.home]                   # 075
+# furniture_make_slots_fallback = [1, 2, 3, 4, 5, 6, 7, 8, 9, 15]   unset: name map only
+[game.mail]                   # 065
+[multi]                       # 036, 037
+[multi.gcg]                   # 076
+# operation_timers unset: no operation timer runs
+[admin]                       # 035
+# [admin.tls]                 # 035, dir; required unless admin listens on loopback
+```
+
+### Loading
+
+```rust
+pub struct ConfigDoc {
+    root: toml::Table,
+    source: ConfigSource,
+    overridden: Vec<String>,      // dotted keys set from the environment, for a debug log
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfigSource {
+    File(PathBuf),
+    DefaultFileMissing,           // ./open-shen.toml absent: environment only
+}
+
+impl ConfigDoc {
+    /// File then environment; a path given explicitly must exist.
+    pub fn load(explicit: Option<&Path>) -> Result<Self, ConfigError>;
+    pub fn from_parts(
+        toml_text: &str,
+        env: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, ConfigError>;
+    pub fn has(&self, path: &str) -> bool;
+    pub fn section<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError>;
+    /// Absent section deserialises from an empty table, so `#[serde(default)]` fills it.
+    pub fn section_or_default<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("read {path}: {source}")]
+    Read { path: PathBuf, #[source] source: io::Error },
+    #[error("parse {path}: {source}")]
+    Parse { path: PathBuf, #[source] source: toml::de::Error },
+    #[error("environment: {0}")]
+    Env(#[from] EnvError),
+    #[error("section [{0}] is missing")]
+    MissingSection(String),
+    #[error("[{path}]: {source}")]
+    Section { path: String, #[source] source: toml::de::Error },
+    #[error("[{path}] {key}: {detail}")]
+    Invalid { path: String, key: &'static str, detail: String },
+}
+```
+
+Path resolution: `--config <path>`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`. A missing
+default file is an empty document (Compose may configure everything by environment); a missing
+explicit file is `ConfigError::Read` (agent).
+
+### Environment overlay (`env.rs`)
+
+```rust
+pub const ENV_PREFIX: &str = "OPEN_SHEN__";
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum EnvError {
+    #[error("{var}: empty key segment")]
+    EmptySegment { var: String },
+    #[error("{var}: `{at}` is a value, not a table")]
+    NotATable { var: String, at: String },
+}
+
+pub(crate) fn apply_env(
+    root: &mut toml::Table,
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<Vec<String>, EnvError>;
+```
+
+Rules (agent):
+
+1. Only variables starting with exactly `OPEN_SHEN__` are read. `OPEN_SHEN_CONFIG` (one
+   underscore) is the file path, never an override.
+2. The rest of the name splits on `__`; each segment is lowercased:
+   `OPEN_SHEN__GAME__RUNTIME__TICK_HZ` sets `game.runtime.tick_hz`. Single underscores stay
+   inside a segment.
+3. The value is parsed as a TOML value (`toml::Value` from `v = <value>`): `20` is an integer,
+   `true` a boolean, `["a","b"]` an array, `{ a = 1 }` an inline table. When that parse fails the
+   raw text becomes a string. A string that looks like a number must be quoted:
+   `OPEN_SHEN__SERVER__REGION='"123"'` (human). The wiki documents this rule, since a target
+   type never coerces a value.
+4. Missing intermediate tables are created; a non-table value on the way is `NotATable`.
+5. Variables apply in name order, so a later, longer path wins over a table set by a shorter one.
+6. Values are never logged; the debug line lists the dotted keys only (secrets travel this way).
+
+### Common sections (`common.rs`)
+
+```rust
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerSection {
+    #[serde(default)]
+    pub region: Option<Region>,   // deserialised through Region::new (011), rejects `global`
+    #[serde(default = "defaults::server_id")]
+    pub id: NonZeroU32,
+    #[serde(default = "defaults::shutdown_timeout_ms")]
+    pub shutdown_timeout_ms: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoggingConfig {
+    #[serde(default = "defaults::level")]
+    pub level: String,
+    #[serde(default)]
+    pub format: LogFormat,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LogFormat {
+    #[default]
+    Pretty,
+    Json,
+}
+
+#[derive(Clone, Debug)]
+pub struct CommonConfig {
+    pub server: ServerSection,
+    pub logging: LoggingConfig,
+    pub metrics: MetricsConfig,   // [metrics], absent means the defaults
+    pub broker: BrokerConfig,
+}
+
+impl CommonConfig {
+    pub fn from_doc(doc: &ConfigDoc) -> Result<Self, ConfigError>;
+    /// Global kinds get `Scope::Global`; regional kinds need `server.region`.
+    pub fn identity(&self, kind: ServiceKind) -> Result<Identity, ConfigError>;
+}
+
+/// `[crypto]`, not part of `CommonConfig`: only sdk, dispatch and gate read it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CryptoConfig {
+    /// Relative to the working directory; the layout is 004's.
+    #[serde(default = "defaults::keys_dir")]
+    pub keys_dir: PathBuf,        // "resources/keys", the committed community set (001)
+}
+```
+
+`#[serde(deny_unknown_fields)]` goes on every config struct that has no `#[serde(flatten)]`
+field, so a typo fails at startup instead of silently keeping a default (agent).
+
+### Logging (`logging.rs`)
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum LoggingError {
+    #[error("filter `{0}`: {1}")]
+    Filter(String, String),
+    #[error("a global subscriber is already set")]
+    AlreadySet,
+}
+
+pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError>;
+```
+
+`EnvFilter` from `RUST_LOG` when set, else `config.level`; a `fmt` layer, pretty with ANSI only
+when stdout is a terminal, or JSON with the current span list. Output goes to stdout only;
+containers collect it (agent). Each server's `run` is entered inside
+`info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's interleaved
+lines stay attributable.
+
+### Metrics (`metrics.rs`)
+
+Every server exposes `GET /metrics` in the Prometheus text format from the first commit (human),
+through the `metrics` 0.24.6 facade and `metrics-exporter-prometheus` 0.18.3, the exporter
+release built on that facade. Servers, the game crate, and the transport and data crates (011 to
+014) record with the `metrics` macros (`counter!`, `gauge!`, `histogram!`); only the bootstrap
+installs a recorder, so one exporter serves all of them and a library embedded in another
+process records into whatever recorder that process installed. Logic crates record nothing:
+what they count reaches the game crate as events, return values or a world resource (040's
+`AoiStats`), and the game crate records it. The one exception is a counter 030's metrics table
+lists for a logic crate (059's quest exec failures), recorded into the same process recorder.
+
+```rust
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetricsConfig {
+    pub enabled: bool,            // true
+    pub listen: SocketAddr,       // 0.0.0.0:9464
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MetricsError {
+    #[error("metrics on {addr}: {source}")]
+    Build { addr: SocketAddr, #[source] source: metrics_exporter_prometheus::BuildError },
+    #[error("a global metrics recorder is already set")]
+    AlreadySet,
+}
+
+/// Sets the process recorder; the returned future serves `/metrics` until it is dropped.
+pub fn install_metrics(config: &MetricsConfig, process: &str, server: &ServerSection)
+    -> Result<Option<ExporterFuture>, MetricsError>;
+```
+
+`install_metrics` returns `None` when `enabled` is false. Otherwise it builds
+`PrometheusBuilder::new().with_http_listener(listen)` with the global labels `process` (the
+service kind, or `all-in-one`), `region` (absent for sdk and dispatch) and `server_id`, sets the
+recorder with `metrics::set_global_recorder`, and returns the exporter future, which `main` runs
+under the shutdown token. Check `build`, `ExporterFuture` and `BuildError` against the 0.18.3
+documentation when writing it.
+
+Rules (agent):
+
+1. A server's own metrics are named `open_shen_<server>_<what>`, with `_total` on counters and
+   `_seconds` on durations; each server's plan lists its own. Transport, data and world-crate
+   metrics keep the names their plans list (011 to 014, 040).
+2. No label carries a uid, account, session, world key or any other unbounded value. Per-player
+   and per-world detail stays in the console and admin views (030).
+3. A bind failure is fatal (`Exit::Failed`). Compose gives every container its own network
+   namespace, so the default port never collides; several servers on one host from one file set
+   `OPEN_SHEN__METRICS__LISTEN` per process. The listen key is `metrics.listen`, default
+   `0.0.0.0:9464`, for every server and the all-in-one.
+
+This is the official `MonitorReport` (process-wide labelled values, accumulated and reported by a
+worker thread) in the shape operators scrape today.
+
+### Shutdown (`shutdown.rs`)
+
+```rust
+pub struct ShutdownSignal {
+    token: CancellationToken,
+    listener: JoinHandle<()>,     // aborted on drop
+}
+
+impl ShutdownSignal {
+    pub fn install() -> io::Result<Self>;
+    pub fn token(&self) -> CancellationToken;
+}
+```
+
+The first SIGINT or SIGTERM (`tokio::signal::unix`; `ctrl_c` on Windows) logs
+`info!("shutdown requested")` and cancels the token. A second one logs `error!` and calls
+`std::process::exit(130)` (agent). Servers never install handlers themselves.
+
+### The shape of every server library
+
+Binding for every `src/open-shen-<server>` (sdk, dispatch, gate, node, game, dbgate, multi,
+admin). `028_NODE`'s assumed `run(config, broker, shutdown)` is kept.
+
+```rust
+// src/open-shen-<server>/src/lib.rs
+#[derive(Clone, Debug, Deserialize)]
+pub struct <Server>Config { /* the server's own section; its plan defines it */ }
+
+#[derive(Debug, thiserror::Error)]
+pub enum <Server>Error { /* its plan defines it */ }
+
+/// Reads and validates this server's sections; key files and URLs are checked here.
+pub fn load_config(doc: &ConfigDoc) -> Result<<Server>Config, ConfigError>;
+
+pub async fn run(
+    config: <Server>Config,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), <Server>Error>;
+```
+
+```rust
+// src/open-shen-<server>/src/main.rs, the whole file
+fn main() -> std::process::ExitCode {
+    open_shen_bootstrap::main(
+        ServiceKind::Gate,
+        open_shen_gate::load_config,
+        open_shen_gate::run,
+    )
+}
+```
+
+Rules:
+
+1. `run` starts with `broker.serve_ping(shutdown.child_token())`, so health probes and node's
+   liveness probes answer from the first moment.
+2. `run` returns `Ok(())` only after `shutdown` is cancelled and every task it spawned has
+   finished. Returning before cancellation is a failure even when `Ok` (`classify` below).
+3. `run` owns everything it spawns (`JoinSet` or `JoinHandle`) and never installs signal
+   handlers, initialises logging, or reads files and variables beyond paths in its config.
+4. Every server runs the presence helper of `028_NODE` itself. Regional servers register with
+   their region's node; sdk and dispatch, which are global, register with every region's node so
+   the list of instances is central, and are only ever reached through their queue groups, never
+   addressed by instance (011).
+5. `load_config` does every check that can fail without the network, so the all-in-one fails
+   before it starts anything. Game's `load_config` reads `[game]` and `[resources]`; multi's reads
+   `[multi]` and `[resources]` and loads `ResourcePack::load(&resources, &[Area::Gcg, Area::Item])`
+   for the card game (037, 076) and the mail caps and mail rows (036).
+6. Each server's config type takes defaults with `#[serde(default)]`, so an empty section is valid
+   wherever the server can run on defaults.
+7. Every `[game.*]` section is a field of 030's `GameConfig`, listed with its keys, defaults and
+   owner in 030's section table: `[game.lua]` (019's `VmLimits`), `[game.world]`
+   (`area_polygon_check`, `world_spawns`), `[game.world.speed_check]` (`enforce`, `kick`),
+   `[game.world.drop]` (`max_split_count`), `[game.combat]`, `[game.ability]`, `[game.groups]`,
+   `[game.audit]`, `[game.daily]`, `[game.player.bag]`, `[game.shop]`, `[game.gcg]`,
+   `[game.home]` and `[game.mail]`. The game's world preset (030) turns them into world resources
+   before any plugin's `init_world` runs; logic crates never read config themselves. Multi's
+   `[multi.gcg] operation_timers` (076, default none) is a `MultiConfig` field (036).
+8. The game's `run` calls `TunnelIdentity::generate` once and passes it to
+   `TunnelListener::start` (013, 030); no other server makes a tunnel identity.
+
+HTTP servers (sdk, dispatch) also expose the router, so the all-in-one can put both on one
+listener (the patched client sends everything to one origin, see `024_SDK_ENDPOINTS`):
+
+```rust
+// open-shen-bootstrap, feature "http"
+pub struct HttpService<E> {
+    pub listen: SocketAddr,
+    pub router: axum::Router,
+    pub background: JoinSet<Result<(), E>>,
+}
+
+/// Binds, serves with graceful shutdown, then joins `background`; first error wins.
+pub async fn serve_http<E: std::error::Error>(
+    service: HttpService<E>,
+    shutdown: CancellationToken,
+) -> Result<(), HttpServeError<E>>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum HttpServeError<E: std::error::Error> {
+    #[error("bind {addr}: {source}")]
+    Bind { addr: SocketAddr, #[source] source: io::Error },
+    #[error("serve: {0}")]
+    Serve(io::Error),
+    #[error(transparent)]
+    Background(E),
+    #[error("background task panicked")]
+    Panicked,
+}
+
+// open-shen-sdk and open-shen-dispatch
+pub async fn start(config: <Server>Config, broker: Broker, shutdown: CancellationToken)
+    -> Result<HttpService<<Server>Error>, <Server>Error>;
+// run = start, then serve_http
+```
+
+The game's `run` is `GameBuilder::stock().build()?.run(config, broker, shutdown)`.
+
+### `open_shen_bootstrap::main` (`entry.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Exit {
+    Clean = 0,
+    Failed = 1,
+    BadConfig = 2,
+    Forced = 130,
+}
+
+pub fn main<C, E, Fut>(
+    kind: ServiceKind,
+    load: fn(&ConfigDoc) -> Result<C, ConfigError>,
+    run: impl FnOnce(C, Broker, CancellationToken) -> Fut,
+) -> ExitCode
+where
+    Fut: Future<Output = Result<(), E>>,
+    E: std::error::Error;
+
+pub(crate) fn classify<E>(result: Result<(), E>, shutdown_requested: bool) -> Exit;
+```
+
+Order, each step's failure exiting with the code named:
+
+1. `parse_args`: `--config <path>`, `--health`, `--help`, `--version`; anything else prints usage,
+   exit 2. No `clap`; four flags do not need it (agent).
+2. Build a multi-thread tokio runtime.
+3. `ConfigDoc::load`, `CommonConfig::from_doc`; errors go to stderr (no logger yet), exit 2.
+4. `init_logging`; `info!` the config source and the overridden keys.
+5. `load(&doc)`; exit 2.
+6. `--health`: `health::probe`, exit 0 or 1.
+7. `kind == Node` with `broker.kind = "hub"` and `broker.hub.serve = true`: `serve_hub` with a
+   child token and the secret read from `broker.hub.secret_file` (012; required for a TCP hub,
+   optional for a Unix one), kept until exit (moved here from `028_NODE`'s `main.rs`).
+8. `install_metrics(&common.metrics, &kind.to_string(), &common.server)`; failure exit 1.
+   The `--health` probe returned at step 6, so it never binds the metrics port it probes.
+9. `Broker::connect(&common.broker, common.identity(kind)?)`; failure exit 1.
+10. `ShutdownSignal::install`, spawn the exporter future until the token is cancelled,
+    `info!("{kind} {id} starting")`, then `run` inside the server span.
+11. `classify`; on `Failed` cancel the token so stray tasks stop; `broker.close()`; exit.
+
+### Health probe (`health.rs`)
+
+```rust
+pub async fn probe(common: &CommonConfig, kind: ServiceKind) -> Exit;
+```
+
+Connects a broker client with the same identity and broker config, `secret_file` included (a fresh
+`Incarnation`), requests the server's own
+`<scope>.<kind>.<id>.server.ping` with a 2 s timeout, closes. `Clean` on a reply, `Failed`
+otherwise, one line on stderr either way. Compose uses it as the health check of every server
+container (`038_COMPOSE_DEPLOY`). It assumes the hub accepts a second connection under a live
+identity, which only differs by incarnation (to be confirmed with `012_TRANSPORT_BACKENDS`).
+
+### `GameBuilder` (`src/open-shen-game/src/builder.rs`)
+
+It lives in the game crate because the stock `open-shen-game` binary needs it and cannot depend on
+the facade. The facade re-exports it.
+
+```rust
+/// Every logic plugin compiled into this build, dependency order, the game's own excluded.
+/// Each `open-shen-script-<provider>` plugin comes after `open-shen-script` and its provider's.
+pub fn stock_plugins() -> Vec<Plugin>;
+
+const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core::PLUGIN];
+
+#[derive(Clone, Debug, Default)]
+pub struct GameBuilder {
+    plugins: Vec<Plugin>,
+    omitted: Vec<Plugin>,          // compared by `Plugin::name`
+    commands: Vec<CommandSpec>,    // 034
+    offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>, // 015
+    #[cfg(feature = "feature-activity")]
+    activity_kinds: Vec<feature_activity::ActivityKind>, // 062
+}
+
+/// One handler per offline op kind; 031 applies ops through it.
+pub type OfflineOpTable = HashMap<OfflineOpKind, OfflineOpHandler>;
+
+impl GameBuilder {
+    pub fn new() -> Self;                                // core plugins only
+    pub fn stock() -> Self;                              // new() plus stock_plugins()
+    pub fn add(mut self, plugin: Plugin) -> Self;
+    pub fn without(mut self, plugin: Plugin) -> Self;
+    pub fn command(mut self, spec: CommandSpec) -> Self; // 034
+    pub fn offline_op(mut self, kind: OfflineOpKind, handler: OfflineOpHandler) -> Self; // 015
+    #[cfg(feature = "feature-activity")]
+    pub fn activity_kind(mut self, kind: feature_activity::ActivityKind) -> Self;        // 062
+    pub fn build(self) -> Result<GameServer, BuildError>;
+}
+
+// GameServer::console(&self) -> ConsoleHandle is 034's, for the stdin console.
+
+#[derive(Debug, thiserror::Error)]
+pub enum BuildError {
+    #[error("core plugin {0} cannot be left out")]
+    CoreOmitted(&'static str),
+    #[error("plugin {0} was left out but another plugin depends on it")]
+    OmittedButRequired(&'static str),
+    #[error(transparent)]
+    Command(#[from] CommandError),  // 034: every CommandError, CustomNeedsTarget included
+    #[error("offline op kind {0:?} has two handlers")]
+    DuplicateOfflineOp(OfflineOpKind),
+    #[cfg(feature = "feature-activity")]
+    #[error("activity type {0:?} is one of 062's kinds or registered twice")]
+    DuplicateActivityKind(NewActivityType),
+    #[error(transparent)]
+    Registry(#[from] RegistryError),
+}
+```
+
+`build`:
+
+1. Any omitted plugin whose name is in `CORE` is `CoreOmitted`.
+2. `Registrar::new()`, `add` each core plugin, then each builder plugin whose name is not omitted,
+   in insertion order. `Registrar::add` is depth first and idempotent by name.
+3. Add the game's own plugins (login and save, commands, transfer), then `game-seam` last.
+4. `finish()`; a `RegistryError` passes through.
+5. For each omitted plugin: present in `registry.plugins()` means a dependency pulled it back in,
+   `OmittedButRequired`. A typed `Plugin` handle cannot name a plugin that does not exist, so no
+   typo guard is needed.
+6. Register the builder's commands (034); any `CommandError` (a duplicate name or alias, a bad
+   name or node, a `Custom` spec without a target) is `BuildError::Command`.
+7. Collect the offline op handlers into an `OfflineOpTable`; a kind given twice is
+   `BuildError::DuplicateOfflineOp`. `stock()` registers the game's own handlers (015's
+   `GrantItems`, 074's settle, 075's help) through the same method.
+8. With `feature-activity`, collect the builder's activity kinds into 062's `ActivityKinds`; a
+   type given twice, or one of 062's own kinds, is `BuildError::DuplicateActivityKind`.
+9. `GameServer::new(Arc::new(registry), Arc::new(commands), Arc::new(offline_ops), process)`
+   (030), `process` being the `ProcessResources` holding those `ActivityKinds` and a fresh 059
+   `QuestExecFailures`.
+
+A developer's own server:
+
+```rust
+async fn run(config: GameConfig, broker: Broker, shutdown: CancellationToken)
+    -> Result<(), GameError> {
+    open_shen::game::GameBuilder::stock()
+        .without(open_shen::feature::gacha::PLUGIN)
+        .add(my_events::PLUGIN)
+        .build()?                     // GameError: From<BuildError>
+        .run(config, broker, shutdown)
+        .await
+}
+
+fn main() -> std::process::ExitCode {
+    open_shen::bootstrap::main(ServiceKind::Game, open_shen::game::load_config, run)
+}
+```
+
+Leaving a plugin out at runtime only drops its handlers; leaving its code out of the binary is the
+Cargo feature below.
+
+### Cargo features (`src/open-shen/Cargo.toml`)
+
+Always compiled: `open-shen-types`, `-crypto`, `-protobuf`, `-proto`, `-transport`, `-data`,
+`-resources`, `-ecs`, `-bootstrap`. `open-shen-world-scene` and `open-shen-player-core` are core
+whenever `game` is on, since every plugin sits on them (agent).
+
+```toml
+[features]
+default = ["full"]
+full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "nats"]
+all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
+all-logic = ["world-home", "player-quest", "player-watcher", "feature-activity",
+             "feature-gacha", "feature-shop", "feature-mail", "feature-social",
+             "feature-achievement", "feature-craft", "feature-exploration", "feature-tower",
+             "feature-match", "feature-widget", "feature-ugc", "feature-gcg", "feature-home"]
+all-scripts = ["script-world-gadget", "script-world-dungeon", "script-world-play",
+               "script-world-home", "script-player-quest", "script-feature-exploration",
+               "script-feature-activity", "script-feature-widget"]
+
+sdk = ["dep:open-shen-sdk"]
+dispatch = ["dep:open-shen-dispatch"]
+gate = ["dep:open-shen-gate"]
+node = ["dep:open-shen-node"]
+game = ["dep:open-shen-game", "dep:open-shen-world-scene", "dep:open-shen-player-core"]
+dbgate = ["dep:open-shen-dbgate"]
+multi = ["dep:open-shen-multi"]
+admin = ["dep:open-shen-admin"]
+
+world-combat = ["game", "open-shen-game/world-combat", "dep:open-shen-world-combat"]
+world-ability = ["world-combat", "open-shen-game/world-ability", "dep:open-shen-world-ability"]
+world-group = ["world-ability", "open-shen-game/world-group", "dep:open-shen-world-group",
+               "dep:open-shen-script"]
+world-gadget = ["world-group", "open-shen-game/world-gadget", "dep:open-shen-world-gadget"]
+world-dungeon = ["world-gadget", "open-shen-game/world-dungeon", "dep:open-shen-world-dungeon"]
+world-play = ["world-dungeon", "open-shen-game/world-play", "dep:open-shen-world-play"]
+world-home = ["world-play", "open-shen-game/world-home", "dep:open-shen-world-home"]
+player-quest = ["game", "open-shen-game/player-quest", "dep:open-shen-player-quest"]
+player-watcher = ["game", "open-shen-game/player-watcher", "dep:open-shen-player-watcher"]
+feature-gacha = ["game", "open-shen-game/feature-gacha", "dep:open-shen-feature-gacha"]
+feature-exploration = ["game", "open-shen-game/feature-exploration",
+                       "dep:open-shen-feature-exploration"]
+# one line per leaf feature, same pattern; a leaf that needs quest or watcher lists it
+
+# one per 053 binding crate: on only with world-group and the provider both on
+script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-world-gadget",
+                       "dep:open-shen-script-world-gadget"]
+script-player-quest = ["world-group", "player-quest", "open-shen-game/script-player-quest",
+                       "dep:open-shen-script-player-quest"]
+# script-world-dungeon, -world-play, -world-home, -feature-exploration, -feature-activity and
+# -feature-widget follow the same pattern
+
+sqlite = ["open-shen-data/sqlite"]
+postgres = ["open-shen-data/postgres"]
+nats = ["open-shen-transport/nats"]
+```
+
+- `open-shen-game` declares the same `world-*`, `player-*`, `feature-*` and `script-*` features with
+  optional dependencies, and its seam bridges and routes are `#[cfg]`-gated on the features they
+  join (`030_GAME_RUNTIME` and `032_GAME_SEAM` adopt this). `stock_plugins` lists only enabled ones.
+- Every world crate is its own feature, and scene Lua is split per crate along the same lines
+  (human). `world-group` pulls only the core `open-shen-script`, which binds what `world-group`
+  and the crates below it provide (log, the client notifies, group, region, challenge, scene and
+  the world-side player functions); it forces no player or leaf feature. Each provider crate Lua
+  reaches beyond those has its own binding crate `open-shen-script-<provider>` (053), compiled in
+  by a `script-<provider>` feature that turns on `world-group` and that provider, so the binding
+  is present exactly when both are. `all-scripts` lists every one and `full` includes it.
+  `stock_plugins` registers each enabled binding plugin after `open-shen-script` and after its
+  provider's plugin. A `ScriptLib` name whose binding crate is compiled out binds 053's
+  unimplemented stub (returns 0, logged once), exactly like a name nobody implemented. So a game
+  server with group scripts but without homes, or with quests but without the card game, is one
+  feature list away. Without `world-group` a server still logs in and walks (M1).
+- `open-shen-gcg-engine` is an unconditional dependency of `open-shen-multi`, not a facade
+  feature (agent).
+
+Re-exports (`src/lib.rs`):
+
+```rust
+pub use open_shen_bootstrap as bootstrap;
+pub use {open_shen_data as data, open_shen_ecs as ecs, open_shen_proto as proto,
+         open_shen_resources as resources, open_shen_transport as transport,
+         open_shen_types as types};
+
+#[cfg(feature = "game")]
+pub mod game {
+    pub use open_shen_game::{BuildError, GameBuilder, GameConfig, GameError, GameServer,
+                             load_config, run, stock_plugins};
+}
+pub mod world {
+    #[cfg(feature = "game")] pub use open_shen_world_scene as scene;
+    #[cfg(feature = "world-combat")] pub use open_shen_world_combat as combat;
+    // one line per world crate
+}
+pub mod player { /* core, quest, watcher, same pattern */ }
+pub mod feature { /* one line per leaf feature */ }
+pub mod servers { /* sdk, dispatch, gate, node, dbgate, multi, admin, each cfg-gated */ }
+#[cfg(feature = "all-servers")]
+pub mod all_in_one;
+```
+
+### The all-in-one binary (`all_in_one/`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Stage {
+    Registry = 0,   // node
+    Storage = 1,    // dbgate
+    Services = 2,   // multi, admin
+    World = 3,      // game
+    Edge = 4,       // gate, and sdk plus dispatch on one HTTP listener
+}
+
+pub struct PlannedServer { pub kind: ServiceKind, pub stage: Stage }
+
+/// Servers whose section is present, in start order; warns when a login needs a missing one.
+pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer>;
+
+pub fn main() -> ExitCode;
+```
+
+Behaviour (agent where not named by the human):
+
+1. Same bootstrap steps 1 to 5 as a single server, then every planned server's `load_config`.
+   The planned servers are exactly those whose section is in the file (human); the example file
+   lists every section, so it starts all eight. One recorder serves the whole process with
+   `process = "all-in-one"`, and every server's metric names already carry the server.
+2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
+   `InProcessBus` (`[broker]` is ignored), `game.tunnel.listen = "mem"`, and dispatch's own
+   `http.listen` is unused because its router is merged into sdk's listener. Database defaults
+   (014), used when the file gives no URL: sdk opens `sqlite://data/accounts.db` and each region's
+   dbgate `sqlite://data/region-<name>.db`, `<name>` being the region.
+3. `[server] region` is required. Every server uses `[server] id`; ids are unique per kind, so
+   one process can give every kind id 1.
+4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
+5. Stages start in ascending order. Before the next stage starts, each server of the current one
+   must answer its own `server.ping` (in process, 5 s timeout, else exit 1).
+6. The game's stdin console (`034_GAME_COMMANDS`) is attached to the process's stdin.
+7. Shutdown, on signal or on any server failing: cancel `Edge`, await it up to
+   `shutdown_timeout_ms`, then `World` (players saved), `Services`, `Storage`, `Registry`. A stage
+   that overruns is aborted with `error!` and teardown continues.
+8. Exit code: `Clean` when every server returned `Ok` after cancellation, else `Failed`.
+
+```rust
+pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+pub struct StageRunner { slots: BTreeMap<Stage, Slot> }
+struct Slot { token: CancellationToken, tasks: JoinSet<(ServiceKind, Result<(), BoxError>)> }
+
+#[derive(Debug)]
+pub enum RunOutcome {
+    Clean,
+    Failed { kind: ServiceKind, error: String },
+    Overran(Vec<ServiceKind>),
+}
+
+impl StageRunner {
+    pub fn new() -> Self;
+    pub fn spawn<F>(
+        &mut self,
+        stage: Stage,
+        kind: ServiceKind,
+        run: impl FnOnce(CancellationToken) -> F,
+    ) where
+        F: Future<Output = Result<(), BoxError>> + Send + 'static;
+    /// Waits for `shutdown` or the first server to end, then tears down in descending order.
+    pub async fn wait(self, shutdown: CancellationToken, timeout: Duration) -> RunOutcome;
+}
+```
+
+The runner is generic over the futures it holds, so its ordering is unit tested with fake servers.
+
+### Runtime settings
+
+Settings an operator changes while running belong in the database of the server that owns them
+(human). This plan adds no table; each plan that needs one adds a migration to `open-shen-data`
+(`014_DATA_STORAGE`'s rule). The first table is sdk's `setting` (`023_SDK_ACCOUNTS`), served on
+the broker; its first user is dispatch's maintenance windows (`025_DISPATCH`), which admin
+changes with its maintenance command (`035_ADMIN`).
+
+### Public API stability
+
+The stable tier is frozen formally from the first commit (human); `publish = false` stays until a
+first publish, which changes nothing below. Two tiers:
+
+- **Kept stable:** config keys and their env names; `--config` and `--health`; metric names under
+  `/metrics`; the server shape above; `GameBuilder`; the plugin contract that 020 versions as
+  `PLUGIN_API` (`Plugin`, `Registrar`, `HandlerCtx`, the phases, `LoginRank`, 021's `PersistEntry`)
+  together with the builder's extension types: 034's `CommandSpec`, `SpecKind` (`Local` included)
+  and `GameBuilder::command`, and 062's `ActivityKind` and `GameBuilder::activity_kind`; broker
+  subject names (`011_TRANSPORT_BROKER` rule 6). A breaking change needs a plan update that names
+  the migration for operators or plugin authors, a `CHANGELOG.md` line, and, for the plugin
+  contract, a `PLUGIN_API` bump.
+- **Unstable:** everything else re-exported under `world`, `player`, `feature`, `servers`,
+  `transport`, `data`, `proto`, `ecs` and `resources`. It may change in any commit.
+
+`src/open-shen/CHANGELOG.md` exists from the facade's first commit, in the Keep a Changelog
+layout, with an `Unreleased` section at the top. Every change to a kept-stable item adds one line
+there in the same commit; a plugin contract line names the `PLUGIN_API` it applies to, as
+`(plugin API 2)`. Plugin authors read it to see why their plugin's `api` no longer matches. The
+first entries, under plugin API 1, name the contract items above, `CommandSpec`, `SpecKind`,
+`GameBuilder::command` and `ActivityKind` among them; a change to any of them is an entry.
+
+## Persistence
+
+None.
+
+## Events and intents
+
+None.
+
+## Packets
+
+None.
+
+## Data
+
+None directly; the game's and multi's `load_config` read `[resources]` for `016_RESOURCES_READER`.
+
+## Tests
+
+Unit tests in `open-shen-bootstrap`:
+
+- `env.rs`: `env_key_maps_double_underscores_to_nested_lowercase_keys`,
+  `env_value_parses_as_a_toml_value_or_falls_back_to_a_string`,
+  `a_quoted_env_value_stays_a_string_even_when_it_looks_numeric`,
+  `env_override_replaces_a_value_from_the_file`,
+  `env_override_creates_missing_intermediate_tables`,
+  `env_override_through_a_non_table_value_is_a_not_a_table_error`,
+  `env_var_with_an_empty_segment_is_rejected`,
+  `open_shen_config_with_one_underscore_is_not_an_override`,
+  `env_overrides_apply_in_name_order`.
+- `doc.rs`: `a_missing_default_config_file_loads_as_an_empty_document`,
+  `a_missing_explicit_config_file_is_a_read_error`,
+  `a_section_error_names_the_dotted_path_and_the_bad_key`,
+  `section_or_default_deserialises_an_absent_section_from_defaults`,
+  `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`.
+- `metrics.rs`: `an_absent_metrics_section_is_enabled_on_the_default_port`,
+  `disabled_metrics_install_no_recorder`.
+- `common.rs`: `a_regional_kind_without_a_region_is_a_config_error`,
+  `a_global_kind_gets_the_global_scope_whatever_the_region`, `server_id_zero_is_rejected`.
+- `args.rs`: `args_accept_config_and_health_and_reject_anything_else`.
+- `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
+  `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`.
+
+Unit tests in `open-shen` (`stages.rs` on paused time):
+
+- `stages_start_in_ascending_order_and_stop_in_descending_order`
+- `a_server_that_fails_triggers_the_ordered_shutdown_of_the_rest`
+- `a_stage_that_overruns_its_timeout_is_aborted_and_teardown_continues`
+- `a_server_that_returns_before_shutdown_is_reported_as_failed`
+- `plan_servers_starts_only_servers_whose_section_is_present`
+- `all_in_one_forces_the_in_process_broker_and_the_mem_tunnel`
+- `facade_features_match_the_game_crate_features` (reads both `Cargo.toml` files with
+  `include_str!` and compares the `world-*`, `player-*`, `feature-*` names)
+- `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` (reads the
+  facade's `Cargo.toml` and the workspace members: one `script-<provider>` feature per
+  `open-shen-script-<provider>` crate, each listing `world-group` and `<provider>`, all in
+  `all-scripts`)
+- `changelog_names_the_current_plugin_api` (reads `CHANGELOG.md` with `include_str!`; fails when
+  `PLUGIN_API` moved without a line naming the new number)
+- `the_example_config_loads_with_every_servers_load_config`
+
+Unit tests in `open-shen-game` (`builder.rs`, with test plugins):
+
+- `the_stock_builder_registers_every_compiled_plugin`
+- `a_left_out_plugin_is_absent_from_the_registry`
+- `leaving_out_a_plugin_another_depends_on_is_a_build_error`
+- `leaving_out_a_core_plugin_is_a_build_error`
+- `game_seam_is_registered_after_every_added_plugin`
+- `a_duplicate_command_name_is_a_build_error`
+- `a_second_handler_for_one_offline_op_kind_is_a_build_error`
+- `a_custom_command_without_a_target_is_a_build_error`
+- `an_activity_kind_registered_twice_is_a_build_error` (feature-activity)
+- `stock_plugins_put_each_script_binding_after_its_provider_and_the_script_core`
+
+Logging output and signal handling get no unit tests (`testing.md`). In-game checks, recorded on
+`src/open-shen/INDEX.md` under `src/bin/open-shen.rs` and on `crates/open-shen-bootstrap/INDEX.md`:
+
+- [ ] **In-game:** with no Docker, run `cargo run -p open-shen --bin open-shen -- --config
+  resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080` and
+  log in on a new account; the avatar spawns and can walk.
+- [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
+  stopping from `Edge` to `Registry`, the process exits 0 within 30 s, and after a restart the
+  avatar spawns where it stood.
+- [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in;
+  the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
+- [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
+  game's online player gauge reads 1 and its input counter rises between two fetches while the
+  avatar walks.
+- [ ] **In-game:** build a custom game binary from the example in this plan with
+  `GameBuilder::stock().without(...)` on a leaf feature, run it in place of the stock game server
+  and log in; the avatar spawns and the left-out feature's menu answers with its closed state.
+
+## References
+
+- Starlight: `Source/Starlight/Program.cs` (one host, config file plus `SL__` environment
+  variables, one `Add<Server>` per server), `Source/Starlight/Config.cs` (combined config with a
+  section per server), `Source/Starlight.SDK/SdkService.cs` and `DispatchService.cs` (a server
+  reading only its own section).
+- Grasscutter: `src/main/java/emu/grasscutter/Grasscutter.java` (run modes for one process or
+  split dispatch and game), `src/main/java/emu/grasscutter/config/ConfigContainer.java` (single
+  config file with sections and version migration).
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  `framework/gamecore/src/core_class/app_base.cpp` (signal popping and `notifyToStopServer`:
+  a signal starts an orderly stop), `dispatch/src/main.cpp` (per-binary entry that only builds
+  its app), `framework/gamecore/src/utils/monitor_report.cpp` (`MonitorReport::addValue`,
+  `accumMonitorValue`, `workThread`: process-wide labelled values reported periodically).
+
+## Tasks
+
+- [ ] Create `crates/open-shen-bootstrap` with `Cargo.toml` and an empty `lib.rs`, add it and the
+  workspace dependencies above in sorted position; create its `INDEX.md`.
+- [ ] `env.rs`: write the overlay tests with a `todo!()` body, watch them fail, implement.
+- [ ] `doc.rs` and `common.rs`: tests, then `ConfigDoc`, `ConfigError`, `CommonConfig`.
+- [ ] `args.rs`, `entry.rs::classify`: tests, then implementation.
+- [ ] `metrics.rs`: config tests, then `install_metrics`, checked against the 0.18.3 docs.
+- [ ] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
+- [ ] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
+- [ ] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
+  lib gains `load_config` and `run` (each server plan's own task; this one lands the helper).
+- [ ] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
+  (with `activity_kind`), `stock_plugins`, `BuildError`; mirror the logic and script features in
+  the game crate's `Cargo.toml`.
+- [ ] `src/open-shen/Cargo.toml` features and `src/lib.rs` re-exports, with
+  `facade_features_match_the_game_crate_features` and
+  `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` written first.
+- [ ] `src/open-shen/CHANGELOG.md` with its `Unreleased` section and the first lines, "plugin
+  API 1" naming the contract items, `CommandSpec`, `SpecKind`, `GameBuilder::command` and
+  `ActivityKind`; `changelog_names_the_current_plugin_api`; add the file to
+  `src/open-shen/INDEX.md`.
+- [ ] A `docs/wiki/` page on configuration: file resolution, the environment overlay and its
+  quoting rule, `[metrics]`; add it to the wiki's `INDEX.md`.
+- [ ] `all_in_one/stages.rs`: runner tests on paused time, then `StageRunner`.
+- [ ] `all_in_one/mod.rs`, `src/bin/open-shen.rs`, `resources/open-shen.example.toml` (and its
+  entry in `resources/INDEX.md`), with `the_example_config_loads_with_every_servers_load_config`.
+- [ ] Record the in-game checks above in `src/open-shen/INDEX.md` and run them once M1 exists.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+None.

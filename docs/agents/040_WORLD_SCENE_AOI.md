@@ -1,0 +1,693 @@
+# Human - World Scene AOI
+
+"World / player / features"
+
+"ECS everywhere. Write your own Open Shen-specific ECS or use Bevy. If you choose to use Bevy,
+ensure you are pulling the latest documentation from crates.io or the internet. Do not trust your
+own memory."
+
+"One task per world"
+
+"Packets + timers + slow tick"
+
+"Drain to fixpoint after each handler"
+
+"Pure logic, outbox + events"
+
+"Own resource pack repo"
+
+"Use 7.1-era Lua for 7.2"
+
+"Publish built packs"
+
+"Seed server overlay from fan-made data"
+
+- Appear notify split: "Whatever the official server does"
+
+---
+
+# Agent - World Scene AOI
+
+## Scope
+
+The area-of-interest half of `crates/open-shen-world-scene` (`src/aoi/`): vision levels and the
+vision table, the per-scene sight index (a grid per vision level for big world, dungeon and home
+world scenes; rooms for room scenes), visibility rules (range, always visible, owner only,
+hidden, sight groups), the per-player view set, eye points and group vision types, the pure diff
+that turns two views
+into appear and disappear lists, the appear and disappear notifies with the background avatars and
+last motions the official appear path adds, the 10 Hz `update_sight` system and its cost
+model, viewer queries other code needs (forwarding, authority), and the load anchor the group
+crate uses to load and unload blocks and groups.
+
+Left to other plans: spawn and despawn, ids, authority choice, scene kinds (039); when a view
+activates and resets during scene entry, and the own-avatar appear on entry (041); which blocks
+and groups load for an anchor, the group spatial index, tagging group members with their group's
+vision type and the regions that add vision types (046); the script calls that set and clear an
+eye point and a player's vision types (053); client gadgets that join their owner's sight group
+(048).
+
+## Depends on
+
+- 039_WORLD_SCENE_CORE: `SceneRoot`, `SceneKind::sight`, `SceneLayouts`, `InScene`,
+  `EntityIndex`, `Transform`, `PlayerOwned`, `VisionContext`, `spawn_entities`,
+  `despawn_entities`, `refresh_authority`, `players_in_scene`.
+- 041_WORLD_SCENE_ENTER: `ScenePresence`, `CurrentAvatar`, `activate_view`, `reset_view` callers.
+- 020_ECS_CORE: prelude, `Outbox`, `Recipient`, `GameData`, `Phase`, `PlayerUid`.
+- 003_TYPES: `Uid`, `EntityId`, `Vec2`, `Vec3`, `SceneId`, `QuestId`, `ConfigId`, `GroupId`.
+- 032_GAME_SEAM: a fact writer fills `ActiveParentQuests` (below) from player-quest's
+  `QuestStateChanged` and rebuilds it on `PlayerPhase::Spawned` (mechanism 6).
+- 007 and 008: `SceneEntityAppearNotify`, `SceneEntityDisappearNotify`, `EntityMoveRoomNotify`,
+  `PlayerEyePointStateNotify` (with its `region_size` oneof), `VisionType`, `SceneEntityInfo`.
+- 018_RESOURCE_PACK and 017_RESOURCES_TABLES (assumed name): a `Server/VisionLevel.json` overlay
+  read into `ResourcePack::scene().vision: VisionRows`, seeded from fan-made data.
+- 046_WORLD_GROUP (assumed): reads `LoadAnchor` with `Changed<LoadAnchor>` in a tick system
+  ordered after `update_sight`, and `VisionTable` ranges for its group load ranges; registers a
+  `ViewHooks` entry (below) to track which players view each group; inserts `GroupVisionType` on
+  members of a group with a vision type before they are placed, and calls the region vision type
+  functions for regions with a `vision_type_list`.
+- 053_SCRIPT_LIB: the eye point and group vision type bindings, which call the functions below
+  with `EyePointSpec` built from 046's regions.
+- 041_WORLD_SCENE_ENTER: `OnField` for a player's background avatars.
+- 030_GAME_RUNTIME: the `/metrics` endpoint `AoiStats` is exported on.
+
+## Design
+
+### Module layout
+
+```
+src/aoi/mod.rs       register, re-exports
+src/aoi/vision.rs    VisionLevel, VisionSpec, VisionTable, Visibility, ActiveParentQuests
+src/aoi/cell.rs      Cell, CellRect, cell_of, rect_diff
+src/aoi/sight.rs     SightMode, SceneSight, GridSight, RoomSight, Placement, place, remove, relocate
+src/aoi/view.rs      PlayerView, ViewDiff, diff_views, can_see
+src/aoi/batch.rs     push_appear, push_disappear, appear_extras
+src/aoi/eye.rs       PlayerEyePoint, EyePointSpec, set_eye_point, clear_eye_point
+src/aoi/group_vision.rs  GroupVisionType, GroupVisionTypes, set/add/del/reset, region sets
+src/aoi/system.rs    update_sight, recompute_view, viewers_of, AoiStats
+src/aoi/anchor.rs    LoadAnchor
+```
+
+### Vision levels (`vision.rs`)
+
+The official server keeps one grid per `VisionLevelType` with a grid width and a sight range per
+level, from its server-side design config (hk4e-sources `HK4EDesignConfig::findGridWidth`,
+`findVisionRange`, a six-entry array). The client never ships those numbers.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum VisionLevel { Normal = 0, LittleRemote = 1, Remote = 2, Super = 3, Nearby = 4,
+                       SuperNearby = 5 }
+
+impl VisionLevel {
+    pub const ALL: [Self; 6];
+    /// Script and config names, `VISION_LEVEL_NORMAL` and so on.
+    pub fn from_name(name: &str) -> Option<Self>;
+    pub const fn from_code(code: u32) -> Option<Self>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VisionSpec { pub grid_width_m: u32, pub range_m: u32 }
+
+impl VisionSpec {
+    /// Cells on each side of the eye cell; never below 1 (official isInSightRange).
+    pub const fn radius_cells(self) -> i32;
+}
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct VisionTable([VisionSpec; 6]);
+
+impl VisionTable {
+    /// Rejects a missing level or a zero width; the official server refuses to start then too.
+    pub fn from_rows(rows: &VisionRows) -> Result<Self, AoiError>;
+    pub fn get(&self, level: VisionLevel) -> VisionSpec;
+}
+```
+
+Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
+`ConfigContainer.visionOptions`; range then width):
+
+| Level | Range | Width | Radius cells |
+|---|---|---|---|
+| Normal | 80 | 20 | 4 |
+| LittleRemote | 16 | 40 | 1 |
+| Remote | 1000 | 250 | 4 |
+| Super | 4000 | 1000 | 4 |
+| Nearby | 40 | 20 | 2 |
+| SuperNearby | 20 | 20 | 1 |
+
+A pack without the overlay fails world creation with `AoiError::MissingVision` (agent: silently
+using built-in numbers would hide a broken pack).
+
+```rust
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+    /// Seen by players whose eye is within the level's range.
+    Range(VisionLevel),
+    /// Seen by every entered player of the scene: players' current avatars.
+    Always,
+    /// As `Range`, but only by one player (official only_vision_uid).
+    OwnerOnly { uid: Uid, level: VisionLevel },
+    /// In the scene, never in a view: team entities, the mp level entity, regions.
+    Hidden,
+    /// As `Range`, but only by players whose `ActiveParentQuests` holds `quest` (049's NPCs).
+    Quest { quest: QuestId, level: VisionLevel },
+    /// In its owner's sight group: seen exactly while the owner is (official `EntitySightGroup`).
+    WithOwner(Entity),
+}
+
+/// Cached fact on the player entity, written only by the seam's fact writer.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActiveParentQuests(pub BTreeSet<QuestId>);
+```
+
+`Range(Normal)` is the default a kind crate gets unless its data names a level (group scripts'
+`vision_level`, 019). `Always` for players' current avatars (agent): co-op partners stay visible
+across the scene, at the cost of at most four always-placed entities. `WithOwner` is unplaced; an
+entity holding it appears and disappears in the same notify as its owner, after it.
+
+### Cells (`cell.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Cell { pub x: i32, pub z: i32 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellRect { pub min: Cell, pub max: Cell }    // inclusive
+
+/// floor((pos - origin) / width) on x and z; y is ignored, as the official posToCoordinate.
+pub fn cell_of(pos: Vec3, origin: Vec2, width: u32) -> Cell;
+
+impl CellRect {
+    pub fn around(center: Cell, radius: i32) -> Self;
+    pub fn contains(&self, cell: Cell) -> bool;
+    pub fn cells(&self) -> impl Iterator<Item = Cell>;    // row-major, x inner
+}
+
+/// Cells only in `new` (entered) and only in `old` (left), each in row-major order.
+pub fn rect_diff(old: CellRect, new: CellRect) -> (Vec<Cell>, Vec<Cell>);
+```
+
+The sight square is Chebyshev (official `isInSightRange` compares both axis differences with the
+radius), not a circle. Origin is the scene layout's `begin`; a scene without a layout uses 0,0, and
+negative cells are fine because cells are hash keys.
+
+### Sight index (`sight.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SightMode { Grid, Room }
+
+#[derive(Component)]
+pub enum SceneSight { Grid(GridSight), Room(RoomSight) }
+
+pub struct GridSight {
+    origin: Vec2,
+    levels: [LevelGrid; 6],
+    placed: HashMap<Entity, Placement>,
+}
+struct LevelGrid { spec: VisionSpec, cells: HashMap<Cell, Vec<Entity>> }
+
+pub struct RoomSight {
+    rooms: HashMap<u32, Vec<Entity>>,         // room 0 holds everything not moved yet
+    placed: HashMap<Entity, Placement>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Placement { pub id: EntityId, pub visibility: Visibility, pub at: Slot }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot { Cell(Cell), Room(u32), Unplaced }   // Unplaced: Always and Hidden
+
+impl SceneSight {
+    pub fn new(mode: SightMode, origin: Vec2, table: &VisionTable) -> Self;
+    pub fn place(&mut self, entity: Entity, id: EntityId, visibility: Visibility, pos: Vec3);
+    pub fn remove(&mut self, entity: Entity) -> Option<Placement>;
+    /// New slot when it changed; None while it stays in its cell or room.
+    pub fn relocate(&mut self, entity: Entity, pos: Vec3) -> Option<(Slot, Slot)>;
+    pub fn move_room(&mut self, entity: Entity, room: u32) -> Option<(Slot, Slot)>;
+    pub fn placement(&self, entity: Entity) -> Option<&Placement>;
+    /// Every placed entity a viewer with `eye` could see, before the per-player filter.
+    pub fn candidates(&self, eye: &Eye) -> Vec<Entity>;
+}
+```
+
+- An entity sits in exactly one level grid, its own level. A cell's `Vec` keeps insertion order
+  and removal is `swap_remove` (agent; cells hold tens of entities, a set buys nothing).
+- `Always`, `Hidden` and `WithOwner` entities are `Unplaced`; `candidates` adds every `Always`
+  entity of the scene (a separate list, at most four avatars) and the sight group members of every
+  candidate (a map from owner to members).
+- Room sight: an entity is visible to a player in the same room, and `Always` everywhere. The
+  official `SceneRoomSightComp` tracks rooms the same way; the room changes only through
+  `EntityMoveRoomNotify { entity_id, dest_room_id }`, which the client sends for its own
+  entities (handled here, authority checked as in 039 movement).
+
+### Views (`view.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Eye { Grid { cells: [Cell; 6] }, Room(u32) }
+
+#[derive(Component, Debug, Default)]
+pub struct PlayerView {
+    pub scene: Option<Entity>,
+    pub state: ViewState,
+    pub eye: Option<Eye>,
+    /// Entities in view and the id the client knows them by, kept after a despawn until sent.
+    pub visible: BTreeMap<Entity, EntityId>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewState { #[default] Inactive, Active }
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ViewDiff { pub appear: Vec<Entity>, pub disappear: Vec<(Entity, EntityId)> }
+
+/// Pure: entities only in `new` appear in `new` order, entities only in `old` disappear in
+/// ascending entity order.
+pub fn diff_views(old: &BTreeMap<Entity, EntityId>, new: &[(Entity, EntityId)]) -> ViewDiff;
+
+/// What the per-player filter knows about the viewer.
+pub struct Viewer<'a> { pub uid: Uid, pub eye: &'a Eye, pub quests: &'a ActiveParentQuests,
+                        pub vision_types: &'a GroupVisionTypes }
+
+/// The per-player filter over a candidate; `vision_type` is its `GroupVisionType`, 0 when none.
+pub fn can_see(viewer: &Viewer, placement: &Placement, vision_type: u32, table: &VisionTable)
+    -> bool;
+```
+
+`can_see`: an entity with a non-zero `vision_type` the viewer's final vision type set does not
+hold, never (official `Scene::entityEnterPlayerSightRange` and `notifyEntityAppear` with
+`PlayerViewMgr::isContainGroupVisionType`); then `Hidden` never; `Always` yes; `OwnerOnly` only for
+its uid and then as `Range`; `Quest` only when `quests` holds its quest and then as `Range`;
+`WithOwner(owner)` as the owner; `Range(level)` when the slot is a cell inside
+`CellRect::around(eye.cells[level], radius)`, or the same room. The player's eye is the cell of
+its `PlayerEyePoint` when it has one, else of its current avatar's `Transform`, in each level
+grid, or its room.
+
+A view is `Inactive` from scene join (041, `SceneInitFinishReq`) until `EnterSceneDoneReq`; an
+inactive view receives nothing and is not a viewer. 041 calls:
+
+```rust
+/// Marks the view active; places `first` (the own avatar) and pushes its appear to every active
+/// viewer, this player included, with its vision; then pushes the MEET notify for the rest.
+pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, VisionContext)>);
+/// Drops the view without notifies: the client unloads the old scene on its own.
+pub fn reset_view(world: &mut World, player: Entity);
+```
+
+The own avatar goes first because AstaPS's 7.2 `EnterSceneDoneReq` handler sends it before the
+MEET notify of everything else (`spawnPlayer`, then `showOtherEntities`).
+
+### Appear and disappear notifies (`batch.rs`)
+
+```rust
+pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], vision: VisionContext);
+pub(crate) fn push_disappear(world: &mut World, to: Uid, ids: &[EntityId], vision: VisionContext);
+
+pub(crate) struct AppearExtras { pub background: Vec<Entity>, pub last_motion: Vec<Entity> }
+/// Pure over the facts it is given: what follows one appear notify to `to`.
+pub(crate) fn appear_extras(to: Uid, entities: &[AppearFacts], vision: VisionType)
+    -> AppearExtras;
+pub(crate) struct AppearFacts { pub entity: Entity, pub category: EntityCategory,
+    pub owner: Option<Uid>, pub moving: bool, pub field_mates: Vec<Entity> }
+```
+
+Official `Scene::sendNotifyEntityAppear` and `sendNotifyEntityDisappear`, per receiver and per call:
+
+- `VISION_REPLACE_NO_NOTIFY` and an empty list send nothing.
+- One `SceneEntityAppearNotify { entity_list, appear_type, param }`, or one
+  `SceneEntityDisappearNotify { entity_list, disappear_type, param }`, holding every entity of the
+  call: no size cap and no chunking, as official. 013's 8 MiB frame cap is the only bound; the
+  dense-area in-game check covers the largest real list.
+- After an appear with `VISION_MEET`: for each appearing avatar owned by another player, that
+  player's other on-field avatars (041's `OnField`, the appearing one left out) go into one
+  `ScenePlayerBackgroundAvatarRefreshNotify { entity_list, appear_type, param }`, sent when not
+  empty.
+- Then, for each appearing avatar or monster whose `Motion.state` is not `MOTION_NONE` and whose
+  owner is not the receiver, one `SceneEntityMoveNotify { entity_id, motion_info, scene_time,
+  reliable_seq }` from `Transform` and `Motion` (official `Entity::notifyLastMotionInfo`).
+
+Each push is `Recipient::Player` because each viewer's set differs; spawning one entity for several
+viewers encodes once per viewer, which is cheap at four players.
+
+```rust
+/// Called with the entities that entered or left a player's view, after the notify is pushed.
+pub type ViewChangeFn = fn(&mut World, Uid, &[Entity]);
+#[derive(Resource, Default)]
+pub struct ViewHooks { pub entered: Vec<ViewChangeFn>, pub exited: Vec<ViewChangeFn> }
+```
+
+`ViewHooks` run after every appear and disappear push, from the tick, spawn and despawn alike, in
+registration order (046 tracks group viewers through them, official `Group::onExitPlayerView`).
+
+### Eye points (`eye.rs`)
+
+```rust
+/// A group region as the eye point notify describes it; 053 fills it from 046's region.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EyeRegion {
+    pub entity: Entity, pub id: EntityId, pub config_id: ConfigId, pub group_id: GroupId,
+    pub pos: Vec3, pub shape: u32,
+    pub size: Option<player_eye_point_state_notify::RegionSize>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EyePointSpec {
+    pub region: EyeRegion,
+    /// The related big region (official `Group::createDummyRegion` when not spawned).
+    pub big_region: EyeRegion,
+    pub stream: EyeStream,
+    pub fix_lod_level: i32,     // -1: none
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EyeStream { Stream, NoStream }
+
+/// On the player: the view is computed from this point instead of the current avatar.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct PlayerEyePoint { pub entity: Entity, pub spec: EyePointSpec }
+
+pub fn set_eye_point(world: &mut World, player: Entity, spec: EyePointSpec)
+    -> Result<Entity, SceneError>;
+/// Clears only an eye point set from `region`; false when there was none to clear.
+pub fn clear_eye_point(world: &mut World, player: Entity, region: Entity) -> bool;
+pub fn eye_point(world: &World, player: Entity) -> Option<&PlayerEyePoint>;
+```
+
+053's bindings map onto these as official `ScriptLib` does: `SetPlayerEyePoint(small, big)` is
+`Stream` with `fix_lod_level` -1, `SetPlayerEyePointStream(small, big, is_stream)` passes the flag,
+`SetPlayerEyePointLOD(small, big, lod)` is `Stream` with that level (all three through official
+`SetPlayerEyePointImpl`), and `ClearPlayerEyePoint(region)` clears by the region's entity.
+
+- `set_eye_point` (official `PlayerViewMgr::setEyePoint`): an eye point from the same region
+  already set changes nothing. Otherwise the earlier one is cleared, an `EyePoint` entity
+  (`Visibility::Hidden`, `AuthorityRule::Owner`) spawns at the region's position, the player gets
+  `PlayerEyePoint`, and `PlayerEyePointStateNotify { eye_point_pos, region_config_id,
+  region_shape, is_use_eye_point: true, is_filter_stream_pos, region_entity_id, region_group_id,
+  fix_lod_level, region_size }` goes to the player (official `notifyEyePointState`). Then the view
+  is recomputed and `LoadAnchor` moves to the point (official `onPlayerEyePosChange` on the
+  block group component).
+- `clear_eye_point` (official `clearEyePoint`): only when the current eye point's region is
+  `region`; despawns the eye entity, sends the notify with `is_use_eye_point: false`, and returns
+  eye and anchor to the current avatar. A scene change clears it without a notify.
+- Official keeps a feature switch (`FeatureSwitchMgr::isEyePointAsEyeClosed`) that leaves the view
+  on the avatar while the notify still goes out; Open Shen has the eye point always act as the
+  eye, the switch's default.
+- While an official eye change is guarded (`PlayerChangeEyePropGuard`), entities entering view
+  are added without an appear notify; the guard's start and end are copied from
+  `player_view_mgr.cpp` (task).
+
+### Group vision types (`group_vision.rs`)
+
+A group's block entry may carry a `vision_type` (019's `BlockGroupEntry.vision_type`); its members
+are then seen only by players whose vision type set holds it. The official `PlayerViewMgr` keeps
+the set per player:
+
+```rust
+/// On a group member: its group's vision type; absent means none (046 inserts it).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupVisionType(pub u32);
+
+/// On the player: its own set, the sets of the regions it stands in, and their union.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct GroupVisionTypes {
+    own: BTreeSet<u32>,                        // default {1}
+    regions: BTreeMap<Entity, BTreeSet<u32>>,
+    final_set: BTreeSet<u32>,
+}
+
+impl GroupVisionTypes {
+    pub fn own(&self) -> &BTreeSet<u32>;
+    pub fn contains(&self, vision_type: u32) -> bool;   // the final set
+}
+
+pub fn set_group_vision_types(world: &mut World, player: Entity, types: BTreeSet<u32>);
+pub fn add_group_vision_types(world: &mut World, player: Entity, types: &BTreeSet<u32>);
+pub fn del_group_vision_types(world: &mut World, player: Entity, types: &BTreeSet<u32>);
+pub fn reset_group_vision_types(world: &mut World, player: Entity);
+/// 046's regions, while an avatar of the player is inside one with a vision type list.
+pub fn add_region_group_vision_types(world: &mut World, player: Entity, region: Entity,
+    types: BTreeSet<u32>);
+pub fn del_region_group_vision_types(world: &mut World, player: Entity, region: Entity);
+```
+
+- Official `setGroupVisionTypeSet`, `addGroupVisionTypeSet` (own set union `types`),
+  `delGroupVisionTypeSet` (own set minus `types`) and `resetGroupVisionTypeSet` (back to `{1}`);
+  053 binds them as `SetPlayerGroupVisionType`, `AddPlayerGroupVisionType`,
+  `DelPlayerGroupVisionType`, and `GetPlayerGroupVisionType` reads `own`.
+- The final set is the own set united with every region set (official
+  `calcFinalGroupVisionTypeSet`). A change to it recomputes that player's view in the next
+  `update_sight`, as a changed `ActiveParentQuests` does; an unchanged final set does nothing.
+- The set is runtime state on the player; a scene change resets it and clears the region sets
+  (official `resetPlayerViewMgr`).
+- Official has a feature switch that ignores these calls
+  (`FeatureSwitchMgr::isGroupVisionTypeClosed`); Open Shen applies them, the switch's default.
+
+### The tick system (`system.rs`)
+
+```rust
+/// Tick schedule, Phase::World, first world-scene system.
+pub fn update_sight(world: &mut World);
+pub fn viewers_of(world: &World, entity: Entity) -> Vec<Uid>;   // active viewers, peer order
+pub(crate) fn recompute_view(world: &World, player: Entity) -> Vec<(Entity, EntityId)>;
+```
+
+Per tick, per scene with at least one active view:
+
+1. Relocate: every entity with `Changed<Transform>` and `InScene` in this scene gets
+   `relocate`; those whose slot changed are collected as `moved`.
+2. For each active player view in peer order: compute the new eye from its current avatar.
+   - Eye changed (any level cell or the room), or the player's `ActiveParentQuests` or final
+     vision type set changed:
+     `recompute_view` (candidates plus `can_see`) and `diff_views` against `visible`.
+   - Eye unchanged: for each `moved` entity, `can_see` before and after decides a single appear
+     or disappear.
+3. Push per player: the disappear notify first (`VISION_MISS`), then the appear notify
+   (`VISION_MEET`) with its extras; update `visible`; run `ViewHooks`.
+4. Hand the union of view changes to 039's authority refresh, then update `LoadAnchor` for
+   players whose eye changed.
+
+Disappear before appear is (agent): when a slot change moves an entity out of one player's view
+and another enters, the client frees the old ones before loading new ones. Spawn and despawn
+(039) do not wait for the tick: they place or remove and push to the current viewers at once,
+with the caller's vision type (`VISION_BORN`, `VISION_DIE`, `VISION_REMOVE`, `VISION_REPLACE`).
+
+Cost model at 10 Hz (agent; numbers are estimates for planning, checked by `AoiStats`):
+
+- A world has at most 4 players; a loaded big-world area holds a few hundred to a few thousand
+  placed entities, most in the `Normal` grid.
+- Step 1 touches only entities whose `Transform` changed this tick: the avatars and the monsters
+  the authority clients report, tens per tick. One hash lookup each.
+- Step 2 with an unchanged eye: `moved` times players, a few hundred `can_see` checks.
+- An eye change needs a 20 m `Normal` cell crossing, so at walking or gliding speed at most a few
+  per player per second. A recompute visits 81 `Normal` cells, 81 `Remote` cells, 81 `Super`
+  cells, 25 `Nearby`, 9 `LittleRemote` and 9 `SuperNearby` cells: about 290 cell lookups plus the
+  entities in them, a few thousand comparisons, well under a millisecond.
+- No per-tick work for idle scenes: a scene whose players' views are all inactive is skipped.
+
+```rust
+#[derive(Resource, Debug, Default)]
+pub struct AoiStats { pub recomputes: u64, pub relocations: u64, pub appears: u64,
+                      pub disappears: u64, pub slow_ticks: u64 }
+```
+
+A tick whose `update_sight` takes over 5 ms is counted and logged with the throttled `warn!`
+(agent), so the model is checked against real play rather than trusted. The counters are exported
+on the game server's `/metrics` endpoint (030) as `aoi_recomputes_total`, `aoi_relocations_total`,
+`aoi_appears_total`, `aoi_disappears_total` and `aoi_slow_ticks_total`.
+
+### Load anchor (`anchor.rs`)
+
+```rust
+/// Where a player needs blocks and groups loaded; changes only when a cell or scene changes.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct LoadAnchor { pub scene: Entity, pub scene_id: SceneId, pub pos: Vec3,
+                        pub cells: [Cell; 6] }
+
+pub fn set_anchor(world: &mut World, player: Entity, scene: Entity, pos: Vec3);
+```
+
+041 sets it at `SceneInitFinishReq` from the destination, before the view activates, so 046 loads
+the groups around the arrival point while the client is still loading (official
+`PlayerWorldScene::initLoadGroup` at scene entry, `notifyGroupSuiteToClient` at
+`EnterSceneDoneReq`). After that `update_sight` rewrites it only on eye changes, so
+`Changed<LoadAnchor>` is a cheap trigger. Groups 046 spawns use 039's `spawn_entities` and appear
+at once for active viewers; for the arriving player they arrive in the MEET notify of
+`activate_view`. Removing the component (041, on leaving a scene) tells 046 the player no longer
+holds anything there. Same-side ordering: 046's system runs `.after(update_sight)`.
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum AoiError {
+    #[error("vision table has no row for {0:?}")]
+    MissingVision(VisionLevel),
+    #[error("vision level {0:?} has grid width 0")]
+    ZeroWidth(VisionLevel),
+}
+```
+
+## Persistence
+
+None. Sight indexes, views, anchors, eye points and vision type sets are rebuilt on scene entry.
+
+## Events and intents
+
+None emitted. `LoadAnchor` is a same-side component read by 046 with change detection; view
+changes go to 039's authority code by direct call.
+
+## Packets
+
+Handled: `EntityMoveRoomNotify` (notify; room scenes only, sender must control the entity).
+
+Sent: `SceneEntityAppearNotify { entity_list, appear_type, param }` and
+`SceneEntityDisappearNotify { entity_list, disappear_type, param }`, one per call and receiver;
+after an appear, `ScenePlayerBackgroundAvatarRefreshNotify` (on `VISION_MEET`, when not empty)
+and one `SceneEntityMoveNotify` per moving avatar or monster; `PlayerEyePointStateNotify` to the
+player on every eye point set and clear.
+
+Orderings, per receiver: within one tick, the disappear notify before the appear notify; an
+appear notify, then its background refresh, then its last motions; an
+entity's appear precedes any packet about it in the same input (039); an activated view's MEET
+notify follows the own-avatar appear (041).
+
+## Data
+
+- `Server/VisionLevel.json` overlay (new, 018 format): six rows `{ level, gridWidth, range }`.
+  No official source exists locally; seeded from the fan-made numbers above, which the human
+  allowed for the overlay, then adjusted per level from in-game observation (the pop-in check is
+  the test).
+- Per-entity vision levels come from group script fields (`vision_level`, 019) through 046 and
+  048; group vision types from block entries' `vision_type` and regions' `vision_type_list`
+  (019) through 046; scene layouts from 039.
+
+## Tests
+
+Unit tests:
+
+- `vision.rs`: `radius_cells_is_range_over_width_and_at_least_one`,
+  `a_vision_table_missing_a_level_is_refused`, `vision_level_names_parse_from_script_strings`.
+- `cell.rs`: `cell_of_floors_negative_coordinates`, `rect_around_spans_twice_the_radius_plus_one`,
+  `rect_diff_of_a_one_cell_step_returns_one_column_each_way`,
+  `rect_diff_of_a_far_jump_returns_both_rects_whole`.
+- `sight.rs`: `an_entity_lives_only_in_its_own_level_grid`,
+  `relocate_inside_a_cell_reports_nothing`, `relocate_across_a_cell_reports_both_slots`,
+  `removing_an_entity_clears_its_cell`, `room_sight_sees_only_the_same_room`.
+- `view.rs`: `diff_views_lists_new_entities_as_appear_in_input_order`,
+  `diff_views_lists_missing_entities_as_disappear_with_their_old_ids`,
+  `diff_views_of_equal_sets_is_empty`, `hidden_entities_are_never_visible`,
+  `owner_only_entities_are_visible_only_to_their_owner`,
+  `always_visible_entities_ignore_distance`, `range_visibility_uses_a_square_not_a_circle`,
+  `a_sight_group_member_is_seen_exactly_with_its_owner`,
+  `a_quest_visibility_entity_is_seen_only_with_its_quest`.
+- `batch.rs`: `appear_extras_lists_another_players_field_mates_on_meet_only`,
+  `appear_extras_leaves_still_entities_and_own_avatars_out_of_last_motion`,
+  `vision_replace_no_notify_sends_nothing`.
+- `eye.rs`: `an_eye_point_moves_the_view_and_the_anchor`,
+  `clearing_the_eye_point_returns_to_the_avatar`,
+  `setting_the_same_region_again_changes_nothing`,
+  `clearing_with_another_region_keeps_the_eye_point`,
+  `set_and_clear_send_the_eye_point_state_notify`, `a_scene_change_clears_the_eye_point`.
+- `group_vision.rs`: `the_default_set_holds_one`, `add_and_del_change_only_the_own_set`,
+  `the_final_set_unites_own_and_region_sets`, `leaving_a_region_drops_its_types`,
+  `a_member_with_a_vision_type_is_seen_only_with_it`,
+  `a_member_without_a_vision_type_ignores_the_set`,
+  `a_changed_final_set_recomputes_that_players_view`.
+- `system.rs` (small worlds built in the test):
+  `walking_across_a_cell_sends_disappear_before_appear`,
+  `a_monster_moving_out_of_range_disappears_for_that_player_only`,
+  `inactive_views_receive_nothing`, `a_scene_without_active_views_is_skipped`,
+  `the_anchor_changes_only_when_a_cell_changes`, `viewers_of_lists_active_viewers_in_peer_order`,
+  `a_changed_quest_fact_recomputes_that_players_view`,
+  `view_hooks_see_the_entities_that_left_a_view`.
+
+In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md` (they need 046 or a test
+spawn command to have entities to see):
+
+- `system.rs`:
+  - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
+    monsters appear ahead and vanish behind, nothing pops in at arm's length, and the server log
+    shows no `update_sight` slow-tick warning.
+  - [ ] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead load
+    before landing, and no disconnect happens.
+  - [ ] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
+    avatar, while the monsters near the other player disappear.
+- `batch.rs`:
+  - [ ] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears from
+    one unchunked appear notify and the client does not stall on the loading screen.
+  - [ ] **In-game:** in co-op, the guest enters the host's world; on the host's client the guest's
+    switches to its other party members show the new model at once (background avatars).
+  - [ ] **In-game:** walk toward a hilichurl camp while one patrols; the patrolling hilichurl
+    appears where it walks and moving, not idle at its spawn (last motion).
+- `eye.rs`:
+  - [ ] **In-game:** run a quest step whose script calls `SetPlayerEyePoint` (a camera on a far
+    region); the far area loads and shows, and after `ClearPlayerEyePoint` the view returns to the
+    avatar with nothing left floating.
+- `group_vision.rs`:
+  - [ ] **In-game:** reach a quest step whose script calls `SetPlayerGroupVisionType`; the groups
+    of the other vision type vanish and those of the new one appear, with no relog.
+- `sight.rs`:
+  - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything in
+    the room is present at once, and leaving restores the outside world.
+
+## References
+
+- hk4e-sources: `gameserver/src/scene/scene_grid_comp.cpp` (`getGridWidth`, `getSightRange`,
+  `isInSightRange`, `createGridMgr`, `posToCoordinate`, `visitDiffGrids`),
+  `gameserver/src/scene/grid_mgr.cpp` and `gameserver/src/scene/grid.cpp` (per-level grids),
+  `gameserver/src/scene/scene_room_sight_comp.cpp` (`entityMoveTo`, rooms),
+  `gameserver/src/scene/scene_sight_comp.cpp`, `gameserver/src/scene/player_view_mgr.cpp`
+  (`addEntityInView`, `delEntityInView`, `resetPlayerViewMgr`),
+  `gameserver/src/scene/scene.cpp` (`notifyEntityAppear`, `sendNotifyEntityAppear` with its
+  background avatars and movable list, `sendNotifyEntityDisappear`,
+  `entitiesEnterPlayerSightRange`, `getViewingPlayers`), `gameserver/src/entity/entity.cpp`
+  (`Entity::notifyLastMotionInfo`), `gameserver/src/entity/entity_sight_group.cpp`,
+  `gameserver/src/scene/player_view_mgr.cpp` (`setEyePoint`, `clearEyePoint`,
+  `notifyEyePointState`, the eye-prop guard, `setGroupVisionTypeSet`, `addGroupVisionTypeSet`,
+  `delGroupVisionTypeSet`, `resetGroupVisionTypeSet`, `calcFinalGroupVisionTypeSet`,
+  `isContainGroupVisionType`), `gameserver/src/script/script_lib.cpp` (`SetPlayerEyePointImpl`
+  and its three callers, `ClearPlayerEyePoint`, the four group vision type functions),
+  `gameserver/src/entity/entity_mgr.cpp` (`createPlayerEyePoint`),
+  `gameserver/src/scene/visitor.cpp`,
+  `hk4e_data/src/hk4e_design_config.cpp` (`findGridWidth`, `findVisionRange`, six levels),
+  `gameserver/src/scene/player_world_scene.cpp` (`initLoadGroup`).
+- Grasscutter: `src/main/java/emu/grasscutter/config/ConfigContainer.java` (`visionOptions`),
+  `src/main/java/emu/grasscutter/scripts/SceneScriptManager.java` (`addGridPositionToMap`),
+  `src/main/java/emu/grasscutter/data/server/Grid.java`,
+  `src/main/java/emu/grasscutter/game/world/GridPosition.java`,
+  `src/main/java/emu/grasscutter/game/world/Scene.java` (`checkGroups`,
+  `getPlayerActiveGroups`).
+- AstaPS: `src/main/java/emu/grasscutter/game/world/Scene.java` (`showOtherEntities`),
+  `src/main/java/emu/grasscutter/scripts/constants/VisionLevelType.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_scene.proto` (`SceneEntityAppearNotify`,
+  `SceneEntityDisappearNotify`, `EntityMoveRoomNotify`, `PlayerEyePointStateNotify`,
+  `VisionType`).
+
+## Tasks
+
+- [ ] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
+  file noted for 018.
+- [ ] `vision.rs`: tests, then levels, specs, `VisionTable`, `Visibility`.
+- [ ] `cell.rs`: tests, then `Cell`, `CellRect`, `cell_of`, `rect_diff`.
+- [ ] `sight.rs`: tests, then `SceneSight` grid and room variants; wire into 039's scene spawn.
+- [ ] `view.rs`: `diff_views` and `can_see` tests, then implementation.
+- [ ] `batch.rs`: `appear_extras` tests, then the push helpers and `ViewHooks`; switch 039's
+  spawn and despawn to them.
+- [ ] `eye.rs`: tests, then eye points and `PlayerEyePointStateNotify`; copy the eye-prop guard
+  from `player_view_mgr.cpp`, and confirm in `createPlayerEyePoint` and `notifyEyePointState`
+  that the eye sits at the small region and the notify describes it (the big region is only
+  kept), else follow the source. Hand 053 the `EyePointSpec` shape (M6).
+- [ ] `group_vision.rs`: tests, then the sets, the `can_see` filter and the recompute trigger;
+  tell 046 about `GroupVisionType` and the region functions, and 053 about the four bindings (M6).
+- [ ] `system.rs`: world-level tests, then `update_sight`, `recompute_view`, `viewers_of`,
+  `activate_view`, `reset_view`, `AoiStats` and its metrics.
+- [ ] `anchor.rs` with its test; tell 046 the component and ordering.
+- [ ] `EntityMoveRoomNotify` handler with its authority test.
+- [ ] Record the in-game items in `INDEX.md`; full gate.
+
+## Open questions
+
+None.

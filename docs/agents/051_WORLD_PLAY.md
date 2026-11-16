@@ -1,0 +1,502 @@
+# Human - World Play
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"World first"
+
+"Drain to fixpoint after each handler"
+
+---
+
+# Agent - World Play
+
+## Scope
+
+Builds `crates/open-shen-world-play`: scene-bound minigames that run on top of groups, in any
+scene of a world (big world, dungeon instance, home).
+
+- Galleries: the shared base lifecycle (prestart, start, stop, settle), progress and score, and
+  a table of gallery kinds, each kind one or two modules on top of the base.
+- Multistage plays: stage sequencing, stage timers, play values, and a kind registry.
+- Seal battles (keep alive, kill monster, energy charge) on seal gadgets.
+- The events that carry results to the player side, and the API `ScriptLib` calls (053).
+- Listed, not designed (limited-time activities are stub-only): activity gallery kinds, tower
+  defense plays and scene play battles. Their `ScriptLib` calls and requests are stubs per 062's
+  stub rule: start refused, or the base gallery only.
+
+Left to other plans: activity schedules, progress, rewards and per-activity data
+(062_FEATURE_ACTIVITY), home galleries' records (052_WORLD_HOME, which builds its kinds on this
+crate's base), challenges (047), dungeon pass conditions that wait on a play (050 consumes
+`MultistageEnded`), match-started galleries (071, 037).
+
+## Depends on
+
+- 020_ECS_CORE: `Plugin`, `Registrar`, `Phase`, `Event`, `emit`, `Outbox`, `Recipient`,
+  `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`, `PausableClock`,
+  `GameData`, `PlayerIndex`, `WorldRng`.
+- 003_TYPES: `Uid`, `SceneId`, `GroupId`, `ConfigId`, `GadgetId`, `MonsterId`, `Vec3`,
+  `UnixMillis`, `Retcode`, `EntityId`.
+- 050_WORLD_DUNGEON: `DungeonScene` (galleries inside a dungeon stop when it settles),
+  `PassInput::MultistageEnded`, `pass_input`.
+- 039_WORLD_SCENE_CORE: `InScene { scene, id }`, `players_in_scene(&World, Entity) -> Vec<Uid>`,
+  `SceneRoot`, events `EnteredScene`, `LeftScene`.
+- 041_WORLD_SCENE_ENTER: `begin_transfer` with `TransferDest::Pos` (`BackRebornGalleryReq`),
+  `ReviveOverride` and `ReviveSlot::AfterLastValid` on the scene (gallery reborn points).
+- 019_LUA: a group script's `points` entries (`config_id`, `pos`, `rot`) for revive points.
+- 042 and 043 world-combat: events `AllAvatarsDead`, `AvatarDied`, `CreatureDamaged`.
+- 044_WORLD_ABILITY_RUNTIME: `attach_ability_group(world, player: Entity, name: &str)` and
+  `detach_ability_group(world, player, name) -> bool` (044 picks avatars or the team entity from
+  the group's `abilityGroupTargetType`).
+- 046_WORLD_GROUP: `raise(world, GroupEvent { kind: EventType, target: GroupTarget, evt })` with
+  `EventType::{GalleryStart, GalleryStop, GalleryPreStart, GalleryProgressPass,
+  GalleryPlayerLeaveScene, SceneMultistagePlayStageStart, SceneMultistagePlayStageEnd,
+  SealBattleProgressDecrease, ..}`, `find_group(world, scene, GroupId) -> Option<Entity>`,
+  `member(world, group, MemberKind, ConfigId) -> Option<Entity>`, `ScriptRegion::contains`.
+- 048 and 049 world-gadget: `MonsterDied`, `spawn_gadget(world, GadgetSpawn) -> Result<Entity,
+  SpawnError>`, gadget state as `u32` (`GadgetStateComp`).
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-play/src/
+  lib.rs                 PLUGIN, the kind tables, re-exports
+  error.rs               PlayError
+  gallery/mod.rs         Gallery, GalleryStage, StopReason, start(), stop(), settle, timers
+  gallery/progress.rs    GalleryProgress, stage thresholds, scores per player
+  gallery/kinds.rs       GalleryKind (all 7.2 type names), GalleryKindDef, GalleryKinds,
+                         register_gallery_kind
+  gallery/<kind>.rs      one per implemented stage A to C kind (balloon.rs, fall.rs, ...)
+  multistage/mod.rs      MultistagePlay, Stage, stage timers, play values
+  multistage/kinds.rs    MultistageKind, MultistageKindDef, MultistageKinds,
+                         register_multistage_kind
+  seal.rs                SealBattle, SealKind
+  handlers.rs            InterruptGalleryReq, GetAllSceneGalleryInfoReq, BackRebornGalleryReq,
+                         MultistagePlayFinishStageReq
+  events.rs              GalleryStarted, GallerySettled, MultistageEnded, SealBattleEnded
+```
+
+### The kind table pattern (agent)
+
+Every family (gallery, multistage) is one base component carrying the shared state, plus an
+optional kind component holding the kind's own state, plus a registry resource of kind
+definitions. A definition is a struct of function pointers, like 020's `Plugin`, not a trait:
+each kind is one `const` in its module and the family needs no boxing. The registry is a
+resource, not a `const` slice, because 052 (above this crate) registers the home kinds.
+
+```rust
+#[derive(Clone, Copy)]
+pub struct GalleryKindDef {
+    pub kind: GalleryKind,
+    /// Inserts the kind component on the gallery entity; refuse to start with a Retcode.
+    pub init: fn(&mut World, gallery: Entity) -> Result<(), Retcode>,
+    pub on_start: Option<fn(&mut World, gallery: Entity)>,
+    pub on_stop: Option<fn(&mut World, gallery: Entity, reason: StopReason)>,
+    /// Writes the kind's oneof into SceneGalleryInfo.info.
+    pub fill_info: Option<fn(&World, gallery: Entity, info: &mut SceneGalleryInfo)>,
+    /// Per-player detail for GallerySettled; None sends the base result only.
+    pub settle_detail: Option<fn(&World, gallery: Entity, uid: Uid) -> SettleDetail>,
+}
+
+#[derive(Resource, Default)]
+pub struct GalleryKinds(BTreeMap<GalleryKind, GalleryKindDef>);
+/// Called from `init_world` by world-play (stages A and B) and by 052 (home kinds).
+pub fn register_gallery_kind(world: &mut World, def: GalleryKindDef);
+```
+
+A kind's runtime reactions (a balloon hit, a gallery score) are ordinary event subscribers and
+handlers registered by the kind's module in its crate's plugin, querying their own kind
+component. A gallery type with no entry in `GalleryKinds` runs on the base alone: progress,
+scores, timers, stop reasons; its first start logs `warn!` once naming the type. This
+covers `GALLERY_TYPE_GENERAL` (126 of 1,649 rows) for free and gives every other type partial
+behaviour until its module exists.
+
+### Galleries (`gallery/mod.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GalleryId(pub u32);     // GalleryExcelConfigData.id
+
+#[derive(Component)]
+pub struct Gallery {
+    pub id: GalleryId,
+    pub kind: GalleryKind,
+    pub scene: Entity,
+    pub owner: Uid,
+    pub players: Vec<Uid>,          // owner first; galleries in co-op take every scene player
+    pub stage: GalleryStage,
+    pub control_groups: Vec<GroupId>,
+    pub progress: Option<GalleryProgress>,
+    pub revive_point: Option<(GroupId, ConfigId)>,
+    pub attached: Vec<(Entity, String)>,   // (player, ability group) to detach on stop
+    pub transaction: String,               // "<uid>-<gallery>-<start ms>", for logs and Lua
+    timer: Option<TimerId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GalleryStage {
+    PreStart { ends: UnixMillis },
+    Started { started: UnixMillis, ends: Option<UnixMillis> },
+    Stopped(StopReason),
+}
+
+/// GalleryStopReason, numbers are the base enum's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopReason {
+    TimeUp, ClientInterrupt, LuaSuccess, LuaFail, OwnerLeaveScene, InitFailed,
+    OtherPlayerEnter, AvatarDie, Finished, FungusAllDie, LifeCountZero,
+}
+
+#[derive(Component, Default)]   // on the scene entity
+pub struct SceneGalleries(BTreeMap<GalleryId, Entity>);
+
+pub fn start(world: &mut World, scene: Entity, id: GalleryId, owner: Uid)
+    -> Result<Entity, PlayError>;
+pub fn stop(world: &mut World, gallery: Entity, reason: StopReason);
+pub fn find(world: &World, scene: Entity, id: GalleryId) -> Option<Entity>;
+```
+
+`start` checks, in order, each with its retcode (base names):
+
+1. The row exists and its `sceneId` is the scene's id, or 0: `GALLERY_SCENE_NOT_MEET`.
+2. No gallery with this id is running in the scene: `GALLERY_REPEAT_START`.
+3. The owner is in the scene; if the row has a `limitRegion`, the owner is inside it (039 region
+   test).
+4. The kind's `init` succeeds; a failure stops with `InitFailed` before anything is sent.
+
+Then: spawn the gallery entity, record it in `SceneGalleries`, call
+`attach_ability_group(world, player, name)` once per player for each name of the row's
+`abilityGroupList` and `teamAbilityGroupList` (044 picks the targets) and record `(player,
+name)` in `Gallery.attached`, and either enter
+`PreStart` (when `isEnableSinglePrepare` or `isEnableMpPrepare` for the player count; prepare
+time from the row) with `GalleryPreStartNotify`, or start at once.
+
+Entering `Started`: send `GalleryStartNotify { gallery_id, player_count, start_time, end_time,
+owner_uid }` to the scene, `raise(world, GroupEvent { kind: EventType::GalleryStart, target:
+GroupTarget::Group(g), evt })` with `param1` = gallery id on every control group `g` (found with
+`find_group`), run
+`on_start`, schedule the duration timer when `duration` is set, emit `GalleryStarted { scene,
+gallery_id, owner, players }`.
+
+`stop` (idempotent: a stopped gallery ignores it):
+
+1. Cancel timers; `stage = Stopped(reason)`; run `on_stop`.
+2. `detach_ability_group` for every recorded `(player, name)`.
+3. Send `GalleryStopNotify { gallery_id, reason }` to the scene.
+4. Raise `EventType::GalleryStop` on the control groups, `param1` = gallery id, `param2` = the
+   reason's code.
+5. For each player still in the world, emit `GallerySettled { scene, gallery_id, uid, result }`
+   (032 consumes it for feature-activity).
+6. Despawn the gallery entity and drop it from `SceneGalleries`.
+
+```rust
+#[derive(Clone, Debug)]
+pub struct GalleryResult {
+    pub reason: StopReason,
+    pub success: bool,          // LuaSuccess or Finished, or the kind's own rule
+    pub score: u32,             // the player's score, or the progress value
+    pub duration: Duration,
+    pub detail: SettleDetail,   // kind payload, SettleDetail::None by default
+}
+```
+
+Automatic stops (base, agent): the owner leaves the scene (`OwnerLeaveScene`, also raises
+`GalleryPlayerLeaveScene`); a second player enters the scene of a single-mode gallery
+(`OtherPlayerEnter`); the owner's whole party dies (`AvatarDie`), only for kinds whose `init`
+opts in, since many galleries survive a death; the dungeon holding the gallery settles
+(`LuaFail` unless already stopped).
+
+`InterruptGalleryReq { gallery_id }`: not found `GALLERY_NOT_START`, not the owner
+`GALLERY_INTERRUPT_NOT_OWNER`, more than one player `GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE`, row
+says not interruptible `GALLERY_CANNOT_INTERRUPT`; else `stop(ClientInterrupt)`, then the Rsp.
+
+`BackRebornGalleryReq { gallery_id }`: transfer the player to the revive point's position (group,
+config id from the row or set by Lua `SetGalleryRevivePoint`; a `points` entry of that group's
+script, official `BaseGallery::findGalleryRevivePoint`).
+
+Reborn point: while a gallery with a revive point is `Started`, it sets the scene's 041
+`ReviveOverride { pos, rot, slot: ReviveSlot::AfterLastValid }` from that point (on entering
+`Started` and on `SetGalleryRevivePoint`) and removes it in `stop`, so a team death revives there
+unless a no-hurt death keeps the last valid position (official `findRebornPositionRotation` asks
+`SceneGalleryComp::findGalleryRebornPosRot` after the last valid position). Scene play battles,
+when designed, set their reborn points with the same slot.
+
+### Progress and score (`gallery/progress.rs`)
+
+```rust
+pub struct GalleryProgress {
+    pub key: String,
+    pub ui_form: u32,
+    pub value: u32,
+    pub stages: Vec<u32>,            // ascending thresholds
+    pub passed: usize,               // thresholds reached so far
+    pub per_player: BTreeMap<Uid, u32>,
+}
+impl GalleryProgress {
+    pub fn new(key: String, stages: Vec<u32>, ui_form: u32) -> Self;
+    /// Returns the thresholds newly passed, in order.
+    pub fn add(&mut self, delta: i64) -> Vec<u32>;
+    pub fn set(&mut self, value: u32) -> Vec<u32>;
+}
+```
+
+Pure; values clamp at 0. Each newly passed threshold raises `GalleryProgressPass` with its index.
+Every change sends `SceneGalleryInfoNotify` with the full `SceneGalleryInfo` (base fields,
+`progress_info_list`, the kind's `fill_info`), coalesced to one notify per gallery per settle by a
+react system on `Changed<Gallery>` (agent: Lua often adds score several times in one trigger).
+
+### Gallery kinds (`gallery/kinds.rs`)
+
+`GalleryKind` has one variant per `GALLERY_TYPE_*` string in the 7.2 table (237) plus
+`Unknown(u32)`. The official 3.4 server implements 47 kinds as classes; the plan stages them by
+the milestone in which their content first matters.
+
+Each item: stage, milestone, kinds (official class names with `_gallery` dropped).
+
+- **A, M5 quests**: base only for `GENERAL`, `PHOTO`, `TREASURE_SEELIE`, `FALL`, `FLOWER`,
+  `BALLOON`, `BULLET`, `BROKEN_FLOOR` (world quests and early event leftovers in open-world
+  groups).
+- **B, M7 dungeons**: `MIST_TRIAL`, `EFFIGY_CHALLENGE_V2`, `LUMINANCE_STONE_CHALLENGE`;
+  `TRIAL_AVATAR_TUTORIAL` and `TOWER_CHALLENGE` on the base.
+- **C, M8 home**: `HOME_BALLOON`, `HOME_RACING`, `HOME_SEEK_FURNITURE` (052, on the official
+  `BaseHomeGallery` behaviour).
+- **D, activities (stub-only, listed, not designed)**: start refused or base only, per 062's stub
+  rule: `ARENA_CHALLENGE`, `BOUNCE_CONJURING`, `BRICK_BREAKER`,
+  `BUOYANT_COMBAT`, `CHAR_AMUSEMENT` (common), `COIN_COLLECT`, `CRYSTAL_LINK`, `DIG_COMBAT`,
+  `DUEL_HEART`, `ELECTROHERCULES_BATTLE`, `FISH`, `FUNGUS_FIGHTER_CAPTURE`,
+  `FUNGUS_FIGHTER_TRAINING`, `GRAVEN_INNOCENCE_RACE`, `HANDBALL`, `HIDE_AND_SEEK`,
+  `INSTABLE_SPRAY`, `IRODORI_MASTER`, `ISLAND_PARTY_DOWN_HILL`, `ISLAND_PARTY_RAFT`,
+  `ISLAND_PARTY_SAIL`, `LANV3_BOAT_GAME_MULTI`, `LANV3_BOAT_GAME_SINGLE`, `LANV3_RACE`,
+  `MP_BLOCK`, `MUQADAS_POTION`, `SALVAGE_ESCORT`, `SALVAGE_PREVENT`, `SUMMER_TIME_V2_BOAT_RACE`,
+  `SUMO_COMBAT`, `TEAM_CHAIN`, `TRIATHLON`, `VINTAGE_HUNTING`, `WIND_FIELD`.
+- **E, after a 7.2 data review**: the remaining 190 post-3.4 types run on the base, under the same
+  stub rule as stage D.
+
+Stage A kinds run on the base until a quest needs their score notify; `BALLOON`, `FALL`, `FLOWER`,
+`BULLET`, `BROKEN_FLOOR` each add one module with their score notify (`GalleryBalloonShootNotify`,
+`GalleryFallCatchNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`,
+`GalleryBrokenFloorFallNotify` handlers and their `fill_info`). Which Stage A kinds are reachable
+in 7.2 open-world groups is checked by the task that writes Stage A (grep of `StartGallery` ids in
+the pack's group scripts against the table).
+
+### Multistage plays (`multistage/mod.rs`)
+
+A multistage play is a numbered play inside one group (`group_id`, `play_index`) that runs a
+sequence of stages, each with a type, duration and begin time; Lua starts and ends stages.
+
+```rust
+#[derive(Component)]
+pub struct MultistagePlay {
+    pub group: GroupId,
+    pub play_index: u32,
+    pub kind: MultistageKind,
+    pub scene: Entity,
+    pub stage: Option<Stage>,
+    pub values: BTreeMap<String, i64>,                 // SetSceneMultiStagePlayValue
+    pub uid_values: BTreeMap<(Uid, String), i64>,
+    pub players: Vec<Uid>,
+}
+pub struct Stage { pub index: u32, pub stage_type: u32, pub begins: UnixMillis,
+                   pub duration: Option<Duration>, timer: Option<TimerId> }
+
+pub fn init(world: &mut World, scene: Entity, group: GroupId, play_index: u32,
+    kind: MultistageKind, players: Vec<Uid>) -> Result<Entity, PlayError>;
+pub fn start_stage(world: &mut World, play: Entity, stage_type: u32, duration: Option<Duration>);
+pub fn end_stage(world: &mut World, play: Entity, success: bool);
+pub fn end(world: &mut World, play: Entity);
+```
+
+- `start_stage` sends `MultistagePlayInfoNotify` (kind detail through `MultistageKindDef::fill`),
+  raises `MultistageStageStart`, schedules the stage timer.
+- Stage timer or `end_stage`: `MultistagePlayStageEndNotify`, raise `MultistageStageEnd {
+  success }`.
+- `MultistagePlayFinishStageReq { group_id, play_index }`: play not found
+  `MULTISTAGE_PLAY_NOT_FOUND`, player not in scene `MULTISTAGE_PLAY_PLAYER_NOT_IN_SCENE`; else
+  `end_stage(true)`, then the Rsp.
+- `end`: `MultistagePlayEndNotify`, emit `MultistageEnded { scene, group, play_index, kind,
+  players }` (050 `PassInput::MultistageEnded`, 062 rewards); the settle detail notify
+  (`MultistagePlaySettleNotify`) is composed by 062 for kinds that have one, because its contents
+  are activity rewards.
+
+`MultistageKindDef { kind, init, fill: Option<fn(&World, Entity, &mut MultistagePlayInfo)>,
+on_end }`, same pattern as galleries, kept in a `MultistageKinds(BTreeMap<MultistageKind,
+MultistageKindDef>)` resource filled through `register_multistage_kind(world, def)`. The official
+kinds are all limited-time activities, stub-only, listed not designed: bounce conjuring, brick
+breaker, char amusement, chess, coin collect, fleur fair, hide and seek, Irodori chess, LanV3
+boat, mechanicus (the 3.4 `scene_multistage_play_impl` list), and the tower defense family
+(chess, mechanicus and Irodori tower defense). They run on the base lifecycle only. 7.2's
+`MultistageExcelConfigData` has 4 rows (LanV3 boat among them).
+
+### Seal battles (`seal.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SealKind { KeepAlive, KillMonster, EnergyCharge }   // SealBattleType 0, 1, 2
+#[derive(Component)]
+pub struct SealBattle {
+    pub kind: SealKind, pub seal: Entity, pub radius: f32, pub progress: u32,
+    pub max_progress: u32, pub ends: Option<UnixMillis>, pub players: Vec<Uid>,
+}
+pub fn start(world: &mut World, seal_gadget: Entity, uid: Uid) -> Result<(), PlayError>;
+```
+
+Started by Lua `StartSealBattle(gadget config id, params)` on a gadget with the seal role.
+`SealBattleBeginNotify`, then `SealBattleProgressNotify` on progress: kill-monster counts
+`MonsterDied` inside the radius, energy-charge counts kills and decays on a timer, keep-alive
+counts time while a player stays inside the radius. Win at `max_progress`, loss when time runs out
+or every player leaves the radius or dies; `SealBattleEndNotify { is_win }`, raise
+`SealBattleEnd`, emit `SealBattleEnded`. Milestone 5 (world quest content, agent).
+
+### Scene play battles
+
+Listed, not designed: scene play battles (official `PlayerScenePlayComp`, `ScenePlayBattle*`)
+are limited-time activity content, stub-only per 062's stub rule. Their `ScriptLib` calls are
+053 stubs and their requests answer per 062; no play team entity is spawned (041's burst sends an
+empty `SyncScenePlayTeamEntityNotify`).
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum PlayError {
+    #[error("gallery {0:?} is not in the pack")]
+    UnknownGallery(GalleryId),
+    #[error("gallery {id:?} refused: {code:?}")]
+    GalleryRefused { id: GalleryId, code: Retcode },
+    #[error("multistage play {group}/{play_index} not found")]
+    NoMultistage { group: GroupId, play_index: u32 },
+    #[error("entity is not a seal gadget")]
+    NotASeal,
+}
+impl PlayError { pub fn retcode(&self) -> Retcode; }
+```
+
+## Persistence
+
+None. Every play is runtime state of a scene; a world task that stops ends its plays without a
+settle, so nothing is granted and the player side sees no `GallerySettled`, as with a disconnect
+mid-play on the official server. Home gallery records are 052's.
+
+## Events and intents
+
+Published (mechanism 1): `GalleryStarted { scene, gallery_id, owner, players }`,
+`GallerySettled { scene, gallery_id, uid, result: GalleryResult }` (032 named `{ gallery_id, uid,
+result }`; `scene` added here), `MultistageEnded`, `SealBattleEnded { scene, seal, win, players }`.
+032 routes them to 062.
+
+Consumed, same side: `EnteredScene`, `LeftScene`, `MonsterDied`, `AllAvatarsDead`,
+`DungeonSettled` (stop galleries of that scene).
+
+Through the seam: `StartGallery { uid, gallery_id }` (062 intent) runs `gallery::start` in the
+player's current scene.
+
+## Packets
+
+Handled: `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` (every running gallery of the
+player's scene), `BackRebornGalleryReq`, `MultistagePlayFinishStageReq`, and each kind's own
+client requests (registered by the kind's module).
+
+Sent: `GalleryPreStartNotify`, `GalleryStartNotify`, `GalleryStopNotify`,
+`SceneGalleryInfoNotify`, `GalleryWillStartCountdownNotify` (match start, later), kind notifies,
+`MultistagePlayInfoNotify`, `MultistagePlayStageEndNotify`, `MultistagePlayEndNotify`,
+`SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`.
+
+Orderings: start sends `GalleryStartNotify` before the Lua `GalleryStart` triggers' effects
+(group suite changes follow in the same batch); stop sends `GalleryStopNotify` before the Lua
+stop triggers' effects and before the seam's activity notifies; a client interrupt's
+`InterruptGalleryRsp` comes last.
+
+## Data
+
+- `GalleryExcelConfigData` (rows, type, scene, duration, prepare times, abilities, revive
+  point): present, 1,649 rows; 11 fields still obfuscated.
+- `MultistageExcelConfigData` (multistage kinds): 4 rows, its type field obfuscated; blocked on
+  018's name map.
+- `TowerDefense*ExcelConfigData` (tower defense): present, activity-era, not read (stub-only).
+- Kind tables (`SalvageChallengeDataExcelConfigData`, `SorushTrial*GalleryExcelConfigData`, ...):
+  checked when the kind is written.
+
+Group scripts that drive plays are the 7.1-era Lua set; plays whose common modules are stubs are
+blocked on data.
+
+## Tests
+
+Unit tests:
+
+- `gallery/progress.rs`: `adding_score_reports_every_threshold_it_passes`,
+  `score_never_goes_below_zero`, `setting_the_same_value_passes_nothing`.
+- `gallery/mod.rs` (world tests with stub groups): `a_gallery_cannot_start_twice_in_one_scene`,
+  `a_gallery_in_the_wrong_scene_is_refused`, `prestart_moves_to_started_when_its_timer_fires`,
+  `stop_is_idempotent`, `stop_detaches_every_attached_ability_group`,
+  `a_started_gallery_with_a_revive_point_sets_an_after_last_valid_override`,
+  `stop_removes_the_revive_override`,
+  `stopping_emits_one_settled_event_per_player`, `the_owner_leaving_the_scene_stops_the_gallery`,
+  `a_type_without_a_kind_module_runs_on_the_base`.
+- `handlers.rs`: `interrupt_is_refused_for_a_non_owner`, `interrupt_is_refused_in_co_op`.
+- `multistage/mod.rs`: `a_stage_timer_ends_the_stage`, `finish_stage_for_an_unknown_play_fails`,
+  `ending_a_play_emits_multistage_ended`.
+- `seal.rs`: `a_kill_monster_seal_counts_only_kills_inside_the_radius`,
+  `a_seal_battle_is_lost_when_time_runs_out`.
+- `kinds.rs`: `every_gallery_type_in_the_pack_maps_to_a_kind` (pack-gated, like 019's pack test).
+
+In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
+
+- `gallery/mod.rs`:
+  - [ ] **In-game:** start a world-quest timed minigame (a Stage A gallery reachable in 7.2,
+    chosen by the Stage A task); the countdown and score UI appear, scoring updates the counter,
+    and when time runs out the result shows and the quest step completes.
+  - [ ] **In-game:** start the same minigame and leave its area; the minigame ends with the
+    left-area message and the quest step does not complete.
+  - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
+    party revives at the gallery's revive point, not at a teleport waypoint.
+- `seal.rs`:
+  - [ ] **In-game:** start a seal battle in its world quest; the progress ring appears around the
+    seal, fills while fighting inside it, and the seal opens on completion.
+- `handlers.rs`:
+  - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
+    the result screen shows the interrupt result.
+
+## References
+
+- hk4e-sources: `gameserver/src/scene/scene_gallery/base_gallery.cpp` (`preStart`, `doStart`,
+  `start`, `onGalleryTimer`, `attachAbilityGroup`, `backRevivePoint`, `findGalleryRevivePoint`,
+  `notifyGroupEvent`), `scene_gallery/scene_gallery_comp.cpp` (`startGallery`,
+  `checkCanStartGallery`, `forceStopAndClearGallery`, `onLeaveScene`, `onAvatarDie`,
+  `findGalleryRebornPosRot`), `scene_gallery/gallery_progress.cpp`,
+  `scene_gallery/base_home_gallery.cpp`, the 47 `scene_gallery/*_gallery.cpp` kinds,
+  `gameserver/src/scene/scene_multistage_play_comp.cpp`, `scene/scene_multistage_play_impl/`,
+  `gameserver/src/play/tower_defense_play_base.cpp`, `play/tower_defense_play.cpp`,
+  `play/tower_defense_effect.cpp`, `gameserver/src/gadget/gadget_seal_comp.cpp`,
+  `gameserver/src/player/scene_play/base_scene_play_battle.cpp`,
+  `player/scene_play/player_scene_play_comp.cpp`, `gameserver/src/script/script_lib.cpp`
+  (`StartGallery`, `StopGallery`, `StartSealBattle`, `InitSceneMultistagePlay`).
+- Grasscutter: `src/main/java/emu/grasscutter/scripts/ScriptLib.java` (`StartGallery`,
+  `StopGallery`, `UpdatePlayerGalleryScore`), `server/packet/send/PacketGalleryStartNotify.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_gallery.proto`, `cmd_multistage_play.proto`,
+  `cmd_scene_play.proto`, `cmd_scene.proto` (`SealBattle*`).
+- animegamedata2: `ExcelBinOutput/GalleryExcelConfigData.json`,
+  `MultistageExcelConfigData.json`.
+
+## Tasks
+
+- [ ] Crate skeleton, `PLUGIN` depending on world-dungeon; add to `crates/INDEX.md`.
+- [ ] `gallery/progress.rs`: tests, then implementation.
+- [ ] `gallery/kinds.rs`: `GalleryKind` from the 7.2 type strings, `GalleryKinds` and
+  `register_gallery_kind`; tell 052 to register its home kinds through it.
+- [ ] `gallery/mod.rs`: lifecycle tests against stub groups, then `start`, `stop`, timers,
+  automatic stops, `SceneGalleryInfoNotify` coalescing.
+- [ ] `handlers.rs`: interrupt, info, back-reborn; the gallery `ReviveOverride` in `gallery/mod.rs`
+  once 019 parses group `points`.
+- [ ] `seal.rs` (milestone 5).
+- [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
+- [ ] Stage B kinds with 050 (milestone 7).
+- [ ] `multistage/mod.rs` base and `MultistageEnded` (milestone 7, for dungeon pass conditions).
+
+- [ ] `INDEX.md` with in-game items; full gate.
+
+## Open questions
+
+None.

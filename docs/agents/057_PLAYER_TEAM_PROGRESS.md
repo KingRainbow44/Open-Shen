@@ -1,0 +1,677 @@
+# Human - Player Teams and Progress
+
+"As proposed"
+
+"World / player / features"
+
+"One entity, components from both sides"
+
+"Pure logic, outbox + events"
+
+"Official transfer"
+
+"Own schema, modelled on official"
+
+"World first"
+
+"Unlock map"
+
+- The map mark limit: "This value is server-sided. 350 is the client maximum. You can hardcode this value as a constant."
+
+---
+
+# Agent - Player Teams and Progress
+
+## Scope
+
+Builds `crates/open-shen-player-core/src/team/`, `src/scene_progress/`, `src/dungeon_records/`
+and `src/facts.rs`: team presets with the backup and 7.2 custom teams, and the choice of active
+team (the request side; putting the team
+into a scene is 041's `sync_scene_team`), the co-op team and temporary team overrides, elemental
+resonance, the scene progression the player owns (unlocked scenes, teleport points, areas, map
+areas, map marks, forces), quest team locks, the team counter notifies, dungeon entry and pass
+records, the cached world facts this side reads, and collection hooks that only emit events.
+
+Left to other plans: field truncation in co-op and the scene team entity (041); teleport
+execution (032, 041); scene tags and `PlayerWorldSceneInfoListNotify` (039: the world owns scene
+tags, as the official world data does, and reads this plan's scene lock and force records through
+a 032 cached fact); dungeon
+instances and statues (050); city reputation and exploration percentages (069);
+the codex itself (a leaf, 069 or later).
+
+## Depends on
+
+- 054_PLAYER_BASIC: `PlayerEvent`, `PlayerEventKind`, `emit_player`, `cond::{CondKind, eval,
+  register_cond}`, `open_state::recheck`, `DailyRefresh`, `born::set_born_data` (calls
+  `team::init_first_team`).
+- 055_PLAYER_ITEM: `grant`, `Cost`, `check_cost`, `pay`, `ActionReason`.
+- 056_PLAYER_AVATAR: `RosterKind`, `AvatarExpedition`, `Roster`, `avatar::by_id`,
+  `talent_cfg::OpenConfigTable`, `trial::grant`, `TrialId`.
+- 020_ECS_CORE: `ActiveTeam { avatars, current }`, `Avatar`, `PropSources`, `PropSource::Team`,
+  `GrantedAbilities`, `GrantedTalents`, `AbilitySource::TeamResonance`, `GuidIndex`, `PlayerIndex`, `Outbox`.
+  021: `PersistEntry`, `changed_on_root`. 015: string tags `player-core/teams`,
+  `player-core/scene-progress`, `player-core/dungeon-records`.
+- 032_GAME_SEAM: the team and teleport crossings, the fact writers for `WorldFacts` and
+  `FieldAvatars`, routing of `DungeonStatueClaimed` (050) to `dungeon_records::on_statue_claimed`.
+  032 calls `dungeon_records::settle(world, player, dungeon_id, &result, &stats)`; player-core
+  cannot name 050's types, so the seam converts them to `DungeonOutcome` and `DungeonStats`
+  defined here.
+- 041_WORLD_SCENE_ENTER: reads `ActiveTeam` and truncates it per player count (`allowed_avatars`);
+  its `SceneInitFinished` reaches `team::notify_counters` through a 032 route. 034 asks for
+  `team::current_avatars`; this plan names it `team::active_avatars`. 034's `unlockmap` calls
+  `scene_progress::unlock_all` and `map_area::open_all`.
+- 003_TYPES (assumed): `SceneId`, `PointId`, `DungeonId`, `Guid`, `Uid`, `Vec3`, `UnixMillis`.
+- 008_PROTO_REPO and 009_PROTO_V72: `AddCustomTeamReq`, `RemoveCustomTeamReq`, their responses and
+  `CustomTeamListNotify` enter the base schema with M4, each with a stable command id, field names
+  from the maintainer-supplied 7.2 version dump.
+
+## Design
+
+### Module layout
+
+```
+src/facts.rs                 WorldFacts, FieldAvatars
+src/team/mod.rs              register, TeamId, TeamPreset, Teams, init_first_team
+src/team/presets.rs          check_setup, set_team, rename, add_backup, del_backup
+src/team/active.rs           TeamMode, Override, check_switch, switch_current, choose,
+                             active_avatars, current_avatar, write_active, on_avatar_removed,
+                             fill_avatar_data
+src/team/lock.rs             TeamLockBy, lock, unlock, is_locked
+src/team/counters.rs         TeamCounterAvatars, counter_levels (pure), notify_counters
+src/team/resonance.rs        active_resonances (pure), rebuild
+src/team/persist.rs          TEAMS entry
+src/scene_progress/mod.rs    SceneProgress, ScenePoints, is_point_unlocked, record_point,
+                             lock_point, unlock_point, set_point_hidden, is_area_unlocked,
+                             unlock_area, unlock_scene, lock_scene, set_force, unlock_all
+src/scene_progress/marks.rs  MapMarks, mark_map
+src/scene_progress/map_area.rs  MapAreas, set_map_area, open_all
+src/scene_progress/persist.rs   SCENE_PROGRESS entry
+src/dungeon_records/mod.rs   DungeonRecords, check_enter, can_multi_enter, settle, weekly boss
+src/dungeon_records/persist.rs  DUNGEON_RECORDS entry
+```
+
+### World facts (`facts.rs`)
+
+The world facts player-core needs, copied in by fact writers the game registers (032,
+mechanism 6), never read from world components directly:
+
+```rust
+/// On each player entity; written by the seam, read by player-core.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldFacts {
+    pub scene_id: SceneId,
+    pub players: u32,          // players in this world, the player included
+    pub in_own_world: bool,
+    pub is_host: bool,
+    pub in_dungeon: bool,
+}
+/// World resource: every avatar on the field, all players, from 041's `OnField`.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct FieldAvatars(pub Vec<Entity>);
+```
+
+Defaults before the first write: own world, one player, host, scene 0, so single-player logic
+works in tests without a world.
+
+### Team presets (`team/mod.rs`, `presets.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TeamId(pub u32);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TeamPreset { pub avatars: Vec<Guid>, pub name: String, pub last_current: Option<Guid> }
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Teams {
+    pub presets: BTreeMap<TeamId, TeamPreset>,
+    pub current: TeamId,
+    pub backup_order: Vec<TeamId>,
+    pub mp: Option<TeamPreset>,
+    pub overrides: Vec<Override>,
+    pub locks: Vec<TeamLockBy>,
+}
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct TeamRules { pub team_size: usize, pub default_teams: u32, pub max_teams: u32,
+    pub name_max_chars: usize }   // 4, 4, 20, CONST_VALUE_TEAMNAME_MAX_LENGTH 16
+
+pub fn init_first_team(world: &mut World, player: Entity, main: Guid);
+pub fn check_setup(world: &World, player: Entity, team: TeamId, avatars: &[Guid],
+    current: Option<Guid>) -> Result<SetupPlan, Retcode>;
+pub fn set_team(world: &mut World, plan: SetupPlan);
+pub fn rename(world: &mut World, player: Entity, team: TeamId, name: &str) -> Result<(), Retcode>;
+pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode>;
+pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(), Retcode>;
+```
+
+- First login: presets 1 to `default_teams` exist, team 1 holds the born traveler and is current.
+  Backup ids start at `default_teams + 1` and are listed in `backup_order`. `default_teams` 4 and
+  `max_teams` 20 are AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`, set in `[game.player.teams]`; the
+  in-game check of the 7.2 team screen confirms them.
+- `check_setup` rules: the team exists (`CAN_NOT_FIND_TEAM`); 1 to `team_size` guids
+  (`FAIL`; base has no count retcode); no duplicates (`DUPLICATE_AVATAR`); each a formal avatar
+  of this player (`CAN_NOT_FIND_AVATAR`); none on an
+  expedition (`TEAM_AVATAR_IN_EXPEDITION`); `current` in the list. Trial avatars never go in a
+  preset. World checks (switch locked, in a domain) are 032's `can_change_team`.
+- `set_team` replaces the preset. When it is the selected team and no override is active,
+  `write_active` runs, so 041's `sync_scene_team` places the avatars. Sends
+  `AvatarTeamUpdateNotify { avatar_team_map, temp_avatar_guid_list }`. 032 sends the response
+  last.
+- `rename`: up to `name_max_chars` chars, no control chars (`TEAM_NAME_ILLEGAL`).
+- Deleting the selected backup team is `FAIL`.
+- `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is `FAIL`.
+  `del_backup` of an id that is not a backup team is `FAIL`.
+- Custom teams are the 7.2 client's name for backup teams: `AddCustomTeamReq` and
+  `RemoveCustomTeamReq` call `add_backup` and `del_backup`, as the base
+  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` do. Each change sends
+  `AvatarTeamAllDataNotify`, then `CustomTeamListNotify { custom_team_ids, avatar_team_map }`,
+  then the response (AstaPS's working 7.2 order, recovered, to verify in-game);
+  `CustomTeamListNotify` is also in the login burst after `AvatarDataNotify`.
+
+### Active team (`active.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamMode { Preset(TeamId), Mp, Override(OverrideSource) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverrideSource { Quest(QuestId), Dungeon(DungeonId), Activity(u32), Trial(TrialId) }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Override { pub source: OverrideSource, pub avatars: Vec<Guid>, pub current: Guid }
+
+pub fn mode(world: &World, player: Entity) -> TeamMode;
+pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity>;
+/// The guid of `ActiveTeam.current`; None before the first team is written.
+pub fn current_avatar(world: &World, player: Entity) -> Option<Guid>;
+pub fn check_switch(world: &World, player: Entity, guid: Guid) -> Result<SwitchPlan, Retcode>;
+pub fn switch_current(world: &mut World, plan: SwitchPlan);
+pub fn check_choose(world: &World, player: Entity, team: TeamId) -> Result<ChoosePlan, Retcode>;
+pub fn choose(world: &mut World, plan: ChoosePlan);
+pub fn set_mp_team(world: &mut World, player: Entity, avatars: &[Guid], current: Guid)
+    -> Result<(), Retcode>;
+pub fn push_override(world: &mut World, player: Entity, ov: Override);
+pub fn pop_override(world: &mut World, player: Entity, source: OverrideSource) -> bool;
+pub fn on_avatar_removed(world: &mut World, player: Entity, guid: Guid);
+pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotify);
+```
+
+Mode resolution, in priority order (agent, modelled on the official temp and trial teams):
+
+1. The last pushed `Override` (quest trial teams, a dungeon's fixed team, activity teams).
+2. `Mp` when `WorldFacts.players > 1` and `Teams.mp` is set.
+3. `Preset(current)`.
+
+`write_active` resolves the mode and writes 020's `ActiveTeam { avatars, current }` with entities
+from `GuidIndex`; it runs after every change above and on `WorldFacts` changes, and skips the
+write when the value is equal, so `Changed<ActiveTeam>` means a real change. The team written is
+the full list; 041 cuts it to the co-op share (one to four per player).
+
+- `ChangeAvatarReq { guid }`: `check_switch` needs the guid in the active list
+  (`AVATAR_NOT_EXIST_IN_TEAM`) and not current (`AVATAR_IS_SAME_ONE`); death checks
+  (`CUR_AVATAR_NOT_ALIVE`) are 043's through 032.
+  `switch_current` updates `ActiveTeam.current` and the preset's `last_current`; emits
+  `CurrentAvatarChanged`; 041 swaps the entity and 032 replies.
+- `ChooseCurAvatarTeamReq { team_id }` is a crossing like `SetUpAvatarTeamReq` (asked of 032;
+  agent): refused while an override is active (`FAIL`); the new current is the preset's
+  `last_current` or its first avatar. Response `{ cur_team_id }` after the scene team notifies.
+- `ChangeMpTeamAvatarReq { avatar_guid_list, cur_avatar_guid }`: same checks as a preset; stored
+  in `Teams.mp`; only allowed in co-op (`FAIL` otherwise; agent).
+- Overrides hold guids; a quest grants its trial avatars (056 `trial::grant`) and pushes
+  `Override { source: Trial(trial_id), .. }`. Popping one restores the mode below it.
+- `on_avatar_removed` (trial removal, 056): drops the guid from presets, the co-op team and
+  overrides; an override left empty is popped; a preset left empty gets the main traveler.
+
+Events: `TeamEdited { team_id }`, `ActiveTeamChanged { mode }`, `CurrentAvatarChanged`.
+
+### Quest team locks (`lock.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamLockBy { Quest(MainQuestId) }
+
+pub fn lock(world: &mut World, player: Entity, by: TeamLockBy);
+/// False when `by` held no lock.
+pub fn unlock(world: &mut World, player: Entity, by: TeamLockBy) -> bool;
+pub fn is_locked(world: &World, player: Entity) -> bool;
+```
+
+- Quest exec `LOCK_AVATAR_TEAM` and its trial variants (059) call `lock`; `UNLOCK_AVATAR_TEAM`
+  and the parent's end call `unlock` with the same `TeamLockBy`, so two quests locking at once
+  each release only their own lock.
+- While `is_locked`, `check_setup`, `check_choose` and `ChangeMpTeamAvatarReq` refuse with
+  `TEAM_AVATAR_IS_LOCKED`; switching the current avatar inside the team stays allowed (agent,
+  official `isLockTeam` blocks only team edits).
+
+### Team counter notifies (`counters.rs`)
+
+```rust
+/// From a `Server/` overlay table seeded from fan-made data: the avatars each counter counts.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct TeamCounterAvatars {
+    pub moon_phase: BTreeSet<AvatarId>,
+    pub hexenzirkel: BTreeSet<AvatarId>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CounterLevels { pub moon_phase: u32, pub hexenzirkel: u32 }
+/// Pure: how many of `team` each counter lists.
+pub fn counter_levels(lists: &TeamCounterAvatars, team: &[AvatarId]) -> CounterLevels;
+pub fn notify_counters(world: &mut World, player: Entity);
+```
+
+`notify_counters` sends `TeamMoonPhaseChangeNotify { moon_phase_type, moon_phase_level }`, then
+`TeamHexenzirkelChangeNotify` with the hexenzirkel level, for the player's active team. It runs
+from 032's route of 041's `SceneInitFinished` (so both land between burst items 10 and 11, as
+041 orders them) and on every `ActiveTeamChanged`. `moon_phase_type` is
+`MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (10000, AstaPS). The ability global values these
+levels drive are world-ability's, not set here.
+
+`fill_avatar_data` fills `avatar_team_map`, `cur_avatar_team_id`, `choose_avatar_guid`,
+`backup_avatar_team_order_list`, `temp_avatar_guid_list` (override and trial guids) of 056's
+`AvatarDataNotify`. `AvatarTeamAllDataNotify` is not sent at login: the same fields are in
+`AvatarDataNotify` (agent, in-game check).
+
+### Elemental resonance (`resonance.rs`)
+
+```rust
+/// Pure: resonance ids active for the elements of the field avatars, one per group, the highest
+/// level that holds. Nothing below four field avatars.
+pub fn active_resonances(rows: &[ResonanceRow], elements: &[ElementType]) -> Vec<u32>;
+pub fn rebuild(world: &mut World);
+```
+
+- A row holds when every `<element>AvatarCount` it lists is met by the field avatars, or for
+  `cond == TEAM_RESONANCE_COND_ALL_DIFFERENT` when all four differ (7.2 has 8 rows).
+- `rebuild` runs in a react system on `Changed<FieldAvatars>`: each field avatar's owning player
+  side writes `PropSources[Team]` from the rows' `addProps`, `GrantedAbilities[TeamResonance]`
+  and `GrantedTalents[TeamResonance]` from the `openConfig` (056's `talent_cfg`), and sends
+  `TeamResonanceChangeNotify { info_list }` to the world. In co-op the field avatars of every
+  player count, as the official `TeamResonance` uses the scene team.
+
+### Scene progression (`scene_progress/`)
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SceneProgress(BTreeMap<SceneId, ScenePoints>);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScenePoints {
+    pub unlocked: bool,
+    pub points: BTreeSet<PointId>,
+    pub locked_points: BTreeSet<PointId>,
+    pub hidden: BTreeSet<PointId>,
+    pub unhidden: BTreeSet<PointId>,
+    pub areas: BTreeSet<u32>,
+    pub forces: BTreeSet<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointVisibility { Shown, Hidden }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForceState { Locked, Unlocked }
+
+pub fn is_point_unlocked(world: &World, player: Entity, scene: SceneId, point: PointId) -> bool;
+pub fn record_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool;
+pub fn is_area_unlocked(world: &World, player: Entity, scene: SceneId, area: u32) -> bool;
+pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> bool;
+pub fn unlock_scene(world: &mut World, player: Entity, scene: SceneId) -> bool;
+pub fn lock_scene(world: &mut World, player: Entity, scene: SceneId) -> bool;
+pub fn set_point_hidden(world: &mut World, player: Entity, scene: SceneId, point: PointId,
+    visibility: PointVisibility);
+/// A locked point stays recorded but cannot be teleported to until `unlock_point`.
+pub fn lock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool;
+pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool;
+pub fn set_force(world: &mut World, player: Entity, scene: SceneId, force: u32,
+    state: ForceState);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UnlockCount { pub points: u32, pub areas: u32 }
+/// Unlocks `scene`, every point of its point config and every area those points open; one
+/// notify of each kind. For 034's `unlockmap`.
+pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount;
+```
+
+- `record_point` is called by 032 once world-scene checked the player is near the point
+  (`UnlockTransPointReq`, the official `unlockTransPoint` distance check). Already unlocked is
+  `false` (the seam answers `POINT_ALREAY_UNLOCKED`). It sends
+  `ScenePointUnlockNotify { scene_id, point_list }` and emits `PointUnlocked`. A point that opens
+  an area (`areaId` in the scene's point config, 017's scene point table) also calls
+  `unlock_area`, which sends `SceneAreaUnlockNotify` and emits `AreaUnlocked`.
+- Quest execs (059) call these functions directly; player-quest depends on player-core, so no
+  intent is needed. `is_point_unlocked` is false for a point in `locked_points`.
+- `lock_scene` and `unlock_scene` emit `SceneLocked` and `SceneUnlocked`; `set_force` emits
+  `ForceChanged { scene_id, force_id, state }`. 032 copies them into 039's scene unlock fact,
+  and 039 sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
+- `GetScenePointReq { scene_id, belong_uid }` and `GetSceneAreaReq` answer from the records of
+  `belong_uid` when that player is in this world, else from the requester. In co-op the client
+  asks for the host's points on the host's map, so a guest sees and teleports to the host's
+  unlocked points, while the guest's own unlocks still record on the guest's save.
+  `unhide_point_list` mirrors `unlocked_point_list` (agent, Starlight (kitkat-multiverse)).
+- `unlock_all` is the bulk unlock, after Starlight (kitkat-multiverse) `MapModule.cs`: one
+  `ScenePointUnlockNotify` with the scene's whole point list, then one `SceneAreaUnlockNotify`,
+  and `SceneUnlocked`, `PointUnlocked` and `AreaUnlocked` for what changed, so a few thousand
+  points cost two notifies. It also takes the points marked `forbidSimpleUnlock` (238 in scene 3
+  on 7.2), which Starlight's default unlock skips, because the human asked for every waypoint.
+- Scene 3 (Teyvat) is unlocked on first login (agent; every other scene unlocks through quests).
+- Teleport (`SceneTransToPointReq`, `PersonalSceneJumpReq`) is 032's: it checks
+  `is_point_unlocked` and pushes `TransferPlayer` with `TransferDest::Point`.
+
+### Map areas and marks
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MapAreas(BTreeSet<u32>);   // open map area ids (the fog of MapAreaConfigData)
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapAreaState { Closed, Open }
+/// Quest exec `CHANGE_MAP_AREA_STATE`; sends `MapAreaChangeNotify` on a change.
+pub fn set_map_area(world: &mut World, player: Entity, map_area: u32, state: MapAreaState);
+/// Opens every `MapAreaConfigData` row (the map fog) with one `MapAreaChangeNotify`; returns
+/// how many opened. For 034's `unlockmap`.
+pub fn open_all(world: &mut World, player: Entity) -> u32;
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct MapMarks(Vec<MapMark>);
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapMark { pub scene_id: SceneId, pub name: String, pub pos: Vec3, pub kind: u32,
+    pub monster_id: u32, pub from: u32, pub quest_id: u32 }
+
+pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<(), Retcode>;
+pub enum MarkOp { Add(MapMark), Modify { old: MapMark, new: MapMark }, Delete(MapMark), Get }
+```
+
+- `MapAreaConfigData` rows open when their `scenePointID` is unlocked (agent: the 7.2 rows pair
+  each fog area with one point); `MapAreaChangeNotify` on change, `GetMapAreaRsp` on request.
+- `MarkMapReq`: names up to `CONST_VALUE_MAP_MARK_MAX_LENGTH` (100) chars (`MARK_NAME_TOO_LONG`);
+  at most `MAX_MAP_MARKS` marks (`MARK_OVERFLOW`), the named constant
+  `pub const MAX_MAP_MARKS: usize = 350;` in `marks.rs` (human: the limit is server-side and 350
+  is the client's maximum); a mark is matched for modify and delete by scene, position and kind
+  (`MARK_NOT_EXISTS`). `Get` and every change send `AllMarkPointNotify { mark_list }`.
+
+### Dungeon records (`dungeon_records/`)
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DungeonRecords {
+    pub passed: BTreeSet<DungeonId>,
+    pub daily: BTreeMap<DungeonId, u32>,          // enters today, reset by DailyRefresh
+    pub weekly_boss: WeeklyBoss,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WeeklyBoss { pub discounts_used: u32, pub week_start: UnixMillis }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DungeonOutcome { Success, Fail, Quit }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstPass { Yes, No }
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DungeonStats { pub time_secs: u32, pub deaths: u32 }
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SettleRewards { pub first_pass: Vec<ItemCount>, pub granted: GrantReport }
+
+pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
+pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
+pub fn record_enter(world: &mut World, player: Entity, dungeon: DungeonId);
+pub fn settle(world: &mut World, player: Entity, dungeon: DungeonId, outcome: DungeonOutcome,
+    stats: &DungeonStats) -> SettleRewards;
+pub fn weekly_boss_cost(world: &World, player: Entity, base: &Cost) -> Cost;
+/// Pure: whether a boss chest in `dungeon` (or in the open world at `scene` and `group`) takes
+/// the weekly discount.
+pub fn is_weekly_boss_chest(rules: &WeeklyBossRules, dungeon: Option<DungeonId>, scene: SceneId,
+    group: u32) -> bool;
+#[derive(Resource, Clone, Debug, Default)]
+pub struct WeeklyBossRules {
+    pub discount_claims: u32,                      // [0], 3
+    pub discount_ratio: f32,                       // [1], 0.5
+    pub world_groups: BTreeSet<(SceneId, u32)>,    // [2], "3:133002259"
+    pub dungeons: BTreeSet<DungeonId>,             // dungeons of DUNGEON_ENTRY_TYPE_TRIAL entries
+}
+pub fn on_statue_claimed(world: &mut World, player: Entity, dungeon: DungeonId,
+    claim: StatueClaim);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatueClaim { Once, Weekly }
+pub fn entry_info(world: &World, player: Entity, dungeons: &[DungeonId])
+    -> Vec<DungeonEntryInfo>;
+```
+
+- `check_enter`: the row exists (`FAIL`); `limitLevel` against the player level
+  (`DUNGEON_ENTER_LEVEL_LIMIT`); `passCond` conds through 054's `cond::eval`; a positive
+  `dayEnterCount` not reached (`DUNGEON_ENTER_EXCEED_DAY_COUNT`); `enterCostItems` payable is the
+  seam's `check_cost`. `can_multi_enter` adds the co-op gates
+  (the row's `involveType` allows co-op) for 071.
+- `settle` (Success only gives rewards): first pass inserts into `passed` and grants
+  `firstPassRewardPreviewID` through 017's `reward::items` with `DUNGEON_FIRST_PASS`; emits
+  `DungeonFinished { dungeon_id, outcome, first_pass }`. Statue drops are 050 and the seam.
+- Weekly boss, the official rule (`PlayerSceneComp::fillWeeklyBossResinDiscountInfo`,
+  `BossChestComp::isWeeklyBossChest`): the first `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM[0]`
+  (3) claims a week cost `ceil(base * [1])` (0.5, so 30 of 60 resin). `[2]` is a `;`-separated list
+  of `scene_id:group_id` pairs naming the open-world weekly bosses (`isWorldWeeklyBossGroup`; 7.2
+  lists scene 3, group 133002259). A boss chest takes the discount when its dungeon is under a
+  `DUNGEON_ENTRY_TYPE_TRIAL` entry (`isWeeklyBossDungeon`), or, outside dungeons, when its scene and
+  group are in that list: `is_weekly_boss_chest`, which 050 and 048 call through the seam for their
+  boss chests. The week starts Monday at the daily reset time (`DailyRules`).
+- `entry_info` fills `DungeonEntryInfoRsp` per dungeon: `is_passed`, `left_times`, and the
+  weekly discount info; the world part (which dungeons sit at the point) is 050's.
+
+### Collection hooks
+
+Unlocks that a codex, achievement or watcher counts are `PlayerEvent`s and nothing else:
+`SceneUnlocked`, `PointUnlocked`, `AreaUnlocked`, `MapAreaOpened`, `DungeonFinished`, plus 055's
+`ItemsObtained` and 056's `AvatarObtained`. player-core keeps no codex state.
+
+## Persistence
+
+Three tags, scope `Player`, schema 1, each `changed_on_root` of its components:
+`player-core/teams` (`Teams`), `player-core/scene-progress` (`SceneProgress`, `MapAreas`,
+`MapMarks`) and `player-core/dungeon-records` (`DungeonRecords`).
+
+```proto
+message TeamCompBin {
+  map<uint32, TeamPresetBin> presets = 1;
+  uint32 current = 2;  repeated uint32 backup_order = 3;
+  TeamPresetBin mp = 4;  repeated OverrideBin overrides = 5;
+  repeated uint32 lock_main_quests = 6;
+}
+message TeamPresetBin { repeated fixed64 avatars = 1; string name = 2; fixed64 last_current = 3; }
+message OverrideBin { uint32 kind = 1; uint32 id = 2; repeated fixed64 avatars = 3;
+  fixed64 current = 4; }
+message SceneProgressCompBin {
+  map<uint32, ScenePointsBin> scenes = 1;  repeated uint32 map_areas = 2;
+  repeated MapMarkBin marks = 3;
+}
+message ScenePointsBin { bool unlocked = 1; repeated uint32 points = 2; repeated uint32 locked = 3;
+  repeated uint32 hidden = 4; repeated uint32 unhidden = 5; repeated uint32 areas = 6;
+  repeated uint32 forces = 7; }
+message MapMarkBin { uint32 scene_id = 1; string name = 2; float x = 3; float y = 4; float z = 5;
+  uint32 kind = 6; uint32 monster_id = 7; uint32 from = 8; uint32 quest_id = 9; }
+message DungeonRecordsCompBin {
+  repeated uint32 passed = 1;  map<uint32, uint32> daily = 2;
+  uint32 weekly_discounts_used = 3;  fixed64 week_start_ms = 4;
+}
+```
+
+Official placement differs: points live per scene in the host-owned `SceneBin` inside `WorldBin`.
+Here they belong to the player, since the human chose player-side progression and the guest's
+points must survive visiting a host (agent). Overrides are saved so a relog mid-quest keeps the
+trial team; 058 pops stale ones on `Login`. A guid in a preset that no longer resolves is dropped
+on `Spawned` with a `warn!`. New fields get their lines in the crate's lock file (007, 010).
+
+## Events and intents
+
+Publishes `PlayerEvent` variants `TeamEdited`, `ActiveTeamChanged`, `CurrentAvatarChanged`,
+`SceneUnlocked`, `SceneLocked`, `ForceChanged`, `PointUnlocked`, `AreaUnlocked`, `MapAreaOpened`,
+`DungeonFinished` (mechanism 1; 032 copies the scene lock and force variants into 039's scene unlock
+fact, mechanism 6). Consumes 041's `SceneInitFinished` through a 032 route to `notify_counters`
+(mechanism 1). Writes shared `ActiveTeam`, `PropSources[Team]`, `GrantedAbilities[TeamResonance]`,
+`GrantedTalents[TeamResonance]` (mechanism 3). Reads `WorldFacts`, `FieldAvatars` (mechanism 6,
+written by 032). `check_setup`/`set_team`, `check_switch`/`switch_current`, `check_choose`/`choose`,
+`is_point_unlocked`, `record_point`, `check_enter`, `settle` are steps of 032 transactions
+(mechanism 5). Pushes no intents; teleports are pushed by 032.
+
+## Packets
+
+Handled here: `ChangeTeamNameReq`, `AddBackupAvatarTeamReq`, `DelBackupAvatarTeamReq`,
+`AddCustomTeamReq`, `RemoveCustomTeamReq`, `ChangeMpTeamAvatarReq`, `GetScenePointReq`,
+`GetSceneAreaReq`, `GetMapAreaReq`, `MarkMapReq`.
+Handled by 032 with functions here: `SetUpAvatarTeamReq`, `ChangeAvatarReq`,
+`ChooseCurAvatarTeamReq`, `UnlockTransPointReq`, `SceneTransToPointReq`, `PersonalSceneJumpReq`,
+`DungeonEntryInfoReq`, `PlayerEnterDungeonReq`.
+
+Sent: `AvatarTeamUpdateNotify`, `TeamResonanceChangeNotify`, `ScenePointUnlockNotify`,
+`SceneAreaUnlockNotify`, `MapAreaChangeNotify`, `AllMarkPointNotify`, `TeamMoonPhaseChangeNotify`,
+`TeamHexenzirkelChangeNotify`, `AvatarTeamAllDataNotify`, `CustomTeamListNotify`. Login burst
+(after 056): `CustomTeamListNotify`, `AllMarkPointNotify`; map areas are not
+pushed, the client asks with `GetMapAreaReq` (agent). `PlayerWorldSceneInfoListNotify` is 039's.
+Scene init: `TeamMoonPhaseChangeNotify`, then `TeamHexenzirkelChangeNotify`, as
+`SceneInitFinished` subscribers (041 orders them).
+
+Team change order (with 041 and 032): `AvatarTeamUpdateNotify`, `SceneTeamUpdateNotify`, entity
+replace notifies, `TeamResonanceChangeNotify`, then `SetUpAvatarTeamRsp` (agent;
+scene-team-before-replace follows Starlight (kitkat-multiverse) and AstaPS; to verify in-game).
+
+## Data
+
+Rows for 017, named in the 7.2 dump unless marked:
+
+- `TeamResonanceExcelConfigData` (8 rows): `teamResonanceId`, `teamResonanceGroupId`, `level`,
+  `<element>AvatarCount`, `cond`, `addProps`, `openConfig`, `paramList`.
+- `MapAreaConfigData` (181 rows): `id`, `sceneID`, `scenePointID`, `areaID1`, `mapAreaState`.
+- `DungeonEntryExcelConfigData` `type` (`DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss
+  dungeons).
+- `DungeonExcelConfigData` (2,426 rows): `id`, `sceneId`, `type`, `involveType`, `limitLevel`,
+  `passCond`, `dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`,
+  `passRewardPreviewID`, `statueCostID`, `statueCostCount`; about 25 obfuscated keys not read.
+- `DungeonPassExcelConfigData`, `DungeonEntryExcelConfigData` (`isDefaultOpen`, `satisfiedCond`).
+- Scene point configs (`BinOutput/Scene/Point`, 017's scene point table) for `areaId`, `tranPos`
+  and `forbidSimpleUnlock` (present in 7.2).
+- `ConstValueExcelConfigData`: `CONST_VALUE_TEAMNAME_MAX_LENGTH`, `CONST_VALUE_INIT_TEAM_AVATAR`,
+  `CONST_VALUE_MAP_MARK_MAX_LENGTH`, `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` (all three
+  values). The mark limit is the code constant, not `CONST_VALUE_MAP_MARK_PARAM`.
+- `WorldAreaConfigData` (`elementType` for 056's traveler switch).
+- `Server/` overlay `TeamCounterAvatars` (018 format, key `counter`): the moon phase and
+  hexenzirkel avatar id lists, seeded from AstaPS's lists as fan-made data. Until it exists both
+  counters send 0.
+
+## Tests
+
+- `team/presets.rs`: `a_first_login_has_four_teams_with_the_traveler_in_team_one`,
+  `a_custom_team_takes_the_lowest_free_id`, `removing_a_team_that_is_not_a_backup_is_refused`,
+  `a_team_of_five_is_refused`, `a_team_with_a_duplicate_avatar_is_refused`,
+  `an_avatar_on_an_expedition_cannot_join_a_team`, `a_trial_avatar_cannot_join_a_preset`,
+  `a_backup_team_gets_the_next_id_and_stops_at_twenty`,
+  `the_selected_backup_team_cannot_be_deleted`, `a_team_name_over_sixteen_chars_is_refused`.
+- `team/active.rs`: `editing_the_selected_team_rewrites_active_team`,
+  `editing_another_team_leaves_active_team_unchanged`,
+  `an_override_wins_over_the_co_op_team_and_the_preset`,
+  `popping_an_override_restores_the_mode_below`, `the_co_op_team_applies_only_with_two_players`,
+  `switching_to_the_current_avatar_is_refused`, `switching_updates_the_preset_last_current`,
+  `removing_a_trial_avatar_empties_and_pops_its_override`,
+  `an_equal_active_team_is_not_rewritten`, `current_avatar_is_the_guid_of_the_active_current`.
+- `team/lock.rs`: `a_locked_team_refuses_setup_with_team_avatar_is_locked`,
+  `unlock_releases_only_the_lock_of_its_own_quest`, `a_locked_team_still_allows_switching`.
+- `team/counters.rs`: `counter_levels_count_only_listed_team_avatars`,
+  `an_empty_overlay_gives_zero_for_both_counters`.
+- `team/resonance.rs`: `two_pyro_avatars_activate_the_fire_resonance`,
+  `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`,
+  `one_resonance_per_group_is_active`.
+- `scene_progress/mod.rs`: `recording_a_point_twice_returns_false_the_second_time`,
+  `a_point_with_an_area_unlocks_the_area`, `get_scene_point_uses_the_belong_uid_records`,
+  `a_locked_point_is_not_unlocked_until_unlock_point`, `lock_scene_emits_scene_locked`,
+  `set_force_twice_with_one_state_emits_once`, `unhide_points_mirror_unlocked_points`,
+  `unlock_all_includes_forbid_simple_unlock_points`, `unlock_all_sends_points_before_areas`.
+- `scene_progress/map_area.rs`: `open_all_opens_every_row_with_one_notify`.
+- `scene_progress/marks.rs`: `a_mark_name_over_one_hundred_chars_is_refused`,
+  `the_three_hundred_fifty_first_mark_is_refused`,
+  `modify_and_delete_match_by_scene_position_and_kind`.
+- `dungeon_records/mod.rs`: `the_first_pass_reward_is_granted_once`,
+  `a_failed_run_records_nothing`, `the_daily_enter_count_resets_on_daily_refresh`,
+  `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`,
+  `a_trial_entry_dungeon_chest_is_a_weekly_boss_chest`,
+  `an_open_world_chest_in_a_listed_group_is_a_weekly_boss_chest`,
+  `the_discount_group_list_parses_scene_and_group_pairs`, `the_weekly_counter_resets_on_monday`,
+  `a_dungeon_above_the_player_level_cannot_be_entered`.
+- `persist.rs` files: `team_comp_bin_encodes_to_the_golden_bytes`,
+  `scene_progress_round_trips_every_set`, `dungeon_records_round_trip`,
+  `a_preset_guid_that_no_longer_resolves_is_dropped_on_spawn`.
+
+In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
+`src/dungeon_records/INDEX.md`:
+
+- [ ] **In-game:** build two teams in the party setup screen, switch between them; the field
+  avatars change and the choice survives a relog.
+- [ ] **In-game:** press a number key to switch avatar; the avatar swaps in place without a
+  loading screen.
+- [ ] **In-game:** rename a team; the new name shows on the party setup screen after a relog.
+- [ ] **In-game:** add custom teams from the team screen until the client stops offering more, then
+  remove one; the count stops at 20, and the removed team is gone after a relog.
+- [ ] **In-game:** put two Pyro avatars in the team; the resonance icon shows Fervent Flames and
+  attack rises on the attributes page.
+- [ ] **In-game:** walk to a locked teleport waypoint and activate it; the unlock animation plays,
+  the map shows it, and teleporting to it from the map works.
+- [ ] **In-game:** run `unlockmap` on a fresh account and open the map; every waypoint shows
+  unlocked, the fog is gone, and teleporting to a far waypoint works.
+- [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
+  pins survive a relog.
+- [ ] **In-game:** clear a domain for the first time; the first clear reward is shown once and not
+  on the second clear.
+- [ ] **In-game:** claim a weekly boss reward; the first three claims of the week cost 30 resin.
+- [ ] **In-game:** join a friend's world; your team shrinks to your co-op share and comes back
+  whole after leaving.
+- [ ] **In-game:** start a quest that locks the team, open the party setup screen and try to
+  change the team; the change is refused and the team stays as it was.
+- [ ] **In-game:** enter a scene with a team holding a moon phase character and a Hexenzirkel
+  character; the team's moon phase and Hexenzirkel indicators show the counts after loading.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/avatar/avatar_team.cpp`,
+  `gameserver/src/player/avatar/player_avatar_comp.cpp` (`setUpAvatarTeam`,
+  `checkAvatarTeamCanSetUp`, `checkAndAddBackupAvatarTeam`, `checkAndDelBackupAvatarTeam`,
+  `getAvatarTeamWithTempAvatar`, `notifyTempAvatarTeam`),
+  `gameserver/src/talent/team_resonance.cpp`,
+  `gameserver/src/scene/player_scene_comp.cpp` (points, areas, marks, map areas),
+  `gameserver/src/dungeon/player_dungeon_comp.cpp` (`enterDungeon`, `fillDungeonEntryInfo`,
+  `getDungeonDailyRecord`, `getDungeonDurableRecord`, `getDungeonEnterCount`),
+  `gameserver/src/scene/player_scene_comp.cpp` (`fillWeeklyBossResinDiscountInfo`,
+  `refreshAndGetWeeklyBossResinDiscountNum`, `addWeeklyBossResinDiscountNum`),
+  `gameserver/src/gadget/boss_chest_comp.cpp` (`isWeeklyBossChest`),
+  `hk4e_data/src/txt_data_manual/ConstValueExcelConfig.cpp` (`rewriteWeeklyBossResinDiscountParam`,
+  `isWorldWeeklyBossGroup`), `hk4e_data/src/txt_data_manual/DungeonEntryExcelConfig.cpp`
+  (`isWeeklyBossDungeon`),
+  `hk4e_proto/src/server_only/bin.server.pb.cc` (`AvatarTeamBin`, `PlayerSceneCompBin`,
+  `SceneBin`, `PlayerDungeonCompBin`, `PlayerDungeonRecordBin`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/player/TeamManager.java`,
+  `src/main/java/emu/grasscutter/game/player/TeamInfo.java`,
+  `src/main/java/emu/grasscutter/game/player/PlayerProgressManager.java` (`unlockTransPoint`).
+- AstaPS: `src/main/java/emu/grasscutter/game/player/TeamManager.java` (default and backup team
+  counts, temporary and trial teams, `addNewCustomTeam`, `removeCustomTeam`),
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerAddCustomTeamReq.java`,
+  `HandlerRemoveCustomTeamReq.java`, `src/main/java/emu/grasscutter/server/packet/send/
+  PacketCustomTeamListNotify.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_avatar.proto`, `cmd_scene.proto`,
+  `cmd_dungeon.proto`.
+- animegamedata2: `ExcelBinOutput/TeamResonanceExcelConfigData.json`,
+  `ExcelBinOutput/MapAreaConfigData.json`, `ExcelBinOutput/DungeonExcelConfigData.json`.
+
+## Tasks
+
+- [ ] 017 rows for resonance, map area, dungeon, dungeon entry and the constants above.
+- [ ] `facts.rs`; hand 032 the fact writer contract for `WorldFacts` and `FieldAvatars`.
+- [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
+  custom team requests and `CustomTeamListNotify` once their messages are in base.
+- [ ] `team/active.rs`: tests, then mode resolution, `write_active`, switches, co-op team,
+  overrides, `fill_avatar_data`; hand 032 `check_choose` and `choose`.
+- [ ] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
+- [ ] `team/lock.rs`, `team/counters.rs`: tests, then code; 018 overlay entry for
+  `TeamCounterAvatars`.
+- [ ] `scene_progress/`: tests, then points, areas, map areas, marks, `unlock_all`, `open_all`
+  and handlers.
+- [ ] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
+  `is_weekly_boss_chest`, and `entry_info`; hand 050 and 048 the predicate.
+- [ ] Persist entries with golden tests; record the in-game items; run the full gate.
+
+## Open questions
+
+None.

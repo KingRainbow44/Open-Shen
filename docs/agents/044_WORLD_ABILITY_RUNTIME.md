@@ -1,0 +1,854 @@
+# Human - World Ability Runtime
+
+"Official model"
+
+"Ticket + first-packet fallback, mixed worlds allowed"
+
+"One entity, components from both sides"
+
+"Drain to fixpoint after each handler"
+
+"M3 combat scope"
+
+"Note that a more up-to-date Starlight is at `https://github.com/kitkat-multiverse/Starlight`. I
+cannot guarentee the same level of quality or design, but it's worth having a more up-to-date
+implementation."
+
+---
+
+# Agent - World Ability Runtime
+
+## Scope
+
+Builds `crates/open-shen-world-ability` minus the action, mixin and predicate implementations:
+the ability config shape (in `open-shen-resources`), ability instances per entity built from
+config and `GrantedAbilities`, ability hashes and instanced ids, invoke-site local ids,
+modifiers (add, remove, durability, stacking, states, properties), global values, server global
+values and override maps, the ability invoke stream (`AbilityInvocationsNotify`, the client init
+notifies, the per-argument payloads and their forwarding), the sync of ability state to late
+joiners and new authorities, ability groups, team resonance and talents, and the line between
+what the server executes and what it only relays.
+
+Left to other plans: the families that execute config (actions, mixins, predicates) and their
+registration (045_WORLD_ABILITY_ACTIONS); forward rules (039); element auras, server buffs, HP
+and props (042, 043); which talents, constellations, affixes and resonances a player has (056,
+057); appear info and authority assignment, which embed this plan's sync structures (039, 040,
+041); scene script calls from abilities (046, 053).
+
+## Depends on
+
+- 042 and 043 (world-combat): `FightProps`, `PropSources` writes for `PropSource::Ability`,
+  `HpGuards`, `Pile`, `CombatSet`, `change_hp`, `kill`, `DieReason`, `InstancedAbilityId`,
+  `InstancedModifierId`, `ElementAura`, `record_reaction`, `ReactionReport`,
+  `record_buff_modifier`, `ServerBuffUid`, `DieRecords`.
+- 020_ECS_CORE: prelude, the hash-only `GrantedAbilities` (`Vec<AbilityHash>` per
+  `AbilitySource`) and `GrantedTalents` (`GrantedTalent { open_config, params }` per
+  `AbilitySource`), both written by 056 and 057 and read here, `AbilitySource`, `Avatar`,
+  `ActiveTeam`, `Outbox`, `HandlerCtx`, `Registrar`, `Phase`, `GameData`, `WorldRng`.
+- 017_RESOURCES_TABLES: `binout/ability.rs` is the container; this plan defines its contents,
+  plus `AbilityGroups` (`BinOutput/AbilityGroup`), `TalentConfigs` (`BinOutput/Talent`),
+  `ConfigAvatar.abilities`, `ConfigGlobalCombat.defaultAbilities` (keys read as spelt in the
+  client data, so the elite key is `monterEliteAbilityName`), `AbilityPropRow`
+  (`AbilityPropExcelConfigData`), `TeamResonanceRow`, `AvatarTalentRow`, `ProudSkillRow`,
+  `EquipAffixRow` (the last four with `openConfig` and `paramList`), the scene row's
+  `levelEntityConfig` and `BinOutput/LevelEntity` (`abilities`, `avatarAbilities`,
+  `teamAbilities`), read with plain names after 018's 7.2 rename table for `LevelEntity` and
+  `ConfigGlobalCombat` (`IJAKKGBINDD` becomes `defaultTeamAbilities`). This plan also defines
+  `ConfigEntity` in `binout/entity.rs` (below).
+- 039_WORLD_SCENE_CORE: `InScene { scene, id }`, `entity_by_id`, `PlayerOwned`, `Authority`,
+  `peer_of`, `SceneRoot`, `InfoHooks` (`entity`, `team_enter`, `spawned` with `ServerEntity`),
+  `refresh_authority`,
+  `invoke::recipients(&World, sender: Uid, about: Option<Entity>, ForwardType, peers: &[PeerId])
+  -> Vec<Uid>` and `plan_forwards`, so ability invokes forward by the same rules as combat
+  invokes.
+- 040_WORLD_SCENE_AOI: `viewers_of`. 041_WORLD_SCENE_ENTER: `ScenePresence`, `OnField`,
+  `CurrentAvatar`, `TeamEntity`, `MpLevelEntity`, `InfoHooks::team_avatar` users.
+- 048, 049 (callers): `init_creature_abilities` below, with `ConfigEntity` (defined by this
+  plan in resources).
+- 007_PROTOBUF_COMPILER: the typed `ability_invoke_entry::AbilityData` enum (typed variants per
+  mapped argument, `Raw` otherwise), decoded with the packet.
+- 003_TYPES (assumed): `AbilityHash(pub u32)`, `FightProp`, `ElementType`, `Guid`, `Uid`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-ability/src/
+  lib.rs          PLUGIN, AbilitySet, re-exports (also InstancedAbilityId, InstancedModifierId)
+  error.rs        AbilityError, InvokeFailure
+  key.rs          re-exports AbilityKey and key_hash from resources
+  instance.rs     Abilities, AbilityInstance, add_ability, remove_ability
+  modifier.rs     Modifiers, AppliedModifier, ModifierScope, apply_modifier, remove_modifier,
+                  tick_modifiers (tick system)
+  state.rs        AbilityStates, TalentParams, ability state to HpGuards, AbilityStateChanged
+  props.rs        modifier properties to PropSource::Ability, ability prop names
+  values.rs       GlobalValues, OverrideMap, ServerGlobalValues, eval (DynamicFloat)
+  invoke.rs       on_ability_invocations, on_ability_invocation_fixed, dispatch_entry
+  meta.rs         one function per handled meta argument
+  init.rs         client init begin, finish, combine, change notifies
+  grant.rs        sync_granted_abilities (react system), embryo order, talents
+  team.rs         init_server_entity_abilities (scene, team, mp level), team resonance, SGV sync
+  group.rs        AbilityGroups, attach_ability_group, detach_ability_group, SkillLock,
+                  set_allow_use_skill
+  sync.rs         ability_control_block, ability_sync_state, send_ability_change, PoseParameters
+crates/open-shen-resources/src/binout/ability.rs   ConfigAbility, ConfigModifier, LocalId, sites,
+                                                   AbilityState, Stacking, AbilityKey, key_hash
+crates/open-shen-resources/src/binout/entity.rs    ConfigEntity
+```
+
+### Config shape (`open-shen-resources`, `binout/ability.rs`)
+
+```rust
+pub struct AbilityConfigs {
+    by_name: HashMap<String, Arc<ConfigAbility>>,
+    by_hash: HashMap<AbilityHash, Arc<ConfigAbility>>,   // a hash collision fails the load
+}
+
+pub struct ConfigAbility {
+    pub name: String,
+    pub hash: AbilityHash,
+    pub specials: Vec<(String, DynamicFloat)>,           // abilitySpecials, file order
+    pub actions: [Vec<ConfigAction>; ABILITY_SITES],     // AbilitySite order below
+    pub mixins: Vec<ConfigMixin>,
+    pub modifiers: Vec<ConfigModifier>,                  // sorted by name bytes
+    pub is_dynamic: bool,
+    sites: HashMap<LocalId, SitePath>,                   // built at load
+}
+
+pub struct ConfigModifier {
+    pub name: String,
+    pub duration: Option<DynamicFloat>,
+    pub stacking: Stacking,
+    pub state: Option<AbilityState>,
+    pub element: Option<(ElementType, DynamicFloat)>,    // elementType, elementDurability
+    pub properties: Vec<(String, DynamicFloat)>,         // Actor_* keys
+    pub is_limited_properties: bool,
+    pub think_interval: Option<DynamicFloat>,
+    pub actions: [Vec<ConfigAction>; MODIFIER_SITES],
+    pub mixins: Vec<ConfigMixin>,
+}
+
+impl ConfigAbility {
+    pub fn modifier(&self, local_id: u32) -> Option<&ConfigModifier>;
+    pub fn invoke_site(&self, id: LocalId) -> Option<InvokeSite<'_>>;
+}
+pub enum InvokeSite<'a> { Action(&'a ConfigAction), Mixin(&'a ConfigMixin) }
+
+/// Modifier `state` names (`AttackUp`, `Invincible`, `LockHP`, `ElementFrozen`, ...), one variant
+/// per name in the 7.2 configs, `Other(AbilityHash)` for the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AbilityState { /* 7.2 names */ Other(AbilityHash) }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stacking { Unique, Multiple, RefreshUniqueDurability, /* 7.2 names */ }
+
+/// Key as the client sends it: AbilityString is either a hash or a string, hashed on arrival.
+/// Here, not in world-ability, because 045's `DynamicFloat` (resources) names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AbilityKey(pub AbilityHash);
+pub fn key_hash(key: &str) -> AbilityKey;
+```
+
+`ConfigEntity` (`binout/entity.rs`) is the part of an avatar, monster or gadget config the world
+crates share, built from `binout/avatar.rs`, `monster.rs` and `gadget.rs`: the `abilities` list,
+the feature tags and the `combat` block.
+
+`ConfigAction`, `ConfigMixin`, `ConfigPredicate`, `DynamicFloat` are 045's. Names and keys hash
+with 003's `AbilityHash::of`. Ability files are
+lists of `{ "Default": ConfigAbility }`; 1,420 files and 30,359 abilities in 7.2.
+
+Modifier local ids are the index in the name-sorted list (the official
+`iterateAbilitySubModifiers` sorts names with `std::sort`, byte order; Grasscutter sorts by key
+too). The action containers, in config index order:
+
+```rust
+pub enum AbilitySite { OnAdded, OnRemoved, OnAbilityStart, OnKill, OnFieldEnter, OnFieldExit,
+    OnAttach, OnDetach, OnAvatarIn, OnAvatarOut, OnTriggerAvatarRay, OnVehicleIn, OnVehicleOut }
+pub enum ModifierSite { OnAdded, OnRemoved, OnBeingHit, OnAttackLanded, OnHittingOther,
+    OnThinkInterval, OnKill, OnCrash, OnAvatarIn, OnAvatarOut, OnReconnect, OnChangeAuthority,
+    OnVehicleIn, OnVehicleOut, OnZoneEnter, OnZoneExit, OnHeal, OnBeingHealed }
+```
+
+### Local ids (`LocalId`)
+
+`AbilityInvokeEntryHead.local_id` and `AbilityIdentifier.local_id` name one action or mixin
+inside one ability config. Layout from the official `AbilityCommonLocalID` (bits counted from 0):
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LocalId {
+    /// tag 1: config 3..9, action 9..
+    AbilityAction { config: u8, action: u32 },
+    /// tag 2: mixin 3..9, config 9..15, action 15..
+    AbilityMixin { mixin: u8, config: u8, action: u32 },
+    /// tag 3: modifier 3..9, config 9..15, action 15..
+    ModifierAction { modifier: u8, config: u8, action: u32 },
+    /// tag 4: modifier 3..9, mixin 9..15, config 15..21, action 21..32
+    ModifierMixin { modifier: u8, mixin: u8, config: u8, action: u16 },
+}
+impl LocalId {
+    pub fn decode(raw: i32) -> Option<LocalId>;   // tag 0 or above 4: None
+    pub fn encode(self) -> i32;
+}
+```
+
+Numbering at load: inside one container `action` starts at 0, and each action, visited in
+pre-order, first increments it and takes the id, then its nested action lists are numbered with
+the same counter (`iterateSubActions`, and Grasscutter's `preserveActionIndex`). A mixin takes
+`action = 0`, as the official `iterateSubMixins` resets the counter per mixin; actions nested in
+a mixin use the mixin's tag with their own counter (Starlight (kitkat-multiverse) keeps one index
+across mixins, a bug not copied).
+
+Nested lists follow the official rule. `iterateSubActions` takes an action's nested lists from
+`ConfigAbilityAction::getAllSubActions`, which visits the generated config class's fields in
+declaration order (`foreachMember`, base class fields first) and keeps every field that holds an
+action list; a field holding a list of lists contributes each inner list in order. A list that is
+absent or empty in the file numbers nothing. Mixins use the same rule through
+`ConfigAbilityMixin::getAllSubActions`. The 3.4 order for the 8 action types that nest lists:
+
+| Action type | Nested lists, in numbering order |
+|---|---|
+| `Predicated`, `Randomed` | `successActions`, `failActions` |
+| `TryTriggerTrampolineJump` | `failActions`, `successActions` |
+| `Repeated` | `actions` |
+| `DoActionsLocal`, `DummyAction` | `actionList` |
+| `CreateMovingPlatform`, `TryTriggerPlatformStartMove` | `failActions` |
+
+The 88 mixin types with action lists are transcribed the same way from the 3.4 generated
+`foreachMember` functions into a table in `binout/ability.rs` (for example
+`AttachActionToModifierMixin`: `onAdded`, `onRemoved`; `ButtonHoldChargeMixin`: its seven charge
+lists in declared order; `AttachModifierToSelfGlobalValueMixin`: each list of `actionQueues`).
+23 action types in 7.2 nest action lists, some under obfuscated keys; a type the 3.4 table does
+not have takes its field order from the 7.2 client's config class (static analysis of the
+client's deserializer, marked as recovered in the table), and a type that cannot be recovered is
+numbered in file order and listed by the bring-up check. The bring-up check compares the local
+ids of a captured session against the numbering and logs every mismatch per ability.
+
+### Ability instances (`instance.rs`)
+
+```rust
+#[derive(Clone, Debug)]
+pub struct AbilityInstance {
+    pub id: InstancedAbilityId,
+    pub config: Arc<ConfigAbility>,
+    pub override_name: AbilityKey,      // "Default" unless the config entry names one
+    pub overrides: OverrideMap,         // starts from config specials, then talents, then client
+    pub origin: Origin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin { Config, Default, Granted(AbilitySource), Group(AbilityGroupId), Client }
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct Abilities {
+    instances: BTreeMap<InstancedAbilityId, AbilityInstance>,
+    next_id: u32,                       // embryo ids are 1..n in embryo order
+    pub init: InitState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InitState { #[default] Pending, Begun, Finished }
+
+pub fn add_ability(world: &mut World, entity: Entity, name: AbilityHash, origin: Origin)
+    -> Result<InstancedAbilityId, AbilityError>;
+pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId) -> bool;
+pub fn find_by_hash(world: &World, entity: Entity, name: AbilityHash) -> Option<InstancedAbilityId>;
+```
+
+Instanced ability ids are entity-local. The server gives embryos the ids 1..n in embryo order,
+which the client adopts (Grasscutter's `getAbilityControlBlock` numbering, and its invoke lookup
+by `instanced_ability_id - 1`); abilities added later by the client (`META_ADD_NEW_ABILITY`) keep
+the id the client chose in `AbilityAppliedAbility.instanced_ability_id`, or the next free id when
+it is 0 (agent). Removing an ability removes its modifiers on every entity (`parent_ability`
+matches) and its mixin state.
+
+### Grants (`grant.rs`)
+
+020's `GrantedAbilities` holds `Vec<AbilityHash>` per source, and 020's `GrantedTalents` holds
+`GrantedTalent { open_config, params }` per source; 056 and 057 write both, this crate reads.
+Talents, constellations, equip affixes and team resonance are talent configs (`BinOutput/Talent`, keyed by `open_config`) whose entries
+add abilities, modify specials with `params` (`"%1"` is `params[0]`) and unlock talent params.
+056 already writes each config's `AddAbility` entries into `GrantedAbilities`, so this crate
+never expands them again.
+
+```rust
+/// Talent params unlocked by `UnlockTalentParam`, read by 045's `ByUnlockTalentParam`.
+#[derive(Component, Clone, Debug, Default)]
+pub struct TalentParams(pub BTreeSet<AbilityHash>);
+```
+
+Talent configs hold 7 entry types in 7.2 (`ModifyAbility` 6,114 uses, `AddAbility` 946,
+`UnlockTalentParam` 806, `AddTalentExtraLevel` 263, `ModifySkillPoint` 11, `ModifySkillCD` 9,
+`UnlockControllerConditions` 1). World-ability executes `AddAbility`, `ModifyAbility`,
+`UnlockTalentParam`, `ModifySkillCD`, `UnlockControllerConditions` (045 stage 1). Player-core reads
+the same configs for `AddTalentExtraLevel` and `ModifySkillPoint`, which change skill levels the
+player side owns (056).
+
+`sync_granted_abilities` is a react system on `Changed<GrantedAbilities>`,
+`Changed<GrantedTalents>` and `Added<Abilities>`, in `Phase::World`,
+`.before(CombatSet::Recalc)`:
+
+1. Build the wanted list in embryo order. Embryo ids are positional, so a missing source shifts
+   every later id; the order is Starlight (kitkat-multiverse)'s on 7.0:
+   1. the entity config's own abilities (`ConfigAvatar_*.json` `abilities`, monster and gadget
+      configs likewise), `Origin::Config`;
+   2. avatars only: the `avatarAbilities` of the scene's level entity configs (the scene row's
+      `levelEntityConfig`), `Origin::Default`, empty until 018's 7.2 rename table makes
+      `BinOutput/LevelEntity` readable;
+   3. avatars only: `ConfigGlobalCombat.defaultAbilities.defaultAvatarAbilities`,
+      `Origin::Default`;
+   4. `GrantedAbilities` in `AbilitySource` order, `Origin::Granted`. 056 writes `SkillDepot`
+      starting with the depot's `abilityGroup` `targetAbilities`, and `Talent` as talent
+      `AddAbility` entries by talent id, then proud skill `openConfig` abilities (level 1, by
+      proud skill id); `EquipAffix` holds the weapon affix's.
+2. Diff against instances with `Origin::Default`, `Config` or `Granted`: add missing, remove
+   extra. A missing config logs `warn!` once per hash and is skipped (the client may still have
+   it; it then shows in the forward stream only).
+3. Apply `ModifyAbility`, `UnlockTalentParam` and `ModifySkillCD` from each `GrantedTalent`'s open
+   config (with its `params`) to the matching instances' override maps and to `TalentParams` on
+   the entity.
+4. If the entity has `InScene` and its init is `Finished`, send `AbilityChangeNotify
+   { entity_id, ability_control_block }` to `viewers_of` (the official refresh after
+   `RefreshAbilityGuard`).
+
+Monsters and gadgets have no grants. 049 and 048 call, at spawn:
+
+```rust
+/// Inserts Abilities from the entity config plus `extra` (monster affixes), in that order.
+pub fn init_creature_abilities(world: &mut World, entity: Entity, config: &ConfigEntity,
+    extra: &[AbilityHash]) -> Result<(), AbilityError>;
+```
+
+It runs steps 1 and 2 once, with `extra` appended after the config's own list.
+
+### Server-owned entities (`team.rs`)
+
+The scene entity, each player's team entity and the scene's mp level entity get server-built
+ability sets, sent in `PlayerEnterSceneInfoNotify` (Starlight (kitkat-multiverse) on 7.0; the
+official `initTeamEntityAbility` for the team). 039 and 041 run `InfoHooks::spawned` right after
+spawning them, before any notify names them; this crate registers:
+
+```rust
+/// Inserts `Abilities` with `Origin::Default` embryos, in the order below.
+pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: ServerEntity);
+```
+
+- `ServerEntity::Scene`: `levelElementAbilities` (49 in 7.2), `levelDefaultAbilities` (10),
+  `levelItemAbilities` (3), `levelSBuffAbilities` (57), the dungeon list in dungeon scenes, then
+  the `abilities` of the scene's level entity configs. The dungeon list is the 3.4
+  `defaultAbilities.dungeonAbilities`, added only when the scene is a dungeon scene
+  (`AbilityComp::getAllStaticConfigAbilities`). In 7.2 it comes from 018's 7.2
+  `ConfigGlobalCombat` rename entry: `ECKEKIALKKH` (1 entry) or `DGMMHCBBEJK` (12), whichever the
+  7.2 data and the client show is the dungeon list. If neither is, this plan runs on the 3.4
+  behaviour with no 7.2 list to add: a dungeon scene gets the level lists alone.
+- `ServerEntity::Team`: `defaultTeamAbilities` (6 `TeamAbility_*` names in 7.2), the level entity
+  configs' `teamAbilities`, then the player's ability groups (`AbilityGroups`, below) and team
+  resonance.
+- `ServerEntity::MpLevel`: `defaultMPLevelAbilities` (3).
+
+`team_enter` and `mp_level_entity_info` carry their control blocks.
+
+Team resonance grants sit on the player entity (`AbilitySource::TeamResonance`, written by 057);
+`team.rs` applies them to the player's team entity, not to avatars (the official
+`initTeamEntityAbility`; Grasscutter puts them on every avatar, which the 7.2 client tolerates
+but which double-applies team-wide effects in co-op).
+
+### Modifiers (`modifier.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ModifierScope { Ability, ServerBuff }
+
+#[derive(Clone, Debug)]
+pub struct AppliedModifier {
+    pub id: InstancedModifierId,
+    pub parent_entity: Entity,               // parent_ability_entity_id
+    pub parent_ability: InstancedAbilityId,
+    pub config_index: u32,                   // modifier_local_id
+    pub apply_entity: Option<Entity>,
+    pub attached_to: Option<(Entity, ModifierScope, InstancedModifierId)>,
+    pub remaining: Option<Duration>,
+    pub durability: Option<(f32, f32)>,      // remaining, reduce ratio
+    pub server_buff: Option<ServerBuffUid>,
+    pub properties: Vec<(String, f32)>,      // evaluated at apply, plus client ModifierProperty
+    pub applied_at: UnixMillis,
+}
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct Modifiers(BTreeMap<(ModifierScope, InstancedModifierId), AppliedModifier>);
+
+pub fn apply_modifier(world: &mut World, target: Entity, m: AppliedModifier)
+    -> Result<(), AbilityError>;
+pub fn remove_modifier(world: &mut World, target: Entity, key: (ModifierScope,
+    InstancedModifierId)) -> Option<AppliedModifier>;
+```
+
+Instanced modifier ids are chosen by the client (`AbilityInvokeEntryHead.instanced_modifier_id`)
+and live in two spaces, ability and server buff (`is_serverbuff_modifier`), as the official
+`findAppliedModifier(id, is_server_modifier)`. The official server puts no bound on the id. An
+optional bound, `[game.ability] max_instanced_modifier_id: Option<u32>` (unset by default, as
+official; Grasscutter uses 2000), rejects a larger id with `debug!` when set.
+
+Side effects of apply, in order, undone in reverse by remove:
+
+1. Insert into `Modifiers` (a replaced id is removed first, with `debug!`).
+2. `state` (`AttackUp` 932 uses, `Invincible` 521, `DenyLockOn` 480, `Limbo` 410, `LockHP` 249 in
+   7.2): push into `AbilityStates`; `Invincible`, `LockHP`, `NoHeal` and `Limbo` also push 042's
+   `HpGuards` piles (`invincible`, `lock_hp`, `lock_heal`, `limbo`), as the official
+   `addAbilityState`. A state whose pile goes from 0 to 1 emits `AbilityStateChanged { change:
+   Added }`, and from 1 to 0 on remove `Removed`.
+
+```rust
+#[derive(Component, Clone, Debug, Default)]
+pub struct AbilityStates(pub BTreeMap<AbilityState, Pile>);
+```
+3. `element` with durability: `ElementAura::attach` (043).
+4. `properties`: recompute this entity's `PropSource::Ability` (`props.rs`) and its
+   `HpGuards::hp_threshold_ratio`.
+5. `server_buff`: `record_buff_modifier` (043).
+6. Server mixins of the modifier: 045's `MixinHooks::on_added`.
+
+Stacking (`Unique` 8,651 uses, `Multiple` 1,835, `RefreshUniqueDurability` 518, ...) is decided by
+the client, which sends add and remove for each instance; the server mirrors what it is told and
+does not re-run stacking, as under the official model the authority client owns modifier
+lifetimes. The server only expires a modifier whose `duration` ran out without a remove, after a
+grace of one second, as a leak guard (`tick_modifiers`).
+
+### Ability props (`props.rs`)
+
+A modifier's `properties` use ability prop names. 140 distinct names in 7.2; the ones that are
+fight props map through a hand-written table (agent), the rest (`Actor_EndureDelta`,
+`Animator_*`, `Entity_*`, `Actor_ElemReact*Delta`) are kept for the recompute stage only:
+
+| Ability prop | Fight prop |
+|---|---|
+| `Actor_MaxHPRatio`, `Actor_MaxHPDelta` | `HP_PERCENT`, `HP` |
+| `Actor_AttackRatio`, `Actor_AttackDelta` | `ATTACK_PERCENT`, `ATTACK` |
+| `Actor_DefenceRatio`, `Actor_DefenceDelta` | `DEFENSE_PERCENT`, `DEFENSE` |
+| `Actor_CriticalDelta`, `Actor_CriticalHurtDelta`, `Actor_AntiCriticalDelta` | `CRITICAL`, `CRITICAL_HURT`, `ANTI_CRITICAL` |
+| `Actor_ChargeEfficiencyDelta`, `Actor_ElemMasteryDelta` | `CHARGE_EFFICIENCY`, `ELEMENT_MASTERY` |
+| `Actor_HealAddDelta`, `Actor_HealedAddDelta` | `HEAL_ADD`, `HEALED_ADD` |
+| `Actor_AddHurtDelta`, `Actor_SubHurtDelta` | `ADD_HURT`, `SUB_HURT` |
+| `Actor_<Element>AddHurtDelta`, `Actor_<Element>SubHurtDelta` (7 elements and physical) | `<ELEMENT>_ADD_HURT`, `<ELEMENT>_SUB_HURT` |
+| `Actor_SkillCDMinusRatio`, `Actor_ShieldCostMinusRatio` | `SKILL_CD_MINUS_RATIO`, `SHIELD_COST_MINUS_RATIO` |
+
+`Actor_HpThresholdRatio` (the official `ACTOR_HP_THRESHOLD_RATIO`) is not a fight prop: its sum
+over the applied modifiers, default 0, is written to 042's `HpGuards::hp_threshold_ratio`, which
+the limbo rule reads.
+
+`PropSource::Ability` is the per-fight-prop sum over every applied modifier, clamped to the row's
+`overallMin`..`overallMax` from `AbilityPropExcelConfigData` (63 rows) when the modifier has
+`isLimitedProperties` (agent reading of `AbilityClampFightPropValue`). It is written through 020's
+`PropSources::set`, so an unchanged sum costs nothing downstream.
+
+### Values (`values.rs`)
+
+`AbilityKey` is the resources type above, re-exported from `key.rs`.
+
+```rust
+#[derive(Clone, Debug, Default)]
+pub struct OverrideMap(BTreeMap<AbilityKey, f32>);   // per instance
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct GlobalValues(BTreeMap<AbilityKey, f32>);  // per entity, client-reported
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);   // SGV_*, server-owned
+
+pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32);
+pub fn eval(value: &DynamicFloat, scope: &EvalScope) -> f32;
+pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a GlobalValues,
+    pub sgv: &'a ServerGlobalValues, pub props: Option<&'a FightProps> }
+```
+
+`DynamicFloat` (045) is a number, a key, or a postfix expression (`[0.2, "HealAmount", "MUL"]`;
+8,267 expressions in 7.2 using `MUL`, `ADD`, `SUB`, `DIV` and fight prop names). `eval` resolves a
+key in order: override map, global values, server global values, fight props by name, else 0 with
+a throttled `debug!`. Before the lookup, a `%key` reads `key` and `-%key` reads it negated; a key
+that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry,
+as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiverse), 7.0). A
+client write to a key starting `SGV_` is ignored (the official
+`isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
+`ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
+
+### Invoke stream (`invoke.rs`, `meta.rs`)
+
+Handlers (all `on_notify`): `AbilityInvocationsNotify`, `AbilityInvocationFixedNotify` (six named
+fields, handled in order 1st to 6th), `ClientAbilityInitBeginNotify`,
+`ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify`,
+`ClientAbilityChangeNotify`.
+
+`on_ability_invocations` (official `AbilityHandler::onAbilityInvocationsNotify`):
+
+1. The sender must have a `ScenePresence`. At most 50 entries are handled; the rest are dropped
+   with a throttled `warn!` (the official server stops at index 49, "invokes_size too large").
+2. Forward every handled entry unchanged, whether or not the server can dispatch it (the official
+   handler forwards regardless): `invoke::recipients(sender, about, forward_type, peers)` with
+   `peers` holding `forward_peer` when non-zero, grouped with `plan_forwards` into one
+   `AbilityInvocationsNotify` per receiver group, pushed before any dispatch (agent: the
+   official server sends HP notifies from dispatch before its batch flush; pushing the forwards
+   first keeps one rule for every effect and only reorders server-owned state notifies).
+3. Per entry, in order: resolve `entity_id` in the sender's scene, falling back to `DieRecords`.
+4. If found and `can_handle(sender, creature)`: `dispatch_entry`. `can_handle` is true for the
+   scene entity, 041's `TeamEntity` and `MpLevelEntity`, and the weather entity, else when the
+   sender owns the creature (`ChildOf` or `PlayerOwned`) or is its `Authority`.
+
+`dispatch_entry` (official `dispatchSingleAbilityInvoke`): `head.local_id == 0` goes to the meta
+handler for `argument_type`; otherwise to the server-executed path: find the ability (by
+`instanced_modifier_id` and its parent ability, else by `instanced_ability_id`), find the site
+with `LocalId::decode(local_id)` and `invoke_site`, resolve the target (`head.target_id`, else
+the entity), and call 045's executor for the site's kind with the entry's typed
+`ability_invoke_entry::AbilityData`. Each failure
+(no ability, no modifier, no site, no target) sends `AbilityInvocationFailNotify { invoke, reason,
+entity_id }` to the sender, as the official `invokeFailNotify`, and logs at `debug!`.
+
+Meta arguments the server handles, everything else is forward-only:
+
+| Argument | Payload | Server action |
+|---|---|---|
+| 1 `MetaModifierChange` | `AbilityMetaModifierChange` | apply or remove the modifier (target from head); `server_buff_uid` links a buff |
+| 3 `MetaSpecialFloatArgument` | `AbilityMetaSpecialFloatArgument` | set the override key on the instance |
+| 4 `MetaOverrideParam` | `AbilityScalarValueEntry` | set one override |
+| 5 `MetaClearOverrideParam` | `AbilityScalarValueEntry` | remove one override |
+| 6 `MetaReinitOverridemap` | `AbilityMetaReInitOverrideMap` | replace the map |
+| 7 `MetaGlobalFloatValue` | `AbilityScalarValueEntry` | set `GlobalValues` (not `SGV_`) |
+| 8 `MetaClearGlobalFloatValue` | `AbilityScalarValueEntry` | remove it |
+| 9 `MetaAbilityElementStrength` | element strength | store on the instance (recompute input) |
+| 11 `MetaSetKilledSetate` | `AbilityMetaSetKilledState` | `killed`: 043 `kill(DieReason::Ability)`; avatars are never killed this way (Grasscutter's revive bug note) |
+| 13 `MetaAddNewAbility` | `AbilityMetaAddAbility` | `add_ability(Origin::Client)` with the given id and override map |
+| 14 `MetaRemoveAbility` | ability name | `remove_ability` |
+| 15 `MetaSetModifierApplyEntity` | `AbilityMetaSetModifierApplyEntityId` | set `apply_entity` |
+| 16 `MetaModifierDurabilityChange` | `AbilityMetaModifierDurabilityChange` | update durability; `ElementAura::set_durability` |
+| 18 `MetaSetPoseParameter` | `AbilityMetaSetPoseParameter` | store in `PoseParameters` on the entity for late joiners |
+| 19 `MetaUpdateBaseReactionDamage` | `AbilityMetaUpdateBaseReactionDamage` | store for recompute |
+| 20 `MetaTriggerElementReaction` | `AbilityMetaTriggerElementReaction` | 043 `record_reaction` |
+| 21 `MetaLoseHp` | `AbilityMetaLoseHp` | run the `LoseHP` action at `lose_hp_config_idx` through 045 |
+| 22 `MetaDurabilityIsZero` | `AbilityMetaDurabilityIsZero` | mark the modifier durability zero |
+
+Forward-only metas and arguments: 0, 2, 10, 12, 17, 23 to 49, and every action (50 to 66) and
+mixin (100 to 127) argument that arrives with `local_id == 0`. With a non-zero `local_id` the
+argument type only tells which `AbilityData` variant the entry carries.
+
+The payloads arrive already transcoded to base encoding by the gate and leave the same way;
+forwarded entries are sent as they arrived, and the gate re-encodes per receiver.
+
+### Client init (`init.rs`)
+
+- `ClientAbilityInitBeginNotify { entity_id }`: `init = Begun`; drop any client-origin state left
+  from a previous authority.
+- `ClientAbilityInitFinishNotify { entity_id, invokes }`: at most 50 invokes (500 for a team
+  entity, 200 for a boss; Starlight (kitkat-multiverse), 7.0), each through
+  `dispatch_entry` (no forwarding per entry), `init = Finished`, then the whole notify is sent to
+  `invoke::recipients(sender, Some(entity), ToAllExceptCur, &[])` (the official handler
+  forwards it once).
+- `ClientAbilitiesInitFinishCombineNotify`: the same per contained entity, at most 50 entities
+  of 50 invokes each (Starlight (kitkat-multiverse), 7.0).
+- `ClientAbilityChangeNotify { entity_id, invokes, is_init_hash }`: accepted only for avatar and
+  team entities and at most 500 invokes (Starlight (kitkat-multiverse), 7.0); dispatch each,
+  forward the notify like init finish (agent: the forward was not traced).
+
+### Sync to clients (`sync.rs`)
+
+```rust
+/// Embryos in instance id order: ability_id, name hash, override name hash.
+pub fn ability_control_block(world: &World, entity: Entity) -> AbilityControlBlock;
+/// The mirror for late joiners and new authorities.
+pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo;
+pub fn send_ability_change(world: &mut World, entity: Entity);   // AbilityChangeNotify
+
+/// Client-set pose parameters (meta row 18), replayed to late joiners.
+#[derive(Component, Clone, Debug, Default)]
+pub struct PoseParameters(pub BTreeMap<u32, f32>);
+```
+
+`ability_sync_state` fills `is_inited` (`init == Finished`, so only after client init),
+`applied_abilities` (name, override name, override map, instanced id), `applied_modifiers`
+(every field of `AppliedModifier`, with `exist_duration` from `applied_at`), `dynamic_value_map`
+(`GlobalValues`), `sgv_dynamic_value_map` (`ServerGlobalValues`) and `mixin_recover_infos`
+(045's server mixin state). From Starlight (kitkat-multiverse) on 7.0: `applied_abilities` lists
+only avatar and team entities' instances, or an instance with overrides; dynamic values are
+sorted by key hash; the `"Default"` override name encodes as an empty `AbilityString`.
+Registered by this crate in 039's `InfoHooks`: `entity` (appear info and, through
+`refresh_authority`, `EntityAuthorityInfo.ability_info`), `team_enter` (the team entity's
+`AbilityControlBlock`), `avatar_enter` and `team_avatar` (`ability_control_block` per avatar and
+weapon in `AvatarEnterSceneInfo` and `SceneTeamUpdateNotify`).
+A remote client learns a peer avatar's instances from these, never from the invoke stream.
+
+### Ability groups (`group.rs`)
+
+`BinOutput/AbilityGroup` (69 files) maps a group name to `abilityGroupTargetType` (team, avatar,
+...) and `targetAbilities`. Galleries, quests and activities add and remove groups.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AbilityGroupId(pub AbilityHash);
+#[derive(Component, Clone, Debug, Default)]
+pub struct AbilityGroups(BTreeSet<AbilityGroupId>);   // on the player entity, runtime only
+/// Group names as in BinOutput/AbilityGroup and ScriptLib (the names 051 assumed).
+pub fn attach_ability_group(world: &mut World, player: Entity, name: &str)
+    -> Result<(), AbilityError>;
+pub fn detach_ability_group(world: &mut World, player: Entity, name: &str) -> bool;
+```
+
+Adding applies each target ability with `Origin::Group` to the team entity or to every avatar of
+the player's scene team; avatars joining the team later get it through `sync_granted_abilities`
+reading `AbilityGroups`. Callers: 053 (`ScriptLib`), 051 galleries, the seam for activity intents.
+Groups are not saved, as the official `PlayerAbilityGroupComp` has no bin.
+
+Skill lock, for 053's `SetIsAllowUseSkill` (M3), as the official
+`PlayerAvatarComp::setIsAllowUseSkill`:
+
+```rust
+#[derive(Component, Clone, Copy, Debug)]
+pub struct SkillLock { pub allowed: bool }   // on the player entity, runtime only, default true
+/// Sends `CanUseSkillNotify`; returns false and sends nothing when the flag already matches.
+pub fn set_allow_use_skill(world: &mut World, player: Entity, allowed: bool) -> bool;
+```
+
+`ScriptLib::SetIsAllowUseSkill` applies it to every player of the script's scene and logs a
+player whose flag already matches. The flag is not saved (a fresh login starts allowed), as the
+official field has no bin. The client enforces the lock; the official server only writes a log
+and an anti-cheat record for a skill cast while the flag is false (`onEvtDoSkillSuccNotify`,
+`SkillComp`), so nothing here rejects a cast.
+
+### Authority: executed versus relayed
+
+- The authority client runs every ability. The server mirrors instances, modifiers and values from
+  the authority's invokes and executes only the sites whose config type it implements (045 lists
+  them); everything else is forwarded unchanged.
+- Server-originated changes: grants (`sync_granted_abilities`), ability groups, team resonance,
+  server global values, server buffs (043, which the client turns into modifiers).
+- A non-authority sender's invokes are forwarded but never dispatched, except for weather, scene
+  and team entities, which any player may drive.
+- HP debts (M3) are server-executed: 045's debt actions and mixins call 043's `debt.rs`, and
+  `LimitHpDebtsByTagMixin`'s limit follows its modifier's apply and remove here.
+- Under co-op, the authority of a monster can change; 039's `refresh_authority` sends
+  `EntityAuthorityChangeNotify` with `ability_sync_state` through `InfoHooks`, and the new
+  authority's
+  `ClientAbilityInitBeginNotify` resets client-origin state.
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum AbilityError {
+    #[error("no ability config with hash {0:?}")]
+    UnknownAbility(AbilityHash),
+    #[error("{0:?} has no ability instance {1:?}")]
+    NoInstance(Entity, InstancedAbilityId),
+    #[error("{0:?} has no modifier {1:?}")]
+    NoModifier(Entity, InstancedModifierId),
+    #[error("ability {0:?} has no invoke site {1:?}")]
+    NoSite(AbilityHash, LocalId),
+    #[error("modifier id {0} is out of range")]
+    ModifierIdRange(u32),
+    #[error("unknown ability group {0:?}")]
+    UnknownGroup(AbilityGroupId),
+}
+```
+
+`Display` of each variant is the `reason` string of `AbilityInvocationFailNotify`.
+
+## Persistence
+
+None. Ability state is rebuilt from config and grants on spawn and from the client's init
+invokes; the official server saves no ability bin either. Override values that talents set are
+recomputed from grants.
+
+## Events and intents
+
+- Consumed: `GrantedAbilities` and `GrantedTalents` changes (mechanism 3, shared components);
+  `AddAbilityGroup` and
+  `RemoveAbilityGroup` intents (feature-activity and quest, executed by the seam calling
+  `attach_ability_group`).
+- Published: `AbilityStateChanged { entity, state: AbilityState, change: StateChange }` with
+  `enum StateChange { Added, Removed }`, for 047 challenges (`ElementFrozen` for `FrozenLess`).
+
+## Packets
+
+Handled: `AbilityInvocationsNotify`, `AbilityInvocationFixedNotify`,
+`ClientAbilityInitBeginNotify`, `ClientAbilityInitFinishNotify`,
+`ClientAbilitiesInitFinishCombineNotify`, `ClientAbilityChangeNotify`.
+
+Sent: `CanUseSkillNotify` (`set_allow_use_skill`), `AbilityInvocationsNotify` (one per receiver
+group, as 039 groups combat),
+`ClientAbilityInitFinishNotify` (forwarded), `AbilityChangeNotify`, `AbilityInvocationFailNotify`,
+`ServerGlobalValueChangeNotify`. Embedded: `AbilityControlBlock` and `AbilitySyncStateInfo` in
+appear, team and authority messages.
+
+Ordering: in one handler, forwarded ability invokes reach peers before any HP or life state
+notify the invokes caused. An `AbilityChangeNotify` caused by an equip goes before the fight prop
+notifies (032 equip order).
+
+## Data
+
+| Source | Use | 7.2 |
+|---|---|---|
+| `BinOutput/Ability` | `ConfigAbility` | present: 1,420 files, 30,359 abilities, 1,997 `$type` values (045) |
+| `BinOutput/AbilityGroup` | ability groups | present: 69 files |
+| `BinOutput/Talent` (`AvatarTalents`, `EquipTalents`, `RelicTalents`, `TeamTalents`) | talent configs | present: 146 files |
+| `BinOutput/Avatar`, `BinOutput/Monster`, `BinOutput/Gadget` | entity `abilities` lists | present |
+| `BinOutput/Common/ConfigGlobalCombat.json` | `defaultAbilities` | present; `monterEliteAbilityName` read as spelt; `defaultTeamAbilities` (`IJAKKGBINDD`) and two other lists obfuscated, renamed by 018; the dungeon list is one of the two (task) |
+| `BinOutput/LevelEntity`, `SceneExcelConfigData.levelEntityConfig` | level entity `abilities`, `avatarAbilities`, `teamAbilities` | present (66 files), keys obfuscated: blocked until 018's 7.2 rename table |
+| `AbilityPropExcelConfigData` | property clamps | present: 63 rows |
+| `AvatarTalentExcelConfigData`, `ProudSkillExcelConfigData`, `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | `openConfig`, `paramList` | present |
+
+Obfuscated keys: 18 of the top ability-level keys are named, but some modifier fields and nested
+action lists are still 11-letter keys; fields this plan needs that are obfuscated wait for 018's
+name map, and the local id numbering treats them as described above.
+
+## Tests
+
+Unit tests:
+
+- `binout/ability.rs` (resources): `config_hashes_match_the_client_embryo_hashes` (`AbilityHash::of`
+  `"Default"` and of an avatar ability compared with the client's embryo hashes from a capture),
+  `modifier_local_ids_follow_byte_order_of_names`, `a_hash_collision_fails_the_load`,
+  `local_id_round_trips_for_every_tag`, `an_ability_action_local_id_packs_config_and_action`
+  (`AbilityAction { config: 0, action: 1 }` is 513),
+  `a_modifier_action_local_id_packs_modifier_config_and_action`
+  (`ModifierAction { modifier: 2, config: 1, action: 3 }` is 98,835),
+  `a_modifier_mixin_local_id_packs_every_field` (`{ modifier: 1, mixin: 0, config: 0, action: 0 }`
+  is 12), `nested_actions_continue_the_parent_counter`,
+  `predicated_numbers_success_then_fail_actions`,
+  `try_trigger_trampoline_jump_numbers_fail_before_success`,
+  `a_list_of_lists_numbers_each_inner_list_in_order`, `an_empty_nested_list_numbers_nothing`,
+  `a_kind_missing_from_the_3_4_table_uses_its_recovered_order`,
+  `a_predicated_action_local_id_matches_the_capture` (golden id from a captured session),
+  `invoke_site_finds_a_nested_action`.
+- `instance.rs`: `embryos_get_ids_one_to_n_in_embryo_order`,
+  `a_client_added_ability_keeps_its_id`, `removing_an_ability_removes_its_modifiers`.
+- `grant.rs`: `avatar_embryo_order_matches_the_documented_sources`,
+  `a_removed_grant_removes_its_instance`, `a_talent_modify_ability_resolves_percent_params`,
+  `an_unlock_talent_param_lands_in_talent_params`,
+  `an_unknown_ability_hash_is_skipped_with_a_warning`,
+  `team_resonance_lands_on_the_team_entity`.
+- `team.rs`: `scene_team_and_mp_level_entities_get_their_default_lists`,
+  `a_dungeon_scene_adds_the_dungeon_list`, `a_world_scene_never_gets_the_dungeon_list`.
+- `group.rs`: `setting_the_same_skill_lock_value_sends_nothing`,
+  `a_new_player_is_allowed_to_use_skills`.
+- `modifier.rs`: `an_invincible_modifier_pushes_and_pops_the_guard`,
+  `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
+  `hp_threshold_ratio_follows_the_summed_modifier_property`,
+  `server_buff_modifiers_use_their_own_id_space`, `an_element_modifier_attaches_an_aura`,
+  `a_modifier_past_its_duration_and_grace_is_expired`, `any_modifier_id_is_accepted_by_default`,
+  `a_modifier_id_above_a_set_bound_is_rejected`,
+  `a_state_emits_added_once_and_removed_when_its_pile_empties`.
+- `props.rs`: `modifier_properties_sum_into_the_ability_source`,
+  `limited_properties_are_clamped_by_the_ability_prop_row`,
+  `unmapped_ability_props_do_not_touch_fight_props`.
+- `values.rs`: `eval_resolves_overrides_before_globals`, `eval_computes_a_postfix_expression`,
+  `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`,
+  `minus_percent_prefix_negates_the_override`, `a_numeric_key_is_a_key_hash`,
+  `ability_specials_are_the_last_fallback`.
+- `invoke.rs`: `only_fifty_entries_are_handled`,
+  `a_non_authority_invoke_is_forwarded_not_dispatched`,
+  `team_entity_invokes_are_dispatched_for_any_sender`, `forward_peer_reaches_that_peer`,
+  `a_missing_site_sends_an_invocation_fail_notify`, `forward_only_arguments_change_no_state`.
+- `meta.rs`: one test per handled row of the meta table, named for the state it changes
+  (`modifier_change_added_applies_the_modifier`, `reinit_override_map_replaces_the_map`, ...).
+- `init.rs`: `init_finish_dispatches_then_forwards_once`, `init_begin_clears_client_state`,
+  `init_finish_caps_invokes_by_entity_kind`, `a_change_notify_for_a_monster_is_ignored`.
+- `sync.rs`: `sync_state_lists_every_applied_modifier`, `control_block_is_in_instance_order`,
+  `default_override_name_encodes_as_an_empty_ability_string`,
+  `applied_abilities_skip_a_monster_without_overrides`.
+
+In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
+
+- `invoke.rs`:
+  - [ ] **In-game:** log in and use the main character's elemental skill and burst; both play
+    their full effects and the server log shows no `AbilityInvocationFailNotify` reasons for them.
+- `team.rs`:
+  - [ ] **In-game:** enter Teyvat and play for a minute; the server log shows no
+    `AbilityInvocationFailNotify` for the scene, team or mp level entity.
+  - [ ] **In-game:** with two Pyro characters in the party, open the party screen; the Pyro
+    resonance shows active and ATK on the attributes page includes the 25% bonus.
+  - [ ] **In-game:** enter a domain and fight for a minute; the server log shows no
+    `AbilityInvocationFailNotify` for the scene entity, so its ability list matches the client's.
+  - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance
+    applies once: ATK on each player's attributes page includes the 25% bonus a single time.
+- `grant.rs`:
+  - [ ] **In-game:** unlock a constellation that raises a skill level through admin commands; the
+    skill's level on the talents page rises by three.
+- `sync.rs`:
+  - [ ] **In-game:** in co-op, let the host cast a shield, then have the guest join; the guest sees
+    the shield on the host's avatar without the host recasting it.
+- `modifier.rs`:
+  - [ ] **In-game:** freeze a monster with Cryo and Hydro; it freezes on both co-op clients and the
+    server's element aura for it clears when it thaws.
+
+## References
+
+- hk4e-sources: `gameserver/src/handler/ability_handler.cpp` (`onAbilityInvocationsNotify`,
+  `onClientAbilityInitBeginNotify`, `onClientAbilityInitFinishNotify`,
+  `onClientAbilitiesInitFinishCombineNotify`, `onClientAbilityChangeNotify`, the 50-entry limit),
+  `gameserver/src/ability/ability_comp.cpp` (`dispatchSingleAbilityInvoke`,
+  `metaRemoteInvokeHandler`, `serverCommonInvokeHandler`, every `metaHandle*`, `toClient`,
+  `getProtoAbilityControlBlock`, `findAppliedAbility`, `findAppliedModifier`,
+  `isServerGlobalValueKey`, `initTeamEntityAbility`, `invokeFailNotify`),
+  `gameserver/src/ability/actor_ability.cpp`, `gameserver/src/ability/actor_modifier.cpp`,
+  `gameserver/src/ability/config_impl/config_ability_impl.cpp` (`AbilityCommonLocalID`,
+  `iterateSubActions`, `iterateAbilitySubModifiers` sorting, container order),
+  `hk4e_data/src/config_ability_common_impl.cpp` (`ConfigAbilityAction::getAllSubActions`,
+  `ConfigAbilityMixin::getAllSubActions`),
+  `hk4e_data/src/json_data_auto/ComponentDefines/Ability/ConfigAbilityAction.cpp` and
+  `ConfigAbilityMixin.cpp` (`foreachMember` per type: the nested list field order),
+  `gameserver/src/ability/ability_comp.cpp` (`addAbilityState`, `getAllStaticConfigAbilities`
+  for the dungeon list),
+  `gameserver/src/creature/fight_prop_comp.h` (`AbilityClampFightPropValue`),
+  `gameserver/src/talent/` (talent configs), `gameserver/src/player/ability_group/`,
+  `gameserver/src/player/avatar/player_avatar_comp.cpp` (`setIsAllowUseSkill`,
+  `notifyAllowUseSkill`), `gameserver/src/script/script_lib.cpp` (`SetIsAllowUseSkill`),
+  `gameserver/src/handler/fight_handler.cpp` (`onEvtDoSkillSuccNotify`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/ability/AbilityManager.java` (invoke handling,
+  modifier id bound), `src/main/java/emu/grasscutter/game/ability/AbilityLocalIdGenerator.java`,
+  `src/main/java/emu/grasscutter/data/binout/AbilityData.java` (container order, sorted
+  modifiers), `src/main/java/emu/grasscutter/game/entity/EntityAvatar.java`
+  (`getAbilityControlBlock`), `src/main/java/emu/grasscutter/utils/Utils.java` (`abilityHash`).
+- AstaPS: `src/main/java/emu/grasscutter/game/ability/AbilityManager.java` (7.2-era fixes),
+  `src/main/java/emu/grasscutter/game/ability/PredicateEvaluator.java`.
+- Starlight (kitkat-multiverse), 7.0 evidence: `Game/Starlight.Game.Ability/AbilityInitializer.cs`
+  (embryo order, scene, team and mp level lists), `Game/Starlight.Game.Ability/AbilityProtocol.cs`
+  and `AbilityManager.cs` (sync rules, invoke caps),
+  `Game/Starlight.Game.Ability/DynamicProps/AbilityDynamicFloat.cs` (key prefixes, specials
+  fallback), `Game/Starlight.Game.Resources/Binary/AbilityLocalIdIndex.cs` (nested order).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_ability.proto` (`AbilityInvokeArgument`,
+  `AbilityInvokeEntryHead`, every `AbilityMeta*`, `ClientAbilityInitFinishNotify`,
+  `AbilityInvocationFailNotify`, `AbilityChangeNotify`, `ServerGlobalValueChangeNotify`),
+  `define.proto` (`AbilitySyncStateInfo`, `AbilityControlBlock`, `AbilityEmbryo`,
+  `AbilityAppliedAbility`, `AbilityAppliedModifier`, `AbilityScalarValueEntry`).
+- animegamedata2: `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`,
+  `BinOutput/Common/ConfigGlobalCombat.json`, `ExcelBinOutput/AbilityPropExcelConfigData.json`.
+
+## Tasks
+
+- [ ] Resources: the embryo hash golden test against 003's `AbilityHash::of` (needs one captured
+  `AbilityControlBlock`).
+- [ ] Resources: `LocalId` encode and decode tests, then the type.
+- [ ] Resources: `ConfigAbility`, `ConfigModifier`, site numbering tests on small inline configs,
+  then the loader into `AbilityConfigs`; load all of 7.2 in an ignored test and record the counts.
+- [ ] Resources: transcribe the 3.4 nested list field order (8 action types, 88 mixin types) from
+  the generated `foreachMember` functions into the table in `binout/ability.rs`; recover the field
+  order of the 7.2 types the table lacks from the 7.2 client's config classes and mark each as
+  recovered; list the types that cannot be recovered.
+- [ ] Bring-up: compare a captured session's local ids against the numbering and fix the table
+  where they disagree.
+- [ ] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
+  7.2 data and client; record the key in 018's rename table.
+- [ ] Create `crates/open-shen-world-ability` (Cargo.toml, `lib.rs`), add to `crates/INDEX.md`.
+- [ ] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`).
+- [ ] Resources: `AbilityState`, `Stacking`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
+  `ConfigEntity` in `binout/entity.rs` with a fixture per config kind.
+- [ ] `grant.rs` tests on `GrantedAbilities` and `GrantedTalents`, then `sync_granted_abilities`.
+- [ ] `instance.rs`, `modifier.rs`, `state.rs`, `props.rs`: tests, then implementation.
+- [ ] `invoke.rs`, `meta.rs`: tests per row, then the handlers (server-executed path calls 045's
+  registry; until 045 lands every site is forward-only).
+- [ ] `init.rs`, `sync.rs`: tests, then implementation; hand `ability_sync_state` to 039, 040, 041.
+- [ ] `team.rs`, `group.rs`: tests, then implementation; register `init_server_entity_abilities`
+  in `InfoHooks::spawned`; hand `set_allow_use_skill` to 053 for `SetIsAllowUseSkill` (M3).
+- [ ] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on.
+- [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
+
+## Open questions
+
+None.

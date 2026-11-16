@@ -1,0 +1,826 @@
+# Human - Dbgate
+
+"Blob per player. Support SQLite, Postgres, MySQL, MongoDB. The other databases can be later. At
+the very least SQLite and Postgres. Make sure that it supports all kinds of databases in the
+future (unless NoSQL comes with too many problems)."
+
+"Own schema, modelled on official"
+
+"Official transfer"
+
+"Multi-region by design"
+
+"Region ban (uid)"
+
+"Account/player delete"
+
+---
+
+# Agent - Dbgate
+
+## Scope
+
+Builds `src/open-shen-dbgate` (library plus thin `main.rs`): the region's only door to player,
+block and home rows. It serves these broker operations, all as queue-group rpcs:
+
+- uid lookup and creation for an account;
+- player load (row, sealed blob, first page of blocks) and block page load;
+- player save, block save, home load and home save, each with `data_version` stale rejection;
+- block delete for a uid held offline, so an admin import replaces the whole player;
+- offline operation append (for multi, and for the game's durable system mails), list and trim
+  (for the game; a trim moves the dead-letter seqs it carries instead of deleting them), and the
+  dead-letter list of offline ops the game could not apply: park (game), list and delete (admin;
+  replay and discard are admin commands built from these, 015);
+- region bans of a uid (timed or permanent) and player soft delete with a grace period,
+  reactivation and the purge, refused at uid lookup;
+- wish history append and list (`063_FEATURE_GACHA`), kept forever;
+- the multi blob store's load, save and delete (`036_MULTI_SERVICES` defines the messages);
+- admin reads of offline players (find by uid, account or nickname) and raw save import.
+
+It also owns the per-uid lanes that keep one instance's work for one uid in order, the skip of
+superseded queued saves, block paging under the broker cap, idempotency rules, and how several
+dbgate instances share a region.
+
+Left to other plans: the store, schema and row types (`014_DATA_STORAGE`); the sealed blob frame
+and envelopes (`015_SAVE_FORMAT`); when the game saves, its one-in-flight rule and save-wait cache
+(`031_GAME_LOGIN_SAVE`); what offline ops mean and who may queue them (`036_MULTI_SERVICES`);
+translating admin requests (`035_ADMIN`); the login hold in node (`028_NODE`); config loading and
+the shutdown token (`022_SERVER_FACADE`).
+
+Human decisions this plan follows, in the ledger's words: `open-shen-data` is the persistence
+layer used by dbgate and sdk; one blob per player in Open Shen's own envelope, whose component
+bytes are owned and versioned by the crate defining the component; the co-op transfer saves the
+guest before the move; dbgate belongs to one region; a region (uid) ban is refused at token
+exchange with the black-uid retcode; a deleted player is a soft delete with a grace period and
+reactivation, then a purge.
+
+## Depends on
+
+- `011_TRANSPORT_BROKER`: `Broker`, `Rpc`, `Route`, `Delivery`, `QueueGroup`, `Service`,
+  `Request`, `Responder`, `FailStatus`, `Context`, `BrokerError`, catalogue module `dbgate`.
+- `012_TRANSPORT_BACKENDS`: `BrokerConfig`, the 8 MiB payload cap (reconciled value).
+- `014_DATA_STORAGE`: `Store` and every method named below, `DatabaseConfig`, `DataVersion`,
+  `SaveOutcome`, `PlayerWrite`, `PlayerSummary`, `BlockWrite`, `HomeWrite`, `OfflineOpSeq`,
+  `OfflineOpRow`, `DataError`; its ban and delete additions: the `player_uid` columns
+  `banned_until` (NULL none, `BAN_PERMANENT` permanent), `ban_reason`, `deleted_at`,
+  `purge_after`, returned by `uid_for_account(account) -> Option<UidRow>`, and `set_uid_ban`,
+  `mark_player_deleted`, `reactivate_player`, `purge_due_players(now)`, every time a
+  `UnixMillis`; its `gacha_record` table with `append_gacha_records(uid, &[GachaRecordWrite])`
+  and a newest-first read `gacha_records(uid, gacha_type, since, offset, limit)`; the migration
+  ledger. In the all-in-one binary dbgate opens its own SQLite file, separate from sdk's (014).
+- `015_SAVE_FORMAT`: `SealedBlob::{from_stored, verify, as_bytes}`, `BlobKind`, `BlobError`,
+  the 64 KiB offline op payload limit.
+- `010_INTERNAL_MESSAGES`: `dbgate.proto` lives in `crates/open-shen-transport/proto/`, package
+  `open_shen.transport`; every `Rsp` has `int32 retcode = 1`; enum value 0 is `<ENUM>_NONE`; its
+  messages are entered in 010's checked-in lock file of message, field number and type.
+- `028_NODE`: `Presence` (registration and heartbeat) and the login hold
+  (`R.node.player.hold`, `HoldLoginsReq { uid, hold_ms }` to `HoldLoginsRsp { retcode }`,
+  `ANOTHER_LOGIN` while the uid is online) that the admin takes before an import and that block
+  delete takes again to prove the uid is held offline.
+- `003_TYPES`: `Uid`, `AccountId`, `BlockId`, `Retcode` (`SUCC`, `BLACK_UID`,
+  `ACCOUNT_NOT_EXIST`), `UnixMillis`.
+- `022_SERVER_FACADE`: `ConfigDoc`, `ConfigError`, `load_config` and `run(config, broker,
+  shutdown)`, `open_shen_bootstrap::main`, the `/metrics` endpoint.
+- `015_SAVE_FORMAT`: the dead-letter messages in `dbgate.proto` (`ParkOfflineOpReq`,
+  `ListDeadOfflineOpsReq`, `DeadOfflineOp`, `DeleteDeadOfflineOpReq` and their `Rsp`s, fields
+  owned there) and the flow: the game parks an op it could not apply and waits for the reply
+  before its cursor passes it; replay re-queues through multi with the row's `replay_request`.
+  `035_ADMIN` builds the operator commands over them and deletes the blocks an import does not
+  carry.
+- `063_FEATURE_GACHA`: the `AppendGachaRecords` intent the game turns into `R.dbgate.gacha.append`,
+  and the history page's `R.dbgate.gacha.list { uid, gacha_type, page, size, since_ms }`, with
+  `since_ms` = now minus 063's history window (`gacha.history_days`, 180 by default, 0 for
+  everything); records are kept forever and deleted only by the player purge.
+- `031_GAME_LOGIN_SAVE`: `TrimOfflineOpsReq` carries the dead-letter seqs and reasons from the
+  game's `DeadLetters`.
+- `065_FEATURE_MAIL`: the game appends durable system mails to a recipient's queue itself, through
+  `R.dbgate.offline_op.append` with a random `request_id`, so they do not depend on multi.
+- Changes this plan makes to plans already written, to be reconciled there:
+  - 011 catalogue gains `R.dbgate.block.load`, `R.dbgate.block.delete`,
+    `R.dbgate.offline_op.append`, `R.dbgate.offline_op.list`, `R.dbgate.offline_op.trim`,
+    `R.dbgate.offline_op.park`, `R.dbgate.offline_op.dead.list`,
+    `R.dbgate.offline_op.dead.delete` (the last three as 015 lists them), `R.dbgate.player.import`,
+    `R.dbgate.player.ban`, `R.dbgate.player.unban`, `R.dbgate.player.delete`,
+    `R.dbgate.player.reactivate`, `R.dbgate.gacha.append`, `R.dbgate.gacha.list`, and the
+    owner of `R.dbgate.player.find` becomes 029. `R.multi.offline_op.fetch` is dropped, as 036
+    also says: the game reads its queue from dbgate directly. `R.dbgate.offline_op.append` is
+    called by multi and game, and `R.node.player.hold` by admin and dbgate.
+  - 014 `Store` gains `load_blocks_after`, `player_uid_exists`, an idempotent
+    `append_offline_op`, `delete_blocks`, the dead-letter methods and a `trim_offline_ops` that
+    moves the dead seqs (below), with migration
+    `0004_offline_op_request` per backend and 015's `0006_offline_op_dead` (014's ledger);
+    `trim_gacha_records` is not called by anything and `gacha_records` gains `since`.
+- `036_MULTI_SERVICES`: the `R.dbgate.multi.{load,save,delete}` messages (`LoadMultiBlobsReq`,
+  `SaveMultiBlobReq`, `DeleteMultiBlobReq`), its `multi_blob` table and the store methods
+  `load_multi_blobs`, `save_multi_blob`, `delete_multi_blob`. This plan serves them. 036 assumed
+  `AppendOfflineOpReq { uid, kind, payload }` and `ListOfflineOpsReq { uid, after_seq, limit }`;
+  both are kept, with an optional `request_id` added to the append.
+
+## Design
+
+### Crate layout
+
+```
+src/open-shen-dbgate/
+  Cargo.toml
+  src/main.rs       open_shen_bootstrap::main(ServiceKind::Dbgate, load_config, run) (022)
+  src/lib.rs        load_config, pub async fn run, DbgateConfig, DbgateError
+  src/config.rs     DbgateConfig and validation
+  src/lanes.rs      Lanes, LaneKey, Job, SupersedeTable
+  src/ops.rs        one async fn per operation over &Store; no broker types
+  src/convert.rs    proto <-> row conversion and request validation
+  src/paging.rs     block page cursor rules
+  src/service.rs    serve loop: one Service per subject, dispatch into lanes
+  src/purge.rs      hourly purge of deleted players past their grace
+crates/open-shen-transport/proto/dbgate.proto
+```
+
+`ops.rs` takes typed inputs and returns typed outputs, so every operation is tested against an
+in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues and replies.
+
+### Operations
+
+| Subject | Request | Caller | Lane key | Store calls |
+|---|---|---|---|---|
+| `R.dbgate.player.uid` | `GetPlayerUidReq` | gate | account | `uid_for_account`, `allocate_uid` |
+| `R.dbgate.player.load` | `LoadPlayerReq` | game, admin | player | `load_player`, `load_blocks_after` |
+| `R.dbgate.player.save` | `SavePlayerReq` | game | player | `save_player` |
+| `R.dbgate.block.load` | `LoadBlocksReq` | game, admin | player | `load_blocks_after` |
+| `R.dbgate.block.save` | `SaveBlocksReq` | game | player | `save_blocks` |
+| `R.dbgate.block.delete` | `DeleteBlocksReq` | admin | player | node `player.hold`, then `delete_blocks` |
+| `R.dbgate.home.load` | `LoadHomeReq` | game | home | `load_home` |
+| `R.dbgate.home.save` | `SaveHomeReq` | game | home | `save_home` |
+| `R.dbgate.offline_op.append` | `AppendOfflineOpReq` | multi, game | player | `append_offline_op` |
+| `R.dbgate.offline_op.list` | `ListOfflineOpsReq` | game | player | `offline_ops_after` |
+| `R.dbgate.offline_op.trim` | `TrimOfflineOpsReq` | game | player | `trim_offline_ops` (dead seqs to `offline_op_dead`) |
+| `R.dbgate.offline_op.park` | `ParkOfflineOpReq` | game | player | `park_offline_op` |
+| `R.dbgate.offline_op.dead.list` | `ListDeadOfflineOpsReq` | admin | player, or none for every uid | `dead_offline_ops` |
+| `R.dbgate.offline_op.dead.delete` | `DeleteDeadOfflineOpReq` | admin | player | `delete_dead_offline_op` |
+| `R.dbgate.multi.load` | `LoadMultiBlobsReq` | multi | multi | `load_multi_blobs` |
+| `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` |
+| `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
+| `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
+| `R.dbgate.player.import` | `ImportPlayerReq` | admin | player | `load_player`, `save_player` |
+| `R.dbgate.player.ban` | `BanUidReq` | admin | player | `set_uid_ban` |
+| `R.dbgate.player.unban` | `UidReq` | admin | player | `set_uid_ban` |
+| `R.dbgate.player.delete` | `UidReq` | admin | player | `mark_player_deleted` |
+| `R.dbgate.player.reactivate` | `UidReq` | admin | player | `reactivate_player` |
+| `R.dbgate.gacha.append` | `AppendGachaRecordsReq` | game | player | `append_gacha_records` |
+| `R.dbgate.gacha.list` | `ListGachaRecordsReq` | sdk | player | `gacha_records(uid, gacha_type, since, page * size, size)` |
+
+Every subject is served with `Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate))`.
+Export of an offline save is `player.load` plus `block.load` pages; it needs no operation of its
+own (agent).
+
+### Messages (`dbgate.proto`)
+
+```proto
+enum SaveResult {
+  SAVE_RESULT_NONE = 0;
+  SAVE_RESULT_WRITTEN = 1;     // row now holds this version
+  SAVE_RESULT_STALE = 2;       // stored version is newer; stored_data_version says which
+  SAVE_RESULT_SUPERSEDED = 3;  // a newer save for this aggregate was queued here; not written
+  SAVE_RESULT_REJECTED = 4;    // blob failed verification; nothing written
+}
+
+message GetPlayerUidReq { uint32 account_id = 1; }
+message GetPlayerUidRsp { int32 retcode = 1; uint32 uid = 2; bool created = 3; }
+
+message BlockData { uint32 block_id = 1; uint32 data_version = 2; bytes blob = 3; }
+
+message LoadPlayerReq { uint32 uid = 1; }
+message LoadPlayerRsp {
+  int32 retcode = 1;
+  bool exists = 2;                 // false: new player, every field below is empty
+  uint32 data_version = 3;
+  string nickname = 4;
+  uint32 level = 5;
+  bytes blob = 6;                  // sealed, kind player, opened by the game
+  repeated BlockData blocks = 7;   // first page, ascending block_id
+  uint32 next_block_id = 8;        // 0 = no more pages; else the after_block_id of the next page
+  fixed64 updated_at_ms = 9;
+}
+message LoadBlocksReq { uint32 uid = 1; uint32 after_block_id = 2; }
+message LoadBlocksRsp {
+  int32 retcode = 1; repeated BlockData blocks = 2; uint32 next_block_id = 3;
+}
+
+message SavePlayerReq {
+  uint32 uid = 1; uint32 data_version = 2; string nickname = 3; uint32 level = 4; bytes blob = 5;
+}
+message SavePlayerRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
+
+message SaveBlocksReq { uint32 uid = 1; repeated BlockData blocks = 2; }
+message BlockSaveResult {
+  uint32 block_id = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+}
+message SaveBlocksRsp { int32 retcode = 1; repeated BlockSaveResult results = 2; }
+message DeleteBlocksReq { uint32 uid = 1; repeated uint32 block_ids = 2; }
+message DeleteBlocksRsp {
+  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
+  uint32 deleted = 2;
+}
+
+message LoadHomeReq { uint32 owner_uid = 1; }
+message LoadHomeRsp { int32 retcode = 1; bool exists = 2; uint32 data_version = 3; bytes blob = 4; }
+message SaveHomeReq { uint32 owner_uid = 1; uint32 data_version = 2; bytes blob = 3; }
+message SaveHomeRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
+
+enum AppendResult {
+  APPEND_RESULT_NONE = 0;
+  APPEND_RESULT_APPENDED = 1;
+  APPEND_RESULT_DUPLICATE = 2;     // request_id already queued; seq is the original one
+  APPEND_RESULT_QUEUE_FULL = 3;
+  APPEND_RESULT_NO_SUCH_PLAYER = 4; // uid has no player_uid row; 036's NoSuchPlayer
+}
+message AppendOfflineOpReq {
+  uint32 uid = 1; uint32 kind = 2; bytes payload = 3;
+  fixed64 request_id = 4;          // 0: no deduplication; else reused on every retry
+}
+message AppendOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; AppendResult result = 3; }
+message OfflineOpData {
+  uint64 seq = 1; uint32 kind = 2; bytes payload = 3; fixed64 created_at_ms = 4;
+}
+message ListOfflineOpsReq { uint32 uid = 1; uint64 after_seq = 2; uint32 limit = 3; }
+message ListOfflineOpsRsp { int32 retcode = 1; repeated OfflineOpData ops = 2; bool more = 3; }
+message DeadLetter { uint64 seq = 1; string reason = 2; }   // reason at most 1024 bytes
+message TrimOfflineOpsReq {
+  uint32 uid = 1; uint64 upto_seq = 2;
+  repeated DeadLetter dead = 3;    // seqs <= upto_seq the game could not apply (031)
+}
+message TrimOfflineOpsRsp { int32 retcode = 1; uint32 removed = 2; uint32 parked = 3; }
+
+// ParkOfflineOpReq/Rsp, ListDeadOfflineOpsReq/Rsp, DeadOfflineOp, DeleteDeadOfflineOpReq/Rsp:
+// fields as 015 defines them.
+
+message FindPlayerReq {
+  oneof by { uint32 uid = 1; uint32 account_id = 2; string nickname = 3; }
+  uint32 limit = 4;                // nickname only; 0 means 20, capped at 100
+}
+message PlayerRowSummary {
+  uint32 uid = 1; string nickname = 2; uint32 level = 3; uint32 data_version = 4;
+  fixed64 updated_at_ms = 5; uint32 sealed_bytes = 6;
+}
+message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2; }
+
+message ImportPlayerReq {
+  uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
+  bytes blob = 5;
+}
+message ImportPlayerRsp {
+  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+}
+
+message BanUidReq {
+  uint32 uid = 1;
+  uint64 until_ms = 2;             // 0: permanent
+  string reason = 3;
+}
+message UidReq { uint32 uid = 1; } // unban, delete, reactivate
+message UidStandingRsp {
+  int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST when the uid has no row
+  uint64 banned_until_ms = 2;      // 0: not banned, u64::MAX: permanent
+  uint64 deleted_at_ms = 3;        // 0: not deleted
+  uint64 purge_after_ms = 4;
+}
+
+message GachaRecordData {
+  uint32 gacha_type = 1; uint64 seq = 2; uint32 schedule_id = 3; uint32 item_id = 4;
+  uint64 at_ms = 5;
+}
+message AppendGachaRecordsReq {
+  uint32 uid = 1; uint32 gacha_type = 2; uint32 schedule_id = 3; uint64 at_ms = 4;
+  repeated uint32 item_ids = 5;    // pull order; seq is assigned by the store
+}
+message AppendGachaRecordsRsp { int32 retcode = 1; }
+message ListGachaRecordsReq {
+  uint32 uid = 1; uint32 gacha_type = 2; uint32 page = 3; uint32 size = 4;
+  uint64 since_ms = 5;             // 0: every record; the page sends now minus six months
+}
+message ListGachaRecordsRsp {
+  int32 retcode = 1; repeated GachaRecordData records = 2; bool more = 3;
+}
+```
+
+`retcode` is `Retcode::SUCC` on every handled request except the uid lookup, which answers
+`BLACK_UID` for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player; elsewhere the
+typed result carries the outcome. A
+failure that is not an outcome uses the broker: a body that fails validation is answered with
+`FailStatus::BadRequest`, a `DataError` with `FailStatus::Internal`, a full lane with
+`FailStatus::Unavailable` (agent). Callers therefore match `BrokerError::Remote` for retries and
+the enums for decisions.
+
+Timestamps are milliseconds on the wire (010 rule `<name>_ms`) and seconds in the store (014);
+`convert.rs` multiplies and divides by 1000.
+
+### Validation (`convert.rs`)
+
+```rust
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum InvalidRequest {
+    #[error("uid 0")]
+    ZeroUid,
+    #[error("account id 0")]
+    ZeroAccount,
+    #[error("data_version 0 on a save")]
+    ZeroVersion,
+    #[error("offline op payload of {0} bytes is over 65536")]
+    PayloadTooLarge(usize),
+    #[error("{0} blocks in one save, over {MAX_BLOCKS_PER_SAVE}")]
+    TooManyBlocks(usize),
+    #[error("block {0} listed twice")]
+    DuplicateBlock(u32),
+    #[error("nickname of {0} bytes is over 64")]
+    NicknameTooLong(usize),
+    #[error("{0} block ids in one delete, over {MAX_BLOCKS_PER_DELETE}")]
+    TooManyDeletes(usize),
+    #[error("park reason of {0} bytes is over 1024")]
+    ReasonTooLong(usize),
+    #[error("park without a replay request id")]
+    ZeroReplayRequest,
+}
+
+pub(crate) const MAX_BLOCKS_PER_DELETE: usize = 1000;
+
+pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidRequest>;
+pub(crate) fn block_writes(req: &SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest>;
+```
+
+Validation errors are answered with `BadRequest` and logged at `warn!`; they mean a caller bug,
+since only trusted servers reach the broker (028 trust note).
+
+### Lanes and per-uid ordering (`lanes.rs`)
+
+One dbgate instance runs `lanes` worker tasks (default 16, agent). A request is hashed by its lane
+key to one lane and lanes run their jobs strictly one after another, so everything one instance
+does for one uid happens in arrival order, and the database sees at most `lanes` concurrent
+statements from this instance. This is the official `getPacketQueueIndex`, which shards by the
+packet's thread offset (the uid) onto worker queues.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum LaneKey {
+    Player(Uid),
+    Home(Uid),
+    Account(AccountId),
+    Multi { kind: u32, owner: u32 },
+    Unkeyed(u64),                     // admin finds, dead-letter lists of every uid
+}
+
+impl LaneKey {
+    pub(crate) fn lane(self, lanes: usize) -> usize;   // stable hash, lanes > 0
+}
+
+pub(crate) enum Job {
+    Uid(Request<GetPlayerUidReq, GetPlayerUidRsp>),
+    LoadPlayer(Request<LoadPlayerReq, LoadPlayerRsp>),
+    SavePlayer(Request<SavePlayerReq, SavePlayerRsp>),
+    LoadBlocks(Request<LoadBlocksReq, LoadBlocksRsp>),
+    SaveBlocks(Request<SaveBlocksReq, SaveBlocksRsp>),
+    DeleteBlocks(Request<DeleteBlocksReq, DeleteBlocksRsp>),
+    LoadHome(Request<LoadHomeReq, LoadHomeRsp>),
+    SaveHome(Request<SaveHomeReq, SaveHomeRsp>),
+    Append(Request<AppendOfflineOpReq, AppendOfflineOpRsp>),
+    List(Request<ListOfflineOpsReq, ListOfflineOpsRsp>),
+    Trim(Request<TrimOfflineOpsReq, TrimOfflineOpsRsp>),
+    Park(Request<ParkOfflineOpReq, ParkOfflineOpRsp>),
+    DeadList(Request<ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp>),
+    DeadDelete(Request<DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp>),
+    Find(Request<FindPlayerReq, FindPlayerRsp>),
+    Import(Request<ImportPlayerReq, ImportPlayerRsp>),
+    MultiLoad(Request<LoadMultiBlobsReq, LoadMultiBlobsRsp>),
+    MultiSave(Request<SaveMultiBlobReq, SaveMultiBlobRsp>),
+    MultiDelete(Request<DeleteMultiBlobReq, DeleteMultiBlobRsp>),
+}
+
+pub(crate) struct Lanes {
+    senders: Vec<mpsc::Sender<Job>>,  // capacity lane_queue each (default 256)
+    supersede: Arc<SupersedeTable>,
+    tasks: JoinSet<()>,
+}
+
+impl Lanes {
+    pub(crate) fn start(store: Arc<Store>, config: &DbgateConfig) -> Self;
+    /// Never awaits; a full lane fails the request with Unavailable.
+    pub(crate) fn submit(&self, key: LaneKey, job: Job) -> Result<(), LaneFull>;
+    /// Closes the queues and waits for queued jobs to finish, at most `timeout`.
+    pub(crate) async fn drain(self, timeout: Duration) -> usize; // jobs abandoned
+}
+```
+
+`submit` uses `try_send`, the replacement for the official push-fail handlers ("PlayerLoginReq
+reject, max queue size"): a hung database turns into fast `Unavailable` replies instead of a
+growing queue.
+
+### Skipping superseded saves
+
+The official `DataVersionMgr` records the newest queued `data_version` per uid when a save is
+enqueued and skips an older one when it reaches the worker. Kept for player and home rows:
+
+```rust
+#[derive(Default)]
+pub(crate) struct SupersedeTable(Mutex<HashMap<LaneKey, u32>>); // std lock, never across await
+
+impl SupersedeTable {
+    /// Called by `service.rs` before `submit`; keeps the maximum.
+    pub(crate) fn queued(&self, key: LaneKey, version: u32);
+    /// In the lane: true when a newer version is queued behind this one.
+    pub(crate) fn is_superseded(&self, key: LaneKey, version: u32) -> bool;
+    /// After a write or skip of `version`: removes the entry when it still equals `version`.
+    pub(crate) fn finished(&self, key: LaneKey, version: u32);
+}
+```
+
+A superseded save is answered `SUPERSEDED` without touching the database. The game treats it like
+`WRITTEN` for that version, because the newer save it already sent carries the same or later
+state (031). Blocks are not skipped: each block has its own version and saves are rare per block.
+
+### Operation behaviour (`ops.rs`)
+
+```rust
+pub(crate) async fn player_uid(store: &Store, account: AccountId, first: Uid, now: UnixMillis)
+    -> Result<(Uid, bool), DataError>;
+pub(crate) async fn load_player(store: &Store, uid: Uid, page: u32)
+    -> Result<LoadedPlayer, DataError>;
+pub(crate) async fn load_blocks(store: &Store, uid: Uid, after: BlockId, page: u32)
+    -> Result<BlockPage, DataError>;
+pub(crate) async fn save_player(store: &Store, write: PlayerWrite, now: UnixMillis)
+    -> Result<SaveResult, DataError>;
+pub(crate) async fn save_blocks(store: &Store, uid: Uid, writes: Vec<BlockWrite>, now: UnixMillis)
+    -> Result<Vec<(BlockId, SaveResult)>, DataError>;
+pub(crate) async fn save_home(store: &Store, write: HomeWrite, now: UnixMillis)
+    -> Result<SaveResult, DataError>;
+pub(crate) async fn append(store: &Store, op: NewOfflineOp, now: UnixMillis)
+    -> Result<AppendOutcome, DataError>;
+pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMillis)
+    -> Result<SaveResult, DataError>;
+```
+
+- **Uid.** `uid_for_account` (an `Option<UidRow>` carrying the ban and delete columns); when
+  `None`, `allocate_uid(account, config.first_uid, now)` and
+  `created = true`. Idempotent: the store returns the existing uid on a race (014). The row's
+  standing decides the retcode: an active ban (`banned_until > now`) is `BLACK_UID` with the uid
+  left 0, a set `deleted_at` is `ACCOUNT_NOT_EXIST` (agent: no 7.2 retcode for a deleted player is
+  known); the gate copies either into `GetPlayerTokenRsp` (027). Register rate limits from the
+  official handler are not in scope.
+- **Bans and deletion.** `ban` writes `set_uid_ban(uid, Some(until), reason)`, `unban` clears it.
+  `delete` writes `mark_player_deleted(uid, now, now + delete_grace)` (`delete_grace_secs`
+  converted to milliseconds here, the only place); `reactivate` within the
+  grace clears it. All four answer `UidStandingRsp`. An online player is kicked by the caller
+  through node (035) after the write, so the next login meets the refusal. `purge.rs` runs
+  `purge_due_players(now)` every hour on every instance (deletes are idempotent): it removes the
+  player's `player`, `block`, `home`, `offline_op`, `offline_op_dead` and `gacha_record` rows and
+  clears the delete
+  columns, keeping the `player_uid` row, so the account's next login starts a new player on the
+  same uid and no other account ever gets it (agent). An account purge at sdk (023) does not
+  reach regions; the admin deletes the players with it (035).
+- **Wish history.** `append` writes one row per item in pull order; nothing is ever trimmed, so a
+  player's history is kept forever (063). `list` clamps `size` to 1..=20 and reads newest first,
+  rows with `at_ms >= since_ms` only, page `page` from 0; `more` is set when exactly `size` came
+  back. The six-month window is the page's default, not a storage rule.
+- **Load player.** `load_player`; none is `exists = false`, version 0. The blob is returned as
+  stored and is not verified here: the game opens it and refuses the login on a bad frame (015).
+  The first block page is attached so a typical login is one round trip.
+- **Block pages.** `load_blocks_after(uid, after, block_page)` returns at most `block_page`
+  blocks (16) with `block_id > after`, ascending. A player with hundreds of touched blocks needs
+  several round trips at login, so the number of pages each login took is logged at `debug!` and
+  counted (`open_shen_dbgate_login_block_pages`) to tune `block_page` from real saves.
+  `next_block_id` is the last id returned
+  when exactly `block_page` came back, else 0. Since a sealed block is at most 256 KiB (015) and a
+  player blob at most 896 KiB, a reply stays under 5 MiB, inside the 8 MiB cap with room for the
+  envelope (agent). This replaces the official `is_login_rsp_split` and
+  `PlayerLoginBlockInfoNotify`, which pushed blocks in a second message.
+- **Saves.** Superseded check first, then `SealedBlob::verify` on `spawn_blocking` (a 1 MB
+  decompress must not stall the lane's runtime thread), then the store's conditional write.
+  Store outcomes map one to one: `Written` to `WRITTEN`, `Stale { stored }` to `STALE` with
+  `stored_data_version`. A blob that fails verification is `REJECTED`, logged at `error!` with uid
+  and the `BlobError`, and nothing is written; this is the official `isUncompressValid` gate, and
+  the game keeps the player dirty and saves again rather than storing a blob that would fail the
+  next login (031). A
+  block save verifies each block and reports per block; good blocks are written even when one is
+  rejected, as `block_succ_save_map` does.
+- **Offline ops.** `append` first checks `player_uid_exists(uid)` (`NO_SUCH_PLAYER` when not),
+  then appends; with a nonzero `request_id` a duplicate returns the original `seq` with
+  `DUPLICATE`. `DataError::OfflineQueueFull` becomes `QUEUE_FULL`. `list`
+  clamps `limit` to 1..=100 and sets `more` when it returned exactly `limit`. Multi and the game
+  both append (065's durable system mails go straight here, with a random `request_id`, so they
+  do not wait on multi). `trim` validates that every `dead` seq is at most `upto_seq` and every
+  reason at most 1024 bytes, then runs `trim_offline_ops(uid, upto, &dead, now)` as one
+  transaction: each dead seq's live row is copied into `offline_op_dead` with its reason,
+  `parked_at = now` and `replay_request` = the row's `request_id`, or a fresh random one when it
+  had none, guarded by `(uid, seq)` like a park; then the live range up to `upto` is deleted. A
+  dead seq with no live row (a retried trim) is skipped. It answers the rows removed and parked.
+- **Block delete.** Refused unless the uid is held offline: dbgate first sends
+  `R.node.player.hold { uid, hold_ms: 30000 }` (028), which succeeds only for a uid with no
+  online, save-wait or pending entry and leaves it held. `ANOTHER_LOGIN` answers
+  `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable is
+  `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)` removes the listed blocks of that uid
+  and returns the count; ids it does not hold count 0, so a retry is harmless. Only the admin
+  import calls it (035), for the blocks the database holds and the export does not, so an import
+  replaces the whole player.
+- **Dead-letter offline ops** (015's flow). `park` validates the reason length (at most 1024
+  bytes) and nonzero `replay_request`, then `park_offline_op` inserts the op as the game sent it,
+  with `parked_at = now`, guarded by its `(uid, seq)` key: parking an op already parked is a
+  no-op answered `SUCC`, so the game's retries are safe. The live row is removed later by the
+  game's normal trim. A trim's `dead` list reaches the same table in the same shape.
+  `dead.list` pages by `(uid, seq)`, one uid or all (`uid = 0`, on an unkeyed
+  lane), `limit` clamped to 1..=100. `dead.delete` removes one parked row and reports whether it
+  existed. Replay is not a dbgate operation: the admin re-queues the row through multi with its
+  `replay_request`, which this plan's `(uid, request_id)` index makes idempotent, then deletes it.
+  Parked rows do not count toward the live queue's cap.
+- **Find.** By uid: `load_player`, reported without the blob (`sealed_bytes` is its length). By
+  account: `uid_for_account` then the same. By nickname: `find_players_by_nickname`. Admin reads
+  never decode a blob; reading inside an offline save is a game-side operation (035).
+- **Multi blobs.** Straight calls to 036's store methods, one lane per `(kind, owner)` so one
+  mailbox's saves stay ordered; `save` answers `stale` with the stored version as 036 defines.
+  Dbgate never decodes them.
+- **Import.** Reads the row; if `stored data_version != expected_data_version` the import is
+  `STALE` and nothing is written. Otherwise it verifies the blob and saves it at
+  `expected + 1`. Callers must hold logins in node first (035); dbgate cannot check that.
+
+```rust
+pub(crate) struct LoadedPlayer { pub record: Option<PlayerRecord>, pub blocks: BlockPage }
+pub(crate) struct BlockPage { pub blocks: Vec<BlockRecord>, pub next: Option<BlockId> }
+pub(crate) struct NewOfflineOp { pub uid: Uid, pub request_id: Option<OfflineOpRequestId>,
+    pub kind: u32, pub payload: Vec<u8> }
+pub(crate) enum AppendOutcome {
+    Appended(OfflineOpSeq), Duplicate(OfflineOpSeq), QueueFull, NoSuchPlayer,
+}
+```
+
+### Store additions (in `crates/open-shen-data`, following 014's rules)
+
+```rust
+/// Random per logical op, chosen by the sender and reused on its retries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OfflineOpRequestId(NonZeroU64);
+
+impl Store {
+    pub async fn load_blocks_after(&self, uid: Uid, after: BlockId, limit: u32)
+        -> Result<Vec<BlockRecord>, DataError>;
+    pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError>;
+    /// Replaces 014's signature; a duplicate request id returns its old seq and `false`.
+    pub async fn append_offline_op(&self, uid: Uid, request_id: Option<OfflineOpRequestId>,
+        kind: u32, payload: &[u8], now: UnixMillis) -> Result<(OfflineOpSeq, bool), DataError>;
+}
+```
+
+```rust
+impl Store {
+    pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError>;
+    /// Replaces 014's signature: moves the `dead` rows to `offline_op_dead`, then deletes up to
+    /// `upto`, in one transaction; returns (removed, parked).
+    pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq,
+        dead: &[(OfflineOpSeq, &str)], now: UnixMillis) -> Result<(u64, u64), DataError>;
+    /// A second park of the same `(uid, seq)` changes nothing.
+    pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError>;
+    pub async fn dead_offline_ops(&self, uid: Option<Uid>, after: (Uid, OfflineOpSeq),
+        limit: u32) -> Result<Vec<DeadOfflineOpRow>, DataError>;
+    /// `false` when no such parked op exists.
+    pub async fn delete_dead_offline_op(&self, uid: Uid, seq: OfflineOpSeq)
+        -> Result<bool, DataError>;
+}
+```
+
+The `offline_op_dead` table is 014's, created by 015's migration `0006_offline_op_dead`.
+
+Migration `0004_offline_op_request.sql` per backend (the number 014's ledger assigns this plan):
+`ALTER TABLE offline_op ADD COLUMN request_id INTEGER NOT NULL DEFAULT 0` and
+`CREATE UNIQUE INDEX offline_op_request ON offline_op (uid, request_id) WHERE request_id <> 0`, a
+partial index both SQLite and Postgres support. Insert, and on a unique violation of that index
+select the existing `seq` (014 rule 1: an insert guarded by a unique key). Rows without a request
+id store 0 and are never deduplicated.
+
+### Idempotency
+
+| Operation | Retried with the same body | Why it is safe |
+|---|---|---|
+| uid | same uid | `allocate_uid` returns the existing row |
+| loads, find | same data | reads |
+| player, home, block save | `WRITTEN` again | equal `data_version` overwrites with equal bytes (014) |
+| append with a request id | `DUPLICATE`, original seq | unique `(uid, request_id)` |
+| append without one | a second row | nothing; 036 decides whether to send an id |
+| trim | removes and parks 0 the second time | delete by range; dead rows guarded by `(uid, seq)` |
+| block delete | deletes 0 the second time | delete by id; the hold is only extended |
+| park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
+| dead delete | `deleted = false` the second time | delete by key |
+| import | `STALE` the second time | `expected_data_version` no longer matches |
+
+A caller that timed out does not know whether its request ran; it resends the same body. That is
+why the game reuses the `data_version` of a save it retries and multi reuses the `request_id`.
+
+### Several dbgate instances
+
+Any number of instances serve one region's queue group. They share nothing but the database.
+
+- Ordering across instances is not provided. Two saves of one aggregate on two instances can land
+  in either order; the `data_version <= stored` condition makes the older one `STALE`, never a
+  regression (014). The game keeps one save in flight per aggregate (031), so `STALE` with a
+  stored version above anything it sent means another writer.
+- Supersede tables are per instance; a missed skip only costs one extra write.
+- Uid allocation and offline op sequences survive concurrent instances through the store's
+  unique-key retries (014).
+- SQLite with several dbgates on one file works through WAL and `busy_timeout`, but the intended
+  multi-instance setup is Postgres (agent).
+
+### Lifecycle (`lib.rs`, `service.rs`)
+
+```rust
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DbgateConfig {
+    pub database: DatabaseConfig,     // [dbgate.database], 014
+    pub first_uid: u32,               // 100000000 (accepted recommendation)
+    pub lanes: usize,                 // 16
+    pub lane_queue: usize,            // 256
+    pub block_page: u32,              // 16
+    pub drain_timeout_ms: u64,        // 10000
+    pub delete_grace_secs: u64,       // 604800, 7 days, as sdk's (023)
+}
+
+pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError>;
+
+pub async fn run(config: DbgateConfig, broker: Broker, shutdown: CancellationToken)
+    -> Result<(), DbgateError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbgateError {
+    #[error("database: {0}")]
+    Data(#[from] DataError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+}
+```
+
+`run`:
+
+1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30, `first_uid > 0`,
+   `delete_grace_secs > 0`; `ConfigError::Invalid`).
+2. `Store::connect` (migrates; an unknown newer migration stops the process, 014).
+3. Start `Lanes` and the purge task, then `serve` every subject above with the dbgate queue group,
+   then start `Presence` (028). Serving before registering means nothing is routed here before it
+   can answer.
+4. Loop on `tokio::select!` over every `Service::next`, each turned into `(LaneKey, Job)` and
+   submitted; save requests call `SupersedeTable::queued` first.
+5. On shutdown: stop presence, drop every `Service` (unsubscribe, so new requests go to other
+   instances or fail with `NoResponders`), `Lanes::drain(drain_timeout)`, `Store::close`. A job
+   abandoned at the deadline is logged at `error!` with its subject and uid; its caller times out
+   and retries elsewhere.
+
+Metrics, through the `metrics` facade and the bootstrap's `/metrics` (022), named under 022's
+rules and with no unbounded label (no uid, account or block id):
+`open_shen_dbgate_jobs_total{operation, outcome}`, `open_shen_dbgate_saves_total{aggregate,
+result}` (`SaveResult` per player, home and block), `open_shen_dbgate_lane_full_total`,
+`open_shen_dbgate_job_seconds{operation}` (histogram), `open_shen_dbgate_login_block_pages`
+(histogram), `open_shen_dbgate_offline_ops_parked_total{via}` (`park` or `trim`).
+
+Spans: each job runs in the request's `rpc{trace, uid}` span (011). `info!` on start (backend,
+lanes), `debug!` per save outcome, `warn!` on `STALE` (both versions) and on a full lane, `error!`
+on `REJECTED`.
+
+## Persistence
+
+Owns no schema of its own; it is the only writer of 014's `player_uid`, `player`, `block`,
+`home`, `offline_op`, `offline_op_dead`, `multi_blob` and `gacha_record` tables in a region. Adds
+migration `0004_offline_op_request` to `open-shen-data` (`offline_op_dead` comes with 015's
+`0006_offline_op_dead`). Ban and
+delete state lives in 014's `player_uid` columns. Wish history rows are never deleted except by
+the player purge.
+
+## Events and intents
+
+None. Dbgate is a server binary, not a logic crate.
+
+## Packets
+
+None. Dbgate never sees a client packet.
+
+## Data
+
+None. No resource pack table is read.
+
+## Tests
+
+Unit tests:
+
+- `convert.rs`: `a_save_with_data_version_zero_is_invalid`,
+  `an_offline_op_payload_over_64_kib_is_invalid`,
+  `a_block_listed_twice_in_one_save_is_invalid`, `wire_milliseconds_become_store_seconds`,
+  `a_delete_over_the_id_limit_is_invalid`, `a_dead_seq_above_upto_is_invalid`,
+  `a_dead_reason_over_1024_bytes_is_invalid`.
+- `lanes.rs`: `the_same_uid_always_maps_to_the_same_lane`,
+  `jobs_for_one_uid_run_in_submit_order` (paused time, a slow first job),
+  `a_full_lane_refuses_without_awaiting`, `drain_finishes_queued_jobs_before_returning`.
+- `lanes.rs` supersede: `an_older_queued_save_is_superseded_by_a_newer_one`,
+  `the_newest_save_is_never_superseded`, `finishing_an_old_version_keeps_the_newer_entry`.
+- `paging.rs`: `a_full_page_points_at_its_last_block`, `a_short_page_ends_the_paging`,
+  `a_page_of_sixteen_maximum_blocks_fits_under_the_broker_cap`.
+
+Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
+
+- `the_first_uid_request_creates_and_the_second_returns_the_same_uid`
+- `loading_an_unknown_uid_reports_a_new_player`
+- `a_saved_player_loads_back_with_its_version_and_first_block_page`
+- `block_pages_walk_every_block_once_in_ascending_order`
+- `a_save_below_the_stored_version_is_stale_and_names_the_stored_version`
+- `a_retried_save_with_the_same_version_is_written_again`
+- `a_corrupt_blob_is_rejected_and_the_row_is_unchanged`
+- `one_rejected_block_does_not_stop_the_other_blocks`
+- `a_retried_append_returns_the_original_seq_as_duplicate`
+- `list_returns_ops_after_the_cursor_and_reports_more`
+- `an_append_for_a_uid_without_a_player_row_is_no_such_player`
+- `two_appends_without_a_request_id_both_queue`
+- `multi_blob_saves_for_one_owner_run_in_order`
+- `find_by_nickname_never_returns_blobs`
+- `import_with_a_wrong_expected_version_writes_nothing`
+- `a_banned_uid_is_answered_black_uid`
+- `an_expired_ban_no_longer_refuses`
+- `a_deleted_player_is_answered_account_not_exist_until_reactivated`
+- `a_deleted_player_is_purged_after_the_grace_and_keeps_its_uid`
+- `gacha_records_list_newest_first_in_pages`
+- `gacha_records_are_kept_and_listed_from_since`
+- `deleting_blocks_removes_only_the_listed_ones`
+- `a_parked_op_lists_as_dead_with_its_reason`
+- `parking_the_same_op_twice_changes_nothing`
+- `dead_ops_of_every_uid_page_in_uid_and_seq_order`
+- `deleting_a_dead_op_twice_reports_false_the_second_time`
+- `the_purge_removes_dead_offline_ops`
+- `a_trim_moves_its_dead_seqs_to_the_dead_letter_list_and_deletes_the_rest`
+- `a_retried_trim_with_dead_seqs_parks_nothing_twice`
+- `a_moved_row_without_a_request_id_gets_a_replay_request`
+- `the_game_can_append_with_a_request_id`
+- `gacha_list_reads_the_page_at_offset_page_times_size`
+
+Service tests in `tests/service.rs`, in-process broker, paused time:
+
+- `an_undecodable_request_is_answered_with_bad_request`
+- `two_dbgate_instances_split_requests_and_never_regress_a_save`
+- `shutdown_unsubscribes_before_draining`
+- `block_delete_for_an_online_uid_is_refused_with_another_login` (stub node)
+- `block_delete_takes_the_hold_before_deleting` (stub node)
+
+In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `service.rs`:
+
+- [ ] **In-game:** log in on a new account; the avatar spawns and the dbgate log shows the uid
+  created once. Log out and in again; the same uid shows in the bottom-right corner.
+- [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in
+  different areas), log out, restart dbgate and game, log in; all three chests stay opened.
+- [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
+  through both (log lines from each), log out and in; progress from the last minute is there.
+- [ ] **In-game:** region-ban a uid through the admin CLI, log in with its account; the client
+  shows the black-uid prompt. Unban it; login works.
+- [ ] **In-game:** delete a player through the admin CLI, try to log in (refused), reactivate it
+  and log in; the avatar spawns where it stood.
+- [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,
+  log out and in; the avatar spawns where it logged out.
+- [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item id
+  the 7.2 data lacks) through the admin CLI, log in; the login completes, the admin dead-letter
+  list shows the op with its reason, and discarding it empties the list.
+- [ ] **In-game:** export a logged-out player, log in and open a chest in a new area, log out,
+  import the export; logging in shows the chest closed again (its block was deleted).
+
+## References
+
+- hk4e-sources (paths under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  - `dbgate/src/service/login_handler.cpp`: `onGetPlayerTokenReq` (uid by account, insert on
+    first token), `onPlayerLoginReq` (row plus `selectAllBlockData`, `is_login_rsp_split`),
+    `onPushSavePlayerDataReq` and `onSavePlayerDataReq` (newest-queued skip, "skip save req ...
+    because cur_data_version in queue is", `isUncompressValid`, retcode 0 on a skip),
+    `onSaveBlockDataReq`, `onGetHomeDataReq`, `onSaveHomeDataReq`, the `onPushFail*` rejects.
+  - `dbgate/src/service/data_version_mgr.cpp` (`updateDataVersion`, `findDataVersion`,
+    `delDataVersion`).
+  - `dbgate/src/service/dbgate_service.cpp` (`getPacketQueueIndex`: token requests on their own
+    threads, everything else by thread offset).
+  - `hk4e_common/src/mysql_op_player_data.cpp` (`insertOrUpdatePlayerData`,
+    `selectAllBlockData`), `hk4e_common/src/mysql_op_home_data.cpp`.
+  - `hk4e_proto/src/server_only/cmd_player.server.pb.cc` (`SavePlayerDataReq`, `PlayerLoginRsp`
+    with `block_info_map`, `PlayerLoginBlockInfoNotify`), `cmd_home.server.pb.cc`.
+- Starlight: `Source/Starlight.DbGate/Services/PlayerService.cs` (a fetch served on a broker
+  subject), `Source/Starlight.DbGate/DbGateConfig.cs` (provider enum).
+- Grasscutter: `src/main/java/emu/grasscutter/database/DatabaseHelper.java` (direct database
+  access from the game process, the shape replaced here).
+
+## Tasks
+
+- [ ] Create `src/open-shen-dbgate` lib layout (`lib.rs`, `config.rs`) next to the existing
+  `main.rs`, and `src/open-shen-dbgate/INDEX.md` from the agent-index template.
+- [ ] `dbgate.proto` per `010_INTERNAL_MESSAGES` and its entries in 010's lock file; add the
+  `dbgate` catalogue constants and the new rows to 011's catalogue table in the same change.
+- [ ] `open-shen-data`: tests for `load_blocks_after`, the idempotent append, `delete_blocks`, the
+  dead-letter methods, the moving `trim_offline_ops` and `gacha_records` with `since`, then
+  migration `0004_offline_op_request`
+  for both backends and the store methods (with 015's `0006_offline_op_dead`).
+- [ ] `convert.rs`: validation tests with `todo!()` bodies, watch them fail, implement.
+- [ ] `lanes.rs`: ordering, full-lane and supersede tests on paused time, then `Lanes` and
+  `SupersedeTable`.
+- [ ] `paging.rs`: tests, then the cursor rules.
+- [ ] `ops.rs`: the integration suite red, then each operation until green.
+- [ ] `purge.rs`: purge tests on paused time, then the task.
+- [ ] `service.rs` and `run`: service tests on the in-process broker, then the serve loop,
+  presence, drain and the metrics.
+- [ ] `load_config` and the three-line `main.rs` (022).
+- [ ] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
+
+## Open questions
+
+None.

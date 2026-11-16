@@ -1,0 +1,937 @@
+# Human - Quest Handlers
+
+"Design fully, mark newer quests blocked"
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"World first"
+
+---
+
+# Agent - Quest Handlers
+
+## Scope
+
+The three handler families of `crates/open-shen-player-quest`: conditions (accept checks), contents
+(finish and fail progress) and execs (effects run on begin, finish and fail). Each family is a
+table of plain functions keyed by the type enum from `open-shen-resources`. Also here: the
+`QuestTrigger` input enum that world and leaf events are translated into, the quest intents that
+reach the world, the refresh keys that decide which quests re-check after a change, the
+catalog of every 3.4 type with its 7.2 usage, inputs, driver and stage, the rule by which types
+added after 3.4 are recovered from the 7.2 client, and the failed-exec counters.
+
+Left to other plans: the quest state machine, operation queue, rows and startability gate
+(`058_QUEST_CORE`); talk execs, giving, bargain, daily task, hangout and personal line state that
+some handlers read or call (`060_QUEST_TALK_TASKS`); the executors of the intents and the routes
+that build `QuestTrigger` values (`032_GAME_SEAM`).
+
+Rule ("No invented quest logic"): a 3.4 type is implemented from the official 3.4 code. The 7.2
+client knows 195 cond, 116 content and 141 exec names; the 97 cond, 35 content and 66 exec names
+added after 3.4 have no official source, so each is recovered from the 7.2 client and the 7.2
+data where its meaning is unambiguous, and runs as a handler marked `Recovered`. A type that
+cannot be recovered gets no handler and blocks every main quest that uses it
+(058 `BlockReason::Unsupported`); `quest-report` lists it. Nothing is guessed.
+
+## Depends on
+
+- 058_QUEST_CORE: `QuestBook`, `QuestOp`, `push`, `ContentUpdate` (defined here), `QuestFacts`,
+  `QuestTables`, `QuestCond`, `QuestContent`, `QuestExec`, `TypeName`, `LogicType`,
+  `set_global_var`, `Startability`, `BlockReason`, `HandlerKind`.
+- 017_RESOURCES_TABLES: the enums `QuestCondType`, `QuestContentType`, `QuestExecType`, written
+  with 058's row task, every 7.2 name, string-parsed per 017's enum rule.
+- 032_GAME_SEAM: `QuestTrigger` and the intent names `RefreshGroupSuite`, `RegisterDynamicGroup`,
+  `UnregisterDynamicGroup`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
+  `LockGameTime`. 032 typed two fields with world-group types (`SuiteRef`, `LuaEvent`), which this
+  crate may not name; they become `QuestSuite` and `QuestLuaEvent` here and the executor
+  translates (agent; 032 to reconcile).
+- 054_PLAYER_BASIC: `PlayerEvent`, `PlayerEventKind`, `set_prop`, `PlayerProp::{IsFlyable,
+  IsTransferable, IsGameTimeLocked}`, `open_state::set`, intents `AddAvatarEnergy`,
+  `ReviveAvatar`, `TransferPlayer`.
+- 039_WORLD_SCENE_CORE: the game clock and its lock, reached through this crate's `SetGameTime`
+  and `LockGameTime` intents; `LeftQuestSceneRange { uid, quest }` from the range executor.
+- 055_PLAYER_ITEM: `item::count`, `ItemHistory`, `Cost`, `check_cost`, `pay`, `ActionReason`.
+- 056_PLAYER_AVATAR: `trial::{grant, remove, remove_by_grant}` with `TrialId` and
+  `TrialGrant::Quest { main_quest }`; `depot::{check_change_element_to, check_set_depot,
+  change_element, element, unlocked_elements}`; `avatar::by_guid`.
+- 057_PLAYER_TEAM_PROGRESS: `team::{lock, unlock}` with `TeamLockBy::Quest(MainQuestId)`,
+  `team::current_avatar(&World, Entity) -> Option<Guid>`, `scene_progress::{record_point,
+  lock_point, unlock_point, set_point_hidden, unlock_area, set_map_area, set_force,
+  unlock_scene, lock_scene, is_point_unlocked}` with `PointVisibility`, `ForceState` and
+  `MapAreaState`.
+- 030_GAME_RUNTIME: the bootstrap crate's metrics registry, exported on `/metrics`.
+- Events translated by 032 routes into `QuestTrigger` (names from the written plans): 039
+  `GameHourPassed`, `SceneTagChanged`, `LevelTagChanged`; 041 `EnteredScene`, `LeftScene`,
+  `TransPointUnlocked`; 043 `AllAvatarsDead`, `SkillCast`; 046 `GroupTriggerFired`,
+  `GroupMonstersCleared`, `PlayerEnteredRegion`; 048 `GadgetStateChanged`, `GadgetInteracted`,
+  `ChestOpened`, `WorktopSelected`, `GadgetDied`; 049 `MonsterDied` (032 turns it into the
+  `KillMonster` trigger); 050 `DungeonStarted`, `DungeonSettled`; 041 `TransferFinished` for
+  `ANY_MANUAL_TRANSPORT`; 039 `LeftQuestSceneRange`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-player-quest/src/
+  cond.rs          CondHandler, CondCx, CONDS, eval_conds
+  cond/            one file per group: state.rs vars.rs items.rs player.rs facts.rs tasks.rs leaf.rs
+  content.rs       ContentHandler, ContentMode, CONTENTS, ContentUpdate, apply_update, refresh
+  content/         event.rs state.rs client.rs tasks.rs leaf.rs
+  exec.rs          ExecHandler, ExecCx, EXECS, run_execs, ExecParams, ExecError,
+                   QuestExecFailures
+  exec/            quest.rs items.rs progress.rs avatar.rs world.rs tasks.rs leaf.rs
+  trigger.rs       QuestTrigger, TriggerKind, trigger()
+  refresh.rs       RefreshKey, QuestIndex
+  intent.rs        every quest intent
+```
+
+### Handler tables
+
+One shape per family, no traits: a static slice sorted by kind, searched by binary search, with a
+test that the slice is sorted and has no duplicates (agent).
+
+```rust
+/// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs { Core, Plugin(&'static str) }
+
+/// Official: transcribed from the 3.4 code. Recovered: a post-3.4 type, rule from the 7.2 client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provenance { Official, Recovered }
+
+pub struct CondHandler {
+    pub kind: QuestCondType,
+    pub needs: Needs,
+    pub provenance: Provenance,
+    pub on: &'static [RefreshKey],          // changes that re-run accept checks for this kind
+    pub eval: fn(&CondCx, &QuestCond) -> bool,
+}
+
+pub struct ContentHandler {
+    pub kind: QuestContentType,
+    pub needs: Needs,
+    pub provenance: Provenance,
+    pub mode: ContentMode,
+}
+
+pub enum ContentMode {
+    /// Progress grows by the returned step when a matching trigger arrives.
+    Event { on: TriggerKind, step: fn(&QuestContent, &QuestTrigger) -> Option<u32> },
+    /// Progress is recomputed from state on start, at login and after each listed change.
+    State { on: &'static [RefreshKey], eval: fn(&CondCx, &QuestContent) -> u32 },
+    /// Only `AddQuestContentProgressReq` moves it (FINISH_PLOT, NOT_FINISH_PLOT).
+    Client,
+}
+
+pub struct ExecHandler {
+    pub kind: QuestExecType,
+    pub needs: Needs,
+    pub provenance: Provenance,
+    pub run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+}
+
+pub(crate) static CONDS: &[CondHandler];
+pub(crate) static CONTENTS: &[ContentHandler];
+pub(crate) static EXECS: &[ExecHandler];
+pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler>;
+pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler>;
+pub fn exec_handler(kind: QuestExecType) -> Option<&'static ExecHandler>;
+```
+
+A type with no entry is unsupported; 058's gate turns that into `BlockReason::Unsupported`, and
+`Needs::Plugin(name)` with the plugin absent from 020's registry into `BlockReason::NeedsPlugin`.
+A `Recovered` entry passes the gate like an official one; 058's report lists the mains that use
+one. Landing a stage or a recovery means adding entries; nothing else changes.
+
+### Contexts
+
+```rust
+pub struct CondCx<'w> {
+    pub world: &'w World,
+    pub player: Entity,
+    pub main: MainQuestId,          // the parent whose quest vars QUEST_VAR_* read
+    pub raised: Option<&'w Raised>, // the event being processed, for event-param conds
+}
+/// COMPLETE_TALK and LUA_NOTIFY accept conds hold only while their event is being raised.
+pub enum Raised { Talk(TalkId), Lua(Arc<str>) }
+
+pub struct ExecCx<'w> {
+    pub world: &'w mut World,
+    pub player: Entity,
+    pub uid: Uid,
+    pub quest: QuestId,
+    pub main: MainQuestId,
+}
+
+pub struct ExecParams<'a>(&'a [Box<str>]);
+impl ExecParams<'_> {
+    pub fn u32(&self, i: usize) -> Result<u32, ExecError>;
+    pub fn i32(&self, i: usize) -> Result<i32, ExecError>;
+    /// "a,b;c,d" style lists the data uses for batches and group suites.
+    pub fn pairs(&self, i: usize) -> Result<Vec<(u32, u32)>, ExecError>;
+    pub fn list(&self, i: usize, sep: char) -> Result<Vec<u32>, ExecError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ExecError {
+    #[error("param {index} is {raw:?}, expected {want}")]
+    BadParam { index: usize, raw: Box<str>, want: &'static str },
+    #[error("target refused: {0:?}")]
+    Refused(Retcode),
+}
+```
+
+### Evaluating conditions
+
+```rust
+/// LogicType rules from 058; an unsupported kind is false (gated out unless a GM forced it).
+pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool;
+```
+
+Accept checks run (official `tryAcceptQuestByCond(type, param)`) when a change named in a cond
+handler's `on` happens: 058 looks up `QuestTables::by_accept_cond[(kind, first param)]` for each
+kind listening on that key and pushes `Accept { source: Cond }` for each candidate. A change with
+no natural first param (level, items held) checks every candidate of the kind. After login 058
+also checks every quest once with `QUEST_COND_NONE` semantics (all kinds).
+
+### Applying contents
+
+```rust
+pub enum ContentUpdate { External(QuestTrigger), Internal(InternalTrigger) }
+
+/// For each live Unfinished quest indexed under the trigger's kind: step each matching finish and
+/// fail content, cap at target, notify, then check finish and fail.
+pub(crate) fn apply_update(world: &mut World, player: Entity, update: &ContentUpdate);
+/// Recompute every State content of the quests indexed under `key`.
+pub(crate) fn refresh(world: &mut World, player: Entity, key: RefreshKey);
+```
+
+Rules:
+
+1. Target of a content is `max(count, 1)` (058). An `Event` step adds; a `State` eval sets the
+   counter to `min(eval, target)`; the content holds at `counter >= target`.
+2. Counters only change while the quest is `Unfinished`. A guest in another player's world
+   updates only quests whose main quest allows it (058 single-mode rule).
+3. Changed counters go out in one `QuestProgressUpdateNotify { quest_id, finish_progress_list,
+   fail_progress_list }` per quest per update, before any state change of that quest.
+4. Finish is checked before fail, both through `eval_conds`-style logic over `finish_cond_comb`
+   and `fail_cond_comb` (finish wins, 058).
+5. Default param match is `params[0] == event param`; the table lists the exceptions
+   (`param_str` keys, lists, two-param matches), per the official `Quest::isParamMatch`.
+
+### Running execs
+
+```rust
+/// Data order; a failing exec logs warn! with quest id, exec index and error, and the rest run.
+pub(crate) fn run_execs(world: &mut World, player: Entity, quest: QuestId, execs: &[QuestExec]);
+```
+
+The official server logs and continues on a bad exec (agent, verify `Quest::execAction`); a quest
+never stalls half-way through its exec list. Execs that change other quests push `QuestOp`s, so
+their effects follow the current op (058). Execs that touch the world push an intent; 032 runs
+intents in the same settle (accepted ruling: quest group actions run in the same settle).
+
+Every failed exec is also counted for operators:
+
+```rust
+/// Process-wide, shared by every world through 030's process resource; counts since start.
+#[derive(Debug, Default)]
+pub struct QuestExecFailures(Mutex<BTreeMap<(MainQuestId, QuestExecType), u64>>);
+impl QuestExecFailures {
+    pub fn record(&self, main: MainQuestId, kind: QuestExecType);
+    pub fn snapshot(&self) -> BTreeMap<(MainQuestId, QuestExecType), u64>;
+}
+```
+
+`run_execs` calls `record` beside its `warn!`, and increments the counter
+`open_shen_quest_exec_failures_total` labelled `exec` (the type name; quest ids stay out of the
+labels to bound their number) in the bootstrap crate's metrics registry (030), exported on
+`/metrics`. The per-quest table is read by 058's `report_live` (`quest-report --live`). A
+`std::sync::Mutex` is enough: it is taken once per failure, never across an await.
+
+### Triggers
+
+```rust
+/// Every input that moves a content or re-runs an accept check. Built by 032 routes for world
+/// events, by this crate for player-core events, by leaves for their own events.
+#[derive(Clone, Debug, PartialEq)]
+pub enum QuestTrigger {
+    // world, through 032 routes
+    EnterScene { scene_id: SceneId, world: WorldOwner, kind: SceneKind },
+    LeaveScene { scene_id: SceneId },
+    EnterRegion { scene_id: SceneId, region_id: u32 },
+    LeaveRegion { scene_id: SceneId, region_id: u32 },
+    LeaveQuestSceneRange { quest: QuestId },
+    UnlockTransPoint { scene_id: SceneId, point_id: PointId, point_type: u32 },
+    ManualTransport { scene_id: SceneId, point_id: PointId },
+    /// From 049's `MonsterDied`.
+    KillMonster { monster_id: MonsterId, group_id: GroupId, config_id: ConfigId },
+    GadgetState { group_id: GroupId, config_id: ConfigId, gadget_id: GadgetId, state: u32 },
+    InteractGadget { gadget_id: GadgetId, group_id: GroupId, config_id: ConfigId },
+    /// From 048's `GadgetDied`.
+    GadgetDestroyed { group_id: GroupId, config_id: ConfigId },
+    OpenChest { gadget_id: GadgetId },
+    WorktopSelect { group_id: GroupId, config_id: ConfigId, option: u32 },
+    GroupTrigger { group_id: GroupId, config_id: ConfigId },
+    GroupCleared { group_id: GroupId },
+    LuaNotify { key: Arc<str> },
+    GameHour { day: u32, hour: u32 },
+    TeamDead,
+    SkillCast { skill_id: u32 },
+    EnterDungeon { dungeon_id: DungeonId, kind: DungeonKind },
+    DungeonFailed { dungeon_id: DungeonId },
+    DungeonStatue { dungeon_id: DungeonId },
+    EnterVehicle { gadget_id: GadgetId },
+    // leaves call trigger() themselves
+    TowerLevel { floor: u32, level: u32 },
+    ActivityTrigger { trigger_id: u32, outcome: ActivityOutcome },
+    GcgLevelWin { level_id: u32 },
+    RecipeUnlocked { recipe_id: u32 },
+    FishingSucc { fish_id: u32 },
+    UseWidget { widget_id: u32 },
+    Capture { capture_id: u32, tags: Vec<u32>, materials: Vec<ItemId> },
+    SealBattle { id: u32, result: Arc<str> },
+    Irodori { kind: IrodoriKind, param: u32 },
+}
+
+pub enum SceneKind { World, Room, Dungeon, Home, Other }
+pub enum WorldOwner { Own, Other }
+pub enum DungeonKind { Normal, Rogue }
+pub enum ActivityOutcome { Update, Failed }
+pub enum IrodoriKind { FlowerCombination, PoetryMinProgress, PoetryFilled }
+
+/// The discriminant, used by the index.
+pub enum TriggerKind { /* one per variant above */ }
+
+/// The single public entry: pushes `QuestOp::Update` and the accept checks the trigger implies.
+pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger);
+```
+
+Player-core events never become `QuestTrigger`s: this crate subscribes to `PlayerEvent` and turns
+each kind straight into `refresh(RefreshKey::..)` or an internal update (agent), since no route is
+needed on the same side. Quest-internal and 060 inputs (talk, giving, bargain, hangout, vars, time
+vars, `ADD_QUEST_PROGRESS`) call `apply_update` or `refresh` with internal variants
+`InternalTrigger`:
+
+```rust
+pub(crate) enum InternalTrigger {
+    Talk(TalkId),
+    Plot { kind: QuestContentType, plot_id: u32, add: u32 },   // AddQuestContentProgressReq
+    Giving(u32),
+    Bargain { id: u32, outcome: BargainState },                 // 060
+    CoopPoint { coop: u32, point: u32 },
+    AddProgress { id: u32, count: u32 },
+}
+```
+
+### Refresh keys and the index
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RefreshKey {
+    QuestState, QuestVar(MainQuestId), GlobalVar, TimeVar, Items, Level, OpenState,
+    Scene, Region, LevelTag, Climate, TransPoints, Areas, DungeonRecords, Gadget, Avatar,
+    Giving, DailyTask, Coop, PersonalLine, Bargain, ActivityFacts, CityFacts, GcgFacts,
+    Trigger(TriggerKind),
+}
+
+#[derive(Component, Default)]
+pub(crate) struct QuestIndex {
+    by_trigger: BTreeMap<TriggerKind, BTreeSet<QuestId>>,
+    by_refresh: BTreeMap<RefreshKey, BTreeSet<QuestId>>,
+}
+```
+
+Built on `PlayerPhase::Spawned` from the live quests; a quest is added on start and dropped on
+finish, fail or remove (official `registerEventQuestMap`, `unregisterEventQuestMap`). Facts
+changes map to keys in a `Changed<QuestFacts>` react system that diffs the previous copy.
+
+### Intents (`intent.rs`)
+
+Each implements 020's `Intent` and carries `uid`; 032 registers every executor, world targets
+and leaf targets alike. The list below covers the official exec types; each post-3.4 exec type
+recovered later that needs a world call no listed intent covers adds its own intent here, and 032
+its executor under mechanism 2.
+
+```rust
+pub enum QuestSuite { Next, Index(u32), Random(Vec<u32>) }
+pub enum QuestLuaEvent { QuestStart(QuestId), QuestFinish(QuestId), Notify { param: u32 } }
+
+pub struct RefreshGroupSuite { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
+                               pub suite: QuestSuite }
+pub struct RefreshGroupMonster { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
+pub struct RegisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
+                                  pub suite: Option<u32> }
+pub struct UnregisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
+pub struct CreatePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub template: GroupId,
+                                pub main: MainQuestId }
+pub struct RemovePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
+pub struct NotifyGroupLua { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
+                            pub event: QuestLuaEvent }
+pub struct SetSceneTag { pub uid: Uid, pub scene_id: SceneId, pub tag: u32, pub op: TagOp }
+pub enum TagOp { Add, Del, Reload }   // 032 maps it to 039's TagOp (Del is Remove)
+pub struct ChangeLevelTag { pub uid: Uid, pub scene_id: SceneId, pub level_tag: u32 }
+pub struct SetWeatherArea { pub uid: Uid, pub area_id: u32, pub state: u32 }
+// executor blocked: climate meters need `ConfigClimate`, which no plan reads; 039 only logs it
+pub struct SetClimateArea { pub uid: Uid, pub area_id: u32, pub climate: u32 }
+pub enum QuestLock { Free, Locked }   // 032 maps it to 039's TimeLock
+pub struct LockWeather { pub uid: Uid, pub lock: QuestLock }
+pub struct LockGameTime { pub uid: Uid, pub lock: QuestLock }
+/// 032 calls 039's `set_game_time(world, minute_of_day, extra_days)` for the player's world.
+pub struct SetGameTime { pub uid: Uid, pub minute_of_day: u32, pub extra_days: u32 }
+pub struct RegisterQuestSceneRange { pub uid: Uid, pub quest: QuestId, pub scene_id: SceneId,
+                                     pub center: Vec3, pub radius: f32 }
+pub struct UnregisterQuestSceneRange { pub uid: Uid, pub quest: QuestId }
+// executed by 032 through a leaf function: 062 and 069
+pub struct SetActivityCondState { pub uid: Uid, pub cond_id: u32, pub state: CondActive } // 062
+pub enum CondActive { Active, Inactive }
+pub struct SetAranaraCollection { pub uid: Uid, pub id: u32, pub state: u32 }         // 069
+// blocked: no world plan has a bored play entry point yet (051 defines none)
+pub struct OpenBored { pub uid: Uid, pub bored_id: u32 }
+```
+
+Scene ranges are the `LEAVE_SCENE_RANGE` contents' own params: scene id, radius, and a `param_str`
+such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre (parsed by the row task);
+registered on start, dropped on remove (official `SceneRangeHelper`). Group effects are remembered
+in `QuestBook` only for dynamic groups, which 046 drops on unload and 058 re-pushes on `Spawned`.
+
+Intents run after the quest notify that caused them, in the same settle, so their appear notifies
+follow it in the batch (058 ordering summary).
+
+### Catalog
+
+Columns: 7.2 uses are occurrences in the 7.2 client's `BinOutput/Quest` (finish and fail
+conditions, finish and fail execs) plus fan-seed begin execs; accept uses come from the fan-made
+accept seed, talk uses from talk begin conditions (evaluated by the client, 060). Mode and driver
+are what the handler reads. Stage is when the driver exists. Ref: `G` Grasscutter has a handler,
+`A` AstaPS has one, `-` neither (the 3.4 code is the source in every case).
+
+Selection rule for M5 (agent): every type whose driver is built by the end of M5 (world crates of
+M1 to M4, player-core, this crate). By occurrence that is 44,226 of 47,438 content uses (93%) and
+22,856 of 26,151 exec uses (87%), and 2,979 of 4,507 main quests fully supported (058). The tasks
+of 060 add 3,633; dungeon contents at M7 3,762; leaf types at M8+ 3,879. The remaining 499 main
+quests use post-3.4 types and wait on their recovery (below); the types blocking the most main
+quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
+`SET_MAP_LAYER_UNLOCK_STATE` 87, `SET_IS_GAME_TIME_LOCKED_V2` 58, `BATCH_SET_QUEST_VAR` 50,
+`UNLOCK_AVATAR_TEAM_V2` 44 and `EXIT_VEHICLE` 26, so they are recovered first.
+
+#### Conditions (40 types used by 3.4 code)
+
+| Type | Accept uses | Talk uses | Params | Reads | Stage | Ref |
+|---|---|---|---|---|---|---|
+| `STATE_EQUAL` | 33261 | 28448 | quest id, state | quest state | M5 | GA |
+| `QUEST_GLOBAL_VAR_EQUAL` | 9 | 1423 | key, value | global var | M5 | GA |
+| `QUEST_VAR_EQUAL` | 6 | 1022 | index, value | parent quest var | M5 | GA |
+| `STATE_NOT_EQUAL` | 4 | 67 | quest id, state | quest state | M5 | GA |
+| `PLAYER_LEVEL_EQUAL_GREATER` | 3 | 1 | level | 054 player level | M5 | GA |
+| `PACK_HAVE_ITEM` | 0 | 192 | item id, count | 055 `item::count` | M5 | GA |
+| `QUEST_GLOBAL_VAR_GREATER` | 0 | 55 | key, value | global var | M5 | GA |
+| `QUEST_VAR_GREATER` | 0 | 34 | index, value | parent quest var | M5 | GA |
+| `QUEST_VAR_LESS` | 0 | 34 | index, value | parent quest var | M5 | GA |
+| `ITEM_NUM_LESS_THAN` | 0 | 33 | item id, count | 055 `item::count` | M5 | GA |
+| `PLAYER_CHOOSE_MALE` | 0 | 28 | none | 054 born avatar | M5 | - |
+| `QUEST_GLOBAL_VAR_LESS` | 0 | 21 | key, value | global var | M5 | GA |
+| `OPEN_STATE_EQUAL` | 0 | 5 | open state, value | 054 `OpenStates` | M5 | GA |
+| `LUA_NOTIFY` | 0 | 3 | `param_str` key | the `LuaNotify` key being raised | M5 | GA |
+| `SCENE_LEVEL_TAG_EQ` | 0 | 2 | level tag id | fact `level_tags` | M5 | - |
+| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 0 | element | 056 traveller element unlocks | M5 | - |
+| `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
+| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
+| `COMPLETE_TALK` | 0 | 0 | talk id | 060 current talk (client-accept cond) | M5 | GA |
+| `CUR_CLIMATE` | 0 | 0 | climate area, climate | fact `climates` | M5 | - |
+| `HISTORY_GOT_ANY_ITEM` | 0 | 0 | item id | 055 obtain history | M5 | GA |
+| `PLAYER_ENTER_REGION` | 0 | 0 | region id | fact `regions` | M5 | - |
+| `TIME_VAR_GT_EQ` | 0 | 0 | main quest id, index, seconds | time var, wall clock | M5 | GA |
+| `TIME_VAR_PASS_DAY` | 0 | 0 | main quest id, index, days | time var, 054 `DailyRules` | M5 | GA |
+| `ITEM_GIVING_FINISHED` | 2 | 26 | giving id | 060 giving | M5+ | GA |
+| `ITEM_GIVING_ACTIVED` | 0 | 643 | giving id | 060 giving | M5+ | - |
+| `DAILY_TASK_VAR_EQ` | 0 | 32 | task id, index, value | 060 daily task vars | M5+ | - |
+| `DAILY_TASK_VAR_GT` | 0 | 9 | task id, index, value | 060 daily task vars | M5+ | - |
+| `DAILY_TASK_VAR_LT` | 0 | 3 | task id, index, value | 060 daily task vars | M5+ | - |
+| `DAILY_TASK_START` | 0 | 0 | task id | 060 daily task | M5+ | - |
+| `MAIN_COOP_ENTER_SAVE_POINT` | 0 | 0 | coop id, save point | 060 hangout | M5+ | - |
+| `MAIN_COOP_START` | 0 | 0 | coop id | 060 hangout | M5+ | GA |
+| `PERSONAL_LINE_UNLOCK` | 0 | 0 | personal line id | 060 personal line | M5+ | GA |
+| `ACTIVITY_COND` | 6 | 0 | activity cond id | fact `activity_conds` (062) | M8+ | GA |
+| `ACTIVITY_END` | 5 | 0 | activity id | fact `activity_ended` (062) | M8+ | GA |
+| `CITY_LEVEL_EQUAL_GREATER` | 0 | 1 | city id, level | fact `city_levels` (069) | M8+ | - |
+| `ACTIVITY_SCHEDULE_OPEN_AND_COND` | 0 | 0 | activity id, cond id | facts `activity_open`, `activity_conds` | M8+ | - |
+| `ARANARA_COLLECTION_STATE_EQ` | 0 | 0 | collection id, state | fact `aranara_states` (069) | M8+ | - |
+| `CITY_REPUTATION_REQUEST` | 0 | 0 | city id, request id | fact `reputation_requests` (069) | M8+ | - |
+| `GCG_EXP_OVERFLOW` | 0 | 0 | none | fact `gcg_exp_overflow` (074) | M8+ | - |
+
+#### Contents (79 types used by 3.4 code)
+
+| Type | 7.2 uses | Mode | Params | Driver | Stage | Ref |
+|---|---|---|---|---|---|---|
+| `COMPLETE_TALK` | 16462 | Event | talk id | 060 talk finish (internal) | M5 | GA |
+| `LUA_NOTIFY` | 6801 | Event | `param_str` key | `LuaNotify { key }` (053 `AddQuestProgress`) | M5 | GA |
+| `FINISH_PLOT` | 6797 | Client | plot id | `AddQuestContentProgressReq` | M5 | GA |
+| `QUEST_STATE_EQUAL` | 3581 | State | quest id, state | quest state change (internal) | M5 | GA |
+| `LEAVE_SCENE` | 1997 | State | scene id | `LeaveScene`; fact `scene_id` | M5 | GA |
+| `LEAVE_SCENE_RANGE` | 1004 | State | scene id, radius, `param_str` centre | `LeaveQuestSceneRange { quest }` | M5 | - |
+| `ANY_MANUAL_TRANSPORT` | 974 | Event | none | `ManualTransport { scene_id, point_id }` | M5 | GA |
+| `GADGET_STATE_CHANGE` | 927 | State | gadget state, group id, config id | `GadgetState { group_id, config_id, state }` | M5 | - |
+| `ENTER_MY_WORLD` | 872 | Event | none | `EnterScene` with `WorldOwner::Own` | M5 | GA |
+| `GAME_TIME_TICK` | 817 | State | `param_str` hour window, days | `GameHour { day, hour }` (039 `GameHourPassed`) | M5 | GA |
+| `TEAM_DEAD` | 633 | Event | none | `TeamDead` (043 team wipe) | M5 | A |
+| `ADD_QUEST_PROGRESS` | 558 | Event | progress id | exec `ADD_QUEST_PROGRESS` (internal) | M5 | GA |
+| `NOT_FINISH_PLOT` | 517 | Client | plot id | `AddQuestContentProgressReq` | M5 | GA |
+| `OBTAIN_ITEM` | 468 | State | item id | 054 `ItemsObtained`, `ItemsLost`; 055 count | M5 | GA |
+| `QUEST_VAR_EQUAL` | 432 | State | index, value | quest var write (internal) | M5 | GA |
+| `QUEST_GLOBAL_VAR_EQUAL` | 320 | State | key, value | global var write (internal) | M5 | - |
+| `TIME_VAR_PASS_DAY` | 190 | State | index, days | time var timer (internal) | M5 | GA |
+| `INTERACT_GADGET` | 184 | Event | gadget id | `InteractGadget { gadget_id }` (048) | M5 | GA |
+| `TRIGGER_FIRE` | 145 | Event | trigger config id | `GroupTrigger { group_id, config_id }` (046 `GroupTriggerFired`) | M5 | GA |
+| `SCENE_LEVEL_TAG_EQ` | 93 | State | level tag id | fact `level_tags` | M5 | - |
+| `ENTER_ROOM` | 88 | Event | scene id | `EnterScene` (room scene) | M5 | GA |
+| `UNLOCK_TRANS_POINT` | 72 | State | scene id, point id | `UnlockTransPoint`; 057 `is_point_unlocked` | M5 | GA |
+| `ITEM_LESS_THAN` | 53 | State | item id | 054 `ItemsLost`, `ItemsObtained`; 055 count | M5 | GA |
+| `ENTER_MY_WORLD_SCENE` | 44 | Event | scene id | `EnterScene` with `WorldOwner::Own` | M5 | GA |
+| `CLEAR_GROUP_MONSTER` | 40 | Event | group id | `GroupCleared { group_id }` (046 `GroupMonstersCleared`) | M5 | GA |
+| `COMPLETE_ANY_TALK` | 31 | Event | `param_str` talk id list | 060 talk finish (internal) | M5 | GA |
+| `QUEST_VAR_GREATER` | 31 | State | index, value | quest var write (internal) | M5 | GA |
+| `QUEST_STATE_NOT_EQUAL` | 20 | State | quest id, state | quest state change (internal) | M5 | GA |
+| `QUEST_GLOBAL_VAR_GREATER` | 16 | State | key, value | global var write (internal) | M5 | - |
+| `TIME_VAR_GT_EQ` | 13 | State | index, seconds | time var timer (internal) | M5 | GA |
+| `LEAVE_SCENE_RANGE_AND_ROOM` | 8 | State | room scene id | `LeaveQuestSceneRange`, `LeaveScene` | M5 | - |
+| `PLAYER_LEVEL_UP` | 8 | State | level | 054 `LevelUp` | M5 | GA |
+| `QUEST_VAR_LESS` | 7 | State | index, value | quest var write (internal) | M5 | GA |
+| `MONSTER_DIE` | 6 | Event | monster id | `KillMonster` | M5 | GA |
+| `DESTROY_GADGET` | 5 | Event | config id | `GadgetDestroyed { group_id, config_id }` (048) | M5 | GA |
+| `USE_ITEM` | 5 | Event | item id | 054 `ItemUsed` | M5 | GA |
+| `SKILL` | 3 | Event | skill id | `SkillCast { skill_id }` (044) | M5 | GA |
+| `OBTAIN_VARIOUS_ITEM` | 2 | Event | item id list | 054 `ItemsObtained` | M5 | - |
+| `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | State | material type | 054 `ItemsObtained`; 055 count | M5 | - |
+| `QUEST_GLOBAL_VAR_LESS` | 1 | State | key, value | global var write (internal) | M5 | - |
+| `KILL_MONSTER` | 0 | Event | monster id | `KillMonster { monster_id, group_id, config_id }` | M5 | GA |
+| `NICK_NAME` | 0 | Event | none | 054 `ProfileChanged { Nickname }` | M5 | - |
+| `OPEN_CHEST_WITH_GADGET_ID` | 0 | Event | gadget id | `OpenChest { gadget_id }` | M5 | - |
+| `PATTERN_GROUP_CLEAR_MONSTER` | 0 | Event | pattern group id | `GroupCleared` on a pattern group | M5 | - |
+| `UNLOCK_AREA` | 0 | State | scene id, area id | 054 `AreaUnlocked` | M5 | GA |
+| `UNLOCK_TRANS_POINT_WITH_TYPE` | 0 | State | scene id, point type | `UnlockTransPoint`; 057 point list | M5 | - |
+| `WORKTOP_SELECT` | 0 | Event | config id, `param_str` option | `WorktopSelect { config_id, option }` (048) | M5 | GA |
+| `MAIN_COOP_ENTER_SAVE_POINT` | 665 | State | coop id, save point | 060 hangout (internal) | M5+ | - |
+| `FINISH_ITEM_GIVING` | 596 | Event | giving id | 060 giving (internal) | M5+ | GA |
+| `MAIN_COOP_ENTER_ANY_SAVE_POINT` | 32 | Event | coop id | 060 hangout (internal) | M5+ | - |
+| `BARGAIN_FAIL` | 11 | Event | bargain id | 060 bargain (internal) | M5+ | GA |
+| `BARGAIN_SUCC` | 11 | Event | bargain id | 060 bargain (internal) | M5+ | GA |
+| `ITEM_LESS_THAN_BARGAIN` | 3 | State | bargain id | 060 bargain (internal) | M5+ | GA |
+| `FAIL_DUNGEON` | 777 | State | dungeon id | `DungeonFailed` (050 settle) | M7 | GA |
+| `ENTER_DUNGEON` | 288 | Event | dungeon id | `EnterDungeon` (050 `DungeonStarted`) | M7 | GA |
+| `FINISH_DUNGEON` | 22 | State | dungeon id | 054 `DungeonFinished`; 057 records | M7 | GA |
+| `ENTER_ROGUE_DUNGEON` | 11 | Event | dungeon id | `EnterDungeon` with `DungeonKind::Rogue` | M7 | - |
+| `DUNGEON_OPEN_STATUE` | 0 | Event | dungeon id | `DungeonStatue` (050) | M7 | - |
+| `FINISH_DAILY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
+| `FINISH_TOWER_LEVEL` | 0 | Event | floor, level | 070 calls `trigger` | M7 | - |
+| `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
+| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity trigger id | 062 calls `trigger` | M8+ | - |
+| `GCG_LEVEL_WIN` | 30 | Event | gcg level id | 074 calls `trigger` | M8+ | - |
+| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
+| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
+| `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
+| `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
+| `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
+| `UNLOCKED_RECIPE` | 4 | State | recipe id | 068 calls `trigger` | M8+ | - |
+| `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
+| `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
+| `NOT_UNLOCKED_RECIPE` | 3 | State | recipe id | 068 calls `trigger` | M8+ | - |
+| `CITY_LEVEL_UP` | 2 | State | city id, level | fact `city_levels` (069) | M8+ | - |
+| `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
+| `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
+| `USE_WIDGET` | 1 | Event | widget id | 072 calls `trigger` | M8+ | - |
+| `CAPTURE_SUCC` | 0 | Event | capture id | leaf capture calls `trigger` | M8+ | - |
+| `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list | leaf capture calls `trigger` | M8+ | - |
+| `SEAL_BATTLE_RESULT` | 0 | Event | id, `param_str` result | 062 calls `trigger` | M8+ | - |
+
+Notes on the content table (agent, each to verify against `Quest::isParamMatch` and
+`Quest::refreshProgress` in the task that implements it):
+
+- `GAME_TIME_TICK`: `param_str` holds the hour window `start,end` (may wrap midnight) and the
+  counter counts distinct game days the player saw inside it (official
+  `isGameTimeTickParamMatch`).
+- `LEAVE_SCENE_RANGE`: the range is the content's own scene id, radius and centre; 039's
+  executor of `RegisterQuestSceneRange` emits `LeftQuestSceneRange { uid, quest }`, which 032
+  routes here.
+- `KILL_MONSTER` and `MONSTER_DIE` both count kills by monster id; the official difference is
+  whether the killer must be the player (`KILL_MONSTER`) or any death counts (`MONSTER_DIE`).
+- `OBTAIN_ITEM` progress is the held count, not the amount gained, so items held before the quest
+  started count at once; `ITEM_LESS_THAN` holds while the held count is below `params[1]`.
+- `FINISH_DUNGEON` is state: a dungeon passed before the quest started counts, from 057's records.
+
+#### Execs (74 types used by 3.4 code)
+
+| Type | 7.2 uses | Params | Effect | Stage | Ref |
+|---|---|---|---|---|---|
+| `ROLLBACK_QUEST` | 3996 | quest id | internal `RollbackParent` (refused while the current avatar is dead) | M5 | GA |
+| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group id | intent `UnregisterDynamicGroup` | M5 | GA |
+| `REFRESH_GROUP_SUITE` | 3020 | scene id, `group;suite` list | intent `RefreshGroupSuite` | M5 | GA |
+| `NOTIFY_GROUP_LUA` | 2833 | scene id, group id | intent `NotifyGroupLua` | M5 | GA |
+| `ADD_QUEST_PROGRESS` | 1685 | progress id, count | internal `ContentUpdate` | M5 | GA |
+| `SET_QUEST_GLOBAL_VAR` | 1624 | key, value | internal `set_global_var` | M5 | GA |
+| `REMOVE_TRIAL_AVATAR` | 801 | trial avatar ids | 056 `trial::remove` per id | M5 | GA |
+| `DEL_PACK_ITEM` | 586 | item id, count | 055 `check_cost` then `pay`, `QUEST_ITEM` | M5 | GA |
+| `DEL_ALL_SPECIFIC_PACK_ITEM` | 410 | item id | 055 `check_cost` of the held count, `pay` | M5 | A |
+| `SET_GAME_TIME` | 409 | hour | intent `SetGameTime` (039 through 032) | M5 | A |
+| `LOCK_POINT` | 346 | scene id, point id | 057 `scene_progress::lock_point` | M5 | A |
+| `UNLOCK_POINT` | 322 | scene id, point id | 057 `scene_progress::record_point` | M5 | GA |
+| `SET_QUEST_VAR` | 319 | index, value | internal | M5 | GA |
+| `SET_WEATHER_GADGET` | 316 | weather area id, state | intent `SetWeatherArea` | M5 | A |
+| `INC_QUEST_GLOBAL_VAR` | 285 | key, delta | internal | M5 | GA |
+| `DEL_SCENE_TAG` | 278 | scene id, tag id | intent `SetSceneTag` | M5 | A |
+| `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
+| `INC_QUEST_VAR` | 244 | index, delta | internal | M5 | GA |
+| `INIT_TIME_VAR` | 220 | index | internal | M5 | GA |
+| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
+| `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::set_map_area` | M5 | A |
+| `REGISTER_DYNAMIC_GROUP` | 173 | scene id, group id, suite | intent `RegisterDynamicGroup`; `QuestBook` record | M5 | GA |
+| `MODIFY_WEATHER_AREA` | 155 | weather area id, 0 or 1 | intent `SetWeatherArea` | M5 | - |
+| `SET_IS_GAME_TIME_LOCKED` | 130 | 0 or 1 | 054 `set_prop(IsGameTimeLocked)`; intent `LockGameTime` (039) | M5 | GA |
+| `UPDATE_PARENT_QUEST_REWARD_INDEX` | 95 | index | internal | M5 | - |
+| `UNLOCK_AREA` | 75 | scene id, area id | 057 `scene_progress::unlock_area` | M5 | GA |
+| `ROLLBACK_PARENT_QUEST` | 70 | main quest id | internal `RollbackParent` to the first child | M5 | GA |
+| `CLEAR_TIME_VAR` | 69 | index | internal | M5 | GA |
+| `CHANGE_SCENE_LEVEL_TAG` | 58 | scene id, level tag id | intent `ChangeLevelTag` | M5 | - |
+| `GRANT_TRIAL_AVATAR` | 51 | trial avatar id | 056 `trial::grant(.., TrialGrant::Quest { main_quest })` | M5 | GA |
+| `UNHIDE_SCENE_POINT` | 46 | scene id, point id | 057 `scene_progress::set_point_hidden` | M5 | - |
+| `SET_OPEN_STATE` | 34 | open state, value | 054 `open_state::set` | M5 | GA |
+| `DEL_PACK_ITEM_BATCH` | 23 | `id,count` list | 055 `check_cost` then `pay` | M5 | GA |
+| `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` | 21 | group id | intent `RefreshGroupSuite` with `QuestSuite::Next` | M5 | - |
+| `REGISTER_DYNAMIC_GROUP_ONLY` | 17 | scene id, group id | intent `RegisterDynamicGroup` with no suite | M5 | - |
+| `MODIFY_CLIMATE_AREA` | 14 | climate area id, climate | intent `SetClimateArea`; 039's executor only logs (blocked) | M5 | - |
+| `RANDOM_QUEST_VAR` | 14 | index, min, max | internal, `WorldRng` | M5 | GA |
+| `RANDOM_CLOSED_QUEST_VAR` | 11 | index, value list | internal, `WorldRng` | M5 | - |
+| `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group;suite,suite` list | intent `RefreshGroupSuite` with `QuestSuite::Random(list)` | M5 | A |
+| `HIDE_SCENE_POINT` | 8 | scene id, point id | 057 `scene_progress::set_point_hidden` | M5 | - |
+| `OPTIONAL_REVIVAL_TEAM` | 5 | hp percent | intent `ReviveAvatar` per dead team avatar | M5 | - |
+| `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
+| `LOCK_AVATAR_TEAM` | 4 | none | 057 `team::lock(TeamLockBy::Quest(main))`; parent `TeamLock` | M5 | - |
+| `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` | 3 | trial avatar id | 056 `trial::grant`, 057 `team::lock` | M5 | - |
+| `REFRESH_GROUP_MONSTER` | 3 | scene id, group id | intent `RefreshGroupMonster` | M5 | GA |
+| `CHANGE_AVATAR_ELEMET` | 2 | element | 056 `check_change_element_to` then `change_element` | M5 | GA |
+| `DEC_QUEST_VAR` | 2 | index, delta | internal | M5 | GA |
+| `UNLOCK_PLAYER_WORLD_SCENE` | 2 | scene id | 057 `scene_progress::unlock_scene` | M5 | A |
+| `ADD_CUR_AVATAR_ENERGY` | 1 | none | intent `AddAvatarEnergy` (full) on the current avatar | M5 | GA |
+| `SET_IS_FLYABLE` | 1 | 0 or 1 | 054 `set_prop(IsFlyable)` | M5 | GA |
+| `SET_IS_WEATHER_LOCKED` | 1 | 0 or 1 | intent `LockWeather` | M5 | A |
+| `CREATE_PATTERN_GROUP` | 0 | scene id, template group | intent `CreatePatternGroup` | M5 | - |
+| `DEC_QUEST_GLOBAL_VAR` | 0 | key, delta | internal | M5 | GA |
+| `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids | 056 `trial::grant`, 057 `team::lock` | M5 | - |
+| `LOCK_FORCE` | 0 | scene id, force id | 057 `scene_progress::set_force` | M5 | - |
+| `LOCK_PLAYER_WORLD_SCENE` | 0 | scene id | 057 `scene_progress::lock_scene` | M5 | - |
+| `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` | 0 | group id | intent `RefreshGroupSuite` | M5 | - |
+| `RELOAD_SCENE_TAG` | 0 | scene id | intent `SetSceneTag` | M5 | - |
+| `REMOVE_PATTERN_GROUP` | 0 | pattern group id | intent `RemovePatternGroup` | M5 | - |
+| `SET_IS_TRANSFERABLE` | 0 | 0 or 1 | 054 `set_prop(IsTransferable)` | M5 | - |
+| `UNLOCK_FORCE` | 0 | scene id, force id | 057 `scene_progress::set_force` | M5 | - |
+| `NOTIFY_DAILY_TASK` | 451 | task id, finish | 060 `daily::on_quest_notify` | M5+ | - |
+| `SET_DAILY_TASK_VAR` | 68 | task id, index, value | 060 `daily::set_var` | M5+ | - |
+| `INC_DAILY_TASK_VAR` | 34 | task id, index, delta | 060 `daily::set_var` | M5+ | - |
+| `STOP_BARGAIN` | 23 | bargain id | 060 `bargain::stop` | M5+ | GA |
+| `DEACTIVE_ITEM_GIVING` | 20 | giving id | 060 `giving::deactivate` | M5+ | GA |
+| `ACTIVE_ITEM_GIVING` | 14 | giving id | 060 `giving::activate` | M5+ | GA |
+| `DEC_DAILY_TASK_VAR` | 0 | task id, index, delta | 060 `daily::set_var` | M5+ | - |
+| `FAIL_MAINCOOP` | 0 | coop id | 060 `coop::fail` | M5+ | - |
+| `START_BARGAIN` | 0 | bargain id | 060 `bargain::start` | M5+ | GA |
+| `MODIFY_ARANARA_COLLECTION_STATE` | 31 | collection id, state | intent `SetAranaraCollection` (032 calls 069) | M8+ | - |
+| `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` (032 calls 062) | M8+ | - |
+| `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` | M8+ | - |
+| `OPEN_BORED` | 0 | bored id | intent `OpenBored`, blocked (no world entry point) | M8+ | - |
+
+Notes on the exec table (agent):
+
+- `ROLLBACK_QUEST` is the most used exec: a fail exec that returns the parent to a checkpoint.
+  The official handler refuses while the current avatar is dead (waits for revive) and 058's
+  rollback refuses in multiplayer for single-mode quests.
+- `REFRESH_GROUP_SUITE` params are `scene id` and a `group,suite;group,suite` list; one intent per
+  pair. `REGISTER_DYNAMIC_GROUP` records `(scene, group, suite)` in `QuestBook.dynamic_groups`
+  before pushing; `UNREGISTER_DYNAMIC_GROUP` removes the record.
+- `DEL_PACK_ITEM` with too few items removes what is held (official `subItem` clamps), so it runs
+  `check_cost(Cost(vec![(item, min(held, count))]), QUEST_ITEM)` and `pay`; it never fails the
+  exec. 055 has no remove primitive; every removal is this pair.
+- Trial avatars granted by a quest are removed by `trial::remove_by_grant(TrialGrant::Quest
+  { main_quest })` when the parent ends, as well as by `REMOVE_TRIAL_AVATAR`.
+- `LOCK_AVATAR_TEAM` records the lock on the parent so finishing, failing or canceling the parent
+  unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official `ParentQuest::setIsLockTeam`).
+- `SET_GAME_TIME` takes an hour of day; it pushes `SetGameTime { minute_of_day: hour * 60,
+  extra_days: 0 }`, and 032 calls 039's `set_game_time`, which never moves backwards.
+- `MODIFY_CLIMATE_AREA` keeps its entry, so its quests still run; the climate change is lost
+  until a world plan reads `ConfigClimate` (039 logs the intent).
+- `OPEN_BORED` stays blocked until a world plan defines a bored play entry point; quests using it
+  are reported by `quest-report`.
+
+Unused 3.4 names (no handler needed, no 7.2 use): every other name of the 3.4 enums, among them
+cond `QUEST_COND_NONE`, content `QUEST_CONTENT_NONE`, exec `ACTIVATE_SCANNING_PIC`. The gate blocks
+them like any other unsupported type should a pack ever use one.
+
+#### Types added after 3.4 (recovered from the 7.2 client)
+
+These have no official source. Each is recovered where the evidence makes its meaning
+unambiguous, and gets an entry with `provenance: Provenance::Recovered`; until then it has no
+entry and blocks its main quests. Evidence, strongest first:
+
+1. The 7.2 client's own code for the type. The client evaluates talk begin conds and shows quest
+   progress itself, so static analysis of the 7.2 client (the obfuscated cond, content and exec
+   enums are located by their member names, then their uses followed) or runtime inspection
+   names what a type reads and compares.
+2. The 7.2 data: the param shapes of every use (`BinOutput/Quest`, the talk tables, the fan seed),
+   which table each param's ids resolve in, and the quest steps around each use.
+3. A 3.4 sibling the name extends (`_NOT_EQUAL`, `_GREATER`, `_LESS`, `_EQUAL`, `_V2`, `BATCH_`,
+   `UNIQUE_`): the sibling's official code is the base, changed only where the name and the
+   evidence of 1 and 2 say so.
+
+A type counts as recovered when the evidence fixes what it reads, how each param is used, its
+refresh keys, and for a content whether it is `Event` or `State` driven. If two readings fit, it is
+not recovered and stays reported. Each recovered row of the catalog gains an "Evidence" note
+(client function or data pattern), and its most used quest gets an in-game check. A recovered type
+whose subject is a system no plan builds yet (for example the Abyss war, holy soil and Snezhnaya
+train types) gets its entry with `Needs::Plugin` of the plan that builds it, so the gate reports
+`NeedsPlugin` rather than `Unsupported`. A recovered exec type that targets a world crate is
+handled like an official one: its handler pushes an intent defined in `player_quest::intent`
+(`intent.rs`, below), added with the type's entry, and 032 adds the executor under mechanism 2;
+an intent already listed is reused when it covers the call.
+
+Recovery order (agent; a work list, not a ruling on meaning):
+
+- Siblings whose 7.2 param shapes match the sibling's, first. Observed shapes: cond and content
+  `QUEST_GLOBAL_VAR_NOT_EQUAL` (key, value), `QUEST_VAR_NOT_EQUAL` (index, value),
+  `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER`, `ITEM_NUM_LESS` (item id, count), content
+  `PARENT_QUEST_STATE_EQUAL` (main quest id, state), content `PRESENT_AT_SPECIFIC_SCENE` (scene
+  id; sibling `LEAVE_SCENE`), exec `SET_OPEN_STATE_V2` (open state, value), `BATCH_SET_OPEN_STATE`
+  (comma lists of open states and values), `BATCH_SET_QUEST_VAR` (index, value),
+  `SET_IS_GAME_TIME_LOCKED_V2` (0 or 1), `UNLOCK_AVATAR_TEAM_V2` (none), `LOCK_AVATAR_TEAM_V2`
+  (a flag, then avatar ids), the `GRANT_TRIAL_AVATAR_*_V2` pair, `UNIQUE_RANDOM_QUEST_VAR`,
+  `CLEAR_INFERENCE_PAGE_DATA` (058 clears pages), `CHANGE_CURRENT_AVATAR`; conds
+  `PACK_HAVE_ANY_ITEM`, `PACK_HAVE_ITEM_WITH_ID`, `PLAYER_HAVE_AVATAR`,
+  `PLAYER_CURRENT_AVATAR`, `PLAYER_CURRENT_NOT_AVATAR`, `PLAYER_TEAM_CONTAINS_AVATAR`,
+  `PLAYER_TEAM_NOT_CONTAINS_AVATAR`, `AVATAR_LEVEL_EQUAL_GREATER`, `AVATAR_FETTER_EQUAL_GREATER`,
+  `OPEN_STATE_EQUAL_V2`, `PLAYER_LEAVE_REGION`, `SCENE_TAG`, `WORLD_LEVEL_REACH`,
+  `PARENT_QUEST_NOT_EXIST`, `QUEST_STATE_NOT_EQUAL`; content `UNLOCK_ANY_TRANS_POINT`.
+- Types of a system another plan builds, recovered with that system: mirror avatar teams
+  (`UNLOCK_MIRROR_AVATAR_TEAM`, `LOCK_MIRROR_AVATAR_TEAM`, the `_DUNGEON_MIRROR_` pair) with 056's
+  mirror avatars; vehicles (`ENTER_VEHICLE`, `EXIT_VEHICLE`, `CLEAR_VEHICLE`, `CREATE_VEHICLE`,
+  `LEAVE_VEHICLE`, the `_FEATURE_TAG_VEHICLE` types, `IN_VEHICLE`, `IN_VEHICLE_BY_FEATURETAG`)
+  with 048's vehicle gadgets; achievements (`ACHIEVEMENT_ISACHIEVED`, `ACHIEVEMENT_STATE_EQUAL`)
+  with 067; `ACTIVITY_*` types with the 062 kind that owns them; persistent dungeons
+  (`ACTIVATE_PERSISTENT_DUNGEON_SCENE`, `CLEAR_PERSISTENT_DUNGEON_SCENE`,
+  `MODIFY_DUNGEON_EXIT_POINT`,
+  the `DEFERRED_DUNGEON_*` execs) with 050; `FINISH_ANY_FOOD_COOK` with 068.
+- Everything else, by client analysis. Map layers (`SET_MAP_LAYER_UNLOCK_STATE`,
+  `SHOW_MAP_LAYER_GROUP`) have no owning plan; their state goes beside 057's scene progress once
+  recovered.
+
+Conditions (97):
+
+`QUEST_GLOBAL_VAR_NOT_EQUAL` 86, `IN_VEHICLE_BY_FEATURETAG` 82, `QUEST_STATE_NOT_EQUAL` 70,
+`STATE_INTERVAL` 45, `PACK_HAVE_ANY_ITEM` 40, `PACK_HAVE_ITEM_WITH_ID` 40, `PLAYER_CURRENT_AVATAR`
+38, `GROUP_GADGET_STATE_EQUALS` 33, `EVENT_ITEM_LOCK_STATE_EQUAL` 29, `PLAYER_TEAM_CONTAINS_AVATAR`
+26, `ITEM_NUM_GREATER` 23, `STORY_GLOBAL_VALUE` 16, `ITEM_NUM_EQUAL` 15, `ITEM_NUM_LESS` 14,
+`QUEST_CHECK_RESULT` 14, `IN_VEHICLE` 12, `PLAYER_CURRENT_NOT_AVATAR` 12, `STORYBOARD_RUNNING` 10,
+`EVENT_ITEM_SUBMIT_STATE_EQUAL` 6, `QUEST_CHECK_NOT_VALUE` 4, `QUEST_CHECK_VALUE` 4,
+`QUEST_VAR_NOT_EQUAL` 4, `AVATAR_FETTER_EQUAL_GREATER` 2, `PLAYER_HAVE_AVATAR` 2,
+`PLAYER_TEAM_NOT_CONTAINS_AVATAR` 2, `PRESENT_AT_SPECIFIC_SCENE` 2,
+`WEAPON_IS_ARKHE_OUSIA_OR_PNEUMA` 2, `ABYSS_WAR_ACCOUNT_DATA_IN_INTERVAL`,
+`ABYSS_WAR_LEVEL_STATE_EQUAL`, `ACHIEVEMENT_ISACHIEVED`, `ACHIEVEMENT_STATE_EQUAL`,
+`ACTIVITY_AKA_FES_REASONING_QUEST_NUM`, `ACTIVITY_ALCHEMY_SIM_EXAM_CAN_SUBMIT`,
+`ACTIVITY_ALCHEMY_SIM_LOCK_STAGE`, `ACTIVITY_ALCHEMY_SIM_STATE`, `ACTIVITY_BLESSING_V2_HAVE_REWARD`,
+`ACTIVITY_COND_MEET_OR_END`, `ACTIVITY_CUSTOM`, `ACTIVITY_GCG_PVE_HARD_REFRESH`,
+`ACTIVITY_GCG_PVE_HARD_REWARD_CAN_TAKE`, `ACTIVITY_GCG_PVE_INFINITE_REFRESH`,
+`ACTIVITY_GCG_PVE_INFINITE_REWARD_CAN_TAKE`, `ACTIVITY_GCG_PVE_PUZZLE_REFRESH`,
+`ACTIVITY_GCG_PVE_PUZZLE_REWARD_CAN_TAKE`, `ACTIVITY_JOURNEY_GCG_PICK_STAGE_STATE_EQ`,
+`ACTIVITY_NPC_BORN`, `ANECDOTE_STATE_EQUALS`, `ANY_TALK_FINISH_SAVED`, `AQUARIUM_TASK_MEET`,
+`AVATAR_LEVEL_EQUAL_GREATER`, `CURATORIUM_INTELLIGENCE_FINISH_SCAN`, `CURATORIUM_STAFF_BOARD_SCENE`,
+`DANICA_DINNER_FOCUS_TARGET_TRIGGERED`, `DANICA_DINNER_LOOK_UP_COUNT_EQUAL_GREATER`,
+`EVENT_ARCHIVE_STATE_EQUAL`, `EXTERNAL_SYSTEM_UNLOCK`, `FATUI_KILL_COUNT_LESS`,
+`FINISH_ANY_LEY_LINE_CHALLENGE`, `FINISH_ROLE_COMBAT_ROUND`, `FLOWER_TASK_ACTIVE`,
+`GALLANT_PATH_REWARD_CAN_GET`, `HAS_FINISH_MET_NPC`, `HOMEWORLD_COIN_REACH_MAXIMUM`,
+`INSTRUMENT_TRIAL`, `INTELLIGENCE_SHOP_ITEM_HAS_BOUGHT`, `ITEM_EXCHANGE_FINISH`,
+`LANV6_SHOP_CAN_BUY`, `MARIONETTE_TASK_ACTIVE`, `NICOLE_TASK_ACTIVE`, `ODETTE_TASK_ACTIVE`,
+`OFFERING_LEVEL_EQUAL_GREATER`, `OFFERING_PARI_NEW`, `OPEN_STATE_EQUAL_V2`,
+`PARENT_QUEST_NOT_EXIST`, `PASS_ROLE_COMBAT_DIFFICULTY`, `PASS_ROLE_COMBAT_ROUND`,
+`PLAYER_ENTER_CITY`, `PLAYER_ENTER_FIRST_AREA`, `PLAYER_ENTER_SECOND_AREA`, `PLAYER_LEAVE_REGION`,
+`PLAYER_ON_SNEZHNAYA_TRAIN`, `REPUTATION_SNEZ_TASK_ACTIVE`, `ROLE_COMBAT_HAS_DIFFICULTY_LEVEL`,
+`ROLE_COMBAT_NPC_RANDOM_VALUE`, `SCENERY_STATE_EQUAL`, `SCENE_TAG`, `SHOP_NEW_FORMULA_GOODS`,
+`SHOP_NEW_GADGET_GOODS`, `SNEZHNAYA_QUEST_WEAPON_UPGRADED`, `SNEZHNAYA_QUEST_WEAPON_UPGRADED_LEVEL`,
+`SNEZHNAYA_TRAIN_NEW_STATION_UNLOCK`, `STORY_REFRESH_POINT_MEET`, `TALK_FINISH_SAVED`,
+`TIME_VAR_PASS_REFRESH_POLICY`, `TPS_GLASSES_CHAT_PROGRESS_EQUAL`, `TRIBAL_CHAPTER_UNLOCK`,
+`WORLD_LEVEL_REACH`.
+
+Contents (35):
+
+`PRESENT_AT_SPECIFIC_SCENE` 359, `SCENERY_STATE_EQUAL` 51, `ITEM_NUM_EQUAL` 25,
+`PARENT_QUEST_STATE_EQUAL` 22, `QUEST_GLOBAL_VAR_NOT_EQUAL` 22, `LEAVE_VEHICLE` 20,
+`ABYSS_WAR_LEVEL_STATE_EQUAL` 18, `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` 18, `QUEST_CHECK_EQUAL` 10,
+`TIME_VAR_PASS_REFRESH_POLICY` 10, `FINISH_ANY_FOOD_COOK` 8, `EVENTS_ITEM_STATUS` 6,
+`ITEM_NUM_GREATER` 6, `LEAVE_FEATURE_TAG_VEHICLE` 6, `ENTER_FEATURE_TAG_VEHICLE` 5, `SHOP_SELL_OUT`
+5, `UNLOCK_ANY_TRANS_POINT` 5, `EXHIBITION_ACCUMULATE_GT_EQ` 4, `GCG_GUIDE_PROGRESS` 4,
+`ACTIVITY_END` 3, `AVATAR_CAPTURE_ANIMAL` 3, `PLACE_NOT_OCCUPIED` 3, `PLACE_OCCUPIED` 3,
+`QUEST_VAR_NOT_EQUAL` 3, `CALL_PLAYER_TRAIN_IN_RANGE` 2, `ACHIEVEMENT_ISACHIEVED` 1,
+`ACHIEVEMENT_STATE_EQUAL` 1, `ITEM_NUM_LESS` 1, `MISC_RENAME_COMPLETE` 1, `SPECIFIC_WIDGET_ATTACHED`
+1, `ABYSS_WAR_ACCOUNT_DATA_IN_INTERVAL`, `AVATAR_FETTER_EQUAL_GREATER`, `PLAYER_HAVE_AVATAR`,
+`QUEST_CHECK_VALUE`, `TPS_GLASSES_CHAT_PROGRESS_EQUAL`.
+
+Execs (66):
+
+`UNLOCK_MIRROR_AVATAR_TEAM` 1106, `SET_IS_GAME_TIME_LOCKED_V2` 227, `SET_MAP_LAYER_UNLOCK_STATE`
+226, `UNLOCK_AVATAR_TEAM_V2` 164, `BATCH_SET_QUEST_VAR` 155, `ADD_ABYSS_WAR_ACCOUNT_DATA` 79,
+`EXIT_VEHICLE` 67, `SET_ABYSS_WAR_LEVEL_STATE` 44, `UNLOCK_EVENTS_ITEM` 43,
+`SET_ABYSS_WAR_LIMIT_REGION_STATE` 33, `DEFERRED_DUNGEON_NOTIFY_GROUP_LUA` 30,
+`ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 28, `CLEAR_VEHICLE` 28, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` 27,
+`BATCH_SET_OPEN_STATE` 24, `ENTER_VEHICLE` 23, `SET_OPEN_STATE_V2` 22, `DEL_SCENE_TEMP_RES` 21,
+`ENABLE_HOLY_SOIL_MAP_REGION` 18, `CLEAR_FEATURE_TAG_VEHICLE` 15, `SET_TPS_GLASSES_CHAT_PROGRESS`
+15, `LOCK_MIRROR_AVATAR_TEAM` 14, `SET_WORKER_NOTEBOOK_DATA_VALUE` 14,
+`DEFERRED_DUNGEON_REFRESH_GROUP_SUITE` 12, `CHANGE_PLAYER_TRAIN_FIGURE_SGV` 11,
+`DISABLE_HOLY_SOIL_MAP_REGION` 11, `MODIFY_DUNGEON_EXIT_POINT` 9, `ACTIVATE_SCENERY` 6,
+`CLEAR_PERSISTENT_DUNGEON_SCENE` 6, `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM_V2` 4,
+`ACTIVATE_PERSISTENT_DUNGEON_SCENE` 3, `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM_V2` 3,
+`LOCK_AVATAR_TEAM_V2` 3, `ADD_ALCHEMY_SIM_CROP` 2, `CHANGE_AVATAR_COSTUME` 2, `CREATE_VEHICLE` 2,
+`DEFERRED_DUNGEON_MODIFY_WEATHER_AREA` 2, `SHOW_MAP_LAYER_GROUP` 2, `BEGIN_HOLY_SOIL` 1,
+`DEFERRED_DUNGEON_ADD_SCENE_TAG` 1, `DEFERRED_DUNGEON_DEL_SCENE_TAG` 1,
+`ENTER_AQUARIUM_DIVING_DUNGEON` 1, `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` 1, `FINISH_HOLY_SOIL` 1,
+`SET_IS_DIVEABLE` 1, `SET_LIMIT_REGION_STATE` 1, `SET_SCENE_VAR` 1, `UNIQUE_RANDOM_QUEST_VAR` 1,
+`UNLOCK_SCENE_MP` 1, `UNLOCK_TPS_AVATAR` 1, `BEGIN_ABYSS_WAR`, `CHANGE_CURRENT_AVATAR`,
+`CLEAR_ABYSS_WAR_DATA`, `CLEAR_INFERENCE_PAGE_DATA`, `CLEAR_QUEST_CHECK_DATA`,
+`CLEAR_TEMPORARY_EVENTS_ITEM`, `FINISH_ANECDOTE`, `GRANT_DUNGEON_TRIAL_AVATAR`,
+`INHERIT_FINISHED_PARENT_QUEST_SCENE_TEMP_RESOURCE`, `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`,
+`LOCK_PLAYER_ROOM_SCENE`, `REMOVE_DUNGEON_TRIAL_AVATAR`, `RESET_EVENTS_GIVING`, `RESET_EXHIBITION`,
+`SET_ABYSS_WAR_MIST_AREA`, `UNLOCK_PLAYER_ROOM_SCENE`.
+
+## Persistence
+
+None of its own. Handlers write only 058's `QuestBook` (vars, dynamic groups, team lock) and the
+state of the crates they call.
+
+## Events and intents
+
+- Consumed: `QuestTrigger` through `trigger` (032 routes, leaves); `PlayerEvent` (054,
+  `ItemsObtained`, `ItemsLost`, `ItemUsed`, `LevelUp`, `OpenStateChanged`, `AreaUnlocked`,
+  `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); `QuestFacts`
+  changes (mechanism 6).
+- Pushed: the intents above; 054 `AddAvatarEnergy`, `ReviveAvatar`, `TransferPlayer`.
+- Published: nothing beyond 058's events.
+
+## Packets
+
+Sent through 058's builders: `QuestProgressUpdateNotify` (one per quest per update),
+`QuestUpdateQuestVarNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestTimeVarNotify`. Nothing is
+handled here.
+
+## Data
+
+The rows are 058's. What the handlers need from them:
+
+| Need | Source | 7.2 status |
+|---|---|---|
+| type names as strings | `BinOutput/Quest` `finishCond`, `failCond`, `finishExec`, `failExec` | present, readable names |
+| content `count` | same | present in 7,892 of 47,438 contents; absent reads as 0, target 1 |
+| `param`, `param_str` | same | `param` named; `param_str` under the scrambled key `BGHPAKBEPND`, mapped by 018's name map |
+| accept conds, begin execs | `Server/QuestAccept.json` (058) | fan seed |
+| rewind data | `Quest/Share` configs (058 `QuestScripts`) | 7.1-era, 2,882 files |
+| type enums | Genshin-Reverse 7.1 metadata names, plus the 8 names first seen in 7.2 data | complete |
+
+## Tests
+
+Unit tests, each in the file of the handler group:
+
+- `cond.rs`: `handler_tables_are_sorted_and_unique`,
+  `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`,
+  `an_unsupported_cond_evaluates_false`, `complete_talk_holds_only_while_its_talk_is_raised`,
+  `lua_notify_cond_matches_the_raised_key`.
+- `cond/state.rs`: `state_equal_holds_only_for_the_named_state`,
+  `state_not_equal_holds_for_a_quest_that_never_existed`.
+- `cond/vars.rs`: `quest_var_conds_read_the_parent_of_the_accepting_quest`,
+  `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`.
+- `cond/items.rs`: `pack_have_item_needs_the_full_count`,
+  `history_got_any_item_holds_after_the_item_is_spent`.
+- `content.rs`: `an_event_step_is_capped_at_the_target`,
+  `a_state_content_is_recomputed_on_start`, `progress_is_notified_before_the_finish`,
+  `a_guest_does_not_progress_single_mode_quests`, `a_finished_quest_ignores_later_triggers`.
+- `content/event.rs`: `lua_notify_matches_on_param_str_only`,
+  `complete_any_talk_matches_any_listed_talk`, `kill_monster_counts_one_per_kill`,
+  `worktop_select_needs_both_config_and_option`,
+  `game_time_tick_matches_a_window_that_wraps_midnight`.
+- `content/state.rs`: `obtain_item_progress_is_the_held_count`,
+  `item_less_than_flips_back_when_items_return`,
+  `quest_state_equal_completes_when_the_named_quest_finishes`.
+- `content/client.rs`: `only_plot_contents_take_client_progress`.
+- `exec.rs`: `a_failing_exec_logs_and_the_rest_still_run`, `execs_run_in_data_order`,
+  `a_failing_exec_is_counted_per_main_quest_and_type`.
+- Recovered entries: one test per recovered type against its recorded evidence (the param shape
+  and comparison), in the file of its group; `every_post_3_4_entry_is_marked_recovered` and
+  `no_3_4_entry_is_marked_recovered` in `cond.rs`.
+- `exec/quest.rs`: `add_quest_progress_moves_the_matching_content`,
+  `random_quest_var_stays_inside_its_bounds`, `rollback_quest_waits_while_the_avatar_is_dead`.
+- `exec/items.rs`: `del_pack_item_removes_what_is_held_when_short`,
+  `del_pack_item_batch_parses_pairs`.
+- `exec/world.rs`: `refresh_group_suite_pushes_one_intent_per_pair`,
+  `register_dynamic_group_is_recorded_and_unregister_drops_it`,
+  `refresh_group_suite_random_carries_its_suite_list`.
+- `exec/avatar.rs`: `lock_avatar_team_is_released_when_the_parent_ends`.
+- `refresh.rs`: `index_drops_a_quest_when_it_finishes`,
+  `a_facts_change_refreshes_only_the_keys_that_changed`.
+- `ExecParams`: `pairs_parse_semicolon_and_comma_lists`, `a_bad_param_names_its_index`.
+
+In-game checks, on the handler files' entries in `crates/open-shen-player-quest/src/INDEX.md`:
+
+- [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the scripted
+  action; the step completes and the next objective shows.
+- [ ] **In-game:** reach a quest step that spawns enemies (`REFRESH_GROUP_SUITE`); the enemies
+  appear at the marker and killing them advances the quest.
+- [ ] **In-game:** reach a quest step that adds a trial character; the party shows the trial
+  character, and after the step the original party returns.
+- [ ] **In-game:** play a quest step that changes the time of day; the sky changes and the clock
+  in the time menu matches.
+- [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
+  rolls back to its checkpoint marker.
+- [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
+- [ ] **In-game:** for each recovered type, play its most used quest step (named in its catalog
+  row); the step completes as the client shows it, with no stall.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/quest/quest.cpp` (`isParamMatch`,
+  `isGameTimeTickParamMatch`, `refreshProgress`, `updateContentProgress`, `execAction`),
+  `gameserver/src/player/quest/player_quest_comp.cpp` (`checkCond`, `tryAcceptQuestByCond`,
+  `checkAndPushQuestGroupAction`, `updateQuestVarByServer`, `rollbackParentQuest`; the cond
+  switch is in `checkCond`, the exec switch in `execAction`, the accept triggers in the event
+  handlers that call `tryAcceptQuestByCond`),
+  `hk4e_data/src/json_data_auto/ComponentDefines/ConfigQuestType.cpp` (3.4 enum names).
+- Grasscutter: `src/main/java/emu/grasscutter/game/quest/conditions/`,
+  `src/main/java/emu/grasscutter/game/quest/content/`,
+  `src/main/java/emu/grasscutter/game/quest/exec/`,
+  `src/main/java/emu/grasscutter/game/quest/enums/QuestCond.java`, `QuestContent.java`,
+  `QuestExec.java`.
+- AstaPS: the same three folders under `src/main/java/emu/grasscutter/game/quest/`.
+- Genshin-Reverse: `versions/7.1.0-global/windows-x64/metadata/fields.csv` (7.1 enum members, the
+  starting point for locating the client's quest type enums).
+- The 7.2 client: static analysis and runtime inspection for the post-3.4 types.
+- animegamedata2: `BinOutput/Quest/` (usage counts and param shapes).
+
+## Tasks
+
+- [ ] Resources: `QuestCondType`, `QuestContentType`, `QuestExecType` with every 7.2 name and
+  `Unknown`; parse tests over a slice of real rows.
+- [ ] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
+- [ ] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups one file at a time,
+  each test-first.
+- [ ] `content.rs` `apply_update` and `refresh`: rule tests, then code.
+- [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
+  scene and region; items; gadgets, triggers and groups; time.
+- [ ] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
+- [ ] Exec groups, test-first: quest and vars; items; scene progress; world intents; avatars and
+  team.
+- [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
+  `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
+  `SetActivityCondState`); routes for each `QuestTrigger` variant.
+- [ ] Run `quest-report` against the built pack and record the counts in this plan's catalog.
+- [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
+  catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
+  every type found ambiguous, with why.
+- [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
+- [ ] Record the in-game items; full gate.
+
+## Open questions
+
+None.

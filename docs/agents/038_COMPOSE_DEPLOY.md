@@ -1,0 +1,760 @@
+# Human - Compose Deploy
+
+"In-process too"
+
+"Yes, `open-shen` binary in the facade crate"
+
+"Multi-region by design"
+
+"Blob per player. Support SQLite, Postgres, MySQL, MongoDB. The other databases can be later. At the
+very least SQLite and Postgres. Make sure that it supports all kinds of databases in the future
+(unless NoSQL comes with too many problems)."
+
+"External path, tool in pack repo"
+
+"Key files under `resources/`, no linking"
+
+---
+
+# Agent - Compose Deploy
+
+## Scope
+
+Builds the container side of Open Shen:
+
+- one Dockerfile for the whole Cargo workspace and the image it produces;
+- `src/docker-compose.yml`, `resources/dev-compose.yml` and `resources/deploy-compose.yml`, which
+  exist today as empty files, plus the new `resources/region-compose.yml`;
+- the target topology for one region and for several;
+- NATS in deployment and the socket hub in development; SQLite and Postgres volumes; the resource
+  pack mount, the committed keys in the image and an optional private key mount; health checks;
+  the reverse proxy; the admin server's TLS volume and the one-off CLI service;
+- the CI job that publishes the image to GitHub Container Registry on every version tag;
+- the outlines of `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, today title-only stubs.
+
+Human decisions this plan follows, in the ledger's words: each server runs separately, Docker
+Compose spins up everything and a message broker connects them; transports are NATS in
+production, the socket hub, and in-process for tests and the all-in-one dev binary, which starts
+every enabled server from one TOML file with SQLite and no Docker; every server but sdk and
+dispatch belongs to a region; persistence is a blob per player, SQLite and Postgres first; the
+resource pack is an external directory named in config; the community key files are committed
+under `resources/keys/`, servers read them from `crypto.keys_dir`, and nothing links them.
+
+Left to other plans: the all-in-one binary itself and `--health` (`022_SERVER_FACADE`), the hub
+inside node (`012_TRANSPORT_BACKENDS`, `028_NODE`), each server's config keys (its plan), the
+admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOURCE_PACK`).
+
+## Depends on
+
+- `022_SERVER_FACADE`: binary names (`open-shen-<server>`, `open-shen`), `OPEN_SHEN_CONFIG`,
+  `OPEN_SHEN__SECTION__KEY` overrides, `--health`, `resources/open-shen.example.toml`, the HTTP
+  merge in the all-in-one.
+- `012_TRANSPORT_BACKENDS`: `[broker]` keys (`kind`, `nats.urls`, `nats.token`, `hub.address`,
+  `hub.serve`, `hub.secret_file`: required in every process when the hub is on TCP, unused on a
+  Unix socket), the NATS server version floor (2.2 for no-responders; this plan pins 2.15), the
+  8 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
+  not encrypt the traffic.
+- `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. The tunnel runs TLS with a
+  single-use token and needs no certificate file: each game process generates its own
+  certificate at start and the gate pins it through `tunnel.open`.
+- `014_DATA_STORAGE`: `[sdk.database]` and `[dbgate.database]` `url`, one SQLite file per role.
+- `022_SERVER_FACADE` and `030_GAME_RUNTIME`: every server's Prometheus `/metrics` endpoint, from
+  the bootstrap crate, under `[metrics]` (`enabled`, default true; `listen`, default
+  `0.0.0.0:9464`). The health check stays `--health` over the broker.
+- `016_RESOURCES_READER`: `resources.path`.
+- `004_CRYPTO`: `crypto.keys_dir` (default `resources/keys`, 022) and its layout (`server.pem`,
+  `client/<id>.pem`, `password.pem`); the committed community set lives there.
+- `023_SDK_ACCOUNTS`: `sdk.http.listen`, `sdk.http.trust_forwarded_for`, `sdk.registration`,
+  `[sdk.turnstile] site_key` and `secret_env` (required when registration is open).
+- `024_SDK_ENDPOINTS`: `sdk.static_dir` (stub overrides, announcement files), `[sdk.geoip]`; the
+  lookup calls out to the internet, so the sdk container needs outbound access and the image's
+  `ca-certificates`.
+- `025_DISPATCH`: `dispatch.http.listen`, `dispatch.trust_forwarded`, `dispatch.public_url`.
+- `026_GATE_SESSION`: `gate.listen` (UDP, default `0.0.0.0:22102`), `gate.advertise_host`,
+  `gate.advertise_port`.
+- `035_ADMIN`: `admin.listen` (gRPC, default `127.0.0.1:22400`); containers override it to
+  `0.0.0.0:22400`, which 035 allows only with `[admin.tls] dir`, so every container sets it to the
+  `admin-tls` volume, where the server generates its certificate on first start. `admin.tokens`
+  with `token_env`; the CLI's `OPEN_SHEN_ADMIN_ENDPOINT`, `OPEN_SHEN_ADMIN_TOKEN` and
+  `OPEN_SHEN_ADMIN_CA`. Its code generation uses `protox`, so the build stage needs no `protoc`.
+- `036_MULTI_SERVICES`: multi partitioned by uid; the partition settings of a second multi are
+  036's.
+- Images, tags checked on Docker Hub 2026-11-16: `rust:1.100-slim-trixie` (build stage; the pinned
+  nightly comes from `rust-toolchain.toml`), `debian:trixie-slim` (runtime), `nats:2.15-alpine`,
+  `postgres:18-alpine`, `caddy:2.11-alpine`. The files use no `include`, so any Docker
+  Compose 2 release reads them.
+
+## Design
+
+### Files
+
+```
+resources/
+  Dockerfile                  multi-stage build of every binary into one image
+  Dockerfile.dockerignore     BuildKit reads it next to the Dockerfile
+  dev-compose.yml             split servers, socket hub, SQLite, one region, built from source
+  deploy-compose.yml          global stack: NATS, accounts Postgres, sdk, dispatch, proxy
+  region-compose.yml          one region: node, dbgate, game, gate, multi, admin, region Postgres
+  open-shen.compose.toml      the config every container mounts (`[resources] path = "/pack"`);
+                              env sets the rest
+  keys-override.yml           optional: mounts private keys at /keys and points keys_dir there
+  Caddyfile                   path routing and TLS for the HTTP origin
+  nats.conf                   max_payload 8MB, monitoring port, token auth
+  region.env.example          per-region variables for region-compose.yml
+  deploy.env.example          global variables for deploy-compose.yml
+  INDEX.md                    entries for the above
+src/docker-compose.yml        the all-in-one binary in one container, built from source
+.github/workflows/image.yml   builds resources/Dockerfile and pushes it to ghcr.io on version tags
+```
+
+The three existing compose files keep their paths; each gets one job (agent):
+
+- `src/docker-compose.yml`: someone trying it out. All-in-one binary, in-process broker, SQLite
+  volume, image built from the checkout.
+- `resources/dev-compose.yml`: a developer, every server in its own container. Socket hub in node,
+  SQLite volume, image built from the checkout.
+- `resources/deploy-compose.yml` plus `resources/region-compose.yml`: an operator. NATS,
+  Postgres, the image tag published to GitHub Container Registry.
+
+### The image (`resources/Dockerfile`)
+
+One image holds every binary; each service picks one with `command` (agent). One build serves
+every service, BuildKit caches it, and the binaries share most of their dependency tree.
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM rust:1.100-slim-trixie AS build
+WORKDIR /src
+COPY rust-toolchain.toml .
+RUN rustup toolchain install
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked --workspace --bins \
+ && mkdir /out \
+ && find target/release -maxdepth 1 -type f -perm -u+x -name 'open-shen*' -exec cp {} /out/ \;
+
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10001 --create-home open-shen \
+ && mkdir -p /data /run/open-shen /etc/open-shen /admin-tls \
+ && chown open-shen /data /run/open-shen /admin-tls
+COPY --from=build /out/ /usr/local/bin/
+COPY --from=build /src/resources/keys/ /usr/share/open-shen/keys/
+USER open-shen
+WORKDIR /data
+ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
+    OPEN_SHEN__CRYPTO__KEYS_DIR=/usr/share/open-shen/keys
+```
+
+- `target/` is a cache mount, so the binaries are copied out in the same `RUN`.
+- `rustup toolchain install` with no argument installs what `rust-toolchain.toml` pins; rustup no
+  longer installs it on first use (verify the exact behaviour when writing the file).
+- `sqlx` is built with `sqlite-bundled` and rustls (`014_DATA_STORAGE`), so the runtime image
+  needs no `libsqlite3` or OpenSSL; `ca-certificates` is for NATS or Postgres over TLS.
+- `crates/open-shen-proto` is a git submodule; the build context must have it checked out
+  (`git submodule update --init`), which the wiki says. `.git` itself is not needed.
+- No `ENTRYPOINT`; there is no default binary.
+- The committed community keys (`resources/keys/`) are copied into the image and are its
+  default `crypto.keys_dir`, so the stock patch connects to a stock image with no mount.
+- `Dockerfile.dockerignore` excludes `target/`, `.git/`, `.idea/`, `.vscode/`, `docs/`,
+  `AGENTS.local.md`, any `*.db`, and a top-level `/keys/` folder, the conventional place for an
+  operator's private keys, so those never enter an image. `resources/keys/` stays in the
+  context.
+
+### Shared container conventions
+
+| Path in container | Holds | Mounted from |
+|---|---|---|
+| `/etc/open-shen/open-shen.toml` | `resources/open-shen.compose.toml`, read-only | bind |
+| `/pack` | the resource pack, read-only | bind of `${OPEN_SHEN_PACK}` (required) |
+| `/usr/share/open-shen/keys` | the committed community set, the default `keys_dir` | in the image |
+| `/keys` | private keys in 004's layout, optional | bind of `${OPEN_SHEN_KEYS}` from `keys-override.yml` |
+| `/data` | SQLite files | named volume `data` |
+| `/run/open-shen` | `hub.sock` (dev only) | named volume `hub` |
+| `/run/secrets/hub_secret` | the hub's shared secret, only when the hub is on TCP | Compose secret from `${HUB_SECRET_FILE}` |
+| `/admin-tls` | the admin server's `cert.pem` and `key.pem`; read-only in `cli` | named volume `admin-tls` |
+| `/etc/open-shen/sdk-static` | `sdk.static_dir`: stub overrides, announcement files, optional | bind of `${OPEN_SHEN_SDK_STATIC}` |
+
+Every server service also sets `OPEN_SHEN__SERVER__REGION` (regional ones) and
+`OPEN_SHEN__SERVER__ID`, and has:
+
+```yaml
+healthcheck:
+  test: ["CMD", "open-shen-gate", "--health"]   # its own binary
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 30s
+restart: unless-stopped
+stop_grace_period: 40s      # above shutdown_timeout_ms (30 s), so saves finish
+```
+
+`docker compose stop` sends SIGTERM, which is the graceful shutdown of `022_SERVER_FACADE`; the
+grace period keeps Docker from killing a game server that is still saving players.
+
+Hub secret: whenever a file serves the hub on TCP (`hub.address = "tcp:..."`), every server
+container gets the same secret file, since 012 requires it on TCP and a secret on one side only
+fails the first connect:
+
+```yaml
+secrets:
+  hub_secret: { file: "${HUB_SECRET_FILE:?set HUB_SECRET_FILE to a file of at least 32 bytes}" }
+x-server: &server
+  secrets: [hub_secret]
+  environment:
+    OPEN_SHEN__BROKER__HUB__SECRET_FILE: /run/secrets/hub_secret
+```
+
+The shipped dev stack serves the hub on a Unix socket in a shared volume, which needs no secret,
+and the deployment stacks use NATS; the TCP form is for an operator who moves the hub off the
+shared volume.
+
+Metrics: every server container serves Prometheus `/metrics` on 9464 (022's default). No file
+publishes it; a deployment that scrapes adds its Prometheus to the compose network, or publishes
+the port per service, as it needs.
+
+Ports (agent where no plan fixed them):
+
+| Port | Who | Published |
+|---|---|---|
+| 8080/tcp | HTTP origin: the proxy (compose) or sdk with dispatch merged (all-in-one) | yes |
+| 8080/tcp, 8081/tcp | sdk, dispatch inside compose | no |
+| 22102/udp | gate KCP; further gates take 22103 and up | yes |
+| 22301/tcp | game tunnel listener | no |
+| 22400/tcp | admin gRPC over TLS (035's port; `0.0.0.0:22400` inside the container) | `127.0.0.1` only |
+| 9464/tcp | each server's `/metrics` (022 `[metrics] listen`) | no; scraped on the compose network or published as the deployment needs |
+| 4222/tcp, 8222/tcp | NATS client, NATS monitoring | no |
+| 5432/tcp | Postgres | no |
+
+### All-in-one (`src/docker-compose.yml`)
+
+```yaml
+name: open-shen-solo
+services:
+  open-shen:
+    build: { context: .., dockerfile: resources/Dockerfile }
+    image: open-shen:local
+    command: ["open-shen"]
+    ports: ["8080:8080", "22102:22102/udp"]
+    volumes:
+      - ../resources/open-shen.example.toml:/etc/open-shen/open-shen.toml:ro
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the resource pack folder}:/pack:ro
+      - data:/data
+    environment:
+      OPEN_SHEN__RESOURCES__PATH: /pack
+      OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST:-127.0.0.1}
+    stop_grace_period: 40s
+volumes: { data: {} }
+```
+
+No health check: the all-in-one runs on the in-process broker, which a second process cannot
+reach, so `--health` does not apply (agent).
+
+### Development (`resources/dev-compose.yml`)
+
+One region named `dev`, every server in its own container, the socket hub hosted by node on a
+shared volume, SQLite on another.
+
+```yaml
+name: open-shen-dev
+x-server: &server
+  build: { context: .., dockerfile: resources/Dockerfile }
+  image: open-shen:dev
+  restart: unless-stopped
+  stop_grace_period: 40s
+  volumes: &volumes
+    - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
+    - hub:/run/open-shen
+    - data:/data
+  environment: &env
+    OPEN_SHEN__BROKER__KIND: hub
+    OPEN_SHEN__BROKER__HUB__ADDRESS: unix:/run/open-shen/hub.sock
+    OPEN_SHEN__SERVER__REGION: dev
+    OPEN_SHEN__SERVER__ID: "1"
+    OPEN_SHEN__SDK__AUTO_CREATE: "true"
+    RUST_LOG: ${RUST_LOG:-info}
+  depends_on: &after-node
+    node: { condition: service_healthy }
+
+services:
+  node:
+    <<: *server
+    command: ["open-shen-node"]
+    environment: { <<: *env, OPEN_SHEN__BROKER__HUB__SERVE: "true" }
+    depends_on: {}
+    healthcheck: { test: ["CMD", "open-shen-node", "--health"], interval: 5s, retries: 10 }
+  sdk:
+    <<: *server
+    command: ["open-shen-sdk"]
+    healthcheck: { test: ["CMD", "open-shen-sdk", "--health"] }
+  # dispatch, dbgate and multi: the same four lines with their own binary
+  game:
+    <<: *server
+    command: ["open-shen-game"]
+    volumes:                          # the three shared mounts again, plus the pack
+      - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
+      - hub:/run/open-shen
+      - data:/data
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK}:/pack:ro
+    environment:
+      <<: *env
+      OPEN_SHEN__RESOURCES__PATH: /pack
+      OPEN_SHEN__GAME__TUNNEL__LISTEN: tcp:0.0.0.0:22301
+      OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:game:22301
+    depends_on: { <<: *after-node, dbgate: { condition: service_healthy } }
+  gate:
+    <<: *server
+    command: ["open-shen-gate"]
+    ports: ["22102:22102/udp"]
+    environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_HOST:-127.0.0.1}" }
+    depends_on: { <<: *after-node, game: { condition: service_healthy } }
+  admin:
+    <<: *server
+    command: ["open-shen-admin"]
+    ports: ["127.0.0.1:22400:22400"]
+    volumes:                          # the three shared mounts again, plus the TLS folder
+      - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
+      - hub:/run/open-shen
+      - data:/data
+      - admin-tls:/admin-tls
+    environment:
+      <<: *env
+      OPEN_SHEN__ADMIN__LISTEN: "0.0.0.0:22400"
+      OPEN_SHEN__ADMIN__TLS__DIR: /admin-tls
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-open-shen-dev-admin-token-0123456789}
+  cli:                                # docker compose run --rm cli <args>
+    image: open-shen:dev
+    entrypoint: ["open-shen-cli"]
+    profiles: ["tools"]               # never started by `up`
+    volumes: ["admin-tls:/admin-tls:ro"]
+    environment:
+      OPEN_SHEN_ADMIN_ENDPOINT: https://admin:22400
+      OPEN_SHEN_ADMIN_CA: /admin-tls/cert.pem
+      OPEN_SHEN_ADMIN_TOKEN: ${ADMIN_TOKEN:-open-shen-dev-admin-token-0123456789}
+    depends_on: [admin]
+  proxy:
+    image: caddy:2.11-alpine
+    ports: ["8080:80"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    environment: { SITE_ADDRESS: ":80" }
+    depends_on: [sdk, dispatch]
+volumes: { hub: {}, data: {}, admin-tls: {} }
+```
+
+Notes for the file's author:
+
+- YAML merge keys merge mappings, not sequences, so the game service lists the shared volumes
+  again instead of extending `*volumes`.
+- Every server service also gets the health check of the conventions section with its binary.
+- `/run/open-shen` must be writable by uid 10001 in every container; the image creates it owned
+  by `open-shen`, and a fresh named volume copies that ownership.
+- The hub is on a Unix socket, so no service sets `hub.secret_file` (012: optional on a socket).
+- sdk and dbgate share the `data` volume but different files (`/data/accounts.db`,
+  `/data/region-dev.db`), one SQLite file per role (`014_DATA_STORAGE`).
+- `open-shen.compose.toml` declares one admin token, `[[admin.tokens]] name = "ops"`,
+  `token_env = "ADMIN_TOKEN"`, `permissions = "*"`; the dev value of `ADMIN_TOKEN` is a default
+  for a local machine only, and the deployment files require it.
+- The admin certificate is generated on the first `up` with the names `localhost` and `admin`
+  (035's defaults), so the `cli` container reaches `https://admin:22400` and a CLI on the host
+  reaches `https://localhost:22400` after `docker compose cp admin:/admin-tls/cert.pem .`.
+- Registration stays closed in dev (no Turnstile keys needed); to try the page, set
+  `OPEN_SHEN__SDK__REGISTRATION=open` with Cloudflare's published test keys.
+
+### Deployment, global stack (`resources/deploy-compose.yml`)
+
+```yaml
+name: open-shen
+networks:
+  open-shen: { name: open-shen }        # the regions join it from their own projects
+x-server: &server
+  image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
+  restart: unless-stopped
+  stop_grace_period: 40s
+  networks: [open-shen]
+  volumes:
+    - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
+  environment: &env
+    OPEN_SHEN__BROKER__KIND: nats
+    OPEN_SHEN__BROKER__NATS__URLS: '["nats://nats:4222"]'
+    OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+    OPEN_SHEN__SERVER__ID: "1"
+services:
+  nats:
+    image: nats:2.15-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment: { NATS_TOKEN: "${NATS_TOKEN}" }
+    volumes: ["./nats.conf:/etc/nats/nats.conf:ro"]
+    networks: [open-shen]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"], interval: 5s }
+  accounts-db:
+    image: postgres:18-alpine
+    environment: { POSTGRES_DB: accounts, POSTGRES_USER: open_shen,
+                   POSTGRES_PASSWORD: "${ACCOUNTS_DB_PASSWORD:?set ACCOUNTS_DB_PASSWORD}" }
+    volumes: ["accounts-pg:/var/lib/postgresql"]   # postgres 18 mounts the parent of its PGDATA
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "open_shen", "-d", "accounts"], interval: 5s }
+  sdk:
+    <<: *server
+    command: ["open-shen-sdk"]
+    environment:
+      <<: *env
+      OPEN_SHEN__SDK__DATABASE__URL: >-
+        postgres://open_shen:${ACCOUNTS_DB_PASSWORD}@accounts-db/accounts
+      OPEN_SHEN__SDK__REGISTRATION: ${REGISTRATION:-closed}
+      OPEN_SHEN__SDK__HTTP__TRUST_FORWARDED_FOR: "true"
+      OPEN_SHEN__SDK__TURNSTILE__SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}      # read through [sdk.turnstile] secret_env
+    depends_on:
+      nats: { condition: service_healthy }
+      accounts-db: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "open-shen-sdk", "--health"] }
+  dispatch:
+    <<: *server
+    command: ["open-shen-dispatch"]
+    environment: { <<: *env, OPEN_SHEN__DISPATCH__TRUST_FORWARDED: "true" }
+    depends_on: { nats: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "open-shen-dispatch", "--health"] }
+  proxy:
+    image: caddy:2.11-alpine
+    ports: ["80:80", "443:443"]
+    environment: { SITE_ADDRESS: "${PUBLIC_DOMAIN:-:80}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    networks: [open-shen]
+    depends_on: [sdk, dispatch]
+volumes: { accounts-pg: {}, caddy-data: {} }
+```
+
+- `accounts-db` sits on the shared network because sdk does; the region stacks never use its name.
+- `REGISTRATION=open` needs `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`; sdk refuses to start
+  without them (023), so an open page is never unguarded.
+- An operator who overrides stub bodies or serves announcements adds
+  `- ${OPEN_SHEN_SDK_STATIC}:/etc/open-shen/sdk-static:ro` to sdk's volumes and sets
+  `OPEN_SHEN__SDK__STATIC_DIR=/etc/open-shen/sdk-static` (a wiki recipe, not a separate file).
+- sdk needs outbound internet for the GeoIP lookup and Turnstile; without it both fall back
+  (country `sdk.country`, registration refused), and logins keep working.
+- Regions are declared in `[dispatch.regions.*]` of `open-shen.compose.toml` (or by
+  `OPEN_SHEN__DISPATCH__REGIONS__<NAME>__TITLE` and friends); a region not declared there is
+  ignored by dispatch even when its gates beat.
+
+`resources/nats.conf`:
+
+```
+port: 4222
+http_port: 8222
+max_payload: 8MB
+authorization { token: $NATS_TOKEN }
+```
+
+`resources/Caddyfile`:
+
+```
+{$SITE_ADDRESS} {
+    @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file
+    reverse_proxy @dispatch dispatch:8081
+    reverse_proxy sdk:8080
+}
+```
+
+With `PUBLIC_DOMAIN` set to a name, Caddy obtains a certificate and serves HTTPS on 443; with the
+default `:80` it serves plain HTTP. Caddy sets `X-Forwarded-For`, `-Proto` and `-Host`, which sdk
+and dispatch trust only because the compose config tells them to (`trust_forwarded`).
+
+### Deployment, one region (`resources/region-compose.yml`)
+
+Run once per region, each as its own Compose project:
+
+```sh
+docker compose -f resources/deploy-compose.yml --env-file resources/deploy.env up -d
+docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env up -d
+docker compose -p open-shen-na -f resources/region-compose.yml --env-file resources/na.env up -d
+```
+
+```yaml
+networks:
+  open-shen: { external: true, name: open-shen }
+  region: {}                                   # this project's own
+x-server: &server
+  image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE}
+  restart: unless-stopped
+  stop_grace_period: 40s
+  networks: [open-shen, region]
+  environment: &env
+    OPEN_SHEN__BROKER__KIND: nats
+    OPEN_SHEN__BROKER__NATS__URLS: '["${NATS_URL:-nats://nats:4222}"]'
+    OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+    OPEN_SHEN__SERVER__REGION: ${REGION:?set REGION}
+    OPEN_SHEN__DBGATE__DATABASE__URL: postgres://open_shen:${REGION_DB_PASSWORD}@db/region
+services:
+  db:      postgres:18-alpine on network `region` only, POSTGRES_DB region, volume region-pg
+  node:    open-shen-node,   id 1
+  dbgate:  open-shen-dbgate, id 1, after db and node healthy
+  game-1:  open-shen-game,   id 1, /pack mounted,
+           OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301,
+           networks: { region: { aliases: ["${REGION}-game-1"] }, open-shen: {} }
+  gate-1:  open-shen-gate,   id 1, ports "${GATE_1_PORT:-22102}:22102/udp",
+           OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST},
+           OPEN_SHEN__GATE__ADVERTISE_PORT: ${GATE_1_PORT:-22102}
+  multi:   open-shen-multi,  id 1 (the region's first uid partition, 036)
+  admin:   open-shen-admin,  id 1, ports "127.0.0.1:${ADMIN_PORT:-22400}:22400",
+           OPEN_SHEN__ADMIN__LISTEN: 0.0.0.0:22400, OPEN_SHEN__ADMIN__TLS__DIR: /admin-tls,
+           ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN}, volume admin-tls:/admin-tls
+  cli:     entrypoint open-shen-cli, profiles ["tools"], network region only,
+           admin-tls:/admin-tls:ro, OPEN_SHEN_ADMIN_ENDPOINT https://admin:22400,
+           OPEN_SHEN_ADMIN_CA /admin-tls/cert.pem, OPEN_SHEN_ADMIN_TOKEN ${ADMIN_TOKEN}
+volumes: { region-pg: {}, admin-tls: {} }
+```
+
+- Service names repeat in every region project; on the shared `open-shen` network that makes a
+  bare name like `game-1` ambiguous across regions. Nothing addresses another server by name
+  except the gate dialing the game's advertised tunnel endpoint and dbgate reaching `db`, so the
+  advertised name carries the region prefix and `db` stays off the shared network (agent).
+- Scaling a region is copying `game-1` and `gate-1` blocks to `game-2`, `gate-2` with the next
+  `OPEN_SHEN__SERVER__ID` and gate port. `deploy.replicas` is not used: every replica needs its
+  own `ServerId` (`011_TRANSPORT_BROKER`) and every gate its own published UDP
+  port, which replicas cannot give (agent).
+- One `node` per region (`028_NODE`). multi is partitioned by uid (`036_MULTI_SERVICES`): the
+  file ships one partition, and a second is a `multi-2` block with the next id and 036's
+  partition settings.
+- `admin` and `cli` are both called by their bare names inside the region project; `cli` stays
+  on the `region` network only, so `admin` always resolves to this region's admin server, and
+  the certificate's `admin` name matches it.
+- Several hosts: each region project runs where its players are and sets `NATS_URL` to the global
+  NATS, which then must be published with TLS; that is a wiki section, not a compose file.
+
+### Private keys (`resources/keys-override.yml`)
+
+The image's committed set is what the stock patch expects; it also fetches the server's public
+keys from sdk at start (024, 077), so a private set works with the same patch. An operator who
+wants one adds this file to any of the compose commands (`-f deploy-compose.yml -f
+keys-override.yml`):
+
+```yaml
+x-keys: &keys
+  volumes: ["${OPEN_SHEN_KEYS:?set OPEN_SHEN_KEYS to the private key folder}:/keys:ro"]
+  environment: { OPEN_SHEN__CRYPTO__KEYS_DIR: /keys }
+services:
+  sdk: *keys
+  dispatch: *keys
+  gate-1: *keys
+```
+
+Compose merges these into the base services (volumes append, environment overrides). sdk, dispatch
+and gate are the servers that read keys (004); the file lists the services of the stack it is
+used with, so there is one per compose file in practice (agent).
+
+### Published image (`.github/workflows/image.yml`)
+
+The deployment files run `${OPEN_SHEN_IMAGE}`, which a CI job publishes to GitHub Container
+Registry as `ghcr.io/<owner>/open-shen`, `<owner>` being the repository owner in lowercase.
+
+```yaml
+name: image
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions: { contents: read, packages: write }
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<sha>            # with: { submodules: recursive }
+      - uses: docker/setup-buildx-action@<sha>
+      - uses: docker/login-action@<sha>         # ghcr.io, github.actor, secrets.GITHUB_TOKEN
+      - id: meta
+        uses: docker/metadata-action@<sha>      # images: ghcr.io/${{ github.repository_owner }}/open-shen
+        with:
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@<sha>
+        with:
+          context: .
+          file: resources/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+```
+
+- A tag `v0.1.0` publishes `0.1.0`, `0.1` and `latest` (metadata-action's default for semver
+  tags); nothing is pushed for branches or pull requests.
+- Each action is pinned by commit SHA, looked up when the file is written; `<sha>` above is a
+  placeholder, not a version.
+- `submodules: recursive` checks out `crates/open-shen-proto`, which the build needs (Image
+  section). If the protocol repository is private, the checkout step gets a token that can read
+  it, stored as a repository secret.
+- `GITHUB_TOKEN` with `packages: write` is enough for the repository's own package; the package's
+  visibility (public or private) is set once on GitHub after the first push.
+- `linux/amd64` only (agent): the dev hosts and the 7.2 client's platform are x86-64, and an
+  arm64 build under emulation would multiply the build time.
+
+### Topology
+
+```
+one region (dev or deploy)            several regions (deploy)
+
+        proxy :8080/:443                      proxy
+        /         \                          /     \
+     sdk        dispatch                  sdk    dispatch        global project
+        \         /                          \     /
+   hub in node | NATS          ============ NATS ============== shared network
+     /   |    |    \   \               /                  \
+  gate game dbgate multi admin     region "eu" project   region "na" project
+   :22102/udp    |                 node dbgate game-n     node dbgate game-n
+                SQLite | Postgres  gate-n multi admin db  gate-n multi admin db
+```
+
+### Wiki outlines
+
+`docs/wiki/DEV_SETUP.md` (contributors):
+
+1. Prerequisites: rustup (the pinned nightly installs itself from `rust-toolchain.toml`), git with
+   submodules (`git clone --recurse-submodules`), Docker with Compose 2 (optional), bun (only for
+   the protocol scripts of `008_PROTO_REPO`).
+2. Building and the CI gate: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets
+   -- -D warnings`, `cargo test --workspace`; the optional `OPEN_SHEN_TEST_NATS_URL` and
+   `OPEN_SHEN_TEST_POSTGRES_URL` suites.
+3. A resource pack: where to get a built pack (`018_RESOURCE_PACK`), `resources.path`.
+4. Keys: the committed community set under `resources/keys/` works with the stock patch and is
+   the default `crypto.keys_dir`; to use private keys, point `crypto.keys_dir` at a folder in the
+   same layout (004) kept out of the repository. The patch fetches the public halves from sdk at
+   start, so it needs no rebuild.
+5. Running: the all-in-one with `cargo run -p open-shen --bin open-shen -- --config
+   resources/open-shen.example.toml`; or `docker compose -f resources/dev-compose.yml up`.
+6. Running one server from `cargo run` against the dev compose hub (mount path of `hub.sock`,
+   `OPEN_SHEN__BROKER__HUB__ADDRESS`), for debugging one server in a split setup.
+7. Connecting the 7.2 client: point the patched client at `http://127.0.0.1:8080`; `RUST_LOG`
+   recipes for login problems.
+8. Where to read next: `AGENTS.md`, `docs/agents/`.
+
+`docs/wiki/USER_RUNNING.md` (operators):
+
+1. Choosing a mode: the all-in-one, `src/docker-compose.yml`, or the deployment stack (the table
+   under Files above).
+2. Host requirements and the ports to open (the ports table), UDP for gates in particular.
+3. Configuration: one TOML file, `OPEN_SHEN__SECTION__KEY` overrides, quoting numeric strings,
+   secrets through environment variables only.
+4. Keys and the patched client: the image carries the community set; `keys-override.yml` mounts
+   a private set.
+5. Accounts: `sdk.auto_create`, the registration page and its Turnstile keys, creating the first
+   administrator with the admin CLI (`docker compose run --rm cli account create ...`), permission
+   sets with `-` denials, the grant guard.
+6. Deploying: the published image (`ghcr.io/<owner>/open-shen:<version>`), `deploy.env`, one
+   `region.env` per region, the two commands, TLS with `PUBLIC_DOMAIN`, the admin TLS volume and
+   fetching its `cert.pem` for a CLI outside the stack. Server-to-server security: hub traffic is
+   authenticated by the shared secret but not encrypted, so across untrusted networks use NATS
+   with TLS; a hub on TCP needs the secret file mounted in every container. The gate-to-game
+   tunnel runs TLS with no certificate files to manage: each game process generates its own
+   certificate, pinned by the gate through `tunnel.open`.
+7. Adding a region; adding a game or gate to a region.
+8. Operating: health states, logs (`docker compose logs`, JSON format), metrics (`/metrics` on
+   9464 of every container, scraped on the compose network or published as needed), updating (pull, then restart
+   regions before the global stack; mixed builds interoperate, so one region at a time is fine),
+   backups (`pg_dump` for Postgres, copying the SQLite files while stopped), maintenance windows
+   (`025_DISPATCH`: a default in config, switched at runtime with `cli maintenance set` and
+   `clear`), the audit log (`cli audit list`), stub overrides and announcements in
+   `sdk.static_dir`.
+9. Troubleshooting: the client stuck on the region list, on the door screen, after the door
+   screen; what each one means.
+
+## Persistence
+
+Volumes only: `data` (SQLite), `accounts-pg` (global Postgres), `region-pg` (one per region
+project), `hub` (dev socket), `caddy-data` (certificates), `admin-tls` (the admin server's
+generated certificate and key, one per dev stack and per region project). Schemas are `014_DATA_STORAGE`'s.
+
+## Events and intents
+
+None.
+
+## Packets
+
+None.
+
+## Data
+
+Mounts the resource pack at `/pack` for the game containers only; contents are
+`018_RESOURCE_PACK`'s.
+
+## Tests
+
+No compose file runs under `cargo test`, but values that must agree across files are pinned by
+tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file constants):
+
+- `compose_files_publish_the_default_gate_port` (the `22102` of 026's default appears in every
+  compose file)
+- `the_caddyfile_routes_every_dispatch_path` (each route of `025_DISPATCH`'s HTTP table appears)
+- `every_compose_server_health_check_runs_its_own_binary`
+- `stop_grace_period_exceeds_the_default_shutdown_timeout`
+- `nats_max_payload_matches_the_broker_payload_limit` (8 MiB, `012_TRANSPORT_BACKENDS`)
+- `the_dockerignore_keeps_the_committed_keys_and_excludes_databases`
+- `compose_files_publish_the_default_admin_port` (035's `22400`)
+- `every_containerised_admin_sets_a_tls_dir` (035 refuses a non-loopback listen without one)
+- `admin_and_cli_share_the_admin_tls_volume`
+- `the_image_workflow_builds_resources_dockerfile_on_version_tags`
+
+CI step (a task below, not a Rust test): `docker compose -f <file> config -q` for every compose
+file, with dummy values for the required variables, so a YAML or interpolation error fails CI.
+
+In-game checks, recorded on `resources/INDEX.md` under the file named:
+
+- [ ] **In-game:** (`src/docker-compose.yml`) `OPEN_SHEN_PACK=<pack> docker compose -f
+  src/docker-compose.yml up --build`, point the patched client at `http://127.0.0.1:8080`, log
+  in; the avatar spawns.
+- [ ] **In-game:** (`dev-compose.yml`) bring the dev stack up, wait until every service is healthy
+  in `docker compose ps`, log in; the avatar spawns. Then `docker compose restart node` while in
+  the world; walking continues and a second client can still log in afterwards.
+- [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
+  region on NATS and Postgres, log in; the avatar spawns. `docker compose down` both and up
+  again; the same account logs in to the same position.
+- [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
+  shows both, and a login to each reaches a gate of that region (gate logs).
+- [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1` while logged in; the
+  container stops within 40 s and the game log shows the players saved before exit.
+- [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
+  patched client pointed at `https://<domain>` logs in.
+- [ ] **In-game:** (`dev-compose.yml`) `docker compose run --rm cli account create tester` with a
+  password on stdin, then log in with it; the avatar spawns, which proves the CLI reached admin
+  over TLS with the generated certificate.
+- [ ] **In-game:** (`image.yml`) push a `v0.0.1-test`-style tag on a fork, then run
+  `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag;
+  login works with no local build.
+
+## References
+
+- Starlight: `Source/Starlight/Program.cs` (one all-in-one host), `Source/Starlight/Config.cs`
+  (no default config written inside a container), `Libraries/Starlight.Common/Constants.cs`
+  (`Env.IsContainerized`).
+- AstaPS: `Dockerfile` and `docker-compose.yaml` (one game server image, data and keys mounted).
+- Grasscutter: `src/main/java/emu/grasscutter/Grasscutter.java` (dispatch and game run modes, the
+  split this plan does with separate containers).
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`): `dispatch/src/main.cpp`
+  and the other `*/src/main.cpp` (one binary per server process, the deployment unit this plan
+  maps onto containers).
+
+## Tasks
+
+- [ ] `resources/Dockerfile` and `Dockerfile.dockerignore`; build once locally and note the image
+  size in progress notes.
+- [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
+  `region.env.example`, `keys-override.yml`.
+- [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
+- [ ] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
+  `docker compose config -q` is clean.
+- [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`.
+- [ ] Add the `docker compose config -q` step to CI.
+- [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
+  push.
+- [ ] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
+- [ ] Write `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md` from the outlines; update
+  their entry in `docs/INDEX.md`.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+None.

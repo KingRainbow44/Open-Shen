@@ -1,0 +1,1051 @@
+# Human - Game Seam
+
+"World / player / features"
+
+"One entity, components from both sides"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"Official model"
+
+"mlua, official split"
+
+---
+
+# Agent - Game Seam
+
+## Scope
+
+Builds `src/open-shen-game/src/seam/`: the seven crossing mechanisms of 001 section 5 made concrete
+(event routes, intent executors, the shared components in use, bridge systems, the transaction
+helper, fact caches, and where script sits), then the seven wide crossings found in the official
+code (player scene state, avatar as creature, quest exec and cond, ScriptLib, activity scene halves,
+dungeon entry, home) and four worked examples (equip, item use, dungeon settle, chest with a cost).
+
+Human decisions this plan follows, in the ledger's words: the crates split into world, player and
+features in a strict DAG, the world side knows nothing of progression, the player side nothing of
+scenes, leaf features depend on player only, and the game server joins them and owns packet
+handlers; one entity carries components from both sides, with the shared vocabulary in a crate
+below both; logic crates never see sessions, broker or database and push to an outbox and to event
+and intent queues; the game drains to a fixpoint after each handler and flushes the outbox as one
+ordered batch, and plans note client-visible orderings; the client reports hits and runs AI while
+the server owns HP, fight props, buffs, ability state, energy and drops; Lua uses mlua with the
+official split.
+
+Left to other plans: the mechanisms' runtime (020_ECS_CORE, 030_GAME_RUNTIME); the logic on each
+side, which this plan only calls (the world, player and feature plans named per crossing); the
+`ScriptLib` bindings themselves (053_SCRIPT_LIB); login, co-op and console handlers (031, 033,
+034).
+
+## Depends on
+
+- 020_ECS_CORE, 021_ECS_PERSIST_MOVE, 030_GAME_RUNTIME: `Plugin`, `Registrar` (`on_event`,
+  `on_intent`, `on_request`, `react`, `tick`, `has`), `Phase`, `Event`, `Intent`, `SignalQueue`,
+  `emit`, `request`, `Outbox`, `Recipient`, `PlayerIndex`, `GuidIndex`, the seam components
+  (`Avatar`, `ActiveTeam`, `Equipment`, `EquippedBy`, `EquipSummary`, `PropSources`,
+  `GrantedTalents`, `GrantedAbilities`, `Stamina`, `PlayerLevel`, `WorldLevel`), `WorldRng`,
+  `GameData`.
+- 003_TYPES: `Retcode`, `LifeState`, `Vec3`, `SceneId`, `GroupId`, `DungeonId`, `DropId`,
+  `RewardId`, `ItemCount`.
+- 017_RESOURCES_TABLES: `drop::roll(pack: &ResourcePack, drop: DropId, count: u32,
+  player_level: u32, below: &mut dyn FnMut(u32) -> u32) -> Vec<ItemCount>` (the official
+  `DropUtils::processDropNode`) and `reward::items(pack, RewardId) -> Vec<ItemCount>`, called
+  with `&data.0` from `GameData` and `&mut |n| rng.below(n)` over `WorldRng`.
+- 039 world-scene: `ScenePresence`, `PlayerLocation`, `SavedPresence`, events `EnteredScene`,
+  `LeftScene`, `LeftQuestSceneRange { uid, quest }`, `GameTimeChanged`, `GameHourPassed`,
+  `SpeedKick { uid }`;
+  `set_paused(world, uid, ClockState)`, `set_game_time`, `lock_game_time(world, TimeLock)`,
+  `lock_weather(world, WeatherLock)`, `set_scene_tag(world, scene_id, SceneTagOp)` with
+  `TagOp::{Add, Remove, Reload}`, `register_quest_scene_range`, `unregister_quest_scene_range`;
+  the `SceneUnlockFacts` fact this plan writes.
+- 040 world-scene AOI: the `ActiveParentQuests` fact this plan writes.
+- 041 world-scene enter: `Entering`, `TransferDest`, `TransferReason`, `can_transfer`,
+  `begin_transfer`, `can_change_equip`, `can_change_team`, `check_point_reach`,
+  `announce_point_unlock`, `revive_destination(world, player, TeamDeath, unlocked)` with
+  `TeamDeath { die_type, revivable_after_all_dead }`, events `TransPointUnlocked`,
+  `SceneInitFinished { uid, scene_id }`, the
+  `InfoHooks::team_avatar` hook this plan registers.
+- 042, 043 world-combat: `recalc_fight_props` (react system), `item_targets(&World, Entity,
+  Guid) -> CombatTargets`,
+  `check_satiation(world, &[Entity])`, `heal(world, entity, HealAmount, HpReason) -> HpOutcome`,
+  `change_stamina(world, player, delta, StaminaReason)`, `add_energy`, `revive`, `add_server_buff`,
+  `del_server_buff`, `team_death(world, player) -> TeamDeath` (043), events `AvatarHpChanged`,
+  `ElementReactionTriggered`, `AvatarDied`, `AllAvatarsDead`.
+- 044, 045 world-ability: `sync_granted_abilities` (react system), intents `AddAbilityGroup`,
+  `RemoveAbilityGroup`, `UseItemFromAbility`, events `WatcherFinished { uid, watcher_id: u32 }`
+  and `AbilityCookRequested { uid, avatar: AvatarId }` (045); 053 executes `GadgetLuaCall` and
+  `AbilityLuaCall`.
+- 046 world-group: `find_group(world, scene, GroupId)`, `refresh(world, group,
+  RefreshRequest { suite: SuiteRef, .. })`, `register_dynamic_group`,
+  `unregister_dynamic_group`, `create_pattern_group`, `remove_pattern_group`,
+  `register_daily_task_groups`, `unregister_daily_task_groups`, `notify_lua(world, scene,
+  GroupTarget, ScriptEvent)`, `member`; events `PlayerEnteredRegion`, `GroupTriggerFired`,
+  `GroupMonstersCleared`, `GroupsReplaced`. 046 runs trigger bodies itself on its `ScriptVm`.
+- 047 world-group challenges: event `ChallengeFinished`.
+- 048 world-gadget: `interact::plan(&World, Entity, EntityId, InteractOp) -> Result<InteractPlan,
+  Retcode>` (`InteractCost`, `InteractReward`, `InteractEffect`), `interact::apply`,
+  `spawn_world_drops`, `spawn_at_avatar`, `set_state`, `respawn_weapon_gadget` (react system),
+  events `ChestOpened`, `Gathered`, `GadgetStateChanged`, `GadgetDied`, `WorktopSelected`,
+  `GadgetInteracted`.
+- 049 world-gadget monsters: events `MonsterDied`, `MonsterHpDropped`, `MonsterCaptured`,
+  `BossKilledByHate`.
+- 050 world-dungeon: `EnterPlan`, `check_enter`, `enter`, `quit(world, player, QuitReason)`,
+  `entry::dungeons_at`, `relax_time`, `statue::{plan, apply, StatuePlan}`, `tower::{enter_level,
+  surrender, TowerLevelPlan}`, events `DungeonStarted`, `DungeonSettled { scene, dungeon_id,
+  result: SettleResult, players }` (`SettleResult.tower`, `PlayerStats.fight`),
+  `DungeonStatueClaimed`, `TowerEnterFailed { uid }`, `CandidateTeamStarted { host }` (after
+  every successful `DungeonCandidateTeamInviteReq`).
+- 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery_id, uid, result }`.
+- 052 world-home and 075 feature-home: `HomeLevel { level, exp }`, `add_home_exp(world, exp,
+  reason) -> LevelChange`, the limited shop's check and apply (052 owns the stock), events
+  `HomeLevelChanged { owner, level, exp }`, `HomeShopRefreshed { owner, refresh, djinn }`,
+  `HomeVisitorKicked`, `HomeArrangementChanged`, `HomeComfortChanged`, `HomeSummonFinished`
+  (052); 075's `snapshot::{on_arrangement, on_comfort, on_level, ArrangementFacts}`,
+  `shop::{on_refreshed, LimitedShopInfo}`, `companion::on_summon_finished`, intents `AddHomeExp {
+  owner, exp, reason }` and `BlueprintCall`.
+- 033_GAME_COOP_TRANSFER: events `PlayerJoinedWorld`, `PlayerLeftWorld`.
+- 054 to 057 player-core: `PlayerEvent { uid, kind: PlayerEventKind }`; shared intents
+  `TransferPlayer { uid, dest: TransferDest, reason: TransferReason }` (054's own enums),
+  `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, 054's
+  `SubmitAudit { uid, kind, content, auto_pass_at }` and its `[game.audit]` keys (`url`,
+  `timeout_ms`, `language`); `equip::{check_wear, wear, WearPlan}`, `item::{check_use, consume,
+  check_cost(&World, Entity, &Cost, ActionReason), pay, grant(world, player, &items, ActionReason)
+  -> GrantReport, check_grant, check_loose, grant_or_mail, grant_with_stack_limit, CostToken,
+  ItemEffect, UsePlan}` (055's official bag checks, one per call site), `avatar::{check_upgrade,
+  upgrade}`, `team::{check_setup, set_team, check_switch, switch_current, check_choose}`,
+  `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{settle,
+  on_statue_claimed}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
+  `ForceChanged` (057), facts `WorldFacts`, `FieldAvatars`.
+- 058, 059 player-quest: `QuestFacts` (with `activity_conds`, `activity_open`,
+  `activity_ended`, `city_levels`, `reputation_requests`, `aranara_states`, `gcg_exp_overflow`,
+  `game_minutes`) and `QuestStateChanged` (058), `QuestTrigger`,
+  `trigger(&mut World, Entity, QuestTrigger)`, and 059's intents in `player_quest::intent`
+  (`RefreshGroupSuite { uid, scene_id, group_id, suite: QuestSuite }`, `NotifyGroupLua { uid,
+  scene_id, group_id, event: QuestLuaEvent }` and the rest listed under mechanism 2).
+- 060 player-quest tasks: `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`,
+  `SpawnRandTask`, `SetGadgetState`.
+- 061 player-watcher: `finish_raw(world, player, u32)` (the ability mixin's bare row id),
+  `report(world, player, WatcherTriggerType, param, delta)`.
+- 067 feature-achievement: `codex::record(world, player, CodexInput::MonsterKilled { .. })`.
+- 068 feature-craft: `cook::ability_cook(world, player, AbilityCook { avatar }) ->
+  Result<Vec<ItemCount>, Retcode>`.
+- 062 feature-activity: `on_play_settled(world, player, &PlaySettle)`, `set_cond_state(world,
+  player, ActivityCondId, CondActive)`, events
+  `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`; 070 feature-tower:
+  `on_dungeon_settled(world, player, &TowerSettle)`, intents `EnterTowerLevel`,
+  `SurrenderTowerLevel`, its `TowerEnterLevelReq` checks.
+- Leaf features (each route `#[cfg]`-gated on its feature): 066 `blacklist(world, player)`; 069
+  `on_group_signal(world, owner, GroupSignal)`, `explore::on_explore_event`, hunting, routine and
+  blossom feeds, `aranara::set_state(world, player, id, state)`, events `CityLevelChanged`,
+  `ReputationRequestChanged`, `AranaraStateChanged`; 071 `match_state::{on_member_joined,
+  on_member_left, on_team_started}`, `MatchFacts`, `on_match_reply`, `on_match_event`, intents
+  `StartMatch`, `CancelMatch`, `ConfirmMatch { reply: MatchReply }`, `ReportMatchMember { host,
+  uid, joined }`, `SyncMatchUnit { uid, players }`, `StartMatchedPlay`, `RunDraftExec`, and 033's
+  `SetWorldMpMode { host }`, `PreApproveGuests`, `JoinHostWorld`;
+  072 `on_gather_collected(world, player, group, config)`; 063 intent `IssueAuthkey`,
+  `history::on_authkey_issued`; 074 intent `LeaveDungeon`, event
+  `GcgExpOverflowed { uid }`, `BusinessType`, `check_can_match(world, player, match_id, now)`,
+  `duel::on_match_formed(world, uid, duel)`, `on_match_refused(progress, punish, match_id, now)`.
+- 036_MULTI_SERVICES: `ServerCalls`, through which the broker-backed executors run, addressing
+  each multi call with its `PartitionMap` (partition 0 for 037's `mp` and `match`).
+- 030_GAME_RUNTIME: `RuntimeEnv::http`, the process `reqwest::Client` (`reqwest` 0.13.5, the
+  workspace version 023 pins, rustls and `json`) for the audit callout; `WorldDirectory::get`
+  for a home world, 031's `PlayerLocator::world_of` for an owner elsewhere.
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-game/src/seam/
+  mod.rs        PLUGIN, register order
+  routes.rs     cross-seam event subscriptions (mechanism 1), leaf rows `#[cfg]`-gated
+  intents.rs    intent executors (mechanism 2), leaf rows `#[cfg]`-gated
+  bridges.rs    bridge systems (mechanism 4)
+  txn.rs        transact, Rejected (mechanism 5)
+  facts.rs      fact cache writers (mechanism 6)
+  drops.rs      drop route: roll with 017, spawn with 048
+  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport and revive
+                handlers
+  avatar.rs     crossing: avatar as creature, team handlers, AvatarDieAnimationEndReq,
+                AvatarUpgradeReq, the info hooks
+  quest.rs      crossing: quest exec, cond, content
+  activity.rs   crossing: activity scene halves
+  dungeon_entry.rs  crossing: DungeonEntryInfoReq, PlayerEnterDungeonReq, tower intents
+  equip.rs      WearEquipReq, TakeoffEquipReq
+  item_use.rs   UseItemReq
+  dungeon.rs    dungeon settle
+  interact.rs   GadgetInteractReq with a cost
+  home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
+```
+
+Mechanism 3 (shared components) is 020's `seam.rs`; mechanism 7 (script) is `open-shen-script`.
+Nothing here defines a component. `bridges.rs` exists only once a bridge does (mechanism 4).
+
+### The seam plugin
+
+```rust
+pub const PLUGIN: Plugin = Plugin { name: "game-seam", build };
+
+fn build(r: &mut Registrar) {
+    scene::register(r);
+    avatar::register(r);
+    equip::register(r);
+    item_use::register(r);
+    interact::register(r);
+    drops::register(r);
+    #[cfg(feature = "player-quest")]
+    if r.has(open_shen_player_quest::PLUGIN.name) { quest::register(r); }
+    #[cfg(feature = "world-dungeon")]
+    if r.has(open_shen_world_dungeon::PLUGIN.name) { dungeon::register(r); }
+    #[cfg(all(feature = "feature-activity", feature = "world-play"))]
+    if r.has(open_shen_feature_activity::PLUGIN.name) && r.has(open_shen_world_play::PLUGIN.name) {
+        activity::register(r);
+    }
+}
+```
+
+Each crossing module is `#[cfg]`-gated on the Cargo features of the crates it joins (022), so a
+build without them does not name their types. The runtime `has` check, against the plugin's own
+`PLUGIN.name` constant, covers a plugin compiled in but left out with `GameBuilder::without`. The
+builder adds `game-seam` after every logic plugin, so `has` sees them all and seam subscribers
+run after same-side subscribers (020 registration order). A crossing whose plugins are absent is
+skipped and listed once at `debug!` (agent). Only the game crate may name both a world type and a
+player or feature type; every function below lives here for that reason.
+
+The plugin also registers the `InfoHooks::team_avatar` hook 041 asks for: it fills
+`SceneTeamAvatar.avatar_info` from player-core's avatar data (056), which world-scene cannot read.
+
+### Mechanism 1: event routes (`routes.rs`)
+
+An event type lives in the crate that publishes it. A same-side or higher-side crate that depends
+on the publisher subscribes in its own plugin; a crossing goes through a seam route here, which
+translates the event into a call on the other side. Within one event, seam subscribers register in
+this order (agent): fact writers, then quest triggers, then watcher, then leaf features, so
+conditions read fresh facts.
+
+Each item: event and publisher, then the seam subscribers in order. This list is complete: an
+event that crosses and is not here is a defect, and a new one is added here with its reason.
+
+- `EnteredScene { uid, scene_id, kind, owner_uid }` (world-scene): `facts::scene_entered`,
+  `facts::world_facts`, `facts::match_facts` (`in_dungeon`), quest `EnterScene` trigger,
+  watcher.
+- `LeftScene { uid, scene_id }` (world-scene): `facts::scene_left`, quest `LeaveScene` trigger.
+- `TransPointUnlocked { uid, scene_id, point_id }` (world-scene, 041): player-core
+  `scene_progress::record_point`, quest `UnlockTransPoint` trigger.
+- `SceneInitFinished { uid, scene_id }` (041): player-core `team::notify_counters(world, player)`
+  (057), so its counter notifies precede `SceneInitFinishRsp`.
+- `LeftQuestSceneRange { uid, quest }` (039): quest `LEAVE_SCENE_RANGE` content (059).
+- `SpeedKick { uid }` (039, only with `[game.world.speed_check] kick = true`): `defer` (030)
+  closing the player's session with `CloseReason::CheckMoveSpeed` (13), which takes 031's
+  disconnect path, as the official `disconnectSession(13)` after a speed check.
+- `GameTimeChanged { owner, minutes }`, `GameHourPassed { owner, hour }` (039): `QuestFacts.
+  game_minutes` writer for every player of the world.
+- `PlayerEnteredRegion { uid, scene_id, group_id, region_config_id, movement: RegionMove }`
+  (world-group, 046): `facts::region`, quest `EnterRegion` or `LeaveRegion` trigger.
+- `GroupTriggerFired { owner, uid, scene_id, group_id, trigger_config_id, trigger_name }`
+  (world-group): quest content `TRIGGER_FIRE`; 069 `on_group_signal(world, owner,
+  GroupSignal::TriggerFired { .. })` when the group is in the owner's `RegisteredGroups`.
+- `GroupMonstersCleared { scene_id, group_id, uid }` (world-group): quest `CLEAR_GROUP_MONSTER`;
+  069 `on_group_signal(.., GroupSignal::MonstersCleared { .. })` for a registered group, and
+  `explore::on_explore_event`.
+- `GroupsReplaced { scene_id, new, old }` (world-group): quest, watcher.
+- `ChallengeFinished { scene_id, group_id, index, challenge_id, result, .. }` (world-group, 047):
+  quest, watcher.
+- `MonsterDied { scene, pos, killer, monster_id, group_id, config_id, drop, drop_tag, owners,
+  kind }` (world-gadget, 049): `drops::on_monster_died`, quest `KillMonster` trigger, watcher,
+  069 hunting (the bounty monster) and routine (a kill in a routine group). No codex row: the
+  codex counts kills from `BossKilledByHate` only.
+- `MonsterHpDropped { scene, pos, drop, owners }` (049): `drops::roll_and_spawn`.
+- `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
+- `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
+  (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
+  uid in `uids`, each on that player's entity (official
+  `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
+- `GadgetDied { scene, pos, gadget_id, group_id, config_id, killer, drop, owners }` (048):
+  `drops::roll_and_spawn` when `drop` is set, quest `DESTROY_GADGET`.
+- `ChestOpened { uid, gadget_id, chest_kind, group_id, config_id }` (048): quest `OpenChest`
+  trigger, watcher, 069 blossom (`ChestKind::Blossom`) and `explore::on_explore_event`.
+- `Gathered { uid, gadget, gadget_id, group_id, config_id, item }` (048): quest content,
+  watcher, 069 routine and 072 `on_gather_collected(world, player, group_id, config_id)`, both
+  taken from the event (0 outside a group).
+- `WorktopSelected { uid, gadget_id, group_id, config_id,
+  option }`, `GadgetInteracted { uid, gadget_id, group_id, config_id, kind }`,
+  `GadgetStateChanged { gadget_id, group_id, config_id, old, new }` (048): quest content and
+  watcher.
+- `AvatarHpChanged { avatar, uid, cur_hp, max_hp }` (042): watcher.
+- `ElementReactionTriggered { target, source, reaction, source_uid }` (043): quest, watcher.
+- `AvatarDied { uid, avatar, die_type, scene, killer }` (043): watcher; `AllAvatarsDead` stays
+  on the world side (050, 051).
+- `WatcherFinished { uid, watcher_id: u32 }` (045): player-watcher `finish_raw(world, player,
+  watcher_id)` (061), since the mixin names a bare row id.
+- `AbilityCookRequested { uid, avatar }` (045): 068 `cook::ability_cook(world, player,
+  AbilityCook { avatar })`; an `Err` is logged at `debug!`, since the request came inside an
+  ability invoke and has no response of its own.
+- `DungeonStarted { scene, dungeon_id, players }` (050): quest, watcher.
+- `DungeonSettled` (050): `dungeon::on_settled` (worked example below).
+- `DungeonStatueClaimed { uid, dungeon_id, kind }` (050): player-core
+  `dungeon_records::on_statue_claimed`.
+- `CandidateTeamStarted { host }` (050, after a successful `DungeonCandidateTeamInviteReq`): 071
+  `match_state::on_team_started(world, host)`, which interrupts a host still matching.
+- `TowerEnterFailed { uid }` (050): feature-tower (070), which returns the run to `TeamsChosen`.
+- `GallerySettled { scene, gallery_id, uid, result }` (world-play, 051):
+  `feature_activity::on_play_settled` with a `PlaySettle` built here (crossing 5).
+- `HomeLevelChanged { owner, level, exp }` (052, in the home world): the owner's player side,
+  075 `snapshot::on_level(world, owner, level)`, through `PlayerLocator::world_of(owner)` and
+  `WorldHandle::run` from a `defer` when the owner is in another world; an owner not online here
+  is skipped at `debug!` (only the owner's own furniture make raises home exp).
+- `HomeShopRefreshed { owner, refresh, djinn }` (052): 075 `shop::on_refreshed(world, owner,
+  refresh, djinn)`, reaching the owner the same way.
+- `HomeVisitorKicked` (052): 033's transfer out of the home.
+- `HomeArrangementChanged` (052): 075 `snapshot::on_arrangement(world, owner, ArrangementFacts)`,
+  the facts copied out field by field (`placed_avatars`, `suites_with_avatar`,
+  `unlocked_blocks`), so 075 never names 052's type. `HomeComfortChanged { owner, modules }`
+  (052): `snapshot::on_comfort(world, owner, module, comfort)` for the current realm's entry.
+  `HomeSummonFinished { owner, avatar, event }` (052): `companion::on_summon_finished`.
+- `PlayerJoinedWorld`, `PlayerLeftWorld` (033): `facts::match_facts` (071's `MatchFacts`:
+  `world_host`, `world_members`), then 071 `match_state::on_member_joined(world, host, uid)` and
+  `on_member_left(world, host, uid)`.
+- `CityLevelChanged`, `ReputationRequestChanged`, `AranaraStateChanged` (069): the `QuestFacts`
+  writers of `city_levels`, `reputation_requests` and `aranara_states`.
+- `ActivityCondChanged { uid, activity_id, cond_id, state }` (062): `QuestFacts.activity_conds`;
+  `ActivityStarted` and `ActivitySettled` (062): `activity_open` and `activity_ended`, keyed by
+  the event's `activity_id`, never its schedule id.
+- `GcgExpOverflowed { uid }` (074): sets `QuestFacts.gcg_exp_overflow`.
+- `SceneLocked`, `SceneUnlocked`, `ForceChanged { scene_id, force_id, state }` (057):
+  `facts::scene_unlocks`, the only writer of 039's `SceneUnlockFacts` on the owner's player
+  entity; 039 then sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
+- `QuestStateChanged { uid, quest_id, state }` (player-quest, 058): `facts::active_parent_quests`,
+  world-group `notify_lua` with `QUEST_START` or `QUEST_FINISH` and quest-gated suite refresh.
+- `PlayerEvent { uid, kind: PlayerEventKind::PauseChanged { state } }` (player-core, 054):
+  `world_scene::set_paused(world, uid, state)` (039). Game time of day is world-scene's own (039);
+  no player event carries it.
+- `PlayerEvent { uid, kind: PlayerEventKind::StaminaLimitChanged { limit } }` (054):
+  world-combat's stamina limit (042), which caps the shared `Stamina` it drains.
+- `PlayerEvent` with `ActiveTeamChanged` or `CurrentAvatarChanged` (057): `facts::field_avatars`.
+
+A route resolves `uid` through `PlayerIndex`; an absent player (left this world) skips the route at
+`trace!`. Translators are plain functions, one per row, so each is testable alone:
+
+```rust
+fn monster_died_to_quest(world: &mut World, event: &MonsterDied);
+pub(crate) fn kill_trigger(event: &MonsterDied) -> Option<QuestTrigger>;   // pure, tested
+```
+
+The drop route (`drops.rs`) rolls with 017 and spawns with 048. As the official
+`Entity::dropItemsForPlayers`, the drop is rolled once per owner, each with that owner's level:
+
+```rust
+/// Per owner: `drop::roll(&data.0, drop, count, level, &mut |n| rng.below(n))`, with `level`
+/// the owner's `PlayerLevel`, then `spawn_world_drops` at `pos` for that owner.
+fn roll_and_spawn(world: &mut World, scene: Entity, pos: Vec3, drop: DropId, count: u32,
+    owners: &[Uid]);
+```
+
+`count` is the source's: a monster death with a `drop` passes 1, one resolved from its
+`drop_tag` passes the monster drop row's `dropCount` (the row for the tag and the monster's level,
+018's `Server/MonsterDropTag`), as the official `Monster::findDropIdCountByFallbackDropIdOrDropTag`
+returns them; an HP drop and a gadget death pass 1 (the official callers pass 1); a chest passes
+its `Chest.drop_count` (048).
+
+### Mechanism 2: intent executors (`intents.rs`)
+
+An intent lives in the lowest crate that pushes it (human): requests several player-side crates
+share (`TransferPlayer`, `HealAvatar`) live in `player_core::intent`; quest-only ones in
+`player_quest::intent` (059); activity-only ones in feature-activity. None lives in
+`open-shen-ecs`, whose shared vocabulary 001 keeps small. Exactly one executor each,
+registered here. This list is complete in the same sense as the route list.
+
+Each item: intent, who pushes it, what the executor calls.
+
+- `TransferPlayer { uid, dest, reason }` (054): player-core, quest, features; `map_dest` and
+  `map_reason` (crossing 1), then `enter::begin_transfer`.
+- `RefreshGroupSuite { uid, scene_id, group_id, suite: QuestSuite }` (059): quest and
+  feature-gcg (which depends on player-quest); `find_group`, then `refresh(world, group,
+  RefreshRequest { suite: map_suite(suite), .. })`. `map_suite`: `Next` to `SuiteRef::Next`,
+  `Index(n)` to `SuiteRef::Index(n)`, `Random(list)` to `SuiteRef::RandomOf(list)` (asked of
+  046; an empty list is `SuiteRef::Random`).
+- `RefreshGroupMonster`, `RegisterDynamicGroup`, `UnregisterDynamicGroup`, `CreatePatternGroup`,
+  `RemovePatternGroup` (059): quest; the matching world-group call.
+- `NotifyGroupLua { uid, scene_id, group_id, event: QuestLuaEvent }` (059): quest;
+  `notify_lua(world, scene, GroupTarget::Group(group), map_lua_event(event))`, `QuestStart` and
+  `QuestFinish` to the `QUEST_START` and `QUEST_FINISH` script events, `Notify { param }` to
+  `EVENT_LUA_NOTIFY`.
+- `SetSceneTag { uid, scene_id, tag, op }` (059): quest; 039 `set_scene_tag(world, scene_id,
+  SceneTagOp { tag: SceneTagId(tag), op: map_tag_op(op) })`, `Add` to `Add`, `Del` to `Remove`,
+  `Reload` to `Reload`, then the `scene_tags` fact. `ChangeLevelTag`, `SetWeatherArea`: quest;
+  world-scene (039).
+- `LockWeather`, `LockGameTime` (059): 039 `lock_weather` and `lock_game_time`, `QuestLock::Free`
+  to `WeatherLock::Free` and `TimeLock::Running`, `Locked` to `Locked`. `SetGameTime { uid,
+  minute_of_day, extra_days }`: 039 `set_game_time` on the player's world. `SetClimateArea` is
+  blocked with 045's climate kinds (no climate plan); its executor logs at `debug!`.
+- `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` (059): quest; 039
+  `register_quest_scene_range(world, uid, QuestSceneRange { .. })` and
+  `unregister_quest_scene_range`; 039 emits `LeftQuestSceneRange`, routed above.
+- `SetActivityCondState` (059): quest; 062 `feature_activity::set_cond_state(world, player,
+  cond, state)`. `SetAranaraCollection { uid, id, state }` (059): 069 `aranara::set_state(world,
+  player, id, state)`.
+- `OpenBored` (059): blocked; no world plan has a bored play entry point (051 defines none).
+- `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups` (060): world-group's daily task groups.
+- `SetGadgetState { uid, group_id, config_id, state }` (060): `find_group`, `member`, then 048's
+  `set_state`.
+- `SpawnRandTask` (060): blocked; no world-side random task spawn exists until 046 adds one.
+- `HealAvatar { avatar: Guid, amount: HealAmount }` (054): player-core, features;
+  `heal(world, avatar, amount, HpReason::AddItem)`.
+- `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff` (054): player-core,
+  features; world-combat.
+- `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
+- `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core item use without a
+  target.
+- `EnterDungeon { uid, dungeon_id, point_id }`: 074 (the duel table) and quest; 050
+  `check_enter`, `enter`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
+  through this intent. A dungeon match never pushes it: matched players enter through 050's
+  candidate team at the entrance (071).
+- `EnterTowerLevel` (070): build 050's `TowerLevelPlan` (guids to avatar entities, buff ids to
+  `TowerBuff`), then `tower::enter_level(world, player, plan)`; an `Err` comes back as 050's
+  `TowerEnterFailed`. `SurrenderTowerLevel { uid }` (070): `world_dungeon::tower::surrender(world,
+  player)`.
+- `LeaveDungeon { uid }` (074): 050 `quit(world, player, QuitReason::Client)`.
+- `StartGallery { uid, gallery_id }` (062): feature-activity; world-play.
+- `AddHomeExp { owner, exp, reason }` (075): from a `defer`, `WorldDirectory::get(WorldKey {
+  Home, owner })` and `WorldHandle::run` into 052's `add_home_exp(world, exp, reason)` in the
+  owner's home world; no home world of that owner loaded is a `warn!` and the intent is dropped,
+  as the official `FurnitureMake::addHomeExp` does when `findMyHome` finds none. A level change
+  comes back as 052's `HomeLevelChanged`, routed above.
+- `SetWorldMpMode { host }`, `PreApproveGuests`, `JoinHostWorld` (071): executed by 033.
+- `StartMatchedPlay` (071): answers the members with `PlayerMatchStopNotify {
+  MATCH_REASON_FAILED }` until 051 and 062 provide the plays; `RunDraftExec` (071) the same way.
+- `SubmitAudit { uid, kind, content, auto_pass_at }` (054): from a `defer`, an HTTPS `POST` of
+  the JSON body 054 defines to `[game.audit] url` with `[game.audit] timeout_ms`, through
+  `RuntimeEnv::http`, off the world task. Nothing comes back into the world: the verdict arrives
+  later as 015's `AuditResult` offline op. A timeout, a transport error or a non-2xx status logs
+  `warn!` with the uid and kind (never the content) and counts
+  `open_shen_game_audit_submit_failures_total{reason}` (`timeout`, `transport`, `status`); the
+  text stays waiting until 054's auto pass.
+- Broker-backed intents run through 036's `ServerCalls` from a `defer` (030), each multi call
+  addressed with 036's `PartitionMap`: `SendMail`, `SendOverflowMail` (054, executed with 065),
+  `StartMatch`, `CancelMatch`, `ConfirmMatch`, `ReportMatchMember` (`R.multi.0.match.unit.member`,
+  `MatchMemberNotify`), `SyncMatchUnit` (`R.multi.0.match.unit.sync`, `SyncMatchUnitReq`) (071),
+  `CreateDuel`, `ForwardDuelInit`, `AskDuel`, `ForwardDuelOperation`, `GiveUpDuel` (074),
+  `BlueprintCall` (075), the social and activity requests 066 and 062 name. Replies come back
+  through `WorldHandle::run` (071's into `on_match_reply`). `StartMatch` fills each
+  `MatchPlayer.blacklist` from 066's `blacklist(world, player)` before the call; for a `Gcg`
+  target it first calls 074's `check_can_match(world, player, match_id, now)`, and a refusal
+  answers `PlayerStartMatchRsp` with 074's retcode without calling multi. `ConfirmMatch` carries
+  `reply: MatchReply`, which 037's `confirm(uid, agree)` takes as `Agree` = true; `CreateDuel`
+  maps 074's `BusinessType` to the `u32` of `GCGGameBusinessType` that 037 stores.
+- Match pushes from multi (037, through 036's push subscriptions) re-enter the player's world:
+  `MatchTeamFormed` for a card game match goes to 074's `duel::on_match_formed(world, uid,
+  duel)`; a card game confirm refusal or a `MATCH_CONFIRM_TIMEOUT` dismissal naming the player
+  goes to 074's `on_match_refused` with the `[game.gcg] match_punish_secs` fallback; every other
+  match push goes to 071's `on_match_event`. 066's `ContactMessage` is executed by 034,
+  which owns the server contact.
+- `IssueAuthkey { uid, ctx, req }` (063): from a `defer` (030), `G.sdk.authkey.issue`
+  (`IssueAuthkeyReq { account_id, uid, region }`, 023), then through `WorldHandle::run`
+  `feature_gacha::history::on_authkey_issued(world, &ctx, &req, result)`: `Ok(authkey)` on
+  `SUCC`, the reply's retcode otherwise, `SVR_ERROR` on a broker error.
+
+Executors resolve `Guid` through `GuidIndex` and `Uid` through `PlayerIndex`. A target that no
+longer exists is dropped at `debug!`; an executor that cannot act (transfer to a locked scene)
+logs `warn!` and emits the owning side's failure event if that plan defines one. Intents carry no
+reply; whatever the pusher needs back arrives as an event.
+
+### Mechanism 3: shared components in use
+
+The table in 020 is the whole list. This plan relies on: `PropSources`, `GrantedTalents` and
+`GrantedAbilities` (player-core writes them, 056 and 057; world-combat and world-ability react,
+044 reads both grant types and no other grant type exists), `Stamina` (world-combat drains and
+saves it, 042; player-core reads it), `Equipment`,
+`EquippedBy`, `EquipSummary` (player-core writes, world-gadget reacts), `ActiveTeam` (player-core
+writes, world-scene's scene team reacts), `PlayerLevel` and `WorldLevel` (read by world crates for
+level math).
+
+### Mechanism 4: bridge systems (`bridges.rs`)
+
+A bridge is a system in `Phase::Bridge` that reads one side with change detection and writes the
+other. It is the right tool only when the target needs a continuously current copy and an event
+would fire at movement or combat rate; everything else is an event (agent). Bridges sit in the
+react schedule when the copy must reach the client in the same batch, otherwise in the tick
+schedule.
+
+This plan foresees no bridge. Current stamina is 020's shared `Stamina` component, written and
+saved by world-combat (042) and read by player-core; its limit is a player prop of 054 that
+crosses as the `StaminaLimitChanged` route above, so nothing needs copying. A new bridge is
+added here with its reason; `bridges.rs` is created with the first one.
+
+### Mechanism 5: transactions (`txn.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rejected(pub Retcode);
+
+/// Every check runs on `&World`; `apply` starts only after all of them passed and cannot fail.
+pub(crate) fn transact<P>(
+    world: &mut World,
+    check: impl FnOnce(&World) -> Result<P, Rejected>,
+    apply: impl FnOnce(&mut World, P),
+) -> Result<(), Rejected>;
+```
+
+Rules (agent):
+
+- Check functions on both sides take `&World`, so the compiler proves they mutate nothing. They
+  use direct entity access (`get`, `entity`), not cached query states.
+- Pay, act and grant take a plan or token that only a check function can build
+  (`CostToken`, `InteractPlan`, `UsePlan`), so they need no second validation and return no error.
+- Within one world task nothing runs between check and apply, so no locking and no rollback.
+- Every transaction that grants runs, in its check step, the bag check 055 assigns to its
+  official call site: `check_grant` before anything the player pays for or claims,
+  `check_loose` for world pickups (chests, statues and boss chests, gathering), `grant_or_mail`
+  in place of `grant` for rewards that already left their source, `grant_with_stack_limit` where
+  the official code clips. A refused check is the response's retcode, with 055's
+  `CheckAddItemExceedLimitNotify`. `grant` itself adds without checking, as the official
+  `addItemBatch`.
+- The handler turns `Rejected(code)` into its response's retcode and sends nothing else.
+
+### Mechanism 6: cached facts (`facts.rs`)
+
+A consumer crate that evaluates conditions on facts from the other side defines a facts component
+on its player entity and never writes it; only seam fact writers do, from events. The consumer
+reacts on `Changed<_>` in `Phase::Player`, so a condition that a fact satisfies completes in the
+same settle as the event.
+
+Fact components and their writers:
+
+- `QuestFacts` (058; `scene_id`, `in_own_world`, `regions`, `level_tags`, `scene_tags`,
+  `activity_conds` and the rest 058 lists): `scene_entered`, `scene_left`, `region`, and the
+  scene and level tag executors.
+- `ActiveParentQuests` (040, read by 049's quest visibility): `active_parent_quests` from
+  `QuestStateChanged`.
+- `SceneUnlockFacts` (039): `scene_unlocks` from 057's `SceneLocked`, `SceneUnlocked` and
+  `ForceChanged`.
+- `QuestFacts`' leaf and clock fields (058): the activity, city, reputation, aranara, GCG and
+  `game_minutes` writers in the route table above.
+- `WorldFacts` and `FieldAvatars` (057): `world_facts` from `EnteredScene`, `LeftScene` and the
+  world's player count, `field_avatars` from the scene team (041).
+- `MatchFacts` (071): `match_facts` from `EnteredScene` (`in_dungeon`) and 033's
+  `PlayerJoinedWorld` and `PlayerLeftWorld` (`world_host`, `world_members`, host first).
+
+```rust
+fn scene_entered(world: &mut World, event: &EnteredScene);   // sets scene_id, in_own_world
+fn region(world: &mut World, event: &PlayerEnteredRegion);
+pub(crate) fn apply_scene_entered(facts: &mut QuestFacts, event: &EnteredScene);   // pure, tested
+```
+
+On `PlayerPhase::Spawned` the seam seeds the facts that already hold (current scene, tags, active
+parent quests, world player count) by reading both sides once, so a cond is not stuck waiting for
+an event that already happened.
+
+### Mechanism 7: script
+
+The core `open-shen-script` depends on world-group and the crates below it, and each other provider
+Lua reaches has its own binding crate `open-shen-script-<provider>` depending on the core and that
+provider (053, compiled in by 022's `script-<provider>` feature), so a `ScriptLib` function is a
+direct call over `&mut World` on both sides, never a crossing. A function whose binding crate is
+compiled out is 053's unimplemented stub. The seam adds nothing for it. World-group runs trigger
+bodies on its `ScriptVm` itself (046); `open-shen-script` installs `ScriptLib` and executes 045's
+`GadgetLuaCall` and `AbilityLuaCall`. Script effects that other crates react to are emitted as their
+owners' events (a quest progress write calls quest's API, which emits quest's events), so routes
+stay the single path.
+
+### Crossing 1: player scene state
+
+Official `PlayerSceneComp` (229 methods) splits three ways:
+
+- World-side presence on the player entity, three components: `ScenePresence` (041: current
+  scene entity, scene id and kind), `Entering` (041: enter state, token, transfer destination,
+  present only while a transfer runs), and `PlayerLocation` with `SavedPresence` (039: position,
+  rotation, last valid position, current and previous scene for the save).
+- World-side own-world state on the host's player entity (world-scene): scene map, level tags,
+  persistent dungeons. Saved with the player; dormant while the player is a guest elsewhere.
+- Player-side `SceneProgress` (player-core): unlocked and hidden points, mark points, seen
+  monsters, chest and interaction counters, drop limits.
+
+Crossings: entering and leaving are events (route table), the point unlock is an event that
+player-core records, a move requested by the player side is `TransferPlayer`. 054's transfer
+types are player-core's own and map onto 041's (agent):
+
+```rust
+pub(crate) fn map_dest(dest: player_core::TransferDest) -> world_scene::TransferDest;  // tested
+pub(crate) fn map_reason(reason: player_core::TransferReason) -> world_scene::TransferReason;
+```
+
+- `TransferDest`: `Point` to `Point`, `Position { pos, rot }` to `Pos { pos, rot: Some(rot) }`,
+  `DummyPoint` to `DummyPoint`.
+- `TransferReason`: `Quest` to `Lua`, `Waypoint` to `TransPoint`, `Command` to `Gm`, `ItemUse`
+  to `ClientTransmit`, `Dungeon` to `DungeonQuit`.
+
+The scene handlers are transactions:
+
+```rust
+fn scene_trans_to_point(world: &mut World, ctx: &HandlerCtx, req: SceneTransToPointReq)
+    -> SceneTransToPointRsp;
+// check: player-core is_point_unlocked(scene_id, point_id), world-scene can_transfer(player)
+// apply: world-scene begin_transfer(player, TransferDest::Point { scene_id, point_id }, TransPoint)
+```
+
+- `PersonalSceneJumpReq`: the same checks on the personal scene's point; apply `begin_transfer`
+  with reason `PersonalScene`.
+- `UnlockTransPointReq { scene_id, point_id }`: check 041 `check_point_reach` and 057
+  `is_point_unlocked` (already unlocked answers `POINT_ALREAY_UNLOCKED`); apply 041
+  `announce_point_unlock`, whose `TransPointUnlocked` route calls `record_point`
+  (`ScenePointUnlockNotify`); then the response.
+- `WorldPlayerReviveReq`: check 041 `revive_destination(world, player, team_death(world,
+  player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
+  revivable_after_all_dead }` coming from 043's `team_death`; apply `begin_transfer(dest,
+  Revival)`; HP restore and life state are 042's on arrival.
+
+Order to the player: `PlayerEnterSceneNotify` (from `begin_transfer`), then the Rsp. The official
+handler calls `jumpToScene` before returning, so its notify also precedes the Rsp.
+
+### Crossing 2: avatar as creature
+
+One entity per owned avatar, with `ObjectGuid`, `Avatar`, `ChildOf(player)`; player-core
+components (level, promote, skills, talents, fetter, costume, the equipment part); world-combat
+and world-ability components (fight properties, HP, energy, life state, abilities, server buffs);
+shared `PropSources`, `GrantedAbilities`, `AvatarSceneInfo`, `Equipment`.
+
+- Spawn: player-core restores or creates the avatar and writes the shared components on
+  `PlayerPhase::Spawned`; world-combat's react system initialises any world-side component still
+  missing on `Added<Avatar>`.
+- Properties: player-core writes its `PropSource`s; `recalc_fight_props` reacts.
+- Abilities: player-core writes `GrantedAbilities` (hashes only) and `GrantedTalents` (talent
+  open configs with their params); `sync_granted_abilities` diffs and applies, and 044 reads both.
+- Life state reads by the player side (item targets, revive) are passed into player-core's check by
+  the seam (worked example 2); player-core never reads `Life`.
+- Info views: the seam inserts 056's `WorldAvatarView { fill_info, entity_id }` with functions
+  reading world-combat and world-scene, and registers 041's `InfoHooks::team_avatar` reading
+  player-core, so each side's notify carries the other's fields without naming them.
+- Save: the official `AvatarBin` holds both halves; here they are two tags keyed by the same guid,
+  player-core's `PlayerAvatars` roster and world-combat's `AvatarCombatState` (HP, energy, life
+  state, server buffs), so no crate writes another's bytes (015, 021). The roster claims each
+  avatar entity; the combat tag attaches to it with `LoadCx::object`.
+- Team handlers, `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq` and `ChangeAvatarReq`, are
+  transactions: check player-core `team::check_setup`, `check_choose` or `check_switch` and
+  world-scene `can_change_team`; for `ChangeAvatarReq` also world-combat's life state of the
+  target (`CUR_AVATAR_NOT_ALIVE`); apply player-core `set_team`, `choose` or `switch_current`,
+  which write `ActiveTeam`; world-scene's scene-team react system swaps the on-field entities and
+  sends `SceneTeamUpdateNotify`, appear and disappear notifies; then the response.
+- `AvatarDieAnimationEndReq { die_guid, .. }` (043): the seam picks the first living avatar of the
+  active team after the dead one from world-combat's life states, then `check_switch` and
+  `switch_current` as above; with none alive it answers and leaves the revive to 043's
+  `AllAvatarsDead` path.
+- `AvatarUpgradeReq`: check 056 `check_upgrade(world, player, guid, item, count)`; apply
+  `upgrade`, which rewrites the avatar's prop sources; `recalc_fight_props` reacts in the same
+  settle, and the response carries the old and new fight property maps read from world-combat
+  before and after.
+
+### Crossing 3: quest exec, cond and content
+
+- Exec: of the official exec types, and of the post-3.4 ones 059 recovers from the 7.2 client
+  and data, every one that targets a world crate becomes a quest intent (refresh suite, dynamic
+  and pattern groups, scene and level tags, weather and climate, game time lock, transfer, avatar
+  energy, trial avatar placement); the quest crate pushes it, the seam executes it. A recovered
+  type that needs a world call no intent covers gets its intent and executor here, listed under
+  mechanism 2. Official precedent: `PlayerQuestComp::checkAndPushQuestGroupAction` already defers
+  six of them.
+- Cond: world-side conditions (scene level tag, region, climate area) and leaf ones (activity
+  cond, city level) read `QuestFacts`.
+- Content: every progress trigger is an input enum the quest crate owns (`QuestTrigger`); world and
+  leaf events are translated by the routes.
+- Ordering (agent, accepted): the official server flushes quest group actions at the start of the
+  next packet (`flushQuestGroupAction` in `Player::corotinueLoop`); here they run in the same
+  settle as the quest change. The client sees `QuestListUpdateNotify` and then the group's appear
+  notifies in one batch instead of after its next packet.
+
+### Crossing 4: ScriptLib
+
+Mechanism 7 above; 053 lists the functions. The seam only guarantees that Lua side effects go
+through owners' APIs.
+
+### Crossing 5: activity scene halves
+
+Galleries, multistage plays and activity gadgets are world-play and world-gadget code; the
+activity's progress, rewards and schedule are feature-activity code. They meet only here:
+world-play emits `GalleryStarted` and `GallerySettled { scene, gallery_id, uid, result }`, and
+world-dungeon emits `DungeonSettled`. The seam builds 062's `PlaySettle { source, outcome, score,
+elapsed }` from either (`PlaySource::Gallery` or `PlaySource::Dungeon`) and calls
+`feature_activity::on_play_settled(world, player, &settle)`, the replacement for the official
+settle callbacks:
+
+```rust
+pub(crate) fn gallery_settle(event: &GallerySettled) -> PlaySettle;              // pure, tested
+pub(crate) fn dungeon_settle(event: &DungeonSettled, uid: Uid) -> Option<PlaySettle>;
+```
+
+The activity's requests to the world (`StartGallery`, `EnterDungeon`, revise level) are its own
+intents. Lua reads of activity state are mechanism 7.
+
+### Crossing 6: dungeon entry
+
+- `DungeonEntryInfoReq { scene_id, point_id }`: read-only; 050 `entry::dungeons_at(data,
+  scene_id, point_id)` lists the dungeons, player-core `dungeon_records` fills pass and record
+  state per dungeon.
+- `PlayerEnterDungeonReq { point_id, dungeon_id }`: check player-core
+  `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
+  `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
+  the response.
+- 070's `EnterTowerLevel` intent (pushed by its own `TowerEnterLevelReq` handler): the executor
+  builds 050's `TowerLevelPlan` and calls `tower::enter_level(world, player, plan)`; a failure is
+  050's `TowerEnterFailed`, routed to 070. `SurrenderTowerLevel` calls `tower::surrender`.
+
+### Crossing 7: home
+
+A home is its own world (030), so the owner's player side and the home aggregate are often in
+two world tasks. Home exp and level cross as above: 075's `AddHomeExp` runs in the owner's home
+world, and 052's `HomeLevelChanged` and `HomeShopRefreshed` reach the owner's player side
+wherever the owner is.
+
+- `HomeBasicInfoNotify` mixes both sides, so the seam composes it on entering a home scene
+  (052's order): module, room, edit mode and owner card from 052, `level` and `exp` from 052's
+  `HomeLevel { level, exp }`, and the limited shop part from 075's `LimitedShopInfo`.
+- The weekend merchant's stock and bought counts are home aggregate state (052), shared by owner
+  and visitors, so its requests run in the home world as crossings. `HomeLimitedShopInfoReq`
+  and `HomeLimitedShopGoodsListReq` read 052's window and stock. `HomeLimitedShopBuyGoodsReq`
+  is a transaction: check 052's buy rule (open for this buyer, goods in this period, `num +
+  count <= buyLimit` across every buyer of that home, the goods' condition), player-core
+  `check_cost` on `costItems * count` from the buyer and `check_grant` on `itemID * count`;
+  apply `pay`, 052's buy (bought count, goods notify to the buyer), `grant`, then watcher
+  `HomeLimitedShopBuy` reported for the buyer through 061's `report`; then the response.
+
+### Worked example: equip
+
+`WearEquipReq { avatar_guid, equip_guid }` to `WearEquipRsp { retcode, avatar_guid, equip_guid }`,
+registered with `on_request` in `equip.rs`.
+
+1. Check: player-core `equip::check_wear(world, player, avatar_guid, equip_guid) -> WearPlan`
+   (both owned, slot matches, trial avatar rules); world-scene `can_change_equip(world, avatar)`
+   (the official `isCurAvatarOnScene` and equip-switch-closed checks).
+2. Apply: player-core `equip::wear(world, plan)` updates its equipment part, swaps
+   `Equipment` and `EquippedBy` when the item was on another avatar, sets `PropSource::Equip` and
+   `AbilitySource::EquipAffix` on every affected avatar, emits its `EquipChanged` event.
+3. Settle, react schedule, `Phase::World`, chained in this order by the world plans:
+   `respawn_weapon_gadget` on `Changed<Equipment>` sends `AvatarEquipChangeNotify` to the scene,
+   `sync_granted_abilities` sends the ability change, `recalc_fight_props` keeps the HP ratio and
+   sends `AvatarFightPropNotify` to the owner and `EntityFightPropUpdateNotify` to the scene when
+   the avatar is on the field.
+4. Response.
+
+Order to the owner: `AvatarEquipChangeNotify`, ability change, fight property notifies,
+`WearEquipRsp`. This follows the official handler: the equip notify goes out inside
+`internalWearEquip`, then `RefreshAbilityGuard` and `FightPropGuard` drop in that order before the
+wrapper sends the Rsp.
+
+### Worked example: item use
+
+`UseItemReq { guid, count, target_guid, option_idx, .. }` to `UseItemRsp`, in `item_use.rs`.
+
+1. Check: world-combat `item_targets(world, player, target_guid) -> CombatTargets` with each
+   target's entity and `LifeState`, which the seam turns into 055's `UseTargets` with
+   `use_targets(&CombatTargets, target_guid) -> UseTargets` (pure, tested: `LifeState::Alive` to
+   `TargetLife::Alive`, anything else `Dead`, `chosen` the entry whose guid is `target_guid`);
+   player-core `item::check_use(world, player, &request, &targets) -> UsePlan` (count, cooldown,
+   target rules such as "dead avatar only"); world-combat `check_satiation(world, &avatars)` for
+   food, with the target avatar entities from `UseTargets`.
+2. Apply: player-core `item::consume(world, plan) -> Vec<ItemEffect>` removes the items
+   (`StoreItemChangeNotify` or `StoreItemDelNotify`) and emits `ItemUsed`; the seam applies each
+   effect:
+
+```rust
+fn apply_effect(world: &mut World, player: Entity, effect: ItemEffect) {
+    match effect {
+        ItemEffect::Heal { avatar, amount } => {
+            world_combat::heal(world, avatar, amount, HpReason::AddItem);
+        }
+        ItemEffect::Energy { avatar, element, same, other } => {
+            world_combat::add_energy(world, avatar, energy_gain(element, same, other), ITEM)
+        }
+        ItemEffect::Revive { avatar, hp } => {
+            world_combat::revive(world, avatar, revive_hp(hp), HpReason::AddRevive);
+        }
+        ItemEffect::ServerBuff { avatar, buff_id, secs } => {
+            world_combat::add_server_buff(world, avatar, BuffId(buff_id), secs)
+        }
+        ItemEffect::Stamina { gain: StaminaGain::Current, amount } => {
+            world_combat::change_stamina(world, player, amount.into(), StaminaReason::ItemUse);
+        }
+        ItemEffect::Stamina { gain: StaminaGain::Temporary, .. } => {
+            debug!(?effect, "temporary stamina has no world owner yet")
+        }
+        ItemEffect::SpawnGadget { gadget_id } => {
+            world_gadget::spawn_at_avatar(world, player, gadget_id)
+        }
+        ItemEffect::RelaxDungeonTime { seconds } => {
+            world_dungeon::relax_time(world, player, seconds)
+        }
+        ItemEffect::RegionalPlayVar { .. } | ItemEffect::GadgetChainLevel { .. } => {
+            debug!(?effect, "no world owner yet")
+        }
+    }
+}
+```
+
+   `energy_gain`, `revive_hp`, `ITEM` and `StaminaReason::ItemUse` stand for 042's argument
+   types and reasons, whose exact names 042 owns; the mapping functions are pure and tested.
+
+   Effects only a leaf understands (an activity buff) are not `ItemEffect`s: player-core emits
+   `ItemUsed`, and the leaf subscribes directly since it depends on player-core.
+3. Settle, response.
+
+Order (agent, to verify): item store notifies, then each effect's notifies (fight property update,
+life state change, buff change), then `UseItemRsp`. A check failure leaves inventory and avatars
+untouched.
+
+### Worked example: dungeon settle
+
+No request; world-dungeon settles from a challenge result or timeout inside whatever input or tick
+caused it.
+
+1. world-dungeon `settle` revives the dead, finishes open challenges
+   (`DungeonChallengeFinishNotify`), raises the group Lua event, then emits
+   `DungeonSettled { scene, dungeon_id, result: SettleResult, players: Vec<PlayerSettle> }`, where
+   `PlayerSettle { uid, stats }` carries what player code needs from the scene (avatars by element,
+   time taken), replacing the official `countPlayerAvatarsByElementType` cross-read.
+2. `dungeon::on_settled`, per player in `players` order: player-core `dungeon_records::settle(world,
+   player, dungeon_id, &result, &stats) -> SettleRewards` (records, first-pass and daily rewards
+   through `grant_or_mail`, emits `DungeonFinished`); then, when present, feature-tower
+   `on_dungeon_settled` for a tower dungeon, with a `TowerSettle` built from `SettleResult.outcome`
+   and `.tower` and from the player's `PlayerStats.fight: FightStats` (copied per `AvatarId` into
+   070's `FightCounters`: `damage_dealt`, `damage_taken`, `kills`, `skill_casts`, `burst_casts`;
+   empty when 050 collected none), which returns `TowerLevelEndNotify` in place of
+   `DungeonSettleNotify`, and feature-activity `on_play_settled` with `dungeon_settle(event, uid)`
+   (crossing 5); then the seam composes `DungeonSettleNotify` (or keeps 070's `TowerLevelEndNotify`)
+   for that player and pushes it from a `runtime::defer` closure (030), not from the route.
+3. Settle continues: `DungeonFinished` reaches quest and watcher, and their updates, the react
+   schedule's included, are flushed. Then the deferred closure runs and the settle notifies go out
+   in the next flush, in `players` order.
+
+```rust
+/// Composed during the route, pushed after the flush, so it trails every update the settle caused.
+fn send_settle_notifies(world: &mut World, notifies: Vec<(Uid, SettleNotify)>);
+pub(crate) enum SettleNotify { Dungeon(DungeonSettleNotify), Tower(TowerLevelEndNotify) }
+```
+
+Order per player: `DungeonChallengeFinishNotify`, reward item notifies, quest and watcher updates,
+`DungeonSettleNotify`. This is the official order (human): `DungeonScene::playerSettle` calls
+`PlayerDungeonComp::onDungeonSucceed`, whose `FinishDungeonEvent` runs through the player's
+`EventCenter` to the end, followed by the mp-dungeon and same-element watcher triggers, before
+`composeDungeonSettleNotify` and `sendMessage`. The deferred push reaches that order without a
+second queue: whatever the `DungeonFinished` chain pushes, however deep, is flushed first.
+
+### Worked example: chest with a cost
+
+`GadgetInteractReq { gadget_entity_id, op_type, .. }` to `GadgetInteractRsp`, in `interact.rs`, for
+interactions that consume resin or a key and grant a reward (ley line blossoms, boss rewards).
+Free chests go through the same handler with `cost: None`.
+
+1. Check: world-gadget `interact::plan(world, player, gadget_entity_id, op) -> InteractPlan
+   { uid, gadget, gadget_id, kind, op, cost: Option<InteractCost>, reward: InteractReward,
+   effect: InteractEffect }` (exists, in range, state allows it); player-core
+   `item::check_cost(world, player, &cost, ActionReason::GADGET_INTERACT) -> CostToken`, the
+   world-side `InteractCost { items }` turned into player-core's `Cost` here. Then the reward
+   becomes items: `InteractReward::Drop { drop, .. }` through `drop::roll(&data.0, drop,
+   chest.drop_count, level, &mut |n| rng.below(n))` with the player's `PlayerLevel`,
+   `Reward(id)` through `reward::items(&data.0, id)`, `Items` as is; the roll runs before
+   `transact`, since it only advances `WorldRng`. Last, player-core `item::check_loose(world,
+   player, &items, ActionReason::GADGET_INTERACT)`, 055's check for chests.
+   A domain statue or boss chest (`Gadget.kind == GadgetType::RewardStatue`, or `Chest { kind:
+   ChestKind::Boss }`) takes 050's path instead: `statue::plan(world, player, gadget, choice)`,
+   then its `base_cost` becomes the paid cost with player-core's weekly boss discount and
+   counters before `check_cost`, the plan's `drop` is rolled (doubled for `Condensed`) and
+   `check_loose` runs on the result; apply is `pay`, `statue::apply`, `grant` (050 "Statue and
+   boss chest").
+2. Apply: player-core `pay(world, token)` (resin and item notifies); world-gadget
+   `interact::apply(world, plan)` (`GadgetStateNotify` to the scene, emits `ChestOpened`);
+   player-core `item::grant(world, player, &items, ActionReason::GADGET_INTERACT)`
+   (`StoreItemChangeNotify`, `ItemAddHintNotify`).
+3. Settle: `ChestOpened` reaches quest and watcher. Response.
+
+Order: cost notifies, `GadgetStateNotify`, grant notifies, quest and watcher updates,
+`GadgetInteractRsp`. The roll comes before paying, as the official blossom chest rolls with
+`DropUtils::dropItems` before `subItem`, so the bag check sees the real items; a rejected request
+changes nothing but the RNG position.
+
+### Metrics
+
+Recorded into 022's process recorder, next to 030's and 031's:
+
+| Metric | Kind | Source |
+|---|---|---|
+| `open_shen_game_audit_submit_failures_total` | counter, label `reason` (`timeout`, `transport`, `status`) | the `SubmitAudit` executor |
+
+## Persistence
+
+None. Every component crossing the seam is persisted by its owner (021); the seam owns no state.
+
+## Events and intents
+
+All of this plan: the route table (mechanism 1) consumes the listed events; the executor table
+(mechanism 2) consumes the listed intents; it publishes nothing of its own besides what the called
+functions emit.
+
+## Packets
+
+Handled here, all with `on_request` so the response follows every notify it caused:
+`SceneTransToPointReq`, `PersonalSceneJumpReq`, `UnlockTransPointReq`, `WorldPlayerReviveReq`,
+`SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`, `AvatarDieAnimationEndReq`,
+`AvatarUpgradeReq`, `WearEquipReq`, `TakeoffEquipReq`, `UseItemReq`, `GadgetInteractReq`,
+`DungeonEntryInfoReq`, `PlayerEnterDungeonReq`, `HomeLimitedShopInfoReq`,
+`HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq`. `TowerEnterLevelReq` is 070's
+handler; the seam executes its intent. Sent here: `DungeonSettleNotify`, or for a tower dungeon
+the `TowerLevelEndNotify` 070 returns; `HomeBasicInfoNotify`; `PlayerMatchStopNotify` for an
+unprovided matched play. Every other packet named above is sent by
+the called crate. The orderings are listed per crossing and example.
+
+## Data
+
+None directly. Item use, interaction costs and drops read tables through player-core,
+world-gadget and `drop::roll` (017); those plans state whether the 7.2 tables exist.
+
+## Tests
+
+Unit tests in `src/open-shen-game/src/seam/`:
+
+- `txn.rs`: `transact_applies_nothing_when_a_check_rejects`,
+  `transact_applies_once_after_every_check_passed`.
+- `mod.rs`: `crossings_for_missing_plugins_are_skipped`,
+  `seam_subscribers_run_after_same_side_subscribers`.
+- `routes.rs`: `kill_trigger_maps_a_monster_death_to_a_kill_monster_trigger`,
+  `kill_trigger_ignores_a_death_without_a_killer`,
+  `a_route_for_a_player_outside_this_world_does_nothing`,
+  `pause_changed_reaches_the_world_clock`.
+- `routes.rs` also: `scene_unlock_events_update_scene_unlock_facts`,
+  `activity_facts_are_keyed_by_activity_id_not_schedule_id`,
+  `gcg_exp_overflow_sets_the_quest_fact`,
+  `tower_settle_is_built_from_settle_result_and_player_stats`,
+  `a_speed_kick_closes_the_session_with_check_move_speed`,
+  `watcher_finished_calls_finish_raw_with_the_row_id`,
+  `a_hate_list_kill_records_every_engaged_player_once`,
+  `candidate_team_started_reaches_on_team_started`,
+  `home_level_changed_reaches_the_owner_in_another_world`,
+  `world_joins_and_leaves_update_match_facts_before_the_member_calls`.
+- `drops.rs`: `a_drop_is_rolled_once_per_owner_with_that_owners_level`,
+  `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
+  `an_hp_drop_and_a_gadget_death_roll_with_count_one`.
+- `scene.rs`: `map_dest_covers_every_player_core_destination`,
+  `map_reason_covers_every_player_core_reason`, `revive_passes_the_team_death_from_combat`.
+- `intents.rs` mappings: `map_suite_keeps_the_candidate_list_of_a_random_refresh`,
+  `map_tag_op_turns_del_into_remove`, `quest_lock_maps_to_the_time_and_weather_locks`,
+  `map_lua_event_turns_quest_finish_into_the_quest_finish_script_event`.
+- `dungeon.rs`: `the_settle_notify_is_flushed_after_the_quest_updates_of_its_settle` (test
+  plugins and 030's runtime harness, asserting outbox order across the deferred flush).
+- `activity.rs`: `gallery_settle_builds_a_gallery_play_settle`,
+  `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`.
+- `item_use.rs`: `every_item_effect_maps_to_one_world_call`,
+  `use_targets_mark_dead_avatars_and_the_chosen_guid`.
+- `facts.rs`: `apply_scene_entered_records_scene_and_ownership`,
+  `leaving_a_region_removes_it_from_the_facts`, `spawned_players_get_seeded_facts`.
+- `intents.rs`: `an_intent_for_an_unknown_guid_is_dropped`,
+  `every_seam_intent_has_exactly_one_executor` (builds the stock registry),
+  `a_gcg_start_match_refused_by_check_can_match_never_calls_multi`,
+  `a_card_game_match_team_formed_push_reaches_on_match_formed`,
+  `add_home_exp_without_a_loaded_home_is_dropped`,
+  `a_failed_audit_post_is_counted_and_changes_nothing` (a local HTTP stub).
+- `home.rs`: `home_basic_info_takes_level_and_exp_from_home_level`,
+  `a_limited_shop_buy_past_the_buy_limit_is_refused_and_charges_nothing`,
+  `a_limited_shop_buy_reports_the_watcher_for_the_buyer`.
+- Integration, `tests/seam.rs`, with the real plugins and no client: asserting world state, not
+  packets: `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
+  `a_rejected_chest_interaction_charges_nothing`,
+  `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`,
+  `wearing_equipment_updates_both_avatars_when_swapping`,
+  `a_settled_dungeon_grants_rewards_once_per_player`.
+
+In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
+
+- [ ] **In-game:** teleport to an unlocked waypoint from the map; the loading screen clears at the
+  waypoint. Try a locked one; the client shows it as unavailable and nothing moves.
+- [ ] **In-game:** change the party in the party setup screen, then switch characters in the field;
+  the new members appear on switch and the party bar shows them.
+- [ ] **In-game:** equip a different weapon from the character screen; the weapon in the avatar's
+  hand changes, ATK on the attributes page changes, and a co-op partner sees the new weapon.
+- [ ] **In-game:** eat a healing dish with a damaged avatar; the HP bar rises and the dish count
+  drops by one. Use a revive dish on a fallen avatar; it returns to the party.
+- [ ] **In-game:** clear a domain; the challenge-complete banner shows, then the reward screen
+  lists the items, and they are in the inventory afterwards.
+- [ ] **In-game:** clear a domain that the current quest step asks for; the quest step completes
+  and the reward screen still opens with the items, with no stall on the settle countdown.
+- [ ] **In-game:** claim a ley line blossom with original resin; resin drops by the cost, the chest
+  opens and the reward popup lists the items. With too little resin, the claim is refused and
+  nothing changes.
+- [ ] **In-game:** accept a quest whose step spawns NPCs or monsters; they appear without leaving
+  the area or logging out.
+- [ ] **In-game:** walk up to a locked waypoint; it unlocks with the unlock animation and shows on
+  the map.
+- [ ] **In-game:** let every party member fall in the open world; the revive screen returns the
+  party at the nearest unlocked waypoint.
+- [ ] **In-game:** let the current avatar fall with others alive; the next living one takes the
+  field.
+- [ ] **In-game:** level a character with experience books; the level and the attribute page
+  update.
+- [ ] **In-game:** open a domain entrance; the domain list shows, and entering it loads the
+  domain.
+- [ ] **In-game:** collect the first make of a furniture item; the home menu's trust rank exp
+  rises by the item's exp, and entering the home shows the same level and exp.
+- [ ] **In-game:** visit another player's home while the weekend merchant is open and buy one
+  good; the buyer pays and receives it, and the owner's merchant shows the bought count.
+
+## References
+
+- hk4e-sources: `gameserver/src/scene/player_scene_comp.cpp`,
+  `gameserver/src/handler/scene_handler.cpp` (`onSceneTransToPointReq` calls `jumpToScene` before
+  the Rsp), `gameserver/src/player/avatar/avatar.cpp`
+  and `gameserver/src/player/avatar/player_avatar_comp.cpp` (avatar as creature, team),
+  `gameserver/src/scene/scene_team.cpp`, `gameserver/src/item/equip_comp.cpp`,
+  `gameserver/src/handler/item_handler.cpp` (`onWearEquipReq` with `FightPropGuard` and
+  `RefreshAbilityGuard`), `gameserver/src/creature/fight_prop_comp.cpp`,
+  `gameserver/src/player/item/player_item_comp.cpp` (item use effects),
+  `gameserver/src/player/quest/player_quest_comp.cpp` (`checkAndPushQuestGroupAction`,
+  `flushQuestGroupAction`), `gameserver/src/player/player.cpp` (`corotinueLoop`),
+  `gameserver/src/dungeon/dungeon_scene.cpp` and `gameserver/src/dungeon/player_dungeon_comp.cpp`
+  (`playerSettle`, `onDungeonSucceed` with `FinishDungeonEvent` before
+  `composeDungeonSettleNotify`), `gameserver/src/gadget/chest_comp.cpp`,
+  `gameserver/src/script/script_lib.cpp`, `gameserver/src/scene/scene_gallery/`,
+  `gameserver/src/player/activity/player_activity_comp.cpp`,
+  `gameserver/src/entity/entity.cpp` (`dropItemsForPlayers`: one roll per player),
+  `gameserver/src/monster/monster.cpp` (`findDropIdCountByFallbackDropIdOrDropTag`),
+  `gameserver/src/gadget/blossom_chest_comp.cpp` (`dropItems` before `subItem`),
+  `gameserver/src/player/avatar/player_avatar_comp.cpp` (speed check kick,
+  `disconnectSession(13)`).
+- Grasscutter: `src/main/java/emu/grasscutter/server/packet/recv/HandlerWearEquipReq.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerUseItemReq.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerGadgetInteractReq.java`,
+  `src/main/java/emu/grasscutter/game/systems/InventorySystem.java`,
+  `src/main/java/emu/grasscutter/game/entity/EntityGadget.java`,
+  `src/main/java/emu/grasscutter/game/dungeons/DungeonManager.java`,
+  `src/main/java/emu/grasscutter/scripts/ScriptLib.java` (the god-object version of each crossing).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_item.proto`, `cmd_gadget.proto`,
+  `cmd_dungeon.proto`, `cmd_scene.proto` (base message names used above).
+
+## Tasks
+
+- [ ] `txn.rs`: tests, then `transact` and `Rejected`.
+- [ ] `mod.rs`: plugin skeleton with the skip-and-order tests.
+- [ ] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
+  with the scene rows (milestone 1 needs them).
+- [ ] `intents.rs`: executor tests, then executors as each target plan lands.
+- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport, unlock and revive
+  handlers; record their in-game items.
+- [ ] `drops.rs`: the drop route tests, then per-owner rolls with each owner's level and the
+  source's count, after 017's `drop::roll` and 048's `spawn_world_drops`.
+- [ ] `avatar.rs`: team handlers, `AvatarDieAnimationEndReq`, `AvatarUpgradeReq` and the info
+  hooks, after 056 and 057.
+- [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
+  player-core, world-combat and world-gadget land.
+- [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
+  `activity.rs` after 051 and 062.
+- [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
+- [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
+  each behind its feature, as those plans land: 071's match intents and member routes, 074's
+  match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
+  ability cook row.
+- [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
+  routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
+- [ ] `SubmitAudit` executor over `RuntimeEnv::http`, with its failure counter, after 054.
+- [ ] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
+
+## Open questions
+
+None.

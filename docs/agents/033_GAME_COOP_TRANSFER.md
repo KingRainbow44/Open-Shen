@@ -1,0 +1,786 @@
+# Human - Game Co-op and Transfer
+
+"Official transfer"
+
+"In the host's world task"
+
+"One task per world"
+
+"Ticket + first-packet fallback, mixed worlds allowed"
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"New `node` binary, registry only"
+
+"World dissolves, guests go home"
+
+- Co-op apply relay: "Through multi I think is the official behavior. If so, do through multi.
+  Otherwise, do game-to-game."
+
+---
+
+# Agent - Game Co-op and Transfer
+
+## Scope
+
+Builds `src/open-shen-game/src/coop/`:
+
+- the co-op apply and accept flow between the guest's and the host's game servers;
+- the transfer of a player between world tasks, on one server or across servers, as the official
+  server does it: save the player, re-point the gate session, load the player into the target
+  world (the save and load halves are 031's; this plan decides targets and admission);
+- what happens to the guest's own world while away, and the return;
+- leaving, kicking, and the dissolve of a world when its host leaves;
+- home visits: home world tasks, node home claims, the enter checks, home leave and kick;
+- failure and rollback at each step, and what mixed client versions change (nothing here).
+
+Human decisions this plan follows, in the ledger's words: the guest is saved, the gate re-points
+the session to the host's game server and the guest's player entities load into the host's world
+task, the same mechanism in-process and cross-server, homes the same; dungeons, domains and tower
+run in the host's world task, homes get their own world task; each world is one tokio task owning
+one ECS `World`; the client version travels in the gate ticket and players on different versions
+may share a world; multi emulates the official multiserver and a new node binary is a registry
+only; when the host logs out the world dissolves and guests go home, with no host migration.
+
+Left to other plans: save, load and `leave_world` (`031_GAME_LOGIN_SAVE`); the gate's handling of
+`SessionTransfer` and its retries (`027_GATE_ROUTING`); node's transfer rules (`028_NODE`); scene
+entry, peer ids, the world's single and multi mode notifies, every notify of the
+enter and leave sequences (`041_WORLD_SCENE_ENTER`); entity ids (`039_WORLD_SCENE_CORE`); home
+scenes and home state (`052_WORLD_HOME`, `075_FEATURE_HOME`); the co-op directory and matching in
+multi (`037_MULTI_MATCH_MP`); friend and blacklist facts (`066_FEATURE_SOCIAL`); dungeons with
+guests (`050_WORLD_DUNGEON`).
+
+## Depends on
+
+- `031_GAME_LOGIN_SAVE`: `leave_world`, `LeaveReason`, `LoginService`, `PlayerLocator`,
+  `OnlineEntry`, `LoginInput.role`, `SaveQueue`, `AggregateKey::Home`, the login driver's call to
+  `coop::admit` and to `coop::dissolve`.
+- `030_GAME_RUNTIME`: `WorldDirectory::{get, get_or_start}`, `WorldHandle::run`, `WorldKey`,
+  `WorldCx`, and 031's requested `runtime::defer` and `WorldCx::env`.
+- `013_TRANSPORT_TUNNEL`: `TransferTarget { player_uid | home_owner_uid }`,
+  `TunnelSessionTransfer`, ordering rule O6.
+- `028_NODE`: `LoginIntent::{TransferToPlayer, TransferToHome}`, `LocatePlayersReq`,
+  `ClaimHomeReq`, `ReleaseHomeNotify`, `LocateHomeReq`, `HomeEpoch`.
+- `027_GATE_ROUTING`: on `SessionTransfer` the gate calls `node.login.begin` for the target,
+  retries `STILL_ONLINE_ELSEWHERE` from 250 ms doubling to 2 s until a 30 s deadline, closes with
+  `CloseReason::TransferFailed` on refusal, else opens the session on the chosen game with
+  `transfer` set and replays the cached `PlayerLoginReq` with `ClientSeq::NONE` and `is_transfer`
+  set; a `player_uid` target equal to the session's own uid is a `Fresh` login, since node answers
+  `TARGET_OFFLINE` for a transfer to oneself. The target's `PlayerLoginRsp` reaches the client.
+- `010_INTERNAL_MESSAGES`: `GamePayload`. `011_TRANSPORT_BROKER` catalogue rows
+  `R.game.{id}.mp.apply`, `R.game.{id}.mp.apply_result`, `R.game.{id}.home.enter`; the last one's
+  message is renamed `HomeEnterReq` here so it cannot be confused with the client's
+  `TryEnterHomeReq` (reconcile in 011).
+- `039_WORLD_SCENE_CORE`: `set_mode(world, WorldMode::{Single, Multi})`, called here when the
+  first guest arrives and after the last one leaves.
+- `041_WORLD_SCENE_ENTER`: `jump_in_place(world, player)`, the official `jumpInplace`: the player
+  re-enters its current scene at its current position and rotation with reason
+  `HostFromSingleToMp`, skipped while it is entering a scene.
+- `054_PLAYER_BASIC`: `basic::prop(world, player, PlayerProp::MpSettingType)` (the client's
+  `MpSettingType` value), `OpenStates::is_open`, `PlayerCard(OnlinePlayerInfo)`.
+- `052_WORLD_HOME`: `restore_home(world, registry, envelope)`, `HomeRoot`, `admission(world, uid)
+  -> Result<(), Retcode>` (capacity, edit mode, gallery; capacity as the official
+  `HomeWorld::canTryEnter`: the owner and already-allowed visitors always pass, anyone else needs
+  fewer than 4 players in every state when the owner is present or expected, else fewer than 3),
+  events `HomeVisitorKicked { owner, uid }`
+  and `HomeVisitorEntered`; 052 handles `HomeKickPlayerReq` and asks this plan to move the
+  kicked visitor out. 052 lists `TryEnterHomeReq` as 033's, but 075 handles it; this plan follows
+  075 (reconcile in 052).
+- `075_FEATURE_HOME`: intent `EnterHome { uid, owner, target: EnterTarget }` executed here; event
+  `EnterHomeFailed { uid, owner, retcode }` raised here; 075 answers it with
+  `JoinHomeWorldFailNotify`. The home's friend option is in the home aggregate's copy (075).
+- `071_FEATURE_MATCH` and `037_MULTI_MATCH_MP`: 071 (a leaf, which cannot name a game type)
+  defines the intents `SetWorldMpMode { host }`, `PreApproveGuests { host, guests, until }` (one
+  per agreed guest, `until = now + 360 s`, multi's slot for that guest) and `JoinHostWorld { uid,
+  host }`; this plan executes them (mechanism 2) with `coop::set_world_mp_mode`,
+  `coop::pre_approve(&mut World, host: Uid, guests: &[Uid], until: UnixMillis)` and
+  `CoopReason::MatchJoin`. The world events `PlayerJoinedWorld
+  { host, uid }` and `PlayerLeftWorld { host, uid }` are defined here; their game-side subscriber
+  calls 071's `match_state::on_member_joined(world, host, uid)` and `on_member_left`.
+- `041_WORLD_SCENE_ENTER`: `is_entering(world, player) -> bool`, `in_own_main_world(world,
+  player) -> bool`, `in_dungeon(world, player) -> bool`, `ScenePresence`, `Entering`, event
+  `CrossWorldTransfer { uid, dest: CrossWorldDest { kind, owner, dest }, reason }`, `Arrival
+  { dest, reason }`, `TransferReason`, `set_return_location`. 031 calls `begin_arrival` with the
+  `Arrival` that `admit` returns.
+- Names assumed in unwritten plans: 066 `social::is_blocked(world, player, other: Uid) -> bool`,
+  `social::is_friend(world, player, other: Uid) -> bool`; 071 `MatchState` read as "not idle" for
+  the in-match check; 075 `home::enter_option(world) -> FriendEnterHomeOption` on the home world.
+- `003_TYPES`: `Guid` values are unique across players (the official guid carries the uid in its
+  high 32 bits), so a guest's objects never collide with the host's in one `GuidIndex`; `EntityId`
+  is version-neutral and the gate shifts it per receiver version. This plan adds the `MP_*` and
+  `HOME_*` retcodes it names to 003's `Retcode` list.
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-game/src/coop/
+  mod.rs      PLUGIN (client handlers), CoopService (broker subscriptions and serves)
+  judge.rs    pure checks: guest_can_apply, host_judges, can_kick, can_back -> Result<_, Refusal>
+  apply.rs    ApplyBook (host side), Applying (guest side), apply and result handling
+  admit.rs    admit(): world and role for a login with a transfer target
+  leave.rs    BackMyWorldReq, SceneKickPlayerReq, dissolve
+  home.rs     EnterHome executor, HomeEnterReq serve, home world start and stop, kicked visitors
+  matchjoin.rs  set_world_mp_mode, pre_approve; SetWorldMpMode, PreApproveGuests, JoinHostWorld
+proto: game.proto in open-shen-transport (messages below)
+```
+
+### The transfer model
+
+Every move of a player between worlds is the same five steps, whether host and guest share a
+server or not (human decision; 021 "no in-memory shortcut"):
+
+```
+source world    leave_world(Transfer(target))      extract, encode, save-wait, save jobs (031)
+source server   all saves acknowledged             PlayerStatus Offline, then SessionTransfer
+gate            node.login.begin(intent)           game for the target (027, 028)
+target server   SessionOpen + replayed login req   031's login driver, coop::admit picks world
+target world    enter_world with the role          restore_player, burst, begin_arrival (031, 041)
+```
+
+`TransferTarget` meanings:
+
+| Target | Meaning | Gate intent | Admitted into |
+|---|---|---|---|
+| `player_uid = own uid` | back to own world | `Fresh` | `WorldKey { Big, own }`, role `Owner` |
+| `player_uid = host` | join a co-op world | `TransferToPlayer(host)` | `WorldKey { Big, host }`, `Guest` |
+| `home_owner_uid = owner` | enter a home | `TransferToHome(owner)` | `WorldKey { Home, owner }`, `Guest` |
+
+A player in a home world is always `Guest`, the owner included (agent): `WorldOwner` parts are the
+big world's own state (scene map, level tags) and stay dormant in the save while the player is in
+any world that is not their own big world (021). The home's state is the home aggregate, owned by
+the home world task, not by the player.
+
+```rust
+pub enum Admission {
+    /// `arrival` is what 031 hands to 041's `begin_arrival`.
+    Join { world: WorldHandle, role: WorldRole, arrival: Arrival },
+    /// Own big world here; 031 sends JoinPlayerFailNotify, or JoinHomeWorldFailNotify for a home.
+    Fallback { world: WorldHandle, retcode: Retcode },
+}
+
+/// Called by 031's driver after commit and load, for logins with a transfer target.
+pub async fn admit(env: &RuntimeEnv, uid: Uid, target: TransferTarget) -> Admission;
+```
+
+`admit` for a host target runs `host_admits` on the host's world task, which consumes the guest's
+entry in `AllowedGuests` and reserves the slot in one step, so two guests accepted at once cannot
+both take the fourth slot. For a home target it starts the home world when absent (below). The
+fallback is the official behaviour: `initAndBeginEnterScene` sends `JoinPlayerFailNotify` when
+`joinPlayerScene` fails and enters the player's own world instead.
+
+The `Arrival` per target (agent): a host's world gets `Pos` at the host's current position and
+rotation in the host's scene with reason `TeamJoin`; the own big world gets `Resume` with
+`TeamBack`, or `ExitHome` when the move leaves a home; a home gets the point stored on its
+allowance (below), else the home's born point, with `EnterHome`. `coop_reason` maps this plan's
+reasons onto 041's:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoopReason { Apply, MatchJoin, Back, Kicked, HostLeft, EnterHome, CrossWorld }
+
+/// EnterHome: EnterHome (64). Any move from a home to the own big world: ExitHome (65).
+/// Otherwise Apply, MatchJoin: TeamJoin; Back, Kicked, HostLeft: TeamBack; CrossWorld: the
+/// reason the move started with, else TransPoint.
+pub(crate) fn coop_reason(reason: CoopReason, from_home: bool, started: Option<TransferReason>)
+    -> TransferReason;
+```
+
+### Cross-world moves from inside a world
+
+041's `begin_transfer` resolves a destination in another world (a waypoint in one's own home, a
+big-world point from inside the home) to `OtherWorld` and emits `CrossWorldTransfer { uid, dest:
+CrossWorldDest { kind, owner, dest }, reason }`. This plan subscribes (a game-side subscriber, the
+same path as `TransferTarget`):
+
+- `kind = Home`: the home path below with `owner`, the allowance carrying `dest` and `reason`.
+- `kind = Big`, `owner` = the player: `set_return_location` with `dest`'s position (a `Point` is
+  looked up in 017's scene point table), then `leave_world(cx, player, Transfer(player_uid =
+  own))`; arrival is `Resume`.
+- Any other owner is refused at `warn!`; 041 never resolves into a stranger's world.
+
+### The guest's own world while away
+
+The guest's big world task has the guest as its only player (a player with guests cannot apply,
+see judge). `leave_world` saves the guest with its dirty blocks; the world is then empty, 031 sends
+`Shutdown`, and the task exits. Nothing of it runs while the guest is away: its `WorldOwner` parts
+ride dormant in the guest's player save, its blocks sit in dbgate. Returning is a transfer to the
+own uid, which builds the world again from the save on whichever server node chose. Destination on
+return is the previous own-world position, which 041 keeps in the saved scene presence (the
+official `getMyPrevSceneInfo`).
+
+### Peer ids and entity ids for guests
+
+Owned by world-scene (039); the rules this plan relies on:
+
+- Peer ids are per world and stable across its scenes: the owner always gets peer 1, guests the
+  lowest free of 2 to 4, assigned at `PlayerPhase::Spawned` and released at `Leaving`.
+- Server entity ids come from one counter per world task, so a guest's avatars get ids unique
+  among every peer. They are version-neutral (003); each receiver's gate encoder shifts them to
+  its client version's layout, so guests on different versions see the same entities.
+- Identity across the move is `ObjectGuid` and `PlayerUid` (020); runtime entity ids never move.
+- A world holds at most `MAX_WORLD_PLAYERS = 4` players (official `getMaxPlayerCount`).
+
+### Applying and accepting
+
+The apply travels game to game through node, as the official server relays it:
+`PlayerMpComp::applyEnterMp` sends `PlayerApplyEnterMpNotify`, carrying the guest game's
+`src_app_id`, addressed by the host's uid; nodeserver's
+`NodeserverService::defaultProcessPacketFunc` looks the host's game up with `PlayerMgr::findPlayerGameserverId` and forwards it, dropping it when
+the host is offline; `MpHandler::onPlayerApplyEnterMpNotify` judges it and answers back to
+`src_app_id`. Multi is not involved. Here node only locates the host (`R.node.player.locate`),
+the broker carries `R.game.{id}.mp.apply`, and `reply_game_id` plays the part of `src_app_id`.
+Where the official node drops an apply for an offline host, the guest's game answers the guest
+with a refusal at once (step 3).
+
+Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on_request`):
+
+1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: host is not self
+   (`RET_FAIL`); multiplayer open state is open (`RET_MP_OPEN_STATE_FAIL`); the guest is in its own
+   big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
+   `RET_MP_PLAYER_IN_DUNGEON`); the world has no other player (`RET_MP_IN_MP_MODE`); no apply in
+   flight (`RET_MP_OTHER_ENTERING`); the guest does not block the host
+   (`RET_MP_PLAYER_IN_BLACKLIST`); not entering a scene (`RET_MP_TARGET_ENTERING_OTHER`).
+2. Insert `Applying { host, since }` on the guest; `runtime::defer` the async apply; respond
+   `PlayerApplyEnterMpRsp { retcode: 0, target_uid }`. `Applying` blocks another apply for
+   `applying_window` (10 s, the official `mp_apply_timer_` started in `onApplyEnterMpBegin`) and
+   is removed by a world timer after it, as `onApplyEnterMpEnd` clears the flag.
+3. Async: `R.node.player.locate([host])`. Absent: result `REASON_PLAYER_CANNOT_ENTER_MP`.
+   Present on game B: request `R.game.{B}.mp.apply` (`MpApplyReq`, 5 s). `QUEUED` waits for the
+   result topic; `ACCEPTED` and `REFUSED` are handled as a result at once; a broker error is a
+   refusal with `REASON_SYSTEM_JUDGE`.
+
+Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, then on its world:
+
+1. `judge::host_judges(world, host, &req) -> Judgement`: host present and in its own big world's
+   main scene (`REASON_PLAYER_NOT_IN_PLAYER_WORLD`, `REASON_SCENE_CANNOT_ENTER`); players plus
+   reserved slots below 4 (`REASON_MAX_PLAYER`); host does not block the guest and the guest's
+   blacklist does not hold the host (`REASON_PLAYER_IN_BLACKLIST`); host not in a match
+   (`REASON_HOST_IN_MATCH`).
+2. By the host's `MpSettingType`: `NO_ENTER` refuses with `REASON_PLAYER_CANNOT_ENTER_MP`;
+   `ENTER_FREELY` accepts (`AllowedGuests` entry, reply `ACCEPTED`); `ENTER_AFTER_APPLY` records
+   the apply in `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply
+   `QUEUED`). A repeat apply from the same guest while one is pending replies `QUEUED` and sends
+   nothing.
+
+```rust
+#[derive(Resource, Default)]
+pub struct ApplyBook(BTreeMap<Uid, PendingApply>);     // applicant -> pending
+pub struct PendingApply { pub kind: ApplyKind, pub reply_game: ServerId, pub until: UnixMillis }
+
+#[derive(Resource, Default)]
+pub struct AllowedGuests(BTreeMap<Uid, UnixMillis>);   // official setEnterAllowPlayerUid
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Applying { pub host: Uid, pub since: UnixMillis }
+```
+
+`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): the pending
+apply must exist; on agree the slot check runs again (`RET_MP_WORLD_IS_FULL`,
+`RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
+pending entry is removed; `runtime::defer` publishes `MpApplyResultNotify` to
+`R.game.{reply_game}.mp.apply_result`; the response is `PlayerApplyEnterMpResultRsp { retcode,
+apply_uid, is_agreed }`. The official server keeps no pending apply and leaves its timeout to the
+host's client; here a world timer drops a pending apply after `apply_ttl`, the 7.2 client's own
+apply prompt timeout, and publishes a refusal with `REASON_SYSTEM_JUDGE`, so the guest learns
+the outcome when the host's prompt runs out.
+
+Back on A, `R.game.{id}.mp.apply_result`: on the guest's world, end the apply (remove `Applying`
+if still there), as `onPlayerApplyEnterMpResultNotify` handles a result whether or not the
+apply window is still open; if agreed, check the guest is still eligible (step 1 of the guest
+checks minus the in-flight check) and turn the notify into a refusal with
+`REASON_SCENE_CANNOT_ENTER` if not, as `onPlayerApplyEnterMpResultNotify` does; send
+`PlayerApplyEnterMpResultNotify { target_uid, target_nickname, is_agreed, reason }`; if still
+agreed, `leave_world(cx, guest, Transfer(player_uid = host))`.
+
+Times, in `[game.coop]`:
+
+| Key | Value | Source |
+|---|---|---|
+| `applying_window_ms` | 10000 | official `mp_apply_timer_` (`startS(10)`) |
+| `apply_ttl_ms` | the 7.2 client's apply prompt timeout; 20000 until recovered | recovered from the 7.2 client (Tasks) |
+| `enter_ttl_ms` | 60000 | official `getValidAllowEnterPlayerNum`: an allowance is valid while `timestamp + 60 > now` |
+
+`enter_ttl` runs from accept to arrival and covers the save and the gate's retries.
+
+Messages in `game.proto`:
+
+```proto
+enum ApplyKind { APPLY_KIND_NONE = 0; APPLY_KIND_WORLD = 1; APPLY_KIND_HOME = 2; }
+message MpApplyReq {
+  ApplyKind kind = 1;
+  uint32 applicant_uid = 2;
+  uint32 target_uid = 3;                 // host, or home owner
+  uint32 reply_game_id = 4;              // where MpApplyResultNotify goes
+  GamePayload notify = 5;                // PlayerApplyEnterMpNotify or PlayerApplyEnterHomeNotify
+  repeated uint32 applicant_blacklist = 6;
+}
+enum ApplyOutcome {
+  APPLY_OUTCOME_NONE = 0; APPLY_OUTCOME_QUEUED = 1; APPLY_OUTCOME_ACCEPTED = 2;
+  APPLY_OUTCOME_REFUSED = 3;
+}
+message MpApplyRsp {
+  int32 retcode = 1; ApplyOutcome outcome = 2; uint32 reason = 3; string target_nickname = 4;
+}
+message MpApplyResultNotify {
+  ApplyKind kind = 1; uint32 applicant_uid = 2; uint32 target_uid = 3; bool agreed = 4;
+  uint32 reason = 5;                     // the client's result Reason value
+  string target_nickname = 6;
+}
+enum HomeEnterOutcome {
+  HOME_ENTER_OUTCOME_NONE = 0; HOME_ENTER_OUTCOME_ALLOWED = 1; HOME_ENTER_OUTCOME_QUEUED = 2;
+  HOME_ENTER_OUTCOME_REFUSED = 3;
+}
+message HomeEnterReq {
+  uint32 visitor_uid = 1; uint32 owner_uid = 2; uint32 visitor_game_id = 3;
+  GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
+}
+message HomeEnterRsp {
+  int32 retcode = 1; HomeEnterOutcome outcome = 2;
+  int32 enter_retcode = 3;               // TryEnterHomeRsp.retcode on a refusal
+}
+```
+
+The guest's `OnlinePlayerInfo` travels inside `GamePayload`, built by the guest's game from 054,
+so the host's game only decodes and forwards it. Command ids are stable across builds (008), so
+the payload stays valid between game servers built from different protocol revisions.
+
+### Joining: what each side sees
+
+After the transfer the guest's client receives, from B, the 031 login batch for a transfer:
+burst, then `begin_arrival(world, player, arrival)` sends `PlayerEnterSceneNotify` (041: type
+other, reason `TeamJoin`, `target_uid = host`), then `PlayerLoginRsp { is_transfer: true,
+target_uid: host }`. The official gate forwards the target server's `PlayerLoginRsp` to the client
+during a transfer, so this plan keeps it and 027 forwards it; the join in-game check confirms the
+7.2 client accepts it. Everything after (`GuestBeginEnterSceneNotify` to the
+host, `EnterScenePeerNotify`, `WorldPlayerInfoNotify`,
+`ScenePlayerInfoNotify`, `SceneTeamUpdateNotify`) is 041's enter sequence.
+
+On the host's world, the first guest's arrival does what the official `PlayerWorld::playerEnter`
+does when the player count passes one and the world is not yet in multiplayer mode: 039's
+`set_mode(world, WorldMode::Multi)`, then 041's `jump_in_place(world, host)`, which re-enters the
+host into its current scene in place with reason `HostFromSingleToMp` unless the host is
+mid-entry (`jumpInplace` runs only in enter state none or post). Every arrival raises
+`PlayerJoinedWorld { host, uid }`; a guest leaving raises `PlayerLeftWorld { host, uid }`, and
+the last one out calls `set_mode(world, WorldMode::Single)`.
+
+```rust
+// coop/mod.rs; world events, pushed on the host's world (mechanism 1)
+#[derive(Clone, Copy, Debug)]
+pub struct PlayerJoinedWorld { pub host: Uid, pub uid: Uid }
+#[derive(Clone, Copy, Debug)]
+pub struct PlayerLeftWorld { pub host: Uid, pub uid: Uid }
+```
+
+### Match joins (`matchjoin.rs`)
+
+Matchmaking (071, 037) skips the apply: the host's world is told who may come, then each guest
+moves.
+
+```rust
+/// Writes an AllowedGuests entry per guest until `until`; refused when the world cannot fit them.
+pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMillis)
+    -> Result<(), Retcode>;
+```
+
+`PreApproveGuests` and `JoinHostWorld` are 071's types.
+
+- `SetWorldMpMode { host }` is executed on the host's world as the official
+  `PlayerMatchComp::onHostUnitMatchSucc` does for a dungeon match: the host must be in its own
+  big world (else `warn!` and nothing, the official "not in my player world" log); when the world
+  is single, 039's `set_mode(world, WorldMode::Multi)` then 041's `jump_in_place(world, host)`
+  (`PlayerWorld::setIsInMpMode`, `PlayerSceneComp::jumpInplace`); a world already in multiplayer
+  is left as it is. The first matched guest's arrival then finds the world in multiplayer and does
+  not jump the host again. The matched host is not sent anywhere: the domain is entered through
+  050's candidate team, as for any co-op world.
+- `PreApproveGuests` comes once per agreed guest, with `until = now + 360 s` (the slot multi
+  holds for that guest, 037), and is executed on the host's world by `pre_approve`, which writes
+  the `AllowedGuests` entry until `until` instead of `enter_ttl`; a refusal is logged at `warn!`
+  and the guest's admission then falls back (`RET_MP_PLAYER_NOT_ALLOW_ENTER`).
+- `JoinHostWorld` is executed on the guest's world: `guest_can_apply` without the in-flight check,
+  then `leave_world(uid, Transfer(player_uid = host))` with `CoopReason::MatchJoin`. The
+  reason picks the enter reason 041 uses; admission on the host is the same `AllowedGuests` check
+  as an accepted apply.
+
+When a guest is admitted or leaves, 033 publishes the world's co-op entry to multi
+(`R.multi.mp.status.update` with the player count, `R.multi.mp.status.remove` when the host
+leaves; fields are 037's), addressed to the multi partition that owns the host's uid (036).
+
+### Leaving and kicking (`leave.rs`)
+
+- `BackMyWorldReq` from a guest: `judge::can_back` (guest here, not entering a scene;
+  `RET_MP_QUIT_MP_INVALID` otherwise). Response `BackMyWorldRsp { retcode }`, then
+  `PlayerQuitFromMpNotify { QUIT_REASON_BACK_TO_MY_WORLD }`, then `runtime::defer`
+  `leave_world(guest, Transfer(own uid))`. From the host it is invalid while guests are present
+  and a no-op otherwise.
+- `SceneKickPlayerReq { target_uid }` from the host: `judge::can_kick`: caller owns the world,
+  target is a present guest, target not entering a scene, target not in a dungeon scene, as the
+  official `checkKickPlayer` does. `SceneKickPlayerRsp { retcode, target_uid }`;
+  `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world;
+  `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target; deferred
+  `leave_world(target, Transfer(target's own uid))`.
+- A guest who disconnects is saved at once and held in the host's world for 120 s (031's
+  `reconnect_grace`, the official `time_wait_reconnect`), keeping its slot; a login inside the
+  hold rebinds there (031). After it the guest leaves with `GraceExpired`: `Offline`, no
+  transfer, and its next login is `Fresh` and lands in its own world.
+
+### Host leaves: dissolve, not migration (human)
+
+The human ruling is "World dissolves, guests go home". The official server never migrates a host:
+`PlayerWorld::onLogout` calls `kickAllPlayerOnOwnerLeave`, which sends every guest back to its own
+world. This plan does the same.
+
+```rust
+/// Called by leave_world before the host is extracted; sends each guest home.
+pub fn dissolve(cx: &mut WorldCx, reason: LeaveReason);
+```
+
+| Host's reason | Guests get `PlayerQuitFromMpNotify` | Then |
+|---|---|---|
+| `Logout`, `GraceExpired`, `Kick`, `ForeignWrite`, `Shutdown` | `KICK_BY_HOST_LOGOUT` | `leave_world(guest, Transfer(own))` |
+| `Transfer(home)` | `KICK_BY_HOST_ENTER_HOME` | same |
+| `Disconnect` | none | the host is saved and held for 120 s (031); guests stay, and `GraceExpired` dissolves the world if the host has not come back |
+
+Guests leave first, so their saves and transfers start while the host's world still exists. On
+`Shutdown` the gate's `Fresh` login for each guest goes to another live game, since node never
+chooses a draining one; with no other game it closes the session with `TransferFailed` and the
+guest logs in again later.
+
+### Home visits (`home.rs`)
+
+075 handles `TryEnterHomeReq` and pushes `EnterHome { uid, owner, target }`; its executor here
+runs on the visitor's game (A):
+
+1. Checks on A: the visitor is not in co-op as a guest (a host entering its home dissolves
+   through `leave_world`), not in a dungeon, not entering a scene; `owner == uid` or
+   `social::is_friend(uid, owner)`. A refusal raises `EnterHomeFailed { uid, owner, retcode }`.
+2. For the own home, send `TryEnterHomeRsp { retcode: 0, target_uid: owner }` with
+   `Outbox::send` (intents carry no `HandlerCtx`) and go to step 5. For a friend's home,
+   `runtime::defer` the async check; `TryEnterHomeRsp` waits for its verdict, as the official
+   `onServerGetFriendEnterHomeOptionRsp` answers only once the owner's option is known.
+3. Async: `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`).
+   Not hosted: start the home on A (`start_home`), then the same check locally.
+4. On the home's game, `home_judges`, in the official order (`onServerGetFriendEnterHomeOptionRsp`,
+   then `tryEnterHome` with `HomeWorld::canTryEnter`):
+   - owner offline and no saved home (`LoadHomeRsp.exists` false): `RET_HOME_TARGE_PLAYER_HAS_NO_HOME`;
+   - by `home::enter_option`: `REFUSE` refuses with `RET_HOME_HOME_REFUSE_GUEST_ENTER`; `DIRECT`
+     allows whether the owner is online or not (an `AllowedGuests` entry on the home world);
+     `NEED_CONFIRM` with the owner online needs the owner: locate the owner, then
+     `R.game.{O}.mp.apply` with `APPLY_KIND_HOME` and `reply_game_id = C`; the owner gets
+     `PlayerApplyEnterHomeNotify` and answers with `PlayerApplyEnterHomeResultReq`; the result
+     comes back to C, which records the allowance and publishes the result to A. `NEED_CONFIRM`
+     with the owner offline refuses with `RET_HOME_OWNER_OFFLINE`;
+   - an allowed visitor then passes 052's `admission(world, visitor)` (full, edit mode, gallery).
+   The verdict reaches A as `HomeEnterRsp`: A sends `TryEnterHomeRsp { retcode, target_uid:
+   owner }`, retcode 0 when allowed or sent to the owner, else the refusal's retcode
+   (`sendTryEnterHomeRsp`); an owner's later answer arrives as `PlayerApplyEnterHomeResultNotify`.
+5. On A, an allowed result: `PlayerApplyEnterHomeResultNotify` (after an owner's confirmation
+   only), then `leave_world(visitor, Transfer(home_owner_uid = owner))`. The requested point and
+   flags are stored on the home world's allowance and used by 052 at entry.
+
+Home world tasks:
+
+```rust
+/// Claims the home in node and loads it; HostedElsewhere names the game that holds it.
+pub async fn start_home(env: &RuntimeEnv, owner: Uid) -> Result<WorldHandle, HomeError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum HomeError {
+    #[error("home of {owner} is hosted on game {game:?}")]
+    HostedElsewhere { owner: Uid, game: ServerId },
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("home blob: {0}")]
+    Blob(#[from] EnvelopeError),
+    #[error("world: {0}")]
+    World(#[from] WorldError),
+}
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct HomeClaim { pub owner: Uid, pub epoch: HomeEpoch, pub version: DataVersion }
+```
+
+`start_home`: a per-owner async lock; `R.node.home.claim(owner)` (`GRANTED` with the epoch, or
+`HostedElsewhere`); `R.dbgate.home.load(owner)` (absent is a new home, 052 creates defaults);
+`directory.get_or_start(WorldKey { Home, owner })`; `decode_home` (015) and `world.run(|cx|
+restore_home(...))` (052), and insert
+`HomeClaim`. The home saves on 031's cadence as `AggregateKey::Home(owner)` with version
+`HomeClaim.version + 1`. When the home world stops (no player for the server's no-player time,
+`idle_unload` for home worlds, 030: the official `home_no_player_destroy_time`, 600 s by default,
+checked in `Home::onTimer` against `HomeWorld::getLastHasPlayerTime`), its
+`Stopping` step snapshots the home, submits the save, and after the acknowledgement publishes
+`R.node.home.release(owner, epoch)`. Node re-announce includes every `HomeClaim` (028).
+
+Leaving a home: `BackMyWorldReq` in a home world or a waypoint teleport to a big-world scene is
+`PlayerQuitFromHomeNotify { QUIT_REASON_BACK_TO_MY_WORLD }` then `leave_world(Transfer(own))`.
+A kick is 052's `HomeKickPlayerReq`, which sends `PlayerQuitFromHomeNotify { KICK_BY_HOST }` and
+raises `HomeVisitorKicked { owner, uid }`; this plan routes that event to a deferred
+`leave_world(uid, Transfer(own))`.
+
+Owner logout, as the official home does: the home world keeps its visitors. When the owner
+leaves its own home world, by logout or any other move, the official `HomeWorld::playerLeave`
+calls `Home::onOwnerPlayerLeave`, which only ends edit mode and refreshes the owner's home
+snapshot and nickname; nothing kicks the visitors, and an owner who logs out elsewhere does not
+touch the home at all. So the owner's `Leaving` (031) does nothing to the home here: when the
+owner was in the home, the home world's own leave runs 052's owner-leave step (edit mode off,
+snapshot), and the visitors stay until they leave or are kicked. The home world stops only
+after it has had no player for the no-player time, never on the owner's logout. 052 and 075
+follow this rule.
+
+### Failure and rollback
+
+| Step | Failure | What happens |
+|---|---|---|
+| apply | host offline, unreachable, or broker error | result refused (`CANNOT_ENTER_MP` or `SYSTEM_JUDGE`), `Applying` removed |
+| judge | host refuses or does not answer within `apply_ttl` | result refused with the reason |
+| result | guest no longer eligible | notify sent with `is_agreed = false`; host's allowance expires |
+| save | transient dbgate errors | retried by 031; past `transfer_timeout` the session closes with `TransferFailed`; the save-wait entry keeps the data |
+| save | foreign write | session closed with `ServerKick` (031) |
+| gate | node refuses (`TARGET_OFFLINE`, `NO_GAME_SERVER`, or still refused at the 30 s deadline) | session closed with `TransferFailed`; the next login is `Fresh` |
+| target | host gone, allowance missing or expired, world full | `Fallback`: own world on the target server and `JoinPlayerFailNotify` (`RET_MP_OWNER_NOT_ENTER`, `RET_MP_PLAYER_NOT_ALLOW_ENTER`, `RET_MP_WORLD_IS_FULL`) |
+| target | load or restore fails | 031's `RET_LOGIN_INIT_FAIL` and close; data stays in save-wait or dbgate |
+| target | home hosted elsewhere, home full or in edit mode | own world on the target server and `JoinHomeWorldFailNotify { target_uid, retcode }` |
+| any | target game dies after the handoff | the gate disconnects the client; the guest's data is saved; the next login is `Fresh` |
+
+No step can lose the player's data: the first step that changes ownership is the save, and nothing
+after it runs until dbgate has acknowledged it.
+
+### Mixed client versions
+
+Nothing in this plan depends on the client version. The game is version-blind; the gate
+re-encodes every message per receiver, re-encodes invoke payloads embedded in them and shifts
+entity ids to the receiver's layout (013, 027, 003). An invoke entry the base schema has no
+mapping for reaches only receivers on the version it came from (007).
+The official server refused co-op between data versions (`REASON_DATA_VERSION_NOT_LATEST`); the
+human decision allows mixed worlds, so this plan never refuses on version (agent applies the
+decision). A message a receiver's version does not have is dropped for that receiver at the gate.
+
+### Errors
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refusal(pub Retcode);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Judgement {
+    Refuse(u32),        // PlayerApplyEnterMpResultNotify.Reason value
+    Accept,
+    AskHost,
+}
+```
+
+## Persistence
+
+None of its own. The guest's state moves only through 031's save (021 role rules), the home through
+the home aggregate (015, 052). `ApplyBook`, `AllowedGuests`, `Applying` and `HomeClaim` are
+runtime only; an apply in flight is lost on a crash and the client times out.
+
+## Events and intents
+
+- Publishes `PlayerJoinedWorld` and `PlayerLeftWorld` (mechanism 1, on the host's world; its own
+  subscriber calls 071's `on_member_joined` and `on_member_left`) and `EnterHomeFailed { uid,
+  owner, retcode }`, this plan's event, which 075 answers with `JoinHomeWorldFailNotify`.
+- Executes intents `EnterHome` (075), `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld`
+  (071's types) as
+  game-crate executors (mechanism 2); consumes 052's `HomeVisitorKicked` and 041's
+  `CrossWorldTransfer`.
+- Leaving and async work go through `runtime::defer` (030 addition).
+- Reads facts through other plans' functions on `&World` (054, 066, 071, 041, 052), the transaction
+  style of 032 mechanism 5 without a pay step.
+
+## Packets
+
+Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
+`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target),
+`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
+and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
+`HomeVisitorKicked` event they produce.
+
+Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
+`PlayerApplyEnterMpResultRsp`, `PlayerApplyEnterMpResultNotify`, `PlayerQuitFromMpNotify`,
+`SceneKickPlayerRsp`, `SceneKickPlayerNotify`, `BackMyWorldRsp`, `TryEnterHomeRsp`,
+`PlayerApplyEnterHomeNotify`, `PlayerApplyEnterHomeResultRsp`, `PlayerApplyEnterHomeResultNotify`,
+`PlayerQuitFromHomeNotify` (back to own world, kick); `JoinPlayerFailNotify` and
+`JoinHomeWorldFailNotify` through 031.
+
+Orderings: on the host, the first guest's arrival sets multiplayer mode before the host's
+in-place re-entry starts; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
+friend's `TryEnterHomeRsp` after the home's verdict; the result notify
+before the transfer starts; `PlayerQuitFromMpNotify` before the source server's session transfer,
+so the client shows the reason before its loading screen; `BackMyWorldRsp` before
+`PlayerQuitFromMpNotify` (response first, then the leave runs deferred, after the flush).
+
+## Data
+
+None directly. The multiplayer and home open state ids are read by 054 from
+`OpenStateConfigData`, which exists for 7.2.
+
+## Tests
+
+Unit tests:
+
+- `judge.rs`: `applying_to_yourself_is_refused`, `applying_from_a_dungeon_is_refused`,
+  `applying_with_a_guest_in_your_world_is_refused`, `a_second_apply_in_flight_is_refused`,
+  `a_full_world_refuses_with_max_player`, `a_host_who_blocks_the_guest_refuses_with_blacklist`,
+  `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
+  `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
+- `apply.rs` (two worlds, in-process broker, paused time):
+  `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_does_not_notify_twice`,
+  `an_unanswered_apply_expires_with_system_judge`, `an_agreed_result_starts_the_guests_transfer`,
+  `a_result_after_the_applying_window_still_reaches_the_guest`,
+  `the_applying_window_blocks_a_second_apply_for_ten_seconds`,
+  `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`.
+- `admit.rs`: `coop_reason_maps_joins_to_team_join_and_returns_to_team_back`,
+  `coop_reason_uses_enter_home_and_exit_home_for_homes`,
+  `a_host_target_arrives_at_the_hosts_position`, `an_allowed_guest_is_admitted_once`,
+  `the_allowance_expires_after_the_enter_ttl`,
+  `two_guests_for_the_last_slot_admit_only_one`, `a_missing_host_falls_back_to_the_own_world`,
+  `the_allowance_is_valid_for_sixty_seconds`,
+  `a_transfer_to_the_own_uid_is_the_own_world_as_owner`, `a_home_target_is_always_a_guest_role`.
+- `leave.rs`: `dissolve_sends_every_guest_home_before_the_host_leaves`,
+  `a_host_disconnect_keeps_the_guests_for_the_120_s_hold`,
+  `a_disconnected_guest_keeps_its_slot_for_the_120_s_hold`,
+  `entering_home_as_host_dissolves_with_enter_home_reason`,
+  `back_my_world_responds_before_the_quit_notify`.
+- `home.rs`: `a_kicked_visitor_is_sent_to_its_own_world`,
+  `the_owners_logout_keeps_every_home_visitor`, `a_full_home_refuses_through_admission`,
+  `a_direct_home_admits_a_friend_while_the_owner_is_offline`,
+  `a_refusing_home_answers_home_refuse_guest_enter`,
+  `need_confirm_with_the_owner_offline_answers_home_owner_offline`,
+  `an_offline_owner_without_a_saved_home_answers_has_no_home`,
+  `a_friends_try_enter_home_rsp_waits_for_the_verdict`,
+  `a_home_claimed_elsewhere_is_entered_there`,
+  `a_stopping_home_saves_before_releasing_its_claim`,
+  `an_empty_home_stops_only_after_the_no_player_time`,
+  `a_cross_world_transfer_into_the_own_home_takes_the_home_path`,
+  `a_cross_world_transfer_into_a_strangers_world_is_refused`.
+- `matchjoin.rs`: `pre_approved_guests_are_admitted_without_an_apply`,
+  `pre_approval_past_the_free_slots_is_refused`, `a_pre_approval_lasts_until_its_until`,
+  `set_world_mp_mode_switches_a_single_world_and_jumps_the_host_in_place`,
+  `set_world_mp_mode_leaves_a_multiplayer_world_alone`,
+  `set_world_mp_mode_outside_the_own_world_does_nothing`,
+  `a_guest_after_set_world_mp_mode_does_not_jump_the_host_again`,
+  `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`,
+  `the_host_is_not_jumped_while_entering_a_scene`,
+  `the_last_guest_leaving_switches_the_world_to_single`.
+- `tests/transfer.rs` (two game servers in one process, in-process broker and tunnels, a fake gate
+  driving `TunnelEvent::Transfer`): `a_guest_moves_across_servers_and_keeps_its_items`,
+  `a_guest_moves_within_one_server_through_the_same_steps`,
+  `a_transfer_waits_for_the_save_acknowledgement`,
+  `a_guest_returns_to_its_own_world_with_its_chests_intact`.
+
+In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
+
+- [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the co-op
+  menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's loading
+  screen clears in B's world next to B, A's client accepts the second `PlayerLoginRsp`, and each
+  sees the other's avatar move.
+- [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
+  stays up (the client's apply timeout this plan recovers) and that A's client shows the
+  refusal.
+- [ ] **In-game:** repeat with A and B on two game servers (forced by node's chooser); same
+  result, and the gate log shows A's session re-pointed to B's server.
+- [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
+- [ ] **In-game:** B declines A's request; A's client shows the decline and A stays in A's world.
+- [ ] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the
+  spot A left from, and a chest A had opened there is still opened.
+- [ ] **In-game:** B kicks A from the co-op player list; A sees the kick message and loads into
+  A's own world.
+- [ ] **In-game:** with A in B's world, B logs out; A sees the host-left message and loads into
+  A's own world; B logs in again into B's own world alone.
+- [ ] **In-game:** only with a second protocol version feature enabled and a second patched client
+  available: A on the 7.2 client and B on the other version join each other; both see each other
+  move and fight.
+- [ ] **In-game:** enter your own Serenitea Pot, leave it; the avatar returns to the spot outside.
+- [ ] **In-game:** inside your own Serenitea Pot, teleport to a big-world waypoint from the map;
+  the loading screen clears at that waypoint.
+- [ ] **In-game:** with B's home set to "allow friends directly", A visits B's home while B is
+  offline; A spawns in B's home.
+- [ ] **In-game:** with B's home set to "need confirmation" and B offline, A tries to visit; A's
+  client shows the owner-offline prompt and A stays in A's world.
+- [ ] **In-game:** with A visiting B's home and B in it, B logs out; A stays in B's home and can
+  walk around it, then leaves normally to A's own world.
+- [ ] **In-game:** B starts a domain match from the co-op matching screen and A is matched in; B's
+  screen reloads in place when the match succeeds, A arrives in B's world, and neither is sent
+  into the domain until B opens the candidate team at the entrance.
+- [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
+  two minutes, and A logging in again within that time lands back in B's world.
+
+## References
+
+- hk4e-sources (paths under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  - `gameserver/src/handler/mp_handler.cpp`: `onPlayerApplyEnterMpReq` (guest checks),
+    `MpHandler::onPlayerApplyEnterMpNotify` (host checks, routed by uid, answered to
+    `src_app_id`), `judgeApplyEnterMp` (`setEnterAllowPlayerUid`, result to the applicant's app
+    id),
+    `onPlayerApplyEnterMpResultReq` (no pending-apply book), `onPlayerApplyEnterMpResultNotify`
+    (ends the apply, re-checks availability).
+  - `gameserver/src/player/mp/player_mp_comp.cpp` (`applyEnterMp`: the notify addressed by the
+    host's uid through nodeserver; `onApplyEnterMpBegin` and `onApplyEnterMpEnd`: the 10 s
+    `mp_apply_timer_`; `setEnterAllowPlayerUid` and `getValidAllowEnterPlayerNum`: the 60 s
+    allowance; `getApplyPlayerAppId`, `checkMpSceneEnterable`, `isAllowEnterPlayerFull`).
+  - `gameserver/src/handler/player_home_handler.cpp` (`onTryEnterHomeReq`,
+    `onServerGetFriendEnterHomeOptionRsp`: the option and owner-online rules and their retcodes,
+    `onPlayerApplyEnterHomeResultReq`), `gameserver/src/scene/home_world.cpp`
+    (`canTryEnter`, `playerLeave`, `kickPlayer`, `kickAllPlayer`), `gameserver/src/home/home.cpp`
+    (`onOwnerPlayerLeave`: edit mode off and snapshot, no kick).
+  - `gameserver/src/handler/login_handler.cpp` (`asyncDelPlayerStatusCallback`: "[TRANSFER] send
+    transfer notify" after the save and status delete), `gateserver/src/service/login_handler.cpp`
+    (`onPlayerTransferNotify`: cached login request replayed with `is_transfer`, disconnect on
+    failure).
+  - `gameserver/src/player/player.cpp` (`initAndBeginEnterScene`: `joinPlayerScene`, then
+    `JoinPlayerFailNotify` and the own world on failure; `joinHomeScene`).
+  - `gameserver/src/scene/player_world.cpp` (`playerEnter`: multiplayer mode and the owner's
+    `jumpInplace` when the count passes one, `playerLeave`, `kickPlayer`,
+    `checkKickPlayer`, `onLogout`, `kickAllPlayerOnOwnerLeave`, `getMaxPlayerCount`),
+    `gameserver/src/scene/player_scene_comp.cpp` (`joinPlayerScene`, `backMyWorld`,
+    `joinHomeScene`, `jumpInplace` with `ENTER_REASON_HOST_FROM_SINGLE_TO_MP`),
+    `gameserver/src/scene/scene.cpp` (peer ids, `genNewEntityId`).
+  - `gameserver/src/gameserver_service.cpp` (`packetThreadRoute`: a transfer login runs on the
+    host's thread, `addTransferPlayer`).
+  - `nodeserver/src/service/home_mgr.cpp` (home owner to game server),
+    `nodeserver/src/service/nodeserver_service.cpp` (`NodeserverService::defaultProcessPacketFunc`:
+    a uid-addressed packet goes to `PlayerMgr::findPlayerGameserverId`'s game, dropped when the
+    player is offline).
+  - `gameserver/src/player/match/player_match_comp.cpp` (`PlayerMatchComp::onHostUnitMatchSucc`:
+    for a dungeon match, `PlayerWorld::setIsInMpMode` and `PlayerSceneComp::jumpInplace` when the
+    world was single).
+  - `gameserver/src/home/home.cpp` (`Home::onTimer`: the home stops after
+    `home_no_player_destroy_time` without a player), `gameserver/src/config/config.cpp`
+    (`home_no_player_destroy_time` 600, `time_wait_reconnect` 120).
+- Grasscutter: `src/main/java/emu/grasscutter/game/systems/MultiplayerSystem.java` (apply, reply,
+  leave, kick in one process), `src/main/java/emu/grasscutter/game/world/World.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerPlayerApplyEnterMpReq.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerSceneKickPlayerReq.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerBackMyWorldReq.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerTryEnterHomeReq.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_mp.proto`, `cmd_scene.proto`
+  (`JoinPlayerFailNotify`, `SceneKickPlayerReq`, `BackMyWorldReq`), `cmd_home.proto`,
+  `define.proto` (`MpSettingType`, `FriendEnterHomeOption`).
+
+## Tasks
+
+- [ ] Add the `MP_*` and `HOME_*` retcodes named here to 003's `Retcode` list.
+- [ ] `game.proto` messages per `010_INTERNAL_MESSAGES` and their entries in 010's lock file;
+  catalogue constants for `mp.apply`, `mp.apply_result` and `home.enter` (renamed message) in
+  011's table.
+- [ ] Recover the 7.2 client's co-op apply prompt timeout by runtime inspection or static analysis
+  of the 7.2 client, record how it was obtained, and set `apply_ttl_ms` from it.
+- [ ] `judge.rs`: refusal tests with `todo!()` bodies, watch them fail, implement.
+- [ ] `admit.rs`: admission and slot tests on a test world, then `admit` and `host_admits`.
+- [ ] `apply.rs`: two-world tests on the in-process broker, then the guest and host halves and
+  the expiry timer.
+- [ ] `leave.rs`: dissolve and kick tests, then the handlers and `dissolve`; wire `dissolve` into
+  031's `leave_world`.
+- [ ] `tests/transfer.rs` with a fake gate; make both server layouts pass.
+- [ ] `home.rs`: home tests, then `start_home`, `HomeEnterReq` serve, the stop and release path,
+  home leave, the `EnterHome` executor and `HomeVisitorKicked` route (052 and 075 first).
+- [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
+  (with 071).
+- [ ] Multi co-op directory publishes once 037 defines the fields.
+- [ ] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
+
+## Open questions
+
+None.

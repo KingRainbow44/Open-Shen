@@ -1,0 +1,499 @@
+# Human - World Monster and NPC
+
+"Official model"
+
+"World first"
+
+"World / player / features"
+
+"Own resource pack repo"
+
+"Use 7.1-era Lua for 7.2"
+
+"Publish built packs"
+
+"Seed server overlay from fan-made data"
+
+---
+
+# Agent - World Monster and NPC
+
+## Scope
+
+Builds `crates/open-shen-world-gadget/src/monster/` and `src/npc/`: the monster entity kind
+(spawn from group scripts and monster tides, level and world-level scaling, affixes, pose and the
+AI-relevant fields sent to the authority client, alert and the hate list the server tracks, the
+death pipeline), the NPC entity kind (group NPCs, quest-scoped visibility through cached facts,
+the hooks quest plans use for talk), environment animals and capture, and the monster equip part
+executors. Every open-world monster comes from a group script, except that with
+`[game.world] world_spawns = true` (off by default) 018's fan-made `WorldSpawns` overlay fills the
+blocks whose script is missing from the pack (below).
+
+Left to other plans: HP, fight properties, damage and the level formula's constants
+(`042_WORLD_COMBAT_PROPS`, `043_WORLD_COMBAT_DAMAGE`); abilities and affix abilities at runtime
+(`044`, `045`); authority assignment and appear (`040_WORLD_SCENE_AOI`); group suites, tides and
+death records (`046_WORLD_GROUP`); drops rolled and granted (`032_GAME_SEAM`, `048_WORLD_GADGET`
+world drops); talk content (`060_QUEST_TALK_TASKS`); fishing and fish monsters (M8 feature).
+
+## Depends on
+
+- `048_WORLD_GADGET` (same crate): `SpawnError`, `spawn_monster_weapon`, `spawn_world_drops`,
+  the interaction module (`plan`, `InteractKind`, `InteractReward`, `ItemLimit`), `GadgetBornType`.
+- `046_WORLD_GROUP`: `MemberBuilders`, `SpawnSpec`, `SpawnSource`, `FromGroup`, `raise`,
+  `GroupEvent`, `GroupTarget`, `EventType`, `on_member_died`, `DeathKind`; 047's
+  `challenge::on_monster_died`, `MonsterDeath`.
+- `019_LUA`: `MonsterScript`, `NpcScript`.
+- `020_ECS_CORE`: `emit`, `Event`, `WorldLevel` (shared seam component on the host player),
+  `WorldOwner`, `PlayerIndex`, `GameData`, `Outbox`, `WorldRng`, `PlayerPhase`.
+- `017_RESOURCES_TABLES`: `MonsterRow`, `MonsterCurveRow`, `MonsterAffixRow`, `NpcRow`,
+  `WorldLevelRow`, `monster_base_props`; new rows under Data.
+- `003_TYPES`: `MonsterId`, `NpcId`, `DropId`, `ConfigId`, `GroupId`, `Uid`, `EntityId`,
+  `EntityCategory`, `Vec3`, `QuestId`.
+- `039_WORLD_SCENE_CORE`: `InScene`, `Transform`, `SceneRoot`, `spawn_entities`,
+  `despawn_entities`, `SpawnSpec`, `SpawnId`, `VisionContext { kind: VisionType, param }`,
+  `AuthorityRule::Viewer`, `InfoHooks::entity` (048 registers this plan's builders),
+  `players_in_scene(&World, Entity) -> Vec<Uid>`.
+- `040_WORLD_SCENE_AOI`: `Visibility::{Range, Quest { quest, level }}` and `ActiveParentQuests`
+  (quest-scoped NPCs; 040 evaluates them, no hook here), `GroupVisionType`.
+- `041_WORLD_SCENE_ENTER`: `CurrentAvatar`.
+- `042_WORLD_COMBAT_PROPS`: `init_monster_props(world, entity, &MonsterRow, level, mp: MpScale)`,
+  `adjust_monster_level(pack, world_level, base_level) -> u32`, `MpScale` (042's type),
+  `refresh_mp_props(world, entity, MpScale)` (M6),
+  `CreatureLevel`, event `HpRatioChanged { entity, ratio }`; from `043`: `CreatureDied { entity,
+  scene, killer, killer_entity, reason: DieReason, attack_tag }`, `CreatureDamaged { target,
+  attacker, attacker_uid, amount, element }`.
+- `044_WORLD_ABILITY_RUNTIME`: `init_creature_abilities(world, entity, config: &ConfigEntity,
+  extra: &[AbilityHash])` (`ConfigEntity` is 044's, in resources); `FeatureTags` is 045's
+  component, inserted by that call. 045's `Executors`, `ActionCtx`, `ConfigAction` for the equip
+  part executors. 042's `InCombat` and 043's `AttackTarget` are not read here.
+- `022_SERVER_FACADE`: `[game.world] world_spawns`; 018's `Server/WorldSpawns` table.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-gadget/src/monster/
+  mod.rs        Monster, MonsterKind, MonsterSpawn, spawn_monster, scene_monster_info, builder
+  affix.rs      affix list resolution
+  alert.rs      MonsterAlert, HateList, MonsterAlertChangeNotify handler
+  level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
+  death.rs      death pipeline, MonsterDied
+  hp_drop.rs    hp threshold drops
+  env_animal.rs EnvAnimal, capture
+  equip_parts.rs the three equip part action executors (045's table)
+  world_spawns.rs the `WorldSpawns` overlay builder, behind its switch
+crates/open-shen-world-gadget/src/npc/
+  mod.rs        Npc, spawn_npc, scene_npc_info, builder
+  scope.rs      quest-scoped NPC visibility (040's `Visibility::Quest`)
+```
+
+### Monster kind (`monster/mod.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MonsterKind { Ordinary, Boss, Partner, EnvAnimal, Fish }   // excel `type`
+
+#[derive(Component, Clone, Debug)]
+pub struct Monster {
+    pub monster_id: MonsterId,
+    pub kind: MonsterKind,
+    pub born: MonsterBornType,
+    pub pose_id: u32,
+    pub init_pose_id: u32,
+    pub affixes: Vec<u32>,
+    pub is_elite: bool,
+    pub title_id: u32,
+    pub special_name_id: u32,
+    pub drop: MonsterDrop,
+    pub ai: MonsterAi,
+    pub weapons: Vec<Entity>,
+    pub summoner: Option<Entity>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct MonsterDrop { pub drop_id: Option<DropId>, pub drop_tag: Option<String>,
+                         pub kill_drop: Option<DropId>, pub hp_drops: Vec<(DropId, f32)>,
+                         pub fired_hp_drops: u8 }
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MonsterAi { pub disable_wander: bool, pub ai_config_id: u32, pub level_route_id: u32 }
+
+pub struct MonsterSpawn {
+    pub scene: Entity, pub monster_id: MonsterId, pub pos: Vec3, pub rot: Vec3,
+    pub base_level: u32, pub born: MonsterBornType, pub script: Option<Arc<MonsterScript>>,
+    pub summoner: Option<Entity>, pub level_policy: LevelPolicy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelPolicy { WorldLevel, Fixed }   // Fixed: dungeons, is_ignore_world_level_revise
+
+pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, SpawnError>;
+pub fn scene_monster_info(world: &World, monster: Entity) -> Option<SceneMonsterInfo>;
+```
+
+`spawn_monster`:
+
+1. `MonsterRow` must exist (`SpawnError::UnknownMonster`).
+2. Level (`level.rs`, below); spawn the entity with `Monster`, `CreatureLevel`, `HateList`,
+   `MonsterAlert`.
+3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { category: Monster, visibility:
+   Visibility::Range(vision level), authority: AuthorityRule::Viewer, id: SpawnId::Allocate, ..
+   })], VisionContext { kind: VISION_BORN, .. })`: 039 allocates the id, picks the nearest viewer
+   as authority and sends the appear notify.
+4. 042 `init_monster_props` with 042's `MpScale` (below); 044 `init_creature_abilities` with the
+   affix abilities.
+5. Weapons: one `spawn_monster_weapon` per non-zero `equips` entry of the row (048).
+
+The group builder (registered with 048's in `MemberBuilders`) maps a `MonsterScript`: `pose_id`,
+`affix`, `is_elite`, `title_id`, `special_name_id`, `drop_id`, `drop_tag`, `disable_wander`;
+`level_policy` is `Fixed` in dungeon scenes and for groups with `is_ignore_world_level_revise`.
+A non-zero `spec.vision_type` (046) is inserted as 040's `GroupVisionType` before
+`spawn_monster`'s step 3. After spawning it raises `ANY_MONSTER_LIVE { param1: config_id,
+source_eid }` to the group (Grasscutter and AstaPS raise it on creation). A tide monster
+(`SpawnSource::TideMonster`) is the same spawn; 046 raises the tide event.
+
+`scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
+`weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
+(summoner), `pose_id`, `init_pose_id`, `born_type`, `block_id`, `title_id`, `special_name_id`,
+`ai_config_id`, `level_route_id`. `monster_route`, `summon_tag_map`, `fish_info` stay empty until
+their milestones.
+
+### Level and scaling (`level.rs`)
+
+```rust
+/// On a scene entity: every monster and client gadget spawned there takes this level (050 sets it
+/// on dungeon and tower scenes).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnLevelOverride(pub u32);
+
+pub fn spawn_level(world: &World, scene: Entity, base_level: u32, policy: LevelPolicy) -> u32;
+```
+
+- The scene's `SpawnLevelOverride`, when present, wins over the policy.
+- `Fixed`: the script level.
+- `WorldLevel`: 042's `adjust_monster_level(pack, world_level, base_level)`, with the world level
+  read from the host's `WorldLevel` component. For 042's reference, official
+  `PlayerWorld::getAdjustedLevel` reads `L` = `WorldLevelExcelConfigData.monsterLevel` for the
+  world level, `m`, `n`, `B` = the `WorldLevelFormulaMax`, `Min` and `City` constants, takes
+  `divisor = min(L + m, B) - 1` and returns `(m - n) / divisor * (base - 1) + L + n` truncated, or
+  the base level when that is not positive. Grasscutter uses `max(base, L)`. 042 ports the
+  official formula and pins it with a golden test; this plan only calls it.
+- Co-op: 042 applies `MonsterMultiPlayerExcelConfigData` (7.2: 5 rows of HP and ATK percents per
+  extra player) at spawn from 042's `MpScale { players }`, the count of `players_in_scene`.
+  When the world's player count changes, every monster already in its scenes rescales to the new
+  count (official `PlayerWorld::onPlayerCountChange`, `Group::refreshMonsterMpProp`,
+  `Monster::refreshMpProp`), through 042's `refresh_mp_props`. Built in M6 with the co-op
+  transfer; before M6 only spawn-time scaling exists.
+
+### Affixes (`affix.rs`)
+
+```rust
+pub fn affix_abilities(pack: &ResourcePack, row: &MonsterRow, script_affix: &[u32])
+    -> Vec<AbilityHash>;   // pure, tested
+```
+
+The list is the excel `affix` followed by the script's, duplicates removed in first-seen order;
+each id maps to `MonsterAffixExcelConfigData.abilityName` (7.2: 1,795 rows), hashed with
+`AbilityHash::of`. An unknown affix id is skipped with a counted `warn!`. `SceneMonsterInfo` sends
+the merged id list.
+
+### Alert and hate list (`alert.rs`)
+
+The client runs monster AI (human ruling). The server keeps what drops and rewards need:
+
+```rust
+#[derive(Component, Default)]
+pub struct MonsterAlert(BTreeSet<Entity>);          // avatars the monster is alert to
+
+#[derive(Component, Default)]
+pub struct HateList(BTreeMap<Uid, HateEntry>);
+pub struct HateEntry { pub damage: f32, pub last_hit_ms: u64 }
+
+fn on_alert_change(world: &mut World, ctx: &HandlerCtx, notify: MonsterAlertChangeNotify);
+fn on_damaged(world: &mut World, event: &CreatureDamaged);
+pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
+```
+
+- `MonsterAlertChangeNotify { monster_entity_list, is_alert, avatar_entity_id }` from the
+  authority client: each listed monster of the sender's scene updates its alert set; the first
+  avatar added raises `MONSTER_BATTLE { param1: config_id, source_eid }` to the group (AstaPS
+  raises it from this notify). Monsters the sender cannot see are ignored.
+- `CreatureDamaged` adds the attacker uid's damage to the hate list.
+- `engaged_players`: hate list uids plus owners of alerted avatars, those still in the scene.
+  Used for drop owners and `BossKilledByHate` (official `getEngagedPlayerOnScene`).
+- `EntityAiSyncNotify` and `EvtAiSyncSkillCdNotify` are forwarded by 043's combat forwarding and
+  not read here.
+
+### Death pipeline (`death.rs`)
+
+Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall), or by 046's
+`RemoveMode::Kill`. The order and timing are official `Monster::onDie`:
+
+1. 042 has already set the life state and sent `LifeStateChangeNotify`.
+2. Clear `MonsterAlert`.
+3. Drop owners: `engaged_players`, or the killer alone when the list is empty, or the world owner
+   when there is no killer (agent). Emit `MonsterDied` (below): quest, watcher and the drop route
+   (official sends the kill events, then `Monster::dropDie`). The seam route rolls `drop_id`, else
+   `drop_tag` through the overlay monster mapping (018's `Server/MonsterDropTag`), else
+   `kill_drop`, splits it (048 `split_drops`) and spawns world drops at the death position for the
+   owners, granting the direct part. Then emit `BossKilledByHate { monster_id, group_id, uids:
+   engaged_players }` for every death this step runs for, bosses or not (official
+   `Monster::onDie` raises `MonsterBeKilledByHateListEvent` with `getEngagedPlayerOnScene` for
+   every death whose kill-self type is not `Disappear`).
+4. Monster controller Lua `OnDie` when the monster's script defines it (M3+ with 019's gadget
+   chunk keys; skipped until then).
+5. Monsters it summoned that live by their owner die (official `subCurHpToZero` with
+   `CHANGE_HP_SUB_SUMMON`).
+6. Challenge input: 047 `challenge::on_monster_died(world, &MonsterDeath { cause, .. })`, `cause`
+   `DeathCause::Unnatural` when `DieReason` is fall or drown (feeds `UnnaturalCount`), else
+   `Natural`.
+7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, source_eid }`.
+8. Leave the scene at once: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
+   monster and its weapons, inside the death handling, with no delay (official calls its
+   leave-scene with `VISION_DIE` here). The client plays the death animation from the `Die`
+   disappear; queued group events carry the entity id by value.
+9. Group records and tides: 046 `on_member_died(member, Killed)` (official tide counters update
+   after the monster left the scene).
+10. Raise `ANY_MONSTER_DIE { param1: config_id, param2: kill_self_type, source_eid, uid: killer }`
+    to the group.
+
+A kill-self of type `Disappear` skips steps 3 and 5 (official branches on `kill_self_type`); the
+exact set it skips is copied from `Monster::onDie` with the task below.
+
+HP threshold drops (`hp_drop.rs`, M3): on `HpRatioChanged`, each `hp_drops` entry whose percent
+is crossed for the first time (bit in `fired_hp_drops`) emits `MonsterHpDropped { scene, pos,
+drop, owners }` for the same seam route (official `Monster::dropChangeHp`). A
+`SPECIFIC_MONSTER_HP_CHANGE { param1: config_id, param2: percent }` is raised to the group on
+every change of whole percent (agent; scripts compare `evt.param3` in some groups, verify).
+
+### Environment animals and capture (`env_animal.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct EnvAnimal { pub capture: Option<CaptureRow>, pub escape_radius: f32,
+                       pub alive_until_ms: Option<u64> }
+```
+
+- Env animal monsters (excel type `MONSTER_ENV_ANIMAL`, 60 rows: crabs, frogs, lizards) spawned by
+  groups get `EnvAnimal`. Capture is a `GadgetInteractReq` on the monster (kind `EnvAnimal`,
+  interact type 13): check visible and in range; plan rewards the `CaptureExcelConfigData` drop
+  or item for the monster (7.2: 151 rows; two of its fields are still obfuscated, so the item
+  versus drop choice needs 018's name map: blocked on data for those rows); apply raises
+  `ANY_MONSTER_CAPTURE { param1: config_id }` then removes the monster with
+  `VISION_REMOVE` and raises `ANY_MONSTER_CAPTURE_AND_DISAPPEAR`; emits `MonsterCaptured`.
+- Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) use 048's interaction with
+  `EnvAnimalGatherExcelConfigData` (64 rows: `gatherItemList`, `escapeRadius`, `aliveTime`,
+  `excludeWeathers`).
+- Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
+  `EnvAnimalWeightExcelConfigData`, 15 rows by `envType`): the spawn points are not in any local
+  data set, so this is blocked on data; M4 at the earliest.
+
+### World spawns overlay (`world_spawns.rs`)
+
+With `[game.world] world_spawns = true` (default false), 046 loads the `Server/WorldSpawns`
+entries of a block whose script is missing from the pack as script-less groups
+(`GroupOrigin::Overlay`). The overlay keeps Grasscutter's `Spawns.json` shape: per entry `sceneId`,
+`groupId`, `blockId`, `pos` and `spawns` of `{ monsterId or gadgetId, configId, level, poseId, pos,
+rot }`. Members spawn through this plan's monster builder and 048's gadget builder with
+`LevelPolicy::WorldLevel`; such a group has no suites, triggers or variables, so its members raise
+no script reactions, and its dead records and respawn follow 046's records like any group. A block
+that has its script never reads the overlay. The switch is read once at world creation.
+
+### Monster equip parts (`equip_parts.rs`)
+
+`init_world` registers 045's action executors `TriggerDropEquipParts`, `TriggerThrowEquipPart`
+and `TriggerCreateGadgetToEquipPart` (S2): each finds the monster's equip part entity among
+`Monster.weapons` by the config's part name and drops, throws or replaces it with the configured
+gadget through 048's `spawn_gadget`; an unknown part logs and does nothing.
+
+### NPC kind (`npc/`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct Npc { pub npc_id: NpcId, pub room_id: u32, pub parent_quest: Option<QuestId>,
+                 pub block_id: BlockId }
+
+pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnError>;
+pub fn scene_npc_info(world: &World, npc: Entity) -> Option<SceneNpcInfo>;
+```
+
+- Group NPCs come from the group's `npcs` table through the builder: `NpcRow` must exist; entity
+  category `Npc`; no fight properties; a non-zero `spec.vision_type` becomes 040's
+  `GroupVisionType` before placement, as for monsters. `SceneNpcInfo { npc_id, room_id,
+  parent_quest_id, block_id }`.
+- A group created for a quest (pattern groups, or groups whose block entry names a parent quest)
+  spawns its NPCs with 040's `Visibility::Quest { quest: parent_quest, level }`. 040 shows them
+  only to players whose `ActiveParentQuests` (040's cached fact) holds the quest, and recomputes a
+  player's view when that fact changes, so a quest start shows its NPC in the same batch
+  (mechanism 6 of 001).
+- NPCs placed by the client's own scene data (not in any group) are not server entities; talks to
+  them arrive as `NpcTalkReq` with the client's entity id and are 060's.
+- Talk hooks: this plan supplies `npc_at(world, entity_id) -> Option<(Entity, NpcId)>` and the
+  `Npc` component; the talk flow, `NpcTalkReq` and quest conditions are 060's.
+- NPCs never die; removing an NPC is 046's `RemoveMode::Silent`.
+
+### Errors
+
+Spawning errors are 048's `SpawnError` (`UnknownMonster`, `UnknownNpc`). The handlers here drop
+bad client input with a throttled `warn!` and return nothing; there is no new error type.
+
+## Persistence
+
+None of its own. Dead and one-off monsters are 046's `world-group/group` records; a monster's HP
+is not saved (an unloaded group respawns living monsters at full HP, as official, which keeps only
+`GroupMonsterBin.dropped_hp_percent` for hp drops; agent: not kept until M3 shows a need).
+
+## Events and intents
+
+Published (mechanism 1), types in this crate:
+
+- `MonsterDied { scene: Entity, pos: Vec3, killer: Option<Uid>, monster_id, group_id,
+  config_id, drop: Option<DropId>, drop_tag: Option<Arc<str>>, owners: Vec<Uid>, kind:
+  MonsterKind }`: 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
+  `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
+  This is the kill event 059 calls `KillMonster`; there is no event of that name.
+- `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
+- `MonsterCaptured { uid, monster_id }`: watcher, quest.
+- `BossKilledByHate { monster_id, group_id, uids: Vec<Uid> }`: every monster death except a
+  `Disappear` kill, `uids` the engaged players (official `MonsterBeKilledByHateListEvent`, M3+);
+  032 routes it to the codex kill credit (067), the watcher (061) and boss reward qualification.
+
+Consumed: 043's `CreatureDied` and `CreatureDamaged`, 042's `HpRatioChanged`. Quest-scoped
+visibility reads 040's `ActiveParentQuests`, which the seam's fact writer fills.
+
+## Packets
+
+- Handled: `MonsterAlertChangeNotify` (`on_notify`, no response).
+- Sent by 040 with this plan's data: `SceneEntityAppearNotify` carrying `SceneMonsterInfo` and
+  `SceneNpcInfo`, `SceneEntityDisappearNotify` with `VISION_TYPE_DIE` for deaths. The death order
+  to a player in one batch: `LifeStateChangeNotify` (042), challenge data or finish (047), the
+  monster's disappear, then, in event order, the group trigger effects and the world drop
+  appears.
+- Capture uses 032's `GadgetInteractReq` handler and its order.
+
+## Data
+
+Present in animegamedata2 at 7.2:
+
+- `MonsterExcelConfigData` (3,518 rows; `type` counts: ordinary 2,650, partner 459, boss 289,
+  env animal 60, fish 60): `MonsterRow { id, type, monster_name, hp_base, attack_base,
+  defense_base, prop_grow_curves, equips, affix, kill_drop_id, hp_drops, combat_config_hash,
+  describe_id, is_invisible_reset }` (017 M2 fields plus `kill_drop_id`, `hp_drops`, `affix`).
+- `MonsterCurveExcelConfigData`, `MonsterAffixExcelConfigData` (1,795), `WorldLevelExcelConfigData`
+  (9), `MonsterMultiPlayerExcelConfigData` (5), `NpcExcelConfigData` (15,494),
+  `CaptureExcelConfigData` (151, partly obfuscated), `EnvAnimalGatherExcelConfigData` (64),
+  `EnvAnimalWeightExcelConfigData` (15).
+- `BinOutput/Monster` configs through 018's path index (abilities, AI config).
+- Overlay (018's tables): `Server/MonsterDropTag` and `Server/DropTable` (AstaPS-Resource seeds
+  from `MonsterMapping` and `DropTableExcelConfigData`, fan-made) for `drop_tag`. Blocked without
+  them: monster drops by tag. `Server/WorldSpawns` (018; seed from Grasscutter's `Spawns.json`
+  and `GadgetSpawns.json`, fan-made): read only with `world_spawns` on.
+- Blocked: scene env animal spawn points (no local source); capture rows with obfuscated fields.
+
+## Tests
+
+Unit tests:
+
+- `monster/mod.rs`: `a_group_monster_spawns_with_its_script_pose_and_affixes`,
+  `an_unknown_monster_id_fails_to_spawn`, `scene_monster_info_lists_weapon_entity_ids`,
+  `a_spawned_group_monster_raises_any_monster_live`.
+- `level.rs`: `a_fixed_policy_keeps_the_script_level`,
+  `a_world_level_policy_uses_the_combat_formula` (stub formula),
+  `a_scene_level_override_wins_over_the_policy`.
+- `affix.rs`: `excel_affixes_come_before_script_affixes_without_duplicates`,
+  `an_unknown_affix_id_is_skipped`.
+- `alert.rs`: `the_first_alert_raises_monster_battle_once`,
+  `an_alert_for_an_unseen_monster_is_ignored`,
+  `engaged_players_include_damage_dealers_still_in_the_scene`.
+- `death.rs`: `a_monster_death_runs_the_official_order`,
+  `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
+  `a_dead_monster_disappears_before_any_monster_die_is_raised`,
+  `summons_living_by_their_owner_die_with_it`, `a_fall_death_is_not_natural`,
+  `every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players`,
+  `a_disappear_kill_emits_no_boss_killed_by_hate`.
+- `level.rs`: `a_player_count_change_rescales_monsters_in_the_scene` (M6).
+- `world_spawns.rs`: `a_block_without_a_script_loads_its_overlay_spawns_when_enabled`,
+  `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
+- `hp_drop.rs`: `each_hp_threshold_drops_once`.
+- `env_animal.rs`: `capturing_removes_the_animal_and_raises_both_capture_events`.
+- `equip_parts.rs`: `an_unknown_equip_part_does_nothing`.
+- `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
+
+In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget/INDEX.md`:
+
+- `monster/mod.rs`:
+  - [ ] **In-game:** walk into a hilichurl camp; the hilichurls stand in their script poses (some
+    sitting or dancing), notice the avatar and attack, and the world-level shown on their name
+    plates matches the account's world level.
+- `monster/death.rs`:
+  - [ ] **In-game:** kill a hilichurl; it plays its death animation, disappears, and its drops
+    appear; a co-op partner who hit it also gets drops.
+  - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
+    stays empty until its refresh time.
+  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
+    the whole animation plays from the `Die` disappear, with nothing cut short.
+- `monster/level.rs`:
+  - [ ] **In-game:** in co-op (M6), damage a hilichurl, then a guest joins; the hilichurl's HP bar
+    shows the rescaled maximum.
+- `monster/world_spawns.rs`:
+  - [ ] **In-game:** with `world_spawns = true` and a pack missing one block's script, walk into
+    that block; its overlay monsters stand at their positions and can be killed.
+- `monster/affix.rs`:
+  - [ ] **In-game:** find an elite with affixes (shielded mage or an abyss herald); its shield and
+    affix effects show.
+- `monster/env_animal.rs`:
+  - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+- `npc/scope.rs`:
+  - [ ] **In-game:** start a quest whose step places an NPC in the world; the NPC appears only for
+    the player who has the quest, also when a co-op partner stands beside them.
+
+## References
+
+- hk4e-sources: `gameserver/src/monster/monster.cpp` (`init`, `initWithParam`,
+  `refreshByWorldLevel`,
+  `refreshMpProp`, `onDie`, `dropDie`, `dropChangeHp`, `onMonsterAlertChange`,
+  `getEngagedPlayerOnScene`, `recordHurtByPlayerAttack`, `toClient`, `addWeaponGadget`),
+  `gameserver/src/monster/monster_env_animal_comp.cpp`, `gameserver/src/npc/npc.cpp`,
+  `gameserver/src/scene/scene_env_animal_comp.cpp`, `gameserver/src/scene/player_world.cpp`
+  (`PlayerWorld::getAdjustedLevel`), `gameserver/src/group/group.cpp` (`getAdjustedLevel`,
+  `createMonster`, `createNpc`), `gameserver/src/entity/entity_mgr.cpp` (`createMonster`,
+  `createNpc`, `MonsterParam::fromConfig`).
+- hk4e-sources (co-op rescale): `gameserver/src/scene/player_world.cpp`
+  (`PlayerWorld::onPlayerCountChange`), `gameserver/src/scene/player_world_scene.cpp`
+  (`refreshMonsterMpProp`).
+- Grasscutter: `src/main/resources/defaults/data/Spawns.json`, `GadgetSpawns.json`,
+  `src/main/java/emu/grasscutter/game/world/SpawnDataEntry.java`,
+  `src/main/java/emu/grasscutter/game/entity/EntityMonster.java`,
+  `game/entity/EntityNPC.java`, `game/world/WorldDataSystem.java` (`getMonsterLevel`).
+- AstaPS: `src/main/java/emu/grasscutter/game/entity/EntityMonster.java`,
+  `server/packet/recv/HandlerMonsterAlertChangeNotify.java`.
+- AstaPS-Resource: `Server/MonsterMapping.json`, `Server/DropTableExcelConfigData.json`.
+- animegamedata2: `ExcelBinOutput/MonsterExcelConfigData.json`, `MonsterAffixExcelConfigData.json`,
+  `WorldLevelExcelConfigData.json`, `MonsterMultiPlayerExcelConfigData.json`,
+  `NpcExcelConfigData.json`, `CaptureExcelConfigData.json`, `EnvAnimalGatherExcelConfigData.json`.
+- Starlight-Protocol: `Starlight.Protocol.Base/define.proto` (`SceneMonsterInfo`, `SceneNpcInfo`,
+  `MonsterBornType`), `cmd_fight.proto` (`MonsterAlertChangeNotify`).
+
+## Tasks
+
+- [ ] 017 rows: `MonsterRow` additions, `MonsterAffixRow`, `NpcRow`, `WorldLevelRow`,
+  `MonsterMultiPlayerRow`, with parse tests.
+- [ ] `monster/affix.rs` and `level.rs`: pure tests, then the functions (stub 042's formula).
+- [ ] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
+- [ ] `npc/mod.rs`: group NPC spawn; `npc/scope.rs` test, then quest groups spawning NPCs with
+  `Visibility::Quest`.
+- [ ] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
+- [ ] `death.rs`: order tests with stub routes, then the pipeline (M2 without drops, M3 with);
+  copy what a `Disappear` kill-self skips from `Monster::onDie`.
+- [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
+- [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
+- [ ] `hp_drop.rs` (M3), `env_animal.rs` (M4).
+- [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
+- [ ] Tell 059 that the kill event is `MonsterDied`.
+- [ ] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
+  full gate.
+
+## Open questions
+
+None.

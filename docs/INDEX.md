@@ -8,5 +8,6 @@ Project documentation: agent plan files and the human-facing wiki.
 
 ---
 
-- `agents/`: Agent plan documents, named `<NUM>_<SUMMARY>.md`. `README.md` defines the file format.
+- `agents/`: Agent plan documents, named `<NUM>_<SUMMARY>.md`. `README.md` defines the file format;
+  `000_INIT.md` lists every plan, `001_ARCHITECTURE.md` is the design contract.
 - `wiki/`: Human guides. `DEV_SETUP.md` and `USER_RUNNING.md` are title-only stubs so far.

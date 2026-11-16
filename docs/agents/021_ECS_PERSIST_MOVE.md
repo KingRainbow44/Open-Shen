@@ -1,0 +1,509 @@
+# Human - ECS Persistence and Moves
+
+"Own schema, modelled on official"
+
+"Blob per player. Support SQLite, Postgres, MySQL, MongoDB. The other databases can be later. At
+the very least SQLite and Postgres. Make sure that it supports all kinds of databases in the future
+(unless NoSQL comes with too many problems)."
+
+"Official transfer"
+
+"One entity, components from both sides"
+
+"bevy_ecs, pinned subset"
+
+---
+
+# Agent - ECS Persistence and Moves
+
+## Scope
+
+Builds the registry half of `crates/open-shen-ecs/src/persist/`: the `PersistEntry` a crate
+registers for each tag it owns (save, load and change functions over a root entity and the
+objects it owns), the in-memory envelope, dirty tracking from change detection with a per-tag byte
+cache, restoring a root from an envelope with entity reference fix-up, and moving a player tree
+(player entity, avatars, items, everything it owns) out of one `World` and into another.
+
+This plan also defines the in-memory persistence vocabulary every crate uses: `PersistScope`, the
+tag check (`tag.rs`), and `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`
+(`migrate.rs`). 015_SAVE_FORMAT owns the bytes on disk, the tag grammar and `RETIRED_TAGS` (in the
+game binary). Also left to other plans: the envelope `.proto` and the sealed blob (015, 010, 014);
+save cadence, save-wait cache, logout (031_GAME_LOGIN_SAVE); the transfer flow that calls the move
+functions (033_GAME_COOP_TRANSFER); when block and home roots are saved (046_WORLD_GROUP,
+052_WORLD_HOME); each tag's own payload (the plan of the crate that owns it).
+
+## Depends on
+
+- 015_SAVE_FORMAT: the tag grammar `<crate>/<component>` and the rules: unknown tags are kept in
+  `PreservedComponents` and written back; a known tag with no part loads as its default; stored
+  newer than current refuses the load; migrated data is written only by the next ordinary save;
+  `WorldOwner` components stay raw while the player is a guest.
+- 020_ECS_CORE: `PlayerUid`, `ObjectGuid`, `PlayerIndex`, `GuidIndex`, `ids::spawn_player`,
+  `ids::spawn_object`, `Registrar::persist`, `Registry`, `PlayerPhase`.
+- 003_TYPES: `Uid`, `Guid`.
+- 006_PROTOBUF_RUNTIME: `open_shen_protobuf::DecodeError`, for the payloads 015 makes protobuf.
+- `bevy_ecs` 0.20.1: `EntityRef::get_change_ticks`, `ComponentTicks::is_changed`,
+  `World::change_tick`, `World::read_change_tick`, `World::increment_change_tick`, recursive
+  `EntityWorldMut::despawn` over `Children` (verified in the 0.20.1 source).
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-ecs/src/persist/
+  mod.rs        PersistEntry, PersistRegistry, PersistRegistryError, PersistError, PartError
+  tag.rs        PersistScope, check_tag (015's grammar)
+  migrate.rs    SchemaVersion, MigrationStep, migrate, MigrateError
+  envelope.rs   SaveEnvelope, StoredBlob, PreservedComponents
+  save.rs       SaveCx, DirtyCx, SaveCursor, changed_on_root, changed_on_objects, needs_save,
+                snapshot, mark_dirty
+  load.rs       LoadCx, WorldRole, restore_player, restore_into
+  moving.rs     extract_player
+```
+
+### Entries
+
+015 stores one blob per tag, and collections (avatars, weapons, relics) as one blob per owning crate
+keyed by guid. So an entry is not one bevy component: it saves and loads whatever its crate keeps
+under that tag, on the root and on the objects the root owns. It is a plain value, like `Plugin`
+(agent; no trait needed, every entry is a `const`).
+
+```rust
+#[derive(Clone, Copy)]
+pub struct PersistEntry {
+    /// 015's grammar, `"<crate>/<component>"`; never changes once released.
+    pub tag: &'static str,
+    pub scope: PersistScope,
+    pub schema: SchemaVersion,
+    pub steps: &'static [MigrationStep],
+    /// True when anything this entry writes changed since the last snapshot.
+    pub changed: fn(&DirtyCx) -> bool,
+    pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
+    /// Gets empty bytes when the envelope has no blob for the tag; protobuf reads that as defaults.
+    pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
+}
+
+// in player-core, for example
+pub const AVATAR_ROSTER: PersistEntry = PersistEntry {
+    tag: "player-core/avatars",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_objects::<AvatarCore>(cx) || changed_on_objects::<AvatarEquip>(cx),
+    save: save_roster,
+    load: load_roster,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum PartError {
+    #[error("decode: {0}")]
+    Decode(#[from] open_shen_protobuf::DecodeError),
+    #[error("guid {0} is not owned by this root")]
+    ForeignObject(Guid),
+    #[error("{0} has no saved identity")]
+    Unsaved(Entity),
+    #[error("invalid: {0}")]
+    Invalid(&'static str),
+}
+```
+
+```rust
+/// Which root a tag is saved under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PersistScope {
+    Player,       // every player, owner or guest
+    WorldOwner,   // decoded only while the player owns the world it is in
+    Group,        // a group root of a block (046)
+    Home,         // a home root (052)
+}
+
+/// A part's payload version; the first is 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SchemaVersion(pub u16);
+
+/// Upgrades a payload from `from` to `from + 1`.
+#[derive(Clone, Copy)]
+pub struct MigrationStep {
+    pub from: SchemaVersion,
+    pub run: fn(&[u8]) -> Result<Vec<u8>, PartError>,
+}
+
+/// Runs `entry.steps` from `stored` up to `entry.schema`; borrows when nothing ran.
+pub fn migrate<'a>(entry: &PersistEntry, stored: SchemaVersion, bytes: &'a [u8])
+    -> Result<Cow<'a, [u8]>, MigrateError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum MigrateError {
+    #[error("{tag}: stored schema {stored:?} is newer than {current:?}")]
+    Newer { tag: &'static str, stored: SchemaVersion, current: SchemaVersion },
+    #[error("{tag}: schema {current:?} needs {expected} steps, has {found}")]
+    StepCount { tag: &'static str, current: SchemaVersion, expected: usize, found: usize },
+    #[error("{tag}: schema version 0 is reserved")]
+    ZeroVersion { tag: &'static str },
+    #[error("{tag}: step from {from:?}: {source}")]
+    Step { tag: &'static str, from: SchemaVersion, source: PartError },
+}
+```
+
+`steps` holds exactly `schema.0 - 1` entries, `from` = 1, 2, ... in order; `finish` checks it
+(`StepCount`, `ZeroVersion`). `check_tag` validates 015's grammar.
+
+`Registrar::persist(entry)` (020) adds it. Rules (agent):
+
+- One entry per tag; a crate registers only tags whose `scope` is a scope it owns state in.
+- `load` writes only its own crate's components. Anything derived from several tags (the shared
+  seam components of 020) is built in a `PlayerPhase::Spawned` hook, after every tag is loaded.
+- `save` never writes an `Entity`; it writes guids through `SaveCx::guid_of`.
+- `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
+  that 020 versions as `PLUGIN_API`; a breaking change to them bumps it.
+
+```rust
+pub struct PersistRegistry { entries: Vec<PersistEntry>, by_tag: HashMap<&'static str, usize> }
+
+impl PersistRegistry {
+    pub fn get(&self, tag: &str) -> Option<&PersistEntry>;
+    /// Entries of `scope` in byte order of the tag string.
+    pub fn in_scope(&self, scope: PersistScope) -> impl Iterator<Item = &PersistEntry>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PersistRegistryError {
+    #[error("{0} is registered twice")]
+    DuplicateTag(&'static str),
+    #[error("{0} is not <crate>/<component> (015)")]
+    BadTag(&'static str),
+    #[error(transparent)]
+    Migrations(#[from] MigrateError),   // StepCount and ZeroVersion, checked at finish
+}
+```
+
+`finish` checks every tag's grammar and uniqueness and every entry's steps, so a bad tag or a
+step-count mismatch stops the server before it accepts a login.
+
+### The save envelope
+
+```rust
+/// One root's parts, keyed by tag string; 015 maps it to `PlayerData` and back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SaveEnvelope { pub components: BTreeMap<String, StoredBlob> }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredBlob { pub schema: SchemaVersion, pub data: Arc<[u8]> }
+
+/// Blobs this server does not decode: unknown tags, and `WorldOwner` tags while a guest.
+#[derive(Component, Clone, Debug, Default)]
+pub struct PreservedComponents(pub BTreeMap<String, StoredBlob>);
+```
+
+Keys are the tag strings, so an unknown tag from a newer binary survives in
+`PreservedComponents`. "Tag order" everywhere means byte order of the string. The envelope
+`format` field and its steps are 015's and run before this plan sees a `SaveEnvelope`.
+
+### The tree
+
+A root is a player entity (`Player` and `WorldOwner` scopes), a group entity (`Group`) or a home
+root (`Home`). Its objects are every descendant over `Children` carrying `ObjectGuid`; a child
+without one (a weapon gadget) is skipped with its subtree. Direct `Children` access ignores query
+filters, so `Disabled` objects are included. Objects are visited in ascending guid order.
+
+### Saving and dirty tracking (`save.rs`)
+
+```rust
+pub struct SaveCx<'w> { world: &'w World, root: Entity, objects: &'w [(Guid, Entity)] }
+impl<'w> SaveCx<'w> {
+    pub fn world(&self) -> &'w World;
+    pub fn root(&self) -> EntityRef<'w>;
+    pub fn objects(&self) -> impl Iterator<Item = (Guid, EntityRef<'w>)> + '_;
+    pub fn guid_of(&self, entity: Entity) -> Result<Guid, PartError>;
+}
+
+pub struct DirtyCx<'w> { save: SaveCx<'w>, last: Tick, now: Tick, membership_changed: bool }
+impl<'w> DirtyCx<'w> {
+    pub fn save_cx(&self) -> &SaveCx<'w>;
+    pub fn last(&self) -> Tick;
+    pub fn now(&self) -> Tick;
+    /// An object joined or left the tree since the last snapshot.
+    pub fn membership_changed(&self) -> bool;
+}
+
+/// `C` on the root was added or changed.
+pub fn changed_on_root<C: Component>(cx: &DirtyCx) -> bool;
+/// `C` on any object was added or changed, or an object joined or left.
+pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool;
+
+/// Runtime only: the root's scopes, the last snapshot's tick, its blobs and the guids it covered.
+#[derive(Component)]
+pub struct SaveCursor {
+    scopes: &'static [PersistScope],
+    last: Tick,
+    cache: BTreeMap<&'static str, StoredBlob>,
+    members: Vec<Guid>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveNeed { Clean, Dirty }
+
+#[derive(Debug)]
+pub struct SaveOutcome { pub envelope: SaveEnvelope, pub encoded: u32, pub reused: u32 }
+
+pub fn needs_save(world: &World, registry: &PersistRegistry, root: Entity) -> SaveNeed;
+pub fn snapshot(world: &mut World, registry: &PersistRegistry, root: Entity)
+    -> Result<SaveOutcome, PersistError>;
+/// After a save dbgate never acknowledged: drops the cache so the next `needs_save` is `Dirty`.
+pub fn mark_dirty(world: &mut World, root: Entity);
+```
+
+`scopes` is set when the root is restored: a player owner `[Player, WorldOwner]`, a guest
+`[Player]`, a group root `[Group]`, a home root `[Home]`. `snapshot` on a root without a cursor is
+`PersistError::NoCursor`; `needs_save` calls such a root `Dirty`, so the bug surfaces in
+`snapshot`.
+
+`snapshot`:
+
+1. `now = world.change_tick()`. Collect objects; `membership_changed = guids != cursor.members`.
+2. For each entry of `cursor.scopes`, in tag order: reuse the cached blob if present and
+   `changed` is false, otherwise `save` into a new buffer at `entry.schema`.
+3. Add every `PreservedComponents` blob unchanged.
+4. Replace `cursor.cache` with the registered blobs just written and `cursor.members` with the
+   guids, then `world.increment_change_tick()` and `cursor.last = now`.
+
+Step 4 is what keeps the tick comparison exact. Verified against `Tick::is_newer_than` in 0.20.1:
+a stamp counts as changed only when strictly newer than `last`. A change before the snapshot is
+stamped at most `now` and is inside it; a change after it is stamped `now + 1` or later (systems
+take a fresh tick when they run), so the next snapshot sees it.
+
+`needs_save` does steps 1 and 2 without encoding: `Dirty` as soon as any entry's `changed` is
+true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty` after a failed
+save, which empties the cache so every tag counts as missing. A stamp older than bevy's
+`MAX_CHANGE_AGE` is clamped, so a very long idle player is at worst encoded once more than needed;
+the comparison only ever errs towards saving.
+
+Membership changes make every `changed_on_objects` entry dirty (agent): a despawned object leaves
+no tick behind, and obtaining or losing a weapon is rare enough that re-encoding the collection
+blobs is cheap.
+
+A collection tag (all avatars, all weapons) is one blob and is re-encoded whole when one element
+changes (human). The cursor cache already skips every unchanged tag, and splitting a large
+collection later is a schema step in its owning crate (new tags plus a migration step), not a
+change to the envelope format. The encode cost is measured once 055 holds real inventories (task
+below).
+
+### Restoring (`load.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldRole { Owner, Guest }
+
+pub struct LoadCx<'w> {
+    world: &'w mut World,
+    root: Entity,
+    uid: Option<Uid>,
+    objects: HashMap<Guid, Entity>,
+    claimed: HashSet<Guid>,
+}
+impl LoadCx<'_> {
+    pub fn uid(&self) -> Option<Uid>;
+    pub fn root(&self) -> Entity;
+    pub fn world(&mut self) -> &mut World;
+    /// The entity for `guid` under this root, spawned on first mention by any tag.
+    pub fn object(&mut self, guid: Guid) -> Result<Entity, PartError>;
+    /// Same, and records that this tag defines the object; unclaimed objects are despawned.
+    pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError>;
+}
+
+pub fn restore_player(
+    world: &mut World,
+    registry: &PersistRegistry,
+    uid: Uid,
+    envelope: &SaveEnvelope,
+    role: WorldRole,
+) -> Result<Entity, PersistError>;
+
+/// Group and home roots: the root already exists, there is no uid and no role; inserts the cursor.
+pub fn restore_into(world: &mut World, registry: &PersistRegistry, root: Entity,
+    scope: PersistScope, envelope: &SaveEnvelope) -> Result<(), PersistError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum PersistError {
+    #[error("uid {0} is already in this world")]
+    AlreadyOnline(Uid),
+    #[error("no player {0} in this world")]
+    NoSuchPlayer(Uid),
+    #[error(transparent)]
+    Migrate(#[from] MigrateError),
+    #[error("{tag}: {source}")]
+    Part { tag: &'static str, source: PartError },
+    #[error("{0:?} has no SaveCursor; it was never restored")]
+    NoCursor(Entity),
+    #[error(transparent)]
+    Id(#[from] IdError),
+}
+```
+
+`restore_player` is atomic: it returns the player entity with every tag loaded, or leaves the world
+as it was.
+
+1. The uid must not be in `PlayerIndex` (`AlreadyOnline`). `ids::spawn_player(uid)`.
+2. For each registered entry of scope `Player`, and of `WorldOwner` when `role` is `Owner`, in
+   tag order: with a blob, run `migrate` from its schema to `entry.schema` (`Newer` refuses the
+   load), then `load` the result; without one, `load` empty bytes.
+3. Every other blob (unregistered tag, or `WorldOwner` as a guest) goes into
+   `PreservedComponents` on the root unchanged.
+4. Objects are spawned on first mention by `object` or `claim` with `ids::spawn_object(root,
+   guid)`, so they are `ChildOf(root)` and the order of tags never matters. This is the entity
+   reference fix-up: a tag that refers to another object (an avatar's equipped weapon) asks for
+   its guid and gets the entity, whichever tag created it.
+5. After the last tag, objects nobody claimed are despawned with a `warn!` naming tag and guid (a
+   world-combat state entry for an avatar the roster no longer has).
+6. On any error, despawn the root (its objects go with it) and return the error with its tag.
+7. Insert `SaveCursor { scopes, members, cache }` (scopes from `role`), the cache holding only
+   blobs that loaded without
+   migration, byte for byte; then `increment_change_tick` and set `last`. An unchanged fresh load
+   is `Clean`; a migrated tag is re-encoded by the next save, as 015 requires.
+
+First login is `restore_player` with an empty envelope: every entry loads its defaults, then 031
+runs the `FirstLogin` hooks.
+
+`restore_into` runs steps 2 to 7 for the entries of `scope` on the existing root, with
+`scopes = [scope]`, and on error despawns only the objects it spawned.
+
+### Moving a player (`moving.rs`)
+
+```rust
+pub fn extract_player(world: &mut World, registry: &PersistRegistry, uid: Uid)
+    -> Result<SaveEnvelope, PersistError>;
+```
+
+`snapshot` of the player, then a recursive despawn. The index hooks drop the `PlayerIndex` and
+`GuidIndex` entries; timers owned by the tree stop because their owners are gone (020). A guest's
+`WorldOwner` blobs come back out of `PreservedComponents` untouched.
+
+The same call serves logout and transfer. The human's transfer saves the guest and loads it again,
+so a move is: extract on the source, the envelope through 031's save path (and its save-wait cache
+when both world tasks are in one process), `restore_player` on the target with `WorldRole::Guest`
+or `Owner`. There is no in-memory shortcut that skips the save, so in-process and cross-server
+moves are one code path.
+
+`Registry` (020) wraps the calls with lifecycle hooks; the runtime uses only these:
+
+```rust
+impl Registry {
+    /// Then `PlayerPhase::Spawned` hooks.
+    pub fn restore_player(&self, world: &mut World, uid: Uid, envelope: &SaveEnvelope,
+        role: WorldRole) -> Result<Entity, PersistError>;
+    pub fn snapshot_player(&self, world: &mut World, player: Entity)
+        -> Result<SaveOutcome, PersistError>;
+    /// `PlayerPhase::Leaving` hooks first.
+    pub fn extract_player(&self, world: &mut World, uid: Uid) -> Result<SaveEnvelope, PersistError>;
+}
+```
+
+What a move carries and what it rebuilds:
+
+- Registered tags move as blobs and come back through `load`.
+- `Entity` values inside saved state move as guids and come back through `LoadCx::object`.
+- Shared seam components (020) do not move; the writer's `Spawned` hook rebuilds them.
+- World-side runtime state (abilities, scene presence, weapon gadget) does not move; world crates'
+  `Spawned` hooks and scene entry (041) rebuild it.
+- Timers do not move; the owner's `Spawned` hook schedules them again from end times in its blob.
+- Pending signals and the outbox do not move; the runtime settles and flushes before extracting
+  (030).
+- A guest's own-world state moves as preserved `WorldOwner` blobs and is decoded again only in a
+  world the player owns.
+
+## Persistence
+
+This plan is the mechanism. Saved per player: one `StoredBlob` per registered tag of the player's
+scopes, plus preserved blobs. Not saved: `SaveCursor`, shared seam components, components no
+entry writes. The wire format and the tag grammar are 015_SAVE_FORMAT's; scopes, schema versions
+and migration steps are defined here.
+
+## Events and intents
+
+None.
+
+## Packets
+
+None.
+
+## Data
+
+None.
+
+## Tests
+
+Unit tests use small test entries defined in the test module: a root tag (`Level`), a collection
+tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Links`):
+
+- `mod.rs`: `registering_a_tag_twice_fails_finish`, `finish_reports_a_step_count_mismatch`,
+  `finish_rejects_a_tag_outside_the_grammar`, `entries_in_scope_come_in_tag_byte_order`.
+- `migrate.rs`: `migrate_runs_every_step_from_the_stored_version`,
+  `migrate_borrows_when_the_stored_version_is_current`, `a_newer_stored_version_is_refused`.
+- `save.rs`: `a_restored_player_snapshots_to_an_equal_envelope`,
+  `a_freshly_restored_player_needs_no_save`, `changing_a_saved_component_makes_the_player_dirty`,
+  `a_second_snapshot_without_changes_reuses_every_blob`,
+  `despawning_an_owned_object_makes_collection_tags_dirty`,
+  `a_change_right_after_a_snapshot_is_seen_by_the_next_one`,
+  `a_change_made_by_a_schedule_system_is_seen`, `disabled_owned_objects_are_still_saved`,
+  `children_without_a_guid_are_skipped`, `objects_are_saved_in_ascending_guid_order`,
+  `a_root_marked_dirty_after_a_failed_save_needs_save`,
+  `a_group_root_restored_with_restore_into_snapshots_only_group_tags`,
+  `a_home_root_needs_no_save_right_after_restore`, `snapshot_of_a_root_without_a_cursor_fails`.
+- `load.rs`: `entity_references_are_remapped_whichever_tag_loads_first`,
+  `objects_nobody_claims_are_despawned`, `a_failed_load_leaves_no_entities_behind`,
+  `restoring_a_uid_already_online_fails`, `a_migrated_tag_is_reencoded_at_the_first_save`,
+  `an_empty_envelope_loads_every_tag_as_its_default`.
+- `moving.rs`: `extract_removes_the_whole_tree_and_its_index_entries`,
+  `a_player_moved_between_two_worlds_keeps_its_links`,
+  `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`,
+  `timers_owned_by_an_extracted_player_never_fire`.
+- 020's `plugin.rs` wrappers: `spawned_hooks_run_after_every_tag_is_loaded`,
+  `changes_made_by_spawned_hooks_are_saved`, `leaving_hooks_run_before_the_extract_snapshot`.
+
+In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/persist/INDEX.md`:
+
+- [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the
+  save to finish, log in again; the avatar holds the new weapon and its ATK matches the character
+  screen from before the logout.
+- [ ] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon
+  equipped; the guest avatar appears in the host world holding that weapon, and after returning
+  home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
+
+## References
+
+- hk4e-sources: `gameserver/src/player/player.cpp` (`Player::fromBin`, `toBin`, one sub-message per
+  component), `gameserver/src/player/player_mgr.cpp` (`SavePlayerQueue`, `PlayerSaveWaitData`),
+  `gameserver/src/player/avatar/avatar.cpp` (one avatar bin read and written by several
+  components), `gameserver/src/misc/comp_base.h` (`fromBin` and `toBin` per component base),
+  `gameserver/src/player/block_data.cpp` (only dirty blocks are saved).
+- Grasscutter: `src/main/java/emu/grasscutter/game/player/Player.java` and
+  `src/main/java/emu/grasscutter/database/DatabaseHelper.java` (whole-document saves; the
+  per-collection split is what not to copy).
+- Starlight: `Source/Starlight.DbGate/Models/Player.cs` (model to wire conversion per type).
+- `bevy_ecs` 0.20.1 source: `change_detection/tick.rs` (`Tick::is_newer_than`, `ComponentTicks`),
+  `change_detection/mod.rs` (`MAX_CHANGE_AGE`), `world/mod.rs` (`increment_change_tick`),
+  `world/entity_access/entity_ref.rs` (`get_change_ticks`), `hierarchy.rs` (`ChildOf`,
+  `Children` with `linked_spawn`).
+
+## Tasks
+
+- [ ] `tag.rs` and `migrate.rs`: tests first, then `PersistScope`, `check_tag`, `SchemaVersion`,
+  `MigrationStep`, `migrate`, `MigrateError`.
+- [ ] `mod.rs`: registry tests, then `PersistEntry`, `PersistRegistry`, `Registrar::persist`.
+- [ ] `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
+- [ ] Test entries (`Level`, `Bag`, `Links`) in a shared `#[cfg(test)]` module.
+- [ ] `save.rs`: snapshot and dirty tests, then `SaveCx`, `DirtyCx`, the `changed_on_*` helpers,
+  `SaveCursor`, `snapshot`, `needs_save`, `mark_dirty`.
+- [ ] `load.rs`: fix-up, claim, atomicity and migration tests, then `LoadCx`, `restore_player`,
+  `restore_into`.
+- [ ] `moving.rs`: tests, then `extract_player`.
+- [ ] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
+- [ ] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
+- [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
+  relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
+  tag is planned in the owning crate only if a save stalls its world task.
+
+## Open questions
+
+None.

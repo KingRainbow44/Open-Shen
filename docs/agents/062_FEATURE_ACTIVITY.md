@@ -1,0 +1,849 @@
+# Human - Activity Framework
+
+"UGC / custom dungeons, Limited-time activities, Recharge / payment"
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"Own resource pack repo"
+
+"World first"
+
+---
+
+# Agent - Activity Framework
+
+## Scope
+
+Builds `crates/open-shen-feature-activity` (plugin name `feature-activity`): the per-world copy of
+the activity calendar, per-player activity records and their lifecycle, cond groups, activity
+watchers and their reward claims, scores and score rewards, a table of activity kinds that all
+share one base behaviour, the joins to world-side play (galleries, dungeons) through events and
+intents, the builder hook through which a compose-your-own server adds its own kinds, and stubs
+for the operation activities (sign-in, bonus and op activities, login rewards).
+Every official activity type is listed under Data; none gets its own logic here, as the human
+ruled for limited-time activities. A listed activity that is scheduled behaves as the base kind:
+it shows in the menu with its conds, watchers and score rewards, and its own requests get a stub
+answer (below) so its menus do not hang.
+
+Left to other plans: the global calendar service and its operator entries
+(`036_MULTI_SERVICES`); watcher progress itself (`061_WATCHER`); gallery and multistage runtime
+(`051_WORLD_PLAY`); dungeon entry and settle (`050_WORLD_DUNGEON`); the battle pass
+(`064_FEATURE_SHOP`, although 031's burst table lists it under 062); activity shops
+(`064_FEATURE_SHOP`); the seam routes and executors (`032_GAME_SEAM`, rows listed below for it
+to add).
+
+## Depends on
+
+- 020_ECS_CORE, 021_ECS_PERSIST_MOVE: `Plugin`, `Registrar` (`on_request`, `on_event`,
+  `on_player`, `persist`, `init_world`), `HandlerCtx`, `Outbox`, `Recipient`, `Event`, `Intent`,
+  `emit`, `request`, `WallClock`, `Timers`, `TimerSpec`, `Clock::Wall`, `Repeat`, `PlayerIndex`,
+  `PlayerUid`, `GameData`, `PlayerPhase`, `PersistEntry`, `changed_on_root`, `SaveCx`, `LoadCx`,
+  `PartError`. Tags are strings `<crate short name>/<component>` per the wave 1 ruling.
+- 031_GAME_LOGIN_SAVE: `LoginRank`, `Registrar::login_notify`, rank 2300 for this crate.
+- 003_TYPES: `Uid`, `QuestId`, `MainQuestId`, `DungeonId`, `RewardId`, `ItemCount`,
+  `UnixMillis`, `Retcode`.
+- 017_RESOURCES_TABLES: `Table`, `Row`, `reward::items`; this plan adds rows to `Area::Activity`.
+- 036_MULTI_SERVICES: `CalendarEntry { kind, id, ref_id, begin, end, conditions:
+  Vec<EntryCondition { kind, params }>, payload, origin }` with `CalendarKind::Activity` (`id` the
+  schedule id, `ref_id` the activity id), set by operators through `activity.calendar.set`;
+  `R.multi.activity.global.get`, `R.game.activity.changed`; the name
+  `feature_activity::ActivityCalendar` is 036's. This plan defines the `Activity` entry's
+  condition kinds and evaluates them (below).
+- 022_SERVER_FACADE, 030_GAME_RUNTIME: `GameBuilder`, `BuildError`, the process-wide `Arc`
+  resource inserted into every world (030).
+- 032_GAME_SEAM: the activity crossing (crossing 5). 032 names
+  `feature_activity::on_gallery_settled(world, player, gallery_id, &GalleryResult)`; a leaf cannot
+  name a world-play type, so this plan replaces it with `on_play_settled(world, player,
+  &PlaySettle)`, a type this crate owns, and the seam translates.
+- 054_PLAYER_BASIC: `PlayerEvent { uid, player, kind }` with `PlayerEventKind::LevelUp { old,
+  new }` and `DailyRefresh { boundaries }`; the `PlayerLevel` component (020); `DailyRules` and
+  `next_boundary(now, rules)`, from which this crate derives the reset day start as the boundary
+  24 hours before `next_boundary` (agent); `basic::register_time(&World, Entity) -> UnixMillis`;
+  intent `player_core::intent::EnterDungeon { uid, dungeon_id, point_id }`.
+- 055_PLAYER_ITEM: `item::grant(&mut World, Entity, &[ItemCount], ActionReason) -> GrantReport`
+  with `ActionReason::{ACTIVITY_WATCHER, ACTIVITY_SCORE}`.
+- 056_PLAYER_AVATAR: `SnapshotKind`, `mirror::snapshot(&mut World, Entity, source: Guid,
+  SnapshotKind) -> Result<Guid, Retcode>`, `mirror::remove_kind(&mut World, Entity, SnapshotKind)
+  -> u32`, for activities that lend avatars.
+- 057_PLAYER_TEAM_PROGRESS: `team::push_override(&mut World, Entity, Override)`,
+  `team::pop_override(&mut World, Entity, OverrideSource) -> bool`, `Override { source, avatars,
+  current }`, `OverrideSource::Activity(u32)`.
+- 058_QUEST_CORE: `is_quest_finished(&World, Entity, QuestId) -> bool`,
+  `quest_global_var(&World, Entity, u32) -> i32`, event `QuestStateChanged { uid, quest_id,
+  state }`.
+- 059_QUEST_HANDLERS: intent `SetActivityCondState { uid, cond_id, state: CondActive }`, executed
+  by 032 through `set_cond_state` (below).
+- 061_WATCHER: `WatcherId { kind, id }` with `WatcherKind::{Activity, World, H5Activity, Reunion,
+  ReunionV2, MpPlay, TrialAvatar, Beyond}`, `WatcherConfig` (the shared `triggerConfig` row with
+  `progress`), `add(&mut World, Entity, WatcherId, &WatcherConfig)` (idempotent),
+  `remove(&mut World, Entity, WatcherId)`, `progress(&World, Entity, WatcherId) ->
+  Option<WatcherProgress { cur, total, status }>`, event `WatcherProgressed { uid, watcher_id,
+  cur, total, status: WatcherStatus }`.
+
+Crate dependencies: `open-shen-player-core`, `open-shen-player-quest`, `open-shen-player-watcher`,
+`open-shen-ecs`, `open-shen-resources`, `open-shen-proto`, `bevy_ecs`, `thiserror`, `tracing`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-feature-activity/
+  Cargo.toml
+  proto/save.proto     ActivitiesCompBin
+  build.rs             InternalBuild over proto/ (010)
+  src/lib.rs           PLUGIN, build
+  src/ids.rs           ActivityId, ActivityScheduleId, ActivityCondId
+  src/calendar.rs      ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, the
+                       calendar timer
+  src/record.rs        Activities, ActivityRecord, ActivityPhase, CondState
+  src/lifecycle.rs     refresh, refresh_all, open_activity, settle_activity
+  src/cond.rs          CondCtx, eval_item, eval_group, update_conds
+  src/watcher.rs       watcher registration, WatcherProgressed subscriber, take_watcher_reward
+  src/score.rs         add_score, take_score_reward
+  src/kind.rs          ActivityKind, KINDS, ActivityKinds, kind_of
+  src/play.rs          PlaySettle, PlaySource, PlayOutcome, on_play_settled, StartGallery
+  src/info.rs          ActivityInfo and ActivityScheduleInfo builders
+  src/handlers.rs      request handlers
+  src/op.rs            sign-in, bonus and op activity stubs
+  src/stubs.rs         stub answers for the requests of undesigned activity kinds
+  src/save.rs          ACTIVITIES PersistEntry
+```
+
+### Ids
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ActivityId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ActivityScheduleId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ActivityCondId(pub u32);
+```
+
+Local to this crate (agent); they move to 003 the day a second crate needs them.
+
+### Calendar
+
+One copy per world task, kept current by the game (036 game side): at world creation and on
+every `ActivityChangedNotify`, the game fetches `activity.global.get` once per process, keeps the
+entries whose `kind` is `Activity` (the same calendar carries 063's `GachaBanner` and 064's
+`BattlePassSeason` entries, each handed to its own crate), and calls `apply_calendar` on each
+world with their fields as `RawActivityEntry`.
+
+```rust
+/// 036's `Activity` entry fields, as the glue hands them over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawActivityEntry { pub id: u32, pub ref_id: u32, pub begin: UnixMillis,
+    pub end: UnixMillis, pub conditions: Vec<(u32, Vec<u32>)>, pub payload: Vec<u8> }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivityEntry {
+    pub activity_id: ActivityId,
+    pub schedule_id: ActivityScheduleId,
+    pub begin: UnixMillis,
+    pub end: UnixMillis,
+    /// Operator-set; empty opens the entry for everyone. Every item must hold (LOGIC_AND).
+    pub open_conds: Vec<ActivityCondItem>,
+}
+
+#[derive(Resource, Debug, Default)]
+pub struct ActivityCalendar { revision: u64, entries: Vec<ActivityEntry>, timer: Option<TimerId> }
+
+impl ActivityCalendar {
+    pub fn revision(&self) -> u64;
+    /// The open entry of `activity` at `now`: begin <= now < end.
+    pub fn current(&self, activity: ActivityId, now: UnixMillis) -> Option<&ActivityEntry>;
+    pub fn open_at(&self, now: UnixMillis) -> impl Iterator<Item = &ActivityEntry>;
+    /// Entries whose end is after `now`, for GetActivityScheduleRsp.
+    pub fn now_and_future(&self, now: UnixMillis) -> impl Iterator<Item = &ActivityEntry>;
+    /// The earliest begin or end strictly after `now`.
+    pub fn next_change(&self, now: UnixMillis) -> Option<UnixMillis>;
+}
+
+/// Replaces the copy when `revision` is newer, then refreshes every player of the world.
+pub fn apply_calendar(world: &mut World, revision: u64, entries: Vec<RawActivityEntry>);
+pub(crate) fn normalise(entries: Vec<RawActivityEntry>, pack: &ActivityTables)
+    -> (Vec<ActivityEntry>, Vec<CalendarReject>);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum CalendarReject {
+    UnknownActivity(ActivityId),
+    NoClientCode(ActivityId),        // its type has no numeric code (Data)
+    EmptyWindow(ActivityScheduleId), // end <= begin
+    BadCondition(ActivityScheduleId), // a kind with no 3.4 cond code, or a payload
+    Overlap { kept: ActivityScheduleId, dropped: ActivityScheduleId },
+}
+```
+
+Rules (agent):
+
+- An entry maps `id` to `schedule_id` and `ref_id` to `activity_id`. Each `EntryCondition` becomes
+  one `ActivityCondItem`: `kind` is a `NewActivityCondType` code (017, the 3.4 numbering of
+  `NewActivityExcelConfig.gen.cpp`) and `params` its param list. These are the condition kinds of
+  an `Activity` entry; the ones `eval_item` answers without a record are the useful ones for an
+  open condition (`PLAYER_LEVEL_GREAT_EQUAL`, `PLAYER_LEVEL_GREATER`, `QUEST_FINISH`,
+  `QUEST_GLOBAL_VAR_EQUAL`, `TIME_GREATER`). A post-3.4 type such as `REGISTER_DAYS_LESS_EQUAL`
+  has no 3.4 code: its code is recovered from the 7.2 client's cond type enum and recorded in the
+  protocol repository, as the activity type codes are (Data), and until then it cannot be set. A
+  code outside the enum, or a non-empty payload (the `Activity` kind has none), rejects
+  the entry with `BadCondition`.
+- `normalise` drops rejected entries with one `warn!` each, sorts by `(activity_id, begin)`, and
+  where two entries of one activity overlap keeps the one that begins later.
+- A revision not newer than the held one is ignored, so a late reply cannot roll the copy back.
+- After replacing, `apply_calendar` cancels the old timer, schedules one `Clock::Wall`,
+  `Repeat::Once` timer at `next_change(now)` whose callback calls `refresh_all` and reschedules,
+  and runs `refresh_all` itself. A world with no future change holds no timer.
+
+### Per-player state
+
+```rust
+#[derive(Component, Debug, Default)]
+pub struct Activities { records: BTreeMap<ActivityId, ActivityRecord> }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActivityRecord {
+    pub schedule_id: ActivityScheduleId,
+    pub phase: ActivityPhase,
+    pub begin: UnixMillis,                    // copied from the entry at open
+    pub end: UnixMillis,
+    pub conds: BTreeMap<ActivityCondId, CondState>,
+    pub taken_watchers: BTreeSet<WatcherId>,
+    pub score: u32,
+    pub taken_score_rewards: BTreeSet<u32>,   // NewActivityScoreReward ids
+    pub open_anim: OpenAnim,
+    pub banner: BannerState,
+    pub start_world_level: u32,
+    pub selected_avatar_reward: Option<u32>,
+    pub detail: Vec<u8>,                      // the kind's own bytes, opaque here
+    pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,  // official cond_state_map_
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivityPhase { Open, Settled }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondState { Unmet, Met, Expired }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenAnim { Pending, Played }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BannerState { Shown, Cleared }
+```
+
+### Lifecycle
+
+```
+            entry opens (new schedule id)          entry closes or leaves the calendar
+ (no record) ----------------------------> Open ------------------------------------> Settled
+     ^                                       ^                                          |
+     |   schedule id leaves the calendar     |   a newer schedule of the same activity  |
+     +---------------------------------------+------------------------------------------+
+```
+
+```rust
+/// Brings one player's records in line with the calendar at `now`; returns what changed.
+pub fn refresh(world: &mut World, player: Entity, now: UnixMillis) -> Refreshed;
+pub fn refresh_all(world: &mut World);
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Refreshed { pub opened: Vec<ActivityId>, pub settled: Vec<ActivityId>,
+                       pub removed: Vec<ActivityId> }
+```
+
+`refresh`, in this order:
+
+1. For each `open_at(now)` entry whose `open_conds` hold for the player (`eval_item` over the
+   player's `CondCtx` with an empty record; an item the base cannot evaluate is false): no record,
+   or a record with another schedule id, means `open_activity`: drop the old record (removing its
+   watchers and releasing its lent avatars, below), create a record from the entry
+   with `phase = Open`, `open_anim = Pending`, `start_world_level` from the seam's `WorldLevel`,
+   add every watcher of the activity (below), evaluate every cond, call the kind's `on_start`,
+   emit `ActivityStarted`.
+2. For each `Open` record whose activity has no open entry: `settle_activity`: call the kind's
+   `on_settle`, remove its watchers, release its lent avatars, set `Settled`, emit
+   `ActivitySettled`.
+3. Remove each `Settled` record whose schedule id is absent from the calendar.
+
+Runs: on `PlayerPhase::Login` (silent stage, no notifies), from `apply_calendar` and the calendar
+timer (notifies go out), and on 054's `DailyRefresh` event for the cond pass. When it runs
+outside login it sends `ActivityScheduleInfoNotify` once, then one `ActivityInfoNotify` per
+opened or settled activity, in activity id order (agent). An entry with no `open_conds` opens for
+every player in its window. An entry with conditions opens for a player once they hold, so
+`refresh` also runs on the events that move `update_conds` (`QuestStateChanged`, `LevelUp`); a
+record already open stays open when its entry's conditions later stop holding (agent), since the
+official server had no per-player schedule condition to copy. Operators set the conditions on the
+entry through admin with `activity.calendar.set` (036, 035); the official schedule rows held only
+the id and the window.
+
+### Cond groups
+
+`NewActivityExcelConfigData.condGroupId` lists cond ids; each `NewActivityCondExcelConfigData` row
+is a list of `{ type, param }` items combined by `condComb`.
+
+```rust
+pub struct CondCtx<'a> {
+    pub now: UnixMillis,
+    pub day_index: u32,           // 1 on the record's first reset day, as getDayIndexAfterStart
+    pub calendar_begin: UnixMillis,
+    pub register_time: UnixMillis,
+    pub player_level: u32,
+    pub record: &'a ActivityRecord,
+    pub watcher_finished: &'a dyn Fn(WatcherId) -> bool,
+    pub all_watchers_taken: bool,
+    pub all_score_rewards_taken: bool,
+    pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+    pub quest_var: &'a dyn Fn(u32) -> i32,
+}
+
+/// None when the base does not know the cond type; the kind's hook is asked next.
+pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool>;
+pub fn eval_group(row: &ActivityCondRow, ctx: &CondCtx, kind_hook: &dyn Fn(&ActivityCondItem)
+    -> Option<bool>) -> bool;
+/// Re-evaluates every cond of every open record; sends ActivityCondStateChangeNotify on change.
+pub fn update_conds(world: &mut World, player: Entity, now: UnixMillis);
+```
+
+Base cond types (by row count in the 7.2 table): `DAYS_GREAT_EQUAL` (2923), `QUEST_FINISH`
+(2212), `DAYS_LESS` (759), `FINISH_WATCHER` (84), `NOT_TAKE_ALL_WATCHER` (74),
+`QUEST_GLOBAL_VAR_EQUAL` (52), `QUEST_FINISH_ALLOW_QUICK_OPEN` (47, read as `QUEST_FINISH`),
+`PLAYER_LEVEL_GREAT_EQUAL` (38), `NOT_TAKE_ALL_SCORE_REWARD` (13),
+`DAYS_GREAT_EQUAL_GLOBAL_UNITY` (12, days counted from `calendar_begin`), `PLAYER_LEVEL_GREATER`
+(7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2). Every other type is
+activity-specific: the kind's hook answers, and the base kind answers `None`, which evaluates
+false with one `debug!` per type per process. `condComb` absent means `LOGIC_AND`.
+
+The group value, as the official `BaseActivity::checkCondVecIsMeet`: a `Settled` record holds
+nothing; otherwise the group's state is item 0 and the row's items follow, all combined by
+`condComb`. The state is the record's override, set by quest execs
+`ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` through `set_cond_state` (official
+`cond_state_map_`), else the row's `defaultState` (official `getCondDefaultState`). The 7.2 rows
+carry only `condId`, `cond` and `condComb`, so an absent `defaultState` reads as active, an absent
+`isOnlyMeetOnce` as false and absent `meetExec` and `expireExec` lists as empty.
+
+```rust
+/// Quest exec ACTIVE/INACTIVE_ACTIVITY_COND_STATE; finds the record through ActivityIndex.
+pub fn set_cond_state(world: &mut World, player: Entity, cond: ActivityCondId, state: CondActive);
+```
+
+State transitions, as the official `BaseActivity::updateCond`:
+
+- The group holds: if the row is `isOnlyMeetOnce` and the cond is `Expired`, nothing changes
+  (logged at `debug!`). Otherwise a cond not yet `Met` becomes `Met`, runs the row's `meetExec`
+  and emits `ActivityCondChanged`; an `Expired` cond that holds again returns to `Met`.
+- The group does not hold: a `Met` cond becomes `Expired`, runs the row's `expireExec` and emits
+  `ActivityCondChanged`. An `Unmet` cond stays `Unmet`; a cond is only `Expired` after it was
+  `Met`. With no `meetExec` or `expireExec` in 7.2 rows, nothing runs on either change.
+
+`update_conds` runs on `QuestStateChanged`, `LevelUp`, `WatcherProgressed` for an activity
+watcher, score changes, `set_cond_state` and the daily refresh. `ActivityCondChanged` is written
+by the seam into `QuestFacts.activity_conds` (032 mechanism 6), since player-quest sits below this
+crate and cannot subscribe.
+
+### Watchers
+
+At open, every id in the activity's `watcherId` list whose `NewActivityWatcherConfigData` row is
+not `isDisuse` is added through `player_watcher::add` as `WatcherId::new(WatcherKind::Activity,
+id)` (rows of the other watcher tables with their own kind); at settle or drop it is removed. An
+`ActivityIndex` resource built at `init_world` maps watcher id to activity id, dungeon id to
+activity id and activity id to score reward rows.
+
+- `WatcherProgressed` whose `watcher_id` has one of this crate's kinds and an indexed id of an
+  `Open` record sends `ActivityUpdateWatcherNotify` (the wire carries `watcher_id.id`).
+  A watcher with `status == WatcherStatus::Finished` whose row is `isAutoGrant` is claimed at
+  once as below, without a request.
+- `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
+  (`ACTIVITY_CLOSE`), watcher belongs to it (`ACTIVITY_CLOSE`), finished
+  (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then
+  `grant(reward::items(rewardID), ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`,
+  `update_conds`, send the watcher notify, respond.
+
+Watcher progress is 061's saved state; this crate saves only which rewards were taken.
+
+### Score
+
+```rust
+/// For kinds; clamps to the score limit when the limit row is readable (Data).
+pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32;
+pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &ActivityRecord)
+    -> impl Iterator<Item = &'a ScoreRewardRow>;
+```
+
+`ActivityTakeScoreRewardReq` grants one row (`score <= record.score`, not taken);
+`ActivityTakeAllScoreRewardReq` grants every claimable row in id order and answers the list.
+Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed `ACTIVITY_CLOSE`, taken
+`REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists in retcode.proto).
+
+### Activity kinds
+
+A kind is a plain value of function pointers, like `Plugin` (020), not a trait (agent).
+
+```rust
+#[derive(Clone, Copy)]
+pub struct ActivityKind {
+    pub activity_type: NewActivityType,
+    pub on_start: fn(&mut World, Entity, ActivityId),
+    pub on_settle: fn(&mut World, Entity, ActivityId),
+    pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
+    pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
+    pub detail: fn(&World, Entity, ActivityId) -> Option<activity_info::Detail>,
+    /// The snapshot kind of the avatars this kind lends; released by the base at settle and drop.
+    pub lends: Option<SnapshotKind>,
+}
+
+impl ActivityKind {
+    /// No-op hooks: base behaviour only.
+    pub const fn base(activity_type: NewActivityType) -> Self;
+}
+
+/// Designed kinds of this crate; empty in this plan. A later plan adds one module and one entry.
+pub(crate) const KINDS: &[ActivityKind] = &[];
+
+/// Kinds a server builder registered, inserted into every world as 030's process resource.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ActivityKinds(Arc<BTreeMap<NewActivityType, ActivityKind>>);
+/// A registered kind first, then `KINDS`, else `ActivityKind::base`.
+pub(crate) fn kind_of(world: &World, activity_type: NewActivityType) -> ActivityKind;
+```
+
+A compose-your-own server adds a kind without forking this crate through the game builder:
+
+```rust
+// src/open-shen-game builder.rs (022), behind the feature-activity Cargo feature
+impl GameBuilder {
+    pub fn activity_kind(mut self, kind: feature_activity::ActivityKind) -> Self;
+}
+// BuildError::DuplicateActivityKind(NewActivityType): the type is in KINDS or registered twice.
+```
+
+`build` collects the registered kinds into `ActivityKinds`. A kind owns `ActivityRecord.detail`;
+a kind of this crate keeps its message in this crate's `save.proto`, a registered kind in its own
+crate, and the base never reads the bytes. A registered kind's requests are handled by its own
+plugin; the stubs below are fallbacks, so a request some plugin handles never reaches its stub.
+`ActivityKind` is part of the plugin interface and is versioned with it (022).
+
+### Lent avatars
+
+An activity that lends avatars (the official rogue, mist trial and team chain activities) does it
+in its kind's hooks: it takes a frozen copy of each formal avatar with 056's
+`mirror::snapshot(world, player, source, kind.lends)` and puts the mirrors in a team with 057's
+`team::push_override(Override { source: OverrideSource::Activity(activity_id), .. })`, so the
+player's own teams are untouched. When the record settles or is dropped, the base pops that
+override with `team::pop_override(OverrideSource::Activity(activity_id))` and, when `lends` is
+set, calls `mirror::remove_kind(world, player, kind)`, so no lent avatar outlives its activity. A
+kind whose mirrors must outlive settle (official `isMirrorAvatarOrSnapshotNeedToKeep`, team chain
+mirrors while their dungeon runs) leaves `lends` empty and releases them itself. `base` has no
+lent avatars.
+
+### World halves
+
+```rust
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaySettle {
+    pub source: PlaySource,
+    pub outcome: PlayOutcome,
+    pub score: u32,
+    pub elapsed: Duration,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaySource { Gallery(u32), Dungeon(DungeonId), MultistagePlay(u32) }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayOutcome { Success, Fail, Abort }
+
+/// Called by the seam after world-play or world-dungeon settles.
+pub fn on_play_settled(world: &mut World, player: Entity, settle: &PlaySettle);
+
+#[derive(Clone, Debug)]
+pub struct StartGallery { pub uid: Uid, pub gallery_id: u32 }   // Intent, executed by the seam
+```
+
+`on_play_settled` finds the activity through `ActivityIndex` (dungeons from `dungeonIdList`;
+galleries and multistage plays through the kind, since no 7.2 activity table names them), calls
+that kind's `on_play`, and emits `ActivityPlaySettled { uid, activity_id, outcome, score }`. A
+settle no open activity owns is dropped at `trace!`. Going into a world-side play is always an
+intent: `StartGallery` here, `EnterDungeon` from player-core. Nothing in the base pushes either;
+kinds do.
+
+### Operation activities (stubs)
+
+Sign-in, bonus activities, op activities (`OpActivityExcelConfigData`, double drops) and login
+rewards have client tables but their schedules are server-side and absent (Data). `op.rs`
+answers so menus do not hang:
+
+- `SignInInfoReq` to `SignInInfoRsp { sign_in_info_list: [] }`.
+- `GetSignInRewardReq` to `GetSignInRewardRsp { retcode: OP_ACTIVITY_NOT_OPEN }`.
+- `BonusActivityInfoReq` to an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq` to
+  `OP_ACTIVITY_NOT_OPEN`.
+- `GetOpActivityInfoReq` to an empty `GetOpActivityInfoRsp`.
+- Login rewards (official mails sent on login inside a window) send nothing.
+
+Nothing is saved for them. When a plan designs them, each becomes a calendar-driven record of its
+own next to `Activities`.
+
+### Undesigned activity requests (`stubs.rs`)
+
+Every request of the base schema's `cmd_activity.proto` (285 `*Req` messages) that no designed
+handler covers (this plan's handlers above, and those of any plan that designs a kind) gets a stub
+(agent):
+
+```rust
+/// One row per stubbed request: its response is built default with `retcode` set.
+macro_rules! activity_stubs {
+    ($($req:ty => $rsp:ty),* $(,)?) => { /* r.on_request_fallback per pair */ }
+}
+pub(crate) fn register_stubs(r: &mut Registrar);
+```
+
+Stubs register through `Registrar::on_request_fallback` (asked of 020): a fallback answers a
+message only when no plugin registered a handler for it, so a kind registered through the builder
+needs no change here.
+
+- The answer is the matching `*Rsp` with every field default and `retcode = ACTIVITY_CLOSE`, so a
+  button shows the client's "activity closed" toast instead of waiting. A request whose response
+  has no `retcode` field gets the default response.
+- The pair list is written by a task from the base schema (request name to the response of the
+  same stem) and checked by a test against `cmd_activity.proto`; a later plan that designs a kind
+  of this crate removes its rows from the list in the same change.
+- Stubs log the request name once per process at `debug!`.
+
+### Stub rule for world-side activity play
+
+051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
+multistage kinds, tower defense plays, scene play battles and activity dungeons. Their start is
+refused, or runs as the base gallery only (051 decides which per kind); their `ScriptLib` calls
+are 053 stubs; their requests get the stub answer above. Mist trial fight statistics (official
+`enableMistTrialStat`) belong here, with the `MISTTRIAL` activity, and are not built: 050 collects
+none, and nothing reads them until a plan designs that activity (agent).
+### Handlers
+
+All `on_request`, so notifies precede the response (020).
+
+- `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
+  schedule_id, begin_time, end_time, is_open }` (times in seconds).
+- `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id with a record, built by
+  `info::activity_info`: ids, `activity_type` code (from the client code table under Data), times,
+  `first_day_start_time` (the reset
+  day start of `begin`), `is_starting` (`Open`), `is_finished` (`Settled`), `meet_cond_list`,
+  `expire_cond_list`, `watcher_info_list` (from 061 progress plus `taken_watchers`), score,
+  `taken_reward_list`, `is_play_open_anim`, `is_banner_cleared`, `selected_avatar_reward_id`,
+  `detail` from the kind. Unknown ids are skipped.
+- `ActivityTakeWatcherRewardReq`, `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`:
+  above.
+- `ActivityPlayOpenAnimNotify` is sent on the first `GetActivityInfoReq` that includes a record
+  with `OpenAnim::Pending`, which then becomes `Played` (agent; verify `playOpenAnim`).
+- `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
+  cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
+- `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
+  record; the reward itself is kind logic.
+
+Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
+
+## Persistence
+
+One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
+is `changed_on_root::<Activities>`. `ActivityCalendar` and `ActivityIndex` are runtime only.
+
+```proto
+// crates/open-shen-feature-activity/proto/save.proto, package open_shen.feature_activity
+message ActivitiesCompBin { repeated ActivityRecordBin records = 1; }   // ascending activity id
+message ActivityRecordBin {
+  uint32 activity_id = 1;
+  uint32 schedule_id = 2;
+  uint32 phase = 3;                     // 1 open, 2 settled
+  uint64 begin_ms = 4;
+  uint64 end_ms = 5;
+  repeated CondStateBin conds = 6;      // ascending cond id
+  repeated uint32 taken_watchers = 7;
+  uint32 score = 8;
+  repeated uint32 taken_score_rewards = 9;
+  bool open_anim_played = 10;
+  bool banner_cleared = 11;
+  uint32 start_world_level = 12;
+  uint32 selected_avatar_reward = 13;
+  bytes detail = 14;
+  repeated CondOverrideBin cond_overrides = 15;   // set_cond_state, ascending cond id
+}
+message CondStateBin { uint32 cond_id = 1; uint32 state = 2; }   // 1 unmet, 2 met, 3 expired
+message CondOverrideBin { uint32 cond_id = 1; bool active = 2; }
+```
+
+Modelled on the official `ActivityBin`. A record for an activity id the pack no longer has is
+kept and written back unchanged (agent), so a pack downgrade loses nothing. The messages are
+entered in the crate's own `proto/schema.lock` (one lock per package, 010).
+
+## Events and intents
+
+Published (events, mechanism 1): `ActivityStarted { uid, activity_id, schedule_id }`,
+`ActivitySettled { uid, activity_id, schedule_id }`, `ActivityCondChanged { uid, activity_id,
+cond_id, state }`, `ActivityPlaySettled { uid, activity_id, outcome, score }`.
+
+Pushed (intents, mechanism 2): `StartGallery { uid, gallery_id }` (this crate);
+`player_core::intent::EnterDungeon` (player-core). None from the base; kinds push them.
+
+Consumed: `QuestStateChanged` (058), `PlayerEventKind::{LevelUp, DailyRefresh}` (054),
+`WatcherProgressed` (061); the `PlayerPhase::Login` hook (031).
+
+Called by the game (mechanism 2 replies and seam routes): `apply_calendar` (036 glue, after
+`R.multi.activity.global.get`, with the `Activity` entries only); `on_play_settled` (032 crossing
+5, translating world-play's `GallerySettled` and world-dungeon's `DungeonSettled`);
+`set_cond_state` (032's executor of 059's `SetActivityCondState`).
+
+Rows for 032 to add: route `ActivityCondChanged` to a `QuestFacts.activity_conds` fact writer,
+and `ActivityStarted` and `ActivitySettled` to writers of 058's `QuestFacts.activity_open` and
+`activity_ended`, keyed by the event's `activity_id` (not its schedule id), the key 059's
+`ACTIVITY_*` conds carry;
+route `GallerySettled` and `DungeonSettled` to `on_play_settled`; executor for `StartGallery`;
+executor for `SetActivityCondState` calling `set_cond_state`.
+For 036: an `Activity` `CalendarEntry` maps one to one onto `ActivityEntry` (`id` to
+`schedule_id`, `ref_id` to `activity_id`, `conditions` to `open_conds`); `origin` and `kind` are
+dropped, and its `payload` stays empty.
+
+## Packets
+
+Handled: `GetActivityScheduleReq`, `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
+`ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`, `ActivityBannerClearReq`,
+`ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
+`GetBonusActivityRewardReq`, `GetOpActivityInfoReq`. Stubbed (`stubs.rs`, `ACTIVITY_CLOSE`): every
+other `*Req` of `cmd_activity.proto` with no designed handler, for example `SeaLampFlyLampReq`,
+`SalesmanDeliverItemReq`, `StartEffigyChallengeReq`, `FlightActivityRestartReq`.
+
+Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
+`ActivityCondStateChangeNotify`, `ActivityPlayOpenAnimNotify`, the matching responses.
+
+Orderings: a watcher claim sends the item notifies, then `ActivityUpdateWatcherNotify`, then any
+`ActivityCondStateChangeNotify`, then the response. A calendar change sends
+`ActivityScheduleInfoNotify` before the `ActivityInfoNotify` of each activity it opened or
+settled. `ActivityPlayOpenAnimNotify` precedes `GetActivityInfoRsp`.
+
+## Data
+
+| Table | 7.2 | Use |
+|---|---|---|
+| `NewActivityExcelConfigData` | present, named (`activityId`, `activityType`, `condGroupId`, `watcherId`, `dungeonIdList`, `activityCoinIdList`) | activity rows, 409 |
+| `NewActivityCondExcelConfigData` | present, 3,063 rows; only `condId`, `cond` and `condComb` are present (`defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec` are server-only and absent); the `param` key is obfuscated (`BGLJBDDGCPF` in the 7.2 dump), AstaPS reads it as `param` | cond groups, blocked on a 018 name map entry |
+| `NewActivityWatcherConfigData` | present, named | watchers, 4,740 |
+| `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
+| `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
+| `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
+| `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
+
+`Server/ActivitySchedule` row, key `scheduleId` (018 format):
+
+```json
+{ "scheduleId": 5072001, "activityId": 5072,
+  "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
+```
+
+The official schedules lived in database tables (`t_activity_schedule_config`: schedule id,
+begin and end time), so the 7.2 data has none: the calendar is empty until an operator sets
+entries through admin (036). Content close times before the end (official `isContentClosed`) have
+no source either; the end is used.
+
+Activity type codes. `ActivityInfo.activity_type` is a number, so `NewActivityType` (a 003
+`code_enum` in `open-shen-resources`' activity rows) needs a client code per type. Codes come from
+the 3.4 server's `NewActivityExcelConfig.gen.cpp` (hk4e-sources); 82 of the 210 types in the 7.2
+table have one, and they agree with Grasscutter's `ActivityType` where both list a type. The other
+128 are recovered from the 7.2 client: the client's activity type enum is found by its member names
+(the names are in the client metadata, Genshin-Reverse's 7.1 list is the starting point) and each
+member's constant value read by static analysis, then checked in-game by scheduling one activity
+of the type. A recovered code is a per-version client fact, so it is recorded with the 7.2 version
+in the protocol repository (009) and read from there; it is never inferred from a neighbouring
+type's code. Until a type's code is recovered it is `Unknown` and `normalise` rejects its entries
+with `NoClientCode`. Every type below runs as the base kind, none is designed. Each item is the
+type without its `NEW_ACTIVITY_` prefix, its 3.4 code (`none` = to recover from the 7.2 client),
+and its row count in the 7.2 table; the group line says what those rows use (watcher lists,
+dungeon lists, activity coins, a scene tag or terrain, conds), which is the base behaviour each one
+gets:
+
+- Watchers (62): `AGENTRECON` none/1, `ALCHEMY_SIM` none/1, `ANECDOTE` none/5, `ANIMAL_VIEW`
+  none/2, `ARENA_CHALLENGE` 1402/4, `ASTER` 1100/1, `BARTENDER` 2502/1, `BLITZ_RUSH` 2001/1,
+  `BOLTBUG_ABYSS` none/1, `BOUNCE_CONJURING` 1603/1, `BUOYANT_COMBAT` 1601/1, `CATCAFE` none/1,
+  `CHANNELER_SLAB` 1502/2, `CHESS` 2002/1, `COIN_COLLECT` 3301/1, `COLLECT_UNDERWATER` none/1,
+  `COOK_GAME` none/1, `CRUCIBLE` 2/2, `DIG` 2203/1, `ELECTROHERCULES_BATTLE` 3402/2,
+  `FIND_HILICHURL` 1505/1, `FISHBLASTER` none/1, `FLEUR_FAIR` 1400/1, `FLIGHT` 10/1, `GACHA`
+  2703/1, `GCG_AUTO_BATTLE_CARD` none/1, `GCG_FESTIVAL` none/1, `GCG_PVE` none/1,
+  `GCG_PVE_INFINITE` none/1, `GCG_PVE_PUZZLE` none/1, `GEAR` 2802/1, `GRAVEN_INNOCENCE` 3000/1,
+  `HACHI` 2302/1, `HIDEANDSEEK` 1504/2, `ISLAND_PARTY` 2803/1, `LUMINANCE_STONE_CHALLENGE` 2702/1,
+  `LUNA_RITE` 2101/1, `MICHIAE_MATSURI` 2501/1, `MOONFIN_TRIAL` 2103/1, `MUSIC_GAME` 2202/2,
+  `NATLAN_RACE` none/1, `PERSONAL_LIINE` 8/46, `PHOTO` 2603/7, `PHOTO_UNDERSEA` none/1,
+  `PLANT_FLOWER` 2200/1, `POTION` 2400/1, `ROCK_BOARD_EXPLORE` 3102/1, `ROGUELIKE_DUNGEON` 2201/1,
+  `ROGUE_DIARY` 2704/1, `SANDWORM_CANNON` none/1, `SEA_LAMP_NEW` 1302/1, `SORUSH_TRIAL` none/1,
+  `SPICE` 2602/2, `SUMMER_TIME` 1600/1, `SUMMER_TIME_2_8` 2801/1, `SUMO` 2102/3, `TANUKI_TRAVEL`
+  2401/1, `TIME_STOP_PHOTO` none/1, `UGC` 2503/1, `WATER_SPIRIT_CHALLENGE` 1403/1, `WIND_FIELD`
+  3101/1, `WINTER_CAMP` 2301/1.
+- Watchers, dungeons (52): `ACROBATICS_BATTLE` none/1, `AD_SHOOTING` none/1, `ARENA_CHALLENGE_V5`
+  none/1, `AUTO_TIME_STOP` none/1, `BIRD_PIN_BALL` none/1, `BLADE_HEART` none/1, `BOMBER_DODOCO`
+  none/1, `BOMBER_V3` none/1, `BULLET_HELL` none/1, `CHAR_AMUSEMENT` 3202/3, `COLOR_BALL` none/1,
+  `CRYSTAL_LINK` 2601/3, `DIG_V2` none/1, `DIVERSITY_BATTLE` none/1, `DUEL_HEART` 3400/1,
+  `EFFIGY_CHALLENGE_V4` none/1, `EFFIGY_CHALLENGE_V5` none/2, `ELECTROHERCULES_BATTLE_V3` none/1,
+  `FISHING_JOY` none/1, `FUNGUS_FIGHTER_V2` none/1, `FUNGUS_FIGHTER_V3` none/1, `GAIN_BUFF` none/1,
+  `GOAL_CHALLENGE` none/1, `HIDE_AND_SEEK_V4` none/1, `HUMAN_DRAGON_PUZZLE` none/1,
+  `INSTABLE_SPRAY` 3001/2, `LEY_LINE_CHALLENGE` none/1, `LOST_SAMACHURL` none/1, `MAP_MARK` none/1,
+  `MISTTRIAL` 1503/4, `MONSTER_CHESS` none/1, `MONSTER_CHESS_V2` none/1, `MONSTER_SNAP` none/1,
+  `MULTI_CHARACTER_FIGHT` none/1, `MUQADAS_POTION` 3002/2, `MVM2` none/1, `NATLAN_ARENA` none/1,
+  `NATLAN_DRAGON_PARTY` none/1, `NATLAN_DRILL` none/1, `ONE_SHOT` none/1, `PARTY` none/1,
+  `QUICK_TIME_COMBAT` none/1, `RECHARGE_DISK` none/1, `SHORT_VIDEO` none/1, `SLIME_CANNON` none/2,
+  `STAMINA_FIGHT` none/1, `TEAM_CHAIN` 3403/1, `TOWER_CHALLENGE` none/1, `TOWER_DEFENSE` none/1,
+  `TPS_DEFENSE` none/1, `UGC_V2` none/1, `WATERGUN` none/1.
+- Watchers, dungeons, coins (30): `ACTIVITY_AQUARIUM` none/1, `ADVENTURER_STATUE` none/1, `AKA_FES`
+  none/1, `AUTO_CHESS` none/1, `BRICK_BREAKER` 3300/2, `BUBBLE_DRAMA` none/1, `CEREMONY` none/1,
+  `EFFIGY_CHALLENGE_V2` 3203/1, `FAIRY_TALES` none/1, `FILMFEST` none/1, `HOLIDAY_RESORT` none/1,
+  `JOURNEY` none/1, `LANTERN_RITE_V4` none/1, `LANTERN_RITE_V5` none/1, `LANTERN_RITE_V6` none/1,
+  `LOLI_FRIEND` none/1, `LUNA_RITE_V2` none/1, `MIKAWA_FLOWER` none/1, `MONSTER_VS_MONSTER` none/1,
+  `NAHIDA_BIRTH` none/1, `NODKRAI_TOUR` none/1, `PENUMBRA_ADVENTURE` none/1, `POETRY_FESTIVAL`
+  none/1, `RAINBOW_PRINCE` none/1, `RANKED_MATCH` none/1, `SAVE_TEYVAT` none/1, `SNOW_RACE` none/1,
+  `SUMERU_ADVENTURE_TRAINING` none/1, `THEME_PARK_SIM` none/1, `TRADE_SHOW` none/1.
+- No conds (17): `BEYOND_INITIAL_ACTIVE` none/1, `BEYOND_WELFARE` none/1, `CHAR_MASTER_BROADCAST`
+  none/1, `COOP` 1405/12, `DAOQI_ADVERTISEMENT` 1604/1, `GAMBLING_CHESS_FIGHT` none/1, `HOMEWORLD`
+  1507/1, `MONSTER_BANNER_DRAKE_PRIMO_ROCK` 1501/1, `MONSTER_BANNER_EFFIGY_FIRE` 2003/1,
+  `MONSTER_BANNER_EFFIGY_ICE` 1506/1, `MONSTER_BANNER_EFFIGY_WATER` 2104/1,
+  `MONSTER_BANNER_PERPETUAL` 2004/1, `MONSTER_BANNER_RAIJIN` 2105/1, `PERSONAL_LIINE_2` 2005/1,
+  `TRIAL_AVATAR` 4/1, `VESNA_QUEST` none/1, `VODYANITSA_QUEST` none/1.
+- Conds only (15): `BLESSING` 1300/1, `BLESSING_V2` none/1, `DELIVERY` 9/1, `DRAGONSPINE` 1200/1,
+  `ECHO_SHELL` 1602/2, `EFFIGY` 1202/2, `EXPEDITION` 1301/2, `FONTAINE_GATHER` none/1, `SALESMAN`
+  3/1, `SALESMAN_MP` 1205/1, `SEA_LAMP` 1/1, `SIGNIN_COMPANION` 1404/1, `TREASURE_MAP` 1204/2,
+  `TREASURE_SEELIE` 3003/1, `WEEK_ACTIVE` none/1.
+- Banner, no play, no conds (8): `BEYOND_ANNIVERSARY_BANNER` none/1, `BONUS_AVATAR_BANNER` none/3,
+  `MOONFIN_BANNER` 2204/1, `MUSIC_GAME_BOOK_BANNER` none/1, `NICOLE_BANNER` none/1,
+  `QUICK_LAUNCH_BANNER` none/12, `SANDY_LAND_BANNER` none/1, `SKIN_BANNER` none/1.
+- Dungeons (5): `BIRD_BALL` none/1, `COOPERATE_CHALLENGE` none/2, `MUSIC_PARTY` none/2,
+  `SAURUS_1V3` none/1, `SNOW_BALL_FIGHT` none/1.
+- Banner, no play (4): `GENERAL_BANNER` 2100/57, `INVITE_BANNER` none/1, `NEWBIE_PERMANENT_BANNER`
+  none/2, `PERMANENT_BANNER` none/3.
+- Banner, no play, watchers (4): `LIMITED_TIME_REWARD_AREA_BANNER` none/10, `MAIN_LINE_BANNER`
+  none/12, `MUSIC_GAME_BOOK_LIMITED_TIME_BANNER` none/6, `TRIBAL_PERSONAL_LINE_BANNER` none/6.
+- Watchers, coins (4): `GAMBLING_CHESS` none/1, `GREAT_FESTIVAL_V2` none/1, `NATLAN_TOUR` none/1,
+  `TOY_BATTLE` none/1.
+- Watchers, scene tag (3): `IRODORI` 2600/1, `SEA_LAMP_2_4` 2402/1, `VINTAGE` 3103/1.
+- Watchers, dungeons, coins, scene tag (2): `FLEURFAIR_V2` none/1, `FUNGUS_FIGHTER` 3201/2.
+- Banner, no play, watchers, no conds (1): `BEYOND_COSTUME_BANNER` none/1.
+- Coins (1): `TREASURE_HUNT_V4` none/1.
+- Watchers, coins, scene tag (1): `SEA_LAMP_3_4` 3401/1.
+- Watchers, no conds (1): `FURNITURE_BROADCAST` none/1.
+
+## Tests
+
+Unit tests:
+
+- `calendar.rs`: `an_entry_is_open_from_its_begin_until_just_before_its_end`,
+  `an_older_revision_does_not_replace_the_calendar`,
+  `overlapping_entries_of_one_activity_keep_the_later_begin`,
+  `entries_of_a_type_without_a_client_code_are_rejected`,
+  `next_change_is_the_earliest_begin_or_end_after_now`.
+- `lifecycle.rs`: `an_entry_opening_creates_a_record_and_adds_its_watchers`,
+  `a_new_schedule_of_the_same_activity_replaces_the_old_record`,
+  `a_closed_entry_settles_the_record_once_and_removes_its_watchers`,
+  `a_settled_record_is_removed_when_its_schedule_leaves_the_calendar`,
+  `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`.
+- `cond.rs`: `days_great_equal_counts_from_the_first_reset_day`,
+  `days_less_expires_after_the_given_day`, `quest_finish_reads_the_quest_crate`,
+  `not_take_all_watcher_turns_false_after_the_last_claim`,
+  `an_unknown_cond_type_asks_the_kind_and_defaults_to_false`,
+  `a_met_cond_that_stops_holding_becomes_expired`,
+  `an_expired_cond_that_holds_again_returns_to_met`,
+  `an_only_meet_once_cond_stays_expired`, `an_unmet_cond_never_becomes_expired`,
+  `an_inactive_override_makes_the_group_false`, `a_settled_record_holds_no_cond`,
+  `a_cond_group_without_comb_is_an_and`.
+- `calendar.rs` and `lifecycle.rs` for open conditions:
+  `an_entry_without_open_conds_opens_for_everyone`,
+  `an_entry_opens_for_a_player_once_its_open_conds_hold`,
+  `an_open_record_stays_open_when_its_open_conds_stop_holding`,
+  `an_entry_condition_maps_onto_a_cond_item_by_its_3_4_code`,
+  `an_entry_with_an_unknown_condition_kind_is_rejected`.
+- `kind.rs`: `a_registered_kind_is_found_before_the_base`,
+  `registering_a_type_twice_is_a_build_error` (with 022's builder).
+- `watcher.rs`: `claiming_an_unfinished_watcher_fails_with_not_finished`,
+  `claiming_twice_fails_with_reward_taken`, `an_auto_grant_watcher_is_claimed_when_it_finishes`,
+  `progress_of_a_watcher_outside_any_open_activity_is_ignored`.
+- `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
+  `a_score_reward_above_the_score_is_not_claimable`.
+- `lifecycle.rs` for lent avatars: `settling_pops_the_activity_override_and_removes_its_mirrors`,
+  `a_kind_without_lends_keeps_its_mirrors_at_settle`.
+- `play.rs`: `a_dungeon_settle_reaches_the_activity_that_lists_the_dungeon`,
+  `a_settle_no_open_activity_owns_is_dropped`.
+- `save.rs`: `activities_round_trip_through_the_save_part`,
+  `a_record_for_an_activity_missing_from_the_pack_is_written_back_unchanged`,
+  `activities_part_matches_the_golden_bytes`.
+- `op.rs`: `sign_in_info_answers_an_empty_list`.
+- `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
+  `a_stub_answers_activity_close`.
+
+In-game checks, on `crates/open-shen-feature-activity/INDEX.md` (they need an operator calendar
+entry, set through admin):
+
+- [ ] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
+  lists it with its begin and end dates and opens without hanging.
+- [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
+  the events menu; the reward items appear in the bag and the claim button turns to claimed.
+- [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
+  after it passes the activity shows as ended without relogging.
+- [ ] **In-game:** open the sign-in and bonus pages from the menu; both show nothing to claim and
+  the client does not hang.
+- [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
+  buttons answer with the activity-closed message, and nothing hangs.
+- [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
+  look at the activity; the expired part shows as ended, matching the client's own countdown.
+- [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
+  below it; the events menu does not list it; level the account past 30 and it appears without
+  relogging.
+- [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
+  activity of that type; the events menu shows it with its own page.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/activity/player_activity_comp.cpp` (`refreshActivity`,
+  `checkAndClearActivity`, `findNowAndFutureScheduleConfig`, `onWatcherProgressUpdate`,
+  `onFinishQuestEvent`, `createActivity`), `gameserver/src/player/activity/base_activity.cpp`
+  (`updateAllConds`, `checkCondIsMeet`, `isExpiredCond`, `getDayIndexAfterStart`,
+  `takeWatcherReward`, `takeScoreReward`, `takeAllScoreRewards`, `addScoreWithLimit`, `settle`,
+  `playOpenAnim`, `setBannerCleared`, `toClient`), `gameserver/src/player/activity/
+  global_activity_mgr.cpp`, `hk4e_data/src/db_data_manual/db_activity_schedule_config_mgr.cpp`
+  (schedules from the database), `hk4e_data/src/txt_data_auto/NewActivityExcelConfig.gen.cpp`
+  (type codes), `gameserver/src/player/sign_in/player_sign_in_comp.cpp`,
+  `gameserver/src/player/op_activity/player_op_activity_comp.cpp`, the `ActivityBin` and
+  `PlayerActivityCompBin` messages of `hk4e_proto/src/server_only/bin.server.pb.cc`.
+- Grasscutter: `src/main/java/emu/grasscutter/game/activity/ActivityManager.java`,
+  `GameActivity.java`, `ActivityWatcher.java`, `condition/ActivityConditionExecutor.java`,
+  `src/main/java/emu/grasscutter/game/props/ActivityType.java`,
+  `src/main/resources/defaults/data/ActivityConfig.json` (hand-authored schedule rows).
+- AstaPS: `src/main/java/emu/grasscutter/game/activity/`,
+  `src/test/java/emu/grasscutter/data/excels/activity/ActivityCondParamTest.java` (7.x cond
+  params read as `param`).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_activity.proto` (`ActivityInfo`,
+  `ActivityScheduleInfo`, watcher and score messages), `cmd_sign_in.proto`,
+  `cmd_op_activity.proto`.
+- animegamedata2: `ExcelBinOutput/NewActivityExcelConfigData.json`,
+  `NewActivityCondExcelConfigData.json`, `NewActivityWatcherConfigData.json`,
+  `NewActivityScoreRewardExcelConfigData.json`, `NewActivityScoreLimitExcelConfigData.json`,
+  `SignInDayExcelConfigData.json`, `OpActivityExcelConfigData.json`.
+- hk4e-sources (cond rule): `gameserver/src/player/activity/base_activity.cpp`
+  (`updateCond`, `checkCondVecIsMeet`, `getCondDefaultState`, `isExpiredCond`).
+- The 7.2 client: static analysis of the activity type enum for the recovered codes.
+
+## Tasks
+
+- [ ] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
+  `SetActivityCondState` executors, the `on_play_settled` rename), the 018 name map entry for the
+  cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
+  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`.
+- [ ] Recover the 128 missing activity type codes from the 7.2 client; record them with the 7.2
+  version in the protocol repository (009) with how they were read.
+- [ ] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
+  (`REGISTER_DAYS_LESS_EQUAL`) the same way; record them in the protocol repository (009).
+- [ ] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
+  `ScoreRewardRow`, `NewActivityType` (codes from the 3.4 file) in `Area::Activity`.
+- [ ] Crate skeleton, `ids.rs`, `record.rs`, `save.proto` with the golden and round-trip tests.
+- [ ] `calendar.rs`: tests with `todo!()` bodies, then `normalise`, `ActivityCalendar`, timer.
+- [ ] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
+- [ ] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks.
+- [ ] `watcher.rs` and `score.rs`: tests, then claims.
+- [ ] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
+  `set_cond_state`, login burst hook.
+- [ ] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
+- [ ] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
+
+## Open questions
+
+None.

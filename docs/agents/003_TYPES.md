@@ -1,0 +1,623 @@
+# Human - Types
+
+"World / player / features"
+
+"One entity, components from both sides"
+
+"Permissions on accounts + API tokens"
+
+"Ticket + first-packet fallback, mixed worlds allowed"
+
+"7.2: add V72 first"
+
+- Entity id layout: "The entity ID bitshift is 27 for 7.2. This bitshift changes between versions,
+  so it has to be defined in the protocol."
+- Entity ids across versions: "Whenever a packet goes to write the ID to a message, it should call
+  some kind of entity ID getter which will appropriately shift the ID to the correct version."
+
+---
+
+# Agent - Types
+
+## Scope
+
+Builds `crates/open-shen-types`, the bottom of the dependency graph: id newtypes, the
+version-neutral entity id and its conversion to a client layout, `Vec2` and `Vec3`, the shared
+enums the excel data and the wire both name (`FightProp`, `ElementType`, `WeaponType`, `ItemType`,
+`SceneType`, `LifeState`, `PlayerDieType`, `EntityCategory`), `Retcode`, the session values every layer passes around (`ClientSeq`,
+`CloseReason`), `UnixMillis`, `ItemCount`, `PermissionSet`, and the serde policy for all of them.
+
+Left to other plans: `ServerId`, `Region`, `Incarnation` (011_TRANSPORT_BROKER); `SessionId`,
+`SessionKey` (013_TRANSPORT_TUNNEL); `Version`, `MessageKind`, `CmdId` (006, 007, 008); each
+client version's entity id shift and client mark (008_PROTO_REPO's manifest) and the generated
+code that applies them at the gate (007_PROTOBUF_COMPILER); entity id allocation, wrap and reuse inside a scene (039_WORLD_SCENE_CORE); guid sequence allocation per
+player (054_PLAYER_BASIC); formulas over fight props (042_WORLD_COMBAT_PROPS); table rows that use
+these types (017_RESOURCES_TABLES); the permission node names each command or admin operation
+requires (034_GAME_COMMANDS, 035_ADMIN).
+
+## Depends on
+
+- Nothing in the workspace (001 section 2).
+- External: `serde` 1.0 with `derive`, optional behind the `serde` feature (017 enables it);
+  `thiserror` 2.0.
+- Dev only: `open-shen-proto` (the retcode pin test, no version features), `serde_json`.
+- Reconciliations this plan asks of others, all name-preserving:
+  - 013_TRANSPORT_TUNNEL: `ClientSeq` and `CloseReason` move here; `tunnel/ids.rs` keeps the
+    names with `pub use open_shen_types::{ClientSeq, CloseReason};`. `CloseReason` gains the
+    codes 013 left out; every value 013 lists is unchanged. The KCP crate (005) needs the enum
+    and may not depend on transport, which is why it lives here.
+  - 032_GAME_SEAM says `Vector3`; the name is `Vec3`, as 017 and 019 assume.
+  - 020_ECS_CORE describes the runtime entity id as `type << 24 | seq` and gives it to 039. The
+    type is `EntityId` here, version-neutral with the category at bit 27; 039 still owns
+    allocation.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-types/
+  Cargo.toml            [features] serde = ["dep:serde"]
+  src/lib.rs            re-exports only
+  src/macros.rs         id! and code_enum!, crate-private
+  src/ids.rs            Uid, AccountId, Guid, PeerId and the config id newtypes, AbilityHash
+  src/entity.rs         EntityId, EntityCategory, EntityIdError
+  src/math.rs           Vec2, Vec3
+  src/time.rs           UnixMillis
+  src/item.rs           ItemCount
+  src/fight_prop.rs     FightProp
+  src/enums.rs          ElementType, WeaponType, ItemType, SceneType, LifeState, PlayerDieType
+  src/retcode.rs        Retcode
+  src/session.rs        ClientSeq, CloseReason
+  src/permission.rs     PermissionNode, PermissionSet, PermissionError
+  tests/retcode_matches_protocol.rs
+```
+
+### Id newtypes
+
+One macro, so every id has the same derives and conversions (agent):
+
+```rust
+macro_rules! id {
+    ($(#[$meta:meta])* $name:ident($inner:ty)) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+        #[cfg_attr(feature = "serde", serde(transparent))]
+        pub struct $name(pub $inner);
+        // plus Display (the bare number), From<$inner> for $name, From<$name> for $inner
+    };
+}
+```
+
+The field is public (agent): ids are values decoded from data and the wire. Validation (non-zero,
+exists in a table) happens where a value enters, per `rust.md`'s trust boundary rule. `Default` is
+the 0 value because 017's rows use `#[serde(default)]`; absence is `Option<Id>`, never 0, in every
+API.
+
+| Type | Inner | Meaning |
+|---|---|---|
+| `Uid` | `u32` | Player id, allocated by dbgate from `first_uid` (014) |
+| `AccountId` | `u32` | sdk account (014, 023) |
+| `Guid` | `u64` | Owned object id, `uid << 32 \| seq` |
+| `PeerId` | `u32` | Co-op seat in one world, 1 to 4 |
+| `AvatarId`, `ItemId`, `MonsterId`, `GadgetId`, `NpcId` | `u32` | Excel ids (`ItemId`: any item) |
+| `SceneId`, `BlockId`, `GroupId`, `DungeonId` | `u32` | Scene structure ids |
+| `ConfigId` | `u32` | Unique inside one group only |
+| `PointId` | `u32` | Unique inside one scene only |
+| `QuestId`, `MainQuestId`, `ChapterId`, `TalkId` | `u32` | Quest ids (`ChapterId`: quest chapter) |
+| `SkillDepotId`, `SkillId` | `u32` | Avatar skills |
+| `DropId`, `RewardId` | `u32` | Drop and reward tables (017) |
+| `AbilityHash` | `u32` | Hash of an ability or modifier name |
+
+```rust
+impl Guid {
+    pub const fn new(owner: Uid, seq: u32) -> Self;   // (owner.0 as u64) << 32 | seq as u64
+    pub const fn owner(self) -> Uid;
+    pub const fn seq(self) -> u32;
+}
+
+impl AbilityHash {
+    /// The client's name hash: h = h * 131 + byte, wrapping, over the UTF-8 bytes.
+    pub const fn of(name: &str) -> Self;
+}
+```
+
+`Guid` follows the official and Grasscutter layout (owner uid in the high word). `AbilityHash::of`
+is Grasscutter's `Utils.abilityHash`; ability names are ASCII, so bytes and chars agree.
+
+### Entity ids
+
+The client derives an entity's category from its runtime id, and the bit the category starts at
+changes between client versions (human). So logic never sees a client layout:
+
+- `EntityId` is version-neutral: a category and an index, packed as `category << 27 | index`.
+  Base messages carry this neutral value. 27 (agent) leaves every index a 7.2 client can put into
+  an id it creates itself (048) intact, and 5 category bits hold every `ProtEntityType` code.
+- Each client version's shift is a constant of the protocol repository: `entity_id_shift` on its
+  `[[version]]` entry in `protocol.toml` (008). 7.2's is 27 (human). This crate holds no
+  per-version value.
+- The base schema marks every entity id field with a field option (008), and 007 emits the
+  conversion in each version's serializer: encode is `to_wire(shift)`, decode `from_wire(shift)`.
+  Every id a packet writes goes through that per-version getter (human), and the gate is the only
+  place a client layout exists.
+- Players on versions with different layouts share a world: each receiver's serializer writes the
+  id in its own layout. Nothing requires the enabled versions to agree.
+- Ids inside invoke payload bytes are converted the same way wherever 007 maps the payload type.
+  An unmapped entry keeps the sender's raw bytes and reaches only receivers on the sender's
+  version (007), which share its layout.
+- 039 allocates indexes at or below `open_shen_proto::ENTITY_MAX_INDEX` (008): the largest index
+  every manifest version can carry, enabled or not, since game crates enable no versions, and
+  kept below the client mark. It is `0x1F_FFFF` today, from the narrowest layout (21 index bits).
+- The generated encoder never fails and never truncates: a neutral id that does not fit a
+  receiver's layout would name another entity there, so it is left out and counted (007). The
+  generated decoder fails a message with `DecodeError::InvalidEntityId` only when the wire
+  category exceeds 31.
+- A client marks the ids it allocates itself with index bits, the version's `client_entity_mark`
+  (008). The index passes the gate's conversion unchanged, so the neutral id keeps the mark, and
+  every non-zero mark in the manifest is equal. `is_client_allocated` tests for it given
+  `open_shen_proto::ENTITY_CLIENT_MARK`; while no mark is recovered (0) nothing counts as
+  client-allocated. 3.4 marks them with bits above its 24-bit layout (`entity_id >> 29`); the 7.2
+  mark is recovered from the 7.2 client (048).
+- Lua holds the neutral value as an integer (019, 053): `i64::from(id)` and `EntityId::try_from`
+  round-trip it, so the per-version layout exists only in the gate's serializer.
+
+Layouts on record:
+
+| Source | Layout | Index bits |
+|---|---|---|
+| hk4e-sources 3.4, `EntityUtils::getEntityId` | `category << 24 \| index` | 24 |
+| 7.2 (human); AstaPS `ENTITY_ID_BIT_SHIFT`, which also gives 21 for 7.1 | `category << 27 \| index` | 27 |
+| Community research outside the allowed list, 7.1 | `peer << 26 \| category << 21 \| index` | 21 |
+| Starlight (kitkat-multiverse), 7.0, `World::NextEntityId` | `category << 21 \| index` | 21 |
+
+The manifest describes a layout by its shift, index width and client mark (008). A version with
+the peer layout needs that entry extended before it is enabled; 7.2 does not.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum EntityCategory {                 // ProtEntityType numbers
+    Avatar = 1, Monster = 2, Npc = 3, Gadget = 4, Region = 5, Weapon = 6, Weather = 7,
+    Scene = 8, Team = 9, MassiveEntity = 10, MpLevel = 11, PlayTeamEntity = 12, EyePoint = 13,
+}
+
+impl EntityCategory {
+    pub const fn code(self) -> u8;
+    pub const fn from_code(code: u8) -> Option<Self>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+pub struct EntityId(u32);
+
+impl EntityId {
+    /// Neutral layout only; client layouts come from the protocol repository's manifest.
+    pub const NEUTRAL_SHIFT: u32 = 27;
+    pub const MAX_INDEX: u32 = (1 << Self::NEUTRAL_SHIFT) - 1;
+
+    pub const fn new(category: EntityCategory, index: u32) -> Result<Self, EntityIdError>;
+    /// Neutral values as base messages carry them; `category` tells whether they make sense.
+    pub const fn from_raw(raw: u32) -> Self;
+    pub const fn raw(self) -> u32;
+    pub const fn category(self) -> Option<EntityCategory>;
+    pub const fn index(self) -> u32;
+    /// `category << shift | index`; None when the index or category does not fit that layout.
+    pub const fn to_wire(self, shift: u32) -> Option<u32>;
+    /// The inverse; None when the category exceeds 31 or the index exceeds MAX_INDEX.
+    pub const fn from_wire(wire: u32, shift: u32) -> Option<Self>;
+    /// `mark != 0 && index & mark == mark`; `mark` is the protocol's `ENTITY_CLIENT_MARK`.
+    pub const fn is_client_allocated(self, mark: u32) -> bool;
+}
+
+impl From<EntityId> for i64 { /* raw() zero-extended: always 0..=u32::MAX */ }
+impl TryFrom<i64> for EntityId { type Error = std::num::TryFromIntError; /* u32, then from_raw */ }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum EntityIdError {
+    #[error("entity index 0 is reserved")]
+    ZeroIndex,
+    #[error("entity index {0} exceeds {max}", max = EntityId::MAX_INDEX)]
+    IndexTooLarge(u32),
+}
+```
+
+`to_wire` and `from_wire` are the reference for the arithmetic 007 emits through 006's
+`entity_id` module. Both are pinned to the same golden values here, in 006's tests and in 008's
+(`(Avatar, 1)` is `0x0800_0001` at shift 27 and `0x0020_0001` at shift 21), so neither crate
+depends on the other for it. A wire id whose decode
+returns None fails the message's decode like any malformed field (026 counts it).
+
+### Math
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
+pub struct Vec3 { pub x: f32, pub y: f32, pub z: f32 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
+pub struct Vec2 { pub x: f32, pub y: f32 }
+
+impl Vec3 {
+    pub const ZERO: Self;
+    pub const fn new(x: f32, y: f32, z: f32) -> Self;
+    pub fn length(self) -> f32;
+    pub fn distance(self, other: Self) -> f32;
+    pub fn distance_squared(self, other: Self) -> f32;
+    pub const fn xz(self) -> Vec2;        // ground plane, what block rects and areas use
+}
+// Add, Sub, Neg, Mul<f32> and Div<f32> for both; Vec2 mirrors length and distance.
+```
+
+Rotations are Euler angles in degrees held in a `Vec3`, as the client sends them (agent: no
+quaternion type until a plan needs one). `serde(default)` is what lets BinOutput omit zero axes
+(017). No `Eq` or `Hash`: they are floats. Conversion to and from the protocol `Vector` lives in
+`open-shen-ecs`, which sees both crates.
+
+### Time and items
+
+```rust
+/// Wall-clock milliseconds since the Unix epoch, as saves and the wire carry them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+pub struct UnixMillis(pub u64);
+
+impl UnixMillis {
+    pub fn now() -> Self;                                   // SystemTime, clamps before 1970 to 0
+    pub const fn saturating_add(self, duration: Duration) -> Self;
+    pub const fn saturating_since(self, earlier: Self) -> Duration;
+    pub const fn as_secs(self) -> u64;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ItemCount { pub item: ItemId, pub count: u32 }
+```
+
+### Shared enums
+
+Every shared enum has three spellings that must agree: a Rust variant, the client's numeric code,
+and the excel string. One table per enum generates all three (agent):
+
+```rust
+code_enum! {
+    /// Fight property; codes match the client's FightPropType.
+    pub enum FightProp: u32 {
+        None = 0 => "FIGHT_PROP_NONE",
+        BaseHp = 1 => "FIGHT_PROP_BASE_HP",
+        Hp = 2 => "FIGHT_PROP_HP",
+        HpPercent = 3 => "FIGHT_PROP_HP_PERCENT",
+        // ... every entry of Grasscutter's FightProperty, in code order
+        CurHp = 1010 => "FIGHT_PROP_CUR_HP",
+        MaxHp = 2000 => "FIGHT_PROP_MAX_HP",
+        CurHpDebts = 2004 => "FIGHT_PROP_CUR_HP_DEBTS",
+        CurHpPaidDebts = 2005 => "FIGHT_PROP_CUR_HP_PAID_DEBTS",
+    }
+}
+```
+
+The macro emits the enum plus an `Unknown` variant, and:
+
+```rust
+impl FightProp {
+    pub const ALL: &'static [Self];                     // known variants, code order
+    pub const fn code(self) -> u32;                     // Unknown encodes as the 0 value
+    pub const fn from_code(code: u32) -> Option<Self>;  // never returns Unknown
+    pub const fn excel_name(self) -> &'static str;      // Unknown is "UNKNOWN"
+    pub fn from_excel_name(name: &str) -> Self;         // unmatched strings become Unknown
+}
+// serde (feature): Deserialize from the excel string via from_excel_name, Serialize to it.
+```
+
+`Unknown` is 017's contract: a new client string never fails a pack load (017 rule 5). It encodes
+as the enum's 0 value (`FIGHT_PROP_NONE`, `LIFE_NONE`), which the client ignores (agent).
+
+Codes and the 7.2 excel strings (animegamedata2 `ExcelBinOutput`) per enum:
+
+- `FightProp`: codes from Grasscutter `game/props/FightProperty.java`; strings `FIGHT_PROP_*`.
+  7.2 also uses `FIGHT_PROP_HP_PERCENT_A`, `ATTACK_PERCENT_A`, `DEFENSE_PERCENT_A` and
+  `ELEMENT_ADD_HURT`, which Grasscutter lacks. The HP debt props `CurHpDebts` 2004 and
+  `CurHpPaidDebts` 2005 (042, 043) are not in Grasscutter either; their codes come from Starlight
+  (kitkat-multiverse) `Game/Starlight.Game.Resources/FightProperty.cs`.
+- `ElementType`: Grasscutter `ElementType.java` (None 0, Fire 1, Water 2, Grass 3, Electric 4,
+  Ice 5, Frozen 6, Wind 7, Rock 8, AntiFire 9); strings `Fire`, `Water`, `Grass`, `Electric`,
+  `Ice`, `Wind`, `Rock`.
+- `WeaponType`: Grasscutter `WeaponType.java` (sword 1 to pole 13); strings
+  `WEAPON_SWORD_ONE_HAND`, `WEAPON_CLAYMORE`, `WEAPON_POLE`, `WEAPON_BOW`, `WEAPON_CATALYST`,
+  `WEAPON_CROSSBOW`.
+- `ItemType`: official `ITEM_NONE` 0 to `ITEM_FURNITURE` 6; strings `ITEM_VIRTUAL`,
+  `ITEM_MATERIAL`, `ITEM_RELIQUARY`, `ITEM_WEAPON`, `ITEM_DISPLAY`, `ITEM_FURNITURE`.
+- `SceneType`: Grasscutter `SceneType.java` (world 1 to activity 6); strings `SCENE_WORLD`,
+  `SCENE_DUNGEON`, `SCENE_ROOM`, `SCENE_HOME_WORLD`, `SCENE_HOME_ROOM`.
+- `LifeState`: Grasscutter `LifeState.java` (none 0, alive 1, dead 2, revive 3); strings
+  `LIFE_NONE`, `LIFE_ALIVE`, `LIFE_DEAD`, `LIFE_REVIVE`.
+- `PlayerDieType` (041's `TeamDeath`, 043's death events): Starlight-Protocol `define.proto`
+  `PlayerDieType` (none 0, kill by monster 1, kill by gear 2, fall 3, drawn 4, abyss 5, GM 6,
+  climate cold 7, storm lighting 8); strings `PLAYER_DIE_NONE`, `PLAYER_DIE_KILL_BY_MONSTER`,
+  `PLAYER_DIE_KILL_BY_GEAR`, `PLAYER_DIE_FALL`, `PLAYER_DIE_DRAWN`, `PLAYER_DIE_ABYSS`,
+  `PLAYER_DIE_GM`, `PLAYER_DIE_CLIMATE_COLD`, `PLAYER_DIE_STORM_LIGHTING` (the 7.2 excel data
+  uses codes 1 to 5).
+
+The four `FIGHT_PROP_*_A` style names and the 7.2 strings `ITEM_BEYOND_MATERIAL`,
+`ITEM_BEYOND_HALL_FACILITY`, `SCENE_HALL_WORLD`, `SCENE_BEYOND_EDIT`,
+`PLAYER_DIE_DIRTY_WATER_EROSION` and `PLAYER_DIE_LIQUID_PHLOGISTON` have no known numeric code.
+They stay `Unknown` until 009_PROTO_V72 or the 7.2 client gives a code; a plan that needs one is
+blocked on that, not on a guess.
+
+### Retcode
+
+```rust
+/// Client-visible result code; numbers come from retcode.proto in open-shen-proto.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+pub struct Retcode(pub i32);
+
+retcodes! {
+    SUCC = 0, FAIL = -1, SVR_ERROR = 1, UNKNOWN_ERROR = 2, FREQUENT = 3, NOT_FOUND_CONFIG = 5,
+    SYSTEM_BUSY = 6, FORBIDDEN = 8, STOP_REGISTER = 10, STOP_SERVER = 11,
+    ACCOUNT_VEIRFY_ERROR = 12, ACCOUNT_FREEZE = 13, REPEAT_LOGIN = 14, CLIENT_VERSION_ERROR = 15,
+    TOKEN_ERROR = 16, ACCOUNT_NOT_EXIST = 17, WAIT_OTHER_LOGIN = 18, ANOTHER_LOGIN = 19,
+    CLIENT_FORCE_UPDATE = 20, BLACK_UID = 21, LOGIN_DB_FAIL = 22, LOGIN_INIT_FAIL = 23,
+    TOKEN_PARAM_ERROR = 35, PLAYER_LEVEL_LESS_THAN = 117, FEATURE_CLOSED = 142,
+    ITEM_IN_COOLDOWN = 608, RECIPE_LOCKED = 612, FORGE_POINT_NOT_ENOUGH = 674,
+    MP_NOT_IN_MY_WORLD = 1201, MP_IN_MP_MODE = 1202, MP_WORLD_IS_FULL = 1208,
+    MP_PLAYER_NOT_ALLOW_ENTER = 1209, MP_OWNER_NOT_ENTER = 1212, MP_ALLOW_ENTER_PLAYER_FULL = 1213,
+    MP_TARGET_ENTERING_OTHER = 1215, MP_OTHER_ENTERING = 1216, MP_OPEN_STATE_FAIL = 1223,
+    MP_PLAYER_IN_BLACKLIST = 1224, MP_QUIT_MP_INVALID = 1230, MP_PLAYER_IN_DUNGEON = 1236,
+    TOWER_NOT_OPEN = 1521, NOT_IN_TOWER_LEVEL = 1530, TOWER_PREV_FLOOR_NOT_FINISH = 1532,
+    TOWER_STAR_NOT_ENOUGH = 1533, MATCH_ALREADY_IN_MATCH = 1562,
+    HOME_TARGE_PLAYER_HAS_NO_HOME = 9703, HOME_HOME_REFUSE_GUEST_ENTER = 9717,
+    HOME_OWNER_OFFLINE = 9719, UGC_NOT_OPEN = 11158, GCG_MATCH_IN_PUNISH = 12115,
+    GCG_BAN_MATCH = 12147,
+}
+
+impl Retcode {
+    pub const KNOWN: &'static [(&'static str, Retcode)];   // emitted by retcodes!
+    pub const fn is_success(self) -> bool;
+}
+```
+
+Source (human: a hand-kept subset pinned by a test): the 1 809 values live in the base
+`retcode.proto` (008), which this crate does not depend on outside its tests. Names are the proto names without `RETCODE_`, spelled exactly as the generated
+`open_shen_proto::game::Retcode` constants, typos included (`ACCOUNT_VEIRFY_ERROR`). Each plan adds
+the codes it uses to this list in its first task; the pin test catches a misspelling.
+`CLIENT_FORCE_UPDATE` is listed now because 025 needs it at M1. The codes 027 (`TOKEN_PARAM_ERROR`),
+033 (`MP_*`, `HOME_*`) and 068 to 074 name are listed too; every other plan adds its codes in its
+first task. Numbers are Starlight-Protocol `retcode.proto`'s.
+`tests/retcode_matches_protocol.rs` asserts, for every `KNOWN` entry,
+`game::Retcode(code.0).name() == Some(name)`. A newtype rather than an enum because the client
+accepts any number and a broker reply may carry one this build does not list.
+
+### Session values
+
+```rust
+/// The client's client_sequence_id; a response echoes its request's. 0 = none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ClientSeq(pub u32);
+
+impl ClientSeq { pub const NONE: Self = Self(0); }
+
+/// Disconnect reason codes the client understands (official ENET_* numbers).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum CloseReason {
+    Timeout = 0, ClientClose = 1, ClientRebindFail = 2, ClientShutdown = 3, ServerRelogin = 4,
+    ServerKick = 5, ServerShutdown = 6, NotFoundSession = 7, LoginUnfinished = 8,
+    PacketFreqTooHigh = 9, PingTimeout = 10, TransferFailed = 11, ServerKillClient = 12,
+    CheckMoveSpeed = 13, AccountPasswordChange = 14, SecurityKick = 15, LuaShellTimeout = 16,
+    SdkFailKick = 17, PacketCostTime = 18, PacketUnionFreq = 19, WaitSndMax = 20,
+    AccountTypeBlockLogin = 21,
+}
+
+impl CloseReason {
+    pub const fn code(self) -> u32;
+    pub const fn from_code(code: u32) -> Option<Self>;
+}
+```
+
+Values: hk4e-sources `hk4e_proto/src/define.pb.h` and Starlight `Libraries/Starlight.Kcp/
+Handshake.cs`, which agree.
+
+### Permissions
+
+The model follows Grasscutter's permission nodes (agent), plus negated nodes (human): dotted
+lowercase words, a trailing `*` matching everything below it, `*` alone matching everything, and a
+leading `-` that denies what the rest of the node matches.
+
+```
+node     = [ "-" ] pattern
+pattern  = "*" | word *( "." word ) [ ".*" ]
+word     = lower *( lower | digit | "_" )
+limits   = 64 bytes per node (the "-" included), 64 nodes per set
+```
+
+A pattern names a set of concrete nodes: `player.kick` itself, `player.*` everything strictly
+below `player`, `*` everything. `allows(required)` holds when some plain node's pattern contains
+`required` and no negated node's pattern does: a negation always wins, whatever the order or
+specificity. `*,-admin.*` is "everything except admin"; `-*` denies everything.
+
+`covers` is the check behind 035's "grant only nodes you hold": every plain node of `other` must
+be contained in one plain node of `self` and share no concrete node with any negated node of
+`self`. Two patterns share a concrete node exactly when one contains the other. Negated nodes of
+`other` only narrow it and are always covered.
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PermissionNode(Box<str>);
+
+impl PermissionNode {
+    pub fn parse(text: &str) -> Result<Self, PermissionError>;
+    pub fn as_str(&self) -> &str;                // canonical text, "-" included
+    pub fn is_wildcard(&self) -> bool;
+    pub fn is_negated(&self) -> bool;
+    /// Pattern containment, sign ignored: `player.*` contains `player.kick` and `player.item.*`,
+    /// never `player` itself.
+    pub fn contains(&self, other: &PermissionNode) -> bool;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PermissionSet(BTreeSet<PermissionNode>);
+
+impl PermissionSet {
+    pub fn empty() -> Self;
+    pub fn all() -> Self;                                     // { "*" }
+    /// Comma separated, whitespace around nodes ignored, "" is the empty set.
+    pub fn parse(text: &str) -> Result<Self, PermissionError>;
+    /// Canonical form for the accounts table (014): sorted, deduplicated, ",", no spaces.
+    pub fn to_db_string(&self) -> String;
+    /// A wildcard or negated `required` is a caller bug and is refused.
+    pub fn allows(&self, required: &PermissionNode) -> bool;
+    /// Whether a holder of `self` may hand out `other` (035).
+    pub fn covers(&self, other: &PermissionSet) -> bool;
+    pub fn insert(&mut self, node: PermissionNode) -> Result<bool, PermissionError>;
+    pub fn remove(&mut self, node: &PermissionNode) -> bool;
+    pub fn iter(&self) -> impl Iterator<Item = &PermissionNode>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PermissionError {
+    #[error("permission node {0:?} is not dotted lowercase words with an optional - and trailing *")]
+    BadNode(String),
+    #[error("permission node is {0} bytes, over 64")]
+    NodeTooLong(usize),
+    #[error("permission set has {0} nodes, over 64")]
+    TooManyNodes(usize),
+}
+```
+
+With the `serde` feature both serialize as their canonical string, so the gRPC token table in
+config (035) is written `permissions = "player.*,server.announce"` or `permissions = "*,-admin.*"`.
+
+### Serde policy
+
+- `serde` is an optional dependency behind the feature of the same name; this crate never needs
+  it itself (agent; 017 assumed the feature).
+- Ids, `EntityId`, `UnixMillis` and `Retcode` are `#[serde(transparent)]` numbers.
+- Shared enums are excel strings with `Unknown` for anything else; their numeric codes are for
+  the wire only and never appear in serde forms.
+- `Vec2` and `Vec3` are structs with `#[serde(default)]`.
+- `PermissionNode` and `PermissionSet` are strings validated by `parse`; a bad value is a
+  deserialize error, never silently dropped.
+- `ClientSeq` and `CloseReason` derive nothing: they never appear in files.
+
+## Persistence
+
+None. This crate defines no saved state; 015 and the owning crates decide which of these types a
+blob carries. `PermissionSet::to_db_string` is the only stored form defined here, and its format
+must not change without a data migration in 014.
+
+## Events and intents
+
+None.
+
+## Packets
+
+None handled. `EntityId`, `CloseReason`, `Retcode` and the enum codes are wire values; the crates
+that build packets convert them.
+
+## Data
+
+The enum tables are pinned against animegamedata2 7.2 `ExcelBinOutput` strings (listed above). No
+resource pack table is read at runtime.
+
+## Tests
+
+Unit tests:
+
+- `ids.rs`: `guid_packs_the_owner_uid_into_the_high_word`, `guid_round_trips_owner_and_seq`,
+  `ability_hash_of_the_empty_name_is_zero`,
+  `ability_hash_matches_the_grasscutter_formula_on_known_names` (vectors from the formula:
+  `Avatar_DefaultAbility_VisionReplaceDieInvincible` is 2306062007, `Avatar_HDMesh_Controller` is
+  3531639848), `ids_serialize_as_bare_numbers`.
+- `entity.rs`: `entity_id_packs_the_category_at_bit_27`,
+  `entity_id_round_trips_every_category`, `entity_index_zero_is_rejected`,
+  `entity_index_above_the_mask_is_rejected`, `raw_id_with_an_unknown_category_reports_none`,
+  `category_codes_match_prot_entity_type` (the numbers in the table above),
+  `to_wire_matches_the_golden_values_at_shift_27_and_21`,
+  `to_wire_refuses_an_index_the_layout_cannot_hold`,
+  `from_wire_inverts_to_wire_for_every_category`, `from_wire_refuses_a_category_above_31`,
+  `client_allocated_needs_every_mark_bit_in_the_index`, `mark_zero_marks_nothing`,
+  `entity_id_round_trips_through_i64`, `i64_outside_u32_is_refused`.
+- `math.rs`: `vec3_distance_matches_the_euclidean_formula`, `vec3_xz_drops_the_height`,
+  `vec3_deserializes_missing_axes_as_zero`.
+- `fight_prop.rs` and `enums.rs`: `every_known_variant_round_trips_through_its_code`,
+  `every_known_variant_round_trips_through_its_excel_name`,
+  `unknown_excel_name_becomes_unknown`, `unknown_encodes_as_the_zero_code`,
+  `from_code_never_returns_unknown`, `fight_prop_codes_match_grasscutter_for_hp_and_energy`
+  (`BaseHp` 1, `CurFireEnergy` 1000, `CurHp` 1010, `MaxHp` 2000),
+  `player_die_type_codes_match_the_protocol` (`Drawn` 4, `Abyss` 5).
+- `retcode.rs`: `known_retcode_names_are_unique`, and in `tests/`:
+  `every_known_retcode_matches_the_protocol_enum`.
+- `session.rs`: `close_reason_codes_match_the_official_numbers` (all 22),
+  `unknown_close_code_is_none`, `client_seq_default_is_none`.
+- `permission.rs`: `parse_accepts_dotted_words_and_a_trailing_wildcard`,
+  `parse_rejects_uppercase_empty_words_and_inner_wildcards`, `star_alone_grants_everything`,
+  `trailing_wildcard_grants_descendants_but_not_the_prefix`,
+  `concrete_node_grants_only_itself`, `allows_refuses_a_wildcard_or_negated_requirement`,
+  `parse_accepts_a_leading_minus_and_rejects_one_elsewhere`,
+  `negated_node_denies_inside_a_wildcard_grant`, `negation_wins_over_an_equal_plain_node`,
+  `negated_star_denies_everything`, `contains_is_pattern_containment_ignoring_the_sign`,
+  `covers_accepts_a_subset_of_the_holders_grants`,
+  `covers_refuses_a_wildcard_the_holder_has_carved_out`,
+  `covers_refuses_a_node_broader_than_any_the_holder_has`,
+  `covers_ignores_negated_nodes_of_the_grant`,
+  `db_string_is_sorted_and_deduplicated`, `db_string_round_trips_through_parse`,
+  `empty_string_parses_to_the_empty_set`, `set_over_64_nodes_is_rejected`.
+
+In-game checks, recorded on `crates/open-shen-types/src/INDEX.md` under `entity.rs` (they need
+039 and 041 to spawn anything):
+
+- [ ] **In-game:** log in fresh with the 7.2 client; the avatar spawns, can be switched to its
+  team mates, and the team bar shows every member (the v72 serializer writes avatar and team ids
+  at shift 27).
+- [ ] **In-game:** walk to an enemy camp and attack a monster; the hit registers and the gate's
+  trace shows the attack's target id decoding to `EntityCategory::Monster`.
+- [ ] **In-game:** open a chest gadget; the chest opens, so the client resolved the gadget id.
+
+## References
+
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  `gameserver/src/entity/entity_mgr.h` (`EntityUtils::getEntityId`, `getEntityType`: 3.4 layout),
+  `gameserver/src/scene/scene.cpp` (`Scene::genNewEntityId`, index rewind at `0xFFFFFE`),
+  `hk4e_proto/src/define.pb.h` (`ENET_*` reasons).
+- AstaPS: `src/main/java/emu/grasscutter/GameConstants.java` (`ENTITY_ID_BIT_SHIFT = 27`),
+  `src/main/java/emu/grasscutter/game/world/World.java` (`getNextEntityId`),
+  `src/main/java/emu/grasscutter/game/props/EntityIdType.java`. AstaPS agrees with the human's
+  value for 7.2.
+- Grasscutter: `src/main/java/emu/grasscutter/game/props/FightProperty.java`, `ElementType.java`,
+  `WeaponType.java`, `SceneType.java`, `LifeState.java`; `src/main/java/emu/grasscutter/game/
+  Account.java` (permission nodes and `permissionMatchesWildcard`);
+  `src/main/java/emu/grasscutter/utils/Utils.java` (`abilityHash`).
+- Starlight-Protocol: `Starlight.Protocol.Base/define.proto` (`ProtEntityType`, `PlayerDieType`),
+  `Starlight.Protocol.Base/retcode.proto`.
+- Starlight: `Libraries/Starlight.Kcp/Handshake.cs` (`DisconnectReason`).
+- Starlight (kitkat-multiverse): `Game/Starlight.Game.World/World.cs` (`NextEntityId`, the 7.0
+  `<< 21` layout), pinned by `Tests/Starlight.Tests/World/WorldTests.cs`.
+- animegamedata2: `ExcelBinOutput/AvatarExcelConfigData.json`, `WeaponExcelConfigData.json`,
+  `SceneExcelConfigData.json`, `AvatarSkillExcelConfigData.json`,
+  `DieTypeTipsExcelConfigData.json` (the 7.2 strings).
+
+## Tasks
+
+- [ ] Create `crates/open-shen-types` with `Cargo.toml`, `src/lib.rs` and an `INDEX.md` from the
+  agent-index template in one change; add it to `[workspace.dependencies]` in sorted position.
+- [ ] `macros.rs` and `ids.rs`: tests with `todo!()` bodies for `Guid` and `AbilityHash`, watch
+  them fail, implement; then the plain ids.
+- [ ] `entity.rs`: layout, wire conversion, client mark and `i64` tests first, then `EntityId`
+  with `NEUTRAL_SHIFT = 27`, `to_wire`, `from_wire`, `is_client_allocated` and the `i64`
+  conversions.
+- [ ] `math.rs` and `time.rs`, tests first.
+- [ ] `code_enum!` with `FightProp`, then the six enums in `enums.rs`; fill the `FightProp`
+  table from Grasscutter and check every 7.2 excel string against it.
+- [ ] `retcode.rs` plus `tests/retcode_matches_protocol.rs` (lands once 008's crate builds).
+- [ ] `session.rs`; in the same change switch 013's `tunnel/ids.rs` to re-export, if 013 has
+  landed (otherwise 013's task picks it up).
+- [ ] `permission.rs`: grammar, matching, negation and `covers` tests, then the implementation.
+- [ ] Serde feature tests with `serde_json`.
+- [ ] Record the in-game checks in `crates/open-shen-types/src/INDEX.md`; run the full gate.
+- [ ] Once 039 and 041 can spawn entities, run the entity in-game checks.
+
+## Open questions
+
+None.

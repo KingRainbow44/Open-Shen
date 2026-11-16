@@ -1,0 +1,545 @@
+# Human - Resources Tables
+
+"Own resource pack repo"
+
+"External path, tool in pack repo"
+
+"World first"
+
+---
+
+# Agent - Resources Tables
+
+## Scope
+
+The typed half of `crates/open-shen-resources`: how excel tables, binout configs and `Server/`
+overlay tables become Rust types, the lookup API, how the tables reach game logic without a
+global, which crate defines which table, the hand-written versus generated decision, the table
+list per milestone, and pure formulas over tables.
+
+Left to other plans: reading files, errors, eager loading (`016_RESOURCES_READER`); scene, block,
+group and quest script configs, which come out of a Lua state and are defined in
+`open-shen-lua` (`019_LUA`); the field-level shape of ability configs (`044_WORLD_ABILITY_RUNTIME`,
+`045_WORLD_ABILITY_ACTIONS`); the ECS resource that wraps `Arc<ResourcePack>` (`020_ECS_CORE`);
+pack normalisation (`018_RESOURCE_PACK`).
+
+## Depends on
+
+- `016_RESOURCES_READER`: `PackDir`, `read_rows`, `read_json`, `read_dir`, `Presence`, `PackError`,
+  `ResourcePack::load`.
+- `032_GAME_SEAM`: calls `drop::roll` (signature reconciled below).
+- `003_TYPES`: `ItemCount`, `AvatarId`, `ItemId` (one space for materials, weapons,
+  relics), `SceneId`, `MonsterId`, `GadgetId`, `NpcId`, `QuestId`, `MainQuestId`, `TalkId`,
+  `DungeonId`, `SkillDepotId`, `SkillId`, `RewardId`, `DropId`, `PointId`; enums `FightProp`,
+  `ElementType`, `WeaponType`, `ItemType`, `SceneType`; math `Vec3`. Ids are
+  `#[serde(transparent)]`; enums derive `Deserialize` from the excel string names
+  (`FIGHT_PROP_BASE_HP`) with a `#[serde(other)] Unknown` variant, behind a `serde` feature of
+  `open-shen-types`.
+- `020_ECS_CORE`: `GameData(pub Arc<ResourcePack>)`, the `bevy_ecs` `Resource` every world gets.
+- `019_LUA`: script config structs.
+- `018_RESOURCE_PACK`: the path index with its convention fallbacks, the name index files
+  (`Index/Names/<LANG>.json`), and the 7.2 binout rename table (`LevelEntity`,
+  `ConfigGlobalCombat`) applied when the pack is built.
+
+## Design
+
+### Ownership: resources defines every data table (agent)
+
+Every excel, binout and overlay table struct lives in `open-shen-resources`, and logic crates
+only read them:
+
+- a table is parsed once even when four crates read it (`MaterialExcelConfigData` is read by
+  items, shop, craft and quests);
+- logic crates never see a file path, JSON or serde, so their tests build tables in memory;
+- cross-table references are checked in one place (016's validation pass);
+- the alternative, each logic crate registering its own tables, needs either an upward dependency
+  or a registration trait implemented by every crate, plus a second loading path.
+
+The one exception is script configs (019): they are produced by running Lua, and keeping mlua out
+of this crate keeps the card game engine and `multi`, which read tables, free of a C Lua build.
+
+A compose-your-own feature outside this repository reads its own `Server/` files with the public
+`PackDir` helpers and inserts its own ECS resource.
+
+### Module layout
+
+```
+crates/open-shen-resources/src/
+  table.rs              Row, Table, MultiTable
+  area.rs               Area, per-area table structs and their load functions
+  index.rs              PathHash, PathHashIndex
+  names.rs              NameIndex, NameKind, NameMatch, Lang (Index/Names, 018)
+  excel/avatar.rs       AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarCurveRow, ...
+  excel/weapon.rs, excel/scene.rs, excel/monster.rs, excel/gadget.rs, excel/item.rs,
+  excel/quest.rs, excel/dungeon.rs, ...   one file per family, added by the plan needing it
+  excel/item.rs         MaterialRow, ConstValues, SpeedLimits, ...
+  binout/avatar.rs      AvatarConfig (BinOutput/Avatar)
+  binout/scene_point.rs ScenePoints, ScenePoint (BinOutput/Scene/Point)
+  binout/gadget.rs, binout/monster.rs, binout/level_entity.rs, binout/quest.rs
+  binout/ability.rs     container only; config shape owned by 044
+  server/drop.rs, server/gacha.rs, ...    overlay tables (018 format)
+  formula/prop.rs       base fight props from curves and promotes
+  formula/level.rs      level and exp lookups
+```
+
+### Row conventions
+
+```rust
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarRow {
+    pub id: AvatarId,
+    pub skill_depot_id: SkillDepotId,
+    pub weapon_type: WeaponType,
+    pub initial_weapon: ItemId,
+    pub hp_base: f32,
+    pub attack_base: f32,
+    pub defense_base: f32,
+    pub critical: f32,
+    pub critical_hurt: f32,
+    pub prop_grow_curves: Vec<PropGrowCurve>,   // [{type, growCurve}]
+    pub avatar_promote_id: u32,
+    pub combat_config_hash: PathHash,
+}
+```
+
+1. `default` on every struct: the dump omits fields whose value is the default (verified: row 3,733
+   of `MonsterExcelConfigData` has no `defenseBase`), so absence means zero, empty or false.
+2. Only fields a plan uses are declared; serde skips the rest, which is also what keeps parsing at
+   typed speed (016).
+3. Field names are the deobfuscated camelCase names. A field that is still an 11-letter
+   obfuscated key in the dump is declared once 018's name map names it; the plan that needs it
+   asks 018 for the entry, which is recovered through its 3.4 name and analysis of the 7.2 client,
+   and until then the consumer runs on its configured fallback value rather than stopping.
+4. A row whose key is the type's default (id 0) is logged at `warn!` and dropped, unless its row
+   type sets `Row::ZERO_KEY_VALID` (`AchievementGoalExcelConfigData`, whose first row is goal 0,
+   067).
+5. Enums from `open-shen-types` deserialize from the string forms; unknown strings become
+   `Unknown`, so a new client value never fails a load. Each area's `load` counts the `Unknown`
+   values in the enum fields it declares and logs one `warn!` per file and field with the count
+   (`AvatarExcelConfigData.json: weaponType: 3 unknown values`); 018's `schema` shows the strings.
+6. 64-bit hashes are JSON numbers in the pack (018 normalises AstaPS-Resource's strings).
+
+### Lookup API
+
+```rust
+// table.rs
+pub trait Row {
+    type Key: Copy + Ord + Debug;
+    /// True for tables where key 0 is a real row; rule 4 then keeps it.
+    const ZERO_KEY_VALID: bool = false;
+    fn key(&self) -> Self::Key;
+}
+
+/// Rows sorted by key; lookup is a binary search, no hash map, no global.
+pub struct Table<R: Row> { rows: Box<[R]> }
+
+impl<R: Row> Table<R> {
+    /// Sorts, rejects duplicate keys with the file and row named.
+    pub fn from_rows(path: &str, rows: Vec<R>) -> Result<Self, PackError>;
+    pub fn get(&self, key: R::Key) -> Option<&R>;
+    pub fn contains(&self, key: R::Key) -> bool;
+    pub fn iter(&self) -> std::slice::Iter<'_, R>;
+    pub fn len(&self) -> usize;
+}
+
+/// Several rows per key (promote levels of one promote id), each group kept in file order.
+pub struct MultiTable<R: Row> { rows: Box<[R]> }
+
+impl<R: Row> MultiTable<R> {
+    pub fn from_rows(rows: Vec<R>) -> Self;
+    pub fn get(&self, key: R::Key) -> &[R];
+}
+```
+
+Composite keys are tuples or small structs (`(u32 /* promote id */, u32 /* promote level */)`).
+Binary search over a sorted slice is used instead of a `HashMap` (agent): one allocation per
+table, deterministic iteration order, and at 31,682 gadget rows a lookup is 15 comparisons.
+
+### Areas and how logic gets the tables
+
+```rust
+// area.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Area { Avatar, Weapon, Item, Scene, Monster, Gadget, Npc, Ability, Drop, Quest, Dungeon,
+                Tower, Shop, Gacha, Achievement, Activity, Home, Gcg, Names }
+
+impl Area { pub const ALL: [Area; 19] = [/* ... */]; }
+
+pub struct AvatarTables {
+    pub avatars: Table<AvatarRow>,
+    pub skill_depots: Table<AvatarSkillDepotRow>,
+    pub skills: Table<AvatarSkillRow>,
+    pub curves: Table<AvatarCurveRow>,          // key: level
+    pub promotes: MultiTable<AvatarPromoteRow>, // key: avatar promote id
+    pub configs: HashMap<AvatarId, AvatarConfig>,
+}
+
+impl AvatarTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>>;
+}
+```
+
+`ResourcePack` (016) holds one `Option<...Tables>` per area and one accessor per area. Each area
+struct has public fields and a public constructor path through `Table::from_rows`, and
+`ResourcePack::for_tests(client_version)` plus one `set_<area>(tables)` per area lets logic crates
+build exactly the rows a test needs (agent).
+
+The game server builds one `Arc<ResourcePack>` at startup and every world task inserts a clone as
+the ECS resource `GameData` (020). Systems read `Res<GameData>`; plain functions take
+`&ResourcePack` or the table they need. There is no static, no `OnceLock` and no lazy global: two
+servers in one process (the all-in-one binary, tests) can hold different packs.
+
+### Binout configs
+
+- **Entity configs** (`BinOutput/Avatar/ConfigAvatar_*.json`, `BinOutput/Monster/*.json`,
+  `BinOutput/Gadget/*.json`): avatar files are one config each; gadget files are maps from config
+  name to config. They are resolved from excel rows through `combatConfigHash` or `jsonName`:
+
+  ```rust
+  /// 64-bit path hash the client uses for config file names and excel references.
+  #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+  #[serde(transparent)]
+  pub struct PathHash(pub u64);
+
+  pub struct PathHashIndex { by_hash: Table<PathHashEntry> }   // from Index/PathHash.json
+  impl PathHashIndex { pub fn path(&self, hash: PathHash) -> Option<&str>; }
+  ```
+
+  Measured on 7.2 data: of 3,518 monster rows, 1,277 resolve by `combatConfigHash` to a
+  hash-named file and 995 by `ConfigMonster_<monsterName>.json`; 018's index records both, and the
+  reader never guesses a name. The index's convention fallbacks, used only when the hash path
+  fails and counted in `report.json`, follow Starlight (kitkat-multiverse) on 7.0: an avatar's
+  config by the last `_` segment of its row's `iconName` (several avatar rows share one `name`),
+  a monster's as `<monsterName>_<id>` before `<monsterName>`. Two row rules live here: a monster's
+  weapon is the equip gadget whose `itemJsonName` is `Default_MonsterWeapon`, and an
+  `EquipAffixExcelConfigData` row's level is `affixId - id * 10 + 1` (1 when `affixId < id * 10`).
+- **Obfuscated binout keys.** In 7.2 every key of the 66 `BinOutput/LevelEntity` files except
+  `$type` is an obfuscated 11-letter name, and `Common/ConfigGlobalCombat.json` `defaultAbilities`
+  carries three obfuscated lists (`IJAKKGBINDD` holds the `TeamAbility_*` names). The per-version
+  rename table for these keys lives in the resource pack (018, agent) and is applied when the pack
+  is built, so serde here only sees plain names (`IJAKKGBINDD` becomes `defaultTeamAbilities` for
+  7.2). `LevelEntity` is unreadable until its table exists. Starlight (kitkat-multiverse)'s
+  per-field 7.0 fallback names show the same need; they do not occur in 7.2. One plain key is
+  misspelt in the client data and is read as spelt: `defaultAbilities.monterEliteAbilityName` (value
+  `MonsterEliteAbility`).
+- **Scene points** (`BinOutput/Scene/Point/scene<N>_point.json`): `{ points: { "<id>": { "$type":
+  ..., pos, rot, tranPos, ... } } }`. `$type` maps to a Rust enum through
+  `#[serde(tag = "$type")]` with `#[serde(other)] Other`; vectors omit zero components, so
+  `Vec3` deserializes with field defaults.
+- **Polymorphic configs** (abilities, actions, mixins, predicates): the same `$type` rule. A
+  variant the server does not implement deserializes to `Other` and is counted, never an error.
+  Ability files are lists of `{ "Default": ConfigAbility }`; `binout/ability.rs` loads them into
+  `HashMap<String /* abilityName */, Arc<ConfigAbility>>` and 044 defines `ConfigAbility`.
+- **Quest configs** (`BinOutput/Quest/<main quest id>.json`): one main quest with its `subQuests`.
+
+### Name index (`names.rs`)
+
+034's commands take a name wherever they take an item, monster, gadget, avatar, quest or scene
+id. `Area::Names` loads the per-language files 018 builds into `Index/Names/<LANG>.json`; the
+server never reads a `TextMap` itself.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NameKind { Item, Monster, Gadget, Avatar, Quest, Scene }
+
+/// The text map languages of the 7.2 client; the file suffix is the upper-case name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Lang { Chs, Cht, De, En, Es, Fr, Id, It, Jp, Kr, Pt, Ru, Th, Tr, Vi }
+
+pub enum NameMatch { One(u32), Many(Vec<(u32, String)>), None }
+
+/// Per language and kind: entries sorted by normalised name, then id.
+pub struct NameIndex { by_lang: BTreeMap<Lang, Box<[NameEntry]>> }
+pub struct NameEntry { pub kind: NameKind, pub id: u32, pub name: Box<str>, key: Box<str> }
+
+impl NameIndex {
+    pub fn lookup(&self, kind: NameKind, lang: Lang, text: &str) -> NameMatch;
+    pub fn has(&self, lang: Lang) -> bool;
+}
+```
+
+`lookup` normalises the text and every name the same way (lower case, runs of whitespace as one
+space, trimmed). Entries of `kind` whose name equals the text win: one is `One`, several are
+`Many`. With no exact fit, entries whose name starts with the text are tried the same way.
+Nothing is `None`, and so is a language the pack lacks. `Many` lists every fit in id order with
+its display name; 034 decides how many to show. A name shared by several ids (two material rows
+named alike) is `Many`, never a guess.
+
+### Code generation versus hand-written structs (agent, accepted)
+
+Hand-written. The 7.2 dump has 2,279 excel files, but only 140 are over 100 KB and the server
+needs roughly 60 by M7 and perhaps 250 in total. Generating structs from JSON samples cannot
+work well here: default-valued fields are omitted, so optionality cannot be inferred from a
+sample; 8.6% of key occurrences are obfuscated; and generated structs with every field would parse
+three to four times slower than structs declaring only used fields. Each plan adds the rows it
+needs in the same change as the feature. To make that quick, 018's tool has
+`schema <table>`, which prints every field seen with its JSON types and how many rows carry it.
+
+### Tables per milestone
+
+Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means no local source.
+
+| M | Table | Source | Area |
+|---|---|---|---|
+| 1 | `AvatarExcelConfigData`, `AvatarSkillDepotExcelConfigData`, `AvatarSkillExcelConfigData`, `AvatarCurveExcelConfigData`, `AvatarPromoteExcelConfigData` | excel | Avatar |
+| 1 | `WeaponExcelConfigData`, `WeaponCurveExcelConfigData`, `WeaponPromoteExcelConfigData` | excel | Weapon |
+| 1 | `PlayerLevelExcelConfigData`, `OpenStateConfigData`, `AvatarFlycloakExcelConfigData`, `AvatarCostumeExcelConfigData` | excel | Avatar |
+| 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
+| 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
+| 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
+| 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
+| 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
+| 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData`, `WorldAreaConfigData`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Npc, Scene |
+| 2 | `Index/PathHash.json` | built by 018 | all |
+| 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
+| 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
+| 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
+| 3 | `ProudSkillExcelConfigData`, `AvatarTalentExcelConfigData`, `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
+| 3 | `RewardExcelConfigData`; `MaterialExcelConfigData`, `ReliquaryExcelConfigData` for `drop::roll`'s item check | excel | Drop, Item |
+| 3 | `DropTable`, `DropSubTable`, monster and chest drop mappings | overlay; seed in AstaPS-Resource `Server/` (fan-made) | Drop |
+| 4 | `MaterialExcelConfigData`, `ReliquaryExcelConfigData`, `ReliquaryMainPropExcelConfigData`, `ReliquaryAffixExcelConfigData`, `ReliquaryLevelExcelConfigData`, `ReliquarySetExcelConfigData` | excel | Item |
+| 4 | `AvatarLevelExcelConfigData`, `WeaponLevelExcelConfigData`, `AvatarFettersLevelExcelConfigData` | excel | Avatar, Weapon |
+| 4 | `AvatarExtraLevelExcelConfigData`, `AvatarWeaponSkinExcelConfigData`, `AvatarWeaponSkinGroupExcelConfigData`, `AvatarTraceEffectExcelConfigData` (056) | excel | Avatar |
+| 5 | `MainQuestExcelConfigData`, `QuestExcelConfigData`, `ChapterExcelConfigData`, `TalkExcelConfigData` (two split files, merged by 018), `DailyTaskExcelConfigData`; `BinOutput/Quest` | excel, binout | Quest |
+| 6 | `BinOutput/Coop` (060) | binout | Quest |
+| 7 | `DungeonExcelConfigData`, `DungeonEntryExcelConfigData`, `TowerFloorExcelConfigData`, `TowerLevelExcelConfigData`, `TowerScheduleExcelConfigData` | excel | Dungeon, Tower |
+| 7 | `Server/TowerScheduleOverride` (070) | overlay, optional, operator-written | Tower |
+| 8+ | `ShopExcelConfigData`, `ShopGoodsExcelConfigData`; `AchievementExcelConfigData`; `GCG*` tables | excel | Shop, Achievement, Gcg |
+| 8+ | `BinOutput/GCG` (074, 076); `BinOutput/Widget`, `BinOutput/WidgetNew` (072) | binout | Gcg (GCG), Item (widgets) |
+| 8+ | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` (063) | overlay, seedable, no local source; a banner row's `beginTime` and `endTime` are its calendar pack entry in multi (036), which operator entries replace | Gacha |
+
+`DialogExcelConfigData` (93 MB) and `BinOutput/Talk` (57,643 files) are client presentation and
+are not loaded.
+
+### Rows and fields other plans declare
+
+Each is added by the plan named, in its change, under the rules above; 018's name map entry is
+named where the 7.2 key is obfuscated or absent (rule 3: until then the field reads its default).
+
+- `ConstValueExcelConfigData` through `ConstValues`: `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` as
+  `SpeedLimits` (039); `CONST_VALUE_RARE_GROWTH_PARAM` (056, 063; all slots);
+  `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
+  `CONST_VALUE_RELIQUARY_ITEM_LIMIT` and `CONST_VALUE_FURNITURE_ITEM_LIMIT`, slots 0 and 1 (055);
+  `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM`, all three slots (057).
+- `MaterialRow`: `is_split_drop` (`isSplitDrop`, 287 rows in 7.2) and `auto_enter_bag`
+  (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's map locates it, so it reads
+  false and 048 falls back to `Server/DropMaterial`'s `autoPick`) (048).
+- `DungeonChallengeRow` (`DungeonChallengeConfigData`, `Dungeon` area): `id`, `challenge_type`,
+  `record_type`, `is_success_when_not_settled`, `team_ability_group_list` and
+  `is_settle_when_all_related_player_exit_sight_as_child`, the 3.4 name, false until 018's map
+  locates the 7.2 key (047).
+- `PlayerLevelExcelConfigData`: `expedition_limit_add` (054, read by 056's expedition slots).
+- `AvatarRow`: `quality_type` (`qualityType`, a `QualityType` enum with `Unknown` in
+  `excel/avatar.rs`; `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star) (056).
+- `AvatarExtraLevelExcelConfigData` (2 rows): `costItems`, and `fromLevel` and `toLevel` through
+  018's map (`DEBJGHMLJKG`, `IICJAJNFIOC`) (056).
+- `AvatarWeaponSkinExcelConfigData` (`itemId`, `weaponType`, group id),
+  `AvatarWeaponSkinGroupExcelConfigData` (`groupId`, the skin list) and
+  `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056).
+- `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
+  `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057).
+
+### Formulas
+
+Pure functions over tables, in `formula/`, with no ECS and no state:
+
+```rust
+pub struct BaseProps { pub hp: f32, pub attack: f32, pub defense: f32 }
+
+pub fn avatar_base_props(t: &AvatarTables, avatar: AvatarId, level: u32, promote_level: u32)
+    -> Option<BaseProps>;
+pub fn weapon_base_props(t: &WeaponTables, weapon: ItemId, level: u32, promote_level: u32)
+    -> Option<Vec<(FightProp, f32)>>;
+pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> Option<BaseProps>;
+pub fn player_level_for_exp(t: &AvatarTables, total_exp: u32) -> u32;
+
+// excel/item.rs: the client's named constants, looked up by name
+pub struct ConstValues { by_name: BTreeMap<String, Vec<String>> }   // `value`, six slots
+impl ConstValues {
+    pub fn get(&self, name: &str) -> Option<&[String]>;
+    /// First slot parsed; `None` when missing or not a number.
+    pub fn u32(&self, name: &str) -> Option<u32>;
+    /// Slot `slot` parsed; `None` when missing or not a number.
+    pub fn u32_at(&self, name: &str, slot: usize) -> Option<u32>;
+    /// `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`; `None` unless all six slots parse.
+    pub fn speed_limits(&self) -> Option<SpeedLimits>;
+}
+
+/// Slot 0 the minimum sample window in ms, slots 1 to 5 the limits of move types 0 to 4 (039).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpeedLimits { pub min_window_ms: u32, pub limits: [f32; 5] }
+
+// formula/reward.rs, re-exported as `open_shen_resources::reward`
+pub fn items(pack: &ResourcePack, reward: RewardId) -> Vec<ItemCount>;
+
+// formula/drop.rs, re-exported as `open_shen_resources::drop`
+/// `below(n)` must return a uniform value in `0..n`; callers pass `|n| rng.below(n)`.
+pub fn roll(pack: &ResourcePack, drop: DropId, count: u32, player_level: u32,
+    below: &mut dyn FnMut(u32) -> u32) -> Vec<ItemCount>;
+
+/// `countRange` of a drop entry, parsed when the table loads; a malformed string is a load error.
+pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up_weight: u32 } }
+```
+
+`drop::roll` over the `DropTable` overlay (018) is the official 3.4 `DropUtils::processDropNode`:
+
+1. `count` outside 1 to 100 drops nothing (`warn!`).
+2. A queue of `(id, count)` starts with `(drop, count)` and is worked first in, first out. An id
+   with an item row (material, weapon or relic) adds its count to the result, merged per item id;
+   the result comes out in item id order.
+3. Any other id is a drop row. A count outside 1 to 99, or an id with no row, ends the whole roll
+   with nothing dropped (`warn!`). A row whose `minLevel` or `maxLevel` (0 is unbounded) excludes
+   `player_level` is skipped. A count above 1 queues the row again with one less, so a drop of
+   count n is rolled n times.
+4. `randomType` 0 picks one entry by weight among the entries that pass the child check (an item
+   id, or a drop row that has entries and whose level range holds `player_level`): draw
+   `below(total) + 1` and walk those entries in order, subtracting weights; a total of 0 drops
+   nothing from that row. `randomType` 1 keeps each entry on its own when `below(10000) + 1 <=
+   weight`, with no child check. Any other type ends the roll with nothing dropped.
+5. A kept entry's count comes from `countRange`: `"a"` is exactly a, `"a;b"` uniform in `a..=b`,
+   and a decimal such as `"1.4"` is the floor or the floor plus one, the latter with the fraction
+   in ten-thousandths, truncated (`up_weight` 4000: 1 at 6000, 2 at 4000). A count of 0 queues
+   nothing.
+6. More than 999 queue pops, or a queue longer than 999, stops the roll and keeps what was
+   gathered (`warn!`); this is also what ends a cycle at runtime. A cycle in the table is counted
+   by 016's validation and fails `validate --strict` (018), since the official loader refuses one
+   (`checkIsDropTreeHasLoop`).
+
+`dropLevel`, `everydayLimit`, `historyLimit` and `activityLimit` are not applied here; limits are
+player state, applied by the drop owner after the roll as the official
+`checkOutputLimitAndModifyItemParamsOnDrop` does (043, 055). The randomness source is a closure
+because `WorldRng` (020) sits above this crate. Callers pass the dropping player's level and the
+count their source names (a gadget's `drop_count`, the number of crafted items), so the item check needs
+the Item and Weapon areas loaded beside Drop.
+
+`avatar_base_props`: for each of HP, ATK, DEF, `base * curve(level, grow_curve).value`
+(`ARITH_MULTI`), plus the `addProps` value of the promote row for
+`(avatar_promote_id, promote_level)`. Golden from 7.2 data: Kamisato Ayaka (`10000002`), level 90,
+promote 6: `hpBase` 1000.986 times `GROW_CURVE_HP_S5` 8.739, plus promote `FIGHT_PROP_BASE_HP`
+4110.59, gives 12,858.2, the 12,858 shown in game. Totals with equipment, talents and buffs are
+042's, not here.
+
+## Persistence
+
+None.
+
+## Events and intents
+
+None.
+
+## Packets
+
+None.
+
+## Data
+
+All of the milestone table above, and the name index 018 builds from the 7.2 text maps
+(`Index/Names/<LANG>.json`, 15 languages). Server-only data with no 7.2 source, which the official
+server kept in database tables: gacha banner definitions, windows and pools (overlay rows, 018; the
+windows are calendar pack entries operators override), battle pass season windows and activity
+schedules (operator calendar entries in multi, 036), and the shop rotation anchor (a configured
+date, 064). The 7.2 Lua scene scripts are not available either (see 019). `BinOutput/LevelEntity`
+and three `ConfigGlobalCombat` lists are present but obfuscated; they are read once 018's 7.2
+binout rename table maps them.
+
+## Tests
+
+Unit tests next to each module; row parsing tests use small inline JSON in the real shape.
+
+- `table_lookup_finds_every_row_by_key`
+- `table_from_rows_rejects_a_duplicate_key_naming_file_and_row`
+- `a_row_with_key_zero_is_dropped_with_a_warning`
+- `a_table_that_allows_key_zero_keeps_its_first_row`
+- `const_values_look_up_by_name_and_parse_the_first_slot` (`CONST_VALUE_GAME_TIME_PER_DAY` is 24)
+- `const_values_parse_a_later_slot` (`CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` slot 2)
+- `speed_limits_read_the_window_then_five_limits` (7.2: `1000, 40, 40, 40, 40, 40`)
+- `name_lookup_ignores_case_and_runs_of_whitespace`
+- `an_exact_name_wins_over_a_prefix`
+- `a_prefix_that_fits_one_entry_is_that_entry`
+- `a_name_shared_by_two_ids_is_many_in_id_order`
+- `name_lookup_in_a_language_the_pack_lacks_finds_nothing`
+- `name_lookup_only_matches_the_asked_kind`
+- `multi_table_returns_rows_of_one_key_in_file_order`
+- `a_row_with_omitted_fields_takes_their_defaults`
+- `an_unknown_enum_string_deserializes_to_unknown`
+- `an_unimplemented_dollar_type_deserializes_to_other`
+- `vectors_with_omitted_components_default_them_to_zero`
+- `path_hash_index_resolves_a_hash_to_its_pack_path`
+- `avatar_base_hp_at_level_90_promote_6_matches_the_7_2_value` (Ayaka, 12,858.2, tolerance 0.01)
+- `avatar_base_props_return_none_for_an_unknown_avatar`
+- `monster_base_props_scale_with_the_monster_curve`
+- `player_level_for_exp_crosses_each_threshold_exactly`
+- `a_weighted_drop_picks_exactly_one_entry_by_weight`
+- `a_weighted_drop_leaves_out_entries_outside_the_player_level`
+- `an_independent_drop_keeps_each_entry_at_its_weight_out_of_ten_thousand`
+- `a_drop_entry_naming_another_drop_queues_it_with_the_rolled_count`
+- `a_drop_count_above_one_rolls_the_drop_that_many_times`
+- `an_unknown_drop_id_drops_nothing`
+- `a_fractional_count_range_rounds_up_with_its_fraction_out_of_ten_thousand`
+- `a_semicolon_count_range_is_uniform_and_inclusive`
+- `a_malformed_count_range_fails_the_load_naming_file_and_row`
+- `a_drop_cycle_stops_at_the_node_budget`
+- `an_unknown_enum_string_is_counted_and_warned_once_per_field`
+- `reward_items_returns_the_rows_items_in_order`
+- `resources_for_tests_builds_only_the_areas_set`
+- `equip_affix_level_is_affix_id_minus_id_times_ten_plus_one`
+- `monster_weapon_is_the_equip_gadget_named_default_monster_weapon`
+
+In-game checks:
+
+- [ ] **In-game:** log in with a fresh account and open the character screen; the main
+  character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
+- [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
+  the character screen match the values the client shows for that level and ascension.
+
+## References
+
+- hk4e-sources: `gameserver/src/item/drop_utils.cpp` (`DropUtils::dropItems`, `processDropNode`,
+  `processRandomByWeight`, `randChildNodeDropCount`, `checkChildDropNode`: the roll above),
+  `hk4e_data/src/txt_data_manual/DropExcelConfig.cpp` (`rewriteDropExcelConfig`: count range
+  parsing; `checkIsDropTreeHasLoop`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/drop/DropSystem.java` (`processDrop`: the same
+  two random types without the level check, node budget or fractional counts).
+- Grasscutter: `src/main/java/emu/grasscutter/data/GameData.java` (static global registry, the
+  mistake replaced by `Arc<ResourcePack>`), `data/ResourceLoader.java`, `data/excels/` (per-table
+  classes), `data/common/CurveInfo.java`.
+- AstaPS: `src/main/java/emu/grasscutter/data/excels/` (7.2 table set and field names),
+  `data/ResourceLoader.java`.
+- Starlight: `Libraries/Starlight.Game.Resources/Excel/Avatars.cs`, `Binary/Scene.cs`
+  (`ScenePointConfig`), `Definitions.cs`.
+- Starlight (kitkat-multiverse): `Game/Starlight.Game.Resources/DataLoader.cs` (avatar configs by
+  `iconName`, equip affix level), `GameData.cs` (monster config and weapon lookup),
+  `Excel/Avatars.cs` (`AvatarName`), `Binary/Abilities.cs` (`monterEliteAbilityName`),
+  `Game/Starlight.Game.Ability/Handlers/Actions/` (7.0 obfuscated fallback names).
+- hk4e-sources: `hk4e_data/src/txt_data_auto/` (generated row loaders),
+  `hk4e_data/src/txt_data_manual/` (hand-written managers with indexes and checks),
+  `hk4e_data/src/json_data_auto/` (generated `Config*` classes for binout).
+- animegamedata2: `ExcelBinOutput/`, `BinOutput/Avatar`, `BinOutput/Monster`,
+  `BinOutput/Scene/Point` (7.2 shapes, omitted defaults, hashed file names).
+- AstaPS-Resource: `Server/DropTableExcelConfigData.json`, `Server/MonsterMapping.json` (overlay
+  seeds).
+
+## Tasks
+
+- [ ] `table.rs`: `Row`, `Table`, `MultiTable` with tests first.
+- [ ] `index.rs`: `PathHash`, `PathHashIndex` against a fixture `Index/PathHash.json`.
+- [ ] `names.rs`: `NameIndex` and `Area::Names` against a fixture `Index/Names/EN.json`, tests
+  first (with 034).
+- [ ] `ConstValues::u32_at` and `speed_limits`, tests first (039).
+- [ ] `area.rs`: `Area`, `ResourcePack::for_tests` and setters (with 016's `ResourcePack`).
+- [ ] M1 rows: avatar, weapon, scene, player level, open state; fixture rows in
+  `tests/fixtures/pack-minimal`.
+- [ ] `formula/prop.rs` with the Ayaka golden test red, then green.
+- [ ] Scene points binout with the `$type` enum.
+- [ ] M2 rows: gadget, monster, npc, world level, binout gadget and monster configs.
+- [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
+  including the rows and fields listed under "Rows and fields other plans declare".
+- [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
+  binout rename table maps their keys; blocked until then.
+- [ ] Update `crates/open-shen-resources/INDEX.md` for every new file.
+- [ ] Full gate.
+
+## Open questions
+
+None.

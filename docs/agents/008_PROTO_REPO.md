@@ -1,0 +1,630 @@
+# Human - Protocol Repository
+
+is the space for **your custom protobuf library** just like how Starlight does protobuf all custom.
+You would have `open-shen-proto` as the entire submodule, with `Open-Shen-Protocol` being a crate
+that is submodule'd into the repository.
+
+This is what Starlight uses. You will have to port it to a Rust-friendly format.
+
+7.2: add V72 first
+
+Gate decodes
+
+Ticket + first-packet fallback, mixed worlds allowed
+
+Public, AGPL-3.0-only
+
+Port, off by default
+
+Add to base when a milestone needs it
+
+Agent proposes, recorded as unofficial
+
+---
+
+# Agent - Protocol Repository
+
+## Scope
+
+Defines the `Open-Shen-Protocol` repository, checked out as the git submodule
+`crates/open-shen-proto`. The repository root is the facade crate `open-shen-proto`; inside it sit
+the base crate `open-shen-proto-base` and one crate per client version (`open-shen-proto-v72` and
+so on). Covers the directory layout, the `protocol.toml` manifest that replaces
+Starlight-Protocol's `.csproj` roles, the stable command ids and the base schema lock, the entity
+id marks and per-version shifts, the dispatch messages in the base role, the one-off port script
+from Starlight-Protocol, every crate's `Cargo.toml` and `build.rs`, the public API (version
+detection, cmd id tables, base-numbered encoding for the tunnel, per-version encoding of dispatch
+bodies, live remapping and runtime schemas, JSON), the payload mapping tables in the base schema,
+how the Open Shen workspace behaves when the submodule is missing, and CI.
+
+Left to other plans: the code generator (007_PROTOBUF_COMPILER), producing `v72/`
+(009_PROTO_V72), the dispatch ticket format, its signature and where the gate calls `detect`
+(025_DISPATCH, 026_GATE_SESSION), the operator commands that remap or load a schema
+(026_GATE_SESSION), the tunnel that carries base-numbered packets (013_TRANSPORT_TUNNEL), internal
+schemas (010_INTERNAL_MESSAGES).
+
+## Depends on
+
+- 006_PROTOBUF_RUNTIME: `CmdId`, `DecodeError`, `Message`, `entity_id::NEUTRAL_SHIFT`,
+  `reflect::{FieldRemap, RemapError}`.
+- 007_PROTOBUF_COMPILER: `ProtocolBuild`, `Part`, `emit_cargo`, `lock::check`, the bundled
+  options, and every generated name re-stated below (`MessageKind`, `Packet`, `Command`,
+  `Version`, `ProtoError`, `StandaloneRef`, `EncodeDrops`, `ENTITY_MAX_INDEX`,
+  `ENTITY_CLIENT_MARK`, `SCHEMA_LOCK`, the `game` module, the version crate entry points).
+- 009_PROTO_V72 for the contents of `v72/`; until it lands, the default feature has nothing to
+  build, so the port lands with `default = []` and 009 switches it to `["v72"]`.
+- Names assumed from plans not yet written: 025_DISPATCH puts the client version in the gate
+  ticket and signs it; 026_GATE_SESSION decodes `GetPlayerTokenReq.gate_ticket`, verifies it and
+  calls `detect`.
+
+## Design
+
+### Repository layout
+
+```
+Open-Shen-Protocol/                 checked out at crates/open-shen-proto
+  Cargo.toml                        open-shen-proto, the facade
+  build.rs                          Part::Facade
+  protocol.toml
+  names.toml                        Open Shen names and their aliases (below)
+  README.md                         provenance, licence, how to add a version
+  LICENSE
+  src/lib.rs
+  src/detect.rs
+  tests/versions.rs                 manifest, tables and empty-body checks
+  base/                             open-shen-proto-base
+    Cargo.toml
+    build.rs                        Part::Base
+    src/lib.rs
+    proto/                          package open_shen.proto
+      cmd_*.proto                   Base role, one file per feature area (62 files)
+      dispatch.proto                Base role, `QueryCurrRegionHttpRsp` and `RegionInfo`
+      define.proto                  Shared role
+      retcode.proto                 Shared role
+      packet_head.proto             Shared role, PacketHead only
+      schema.lock                   stable command ids and base numbering
+    tests/lock.rs
+  v65/  v66/  v70/                  open-shen-proto-v65 ..., ported from Starlight-Protocol
+  v72/                              open-shen-proto-v72, produced by 009_PROTO_V72
+    Cargo.toml
+    build.rs                        Part::Version("v72")
+    src/lib.rs
+    proto/                          package open_shen.proto.v72
+    client_codes.toml               7.2 enum codes recovered from the client (009)
+    tests/golden.rs                 009's golden tests
+  scripts/
+    package.json  bun.lock  tsconfig.json  .prettierrc.json
+    port-starlight.ts               the one-off port
+    v72/                            009_PROTO_V72 tooling
+  .github/workflows/ci.yml
+```
+
+Each client version's codecs are a crate of their own (human: "Split now"). Version files keep the
+base file names (`v72/proto/cmd_scene.proto` holds the v72 counterparts of
+`base/proto/cmd_scene.proto`), as Starlight-Protocol does, so a diff between versions reads file
+by file. Nothing generated is committed.
+
+The repository is public and `LICENSE` is `AGPL-3.0-only` (human: "Public, AGPL-3.0-only").
+`README.md` credits Starlight-Protocol as the origin of the base schema and AstaPS for the numbers
+v72 derives from it (009).
+
+Base gains a message that only 7.2 has when a plan in the current milestone handles it, with
+structural field numbers; older versions lack it (human: "Add to base when a milestone needs it";
+the rule is 009's "Base gaps"). A name that only exists obfuscated is proposed by the agent and
+recorded in `names.toml` as an Open Shen name, not an official one (human: "Agent proposes,
+recorded as unofficial"):
+
+```toml
+[[name]]
+name = "ExampleInfoNotify"       # the base spelling, in official naming style
+kind = "message"                 # message, field (Message.field) or enum
+v72 = "ABCDEFGHIJK"              # the obfuscated 7.2 name it stands for
+evidence = "how its use was read (009)"
+aliases = []                     # earlier Open Shen names, kept when renamed
+```
+
+Renaming one later edits base, moves the old name into `aliases` and regenerates the version
+files (009). `README.md` says which names are official and points to `names.toml` for the rest.
+
+Packages (agent): base and shared files declare `package open_shen.proto;`, the crate's name under
+010_INTERNAL_MESSAGES's package rule; version files declare `package open_shen.proto.vNN;`. Version
+files refer to shared types unqualified, and proto scoping walks from `open_shen.proto.v72` up to
+`open_shen.proto`, so `Vector` resolves to the shared definition while version messages never
+collide with base messages of the same name. The generated Rust module is still `game`.
+
+### Manifest (`protocol.toml`)
+
+```toml
+format = 1
+crate_prefix = "open_shen_proto"
+
+[base]
+dir = "base/proto"
+shared = ["define.proto", "retcode.proto", "packet_head.proto"]
+
+[[version]]
+name = "v72"
+client = "7.2"
+first_packets = ["GetPlayerTokenReq"]
+entity_id_shift = 27
+entity_index_bits = 27
+client_entity_mark = 0         # not recovered yet (048)
+
+[[version]]
+name = "v70"
+client = "7.0"
+first_packets = ["GetPlayerTokenReq"]
+entity_id_shift = 21
+entity_index_bits = 21
+client_entity_mark = 0
+```
+
+| Starlight-Protocol | Open-Shen-Protocol |
+|---|---|
+| `SLProtoRole="Base"` on `cmd_*.proto` | every `base/proto/` file not listed in `shared` |
+| `SLProtoRole="Independent"` on define, retcode, extra | `shared` list |
+| `SLProtoRole="Reference"` and `"Import"` | not needed: version groups see `base/proto/` |
+| `SLProtoRole="Version"`, `_meta.proto` package | `[[version]]`; `name` is the crate dir and feature |
+| hardcoded `KnownFirst` names | `first_packets` |
+| `// CmdId: N` comments | `option (open_shen.cmd_id) = N;` |
+| `[mask = "..."]` | `[(open_shen.mask) = "..."]` |
+| `mask.json`, `raw/`, `autogenerated/` | not kept (the masks are already inline) |
+
+Rules: `name` is `v` plus digits and unique, and its digits are the version's payload origin tag
+(007); `client` is `major.minor` and unique; the directory `name/proto/` exists; every
+`first_packets` entry is a base command; the three entity id layout keys are required:
+`entity_id_shift` in `1..=27` (`open_shen_protobuf::entity_id::NEUTRAL_SHIFT`),
+`entity_index_bits` in `1..=entity_id_shift` (the index width, equal to the shift for every layout
+on record) and `client_entity_mark` (the index bits the client sets on ids it allocates itself,
+below `1 << entity_index_bits`, 0 while not recovered; every non-zero mark must be equal). 007's
+manifest parser enforces them.
+
+Entity id shifts (human: "The entity ID bitshift is 27 for 7.2. This bitshift changes between
+versions, so it has to be defined in the protocol"): v72 is 27. v70 is 21, from Starlight
+(kitkat-multiverse)'s 7.0 `World.NextEntityId`. v65 and v66 have no source; they take 21 as the
+nearest known value and are marked unverified in `README.md`, like the rest of those ported
+versions. The 7.2 client mark is recovered from the 7.2 client's own id allocator (048's task) and
+written into the v72 entry by 009 with how it was read.
+
+### Stable command ids and the base lock
+
+Every base command carries its stable id, `option (open_shen.command) = N;`, so gate, game and
+multi built from different protocol revisions interoperate and a region upgrades one server at a
+time (human: "Stable cross-build numbering"). There is no schema hash and no build-equality check
+anywhere.
+
+- The port assigns the first ids once, `1..=n` over the commands in name order, and writes them
+  into `base/proto/schema.lock` with every base and shared message's numbering.
+- After that the ids are hand-maintained: a new command takes the next id after the highest in
+  the lock, a removed command's id stays in the lock as reserved, and nothing is renumbered.
+- `base/tests/lock.rs` runs `lock::check` against `SCHEMA_LOCK` (007). A base change updates the
+  lock in the same commit with `OPEN_SHEN_BLESS_LOCK=1 cargo test -p open-shen-proto-base`; a
+  change that renumbers a field, changes its type or reuses an id cannot be blessed.
+- `MessageKind` numbers are these ids, so `MessageKind::to_u16` names the same command in every
+  build, and the tunnel (013) carries it as is.
+- Base field numbers are append-only: a new field takes a number no field of that message has
+  used, a removed one leaves a `reserved` line, and the lock refuses anything else.
+- What a mixed region tolerates: a command only the newer build has decodes as `None` from
+  `MessageKind::from_u16` on the older side and is dropped there with a log line; a base field only
+  the newer build has arrives at the older one as an unknown field and is dropped there, because
+  base codecs do not re-emit unknown fields (007).
+
+### Entity id marks
+
+The base schema marks every entity id field `[(open_shen.entity_id) = true]`, so each version crate
+shifts it between the neutral layout logic holds and that version's layout (human: "Whenever a
+packet goes to write the ID to a message, it should call some kind of entity ID getter which will
+appropriately shift the ID to the correct version"). Players on versions with different shifts
+share a world, because the gate re-encodes per receiver.
+
+- The mark goes on singular and repeated `uint32` fields and on maps keyed by an entity id (it
+  marks the key, 007).
+- The port marks `uint32` fields named `entity_id`, ending in `_entity_id`, `entity_id_list`,
+  `_entity_list` or `entity_ids`, or exactly `entity_list` (240 fields in Starlight-Protocol's
+  base), maps with a `uint32` key whose name contains `entity_id`, plus the hand list in its fix
+  table for entity ids under other names, starting with `AttackResult.attacker_id` and
+  `defense_id`. `entity_type`, `entity_num` and the other counts do not match the patterns.
+- `base/tests/entity_ids.rs` walks the base descriptor set and fails for any field whose snake
+  case name contains `entity_id` that carries no mark and is not on the test's `EXEMPT` list of
+  `Message.field` names, each with a one-line reason (a count, a config id).
+- A plan that finds another entity id field marks it by a base edit; the mark does not change the
+  lock.
+- `ENTITY_MAX_INDEX` (007) is the largest index every manifest version can carry, below the client
+  mark: `0x1F_FFFF` today, from v70's 21 index bits. It covers every manifest version, enabled or
+  not, because the game builds without version features and cannot know which versions its gates
+  serve; the game puts it into `GameData` as 039's `EntityIdAlloc` `max_index`.
+- `ENTITY_CLIENT_MARK` (007) is the common client mark, for 048's check on a client-chosen id.
+
+### Dispatch messages in the base role
+
+`RegionInfo` and the `QueryCurrRegionHttpRsp` that carries it are Base-role messages in
+`base/proto/dispatch.proto`, not shared, so a 7.2-only `RegionInfo` field can be added like any
+other base field and each version encodes them with its own numbering (human: "Move to Base
+now"). The port moves both out of `define.proto`. What they reference (`ResVersionConfig`,
+`StopServerInfo`, `ForceUpdateInfo`) and the region list bodies (`QueryRegionListHttpRsp`,
+`RegionSimpleInfo`) stay shared, with one numbering, which 009's shared check confirms for 7.2.
+`QueryCurrRegionHttpRsp` carries `option (open_shen.standalone) = true;`, so dispatch encodes it,
+`RegionInfo` included, with `Version::encode_standalone` for the version the client's `version`
+parameter names (025). Today's numbers are kept as the base numbers.
+Its `force_update` field takes `[(open_shen.alts) = "force_udpate"]`, the misspelling the version
+files use.
+
+### Crate files
+
+```toml
+# Cargo.toml (facade)
+[package]
+name = "open-shen-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["v72"]
+all-versions = ["v65", "v66", "v70", "v72"]
+v65 = ["dep:open-shen-proto-v65"]
+v66 = ["dep:open-shen-proto-v66"]
+v70 = ["dep:open-shen-proto-v70"]
+v72 = ["dep:open-shen-proto-v72"]
+runtime-schema = ["dep:open-shen-protobuf-compiler", "open-shen-protobuf-compiler/runtime"]
+
+[dependencies]
+open-shen-proto-base = { path = "base" }
+open-shen-proto-v65 = { path = "v65", optional = true }
+open-shen-proto-v66 = { path = "v66", optional = true }
+open-shen-proto-v70 = { path = "v70", optional = true }
+open-shen-proto-v72 = { path = "v72", optional = true }
+open-shen-protobuf = { workspace = true }
+open-shen-protobuf-compiler = { workspace = true, optional = true }
+thiserror = { workspace = true }
+
+[build-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+```
+
+```toml
+# v72/Cargo.toml; base/Cargo.toml has the same shape without the base dependency, plus
+# open-shen-protobuf-compiler under [dev-dependencies] for its lock test
+[package]
+name = "open-shen-proto-v72"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+open-shen-proto-base = { path = "../base" }
+open-shen-protobuf = { workspace = true }
+thiserror = { workspace = true }
+
+[build-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+```
+
+v65, v66 and v70 are ported, behind their Cargo features and compiled in CI; only v72 is on by
+default and verified in-game (human: "Port, off by default"). `runtime-schema` is off by default;
+only the gate enables it (026, 007 Open questions 1).
+
+```rust
+// build.rs of the facade; the base and version crates pass Part::Base and Part::Version("v72")
+fn main() {
+    let result = open_shen_protobuf_compiler::ProtocolBuild::from_cargo_env(
+        "protocol.toml",
+        open_shen_protobuf_compiler::Part::Facade,
+    )
+    .and_then(|build| build.run());
+    open_shen_protobuf_compiler::emit_cargo(&result);
+}
+```
+
+```rust
+// src/lib.rs of the facade
+include!(concat!(env!("OUT_DIR"), "/facade.rs"));
+
+mod detect;
+
+pub use detect::{DetectError, TicketReading, detect};
+pub use open_shen_proto_base::*;
+pub use open_shen_protobuf::{CmdId, DecodeError, Message};
+pub use open_shen_protobuf::reflect::{FieldRemap, RemapError};
+```
+
+The root `Cargo.toml` gains `open-shen-proto = { path = "crates/open-shen-proto",
+default-features = false }` in `[workspace.dependencies]`, and `crates/open-shen-proto/base` and
+`crates/open-shen-proto/v*` in `members`. A crate that speaks to clients (the gate, and dispatch
+for the region bodies) enables the versions it serves, normally `features = ["default"]`;
+`open-shen-game` and every logic crate take no version features and see base types only. The crates
+depend on the workspace for versions and dependencies, so they build only inside an Open Shen
+checkout (agent). Every version crate is a workspace member, so the full gate builds all of them;
+which ones a server serves is still its features.
+
+### Public API
+
+All generated except `detect`; exact signatures are in 007_PROTOBUF_COMPILER.
+
+| Item | Use |
+|---|---|
+| `game::*` | Every base and shared message and enum, one struct per message |
+| `MessageKind` | One variant per base command; its value is the stable command id |
+| `Packet` | One boxed variant per command; what the gate forwards and the game's outbox holds |
+| `Command` | Implemented by each command struct; `KIND`, `Into<Packet>`, `TryFrom<Packet>` |
+| `Packet::encode_base`, `Packet::decode_base` | Base-numbered body for the tunnel and `GamePayload` |
+| `Packet::unknown_field_numbers` | Version-only field numbers, for the gate's v72 gap trace (009) |
+| `Packet::to_json`, `Message::to_json` | The JSON inspector (006) for traces and the operator console |
+| `StandaloneRef` | `QueryCurrRegionHttpRsp`, for `Version::encode_standalone` |
+| `ENTITY_MAX_INDEX` | Largest index every manifest version can carry, for 039's allocator |
+| `ENTITY_CLIENT_MARK` | Index bits a client sets on ids it allocates (048) |
+| `client_codes`, `ClientCode` | Recovered client enum codes per manifest version (009; 062, 063) |
+| `Version` | One variant per enabled version; `decode`, `encode`, `kind`, `cmd_id`, `origin` |
+| `Version::from_client_version` | Dispatch `version` parameter (`OSRELWin7.2.0`) to a version |
+| `Version::first_packet_candidates` | Versions whose `first_packets` include a cmd id |
+| `Version::encode_standalone` | `QueryCurrRegionHttpRsp` under one version's numbering |
+| `Version::encode_drops` | `Raw` entries and entity ids one version's encoders left out (027) |
+| `Version::remap`, `Version::clear_remaps` | Live field-number overrides for one version |
+| `Version::load_schema` | Runtime `.proto` files for one version (feature `runtime-schema`) |
+| `ProtoError` | `UnknownCmdId`, `NotInVersion`, `Decode` |
+| `detect`, `TicketReading`, `DetectError` | Hand-written, below |
+
+Inbound at the gate: `Version::decode(cmd_id, body)` then `Packet::encode_base` onto the tunnel.
+Outbound: `Packet::decode_base(kind, body)` from the tunnel, then `Version::encode` for the
+receiving session's version. A world with players on two versions works because the game only sees
+`Packet`; the gate re-encodes per receiver, typed invoke payloads and entity ids included, and
+leaves out raw invoke payloads from another version (007).
+
+### Version detection (`src/detect.rs`)
+
+The dispatch ticket reaches the gate inside the first packet (`GetPlayerTokenReq.gate_ticket`), and
+that packet can only be decoded once a version is chosen. So the gate decodes the first packet
+under each candidate version, verifies the ticket it finds against the server key (025 signs it;
+a ticket that does not verify counts as no ticket, 026), and hands the readings to a pure
+function (agent):
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TicketReading {
+    pub decoded_as: Version,
+    pub ticket: Option<Version>, // version named by a verified ticket found under that decode
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum DetectError {
+    #[error("cmd id {} is not a first packet of any enabled version", .0 .0)]
+    Unknown(CmdId),
+    #[error("the ticket names {ticket:?} but the packet only decodes as {packet:?}")]
+    TicketMismatch { ticket: Version, packet: Version },
+    #[error("cmd id {} fits {candidates:?} and no ticket picks one", cmd_id.0)]
+    Ambiguous { cmd_id: CmdId, candidates: Vec<Version> },
+}
+
+pub fn detect(cmd_id: CmdId, readings: &[TicketReading]) -> Result<Version, DetectError>;
+```
+
+1. The gate takes `Version::first_packet_candidates(cmd_id)`, decodes the body under each, drops
+   candidates whose decode fails, and builds one `TicketReading` per survivor.
+2. No readings: `Unknown`.
+3. One reading: no ticket means the cmd id fallback, `Ok(decoded_as)`; a ticket naming the same
+   version is `Ok`; a ticket naming another version is `TicketMismatch`.
+4. Several readings: exactly one whose ticket names itself is `Ok`; otherwise `Ambiguous`, which
+   001 says is rejected. The version is then fixed for the session.
+
+### The port script (`scripts/port-starlight.ts`)
+
+Run once with bun against a Starlight-Protocol checkout (pinned commit `163eb6f`, recorded in
+`README.md`), writing `base/proto/`, `v65/proto/`, `v66/proto/`, `v70/proto/`, the three version
+crates' `Cargo.toml`, `build.rs` and `src/lib.rs`, `protocol.toml` and the first
+`base/proto/schema.lock`. TypeScript because `.claude/rules/typescript.md` names it the
+repository's scripting language and Starlight-Protocol's own tooling is bun. Steps, in order:
+
+1. Copy `Starlight.Protocol.Base/cmd_*.proto`, `define.proto` and `retcode.proto` into
+   `base/proto/`. Write `PacketHead` from `extra.proto` into `base/proto/packet_head.proto`; drop
+   the rest of `extra.proto` (its option extensions are replaced by the bundled ones, its tunnel
+   messages are Starlight's own).
+2. Move `QueryCurrRegionHttpRsp` and `RegionInfo` from `define.proto` into
+   `base/proto/dispatch.proto` ("Dispatch messages in the base role").
+3. From each `Starlight.Protocol.V65`, `V66`, `V70` copy `cmd_*.proto` only, skipping `raw/`,
+   `mask.json`, `_meta.proto` and the `.csproj`. From its `autogenerated/all.proto` take only
+   `QueryCurrRegionHttpRsp` and `RegionInfo`, written as `dispatch.proto`.
+4. In every file: strip the byte order mark, `// <auto-generated/>` and `option csharp_namespace`;
+   insert the package line after `syntax`; insert `import "open_shen/options.proto";` where an
+   option is used.
+5. Version files: turn each `// CmdId: N` directly above `message X {` into
+   `option (open_shen.cmd_id) = N;` as the body's first line; turn `[mask = "..."]` into
+   `[(open_shen.mask) = "..."]`.
+6. Mark `option (open_shen.command) = N;` on every base message whose marker-stripped name
+   carries a cmd id in any ported version, numbering them `1..=n` in name order. Mark
+   `QueryCurrRegionHttpRsp` standalone and add the `force_udpate` alternative.
+7. Mark entity id fields by the patterns and hand list in "Entity id marks".
+8. Apply the fix table; each entry must match exactly once or the script fails. The protox probe of
+   2026-11-16 found these, all of which protobuf-net accepted:
+   - `base/proto/cmd_widget.proto`: drop the duplicate enum `WIDGET_EXTRA_CD_TYPE`; its values
+     repeat `WidgetExtraCdType`'s in the same package.
+   - `base/proto/cmd_fight.proto`, `EvtAvatarStandUpNotify`: drop `perform_id = 3`; every version
+     names the field `performID`, which correlates to the remaining base field.
+   - `base/proto/cmd_scene.proto`, `BeginCameraSceneLookNotify`: drop `is_set_screenXY = 21`,
+     which collides with `is_set_screen_xy` once case and underscores are ignored.
+   - `v65/proto/cmd_gallery.proto`: drop `SceneGalleryInfo.custom_gallery_info = 492` and the
+     message `CustomGalleryInfo` it references, which collide with the curated
+     `_CustomGalleryInfo` once the marker is stripped.
+9. Write `protocol.toml` with `v65`, `v66` and `v70` (`client` 6.5, 6.6, 7.0; shift and index
+   bits 21, client mark 0).
+10. Build with `--features v65,v66,v70`; any compiler error not covered above is added to the fix
+    table, never patched by hand in the output. Then bless the first lock with
+    `OPEN_SHEN_BLESS_LOCK=1 cargo test -p open-shen-proto-base`.
+
+Starlight-Protocol's `info.ts`, `sort.ts` and `mask.ts` are not ported (agent): they post-process
+the output of a deobfuscation step that only runs in its CI image. 009_PROTO_V72 writes its own
+tooling.
+
+### Payload mapping tables
+
+After the port, a hand edit to `base/proto/cmd_fight.proto` and `base/proto/cmd_ability.proto`
+adds `(open_shen.payload_by) = "argument_type"` to `CombatInvokeEntry.combat_data` and
+`AbilityInvokeEntry.ability_data`, and `(open_shen.payload) = "<Message>"` to each
+`CombatTypeArgument` and `AbilityInvokeArgument` value whose message is known
+(`COMBAT_TYPE_ARGUMENT_EVT_BEING_HIT` is `EvtBeingHitInfo`, `COMBAT_TYPE_ARGUMENT_ENTITY_MOVE` is
+`EntityMoveInfo`, and so on). The mapping comes from the dispatch switches in hk4e-sources and
+Grasscutter (References). Values without a known message stay unmapped and decode as `Raw`, which
+reaches only receivers on the sender's version (007); the gate's per-argument count of forwarded
+`Raw` entries (027) lists the arguments worth mapping next.
+
+### Workspace behaviour without the submodule
+
+The workspace globs `crates/*`. An uninitialised submodule is an empty directory, so every cargo
+command fails with "failed to load manifest for workspace member `crates/open-shen-proto`". That
+is the empty crate folder `rust.md` forbids, and it stays as the one exception to that rule: every
+server needs the crate, so there is no useful partial build, and the error names the directory to
+fix. The first step of `docs/wiki/DEV_SETUP.md` checks `git submodule status crates/open-shen-proto`
+and, when the line starts with `-`, prints the fix: `git submodule update --init` (clone with
+`--recurse-submodules` to skip it). The submodule entry uses `update = checkout` and follows
+`main`.
+
+Changing the protocol takes two commits: merge in Open-Shen-Protocol, then bump the pointer in
+Open Shen with `chore(proto): bump open-shen-proto to <short sha>`. With stable command ids and the
+lock, servers built before and after the bump keep talking, so a region can roll the change out
+one server at a time.
+
+### CI
+
+`Open-Shen-Protocol/.github/workflows/ci.yml` on every push and pull request:
+
+1. Check out Open Shen `main` without submodules, then this repository into
+   `crates/open-shen-proto`.
+2. Install the toolchain pinned by Open Shen's `rust-toolchain.toml`.
+3. `cargo fmt -p open-shen-proto -p open-shen-proto-base -p open-shen-proto-v65
+   -p open-shen-proto-v66 -p open-shen-proto-v70 -p open-shen-proto-v72 --check`, then
+   `cargo clippy` on the same packages with `--all-targets
+   --features open-shen-proto/all-versions,open-shen-proto/runtime-schema -- -D warnings`.
+4. `cargo test` on the same packages with default features and again with
+   `--features open-shen-proto/all-versions,open-shen-proto/runtime-schema`.
+   `OPEN_SHEN_BLESS_LOCK` is never set in CI, so an unblessed base change fails the lock test.
+5. In `scripts/`: `bun install --frozen-lockfile`, `bunx prettier --check .`, `bunx tsc --noEmit`.
+
+Open Shen's own CI, when it exists, checks out with submodules (`submodules: recursive`) and needs
+read access to this repository.
+
+## Persistence
+
+None. A save never holds a client message in any numbering (010_INTERNAL_MESSAGES). The lock file
+is a checked-in build input.
+
+## Events and intents
+
+None.
+
+## Packets
+
+- `PacketHead` (shared) is decoded by the gate from every client frame; its numbering is the same
+  in every version.
+- `GetPlayerTokenReq` is the only `first_packets` entry (agent); Starlight also listed `PingReq`.
+  Adding it raises the chance of a cmd id collision between versions and nothing needs it unless
+  the 7.2 client is seen pinging first.
+- `UnionCmdNotify` carries other packets with version cmd ids inside; the gate splits it into its
+  inner packets before forwarding (026_GATE_SESSION), so nothing in this crate special-cases it.
+- `CombatInvokeEntry` and `AbilityInvokeEntry` carry typed payloads (above).
+- `QueryCurrRegionHttpRsp` is not a packet; dispatch sends it over HTTP, encoded per version as a
+  standalone message. `QueryRegionListHttpRsp` stays shared and is encoded with `Message::encode`.
+
+## Data
+
+None. No resource pack tables are read.
+
+## Tests
+
+Unit tests in `src/detect.rs`:
+
+- `single_reading_without_a_ticket_is_accepted`
+- `single_reading_whose_ticket_names_the_same_version_is_accepted`
+- `single_reading_whose_ticket_names_another_version_is_rejected`
+- `no_reading_is_rejected_as_unknown`
+- `two_readings_are_resolved_by_the_one_whose_ticket_names_itself` (needs two enabled versions;
+  gated on `all(feature = "v70", feature = "v72")`, so the `all-versions` CI run covers it)
+- `two_readings_without_a_deciding_ticket_are_rejected_as_ambiguous` (same gate)
+
+`base/tests/lock.rs`:
+
+- `base_schema_matches_the_lock_file`
+
+`base/tests/entity_ids.rs`:
+
+- `every_base_field_named_like_an_entity_id_is_marked_or_exempt`
+
+Integration tests in `tests/versions.rs`:
+
+- `manifest_versions_match_the_cargo_features_and_crates`
+- `every_enabled_version_has_a_cmd_id_for_each_first_packet`
+- `every_command_kind_decodes_from_an_empty_body_in_every_enabled_version`
+- `client_version_of_each_manifest_entry_maps_back_to_it`
+- `combat_and_ability_entries_have_payload_mappings` (the two `payload_by` annotations exist)
+- `entity_max_index_fits_every_manifest_version`
+- `v72_entity_id_shift_is_27` (a value the human stated for the 7.2 client)
+- `v72_encodes_the_neutral_avatar_one_as_0x0800_0001` (`(Avatar, 1)`, `0x0800_0001`, in a
+  `SceneEntityInfo`; must match the 7.2 client)
+- `a_shift_21_version_encodes_the_neutral_avatar_one_as_0x0020_0001` (gated on `feature = "v70"`)
+- `query_curr_region_http_rsp_encodes_in_every_enabled_version`
+
+Port script: one bun test, `port_applies_every_fix_exactly_once`, over a two-file fixture, and
+`port_marks_entity_ids_by_pattern_and_hand_list`.
+
+In-game checks:
+
+- [ ] **In-game:** build the gate with default features and log in with the 7.2 client; the gate
+  log shows the first packet is `GetPlayerTokenReq` and the session is detected as v72, and the
+  client receives `GetPlayerTokenRsp`.
+- [ ] **In-game:** build the gate with `all-versions` and log in again; detection still picks v72
+  with no `Ambiguous` rejection.
+- [ ] **In-game:** run a gate built from one protocol revision and a game server built from the
+  next (one added base field and command); log in with the 7.2 client; login completes and the
+  world loads.
+
+## References
+
+- Starlight-Protocol: `Starlight.Protocol.Base/Starlight.Protocol.Base.csproj`,
+  `Starlight.Protocol.V70/Starlight.Protocol.V70.csproj` (roles the manifest replaces).
+- Starlight-Protocol: `Starlight.Protocol.V70/_meta.proto` (version from package).
+- Starlight-Protocol: `Starlight.Protocol.Base/extra.proto` (`PacketHead`, option extensions),
+  `Starlight.Protocol.Base/README.txt` (base numbers are structural).
+- Starlight-Protocol: `Starlight.Protocol.Base/define.proto` (the dispatch messages),
+  `Starlight.Protocol.V70/autogenerated/all.proto` (their v70 counterparts, `force_udpate`).
+- Starlight-Protocol: `.gitlab-ci.yml`, `ci/version-pipeline.yml`, `scripts/sort.ts`,
+  `scripts/mask.ts` (upstream pipeline, not ported).
+- Starlight: `Libraries/Starlight.Protobuf/Registry/ProtocolRegistryProvider.cs` (first-packet
+  detection, newest-wins collision rule that `detect` replaces with rejection).
+- Starlight: `Source/Starlight.Gate/Session/StarlightSession.cs` (registry fixed after packet one).
+- Starlight: `Source/Starlight.SDK/Services/DispatchRegionCache.cs` (`connect_gate_ticket` in the
+  region response).
+- Starlight (kitkat-multiverse): `Game/Starlight.Game.World/World.cs` (`NextEntityId`, the 7.0
+  shift of 21).
+- AstaPS: `src/main/java/emu/grasscutter/GameConstants.java` (`ENTITY_ID_BIT_SHIFT = 27` on 7.2).
+- hk4e-sources: `gameserver/src/handler/fight_handler.cpp`,
+  `gameserver/src/ability/ability_comp.cpp` (argument to payload message mapping),
+  `gameserver/src/handler/player_handler.cpp` (`onUnionCmdNotify`).
+- Grasscutter: `src/main/java/emu/grasscutter/server/packet/recv/`:
+  `HandlerCombatInvocationsNotify.java`, `HandlerAbilityInvocationsNotify.java`,
+  `HandlerUnionCmdNotify.java`.
+
+## Tasks
+
+- [ ] Create the public `Open-Shen-Protocol` repository with `README.md` (Starlight-Protocol
+  credit), an `AGPL-3.0-only` `LICENSE`, the facade's `Cargo.toml`, `build.rs` and `src/lib.rs`,
+  the base crate's files, an empty `protocol.toml` and an empty `names.toml`.
+- [ ] Add it as the submodule `crates/open-shen-proto`, the workspace dependency line and the
+  `members` entries.
+- [ ] Write `scripts/port-starlight.ts` and its fixture tests; run it; commit the output.
+- [ ] Build with `--features v65,v66,v70` until the compiler reports no errors; record the warning
+  summary per version in this file's progress notes.
+- [ ] Bless the first `base/proto/schema.lock` and add `base/tests/lock.rs`.
+- [ ] Write `base/tests/entity_ids.rs`; mark or exempt every field it reports.
+- [ ] Add the payload mapping annotations; check the compiler accepts them.
+- [ ] Write the `detect` tests with a `todo!()` body, watch them fail, implement.
+- [ ] Write `tests/versions.rs`.
+- [ ] Add `.github/workflows/ci.yml`.
+- [ ] Add the submodule check and the cloning line to `docs/wiki/DEV_SETUP.md` (coordinate with
+  038_COMPOSE_DEPLOY, which owns the wiki stubs).
+- [ ] Report to the lead that `rust.md`'s empty crate folder rule needs its submodule exception
+  written down by whoever owns that file.
+- [ ] After 009_PROTO_V72 lands: set `default = ["v72"]`, run the in-game checks above.
+
+## Open questions
+
+None.

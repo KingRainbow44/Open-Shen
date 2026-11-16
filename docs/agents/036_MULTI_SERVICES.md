@@ -1,0 +1,1230 @@
+# Human - Multi Services
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"make a best judgement call"
+
+"Blob per player. Support SQLite, Postgres, MySQL, MongoDB. The other databases can be later. At the
+very least SQLite and Postgres. Make sure that it supports all kinds of databases in the future
+(unless NoSQL comes with too many problems)."
+
+"Pure logic, outbox + events"
+
+"Multi-region by design"
+
+---
+
+# Agent - Multi Services
+
+## Scope
+
+Builds `src/open-shen-multi` (library plus thin `main.rs`): the service framework (one binary,
+services selected by config, each a module with its own broker subjects, the player-keyed ones
+partitioned by uid over several processes) and these services: mail, social (friends, requests,
+blacklist, briefs of offline players, private chat across game servers), offline operations, the
+region calendar (activity schedules, gacha banner windows and battle pass seasons as pack and
+operator entries, with per-entry open conditions) and global activity state, and the home
+blueprint share-code index (075). It also adds the `multi_blob` table to `open-shen-data`, the
+uid-partition addressing in `open-shen-transport`, the game-side glue that calls these services,
+and the service's `/metrics`.
+
+Left to other plans: co-op directory, matching and card game hosting, which are services in the
+same binary (`037_MULTI_MATCH_MP`); the card duel engine (`076_GCG_ENGINE`); client packets,
+player-side caches and their handlers (`065_FEATURE_MAIL`, `066_FEATURE_SOCIAL`,
+`062_FEATURE_ACTIVITY`); applying offline ops in the game (`015_SAVE_FORMAT`,
+`031_GAME_LOGIN_SAVE`); dbgate's request handling (`029_DBGATE`); admin's gRPC surface for
+mail, ops and schedules (`035_ADMIN`); chat commands to the built-in contact (`034_GAME_COMMANDS`).
+
+Human decisions this plan follows, in the ledger's words: multi emulates the official
+multiserver (mail, social, match, mp, offline messages and operations, global activity, card game)
+next to a new node binary; shared state is the agent's best judgement (no Redis); persistence is a
+blob per player behind dbgate, SQLite and Postgres first; logic crates never see the broker; every
+regional server is named in config and its subjects carry the region; config is a TOML file with
+environment overrides, runtime and operator settings live in the database.
+
+UGC and custom dungeon storage (the official `ActivityService` content) is not here;
+`073_FEATURE_UGC` adds a service module if it needs one. Home blueprints are only a share-code
+index of layouts 075 publishes (below).
+
+## Depends on
+
+- `011_TRANSPORT_BROKER`: `Broker`, `Rpc`, `Topic`, `InstanceTopic`, `Route`, `Delivery`,
+  `QueueGroup`, `Context`, `Request`, `Responder`, `FailStatus`, `BrokerError`, `ServiceKind`,
+  `Scope`, the catalogue in `catalogue.rs`, whose multi rows this plan gives their partitioned
+  form (011's catalogue note points here: multi is never a plain queue group over in-memory
+  state).
+- `012_TRANSPORT_BACKENDS`: `BrokerConfig`.
+- `028_NODE`: `Presence`, `Endpoint`, `LoadReport`, `Load`, `ServerState`, `LocatePlayersReq`,
+  `LocatePlayersRsp`, `PlayerLocation`, `PlayerPresence`, `PlayerStatusNotify`, the server list
+  callers read the partition count from.
+- `022_SERVER_FACADE` (030 for the metrics): the bootstrap crate's `/metrics` endpoint and its
+  metric registry.
+- `010_INTERNAL_MESSAGES`: schema placement, naming, evolution rules, the lock file test over
+  every internal package, the shared internal package (`ItemCount` and the other common shapes),
+  `GamePayload` with its stable command id (008), valid between builds of different protocol
+  revisions.
+- `014_DATA_STORAGE`: `Store`, `DataVersion`, `SaveOutcome`, `DataError`, migration rules.
+- `015_SAVE_FORMAT`: `OfflineOp` (transport `offline_op.proto`), `OfflineOpKind` (`SendMail` 4
+  among them), `OfflineOpSeq`, `OfflineOpCursor`, the offline op flow, its runner `run` and the
+  dead-letter list with its replay (`request_id = replay_request` on `offline_op.add`). Assumed
+  addition: `OpOutcome::Handoff`, a third outcome on which `run` stops before the op as it stops
+  at a rejection, so the caller can forward it and resume (the `SendMail` path below).
+- `030_GAME_RUNTIME`: `WorldHandle::run`, `RuntimeEnv`, `WorldCx`.
+- `020_ECS_CORE`: `Intent`, `Registrar::on_intent`, `PlayerIndex`, `HandlerCtx`.
+- `022_SERVER_FACADE`: config loading; `pub async fn run(config, broker, shutdown)` entry shape.
+- `003_TYPES`: `Uid`, `ItemId`, `UnixMillis`, `Retcode`.
+- `017_RESOURCES_TABLES`: `Area::Item`, whose `ConstValues` carry `CONST_VALUE_MAIL_MAX_NUM`;
+  `ActivityCondItem` (062's cond item row); the `Server/ActivitySchedule` and `Server/GachaBanner`
+  overlay rows (062, 063) the pack calendar entries come from.
+- `075_FEATURE_HOME`: `BlueprintCall::{Publish, Lookup, Delete}`, `LookupPurpose`,
+  `on_blueprint_reply`, the layout as `HomeSceneArrangementInfo` bytes.
+- `029_DBGATE`: subjects `R.dbgate.offline_op.append` (`AppendOfflineOpReq { uid, kind, payload,
+  request_id }` to `{ retcode, seq, result: AppendResult }`, `APPEND_RESULT_DUPLICATE` returning
+  the original seq for a reused `request_id`, `NO_SUCH_PLAYER` when the uid has no `player_uid`
+  row), `SaveResult`, `R.dbgate.offline_op.list`
+  (`ListOfflineOpsReq { uid, after_seq, limit }`), `R.dbgate.offline_op.trim`. 029 hosts the
+  `R.dbgate.multi.*` handlers whose messages this plan defines.
+- `031_GAME_LOGIN_SAVE` (not written; assumed): `PlayerLocator::world_of(Uid) ->
+  Option<WorldHandle>`; the player's creation time (`player_uid.created_at`, 014) on the loaded
+  player, which the mail glue sends with every mailbox call;
+  `offline::apply_through(&mut World, Uid, OfflineOpSeq,
+  Option<(OfflineOpSeq, OfflineOp)>) -> Result<(), OfflineApplyError>`, which applies every op up
+  to `seq` in order, fetching missing ones from dbgate first.
+- Feature plans: `feature_mail::MailboxCache`, `feature_social::SocialCache`;
+  `feature_activity::{ActivityCalendar, CalendarEntry, apply_calendar}` (062),
+  `feature_gacha::apply_banner_windows` (063), `feature_shop::apply_battle_pass_windows` (064).
+  062 owns the meaning of `open_conds`.
+
+## Design
+
+### Why multi asks dbgate instead of opening a database (agent)
+
+001 says only dbgate and sdk open a database, and this plan keeps it:
+
+- One owner of pools, migrations and backups per region; multi needs no `[multi.database]`.
+- dbgate already implements `data_version` compare-and-set (014), which is exactly what multi's
+  write-through needs, and already validates payload sizes.
+- Multi keeps live state in memory and loads a record only on a cache miss, so dbgate sees one
+  read per player per cache lifetime and one write per mutation.
+- A document store later maps one `multi_blob` row to one document with no join.
+
+The cost is one broker hop per write. Mail, friends and chat write at human speed, so it is
+accepted.
+
+### Crate layout
+
+```
+src/open-shen-multi/
+  Cargo.toml        deps: transport, proto, resources, gcg-engine, and open-shen-data with
+                    default-features = false (row types only; multi opens no database)
+  build.rs          InternalBuild over proto/
+  proto/store.proto MailboxBin, GlobalMailBin, SocialBin, BriefBin, ChatBin, CalendarBin
+  src/main.rs       bootstrap::main(ServiceKind::Multi, load_config, run) (022)
+  src/lib.rs        run, MultiConfig, MultiError
+  src/config.rs     MultiConfig and per-service sections, validation
+  src/service.rs    MultiService, per-partition single-instance guard, spawn and join
+  src/partition.rs  the served-partition list and the count check (the map is transport's)
+  src/blobs.rs      BlobStore: typed client for R.dbgate.multi.*
+  src/slots.rs      Slots<T>: per-key cache, load on miss, per-key lock, idle eviction
+  src/push.rs       Pusher: locate through node, publish to the player's game
+  src/offline.rs    append helper, offline service handlers
+  src/mail/         mailbox.rs (pure), global.rs (pure), service.rs (broker), retry.rs (claims)
+  src/social/       record.rs, brief.rs, chat.rs (pure), service.rs (broker)
+  src/activity/     calendar.rs (pure), service.rs (broker)
+  src/metrics.rs    the service's counters and gauges
+  src/blueprint/    index.rs (pure: share codes), service.rs (broker)
+  src/mp.rs, src/matching/, src/gcg/                                  (037)
+```
+
+Pure modules hold the rules and take `now: UnixMillis`; `service.rs` modules only translate
+messages, take locks and await I/O. Unit tests target the pure modules.
+
+### Services and startup
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MultiService { Mail, Social, Offline, Activity, Blueprint, Mp, Match, Gcg }
+
+impl MultiService {
+    pub const ALL: [Self; 8] = [Self::Mail, Self::Social, Self::Offline, Self::Activity,
+                                Self::Blueprint, Self::Mp, Self::Match, Self::Gcg];
+    pub const fn label(self) -> &'static str;   // "mail", ..., "gcg"; also the subject word
+}
+
+pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToken)
+    -> Result<(), MultiError>;
+```
+
+`run`:
+
+1. Validate config; an empty `services` list is `MultiError::NoServices` (the official binary
+   logs "no service in multiserver" and keeps running; failing is clearer) (agent).
+2. Read the region's partition count from node's server list: a multi already registered with
+   a different `partitions` count is `MultiError::PartitionCountMismatch`, so the count stays one
+   region-wide value.
+3. For each enabled service and each partition this process serves, request
+   `R.multi.{part}.<label>.alive` (`ServiceAliveReq`) with a 1 s timeout. A reply means another
+   process serves that partition: `MultiError::AnotherInstance(service, part)`. Only
+   `NoResponders` or `Timeout` continues. This is node's guard (028) per service and partition
+   (agent).
+4. Start `Presence` (028) with `Endpoint { name: "services", address: "mail,social,..." }` and
+   `Endpoint { name: "partitions", address: "<count>:<served list>" }`. No schema hash is
+   registered: `GamePayload` carries 008's stable command ids, so multi and game servers built
+   from different protocol revisions interoperate and roll independently.
+5. Spawn each service's task set per served partition into one `JoinSet`; each serves its
+   partition's subjects with `Delivery::Queue(QueueGroup::service(ServiceKind::Multi))` plus its
+   `alive` subject. The region-wide services (activity, blueprint, and 037's mp and match) run
+   only where partition 0 is served.
+6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`.
+
+One instance per service per partition: every service keeps state in memory, and 011 notes a
+queue group of two would split it. Partitions spread the load of the player-keyed services
+(mail, social, offline, and 037's duel rooms) over processes; services may also be split across
+processes by config (mail and social in one, gcg in another).
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum MultiError {
+    #[error("no services enabled in [multi]")]
+    NoServices,
+    #[error("another multi already serves {0:?} partition {1:?} in this region")]
+    AnotherInstance(MultiService, Partition),
+    #[error("region runs {region} partitions, this multi is configured for {configured}")]
+    PartitionCountMismatch { region: u16, configured: u16 },
+    #[error("config: {0}")]
+    Config(String),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("resources: {0}")]
+    Resources(#[from] open_shen_resources::LoadError),
+}
+```
+
+Concurrency inside a service (agent): `Service::next` hands each request to a task spawned into
+that service's own `JoinSet`, which the service drains on shutdown, bounded by a `Semaphore` of
+`max_inflight` (256); over the bound the request is answered
+`FailStatus::Unavailable`. Ordering per player comes from the slot lock, not from the loop.
+
+### Partitions (`open_shen_transport::multi`)
+
+The addressing lives in `open-shen-transport` (`src/multi.rs`), so every caller of multi uses one
+rule: the game glue, 035's `AdminRouter` (which sends `offline_op.add` and `mail.send` to the
+owning partition and region-wide requests to partition 0) and multi itself.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Deserialize)]
+#[serde(transparent)]
+pub struct Partition(pub u16);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartitionMap { count: NonZeroU16 }
+impl PartitionMap {
+    pub const REGION: Partition = Partition(0);      // region-wide services
+    pub fn new(count: NonZeroU16) -> Self;
+    /// Reads the count from a multi's `partitions` endpoint ("<count>:<served list>").
+    pub fn from_servers(servers: &[ServerInfo]) -> Option<Self>;
+    pub fn count(self) -> u16;
+    pub fn of_uid(self, uid: Uid) -> Partition;      // uid % count
+    pub fn of_key(self, key: u32) -> Partition;      // key % count: duel ids (037)
+}
+```
+
+A caller turns the chosen partition into a route with 011's `PartitionRpc::to(scope, part.0)`
+(or `Broker::route_part`), the form every multi row of the catalogue takes.
+
+- `[multi] partitions` (default 1) is the region's count; `[multi] serve` lists the partitions
+  this process serves (default every one). Callers never configure it: the game glue, admin and
+  other multis read the count with `PartitionMap::from_servers` over node's server list, refreshed
+  with it, and address `R.multi.{part}.…` with `of_uid` of the record's owner.
+- Region-wide requests (global mail send and revoke, the calendar and activity data, blueprints,
+  037's mp and match) go to `PartitionMap::REGION`. Admin's global mail and activity schedule
+  calls take that partition in the caller's region, or in the region named by `Rpc::to`.
+- A second partition is a second multi process: every multi of the region sets the same
+  `partitions`, and each lists its own `serve`. The Compose `multi-2` block (038) is the first
+  block with the next server id and these two keys:
+
+```toml
+[multi]               # multi (server id 1)       # multi-2 (server id 2)
+partitions = 2        # partitions = 2
+serve = [0]           # serve = [1]
+```
+
+  As environment overrides (022): `OPEN_SHEN__MULTI__PARTITIONS: "2"` on both,
+  `OPEN_SHEN__MULTI__SERVE: "[0]"` and `"[1]"`. Partition 0 holds the region-wide services, so
+  the process serving it keeps `activity`, `blueprint`, `mp` and `match` in its `services`.
+- Changing the count moves records between partitions; it is a stop-the-region operation (every
+  multi stopped, the count changed, all started), because a slot cache must never be live in two
+  processes (agent). Records need no migration: the store is keyed by owner, not by partition.
+- Records keyed by one uid (mailbox, social record, brief) live in that uid's partition. A chat
+  conversation lives in the partition of its lower uid, as its `multi_blob` row is owned by it.
+  Region-wide records (global mail, calendar, activity data, blueprints) are served by
+  partition 0, and every mail partition reads the global mail list (below).
+
+### Durable records: `multi_blob`
+
+New migration `0003_multi_blob.sql` in `open-shen-data`, both backends, following 014's rules
+(single-row conditional writes, integer columns, raw bytes):
+
+```sql
+CREATE TABLE multi_blob (
+    kind         INTEGER NOT NULL,   -- BlobKind
+    owner        INTEGER NOT NULL,   -- uid, or 0 for region-wide records
+    key          INTEGER NOT NULL,   -- 0 unless the kind has several records per owner
+    data_version INTEGER NOT NULL,
+    blob         BLOB    NOT NULL,
+    updated_at   INTEGER NOT NULL,
+    PRIMARY KEY (kind, owner, key)
+);
+```
+
+```rust
+// open-shen-data rows.rs
+pub struct MultiBlobKey { pub kind: u16, pub owner: u32, pub key: u32 }
+pub struct MultiBlobRecord {
+    pub key: MultiBlobKey,
+    pub data_version: DataVersion,
+    pub blob: Vec<u8>,
+}
+
+impl Store {
+    pub async fn load_multi_blob(&self, key: MultiBlobKey)
+        -> Result<Option<MultiBlobRecord>, DataError>;
+    /// Records of `(kind, owner)` with a key in `keys` (empty: every key), ascending by key.
+    pub async fn load_multi_blobs(&self, kind: u16, owner: u32, keys: &[u32])
+        -> Result<Vec<MultiBlobRecord>, DataError>;
+    pub async fn save_multi_blob(&self, record: &MultiBlobRecord, now: UnixMillis)
+        -> Result<SaveOutcome, DataError>;        // same data_version <= rule as save_player
+    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError>;
+}
+```
+
+`kind` is a raw integer in the data crate, interpreted only by multi:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BlobKind {
+    Mailbox = 1,       // owner uid
+    GlobalMail = 2,    // owner 0, key GlobalMailId
+    Social = 3,        // owner uid
+    Brief = 4,         // owner uid
+    Chat = 5,          // owner min(uid), key max(uid)
+    Calendar = 6,      // owner 0
+    ActivityData = 7,  // owner activity id, key schedule id
+    Blueprint = 8,     // owner 0, key the share code's number
+    GcgRoom = 9,       // owner the partition, key the duel id (037)
+}
+```
+
+dbgate subjects (handlers in 029, messages here, in
+`crates/open-shen-transport/proto/dbgate.proto`):
+
+```proto
+message MultiBlob { uint32 kind = 1; uint32 owner = 2; uint32 key = 3;
+                    uint32 data_version = 4; bytes blob = 5; }
+// keys empty = every key of the owner
+message LoadMultiBlobsReq { uint32 kind = 1; uint32 owner = 2; repeated uint32 keys = 3; }
+message LoadMultiBlobsRsp { int32 retcode = 1; repeated MultiBlob blobs = 2; }
+message SaveMultiBlobReq { MultiBlob blob = 1; }
+message SaveMultiBlobRsp {
+  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+}
+message DeleteMultiBlobReq { uint32 kind = 1; uint32 owner = 2; uint32 key = 3; }
+message DeleteMultiBlobRsp { int32 retcode = 1; bool deleted = 2; }
+```
+
+```
+R.dbgate.multi.load    rpc  Q  multi -> dbgate  LoadMultiBlobsReq   036
+R.dbgate.multi.save    rpc  Q  multi -> dbgate  SaveMultiBlobReq    036
+R.dbgate.multi.delete  rpc  Q  multi -> dbgate  DeleteMultiBlobReq  036
+```
+
+A blob over 1 MiB is refused by multi before sending (agent; a mailbox at the 1000-mail cap is
+about 300 KiB). Payloads are `store.proto` messages, golden-tested in multi.
+
+```rust
+// blobs.rs
+pub struct BlobStore { broker: Broker }
+pub struct Versioned<T> { pub value: T, pub version: DataVersion }  // 0 = never stored
+
+impl BlobStore {
+    pub async fn load<M: Message + Default>(&self, kind: BlobKind, owner: u32, key: u32)
+        -> Result<Versioned<M>, StoreError>;       // absent row = default value, version 0
+    pub async fn load_all<M: Message + Default>(&self, kind: BlobKind, owner: u32)
+        -> Result<Vec<(u32, Versioned<M>)>, StoreError>;
+    /// Writes `version + 1` and bumps `versioned.version` on success.
+    pub async fn save<M: Message>(&self, kind: BlobKind, owner: u32, key: u32,
+        versioned: &mut Versioned<M>) -> Result<(), StoreError>;
+    pub async fn delete(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("{kind:?}/{owner}/{key} is stale; stored version {stored}")]
+    Stale { kind: BlobKind, owner: u32, key: u32, stored: u32 },
+    #[error("{kind:?}/{owner}/{key} is {size} bytes, over 1 MiB")]
+    TooLarge { kind: BlobKind, owner: u32, key: u32, size: usize },
+    #[error("decode {kind:?}/{owner}/{key}: {source}")]
+    Decode { kind: BlobKind, owner: u32, key: u32, source: DecodeError },
+}
+```
+
+`Stale` means a second writer exists, which the per-partition single-instance rule forbids: log
+`error!`, evict the slot, answer `FailStatus::Internal`.
+
+### Slots: the in-memory cache
+
+```rust
+pub struct Slots<K, T> {
+    map: std::sync::Mutex<HashMap<K, Arc<tokio::sync::Mutex<Slot<T>>>>>,
+    idle: Duration,                 // config cache_idle_ms, default 10 min
+}
+pub struct Slot<T> { pub state: Option<Versioned<T>>, pub touched: Instant }
+
+impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
+    /// Locks the slot for `key`, loading it with `load` when empty; the guard is held across
+    /// the write-back, which is the one place this crate holds a lock across an await.
+    pub async fn lock<F, Fut>(&self, key: K, load: F)
+        -> Result<OwnedMutexGuard<Slot<T>>, StoreError>
+    where F: FnOnce() -> Fut, Fut: Future<Output = Result<Versioned<T>, StoreError>>;
+    /// Locks two keys in ascending order so two players editing each other never deadlock.
+    pub async fn lock_pair<F, Fut>(&self, a: K, b: K, load: F)
+        -> Result<(OwnedMutexGuard<Slot<T>>, OwnedMutexGuard<Slot<T>>), StoreError>;
+    /// Drops unlocked slots untouched for `idle`; run every 60 s.
+    pub fn sweep(&self, now: Instant) -> usize;
+}
+```
+
+Write-through rule: mutate a clone of the value, `save` it, and only on success replace the
+slot's value and reply. A failed save leaves memory equal to the database and the caller gets an
+error retcode. A failed load leaves the slot empty, so the next call retries.
+
+### Pushing to a player
+
+```rust
+pub struct Pusher { broker: Broker }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pushed { Delivered(ServerId), Offline }
+
+impl Pusher {
+    /// One `R.node.player.locate` for all uids; SaveWait counts as offline.
+    pub async fn locate(&self, uids: &[Uid]) -> Result<HashMap<Uid, ServerId>, BrokerError>;
+    pub async fn push<M: Message>(&self, topic: &InstanceTopic<M>, uid: Uid, message: &M)
+        -> Result<Pushed, BrokerError>;
+}
+```
+
+No locate cache (agent): pushes are rare, and a stale cache would misdeliver during a co-op
+transfer. A push that lands on a game the player just left is dropped there; every game-side
+cache re-fetches on `PlayerPhase::Spawned`, so nothing is lost, only delayed.
+
+### Mail service
+
+State: `Slots<Uid, Mailbox>` and an in-memory `Vec<GlobalMail>` loaded with `load_all` at start.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MailId(NonZeroU32);          // per mailbox, increasing, never reused
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GlobalMailId(NonZeroU32);
+
+pub struct Mail {
+    pub id: MailId,
+    pub title: String, pub content: String, pub sender: String,
+    pub config_id: u32,                    // MailExcelConfigData id, 0 = free text
+    pub arguments: Vec<String>,
+    pub items: Vec<MailItem>,
+    pub sent_at: UnixMillis,
+    pub expire_at: UnixMillis,
+    pub importance: Importance,
+    pub read: ReadState,
+    pub attachment: Attachment,
+    pub collect: CollectState,
+    pub source: MailSource,
+}
+pub struct MailItem { pub item_id: ItemId, pub count: u32, pub level: u32, pub promote_level: u32 }
+pub enum Importance { Normal, Starred }
+pub enum ReadState { Unread, Read }
+/// `Claiming` holds the offline op request id until dbgate confirmed the append.
+pub enum Attachment { None, Unclaimed, Claiming(OfflineOpRequestId), Claimed }
+pub enum CollectState { NotCollectible, Uncollected, Collected }  // values of MailCollectState
+pub enum MailSource { Game, Admin, Global(GlobalMailId) }
+
+pub struct Mailbox {
+    next_id: u32,
+    global_cursor: u32,
+    applied_op_seq: u64,               // highest offline SendMail op inserted (065)
+    mails: BTreeMap<MailId, Mail>,
+}
+
+pub struct MailCaps { pub normal: usize, pub collected: usize }  // CONST_VALUE_MAIL_MAX_NUM
+
+impl Mailbox {
+    /// Drops expired mails; returns their ids.
+    pub fn expire(&mut self, now: UnixMillis) -> Vec<MailId>;
+    /// Copies global mails newer than the cursor whose window holds `now` and whose filter
+    /// admits `created` (the player's creation time); advances the cursor.
+    pub fn deliver_global(&mut self, globals: &[GlobalMail], created: UnixMillis,
+        now: UnixMillis, caps: &MailCaps) -> Vec<MailId>;
+    pub fn insert(&mut self, mail: NewMail, now: UnixMillis, caps: &MailCaps)
+        -> Result<MailId, MailError>;
+    /// An offline `SendMail` op: inserts once per seq; a seq at or below `applied_op_seq` is
+    /// `Ok(None)`, so a resend after a lost reply changes nothing.
+    pub fn insert_from_op(&mut self, seq: u64, mail: NewMail, now: UnixMillis, caps: &MailCaps)
+        -> Result<Option<MailId>, MailError>;
+    pub fn update(&mut self, op: MailUpdate, ids: &[MailId]) -> Vec<MailId>;   // ids changed
+    /// Marks unclaimed, unexpired mails `Claiming(request)` and returns their items, merged by
+    /// item id; mails already `Claiming` are returned again with their own request id.
+    pub fn claim(&mut self, ids: &[MailId], now: UnixMillis, request: OfflineOpRequestId)
+        -> Claim;
+    /// `Claiming` to `Claimed` once the append is confirmed.
+    pub fn confirm(&mut self, request: OfflineOpRequestId);
+    /// `Claiming` back to `Unclaimed` after a definite refusal.
+    pub fn unclaim(&mut self, request: OfflineOpRequestId);
+}
+
+pub enum MailUpdate { MarkRead, Star, Unstar, Delete }
+pub struct Claim { pub claimed: Vec<MailId>, pub items: Vec<MailItem>,
+                   pub request: OfflineOpRequestId }
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum MailError {
+    #[error("mailbox is full")]
+    Full,
+    #[error("mail carries {0} attachments, over 50")]   // agent cap on one mail
+    TooManyItems(usize),
+}
+```
+
+Rules (agent unless cited):
+
+- Caps come from `CONST_VALUE_MAIL_MAX_NUM` (7.2 values 1000 normal, 1000 collected), counted
+  separately for collectible mails, as the official `ensureSpaceForNewMail` does.
+- Making room for a new mail removes, oldest first: read mails with no unclaimed attachment, then
+  read mails of any kind. Unread mails are never removed to make room; with none removable the
+  insert is `MailError::Full`.
+- `expire_at` defaults to `sent_at` plus `expireDays` of the mail's `MailExcelConfigData` row, or
+  `mail.default_expire_days` (30) for free text. Expiry removes mails even with unclaimed items.
+- `Delete` skips mails whose attachment is `Unclaimed` and starred mails; skipped ids are absent
+  from the reply.
+- Claiming a collectible mail sets `Collected`, as `takeMailAttachment` does.
+
+Send (`R.multi.mail.send`), from the game's `SendMail` and `SendOverflowMail` executors (065)
+and from admin (035); `MailBody` mirrors 054's `OutgoingMail`:
+
+```proto
+message MailAttachment {
+  ItemCount item = 1;                  // 010's shared internal package: id and count
+  uint32 level = 2; uint32 promote_level = 3;
+}
+// config_id: a MailExcelConfigData row
+message MailTemplate { uint32 config_id = 1; repeated string arguments = 2; }
+message MailText { string title = 1; string content = 2; string sender = 3; }
+enum MailImportance { MAIL_IMPORTANCE_NONE = 0; MAIL_IMPORTANCE_NORMAL = 1;
+                      MAIL_IMPORTANCE_STARRED = 2; }
+message GlobalMailBin {          // store.proto
+  uint32 id = 1; MailBody mail = 2; uint64 begin_at_ms = 3; uint64 end_at_ms = 4;
+  uint64 created_before_ms = 5;   // accounts created at or after it never receive the mail
+}
+message MailBody {
+  oneof content { MailTemplate template = 1; MailText text = 2; }
+  repeated MailAttachment items = 3;   // at most 50, MailError::TooManyItems
+  uint32 expire_days = 4;              // 0: the template's expireDays or mail.default_expire_days
+  MailImportance importance = 5;
+}
+message SendMailReq {
+  uint32 to_uid = 1; MailBody mail = 2;
+  uint64 from_offline_op_seq = 3;      // 0: a plain send; else the 065 SendMail op it applies
+}
+// MAIL_FULL, PLAYER_NOT_EXIST, or SUCC
+message SendMailRsp { int32 retcode = 1; uint32 mail_id = 2; bool duplicate = 3; }
+```
+
+A send with `from_offline_op_seq` goes through `insert_from_op`; `duplicate` answers a seq
+already inserted. This is how `OfflineOpKind::SendMail` (4) is applied: multi consumes queue rows
+only through the recipient's game and never reads the `offline_op` table itself.
+
+- The recipient's game runs 015's queue as for every kind. `SendMail` has no `OfflineOpHandler`
+  (a handler is synchronous and cannot wait on multi); the runner's apply closure answers it
+  `OpOutcome::Handoff`, so `run` stops before the row as it stops before a rejected one.
+- The game glue sends `SendMailReq { to_uid, mail: op.send_mail.mail, from_offline_op_seq: seq }`
+  to the recipient's partition (`of_uid`) and returns the world task; no transaction is held
+  open while it waits.
+- `SUCC` or `duplicate`: on the world task, `OfflineOpCursor` moves to `seq` and `run` is called
+  again for the rest. `MAIL_FULL` or `PLAYER_NOT_EXIST`: the row is parked with the retcode as its
+  reason (015's park step, then the cursor moves). A broker failure: the cursor stays before the
+  row and the run ends; 015's next push, login or 60 s world timer retries it, and later rows wait
+  behind it.
+- The body is 065's `SendMail { MailBody mail = 1; }` in `offline_op.proto`, field 4 of
+  `OfflineOp`; `MailBody` is this plan's message above.
+
+Claim flow (`R.multi.mail.claim`), the only path that grants items:
+
+1. Lock the mailbox, `claim(ids, now, OfflineOpRequestId::random())`; nothing claimed replies
+   `{ claimed: [] }`. A mail already `Claiming` keeps its earlier request id.
+2. Save the mailbox with the mails `Claiming`. Failure: reply error, nothing granted.
+3. `offline::append(uid, request, OfflineOp::grant_items { items, reason: MAIL_ATTACHMENT })`
+   through dbgate, getting `seq`. A broker `Timeout` retries the same append with the same
+   `request` (agent: three tries, 1 s apart); a duplicate answers the original `seq`.
+4. `APPENDED` or `DUPLICATE`: `confirm(request)` and save. A definite refusal (`NoSuchPlayer`,
+   `QueueFull`, `TooLarge`): `unclaim(request)`, save, reply error. Still timing out after the
+   retries: keep `Claiming`, reply error, and hand the mailbox to the retry task (below), so the
+   items are granted exactly once whatever failed.
+5. Reply `{ claimed, seq, op }`. No push: the caller applies the op from the reply.
+
+The grant reaches the player through 015's offline op path, so it is exactly once: if the game
+dies before saving, the op is still queued and applied at next login.
+
+Stuck claims (`mail/retry.rs`): each mail partition keeps a set of uids whose mailbox holds a
+`Claiming` mail, filled at step 4 and when a loaded mailbox has one (a crash mid-claim). A
+background task, one per partition, walks the set every `mail.claim_retry_ms` (30 s, agent):
+under the mailbox lock it re-sends the append of each `Claiming` request with its stored id, then
+`confirm`s or `unclaim`s as in step 4 and saves; a mailbox whose revert save failed is retried
+the same way. A uid leaves the set when its mailbox holds no `Claiming` mail. The player's next
+claim still takes the same path, so a stuck claim settles whichever comes first; the task pushes
+`NewMailNotify` with the settled mails so an online client's mailbox updates, and the grant
+reaches the player through the offline op it appended.
+
+Global mail follows the official rule. The 3.4 server stores no global mail: the operator
+tool's `sendMail` (muipserver `RequestHandler::sendMail`, multiserver
+`MailHandler::addRedisMailByMuip`) addresses one uid per call, with an `effective_time`, an
+`expire_time` and a `ticket` that de-duplicates a resend, so a mail reaches the accounts that
+existed when the operator sent it and none created later. Open Shen keeps one stored record
+instead of a write per player and applies the same filter:
+
+- `R.multi.{part}.mail.global.send` (admin, partition 0) stores `GlobalMail { id, mail,
+  begin_at, end_at, created_before }` under `BlobKind::GlobalMail`; `created_before` defaults to
+  the send time and admin may set it (035 exposes it as the command's filter). It then publishes
+  `R.multi.mail.global.changed` (fan-out to every mail partition, which reloads the list) and
+  `R.game.mail.global` (`GlobalMailNotify { id }`).
+- A mailbox receives it on its next `list`, `send` or `claim` when the player was created before
+  `created_before` and `now` is inside `begin_at..end_at` (official `effective_time` and
+  `expire_time`). The game sends the creation time with each mailbox call (`created_ms` on
+  `GetMailsReq`, `ClaimMailsReq` and `UpdateMailsReq`, from 031); a send carries none and leaves
+  global delivery to the next of those.
+- `R.multi.{part}.mail.global.revoke` (partition 0) deletes it, and mailboxes that already hold a
+  copy keep it, as an official mail already delivered stays.
+
+### Social service
+
+State: `Slots<Uid, SocialRecord>`, `Slots<Uid, PlayerBrief>`, `Slots<ChatKey, Conversation>`.
+
+```rust
+pub struct SocialRecord {
+    pub friends: BTreeMap<Uid, Friendship>,
+    pub asks_in: BTreeMap<Uid, UnixMillis>,      // who asked this player
+    pub blacklist: BTreeSet<Uid>,
+    pub chat_peers: BTreeSet<Uid>,               // conversations that exist
+}
+pub struct Friendship { pub since: UnixMillis, pub remark: String }
+
+pub struct SocialLimits {
+    pub max_friends: usize,       // config social.max_friends, 45
+    pub max_asks: usize,          // config social.max_asks, 50
+    pub max_blacklist: usize,     // config social.max_blacklist, 50
+}
+
+/// Pure checks; the service applies the returned plan to both records.
+pub fn check_ask(from: Uid, from_rec: &SocialRecord, to: Uid, to_rec: &SocialRecord,
+    limits: &SocialLimits) -> Result<(), SocialError>;
+pub fn check_accept(me: Uid, me_rec: &SocialRecord, other: Uid, other_rec: &SocialRecord,
+    limits: &SocialLimits) -> Result<(), SocialError>;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum SocialError {
+    #[error("cannot target yourself")] SelfTarget,
+    #[error("no such player")] NoSuchPlayer,
+    #[error("already friends")] AlreadyFriends,
+    #[error("target is in your blacklist")] TargetBlocked,
+    #[error("you are in the target's blacklist")] BlockedByTarget,
+    #[error("your friend list is full")] OwnListFull,
+    #[error("target's friend list is full")] TargetListFull,
+    #[error("target has too many pending requests")] TargetAsksFull,
+    #[error("no request from that player")] NoRequest,
+    #[error("not friends")] NotFriends,
+}
+```
+
+`SocialError` maps to client retcodes in the reply (`Retcode` values from the base `retcode.proto`
+chosen by 066). A player "exists" for social purposes once a brief is stored, which happens at
+their first login (agent).
+
+The official limits are data: `SocialHandler` reads them from `CONST_VALUE_SOCIAL_CONFIG` through
+`getFriendLimitNum`, `getAskFriendLimitNum` and `getPlayerBlacklistNum`, whose bodies are not in
+hk4e-sources, so which of the 7.2 row's six params (`200, 50, 50, 30, 50, 10`) is which is
+unknown. Until the mapping is recovered from the 7.2 client (the friend list shows its cap), the
+limits are the config values above; once it is, the table's values become the defaults and config
+still overrides them.
+
+Friend operations lock both records in ascending uid order, writes in uid order. When both uids
+are in one partition that is `lock_pair`; across partitions the request is served by the
+partition of the lower uid (the game addresses it there), which locks its record, then asks the
+higher uid's partition to apply its half with `R.multi.{part}.social.peer.apply`
+(`PeerEditReq { edit, request_id }`, idempotent by `request_id`), which locks the other record.
+Locks are always taken low then high, so two players acting on each other never deadlock, and a
+failed peer half reverts the first as below.
+
+- Ask (`social.friend.ask`): `check_ask`; insert into `to.asks_in`; save `to`; push
+  `FriendAsked { from: brief }` to `to`. Blocked-by-target replies `Ok` and stores nothing, so a
+  blocked player learns nothing (agent).
+- Deal (`social.friend.deal`, accept or reject): reject removes the ask, saves, pushes nothing.
+  Accept runs `check_accept`, adds both friendships, removes asks both ways, saves the smaller
+  uid then the larger (locally or through `peer.apply`); if the second save fails the first is
+  reverted and saved. Push
+  `FriendAdded { brief }` to the asker.
+- Delete (`social.friend.delete`): remove both sides; push `FriendRemoved { uid }` to the other.
+- Block (`social.block.add`): delete the friendship if any (with its push), drop asks both ways,
+  add to the blacklist. `social.block.remove` only edits the caller.
+- Remark (`social.friend.remark`): edits the caller's `Friendship.remark`.
+
+Briefs: the game publishes `UpdatePlayerBriefNotify { uid, brief }` (topic, queue group multi) on
+login, logout and every change to a field below. Multi saves it write-through under the brief
+slot.
+
+```proto
+// stored as BriefBin; sent as PlayerBrief
+message PlayerBrief {
+  uint32 uid = 1; string nickname = 2; uint32 level = 3; uint32 world_level = 4;
+  string signature = 5; uint32 name_card_id = 6;
+  uint32 head_avatar_id = 7; uint32 head_costume_id = 8;
+  repeated ShowAvatar show_avatars = 9; repeated uint32 show_name_cards = 10;
+  uint32 birthday_month = 11; uint32 birthday_day = 12;
+  uint64 last_active_ms = 13;
+  MpSetting mp_setting = 14;          // enter freely, ask, refuse
+  repeated BriefStat stats = 15;      // achievements, abyss and theater records, by kind
+}
+message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
+message BriefStat { uint32 kind = 1; uint32 value = 2; }   // kinds enumerated by 066
+```
+
+`BriefStat` keeps multi's schema stable while 066 adds profile fields (agent); `SocialDetail`
+fields beyond the named ones are filled from it by 066.
+
+`social.brief.get` (`GetPlayerBriefsReq { viewer, uids }`, at most 100), served by the viewer's
+partition: stored briefs (its own, and the others' through `R.multi.{part}.social.brief.peek`,
+one request per partition holding some), one `locate` for online state, and for each uid the
+viewer's relation (`friend`, `blocked`, remark). Unknown uids are omitted. This serves profiles
+of offline players.
+
+Private chat:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChatKey { low: Uid, high: Uid }              // ChatKey::new sorts the pair
+pub struct ChatSeq(pub u32);
+pub struct ChatMessage { pub seq: ChatSeq, pub from: Uid, pub at: UnixMillis, pub body: ChatBody }
+pub enum ChatBody { Text(String), Icon(u32) }
+pub struct Conversation {
+    next_seq: u32,
+    messages: VecDeque<ChatMessage>,     // ring of social.chat_history (100)
+    read_low: ChatSeq, read_high: ChatSeq,   // last seq each side has read
+}
+impl Conversation {
+    pub fn append(&mut self, from: Uid, body: ChatBody, now: UnixMillis, keep: usize) -> ChatSeq;
+    pub fn page(&self, before: Option<ChatSeq>, count: usize) -> Vec<&ChatMessage>;
+    pub fn mark_read(&mut self, reader: Uid, key: ChatKey);
+    pub fn unread_for(&self, reader: Uid, key: ChatKey) -> u32;
+}
+```
+
+`social.chat.send` (`SendPrivateChatReq { from, to, body }`), served by the partition of the
+pair's lower uid: both must be friends and neither in the other's blacklist; text over
+`social.chat_text_max_bytes` (500) or empty is refused. Append, save the conversation; on the
+first message also add each to the other's `chat_peers` (two more writes, once per pair, the
+higher uid's through `peer.apply`). Reply `{ seq, at }`; push `ChatReceived { message }` to `to`
+if online. The sender's game echoes `PrivateChatNotify` to the sender itself (066). This is how
+chat crosses game servers: sender's game, multi, recipient's game. Chat addressed to the built-in
+command contact never leaves the game (034).
+
+History follows the official rule (`RedisOpSocialData::appendPrivateChat`): each message is
+pushed onto the pair's list, which is trimmed to the newest 100, with no expiry set; the official
+server also keeps each side's own list trimmed the same way. `social.chat_history` (100) is that
+count, and no age limit applies.
+
+`social.chat.pull` pages one conversation; `social.chat.recent` returns the last message and
+unread count of each `chat_peers` entry; `social.chat.read` (topic) marks read.
+
+### Offline operation service
+
+One queue (015's `offline_op` table, served by dbgate) carries both what the official server
+split into OfflineMsg (operator edits) and OfflineOp (player-to-player effects, GCG settle). So
+`MultiService::Offline` is one service and there is no separate offline message store (agent).
+
+```rust
+/// 029's `request_id`; random, never 0, reused on every retry of one logical append.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OfflineOpRequestId(NonZeroU64);
+
+/// Appends through dbgate; shared by the offline service, mail claims and gcg settles.
+pub async fn append(dbgate: &Broker, uid: Uid, request: OfflineOpRequestId, op: &OfflineOp)
+    -> Result<OfflineOpSeq, AppendError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppendError {
+    #[error("op is {0} bytes, over 64 KiB")] TooLarge(usize),
+    #[error("uid {0} has no player")] NoSuchPlayer(Uid),
+    #[error("queue for uid {0} is full")] QueueFull(Uid),
+    #[error("broker: {0}")] Broker(#[from] BrokerError),
+}
+```
+
+```proto
+message AddOfflineOpReq {
+  uint32 uid = 1; OfflineOp op = 2;
+  fixed64 request_id = 3;   // 0: multi draws one; a dead-letter replay passes replay_request
+}
+message AddOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; bool duplicate = 3; }
+```
+
+`offline_op.add`: `append` with the given `request_id` (a fresh random one when 0), then push
+`OfflineOpNotify { uid, seq }` if online, then reply `{ retcode, seq, duplicate }`. A replay of a
+parked op (015, admin) reuses the dead row's `replay_request`, so a retried replay is deduplicated
+by 029's unique `(uid, request_id)` and appends once; `duplicate` reports it. Reading and trimming
+the queue is the game's, straight to dbgate (`R.dbgate.offline_op.list` and `.trim`): it is part
+of the login load, and routing it through multi would add a hop and a dependency to every login
+(agent).
+
+### Calendar and activity service
+
+The region calendar holds every time window an operator controls at runtime (001): activity
+schedules (062), gacha banner windows (063) and battle pass seasons (064). Multi stores and
+serves the entries; the owning plan gives each kind its meaning.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ScheduleKind { Activity = 1, GachaBanner = 2, BattlePass = 3 }
+
+pub struct ScheduleEntry {
+    pub kind: ScheduleKind,
+    pub schedule_id: u32,        // activity schedule, banner schedule or battle pass schedule id
+    /// The kind's target id: the activity for `Activity`; 063 and 064 key by `schedule_id`.
+    pub activity_id: u32,
+    pub begin: UnixMillis, pub end: UnixMillis,
+    /// Operator-set; empty opens the entry for everyone. Read by 062 only.
+    pub open_conds: Vec<ActivityCondItem>,
+    pub origin: Origin,
+}
+pub enum Origin { Pack, Operator }
+
+pub struct Calendar { revision: u64, entries: Vec<ScheduleEntry> }
+impl Calendar {
+    /// Operator entries replace pack entries with the same kind and schedule id.
+    pub fn merge(pack: &[ScheduleEntry], operator: &[ScheduleEntry]) -> Self;
+    pub fn open_at(&self, kind: ScheduleKind, now: UnixMillis)
+        -> impl Iterator<Item = &ScheduleEntry>;
+}
+```
+
+- Pack entries (`Origin::Pack`), loaded from the pack at start: `Activity` from
+  `Server/ActivitySchedule` (`scheduleId`, `activityId`, `beginTime`, `endTime`; no 7.2 rows), and
+  `GachaBanner` from `Server/GachaBanner`'s `beginTime` and `endTime` keyed by its `scheduleId`
+  (the seeded rows, 063). `BattlePass` entries are operator-only. With no rows the calendar is
+  empty and nothing opens until an operator adds entries.
+- Operator entries (`Origin::Operator`) are runtime settings, stored as `BlobKind::Calendar`, set
+  and removed by `activity.calendar.set` and `activity.calendar.remove` (admin, 035). They replace
+  a pack entry with the same kind and schedule id, so an operator can end a banner early, extend
+  it or reopen it. The set validates the window (`begin < end`), the kind, and that only
+  `Activity` entries carry `open_conds`; the owner checks the rest when it applies the calendar
+  (062, 063, 064), logging and skipping an entry it cannot use.
+- Each change bumps `revision` and publishes `R.game.activity.changed` (fan-out,
+  `ActivityChangedNotify { revision }`); each game process refetches once with
+  `activity.global.get`, splits the entries by kind and calls, on each world:
+  `feature_activity::apply_calendar(world, revision, entries)` with the `Activity` entries mapped
+  one to one onto 062's `CalendarEntry { activity_id, schedule_id, begin, end, open_conds }`
+  (`kind` and `origin` dropped), `feature_gacha::apply_banner_windows(world, revision, ..)` and
+  `feature_shop::apply_battle_pass_windows(world, revision, ..)` with `(schedule_id, begin, end)`
+  of the `GachaBanner` and `BattlePass` entries.
+- Global activity data mirrors the official `t_activity_data`: one opaque blob per
+  `(activity_id, schedule_id)`, owned by 062's schema, read by `activity.data.get` and written by
+  `activity.data.update` with compare-and-set on its `data_version` (stale replies
+  `stale = true` with the stored blob, so the caller retries on fresh data).
+- The calendar and activity data are region-wide, served on partition 0.
+
+```proto
+// multi.proto in open-shen-transport: admin and the game send and read these
+message ScheduleEntryBin {
+  uint32 kind = 1; uint32 schedule_id = 2; uint32 activity_id = 3;
+  uint64 begin_ms = 4; uint64 end_ms = 5;
+  repeated ActivityCondItemBin open_conds = 6; uint32 origin = 7;
+}
+message ActivityCondItemBin { string type = 1; repeated uint32 param = 2; }  // 017's item
+// admin -> multi on partition 0; multi sets origin to Operator
+message SetCalendarEntriesReq { repeated ScheduleEntryBin entries = 1; }
+message ScheduleKeyBin { uint32 kind = 1; uint32 schedule_id = 2; }
+message RemoveCalendarEntriesReq { repeated ScheduleKeyBin keys = 1; }
+// SetCalendarEntriesRsp and RemoveCalendarEntriesRsp: { int32 retcode = 1; uint64 revision = 2; }
+
+// store.proto
+message CalendarBin { uint64 revision = 1; repeated open_shen.transport.ScheduleEntryBin entries = 2; }
+```
+
+`CalendarBin` stores the operator entries only; pack entries are rebuilt from the pack at start.
+`ScheduleEntryBin` is persisted inside it, so 010's lock file covers it.
+
+### Blueprint share-code index
+
+075 saves its own slots; this service only maps a share code to a published layout, so a friend
+or a stranger can look one up (official `HomeSearchBlueprint` and preview flows).
+
+```rust
+/// Ten decimal digits, the client's share code shape; parses back to the record key.
+pub struct ShareCode(u32);
+impl ShareCode {
+    pub fn parse(text: &str) -> Option<Self>;   // exactly ten ASCII digits
+    pub fn to_text(self) -> String;             // zero padded
+}
+```
+
+```proto
+message BlueprintBin {          // store.proto, BlobKind::Blueprint
+  uint32 owner_uid = 1; uint32 module_id = 2; uint32 scene_id = 3;
+  bytes arrangement = 4;        // HomeSceneArrangementInfo, base encoding, never decoded here
+  uint64 published_at_ms = 5;
+}
+message PublishBlueprintReq { uint32 uid = 1; uint32 module_id = 2; uint32 scene_id = 3;
+                              bytes arrangement = 4; }
+message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
+message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
+message LookupBlueprintRsp { int32 retcode = 1; BlueprintBin blueprint = 2; }
+message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
+message DeleteBlueprintRsp { int32 retcode = 1; }
+```
+
+- `publish`: draw a random `u32` key with `rand` until `load_multi_blob` finds none (agent: with
+  2^32 codes a retry is rare), save with `data_version` 1, answer the code. A
+  layout over 256 KiB is refused with `FAIL` (agent).
+- `lookup`: an unparsable or unknown code answers `HOME_BLUEPRINT_NOT_EXIST`; otherwise the record.
+  Whether a friend may copy it is 075's check, from the owner uid in the record.
+- `delete`: only the owner (`uid == owner_uid`), else `FAIL`; an unknown code is `SUCC`.
+- No cache (lookups are rare); every call goes to dbgate.
+
+### Subjects
+
+Lines for 011's catalogue. Delivery `Q` is the multi queue group of the partition. `{part}` is
+the partition number: `of_uid` of the record's owner for the player-keyed rows (the lower uid of
+the pair for friend operations and chat), 0 for the rows marked `(0)`. New lines are marked `+`.
+
+```
+  R.multi.{part}.<svc>.alive               rpc    Q  multi -> multi       ServiceAliveReq
+  R.multi.{part}.mail.list                 rpc    Q  game -> multi        GetMailsReq
+  R.multi.{part}.mail.send                 rpc    Q  game,admin -> multi  SendMailReq
+  R.multi.{part}.mail.update               rpc    Q  game -> multi        UpdateMailsReq
+  R.multi.{part}.mail.claim                rpc    Q  game -> multi        ClaimMailsReq
+  R.multi.{part}.mail.global.send          rpc    Q  admin -> multi       SendGlobalMailReq (0)
+  R.multi.{part}.mail.global.revoke        rpc    Q  admin -> multi       RevokeGlobalMailReq (0)
++ R.multi.mail.global.changed              topic  F  multi -> multi       GlobalMailChangedNotify
+  R.multi.{part}.social.friend.list        rpc    Q  game -> multi        GetFriendsReq
+  R.multi.{part}.social.friend.ask         rpc    Q  game -> multi        AskFriendReq
+  R.multi.{part}.social.friend.deal        rpc    Q  game -> multi        DealFriendReq
+  R.multi.{part}.social.friend.delete      rpc    Q  game,admin -> multi  DeleteFriendReq
+  R.multi.{part}.social.friend.remark      rpc    Q  game -> multi        SetFriendRemarkReq
+  R.multi.{part}.social.block.add          rpc    Q  game -> multi        AddBlacklistReq
+  R.multi.{part}.social.block.remove       rpc    Q  game -> multi        RemoveBlacklistReq
++ R.multi.{part}.social.peer.apply         rpc    Q  multi -> multi       PeerEditReq
+  R.multi.{part}.social.brief.get          rpc    Q  game -> multi        GetPlayerBriefsReq
++ R.multi.{part}.social.brief.peek         rpc    Q  multi -> multi       PeekBriefsReq
+  R.multi.{part}.social.brief.update       topic  Q  game -> multi        UpdatePlayerBriefNotify
+  R.multi.{part}.social.chat.send          rpc    Q  game -> multi        SendPrivateChatReq
+  R.multi.{part}.social.chat.pull          rpc    Q  game -> multi        PullPrivateChatReq
+  R.multi.{part}.social.chat.recent        rpc    Q  game -> multi        PullRecentChatReq
+  R.multi.{part}.social.chat.read          topic  Q  game -> multi        ReadPrivateChatNotify
+  R.multi.{part}.offline_op.add            rpc    Q  game,admin -> multi  AddOfflineOpReq
+  R.multi.{part}.activity.global.get       rpc    Q  game -> multi        GetGlobalActivityReq (0)
++ R.multi.{part}.activity.calendar.set     rpc    Q  admin -> multi       SetCalendarEntriesReq (0)
++ R.multi.{part}.activity.calendar.remove  rpc    Q  admin -> multi       RemoveCalendarEntriesReq (0)
+  R.multi.{part}.activity.data.get         rpc    Q  game -> multi        GetActivityDataReq (0)
+  R.multi.{part}.activity.data.update      rpc    Q  game -> multi        UpdateActivityDataReq (0)
+  R.multi.{part}.blueprint.publish         rpc    Q  game -> multi        PublishBlueprintReq (0)
+  R.multi.{part}.blueprint.lookup          rpc    Q  game -> multi        LookupBlueprintReq (0)
+  R.multi.{part}.blueprint.delete          rpc    Q  game -> multi        DeleteBlueprintReq (0)
+  R.game.{id}.push.mail                    topic  F  multi -> game        NewMailNotify
+  R.game.{id}.push.social                  topic  F  multi -> game        SocialPushNotify
+  R.game.{id}.push.offline_op              topic  F  multi -> game        OfflineOpNotify
+  R.game.mail.global                       topic  F  multi -> game        GlobalMailNotify
+  R.game.activity.changed                  topic  F  multi -> game        ActivityChangedNotify
+```
+
+`activity.calendar.set` replaces 011's `activity.schedule.set` and carries any entry kind. Prose
+here and in the feature plans names a multi subject without its `{part}` word
+(`R.multi.mail.send`); the caller always adds it.
+Removed from 011's catalogue: `R.multi.offline_msg.fetch` and `R.multi.offline_op.fetch` (reads go
+to dbgate, above). `SocialPushNotify` is a oneof of `FriendAsked`, `FriendAdded`,
+`FriendRemoved`, `ChatReceived`. `NewMailNotify { uid, repeated Mail mails }` carries the mails so
+the cache appends without a refetch. Every `Rsp` starts with `int32 retcode = 1` (010).
+
+### Game side
+
+Logic crates never see the broker, so each feature pushes an intent and the game executes it
+(032 mechanism 2). The glue lives in `src/open-shen-game/src/multi/` (agent; specified here
+because its contract is multi's, reconciled with 032 when 065, 066 and 062 are written):
+
+```rust
+/// Inserted into every world by the game; logic crates never name it.
+#[derive(Resource, Clone)]
+pub struct ServerCalls { broker: Broker, world: WorldHandle, tasks: TaskTracker }
+
+impl ServerCalls {
+    /// Sends now, runs `then` on the world task with the reply, then settles and flushes.
+    pub fn call<Q, R>(&self, route: Route<Q, R>, request: Q, context: Context,
+        then: impl FnOnce(&mut World, Result<R, BrokerError>) + Send + 'static)
+    where Q: Message + Send + 'static, R: Message + Send + 'static;
+    pub fn publish<M: Message + Send + 'static>(&self, route: TopicRoute<M>, message: M);
+}
+```
+
+- Executor shape: `fn exec_claim_mail(world: &mut World, intent: ClaimMail)` reads
+  `ServerCalls`, sends, and in `then` resolves the uid through `PlayerIndex`; a player who left
+  this world is dropped at `debug!`.
+- `ServerCalls` addresses each call with the `PartitionMap` it reads from node's server list
+  (refreshed with it): `of_uid` of the owning uid, the lower uid for pair operations, partition 0
+  for region-wide calls.
+- Pushes: one subscription per game process on each `R.game.{id}.push.*` subject;
+  `PlayerLocator::world_of(uid)` (031) then `WorldHandle::run` into the feature's apply function.
+- What each feature caches (none of it is saved; all of it is refetched on
+  `PlayerPhase::Spawned`): 065 `MailboxCache` (the mail list as last fetched, kept current by
+  `NewMailNotify` and its own replies); 066 `SocialCache` (friend and blacklist uid sets for co-op,
+  match and chat checks, pending ask count; briefs are fetched per request, never cached); 062
+  `ActivityCalendar`, 063's `BannerWindows` and 064's `BattlePassWindows` (one copy per world of
+  their kind's entries at the latest revision, filled by the calls above).
+- Offline queue: the glue's part of 015's runner forwards each `SendMail` handoff to
+  `mail.send` and resumes the run on the reply (above).
+- A request handler that waits on multi registers with `on_notify`, keeps the `HandlerCtx`, and
+  answers later with `Outbox::respond` (020), so the client's response still carries its
+  `client_seq`.
+
+### Configuration
+
+```rust
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MultiConfig {                 // [multi]
+    pub services: Vec<MultiService>,
+    pub partitions: u16,                 // region-wide count, 1
+    pub serve: Vec<Partition>,           // empty: every partition
+    pub cache_idle_ms: u64,
+    pub max_inflight: usize,
+    pub mail: MailConfig,                // [multi.mail]
+    pub social: SocialConfig,            // [multi.social]
+    pub r#match: MatchConfig,            // [multi.match], 037
+    pub gcg: GcgConfig,                  // [multi.gcg], 037
+}
+pub fn load_config(path: &Path) -> Result<MultiConfig, ConfigError>;   // 022's loader
+```
+
+```toml
+[multi]
+services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
+partitions = 1
+serve = []
+cache_idle_ms = 600000
+max_inflight = 256
+
+[multi.mail]
+default_expire_days = 30
+claim_retry_ms = 30000
+
+[multi.social]
+max_friends = 45        # until CONST_VALUE_SOCIAL_CONFIG's params are mapped (above)
+max_asks = 50
+max_blacklist = 50
+chat_history = 100      # official appendPrivateChat trim
+chat_text_max_bytes = 500
+```
+
+Mail caps are read from `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), which 017 loads
+as `ConstValues` in `Area::Item`, so multi loads `Area::Item` and `MailExcelConfigData` from the
+pack (016). Social limits are config until their table params are mapped (above).
+
+### Metrics
+
+Through the bootstrap crate's `/metrics` (022, 030), labelled by service and partition:
+requests and failures per subject, in-flight requests, cached slots, slot loads and evictions,
+stale saves, claims settled by the retry task and uids waiting in it, offline appends and their
+retries, pushes delivered and dropped, the calendar revision. 037 adds its pool and room gauges.
+
+## Persistence
+
+`multi_blob` (above), migration `0003_multi_blob.sql` for SQLite and Postgres. Blob payloads, all
+in `src/open-shen-multi/proto/store.proto`, package `open_shen.multi`, each with a golden test
+and an entry in 010's lock file: `MailboxBin` (with `applied_op_seq`), `GlobalMailBin`,
+`SocialBin`, `BriefBin`, `ChatBin`, `CalendarBin`, and 037's `RoomBin`. Shapes shared with other
+packages (`ItemCount`) come from 010's shared internal package.
+`ActivityData` blobs are opaque here. Offline ops are 015's `offline_op` rows. Nothing in a player
+save changes.
+
+## Events and intents
+
+Multi has no ECS. Game side: features push intents (`FetchMailbox`, `ClaimMail`, `SendFriendAsk`,
+`SendPrivateChat`, ... named by 065, 066, 062) executed by the game through `ServerCalls`; replies
+and pushes re-enter the world through `WorldHandle::run` as direct calls into the feature
+(mechanism 2, then a plain call on the same side).
+
+## Packets
+
+None from multi. Client packets are 065, 066 and 062's. Ordering this plan fixes: a mail claim's
+items are granted (item change notifies) before `GetMailItemRsp`, because the game applies the op
+before the feature responds.
+
+## Data
+
+`ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), `MailExcelConfigData` (`expireDays`,
+text hashes for template mails); both exist for 7.2 with real field names.
+`CONST_VALUE_SOCIAL_CONFIG` (7.2 `200, 50, 50, 30, 50, 10`): present, param meanings to recover.
+Calendar: `Server/ActivitySchedule` (overlay, no 7.2 rows), `Server/GachaBanner` (overlay,
+seeded fan-made rows, 063) for the pack entries; battle pass seasons have no pack source and
+are operator entries.
+
+## Tests
+
+Unit tests (pure modules):
+
+- `mailbox_ids_increase_and_are_never_reused_after_delete`
+- `making_room_removes_the_oldest_read_mail_without_unclaimed_items_first`
+- `an_unread_mailbox_at_the_cap_refuses_a_new_mail_with_full`
+- `collectible_mails_count_against_their_own_cap`
+- `expired_mails_are_removed_even_with_unclaimed_items`
+- `delete_skips_unclaimed_and_starred_mails`
+- `claim_merges_items_by_id_and_marks_only_unclaimed_unexpired_mails`
+- `claiming_a_collectible_mail_marks_it_collected`
+- `global_mail_is_delivered_once_and_only_inside_its_window`
+- `global_mail_skips_players_created_after_its_filter`
+- `an_offline_send_mail_op_is_inserted_once_per_seq`
+- `asking_a_full_target_fails_with_target_list_full`
+- `asking_someone_who_blocked_you_reports_success_and_stores_nothing`
+- `accepting_without_a_request_fails_with_no_request`
+- `blocking_a_friend_removes_the_friendship_on_both_sides`
+- `chat_key_orders_the_pair_so_both_sides_share_one_conversation`
+- `conversation_keeps_only_the_newest_history_messages`
+- `unread_count_drops_to_zero_after_mark_read`
+- `operator_entries_replace_pack_entries_with_the_same_kind_and_schedule_id`
+- `gacha_banner_rows_become_pack_entries_and_battle_pass_has_none`
+- `open_conds_on_a_non_activity_entry_are_refused`
+- `calendar_open_at_includes_begin_and_excludes_end`
+- `calendar_open_at_returns_only_the_asked_kind`
+- `uids_spread_over_partitions_by_modulo_and_partition_zero_holds_region_records`
+- `a_chat_lives_in_the_partition_of_its_lower_uid`
+- `every_store_blob_encoding_matches_the_golden_bytes`
+- `share_codes_are_ten_digits_and_parse_back_to_their_key`
+- `a_share_code_that_is_not_ten_digits_does_not_parse`
+
+Service tests on the in-process broker with a fake dbgate serving `R.dbgate.multi.*` from a map
+and the offline op subjects (time paused):
+
+- `a_failed_save_leaves_the_cached_mailbox_unchanged`
+- `a_claim_whose_append_is_refused_reverts_the_mailbox`
+- `a_timed_out_append_is_retried_with_the_same_request_id_and_grants_once`
+- `a_claim_left_claiming_resends_its_stored_request_id`
+- `the_retry_task_settles_a_stuck_claim_without_a_player_request`
+- `a_mailbox_loaded_with_a_claiming_mail_joins_the_retry_set`
+- `two_players_accepting_each_other_at_once_do_not_deadlock`
+- `an_accept_across_two_partitions_applies_both_halves_once`
+- `a_failed_peer_half_reverts_the_first_save`
+- `a_stale_blob_evicts_the_slot_and_answers_internal`
+- `idle_slots_are_swept_and_reloaded_on_next_use`
+- `a_second_multi_serving_the_same_mail_partition_refuses_to_start`
+- `a_multi_with_another_partition_count_refuses_to_start`
+- `briefs_of_uids_in_other_partitions_are_peeked_once_per_partition`
+- `offline_add_pushes_to_the_game_that_node_reports`
+- `an_offline_add_replayed_with_the_same_request_id_appends_once`
+- `a_send_mail_handoff_moves_the_cursor_only_after_multi_replies`
+- `a_send_mail_handoff_refused_with_mail_full_is_parked`
+- `the_game_glue_hands_each_calendar_kind_to_its_owner`
+- `chat_to_an_offline_friend_is_stored_and_not_pushed`
+
+Data crate: `multi_blobs_load_all_keys_of_one_owner_in_key_order`,
+`a_multi_blob_save_with_a_lower_version_is_stale`.
+
+In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
+
+- [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
+  badge appears without relogging, and claiming adds both items to the bag.
+- [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in again;
+  the items are in the bag once and the mail shows as claimed.
+- [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
+  request at once, accepts, and both friend lists show each other online.
+- [ ] **In-game:** with A and B friends on different game servers, A sends B a private message;
+  it appears in B's chat within a second, and after B logs out and A sends another, B sees it
+  with an unread badge at next login.
+- [ ] **In-game:** with B offline, open B's profile from A's friend list; nickname, signature,
+  name card and showcased characters match what B last had.
+- [ ] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B
+  reports sent but never reaches B.
+- [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
+  partitions become friends and chat; both lists and both histories match, and after restarting
+  one multi both still do.
+- [ ] **In-game:** send a global mail through admin; an existing account receives it at next
+  login, and an account created afterwards does not.
+
+## References
+
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  `multiserver/src/multiserver_app.cpp`, `multiserver/src/service/*_service.cpp`
+  (config-selected services, `Root.ServiceList`); `multiserver/src/handler/mail_handler.cpp`
+  (`ensureSpaceForNewMail`, `takeMailAttachment`, `addRedisMailByMuip`);
+  `multiserver/src/handler/social_handler.cpp` (`onServerAskAddFriendReq`,
+  `onServerDealAddFriendReq`, `onServerAddBlacklistReq`, `onServerPrivateChatReq`,
+  `fillFriendBriefData`, `getPlayerOnlineStatus`, `onSyncPlayerBriefNotify`; the limits through
+  `getFriendLimitNum`, `getAskFriendLimitNum`, `getPlayerBlacklistNum`);
+  `muipserver/src/handler/request_handler.api.hpp` (`RequestHandler::sendMail`: one uid per call,
+  `effective_time`, `expire_time`, `ticket`);
+  `multiserver/src/handler/offline_msg_handler.cpp`, `offline_op_handler.cpp` (two queues merged
+  here); `multiserver/src/handler/activity_handler.cpp`.
+- hk4e-sources: `hk4e_proto/src/server_only/cmd_mail.server.pb.cc`, `cmd_social.server.pb.cc`,
+  `cmd_offline_op.server.pb.cc`, `bin_common.server.pb.cc` (`MailBin`, `OfflineMsgBin`,
+  `OfflineOpBin`), `enum.server.pb.cc` (`MailUpdateOpType`).
+- hk4e-sources: `hk4e_common/src/redis_op_mail_data.cpp`, `redis_op_social_data.cpp`
+  (`appendPrivateChat`: RPUSH, LTRIM to the newest 100, no expiry), `redis_op_offline_op.cpp`
+  (what the official state is keyed by); `hk4e_data/src/txt_data_auto/ConstValueExcelConfig.gen.cpp`
+  (`CONST_VALUE_SOCIAL_CONFIG`).
+- hk4e-sources: `gameserver/src/player/mail/player_mail_comp.cpp`,
+  `gameserver/src/player/social/player_social_comp.cpp`,
+  `gameserver/src/player/player_offline_op_comp.cpp` (game-side caches and call sites).
+- Grasscutter: `src/main/java/emu/grasscutter/game/mail/Mail.java`, `MailHandler.java`;
+  `src/main/java/emu/grasscutter/game/friends/FriendsList.java`, `Friendship.java`,
+  `PlayerProfile.java`; `src/main/java/emu/grasscutter/game/chat/ChatSystem.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_mail.proto` (`MailData`),
+  `cmd_social.proto` (`FriendBrief`, `SocialDetail`, `ChatInfo`), `define.proto`
+  (`MailCollectState`).
+- animegamedata2: `ExcelBinOutput/ConstValueExcelConfigData.json`,
+  `ExcelBinOutput/MailExcelConfigData.json`.
+
+## Tasks
+
+- [ ] Report to the lead: 011 catalogue lines above in their partitioned form (added, renamed and
+  removed), `R.dbgate.multi.*` for 029, the `ServerCalls` glue for 032, the `partitions` endpoint
+  for 028, the calendar subjects, the global mail filter and the partition addressing for 035,
+  the creation time on the loaded player for 031, `OpOutcome::Handoff` for 015.
+- [ ] `open_shen_transport::multi`: `Partition`, `PartitionMap` and `from_servers`, tests first;
+  then multi's `partition.rs` count check and the per-partition guard in `service.rs`.
+- [ ] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
+  first against SQLite.
+- [ ] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
+  golden tests.
+- [ ] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
+- [ ] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
+- [ ] `push.rs` against a fake node serving `R.node.player.locate`.
+- [ ] `mail/mailbox.rs` and `mail/global.rs` tests with `todo!()` bodies, then implement.
+- [ ] `mail/service.rs`, including the claim flow, its revert test and its retry test, and
+  `insert_from_op` for 065's durable mails.
+- [ ] `mail/retry.rs`: the stuck-claim task, tests first.
+- [ ] `social/record.rs`, `brief.rs`, `chat.rs` tests, then implement.
+- [ ] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
+- [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
+  blacklist cap from the 7.2 client; make the table the default source once mapped.
+- [ ] `offline.rs`: `append` and the add handler.
+- [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the schedule kinds and the
+  pack entries; the glue's split by kind.
+- [ ] `metrics.rs` on the bootstrap registry.
+- [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
+  `BlueprintCall` in the multi glue (032 lists it).
+- [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
+- [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+None.
