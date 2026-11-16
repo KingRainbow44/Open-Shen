@@ -1170,45 +1170,48 @@ impl Codec<'_> {
         }
     }
 
-    /// Builds the payload from what `merge_` read; without the payload field it is always `Raw`.
+    /// Builds the payload from what `merge_` read; a version without the payload field reads none.
     fn payload_resolution(&self, w: &mut Writer, id: MessageId) {
         let message = self.schema.message(id);
         let Some((index, payload)) = message.payload_fields().next() else {
             return;
         };
+        if self.wire(id, payload.selector).is_none() {
+            return;
+        }
         let access = format!("m.{}", message.fields[index].rust_name);
         let path = self.payload_path(id, payload);
         let argument = self.paths.enumeration(self.schema, payload.argument);
-        if self.wire(id, index).is_none() {
-            if self.wire(id, payload.selector).is_some() {
-                w.open("if let ::core::option::Option::Some(argument) = payload_argument {");
-                w.line(format!(
-                    "{access} = {path}::Raw {{ argument: {argument}(argument), origin: 0, bytes: ::std::vec::Vec::new() }};"
-                ));
-                w.close("}");
-            }
-            return;
+        let has_body = self.wire(id, index).is_some();
+        let changed =
+            format!("payload_argument.is_some_and(|argument| argument != {access}.argument().0)");
+        // A chunk with only the selector keeps the earlier payload, as proto3 keeps absent bytes.
+        if has_body {
+            w.open(format!("if payload_body.is_some() || {changed} {{"));
+        } else {
+            w.open(format!("if {changed} {{"));
         }
+        w.line(format!(
+            "let argument = payload_argument.unwrap_or({access}.argument().0);"
+        ));
         let variants: Vec<_> = payload
             .variants
             .iter()
             .filter(|variant| self.has_payload_message(variant.message))
             .collect();
-        // A chunk with only the selector keeps the earlier payload, as proto3 keeps absent bytes.
-        w.open(format!(
-            "if payload_body.is_some() || payload_argument.is_some_and(|argument| argument != {access}.argument().0) {{"
-        ));
-        w.line(format!(
-            "let argument = payload_argument.unwrap_or({access}.argument().0);"
-        ));
         let binding = if variants.is_empty() {
             "body"
         } else {
             "mut body"
         };
-        w.line(format!(
-            "let {binding} = payload_body.unwrap_or_else(|| {RT}::Reader::new(&[]));"
-        ));
+        let empty = format!("{RT}::Reader::new(&[])");
+        if has_body {
+            w.line(format!(
+                "let {binding} = payload_body.unwrap_or_else(|| {empty});"
+            ));
+        } else {
+            w.line(format!("let {binding} = {empty};"));
+        }
         w.open(format!("{access} = match argument {{"));
         // A base payload carrying an origin is in that version's numbering, so it stays raw.
         let guard = if self.version {
