@@ -61,3 +61,5 @@ answer with its signed gate ticket.
   time); the region list and security file routes through the router.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
+- `tests/fixtures/region_list.b64`: The pinned base64 region list of
+  `region_list_golden_bytes_match_for_a_fixed_ec2b`.

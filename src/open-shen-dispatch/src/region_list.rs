@@ -189,10 +189,9 @@ mod tests {
         expected.extend_from_slice(&[0x32, custom.len() as u8]);
         expected.extend_from_slice(&custom);
         expected.extend_from_slice(&[0x38, 0x01]);
-        assert_eq!(
-            STANDARD.encode(rsp.encode_to_vec()),
-            STANDARD.encode(&expected)
-        );
+        assert_eq!(rsp.encode_to_vec(), expected);
+        let pinned = include_str!("../tests/fixtures/region_list.b64").trim();
+        assert_eq!(STANDARD.encode(&expected), pinned);
         assert_eq!(QueryRegionListHttpRsp::decode(&expected).unwrap(), rsp);
     }
 }
