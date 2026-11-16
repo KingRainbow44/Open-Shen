@@ -433,58 +433,57 @@ async fn s11(harness: Harness) {
 mod hub {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s1_publish_without_subscribers_succeeds() {
         s1(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s2_every_fanout_subscription_receives_one_copy() {
         s2(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s3_each_queue_group_gives_one_copy_to_one_member() {
         s3(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s4_one_brokers_messages_arrive_in_publish_order() {
         s4(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s5_request_resolves_with_the_first_reply() {
         s5(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s6_request_without_a_subscription_fails_with_no_responders() {
         s6(Harness::hub().await).await;
     }
 
-    /// Real time over a socket; the paused-time case runs over a duplex in `hub/client.rs`.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s7_request_to_a_silent_responder_times_out() {
-        s7(Harness::hub().await, Duration::from_millis(200)).await;
+        s7(Harness::hub().await, Duration::from_secs(5)).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s8_full_subscription_drops_for_that_subscription_only() {
         s8(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s9_payload_over_the_limit_fails_at_the_sender() {
         s9(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s10_broker_receives_its_own_publications() {
         s10(Harness::hub().await).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn s11_subscriptions_survive_a_reconnect() {
         s11(Harness::hub().await).await;
     }
