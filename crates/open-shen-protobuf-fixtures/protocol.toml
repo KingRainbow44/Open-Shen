@@ -1,0 +1,22 @@
+format = 1
+crate_prefix = "open_shen_protobuf_fixtures"
+
+[base]
+dir = "base/proto"
+shared = ["define.proto"]
+
+[[version]]
+name = "v98"
+client = "9.8"
+first_packets = ["PingReq"]
+entity_id_shift = 21
+entity_index_bits = 21
+client_entity_mark = 0
+
+[[version]]
+name = "v99"
+client = "9.9"
+first_packets = ["PingReq", "OnlyInV99Req"]
+entity_id_shift = 27
+entity_index_bits = 27
+client_entity_mark = 0

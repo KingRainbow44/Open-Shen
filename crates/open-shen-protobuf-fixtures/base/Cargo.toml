@@ -4,3 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+open-shen-protobuf = { workspace = true }
+thiserror = { workspace = true }
+
+[build-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+
+[dev-dependencies]
+open-shen-protobuf-compiler = { workspace = true }

@@ -1,0 +1,84 @@
+syntax = "proto3";
+package open_shen.proto;
+
+import "open_shen/options.proto";
+import "define.proto";
+
+enum EnterType {
+  ENTER_TYPE_NONE = 0;
+  ENTER_TYPE_SELF = 1;
+  ENTER_TYPE_2D = 2;
+}
+
+message PingReq {
+  option (open_shen.command) = 1;
+  uint32 client_time = 1;
+  uint32 seq = 2;
+  string text = 3;
+  optional uint32 maybe = 4;
+  map<uint32, string> names = 5;
+  repeated uint32 values = 6;
+  EnterType enter_type = 7;
+}
+
+message PingRsp {
+  option (open_shen.command) = 2;
+  int32 retcode = 1;
+  uint32 client_time = 2;
+}
+
+message AvatarInfo {
+  uint64 guid = 1;
+  string name = 2;
+}
+
+message SceneEntityInfo {
+  message Motion {
+    float speed = 1;
+  }
+
+  uint32 entity_id = 1 [(open_shen.entity_id) = true];
+  Vector pos = 2;
+  repeated uint32 guest_ids = 3 [(open_shen.entity_id) = true];
+  map<uint32, uint32> owners = 4 [(open_shen.entity_id) = true];
+  oneof entity {
+    AvatarInfo avatar = 5;
+    uint32 monster_id = 6;
+  }
+  Motion motion = 7;
+}
+
+message SceneEntityAppearNotify {
+  option (open_shen.command) = 3;
+  repeated SceneEntityInfo entity_list = 1;
+  uint32 appear_type = 2;
+}
+
+message EnterSceneDoneRsp {
+  option (open_shen.command) = 4;
+  int32 retcode = 1;
+  uint32 enter_scene_token = 2;
+  uint32 host_entity_id = 3 [(open_shen.entity_id) = true];
+}
+
+message TreeNode {
+  uint32 value = 1;
+  TreeNode left = 2;
+  repeated TreeNode children = 3;
+}
+
+message TreeNotify {
+  option (open_shen.command) = 5;
+  TreeNode root = 1;
+}
+
+message OnlyInV99Req {
+  option (open_shen.command) = 6;
+  uint32 a = 1;
+}
+
+message QueryRegionRsp {
+  option (open_shen.standalone) = true;
+  int32 retcode = 1;
+  string region = 2;
+}
