@@ -51,7 +51,7 @@ impl GateTicket {
         format!("{body}:{sig}")
     }
 
-    /// Checks the signature against the server key's public half before reading the fields.
+    /// Version and region are checked only after the signature verifies.
     pub fn parse(text: &str, server: &rsa::PublicKey) -> Result<Self, TicketError> {
         if text.is_empty() {
             return Err(TicketError::Empty);
