@@ -14,3 +14,4 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
   `ConfigError`.
 - `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
 - `src/lib.rs`: Re-exports only.
+- `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default.
