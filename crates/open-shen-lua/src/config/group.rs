@@ -13,7 +13,7 @@ pub struct GroupScript {
     pub npcs: Vec<NpcScript>,
     pub gadgets: Vec<GadgetScript>,
     pub regions: Vec<RegionScript>,
-    /// Gallery revive points among them (051).
+    /// Gallery revive points among them.
     pub points: Vec<PointScript>,
     pub triggers: Vec<TriggerScript>,
     pub variables: Vec<VariableScript>,
@@ -97,7 +97,7 @@ pub struct RegionScript {
     pub height: Option<f32>,
     pub point_array: Vec<Vec2>,
     pub area_id: Option<u32>,
-    /// Group vision types inside the region (040, 046).
+    /// Group vision types inside the region.
     pub vision_type_list: Vec<u32>,
 }
 

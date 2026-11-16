@@ -3,8 +3,7 @@ use open_shen_types::{EntityId, GroupId, Uid};
 
 const HOST_KEY: &str = "__open_shen_host";
 
-/// `None` is written to the Lua table as 0, which is what scripts compare against.
-/// Entity ids go in as 003's version-neutral value, never a client version's shifted layout.
+/// `None` reads as 0 in Lua; entity ids are version-neutral, never a client's shifted layout.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ContextFields {
     pub uid: Option<Uid>,

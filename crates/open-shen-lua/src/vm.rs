@@ -17,7 +17,7 @@ use crate::error::{BudgetExhausted, Failure, LuaError, classify};
 use crate::extract::TableReader;
 use crate::sandbox::{self, SandboxSpec};
 
-/// `[game.lua]` (030).
+/// The `[game.lua]` config section.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default)]
 pub struct VmLimits {
@@ -178,7 +178,7 @@ impl Vm {
         self.reported(path, result)
     }
 
-    /// Runs a chunk into a kept environment and returns a reader over it (048, 058).
+    /// Runs a chunk into a kept environment and returns a reader over it.
     pub fn load_chunk(&mut self, key: ChunkKey, path: &str) -> Result<TableReader, LuaError> {
         if let Some(chunk) = self.chunks.get(&key) {
             return Ok(TableReader::root(chunk.env.clone(), &chunk.path));

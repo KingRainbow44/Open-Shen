@@ -4,7 +4,7 @@ use std::path::Path;
 use open_shen_lua::{ChunkKey, ConstTable, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_types::{BlockId, GroupId, SceneId};
 
-/// Stand-ins until 046 and 048 supply these; every member reads as `UNKNOWN_CONSTANT`.
+/// Stand-ins with no members, so every member reads as `UNKNOWN_CONSTANT`.
 const CONSTANT_TABLES: [&str; 4] = ["EventType", "GadgetState", "RegionShape", "VisionLevelType"];
 
 enum SceneFile {

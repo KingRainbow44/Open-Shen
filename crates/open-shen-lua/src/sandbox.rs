@@ -15,7 +15,7 @@ pub struct ConstTable {
     pub members: &'static [(&'static str, i64)],
 }
 
-/// Constant tables come from the plans that own them (046, 048).
+/// Constant tables come from the crates that own their values; this one knows none.
 #[derive(Default)]
 pub struct SandboxSpec {
     pub constants: Vec<ConstTable>,
