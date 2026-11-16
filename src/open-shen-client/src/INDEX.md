@@ -1,0 +1,49 @@
+# Index of `src/`
+
+The crate's modules. Everything outside `win/` is pure and tested on Linux; `win/` builds only
+for Windows.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `config.rs`: `PatchConfig` (`config.toml`, `--ps-addr`, `--ps-port`), `Origin`, `Scheme`,
+  `Domain`, `Console`.
+- `keys.rs`: `PatchKeys`, the embedded keys, `parse_patch_config` for `/starlight/patchConfig`,
+  `server_key_blob_from_pem`, `fingerprint`.
+- `lib.rs`: Module list only.
+- `pattern.rs`: `Pattern`, hex byte signatures with `?` wildcards, `find_all`.
+- `pe.rs`: `PeHeaders` and `SectionHeader`, the AMD64 PE section table.
+- `redirect.rs`: `rewrite_url`, `host_is_redirected`, `is_blocked_dispatch_host`, `secure_flag`.
+- `scan.rs`: `resolve`, `ScanReport`; a signature resolves only when it matches exactly once.
+- `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.
+- `syscall.rs`: `protect_stub_head`, a system call stub rebuilt from its neighbour.
+- `win/dns.rs`: `getaddrinfo` detour; the two global dispatch hosts resolve to `0.0.0.0`.
+- `win/fetch.rs`: `GET /starlight/patchConfig` over WinHTTP, http then https, 3 s per WinHTTP
+  phase; any failure falls back to the embedded keys.
+  - [ ] **In-game:** run the servers with a `crypto.keys_dir` holding a freshly generated RSA-2048
+    key set and the same unmodified DLL; the patch log names the fetched keys and login works.
+- `win/hooks.rs`: `install`: resolves every site and export, `InstallError`, then one `Transaction`
+  committed with every other thread suspended.
+- `win/log.rs`: Tracing to `open-shen-patch.log` beside the executable, plus a console on
+  `console = "shown"`.
+- `win/memprotect.rs`: Rebuilds the head of the hooked `NtProtectVirtualMemory` from
+  `NtQuerySection`, or `NtPulseEvent` under Wine.
+- `win/mod.rs`: `DllMain`, the init thread (config, log, keys, memprotect, hooks) and the failure
+  path: `MessageBoxW` naming the failed sites, then `ExitProcess(1)`.
+  - [ ] **In-game:** deploy the DLL with no `config.toml` and no server running and start the
+    client; `open-shen-patch.log` appears in the game folder, names the embedded keys with
+    fingerprint `c2fa85c0e7092238`, lists every Required site as installed, and the client shows a
+    network error instead of reaching an official server.
+  - [ ] **In-game:** start the client with `--ps-addr 127.0.0.2 --ps-port 8081` and a server
+    listening there; the log shows that origin and login works.
+  - [ ] **In-game:** restore `Astrolabe.dll.orig`; the client starts as before the patch.
+- `win/winhttp.rs`: `WinHttpConnect`, `WinHttpOpenRequest` and `WinHttpCloseHandle` detours: a
+  redirected domain connects to the origin, with the secure flag cleared for an http origin.
+  - [ ] **In-game:** on the login screen use the account login dialog; the log shows
+    `WinHttpConnect` redirected to the origin with the secure flag stripped, and sdk answers it.
+  - [ ] **In-game:** with the compose proxy serving HTTPS on a domain and `config.toml` set to
+    that address with `https = true` and port 443, log in; the secure flag is kept and login
+    succeeds.

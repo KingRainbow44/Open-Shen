@@ -1,0 +1,125 @@
+//! `DllMain` and the init sequence; nothing here runs under the loader lock.
+
+mod dns;
+mod fetch;
+mod hooks;
+mod log;
+mod memprotect;
+mod winhttp;
+
+use std::ffi::c_void;
+use std::path::Path;
+use std::{env, fs, panic, thread};
+
+use tracing::{error, info};
+use windows_sys::Win32::Foundation::{HINSTANCE, TRUE};
+use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
+use windows_sys::Win32::System::Threading::ExitProcess;
+use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+use windows_sys::core::BOOL;
+
+use crate::config::PatchConfig;
+use crate::keys::fingerprint;
+
+use self::hooks::InstallError;
+
+/// The client calls this as it loads the DLL in place of its own `Astrolabe.dll`.
+///
+/// # Safety
+/// Called by the Windows loader only.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c_void) -> BOOL {
+    if reason != DLL_PROCESS_ATTACH {
+        return TRUE;
+    }
+    // Without the init thread nothing gets patched, so the load is refused.
+    BOOL::from(
+        thread::Builder::new()
+            .name("open-shen-patch".into())
+            .spawn(run)
+            .is_ok(),
+    )
+}
+
+/// A panic in `init` would end only this thread and leave the game running unpatched.
+fn run() {
+    panic::set_hook(Box::new(|info| error!("{info}")));
+    let game_dir = env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
+    if panic::catch_unwind(|| init(&game_dir)).is_err() {
+        exit_with_message("The patch failed to start.", &log::path(&game_dir));
+    }
+}
+
+fn init(game_dir: &Path) {
+    let config_text = fs::read_to_string(game_dir.join("config.toml")).ok();
+    let (mut config, config_error) = PatchConfig::load(config_text.as_deref());
+    let args: Vec<String> = env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let args_error = config.apply_args(&args).err();
+
+    let log_path = log::init(game_dir, config.console);
+    let origin = config.origin();
+    info!(
+        "open-shen-client {} patching onto {}",
+        env!("CARGO_PKG_VERSION"),
+        origin.url()
+    );
+    if let Some(e) = config_error {
+        error!("{e}; using the defaults");
+    }
+    if let Some(e) = args_error {
+        error!("command line: {e}; ignoring the rest of the overrides");
+    }
+
+    let keys = fetch::fetch(&config);
+    info!(
+        "keys: {:?}, server key {}",
+        keys.source,
+        fingerprint(&keys.server)
+    );
+
+    memprotect::restore();
+
+    match hooks::install(&config) {
+        Ok(count) => info!("patched: {count} hooks"),
+        Err(failures) => fail(&failures, &log_path),
+    }
+}
+
+/// Nothing is hooked yet when this runs: the transaction is the last step of `install`.
+fn fail(failures: &[InstallError], log_path: &Path) -> ! {
+    for failure in failures {
+        error!("{failure}: this client build is not supported by the patch");
+    }
+    let listed: Vec<String> = failures.iter().map(ToString::to_string).collect();
+    let message = format!(
+        "This client build is not supported by the patch.\n\n{}",
+        listed.join("\n")
+    );
+    exit_with_message(&message, log_path)
+}
+
+fn exit_with_message(message: &str, log_path: &Path) -> ! {
+    let text = wide(&format!("{message}\n\nLog: {}", log_path.display()));
+    let caption = wide("Open Shen");
+    // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            caption.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        )
+    };
+    // SAFETY: ends the process; nothing on this thread needs unwinding first.
+    unsafe { ExitProcess(1) }
+}
+
+/// NUL-terminated UTF-16 for the `W` APIs.
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}

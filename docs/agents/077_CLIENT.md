@@ -143,8 +143,8 @@ SHA-256 sums pinned below.
 
 The client keeps its server public key as a 2048-bit PKCS#1 `RSAPublicKey` and writes the
 `30 82` SEQUENCE header itself; the patch supplies the remaining 268 bytes, which are `01 0a`
-(length) + `02 82 01 01 00` + 256 modulus bytes + `02 03 01 00 01`. Only RSA-2048 with e = 65537
-produces exactly 270 DER bytes.
+(length) + `02 82 01 01 00` + 256 modulus bytes + `02 03 01 00 01`. The length alone proves
+nothing (e = 65539 also gives 270 bytes), so the parser checks that head and that tail.
 
 ```rust
 pub const SERVER_KEY_BLOB_LEN: usize = 268;
@@ -184,7 +184,7 @@ pub enum KeyError {
     Base64(&'static str),
     #[error("checkSignKey is not an SPKI PEM public key")]
     Pem,
-    #[error("server key encodes to {0} PKCS#1 bytes; the client takes 270 (RSA-2048, e = 65537)")]
+    #[error("server key ({0} PKCS#1 bytes) is not RSA-2048 with e = 65537")]
     ServerKeyShape(usize),
 }
 ```
@@ -337,7 +337,8 @@ while code is written. Hooks are never removed; they live as long as the process
 
 ```rust
 pub struct SectionView<'a> { pub bytes: &'a [u8], pub rva: u32 }
-pub enum Resolution { Found { rva: u32, candidate: usize }, Missing, Ambiguous { rvas: Vec<u32> } }
+pub enum Resolution { Found { rva: u32, candidate: usize }, Missing,
+                      Ambiguous { candidate: usize, rvas: Vec<u32> } }
 pub struct SiteReport { pub signature: &'static Signature, pub resolution: Resolution }
 pub struct ScanReport { pub sites: Vec<SiteReport> }
 
@@ -462,7 +463,8 @@ loads it, and the repository holds no client executable names (human). Init, in 
    calls to make code writable; rebuild its first 8 bytes from the neighbouring system call stub
    (`NtQuerySection`, or `NtPulseEvent` under Wine, detected by the `wine_get_version` export) with
    `syscall::protect_stub_head`, which keeps the neighbour's bytes and decrements the system call
-   number in byte 4.
+   number in byte 4, and gives `None` for a neighbour that does not start `4C 8B D1 B8`. A head
+   that already matches is not rewritten.
 5. Read `PeHeaders` at the module base; for each `Signature` in table order, view the section at
    `base + virtual_address` for `mapped_len` bytes, `resolve`, and log the `SiteReport`. Load
    `ws2_32.dll` and `winhttp.dll` and look up the four exports.
@@ -663,18 +665,18 @@ README-level description only.
 
 ## Tasks
 
-- [ ] `Cargo.toml`: crate types `cdylib` and `rlib`, the dependencies above (detour and
+- [x] `Cargo.toml`: crate types `cdylib` and `rlib`, the dependencies above (detour and
   windows-sys under `[target.'cfg(windows)'.dependencies]`); `INDEX.md` with the Windows target
   step.
-- [ ] `build.rs` and `keys.rs`: the golden key tests with `todo!()` bodies, watch them fail, then
+- [x] `build.rs` and `keys.rs`: the golden key tests with `todo!()` bodies, watch them fail, then
   the build script and the parsers (after 004 has committed `resources/keys/`).
-- [ ] `config.rs` and `config.example.toml`: tests, then implementation.
-- [ ] `pattern.rs` and `sites.rs`: tests, then implementation.
-- [ ] `pe.rs` and `scan.rs`: tests on hand-built images, then implementation.
+- [x] `config.rs` and `config.example.toml`: tests, then implementation.
+- [x] `pattern.rs` and `sites.rs`: tests, then implementation.
+- [x] `pe.rs` and `scan.rs`: tests on hand-built images, then implementation.
 - [ ] Derive every signature from the 7.2 client, cross-check the il2cpp ones against the metadata
   method table, and confirm the `ServerKeyLoad` registers and relocatable bytes; `examples/scan.rs`
   reports every site `ok`; record the report in `INDEX.md`.
-- [ ] `redirect.rs` and `syscall.rs`: tests, then implementation.
+- [x] `redirect.rs` and `syscall.rs`: tests, then implementation.
 - [ ] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks` with the register stub, `dns`,
   `security`, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
@@ -683,4 +685,47 @@ README-level description only.
 
 ## Open questions
 
-None.
+Raised by the review of the first build; the code keeps the plan's behaviour until answered.
+
+- The fetch tries `http` first even when `https = true`. A TLS listener such as 038's Caddy
+  answers plain HTTP with a 400, which ends the fetch, so an HTTPS deployment always gets the
+  embedded keys. It is also a downgrade: whoever answers the plain request first supplies the
+  server and SDK keys the client then trusts, against principle 3. Should `https = true` try
+  `https` first, or only?
+- `ServerKeyLoad` and `SignCheck` have no signature: the 7.2 `.text` holds no plain RSA key
+  (`RSA1`, PKCS#1 or SPKI DER), so finding the two routines needs a disassembly pass of its own,
+  which also has to name the key registers and the `SignCheck` signature and success value. Until
+  then every start takes the failure path. Who does that pass, and are `security.rs` and
+  `http.rs` built before it?
+- WinHTTP has no per-request timeout: 3 s applies to each of resolve, connect, send and receive,
+  so one attempt can take about 12 s while the game runs unhooked. Is that acceptable, or how
+  should the 3 s be split?
+- `WriteProcessMemory` makes the stub writable through `NtProtectVirtualMemory`, the function the
+  protector hooked. Every user-mode route does, and a direct system call breaks under Wine. Settle
+  this after the first in-game run shows whether the repair succeeds?
+- The failure path's `MessageBoxW` blocks only the init thread, so the client keeps running
+  unhooked until the box is closed. Exit first, suspend the game's threads, or keep the order?
+- `DllMain` returns FALSE when the init thread cannot start, where this plan says TRUE. Which?
+- The client's own `Astrolabe.dll` exports 38 `Astrolabe_*` functions the game calls by P/Invoke;
+  `openshen.dll` exports none of them. Forward them to `Astrolabe.dll.orig`, or load the patch
+  some other way?
+- `rewrite_url` keeps a query or fragment that follows the authority directly
+  (`https://hoyoverse.com?lang=en` gives `<origin>?lang=en`), where the redirect rules say "the
+  bare origin". Keep it?
+- The `win/http.rs` and `win/security.rs` in-game checks have no file to sit under yet, and the
+  index check refuses a dead path. Record them under another entry now, or with those files?
+
+## Progress
+
+- [11-16-2026] (06:55:09) Review fixes on `feat/client-connect-patch`: `checkSignKey` must have
+  the RSA-2048, e = 65537 head and tail; `Pattern::parse` refuses `+1`; addresses refuse empty
+  labels and a leading or trailing `-`, and `port = 0` in the file is an error; `Ambiguous` names
+  its candidate; the build script watches `resources/keys/` as a folder; an unreadable response
+  ends the fetch; hook errors name their own target and a failed commit is `InstallError::Commit`;
+  the stub rebuild refuses a neighbour that is not a stub; a panic in init reaches the failure
+  box; `server_key_load_is_never_hooked_at_the_function_entry` guards the unrecovered offset.
+- [11-16-2026] (07:46:25) Signatures for the four il2cpp sites, from the method addresses of the
+  7.2 metadata dump: `PtrToStringAnsi` `0x19c54ad0`, `SdkRsaEncrypt`
+  (`MiHoYo.SDK.SDKUtil.RSAEncrypt`) `0x199af3d0`, `MakeInitialUrl` `0x1a378620`, `BrowserLoadUrl` (`Browser.LoadURL(string, bool)`)
+  `0x1a3983f0`, each `ok` in `scan`; call, jump and RIP-relative displacements are wildcards.
+  `ServerKeyLoad` and `SignCheck` are still `MISSING` (open questions).
