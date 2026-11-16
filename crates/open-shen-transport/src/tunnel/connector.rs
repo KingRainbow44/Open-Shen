@@ -51,12 +51,26 @@ pub struct TunnelConnector {
 struct ConnectorInner {
     broker: Broker,
     config: TunnelDialConfig,
-    pool: Mutex<HashMap<ServerId, Arc<AsyncMutex<Entry>>>>,
+    pool: Mutex<HashMap<ServerId, Arc<Entry>>>,
     events: mpsc::Sender<(ServerId, TunnelEvent)>,
 }
 
+/// `slot` is only ever locked briefly, so `forward` never waits on a negotiation.
 #[derive(Default)]
 struct Entry {
+    slot: Mutex<Slot>,
+    /// Held across negotiation, so concurrent `get`s for one game share one.
+    negotiation: AsyncMutex<()>,
+}
+
+impl Entry {
+    fn slot(&self) -> MutexGuard<'_, Slot> {
+        self.slot.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[derive(Default)]
+struct Slot {
     state: State,
     failures: u32,
 }
@@ -88,8 +102,8 @@ impl TunnelConnector {
     /// Returns the open tunnel to `game`, negotiating one if none is open.
     pub async fn get(&self, game: ServerId) -> Result<TunnelTx, TunnelError> {
         let entry = self.inner.entry(game);
-        let mut entry = entry.lock().await;
-        match &entry.state {
+        let _negotiation = entry.negotiation.lock().await;
+        match &entry.slot().state {
             State::Open(tx) if !tx.is_closed() => return Ok(tx.clone()),
             State::Draining(_) => return Err(TunnelError::Draining),
             State::Backoff(until) if Instant::now() < *until => {
@@ -98,18 +112,20 @@ impl TunnelConnector {
             State::Absent | State::Open(_) | State::Backoff(_) => {}
         }
         let inner = &self.inner;
-        match negotiate(&inner.broker, game, &inner.config).await {
+        let negotiated = negotiate(&inner.broker, game, &inner.config).await;
+        let mut slot = entry.slot();
+        match negotiated {
             Ok(tunnel) => {
                 let tx = tunnel.tx.clone();
-                entry.state = State::Open(tx.clone());
-                entry.failures = 0;
+                slot.state = State::Open(tx.clone());
+                slot.failures = 0;
                 let events = inner.events.clone();
                 tokio::spawn(forward(Arc::downgrade(inner), events, game, tunnel));
                 Ok(tx)
             }
             Err(error) => {
-                entry.failures += 1;
-                entry.state = State::Backoff(Instant::now() + backoff(entry.failures));
+                slot.failures += 1;
+                slot.state = State::Backoff(Instant::now() + backoff(slot.failures));
                 counter!("tunnel_negotiation_failures_total", "reason" => failure_label(&error))
                     .increment(1);
                 debug!("tunnel to game {} failed: {error}", game.get());
@@ -118,14 +134,10 @@ impl TunnelConnector {
         }
     }
 
-    /// Skips games whose entry is mid-negotiation.
     pub fn open_tunnels(&self) -> Vec<ServerId> {
         let mut open = Vec::new();
         for (game, entry) in self.inner.pool().iter() {
-            let Ok(entry) = entry.try_lock() else {
-                continue;
-            };
-            if matches!(&entry.state, State::Open(tx) if !tx.is_closed()) {
+            if matches!(&entry.slot().state, State::Open(tx) if !tx.is_closed()) {
                 open.push(*game);
             }
         }
@@ -135,11 +147,11 @@ impl TunnelConnector {
 }
 
 impl ConnectorInner {
-    fn pool(&self) -> MutexGuard<'_, HashMap<ServerId, Arc<AsyncMutex<Entry>>>> {
+    fn pool(&self) -> MutexGuard<'_, HashMap<ServerId, Arc<Entry>>> {
         self.pool.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn entry(&self, game: ServerId) -> Arc<AsyncMutex<Entry>> {
+    fn entry(&self, game: ServerId) -> Arc<Entry> {
         self.pool().entry(game).or_default().clone()
     }
 }
@@ -147,9 +159,7 @@ impl ConnectorInner {
 impl Drop for ConnectorInner {
     fn drop(&mut self) {
         for entry in self.pool().values() {
-            if let Ok(entry) = entry.try_lock()
-                && let State::Open(tx) | State::Draining(tx) = &entry.state
-            {
+            if let State::Open(tx) | State::Draining(tx) = &entry.slot().state {
                 tx.close();
             }
         }
@@ -242,10 +252,7 @@ async fn forward(
         if matches!(event, TunnelEvent::GoAway | TunnelEvent::Lost(_))
             && let Some(inner) = inner.upgrade()
         {
-            let entry = inner.entry(game);
-            drop(inner);
-            let mut entry = entry.lock().await;
-            update_state(&mut entry, &tx, &event);
+            update_state(&mut inner.entry(game).slot(), &tx, &event);
         }
         if events.send((game, event)).await.is_err() {
             tx.close();
@@ -253,17 +260,17 @@ async fn forward(
     }
 }
 
-fn update_state(entry: &mut Entry, tx: &TunnelTx, event: &TunnelEvent) {
-    match (&entry.state, event) {
+fn update_state(slot: &mut Slot, tx: &TunnelTx, event: &TunnelEvent) {
+    match (&slot.state, event) {
         (State::Open(open), TunnelEvent::GoAway) if open.same_tunnel(tx) => {
-            entry.state = State::Draining(tx.clone());
+            slot.state = State::Draining(tx.clone());
         }
         (State::Open(open), TunnelEvent::Lost(_)) if open.same_tunnel(tx) => {
-            entry.failures = 1;
-            entry.state = State::Backoff(Instant::now() + FIRST_BACKOFF);
+            slot.failures = 1;
+            slot.state = State::Backoff(Instant::now() + FIRST_BACKOFF);
         }
         (State::Draining(draining), TunnelEvent::Lost(_)) if draining.same_tunnel(tx) => {
-            entry.state = State::Absent;
+            slot.state = State::Absent;
         }
         _ => {}
     }
@@ -373,6 +380,37 @@ mod tests {
         assert_eq!(next_lost(&mut events).await, LostReason::PeerClosed);
         assert!(connector.get(GAME).await.is_err());
         assert_eq!(backoff_after(&connector).await, FIRST_BACKOFF);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_negotiation_in_progress_does_not_hold_back_the_old_tunnels_lost() {
+        let bus = InProcessBus::new();
+        let mut listener = listener(&bus).await;
+        let (connector, mut events) = connector(&bus);
+        let old = connector.get(GAME).await.unwrap();
+        let _game_side = listener.accept().await.unwrap();
+        drop(listener);
+        let game = broker(&bus, ServiceKind::Game, GAME.get());
+        let route = game.route_to(&game::TUNNEL_OPEN, GAME);
+        let mut silent = game.serve(&route, Delivery::Fanout).await.unwrap();
+        tokio::spawn(async move {
+            let mut unanswered = Vec::new();
+            while let Some(request) = silent.next().await {
+                unanswered.push(request);
+            }
+        });
+        old.close();
+        let quick = Duration::from_secs(1);
+        let (renegotiated, lost) =
+            tokio::join!(connector.get(GAME), timeout(quick, next_lost(&mut events)));
+        assert_eq!(
+            lost.expect("Lost waited on the negotiation"),
+            LostReason::LocalClose
+        );
+        assert!(matches!(
+            renegotiated,
+            Err(TunnelError::Negotiate(BrokerError::Timeout { .. }))
+        ));
     }
 
     #[tokio::test(start_paused = true)]
