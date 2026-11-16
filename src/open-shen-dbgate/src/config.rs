@@ -1,6 +1,7 @@
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_data::{Backend, DatabaseConfig};
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 const MAX_BLOCK_PAGE: u32 = 30;
 
@@ -51,6 +52,10 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
     }
+    if config.lane_queue > Semaphore::MAX_PERMITS {
+        let detail = format!("must be at most {}", Semaphore::MAX_PERMITS);
+        return Err(("lane_queue", detail));
+    }
     if !(1..=MAX_BLOCK_PAGE).contains(&config.block_page) {
         return Err(("block_page", format!("must be 1 to {MAX_BLOCK_PAGE}")));
     }
@@ -89,6 +94,13 @@ mod tests {
         for key in ["lanes", "lane_queue", "first_uid", "delete_grace_secs"] {
             assert_eq!(rejected_key(load(&format!("{key} = 0"))), key);
         }
+    }
+
+    #[test]
+    fn a_lane_queue_over_the_tokio_channel_limit_fails_to_load() {
+        let over = Semaphore::MAX_PERMITS + 1;
+        let result = load(&format!("lane_queue = {over}"));
+        assert_eq!(rejected_key(result), "lane_queue");
     }
 
     #[test]
