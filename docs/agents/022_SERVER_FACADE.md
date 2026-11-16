@@ -141,7 +141,7 @@ cannot be addressed by a path) (agent).
 [server]                      # this process
 region = "dev"                # required for regional kinds, ignored by sdk and dispatch
 id = 1                        # ServerId, unique per (scope, kind); default 1
-shutdown_timeout_ms = 90000   # all-in-one only, each shutdown stage (human)
+shutdown_timeout_ms = 90000   # all-in-one only, each shutdown stage, above 031's 60 s (human)
 
 [logging]
 level = "info"                # tracing EnvFilter directives; RUST_LOG wins when set
@@ -621,7 +621,8 @@ Order, each step's failure exiting with the code named:
 4. `init_logging`, exit 2 on a bad filter; `info!` the config source and the overridden keys.
 5. `load(&doc)`; exit 2.
 6. `--health`: `health::probe`, exit 0 or 1. Until the probe exists (it needs 011's
-   `server::PING`), `--health` prints one line on stderr and exits 2 (human).
+   `server::PING`), `--health` prints one line on stderr and exits 2 (human). Docker reserves 2
+   but counts any non-zero status as failing, so 038's health checks stay unhealthy until then.
 7. `install_metrics(&common.metrics, kind.label(), &common.server)`; failure exit 1.
    The `--health` probe returned at step 6, so it never binds the metrics port it probes. Before
    the hub, so the hub's first `hub_connections` increment is not dropped by the no-op recorder
@@ -631,6 +632,8 @@ Order, each step's failure exiting with the code named:
    required for a TCP hub, optional for a Unix one) on a child of the shutdown token, so the hub
    stops when shutdown is requested (human), failure exit 1 (moved here from `028_NODE`'s
    `main.rs`). The handle is stopped again after the broker closes, which joins its accept task.
+   On a single-host hub the node must stop last: signalling every server at once (a process-group
+   Ctrl-C, a stop-all unit) drops the hub under the others' drains, 031's save flush included.
 9. `Broker::connect(&common.broker, identity)` raced against the shutdown token, so a signal
    while connecting exits 0 at once instead of waiting out `connect_timeout_ms`; failure exit 1.
 10. Spawn the exporter future until the token is cancelled, `info!("{kind} {id} starting")`, then
@@ -1156,3 +1159,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   since the handler now runs before it and a signal while connecting waited out
   `connect_timeout_ms` and exited 1. The Ctrl-C in-game check no longer names the old 30 s, and
   038's grace period against the 90 s default is an open question.
+- [11-16-2026] (14:36:40) Cross-branch critique: the node's hub stopping on the process token is
+  the human's answer and stays; step 8 now records that the node must stop last on a single-host
+  hub. `--health` keeps exit 2 (human); Docker counts it as unhealthy like 1. 038's stale 30 s
+  and its grace period are flagged in 038's own progress, since this plan does not own it.
