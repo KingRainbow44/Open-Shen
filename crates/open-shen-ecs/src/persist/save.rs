@@ -215,7 +215,7 @@ pub fn mark_dirty(world: &mut World, root: Entity) {
     }
 }
 
-/// Descendants over `Children` carrying `ObjectGuid`, by guid; a child without one hides its subtree.
+/// `ObjectGuid` descendants over `Children`, by guid; a child without one hides its subtree.
 pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)> {
     let mut objects = Vec::new();
     let mut parents = vec![root];
