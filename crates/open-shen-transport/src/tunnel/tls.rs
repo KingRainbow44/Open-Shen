@@ -120,16 +120,18 @@ pub(crate) fn client_config(cert_sha256: [u8; 32]) -> Arc<rustls::ClientConfig> 
 
 #[cfg(test)]
 mod tests {
-    use rustls::internal::msgs::codec::Codec;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio_rustls::{TlsAcceptor, TlsConnector};
 
     use super::*;
 
     /// Runs a handshake over a duplex stream and echoes one byte through it.
-    async fn handshake(identity: &TunnelIdentity, pin: [u8; 32]) -> Result<(), std::io::Error> {
+    async fn handshake(
+        server: Arc<rustls::ServerConfig>,
+        client: Arc<rustls::ClientConfig>,
+    ) -> Result<(), std::io::Error> {
         let (client_io, server_io) = tokio::io::duplex(64 * 1024);
-        let acceptor = TlsAcceptor::from(identity.server_config());
+        let acceptor = TlsAcceptor::from(server);
         let server = tokio::spawn(async move {
             let mut stream = acceptor.accept(server_io).await?;
             let mut byte = [0];
@@ -137,7 +139,7 @@ mod tests {
             stream.write_all(&byte).await?;
             stream.flush().await
         });
-        let connector = TlsConnector::from(client_config(pin));
+        let connector = TlsConnector::from(client);
         let name = ServerName::try_from(CERT_NAME).unwrap();
         let mut stream = connector.connect(name, client_io).await?;
         stream.write_all(&[7]).await?;
@@ -147,41 +149,67 @@ mod tests {
         server.await.unwrap()
     }
 
+    fn tls_error(error: &std::io::Error) -> Option<&rustls::Error> {
+        error.get_ref()?.downcast_ref::<rustls::Error>()
+    }
+
     #[tokio::test]
     async fn pinned_verifier_accepts_the_pinned_certificate() {
         let identity = TunnelIdentity::generate().unwrap();
-        handshake(&identity, identity.cert_sha256()).await.unwrap();
+        let client = client_config(identity.cert_sha256());
+        handshake(identity.server_config(), client).await.unwrap();
     }
 
     #[tokio::test]
     async fn pinned_verifier_refuses_any_other_certificate() {
         let identity = TunnelIdentity::generate().unwrap();
         let other = TunnelIdentity::generate().unwrap();
-        let error = handshake(&identity, other.cert_sha256()).await.unwrap_err();
-        let tls = error
-            .get_ref()
-            .and_then(|inner| inner.downcast_ref::<rustls::Error>());
+        let client = client_config(other.cert_sha256());
+        let error = handshake(identity.server_config(), client)
+            .await
+            .unwrap_err();
         assert!(
-            matches!(tls, Some(rustls::Error::InvalidCertificate(_))),
+            matches!(
+                tls_error(&error),
+                Some(rustls::Error::InvalidCertificate(_))
+            ),
             "{error}"
         );
     }
 
-    #[test]
-    fn pinned_verifier_refuses_tls12_signatures() {
-        let identity = TunnelIdentity::generate().unwrap();
+    #[tokio::test]
+    async fn pinned_verifier_refuses_tls12_signatures() {
+        let certified = rcgen::generate_simple_self_signed(vec![CERT_NAME.to_owned()]).unwrap();
+        let cert = certified.cert.der().clone();
+        let key = PrivatePkcs8KeyDer::from(certified.signing_key.serialize_der());
+        let tls12 = [&rustls::version::TLS12];
+        let server = rustls::ServerConfig::builder_with_provider(provider())
+            .with_protocol_versions(&tls12)
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.clone()], key.into())
+            .unwrap();
         let verifier = PinnedVerifier {
-            cert_sha256: identity.cert_sha256(),
-            provider: Arc::new(ring::default_provider()),
+            cert_sha256: Sha256::digest(&cert).into(),
+            provider: provider(),
         };
-        let scheme = u16::from(SignatureScheme::ECDSA_NISTP256_SHA256).to_be_bytes();
-        let encoded = [scheme[0], scheme[1], 0, 1, 0];
-        let dss = DigitallySignedStruct::read_bytes(&encoded).unwrap();
-        let cert = CertificateDer::from(vec![0u8; 8]);
+        let client = rustls::ClientConfig::builder_with_provider(provider())
+            .with_protocol_versions(&tls12)
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(verifier))
+            .with_no_client_auth();
+        let error = handshake(Arc::new(server), Arc::new(client))
+            .await
+            .unwrap_err();
         assert!(
-            verifier
-                .verify_tls12_signature(b"msg", &cert, &dss)
-                .is_err()
+            matches!(
+                tls_error(&error),
+                Some(rustls::Error::PeerIncompatible(
+                    PeerIncompatible::Tls12NotOffered
+                ))
+            ),
+            "{error}"
         );
     }
 
