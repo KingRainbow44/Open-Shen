@@ -13,8 +13,8 @@ use crate::excel::avatar::{
 use crate::excel::item::ConstValues;
 use crate::excel::player::{OpenStateRow, PlayerLevelRow};
 use crate::excel::scene::SceneRow;
-use crate::excel::warn_unknown;
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
+use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::table::{MultiTable, Row, Table};
@@ -164,31 +164,38 @@ fn unknown_add_props(props: &[AddProp]) -> usize {
         .count()
 }
 
+const AVATAR_UNKNOWN: &[UnknownField<AvatarRow>] = &[
+    ("weaponType", |row| {
+        usize::from(row.weapon_type == WeaponType::Unknown)
+    }),
+    ("propGrowCurves.type", |row| {
+        row.prop_grow_curves
+            .iter()
+            .filter(|curve| curve.prop_type == FightProp::Unknown)
+            .count()
+    }),
+];
+
+const AVATAR_PROMOTE_UNKNOWN: &[UnknownField<AvatarPromoteRow>] =
+    &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
+
+const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
+    row.weapon_prop
+        .iter()
+        .filter(|prop| prop.prop_type == FightProp::Unknown)
+        .count()
+})];
+
+const WEAPON_PROMOTE_UNKNOWN: &[UnknownField<WeaponPromoteRow>] =
+    &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
+
 impl AvatarTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let avatars: Vec<AvatarRow> = load.rows(AVATAR_EXCEL);
-        warn_unknown(
-            AVATAR_EXCEL,
-            &avatars,
-            &[
-                ("weaponType", |row| {
-                    usize::from(row.weapon_type == WeaponType::Unknown)
-                }),
-                ("propGrowCurves.type", |row| {
-                    row.prop_grow_curves
-                        .iter()
-                        .filter(|curve| curve.prop_type == FightProp::Unknown)
-                        .count()
-                }),
-            ],
-        );
+        warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN);
         let promotes: Vec<AvatarPromoteRow> = load.rows(AVATAR_PROMOTE_EXCEL);
-        warn_unknown(
-            AVATAR_PROMOTE_EXCEL,
-            &promotes,
-            &[("addProps.propType", |row| unknown_add_props(&row.add_props))],
-        );
+        warn_unknown(AVATAR_PROMOTE_EXCEL, &promotes, AVATAR_PROMOTE_UNKNOWN);
         let tables = Self {
             avatars: load.table(AVATAR_EXCEL, avatars),
             skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
@@ -220,22 +227,9 @@ impl WeaponTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let weapons: Vec<WeaponRow> = load.rows(WEAPON_EXCEL);
-        warn_unknown(
-            WEAPON_EXCEL,
-            &weapons,
-            &[("weaponProp.propType", |row| {
-                row.weapon_prop
-                    .iter()
-                    .filter(|prop| prop.prop_type == FightProp::Unknown)
-                    .count()
-            })],
-        );
+        warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN);
         let promotes: Vec<WeaponPromoteRow> = load.rows(WEAPON_PROMOTE_EXCEL);
-        warn_unknown(
-            WEAPON_PROMOTE_EXCEL,
-            &promotes,
-            &[("addProps.propType", |row| unknown_add_props(&row.add_props))],
-        );
+        warn_unknown(WEAPON_PROMOTE_EXCEL, &promotes, WEAPON_PROMOTE_UNKNOWN);
         let tables = Self {
             weapons: load.table(WEAPON_EXCEL, weapons),
             curves: load.read_table(WEAPON_CURVE_EXCEL),
@@ -295,5 +289,58 @@ impl SceneTables {
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         let points = self.points.values().map(|file| file.points.len()).sum();
         vec![self.scenes.len(), points]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse<R: DeserializeOwned>(json: &str) -> Vec<R> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn an_unknown_enum_string_is_counted_and_warned_once_per_field() {
+        let avatars: Vec<AvatarRow> = parse(
+            r#"[
+                {"id": 1, "weaponType": "WEAPON_FROM_A_LATER_CLIENT",
+                 "propGrowCurves": [{"type": "FIGHT_PROP_NEW", "growCurve": "GROW_CURVE_HP_S5"}]},
+                {"id": 2, "weaponType": "WEAPON_BOW"},
+                {"id": 3, "weaponType": "WEAPON_ALSO_NEW"}
+            ]"#,
+        );
+        let promote = r#"[{"addProps": [{"propType": "FIGHT_PROP_NEW"}, {"propType": "X"}]},
+                          {"addProps": [{"propType": "FIGHT_PROP_BASE_HP"}]}]"#;
+        let weapons: Vec<WeaponRow> = parse(
+            r#"[{"id": 11101, "weaponProp": [{"propType": "FIGHT_PROP_NEW"},
+                                             {"propType": "FIGHT_PROP_BASE_ATTACK"}]}]"#,
+        );
+
+        assert_eq!(
+            warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN),
+            [("weaponType", 2), ("propGrowCurves.type", 1)]
+        );
+        assert!(warn_unknown(AVATAR_EXCEL, &avatars[1..2], AVATAR_UNKNOWN).is_empty());
+        assert_eq!(
+            warn_unknown(
+                AVATAR_PROMOTE_EXCEL,
+                &parse(promote),
+                AVATAR_PROMOTE_UNKNOWN
+            ),
+            [("addProps.propType", 2)]
+        );
+        assert_eq!(
+            warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN),
+            [("weaponProp.propType", 1)]
+        );
+        assert_eq!(
+            warn_unknown(
+                WEAPON_PROMOTE_EXCEL,
+                &parse(promote),
+                WEAPON_PROMOTE_UNKNOWN
+            ),
+            [("addProps.propType", 2)]
+        );
     }
 }
