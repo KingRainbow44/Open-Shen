@@ -31,3 +31,19 @@ impl SqliteStore {
         Ok((Self { pool }, applied))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use sqlx::{Connection, SqliteConnection};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn migrate_counts_every_migration_once_then_none() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations/sqlite");
+        let files = std::fs::read_dir(dir).unwrap().count();
+        let mut connection = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        assert_eq!(migrate(&MIGRATOR, &mut connection).await.unwrap(), files);
+        assert_eq!(migrate(&MIGRATOR, &mut connection).await.unwrap(), 0);
+    }
+}

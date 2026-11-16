@@ -199,7 +199,11 @@ macro_rules! instantiate {
 }
 
 macro_rules! suite {
-    (memory: [$($memory:ident),* $(,)?], file: [$($file:ident),* $(,)?]) => {
+    (
+        memory: [$($memory:ident),* $(,)?],
+        file: [$($file:ident),* $(,)?],
+        postgres_only: [$($postgres:ident),* $(,)?] $(,)?
+    ) => {
         mod sqlite {
             instantiate!(super::TestDb::sqlite_memory => $($memory),*);
             instantiate!(super::TestDb::sqlite_file => $($file),*);
@@ -207,7 +211,7 @@ macro_rules! suite {
 
         #[cfg(feature = "postgres")]
         mod postgres {
-            instantiate!(super::TestDb::postgres => $($memory,)* $($file),*);
+            instantiate!(super::TestDb::postgres => $($memory,)* $($file,)* $($postgres),*);
         }
     };
 }
@@ -253,7 +257,8 @@ suite!(
         a_database_with_an_unknown_newer_migration_refuses_to_connect,
         parallel_uid_allocations_for_different_accounts_never_collide,
         a_permanent_ban_is_stored_as_i64_max,
-    ]
+    ],
+    postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -384,6 +389,20 @@ async fn a_database_with_an_unknown_newer_migration_refuses_to_connect(db: &Test
     db.insert_future_migration().await;
     let refused = Store::connect(&config(&db.url)).await;
     assert!(matches!(refused, Err(DataError::Migrate(_))));
+}
+
+// Not SQLite: a fresh file's switch to WAL takes a lock sqlite3_busy_timeout can't wait on.
+#[cfg(feature = "postgres")]
+async fn concurrent_connects_to_a_fresh_database_all_migrate_it(db: &TestDb) {
+    let files = migration_files(&db.migration_dir()).len() as i64;
+    let mut connects = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let url = db.url.clone();
+        connects.spawn(async move { Store::connect(&config(&url)).await.unwrap().close().await });
+    }
+    connects.join_all().await;
+    let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
+    assert_eq!(db.scalar(sql).await, files);
 }
 
 async fn creating_an_account_with_a_taken_username_returns_username_taken(db: &TestDb) {

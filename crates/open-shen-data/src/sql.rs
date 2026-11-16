@@ -1167,6 +1167,8 @@ pub(crate) async fn migrate(
     migrator: &Migrator,
     connection: &mut impl Migrate,
 ) -> Result<usize, DataError> {
+    // Lock before reading the ledger; Postgres advisory locks nest, so `run_direct` relocks.
+    connection.lock().await?;
     connection
         .ensure_migrations_table(&migrator.table_name)
         .await?;
@@ -1178,6 +1180,8 @@ pub(crate) async fn migrate(
         .filter(|migration| migration.migration_type.is_up_migration())
         .filter(|migration| applied.iter().all(|done| done.version != migration.version))
         .count();
+    // Not `Migrator::run`: its `Acquire` bound leaves `Store::connect` not provably `Send`.
     migrator.run_direct(None, connection, false).await?;
+    connection.unlock().await?;
     Ok(pending)
 }
