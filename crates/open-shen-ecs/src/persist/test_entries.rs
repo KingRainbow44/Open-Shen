@@ -23,6 +23,10 @@ pub struct Item(pub u32);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Links(pub Vec<Entity>);
 
+/// Root reference to one object, inserted only when its link resolves and never removed by load.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Favourite(pub Entity);
+
 pub const LEVEL: PersistEntry = counter::<0>("test/level", PersistScope::Player);
 pub const REALM: PersistEntry = counter::<1>("test/realm", PersistScope::WorldOwner);
 pub const SUITE: PersistEntry = counter::<2>("test/suite", PersistScope::Group);
@@ -49,9 +53,40 @@ pub const BAG: PersistEntry = PersistEntry {
     load: load_bag,
 };
 
+/// One guid `u64` little-endian, or nothing.
+pub const FAVOURITE: PersistEntry = PersistEntry {
+    tag: "test/favourite",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<Favourite>,
+    save: save_favourite,
+    load: load_favourite,
+};
+
+/// A guid it links, then a guid it claims only when that link resolves; saves nothing.
+pub const GIFT: PersistEntry = PersistEntry {
+    tag: "test/gift",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_never,
+    save: save_nothing,
+    load: load_gift,
+};
+
 pub const LINKS: PersistEntry = links("test/links");
 /// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
 pub const LINKS_FIRST: PersistEntry = links("test/a-links");
+/// `LINKS` at schema 2, same bytes as version 1.
+pub const LINKS_V2: PersistEntry = PersistEntry {
+    schema: SchemaVersion(2),
+    steps: &[MigrationStep {
+        from: SchemaVersion(1),
+        run: same_links,
+    }],
+    ..LINKS
+};
 
 const fn counter<const N: u8>(tag: &'static str, scope: PersistScope) -> PersistEntry {
     PersistEntry {
@@ -129,6 +164,10 @@ fn load_bag(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+fn same_links(bytes: &[u8]) -> Result<Vec<u8>, PartError> {
+    Ok(bytes.to_vec())
+}
+
 fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(links) = cx.root().get::<Links>() else {
         return Ok(());
@@ -152,6 +191,45 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     let root = cx.root();
     cx.world().entity_mut(root).insert(Links(links));
+    Ok(())
+}
+
+fn save_favourite(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    if let Some(favourite) = cx.root().get::<Favourite>() {
+        out.extend_from_slice(&cx.guid_of(favourite.0)?.0.to_le_bytes());
+    }
+    Ok(())
+}
+
+fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let guid = bytes
+        .try_into()
+        .map_err(|_| PartError::Invalid("a favourite is 8 bytes"))?;
+    if let Some(object) = cx.link(Guid(u64::from_le_bytes(guid)))? {
+        let root = cx.root();
+        cx.world().entity_mut(root).insert(Favourite(object));
+    }
+    Ok(())
+}
+
+fn changed_never(_: &DirtyCx) -> bool {
+    false
+}
+
+fn save_nothing(_: &SaveCx, _: &mut Vec<u8>) -> Result<(), PartError> {
+    Ok(())
+}
+
+fn load_gift(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let ([link, gift], []) = bytes.as_chunks::<8>() else {
+        return Err(PartError::Invalid("a gift is two guids"));
+    };
+    if cx.link(Guid(u64::from_le_bytes(*link)))?.is_some() {
+        cx.claim(Guid(u64::from_le_bytes(*gift)))?;
+    }
     Ok(())
 }
 

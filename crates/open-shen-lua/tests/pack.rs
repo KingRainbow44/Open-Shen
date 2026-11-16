@@ -13,8 +13,14 @@ enum SceneFile {
     Group(GroupId),
 }
 
-/// `scene3.lua`, `scene3_block3001.lua`, `scene3_group133001004.lua`.
-fn scene_file(scene: SceneId, name: &str) -> Option<SceneFile> {
+/// `Scene/3/scene3.lua`, `Scene/3/scene3_block3001.lua`, `Scene/3/scene3_group133001004.lua`.
+fn scene_file(path: &str) -> Option<(SceneId, SceneFile)> {
+    let (scene, name) = path.strip_prefix("Scene/")?.split_once('/')?;
+    let scene = SceneId(scene.parse().ok()?);
+    Some((scene, scene_file_kind(scene, name)?))
+}
+
+fn scene_file_kind(scene: SceneId, name: &str) -> Option<SceneFile> {
     let rest = name
         .strip_prefix(&format!("scene{scene}"))?
         .strip_suffix(".lua")?;
@@ -28,16 +34,16 @@ fn scene_file(scene: SceneId, name: &str) -> Option<SceneFile> {
     group.parse().ok().map(|id| SceneFile::Group(GroupId(id)))
 }
 
-/// Every `.lua` under `dir`, as the `/`-separated path relative to `root` the cache keys on.
-fn script_paths(root: &Path, dir: &Path, paths: &mut Vec<String>) {
+/// Every `.lua` under `dir`, keyed by the `/`-separated path relative to `root`.
+fn read_scripts(root: &Path, dir: &Path, sources: &mut Vec<(String, Vec<u8>)>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            script_paths(root, &path, paths);
+            read_scripts(root, &path, sources);
         } else if path.extension().is_some_and(|extension| extension == "lua") {
             let relative = path.strip_prefix(root).unwrap();
-            let parts: Vec<_> = relative.iter().map(|part| part.to_string_lossy()).collect();
-            paths.push(parts.join("/"));
+            let parts: Vec<_> = relative.iter().map(|part| part.to_str().unwrap()).collect();
+            sources.push((parts.join("/"), fs::read(&path).unwrap()));
         }
     }
 }
@@ -59,7 +65,10 @@ fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
 fn every_script_in_the_pack_compiles_and_every_group_extracts() {
     let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
     let scripts = Path::new(&pack).join("Scripts");
-    let cache = ScriptCache::preload(&scripts).unwrap();
+    let mut sources = Vec::new();
+    read_scripts(&scripts, &scripts, &mut sources);
+    let paths: Vec<String> = sources.iter().map(|(path, _)| path.clone()).collect();
+    let cache = ScriptCache::preload(sources);
     let constants = CONSTANT_TABLES
         .iter()
         .map(|name| ConstTable { name, members: &[] })
@@ -71,8 +80,6 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
     let mut vm = Vm::new(cache.clone(), &SandboxSpec { constants }, limits).unwrap();
 
     let mut failures = Vec::new();
-    let mut paths = Vec::new();
-    script_paths(&scripts, &scripts, &mut paths);
     for path in &paths {
         if let Err(error) = cache.get(path) {
             failures.push(error.to_string());
@@ -81,24 +88,10 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
     eprintln!("{} scripts compiled", paths.len());
 
     let mut loaded = 0;
-    for scene_dir in fs::read_dir(scripts.join("Scene")).unwrap() {
-        let scene_dir = scene_dir.unwrap().path();
-        let Some(scene) = scene_dir
-            .file_name()
-            .and_then(|name| name.to_str()?.parse().ok())
-        else {
-            continue;
-        };
-        let scene = SceneId(scene);
-        for file in fs::read_dir(&scene_dir).unwrap() {
-            let name = file.unwrap().file_name();
-            let Some(file) = name.to_str().and_then(|name| scene_file(scene, name)) else {
-                continue;
-            };
-            match load(&mut vm, scene, file) {
-                Ok(()) => loaded += 1,
-                Err(error) => failures.push(error.to_string()),
-            }
+    for (scene, file) in paths.iter().filter_map(|path| scene_file(path)) {
+        match load(&mut vm, scene, file) {
+            Ok(()) => loaded += 1,
+            Err(error) => failures.push(error.to_string()),
         }
     }
     if let Err(error) = vm.load_replacements() {

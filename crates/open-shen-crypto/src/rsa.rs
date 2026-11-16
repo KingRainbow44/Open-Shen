@@ -46,6 +46,14 @@ pub struct SeedExchange {
     pub sign: String,
 }
 
+/// How `exchange_seed` reads `client_rand_key`; `Strict` is stricter than the official gate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SeedRules {
+    #[default]
+    Official,
+    Strict, // exactly one block, and a seed under 8 bytes is `SeedTooShort`
+}
+
 /// The sdk's key pair for login passwords, separate from the region keys.
 pub struct PasswordKey(PrivateKey);
 
@@ -105,17 +113,14 @@ impl RsaKeys {
         key: KeyId,
         client_rand_key: &str,
         server: ServerSeed,
+        rules: SeedRules,
     ) -> Result<SeedExchange, CryptoError> {
         let public = self.client(key)?;
         let ciphertext = STANDARD.decode(client_rand_key)?;
         if ciphertext.len() > MAX_RAND_KEY_LEN {
             return Err(CryptoError::RandKeyTooLong(ciphertext.len()));
         }
-        let plain = decrypt_explicit(&self.server, &ciphertext)?;
-        let Some(client) = plain.first_chunk::<8>() else {
-            return Err(CryptoError::SeedTooShort(plain.len()));
-        };
-        let client = ClientSeed(u64::from_be_bytes(*client));
+        let client = decrypt_client_seed(&self.server, &ciphertext, rules)?;
 
         let wire = server.0.to_be_bytes();
         Ok(SeedExchange {
@@ -168,6 +173,36 @@ impl PasswordKey {
     pub fn public(&self) -> PublicKey {
         self.0.to_public_key()
     }
+}
+
+/// The official gate decrypts every block into a zeroed buffer and reads 8 bytes from its start.
+fn decrypt_client_seed(
+    key: &PrivateKey,
+    ciphertext: &[u8],
+    rules: SeedRules,
+) -> Result<ClientSeed, CryptoError> {
+    let whole_blocks = match rules {
+        SeedRules::Official => {
+            !ciphertext.is_empty() && ciphertext.len().is_multiple_of(key.size())
+        }
+        SeedRules::Strict => ciphertext.len() == key.size(),
+    };
+    if !whole_blocks {
+        return Err(rsa::Error::Decryption.into());
+    }
+    let mut blocks = ciphertext.chunks_exact(key.size());
+    let first = decrypt_explicit(key, blocks.next().expect("ciphertext is not empty"))?;
+    for block in blocks {
+        decrypt_explicit(key, block)?;
+    }
+
+    let mut seed = [0; 8];
+    if rules == SeedRules::Strict && first.len() < seed.len() {
+        return Err(CryptoError::SeedTooShort(first.len()));
+    }
+    let len = first.len().min(seed.len());
+    seed[..len].copy_from_slice(&first[..len]);
+    Ok(ClientSeed(u64::from_be_bytes(seed)))
 }
 
 /// PKCS#1 v1.5 that fails on bad padding; rsa 0.10's own decrypt returns junk instead.
@@ -347,12 +382,14 @@ mod tests {
         }
     }
 
-    fn encrypt_seed(keys: &RsaKeys, plain: &[u8]) -> String {
-        let ciphertext = keys
-            .server_public()
+    fn encrypt_block(keys: &RsaKeys, plain: &[u8]) -> Vec<u8> {
+        keys.server_public()
             .pkcs1v15_encrypt(plain)
-            .expect("seed encrypts");
-        STANDARD.encode(ciphertext)
+            .expect("seed encrypts")
+    }
+
+    fn encrypt_seed(keys: &RsaKeys, plain: &[u8]) -> String {
+        STANDARD.encode(encrypt_block(keys, plain))
     }
 
     #[test]
@@ -394,7 +431,7 @@ mod tests {
         let rand_key = encrypt_seed(&keys, &client.to_be_bytes());
         let server = ServerSeed(0xA5A5_A5A5_0000_FFFF);
         let exchange = keys
-            .exchange_seed(KeyId(2), &rand_key, server)
+            .exchange_seed(KeyId(2), &rand_key, server, SeedRules::Official)
             .expect("exchanges");
         assert!(exchange.session == SessionSeed::combine(ClientSeed(client), server));
     }
@@ -405,7 +442,7 @@ mod tests {
         let rand_key = encrypt_seed(&keys, &[1; 8]);
         let server = ServerSeed(0x0102_0304_0506_0708);
         let exchange = keys
-            .exchange_seed(KeyId(2), &rand_key, server)
+            .exchange_seed(KeyId(2), &rand_key, server, SeedRules::Official)
             .expect("exchanges");
         let ciphertext = STANDARD.decode(exchange.server_rand_key).expect("base64");
         let plain = private("client/2.pem")
@@ -420,7 +457,7 @@ mod tests {
         let rand_key = encrypt_seed(&keys, &[1; 8]);
         let server = ServerSeed(42);
         let exchange = keys
-            .exchange_seed(KeyId(3), &rand_key, server)
+            .exchange_seed(KeyId(3), &rand_key, server, SeedRules::Official)
             .expect("exchanges");
         let sign = STANDARD.decode(exchange.sign).expect("base64");
         assert!(verify_server(
@@ -434,30 +471,135 @@ mod tests {
     fn exchange_with_an_unknown_key_id_fails() {
         let keys = test_keys();
         let rand_key = encrypt_seed(&keys, &[1; 8]);
-        let result = keys.exchange_seed(KeyId(9), &rand_key, ServerSeed(1));
+        let result = keys.exchange_seed(KeyId(9), &rand_key, ServerSeed(1), SeedRules::Official);
         assert!(matches!(result, Err(CryptoError::UnknownKeyId(KeyId(9)))));
     }
 
     #[test]
     fn exchange_rejects_a_rand_key_over_512_bytes() {
         let rand_key = STANDARD.encode([0u8; 513]);
-        let result = test_keys().exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
+        let result =
+            test_keys().exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Official);
         assert!(matches!(result, Err(CryptoError::RandKeyTooLong(513))));
     }
 
     #[test]
     fn exchange_passes_a_512_byte_rand_key_to_decryption() {
         let rand_key = STANDARD.encode([0u8; 512]);
-        let result = test_keys().exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
+        let result =
+            test_keys().exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Official);
         assert!(matches!(result, Err(CryptoError::Rsa(_))));
     }
 
     #[test]
-    fn exchange_rejects_a_seed_under_8_bytes() {
+    fn official_rules_zero_fill_a_seed_under_8_bytes() {
+        let keys = test_keys();
+        let server = ServerSeed(0xFF);
+        for (plain, client) in [(&[1u8, 2, 3][..], 0x0102_0300_0000_0000), (&[], 0)] {
+            let rand_key = encrypt_seed(&keys, plain);
+            let exchange = keys
+                .exchange_seed(KeyId(2), &rand_key, server, SeedRules::Official)
+                .expect("a short seed is zero-filled");
+            assert!(
+                exchange.session == SessionSeed::combine(ClientSeed(client), server),
+                "{plain:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn strict_rules_reject_a_seed_under_8_bytes() {
         let keys = test_keys();
         let rand_key = encrypt_seed(&keys, &[1; 7]);
-        let result = keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
+        let result = keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Strict);
         assert!(matches!(result, Err(CryptoError::SeedTooShort(7))));
+    }
+
+    #[test]
+    fn official_rules_read_the_seed_from_the_first_of_two_blocks() {
+        let keys = test_keys();
+        let full = 0x1122_3344_5566_7788u64.to_be_bytes();
+        for (first, client) in [
+            (&full[..], 0x1122_3344_5566_7788),
+            (&[1, 2, 3][..], 0x0102_0300_0000_0000),
+        ] {
+            let ciphertext = [encrypt_block(&keys, first), encrypt_block(&keys, &[9; 8])].concat();
+            let exchange = keys
+                .exchange_seed(
+                    KeyId(2),
+                    &STANDARD.encode(ciphertext),
+                    ServerSeed(3),
+                    SeedRules::Official,
+                )
+                .expect("two blocks exchange");
+            assert!(
+                exchange.session == SessionSeed::combine(ClientSeed(client), ServerSeed(3)),
+                "{first:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn official_rules_reject_a_rand_key_that_is_not_whole_blocks() {
+        let keys = test_keys();
+        let block = encrypt_block(&keys, &[1; 8]);
+        for extra in [1, 44, 255] {
+            let ciphertext = [block.clone(), vec![0; extra]].concat();
+            let rand_key = STANDARD.encode(ciphertext);
+            let result =
+                keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Official);
+            assert!(
+                matches!(result, Err(CryptoError::Rsa(rsa::Error::Decryption))),
+                "{extra}"
+            );
+        }
+    }
+
+    #[test]
+    fn official_rules_check_the_padding_of_every_block() {
+        let keys = test_keys();
+        let good = encrypt_block(&keys, &[1; 8]);
+        let bad_padding = encoded_message(&[0, 1], 8, &[1; 8]);
+        let bad = STANDARD
+            .decode(raw_rand_key(&keys.server_public(), &bad_padding))
+            .expect("own base64");
+        for ciphertext in [[good.clone(), bad.clone()].concat(), [bad, good].concat()] {
+            let rand_key = STANDARD.encode(ciphertext);
+            let result =
+                keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Official);
+            assert!(matches!(
+                result,
+                Err(CryptoError::Rsa(rsa::Error::Decryption))
+            ));
+        }
+    }
+
+    #[test]
+    fn strict_rules_reject_a_two_block_rand_key() {
+        let keys = test_keys();
+        let one = encrypt_block(&keys, &[1; 8]);
+        let single = STANDARD.encode(&one);
+        let result = keys.exchange_seed(KeyId(2), &single, ServerSeed(1), SeedRules::Strict);
+        assert!(result.is_ok());
+
+        let double = STANDARD.encode([one.clone(), one].concat());
+        let result = keys.exchange_seed(KeyId(2), &double, ServerSeed(1), SeedRules::Strict);
+        assert!(matches!(
+            result,
+            Err(CryptoError::Rsa(rsa::Error::Decryption))
+        ));
+    }
+
+    #[test]
+    fn exchange_rejects_an_empty_rand_key() {
+        let keys = test_keys();
+        for rules in [SeedRules::Official, SeedRules::Strict] {
+            let result = keys.exchange_seed(KeyId(2), "", ServerSeed(1), rules);
+            assert!(
+                matches!(result, Err(CryptoError::Rsa(rsa::Error::Decryption))),
+                "{rules:?}"
+            );
+        }
     }
 
     /// Raw RSA over a hand-built `EM`, so the test picks the padding.
@@ -481,7 +623,7 @@ mod tests {
         let keys = test_keys();
         let em = encoded_message(&[0, 2], 8, &[1; 8]);
         let rand_key = raw_rand_key(&private("client/2.pem").to_public_key(), &em);
-        let result = keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
+        let result = keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Official);
         assert!(matches!(
             result,
             Err(CryptoError::Rsa(rsa::Error::Decryption))
@@ -502,11 +644,16 @@ mod tests {
             })
             .find(|ciphertext| ciphertext[0] == 0)
             .expect("some ciphertext starts with a zero byte");
-        let full = keys.exchange_seed(KeyId(2), &STANDARD.encode(&ciphertext), ServerSeed(1));
+        let full = keys.exchange_seed(
+            KeyId(2),
+            &STANDARD.encode(&ciphertext),
+            ServerSeed(1),
+            SeedRules::Official,
+        );
         assert!(full.is_ok());
 
         let short = STANDARD.encode(&ciphertext[1..]);
-        let result = keys.exchange_seed(KeyId(2), &short, ServerSeed(1));
+        let result = keys.exchange_seed(KeyId(2), &short, ServerSeed(1), SeedRules::Official);
         assert!(matches!(
             result,
             Err(CryptoError::Rsa(rsa::Error::Decryption))
@@ -524,7 +671,7 @@ mod tests {
 
         let rand_key = raw_rand_key(&public, &encoded_message(&[0, 2], 8, &message));
         let exchange = keys
-            .exchange_seed(KeyId(2), &rand_key, ServerSeed(9))
+            .exchange_seed(KeyId(2), &rand_key, ServerSeed(9), SeedRules::Official)
             .expect("the minimum 8-byte padding decrypts");
         assert!(exchange.session == SessionSeed::combine(ClientSeed(client), ServerSeed(9)));
 
@@ -536,7 +683,12 @@ mod tests {
             ("7-byte padding", encoded_message(&[0, 2], 7, &message)),
         ];
         for (name, em) in bad {
-            let result = keys.exchange_seed(KeyId(2), &raw_rand_key(&public, &em), ServerSeed(9));
+            let result = keys.exchange_seed(
+                KeyId(2),
+                &raw_rand_key(&public, &em),
+                ServerSeed(9),
+                SeedRules::Official,
+            );
             assert!(
                 matches!(result, Err(CryptoError::Rsa(rsa::Error::Decryption))),
                 "{name}"

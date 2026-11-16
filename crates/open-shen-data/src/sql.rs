@@ -53,7 +53,8 @@ const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = $2, purge_af
     WHERE id = $1 AND deleted_at IS NULL";
 const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
     WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
-const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= $1 ORDER BY id";
+const ACCOUNTS_DUE: &str =
+    "SELECT id FROM account WHERE purge_after <= $1 ORDER BY purge_after, id";
 const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = $1";
 const DELETE_DUE_ACCOUNT: &str =
     "DELETE FROM account WHERE id = $1 AND purge_after <= $2 RETURNING id";
@@ -101,8 +102,9 @@ const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYER_UID_CREATED_AT: &str = "SELECT created_at FROM player_uid WHERE uid = $1";
-const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
-// Live ops go through MARK_TRIMMED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
+const PLAYERS_DUE: &str =
+    "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY purge_after, uid";
+// Live ops go through MARK_PURGED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
 const DELETE_PLAYER_DATA: [&str; 5] = [
     "DELETE FROM player WHERE uid = $1",
     "DELETE FROM block WHERE uid = $1",
@@ -159,12 +161,15 @@ const PARK_LIVE_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     SELECT uid, seq, kind, payload, $3, CASE WHEN request_id <> 0 THEN request_id ELSE $4 END, \
     created_at, $5 FROM offline_op \
     WHERE uid = $1 AND seq = $2 ON CONFLICT DO NOTHING RETURNING seq";
-// From live rows, not `upto`, so an `upto` past the queue never skips the sequence ahead.
-const MARK_TRIMMED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
+const MARK_TRIMMED: &str = "INSERT INTO offline_op_trimmed (uid, seq) VALUES ($1, $2) \
+    ON CONFLICT (uid) DO UPDATE SET seq = excluded.seq \
+    WHERE offline_op_trimmed.seq < excluded.seq";
+// From live rows, since the purge's `upto` is `i64::MAX` and would end the sequence.
+const MARK_PURGED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
     SELECT $1, top FROM (SELECT MAX(seq) AS top FROM offline_op WHERE uid = $1 AND seq <= $2) \
     AS trimmed WHERE top IS NOT NULL ON CONFLICT (uid) DO UPDATE SET seq = excluded.seq \
     WHERE offline_op_trimmed.seq < excluded.seq";
-// Capped at the mark, so an op appended since MARK_TRIMMED keeps its seq and its row.
+// Capped at the mark, so an op appended since MARK_PURGED keeps its seq and its row.
 const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 \
     AND seq <= (SELECT seq FROM offline_op_trimmed WHERE uid = $1) RETURNING seq";
 const PARK_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
@@ -656,7 +661,7 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let uid: i64 = row.try_get(0)?;
-            for statement in [MARK_TRIMMED, TRIM_OFFLINE_OPS] {
+            for statement in [MARK_PURGED, TRIM_OFFLINE_OPS] {
                 sqlx::query(statement)
                     .bind(uid)
                     .bind(i64::MAX)

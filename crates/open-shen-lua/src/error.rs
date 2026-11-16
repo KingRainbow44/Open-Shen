@@ -4,11 +4,6 @@ use crate::vm::ChunkKey;
 pub enum LuaError {
     #[error("{path}: script not found")]
     NotFound { path: String },
-    #[error("{path}: {source}")]
-    Io {
-        path: String,
-        source: std::io::Error,
-    },
     #[error("{path}: syntax: {message}")]
     Syntax { path: String, message: String },
     #[error("{path}: {message}")]

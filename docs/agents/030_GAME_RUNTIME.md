@@ -61,10 +61,12 @@ tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and proc
 - 011_TRANSPORT_BROKER: `ServerId` (the gate half of `SessionKey`).
 - 007_PROTOBUF_COMPILER and 008_PROTO_REPO: `open_shen_proto::{Packet, MessageKind}`,
   `Packet::kind`, `Packet::decode_base(MessageKind, &[u8]) -> Result<Packet, DecodeError>`.
-- 016_RESOURCES_READER: `open_shen_resources::{ResourcePack, ResourcesConfig, LoadError}`,
-  `ResourcePack::scripts_root()`; 017_RESOURCES_TABLES: `Area::ALL`.
-- 019_LUA: `ScriptCache::preload(&Path) -> Result<Arc<ScriptCache>, LuaError>`, `LuaError`,
-  `VmLimits` (`[game.lua]`; `Default` is 64 MiB and 5,000,000 instructions per call).
+- 016_RESOURCES_READER: `open_shen_resources::{PackDir, PackError, ResourcePack,
+  ResourcesConfig, LoadError}`, `PackDir::open`, `ResourcePack::load_from(&PackDir, &[Area])`,
+  `PackDir::read_scripts() -> Result<Vec<(String, Vec<u8>)>, PackError>`; 017_RESOURCES_TABLES:
+  `Area::ALL`.
+- 019_LUA: `ScriptCache::preload(impl IntoIterator<Item = (String, Vec<u8>)>) ->
+  Arc<ScriptCache>`, `LuaError`, `VmLimits` (`[game.lua]`; `Default` is 64 MiB and 5,000,000 instructions per call).
 - 046_WORLD_GROUP: `open_shen_world_group::ScriptInputs { cache: Arc<ScriptCache>, limits:
   VmLimits }`, the world resource that carries both (019 has no `bevy_ecs`, so `VmLimits` is not
   a `Resource` itself).
@@ -274,6 +276,8 @@ pub enum GameError {
     #[error(transparent)]
     Build(#[from] BuildError),
     #[error("resources: {0}")]
+    Pack(#[from] PackError),
+    #[error("resources: {0}")]
     Resources(#[from] LoadError),
     #[error("scripts: {0}")]
     Scripts(#[from] LuaError),
@@ -284,10 +288,11 @@ pub enum GameError {
 }
 ```
 
-`run`: `broker.serve_ping`; `ResourcePack::load(&config.resources, &Area::ALL)` on
-`spawn_blocking`, then `open_shen_lua::ScriptCache::preload(pack.scripts_root())` on a second
-`spawn_blocking` (019; one cache per process, shared by every world task); build the
-`WorldPreset` and `RuntimeEnv` (031's `LoginService` and `SaveQueue` included); call
+`run`: `broker.serve_ping`; on `spawn_blocking`, `PackDir::open(&config.resources)` once (a
+directory or a `.zip`, 016) and `ResourcePack::load_from(&pack, &Area::ALL)`, then
+`open_shen_lua::ScriptCache::preload(pack.read_scripts()?)` on a second `spawn_blocking` (019;
+one cache per process, shared by every world task); build the `WorldPreset` and `RuntimeEnv`
+(031's `LoginService` and `SaveQueue` included); call
 `TunnelIdentity::generate()` once and pass it to `TunnelListener::start` (013), which binds the
 listener; then the accept loop
 below until `shutdown`, then `Shutdown` to every world and 031's save drain. Every task it
@@ -789,3 +794,12 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (14:40:00) 016's zip pack slice rewrote the interface lines above that named its
+  removed APIs: `ResourcePack::scripts_root()` and a path-taking `preload` are gone, so `run`
+  opens the pack once, loads the tables with `ResourcePack::load_from` and hands
+  `read_scripts`' pairs to `preload`, and `GameError::Pack` carries the `PackError` from the
+  open and the script read. `preload` returns no `Result` now; whether `run` still needs
+  `GameError::Scripts` is this plan's call.

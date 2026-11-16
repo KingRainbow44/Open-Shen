@@ -763,3 +763,11 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (14:36:40) From `022_SERVER_FACADE`: `[server] shutdown_timeout_ms` now defaults
+  to 90 s and bounds only the all-in-one's stages, so the "(30 s)" note on `stop_grace_period`
+  and `stop_grace_period_exceeds_the_default_shutdown_timeout` are stale, and 40 s is already
+  below 031's 60 s save drain. The grace period is an open question in 022. The node's own hub
+  stops on the process token, so the node must stop after every server that uses its hub.

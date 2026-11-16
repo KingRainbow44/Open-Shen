@@ -1,5 +1,5 @@
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -8,6 +8,8 @@ use open_shen_resources::{
     ScenePointKind,
 };
 use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
 
@@ -57,6 +59,43 @@ fn copy_dir(from: &Path, to: &Path) {
             copy_dir(&entry.path(), &target);
         } else {
             fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// The fixture pack zipped under `prefix` (`""` or one folder), removed on drop.
+struct TempZip(PathBuf);
+
+impl TempZip {
+    fn new(name: &str, prefix: &str) -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "open-shen-resources-load-{}-{name}.zip",
+            std::process::id()
+        ));
+        let mut writer = ZipWriter::new(File::create(&path).unwrap());
+        zip_dir(&mut writer, Path::new(FIXTURE), prefix);
+        writer.finish().unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempZip {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn zip_dir(writer: &mut ZipWriter<File>, from: &Path, prefix: &str) {
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            zip_dir(writer, &entry.path(), &format!("{name}/"));
+        } else {
+            writer
+                .start_file(name, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&fs::read(entry.path()).unwrap()).unwrap();
         }
     }
 }
@@ -113,8 +152,25 @@ fn the_minimal_fixture_pack_loads_every_area() {
 
     let resources = ResourcePack::load(&config, &Area::ALL).unwrap();
 
+    assert_fixture_tables(&resources);
+}
+
+#[test]
+fn the_minimal_fixture_pack_loads_every_area_from_a_zip() {
+    for (name, prefix) in [("root", ""), ("folder", "7.2.0/")] {
+        let zip = TempZip::new(name, prefix);
+        let config = ResourcesConfig {
+            path: zip.0.clone(),
+        };
+
+        let resources = ResourcePack::load(&config, &Area::ALL).unwrap();
+
+        assert_fixture_tables(&resources);
+    }
+}
+
+fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(resources.client_version(), "7.2.0");
-    assert_eq!(resources.scripts_root(), Path::new(FIXTURE).join("Scripts"));
     assert!(resources.avatar().avatars.contains(AvatarId(10000901)));
     assert_eq!(resources.avatar().promotes.get(901).len(), 2);
     assert!(resources.weapon().weapons.contains(ItemId(11901)));
@@ -220,11 +276,21 @@ fn a_dangling_reference_does_not_fail_the_load() {
 #[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_loads_without_errors() {
     let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
     let started = Instant::now();
 
-    let result = ResourcePack::load(&ResourcesConfig { path: pack.into() }, &Area::ALL);
+    let pack = PackDir::open(&config).unwrap();
+    let result = ResourcePack::load_from(&pack, &Area::ALL);
 
     println!("loaded in {:?}", started.elapsed());
+    let started = Instant::now();
+    let scripts = pack.read_scripts().unwrap();
+    let bytes: usize = scripts.iter().map(|(_, source)| source.len()).sum();
+    println!(
+        "read {} scripts ({bytes} bytes) in {:?}",
+        scripts.len(),
+        started.elapsed()
+    );
     let resources = match result {
         Ok(resources) => resources,
         Err(error) => panic!("{error}: {:#?}", error.0),
@@ -236,4 +302,5 @@ fn the_real_pack_loads_without_errors() {
     assert!(!resources.scene().scenes.is_empty());
     assert!(!resources.scene().points.is_empty());
     assert!(resources.names().has(Lang::En));
+    assert!(!scripts.is_empty());
 }

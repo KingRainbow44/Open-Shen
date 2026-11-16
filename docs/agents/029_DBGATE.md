@@ -512,12 +512,15 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   clamps `limit` to 1..=100 and sets `more` when it returned exactly `limit`. Multi and the game
   both append (065's durable system mails go straight here, with a random `request_id`, so they
   do not wait on multi). `trim` validates that every `dead` seq is at most `upto_seq` and every
-  reason at most 1024 bytes, then runs `trim_offline_ops(uid, upto, &dead, now)` as two
-  statements in this order, each safe to rerun, so 014's rule 1 holds: one insert per dead seq
+  reason at most 1024 bytes, then runs `trim_offline_ops(uid, upto, &dead, now)` in three
+  steps in this order, each safe to rerun, so 014's rule 1 holds: one insert per dead seq
   copying its live row into `offline_op_dead` with its reason, `parked_at = now` and
   `replay_request` = the row's `request_id`, or a fresh random one when it had none, guarded by
-  `(uid, seq)` like a park; then one `DELETE` of the live rows up to `upto`. A crash between them
-  leaves the parked copies and the live rows, and the retried trim skips the seqs already parked.
+  `(uid, seq)` like a park; then one upsert raising the uid's `offline_op_trimmed` mark to `upto`
+  itself, never lowering it; then one `DELETE` of the live rows up to `upto`. A crash between them
+  leaves the parked copies, the mark and the live rows, and the retried trim skips the seqs
+  already parked. The next append lands above the mark, so an `upto_seq` past the queue pushes
+  the uid's sequence ahead for good; nothing bounds it yet (014 open question 2).
   A dead seq with no live row is skipped. It answers the rows removed and parked. The game parks
   through `park` first and sends `dead` empty (015), so its trims park nothing.
 - **Block delete.** Refused unless the uid is held offline: dbgate first sends
