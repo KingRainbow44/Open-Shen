@@ -45,6 +45,9 @@ impl LoadCx<'_> {
         if let Some((entity, _)) = self.objects.get(&guid) {
             return Ok(*entity);
         }
+        if self.uid.is_some_and(|uid| guid.owner() != uid) {
+            return Err(PartError::ForeignObject(guid));
+        }
         let entity = spawn_object(self.world, self.root, guid).map_err(|error| match error {
             IdError::NotAPlayer(_) => PartError::Invalid("objects need a player root"),
             IdError::DuplicateGuid(_) | IdError::DuplicateUid(_) => PartError::ForeignObject(guid),
@@ -282,6 +285,20 @@ mod tests {
         assert!(world.resource::<PlayerIndex>().is_empty());
         assert!(world.resource::<GuidIndex>().get(guid(1)).is_none());
         assert!(restore(&mut world, &registry, &full_envelope()).is_ok());
+    }
+
+    #[test]
+    fn a_guid_of_another_player_is_refused() {
+        let mut world = world();
+        let registry = registry(&[BAG]);
+        let theirs = Guid::new(Uid(20002), 1);
+        let stolen = [theirs.0.to_le_bytes().as_slice(), &10u32.to_le_bytes()].concat();
+        assert!(matches!(
+            restore(&mut world, &registry, &envelope(&[("test/bag", 1, stolen)])),
+            Err(PersistError::Part { tag: "test/bag", source: PartError::ForeignObject(g) })
+                if g == theirs
+        ));
+        assert!(world.resource::<GuidIndex>().get(theirs).is_none());
     }
 
     #[test]
