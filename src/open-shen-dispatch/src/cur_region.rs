@@ -254,7 +254,7 @@ fn res_version_config(toml: ResVersionConfigToml) -> ResVersionConfig {
 
 /// The client's stop times are `uint32` Unix seconds.
 fn unix_u32(secs: i64) -> u32 {
-    secs.clamp(0, i64::from(u32::MAX)) as u32
+    u32::try_from(secs.max(0)).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]

@@ -96,9 +96,9 @@ impl Shared {
     fn now(&self) -> Now {
         let unix_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs() as i64);
+            .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX));
         Now {
-            gate_ms: self.started.elapsed().as_millis() as u64,
+            gate_ms: u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
             unix_secs,
         }
     }
