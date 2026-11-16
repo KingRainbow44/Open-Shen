@@ -29,7 +29,7 @@ pub enum HttpServeError<E: std::error::Error> {
     Panicked,
 }
 
-/// Serves until `shutdown` or a background task fails (which aborts the rest); first error wins.
+/// Serves until `shutdown` or a background failure before it (aborts the rest); first error wins.
 pub async fn serve_http<E: std::error::Error + 'static>(
     service: HttpService<E>,
     shutdown: CancellationToken,
@@ -65,8 +65,9 @@ pub async fn serve_http<E: std::error::Error + 'static>(
     if let Err(error) = served {
         first_error.get_or_insert(HttpServeError::Serve(error));
     }
-    if let Some(error) = first_error.take() {
-        return Err(error);
+    // Dropping `background` aborts its tasks, none of which was told to stop.
+    if !shutdown.is_cancelled() {
+        return first_error.map_or(Ok(()), Err);
     }
     while let Some(joined) = background.join_next().await {
         if let Some(error) = failure(joined) {
@@ -89,9 +90,14 @@ fn failure<E: std::error::Error>(
 #[cfg(test)]
 mod tests {
     use std::future::pending;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
-    use tokio::time::timeout;
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpStream;
+    use tokio::sync::Notify;
+    use tokio::time::{sleep, timeout};
 
     use super::*;
 
@@ -144,5 +150,68 @@ mod tests {
         .expect("serve_http did not stop on shutdown");
 
         assert!(matches!(served, Err(HttpServeError::Background(StoreLost))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_background_failure_after_shutdown_still_joins_the_other_tasks() {
+        let listen = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .unwrap();
+        let entered = Arc::new(Notify::new());
+        let handler_entered = entered.clone();
+        let router = axum::Router::new().route(
+            "/",
+            axum::routing::get(move || {
+                let entered = handler_entered.clone();
+                async move {
+                    entered.notify_one();
+                    sleep(Duration::from_millis(500)).await;
+                }
+            }),
+        );
+        let shutdown = CancellationToken::new();
+        let finished = Arc::new(AtomicBool::new(false));
+        let mut background = JoinSet::new();
+        let failing = shutdown.clone();
+        background.spawn(async move {
+            failing.cancelled().await;
+            Err(StoreLost)
+        });
+        let (stopping, cleaned_up) = (shutdown.clone(), finished.clone());
+        background.spawn(async move {
+            stopping.cancelled().await;
+            sleep(Duration::from_millis(1500)).await;
+            cleaned_up.store(true, Ordering::SeqCst);
+            Ok(())
+        });
+        let service = HttpService {
+            listen,
+            router,
+            background,
+        };
+        let serving = tokio::spawn(serve_http(service, shutdown.clone()));
+        let mut client = loop {
+            match TcpStream::connect(listen).await {
+                Ok(client) => break client,
+                Err(_) => tokio::task::yield_now().await,
+            }
+        };
+        client
+            .write_all(b"GET / HTTP/1.1\r\nhost: test\r\n\r\n")
+            .await
+            .unwrap();
+        entered.notified().await;
+        shutdown.cancel();
+
+        let served = timeout(Duration::from_secs(60), serving)
+            .await
+            .expect("serve_http did not stop on shutdown")
+            .unwrap();
+
+        assert!(matches!(served, Err(HttpServeError::Background(StoreLost))));
+        assert!(
+            finished.load(Ordering::SeqCst),
+            "a task was aborted after shutdown"
+        );
     }
 }
