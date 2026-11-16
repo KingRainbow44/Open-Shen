@@ -14,7 +14,7 @@ swap, signature check, SDK key, HTTP and WinHTTP redirect, official dispatch blo
   `cargo xwin build -p open-shen-client --release --target x86_64-pc-windows-msvc`, giving
   `target/x86_64-pc-windows-msvc/release/openshen.dll`.
 - `build.rs`: Public halves of `resources/keys/server` and `password` into `$OUT_DIR`, as the
-  268-byte server key blob and the SDK key XML.
+  268-byte server key blob and the SDK key XML; on msvc, the `src/proxy.rs` forwarders.
 - `config.example.toml`: Every `config.toml` key with its default; copied beside the game
   executable as `config.toml`.
 - `examples/scan.rs`: Offline signature report for a client executable, one line per site; exit

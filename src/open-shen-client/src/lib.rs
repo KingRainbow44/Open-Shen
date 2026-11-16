@@ -4,6 +4,7 @@ pub mod config;
 pub mod keys;
 pub mod pattern;
 pub mod pe;
+pub mod proxy;
 pub mod redirect;
 pub mod scan;
 pub mod sites;
