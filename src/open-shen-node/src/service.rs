@@ -874,6 +874,7 @@ mod tests {
         task: JoinHandle<Result<(), NodeError>>,
         shutdown: CancellationToken,
         started: NodeStartedNotify,
+        incarnation: Incarnation,
     }
 
     impl Running {
@@ -892,6 +893,7 @@ mod tests {
             .unwrap();
         let shutdown = CancellationToken::new();
         let node = broker(bus, ServiceKind::Node, 1);
+        let incarnation = node.identity().incarnation;
         let task = tokio::spawn(run(NodeConfig::default(), node, shutdown.clone()));
         let started = tokio::time::timeout(WAIT, started.next()).await;
         let started = started.expect("node started in time").unwrap().message;
@@ -899,6 +901,7 @@ mod tests {
             task,
             shutdown,
             started,
+            incarnation,
         }
     }
 
@@ -966,7 +969,7 @@ mod tests {
 
         let node = start_node(&bus).await;
 
-        assert_ne!(node.started.node_incarnation, 0);
+        assert_eq!(node.started.node_incarnation, node.incarnation.get());
         node.stop().await;
     }
 

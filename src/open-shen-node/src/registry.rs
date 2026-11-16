@@ -369,6 +369,7 @@ mod tests {
             ids(&store.list(None)),
             [(ServiceKind::Game, sid(1)), (ServiceKind::Game, sid(2))]
         );
+        assert_eq!(store.command_servers("give"), [sid(1), sid(2)]);
     }
 
     #[test]
