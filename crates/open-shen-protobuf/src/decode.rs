@@ -25,6 +25,11 @@ impl<'a> Reader<'a> {
         self.pos
     }
 
+    /// The unread rest of the buffer; a payload decodes from it at its nested reader's depth.
+    pub fn remaining(&self) -> &'a [u8] {
+        &self.buf[self.pos.min(self.buf.len())..]
+    }
+
     /// Validated raw tag: field number in 1..=MAX_FIELD_NUMBER, wire type known, not a group.
     pub fn read_tag(&mut self) -> Result<u32, DecodeError> {
         let offset = self.pos;

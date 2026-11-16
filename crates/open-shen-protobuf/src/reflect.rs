@@ -13,7 +13,7 @@ use crate::entity_id;
 use crate::error::DecodeError;
 use crate::mask::Mask;
 use crate::unknown::UnknownFields;
-use crate::wire::{WireType, tag, tag_field};
+use crate::wire::{MAX_FIELD_NUMBER, WireType, tag, tag_field};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DescriptorSet {
@@ -129,19 +129,22 @@ pub struct Numbering<'a> {
     pub origin: u16,
 }
 
-/// Payload tables are not built: a `Value::Payload` is dropped; give payloads as `Value::Bytes`.
-pub fn encode_dynamic(n: &Numbering<'_>, message: u32, m: &DynamicMessage, out: &mut Vec<u8>) {
-    for (index, field) in fields_of(n.set, message).iter().enumerate() {
-        if field.number == 0 {
-            continue;
-        }
-        let value = m.fields.get(index).and_then(Option::as_ref);
-        match field.rule {
-            FieldRule::Implicit | FieldRule::Optional => encode_singular(n, field, value, out),
-            FieldRule::Repeated => encode_repeated(n, field, value, out),
-            FieldRule::Map { key } => encode_map(n, field, key, value, out),
-        }
-    }
+/// What an encoder left out because the receiver could not read it; base crates re-export it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EncodeDrops {
+    pub raw_entries: u64, // `Raw` payload entries decoded under another version
+    pub entity_ids: u64,  // ids that do not fit this numbering's layout
+}
+
+pub fn encode_dynamic(
+    n: &Numbering<'_>,
+    message: u32,
+    m: &DynamicMessage,
+    out: &mut Vec<u8>,
+) -> EncodeDrops {
+    let mut drops = EncodeDrops::default();
+    encode_message(n, message, m, out, &mut drops);
+    drops
 }
 
 // Encodes to measure: off the hot path, and it can never disagree with `encode_dynamic`.
@@ -149,6 +152,128 @@ pub fn encoded_len_dynamic(n: &Numbering<'_>, message: u32, m: &DynamicMessage) 
     let mut out = Vec::new();
     encode_dynamic(n, message, m, &mut out);
     out.len()
+}
+
+fn encode_message(
+    n: &Numbering<'_>,
+    message: u32,
+    m: &DynamicMessage,
+    out: &mut Vec<u8>,
+    drops: &mut EncodeDrops,
+) {
+    let fields = fields_of(n.set, message);
+    for (index, field) in fields.iter().enumerate() {
+        if field.number == 0 {
+            continue;
+        }
+        let value = slot(m, index);
+        if let Some(Value::Payload { argument, .. }) =
+            payload_of_selector(fields, index).and_then(|payload| slot(m, payload))
+        {
+            encode_singular(n, field, Some(&Value::Enum(*argument)), out, drops);
+            continue;
+        }
+        if let (Some(payload), Some(Value::Payload { argument, body, .. })) =
+            (&field.payload, value)
+        {
+            encode_payload(n, field.number, payload, *argument, body, out, drops);
+            continue;
+        }
+        match field.rule {
+            FieldRule::Implicit | FieldRule::Optional => {
+                encode_singular(n, field, value, out, drops);
+            }
+            FieldRule::Repeated => encode_repeated(n, field, value, out, drops),
+            FieldRule::Map { key } => encode_map(n, field, key, value, out, drops),
+        }
+    }
+    if n.origin == 0 {
+        encode_raw_origin(fields, m, out);
+    }
+}
+
+fn slot(m: &DynamicMessage, index: usize) -> Option<&Value> {
+    m.fields.get(index).and_then(Option::as_ref)
+}
+
+/// The payload field whose argument `selector` holds; that payload value decides it.
+fn payload_of_selector(fields: &[FieldDescriptor], selector: usize) -> Option<usize> {
+    fields.iter().position(|field| {
+        field
+            .payload
+            .as_ref()
+            .is_some_and(|payload| usize::from(payload.selector) == selector)
+    })
+}
+
+fn encode_payload(
+    n: &Numbering<'_>,
+    number: u32,
+    payload: &PayloadDescriptor,
+    argument: i32,
+    body: &PayloadBody,
+    out: &mut Vec<u8>,
+    drops: &mut EncodeDrops,
+) {
+    let mut typed = Vec::new();
+    let bytes = match body {
+        PayloadBody::Raw(bytes) => bytes,
+        PayloadBody::Message(inner) => {
+            if let Some(target) = payload_target(payload, argument) {
+                encode_message(n, target, inner, &mut typed, drops);
+            }
+            &typed
+        }
+    };
+    if !bytes.is_empty() {
+        put_varint(out, u64::from(tag(number, WireType::LengthDelimited)));
+        put_bytes(out, bytes);
+    }
+}
+
+fn payload_target(payload: &PayloadDescriptor, argument: i32) -> Option<u32> {
+    payload
+        .messages
+        .iter()
+        .find(|(value, _)| *value == argument)
+        .map(|&(_, message)| message)
+}
+
+/// The base numbering keeps a raw payload's origin, so it survives a trip through base.
+fn encode_raw_origin(fields: &[FieldDescriptor], m: &DynamicMessage, out: &mut Vec<u8>) {
+    for (index, field) in fields.iter().enumerate() {
+        let Some(Value::Payload {
+            origin,
+            body: PayloadBody::Raw(bytes),
+            ..
+        }) = slot(m, index).filter(|_| field.payload.is_some())
+        else {
+            continue;
+        };
+        if !bytes.is_empty() && *origin != 0 {
+            put_varint(out, u64::from(tag(MAX_FIELD_NUMBER, WireType::Varint)));
+            put_varint(out, u64::from(*origin));
+        }
+    }
+}
+
+/// False for a message holding a non-empty `Raw` from another version; base takes everything.
+fn deliverable(n: &Numbering<'_>, message: u32, m: &DynamicMessage) -> bool {
+    if n.origin == 0 {
+        return true;
+    }
+    let fields = fields_of(n.set, message);
+    fields.iter().enumerate().all(|(index, field)| {
+        let Some(Value::Payload {
+            origin,
+            body: PayloadBody::Raw(bytes),
+            ..
+        }) = slot(m, index).filter(|_| field.payload.is_some())
+        else {
+            return true;
+        };
+        bytes.is_empty() || *origin == n.origin
+    })
 }
 
 pub fn merge_dynamic(
@@ -161,20 +286,99 @@ pub fn merge_dynamic(
     if m.fields.len() < fields.len() {
         m.fields.resize(fields.len(), None);
     }
+    let has_payload = fields.iter().any(|field| field.payload.is_some());
+    let mut pending = PendingPayloads::default();
     while !r.is_empty() {
         let tag = r.read_tag()?;
         let number = tag_field(tag);
         let wire_type = wire_type_of(tag);
+        let is_origin = has_payload && n.origin == 0 && number == MAX_FIELD_NUMBER;
+        if is_origin && wire_type == WireType::Varint {
+            pending.origin = Some(r.read_varint()? as u16);
+            continue;
+        }
         let Some(index) = fields.iter().position(|field| field.number == number) else {
             r.read_unknown(tag, &mut m.unknown_fields)?;
             continue;
         };
+        if fields[index].payload.is_some() && wire_type == WireType::LengthDelimited {
+            pending.bodies.push((index, r.nested()?));
+            continue;
+        }
         if !merge_field(n, fields, index, wire_type, &mut m.fields, r)? {
             r.read_unknown(tag, &mut m.unknown_fields)?;
         }
     }
     keep_last_map_values(fields, &mut m.fields);
+    if has_payload {
+        fold_payloads(n, fields, &mut m.fields, pending)?;
+    }
     fill_masked_defaults(n, fields, &mut m.fields)
+}
+
+/// Payload bodies and the base origin, kept until the selector may have arrived.
+#[derive(Default)]
+struct PendingPayloads<'a> {
+    bodies: Vec<(usize, Reader<'a>)>,
+    origin: Option<u16>,
+}
+
+/// Turns each payload's body and its selector into one `Value::Payload`, emptying the selector.
+fn fold_payloads(
+    n: &Numbering<'_>,
+    fields: &[FieldDescriptor],
+    slots: &mut [Option<Value>],
+    mut pending: PendingPayloads<'_>,
+) -> Result<(), DecodeError> {
+    for (index, field) in fields.iter().enumerate() {
+        let Some(payload) = &field.payload else {
+            continue;
+        };
+        let selector = usize::from(payload.selector);
+        let argument = match slots.get_mut(selector).and_then(Option::take) {
+            Some(Value::Enum(argument)) => Some(argument),
+            _ => None,
+        };
+        let body = pending
+            .bodies
+            .iter()
+            .rposition(|(field, _)| *field == index)
+            .map(|position| pending.bodies.swap_remove(position).1);
+        if argument.is_none() && body.is_none() {
+            continue;
+        }
+        let argument = argument.unwrap_or(match &slots[index] {
+            Some(Value::Payload { argument, .. }) => *argument,
+            _ => 0,
+        });
+        let mut body = body.unwrap_or_else(|| Reader::new(&[]));
+        let value = match payload_target(payload, argument) {
+            Some(target) => {
+                let mut inner = DynamicMessage::default();
+                merge_dynamic(n, target, &mut inner, &mut body)?;
+                Value::Payload {
+                    argument,
+                    origin: 0,
+                    body: PayloadBody::Message(Box::new(inner)),
+                }
+            }
+            None => {
+                let bytes = body.remaining().to_vec();
+                let origin = match (bytes.is_empty(), n.origin) {
+                    (true, _) => 0,
+                    (false, 0) => pending.origin.unwrap_or(0),
+                    (false, origin) => origin,
+                };
+                Value::Payload {
+                    argument,
+                    origin,
+                    body: PayloadBody::Raw(bytes),
+                }
+            }
+        };
+        slots[index] = Some(value);
+    }
+    Ok(())
 }
 
 fn fields_of(set: &DescriptorSet, message: u32) -> &[FieldDescriptor] {
@@ -287,18 +491,25 @@ impl Scalar<'_> {
     }
 }
 
-/// None for a value of the wrong kind, which is skipped like any other unwritable value.
+/// None for a value of the wrong kind or an entity id that does not fit, which `drops` counts.
 fn scalar<'v>(
     n: &Numbering<'_>,
     kind: FieldKind,
     t: Transform,
     value: &'v Value,
+    drops: &mut EncodeDrops,
 ) -> Option<Scalar<'v>> {
     match (kind, value) {
         (FieldKind::String, Value::String(text)) => Some(Scalar::Bytes(text.as_bytes())),
         (FieldKind::Bytes, Value::Bytes(bytes)) => Some(Scalar::Bytes(bytes)),
-        _ if t.is_identity() => number_scalar(kind, value),
-        _ => number_scalar(kind, &t.apply(n, value)?),
+        _ if t.is_identity() || widen(value).is_none() => number_scalar(kind, value),
+        _ => {
+            let Some(wire) = t.apply(n, value) else {
+                drops.entity_ids += 1;
+                return None;
+            };
+            number_scalar(kind, &wire)
+        }
     }
 }
 
@@ -353,6 +564,11 @@ pub(crate) fn is_default(value: &Value) -> bool {
         Value::Bytes(bytes) => bytes.is_empty(),
         Value::List(items) => items.is_empty(),
         Value::Map(entries) => entries.is_empty(),
+        Value::Payload {
+            argument,
+            body: PayloadBody::Raw(bytes),
+            ..
+        } => *argument == 0 && bytes.is_empty(),
         Value::Message(_) | Value::Payload { .. } => false,
     }
 }
@@ -384,6 +600,7 @@ fn encode_singular(
     field: &FieldDescriptor,
     value: Option<&Value>,
     out: &mut Vec<u8>,
+    drops: &mut EncodeDrops,
 ) {
     let default;
     let value = match value {
@@ -407,6 +624,7 @@ fn encode_singular(
         Transform::of(field),
         value,
         out,
+        drops,
     );
 }
 
@@ -417,15 +635,20 @@ fn encode_value(
     t: Transform,
     value: &Value,
     out: &mut Vec<u8>,
+    drops: &mut EncodeDrops,
 ) {
     if let (FieldKind::Message(index), Value::Message(inner)) = (kind, value) {
+        if !deliverable(n, index, inner) {
+            drops.raw_entries += 1;
+            return;
+        }
         let mut body = Vec::new();
-        encode_dynamic(n, index, inner, &mut body);
+        encode_message(n, index, inner, &mut body, drops);
         put_varint(out, u64::from(tag(number, WireType::LengthDelimited)));
         put_bytes(out, &body);
         return;
     }
-    let Some(scalar) = scalar(n, kind, t, value) else {
+    let Some(scalar) = scalar(n, kind, t, value, drops) else {
         return;
     };
     put_varint(out, u64::from(tag(number, scalar.wire_type())));
@@ -437,6 +660,7 @@ fn encode_repeated(
     field: &FieldDescriptor,
     value: Option<&Value>,
     out: &mut Vec<u8>,
+    drops: &mut EncodeDrops,
 ) {
     let Some(Value::List(items)) = value else {
         return;
@@ -444,13 +668,13 @@ fn encode_repeated(
     let t = Transform::of(field);
     if wire_type_of_kind(field.kind) == WireType::LengthDelimited {
         for item in items {
-            encode_value(n, field.number, field.kind, t, item, out);
+            encode_value(n, field.number, field.kind, t, item, out, drops);
         }
         return;
     }
     let mut packed = Vec::new();
     for item in items {
-        if let Some(scalar) = scalar(n, field.kind, t, item) {
+        if let Some(scalar) = scalar(n, field.kind, t, item, drops) {
             scalar.put(&mut packed);
         }
     }
@@ -470,18 +694,33 @@ fn encode_map(
     key_kind: FieldKind,
     value: Option<&Value>,
     out: &mut Vec<u8>,
+    drops: &mut EncodeDrops,
 ) {
     let Some(Value::Map(entries)) = value else {
         return;
     };
     for (key, value) in entries {
-        let Some(key) = scalar(n, key_kind, Transform::key_of(field), key) else {
+        if let (FieldKind::Message(index), Value::Message(inner)) = (field.kind, value)
+            && !deliverable(n, index, inner)
+        {
+            drops.raw_entries += 1;
+            continue;
+        }
+        let Some(key) = scalar(n, key_kind, Transform::key_of(field), key, drops) else {
             continue;
         };
         let mut entry = Vec::new();
         put_varint(&mut entry, u64::from(tag(MAP_KEY, key.wire_type())));
         key.put(&mut entry);
-        encode_value(n, MAP_VALUE, field.kind, Transform::NONE, value, &mut entry);
+        encode_value(
+            n,
+            MAP_VALUE,
+            field.kind,
+            Transform::NONE,
+            value,
+            &mut entry,
+            drops,
+        );
         put_varint(out, u64::from(tag(field.number, WireType::LengthDelimited)));
         put_bytes(out, &entry);
     }
@@ -797,6 +1036,8 @@ mod tests {
     const OUTER: u32 = 0;
     const INNER: u32 = 1;
     const TARGET: u32 = 2;
+    const ENTRY: u32 = 3;
+    const HOLDER: u32 = 4;
     const OUTER_FIELDS: usize = 13;
     const OUTER_REMOVED: usize = 8;
 
@@ -860,16 +1101,40 @@ mod tests {
             mask: Some(Mask::new(&[MaskStep::Sub(6)])),
             ..field("entity_id", 1, K::UInt32, R::Implicit)
         }];
+        let entry = vec![
+            FieldDescriptor {
+                payload: Some(PayloadDescriptor {
+                    selector: 1,
+                    messages: Cow::Borrowed(&[(1, INNER)]),
+                }),
+                ..field("data", 1, K::Bytes, R::Implicit)
+            },
+            field("argument", 2, K::Enum(1), R::Implicit),
+            field("forward", 3, K::UInt32, R::Implicit),
+        ];
+        let holder = vec![
+            field("entries", 1, K::Message(ENTRY), R::Repeated),
+            field("last", 2, K::Message(ENTRY), R::Implicit),
+            field("by_id", 3, K::Message(ENTRY), R::Map { key: K::UInt32 }),
+        ];
         DescriptorSet {
             messages: Cow::Owned(vec![
                 message("Outer", outer),
                 message("Inner", inner),
                 message("Target", target),
+                message("Entry", entry),
+                message("Holder", holder),
             ]),
-            enums: Cow::Owned(vec![EnumDescriptor {
-                name: Cow::Borrowed("Kind"),
-                values: Cow::Borrowed(&[]),
-            }]),
+            enums: Cow::Owned(vec![
+                EnumDescriptor {
+                    name: Cow::Borrowed("Kind"),
+                    values: Cow::Borrowed(&[]),
+                },
+                EnumDescriptor {
+                    name: Cow::Borrowed("Argument"),
+                    values: Cow::Borrowed(&[]),
+                },
+            ]),
         }
     }
 
@@ -930,10 +1195,18 @@ mod tests {
     ];
 
     fn encode(n: &Numbering<'_>, index: u32, m: &DynamicMessage) -> Vec<u8> {
+        encode_counting(n, index, m).0
+    }
+
+    fn encode_counting(
+        n: &Numbering<'_>,
+        index: u32,
+        m: &DynamicMessage,
+    ) -> (Vec<u8>, EncodeDrops) {
         let mut out = Vec::new();
-        encode_dynamic(n, index, m, &mut out);
+        let drops = encode_dynamic(n, index, m, &mut out);
         assert_eq!(encoded_len_dynamic(n, index, m), out.len());
-        out
+        (out, drops)
     }
 
     fn merge(n: &Numbering<'_>, index: u32, bytes: &[u8]) -> Result<DynamicMessage, DecodeError> {
@@ -1036,6 +1309,166 @@ mod tests {
         assert_eq!(
             merge(&v21, TARGET, &category_32),
             Err(DecodeError::InvalidEntityId { field: 1 })
+        );
+    }
+
+    #[test]
+    fn entity_id_that_does_not_fit_is_counted_in_the_returned_drops() {
+        let set = set();
+        let (wire, drops) = encode_counting(&v21(&set), TARGET, &target(1 << 27 | 1 << 21));
+        assert_eq!(wire, []);
+        let expected = EncodeDrops {
+            raw_entries: 0,
+            entity_ids: 1,
+        };
+        assert_eq!(drops, expected);
+        let (_, drops) = encode_counting(&v21(&set), TARGET, &target(0x0800_0001));
+        assert_eq!(drops, EncodeDrops::default());
+    }
+
+    fn inner_message(value: i32) -> DynamicMessage {
+        DynamicMessage {
+            fields: vec![Some(Value::I32(value)), None, None],
+            ..Default::default()
+        }
+    }
+
+    fn entry(argument: i32, origin: u16, body: PayloadBody) -> DynamicMessage {
+        let payload = Value::Payload {
+            argument,
+            origin,
+            body,
+        };
+        DynamicMessage {
+            fields: vec![Some(payload), None, None],
+            ..Default::default()
+        }
+    }
+
+    fn hit(value: i32) -> DynamicMessage {
+        entry(1, 0, PayloadBody::Message(Box::new(inner_message(value))))
+    }
+
+    fn raw(argument: i32, origin: u16, bytes: &[u8]) -> DynamicMessage {
+        entry(argument, origin, PayloadBody::Raw(bytes.to_vec()))
+    }
+
+    fn renumbered(numbers: &[u32]) -> DescriptorSet {
+        let mut set = set();
+        let fields = set.messages.to_mut()[ENTRY as usize].fields.to_mut();
+        for (field, &number) in fields.iter_mut().zip(numbers) {
+            field.number = number;
+        }
+        set
+    }
+
+    #[test]
+    fn dynamic_payload_fields_are_written_in_field_order() {
+        let set = set();
+        let mut m = hit(-1);
+        m.fields[2] = Some(Value::U32(3));
+        let golden = [0x0a, 0x02, 0x08, 0x01, 0x10, 0x01, 0x18, 0x03];
+        assert_eq!(encode(&base(&set), ENTRY, &m), golden);
+
+        let set = renumbered(&[5, 1, 3]);
+        let golden = [0x2a, 0x02, 0x08, 0x01, 0x08, 0x01, 0x18, 0x03];
+        assert_eq!(encode(&v21(&set), ENTRY, &m), golden, "data still first");
+    }
+
+    #[test]
+    fn empty_default_payload_writes_nothing() {
+        let set = set();
+        let n = base(&set);
+        assert_eq!(encode(&n, ENTRY, &raw(0, 0, &[])), []);
+        assert_eq!(encode(&n, ENTRY, &DynamicMessage::default()), []);
+        assert!(is_default(&raw(0, 0, &[]).fields[0].clone().unwrap()));
+        assert_eq!(encode(&n, ENTRY, &raw(5, 21, &[])), [0x10, 0x05]);
+        let empty_hit = entry(1, 0, PayloadBody::Message(Box::default()));
+        assert_eq!(encode(&n, ENTRY, &empty_hit), [0x10, 0x01]);
+    }
+
+    #[test]
+    fn dynamic_merge_folds_the_selector_into_the_payload_in_either_order() {
+        let set = set();
+        let n = base(&set);
+        assert_eq!(
+            merge(&n, ENTRY, &[0x10, 0x01, 0x0a, 0x02, 0x08, 0x01]),
+            Ok(hit(-1))
+        );
+        assert_eq!(
+            merge(&n, ENTRY, &[0x0a, 0x02, 0x08, 0x01, 0x10, 0x01]),
+            Ok(hit(-1))
+        );
+
+        let v21 = v21(&set);
+        let unmapped = [0x0a, 0x01, 0xff, 0x10, 0x07];
+        assert_eq!(merge(&v21, ENTRY, &unmapped), Ok(raw(7, 21, &[0xff])));
+        assert_eq!(merge(&v21, ENTRY, &[0x10, 0x07]), Ok(raw(7, 0, &[])));
+        assert!(merge(&v21, ENTRY, &[0x0a, 0x01, 0xff, 0x10, 0x01]).is_err());
+    }
+
+    fn holder(
+        entries: Vec<DynamicMessage>,
+        last: DynamicMessage,
+        by_id: Vec<(u32, DynamicMessage)>,
+    ) -> DynamicMessage {
+        let message = |m| Value::Message(Box::new(m));
+        let entries = entries.into_iter().map(message).collect();
+        let by_id = by_id
+            .into_iter()
+            .map(|(key, m)| (Value::U32(key), message(m)))
+            .collect();
+        DynamicMessage {
+            fields: vec![
+                Some(Value::List(entries)),
+                Some(message(last)),
+                Some(Value::Map(by_id)),
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn raw_payload_from_another_origin_is_left_out_and_counted() {
+        let set = set();
+        let m = holder(
+            vec![raw(7, 98, &[1]), raw(7, 21, &[2]), raw(7, 98, &[])],
+            raw(7, 98, &[3]),
+            vec![(1, raw(7, 98, &[4])), (2, hit(1))],
+        );
+        let (wire, drops) = encode_counting(&v21(&set), HOLDER, &m);
+        let golden = [
+            &[0x0a, 0x05, 0x0a, 0x01, 0x02, 0x10, 0x07][..],
+            &[0x0a, 0x02, 0x10, 0x07],
+            &[
+                0x1a, 0x0a, 0x08, 0x02, 0x12, 0x06, 0x0a, 0x02, 0x08, 0x02, 0x10, 0x01,
+            ],
+        ]
+        .concat();
+        assert_eq!(wire, golden);
+        let expected = EncodeDrops {
+            raw_entries: 3,
+            entity_ids: 0,
+        };
+        assert_eq!(drops, expected);
+        let (_, drops) = encode_counting(&base(&set), HOLDER, &m);
+        assert_eq!(drops, EncodeDrops::default(), "base keeps every entry");
+    }
+
+    #[test]
+    fn base_numbering_keeps_a_raw_payloads_origin() {
+        let set = set();
+        let n = base(&set);
+        let with_origin = [
+            0x0a, 0x01, 0x01, 0x10, 0x07, 0xf8, 0xff, 0xff, 0xff, 0x0f, 0x62,
+        ];
+        assert_eq!(encode(&n, ENTRY, &raw(7, 98, &[1])), with_origin);
+        assert_eq!(merge(&n, ENTRY, &with_origin), Ok(raw(7, 98, &[1])));
+        assert_eq!(encode(&n, ENTRY, &raw(7, 0, &[1])), with_origin[..5]);
+        assert_eq!(
+            encode(&v21(&set), ENTRY, &raw(7, 21, &[1])),
+            with_origin[..5],
+            "versions never write it"
         );
     }
 
