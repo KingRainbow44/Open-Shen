@@ -92,3 +92,5 @@ message MiscNotify {
   }
   EntityOwner owner = 1;
 }
+
+message EmptyInfo {}

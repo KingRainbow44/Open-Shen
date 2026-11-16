@@ -98,3 +98,6 @@ message MiscNotify {
   }
   EntityOwner owner = 6;
 }
+
+// Field-less on purpose: clippy checks the codecs generated for it.
+message EmptyInfo {}
