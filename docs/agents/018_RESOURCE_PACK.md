@@ -552,7 +552,19 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 
 ## Open questions
 
-None.
+- Rows sharing a `combatConfigHash` whose conventions name different files: 14 monster hashes
+  (64 rows) and 4 avatar hashes (15 rows: 10000002 Ayaka, 10000003 Jean, 10000015 Kaeya and
+  10000016 Diluc each share theirs with `11000xxx` rows whose `iconName` differs). The plan names
+  no tie-break, so the build leaves these hashes out of the index. Should a rule pick one (lowest
+  id, the `10000xxx` row), or should the real path hash be computed so no convention is needed?
+- `file_name` takes every all-digit stem as a hash, so the 4,543 `BinOutput/Quest/<id>.json`
+  files, named by main quest id, are indexed as hashes. Keep them, leave `Quest` out of the index,
+  or index only stems above `u32::MAX`?
+- `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
+  `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
+  the intended shape?
+- "`report.json` counts each kind" is read as counting rows per source and convention
+  (`resolvedHashes`). Is that the count meant?
 
 ## Progress
 
@@ -571,3 +583,14 @@ None.
   061 is not on main), `gcg-text` (undesigned), the overlay seeds (their consumers are M2 and
   later, and `VisionLevel`'s row shape is undesigned), value-only `$type` entries (their name map
   form is undesigned), the release, the map data set.
+- [11-16-2026] (08:33:06) Review fixes in `Open-Shen-Resources`: a row whose hash another row
+  resolved by convention now counts as resolved, a hash whose rows' conventions disagree is left
+  unresolved instead of the lowest id winning (open question), `resolvedHashes` counts rows per
+  source and convention, `namesUnresolved` is per language, floats keep the dump's exact value
+  (`float_roundtrip`), a name id outside `u32` and two binout files with one hash stem fail the
+  build, directory overlays must be `<Area>/<Kind>/<name>.json` objects, unknown or repeated flags
+  are refused, and an interrupted swap no longer loses the last pack. The rebuilt pack supersedes
+  the figures above: 1,136 monster and 15 avatar rows unresolved; 1,335 monster rows resolve by
+  file name and 1,047 by `ConfigMonster_<monsterName>.json`, none by `_<id>`; English leaves out
+  312 items, 1,647 monsters and 1,882 main quests. 18 of the 24 listed tests plus 21 more; tool
+  gate passes; `the_real_pack_loads_without_errors` passes on the rebuilt pack (0.33 s).
