@@ -9,6 +9,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufWriter, ReadHalf, Write
 use tokio::net::TcpStream;
 #[cfg(unix)]
 use tokio::net::UnixStream;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
@@ -228,12 +229,20 @@ impl HubClient {
         Ok((sid, receiver))
     }
 
-    /// A full command buffer loses the UNSUB; the core discards what the hub still routes.
+    /// Behind a full command buffer the UNSUB waits on its own task, or a reconnect resends SUB.
     pub(crate) fn unsubscribe(&self, sid: Sid) {
         self.core.remove_sub(sid);
-        if self.commands.try_send(Frame::Unsub { sid }).is_err() {
-            debug!("could not queue the unsubscribe of sid {sid}");
-        }
+        let Err(TrySendError::Full(unsub)) = self.commands.try_send(Frame::Unsub { sid }) else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            debug!("no runtime left to queue the unsubscribe of sid {sid}");
+            return;
+        };
+        let commands = self.commands.clone();
+        runtime.spawn(async move {
+            let _ = commands.send(unsub).await;
+        });
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
@@ -598,7 +607,7 @@ mod tests {
 
     /// Subscribes a connection attached straight to `hub`'s router, so no client races it.
     fn listen(hub: &Hub, operation: &str) -> mpsc::Receiver<Delivery> {
-        let (sink, receiver) = mpsc::channel(64);
+        let (sink, receiver) = mpsc::channel(2 * COMMAND_CAPACITY);
         let mut router = hub.router();
         let conn = router
             .attach(sink, "_INBOX.ffffffffffffffff".into())
@@ -862,6 +871,45 @@ mod tests {
         let received = timeout(Duration::from_secs(5), messages.recv()).await;
         let message = received.expect("the receiver dropped the message").unwrap();
         assert_eq!(message.payload.len(), size);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unsubscribe_behind_a_full_command_buffer_still_reaches_the_hub() {
+        let test_hub = TestHub::up(Hub::new(LIMIT, None));
+        let client = HubClient::start(test_hub.dialer(), link(None), 16);
+        assert!(client.wait_connected(Duration::from_secs(5)).await);
+        let queue = subject::Delivery::Queue(QueueGroup::service(ServiceKind::Game));
+        let (sid, _grouped) = client.subscribe(&subject("b"), &queue).await.unwrap();
+        test_hub.replace(None);
+        let mut state = client.state.clone();
+        state
+            .wait_for(|state| *state == LinkState::Connecting)
+            .await
+            .unwrap();
+        for _ in 0..COMMAND_CAPACITY {
+            client
+                .publish(&subject("a"), Bytes::from_static(b"queued"))
+                .await
+                .unwrap();
+        }
+
+        client.unsubscribe(sid);
+        let restarted = Hub::new(LIMIT, None);
+        let mut queued = listen(&restarted, "a");
+        test_hub.replace(Some(restarted.clone()));
+        for _ in 0..COMMAND_CAPACITY {
+            queued.recv().await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let outcome = restarted
+            .router()
+            .publish("dev.game.b", None, Bytes::from_static(b"x"))
+            .unwrap();
+        assert_eq!(
+            outcome.delivered, 0,
+            "the hub still routes to the dropped sid"
+        );
     }
 
     #[tokio::test(start_paused = true)]
