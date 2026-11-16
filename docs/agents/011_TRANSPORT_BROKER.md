@@ -982,9 +982,14 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 1. A reply status this build does not know: `FailStatus` has no variant for it, and the code
    reads it as `Internal`. Keep that, or add an `Unknown(i32)` variant?
 2. `PingRsp.uptime`: which unit, and counted from when (process start, `Broker` construction,
-   the first `serve_ping`)? 010 names durations `<name>_ms`, so milliseconds would rename it
-   `uptime_ms`. Until then `serve_ping` leaves it 0; nothing reads it yet (022 and 028 only need
-   a reply).
+   the first `serve_ping`)? The name stays `uptime` as the human gave it, and the lock pins only
+   the name and type, so the answer goes in the field's comment without a rebless. Until then
+   `serve_ping` leaves it 0; nothing reads it yet (022 and 028 only need a reply).
+3. Global servers and ping: this plan gives `sdk` and `dispatch` no instance subject, so
+   `serve_ping` fails for them, but 022's rule 1 (`run` starts with `serve_ping`), its `--health`
+   probe, the all-in-one's per-stage ping and 038's `open-shen-sdk --health` assume every server
+   answers one. Give global kinds a ping subject (which one, when a queue group answers it), or
+   have 022 skip `serve_ping` and 038 drop the sdk and dispatch health checks?
 
 ## Progress
 
@@ -1065,3 +1070,12 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   kind's queue group instead of `Fanout`. The Tests list names the partition-word test that exists,
   and the `envelope.proto` block's comment matches the file. Rewording commits 1799e55 and 971911d
   needs a rebase of a branch this agent did not create, so it is left for the merge.
+- [11-16-2026] (13:27:11) Cross-branch critique verdicts. No code changed.
+  - `serve_ping` refusing global kinds while 022 and 038 ping sdk and dispatch: confirmed, a
+    conflict between plans; the code follows this plan, the conflict is open question 3.
+  - `PingRsp.uptime` locked while its unit is open: rejected. The human gave the field's name and
+    type, and the lock pins only those, so answering question 2 changes a comment, not the shape.
+    The question no longer suggests renaming it `uptime_ms`.
+  - The hub's incarnation is a bare `u64` with no zero check: rejected for this branch. It is 012's
+    `HELLO_OK` field, a log label 012 specifies as `u64`, in files this branch does not touch;
+    switching it to `Incarnation` is a 012 wire rule change, left for 012 or the merge.
