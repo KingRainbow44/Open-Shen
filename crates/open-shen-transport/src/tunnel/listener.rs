@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::mem::discriminant;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -54,7 +55,11 @@ impl TunnelListener {
         let own = broker.identity();
         let listen = listen_endpoint(&config.listen, &own.scope, own.id)?;
         let advertise = match &config.advertise {
-            Some(text) => Some(text.parse::<TunnelEndpoint>()?),
+            // The pin and the TLS layer follow `advertise` and `listen` respectively.
+            Some(text) => match text.parse::<TunnelEndpoint>()? {
+                advertise if discriminant(&advertise) == discriminant(&listen) => Some(advertise),
+                _ => return Err(TunnelError::BadEndpoint(text.clone())),
+            },
             None if is_wildcard(&listen) => {
                 return Err(TunnelError::BadEndpoint(config.listen.clone()));
             }
@@ -381,6 +386,22 @@ mod tests {
 
     fn is_hello_ok(frame: &Option<Frame>) -> bool {
         matches!(frame, Some(Frame::HelloOk(ok)) if ok.max_frame == MAX_FRAME)
+    }
+
+    #[tokio::test]
+    async fn an_advertise_of_another_kind_than_listen_is_refused() {
+        let bus = InProcessBus::new();
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let config = TunnelListenConfig {
+            listen: "mem".to_owned(),
+            advertise: Some("tcp:10.0.0.5:22301".to_owned()),
+        };
+        let identity = TunnelIdentity::generate().unwrap();
+        let started =
+            TunnelListener::start(&game, &config, identity, CancellationToken::new()).await;
+        assert!(
+            matches!(started, Err(TunnelError::BadEndpoint(text)) if text == "tcp:10.0.0.5:22301")
+        );
     }
 
     #[tokio::test(start_paused = true)]
