@@ -416,6 +416,13 @@ mod tests {
     }
 
     #[test]
+    fn exchange_passes_a_512_byte_rand_key_to_decryption() {
+        let rand_key = STANDARD.encode([0u8; 512]);
+        let result = test_keys().exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
+        assert!(matches!(result, Err(CryptoError::Rsa(_))));
+    }
+
+    #[test]
     fn exchange_rejects_a_seed_under_8_bytes() {
         let keys = test_keys();
         let rand_key = encrypt_seed(&keys, &[1; 7]);
