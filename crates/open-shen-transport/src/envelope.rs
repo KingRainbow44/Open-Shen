@@ -1,3 +1,4 @@
+use std::fmt;
 use std::num::NonZeroU64;
 
 use bytes::Bytes;
@@ -26,6 +27,12 @@ impl TraceId {
 
     pub const fn get(self) -> u64 {
         self.0.get()
+    }
+}
+
+impl fmt::Display for TraceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
     }
 }
 
