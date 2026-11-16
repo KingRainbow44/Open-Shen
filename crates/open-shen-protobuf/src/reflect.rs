@@ -460,6 +460,10 @@ fn encode_repeated(
     }
 }
 
+/// Field numbers inside a map entry message, fixed by the protobuf spec.
+const MAP_KEY: u32 = 1;
+const MAP_VALUE: u32 = 2;
+
 fn encode_map(
     n: &Numbering<'_>,
     field: &FieldDescriptor,
@@ -475,9 +479,9 @@ fn encode_map(
             continue;
         };
         let mut entry = Vec::new();
-        put_varint(&mut entry, u64::from(tag(1, key.wire_type())));
+        put_varint(&mut entry, u64::from(tag(MAP_KEY, key.wire_type())));
         key.put(&mut entry);
-        encode_value(n, 2, field.kind, Transform::NONE, value, &mut entry);
+        encode_value(n, MAP_VALUE, field.kind, Transform::NONE, value, &mut entry);
         put_varint(out, u64::from(tag(field.number, WireType::LengthDelimited)));
         put_bytes(out, &entry);
     }
@@ -644,11 +648,11 @@ fn read_map_entry(
         let tag = entry.read_tag()?;
         let wire_type = wire_type_of(tag);
         match tag_field(tag) {
-            1 if wire_type == wire_type_of_kind(key_kind) => {
+            MAP_KEY if wire_type == wire_type_of_kind(key_kind) => {
                 let t = Transform::key_of(field);
                 key = Some(read_value(n, field.number, key_kind, t, &mut entry)?);
             }
-            2 if wire_type == wire_type_of_kind(field.kind) => {
+            MAP_VALUE if wire_type == wire_type_of_kind(field.kind) => {
                 let t = Transform::NONE;
                 value = Some(read_value(n, field.number, field.kind, t, &mut entry)?);
             }
