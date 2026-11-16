@@ -125,4 +125,14 @@ message CombatInvocationsNotify {
   repeated CombatInvokeEntry invoke_list = 3;
   CombatInvokeEntry last = 1;
   map<uint32, CombatInvokeEntry> by_id = 2;
+  PayloadNode tree = 4;
+}
+
+enum NodeArgument {
+  NODE_ARGUMENT_NONE = 0;
+}
+
+message PayloadNode {
+  NodeArgument argument = 1;
+  bytes body = 2;
 }

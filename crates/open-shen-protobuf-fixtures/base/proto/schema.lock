@@ -14,6 +14,7 @@ message CombatInvocationsNotify
   field 1 invoke_list CombatInvokeEntry repeated
   field 2 last CombatInvokeEntry implicit
   field 3 by_id map<uint32,CombatInvokeEntry> repeated
+  field 4 tree PayloadNode implicit
 message CombatInvokeEntry
   field 1 combat_data bytes implicit
   field 2 argument_type CombatTypeArgument implicit
@@ -39,6 +40,9 @@ message MiscNotify
   field 6 owner EntityOwner implicit
 message OnlyInV99Req
   field 1 a uint32 implicit
+message PayloadNode
+  field 1 body bytes implicit
+  field 2 argument NodeArgument implicit
 message PingReq
   field 1 client_time uint32 implicit
   field 2 seq uint32 implicit
@@ -86,3 +90,7 @@ enum EnterType
   value 0 ENTER_TYPE_NONE
   value 1 ENTER_TYPE_SELF
   value 2 ENTER_TYPE_2D
+enum NodeArgument
+  value 0 NODE_ARGUMENT_NONE
+  value 1 NODE_ARGUMENT_CHILD
+  value 2 NODE_ARGUMENT_OPAQUE

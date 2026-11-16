@@ -130,4 +130,17 @@ message CombatInvocationsNotify {
   repeated CombatInvokeEntry invoke_list = 1;
   CombatInvokeEntry last = 2;
   map<uint32, CombatInvokeEntry> by_id = 3;
+  PayloadNode tree = 4;
+}
+
+enum NodeArgument {
+  NODE_ARGUMENT_NONE = 0;
+  NODE_ARGUMENT_CHILD = 1 [(open_shen.payload) = "PayloadNode"];
+  NODE_ARGUMENT_OPAQUE = 2;
+}
+
+// Its own payload message, so a raw entry can sit inside a typed payload.
+message PayloadNode {
+  bytes body = 1 [(open_shen.payload_by) = "argument"];
+  NodeArgument argument = 2;
 }

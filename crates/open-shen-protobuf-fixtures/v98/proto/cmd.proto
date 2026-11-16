@@ -115,4 +115,14 @@ message CombatInvocationsNotify {
   repeated CombatInvokeEntry invoke_list = 1;
   CombatInvokeEntry last = 2;
   map<uint32, CombatInvokeEntry> by_id = 4;
+  PayloadNode tree = 3;
+}
+
+enum NodeArgument {
+  NODE_ARGUMENT_NONE = 0;
+}
+
+// Keeps the selector without its payload.
+message PayloadNode {
+  NodeArgument argument = 1;
 }

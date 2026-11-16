@@ -24,5 +24,6 @@ as the real protocol is: a base crate, one crate per version and this facade.
 - `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message.
 - `tests/remap.rs`: Live field remaps on `v99`, serialised with a mutex.
 - `v98/`: `open-shen-protobuf-fixtures-v98`: shuffled numbers, masks, a marker-named message,
-  `client_codes.toml`, no `OnlyInV99Req` and no `EntityMoveInfo`.
+  `client_codes.toml`, no `OnlyInV99Req`, no `EntityMoveInfo`, and a `PayloadNode` without its
+  payload field.
 - `v99/`: `open-shen-protobuf-fixtures-v99`: shuffled numbers and a version-only field.
