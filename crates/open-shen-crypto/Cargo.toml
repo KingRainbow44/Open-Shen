@@ -7,6 +7,5 @@ publish.workspace = true
 
 [dependencies]
 rand = { workspace = true }
-
-[dev-dependencies]
 rsa = { workspace = true }
+thiserror = { workspace = true }

@@ -1,6 +1,6 @@
 //! Golden vectors computed by running Starlight's own Ec2b and MT19937-64 code.
 
-use open_shen_crypto::{Mt19937_64, SessionSeed, session_pad};
+use open_shen_crypto::{Ec2b, Mt19937_64, SessionSeed, session_pad};
 use rsa::sha2::{Digest, Sha256};
 
 fn hex(bytes: &[u8]) -> String {
@@ -45,4 +45,38 @@ fn session_pad_matches_the_golden_vectors() {
         assert_eq!(hex(&pad.as_bytes()[..16]), first_16, "seed {seed}");
         assert_eq!(sha256_hex(pad.as_bytes()), digest, "seed {seed}");
     }
+}
+
+#[test]
+fn generate_matches_the_golden_blob() {
+    let blob = Ec2b::generate(b"dev");
+    assert_eq!(
+        sha256_hex(blob.as_bytes()),
+        "27e1469cc34c82b98c3b786c6c4cfa3a4d4b348677d28e135aa9ac4f6406ef48"
+    );
+    assert_eq!(
+        hex(&blob.as_bytes()[8..24]),
+        "7b43ab11ca299656853bab3cd005156b"
+    );
+}
+
+#[test]
+fn for_region_is_generate_over_the_region_name() {
+    assert_eq!(
+        sha256_hex(Ec2b::for_region("dev").as_bytes()),
+        "27e1469cc34c82b98c3b786c6c4cfa3a4d4b348677d28e135aa9ac4f6406ef48"
+    );
+}
+
+#[test]
+fn derive_pad_matches_the_golden_vector() {
+    let pad = Ec2b::generate(b"dev").derive_pad();
+    assert_eq!(
+        hex(&pad.as_bytes()[..16]),
+        "c0cda6ba295e09648ea0440a59fabd7f"
+    );
+    assert_eq!(
+        sha256_hex(pad.as_bytes()),
+        "d0179060fb26f0b9a4503710e19b6eb3352ef7a2fd370cf15de0e40f62d70854"
+    );
 }
