@@ -1,7 +1,7 @@
 # Index of `src/`
 
-The crate's modules. Every function is synchronous; only key loading and the random constructors
-touch the OS.
+The crate's modules. Every function is synchronous and pure apart from key file reads and the OS
+random source (RSA padding and blinding, salts, random seeds).
 
 ## Notes
 
