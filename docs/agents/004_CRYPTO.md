@@ -652,3 +652,8 @@ None.
   bytes fail) and the zero-filled short first block of two; `seed_rules_default_to_official` is
   dropped (it passed against the stub); the strict in-game check no longer states the 7.2
   client's block count as fact. The gate passes.
+- [11-16-2026] (14:36:15) Cross-branch review: the official decrypt and seed limits were rechecked
+  and match. Turning `SeedRules` into a `bool` like `KcpConfig`'s switches is rejected: the
+  config side already matches (026's `strict_seed_exchange` is a `bool` beside `pin_peer_address`),
+  `RsaKeys` has no config to carry it, and `rust.md` puts enums over boolean arguments. No code
+  change.
