@@ -461,7 +461,8 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             }
             Err(_) => {
                 warn!("closing a hub connection that accepted no write for {STALL_TIMEOUT:?}");
-                break;
+                closing.cancel();
+                return;
             }
         }
     }
@@ -810,29 +811,26 @@ mod tests {
                 group: None,
             })
             .await;
-        let mut publisher = connect(&hub, 64 * 1024);
-        publisher.hello(None, &inbox(2)).await;
-        assert!(matches!(
-            publisher.read().await,
-            Some(Frame::HelloOk { .. })
-        ));
+        let publish = || {
+            let payload = Bytes::from_static(&[0; 512]);
+            hub.router().publish("dev.game.a", None, payload).unwrap()
+        };
+        while publish().delivered == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         let started = Instant::now();
 
-        let payload = Bytes::from_static(&[0; 512]);
-        for _ in 0..16 {
-            let frame = Frame::Pub {
-                target: "dev.game.a".into(),
-                reply: None,
-                payload: payload.clone(),
-            };
-            publisher.send(&frame).await;
+        for _ in 0..400 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if publish().delivered == 0 {
+                break;
+            }
         }
-        tokio::time::sleep(STALL_TIMEOUT + Duration::from_secs(1)).await;
-        while stalled.read().await.is_some() {}
 
+        let elapsed = started.elapsed();
         assert!(
-            started.elapsed() < IDLE_TIMEOUT,
-            "closed by the idle timeout, not the stall"
+            elapsed >= Duration::from_secs(10) && elapsed <= Duration::from_millis(10_100),
+            "{elapsed:?}"
         );
     }
 
