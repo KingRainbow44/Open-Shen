@@ -56,6 +56,8 @@ later milestones (each feature plan lists the commands it needs and fills them w
    `enum CmdId { NONE = 0; CMD_ID = N; }` on each command, real names where known, obfuscated
    names elsewhere, no masks), with `cmdids.json` (the command names), `defs.json` and
    `extra.proto`. It is correlated onto base by marker-stripped name exactly like v70 (008).
+   The single-file export beside them is not an input (human): a cmd id only it holds, such as
+   `ChangeAvatarReq`'s, stays unmapped and listed until it is recovered from the client (input 7).
 2. Ported `base/proto/`: curated names and shapes. Some 7.2 commands are missing.
 3. Ported `v70/proto/`: 7.0 numbers and cmd ids, and 27 masks. Numbers and cmd ids reshuffle every
    version, so only names and masks carry over.
@@ -141,8 +143,11 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    the masks AstaPS applies by hand on 7.2 (list below); a disagreement fails the run, since
    AstaPS's values are known to work against the 7.2 client.
 8. **Shared check.** For every shared message (`define.proto`, `packet_head.proto`), the dump's
-   numbering must equal the shared numbering. A mismatch is reported; the fix, moving the type
-   from shared to base and giving it counterparts in every version, is a base change made by hand.
+   numbering must equal the shared numbering. A mismatch is reported; a shared number 7.2 gives
+   a field of the same shape under another name is reported as a rename. Shared keeps only the
+   types every version numbers identically (human): a shared type 7.2 numbers differently, or
+   that carries an entity id, moves to base by a hand edit (below, "Shared types moved to
+   base"), and the fix for a new mismatch is the same move.
    `RegionInfo` and `QueryCurrRegionHttpRsp` are base already (008), so the dump's copies
    correlate like any other base message and land in `v72/proto/dispatch.proto`; the region list
    bodies and the messages they reference stay shared and go through this check. Their existing
@@ -160,7 +165,7 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    field. A field added to an existing base message takes the next unused number in it. Each
    base edit blesses the lock in the same commit (008). v65, v66 and v70 lack the message, so
    encoding it for them is `ProtoError::NotInVersion` (007). A 7.2 message no current plan handles
-   stays out. Already known for M4, each command with a stable command id:
+   stays out. What M1 added is under "Base additions decided for M1". Already known for M4, each command with a stable command id:
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
      `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
@@ -182,9 +187,49 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
     dump types left unpaired, values taken from AstaPS, commands base lacks. The summary goes in
     this file's progress notes; the full list is regenerated, not committed.
 
-The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool or into
-`base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`, `src/lib.rs`) are written
+The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool, into
+`overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`, `src/lib.rs`) are written
 once by hand in the shape 008 gives.
+
+### Shared types moved to base
+
+The human rule above, applied once to the first run's 30 shared mismatches and the 18 shared
+entity ids, moves 22 top-level `define.proto` messages to the new base file
+`base/proto/define_base.proto`, nested types and order kept:
+
+- Numbered differently in 7.2 (a field absent, at another number, or its number held by a field
+  of another shape): `AbilityAppliedModifier`, `AbilityAttachedModifier`,
+  `AbilityMixinRecoverInfo`, `AbilityScalarValueEntry`, `Quest`, `SceneEntityAiInfo`,
+  `SceneGadgetInfo`, `SceneMonsterInfo`.
+- Carrying an entity id: `AbilityGadgetInfo`, `ClientGadgetInfo`, `CurVehicleInfo`,
+  `EntityMoveInfo`, `PlayTeamEntityInfo`, `SceneEntityInfo`, `SceneFishInfo`, `SceneWeaponInfo`,
+  `ScreenInfo`, `ServantInfo`, and their 18 entity id fields take `(open_shen.entity_id) = true`.
+- Shared types referring to a moved one, since a shared file cannot import a base file:
+  `AbilityAppliedAbility`, `AbilitySyncStateInfo`, `EntityAuthorityInfo`, `SceneAvatarInfo`.
+
+The rest of the 30 are renames, the same number and shape under another name, which the shared
+check reports as such; their types stay shared unless moved for another reason (`AvatarInfo`,
+`ProfilePicture`, `ContentAuditInfo`, `UgcTowerLevelUpGadgetInfo` and the `unknown_*`
+placeholders of `MirrorAvatarInfo`, `MixinRecoverDrawPlayInfo`, `RenameCooldownInfo` and
+`TrifleGadget`). The base numbers are today's shared numbers, so the lock does not
+change. Each version gets counterparts in its own `define_base.proto`: v65, v66 and v70 copy the
+shared definitions unchanged, since Starlight-Protocol held them as one numbering for those
+clients; v72 gets them from the tool. Inside a moved type, a rename keeps its shared number
+through `overrides.json` (source `dump`), so the 7.2 wire does not change for it:
+`CurVehicleInfo.enter_pos` 4, `enter_rot` 6, `SceneAvatarInfo.cand_skill_depot_id_list` 30
+(open question 3). A field 7.2 numbers differently is left out of v72, as in any base message.
+
+### Base additions decided for M1
+
+Made by hand under the "Base gaps" rule, with the lock blessed (human):
+
+- The 63 dump commands whose message base held as a plain message (`LeaveSceneRsp`,
+  `PlayerLogoutNotify`, ...) become base commands, stable command ids 1661 to 1723 in name order;
+  v65, v66 and v70 have no cmd id for them.
+- `PlayerEnterSceneNotify` gains `create_player_uid` 17, `template_loading_id` 18 and
+  `dungeon_difficulty_type` 19, all `uint32`, in the order of the 7.2 fields (957, 2008 and 5,
+  named by AstaPS). v70 pairs its `template_loading_id` 673 and `dungeon_difficulty_type` 831;
+  the port dropped its masked `create_player_uid`.
 
 ### Entity ids
 
@@ -237,7 +282,9 @@ Confirmed by AstaPS:
 Validated only in-game:
 
 - `PlayerEnterSceneNotify`: `prev_scene_id`, `world_type`, `create_player_uid`,
-  `_dungeon_difficulty_type`, `_template_loading_id`, and one field still obfuscated in v70.
+  `_dungeon_difficulty_type`, `_template_loading_id`, and one field still obfuscated in v70. The
+  last four have no v70 mask to carry (open question 2), so v72 writes the three base has
+  unmasked.
 - `EnterSceneReadyReq`, `EnterSceneDoneReq`, `SceneInitFinishReq`, `PostEnterSceneReq`:
   `enter_scene_token`.
 - `SceneInitFinishRsp`, `PostEnterSceneRsp`: `enter_scene_token`, `retcode`.
@@ -332,6 +379,7 @@ Tool tests (bun, in `scripts/v72/`):
 - `an_astaps_opcode_on_a_differently_named_dump_command_is_not_taken`
 - `every_alt_of_a_base_field_matches`
 - `a_shared_field_7_2_numbers_differently_is_reported`
+- `a_shared_number_7_2_holds_under_another_name_with_the_same_shape_is_reported_as_a_rename`
 - `a_dump_command_paired_with_a_non_command_base_message_is_reported`
 - `an_override_fills_a_message_the_dump_lacks`
 - `the_generator_writes_only_to_a_folder_of_its_own`
@@ -347,7 +395,7 @@ tokens):
 - `v72_entity_move_payload_decodes_as_entity_move`
 - `v72_scene_entity_info_entity_id_is_carried_unshifted`
 - `v72_entity_fight_prop_update_notify_entity_id_is_carried_unshifted` (a marked field, so it
-  fails on any shift but 27; the shared `SceneEntityInfo.entity_id` is unmarked)
+  fails on any shift but 27)
 - `v72_query_curr_region_http_rsp_uses_the_7_2_numbering` (existing `RegionInfo` fields at
   today's numbers)
 
@@ -361,6 +409,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   enter) to round-trip and the avatar's entity id to be read with the 27-bit shift.
 - [ ] **In-game:** teleport to a waypoint; the new area loads and the avatar stands on the
   waypoint, which needs every masked `PlayerEnterSceneNotify` field right.
+- [ ] **In-game:** after login, walk up to monsters, a chest and a mounted gadget; each appears
+  where it stands and the gate log shows no decode error on `SceneEntityAppearNotify`, which needs
+  the moved `SceneEntityInfo` family numbered right for 7.2.
 - [ ] **In-game:** walk and sprint for 30 seconds; the gate's trace shows the
   `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
 - [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
@@ -393,7 +444,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   print counts.
 - [x] Write the correlation tests, then `correlate.ts` (dump first, AstaPS supplement second).
 - [x] Write the cmd id and mask tests, then `cmdids.ts` and `masks.ts`.
-- [ ] Write `shared.ts`; resolve any shared numbering change by a base edit.
+- [x] Write `shared.ts`; resolve any shared numbering change by a base edit.
 - [x] Write `v72/Cargo.toml`, `build.rs` and `src/lib.rs` in 008's shape; add `v72` to
   `protocol.toml` with `entity_id_shift = 27`, `entity_index_bits = 27` and
   `client_entity_mark = 0`.
@@ -405,6 +456,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
   with its source, and regenerate.
+- [x] Add the base additions decided for M1 (63 stable command ids, three
+  `PlayerEnterSceneNotify` fields), bless the lock and regenerate.
 - [ ] For each 7.2-only message an M1 plan handles, add it to base by hand ("Base gaps"), with an
   Open Shen name in 008's `names.toml` where only an obfuscated name is recoverable, a stable
   command id, its entity id marks and a blessed lock, and regenerate.
@@ -418,33 +471,20 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 
 ## Open questions
 
-1. The dump's folder also holds a single-file export of the same 7.2 schema, with 4012 cmd ids
-   against the 1134 in the 56 per-topic files. 4204 is in it, on an obfuscated message whose
-   numbers match AstaPS's `ChangeAvatarReq` (`move_pos` 5, `skill_id` 6, `guid` 7). Inputs
-   name only the per-topic files. Should the tool read the export, and which wins on a
-   disagreement?
-2. The shared check finds 30 shared fields 7.2 does not hold at their number. Some are on M1
-   traffic (`SceneEntityAiInfo.is_ai_open` absent and `born_pos` at 12;
-   `AvatarInfo.cand_skill_depot_id_list` 36 and `SceneAvatarInfo`'s 30 held by
-   `unlocked_skill_depot_id_list`) and two change type (`Quest.lacked_place_list`,
-   `Quest.lacked_npc_map`). Moving them to base waits on 008's open question 1 (entity ids on
-   shared messages). Until then the default `v72` codec writes these fields at today's shared
-   numbers with no build warning or failing test, so a 7.2 client reads them as its own field at
-   that number or drops them; an M1 check that fails on avatar or entity appear info looks here
-   first. Several of the 30 are only renames at the same number (`ProfilePicture`, the
-   `unknown_*` placeholders) and are fine on the wire.
-3. Base `PlayerEnterSceneNotify` has no `create_player_uid`, `dungeon_difficulty_type` or
-   `template_loading_id`, which 7.2 carries at 957, 5 and 2008 (AstaPS names; the dump has
-   them obfuscated). Do they enter base for 041? Their Starlight masks, and the obfuscated
-   field's, did not survive the v70 port (v70 has `template_loading_id` 673 and
-   `dungeon_difficulty_type` 831 unmasked), a 008 matter. Starlight's V70 `mask.json` and the
-   "Masks expected in v72" list hold 30 masks, not 27; v70 and v72 carry 26.
-4. 63 dump commands pair with a base message that has no `(open_shen.command)` (`LeaveSceneRsp`
-   3791, `PlayerLogoutNotify` 4089, ...). Step 9 makes each a base command only when a plan
-   handles it; none is in the M1 set. Confirm that reading.
-5. AstaPS gives `ClientSetGameTimeReq`/`Rsp` 792 and 3517, which the dump names
+1. AstaPS gives `ClientSetGameTimeReq`/`Rsp` 792 and 3517, which the dump names
    `SkipPlayerGameTimeReq`/`Rsp`; AstaPS lists `SkipPlayerGameTime*` as separate, with no 7.2
    id. Same command renamed, or two? Not taken until answered.
+2. Starlight's V70 `mask.json` masks `create_player_uid`, `_dungeon_difficulty_type`,
+   `_template_loading_id` and `FCKJJGAHHLI` on `PlayerEnterSceneNotify`, but its V70 proto has the
+   two marked names unmarked and unmasked (673, 831), and the port dropped the masked
+   `create_player_uid` (1669) as having no base counterpart. Now that base has all three, should
+   the port's fix table keep v70's `create_player_uid` with its mask, and do the two
+   `mask.json` entries apply to 673 and 831? Until then v70 and v72 write the three unmasked;
+   the game leaves them at zero, which an unmasked encoder does not write.
+3. `AvatarInfo.cand_skill_depot_id_list` (36) and `SceneAvatarInfo`'s (30) sit, in 7.2, where
+   the dump names `unlocked_skill_depot_id_list`, same shape. Read here as a rename, so `AvatarInfo`
+   stays shared and the moved `SceneAvatarInfo` keeps 30 by override: the 7.2 wire is what the
+   shared codec wrote. If it is another field, `AvatarInfo` moves too and the override goes.
 
 ## Progress
 
@@ -506,3 +546,24 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Protocol commits made on Open-Shen-Protocol `main`: rejected. This run was told to commit
     there and push `HEAD:main`; Open Shen `main` still pins 7bf7715, which a plain
     `git submodule update` checks out, so only `--remote` picks up the v72 commits.
+- [11-16-2026] (12:46:47) Shared types moved to base, base additions for M1. The human answered
+  open questions 1 to 4 (single-file export not an input; shared types numbered differently or
+  carrying an entity id move to base; the three `PlayerEnterSceneNotify` fields and the 63 plain
+  commands enter base); they are deleted and question 5 is now 1. Two new questions (2, 3).
+  - Tool: the shared check marks a same-shape holder under another name as a rename (new test,
+    seen failing first). `overrides.json` holds the three renames inside moved types.
+  - Base: 22 `define.proto` messages in `define_base.proto` with their 18 entity ids marked;
+    `entity_ids.rs` lost `UNMARKED_SHARED` and the v70 shift test now uses `SceneEntityInfo`, both
+    seen failing before the move. v65, v66 and v70 carry unchanged copies; the move left the lock
+    as it was. Then the three fields (17 to 19) and the 63 command ids (1661 to 1723), each blessed.
+    The port script still writes the old `define.proto`; rerunning it would undo the move.
+  - Gap summary after the rerun: 1121 of 1723 base commands have a 7.2 cmd id (the 63 all do;
+    seven are missing from `cmdids.json`, noted, still taken); 1950 of 3479 base messages present;
+    1201 base fields absent, 13 more than before, the moved fields 7.2 numbers differently; 317
+    values from AstaPS (the three new fields); 12 shared mismatches remain, all renames; 13
+    commands base lacks, none in an M1 plan. The compiler counts 1140 absent fields and 602
+    missing commands for v72, and 1075, 83 for v70.
+  - M1 command set: `ChangeAvatarReq` still has no 7.2 cmd id and stays listed (client recovery).
+    `PlayerEnterSceneNotify` now carries 957, 2008 and 5, unmasked (open question 2).
+  - Not done: `v72_entity_move_payload_decodes_as_entity_move` still waits on the payload
+    annotations; client recovery, client codes and the in-game checks need the running client.
