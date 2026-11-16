@@ -788,25 +788,45 @@ client-visible checks.
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-ecs` (Cargo.toml, `src/lib.rs`) and add the three workspace
+- [x] Create `crates/open-shen-ecs` (Cargo.toml, `src/lib.rs`) and add the three workspace
   dependencies in sorted position; add the crate to its folder's `INDEX.md`.
-- [ ] `prelude.rs`: write the re-export list, checking every path against the 0.20.1 docs.
-- [ ] Root `clippy.toml` with the banned bevy paths; write
+- [x] `prelude.rs`: write the re-export list, checking every path against the 0.20.1 docs.
+- [x] Root `clippy.toml` with the banned bevy paths; write
   `clippy_config_bans_messages_and_observers`; check whether `#[derive(Message)]` in a scratch
-  crate is flagged and record the answer here.
-- [ ] `ids.rs`: tests first, then components, hooks, indexes, `spawn_*`, `owner_of`.
-- [ ] `outbox.rs`: tests, then implementation.
-- [ ] `signal.rs`: tests for ordering, routing and both guards, then `SignalQueue`, `Routes`,
+  crate is flagged and record the answer here. Answer: no. Neither `#[derive(Message)]` nor
+  `#[derive(Event)]` is flagged, even with the `Message` and `Event` traits listed in
+  `disallowed-types`; review has to catch them. Clippy also has no glob paths, so the config
+  lists each banned type and method, every entry `allow-invalid` (crates without `bevy_ecs`
+  cannot resolve them).
+- [x] `ids.rs`: tests first, then components, hooks, indexes, `spawn_*`, `owner_of`.
+- [x] `outbox.rs`: tests, then implementation.
+- [x] `signal.rs`: tests for ordering, routing and both guards, then `SignalQueue`, `Routes`,
   `settle`.
-- [ ] `clock.rs`: tests, then implementation.
-- [ ] `timer.rs`: tests, then implementation.
-- [ ] `rng.rs`: tests, then implementation.
-- [ ] `seam.rs`: the change-detection test, then the components; `convert.rs` with its test.
-- [ ] `world.rs` and `plugin.rs`: tests, then `PLUGIN_API`, `Registrar` (with
+- [x] `clock.rs`: tests, then implementation.
+- [x] `timer.rs`: tests, then implementation.
+- [x] `rng.rs`: tests, then implementation.
+- [x] `seam.rs`: the change-detection test, then the components; `convert.rs` with its test.
+- [x] `world.rs` and `plugin.rs`: tests, then `PLUGIN_API`, `Registrar` (with
   `on_request_fallback`), `Registry`, `new_world`, schedules, `login_notify` and
   `run_login_burst`.
-- [ ] Run the full gate from `rust.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (09:29:24) M1 slice built: every task above. Left to 021 and not built here:
+  `Registrar::persist`, `Registry::persist` and the player restore, snapshot and extract calls,
+  `RegistryError::Persist`, `PersistEntry`. `crates/` has no `INDEX.md`, so the crate carries its
+  own `INDEX.md` and `src/INDEX.md` instead of a line in a parent index. Choices the design left
+  open: `WallClock::new` exists so `new_world` can seed it; timers read a game clock's projected
+  time, so `fire_due` and `next_deadline` do not need `advance_clocks` to run first; timers on a
+  despawned clock entity are dropped at the next `fire_due`; `Repeat::Every` with a zero period
+  repeats every millisecond; `WorldRng::range` returns the start of an empty range; the hooks
+  skip indexing when the index resource is missing (`spawn_*` initialise it); `settle` counts only
+  delivered signals, so the trip drops the 801st and everything after it; `on_notify` and
+  `on_request` take `M: Command + 'static`, and a handler given a packet of another kind panics
+  (the runtime routes by `MessageKind`). The `reflect` bans are inert while `bevy_ecs` builds
+  without `bevy_reflect`, since the module does not exist.
