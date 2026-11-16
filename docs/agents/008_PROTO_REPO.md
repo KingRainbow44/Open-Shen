@@ -79,6 +79,7 @@ Open-Shen-Protocol/                 checked out at crates/open-shen-proto
     proto/                          package open_shen.proto
       cmd_*.proto                   Base role, one file per feature area (62 files)
       dispatch.proto                Base role, `QueryCurrRegionHttpRsp` and `RegionInfo`
+      define_base.proto             Base role, the define types versions number apart (009)
       define.proto                  Shared role
       retcode.proto                 Shared role
       packet_head.proto             Shared role, PacketHead only
@@ -219,6 +220,10 @@ share a world, because the gate re-encodes per receiver.
 
 - The mark goes on singular and repeated `uint32` fields and on maps keyed by an entity id (it
   marks the key, 007).
+- Shared types carry no entity id: 007 refuses the mark on a shared field, whose one codec serves
+  every version, so a define type with an entity id lives in `define_base.proto` with a
+  counterpart in every version (human; 009's "Shared types moved to base"). The 18 such ids the
+  port found there, `SceneEntityInfo.entity_id` among them, are marked.
 - The port marks `uint32` fields named `entity_id`, ending in `_entity_id`, `entity_id_list`,
   `_entity_list` or `entity_ids`, or exactly `entity_list` (240 fields in Starlight-Protocol's
   base), maps with a `uint32` key whose name contains `entity_id`, plus the hand list in its fix
@@ -452,6 +457,11 @@ repository's scripting language and Starlight-Protocol's own tooling is bun. Ste
     table, never patched by hand in the output. Then bless the first lock with
     `OPEN_SHEN_BLESS_LOCK=1 cargo test -p open-shen-proto-base`.
 
+The port is not rerun: `base/proto/` and the ported trees have been edited by hand since (the
+payload tables below, 009's `define_base.proto` move and M1 additions), and a rerun would undo
+those edits. Its hand list stays the record of entity ids under other names, and
+`base/tests/entity_ids.rs` fails on any entry left unmarked.
+
 Starlight-Protocol's `info.ts`, `sort.ts` and `mask.ts` are not ported (agent): they post-process
 the output of a deobfuscation step that only runs in its CI image. 009_PROTO_V72 writes its own
 tooling.
@@ -560,8 +570,12 @@ Integration tests in `tests/versions.rs`:
 - `v72_entity_id_shift_is_27` (a value the human stated for the 7.2 client)
 - `v72_encodes_the_neutral_avatar_one_as_0x0800_0001` (`(Avatar, 1)`, `0x0800_0001`, in a
   `SceneEntityInfo`; must match the 7.2 client)
-- `a_shift_21_version_encodes_the_neutral_avatar_one_as_0x0020_0001` (gated on `feature = "v70"`)
 - `query_curr_region_http_rsp_encodes_in_every_enabled_version`
+
+In the v70 crate, `v70/tests/shift.rs`, so the default `cargo test --workspace` runs it:
+
+- `a_shift_21_version_encodes_the_neutral_avatar_one_as_0x0020_0001` (in a `SceneEntityInfo`, so
+  it fails while that id is shared)
 
 Port script: one bun test, `port_applies_every_fix_exactly_once`, over a two-file fixture, and
 `port_marks_entity_ids_by_pattern_and_hand_list`.
@@ -627,11 +641,7 @@ In-game checks:
 
 ## Open questions
 
-1. (agent) The 18 entity ids in shared `define.proto`, `SceneEntityInfo.entity_id` among them,
-   cannot carry the mark: 007 refuses `entity_id` on a `Shared` field, whose one codec serves every
-   version. Either the compiler gives shared messages a per-version entity id transform (007), or
-   the messages carrying them move from shared to base (this plan's layout). Until one is chosen
-   they go out unshifted, which breaks 001's mixed-shift world.
+None.
 
 ## Progress
 
@@ -675,3 +685,12 @@ In-game checks:
   the version crates (rust.md: a gate failing in code this slice didn't write is reported, not
   fixed), and the `kitkat-multiverse` qualifier, which predates this slice and appears across the
   plans.
+- [11-16-2026] (12:46:47) Open question 1 answered by the human: the define types carrying an entity
+  id (and those 7.2 numbers differently) moved to base `define_base.proto` under 009, so the 18
+  shared ids are marked and `UNMARKED_SHARED` is gone. The v70 shift test uses `SceneEntityInfo`
+  again, as the test list asks.
+- [11-16-2026] (13:18:16) Review fixes under 009. The hand list gains
+  `EvtSetAttackTargetInfo.attack_target_id`, `SceneMonsterInfo.attack_target_id` and the
+  `ai_threat_map` keys of `AiThreatInfo` and `SceneEntityAiInfo`, each read as an entity id by
+  hk4e-sources. The shift-21 test moved to `v70/tests/shift.rs`: gated on `v70` in
+  `tests/versions.rs`, the default gate never ran it.
