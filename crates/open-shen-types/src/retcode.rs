@@ -89,4 +89,10 @@ mod tests {
         assert!(Retcode::KNOWN.contains(&("SUCC", Retcode::SUCC)));
         assert!(Retcode::KNOWN.contains(&("GCG_BAN_MATCH", Retcode(12147))));
     }
+
+    #[test]
+    fn known_retcodes_have_distinct_numbers() {
+        let codes: HashSet<_> = Retcode::KNOWN.iter().map(|(_, code)| code).collect();
+        assert_eq!(codes.len(), Retcode::KNOWN.len());
+    }
 }
