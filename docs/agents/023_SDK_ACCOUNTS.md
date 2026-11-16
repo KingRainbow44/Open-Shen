@@ -1117,6 +1117,14 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
   `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
   bans through the store (a ban racing a combo issue). Keep that, or change the design?
+- `client_ip` takes the first `X-Forwarded-For` hop, as this plan, 024 and 025 say. That is safe
+  behind 038's Caddy, which replaces the header from an untrusted peer, but behind a proxy that
+  appends (nginx's `$proxy_add_x_forwarded_for`) a client picks its own address and slips both
+  limiters. Switch sdk and dispatch to the last hop, or keep the first and require a replacing
+  proxy?
+- The Turnstile secret may sit inline in TOML (`secret`) or in an environment variable, while
+  012's hub secret is file-only and never a config value. Keep the two conventions, or move
+  Turnstile to a `secret_file` like the hub?
 
 ## Progress
 
@@ -1166,3 +1174,12 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   then hourly. Rejected: counting malformed registration POSTs (axum's `Form` rejects them before
   any siteverify or Argon2 work), and the `expect`s in `Accounts::new` (config invariants
   `load_config` checks, now named in its doc). Gate passed.
+- [11-16-2026] (12:07:10) Cross-branch critique. `create` now refuses an email that is another
+  account's username (`EmailTaken`) and an `@` username that is another account's email
+  (`UsernameTaken`), since `find` tries an `@` identifier as an email first and a registrant could
+  otherwise shadow an email-shaped username; the check runs before the insert, so two concurrent
+  creates can still race past it. `trust_forwarded_for`'s doc now says the proxy must replace the
+  header. Rejected: switching `client_ip` to the last hop (this plan, 024 and 025 all say first
+  hop, and 038's Caddy replaces the header) and moving the Turnstile secret to a file (this plan
+  allows it inline); both are open questions. No action for the shared `Cargo.toml` and
+  `Cargo.lock` merge, which the critique found clean. Gate passed.
