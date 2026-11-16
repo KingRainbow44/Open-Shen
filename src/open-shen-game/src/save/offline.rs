@@ -26,24 +26,25 @@ pub fn pending(cursor: OfflineOpSeq, rows: &[OfflineOpRow]) -> impl Iterator<Ite
     rows.iter().filter(move |row| row.seq > cursor)
 }
 
-/// Applies pending ops until one is rejected; the returned cursor never passes that op.
+/// Applies ops past the cursor as it moves, until one is rejected; the cursor never passes it.
 pub fn run<'a>(
     mut cursor: OfflineOpSeq,
     rows: &'a [OfflineOpRow],
     mut apply: impl FnMut(&OfflineOpRow) -> OpOutcome,
 ) -> (OfflineOpSeq, RunStop<'a>) {
-    for op in pending(cursor, rows) {
+    for op in rows {
+        if op.seq <= cursor {
+            continue;
+        }
         match apply(op) {
             OpOutcome::Applied => cursor = op.seq,
-            OpOutcome::Rejected { reason } => return (cursor, RunStop::Park { op, reason }),
+            OpOutcome::Rejected { mut reason } => {
+                reason.truncate(reason.floor_char_boundary(MAX_PARK_REASON));
+                return (cursor, RunStop::Park { op, reason });
+            }
         }
     }
     (cursor, RunStop::Done)
-}
-
-/// Cuts a rejection reason to what dbgate stores for a parked op, on a char boundary.
-pub fn park_reason(reason: &str) -> &str {
-    &reason[..reason.floor_char_boundary(MAX_PARK_REASON)]
 }
 
 #[cfg(test)]
@@ -130,28 +131,34 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_park_leaves_the_cursor_before_the_op() {
-        let rows = [op(7), op(8)];
-        let (cursor, _) = run(OfflineOpSeq(0), &rows, |_| rejected("bag full"));
-        assert_eq!(cursor, OfflineOpSeq(0));
-
-        let mut retried = Vec::new();
-        run(cursor, &rows, |op| {
-            retried.push(op.seq.0);
-            rejected("bag full")
+    fn a_seq_the_run_already_passed_is_skipped() {
+        let rows = [op(5), op(5), op(3), op(6)];
+        let mut applied = Vec::new();
+        let (cursor, stop) = run(OfflineOpSeq(0), &rows, |op| {
+            applied.push(op.seq.0);
+            OpOutcome::Applied
         });
-        assert_eq!(retried, [7]);
+        assert_eq!(applied, [5, 6]);
+        assert_eq!((cursor, stop), (OfflineOpSeq(6), RunStop::Done));
+    }
+
+    fn parked_reason(reason: &str) -> String {
+        let rows = [op(1)];
+        match run(OfflineOpSeq(0), &rows, |_| rejected(reason)) {
+            (_, RunStop::Park { reason, .. }) => reason,
+            (_, RunStop::Done) => panic!("a rejected op should stop the run"),
+        }
     }
 
     #[test]
     fn a_long_rejection_reason_is_cut_at_1024_bytes_on_a_char_boundary() {
         let reason = format!("{}{}", "a".repeat(1023), "é".repeat(10));
-        let cut = park_reason(&reason);
+        let cut = parked_reason(&reason);
         assert_eq!(cut.len(), 1023);
-        assert!(reason.starts_with(cut));
+        assert!(reason.starts_with(&cut));
 
         let ascii = "b".repeat(2000);
-        assert_eq!(park_reason(&ascii).len(), 1024);
-        assert_eq!(park_reason("short"), "short");
+        assert_eq!(parked_reason(&ascii).len(), 1024);
+        assert_eq!(parked_reason("short"), "short");
     }
 }
