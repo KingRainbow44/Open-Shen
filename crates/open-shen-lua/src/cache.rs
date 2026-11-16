@@ -58,6 +58,7 @@ impl ScriptCache {
             let compiled = lua
                 .load(source)
                 .set_name(format!("@{path}"))
+                .set_mode(ChunkMode::Text)
                 .into_function();
             let entry = match compiled {
                 Ok(function) => Ok(Arc::new(CompiledScript {
@@ -251,6 +252,18 @@ mod tests {
             cache.get("Gadget/absent.lua"),
             Err(LuaError::NotFound { .. })
         ));
+    }
+
+    #[test]
+    fn a_binary_chunk_in_the_pack_is_refused() {
+        let bytecode = Lua::new()
+            .load("answer = 99")
+            .into_function()
+            .unwrap()
+            .dump(true);
+        let cache = ScriptCache::compile([("Gadget/bin.lua".to_owned(), bytecode)]);
+        let error = cache.get("Gadget/bin.lua").err().unwrap();
+        assert!(matches!(error, LuaError::Syntax { .. }), "{error}");
     }
 
     #[test]
