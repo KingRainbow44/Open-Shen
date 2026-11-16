@@ -179,7 +179,7 @@ fn emit_payload(w: &mut Writer, schema: &Schema, paths: &Paths, payload: &Payloa
     w.line("#[allow(clippy::large_enum_variant)]");
     w.line("#[derive(Clone, Debug, PartialEq)]");
     w.open(format!("pub enum {name} {{"));
-    w.line("/// `origin` is the decoding version's tag (`v72` is 72); 0 when built by the server.");
+    w.line("/// `bytes` are in version `origin` (`v72` is 72); 0 is base, which no client reads.");
     w.line(format!(
         "Raw {{ argument: {argument}, origin: u16, bytes: ::std::vec::Vec<u8> }},"
     ));
