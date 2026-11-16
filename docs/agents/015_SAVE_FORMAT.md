@@ -650,3 +650,6 @@ None.
   to 1024 bytes itself and `park_reason` is gone; the reason test now goes through `run`. Removed
   the earlier `a_failed_park_leaves_the_cursor_before_the_op`, which modelled no park and repeated
   the two park tests above.
+- [11-16-2026] (10:55:04) Critique fix. `pending` now skips by the seq it last yielded and
+  `run` iterates it, so the skip test covers the path that applies ops; the test gained a
+  repeated and a lower seq.
