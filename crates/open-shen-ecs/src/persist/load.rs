@@ -324,15 +324,8 @@ fn load_tags(
 ) -> Result<(), PersistError> {
     for entry in registry.in_scopes(scopes) {
         let dropped = cx.dropped.len();
-        let Some((stored, bytes)) = load_tag(cx, entry, envelope)? else {
+        let Some((stored, current)) = load_tag(cx, entry, envelope)? else {
             continue;
-        };
-        let current = match bytes {
-            Cow::Borrowed(_) => stored.clone(),
-            Cow::Owned(data) => StoredBlob {
-                schema: entry.schema,
-                data: data.into(),
-            },
         };
         if cx.dropped.len() > dropped {
             unlinked.insert(entry.tag, current);
@@ -357,12 +350,12 @@ fn load_tags(
     }
 }
 
-/// The stored blob and the bytes `load` saw, migrated up to `entry.schema`.
+/// The stored blob and the blob `load` saw, migrated up to `entry.schema`.
 fn load_tag<'e>(
     cx: &mut LoadCx,
     entry: &PersistEntry,
     envelope: &'e SaveEnvelope,
-) -> Result<Option<(&'e StoredBlob, Cow<'e, [u8]>)>, PersistError> {
+) -> Result<Option<(&'e StoredBlob, StoredBlob)>, PersistError> {
     cx.tag = entry.tag;
     let part = |source| PersistError::Part {
         tag: entry.tag,
@@ -374,7 +367,14 @@ fn load_tag<'e>(
     };
     let bytes = migrate(entry, blob.schema, &blob.data)?;
     (entry.load)(cx, &bytes).map_err(part)?;
-    Ok(Some((blob, bytes)))
+    let current = match bytes {
+        Cow::Borrowed(_) => blob.clone(),
+        Cow::Owned(data) => StoredBlob {
+            schema: entry.schema,
+            data: data.into(),
+        },
+    };
+    Ok(Some((blob, current)))
 }
 
 #[cfg(test)]
