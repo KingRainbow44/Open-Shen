@@ -512,13 +512,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 
 ## Tasks
 
-- [ ] Create the repository with README, LICENSE, SPEC.md for format 1.
-- [ ] Tool skeleton and `schema` command (useful on raw dumps on day one).
-- [ ] Excel step with merge, rename, normalisation; tests first.
-- [ ] BinOutput step and `Index/PathHash.json`; tests first.
-- [ ] `Index/Names/` from both text map sets, the six kinds in the name index table; tests first
+- [x] Create the repository with README, LICENSE, SPEC.md for format 1.
+- [x] Tool skeleton and `schema` command (useful on raw dumps on day one).
+- [x] Excel step with merge, rename, normalisation; tests first.
+- [x] BinOutput step and `Index/PathHash.json`; tests first.
+- [x] `Index/Names/` from both text map sets, the six kinds in the name index table; tests first
   (034 reads it through 017).
-- [ ] Scripts step with compile check, and the scene point arrays written to
+- [x] Scripts step with compile check, and the scene point arrays written to
   `BinOutput/Scene/PointArray/` (041 reads them through 017); tests first.
 - [ ] Overlay merge, including rule 6 directories; seed `VisionLevel`, `DropTable`,
   `DropSubTable`, `DropMaterial`, `MonsterDrop`, `GadgetDropTag`, `MonsterDropTag`,
@@ -553,3 +553,21 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (08:14:22) M1 slice built in `Open-Shen-Resources`, a local repository with no
+  remote yet: README, AGPL-3.0 LICENSE (the same as Open-Shen-Protocol), SPEC.md for format 1.1,
+  `open-shen-pack build` (excel, binout, path index, name index, scripts and point arrays,
+  overlay merge with directory overlays, `<out>.partial` swap) and `schema`, `sources/7.2.0.toml`,
+  `names/excel/OverflowTransformExcelConfigData.json` with `names/SOURCES.md`. 18 of the 24 listed
+  tests plus 11 more; tool gate passes. The first 7.2.0 pack (927 MB, about 30 s to build, byte
+  identical on rebuild apart from `built_at`) passes `the_real_pack_loads_without_errors`, which
+  loads it in 0.36 s in release. Report: 4 scripts excluded (2 in scene 20136,
+  `Gadget/TestGravity.lua`, `Scene/3/scene3_block901102.lua`), 189 stubs, 86 scenes and 1,550
+  point arrays, 1,358 monster rows resolving by neither hash nor convention, and rows sharing a
+  `combatConfigHash` with different convention files (16 monster, 10 avatar), where the lowest id
+  wins. Not built: `validate` (the git revision dependency on Open Shen has no remote to pin, and
+  061 is not on main), `gcg-text` (undesigned), the overlay seeds (their consumers are M2 and
+  later, and `VisionLevel`'s row shape is undesigned), value-only `$type` entries (their name map
+  form is undesigned), the release, the map data set.
