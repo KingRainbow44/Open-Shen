@@ -10,6 +10,7 @@ bytes = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
+serde = { workspace = true }
 thiserror = { workspace = true }
 
 [build-dependencies]
@@ -17,3 +18,4 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
+toml = { workspace = true }

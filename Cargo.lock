@@ -1841,7 +1841,9 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-types",
  "rand 0.10.4",
+ "serde",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

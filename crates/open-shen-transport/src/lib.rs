@@ -1,11 +1,13 @@
 //! The message broker's backend-independent half: identities, subjects, envelope, typed routes.
 
+mod config;
 mod envelope;
 mod identity;
 pub mod proto;
 mod subject;
 mod typed;
 
+pub use config::{BackendConfig, BrokerConfig, HubAddress, HubAddressError, HubConfig};
 pub use envelope::{Context, EnvelopeError, ReplyStatus, Sender, TraceId};
 pub use identity::{Identity, IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind};
 pub use subject::{Delivery, QueueGroup, Subject, SubjectError, SubjectParts};
