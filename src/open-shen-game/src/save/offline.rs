@@ -21,9 +21,18 @@ pub enum RunStop<'a> {
     },
 }
 
-/// Ops past the cursor, in the seq order `offline_ops_after` returns them.
-pub fn pending(cursor: OfflineOpSeq, rows: &[OfflineOpRow]) -> impl Iterator<Item = &OfflineOpRow> {
-    rows.iter().filter(move |row| row.seq > cursor)
+/// Ops past the cursor in rising seq order; a seq at or below one already yielded is skipped.
+pub fn pending(
+    mut cursor: OfflineOpSeq,
+    rows: &[OfflineOpRow],
+) -> impl Iterator<Item = &OfflineOpRow> {
+    rows.iter().filter(move |row| {
+        let next = row.seq > cursor;
+        if next {
+            cursor = row.seq;
+        }
+        next
+    })
 }
 
 /// Applies ops past the cursor as it moves, until one is rejected; the cursor never passes it.
@@ -32,10 +41,7 @@ pub fn run<'a>(
     rows: &'a [OfflineOpRow],
     mut apply: impl FnMut(&OfflineOpRow) -> OpOutcome,
 ) -> (OfflineOpSeq, RunStop<'a>) {
-    for op in rows {
-        if op.seq <= cursor {
-            continue;
-        }
+    for op in pending(cursor, rows) {
         match apply(op) {
             OpOutcome::Applied => cursor = op.seq,
             OpOutcome::Rejected { mut reason } => {
@@ -70,7 +76,7 @@ mod tests {
 
     #[test]
     fn offline_ops_at_or_below_the_cursor_are_skipped() {
-        let rows = [op(3), op(4), op(5), op(6)];
+        let rows = [op(3), op(4), op(5), op(5), op(4), op(6)];
         let seqs: Vec<u64> = pending(OfflineOpSeq(4), &rows).map(|op| op.seq.0).collect();
         assert_eq!(seqs, [5, 6]);
     }
