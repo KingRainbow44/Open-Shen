@@ -217,13 +217,17 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
       /// Rejects a duplicate hash, naming `Index/PathHash.json`.
       pub fn from_rows(rows: Vec<PathHashRow>) -> Result<Self, PackError>;
       pub fn path(&self, hash: PathHash) -> Option<&str>;
+      pub fn len(&self) -> usize;
+      pub fn is_empty(&self) -> bool;
   }
   ```
 
   The index has its own `ResourcePack` slot, not an area: `ResourcePack::load` reads
-  `Index/PathHash.json` (required) whatever areas are asked for, beside them, since every binout
-  area resolves through it. `path_hashes()` returns it; `for_tests` starts with an empty index and
-  `set_path_hashes` replaces it with one built by `from_rows`.
+  `Index/PathHash.json` (required) whatever areas are asked for, beside them, because 016 loads it
+  at startup to resolve binout references. No M1 area reads it yet: scene points are found by
+  their `scene<N>_point.json` file names. The load line counts it as one table. `path_hashes()`
+  returns it; `for_tests` starts with an empty index and `set_path_hashes` replaces it with one
+  built by `from_rows`.
 
   Measured on 7.2 data: of 3,518 monster rows, 1,277 resolve by `combatConfigHash` to a
   hash-named file and 995 by `ConfigMonster_<monsterName>.json`; 018's index records both, and the
@@ -333,10 +337,10 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
+| 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, read on every load |
 | 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
 | 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData`, `WorldAreaConfigData`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Npc, Scene |
-| 2 | `Index/PathHash.json` | built by 018 | all |
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
@@ -603,7 +607,10 @@ In-game checks:
 
 ## Open questions
 
-None.
+- Is `Index/PathHash.json` required on every `ResourcePack::load`, including `multi`'s
+  `&[Area::Gcg, Area::Item]` (022) and an empty area list, or only when an area that resolves
+  binout through it is requested? The human answer names a slot, not when it loads; today it is
+  required on every load, so a pack without the file fails to start whatever areas are asked for.
 
 ## Progress
 
@@ -656,3 +663,9 @@ None.
   gone; 054's `apply_exp` now takes `&Table<PlayerLevelRow>`. A test pins that `Many` lists every
   fitting name. The built 7.2.0 pack (6,067 path entries, no duplicate hash) passes
   `the_real_pack_loads_without_errors` in 0.46 s. Gate passes.
+- [11-16-2026] (12:45:06) Review fixes. `PathHashIndex` gains `len` and `is_empty`; the load line
+  counts the path index as one table, so `areas = []` logs `1 tables` and the index's rows; and
+  `the_real_pack_loads_without_errors` asserts the index holds entries. The design text cites
+  016's startup load of `Index/PathHash.json` instead of binout areas, none of which reads it yet,
+  and the milestone table lists the file at M1 as the slot it is. Whether the file is required on
+  every load is now an open question. Gate passes.
