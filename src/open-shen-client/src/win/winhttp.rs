@@ -8,6 +8,7 @@ use detour::static_detour;
 use tracing::debug;
 use windows_sys::core::{BOOL, PCWSTR};
 
+use super::hooks::InstallError;
 use super::wide;
 use crate::config::PatchConfig;
 use crate::redirect::{SecureFlag, WINHTTP_FLAG_SECURE, host_is_redirected, secure_flag};
@@ -58,7 +59,7 @@ pub(super) unsafe fn initialize(
     connect: ConnectFn,
     open_request: OpenRequestFn,
     close_handle: CloseHandleFn,
-) -> detour::Result<()> {
+) -> Result<(), InstallError> {
     let domains = config.redirected_domains.clone();
     let address = wide(&config.address);
     let port = config.port;
@@ -101,11 +102,14 @@ pub(super) unsafe fn initialize(
     };
 
     // SAFETY: the caller passes `WinHttpConnect`.
-    unsafe { Connect.initialize(connect, connect_detour) }?;
+    unsafe { Connect.initialize(connect, connect_detour) }
+        .map_err(InstallError::hook(connect as usize))?;
     // SAFETY: the caller passes `WinHttpOpenRequest`.
-    unsafe { OpenRequest.initialize(open_request, open_request_detour) }?;
+    unsafe { OpenRequest.initialize(open_request, open_request_detour) }
+        .map_err(InstallError::hook(open_request as usize))?;
     // SAFETY: the caller passes `WinHttpCloseHandle`.
-    unsafe { CloseHandle.initialize(close_handle, close_handle_detour) }?;
+    unsafe { CloseHandle.initialize(close_handle, close_handle_detour) }
+        .map_err(InstallError::hook(close_handle as usize))?;
     Ok(())
 }
 

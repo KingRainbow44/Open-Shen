@@ -29,6 +29,8 @@ pub(super) enum InstallError {
         #[source]
         source: detour::Error,
     },
+    #[error("hook transaction: {0}")]
+    Commit(#[source] detour::Error),
     #[error("pe headers: {0}")]
     Pe(#[from] PeError),
 }
@@ -144,10 +146,9 @@ fn find_exports(failures: &mut Vec<InstallError>) -> Option<Exports> {
 }
 
 fn enable(config: &PatchConfig, exports: &Exports) -> Result<usize, InstallError> {
-    let hook_error = |addr: usize| move |source| InstallError::Hook { addr, source };
     // SAFETY: the target is the `getaddrinfo` export `find_exports` looked up by name.
     unsafe { dns::initialize(exports.getaddrinfo) }
-        .map_err(hook_error(exports.getaddrinfo as usize))?;
+        .map_err(InstallError::hook(exports.getaddrinfo as usize))?;
     // SAFETY: the targets are the WinHTTP exports `find_exports` looked up by name.
     unsafe {
         winhttp::initialize(
@@ -156,8 +157,7 @@ fn enable(config: &PatchConfig, exports: &Exports) -> Result<usize, InstallError
             exports.open_request,
             exports.close_handle,
         )
-    }
-    .map_err(hook_error(exports.connect as usize))?;
+    }?;
     let mut transaction = Transaction::new();
     transaction
         .enable(&dns::GetAddrInfo)
@@ -165,9 +165,14 @@ fn enable(config: &PatchConfig, exports: &Exports) -> Result<usize, InstallError
         .enable(&winhttp::OpenRequest)
         .enable(&winhttp::CloseHandle);
     // SAFETY: every other thread is suspended while the patches are written.
-    // A failed commit names no single target, hence address 0.
-    unsafe { transaction.commit(Threads::All) }.map_err(hook_error(0))?;
+    unsafe { transaction.commit(Threads::All) }.map_err(InstallError::Commit)?;
     Ok(HOOK_COUNT)
+}
+
+impl InstallError {
+    pub(super) fn hook(addr: usize) -> impl FnOnce(detour::Error) -> Self {
+        move |source| Self::Hook { addr, source }
+    }
 }
 
 const HOOK_COUNT: usize = 4;
