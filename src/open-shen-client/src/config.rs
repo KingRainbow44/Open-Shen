@@ -77,6 +77,9 @@ impl PatchConfig {
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
         let config: Self = toml::from_str(text).map_err(|e| ConfigError::Toml(e.to_string()))?;
         check_address(&config.address)?;
+        if config.port == 0 {
+            return Err(ConfigError::Toml("port 0 is not a port".into()));
+        }
         Ok(config)
     }
 
@@ -282,6 +285,14 @@ mod tests {
         assert_eq!(
             config.apply_args(&args(&["--ps-port"])),
             Err(ConfigError::MissingValue("--ps-port"))
+        );
+    }
+
+    #[test]
+    fn port_0_in_the_file_is_an_error() {
+        assert_eq!(
+            PatchConfig::parse("port = 0"),
+            Err(ConfigError::Toml("port 0 is not a port".into()))
         );
     }
 
