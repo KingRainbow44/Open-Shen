@@ -405,7 +405,8 @@ Payload fields (007's embedded payloads):
   another origin is left out where it sits (a list skips it, a map skips the entry, a singular or
   oneof field is written as absent) and counted in `raw_entries`. Under the base numbering
   (`origin` 0) nothing is left out, and a non-empty `Raw`'s non-zero origin is written as varint
-  field `MAX_FIELD_NUMBER` of its message and read back.
+  field `MAX_FIELD_NUMBER` of its message and read back; a payload read with an origin stays
+  `Raw`, since its bytes are in that version's numbering.
 
 ```rust
 /// One version's live overrides; generated as a `static` in each version crate.
@@ -711,7 +712,7 @@ those checks are in 009_PROTO_V72.
 - [x] Write the `unknown.rs` tests, watch them fail, implement `UnknownFields`.
 - [x] Write the `mask.rs` tests, watch them fail, implement `Mask` as `const fn`.
 - [x] Write the `entity_id.rs` tests, watch them fail, implement the transform as `const fn`.
-- [ ] Write the `reflect.rs` tests, watch them fail, implement the descriptor engine and
+- [x] Write the `reflect.rs` tests, watch them fail, implement the descriptor engine and
   `RemapState`, payload fields and the `EncodeDrops` that `encode_dynamic` returns.
 - [x] Write the `json.rs` tests, watch them fail, implement the writer and base64.
 - [x] Add `Message`, `CmdId` and the `message.rs` test.

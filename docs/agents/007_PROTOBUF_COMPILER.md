@@ -523,7 +523,8 @@ pub mod combat_invoke_entry {
 - `Packet::encode_base` and `decode_base` keep `origin`, so a `Raw` entry still names the version
   it was decoded under after the tunnel: the base codec writes it as varint field
   `MAX_FIELD_NUMBER` of the payload-bearing message, last, only for a non-empty `Raw` with a
-  non-zero origin. Version codecs never write it and ignore it on decode.
+  non-zero origin. `decode_base` keeps a payload read with an origin as `Raw`, since its bytes are
+  in that version's numbering. Version codecs never write it and ignore it on decode.
 - `to_dynamic` puts a `Value::Payload` in the payload's slot and leaves the selector's slot `None`
   (006). A version's descriptor set lists only the mappings whose message that version has.
 - `payload_by` belongs on an implicit `bytes` field outside a oneof and must name an implicit
@@ -1022,7 +1023,7 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   write the base golden tests and make them pass.
 - [x] Add the `v98`/`v99` fixture crates, `emit/packet.rs`, `emit/version.rs` and
   `emit/facade.rs`; version golden tests, entity id tests.
-- [ ] Payload fixtures and tests, including the raw payload delivery rule; masked field fixtures
+- [x] Payload fixtures and tests, including the raw payload delivery rule; masked field fixtures
   and tests.
 - [x] `emit/dynamic.rs`: descriptor sets, `to_dynamic`/`from_dynamic`, remap gates; the
   reflective and JSON fixture tests.
@@ -1031,7 +1032,7 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   test.
 - [ ] `runtime.rs` behind the `runtime` feature, with its tests.
 - [x] `emit_cargo` and the per-version report file; check a deliberate error fails the build.
-- [ ] Run against the ported Starlight-Protocol (008_PROTO_REPO) with all versions; record build
+- [x] Run against the ported Starlight-Protocol (008_PROTO_REPO) with all versions; record build
   time against the budget in this file's progress notes.
 - [x] Full gate from `rust.md`.
 
@@ -1097,3 +1098,20 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   mirroring `open-shen-proto`'s submodule layout, with `base` shared by three crates; the
   `links` path stays for 010 to exercise, since a fixture owning `links = "open_shen_common"`
   would fail the workspace resolve once the real crate exists.
+- [11-16-2026] (12:47:30) Embedded payloads built on `feat/protobuf-payloads`, after the human
+  settled field order, the empty default payload and reflective drop counting. Done: `payload_by`
+  resolution into payload enums (variants boxed inside their component), selector and payload
+  codecs in base and version numberings, the base origin field, the delivery rule for repeated,
+  singular, oneof and map values with `raw_entries` counted, `PayloadTypeMissing` and the
+  kept-payload-without-selector check, payload descriptor tables, `to_dynamic`/`from_dynamic`,
+  and the remapped encoders adding the `EncodeDrops` that `encode_dynamic` now returns. Fixtures:
+  `CombatInvocationsNotify` with `CombatInvokeEntry`, `EntityMoveInfo` absent in `v98`, a shared
+  `Vector` payload; `tests/payload.rs`.
+- Build time: the workspace gate builds `open-shen-proto` with v65, v66, v70 and v72. Rebuilding
+  `open-shen-protobuf`, the compiler, `open-shen-proto-base` and `open-shen-proto-v72` with every
+  other dependency cached took 59.0 s, inside the 60 s budget with no margin.
+- Rules added beyond the human's answers (agent): no `payload_by` on a `command` or `standalone`
+  message, at most one per message, implicit selector and bytes fields only, and `decode_base`
+  keeps a payload carrying an origin as `Raw`.
+- Still open: `runtime.rs`, `install_schema` and `Version::load_schema` (Open questions 1), and
+  with them the shared correlation view, so the `correlate.rs` task stays unticked.
