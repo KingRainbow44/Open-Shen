@@ -278,7 +278,7 @@ CREATE TABLE offline_op_dead (
 ```sql
 CREATE TABLE offline_op_trimmed (
     uid INTEGER PRIMARY KEY,
-    seq INTEGER NOT NULL                        -- highest seq a trim removed for this uid
+    seq INTEGER NOT NULL                        -- seq floor: no op for this uid at or below it
 );
 ```
 
@@ -437,7 +437,7 @@ impl Store {
     pub async fn mark_account_deleted(&self, account: AccountId, now: UnixMillis,
         purge_after: UnixMillis) -> Result<(), DataError>;
     pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError>;
-    /// Removes accounts whose `purge_after` has passed, and their tokens.
+    /// Removes accounts whose `purge_after` has passed, oldest first, and their tokens.
     pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError>;
     pub async fn insert_token(&self, row: &TokenRow) -> Result<(), DataError>;
     pub async fn token(&self, kind: TokenKind, key: &str) -> Result<Option<TokenRow>, DataError>;
@@ -468,7 +468,7 @@ impl Store {
     pub async fn mark_player_deleted(&self, uid: Uid, now: UnixMillis, purge_after: UnixMillis)
         -> Result<(), DataError>;
     pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError>;
-    /// Deletes game data and wish rows; the `player_uid` row and a raised trim mark stay.
+    /// Oldest `purge_after` first; game data and wish rows go, `player_uid` and the trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError>;
 
     // player, block, home blobs (dbgate)
@@ -491,7 +491,7 @@ impl Store {
         -> Result<OfflineOpSeq, DataError>;
     pub async fn offline_ops_after(&self, uid: Uid, after: OfflineOpSeq, limit: u32)
         -> Result<Vec<OfflineOpRow>, DataError>;
-    /// Parks the `dead` seqs, raises the trim mark, deletes up to `upto` but not past the mark.
+    /// Parks the `dead` seqs, raises the trim mark to `upto`, then deletes the live ops up to it.
     pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq,
         dead: &[(OfflineOpSeq, &str)], now: UnixMillis) -> Result<(u64, u64), DataError>;
     /// Insert guarded by `(uid, seq)`: a second park of the same op changes nothing.
@@ -534,13 +534,14 @@ Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/p
   when the row is already gone or was not deleted. The grace period is the caller's (023, 029).
 - A second `mark_*_deleted` on a row already deleted changes nothing, so the first grace stands
   (human).
-- `purge_due` and `purge_due_players` run one single-table statement per table, each safe to
-  rerun, so rule 1 above still holds. A purged player keeps its `player_uid` row with `deleted_at` set
-  and `purge_after` cleared, a permanent tombstone (human): its login stays refused, the uid is
-  never reissued, and neither `reactivate_player` nor `mark_player_deleted` changes it. The purge
-  clears the queue as a trim to the end does: it raises the `offline_op_trimmed` mark to the
-  highest live seq, then deletes the live ops up to the mark, so an op appended to the uid later
-  never reuses a seq.
+- `purge_due` and `purge_due_players` run one single-table statement per table, each safe to rerun,
+  so rule 1 above still holds. Both take the due rows oldest `purge_after` first, ties by id or
+  uid, and return them in that order (human). A purged player keeps its `player_uid` row with
+  `deleted_at` set and `purge_after` cleared, a permanent tombstone (human): its login stays
+  refused, the uid is never reissued, and neither `reactivate_player` nor `mark_player_deleted`
+  changes it. The purge clears the queue as a trim to the end does: it raises the
+  `offline_op_trimmed` mark to the highest live seq, then deletes the live ops up to the mark, so
+  an op appended to the uid later never reuses a seq.
 - `account_by_*` return the columns in `AccountRow` and `uid_for_account` in `UidRow`; refusing a
   login is the caller's (023 for accounts, 029 answers `R.dbgate.player.uid` with `BLACK_UID`).
 
@@ -609,17 +610,18 @@ uid (human): a trim that empties the queue leaves the trim mark behind, so the n
 consumed, and when an op is parked in `offline_op_dead`, is 015. Parked rows do not count toward
 the limit, and their primary key is the op's original `(uid, seq)`.
 
-`trim_offline_ops` returns `(removed, parked)` and runs its statements in this order, each safe
-to rerun, so rule 1 holds: one insert per `dead` seq copying its live row into `offline_op_dead`
-(the given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or a random
-nonzero one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
-`offline_op_trimmed.seq` to the highest live seq up to `upto`, guarded so it never lowers; then
-one `DELETE` of the live rows up to `upto` and never past the mark, so an op appended between the
-upsert and the delete keeps its row and its seq. A crash between them leaves the parked copies,
-the mark and the live rows, and the retried trim skips the seqs already parked. The mark comes
-from live rows, not from `upto` (agent), so an `upto` past the queue never pushes the sequence
-ahead (open question 2). A dead seq with no live row is skipped. 029 validates the list (every
-seq at most `upto`, reasons at most 1024 bytes).
+`trim_offline_ops` returns `(removed, parked)` and runs its statements in this order, each safe to
+rerun, so rule 1 holds: one insert per `dead` seq copying its live row into `offline_op_dead` (the
+given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or a random nonzero
+one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
+`offline_op_trimmed.seq` to `upto` itself (human), guarded so it never lowers; then one `DELETE` of
+the live rows up to `upto` and never past the mark, so an append that reads the raised mark lands
+above `upto` and keeps its row and its seq (open question 3 covers one that does not). A crash between them leaves the parked
+copies, the mark and the live rows, and the retried trim skips the seqs already parked. Taking
+`upto` itself means a cursor above every seq the uid was given still sees the next op; an `upto`
+past the queue pushes the sequence ahead for good, and a number is never reused. The purge trims to
+the end, so its mark is the highest live seq instead (agent). A dead seq with no live row is skipped. 029
+validates the list (every seq at most `upto`, reasons at most 1024 bytes).
 
 ### Connections and pooling
 
@@ -737,6 +739,8 @@ Postgres half as not run).
 - `a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_untouched`
 - `reactivating_within_the_grace_clears_the_delete_columns`
 - `purge_due_removes_only_accounts_past_purge_after`
+- `purge_due_takes_accounts_in_purge_after_order`
+- `purge_due_players_takes_uids_in_purge_after_order`
 - `purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused`
 - `gacha_records_page_newest_first_per_gacha_type`
 - `gacha_records_before_since_are_kept_but_not_listed`
@@ -753,9 +757,11 @@ Postgres half as not run).
 - `a_nonzero_reserved_byte_is_rejected` (`blob.rs`)
 - `allocating_past_the_last_u32_uid_returns_uid_range_exhausted`
 - `an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue`
+- `a_trim_past_the_queue_raises_the_trim_mark_to_upto`
 - `a_lower_trim_never_lowers_the_trim_mark`
-- `a_trim_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
-  append; SQLite on a temporary file, and Postgres)
+- `a_purge_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
+  append, against the purge, where the cap at the mark is the only guard; SQLite on a temporary
+  file, and Postgres)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_repeat_delete_keeps_the_first_grace`
 - `an_email_shaped_name_names_only_one_account`
@@ -821,27 +827,30 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   `DataError::UidRangeExhausted`, one SQLite file per server.
 - [x] 023's email-shaped name rule as the `account_name` unique key (`0009_account_name.sql`); run
   the suite against SQLite and a local Postgres.
-- [ ] Purge ordering, once open question 1 is answered.
-- [ ] Trim mark source, once open question 2 is answered.
+- [x] Purge ordering: due rows oldest `purge_after` first.
+- [x] Trim mark source: a trim raises the mark to `upto` itself.
 - [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
 
 ## Open questions
 
-1. The recorded answer for the purge, "purge oldest-deleted first", has two readings:
-   - Order the due rows by deletion age. `PLAYERS_DUE` and `ACCOUNTS_DUE` take them in uid and id
-     order; the answer may ask for `deleted_at` (or `purge_after`) order instead.
-   - Pick between the two step orders the question asked about. `purge_due_players` deletes the
-     data, then clears `purge_after` guarded by `purge_after <= now`. A `reactivate_player`
-     between them leaves an active uid with no data, left out of the result. Clearing first
-     closes that, but a crash after it leaves data no rerun finds.
-
-   Which reading, and for the second, which order? Both stay as built until answered.
-2. The trim mark is the highest live seq up to `upto`, never `upto` itself. When 015's cursor is
-   above every seq the uid was ever given (a caller bug, or a queue trimmed empty before 0008),
-   the next op lands at or below the cursor, `offline_ops_after(cursor)` never returns it, and the
-   next trim deletes it unapplied. Raising the mark to `upto` closes that, but an out-of-range
-   `upto` then pushes the uid's sequence ahead for good. Keep live rows, or take `upto`?
+1. `purge_due_players` deletes the data, then clears `purge_after` guarded by `purge_after <=
+   now`. A `reactivate_player` between them leaves an active uid with no data, left out of the
+   result. Clearing first closes that, but a crash after it leaves data no rerun finds. The answer
+   on purge order set the row order only; keep the step order as built, or clear first?
+2. A trim raises the mark to `upto` itself, and `upto` above `i64::MAX` saturates to it. A mark of
+   `i64::MAX` leaves no next seq: on SQLite the next append writes a `REAL` seq and the uid's
+   queue can no longer be read, written or trimmed; on Postgres every later append fails with
+   bigint out of range. A bad cursor below that still pushes the sequence ahead for good.
+   Neither 014 nor 029 bounds `upto`. Reject such an `upto` in 029 or the
+   store (with which error), cap the mark below `i64::MAX`, or end the sequence with its own
+   `DataError` the way `UidRangeExhausted` ends the uid range? Built as is until answered.
+3. On Postgres an append is one `INSERT ... SELECT` that reads the trim mark without a lock. One
+   whose snapshot predates a trim's mark upsert, from a second dbgate (lanes order one instance
+   only), still takes the live top plus one. When `upto` is past the queue that seq is below
+   `upto`: the trim's `DELETE` removes it unapplied, or it lands below the game's cursor. Close it
+   by locking the mark row in the append (a second statement, against rule 1), or leave it, since
+   only a cursor past the queue meets it? Not built until answered.
 
 ## Progress
 
@@ -878,3 +887,21 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   highest live seq before deleting the queue, so live ops above the old mark never have their
   seqs reissued; the test was seen failing first. 029's purge text now describes the tombstone.
   No new in-game checks.
+- [11-16-2026] (13:32:16) Human answers to open questions 1 and 2 applied. `purge_due` and
+  `purge_due_players` take the due rows oldest `purge_after` first; the step order of the player
+  purge stays as built. A trim raises the trim mark to `upto` itself; the purge keeps its mark
+  from the highest live seq. The race test now expects the op appended after the mark above
+  `upto`. All three new tests and the reworked race test were seen failing first; the suite ran
+  against SQLite and Postgres 17. No new in-game checks.
+- [11-16-2026] (13:49:49) Review fixes. `a_purge_never_deletes_an_op_appended_after_its_mark`
+  runs the racing-append trigger against the purge, the one path where the cap at the mark in the
+  trim delete still matters; it was seen failing with the cap removed. The `offline_op_trimmed`
+  schema text names the mark as a seq floor, and the purge's live-row mark is tagged as the
+  agent's. The purge step order goes back to the open questions, beside the unbounded `upto`
+  mark. No new in-game checks.
+- [11-16-2026] (14:39:30) Final cross-branch critique fixes. The trim race test
+  `a_trim_never_deletes_an_op_appended_after_its_mark` is removed: with the mark at `upto` its
+  stand-in append lands above `upto`, so it passed with the cap removed (seen). 029's trim text
+  now names the mark step and the unbounded `upto`. Bounding `upto` stays open question 2; the
+  Postgres append whose snapshot predates the mark is open question 3. The suite ran against
+  SQLite and Postgres 17. No new in-game checks.

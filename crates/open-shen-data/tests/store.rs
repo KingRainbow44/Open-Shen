@@ -295,6 +295,8 @@ suite!(
         a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_untouched,
         reactivating_within_the_grace_clears_the_delete_columns,
         purge_due_removes_only_accounts_past_purge_after,
+        purge_due_takes_accounts_in_purge_after_order,
+        purge_due_players_takes_uids_in_purge_after_order,
         purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused,
         a_purged_player_stays_purged_when_deleted_again,
         gacha_records_page_newest_first_per_gacha_type,
@@ -309,6 +311,7 @@ suite!(
         parked_ops_do_not_count_toward_the_pending_limit,
         purging_a_player_removes_its_dead_offline_ops,
         an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue,
+        a_trim_past_the_queue_raises_the_trim_mark_to_upto,
         a_repeat_delete_keeps_the_first_grace,
         an_email_shaped_name_names_only_one_account,
         renaming_an_account_onto_another_accounts_email_is_refused,
@@ -321,7 +324,7 @@ suite!(
         concurrent_appends_stop_at_the_pending_limit,
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
-        a_trim_never_deletes_an_op_appended_after_its_mark,
+        a_purge_never_deletes_an_op_appended_after_its_mark,
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
@@ -1200,6 +1203,43 @@ async fn purge_due_removes_only_accounts_past_purge_after(db: &TestDb) {
     assert!(store.purge_due(UnixMillis(200)).await.unwrap().is_empty());
 }
 
+async fn purge_due_takes_accounts_in_purge_after_order(db: &TestDb) {
+    let store = db.store().await;
+    let mut ids = Vec::new();
+    for (name, purge_after) in [("first", 300), ("second", 100), ("third", 200)] {
+        let id = account(&store, name).await.id;
+        store
+            .mark_account_deleted(id, UnixMillis(1), UnixMillis(purge_after))
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    assert_eq!(
+        store.purge_due(UnixMillis(400)).await.unwrap(),
+        [ids[1], ids[2], ids[0]]
+    );
+}
+
+async fn purge_due_players_takes_uids_in_purge_after_order(db: &TestDb) {
+    let store = db.store().await;
+    let mut uids = Vec::new();
+    for (account, purge_after) in [(1, 300), (2, 100), (3, 200)] {
+        let uid = store
+            .allocate_uid(AccountId(account), FIRST_UID, UnixMillis(1))
+            .await
+            .unwrap();
+        store
+            .mark_player_deleted(uid, UnixMillis(1), UnixMillis(purge_after))
+            .await
+            .unwrap();
+        uids.push(uid);
+    }
+    assert_eq!(
+        store.purge_due_players(UnixMillis(400)).await.unwrap(),
+        [uids[1], uids[2], uids[0]]
+    );
+}
+
 async fn purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused(db: &TestDb) {
     let store = db.store().await;
     let uid = store
@@ -1336,6 +1376,21 @@ async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &T
     assert_eq!(trimmed, (1, 1));
 }
 
+async fn a_trim_past_the_queue_raises_the_trim_mark_to_upto(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 2).await;
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(5), &[], UnixMillis(5))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (2, 0));
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(6));
+}
+
 async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 5).await;
@@ -1370,10 +1425,8 @@ const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS 
     CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
     FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
 
-async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
-    let store = db.store().await;
-    append_ops(&store, FIRST_UID, 5).await;
-    // Stands in for an append that commits between the trim's mark and its delete.
+/// Stands in for an append that commits between a purge's mark and its delete.
+async fn append_on_mark(db: &TestDb) {
     match db.backend {
         Backend::Sqlite => db.run(APPEND_ON_MARK_SQLITE).await,
         #[cfg(feature = "postgres")]
@@ -1381,22 +1434,27 @@ async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
         #[cfg(not(feature = "postgres"))]
         Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
     }
-    let trimmed = store
-        .trim_offline_ops(FIRST_UID, OfflineOpSeq(10), &[], UnixMillis(5))
+}
+
+async fn a_purge_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
         .await
         .unwrap();
-    assert_eq!(trimmed, (5, 0));
-    let next = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+    append_ops(&store, uid, 5).await;
+    append_on_mark(db).await;
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
         .await
         .unwrap();
-    assert_eq!(next, OfflineOpSeq(7));
+    store.purge_due_players(UnixMillis(200)).await.unwrap();
     let live = store
-        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
+        .offline_ops_after(uid, OfflineOpSeq(0), 10)
         .await
         .unwrap();
     let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
-    assert_eq!(seqs, [OfflineOpSeq(6), OfflineOpSeq(7)]);
+    assert_eq!(seqs, [OfflineOpSeq(6)]);
 }
 
 async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
