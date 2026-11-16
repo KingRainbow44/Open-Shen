@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create an account</title>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<style>
+body { font-family: sans-serif; max-width: 24rem; margin: 3rem auto; padding: 0 1rem; }
+label { display: block; margin-top: 1rem; }
+input { width: 100%; box-sizing: border-box; padding: 0.4rem; }
+button { margin-top: 1.5rem; padding: 0.5rem 1rem; }
+.message { margin-top: 1rem; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Create an account</h1>
+<p class="message">{{message}}</p>
+<form method="post" action="/account/register">
+<label>Username <input name="username" required minlength="3" maxlength="64" autocomplete="username"></label>
+<label>Email (optional) <input name="email" type="email" maxlength="254" autocomplete="email"></label>
+<label>Password <input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+<label>Password again <input name="password_again" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+<div class="cf-turnstile" data-sitekey="{{turnstile_site_key}}"></div>
+<button type="submit">Create account</button>
+</form>
+</body>
+</html>
