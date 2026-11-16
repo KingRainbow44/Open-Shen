@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+open-shen-data = { workspace = true }
 open-shen-protobuf = { workspace = true }
 
 [build-dependencies]
@@ -13,3 +14,4 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
+open-shen-types = { workspace = true }

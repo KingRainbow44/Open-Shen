@@ -18,3 +18,12 @@ The game server: world tasks, login and save, offline operations.
 - `src/lib.rs`: Module declarations only.
 - `src/main.rs`: Empty entry point.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
+- `src/save/offline.rs`: Offline op runner: `pending`, `run`, `OpOutcome`, `RunStop`,
+  `park_reason`.
+  - [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the
+    Mora counter shows 100 more than before, and a relog does not add it again.
+  - [ ] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the
+    item appears in the bag without a relog.
+  - [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the
+    admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
+    reason. Discard it; the list is empty and a relog adds nothing.
