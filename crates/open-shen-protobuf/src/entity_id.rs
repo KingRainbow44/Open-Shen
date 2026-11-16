@@ -20,7 +20,7 @@ pub const fn to_wire(neutral: u32, shift: u32) -> Option<u32> {
     Some(wire_category | index)
 }
 
-/// A version's layout to the neutral id; None when the category exceeds 31.
+/// A version's layout to the neutral id; None when the category exceeds 31 or the index 27 bits.
 pub const fn from_wire(wire: u32, shift: u32) -> Option<u32> {
     if shift >= u32::BITS {
         return None;
