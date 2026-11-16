@@ -1,0 +1,17 @@
+# Index of `src/`
+
+The crate's modules. Everything is blocking file I/O; async callers use `spawn_blocking`.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`.
+- `error.rs`: `PackError` (paths relative to the pack root, JSON line and column) and
+  `LoadError`.
+- `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
+- `lib.rs`: Re-exports only.
+- `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin.
+- `pack.rs`: `PackDir`: opens and validates the pack root, `scripts_root`, `exists`, file reads.

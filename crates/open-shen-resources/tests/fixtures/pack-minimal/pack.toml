@@ -1,0 +1,11 @@
+[pack]
+format = 1
+format_minor = 0
+client_version = "7.2.0"
+built_at = "2026-11-16T00:00:00Z"
+builder = "open-shen-pack 0.1.0"
+
+[sources]
+excel = "hand-written"
+scripts = "hand-written"
+lua_era = "7.1"
