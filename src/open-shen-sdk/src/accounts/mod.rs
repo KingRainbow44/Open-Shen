@@ -162,6 +162,10 @@ impl Accounts {
         }
     }
 
+    pub(crate) fn registration_open(&self) -> bool {
+        self.registration_open
+    }
+
     /// The changes `G.sdk.account.changed` carries.
     pub fn changes(&self) -> broadcast::Receiver<(AccountRow, AccountChange)> {
         self.changed.subscribe()

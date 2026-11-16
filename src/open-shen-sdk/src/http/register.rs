@@ -35,7 +35,7 @@ pub struct RegisterLimiter {
     recent: Mutex<HashMap<IpAddr, VecDeque<UnixMillis>>>,
 }
 
-/// `GET` and `POST /account/register`; both 404 while `turnstile` is `None` (registration closed).
+/// `GET` and `POST /account/register`; both 404 while registration is closed or has no Turnstile.
 #[derive(Clone)]
 pub struct Register {
     accounts: Accounts,
@@ -84,7 +84,7 @@ impl Register {
 
     /// Needs `into_make_service_with_connect_info::<SocketAddr>` for the peer address.
     pub fn router(self) -> Router {
-        if self.turnstile.is_none() {
+        if !self.accounts.registration_open() || self.turnstile.is_none() {
             return Router::new();
         }
         Router::new()

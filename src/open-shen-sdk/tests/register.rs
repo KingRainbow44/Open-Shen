@@ -102,11 +102,13 @@ async fn post_form(harness: &Harness, fields: &[(&str, &str)]) -> (StatusCode, S
 
 #[tokio::test]
 async fn registration_while_closed_answers_404() {
-    let harness = harness("closed", None, Seen::default()).await;
+    let (url, seen) = siteverify(serde_json::json!({"success": true})).await;
+    let harness = harness("closed", Some(url), seen).await;
     let get = reqwest::get(&harness.base).await.unwrap();
     assert_eq!(get.status(), StatusCode::NOT_FOUND);
     let (status, _) = post_form(&harness, &form("lumine", "correct horse")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(harness.siteverify.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
