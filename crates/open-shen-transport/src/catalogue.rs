@@ -69,11 +69,14 @@ pub mod dispatch {
 
 pub mod game {
     use crate::identity::ServiceKind;
-    use crate::proto::KickPlayerNotify;
-    use crate::typed::InstanceTopic;
+    use crate::proto::{KickPlayerNotify, TunnelOpenReq, TunnelOpenRsp};
+    use crate::typed::{InstanceRpc, InstanceTopic};
 
     pub const PLAYER_KICK: InstanceTopic<KickPlayerNotify> =
         InstanceTopic::new(ServiceKind::Game, "player.kick");
+    /// `R.game.{id}.tunnel.open`, asked by a gate before it dials that game.
+    pub const TUNNEL_OPEN: InstanceRpc<TunnelOpenReq, TunnelOpenRsp> =
+        InstanceRpc::new(ServiceKind::Game, "tunnel.open");
 }
 
 pub mod node {
@@ -153,6 +156,7 @@ mod tests {
             .collect();
         subjects.push(dispatch::GATE_HEARTBEAT.to(&dev).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
+        subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
         subjects.extend(node_subjects(&dev));
         subjects
     }

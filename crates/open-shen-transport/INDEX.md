@@ -19,11 +19,14 @@ the `Broker` handle and its hub and in-process backends.
   messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
+- `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
+  `TunnelHelloOk`) and session control bodies.
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
-  `dispatch::GATE_HEARTBEAT`, `game::PLAYER_KICK`, every `node::*` subject, `server::PING`.
+  `dispatch::GATE_HEARTBEAT`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject,
+  `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
@@ -51,9 +54,13 @@ the `Broker` handle and its hub and in-process backends.
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server
   key) and `TicketError`.
+- `src/tunnel/`: The gate to game tunnel: frames, connection, TLS, endpoints, listener and
+  connector.
 - `src/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.
 - `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each
   a `server.pem` and a `client/2.pem` (`openssl rsa -traditional`).
+- `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS and Unix tunnels; a
+  gate pinned to another certificate.

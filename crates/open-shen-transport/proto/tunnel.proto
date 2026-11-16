@@ -1,0 +1,62 @@
+syntax = "proto3";
+package open_shen.transport;
+
+enum TunnelOpenRefusal {
+  TUNNEL_OPEN_REFUSAL_NONE = 0;
+  TUNNEL_OPEN_REFUSAL_PROTOCOL_MISMATCH = 1; // tunnel protocol version differs
+  TUNNEL_OPEN_REFUSAL_DRAINING = 2;          // game is shutting down, takes no new tunnel
+}
+
+message TunnelOpenReq {
+  uint32 protocol_version = 1;
+}
+
+message TunnelOpenRsp {
+  int32 retcode = 1;                 // SUCC, or FAIL with `refusal` set
+  string endpoint = 2;               // "tcp:10.0.0.5:22301" | "unix:/run/x.sock" | "mem:dev/1"
+  bytes token = 3;                   // 16 random bytes, single use
+  fixed64 game_incarnation = 4;
+  TunnelOpenRefusal refusal = 5;
+  bytes cert_sha256 = 6;             // SHA-256 of the game's TLS certificate; empty unless tcp
+}
+
+message TunnelHello {
+  bytes token = 1;
+  uint32 gate_id = 2;
+  fixed64 gate_incarnation = 3;
+}
+
+message TunnelHelloOk {
+  uint32 max_frame = 1;
+}
+
+message TunnelSessionOpen {
+  uint32 uid = 1;
+  uint32 account_id = 2;
+  fixed64 login_epoch = 3;           // from node.login.begin
+  bytes client_ip = 4;               // 4 or 16 bytes
+  TransferTarget transfer = 5;       // unset for a fresh login
+}
+
+message TransferTarget {
+  oneof target {
+    uint32 player_uid = 1;           // co-op: join this host's world
+    uint32 home_owner_uid = 2;       // enter this owner's home
+  }
+}
+
+message TunnelSessionClose {
+  uint32 reason = 1;                 // CloseReason
+}
+
+message TunnelSessionTransfer {
+  TransferTarget target = 1;
+}
+
+message TunnelGoAway {
+  enum Reason {
+    REASON_NONE = 0;
+    REASON_SHUTDOWN = 1;
+  }
+  Reason reason = 1;
+}

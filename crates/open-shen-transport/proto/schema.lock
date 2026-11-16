@@ -346,6 +346,9 @@ message ServerUnreachableNotify
   field 1 kind uint32 implicit
   field 2 server_id uint32 implicit
   field 3 incarnation fixed64 implicit
+message TransferTarget
+  field 1 player_uid uint32 implicit oneof target
+  field 2 home_owner_uid uint32 implicit oneof target
 message TrimOfflineOpsReq
   field 1 uid uint32 implicit
   field 2 upto_seq uint64 implicit
@@ -354,6 +357,33 @@ message TrimOfflineOpsRsp
   field 1 retcode int32 implicit
   field 2 removed uint32 implicit
   field 3 parked uint32 implicit
+message TunnelGoAway
+  field 1 reason TunnelGoAway.Reason implicit
+message TunnelHello
+  field 1 token bytes implicit
+  field 2 gate_id uint32 implicit
+  field 3 gate_incarnation fixed64 implicit
+message TunnelHelloOk
+  field 1 max_frame uint32 implicit
+message TunnelOpenReq
+  field 1 protocol_version uint32 implicit
+message TunnelOpenRsp
+  field 1 retcode int32 implicit
+  field 2 endpoint string implicit
+  field 3 token bytes implicit
+  field 4 game_incarnation fixed64 implicit
+  field 5 refusal TunnelOpenRefusal implicit
+  field 6 cert_sha256 bytes implicit
+message TunnelSessionClose
+  field 1 reason uint32 implicit
+message TunnelSessionOpen
+  field 1 uid uint32 implicit
+  field 2 account_id uint32 implicit
+  field 3 login_epoch fixed64 implicit
+  field 4 client_ip bytes implicit
+  field 5 transfer TransferTarget implicit
+message TunnelSessionTransfer
+  field 1 target TransferTarget implicit
 message UidReq
   field 1 uid uint32 implicit
 message UidStandingRsp
@@ -427,3 +457,10 @@ enum ServerStatus
   value 0 SERVER_STATUS_NONE
   value 1 SERVER_STATUS_LIVE
   value 2 SERVER_STATUS_DRAINING
+enum TunnelGoAway.Reason
+  value 0 REASON_NONE
+  value 1 REASON_SHUTDOWN
+enum TunnelOpenRefusal
+  value 0 TUNNEL_OPEN_REFUSAL_NONE
+  value 1 TUNNEL_OPEN_REFUSAL_PROTOCOL_MISMATCH
+  value 2 TUNNEL_OPEN_REFUSAL_DRAINING

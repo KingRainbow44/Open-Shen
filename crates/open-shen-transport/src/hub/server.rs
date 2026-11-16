@@ -38,7 +38,7 @@ const DELIVERY_CAPACITY: usize = 65536;
 const CONTROL_CAPACITY: usize = 64;
 const WRITE_BUFFER: usize = 64 * 1024;
 #[cfg(unix)]
-const SOCKET_MODE: u32 = 0o660;
+pub(crate) const SOCKET_MODE: u32 = 0o660;
 
 /// Stops the hub when `stop` is called or its `shutdown` token is cancelled.
 pub struct HubHandle {

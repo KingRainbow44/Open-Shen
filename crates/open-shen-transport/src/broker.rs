@@ -170,6 +170,14 @@ impl Broker {
         &self.identity.scope
     }
 
+    /// The bus behind an in-process broker; in-process tunnels ride on it.
+    pub(crate) fn in_process_bus(&self) -> Option<&InProcessBus> {
+        match &self.backend {
+            Backend::InProcess(client) => Some(client.bus()),
+            Backend::Hub(_) => None,
+        }
+    }
+
     pub fn route<Q: Message, R: Message>(&self, rpc: &Rpc<Q, R>) -> Route<Q, R> {
         rpc.to(self.scope())
             .expect("catalogue routes and the broker scope are validated")

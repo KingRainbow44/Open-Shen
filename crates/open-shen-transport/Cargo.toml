@@ -12,14 +12,18 @@ hmac = { workspace = true }
 metrics = { workspace = true }
 open-shen-common = { workspace = true }
 open-shen-crypto = { workspace = true }
+open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
+rcgen = { workspace = true }
 rsa = { workspace = true }
+rustls = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 
@@ -29,5 +33,6 @@ open-shen-protobuf-compiler = { workspace = true }
 [dev-dependencies]
 metrics-util = { version = "0.20.4", default-features = false, features = ["debugging"] }
 open-shen-protobuf-compiler = { workspace = true }
+rustls = { workspace = true, features = ["tls12"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }

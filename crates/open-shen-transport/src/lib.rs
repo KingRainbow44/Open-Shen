@@ -17,6 +17,7 @@ mod router;
 mod settings;
 mod subject;
 mod ticket;
+pub mod tunnel;
 mod typed;
 
 pub use broker::Broker;
