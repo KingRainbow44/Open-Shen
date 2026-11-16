@@ -718,29 +718,29 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 
 ## Tasks
 
-- [ ] Add `sqlx`, `zstd`, `thiserror`, `serde`, `tracing`, `tokio` to `[workspace.dependencies]`
+- [x] Add `sqlx`, `zstd`, `thiserror`, `serde`, `tracing`, `tokio` to `[workspace.dependencies]`
   in sorted position; set up `crates/open-shen-data/Cargo.toml` features.
-- [ ] `config.rs`: `DatabaseConfig`, `Backend::from_url`; tests for schemes and the in-memory
+- [x] `config.rs`: `DatabaseConfig`, `Backend::from_url`; tests for schemes and the in-memory
   rule, failing first with `todo!()`.
-- [ ] `error.rs` and `rows.rs` types.
-- [ ] Write both `0001_initial.sql` files and the ledger's `0005_gacha_record.sql` and
+- [x] `error.rs` and `rows.rs` types.
+- [x] Write both `0001_initial.sql` files and the ledger's `0005_gacha_record.sql` and
   `0006_offline_op_dead.sql`; `Store::connect` with migrations; migration tests.
-- [ ] `tests/store.rs` suite skeleton instantiated per backend, every test `todo!()`-backed, run
+- [x] `tests/store.rs` suite skeleton instantiated per backend, every test `todo!()`-backed, run
   red.
-- [ ] SQLite: accounts and tokens; turn those tests green.
-- [ ] SQLite: uid allocation including the race test.
-- [ ] SQLite: player, block, home saves with `SaveOutcome`.
-- [ ] SQLite: offline op queue and the dead-letter list.
-- [ ] SQLite: bans, soft delete and purge; wish history; block delete.
-- [ ] SQLite: 023's settings, audit and permission replace methods on its `0002` and `0007`
+- [x] SQLite: accounts and tokens; turn those tests green.
+- [x] SQLite: uid allocation including the race test.
+- [x] SQLite: player, block, home saves with `SaveOutcome`.
+- [x] SQLite: offline op queue and the dead-letter list.
+- [x] SQLite: bans, soft delete and purge; wish history; block delete.
+- [x] SQLite: 023's settings, audit and permission replace methods on its `0002` and `0007`
   tables.
-- [ ] The feature split: `cargo check -p open-shen-data --no-default-features` passes.
-- [ ] Postgres: same operations; run the suite against a local Postgres.
-- [ ] `blob.rs` frame from 015 with its tests.
-- [ ] Create `crates/open-shen-data/INDEX.md` and `crates/open-shen-data/src/INDEX.md` per the
+- [x] The feature split: `cargo check -p open-shen-data --no-default-features` passes.
+- [x] Postgres: same operations; run the suite against a local Postgres.
+- [x] `blob.rs` frame from 015 with its tests.
+- [x] Create `crates/open-shen-data/INDEX.md` and `crates/open-shen-data/src/INDEX.md` per the
   agent-index skill, the in-game items on the `store.rs` entry.
-- [ ] Metrics above, with their counting test.
-- [ ] Full gate: fmt, clippy, test.
+- [x] Metrics above, with their counting test.
+- [x] Full gate: fmt, clippy, test.
 - [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
 
