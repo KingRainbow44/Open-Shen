@@ -115,6 +115,12 @@ provenance in `overlay/README.md`, and its project and path are never written in
 
 ### Pack format 1 (SPEC.md)
 
+The converted format stays (human: "Converted pack format is looking fine"). It keeps the
+community dump's folder names (`ExcelBinOutput`, `BinOutput`, `Scripts`) but not their contents:
+keys are renamed, digit-string hashes become numbers, split tables are merged, and `Index/`,
+`Server/`, `pack.toml` and `report.json` are its own. A pack is therefore not a drop-in
+Grasscutter or AstaPS resource folder, nor one of those a pack.
+
 ```
 packs/<version>/
   pack.toml
@@ -259,7 +265,8 @@ client's own (human: compute the real path hashes, convention only as a marked f
   `report.json` (`unindexedBinout`). 7.2 has 26: 22 in `GCG/Gcg_DeclaredValueSet/`, whose digits
   are hex digits 7 to 14 of the path hash of the folder plus the file's `name` field in all 22
   (`70379469.json` is `Char_Skill_17094`, hash `0x8250327037946953`), and 4 in `Monster/`, which
-  have no such field and match no excel hash (open question).
+  have no such field and match no excel hash (open question). This rule wins over the `u32` one,
+  so an 8-digit main quest id would be left out too; the longest in 7.2 has 5 digits.
 - `convention`, the marked fallback: an excel row whose hash field (for monsters
   `combatConfigHash`) matches no file, while the file named by the client's own convention
   exists. A monster tries `ConfigMonster_<monsterName>_<id>.json` before
@@ -273,8 +280,9 @@ client's own (human: compute the real path hashes, convention only as a marked f
   list leaves out (open question). Each of the 9 stand-in files differs from the `_unknown/` file
   of its hash, and the reader ignores `source`, so a lookup of those hashes gets the stand-in.
 
-Two files with one hash fail the build. The server only looks hashes up (017); all inference
-happens here, once, and is visible in the index.
+Two files with one hash fail the build. `LevelDesign/`, not allow-listed, holds 2 named files
+whose hash-named copies sit beside them, so adding it needs a rule for that first. The server
+only looks hashes up (017); all inference happens here, once, and is visible in the index.
 
 ### Name index
 
@@ -693,3 +701,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   1,055 by file name and 9 by convention, and `the_real_pack_loads_without_errors` passes on it
   (0.33 s). Left open: whether 1.2 is a `format` bump, the placeholder files' names, and the
   convention stand-ins whose own file sits in `_unknown/`.
+- [11-16-2026] (13:14:23) Cross-branch review: the plan records the human's answer that the
+  converted pack format stays and how it differs from the community layout, that the 8-hex
+  placeholder rule wins over the `u32` one, and that `LevelDesign/` would trip the one-hash rule.
+  SPEC.md states the placeholder precedence. No tool code changed; the convention stand-ins and
+  the 1.2 format question stay open.
