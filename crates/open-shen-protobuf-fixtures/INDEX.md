@@ -12,7 +12,8 @@ as the real protocol is: a base crate, one crate per version and this facade.
 - `base/`: `open-shen-protobuf-fixtures-base`, `Part::Base`; `proto/cmd.proto` (base),
   `proto/define.proto` (shared), `proto/schema.lock` and `tests/lock.rs`.
 - `build.rs`: `Part::Facade` over the enabled `v98` and `v99` features.
-- `common/`: Stand-in for `open-shen-common`, package `open_shen.common`.
+- `common/`: Stand-in for `open-shen-common`, package `open_shen.common`, with its lock and
+  lock test.
 - `internal/`: `InternalBuild` over `proto/grant.proto`, importing the common package; its lock
   and re-emission tests.
 - `protocol.toml`: Fixture manifest: `v98` (entity id shift 21) and `v99` (shift 27).

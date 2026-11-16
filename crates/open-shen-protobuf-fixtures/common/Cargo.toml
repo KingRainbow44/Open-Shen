@@ -10,3 +10,6 @@ open-shen-protobuf = { workspace = true }
 
 [build-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
+
+[dev-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
