@@ -87,17 +87,6 @@ mod tests {
     }
 
     #[test]
-    fn disabled_metrics_install_no_recorder() {
-        let config = MetricsConfig {
-            enabled: false,
-            ..MetricsConfig::default()
-        };
-        let installed = install_metrics(&config, "gate", &server("")).unwrap();
-        assert!(installed.is_none());
-        assert!(metrics::set_global_recorder(metrics::NoopRecorder).is_ok());
-    }
-
-    #[test]
     fn metric_labels_name_the_process_region_and_server_id() {
         let dev = server("[server]\nregion = \"dev\"\nid = 2\n");
         let labels = |process| global_labels(process, &dev);

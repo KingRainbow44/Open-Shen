@@ -34,3 +34,4 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
   - [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
     stopping from `Edge` to `Registry`, the process exits 0 within 30 s, and after a restart the
     avatar spawns where it stood.
+- `tests/metrics_disabled.rs`: `install_metrics` with `enabled = false` sets no recorder.
