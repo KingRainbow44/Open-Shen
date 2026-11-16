@@ -52,13 +52,15 @@ struct Sites<'a> {
 
 /// Every failure is collected before anything is hooked, so the failure path names them all.
 pub(super) fn install(config: &PatchConfig) -> Result<usize, Vec<InstallError>> {
-    let (base, report) = match scan_client() {
-        Ok(scanned) => scanned,
-        Err(e) => return Err(vec![InstallError::Pe(e)]),
+    let (scanned, mut failures) = match scan_client() {
+        Ok((base, report)) => {
+            let failures = report_failures(&report);
+            (Some((base, report)), failures)
+        }
+        Err(e) => (None, vec![InstallError::Pe(e)]),
     };
-    let mut failures = report_failures(&report);
-    match find_exports(&mut failures) {
-        Some(exports) if failures.is_empty() => {
+    match (find_exports(&mut failures), scanned) {
+        (Some(exports), Some((base, report))) if failures.is_empty() => {
             let sites = Sites {
                 base,
                 report: &report,
