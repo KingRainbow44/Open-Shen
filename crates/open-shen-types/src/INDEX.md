@@ -11,9 +11,13 @@ retcodes, session values and permission sets.
 
 - `entity.rs`: `EntityId` (neutral `category << 27 | index`), `EntityCategory`, `to_wire` and
   `from_wire` per client shift, `is_client_allocated`, `i64` conversions for Lua.
+- `enums.rs`: `ElementType`, `WeaponType`, `ItemType`, `SceneType`, `LifeState`, `PlayerDieType`:
+  client codes and 7.2 excel strings.
+- `fight_prop.rs`: `FightProp`, every Grasscutter fight property plus the HP debt props.
 - `ids.rs`: Id newtypes (`Uid`, `Guid`, excel and scene ids), `Guid` packing, `AbilityHash::of`.
 - `item.rs`: `ItemCount`, an item id with a count.
 - `lib.rs`: Re-exports only; every module is private.
-- `macros.rs`: Crate-private `id!`, the derives and conversions every id shares.
+- `macros.rs`: Crate-private `id!` (shared id derives) and `code_enum!` (variant, code and excel
+  string from one table, plus `Unknown`).
 - `math.rs`: `Vec2`, `Vec3` (positions and Euler rotations), distances, `xz`, arithmetic.
 - `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic.
