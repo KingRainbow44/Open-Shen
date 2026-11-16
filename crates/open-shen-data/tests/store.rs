@@ -325,6 +325,7 @@ suite!(
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
         a_trim_never_deletes_an_op_appended_after_its_mark,
+        a_purge_never_deletes_an_op_appended_after_its_mark,
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
@@ -1425,10 +1426,8 @@ const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS 
     CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
     FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
 
-async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
-    let store = db.store().await;
-    append_ops(&store, FIRST_UID, 5).await;
-    // Stands in for an append that commits between the trim's mark and its delete.
+/// Stands in for an append that commits between a trim's mark and its delete.
+async fn append_on_mark(db: &TestDb) {
     match db.backend {
         Backend::Sqlite => db.run(APPEND_ON_MARK_SQLITE).await,
         #[cfg(feature = "postgres")]
@@ -1436,6 +1435,12 @@ async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
         #[cfg(not(feature = "postgres"))]
         Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
     }
+}
+
+async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 5).await;
+    append_on_mark(db).await;
     let trimmed = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(10), &[], UnixMillis(5))
         .await
@@ -1452,6 +1457,27 @@ async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
         .unwrap();
     let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
     assert_eq!(seqs, [OfflineOpSeq(11), OfflineOpSeq(12)]);
+}
+
+async fn a_purge_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(&store, uid, 5).await;
+    append_on_mark(db).await;
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
+        .await
+        .unwrap();
+    store.purge_due_players(UnixMillis(200)).await.unwrap();
+    let live = store
+        .offline_ops_after(uid, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
+    assert_eq!(seqs, [OfflineOpSeq(6)]);
 }
 
 async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
