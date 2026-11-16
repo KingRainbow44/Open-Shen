@@ -297,6 +297,24 @@ mod tests {
     }
 
     #[test]
+    fn a_many_lists_every_fitting_name_of_each_id() {
+        let index = english(vec![
+            row(NameKind::Scene, 5, "Fixture Isle"),
+            row(NameKind::Scene, 3, "Fixture Worldmap"),
+            row(NameKind::Scene, 3, "Fixture World"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Scene, Lang::En, "fix"),
+            NameMatch::Many(vec![
+                (3, "Fixture World".to_owned()),
+                (3, "Fixture Worldmap".to_owned()),
+                (5, "Fixture Isle".to_owned()),
+            ])
+        );
+    }
+
+    #[test]
     fn one_id_with_two_fitting_names_is_one() {
         let index = english(vec![
             row(NameKind::Scene, 3, "Fixture World"),

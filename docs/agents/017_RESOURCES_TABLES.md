@@ -82,7 +82,6 @@ crates/open-shen-resources/src/
   binout/ability.rs     container only; config shape owned by 044
   server/drop.rs, server/gacha.rs, ...    overlay tables (018 format)
   formula/prop.rs       base fight props from curves and promotes
-  formula/level.rs      level and exp lookups
 ```
 
 ### Row conventions
@@ -209,9 +208,26 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   #[serde(transparent)]
   pub struct PathHash(pub u64);
 
-  pub struct PathHashIndex { by_hash: Table<PathHashEntry> }   // from Index/PathHash.json
-  impl PathHashIndex { pub fn path(&self, hash: PathHash) -> Option<&str>; }
+  /// One entry of `Index/PathHash.json`; its `source` field is not read.
+  #[derive(Debug, Deserialize)]
+  pub struct PathHashRow { pub hash: PathHash, pub path: String }
+
+  pub struct PathHashIndex { by_hash: Table<PathHashRow> }
+  impl PathHashIndex {
+      /// Rejects a duplicate hash, naming `Index/PathHash.json`.
+      pub fn from_rows(rows: Vec<PathHashRow>) -> Result<Self, PackError>;
+      pub fn path(&self, hash: PathHash) -> Option<&str>;
+      pub fn len(&self) -> usize;
+      pub fn is_empty(&self) -> bool;
+  }
   ```
+
+  The index has its own `ResourcePack` slot, not an area. No M1 area reads it: scene points are
+  found by their `scene<N>_point.json` file names. Which `ResourcePack::load` calls read
+  `Index/PathHash.json` is an open question, so `load` does not read it yet and the slot starts
+  empty. `path_hashes()` returns it; `set_path_hashes` replaces it with one built by `from_rows`.
+  The crate-private `PathHashIndex::load` reads the file (required) and is tested against the
+  fixture pack.
 
   Measured on 7.2 data: of 3,518 monster rows, 1,277 resolve by `combatConfigHash` to a
   hash-named file and 995 by `ConfigMonster_<monsterName>.json`; 018's index records both, and the
@@ -292,11 +308,12 @@ impl NameIndex {
 `lookup` normalises the text and every name the same way (lower case, runs of whitespace as one
 space, trimmed). Entries of `kind` whose name equals the text win: one is `One`, several are
 `Many`. With no exact fit, entries whose name starts with the text are tried the same way.
-Nothing is `None`, and so is a language the pack lacks. Rows of a kind this build does not know (a newer
-pack minor) are dropped with one `warn!` per file, and a pack with no language file at all
-logs one `warn!`. `Many` lists every fit in id order with
-its display name; 034 decides how many to show. A name shared by several ids (two material rows
-named alike) is `Many`, never a guess.
+Nothing is `None`, and so is a language the pack lacks. A new kind is a minor pack format bump
+(018), so rows of a kind this build does not know are dropped with one `warn!` per file, and a
+pack with no language file at all logs one `warn!`. Fits that all name one id are `One`, even
+when that id carries several fitting names. Otherwise `Many` lists every fitting name, sorted by
+id and then name, so an id with two fitting names appears once per name; 034 decides how many to
+show. A name shared by several ids (two material rows named alike) is `Many`, never a guess.
 
 ### Code generation versus hand-written structs (agent, accepted)
 
@@ -320,10 +337,10 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
+| 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, not read by `load` until the open question is answered |
 | 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
 | 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData`, `WorldAreaConfigData`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Npc, Scene |
-| 2 | `Index/PathHash.json` | built by 018 | all |
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
@@ -385,7 +402,6 @@ pub fn avatar_base_props(t: &AvatarTables, avatar: AvatarId, level: u32, promote
 pub fn weapon_base_props(t: &WeaponTables, weapon: ItemId, level: u32, promote_level: u32)
     -> Option<Vec<(FightProp, f32)>>;
 pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> Option<BaseProps>;
-pub fn player_level_for_exp(t: &AvatarTables, total_exp: u32) -> u32;
 
 // excel/item.rs: the client's named constants, looked up by name
 pub struct ConstValues { by_name: BTreeMap<String, Vec<String>> }   // `value`, six slots
@@ -446,6 +462,9 @@ because `WorldRng` (020) sits above this crate. Callers pass the dropping player
 count their source names (a gadget's `drop_count`, the number of crafted items), so the item check needs
 the Item and Weapon areas loaded beside Drop.
 
+The player level walk is not here: 054's `apply_exp` walks `Table<PlayerLevelRow>` (the
+`player_levels` field of `AvatarTables`) with its level cap and spill rules.
+
 `avatar_base_props`: for each of HP, ATK, DEF, `base * curve(level, grow_curve).value`
 (`ARITH_MULTI`), plus the `addProps` value of the promote row for
 `(avatar_promote_id, promote_level)`. Golden from 7.2 data: Kamisato Ayaka (`10000002`), level 90,
@@ -492,6 +511,7 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `an_exact_name_wins_over_a_prefix`
 - `a_prefix_that_fits_one_entry_is_that_entry`
 - `a_name_shared_by_two_ids_is_many_in_id_order`
+- `a_many_lists_every_fitting_name_of_each_id`
 - `name_lookup_in_a_language_the_pack_lacks_finds_nothing`
 - `name_lookup_only_matches_the_asked_kind`
 - `multi_table_returns_rows_of_one_key_in_file_order`
@@ -501,10 +521,12 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `vectors_with_omitted_components_default_them_to_zero`
 - `scene_point_arrays_are_found_by_scene_and_id_with_points_in_file_order`
 - `path_hash_index_resolves_a_hash_to_its_pack_path`
+- `path_hash_index_from_rows_rejects_a_duplicate_hash`
+- `the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked`
+- `a_pack_without_the_path_hash_index_fails_the_load`
 - `avatar_base_hp_at_level_90_promote_6_matches_the_7_2_value` (Ayaka, 12,858.2, tolerance 0.01)
 - `avatar_base_props_return_none_for_an_unknown_avatar`
 - `monster_base_props_scale_with_the_monster_curve`
-- `player_level_for_exp_crosses_each_threshold_exactly`
 - `a_weighted_drop_picks_exactly_one_entry_by_weight`
 - `a_weighted_drop_leaves_out_entries_outside_the_player_level`
 - `an_independent_drop_keeps_each_entry_at_its_weight_out_of_ten_thousand`
@@ -575,12 +597,20 @@ In-game checks:
   including the rows and fields listed under "Rows and fields other plans declare".
 - [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
   binout rename table maps their keys; blocked until then.
+- [x] M1 (human answers): `PathHashIndex::from_rows` and the `ResourcePack` slot that
+  `load` fills, tests first.
+- [x] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
+  `Table<PlayerLevelRow>` replaces it.
+- [x] M1 (human answers): pin that `Many` lists every fitting name with a test.
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
 
 ## Open questions
 
-None.
+- Is `Index/PathHash.json` required on every `ResourcePack::load`, including `multi`'s
+  `&[Area::Gcg, Area::Item]` (022) and an empty area list, or only when an area that resolves
+  binout through it is requested? The human answer names a slot, not when it loads, so `load`
+  does not read it yet; the first area that resolves binout through it needs the answer.
 
 ## Progress
 
@@ -626,3 +656,22 @@ None.
   extra `AvatarTables` fields). Left for the plan owners: `player_level_for_exp` (cumulative exp,
   no cap) and 054's `apply_exp` over a `PlayerLevelTable` describe the same walk two ways; and
   `PathHashIndex` still has no public constructor or `ResourcePack` slot. Gate passes.
+- [11-16-2026] (12:38:36) Human answers applied. `PathHashIndex` gains the public `PathHashRow`
+  and `from_rows`, and `ResourcePack` a `path_hashes` slot that `load` fills from
+  `Index/PathHash.json` (required) on its own thread whatever areas are asked for; `for_tests`
+  starts it empty and `set_path_hashes` replaces it. `player_level_for_exp` and its tests are
+  gone; 054's `apply_exp` now takes `&Table<PlayerLevelRow>`. A test pins that `Many` lists every
+  fitting name. The built 7.2.0 pack (6,067 path entries, no duplicate hash) passes
+  `the_real_pack_loads_without_errors` in 0.46 s. Gate passes.
+- [11-16-2026] (12:45:06) Review fixes. `PathHashIndex` gains `len` and `is_empty`; the load line
+  counts the path index as one table, so `areas = []` logs `1 tables` and the index's rows; and
+  `the_real_pack_loads_without_errors` asserts the index holds entries. The design text cites
+  016's startup load of `Index/PathHash.json` instead of binout areas, none of which reads it yet,
+  and the milestone table lists the file at M1 as the slot it is. Whether the file is required on
+  every load is now an open question. Gate passes.
+- [11-16-2026] (13:18:28) Review fix. `ResourcePack::load` no longer reads
+  `Index/PathHash.json`, since when it is read is still an open question: the slot starts empty,
+  `set_path_hashes` fills it, and the load line counts area tables only. Removed with it:
+  `the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked`,
+  `a_pack_without_the_path_hash_index_fails_the_load` and the real pack test's index assertion.
+  `PathHashIndex::load` stays, crate-private and tested against the fixture. Gate passes.

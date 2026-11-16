@@ -8,6 +8,7 @@ use tracing::{info, warn};
 use crate::area::{Area, AvatarTables, ItemTables, SceneTables, WeaponTables};
 use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
+use crate::index::PathHashIndex;
 use crate::names::NameIndex;
 use crate::pack::PackDir;
 
@@ -15,6 +16,7 @@ use crate::pack::PackDir;
 pub struct ResourcePack {
     client_version: String,
     scripts_root: PathBuf,
+    path_hashes: PathHashIndex,
     avatar: Option<AvatarTables>,
     weapon: Option<WeaponTables>,
     item: Option<ItemTables>,
@@ -50,6 +52,7 @@ impl ResourcePack {
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
             scripts_root: pack.scripts_root(),
+            path_hashes: PathHashIndex::default(),
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
             item: collect(item, &mut errors),
@@ -80,12 +83,17 @@ impl ResourcePack {
         Self {
             client_version: client_version.to_owned(),
             scripts_root: PathBuf::new(),
+            path_hashes: PathHashIndex::default(),
             avatar: None,
             weapon: None,
             item: None,
             scene: None,
             names: None,
         }
+    }
+
+    pub fn set_path_hashes(&mut self, index: PathHashIndex) {
+        self.path_hashes = index;
     }
 
     pub fn set_avatar(&mut self, tables: AvatarTables) {
@@ -114,6 +122,11 @@ impl ResourcePack {
 
     pub fn scripts_root(&self) -> &Path {
         &self.scripts_root
+    }
+
+    /// Empty until `set_path_hashes`: `load` does not read `Index/PathHash.json` yet.
+    pub fn path_hashes(&self) -> &PathHashIndex {
+        &self.path_hashes
     }
 
     pub fn avatar(&self) -> &AvatarTables {

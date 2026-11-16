@@ -12,18 +12,19 @@ const PATH_HASH_INDEX: &str = "Index/PathHash.json";
 #[serde(transparent)]
 pub struct PathHash(pub u64);
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct PathHashIndex {
-    by_hash: Table<PathHashEntry>,
+    by_hash: Table<PathHashRow>,
 }
 
+/// One entry of `Index/PathHash.json`; its `source` field is not read.
 #[derive(Debug, Deserialize)]
-struct PathHashEntry {
-    hash: PathHash,
-    path: String,
+pub struct PathHashRow {
+    pub hash: PathHash,
+    pub path: String,
 }
 
-impl Row for PathHashEntry {
+impl Row for PathHashRow {
     type Key = PathHash;
     fn key(&self) -> PathHash {
         self.hash
@@ -31,17 +32,29 @@ impl Row for PathHashEntry {
 }
 
 impl PathHashIndex {
-    // Nothing loads the index until `ResourcePack` has a slot for it.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
-        let rows = read_rows(pack, PATH_HASH_INDEX, Presence::Required)?;
+    /// Rejects a duplicate hash, naming `Index/PathHash.json`.
+    pub fn from_rows(rows: Vec<PathHashRow>) -> Result<Self, PackError> {
         Ok(Self {
             by_hash: Table::from_rows(PATH_HASH_INDEX, rows)?,
         })
     }
 
+    // Unused until it is settled which `ResourcePack::load` calls read the index.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
+        Self::from_rows(read_rows(pack, PATH_HASH_INDEX, Presence::Required)?)
+    }
+
     pub fn path(&self, hash: PathHash) -> Option<&str> {
         self.by_hash.get(hash).map(|entry| entry.path.as_str())
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_hash.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_hash.is_empty()
     }
 }
 
@@ -73,5 +86,27 @@ mod tests {
             Some("BinOutput/Monster/ConfigMonster_Fixture.json")
         );
         assert_eq!(index.path(PathHash(1002)), None);
+    }
+
+    #[test]
+    fn path_hash_index_from_rows_rejects_a_duplicate_hash() {
+        let row = |hash, path: &str| PathHashRow {
+            hash: PathHash(hash),
+            path: path.to_owned(),
+        };
+
+        let index = PathHashIndex::from_rows(vec![row(7, "BinOutput/Gadget/A.json")]).unwrap();
+        let error = PathHashIndex::from_rows(vec![
+            row(7, "BinOutput/Gadget/A.json"),
+            row(9, "BinOutput/Gadget/B.json"),
+            row(7, "BinOutput/Gadget/C.json"),
+        ])
+        .unwrap_err();
+
+        assert_eq!(index.path(PathHash(7)), Some("BinOutput/Gadget/A.json"));
+        let PackError::DuplicateKey { path, row, .. } = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!((path.as_str(), row), (PATH_HASH_INDEX, 2));
     }
 }

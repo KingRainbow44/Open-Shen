@@ -59,7 +59,8 @@ stamina, spring volume and climate (042_WORLD_COMBAT_PROPS); friends, show lists
   without the `RETCODE_` prefix (`Retcode::OPEN_STATE_NOT_OPEN`).
 - 003_TYPES (assumed): `Uid`, `Guid`, `UnixMillis`, `Retcode`, `AvatarId`, `ItemId`, `ItemCount`,
   `QuestId`, `MainQuestId`, `RewardId`.
-- 017_RESOURCES_TABLES: `ResourcePack`, `reward::items`. Rows this plan adds are listed under Data.
+- 017_RESOURCES_TABLES: `ResourcePack`, `Table`, `PlayerLevelRow`, `reward::items`. Rows this plan
+  adds are listed under Data.
 - 042_WORLD_COMBAT_PROPS: drains and saves `Stamina` and keeps the limit it gets from
   `StaminaLimitChanged`. 043_WORLD_COMBAT_DAMAGE: `add_server_buff(.., duration)` takes
   `AddServerBuff.secs`.
@@ -420,7 +421,7 @@ pub struct ExpOutcome { pub old_level: u32, pub new_level: u32, pub absorbed: u3
     pub converted: Vec<ItemCount> }
 
 /// Pure: levels gained, stored exp, and what spills past the game's max total exp.
-pub fn apply_exp(table: &PlayerLevelTable, level: u32, exp: u32, gain: u32, cap: u32)
+pub fn apply_exp(table: &Table<PlayerLevelRow>, level: u32, exp: u32, gain: u32, cap: u32)
     -> ExpStep;
 #[derive(Debug, PartialEq, Eq)]
 pub struct ExpStep {
