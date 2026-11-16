@@ -242,6 +242,7 @@ suite!(
         reactivating_within_the_grace_clears_the_delete_columns,
         purge_due_removes_only_accounts_past_purge_after,
         purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused,
+        a_purged_player_stays_purged_when_deleted_again,
         gacha_records_page_newest_first_per_gacha_type,
         gacha_records_before_since_are_kept_but_not_listed,
         deleting_blocks_removes_only_the_listed_ids_and_counts_them,
@@ -1171,6 +1172,33 @@ async fn purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused(db: &Test
         .await
         .unwrap();
     assert_eq!(next, Uid(uid.0 + 1));
+}
+
+async fn a_purged_player_stays_purged_when_deleted_again(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(20))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.purge_due_players(UnixMillis(30)).await.unwrap(),
+        [uid]
+    );
+
+    store
+        .mark_player_deleted(uid, UnixMillis(40), UnixMillis(50))
+        .await
+        .unwrap();
+    assert!(!store.reactivate_player(uid).await.unwrap());
+    let row = store.uid_for_account(AccountId(1)).await.unwrap().unwrap();
+    assert_eq!(
+        (row.deleted_at, row.purge_after),
+        (Some(UnixMillis(10)), None)
+    );
 }
 
 async fn purging_a_player_removes_its_dead_offline_ops(db: &TestDb) {

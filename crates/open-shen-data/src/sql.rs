@@ -87,9 +87,9 @@ const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_
     SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
     WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
-const MARK_PLAYER_DELETED: &str =
-    "UPDATE player_uid SET deleted_at = $2, purge_after = $3 WHERE uid = $1";
 // A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
+const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_after = $3 \
+    WHERE uid = $1 AND (deleted_at IS NULL OR purge_after IS NOT NULL)";
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
