@@ -139,6 +139,8 @@ pub enum MigrateError {
     Newer { tag: &'static str, stored: SchemaVersion, current: SchemaVersion },
     #[error("{tag}: schema {current:?} needs {expected} steps, has {found}")]
     StepCount { tag: &'static str, current: SchemaVersion, expected: usize, found: usize },
+    #[error("{tag}: step {expected:?} upgrades from {found:?}")]
+    StepOrder { tag: &'static str, expected: SchemaVersion, found: SchemaVersion },
     #[error("{tag}: schema version 0 is reserved")]
     ZeroVersion { tag: &'static str },
     #[error("{tag}: step from {from:?}: {source}")]
@@ -147,7 +149,7 @@ pub enum MigrateError {
 ```
 
 `steps` holds exactly `schema.0 - 1` entries, `from` = 1, 2, ... in order; `finish` checks it
-(`StepCount`, `ZeroVersion`). `check_tag` validates 015's grammar.
+(`StepCount`, `StepOrder`, `ZeroVersion`). `check_tag` validates 015's grammar.
 
 `Registrar::persist(entry)` (020) adds it. Rules (agent):
 
@@ -174,7 +176,7 @@ pub enum PersistRegistryError {
     #[error("{0} is not <crate>/<component> (015)")]
     BadTag(&'static str),
     #[error(transparent)]
-    Migrations(#[from] MigrateError),   // StepCount and ZeroVersion, checked at finish
+    Migrations(#[from] MigrateError),   // StepCount, StepOrder, ZeroVersion; checked at finish
 }
 ```
 
@@ -276,8 +278,9 @@ take a fresh tick when they run), so the next snapshot sees it.
 `needs_save` does steps 1 and 2 without encoding: `Dirty` as soon as any entry's `changed` is
 true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty` after a failed
 save, which empties the cache so every tag counts as missing. A stamp older than bevy's
-`MAX_CHANGE_AGE` is clamped, so a very long idle player is at worst encoded once more than needed;
-the comparison only ever errs towards saving.
+`MAX_CHANGE_AGE` is clamped, and so is `SaveCursor.last`, by `clamp_save_cursors` in the tick
+schedule (bevy clamps only its own ticks), so a very long idle player is at worst encoded once
+more than needed; the comparison only ever errs towards saving.
 
 Membership changes make every `changed_on_objects` entry dirty (agent): a despawned object leaves
 no tick behind, and obtaining or losing a weapon is rare enough that re-encoding the collection
@@ -488,18 +491,18 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 
 ## Tasks
 
-- [ ] `tag.rs` and `migrate.rs`: tests first, then `PersistScope`, `check_tag`, `SchemaVersion`,
+- [x] `tag.rs` and `migrate.rs`: tests first, then `PersistScope`, `check_tag`, `SchemaVersion`,
   `MigrationStep`, `migrate`, `MigrateError`.
-- [ ] `mod.rs`: registry tests, then `PersistEntry`, `PersistRegistry`, `Registrar::persist`.
-- [ ] `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
-- [ ] Test entries (`Level`, `Bag`, `Links`) in a shared `#[cfg(test)]` module.
-- [ ] `save.rs`: snapshot and dirty tests, then `SaveCx`, `DirtyCx`, the `changed_on_*` helpers,
+- [x] `mod.rs`: registry tests, then `PersistEntry`, `PersistRegistry`, `Registrar::persist`.
+- [x] `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
+- [x] Test entries (`Level`, `Bag`, `Links`) in a shared `#[cfg(test)]` module.
+- [x] `save.rs`: snapshot and dirty tests, then `SaveCx`, `DirtyCx`, the `changed_on_*` helpers,
   `SaveCursor`, `snapshot`, `needs_save`, `mark_dirty`.
-- [ ] `load.rs`: fix-up, claim, atomicity and migration tests, then `LoadCx`, `restore_player`,
+- [x] `load.rs`: fix-up, claim, atomicity and migration tests, then `LoadCx`, `restore_player`,
   `restore_into`.
-- [ ] `moving.rs`: tests, then `extract_player`.
-- [ ] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
-- [ ] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
+- [x] `moving.rs`: tests, then `extract_player`.
+- [x] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
+- [x] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
   tag is planned in the owning crate only if a save stalls its world task.
@@ -507,3 +510,33 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (11:13:45) M1 slice built: every task above except the snapshot timing, which waits
+  on 055. Choices the design left open: a tag word is lowercase ASCII letters and digits;
+  `finish` checks the step count, not that each step's `from` counts 1, 2, ...; `migrate` runs
+  steps by position and names `from` only in `MigrateError::Step`; a stored schema 0 is
+  `ZeroVersion`; `LoadCx::object` maps a guid already in the world to `ForeignObject` and a
+  non-player root to `PartError::Invalid`, since `ids::spawn_object` takes only player owners;
+  `SaveCx::guid_of` is `Unsaved` for an entity without `ObjectGuid` and `ForeignObject` for one
+  outside the root's tree; `PreservedComponents` is inserted only when it has blobs; the persist
+  names go in the prelude. Open: group and home roots cannot own objects until `spawn_object`
+  accepts them (046, 052); removing a saved component from the root or an object leaves no tick,
+  so it is not seen as a change.
+- [11-16-2026] (11:32:08) Review fixes. `finish` now checks that steps upgrade from 1, 2, ... in
+  order (`MigrateError::StepOrder`, a variant the design text lacked). `LoadCx::object` refuses a
+  guid whose owner is not the root's uid (`ForeignObject`). `SaveCursor.last` is clamped by
+  `clamp_save_cursors`, a `Phase::World` system `Registry::build_tick` adds; an observer on
+  `CheckChangeTicks` would be simpler but 020 bans observers. Still open, raised with the human:
+  references a load stored to an object step 5 then despawns (the tag's cached blob keeps the
+  guid and its next encode fails with `Unsaved`); removing a saved component is not seen as a
+  change; `restore_into` builds no objects (`spawn_object` takes only player roots), accepts any
+  scope and does not refuse a root restored before; a failed extract snapshot after `Leaving`
+  hooks have run.
+- [11-16-2026] (12:05:30) Critique verdicts. `PartError::Decode` names `DecodeError` through
+  `open_shen_proto`'s re-export, so `open-shen-ecs` depends only on what 001's crate table lists.
+  Kept `restore_into` as designed: 046 keeps members off `ChildOf`, 048 saves gadgets by config id
+  and 052 furniture by its own guid, so no planned group or home tag asks `LoadCx` for objects;
+  refusing `Player` and `WorldOwner` scopes or a second restore needs an error variant the design
+  lacks, so both stay open with the human.

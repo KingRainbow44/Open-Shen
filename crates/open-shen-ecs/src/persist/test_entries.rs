@@ -1,0 +1,219 @@
+//! Small entries the persist tests share: root counters, an object bag and guid links.
+
+use std::sync::Arc;
+
+use open_shen_types::{Guid, Uid};
+
+use super::*;
+
+/// One `u32` on the root, 4 bytes little-endian; `N` keeps each scope's counter apart.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counter<const N: u8>(pub u32);
+
+pub type Level = Counter<0>;
+pub type Realm = Counter<1>;
+pub type Suite = Counter<2>;
+pub type Furnish = Counter<3>;
+
+/// Count on an object the bag claims.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Item(pub u32);
+
+/// Root component holding entity references, saved as guids.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Links(pub Vec<Entity>);
+
+pub const LEVEL: PersistEntry = counter::<0>("test/level", PersistScope::Player);
+pub const REALM: PersistEntry = counter::<1>("test/realm", PersistScope::WorldOwner);
+pub const SUITE: PersistEntry = counter::<2>("test/suite", PersistScope::Group);
+pub const FURNISH: PersistEntry = counter::<3>("test/furnish", PersistScope::Home);
+
+/// `LEVEL` at schema 2; version 1 stored the level in one byte.
+pub const LEVEL_V2: PersistEntry = PersistEntry {
+    schema: SchemaVersion(2),
+    steps: &[MigrationStep {
+        from: SchemaVersion(1),
+        run: widen_level,
+    }],
+    ..LEVEL
+};
+
+/// Per object in guid order: guid `u64`, then count `u32`, little-endian.
+pub const BAG: PersistEntry = PersistEntry {
+    tag: "test/bag",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_objects::<Item>,
+    save: save_bag,
+    load: load_bag,
+};
+
+pub const LINKS: PersistEntry = links("test/links");
+/// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
+pub const LINKS_FIRST: PersistEntry = links("test/a-links");
+
+const fn counter<const N: u8>(tag: &'static str, scope: PersistScope) -> PersistEntry {
+    PersistEntry {
+        tag,
+        scope,
+        schema: SchemaVersion(1),
+        steps: &[],
+        changed: changed_on_root::<Counter<N>>,
+        save: save_counter::<N>,
+        load: load_counter::<N>,
+    }
+}
+
+const fn links(tag: &'static str) -> PersistEntry {
+    PersistEntry {
+        tag,
+        scope: PersistScope::Player,
+        schema: SchemaVersion(1),
+        steps: &[],
+        changed: changed_on_root::<Links>,
+        save: save_links,
+        load: load_links,
+    }
+}
+
+fn save_counter<const N: u8>(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let value = cx.root().get::<Counter<N>>().copied().unwrap_or_default();
+    out.extend_from_slice(&value.0.to_le_bytes());
+    Ok(())
+}
+
+fn load_counter<const N: u8>(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let value = match bytes {
+        [] => 0,
+        _ => u32::from_le_bytes(
+            bytes
+                .try_into()
+                .map_err(|_| PartError::Invalid("not 4 bytes"))?,
+        ),
+    };
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(Counter::<N>(value));
+    Ok(())
+}
+
+fn widen_level(bytes: &[u8]) -> Result<Vec<u8>, PartError> {
+    let [level] = bytes else {
+        return Err(PartError::Invalid("v1 level is one byte"));
+    };
+    Ok(u32::from(*level).to_le_bytes().to_vec())
+}
+
+fn save_bag(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    for (guid, object) in cx.objects() {
+        if let Some(item) = object.get::<Item>() {
+            out.extend_from_slice(&guid.0.to_le_bytes());
+            out.extend_from_slice(&item.0.to_le_bytes());
+        }
+    }
+    Ok(())
+}
+
+fn load_bag(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let (records, rest) = bytes.as_chunks::<12>();
+    if !rest.is_empty() {
+        return Err(PartError::Invalid("bag records are 12 bytes"));
+    }
+    for record in records {
+        let (guid, count) = record.split_at(8);
+        let guid = Guid(u64::from_le_bytes(guid.try_into().expect("split at 8")));
+        let count = u32::from_le_bytes(count.try_into().expect("12 - 8 is 4"));
+        let object = cx.claim(guid)?;
+        cx.world().entity_mut(object).insert(Item(count));
+    }
+    Ok(())
+}
+
+fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let Some(links) = cx.root().get::<Links>() else {
+        return Ok(());
+    };
+    for entity in &links.0 {
+        out.extend_from_slice(&cx.guid_of(*entity)?.0.to_le_bytes());
+    }
+    Ok(())
+}
+
+fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let (guids, rest) = bytes.as_chunks::<8>();
+    if !rest.is_empty() {
+        return Err(PartError::Invalid("links are 8 bytes each"));
+    }
+    let mut links = Vec::new();
+    for guid in guids {
+        let guid = Guid(u64::from_le_bytes(*guid));
+        links.push(cx.object(guid)?);
+    }
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(Links(links));
+    Ok(())
+}
+
+pub const UID: Uid = Uid(10001);
+
+pub fn guid(seq: u32) -> Guid {
+    Guid::new(UID, seq)
+}
+
+pub fn world() -> World {
+    let mut world = World::new();
+    world.init_resource::<PlayerIndex>();
+    world.init_resource::<GuidIndex>();
+    world
+}
+
+pub fn registry(entries: &[PersistEntry]) -> PersistRegistry {
+    PersistRegistry::new(entries.to_vec()).expect("test entries are valid")
+}
+
+pub fn level_bytes(level: u32) -> Vec<u8> {
+    level.to_le_bytes().to_vec()
+}
+
+pub fn bag_bytes(items: &[(u32, u32)]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for (seq, count) in items {
+        bytes.extend_from_slice(&guid(*seq).0.to_le_bytes());
+        bytes.extend_from_slice(&count.to_le_bytes());
+    }
+    bytes
+}
+
+pub fn links_bytes(seqs: &[u32]) -> Vec<u8> {
+    seqs.iter()
+        .flat_map(|seq| guid(*seq).0.to_le_bytes())
+        .collect()
+}
+
+pub fn envelope(parts: &[(&str, u16, Vec<u8>)]) -> SaveEnvelope {
+    let mut envelope = SaveEnvelope::default();
+    for (tag, schema, data) in parts {
+        envelope.components.insert(
+            (*tag).to_owned(),
+            StoredBlob {
+                schema: SchemaVersion(*schema),
+                data: Arc::from(data.as_slice()),
+            },
+        );
+    }
+    envelope
+}
+
+/// Level 5, items 1 and 2 in the bag, links to 2 then 1, and a tag nothing registers.
+pub fn full_envelope() -> SaveEnvelope {
+    envelope(&[
+        ("test/level", 1, level_bytes(5)),
+        ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
+        ("test/links", 1, links_bytes(&[2, 1])),
+        ("newer-crate/unknown", 3, b"opaque".to_vec()),
+    ])
+}
+
+pub fn entity_count(world: &mut World) -> usize {
+    world.query::<Entity>().iter(world).count()
+}

@@ -1,0 +1,27 @@
+# Index of `persist/`
+
+The persistence registry: per-tag save and load entries, the in-memory envelope, dirty tracking,
+restoring roots from an envelope and moving a player out of a world.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
+- `load.rs`: `LoadCx` (`object`, `claim`), `WorldRole`, `restore_player`, `restore_into`; guid
+  fix-up, unclaimed objects despawned, atomic restore.
+- `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
+- `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
+- `moving.rs`: `extract_player`, snapshot then recursive despawn.
+- `save.rs`: `SaveCx`, `DirtyCx`, `changed_on_root`, `changed_on_objects`, `SaveCursor`,
+  `needs_save`, `snapshot`, `mark_dirty`, `clamp_save_cursors` (tick schedule system).
+  - [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the
+    save to finish, log in again; the avatar holds the new weapon and its ATK matches the
+    character screen from before the logout.
+  - [ ] **In-game:** join a friend's world as a guest while the guest's current avatar has a
+    weapon equipped; the guest avatar appears in the host world holding that weapon, and after
+    returning home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
+- `tag.rs`: `PersistScope`, `check_tag` (015's `<crate>/<component>` grammar).
+- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `LINKS` and the scope counters.
