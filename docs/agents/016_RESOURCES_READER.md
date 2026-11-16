@@ -182,23 +182,26 @@ on, and the lookup at runtime returns `None`. Failing on them is the pack tool's
 
 ```rust
 // load.rs
-pub struct ResourcePack { /* manifest, scripts_root, one Option<...Tables> per Area */ }
+pub struct ResourcePack { /* manifest, scripts_root, path_hashes, an Option<...Tables> per Area */ }
 
 impl ResourcePack {
     /// Blocking; call from `spawn_blocking` in async code.
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError>;
     pub fn client_version(&self) -> &str;
     pub fn scripts_root(&self) -> &Path;
+    pub fn path_hashes(&self) -> &PathHashIndex; // 017, filled whatever areas are asked for
     pub fn scene(&self) -> &SceneTables;     // one accessor per Area, defined by 017
 }
 ```
 
 1. `PackDir::open`: directory exists, `pack.toml` parses, format matches.
-2. One scoped thread per requested `Area` (`std::thread::scope`); each area loads its files in
+2. One scoped thread per requested `Area` (`std::thread::scope`), plus one that reads
+   `Index/PathHash.json` into 017's `PathHashIndex` on every load; each area loads its files in
    order and builds its tables. Areas never read each other's tables during this step.
 3. Join; concatenate errors; any error returns `LoadError`.
 4. Cross-area validation on the joined result: dangling references counted and logged.
-5. `info!("resources {client_version} loaded in {elapsed:?}: {tables} tables, {rows} rows")`.
+5. `info!("resources {client_version} loaded in {elapsed:?}: {tables} tables, {rows} rows")`;
+   the path index counts as one table.
 
 An accessor for an area the caller did not request panics with
 `expect("<area> tables requested at startup")`: asking for it is a wiring bug, not bad input.
@@ -372,3 +375,6 @@ None.
   failing against a `todo!()` `ResourcePack::load`, and the dangling one against a load that fails
   on a dangling reference. The Names area reports every broken `Index/Names` file, not just the
   first. Requesting an area with no tables yet still loads nothing for it. Gate passes.
+- [11-16-2026] (12:45:06) The design text follows 017's `path_hashes` slot: `ResourcePack` holds a
+  `PathHashIndex` that `load` reads from `Index/PathHash.json` on its own thread whatever areas are
+  asked for, and the load line counts it as one table.
