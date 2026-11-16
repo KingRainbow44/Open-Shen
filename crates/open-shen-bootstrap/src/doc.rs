@@ -114,12 +114,15 @@ impl ConfigDoc {
     }
 
     /// `None` for a document built with `from_parts`.
-    pub fn source(&self) -> Option<&ConfigSource> {
+    // Its caller is `main`'s startup log, which waits on the transport crate.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn source(&self) -> Option<&ConfigSource> {
         self.source.as_ref()
     }
 
     /// Dotted keys set from the environment; their values may be secrets, so never log those.
-    pub fn overridden(&self) -> &[String] {
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn overridden(&self) -> &[String] {
         &self.overridden
     }
 
