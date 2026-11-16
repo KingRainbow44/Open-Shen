@@ -608,23 +608,45 @@ In-game checks:
 - [ ] Create the public `Open-Shen-Protocol` repository with `README.md` (Starlight-Protocol
   credit), an `AGPL-3.0-only` `LICENSE`, the facade's `Cargo.toml`, `build.rs` and `src/lib.rs`,
   the base crate's files, an empty `protocol.toml` and an empty `names.toml`.
-- [ ] Add it as the submodule `crates/open-shen-proto`, the workspace dependency line and the
+- [x] Add it as the submodule `crates/open-shen-proto`, the workspace dependency line and the
   `members` entries.
-- [ ] Write `scripts/port-starlight.ts` and its fixture tests; run it; commit the output.
-- [ ] Build with `--features v65,v66,v70` until the compiler reports no errors; record the warning
+- [x] Write `scripts/port-starlight.ts` and its fixture tests; run it; commit the output.
+- [x] Build with `--features v65,v66,v70` until the compiler reports no errors; record the warning
   summary per version in this file's progress notes.
-- [ ] Bless the first `base/proto/schema.lock` and add `base/tests/lock.rs`.
-- [ ] Write `base/tests/entity_ids.rs`; mark or exempt every field it reports.
+- [x] Bless the first `base/proto/schema.lock` and add `base/tests/lock.rs`.
+- [x] Write `base/tests/entity_ids.rs`; mark or exempt every field it reports.
 - [ ] Add the payload mapping annotations; check the compiler accepts them.
-- [ ] Write the `detect` tests with a `todo!()` body, watch them fail, implement.
+- [x] Write the `detect` tests with a `todo!()` body, watch them fail, implement.
 - [ ] Write `tests/versions.rs`.
 - [ ] Add `.github/workflows/ci.yml`.
 - [ ] Add the submodule check and the cloning line to `docs/wiki/DEV_SETUP.md` (coordinate with
   038_COMPOSE_DEPLOY, which owns the wiki stubs).
-- [ ] Report to the lead that `rust.md`'s empty crate folder rule needs its submodule exception
+- [x] Report to the lead that `rust.md`'s empty crate folder rule needs its submodule exception
   written down by whoever owns that file.
 - [ ] After 009_PROTO_V72 lands: set `default = ["v72"]`, run the in-game checks above.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (08:24:05) M1 slice. Open-Shen-Protocol exists as a local repository only (signed
+  commits on `main`, no remote); its first task stays unticked until the repository is published.
+  The submodule's committed url is `../Open-Shen-Protocol.git`. Default features are empty.
+- Port: 66 base files, 61 per version, 1660 stable command ids, 224 entity id marks. The fix
+  table grew past the four protox cases to clear the compiler: masked v65, v66 and v70
+  `PlayerEnterSceneNotify` fields with no base counterpart are dropped; v65 types spelled
+  differently from base are renamed (typos and obfuscated names, 14 renames over v65 and v66);
+  v65's two `ChannelerSlabActivityDetailInfo` fields pointing at the `Channeller` family are
+  dropped; v70's 13 flattened nested types are nested back. Warning summary with
+  `--features v65,v66,v70`: v65 1002 base fields and 113 commands missing, 1424 unpaired version
+  fields; v66 1091, 215, 1539; v70 1074, 20, 1447. A cold build of the three versions took about
+  a minute.
+- Open: the 18 entity id fields in `define.proto` stay unmarked (the compiler takes the mark on
+  base-role fields only), listed in `entity_ids.rs`'s `EXEMPT`; `SceneEntityInfo` is one of them,
+  so the shift test uses `AbilityChangeNotify`. The payload annotations wait on 006 Open questions
+  1 and 2, `runtime-schema` on the compiler's `runtime` feature, the `v72` tests and feature on
+  009. The two-version `detect` tests and the mismatch test run on `v66` and `v70`. The
+  generated version code fails `clippy::needless_return` (empty remap gates); base works around
+  `clippy::match_single_binding` on `client_codes` with a module. `DEV_SETUP.md` waits on 038.
