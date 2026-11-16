@@ -120,7 +120,9 @@ pub async fn run(config: NodeConfig, broker: Broker, shutdown: CancellationToken
    `Delivery::Queue(node)`.
 4. Publish `R.node.started` (`NodeStartedNotify`).
 5. Loop on `tokio::select!` over every service and subscription, a 1 s `interval` that calls
-   `store.expire(now)`, the probe result channel, and `shutdown`.
+   `store.expire(now)` and refreshes the gauges, the probe result channel, and `shutdown`. A
+   subscription that ends means the broker closed: `run` returns `NodeError::Broker(Closed)`
+   (agent).
 
 ### Types
 
@@ -296,7 +298,11 @@ pub struct AnnouncedPlayer {
     pub gate: Option<(ServerId, SessionId)>,
 }
 pub struct AnnouncedHome { pub owner: Uid, pub epoch: HomeEpoch }
-pub struct ReannounceOutcome { pub conflicting_players: Vec<Uid>, pub conflicting_homes: Vec<Uid> }
+pub struct ReannounceOutcome {
+    pub conflicting_players: Vec<Uid>,
+    pub conflicting_homes: Vec<Uid>,
+    pub displaced_players: Vec<(ServerId, Uid)>,   // won from another game, kicked there
+}
 
 pub enum HomeClaim {
     Granted(HomeEpoch),
@@ -357,8 +363,9 @@ arrives, and the epoch carries the result to the game.
    - `TransferToPlayer(host)`: the host must have an `Online` entry, else `TargetOffline`. If the
      guest has an `Online` or `SaveWait` entry on a different game, refuse with
      `StillOnlineElsewhere(that game)`: its data is not saved yet and loading it on the host's
-     game would load stale data. The guest's game sends its `Offline` status after the save, then
-     tells the gate to transfer (`033_GAME_COOP_TRANSFER`).
+     game would load stale data. A `Pending` guest is checked through its `previous` entry, the
+     unsaved data a relogin has not replaced yet (agent). The guest's game sends its `Offline`
+     status after the save, then tells the gate to transfer (`033_GAME_COOP_TRANSFER`).
    - `TransferToHome(owner)`: the home's game if hosted; else the owner's game if the owner is
      `Online`; else `chooser.choose()`. The same `StillOnlineElsewhere` check applies.
 4. `epoch = epochs.next()`. Replace the entry with `Pending` on the target game and this gate
@@ -378,7 +385,8 @@ entry is `Pending` with that epoch, restore `previous` or remove the entry.
 
 `player_status(game, updates)`: each update applies only if the entry's epoch and game match;
 stale updates are ignored at `debug!`. `Online` and `SaveWait` set the state; `Offline` removes
-the entry.
+the entry. An update matching a `Pending` entry's `previous` applies to `previous` instead, so an
+abort or expiry restores what the old session is now, not a ghost of it (agent).
 
 Pending expiry restores `previous` (or removes the entry) exactly like an abort.
 
@@ -394,6 +402,7 @@ Online    --status SaveWait--> SaveWait
 SaveWait  --begin--> Pending (same game, previous = SaveWait)
 SaveWait  --status Offline--> (none)
 Online    --status Offline--> (none)
+Pending   --status(previous epoch)--> Pending, previous updated or dropped
 any       --its game goes down--> (none)
 ```
 
@@ -464,7 +473,9 @@ and drops it with the record when the game goes down.
 4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch. If an entry
    already exists for another game (two games both claim a uid), the higher epoch wins and the
    loser's uids come back in `conflicting_players`; that game kicks them with
-   `CloseReason::ServerRelogin`. Homes are resolved the same way.
+   `CloseReason::ServerRelogin`. When the announcer wins over another live game, that game is not
+   the one replied to, so node publishes `KickPlayerNotify` with `ServerRelogin` to its
+   `R.game.{id}.player.kick` for each displaced uid (agent). Homes are resolved the same way.
 5. When the window ends node serves logins. A game that re-announces late still merges, with the
    same conflict rule.
 
@@ -505,9 +516,10 @@ impl Presence {
         load: watch::Receiver<LoadReport>,
         heartbeat_interval: Duration,
     ) -> (Self, mpsc::Receiver<PresenceEvent>);
-    /// Publishes UnregisterServerNotify, then stops the task.
+    /// Waits for the task to publish UnregisterServerNotify; a superseded one publishes nothing.
     pub async fn stop(self);
 }
+// Drop cancels the task, which still unregisters on its way out (agent).
 ```
 
 `Load`, `ServerState` and `Endpoint` are defined in `open-shen-transport` next to `Presence`,
@@ -523,6 +535,11 @@ interval send a heartbeat with the latest `LoadReport`:
 - `Superseded`: emit `Superseded` and stop. The server logs `error!` and shuts down: a newer
   process owns its id.
 - `NoResponders` or `Timeout`: throttled `warn!`, keep going.
+
+Events never block the loop (agent): one the full channel cannot take is dropped with a `warn!`,
+since a server that keeps the receiver but never reads it would otherwise stop the heartbeats.
+A stop during the first register still publishes the unregister, as a register whose reply timed
+out may have reached node.
 
 It also subscribes to `R.node.started` (fan-out) and re-registers at once on a new incarnation.
 A global server (sdk, dispatch) runs one `Presence` per region it serves (dispatch: its configured
@@ -660,6 +677,10 @@ field says what it decided. Prose in other plans names an outcome value without 
 
 Trust: node believes the envelope sender. Broker access is the trust boundary; on NATS it is
 guarded by the credentials in `broker.nats`, on the hub by its shared-secret handshake (012).
+Ids are unique per kind only, so the sender's kind is checked too (agent): login begin from a
+gate; login commit, player status, re-announce and home claim and release from a game. A wrong
+kind gets `BAD_REQUEST` on an rpc and is dropped at `debug!` on a topic. A `server.list` naming
+an unknown kind is `BAD_REQUEST` as well.
 
 ### Configuration
 
@@ -741,7 +762,8 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
 - `config.rs`: `an_empty_node_section_loads_the_defaults`,
   `a_ttl_under_two_heartbeats_is_a_config_error`.
 - `epoch.rs`: `epochs_increase_strictly`, `epochs_stay_above_every_observed_epoch`,
-  `a_restarted_clock_starts_above_the_previous_wall_clock_seed`.
+  `a_restarted_clock_starts_above_the_previous_wall_clock_seed`,
+  `an_observed_maximum_epoch_never_overflows_the_clock`.
 - `chooser.rs`: `chooser_picks_the_least_loaded_game_server`,
   `optimistic_load_spreads_a_login_burst_across_servers`,
   `heartbeat_resets_the_optimistic_load`, `draining_server_is_never_chosen`,
@@ -771,6 +793,9 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `repeated_commit_of_the_same_epoch_succeeds`,
   `pending_login_past_its_deadline_restores_the_previous_entry`,
   `abort_restores_the_previous_entry`, `status_with_a_stale_epoch_is_ignored`,
+  `offline_for_the_replaced_epoch_survives_an_aborted_relogin`,
+  `save_wait_for_the_replaced_epoch_is_restored_when_the_relogin_expires`,
+  `transfer_during_a_relogin_over_unsaved_data_elsewhere_is_refused`,
   `offline_status_removes_the_entry`, `entry_on_a_dead_game_is_dropped_at_login`,
   `transfer_to_an_offline_host_is_refused`,
   `transfer_while_still_online_on_another_game_is_refused`,
@@ -792,13 +817,19 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `unreachable_report_with_no_ping_responder_takes_the_server_down`,
   `unreachable_report_for_a_live_server_changes_nothing`,
   `unreachable_report_for_a_global_server_starts_no_probe`,
-  `node_started_is_published_on_startup`.
+  `node_started_is_published_on_startup`,
+  `node_stops_with_an_error_when_its_broker_closes`,
+  `reannounce_conflict_kicks_the_player_on_the_losing_game`,
+  `a_gate_cannot_commit_a_login_for_the_game_sharing_its_id`,
+  `listing_an_unknown_kind_is_a_bad_request`.
 - `presence.rs` (in-process broker, paused time):
   `presence_registers_then_heartbeats_every_interval`,
   `unknown_heartbeat_reregisters_and_reports_a_node_restart`,
   `superseded_heartbeat_stops_presence_and_reports_it`,
   `node_started_topic_triggers_an_immediate_reregister`,
-  `stop_publishes_unregister`, `a_global_server_runs_one_presence_per_region`.
+  `stop_publishes_unregister`, `a_global_server_runs_one_presence_per_region`,
+  `an_unread_event_channel_never_stops_heartbeats_or_stop`,
+  `dropping_presence_still_unregisters`, `stop_before_a_register_reply_still_unregisters`.
 
 In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `store.rs` and
 `registry.rs`:
@@ -863,10 +894,36 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 - [x] `service.rs`: wiring tests on the in-process broker, then the select loop, probes and
   replies.
 - [x] `config.rs` and `load_config`, tests first; `main.rs` as the three-line form (022).
-- [x] The metrics above, recorded from `service.rs` after each store call.
+- [x] The metrics above: counters recorded from `service.rs` after each store call, gauges
+  refreshed on the 1 s tick, since they walk every entry.
 - [x] Record the in-game checks in `src/open-shen-node/INDEX.md`.
 - [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
-None.
+1. A game that node expired (heartbeats late past `server_ttl`) but that is still alive gets
+   `Unknown`, re-registers with the same node incarnation, and emits no event, so it never
+   re-announces. Node has purged its players and homes, and a fresh login for one of them can be
+   chosen onto another game while the first still holds the player. Recommended: emit
+   `NodeRestarted` (or a new event) on every re-register after `Unknown`, since `Unknown` always
+   means node dropped this server's maps. Not built: the presence text says to emit only on a
+   new incarnation.
+2. Re-announce displaces a home from another game the same way it displaces a player, but there
+   is no message telling the losing game to unload a home. Recommended: a `R.game.{id}.home.drop`
+   topic. Not built; the losing game keeps hosting until it next claims or releases.
+3. `player.locate` omits `Pending` entries, since `PlayerPresence` has no pending value, while
+   kick treats an entry in any state as present. Report them with `PLAYER_PRESENCE_NONE`, add a
+   `PLAYER_PRESENCE_PENDING`, or keep omitting them?
+4. Incarnations are random, so "an older incarnation gives `Superseded`" cannot tell old from new:
+   after a node restart, an old process and its replacement with the same id both re-register,
+   and whichever registers last wins and supersedes the other. Should incarnations be
+   time-ordered (011) so node keeps the newer one?
+5. An announced epoch of `u64::MAX` pins the epoch clock there, so later logins share one epoch.
+   Should re-announce refuse epochs far above the clock, and how far is too far?
+
+## Progress
+
+- [11-16-2026] (14:34:07) Review fixes: status for a relogin's replaced epoch, transfer check
+  through a pending relogin, kicks for players a re-announce displaces, saturating epoch clock,
+  sender kind checks, `run` ending on a closed broker, `server.list` bad requests, `info!` login
+  grants, gauges on the tick, and `Presence` events, drop and early stop.
