@@ -31,7 +31,9 @@ impl Row for PathHashEntry {
 }
 
 impl PathHashIndex {
-    pub fn load(pack: &PackDir) -> Result<Self, PackError> {
+    // Nothing loads the index until `ResourcePack` has a slot for it.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
         let rows = read_rows(pack, PATH_HASH_INDEX, Presence::Required)?;
         Ok(Self {
             by_hash: Table::from_rows(PATH_HASH_INDEX, rows)?,
