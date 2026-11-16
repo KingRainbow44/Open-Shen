@@ -13,6 +13,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LoadError`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
-- `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin.
+- `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
+  errors carry line and column.
 - `pack.rs`: `PackDir`: opens and validates the pack root, `scripts_root`, `exists`, file reads
   that refuse paths leaving the pack root.

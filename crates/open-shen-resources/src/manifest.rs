@@ -43,9 +43,26 @@ impl PackManifest {
 fn parse_toml<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, PackError> {
     let file: ManifestFile<T> = toml::from_str(text).map_err(|error| PackError::Manifest {
         path: MANIFEST_PATH.to_owned(),
-        message: error.message().to_owned(),
+        message: toml_message(text, &error),
     })?;
     Ok(file.pack)
+}
+
+/// `toml`'s `Display` adds a multi-line source excerpt; this keeps only the position.
+fn toml_message(text: &str, error: &toml::de::Error) -> String {
+    let Some(span) = error.span() else {
+        return error.message().to_owned();
+    };
+    let before = &text[..span.start];
+    let line = before.matches('\n').count() + 1;
+    let column = before
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .count()
+        + 1;
+    format!("line {line} column {column}: {}", error.message())
 }
 
 #[cfg(test)]
@@ -71,6 +88,18 @@ mod tests {
                 }
             ),
             "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_manifest_error_reports_the_line_and_column() {
+        let manifest = FIXTURE.replace("format_minor = 0", "format_minor = \"zero\"");
+
+        let error = PackManifest::parse(&manifest).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "pack.toml: line 3 column 16: invalid type: string \"zero\", expected u32"
         );
     }
 
