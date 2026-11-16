@@ -288,10 +288,11 @@ impl Accounts {
         set: PermissionSet,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        let mut row = self.get(AccountKey::Id(account)).await?;
-        row.permissions = set;
-        self.store.update_account(&row, now).await?;
-        let row = self.get(AccountKey::Id(account)).await?;
+        let row = self
+            .store
+            .set_account_permissions(account, &set, now)
+            .await?
+            .ok_or(AccountError::UnknownAccount)?;
         self.notify(&row, AccountChange::Permissions);
         Ok(row)
     }
@@ -319,10 +320,12 @@ impl Accounts {
         country: &str,
         now: UnixMillis,
     ) -> Result<(), AccountError> {
-        let mut row = self.get(AccountKey::Id(account)).await?;
-        if row.country != country {
-            row.country = country.to_owned();
-            self.store.update_account(&row, now).await?;
+        if !self
+            .store
+            .set_account_country(account, country, now)
+            .await?
+        {
+            return Err(AccountError::UnknownAccount);
         }
         Ok(())
     }
