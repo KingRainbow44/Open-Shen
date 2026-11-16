@@ -191,7 +191,13 @@ where
     Fut: Future<Output = Result<(), E>>,
     E: std::error::Error,
 {
-    let broker = match Broker::connect(&common.broker, identity).await {
+    // The handler is already installed, so a signal here would otherwise wait out the connect.
+    let connected = tokio::select! {
+        biased;
+        () = shutdown.cancelled() => return Exit::Clean,
+        connected = Broker::connect(&common.broker, identity) => connected,
+    };
+    let broker = match connected {
         Ok(broker) => broker,
         Err(error) => {
             error!("broker: {error}");
@@ -267,6 +273,20 @@ mod tests {
         let hub =
             common("[broker]\nkind = \"hub\"\n[broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n");
         assert!(standalone_broker(&hub).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_shutdown_while_the_broker_connects_exits_clean_without_running() {
+        let common = common(
+            "[broker]\nkind = \"hub\"\nconnect_timeout_ms = 2000\n\
+             [broker.hub]\naddress = \"tcp:127.0.0.1:1\"\n",
+        );
+        let identity = common.identity(ServiceKind::Sdk).unwrap();
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let run = |(), _, _| async { Err(std::io::Error::other("run was called")) };
+        let exit = serve(ServiceKind::Sdk, &common, identity, (), None, shutdown, run).await;
+        assert_eq!(exit, Exit::Clean);
     }
 
     #[test]
