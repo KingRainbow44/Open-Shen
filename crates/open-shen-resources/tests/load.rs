@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, NameKind, NameMatch, PackDir, PackError, ResourcePack, ResourcesConfig, ScenePointKind,
+    Area, Lang, NameKind, NameMatch, PackDir, PackError, ResourcePack, ResourcesConfig,
+    ScenePointKind,
 };
 use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
 
@@ -224,7 +225,15 @@ fn the_real_pack_loads_without_errors() {
     let result = ResourcePack::load(&ResourcesConfig { path: pack.into() }, &Area::ALL);
 
     println!("loaded in {:?}", started.elapsed());
-    if let Err(error) = result {
-        panic!("{error}: {:#?}", error.0);
-    }
+    let resources = match result {
+        Ok(resources) => resources,
+        Err(error) => panic!("{error}: {:#?}", error.0),
+    };
+    assert!(!resources.avatar().avatars.is_empty());
+    assert!(!resources.avatar().player_levels.is_empty());
+    assert!(!resources.weapon().weapons.is_empty());
+    assert!(!resources.item().const_values.is_empty());
+    assert!(!resources.scene().scenes.is_empty());
+    assert!(!resources.scene().points.is_empty());
+    assert!(resources.names().has(Lang::En));
 }
