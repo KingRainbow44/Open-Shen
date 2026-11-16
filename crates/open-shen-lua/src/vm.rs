@@ -17,7 +17,7 @@ use crate::error::{BudgetExhausted, Failure, LuaError, classify};
 use crate::extract::TableReader;
 use crate::sandbox::{self, SandboxSpec};
 
-/// The `[game.lua]` config section.
+/// `[game.lua]`; a zero `memory_bytes` is mlua's no limit, zero instructions fails every call.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default)]
 pub struct VmLimits {
