@@ -351,13 +351,15 @@ fn fold_payloads(
             .iter()
             .rposition(|(field, _)| *field == index)
             .map(|position| pending.bodies.swap_remove(position).1);
-        if argument.is_none() && body.is_none() {
-            continue;
-        }
-        let argument = argument.unwrap_or(match &slots[index] {
+        let current = match &slots[index] {
             Some(Value::Payload { argument, .. }) => *argument,
             _ => 0,
-        });
+        };
+        // A chunk with only the selector keeps the earlier payload, as proto3 keeps absent bytes.
+        if body.is_none() && argument.is_none_or(|argument| argument == current) {
+            continue;
+        }
+        let argument = argument.unwrap_or(current);
         let mut body = body.unwrap_or_else(|| Reader::new(&[]));
         // A base payload carrying an origin is in that version's numbering, so it stays raw.
         let keeps_raw = n.origin == 0 && pending.origin.is_some();

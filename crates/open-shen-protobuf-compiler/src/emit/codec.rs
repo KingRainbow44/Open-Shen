@@ -1194,7 +1194,10 @@ impl Codec<'_> {
             .iter()
             .filter(|variant| self.has_payload_message(variant.message))
             .collect();
-        w.open("if payload_argument.is_some() || payload_body.is_some() {");
+        // A chunk with only the selector keeps the earlier payload, as proto3 keeps absent bytes.
+        w.open(format!(
+            "if payload_body.is_some() || payload_argument.is_some_and(|argument| argument != {access}.argument().0) {{"
+        ));
         w.line(format!(
             "let argument = payload_argument.unwrap_or({access}.argument().0);"
         ));
