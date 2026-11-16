@@ -155,7 +155,7 @@ impl Accounts {
         }
     }
 
-    /// What `broker.rs` publishes on `G.sdk.account.changed`.
+    /// The changes `G.sdk.account.changed` carries.
     pub fn changes(&self) -> broadcast::Receiver<(AccountRow, AccountChange)> {
         self.changed.subscribe()
     }
@@ -212,7 +212,7 @@ impl Accounts {
         Ok(row)
     }
 
-    /// The live session token's account, for 024's verifySToken when `mid` is not an id.
+    /// The live session token's account, for a verify whose `mid` is not an account id.
     pub async fn session_owner(
         &self,
         session: &str,
@@ -313,7 +313,6 @@ impl Accounts {
         Ok(rows.len().try_into().unwrap_or(u32::MAX))
     }
 
-    /// 024 calls it after a lookup that differs from the stored value.
     pub async fn set_country(
         &self,
         account: AccountId,
