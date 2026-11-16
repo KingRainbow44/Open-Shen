@@ -399,10 +399,10 @@ pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError>;
 
 `EnvFilter` from `RUST_LOG` when set and non-empty, else `config.level`; a `fmt` layer, one-line
 `text` or multi-line `pretty`, either with ANSI only when stdout is a terminal, or JSON with the
-current span list. The `text` name is the agent's; the human chose one line as the default.
-Output goes to stdout only; containers collect it (agent). Each server's `run` is entered inside
-`info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's interleaved
-lines stay attributable.
+current span list. The `text` name is the agent's (see Open questions); the human chose one line
+as the default. Output goes to stdout only; containers collect it (agent). Each server's `run` is
+entered inside `info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's
+interleaved lines stay attributable.
 
 ### Metrics (`metrics.rs`)
 
@@ -552,7 +552,7 @@ pub struct HttpService<E> {
     pub background: JoinSet<Result<(), E>>,
 }
 
-/// Serves until `shutdown` or a background task fails (which aborts the rest); first error wins.
+/// Serves until `shutdown` or a background failure before it (aborts the rest); first error wins.
 pub async fn serve_http<E: std::error::Error>(
     service: HttpService<E>,
     shutdown: CancellationToken,
@@ -579,7 +579,8 @@ pub async fn start(config: <Server>Config, broker: Broker, shutdown: Cancellatio
 `serve_http` serves on a child token of `shutdown` and watches `background` while it serves. A
 background task that fails (or panics) before `shutdown` cancels the child token; once the server
 has drained, `serve_http` returns that error and drops `background`, aborting the other tasks
-(human). After `shutdown`, it joins every background task and returns the first error. The
+(human). After `shutdown`, it joins every background task, even when one fails while the server
+drains, and returns the first error. The
 crate's tests turn on `http` through a dev-dependency on itself, so the workspace gate runs them.
 
 The game's `run` is `GameBuilder::stock().build()?.run(config, broker, shutdown)`.
@@ -613,26 +614,31 @@ Order, each step's failure exiting with the code named:
 1. `parse_args`: `--config <path>`, `--health`, `--help`, `--version`; anything else prints usage,
    exit 2. No `clap`; four flags do not need it (agent).
 2. Build a multi-thread tokio runtime.
-3. `ConfigDoc::load`, `CommonConfig::from_doc`, `common.identity(kind)`; errors go to stderr (no
-   logger yet), exit 2. The identity is checked here so a missing region is bad config, not a
-   connect failure.
+3. `ConfigDoc::load`, `CommonConfig::from_doc`, `common.identity(kind)`, and `broker.kind` must
+   be `hub` (only the all-in-one has an `InProcessBus`, and it ignores `[broker]`); errors go to
+   stderr (no logger yet), exit 2. Both are checked here so a missing region or an `in_process`
+   broker is bad config, not a connect failure (agent).
 4. `init_logging`, exit 2 on a bad filter; `info!` the config source and the overridden keys.
 5. `load(&doc)`; exit 2.
 6. `--health`: `health::probe`, exit 0 or 1. Until the probe exists (it needs 011's
-   `server::PING`), `--health` prints one line on stderr and exits 1.
-7. `kind == Node` with `broker.kind = "hub"` and `broker.hub.serve = true`: `serve_hub` (it reads
-   `broker.hub.secret_file` itself; 012: required for a TCP hub, optional for a Unix one) with a
-   token of its own, failure exit 1; the handle is stopped after the broker closes (moved here
-   from `028_NODE`'s `main.rs`).
-8. `install_metrics(&common.metrics, kind.label(), &common.server)`; failure exit 1.
-   The `--health` probe returned at step 6, so it never binds the metrics port it probes.
+   `server::PING`), `--health` prints one line on stderr and exits 1 (agent, see Open questions).
+7. `install_metrics(&common.metrics, kind.label(), &common.server)`; failure exit 1.
+   The `--health` probe returned at step 6, so it never binds the metrics port it probes. Before
+   the hub, so the hub's first `hub_connections` increment is not dropped by the no-op recorder
+   while its decrement lands in the real one (agent).
+8. `kind == Node` with `broker.kind = "hub"` and `broker.hub.serve = true`: `serve_hub` (it reads
+   `broker.hub.secret_file` itself; 012: required for a TCP hub, optional for a Unix one), kept
+   until exit, failure exit 1 (moved here from `028_NODE`'s `main.rs`). The token it gets is
+   undecided (see Open questions); as built it is a token of its own, never cancelled, and the
+   handle is stopped after the broker closes.
 9. `Broker::connect(&common.broker, identity)`; failure exit 1.
 10. `ShutdownSignal::install`, spawn the exporter future until the token is cancelled,
     `info!("{kind} {id} starting")`, then `run` inside the server span.
 11. Log the error, or `Ok` before shutdown; `classify`; on `Failed` cancel the token so stray
     tasks stop; `broker.close()`; abort the exporter task; stop the hub; exit.
 
-`--help` prints the usage and `--version` the crate version, both exit 0 without a runtime.
+`--help` prints the usage and `--version` the bootstrap crate's version, which is the workspace
+version every member inherits; both exit 0 without a runtime.
 
 ### Health probe (`health.rs`)
 
@@ -987,17 +993,21 @@ Unit tests in `open-shen-bootstrap`:
   `a_section_error_hides_a_value_set_from_the_environment`,
   `an_override_in_another_section_leaves_the_error_text_alone`.
 - `metrics.rs`: `an_absent_metrics_section_is_enabled_on_the_default_port`,
-  `disabled_metrics_install_no_recorder`, `metric_labels_name_the_process_region_and_server_id`.
+  `metric_labels_name_the_process_region_and_server_id`.
+- `tests/metrics_disabled.rs`, its own test binary since it sets the process recorder:
+  `disabled_metrics_install_no_recorder`.
 - `common.rs`: `a_regional_kind_without_a_region_is_a_config_error`,
   `a_global_kind_gets_the_global_scope_whatever_the_region`, `server_id_zero_is_rejected`,
   `a_server_region_named_global_is_rejected`, `absent_common_sections_take_their_defaults`,
   `a_missing_broker_section_is_a_config_error`,
   `logging_defaults_to_one_line_text_and_pretty_is_its_own_format`.
 - `http.rs` (paused time): `a_background_failure_before_shutdown_stops_serving_with_its_error`,
-  `background_tasks_are_joined_after_shutdown`.
+  `background_tasks_are_joined_after_shutdown`,
+  `a_background_failure_after_shutdown_still_joins_the_other_tasks`.
 - `args.rs`: `args_accept_config_and_health_and_reject_anything_else`.
 - `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
-  `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`.
+  `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`,
+  `a_standalone_server_rejects_the_in_process_broker_as_bad_config`.
 
 Unit tests in `open-shen` (`stages.rs` on paused time):
 
@@ -1095,7 +1105,14 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 
 ## Open questions
 
-None.
+- Step 8: which token does the node's own `serve_hub` get? The earlier text said a child token
+  and "kept until exit", but no shutdown token exists before step 10, and a child of it would
+  stop the hub while the broker and the other servers on the host still use it. Built: a token of
+  its own, the handle stopped after the broker closes.
+- `[logging] format`: the one-line default needs a config name; it is `text`, the agent's choice.
+  Keep `text`, or name it otherwise before configs depend on it?
+- Step 6: until `health::probe` exists, `--health` prints one line on stderr and exits 1 rather
+  than starting the server. Keep that, or reject `--health` as a usage error (exit 2) until then?
 
 ## Progress
 
@@ -1122,3 +1139,9 @@ None.
   hosting a Unix hub (`/metrics` answered with the three labels, SIGINT exited 0). Waiting on
   `server::PING` and `serve_ping` (another branch): `health::probe`, so `--health` exits 1 for
   now and the logging, shutdown, health and `main` task stays open.
+- [11-16-2026] (13:09:30) Review fixes: `serve_http` aborts the other background tasks only for a
+  failure before `shutdown` and joins them for one after it; `install_metrics` runs before the
+  node's own hub; a standalone server with `broker.kind = "in_process"` exits 2; the
+  `disabled_metrics_install_no_recorder` test moved to its own binary so its global recorder
+  leaks into no other test. The hub token, the `text` name and the `--health` placeholder are now
+  open questions.
