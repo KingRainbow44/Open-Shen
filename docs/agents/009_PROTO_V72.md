@@ -428,7 +428,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `AvatarInfo.cand_skill_depot_id_list` 36 and `SceneAvatarInfo`'s 30 held by
    `unlocked_skill_depot_id_list`) and two change type (`Quest.lacked_place_list`,
    `Quest.lacked_npc_map`). Moving them to base waits on 008's open question 1 (entity ids on
-   shared messages).
+   shared messages). Until then the default `v72` codec writes these fields at today's shared
+   numbers with no build warning or failing test, so a 7.2 client reads them as its own field at
+   that number or drops them; an M1 check that fails on avatar or entity appear info looks here
+   first. Several of the 30 are only renames at the same number (`ProfilePicture`, the
+   `unknown_*` placeholders) and are fine on the wire.
 3. Base `PlayerEnterSceneNotify` has no `create_player_uid`, `dungeon_difficulty_type` or
    `template_loading_id`, which 7.2 carries at 957, 5 and 2008 (AstaPS names; the dump has
    them obfuscated). Do they enter base for 041? Their Starlight masks, and the obfuscated
@@ -494,3 +498,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `v72_entity_move_payload_decodes_as_entity_move` waits on the payload mapping annotations
     (006 open questions 1 and 2); the other seven golden tests pass. Client recovery (input 7), the activity, cond and gacha client codes and
     the in-game checks need the running client and were not attempted.
+- [11-16-2026] (10:14:24) Cross-branch critique verdicts.
+  - Shared mismatches under the default `v72` feature: confirmed by a rerun of the tool (30, the
+    tree regenerates unchanged), not fixed. The fix is the base edit open question 2 waits on;
+    reverting the default would leave the 7.2 client with no codec at all, and a golden test of
+    today's numbers would pin the wrong value. Open question 2 now states the wire consequence.
+  - Protocol commits made on Open-Shen-Protocol `main`: rejected. This run was told to commit
+    there and push `HEAD:main`; Open Shen `main` still pins 7bf7715, which a plain
+    `git submodule update` checks out, so only `--remote` picks up the v72 commits.
