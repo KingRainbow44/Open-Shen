@@ -766,25 +766,54 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 
 ## Tasks
 
-- [ ] `ticket.rs` and `settings.rs` in `open-shen-transport`: tests with a `todo!()` body, watch
+- [x] `ticket.rs` and `settings.rs` in `open-shen-transport`: tests with a `todo!()` body, watch
   them fail, implement (after 004's `sign_server`); tell the `026_GATE_SESSION` owner the API.
-- [ ] `proto/dispatch.proto` with its lock file entries, and the `G.dispatch.gate.heartbeat`
+- [x] `proto/dispatch.proto` with its lock file entries, and the `G.dispatch.gate.heartbeat`
   catalogue constant.
-- [ ] `version.rs` and `config.rs` with `load_config` validation, tests first.
-- [ ] `hotfix.rs`: the built-in revision tests first, then `hotfix_for`.
-- [ ] `gates.rs`: table tests first, then `GateTable`.
+- [x] `version.rs` and `config.rs` with `load_config` validation, tests first.
+- [x] `hotfix.rs`: the built-in revision tests first, then `hotfix_for`.
+- [x] `gates.rs`: table tests first, then `GateTable`.
 - [ ] `maintenance.rs`: tests first, then `Maintenance` and its reload task (after 023's settings
   subjects).
-- [ ] `encrypt_to_server` in `open-shen-crypto` (with 004's owner); `seal.rs` with the test key
+- [x] `encrypt_to_server` in `open-shen-crypto` (with 004's owner); `seal.rs` with the test key
   fixtures, tests first.
-- [ ] `region_list.rs` and `cur_region.rs`: decision and builder tests, the golden region list,
+- [x] `region_list.rs` and `cur_region.rs`: decision and builder tests, the golden region list,
   then implementation (after `RegionInfo` and `QueryCurrRegionHttpRsp` are Base messages with
   `Version::encode_standalone`).
 - [ ] `heartbeat.rs`, `http.rs`, `lib.rs` (`start` with one `Presence` per configured region,
   `run`); the integration test.
-- [ ] Create `src/open-shen-dispatch/INDEX.md` with the in-game checks above.
-- [ ] Full gate from `rust.md`.
+- [x] Create `src/open-shen-dispatch/INDEX.md` with the in-game checks above.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
-None.
+1. The `G.sdk.setting.list` and `G.sdk.setting.changed` lines and their `Setting*` messages:
+   011 adds a catalogue line only with its owning plan, and names 023's `proto/sdk.proto` task
+   for them, while this plan's reload task needs them first. Should this plan add the four
+   `Setting*` messages and the two lines (023 then extends `sdk.proto`), or wait for 023?
+2. `serve_http` (022) serves the router without `into_make_service_with_connect_info`, so no
+   handler sees the peer address: dispatch's `allow_ips` matches only through `X-Forwarded-For`
+   with `trust_forwarded`, and sdk's `ConnectInfo<SocketAddr>` extractor in `register.rs` would
+   answer 500 once served through it. Should `serve_http` add the connect info?
+
+## Progress
+
+- [11-16-2026] (14:01:59) M1 slice, everything that needs no node presence and no sdk settings
+  rpc. Built `ticket.rs`, `settings.rs` (with `MAINTENANCE_PREFIX`), `proto/dispatch.proto` and
+  `catalogue::dispatch::GATE_HEARTBEAT` in `open-shen-transport`; in dispatch `version.rs`,
+  `config.rs`, `hotfix.rs`, `gates.rs`, `maintenance.rs`, `seal.rs`, `region_list.rs`,
+  `cur_region.rs`, `heartbeat.rs`, `http.rs`, `lib.rs` and the three-line `main.rs`; the first
+  integration test. Every listed unit test was written first and seen failing on `todo!()`.
+  - Not built: one `Presence` per region in `start` (`028_NODE` is not on main); the maintenance
+    reload task and its `G.sdk.setting.*` subscription (open question 1); the integration tests
+    for the fake sdk and the fake nodes. `run` skips `serve_ping`, which fails for global kinds
+    (011 open question 3).
+  - Deviations: `Maintenance::apply` and `reload` take `(key, value_json)` pairs instead of the
+    `Setting` message, so the reload task maps `Setting` once it exists. `decide` takes an `Ask`
+    (region, query, client IP) and a `Now` (monotonic gate ms, Unix seconds for windows), since
+    one `now_ms` cannot serve both clocks and the plan's list trips clippy's argument limit.
+    `ForceUpdate`, `Stopped` and `NoGate` carry the client's `Version`, so `NoGate` is encoded
+    per version too. The hotfix is looked up in `build_cur_region`, not carried in `Serve`
+    (clippy's variant size limit). `DispatchState` keys its maps with `HashMap`, as `Region` has
+    no `Ord`. `DispatchError` adds `Proto` and `Http`. No `KeyConfig`: `keys_dir` sits on
+    `DispatchConfig`.
