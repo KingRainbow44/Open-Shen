@@ -9,11 +9,15 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+anyhow = "1.0.104"
 argon2 = "0.6.0"
+axum = "0.8.9"
 base64 = "0.23"
 heck = "0.5.0"
 metrics = "0.24.6"
+metrics-exporter-prometheus = { version = "0.18.3", default-features = false, features = ["http-listener"] }
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
+open-shen-bootstrap = { path = "crates/open-shen-bootstrap" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
 open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
@@ -29,6 +33,7 @@ serde_json = "1.0"
 sqlx = { version = "0.9.0", default-features = false }
 thiserror = "2"
 tokio = "1.54.1"
+tokio-util = "0.7.20"
 toml = "1.2.1"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
