@@ -1,0 +1,18 @@
+# Index of `open-shen-client/`
+
+The patch DLL `openshen.dll` the 7.2 client loads in place of its `Astrolabe.dll`: server key
+swap, signature check, SDK key, HTTP and WinHTTP redirect, official dispatch block.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `Cargo.toml`: `cdylib` and `rlib` named `openshen`. Windows build: once per machine
+  `rustup target add x86_64-pc-windows-msvc`, then
+  `cargo xwin build -p open-shen-client --release --target x86_64-pc-windows-msvc`, giving
+  `target/x86_64-pc-windows-msvc/release/openshen.dll`.
+- `build.rs`: Public halves of `resources/keys/server` and `password` into `$OUT_DIR`, as the
+  268-byte server key blob and the SDK key XML.
+- `src/`: The crate source, indexed in `src/INDEX.md`.
