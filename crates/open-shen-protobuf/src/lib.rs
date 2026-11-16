@@ -5,6 +5,7 @@ pub mod encode;
 pub mod entity_id;
 mod error;
 mod mask;
+pub mod reflect;
 mod unknown;
 pub mod wire;
 
