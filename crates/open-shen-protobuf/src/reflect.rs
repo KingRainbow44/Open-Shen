@@ -160,7 +160,6 @@ pub fn merge_dynamic(
     if m.fields.len() < fields.len() {
         m.fields.resize(fields.len(), None);
     }
-    fill_masked_defaults(n, fields, &mut m.fields);
     while !r.is_empty() {
         let tag = r.read_tag()?;
         let number = tag_field(tag);
@@ -173,7 +172,7 @@ pub fn merge_dynamic(
             r.read_unknown(tag, &mut m.unknown_fields)?;
         }
     }
-    Ok(())
+    fill_masked_defaults(n, fields, &mut m.fields)
 }
 
 fn fields_of(set: &DescriptorSet, message: u32) -> &[FieldDescriptor] {
@@ -482,18 +481,20 @@ fn encode_map(
     }
 }
 
+/// Runs after the fields are read, so only a field truly absent can fail as an entity id.
 fn fill_masked_defaults(
     n: &Numbering<'_>,
     fields: &[FieldDescriptor],
     slots: &mut [Option<Value>],
-) {
+) -> Result<(), DecodeError> {
     for (field, slot) in fields.iter().zip(slots.iter_mut()) {
         if slot.is_some() || field.number == 0 || !is_always_written(field) {
             continue;
         }
         let wire_zero = default_value(field.kind);
-        *slot = Transform::of(field).invert(n, field.number, wire_zero).ok();
+        *slot = Some(Transform::of(field).invert(n, field.number, wire_zero)?);
     }
+    Ok(())
 }
 
 /// False when the wire type does not fit the field, so the caller keeps it as unknown.
@@ -966,6 +967,22 @@ mod tests {
             merge(&v21, TARGET, &category_32),
             Err(DecodeError::InvalidEntityId { field: 1 })
         );
+    }
+
+    #[test]
+    fn absent_masked_entity_id_reads_as_the_unmasked_zero_or_fails_the_message() {
+        let mut set = set();
+        assert_eq!(merge(&v21(&set), TARGET, &[]), Ok(target(6)));
+
+        let field = &mut set.messages.to_mut()[TARGET as usize].fields.to_mut()[0];
+        field.mask = Some(Mask::new(&[MaskStep::Add(5)]));
+        let v21 = v21(&set);
+        assert_eq!(
+            merge(&v21, TARGET, &[]),
+            Err(DecodeError::InvalidEntityId { field: 1 }),
+            "decode(0) wraps to a category above 31"
+        );
+        assert_eq!(merge(&v21, TARGET, &[0x08, 0x05]), Ok(target(0)));
     }
 
     #[test]
