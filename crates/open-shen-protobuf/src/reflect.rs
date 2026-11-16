@@ -352,7 +352,10 @@ fn fold_payloads(
             _ => 0,
         });
         let mut body = body.unwrap_or_else(|| Reader::new(&[]));
-        let value = match payload_target(payload, argument) {
+        // A base payload carrying an origin is in that version's numbering, so it stays raw.
+        let keeps_raw = n.origin == 0 && pending.origin.is_some();
+        let target = payload_target(payload, argument).filter(|_| !keeps_raw);
+        let value = match target {
             Some(target) => {
                 let mut inner = DynamicMessage::default();
                 merge_dynamic(n, target, &mut inner, &mut body)?;
@@ -1464,6 +1467,13 @@ mod tests {
         ];
         assert_eq!(encode(&n, ENTRY, &raw(7, 98, &[1])), with_origin);
         assert_eq!(merge(&n, ENTRY, &with_origin), Ok(raw(7, 98, &[1])));
+        let mut mapped = with_origin;
+        mapped[4] = 0x01;
+        assert_eq!(
+            merge(&n, ENTRY, &mapped),
+            Ok(raw(1, 98, &[1])),
+            "bytes in v98's numbering are not decoded as base"
+        );
         assert_eq!(encode(&n, ENTRY, &raw(7, 0, &[1])), with_origin[..5]);
         assert_eq!(
             encode(&v21(&set), ENTRY, &raw(7, 21, &[1])),
