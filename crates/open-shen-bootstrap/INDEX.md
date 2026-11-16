@@ -14,7 +14,9 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
   `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
 - `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`), `ConfigSource`,
   `ConfigError`.
-- `src/entry.rs`: `Exit` codes and `classify`, which fails a server that stops before shutdown.
+- `src/entry.rs`: `main`, the generic server entry point (config, logging, the node's own hub,
+  metrics, broker, signals, then `run`), `Exit` codes and `classify`, which fails a server that
+  stops before shutdown. `--health` exits 1 until the probe exists.
 - `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
   - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in;
     the startup log lists `game.runtime.tick_hz` as overridden and walking still works.

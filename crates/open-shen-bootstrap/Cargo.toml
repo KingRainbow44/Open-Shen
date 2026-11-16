@@ -15,7 +15,7 @@ metrics-exporter-prometheus = { workspace = true }
 open-shen-transport = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "signal"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "signal"] }
 tokio-util = { workspace = true }
 toml = { workspace = true }
 tracing = { workspace = true }

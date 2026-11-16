@@ -118,14 +118,11 @@ impl ConfigDoc {
         })
     }
 
-    // Its caller is `main`'s startup log.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn source(&self) -> &ConfigSource {
         &self.source
     }
 
     /// Dotted keys set from the environment; their values may be secrets, so never log those.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn overridden(&self) -> &[String] {
         &self.overridden
     }

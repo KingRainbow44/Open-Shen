@@ -14,7 +14,7 @@ mod shutdown;
 pub use args::{ArgsError, RunMode, ServerArgs, parse_args};
 pub use common::{CommonConfig, CryptoConfig, LogFormat, LoggingConfig, ServerSection};
 pub use doc::{ConfigDoc, ConfigError, ConfigSource};
-pub use entry::Exit;
+pub use entry::{Exit, main};
 pub use env::{ENV_PREFIX, EnvError};
 #[cfg(feature = "http")]
 pub use http::{HttpServeError, HttpService, serve_http};
