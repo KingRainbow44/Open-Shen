@@ -106,12 +106,19 @@ impl Presence {
         (Self { task, shutdown }, receiver)
     }
 
-    /// Publishes `UnregisterServerNotify`, then stops the task; a superseded one publishes nothing.
-    pub async fn stop(self) {
+    /// Waits for the task to publish `UnregisterServerNotify`; a superseded one publishes nothing.
+    pub async fn stop(mut self) {
         self.shutdown.cancel();
-        if let Err(error) = self.task.await {
+        if let Err(error) = (&mut self.task).await {
             warn!("presence task ended abnormally: {error}");
         }
+    }
+}
+
+impl Drop for Presence {
+    /// Without `stop`, the task still unregisters on its way out; nothing waits for it.
+    fn drop(&mut self) {
+        self.shutdown.cancel();
     }
 }
 
@@ -134,7 +141,11 @@ impl Client {
                 break node;
             }
             tokio::select! {
-                () = shutdown.cancelled() => return,
+                () = shutdown.cancelled() => {
+                    // A register whose reply timed out may still have reached node.
+                    self.unregister().await;
+                    return;
+                }
                 () = tokio::time::sleep(self.interval) => {}
             }
         };
@@ -585,6 +596,34 @@ mod tests {
         assert!(beat.is_ok(), "heartbeats stopped behind the full channel");
         assert!(stopped.is_ok(), "stop hung behind the full channel");
         assert_eq!(started.events.len(), EVENT_CAPACITY);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropping_presence_still_unregisters() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+
+        drop(started.presence);
+        let notify = timeout(INTERVAL, node.unregister.next()).await;
+
+        assert!(matches!(notify, Ok(Some(_))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stop_before_a_register_reply_still_unregisters() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let started = start(&game(&bus), "dev");
+        let unanswered = node.register.next().await.unwrap();
+
+        started.presence.stop().await;
+        drop(unanswered);
+        let notify = timeout(INTERVAL, node.unregister.next()).await;
+
+        assert!(matches!(notify, Ok(Some(_))));
     }
 
     #[tokio::test(start_paused = true)]
