@@ -17,3 +17,4 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   errors carry line and column.
 - `pack.rs`: `PackDir`: opens and validates the pack root, `scripts_root`, `exists`, file reads
   that refuse paths leaving the pack root.
+- `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
