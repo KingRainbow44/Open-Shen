@@ -222,6 +222,7 @@ suite!(
         usernames_and_emails_are_matched_case_insensitively,
         permissions_round_trip_through_the_account_row,
         updating_an_account_from_a_stale_row_keeps_its_ban_and_delete,
+        permission_and_country_writes_touch_only_their_own_column,
         expired_tokens_are_deleted_and_live_ones_kept,
         allocate_uid_returns_the_same_uid_for_the_same_account,
         the_first_allocated_uid_is_the_configured_first_uid,
@@ -495,6 +496,36 @@ async fn updating_an_account_from_a_stale_row_keeps_its_ban_and_delete(db: &Test
         (stored.deleted_at, stored.purge_after),
         (Some(UnixMillis(10)), Some(UnixMillis(20)))
     );
+}
+
+async fn permission_and_country_writes_touch_only_their_own_column(db: &TestDb) {
+    let store = db.store().await;
+    let created = account(&store, "nahida").await;
+    let set = PermissionSet::parse("command.*").unwrap();
+    let row = store
+        .set_account_permissions(created.id, &set, UnixMillis(5))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.permissions, set);
+    assert!(
+        store
+            .set_account_country(created.id, "IN", UnixMillis(6))
+            .await
+            .unwrap()
+    );
+
+    let stored = store.account_by_id(created.id).await.unwrap().unwrap();
+    assert_eq!(stored.permissions, set);
+    assert_eq!(stored.country, "IN");
+    assert_eq!(stored.updated_at, UnixMillis(6));
+    assert_eq!(stored.username, created.username);
+    assert_eq!(stored.password_hash, created.password_hash);
+    let missing = AccountId(created.id.0 + 1);
+    let none = store.set_account_permissions(missing, &set, UnixMillis(7));
+    assert!(none.await.unwrap().is_none());
+    let none = store.set_account_country(missing, "IN", UnixMillis(7));
+    assert!(!none.await.unwrap());
 }
 
 async fn expired_tokens_are_deleted_and_live_ones_kept(db: &TestDb) {

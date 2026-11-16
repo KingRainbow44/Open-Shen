@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use metrics::{counter, histogram};
-use open_shen_types::{AccountId, BlockId, Uid, UnixMillis};
+use open_shen_types::{AccountId, BlockId, PermissionSet, Uid, UnixMillis};
 use tracing::{debug, info, warn};
 
 #[cfg(feature = "postgres")]
@@ -87,6 +87,26 @@ impl Store {
     /// Leaves the ban and delete columns alone: only their own operations write those.
     pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError> {
         forward!(self.update_account(row, now))
+    }
+
+    /// Writes only `permissions`, so a concurrent `set_account_country` keeps its change.
+    pub async fn set_account_permissions(
+        &self,
+        account: AccountId,
+        permissions: &PermissionSet,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        forward!(self.set_account_permissions(account, permissions, now))
+    }
+
+    /// Writes only `country`; false when no such account exists.
+    pub async fn set_account_country(
+        &self,
+        account: AccountId,
+        country: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        forward!(self.set_account_country(account, country, now))
     }
 
     /// `None` lifts the ban; `Some(BAN_PERMANENT)` never expires.
