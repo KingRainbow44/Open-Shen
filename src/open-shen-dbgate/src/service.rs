@@ -282,21 +282,22 @@ async fn run_job<R: Message + Sync>(
     let result = work.await;
     histogram!("open_shen_dbgate_job_seconds", "operation" => operation)
         .record(started.elapsed().as_secs_f64());
-    let sent = match result {
-        Ok(reply) => {
-            count_job(operation, "ok");
-            responder.reply(&reply).await
-        }
+    let (sent, outcome) = match result {
+        Ok(reply) => (responder.reply(&reply).await, "ok"),
         Err(error) => {
             log_data_error(operation, &error);
-            count_job(operation, "internal");
-            responder
+            let failed = responder
                 .fail(FailStatus::Internal, &error.to_string())
-                .await
+                .await;
+            (failed, "internal")
         }
     };
-    if let Err(error) = sent {
-        debug!("{operation} reply failed: {error}");
+    match sent {
+        Ok(()) => count_job(operation, outcome),
+        Err(error) => {
+            log_reply_failure(operation, &error);
+            count_job(operation, "reply_failed");
+        }
     }
 }
 
@@ -311,6 +312,15 @@ fn log_data_error(operation: &str, error: &DataError) {
     let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
         error!("{operation} failed ({count} so far): {error}");
+    }
+}
+
+/// A reply over the broker cap is never sent, so its caller times out and retries forever.
+fn log_reply_failure(operation: &str, error: &BrokerError) {
+    static FAILURES: AtomicU32 = AtomicU32::new(0);
+    let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        error!("{operation} reply failed ({count} so far): {error}");
     }
 }
 
