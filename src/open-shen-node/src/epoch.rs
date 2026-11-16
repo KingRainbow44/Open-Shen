@@ -46,9 +46,10 @@ impl EpochClock {
         }
     }
 
+    /// Sticks at `u64::MAX` instead of wrapping, since a game can re-announce any epoch.
     pub fn issue(&mut self) -> u64 {
         let epoch = self.next;
-        self.next += 1;
+        self.next = self.next.saturating_add(1);
         epoch
     }
 
@@ -97,6 +98,16 @@ mod tests {
         let issued: Vec<u64> = (0..100).map(|_| first.issue()).collect();
         let mut restarted = EpochClock::new(2_000);
         assert!(restarted.issue() > *issued.last().unwrap());
+    }
+
+    #[test]
+    fn an_observed_maximum_epoch_never_overflows_the_clock() {
+        let mut clock = EpochClock::new(1_000);
+        clock.observe(u64::MAX - 1);
+
+        let issued = [clock.next_login().get(), clock.next_login().get()];
+
+        assert_eq!(issued, [u64::MAX, u64::MAX]);
     }
 
     #[test]
