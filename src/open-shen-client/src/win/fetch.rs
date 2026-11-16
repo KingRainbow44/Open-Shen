@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
 
-use tracing::{info, warn};
+use tracing::warn;
 use windows_sys::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER,
     WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
@@ -31,34 +31,27 @@ pub(super) fn fetch(config: &PatchConfig) -> PatchKeys {
         );
         return embedded();
     };
-    let mut last_error = None;
-    for scheme in [Scheme::Http, Scheme::Https] {
-        match request(&session, config, scheme) {
-            Ok(Ok((HTTP_OK, body))) => {
-                return parse_patch_config(&body).unwrap_or_else(|e| {
-                    warn!("{e}; using the embedded keys");
-                    embedded()
-                });
-            }
-            Ok(Ok((status, _))) => {
-                warn!("patch config: HTTP {status} over {scheme:?}; using the embedded keys");
-                return embedded();
-            }
-            Ok(Err(e)) => {
-                warn!(
-                    "patch config: unreadable response over {scheme:?} ({e}); using the embedded keys"
-                );
-                return embedded();
-            }
-            Err(e) => {
-                info!("patch config over {scheme:?}: no response ({e})");
-                last_error = Some(e);
-            }
+    let scheme = config.origin().scheme;
+    match request(&session, config, scheme) {
+        Ok(Ok((HTTP_OK, body))) => parse_patch_config(&body).unwrap_or_else(|e| {
+            warn!("{e}; using the embedded keys");
+            embedded()
+        }),
+        Ok(Ok((status, _))) => {
+            warn!("patch config: HTTP {status} over {scheme:?}; using the embedded keys");
+            embedded()
+        }
+        Ok(Err(e)) => {
+            warn!(
+                "patch config: unreadable response over {scheme:?} ({e}); using the embedded keys"
+            );
+            embedded()
+        }
+        Err(e) => {
+            warn!("patch config: no response over {scheme:?} ({e}); using the embedded keys");
+            embedded()
         }
     }
-    let reason = last_error.map(|e| e.to_string()).unwrap_or_default();
-    warn!("patch config: no response over http or https ({reason}); using the embedded keys");
-    embedded()
 }
 
 fn open_session() -> *mut c_void {
