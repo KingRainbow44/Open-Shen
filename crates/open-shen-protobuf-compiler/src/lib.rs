@@ -522,7 +522,7 @@ fn load_base(files: &[SourceFile], shared: &[String], diags: &mut Diagnostics) -
         })
         .collect();
     let mut schema = ir::build_schema(&pool, &roles, None, diags);
-    payload::check_payloads(&schema, diags);
+    payload::resolve_payloads(&mut schema, diags);
     boxing::mark_boxed(&mut schema);
     (!diags.has_errors()).then_some(schema)
 }

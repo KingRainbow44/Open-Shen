@@ -69,7 +69,27 @@ pub(crate) struct FieldIr {
     pub(crate) oneof: Option<usize>,
     pub(crate) alts: Vec<String>,
     pub(crate) payload_by: Option<String>,
+    /// Resolved from `payload_by` once the whole schema is built.
+    pub(crate) payload: Option<PayloadIr>,
     pub(crate) entity_id: bool,
+    pub(crate) boxed: bool,
+}
+
+/// A `bytes` field holding the message its enum sibling picks.
+pub(crate) struct PayloadIr {
+    /// Field index of the selector, which leaves the struct.
+    pub(crate) selector: usize,
+    pub(crate) argument: EnumId,
+    /// The variant enum in the message module, `CombatData`.
+    pub(crate) rust_name: String,
+    pub(crate) variants: Vec<PayloadVariant>,
+}
+
+pub(crate) struct PayloadVariant {
+    pub(crate) number: i32,
+    /// `EvtBeingHit` for `EVT_BEING_HIT`.
+    pub(crate) rust_name: String,
+    pub(crate) message: MessageId,
     pub(crate) boxed: bool,
 }
 
@@ -171,6 +191,25 @@ impl Scalar {
             self,
             Self::Double | Self::Float | Self::Bool | Self::String | Self::Bytes
         )
+    }
+}
+
+impl MessageIr {
+    /// The payload field whose selector is field `index`.
+    pub(crate) fn payload_of_selector(&self, index: usize) -> Option<usize> {
+        self.fields.iter().position(|field| {
+            field
+                .payload
+                .as_ref()
+                .is_some_and(|payload| payload.selector == index)
+        })
+    }
+
+    pub(crate) fn payload_fields(&self) -> impl Iterator<Item = (usize, &PayloadIr)> {
+        self.fields
+            .iter()
+            .enumerate()
+            .filter_map(|(index, field)| Some((index, field.payload.as_ref()?)))
     }
 }
 
@@ -506,6 +545,7 @@ impl Builder<'_> {
                     .map(|alt| strip_marker(alt).to_owned())
                     .collect(),
                 payload_by,
+                payload: None,
                 entity_id: entity_id && role == Role::Base,
                 boxed: false,
             });
@@ -659,7 +699,11 @@ fn mark_modules(schema: &mut Schema) {
         schema.messages[parent.0].has_module = true;
     }
     for message in &mut schema.messages {
-        message.has_module |= !message.oneofs.is_empty();
+        let has_payload = message
+            .fields
+            .iter()
+            .any(|field| field.payload_by.is_some());
+        message.has_module |= !message.oneofs.is_empty() || has_payload;
     }
 }
 
@@ -728,6 +772,11 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             for oneof in &message.oneofs {
                 let mut path = module.clone();
                 path.push(oneof.rust_name.clone());
+                claim(&path, &message.dotted, diags);
+            }
+            for field in message.fields.iter().filter(|f| f.payload_by.is_some()) {
+                let mut path = module.clone();
+                path.push(camel_ident(&field.proto_name));
                 claim(&path, &message.dotted, diags);
             }
         }

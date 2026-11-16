@@ -105,6 +105,7 @@ pub(crate) fn correlate(
             numbering.messages.insert(id, MessageNumbers { fields });
         }
     }
+    check_payloads(schema, &numbering, diags);
     assign_cmd_ids(
         schema,
         &version_messages,
@@ -356,6 +357,33 @@ fn pair_fields(
         }
     }
     wires
+}
+
+/// A kept payload needs its selector; a mapped message the version lacks decodes as `Raw`.
+fn check_payloads(schema: &Schema, numbering: &Numbering, diags: &mut Diagnostics) {
+    for id in schema.ids() {
+        let message = schema.message(id);
+        for (index, payload) in message.payload_fields() {
+            if numbering.wire(id, index).is_none() {
+                continue;
+            }
+            let location = format!("{}.{}", message.dotted, message.fields[index].proto_name);
+            if numbering.wire(id, payload.selector).is_none() {
+                let text = format!(
+                    "the version keeps {location} without its selector {}",
+                    message.fields[payload.selector].proto_name
+                );
+                diags.error(DiagnosticKind::PayloadInvalid, &location, text);
+            }
+            for variant in &payload.variants {
+                let target = schema.message(variant.message);
+                if target.role == Role::Base && !numbering.messages.contains_key(&variant.message) {
+                    let text = format!("{} is absent, so it decodes as `Raw`", target.dotted);
+                    diags.warn(DiagnosticKind::PayloadTypeMissing, &location, text);
+                }
+            }
+        }
+    }
 }
 
 fn assign_cmd_ids(
@@ -640,5 +668,41 @@ mod tests {
             "message A {} message Vector { float x = 2; }",
         );
         assert_eq!(kinds, [SharedRedefined]);
+    }
+
+    const PAYLOAD_BASE: &str = "enum Arg { ARG_NONE = 0; ARG_HIT = 1 [(open_shen.payload) = \"Hit\"]; }\n\
+        message Hit { uint32 a = 1; }\n\
+        message Entry { bytes data = 1 [(open_shen.payload_by) = \"arg\"]; Arg arg = 2; }";
+
+    #[test]
+    fn version_keeping_a_payload_without_its_selector_is_an_error() {
+        let (_, kinds, _) = version(
+            PAYLOAD_BASE,
+            SHARED,
+            "message Hit { uint32 a = 3; } message Entry { bytes data = 4; }",
+        );
+        assert_eq!(kinds, [FieldMissing, PayloadInvalid]);
+        let (result, kinds, _) = version(
+            PAYLOAD_BASE,
+            SHARED,
+            "enum Arg { ARG_NONE = 0; } message Hit { uint32 a = 3; } message Entry { Arg arg = 4; }",
+        );
+        assert_eq!(
+            kinds,
+            [FieldMissing],
+            "a selector without its payload is fine"
+        );
+        assert!(result.is_some());
+    }
+
+    #[test]
+    fn payload_message_absent_in_a_version_is_a_warning() {
+        let (result, kinds, _) = version(
+            PAYLOAD_BASE,
+            SHARED,
+            "enum Arg { ARG_NONE = 0; } message Entry { bytes data = 4; Arg arg = 5; }",
+        );
+        assert_eq!(kinds, [PayloadTypeMissing]);
+        assert!(result.is_some());
     }
 }

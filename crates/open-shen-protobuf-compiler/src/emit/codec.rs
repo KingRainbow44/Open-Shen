@@ -1,8 +1,9 @@
+use open_shen_protobuf::wire::MAX_FIELD_NUMBER;
 use open_shen_protobuf::{Mask, MaskStep, entity_id};
 
 use crate::correlate::Numbering;
 use crate::emit::{Paths, RT, Writer, scalar_type};
-use crate::ir::{FieldIr, FieldType, Label, MessageId, Role, Scalar, Schema};
+use crate::ir::{FieldIr, FieldType, Label, MessageId, PayloadIr, Role, Scalar, Schema};
 use crate::names::{codec_suffix, snake_ident};
 
 /// `encode_`, `len_`, `merge_` and `fresh_` functions for one numbering.
@@ -256,6 +257,7 @@ impl Codec<'_> {
         for index in 0..message.fields.len() {
             self.field_code(&mut body, id, index, Mode::Len);
         }
+        self.origin_code(&mut body, id, Mode::Len);
         if writes_unknown {
             body.line("len += m.unknown_fields.encoded_len();");
         }
@@ -291,6 +293,7 @@ impl Codec<'_> {
         for index in 0..message.fields.len() {
             self.field_code(&mut fields, id, index, Mode::Encode { count: true });
         }
+        self.origin_code(&mut fields, id, Mode::Encode { count: true });
         if writes_unknown {
             fields.line("m.unknown_fields.encode(out);");
         }
@@ -302,9 +305,15 @@ impl Codec<'_> {
                 id.0
             ));
             body.line(format!(
-                "{RT}::reflect::encode_dynamic(&crate::numbering(&schema.set), {}, &{RT}::Message::to_dynamic(m), out);",
+                "let drops = {RT}::reflect::encode_dynamic(&crate::numbering(&schema.set), {}, &{RT}::Message::to_dynamic(m), out);",
                 id.0
             ));
+            body.line(
+                "crate::ENTITY_DROPS.fetch_add(drops.entity_ids, ::core::sync::atomic::Ordering::Relaxed);",
+            );
+            body.line(
+                "crate::RAW_DROPS.fetch_add(drops.raw_entries, ::core::sync::atomic::Ordering::Relaxed);",
+            );
             if !fields.is_empty() {
                 body.line("return;");
             }
@@ -346,7 +355,15 @@ impl Codec<'_> {
         for index in 0..message.fields.len() {
             self.decode_arm(&mut arms, id, index);
         }
+        let keeps_origin = !self.version && message.payload_fields().next().is_some();
+        if keeps_origin {
+            arms.line(format!(
+                "{} => payload_origin = ::core::option::Option::Some(r.read_varint()? as u16),",
+                tag_value(MAX_FIELD_NUMBER, WIRE_VARINT)
+            ));
+        }
         let arms = arms.finish();
+        self.payload_locals(w, id, keeps_origin);
         let must_appear: Vec<usize> = (0..message.fields.len())
             .filter(|index| self.absent_fails(id, *index))
             .collect();
@@ -364,6 +381,7 @@ impl Codec<'_> {
             w.close("}");
         }
         w.close("}");
+        self.payload_resolution(w, id);
         for index in must_appear {
             let number = self
                 .wire(id, index)
@@ -422,7 +440,16 @@ impl Codec<'_> {
         let Some(wire) = self.wire(id, index) else {
             return;
         };
-        let field = &self.schema.message(id).fields[index];
+        let message = self.schema.message(id);
+        let field = &message.fields[index];
+        if let Some(payload) = message.payload_of_selector(index) {
+            self.selector_code(w, id, index, payload, wire, mode);
+            return;
+        }
+        if let Some(payload) = &field.payload {
+            self.payload_code(w, id, index, payload, wire, mode);
+            return;
+        }
         let leaf = self.leaf(&field.ty);
         let shift = self.shift.filter(|_| field.entity_id);
         let access = format!("m.{}", field.rust_name);
@@ -430,7 +457,29 @@ impl Codec<'_> {
             self.map_code(w, &access, *key, &leaf, wire.number, shift, mode);
             return;
         }
+        let write = |w: &mut Writer| {
+            self.value_code(w, &leaf, &Val::reference("v"), wire, None, mode, true);
+        };
+        let singular_message = |w: &mut Writer, guard: String, target: MessageId| {
+            match (self.deliverable(target), mode) {
+                // Nothing is counted while measuring, so the check joins the guard.
+                (Some(deliverable), Mode::Len) => {
+                    w.open(format!("if {guard} && {deliverable} {{"));
+                    write(w);
+                }
+                _ => {
+                    w.open(format!("if {guard} {{"));
+                    self.delivered(w, target, mode, write);
+                }
+            }
+            w.close("}");
+        };
         if let Some((variant, oneof_field)) = self.oneof_variant(id, field) {
+            if let Leaf::Message(target) = leaf {
+                let guard = format!("let Some({variant}(v)) = &m.{oneof_field}");
+                singular_message(w, guard, target);
+                return;
+            }
             // A copied binding, since `*v.0` parses as `*(v.0)`.
             let (borrow, binding) = if is_copy(&leaf) {
                 ("", Val::place("v"))
@@ -442,16 +491,19 @@ impl Codec<'_> {
             return;
         }
         match (field.label, &leaf) {
-            (Label::Repeated, Leaf::Scalar(Scalar::String | Scalar::Bytes) | Leaf::Message(_)) => {
+            (Label::Repeated, Leaf::Message(target)) => {
                 w.open(format!("for v in &{access} {{"));
-                self.value_code(w, &leaf, &Val::reference("v"), wire, None, mode, true);
+                self.delivered(w, *target, mode, write);
+                w.close("}");
+            }
+            (Label::Repeated, Leaf::Scalar(Scalar::String | Scalar::Bytes)) => {
+                w.open(format!("for v in &{access} {{"));
+                write(w);
                 w.close("}");
             }
             (Label::Repeated, _) => self.packed_code(w, &access, &leaf, wire.number, shift, mode),
-            (_, Leaf::Message(_)) => {
-                w.open(format!("if let Some(v) = &{access} {{"));
-                self.value_code(w, &leaf, &Val::reference("v"), wire, None, mode, true);
-                w.close("}");
+            (_, Leaf::Message(target)) => {
+                singular_message(w, format!("let Some(v) = &{access}"), *target);
             }
             (Label::Optional, _) if is_copy(&leaf) => {
                 let guard = format!("let Some(v) = {access}");
@@ -672,6 +724,16 @@ impl Codec<'_> {
         } else {
             Val::reference("v")
         };
+        if let Leaf::Message(target) = value
+            && let Some(deliverable) = self.deliverable(*target)
+        {
+            w.open(format!("if !({deliverable}) {{"));
+            if mode == (Mode::Encode { count: true }) {
+                w.line(DROP_RAW);
+            }
+            w.line("continue;");
+            w.close("}");
+        }
         if let Some(shift) = shift {
             w.open(format!(
                 "let Some(k) = {RT}::entity_id::to_wire(k, {shift}) else {{"
@@ -818,7 +880,22 @@ impl Codec<'_> {
         let Some(wire) = self.wire(id, index) else {
             return;
         };
-        let field = &self.schema.message(id).fields[index];
+        let message = self.schema.message(id);
+        let field = &message.fields[index];
+        if message.payload_of_selector(index).is_some() {
+            w.line(format!(
+                "{} => payload_argument = ::core::option::Option::Some(r.read_varint()? as i32),",
+                tag_value(wire.number, WIRE_VARINT)
+            ));
+            return;
+        }
+        if field.payload.is_some() {
+            w.line(format!(
+                "{} => payload_body = ::core::option::Option::Some(r.nested()?),",
+                tag_value(wire.number, WIRE_LEN)
+            ));
+            return;
+        }
         let leaf = self.leaf(&field.ty);
         let shift = self.shift.filter(|_| field.entity_id);
         let number = wire.number;
@@ -906,6 +983,256 @@ impl Codec<'_> {
                 w.line(format!("{tag} => {access} = {read},"));
             }
         }
+    }
+
+    /// In a version codec, what `v` of message `target` needs before it may be written.
+    fn deliverable(&self, target: MessageId) -> Option<String> {
+        if !self.version {
+            return None;
+        }
+        let message = self.schema.message(target);
+        let checks: Vec<String> = message
+            .payload_fields()
+            .map(|(index, _)| {
+                format!(
+                    "v.{}.deliverable_to(crate::ORIGIN)",
+                    message.fields[index].rust_name
+                )
+            })
+            .collect();
+        (!checks.is_empty()).then(|| checks.join(" && "))
+    }
+
+    /// `write`, skipped and counted when `v` holds a `Raw` from another version.
+    fn delivered(
+        &self,
+        w: &mut Writer,
+        target: MessageId,
+        mode: Mode,
+        write: impl FnOnce(&mut Writer),
+    ) {
+        let Some(deliverable) = self.deliverable(target) else {
+            write(w);
+            return;
+        };
+        w.open(format!("if {deliverable} {{"));
+        write(w);
+        if mode == (Mode::Encode { count: true }) {
+            w.reopen("} else {");
+            w.line(DROP_RAW);
+        }
+        w.close("}");
+    }
+
+    fn payload_path(&self, id: MessageId, payload: &PayloadIr) -> String {
+        format!(
+            "{}::{}",
+            self.paths.module(self.schema, id),
+            payload.rust_name
+        )
+    }
+
+    fn has_payload_message(&self, target: MessageId) -> bool {
+        self.schema.message(target).role == Role::Shared || self.emits(target)
+    }
+
+    /// The selector, written from the payload's variant.
+    fn selector_code(
+        &self,
+        w: &mut Writer,
+        id: MessageId,
+        selector: usize,
+        payload: usize,
+        wire: Wire<'_>,
+        mode: Mode,
+    ) {
+        let fields = &self.schema.message(id).fields;
+        let leaf = self.leaf(&fields[selector].ty);
+        w.line(format!(
+            "let argument = m.{}.argument();",
+            fields[payload].rust_name
+        ));
+        let value = Val::place("argument");
+        self.guarded(w, "argument.0 != 0", &leaf, &value, wire, None, mode);
+    }
+
+    fn payload_code(
+        &self,
+        w: &mut Writer,
+        id: MessageId,
+        index: usize,
+        payload: &PayloadIr,
+        wire: Wire<'_>,
+        mode: Mode,
+    ) {
+        let field = &self.schema.message(id).fields[index];
+        let path = self.payload_path(id, payload);
+        let tag_len = tag_len(wire.number, WIRE_LEN);
+        w.open(format!("match &m.{} {{", field.rust_name));
+        w.open(format!("{path}::Raw {{ bytes, .. }} => {{"));
+        w.open("if !bytes.is_empty() {");
+        match mode {
+            Mode::Len => w.line(format!(
+                "len += {tag_len} + {RT}::encode::bytes_len(bytes.len());"
+            )),
+            Mode::Encode { .. } => {
+                w.line(put_tag(wire.number, WIRE_LEN));
+                w.line(format!("{RT}::encode::put_bytes(out, bytes);"));
+            }
+        }
+        w.close("}");
+        w.close("}");
+        for variant in &payload.variants {
+            if !self.has_payload_message(variant.message) {
+                w.line(format!("{path}::{}(_) => {{}}", variant.rust_name));
+                continue;
+            }
+            let leaf = Leaf::Message(variant.message);
+            w.open(format!("{path}::{}(v) => {{", variant.rust_name));
+            w.line(format!(
+                "let inner = {}(v);",
+                self.fn_name_or_trait("len", &leaf)
+            ));
+            w.open("if inner != 0 {");
+            match mode {
+                Mode::Len => w.line(format!(
+                    "len += {tag_len} + {RT}::encode::bytes_len(inner);"
+                )),
+                Mode::Encode { .. } => {
+                    w.line(put_tag(wire.number, WIRE_LEN));
+                    w.line(format!("{RT}::encode::put_varint(out, inner as u64);"));
+                    w.line(format!(
+                        "{}(v, out);",
+                        self.fn_name_or_trait("encode", &leaf)
+                    ));
+                }
+            }
+            w.close("}");
+            w.close("}");
+        }
+        w.close("}");
+    }
+
+    /// The base codec keeps a raw payload's origin as varint field `MAX_FIELD_NUMBER`.
+    fn origin_code(&self, w: &mut Writer, id: MessageId, mode: Mode) {
+        if self.version {
+            return;
+        }
+        let message = self.schema.message(id);
+        for (index, payload) in message.payload_fields() {
+            w.open(format!(
+                "if let {}::Raw {{ origin, bytes, .. }} = &m.{} && !bytes.is_empty() && *origin != 0 {{",
+                self.payload_path(id, payload),
+                message.fields[index].rust_name
+            ));
+            match mode {
+                Mode::Len => w.line(format!(
+                    "len += {} + {RT}::encode::varint_len(u64::from(*origin));",
+                    tag_len(MAX_FIELD_NUMBER, WIRE_VARINT)
+                )),
+                Mode::Encode { .. } => {
+                    w.line(put_tag(MAX_FIELD_NUMBER, WIRE_VARINT));
+                    w.line(format!(
+                        "{RT}::encode::put_varint(out, u64::from(*origin));"
+                    ));
+                }
+            }
+            w.close("}");
+        }
+    }
+
+    /// What `merge_` keeps until both the selector and the payload may have arrived.
+    fn payload_locals(&self, w: &mut Writer, id: MessageId, keeps_origin: bool) {
+        let Some((index, payload)) = self.schema.message(id).payload_fields().next() else {
+            return;
+        };
+        if self.wire(id, payload.selector).is_some() {
+            w.line("let mut payload_argument: ::core::option::Option<i32> = ::core::option::Option::None;");
+        }
+        if self.wire(id, index).is_some() {
+            w.line(format!(
+                "let mut payload_body: ::core::option::Option<{RT}::Reader<'_>> = ::core::option::Option::None;"
+            ));
+        }
+        if keeps_origin {
+            w.line("let mut payload_origin: ::core::option::Option<u16> = ::core::option::Option::None;");
+        }
+    }
+
+    /// Builds the payload from what `merge_` read; without the payload field it is always `Raw`.
+    fn payload_resolution(&self, w: &mut Writer, id: MessageId) {
+        let message = self.schema.message(id);
+        let Some((index, payload)) = message.payload_fields().next() else {
+            return;
+        };
+        let access = format!("m.{}", message.fields[index].rust_name);
+        let path = self.payload_path(id, payload);
+        let argument = self.paths.enumeration(self.schema, payload.argument);
+        if self.wire(id, index).is_none() {
+            if self.wire(id, payload.selector).is_some() {
+                w.open("if let ::core::option::Option::Some(argument) = payload_argument {");
+                w.line(format!(
+                    "{access} = {path}::Raw {{ argument: {argument}(argument), origin: 0, bytes: ::std::vec::Vec::new() }};"
+                ));
+                w.close("}");
+            }
+            return;
+        }
+        let variants: Vec<_> = payload
+            .variants
+            .iter()
+            .filter(|variant| self.has_payload_message(variant.message))
+            .collect();
+        w.open("if payload_argument.is_some() || payload_body.is_some() {");
+        w.line(format!(
+            "let argument = payload_argument.unwrap_or({access}.argument().0);"
+        ));
+        let binding = if variants.is_empty() {
+            "body"
+        } else {
+            "mut body"
+        };
+        w.line(format!(
+            "let {binding} = payload_body.unwrap_or_else(|| {RT}::Reader::new(&[]));"
+        ));
+        w.open(format!("{access} = match argument {{"));
+        // A base payload carrying an origin is in that version's numbering, so it stays raw.
+        let guard = if self.version {
+            ""
+        } else {
+            " if payload_origin.is_none()"
+        };
+        for variant in variants {
+            w.open(format!("{}{guard} => {{", variant.number));
+            w.line(format!("let mut v = {}();", self.init_fn(variant.message)));
+            w.line(format!(
+                "{}(&mut v, &mut body)?;",
+                self.fn_name_or_trait("merge", &Leaf::Message(variant.message))
+            ));
+            let value = if variant.boxed {
+                "::std::boxed::Box::new(v)"
+            } else {
+                "v"
+            };
+            w.line(format!("{path}::{}({value})", variant.rust_name));
+            w.close("}");
+        }
+        let origin = if self.version {
+            "crate::ORIGIN"
+        } else {
+            "payload_origin.unwrap_or(0)"
+        };
+        w.open("_ => {");
+        w.line("let bytes = body.remaining().to_vec();");
+        w.line(format!(
+            "let origin = if bytes.is_empty() {{ 0 }} else {{ {origin} }};"
+        ));
+        w.line(format!(
+            "{path}::Raw {{ argument: {argument}(argument), origin, bytes }}"
+        ));
+        w.close("}");
+        w.close("};");
+        w.close("}");
     }
 
     fn boxed_init(&self, target: MessageId, boxed: bool) -> String {
@@ -1008,6 +1335,7 @@ impl Codec<'_> {
 
 const DROP_ENTITY: &str =
     "crate::ENTITY_DROPS.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);";
+const DROP_RAW: &str = "crate::RAW_DROPS.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);";
 
 fn push_lines(w: &mut Writer, text: &str) {
     for line in text.lines() {

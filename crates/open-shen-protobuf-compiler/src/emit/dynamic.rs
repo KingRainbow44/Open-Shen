@@ -1,7 +1,7 @@
 use crate::correlate::Numbering;
 use crate::emit::codec::mask_expr;
 use crate::emit::{Paths, RT, Writer, literal};
-use crate::ir::{FieldIr, FieldType, Label, MessageId, Role, Scalar, Schema};
+use crate::ir::{FieldIr, FieldType, Label, MessageId, PayloadIr, Role, Scalar, Schema};
 use crate::names::snake_ident;
 
 const V: &str = "::open_shen_protobuf::reflect::Value";
@@ -47,8 +47,16 @@ pub(crate) fn emit_descriptor_set(
                 Some(steps) => format!("::core::option::Option::Some({})", mask_expr(steps)),
                 None => "::core::option::Option::None".to_owned(),
             };
+            let payload = match &field.payload {
+                Some(payload) => format!(
+                    "::core::option::Option::Some({reflect}::PayloadDescriptor {{ selector: {}, messages: ::std::borrow::Cow::Borrowed(&[{}]) }})",
+                    payload.selector,
+                    payload_table(schema, numbering, payload)
+                ),
+                None => "::core::option::Option::None".to_owned(),
+            };
             w.line(format!(
-                "{reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed({}), number: {number}, kind: {reflect}::FieldKind::{}, rule: {rule}, oneof: {oneof}, mask: {mask}, entity_id: {}, payload: ::core::option::Option::None }},",
+                "{reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed({}), number: {number}, kind: {reflect}::FieldKind::{}, rule: {rule}, oneof: {oneof}, mask: {mask}, entity_id: {}, payload: {payload} }},",
                 literal(&field.proto_name),
                 field_kind(&field.ty),
                 field.entity_id
@@ -79,6 +87,23 @@ pub(crate) fn emit_descriptor_set(
     }
     w.close("]),");
     w.close("};");
+}
+
+/// `(selector value, message index)` for each mapping whose message this numbering has.
+fn payload_table(schema: &Schema, numbering: Option<&Numbering>, payload: &PayloadIr) -> String {
+    let entries: Vec<String> = payload
+        .variants
+        .iter()
+        .filter(|variant| match numbering {
+            Some(numbering) => {
+                schema.message(variant.message).role == Role::Shared
+                    || numbering.messages.contains_key(&variant.message)
+            }
+            None => true,
+        })
+        .map(|variant| format!("({}, {})", variant.number, variant.message.0))
+        .collect();
+    entries.join(", ")
 }
 
 fn wire_of<'n>(
@@ -204,14 +229,97 @@ fn oneof_variant(
     ))
 }
 
+fn payload_enum(paths: &Paths, schema: &Schema, id: MessageId, payload: &PayloadIr) -> String {
+    format!("{}::{}", paths.module(schema, id), payload.rust_name)
+}
+
+fn payload_to_value(
+    schema: &Schema,
+    paths: &Paths,
+    id: MessageId,
+    access: &str,
+    payload: &PayloadIr,
+) -> String {
+    let path = payload_enum(paths, schema, id, payload);
+    let mut arms = vec![format!(
+        "{path}::Raw {{ argument, origin, bytes }} => {V}::Payload {{ argument: argument.0, origin: *origin, body: {RT}::reflect::PayloadBody::Raw(bytes.clone()) }},"
+    )];
+    for variant in &payload.variants {
+        arms.push(format!(
+            "{path}::{}(v) => {V}::Payload {{ argument: {}, origin: 0, body: {RT}::reflect::PayloadBody::Message(::std::boxed::Box::new(<{} as {RT}::Message>::to_dynamic(v))) }},",
+            variant.rust_name,
+            variant.number,
+            paths.message(schema, variant.message)
+        ));
+    }
+    format!(
+        "::core::option::Option::Some(match &{access} {{ {} }})",
+        arms.join(" ")
+    )
+}
+
+fn payload_from_value(
+    schema: &Schema,
+    paths: &Paths,
+    id: MessageId,
+    access: &str,
+    payload: &PayloadIr,
+) -> String {
+    let path = payload_enum(paths, schema, id, payload);
+    let argument = paths.enumeration(schema, payload.argument);
+    let unmapped = format!(
+        "{path}::Raw {{ argument: {argument}(argument), origin, bytes: ::std::vec::Vec::new() }}"
+    );
+    let message_arm = if payload.variants.is_empty() {
+        format!("{RT}::reflect::PayloadBody::Message(_) => {unmapped},")
+    } else {
+        let mut arms: Vec<String> = payload
+            .variants
+            .iter()
+            .map(|variant| {
+                let inner = format!(
+                    "<{} as {RT}::Message>::from_dynamic(*inner)",
+                    paths.message(schema, variant.message)
+                );
+                let inner = if variant.boxed {
+                    format!("::std::boxed::Box::new({inner})")
+                } else {
+                    inner
+                };
+                format!(
+                    "{} => {path}::{}({inner}),",
+                    variant.number, variant.rust_name
+                )
+            })
+            .collect();
+        arms.push(format!("_ => {unmapped},"));
+        format!(
+            "{RT}::reflect::PayloadBody::Message(inner) => match argument {{ {} }},",
+            arms.join(" ")
+        )
+    };
+    format!(
+        "if let ::core::option::Option::Some(::core::option::Option::Some({V}::Payload {{ argument, origin, body }})) = fields.next() {{ {access} = match body {{ {RT}::reflect::PayloadBody::Raw(bytes) => {path}::Raw {{ argument: {argument}(argument), origin, bytes }}, {message_arm} }}; }}"
+    )
+}
+
 pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) -> Vec<String> {
     let message = schema.message(id);
     let mut lines = vec![
         format!("{RT}::reflect::DynamicMessage {{"),
         "    fields: ::std::vec![".to_owned(),
     ];
-    for field in &message.fields {
+    for (index, field) in message.fields.iter().enumerate() {
         let access = format!("self.{}", field.rust_name);
+        if message.payload_of_selector(index).is_some() {
+            lines.push("        ::core::option::Option::None,".to_owned());
+            continue;
+        }
+        if let Some(payload) = &field.payload {
+            let value = payload_to_value(schema, paths, id, &access, payload);
+            lines.push(format!("        {value},"));
+            continue;
+        }
         let value = match (&field.ty, field.label) {
             _ if field.oneof.is_some() => {
                 let (variant, slot) = oneof_variant(schema, paths, id, field).expect("checked");
@@ -259,8 +367,16 @@ pub(crate) fn from_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) 
         "let mut fields = fields.into_iter();".to_owned(),
         "let mut m = Self { unknown_fields, ..::core::default::Default::default() };".to_owned(),
     ];
-    for field in &message.fields {
+    for (index, field) in message.fields.iter().enumerate() {
         let access = format!("m.{}", field.rust_name);
+        if message.payload_of_selector(index).is_some() {
+            lines.push("let _ = fields.next();".to_owned());
+            continue;
+        }
+        if let Some(payload) = &field.payload {
+            lines.push(payload_from_value(schema, paths, id, &access, payload));
+            continue;
+        }
         let variant = value_variant(&field.ty);
         let line = match (&field.ty, field.label) {
             _ if field.oneof.is_some() => {
