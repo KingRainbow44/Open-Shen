@@ -81,8 +81,7 @@ impl ScriptCache {
         }
     }
 
-    /// Never touches the disk; a path preload did not see is `NotFound`, a failed compile its
-    /// cached error, so it logs once.
+    /// Never touches the disk: an unseen path is `NotFound`, a failed compile its cached error.
     pub fn get(&self, path: &str) -> Result<Arc<CompiledScript>, LuaError> {
         match self.scripts.get(path) {
             Some(Ok(script)) => Ok(script.clone()),
