@@ -65,6 +65,7 @@ type RequestFn = Box<dyn Fn(&mut World, &HandlerCtx, Packet) -> Packet + Send + 
 type InitWorldFn = fn(&mut World, &WorldInit);
 type AddSystemsFn = fn(&mut Schedule);
 type PlayerHookFn = fn(&mut World, Entity);
+type RouteFn = Box<dyn FnOnce(&mut Routes) -> Result<(), RegistryError>>;
 
 pub enum Handler {
     Notify(NotifyFn),
@@ -72,10 +73,22 @@ pub enum Handler {
     Request(RequestFn),
 }
 
+/// What one plugin's `build` registered, committed only after its dependencies'.
+#[derive(Default)]
+struct Pending {
+    init_world: Vec<InitWorldFn>,
+    tick: Vec<AddSystemsFn>,
+    react: Vec<AddSystemsFn>,
+    routes: Vec<RouteFn>,
+    player_hooks: Vec<(PlayerPhase, PlayerHookFn)>,
+    login: Vec<(LoginRank, PlayerHookFn)>,
+}
+
 #[derive(Default)]
 pub struct Registrar {
     plugins: Vec<&'static str>,
     building: Vec<&'static str>,
+    pending: Pending,
     init_world: Vec<InitWorldFn>,
     tick: Vec<AddSystemsFn>,
     react: Vec<AddSystemsFn>,
@@ -92,7 +105,7 @@ impl Registrar {
         Self::default()
     }
 
-    /// Depth first and idempotent by name: a plugin adds its dependencies first.
+    /// Depth first and idempotent by name: a plugin's registrations land after its dependencies'.
     pub fn add(&mut self, plugin: Plugin) -> &mut Self {
         if self.plugins.contains(&plugin.name) {
             return self;
@@ -113,10 +126,26 @@ impl Registrar {
             return self;
         }
         self.building.push(plugin.name);
+        let outer = std::mem::take(&mut self.pending);
         (plugin.build)(self);
+        let own = std::mem::replace(&mut self.pending, outer);
+        self.commit(own);
         self.building.pop();
         self.plugins.push(plugin.name);
         self
+    }
+
+    fn commit(&mut self, pending: Pending) {
+        self.init_world.extend(pending.init_world);
+        self.tick.extend(pending.tick);
+        self.react.extend(pending.react);
+        self.player_hooks.extend(pending.player_hooks);
+        self.login.extend(pending.login);
+        for route in pending.routes {
+            if let Err(error) = route(&mut self.routes) {
+                self.errors.push(error);
+            }
+        }
     }
 
     pub fn has(&self, name: &str) -> bool {
@@ -124,15 +153,15 @@ impl Registrar {
     }
 
     pub fn init_world(&mut self, init: InitWorldFn) {
-        self.init_world.push(init);
+        self.pending.init_world.push(init);
     }
 
     pub fn tick(&mut self, add: AddSystemsFn) {
-        self.tick.push(add);
+        self.pending.tick.push(add);
     }
 
     pub fn react(&mut self, add: AddSystemsFn) {
-        self.react.push(add);
+        self.pending.react.push(add);
     }
 
     pub fn on_notify<M: Command + 'static>(&mut self, handler: fn(&mut World, &HandlerCtx, M)) {
@@ -165,27 +194,29 @@ impl Registrar {
     }
 
     pub fn on_event<E: Event>(&mut self, subscriber: fn(&mut World, &E)) {
-        if let Err(error) = self.routes.subscribe(subscriber) {
-            self.errors.push(error);
-        }
+        self.pending
+            .routes
+            .push(Box::new(move |routes| routes.subscribe(subscriber)));
     }
 
     pub fn on_intent<I: Intent>(&mut self, executor: fn(&mut World, I)) {
-        if let Err(error) = self.routes.execute(executor) {
-            self.errors.push(error);
-        }
+        self.pending
+            .routes
+            .push(Box::new(move |routes| routes.execute(executor)));
     }
 
     pub fn on_player(&mut self, phase: PlayerPhase, hook: PlayerHookFn) {
-        self.player_hooks.push((phase, hook));
+        self.pending.player_hooks.push((phase, hook));
     }
 
     pub fn login_notify(&mut self, rank: LoginRank, hook: PlayerHookFn) {
-        self.login.push((rank, hook));
+        self.pending.login.push((rank, hook));
     }
 
     /// Returns the first problem any registration ran into.
     pub fn finish(mut self) -> Result<Registry, RegistryError> {
+        let top_level = std::mem::take(&mut self.pending);
+        self.commit(top_level);
         if !self.errors.is_empty() {
             return Err(self.errors.swap_remove(0));
         }
@@ -447,10 +478,18 @@ mod tests {
 
     #[test]
     fn dependencies_register_before_their_dependents() {
+        #[derive(Debug)]
+        struct Opened;
+        impl Event for Opened {}
+
         const CORE: Plugin = Plugin {
             name: "core",
             api: 1,
-            build: |r| r.init_world(|world, _| log(world, "core")),
+            build: |r| {
+                r.init_world(|world, _| log(world, "core init"));
+                r.on_event::<Opened>(|world, _| log(world, "core event"));
+                r.on_player(PlayerPhase::Spawned, |world, _| log(world, "core spawned"));
+            },
         };
         const ITEM: Plugin = Plugin {
             name: "item",
@@ -458,22 +497,42 @@ mod tests {
             build: |r| {
                 r.add(CORE);
                 assert!(r.has("core") && r.has("item"));
-                r.init_world(|world, _| log(world, "item"));
+                r.init_world(|world, _| log(world, "item init"));
             },
         };
         const QUEST: Plugin = Plugin {
             name: "quest",
             api: 1,
             build: |r| {
-                r.init_world(|world, _| log(world, "quest"));
+                r.init_world(|world, _| log(world, "quest init"));
+                r.on_event::<Opened>(|world, _| log(world, "quest event"));
+                r.on_player(PlayerPhase::Spawned, |world, _| log(world, "quest spawned"));
                 r.add(ITEM);
             },
         };
 
         let registry = Arc::new(registry(&[QUEST, CORE]).unwrap());
         assert_eq!(registry.plugins(), ["core", "item", "quest"]);
-        let parts = registry.new_world(&init(), &|_| {});
-        assert_eq!(lines(&parts.world), ["quest", "core", "item"]);
+        let mut parts = registry.new_world(&init(), &|_| {});
+        assert_eq!(
+            lines(&parts.world),
+            ["core init", "item init", "quest init"]
+        );
+
+        parts.world.resource_mut::<Log>().0.clear();
+        emit(&mut parts.world, Opened);
+        settle(
+            &mut parts.world,
+            registry.routes(),
+            &mut parts.react,
+            SettleLimits::default(),
+        );
+        let player = parts.world.spawn_empty().id();
+        registry.run_player_hooks(&mut parts.world, PlayerPhase::Spawned, player);
+        assert_eq!(
+            lines(&parts.world),
+            ["core event", "quest event", "core spawned", "quest spawned"]
+        );
     }
 
     #[test]
