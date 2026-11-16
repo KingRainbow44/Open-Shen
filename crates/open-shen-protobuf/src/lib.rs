@@ -2,11 +2,14 @@
 
 mod decode;
 pub mod encode;
+pub mod entity_id;
 mod error;
+mod mask;
 mod unknown;
 pub mod wire;
 
 pub use decode::Reader;
 pub use error::DecodeError;
+pub use mask::{Mask, MaskStep};
 pub use unknown::{UnknownField, UnknownFields, UnknownValue};
 pub use wire::WireType;
