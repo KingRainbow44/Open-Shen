@@ -103,6 +103,7 @@ impl PermissionSet {
     }
 
     /// A wildcard or negated `required` is a caller bug and is refused.
+    #[must_use]
     pub fn allows(&self, required: &PermissionNode) -> bool {
         if required.is_wildcard() || required.is_negated() {
             return false;
@@ -112,6 +113,7 @@ impl PermissionSet {
     }
 
     /// Whether a holder of `self` may hand out `other`.
+    #[must_use]
     pub fn covers(&self, other: &PermissionSet) -> bool {
         other.granted().all(|wanted| {
             self.granted().any(|grant| grant.contains(wanted))

@@ -87,6 +87,7 @@ impl EntityId {
     }
 
     /// `category << shift | index`; None when the index or category does not fit that layout.
+    #[must_use]
     pub const fn to_wire(self, shift: u32) -> Option<u32> {
         if shift > u32::BITS || self.index() as u64 >= 1 << shift {
             return None;
@@ -99,6 +100,7 @@ impl EntityId {
     }
 
     /// The inverse; None when the category exceeds 31 or the index exceeds `MAX_INDEX`.
+    #[must_use]
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self> {
         if shift > u32::BITS {
             return None;
