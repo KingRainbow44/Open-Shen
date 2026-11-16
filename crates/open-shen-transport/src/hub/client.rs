@@ -382,22 +382,28 @@ impl Task {
         reader: &mut Reader<S>,
         writer: &mut Writer<S>,
     ) -> Result<SessionEnd, HubError> {
-        for sub in self.subs.values() {
-            write_frame(writer, sub).await?;
-        }
-        writer.flush().await?;
+        let mut last_seen = Instant::now();
+        let resubscribe = async {
+            for sub in self.subs.values() {
+                write_frame(writer, sub).await?;
+            }
+            writer.flush().await
+        };
+        bounded(last_seen, resubscribe).await?;
         let mut ping = tokio::time::interval_at(Instant::now() + PING_INTERVAL, PING_INTERVAL);
         let mut ping_nonce = 0;
-        let mut last_seen = Instant::now();
         loop {
             tokio::select! {
                 biased;
                 () = self.cancel.cancelled() => {
-                    while let Ok(frame) = self.commands.try_recv() {
-                        write_frame(writer, &frame).await?;
-                    }
-                    writer.flush().await?;
-                    writer.shutdown().await?;
+                    let drain = async {
+                        while let Ok(frame) = self.commands.try_recv() {
+                            write_frame(writer, &frame).await?;
+                        }
+                        writer.flush().await?;
+                        writer.shutdown().await
+                    };
+                    bounded(last_seen, drain).await?;
                     return Ok(SessionEnd::Closed);
                 }
                 read = timeout_at(last_seen + LIVENESS_TIMEOUT, reader.next()) => {
@@ -410,8 +416,7 @@ impl Task {
                     };
                     last_seen = Instant::now();
                     if let Some(pong) = self.deliver(frame)? {
-                        write_frame(writer, &pong).await?;
-                        writer.flush().await?;
+                        bounded(last_seen, send(writer, &pong)).await?;
                     }
                 }
                 command = self.commands.recv() => {
@@ -427,15 +432,19 @@ impl Task {
                         }
                         _ => {}
                     }
-                    write_frame(writer, &frame).await?;
-                    if self.commands.is_empty() {
-                        writer.flush().await?;
-                    }
+                    let idle = self.commands.is_empty();
+                    let write = async {
+                        write_frame(writer, &frame).await?;
+                        if idle {
+                            writer.flush().await?;
+                        }
+                        Ok(())
+                    };
+                    bounded(last_seen, write).await?;
                 }
                 _ = ping.tick() => {
                     ping_nonce += 1;
-                    write_frame(writer, &Frame::Ping { nonce: ping_nonce }).await?;
-                    writer.flush().await?;
+                    bounded(last_seen, send(writer, &Frame::Ping { nonce: ping_nonce })).await?;
                 }
             }
         }
@@ -483,6 +492,22 @@ impl Task {
         self.core.handle(delivery);
         Ok(None)
     }
+}
+
+/// Writes share the read deadline: a hub that stops reading is as dead as a silent one.
+async fn bounded<T>(
+    last_seen: Instant,
+    write: impl Future<Output = io::Result<T>>,
+) -> Result<T, HubError> {
+    match timeout_at(last_seen + LIVENESS_TIMEOUT, write).await {
+        Ok(written) => Ok(written?),
+        Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "hub stopped reading").into()),
+    }
+}
+
+async fn send<W: AsyncWrite + Unpin>(writer: &mut W, frame: &Frame) -> io::Result<()> {
+    write_frame(writer, frame).await?;
+    writer.flush().await
 }
 
 #[cfg(test)]
@@ -601,6 +626,27 @@ mod tests {
         changed.await.unwrap();
     }
 
+    /// Sends CHALLENGE, reads the HELLO and answers it with a HELLO_OK carrying `proof`.
+    async fn answer_hello(
+        server: DuplexStream,
+        proof: Bytes,
+    ) -> (Reader<DuplexStream>, WriteHalf<DuplexStream>) {
+        let (reader, mut writer) = tokio::io::split(server);
+        let mut reader = FrameReader::new(reader, max_frame(LIMIT));
+        write_frame(&mut writer, &Frame::Challenge { nonce: [1; 32] })
+            .await
+            .unwrap();
+        let _hello = reader.next().await;
+        let hello_ok = Frame::HelloOk {
+            version: 1,
+            hub_incarnation: 7,
+            max_payload: 1024,
+            proof,
+        };
+        write_frame(&mut writer, &hello_ok).await.unwrap();
+        (reader, writer)
+    }
+
     /// A hub that answers HELLO with `proof`, then never sends another frame.
     fn silent_hub(
         proof: Bytes,
@@ -611,20 +657,23 @@ mod tests {
             let (client, server) = tokio::io::duplex(64 * 1024);
             let proof = proof.clone();
             tokio::spawn(async move {
-                let (reader, mut writer) = tokio::io::split(server);
-                let mut reader = FrameReader::new(reader, max_frame(LIMIT));
-                write_frame(&mut writer, &Frame::Challenge { nonce: [1; 32] })
-                    .await
-                    .unwrap();
-                let _hello = reader.next().await;
-                let hello_ok = Frame::HelloOk {
-                    version: 1,
-                    hub_incarnation: 7,
-                    max_payload: 1024,
-                    proof,
-                };
-                write_frame(&mut writer, &hello_ok).await.unwrap();
+                let (mut reader, _writer) = answer_hello(server, proof).await;
                 while let Ok(Some(_)) = reader.next().await {}
+            });
+            ready(Ok(client))
+        }
+    }
+
+    /// A hub that answers HELLO, then neither reads nor writes again.
+    fn frozen_hub(
+        dials: Dials,
+    ) -> impl FnMut() -> Ready<io::Result<DuplexStream>> + Send + 'static {
+        move || {
+            lock(&dials).push(Instant::now());
+            let (client, server) = tokio::io::duplex(4096);
+            tokio::spawn(async move {
+                let _held = answer_hello(server, Bytes::new()).await;
+                std::future::pending::<()>().await;
             });
             ready(Ok(client))
         }
@@ -752,6 +801,38 @@ mod tests {
             gap >= twenty && gap < twenty + Duration::from_secs(1),
             "{gap:?}"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn client_reconnects_within_twenty_seconds_when_the_hub_stops_reading() {
+        let dials = Dials::default();
+        let client = HubClient::start(frozen_hub(dials.clone()), link(None), 16);
+        assert!(client.wait_connected(Duration::from_secs(5)).await);
+
+        let payload = Bytes::from(vec![0; 1024]);
+        for _ in 0..300 {
+            client
+                .publish(&subject("a"), payload.clone())
+                .await
+                .unwrap();
+        }
+        let redialled = async {
+            while lock(&dials).len() < 2 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        };
+        timeout(Duration::from_secs(60), redialled)
+            .await
+            .expect("the client never noticed the hub stopped reading");
+
+        let gap = {
+            let dials = lock(&dials);
+            dials[1] - dials[0]
+        };
+        assert!(gap < Duration::from_secs(21), "{gap:?}");
+        timeout(Duration::from_secs(21), client.close())
+            .await
+            .expect("close hung on a hub that stopped reading");
     }
 
     #[tokio::test(start_paused = true)]
