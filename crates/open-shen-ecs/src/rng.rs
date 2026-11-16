@@ -30,7 +30,10 @@ impl WorldRng {
     /// Panics when `start > end`, like `rand`'s `random_range`.
     pub fn range(&mut self, range: RangeInclusive<u32>) -> u32 {
         let (start, end) = range.into_inner();
-        assert!(start <= end, "WorldRng::range on an empty range {start}..={end}");
+        assert!(
+            start <= end,
+            "WorldRng::range on an empty range {start}..={end}"
+        );
         let span = u64::from(end - start) + 1;
         let offset = self.below_u64(span);
         start + u32::try_from(offset).expect("offset stays under end - start + 1")
