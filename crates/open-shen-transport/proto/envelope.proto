@@ -2,7 +2,7 @@ syntax = "proto3";
 package open_shen.transport;
 
 enum ReplyStatus {
-  REPLY_STATUS_OK = 0;          // also used by every non-reply message
+  REPLY_STATUS_OK = 0;          // every non-reply message carries it, so 0 is OK, not _NONE
   REPLY_STATUS_BAD_REQUEST = 1; // body failed to decode or failed validation
   REPLY_STATUS_INTERNAL = 2;    // handler error
   REPLY_STATUS_UNAVAILABLE = 3; // handler is shutting down or overloaded
