@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
 use mlua::{Function, HookTriggers, Lua, Table, Value, VmState};
 use open_shen_types::{BlockId, GroupId, MainQuestId, SceneId};
@@ -45,6 +45,8 @@ pub enum ChunkKey {
 pub const ENVS_REGISTRY: &str = "open_shen.envs";
 
 const HOOK_INTERVAL: u32 = 1000;
+
+static ODD_RETURNS: AtomicU32 = AtomicU32::new(0);
 
 struct LoadedChunk {
     path: String,
@@ -236,10 +238,13 @@ impl Vm {
             Value::Integer(value) => Ok(value),
             Value::Number(value) if value.fract() == 0.0 => Ok(value as i64),
             other => {
-                warn!(
-                    "{key:?}: {function} returned a {}, read as 0",
-                    other.type_name()
-                );
+                let count = ODD_RETURNS.fetch_add(1, Ordering::Relaxed) + 1;
+                if count == 1 || count.is_power_of_two() {
+                    warn!(
+                        "{key:?}: {function} returned a {}, read as 0 ({count} so far)",
+                        other.type_name()
+                    );
+                }
                 Ok(0)
             }
         }
