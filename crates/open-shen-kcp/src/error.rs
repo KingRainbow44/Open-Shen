@@ -10,7 +10,7 @@ pub enum KcpError {
     EmptyMessage,
 }
 
-/// Why an inbound datagram was dropped; never an error to the caller, only a counter.
+/// Why a whole inbound datagram, or one segment of it, was dropped; only ever a counter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rejection {
     TooShort,
@@ -22,7 +22,7 @@ pub enum Rejection {
     BadLength,
     CheckCode, // counted, but the datagram is still accepted until enforcement is on
     UnsupportedCmd,
-    OutsideWindow, // a push at or past `rcv_nxt + receive_window`
+    OutsideWindow, // a push at or past `rcv_nxt + receive_window`, skipped alone
 }
 
 impl Rejection {

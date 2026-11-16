@@ -11,10 +11,14 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 
 - `clock.rs`: `millis_since`, an `Instant` as KCP's wrapping u32 millisecond `ts`.
 - `config.rs`: `KcpConfig` (MTU, windows, idle timeout, session and connect limits, wait-send
-  limit, `pin_peer_address`) and the fixed `nodelay` constants.
+  limit, `pin_peer_address`, `max_pending_sessions`, `cap_push_length`) and the fixed `nodelay`
+  constants.
 - `control.rs`: `Control`, one session's ARQ state ported from Starlight's `Kcp`: message mode,
   `nodelay`, no cwnd, atomic datagram validation, `LinkState` that clears on the late ack.
-- `error.rs`: `KcpError` for callers, `Rejection` for dropped inbound datagrams.
+  - [ ] **In-game:** with `cap_push_length` on, log in and play for ten minutes; no disconnect,
+    and the `BadLength` count in `KcpServer::rejections()` stays at 0.
+- `error.rs`: `KcpError` for callers, `Rejection` for dropped inbound datagrams and
+  segments.
 - `handshake.rs`: `Handshake`, the 20-byte connect, establish and disconnect frames, and their
   magics.
 - `lib.rs`: Re-exports only.

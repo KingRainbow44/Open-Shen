@@ -275,6 +275,13 @@ impl KcpServer {
             self.queue_frame(from, Handshake::Establish { conv, token, data });
             return;
         }
+        if self
+            .config
+            .max_pending_sessions
+            .is_some_and(|max| self.pending.len() >= max)
+        {
+            return;
+        }
         let conv = self.random_conv();
         let token = Token::new(token).unwrap_or_else(|| self.random_token());
         let session = Session {
@@ -364,11 +371,18 @@ impl KcpServer {
         if let Some(pending_from) = session.pending_from.take() {
             self.pending.remove(&pending_from);
         }
-        let mismatches = &mut self.rejections[Rejection::CheckCode as usize];
-        let previous = *mismatches;
-        *mismatches += session.control.take_check_code_mismatches();
-        if previous.checked_ilog2() != mismatches.checked_ilog2() {
-            debug!("check code mismatch from {from} ({mismatches} so far)");
+        let flagged = [
+            (
+                Rejection::CheckCode,
+                session.control.take_check_code_mismatches(),
+            ),
+            (
+                Rejection::OutsideWindow,
+                session.control.take_outside_window(),
+            ),
+        ];
+        for (rejection, segments) in flagged {
+            count_segments(&mut self.rejections, rejection, segments, from);
         }
 
         // Acks leave now, not on the next tick: the 7.x client shows its ping from them.
@@ -453,6 +467,21 @@ impl CloseCause {
     }
 }
 
+/// Counts flagged segments of an accepted datagram, logging at each power of two.
+fn count_segments(
+    rejections: &mut [u64; Rejection::ALL.len()],
+    rejection: Rejection,
+    segments: u64,
+    from: SocketAddr,
+) {
+    let count = &mut rejections[rejection as usize];
+    let previous = *count;
+    *count += segments;
+    if previous.checked_ilog2() != count.checked_ilog2() {
+        debug!("flagged a segment from {from}: {rejection:?} ({count} so far)");
+    }
+}
+
 fn transmit_to(transmits: &mut VecDeque<Transmit>, to: SocketAddr) -> impl FnMut(&[u8]) + '_ {
     move |payload| {
         transmits.push_back(Transmit {
@@ -470,6 +499,7 @@ mod tests {
 
     use super::*;
     use crate::handshake::CONNECT_DATA;
+    use crate::segment::{Command, SegmentHeader};
 
     const A: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 5000);
     const B: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 6000);
@@ -1002,5 +1032,61 @@ mod tests {
             harness.server.stats(conv).unwrap().form,
             Some(HeaderForm::Checked)
         );
+    }
+
+    #[test]
+    fn push_outside_the_receive_window_counts_as_outside_window() {
+        let mut harness = Harness::new();
+        let (conv, token) = harness.connect(A);
+        let mut client = client(conv.get(), token.get());
+        let header = SegmentHeader {
+            conv: conv.get(),
+            token: token.get(),
+            cmd: Command::Push,
+            frg: 0,
+            wnd: 256,
+            ts: 0,
+            sn: 300,
+            una: 0,
+        };
+        let mut datagram = sent(&mut client, b"hello").remove(0);
+        header.encode(HeaderForm::Checked, b"far", &mut datagram);
+        harness.deliver(10, A, &[datagram]);
+        assert_eq!(harness.rejected(Rejection::OutsideWindow), 1);
+        let message = KcpEvent::Message {
+            conv,
+            message: b"hello".to_vec(),
+        };
+        assert_eq!(harness.events()[1..], [message]);
+    }
+
+    fn pending_capped_at_one() -> Harness {
+        Harness::with(KcpConfig {
+            max_pending_sessions: Some(1),
+            ..KcpConfig::default()
+        })
+    }
+
+    #[test]
+    fn pending_cap_drops_new_connects_but_answers_a_pending_peer() {
+        let mut harness = pending_capped_at_one();
+        let first = harness.connect(A);
+        harness.send_connect(0, B, 0, CONNECT_DATA);
+        assert!(harness.transmits().is_empty());
+        assert_eq!(harness.connect(A), first);
+        assert_eq!(harness.server.len(), 1);
+        assert_eq!(harness.events().len(), 1);
+    }
+
+    #[test]
+    fn pending_slot_frees_once_the_session_sends_a_segment() {
+        let mut harness = pending_capped_at_one();
+        let (_, mut client) = harness.connected_client(A);
+        harness.send_connect(0, B, 0, CONNECT_DATA);
+        assert_eq!(harness.server.len(), 1);
+        harness.deliver(10, A, &sent(&mut client, b"here"));
+        harness.transmits();
+        harness.connect(B);
+        assert_eq!(harness.server.len(), 2);
     }
 }
