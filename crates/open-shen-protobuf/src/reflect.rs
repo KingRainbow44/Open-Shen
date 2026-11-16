@@ -762,7 +762,7 @@ impl RemapState {
     pub fn publish(&self, schema: Arc<LoadedSchema>, changed: &[u32]) {
         let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);
         *current = Some(schema);
-        // Gates open only after the schema is in place, so a remapped message never sees None.
+        // Gates open after the schema lands; only a racing `clear` can show a reader None.
         for &message in changed {
             if let Some(gate) = self.gates.get(message as usize) {
                 gate.store(true, Ordering::Relaxed);
