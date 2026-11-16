@@ -47,7 +47,12 @@ pub fn read_dir<T: DeserializeOwned>(
     let mut files = Vec::with_capacity(names.len());
     let mut errors = Vec::new();
     for name in names {
-        match read_json(pack, &format!("{directory}/{name}")) {
+        let relative = if directory.is_empty() {
+            name.clone()
+        } else {
+            format!("{directory}/{name}")
+        };
+        match read_json(pack, &relative) {
             Ok(value) => files.push((name, value)),
             Err(error) => errors.push(error),
         }
@@ -204,6 +209,21 @@ mod tests {
         let expected = [("a.json", 1), ("b.json", 2), ("c.json", 3)]
             .map(|(name, id)| (name.to_owned(), Row { id }));
         assert_eq!(files, expected);
+    }
+
+    #[test]
+    fn read_dir_of_the_pack_root_reads_inside_the_pack() {
+        let temp = TempPack::new("dir-root", &[("a.json", "{\"id\": 1}")]);
+
+        for directory in ["", "/"] {
+            let files: Vec<(String, Row)> = read_dir(&temp.pack, directory).unwrap();
+
+            assert_eq!(
+                files,
+                [("a.json".to_owned(), Row { id: 1 })],
+                "{directory:?}"
+            );
+        }
     }
 
     #[test]
