@@ -1184,3 +1184,6 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   hop, and 038's Caddy replaces the header) and moving the Turnstile secret to a file (this plan
   allows it inline); both are open questions. No action for the shared `Cargo.toml` and
   `Cargo.lock` merge, which the critique found clean. Gate passed.
+- [11-16-2026] (12:29:01) From 011's agent, on the human's answer to the reply-error conflict:
+  `CreateAccountRsp` gains `string reason = 3` and the failure mapping puts the `FAIL` text there,
+  never in the envelope error. No sdk code built those replies yet, so no code changed.

@@ -456,3 +456,7 @@ None.
   `open-shen-common` whose build script resolves the common import through
   `InternalBuild::from_cargo_env`. Saw its build fail with the `proto_dir` key renamed and with
   `links` renamed.
+- [11-16-2026] (12:29:01) From 011's agent, on the human's answers: `ReplyStatus` value 0 stays
+  `REPLY_STATUS_OK` as the one exception to the `<ENUM>_NONE` rule; a reply that needs text gets a
+  `string reason` field; `PingReq` and `PingRsp` live in the common package, built in
+  `common.proto` with its lock reblessed.

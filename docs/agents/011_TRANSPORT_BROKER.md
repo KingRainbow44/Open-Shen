@@ -954,7 +954,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 ## Tasks
 
-- [ ] Add workspace dependencies (`tokio`, `bytes`, `thiserror`, `tracing`, `rand`, `serde`) in
+- [x] Add workspace dependencies (`tokio`, `bytes`, `thiserror`, `tracing`, `rand`, `serde`) in
   sorted position and wire `open-shen-transport`'s `Cargo.toml` to them and to `open-shen-common`.
 - [x] `identity.rs`: write the identity tests with `todo!()` bodies, watch them fail, implement.
 - [x] `subject.rs`: write the grammar tests, watch them fail, implement `Subject`, `QueueGroup`,
@@ -965,13 +965,13 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   scope tests.
 - [x] `error.rs` and `broker.rs` skeleton: the `Backend` enum with the in-process variant only,
   methods returning `todo!()`; land once `012_TRANSPORT_BACKENDS` task "in-process backend" is in.
-- [ ] Broker-level behaviour tests listed above against the in-process backend; implement
+- [x] Broker-level behaviour tests listed above against the in-process backend; implement
   `publish`, `request`, `subscribe`, `serve`, `Responder`, `serve_ping` until green.
-- [ ] `catalogue.rs`: add `server::PING` and the uniqueness test; every other constant arrives
+- [x] `catalogue.rs`: add `server::PING` and the uniqueness test; every other constant arrives
   with the plan that owns it.
 - [x] `metrics.rs`: the names above, recorded from `broker.rs` and `incoming.rs`, with the
   counting test.
-- [ ] Run the full gate from `rust.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
@@ -1036,3 +1036,19 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [11-16-2026] (11:58:58) Review fixes. `failed_requests_are_counted_by_reason` also pins
   `broker_sent_total`, so dropping the pre-send size check now fails it. Mapping an unknown reply
   status to `FailStatus::Internal` is open question 4.
+- [11-16-2026] (12:29:01) Built the answers to the old open questions 1 to 3 and the 011/023
+  reply-error conflict. `Incarnation` holds a `NonZeroU64` with `Incarnation::new`; `decode_header`
+  refuses a zero incarnation with `EnvelopeError::ZeroIncarnation`. `KindRpc` in `typed.rs`,
+  `catalogue.rs` with `server::PING`, `PingReq` and `PingRsp` in `open-shen-common` (lock
+  reblessed), which `open-shen-transport` now depends on, and `Broker::serve_ping`, its uptime
+  counted from the `Broker`'s construction. Seen failing on `todo!()` first:
+  `incarnation_zero_is_rejected`, `envelope_rejects_a_zero_sender_incarnation`,
+  `ping_routes_take_the_kind_per_call`, `every_catalogue_subject_is_valid_and_unique`,
+  `serve_ping_answers_on_the_instance_ping_subject`, `serve_ping_fails_for_a_global_kind`; the
+  common lock test failed before the rebless. Full gate passed on the whole workspace.
+- Deviations: `uptime` is `uptime_ms` by 010's duration rule, and `PingRsp` has no retcode (open
+  question 2). `catalogue.rs` holds only `server::PING`; every other line arrives with its owning
+  plan, the `G.sdk.*` ones with 023's `proto/sdk.proto` task.
+  `no_catalogue_operation_starts_with_a_partition_shaped_word` is
+  `an_operation_never_starts_with_a_partition_shaped_word` in `subject.rs`, since the grammar
+  refuses such an operation before any constant can render one.
