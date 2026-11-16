@@ -1,0 +1,15 @@
+# open_shen.transport; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message Envelope
+  field 1 sender_kind uint32 implicit
+  field 2 sender_id uint32 implicit
+  field 3 sender_incarnation fixed64 implicit
+  field 4 sender_region string implicit
+  field 5 trace_id fixed64 implicit
+  field 6 uid uint32 implicit
+  field 7 status ReplyStatus implicit
+  field 8 error string implicit
+enum ReplyStatus
+  value 0 REPLY_STATUS_OK
+  value 1 REPLY_STATUS_BAD_REQUEST
+  value 2 REPLY_STATUS_INTERNAL
+  value 3 REPLY_STATUS_UNAVAILABLE
