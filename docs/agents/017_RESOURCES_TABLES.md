@@ -593,11 +593,11 @@ In-game checks:
   including the rows and fields listed under "Rows and fields other plans declare".
 - [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
   binout rename table maps their keys; blocked until then.
-- [ ] M1 (human answers): `PathHashIndex::from_rows` and the `ResourcePack` slot that
+- [x] M1 (human answers): `PathHashIndex::from_rows` and the `ResourcePack` slot that
   `load` fills, tests first.
-- [ ] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
+- [x] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
   `Table<PlayerLevelRow>` replaces it.
-- [ ] M1 (human answers): pin that `Many` lists every fitting name with a test.
+- [x] M1 (human answers): pin that `Many` lists every fitting name with a test.
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
 
@@ -649,3 +649,10 @@ None.
   extra `AvatarTables` fields). Left for the plan owners: `player_level_for_exp` (cumulative exp,
   no cap) and 054's `apply_exp` over a `PlayerLevelTable` describe the same walk two ways; and
   `PathHashIndex` still has no public constructor or `ResourcePack` slot. Gate passes.
+- [11-16-2026] (12:38:36) Human answers applied. `PathHashIndex` gains the public `PathHashRow`
+  and `from_rows`, and `ResourcePack` a `path_hashes` slot that `load` fills from
+  `Index/PathHash.json` (required) on its own thread whatever areas are asked for; `for_tests`
+  starts it empty and `set_path_hashes` replaces it. `player_level_for_exp` and its tests are
+  gone; 054's `apply_exp` now takes `&Table<PlayerLevelRow>`. A test pins that `Many` lists every
+  fitting name. The built 7.2.0 pack (6,067 path entries, no duplicate hash) passes
+  `the_real_pack_loads_without_errors` in 0.46 s. Gate passes.
