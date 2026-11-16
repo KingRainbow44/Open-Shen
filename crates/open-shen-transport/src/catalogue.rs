@@ -81,37 +81,53 @@ mod tests {
         let regional = ServiceKind::ALL
             .into_iter()
             .filter(|kind| !kind.is_global());
-        let mut subjects: Vec<Subject> = regional
+        regional
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
-            .collect();
-        subjects.push(dbgate::PLAYER_UID.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_LOAD.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_SAVE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_FIND.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_IMPORT.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_BAN.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_UNBAN.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_DELETE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::PLAYER_REACTIVATE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::BLOCK_LOAD.to(&dev).unwrap().subject);
-        subjects.push(dbgate::BLOCK_SAVE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::BLOCK_DELETE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::HOME_LOAD.to(&dev).unwrap().subject);
-        subjects.push(dbgate::HOME_SAVE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::OFFLINE_OP_APPEND.to(&dev).unwrap().subject);
-        subjects.push(dbgate::OFFLINE_OP_LIST.to(&dev).unwrap().subject);
-        subjects.push(dbgate::OFFLINE_OP_TRIM.to(&dev).unwrap().subject);
-        subjects.push(dbgate::OFFLINE_OP_PARK.to(&dev).unwrap().subject);
-        subjects.push(dbgate::OFFLINE_OP_DEAD_LIST.to(&dev).unwrap().subject);
-        subjects.push(dbgate::OFFLINE_OP_DEAD_DELETE.to(&dev).unwrap().subject);
-        subjects.push(dbgate::GACHA_APPEND.to(&dev).unwrap().subject);
-        subjects.push(dbgate::GACHA_LIST.to(&dev).unwrap().subject);
-        subjects
+            .collect()
+    }
+
+    fn dbgate_subjects() -> Vec<Subject> {
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        vec![
+            dbgate::PLAYER_UID.to(&dev).unwrap().subject,
+            dbgate::PLAYER_LOAD.to(&dev).unwrap().subject,
+            dbgate::PLAYER_SAVE.to(&dev).unwrap().subject,
+            dbgate::PLAYER_FIND.to(&dev).unwrap().subject,
+            dbgate::PLAYER_IMPORT.to(&dev).unwrap().subject,
+            dbgate::PLAYER_BAN.to(&dev).unwrap().subject,
+            dbgate::PLAYER_UNBAN.to(&dev).unwrap().subject,
+            dbgate::PLAYER_DELETE.to(&dev).unwrap().subject,
+            dbgate::PLAYER_REACTIVATE.to(&dev).unwrap().subject,
+            dbgate::BLOCK_LOAD.to(&dev).unwrap().subject,
+            dbgate::BLOCK_SAVE.to(&dev).unwrap().subject,
+            dbgate::BLOCK_DELETE.to(&dev).unwrap().subject,
+            dbgate::HOME_LOAD.to(&dev).unwrap().subject,
+            dbgate::HOME_SAVE.to(&dev).unwrap().subject,
+            dbgate::OFFLINE_OP_APPEND.to(&dev).unwrap().subject,
+            dbgate::OFFLINE_OP_LIST.to(&dev).unwrap().subject,
+            dbgate::OFFLINE_OP_TRIM.to(&dev).unwrap().subject,
+            dbgate::OFFLINE_OP_PARK.to(&dev).unwrap().subject,
+            dbgate::OFFLINE_OP_DEAD_LIST.to(&dev).unwrap().subject,
+            dbgate::OFFLINE_OP_DEAD_DELETE.to(&dev).unwrap().subject,
+            dbgate::GACHA_APPEND.to(&dev).unwrap().subject,
+            dbgate::GACHA_LIST.to(&dev).unwrap().subject,
+        ]
     }
 
     #[test]
     fn every_catalogue_subject_is_valid_and_unique() {
         let subjects = catalogue_subjects();
+        let unique: HashSet<_> = subjects.iter().collect();
+        assert_eq!(unique.len(), subjects.len());
+        for subject in &subjects {
+            assert_eq!(&Subject::parse(subject.as_str()).unwrap(), subject);
+        }
+    }
+
+    #[test]
+    fn every_dbgate_subject_is_valid_and_unique_in_the_catalogue() {
+        let mut subjects = catalogue_subjects();
+        subjects.extend(dbgate_subjects());
         let unique: HashSet<_> = subjects.iter().collect();
         assert_eq!(unique.len(), subjects.len());
         for subject in &subjects {
