@@ -311,6 +311,7 @@ suite!(
         parked_ops_do_not_count_toward_the_pending_limit,
         purging_a_player_removes_its_dead_offline_ops,
         an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue,
+        a_trim_past_the_queue_raises_the_trim_mark_to_upto,
         a_repeat_delete_keeps_the_first_grace,
         an_email_shaped_name_names_only_one_account,
         renaming_an_account_onto_another_accounts_email_is_refused,
@@ -1375,6 +1376,21 @@ async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &T
     assert_eq!(trimmed, (1, 1));
 }
 
+async fn a_trim_past_the_queue_raises_the_trim_mark_to_upto(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 2).await;
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(5), &[], UnixMillis(5))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (2, 0));
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(6));
+}
+
 async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 5).await;
@@ -1429,13 +1445,13 @@ async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
         .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
         .await
         .unwrap();
-    assert_eq!(next, OfflineOpSeq(7));
+    assert_eq!(next, OfflineOpSeq(12));
     let live = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
         .unwrap();
     let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
-    assert_eq!(seqs, [OfflineOpSeq(6), OfflineOpSeq(7)]);
+    assert_eq!(seqs, [OfflineOpSeq(11), OfflineOpSeq(12)]);
 }
 
 async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
