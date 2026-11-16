@@ -1765,6 +1765,7 @@ name = "open-shen-bootstrap"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "open-shen-bootstrap",
  "serde",
  "thiserror",
  "tokio",
