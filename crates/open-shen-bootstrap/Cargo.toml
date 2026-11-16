@@ -10,6 +10,7 @@ http = ["dep:axum", "tokio/net"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
+open-shen-transport = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "signal"] }
