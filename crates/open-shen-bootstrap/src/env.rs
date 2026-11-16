@@ -17,15 +17,12 @@ pub(crate) fn apply_env(
 ) -> Result<Vec<String>, EnvError> {
     let mut overrides: Vec<_> = env
         .into_iter()
-        .filter(|(var, _)| var.starts_with(ENV_PREFIX))
+        .filter_map(|(var, raw)| Some((key_segments(&var)?, var, raw)))
         .collect();
+    // By lowercased key, so `OPEN_SHEN__game` still sorts before `OPEN_SHEN__GAME__B`.
     overrides.sort();
     let mut keys = Vec::with_capacity(overrides.len());
-    for (var, raw) in overrides {
-        let segments: Vec<String> = var[ENV_PREFIX.len()..]
-            .split("__")
-            .map(str::to_lowercase)
-            .collect();
+    for (segments, var, raw) in overrides {
         if segments.iter().any(String::is_empty) {
             return Err(EnvError::EmptySegment { var });
         }
@@ -35,6 +32,11 @@ pub(crate) fn apply_env(
         keys.push(segments.join("."));
     }
     Ok(keys)
+}
+
+fn key_segments(var: &str) -> Option<Vec<String>> {
+    let key = var.strip_prefix(ENV_PREFIX)?;
+    Some(key.split("__").map(str::to_lowercase).collect())
 }
 
 /// `Err` carries the dotted path of the non-table value in the way.
@@ -186,6 +188,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(root["game"]["a"], Value::Integer(1));
+        assert_eq!(root["game"]["b"], Value::Integer(2));
+        assert_eq!(keys, ["game", "game.b"]);
+    }
+
+    #[test]
+    fn env_overrides_apply_in_lowercased_key_order_whatever_the_case() {
+        let (root, keys) = overlay(
+            "",
+            &[
+                ("OPEN_SHEN__GAME__B", "2"),
+                ("OPEN_SHEN__game", "{ a = 1, b = 1 }"),
+            ],
+        )
+        .unwrap();
         assert_eq!(root["game"]["b"], Value::Integer(2));
         assert_eq!(keys, ["game", "game.b"]);
     }
