@@ -1,0 +1,37 @@
+use open_shen_types::{AccountId, Uid};
+
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+use crate::Backend;
+use crate::BlobError;
+
+#[derive(Debug, thiserror::Error)]
+pub enum DataError {
+    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[error("database: {0}")]
+    Sql(#[from] sqlx::Error),
+    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[error("migration: {0}")]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error("database url `{0}` has no supported scheme")]
+    UnsupportedUrl(String),
+    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[error("backend {0:?} is not compiled into this binary")]
+    BackendDisabled(Backend),
+    #[error("username `{0}` is taken")]
+    UsernameTaken(String),
+    #[error("email `{0}` is taken")]
+    EmailTaken(String),
+    #[error("uid allocation for account {0} lost the race 8 times")]
+    UidAllocationFailed(AccountId),
+    #[error("offline op queue for uid {0} is full")]
+    OfflineQueueFull(Uid),
+    #[error("{table} row {key}: column {column} holds {detail}")]
+    Corrupt {
+        table: &'static str,
+        key: String,
+        column: &'static str,
+        detail: String,
+    },
+    #[error("blob: {0}")]
+    Blob(#[from] BlobError),
+}
