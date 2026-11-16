@@ -2,7 +2,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 #[cfg(unix)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use rustls::pki_types::ServerName;
@@ -12,6 +12,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::mpsc;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
+#[cfg(unix)]
+use tracing::{debug, warn};
 
 use crate::identity::{Region, ServerId};
 use crate::in_process::{InProcessBus, TunnelSlot};
@@ -119,7 +121,7 @@ impl TunnelEndpoint {
                 acceptor: TlsAcceptor::from(identity.server_config()),
             }),
             #[cfg(unix)]
-            Self::Unix(path) => Ok(Bound::Unix(UnixListener::bind(path)?)),
+            Self::Unix(path) => Ok(Bound::Unix(UnixSocket::bind(path).await?)),
             Self::Memory { region, game } => {
                 let bus = bus.ok_or_else(|| TunnelError::BadEndpoint(self.to_string()))?;
                 let (sender, streams) = mpsc::channel(MEMORY_BACKLOG);
@@ -150,11 +152,56 @@ pub(crate) enum Bound {
         acceptor: TlsAcceptor,
     },
     #[cfg(unix)]
-    Unix(UnixListener),
+    Unix(UnixSocket),
     Memory {
         streams: mpsc::Receiver<DuplexStream>,
         _slot: TunnelSlot,
     },
+}
+
+/// Removes its socket file on drop, so a restarted game can bind the same path.
+#[cfg(unix)]
+pub(crate) struct UnixSocket {
+    listener: UnixListener,
+    path: PathBuf,
+}
+
+#[cfg(unix)]
+impl UnixSocket {
+    /// Takes over a stale socket file a crashed game left, never a live one or a regular file.
+    async fn bind(path: &Path) -> io::Result<Self> {
+        use std::os::unix::fs::FileTypeExt;
+
+        if path.exists() {
+            match UnixStream::connect(path).await {
+                Ok(_) => return Err(io::ErrorKind::AddrInUse.into()),
+                Err(error) if error.kind() != io::ErrorKind::ConnectionRefused => {
+                    return Err(error);
+                }
+                Err(_) => {}
+            }
+            if !std::fs::symlink_metadata(path)?.file_type().is_socket() {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            debug!("removing the stale tunnel socket {}", path.display());
+            std::fs::remove_file(path)?;
+        }
+        let listener = UnixListener::bind(path)?;
+        let path = path.to_owned();
+        Ok(Self { listener, path })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for UnixSocket {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.path) {
+            warn!(
+                "could not remove the tunnel socket {}: {error}",
+                self.path.display()
+            );
+        }
+    }
 }
 
 /// An accepted stream whose TLS handshake, if any, runs on the connection's own task.
@@ -182,8 +229,8 @@ impl Bound {
                 Ok(Accepted::Tls(stream, acceptor.clone()))
             }
             #[cfg(unix)]
-            Self::Unix(listener) => {
-                let (stream, _) = listener.accept().await?;
+            Self::Unix(socket) => {
+                let (stream, _) = socket.listener.accept().await?;
                 Ok(Accepted::Plain(Box::new(stream)))
             }
             Self::Memory { streams, .. } => match streams.recv().await {
@@ -233,6 +280,53 @@ mod tests {
             TunnelEndpoint::Unix(PathBuf::from("/run/open-shen/game-1.sock"))
         );
         assert_eq!(endpoint.to_string(), "unix:/run/open-shen/game-1.sock");
+    }
+
+    #[cfg(unix)]
+    fn socket_path(name: &str) -> PathBuf {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let unique = NEXT.fetch_add(1, Ordering::Relaxed);
+        let process = std::process::id();
+        std::env::temp_dir().join(format!("open-shen-tunnel-{process}-{name}-{unique}.sock"))
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_unix_endpoint_binds_again_after_its_listener_is_dropped() {
+        let identity = TunnelIdentity::generate().unwrap();
+        let path = socket_path("rebind");
+        let endpoint = TunnelEndpoint::Unix(path.clone());
+        drop(endpoint.bind(None, &identity).await.unwrap());
+        assert!(!path.exists(), "the dropped listener left its socket file");
+        drop(endpoint.bind(None, &identity).await.unwrap());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_stale_unix_socket_file_is_replaced() {
+        let identity = TunnelIdentity::generate().unwrap();
+        let path = socket_path("stale");
+        drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+        let endpoint = TunnelEndpoint::Unix(path.clone());
+        let _bound = endpoint.bind(None, &identity).await.unwrap();
+        UnixStream::connect(&path).await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_live_unix_socket_is_left_to_its_listener() {
+        let identity = TunnelIdentity::generate().unwrap();
+        let path = socket_path("live");
+        let endpoint = TunnelEndpoint::Unix(path.clone());
+        let _first = endpoint.bind(None, &identity).await.unwrap();
+        let second = endpoint.bind(None, &identity).await;
+        assert!(matches!(
+            second,
+            Err(TunnelError::Io(error)) if error.kind() == io::ErrorKind::AddrInUse
+        ));
+        UnixStream::connect(&path).await.unwrap();
     }
 
     #[test]
