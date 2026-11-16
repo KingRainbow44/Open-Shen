@@ -22,7 +22,9 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         let outcome = match &site.resolution {
             Resolution::Found { rva, candidate } => format!("ok {rva:#x} (candidate {candidate})"),
             Resolution::Missing => "MISSING".to_string(),
-            Resolution::Ambiguous { rvas } => format!("AMBIGUOUS {rvas:#x?}"),
+            Resolution::Ambiguous { candidate, rvas } => {
+                format!("AMBIGUOUS {rvas:#x?} (candidate {candidate})")
+            }
         };
         println!(
             "{:?} ({:?}, {}): {outcome}",

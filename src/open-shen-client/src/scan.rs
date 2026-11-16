@@ -14,7 +14,7 @@ pub struct SectionView<'a> {
 pub enum Resolution {
     Found { rva: u32, candidate: usize },
     Missing,
-    Ambiguous { rvas: Vec<u32> },
+    Ambiguous { candidate: usize, rvas: Vec<u32> },
 }
 
 #[derive(Debug)]
@@ -46,17 +46,18 @@ pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
                 };
             }
             _ => {
-                ambiguous.get_or_insert_with(|| {
-                    starts
+                ambiguous.get_or_insert_with(|| Resolution::Ambiguous {
+                    candidate,
+                    rvas: starts
                         .iter()
                         .take(AMBIGUOUS_RVAS_SHOWN)
                         .map(|&start| rva(start))
-                        .collect()
+                        .collect(),
                 });
             }
         }
     }
-    ambiguous.map_or(Resolution::Missing, |rvas| Resolution::Ambiguous { rvas })
+    ambiguous.unwrap_or(Resolution::Missing)
 }
 
 impl ScanReport {
@@ -157,9 +158,18 @@ mod tests {
         assert_eq!(
             resolution,
             Resolution::Ambiguous {
+                candidate: 0,
                 rvas: vec![0x100b, 0x100e]
             }
         );
+        let later = Signature {
+            candidates: &["de ad be ef", "cc cc"],
+            ..MID
+        };
+        assert!(matches!(
+            resolve(&VIEW, &later),
+            Resolution::Ambiguous { candidate: 1, .. }
+        ));
     }
 
     #[test]
