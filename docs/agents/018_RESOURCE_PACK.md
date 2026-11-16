@@ -115,6 +115,12 @@ provenance in `overlay/README.md`, and its project and path are never written in
 
 ### Pack format 1 (SPEC.md)
 
+The converted format stays (human: "Converted pack format is looking fine"). It keeps the
+community dump's folder names (`ExcelBinOutput`, `BinOutput`, `Scripts`) but not their contents:
+keys are renamed, digit-string hashes become numbers, split tables are merged, and `Index/`,
+`Server/`, `pack.toml` and `report.json` are its own. A pack is therefore not a drop-in
+Grasscutter or AstaPS resource folder, nor one of those a pack.
+
 ```
 packs/<version>/
   pack.toml
@@ -134,7 +140,7 @@ packs/<version>/
 ```toml
 [pack]
 format = 1
-format_minor = 1
+format_minor = 2
 client_version = "7.2.0"
 built_at = "2026-11-16T00:00:00Z"
 builder = "open-shen-pack 0.1.0"
@@ -155,9 +161,11 @@ Rules for every JSON file in a pack:
 5. A table split across `<Table>_0.json`, `<Table>_1.json` in the dump (7.2: `TalkExcelConfigData`)
    is one file, rows concatenated in suffix order.
 
-Compatibility: adding a file, a folder or a field is a `format_minor` bump; renaming, removing or
-changing the type of anything the reader reads is a `format` bump, which needs a server release
-that accepts it (016's pin).
+Compatibility: adding a file, a folder, a field, an `Index/PathHash.json` source or an
+`Index/Names` kind is a `format_minor` bump; renaming, removing or changing the type of anything
+the reader reads is a `format` bump, which needs a server release that accepts it (016's pin). A
+reader keeps a path index entry whose `source` it does not know and drops a name row whose `kind`
+it does not know.
 
 ### JSON, not a binary format (agent)
 
@@ -177,7 +185,7 @@ curated data and need a converter for every inspection. A binary format can come
   in `WeaponExcelConfigData`.
 - `names/binout/<version>/<path>.json`: the same shape, applied at every depth of the binout
   file or of every file in the folder at `<path>` (agent). Obfuscated binout names change between
-  client versions (Starlight (kitkat-multiverse)'s 7.0 fallback names do not occur in 7.2), so
+  client versions (Starlight's 7.0 fallback names do not occur in 7.2), so
   these maps are per version. The 7.2 rename table for `LevelEntity` (66 files, every key except
   `$type` obfuscated) and `Common/ConfigGlobalCombat.json` (`defaultAbilities.IJAKKGBINDD` ->
   `defaultTeamAbilities`, whose values are `TeamAbility_*` names; `ECKEKIALKKH`, `DGMMHCBBEJK`)
@@ -229,20 +237,52 @@ entry exists its consumer runs on its configured fallback.
 ### Path index
 
 `Index/PathHash.json` is an array of `{ "hash": <u64>, "path": "<pack-relative path>",
-"source": "file_name" | "name_map" | "convention" }`, sorted by hash:
+"source": "path" | "file_name" | "name_map" | "convention" }`, sorted by hash. The hashes are the
+client's own (human: compute the real path hashes, convention only as a marked fallback):
 
-- `file_name`: a file named `<u64>.json` in the dump; the hash is its stem.
-- `name_map`: from `names/paths.json`.
-- `convention`: an excel row whose hash field (for monsters `combatConfigHash`) matches no file,
-  while the file named by the client's own convention (`ConfigMonster_<monsterName>.json`)
-  exists. In 7.2, of 3,518 monster rows, 1,335 resolve by file name and 1,047 by convention. Further
-  conventions, after Starlight (kitkat-multiverse) on 7.0: a monster tries
-  `ConfigMonster_<monsterName>_<id>.json` before `ConfigMonster_<monsterName>.json`, and an avatar
-  `ConfigAvatar_<last _ segment of iconName>.json`, since several avatar rows share one `name`.
-  A convention is used only when the hash path fails; `report.json` counts each kind.
+- The client's path hash of a binout file is the first 8 bytes, little-endian, of the MD5 of
+  `Data/_BinOutput/<path below BinOutput, without .json>.MiHoYoBinData`, zero-padded to the next
+  multiple of 256 bytes (a 256-byte string pads to 512). The low 40 bits are the asset index name
+  hash of Genshin-Reverse's `mihoyo_name_hash`. Proven on the 7.2 dump against hashes whose file
+  is known unambiguously: 2,150 of 3,518 `MonsterExcelConfigData.combatConfigHash`, 154 of 169
+  `AvatarExcelConfigData.combatConfigHash` and 9,222 `NpcExcelConfigData.animatorConfigPathHash`
+  values equal the hash of a named file's path (nested folders such as
+  `AnimatorConfig/NPC_Controller/NPC_Controller_Special/` included), and each of the 126
+  hash-named `BinOutput/Quest/` files is the hash of `Quest/<main quest id>`. Every other excel
+  hash of those two tables is a hash-named file's stem. The longest allow-listed path is 146
+  bytes with the suffix, so the 512-byte padding is untested on 7.2 data.
+- `path`: a file with a real name; the hash is computed from its path. An all-digit stem that fits
+  in `u32` is a real name too: the `Quest/<main quest id>` files are named by id, as the 126
+  hash-named quest files show. That is proven on `Quest/` only; in 7.2 every other stem of that
+  form is an 8-digit placeholder (below).
+- `file_name`: a file named `<u64>.json` with a stem above `u32::MAX`, which the dump could not
+  name; the hash is its stem.
+- `name_map`: a hash-named file renamed by `names/paths.json`. Every entry's path must hash to
+  its key, whether or not the dump has that file, or the build fails, so a wrong entry cannot
+  slip in.
+- A file the dump named by 8 lowercase hex digits carries neither its real name nor its full
+  hash, so it is written to the pack under that name, left out of the index and listed in
+  `report.json` (`unindexedBinout`). 7.2 has 26: 22 in `GCG/Gcg_DeclaredValueSet/`, whose digits
+  are hex digits 7 to 14 of the path hash of the folder plus the file's `name` field in all 22
+  (`70379469.json` is `Char_Skill_17094`, hash `0x8250327037946953`), and 4 in `Monster/`, which
+  have no such field and match no excel hash (open question). This rule wins over the `u32` one,
+  so an 8-digit main quest id would be left out too; the longest in 7.2 has 5 digits.
+- `convention`, the marked fallback: an excel row whose hash field (for monsters
+  `combatConfigHash`) matches no file, while the file named by the client's own convention
+  exists. A monster tries `ConfigMonster_<monsterName>_<id>.json` before
+  `ConfigMonster_<monsterName>.json`, and an avatar `ConfigAvatar_<last _ segment of
+  iconName>.json`, since several avatar rows share one `name` (after Starlight on 7.0). Rows
+  sharing a hash whose conventions name different files leave that hash out. A convention is
+  used only when the hash has no file in the pack; `report.json` counts each kind. With real
+  hashes a convention entry is a stand-in, never the hash's own file, whose path would hash to
+  something else. In 7.2.0, 14 monster and 4 avatar rows resolve this way and 19 monster rows not
+  at all; all 37 point at hash-named files in the dump's `BinOutput/_unknown/`, which the allow
+  list leaves out (open question). Each of the 9 stand-in files differs from the `_unknown/` file
+  of its hash, and the reader ignores `source`, so a lookup of those hashes gets the stand-in.
 
-The server only looks hashes up (017); all inference happens here, once, and is visible in the
-index.
+Two files with one hash fail the build. `LevelDesign/`, not allow-listed, holds 2 named files
+whose hash-named copies sit beside them, so adding it needs a rule for that first. The server
+only looks hashes up (017); all inference happens here, once, and is visible in the index.
 
 ### Name index
 
@@ -264,6 +304,8 @@ each kind's names come from, measured on 7.2 English:
 
 Rows whose name does not resolve are left out and counted in `report.json` (`namesUnresolved`).
 The index is a convenience for operators: a kind's coverage gaps mean a number is typed instead.
+Adding a kind is a `format_minor` bump, so a reader drops rows of a kind it does not know. A
+lookup by name that fits several entries lists every fitting name rather than picking one (human).
 
 ### Build tool
 
@@ -313,13 +355,16 @@ when every step passes:
 {
   "namesUnresolved": { "EN": { "ITEM": 312, "MONSTER": 1647, "QUEST": 1882 } },
   "obfuscatedKeys": { "<Table>": ["<key>", "..."] },
-  "pathHashSources": { "convention": 594, "file_name": 5473 },
+  "pathHashSources": { "convention": 9, "file_name": 1055, "path": 11728 },
   "pointArrays": { "arrays": 1550, "scenes": 86 },
-  "resolvedHashes": { "<Table>.<field>": { "file_name": 1335, "monster_name": 1047 } },
+  "resolvedHashes": {
+    "<Table>.<field>": { "file_name": 1335, "monster_name": 14, "path": 2150 }
+  },
   "rowCounts": { "<Table>": 3518 },
   "scriptStubs": 189,
   "scriptsExcluded": ["Scene/20136/scene20136_group220136003.lua"],
-  "unresolvedHashes": { "<Table>.<field>": 1136 }
+  "unindexedBinout": ["BinOutput/GCG/Gcg_DeclaredValueSet/137b0ce7.json"],
+  "unresolvedHashes": { "<Table>.<field>": 19 }
 }
 ```
 
@@ -432,8 +477,11 @@ each entry as a script-less `GroupOrigin::Overlay` group.
 
 ### Licensing and distribution
 
-The raw dumps are the game publisher's data. The repository's own work (tool, name maps, overlay,
-spec) carries an open license. Built packs are published (human: "Publish built packs"): each
+The tool, the specification and the name maps are AGPL-3.0 (human), the licence of Open Shen and
+Open-Shen-Protocol, in the pack repository's `LICENSE`. The game data is not Open Shen's and carries
+no licence: no raw dump and no built pack is committed, `sources/<version>.toml` names where each
+raw input comes from, and the README says the data belongs to its owner and is outside the
+repository's licence. Built packs are published (human: "Publish built packs"): each
 `packs/<version>/` build is attached to a tagged release of the pack repository rather than
 committed, which keeps the repository small (agent). The server itself never ships data:
 `resources.path` points at a published pack or one the operator built.
@@ -454,8 +502,9 @@ None.
 
 Produces every table 017 lists. Known gaps for 7.2, recorded in `report.json` and never filled by
 invention: no 7.2 Lua (7.1-era scripts used, with 189 stub common modules), obfuscated excel and
-binout keys without a map entry, monster rows resolving by neither hash nor convention, scene
-point arrays only for the scenes the 7.1-era scripts have, no gacha or schedule source.
+binout keys without a map entry, excel hashes resolving by neither path, file name nor
+convention, scene point arrays only for the scenes the 7.1-era scripts have, no gacha or schedule
+source.
 
 ## Tests
 
@@ -469,6 +518,12 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `digit_string_hashes_become_numbers`
 - `output_is_byte_identical_across_two_builds_of_the_same_input`
 - `hash_named_files_are_indexed_by_their_stem`
+- `path_hash_matches_the_hashes_the_7_2_client_references`
+- `a_named_file_is_indexed_by_the_hash_of_its_path`
+- `a_digit_stem_that_fits_in_u32_is_a_real_name`
+- `a_name_map_entry_whose_path_does_not_hash_to_its_key_fails_the_build`
+- `a_name_map_entry_for_a_file_the_dump_lacks_is_still_checked`
+- `a_hex_placeholder_name_is_written_but_left_out_of_the_index`
 - `a_convention_match_is_indexed_only_when_the_hash_has_no_file`
 - `a_script_that_does_not_compile_is_excluded_and_reported`
 - `crlf_and_bom_are_normalised_in_scripts`
@@ -509,7 +564,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - Grasscutter: `src/main/resources/defaults/data/` (hand-authored server data: banners, shop,
   drops, spawns).
 - AstaPS: `src/main/java/emu/grasscutter/data/ResourceLoader.java` (files a 7.2 server reads).
-- Starlight (kitkat-multiverse): `Game/Starlight.Game.Resources/DataLoader.cs` and `GameData.cs`
+- Starlight: `Game/Starlight.Game.Resources/DataLoader.cs` and `GameData.cs`
   (config conventions by `iconName` and `<name>_<id>`), `Game/Starlight.Game.Ability/Handlers/
   Actions/` (7.0 obfuscated fallback names).
 
@@ -530,6 +585,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [ ] Design the extraction of card-game-only text map strings, still undesigned (which
   description fields carry the text, how placeholders resolve), in this plan from the 7.2 rows;
   then the `gcg-text` command and its tests; write `text/7.2.0/gcg-en.json` for 076's authors.
+- [x] Real path hashes in `Index/PathHash.json`: the client's path hash function, proven on the
+  7.2 dump, with the conventions kept as the marked fallback; tests first.
+- [x] Licensing as the human answered: AGPL-3.0 for the tool, no game data committed, the data's
+  provenance and ownership stated in the README.
 - [ ] At the build stage, obtain the maintainer-supplied map data set into the workspace and
   record in this plan which overlay tables it seeds.
 - [ ] `validate` against `open-shen-resources` at a pinned revision, with the client-mode
@@ -555,31 +614,32 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 
 ## Open questions
 
-- Rows sharing a `combatConfigHash` whose conventions name different files: 14 monster hashes
-  (64 rows) and 4 avatar hashes (15 rows: 10000002 Ayaka, 10000003 Jean, 10000015 Kaeya and
-  10000016 Diluc each share theirs with `11000xxx` rows whose `iconName` differs). The plan names
-  no tie-break, so the build leaves these hashes out of the index. Should a rule pick one (lowest
-  id, the `10000xxx` row), or should the real path hash be computed so no convention is needed?
-- `file_name` takes every all-digit stem as a hash, so the 4,543 `BinOutput/Quest/<id>.json`
-  files, named by main quest id, are indexed as hashes. Keep them, leave `Quest` out of the index,
-  or index only stems above `u32::MAX`?
 - `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
   `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
   the intended shape?
 - "`report.json` counts each kind" is read as counting rows per source and convention
   (`resolvedHashes`). Is that the count meant?
-- A convention file can be claimed by several hashes: in the 7.2 pack 57 files carry 128 hashes,
-  up to 7 on one file (`ConfigMonster_Eremite_Female_Slim_PushDagger_01.json`), and for 90 monster
-  names some hashes have their own hash-named file while their siblings fall back to
-  `ConfigMonster_<monsterName>.json`. This follows the plan and Starlight (kitkat-multiverse),
-  which keys monster configs by name alone, but at most one of those hashes can be that file's real
-  path hash. Keep them, leave a file claimed by several hashes out, or compute the real hashes?
 - Overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool has no
   per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that the
   intended stand-in?
-- The pack repository's licence is AGPL-3.0-only, picked to match Open Shen and
-  Open-Shen-Protocol; the plan says only "an open license". Confirm before the first push or
-  release.
+- 37 excel rows (33 monster, 4 avatar) carry a `combatConfigHash` whose file is hash-named in the
+  dump's `BinOutput/_unknown/`, a folder the allow list leaves out; 18 of them get a convention
+  stand-in, 19 stay unresolved. Should the build copy `_unknown/` files an allow-listed table
+  references, and under which folder, or leave them out as now? Every one of the 9 stand-ins
+  differs from its hash's `_unknown/` file and the reader ignores `source`: should a convention
+  entry stay in the index when the dump holds the hash's own file, or should the reader skip
+  `convention` entries?
+- 1.2 keys the main quest files by their path hash instead of their id (1.1's `file_name` entries
+  under `u32` quest ids are gone) and drops the 8-digit placeholder files from the index. SPEC's
+  rule makes removing anything the reader reads a `format` bump; the build keeps `format = 1`
+  because no 1.1 pack was released and 017's `PathHash` is the client's path hash, never a quest
+  id. Should 1.2 be `format = 2` instead, raising the reader's `PACK_FORMAT` pin?
+- How should the 26 placeholder-named binout files be indexed: a curated map from placeholder to
+  real name, the hash of the GCG files' `name` field checked against the 8 digits, or not at all
+  as now?
+- The README licenses the tool, the specification and the name maps under the AGPL-3.0, as the
+  human answered. The overlay is the repository's own work too, but seeded tables carry fan-made
+  rows: is the overlay AGPL-3.0, or does each table keep its seed's terms?
 
 ## Progress
 
@@ -618,3 +678,31 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `the_real_pack_loads_without_errors` (0.32 s), which covers the excel tables, scene points and the
   name index only: no reader loads `Index/PathHash.json`, `BinOutput/Scene/PointArray/`,
   `Scripts/` or `Server/` from a real pack until `validate` and 017's slots for them exist.
+- [11-16-2026] (12:53:30) Human answers applied in `Open-Shen-Resources`: `Index/PathHash.json`
+  now holds the client's own path hashes (MD5-based, proven on 2,150 monster, 154 avatar and
+  9,222 NPC excel hashes and on the 126 hash-named quest files), with the `path` source and the
+  conventions kept as the marked fallback; a `names/paths.json` entry must hash back to its key;
+  an all-digit stem that fits in `u32` is a real name. Format 1.2 (`format_minor = 2`). SPEC.md
+  states that a new name-index kind is a minor bump and that an ambiguous name lookup lists every
+  fitting name. The README licenses the tool, the specification and the name maps under the
+  AGPL-3.0 and says no game data or built pack is committed, where the inputs come from and that
+  the data is its owner's, outside that licence; `git ls-files` holds no game data. 4 new tool
+  tests, 47 in all; tool gate passes. The rebuilt 7.2.0 pack indexes 11,754 hashes by path, 1,055
+  by file name and 9 by convention; 19 monster rows stay unresolved (open question), and
+  `the_real_pack_loads_without_errors` passes on it (0.38 s). The client's hash routine was not
+  located in the 7.2 binary itself (eight MD5 routines, no symbols), so the 512-byte padding case
+  rests on the reference formula; no 7.2 path reaches it.
+- [11-16-2026] (13:07:59) Review fixes in `Open-Shen-Resources`: every `names/paths.json` entry is
+  checked against its key up front, including entries whose file the dump lacks; the 26 files the
+  dump named by 8 hex digits leave the index for `report.json`'s `unindexedBinout` instead of
+  getting a made-up `path` hash; SPEC.md's 1.2 row lists every index change and says a reader
+  keeps an entry whose `source` it does not know; the path hash comments match the code. 2 new
+  tool tests, 49 in all; tool gate passes. The rebuilt 7.2.0 pack indexes 11,728 hashes by path,
+  1,055 by file name and 9 by convention, and `the_real_pack_loads_without_errors` passes on it
+  (0.33 s). Left open: whether 1.2 is a `format` bump, the placeholder files' names, and the
+  convention stand-ins whose own file sits in `_unknown/`.
+- [11-16-2026] (13:14:23) Cross-branch review: the plan records the human's answer that the
+  converted pack format stays and how it differs from the community layout, that the 8-hex
+  placeholder rule wins over the `u32` one, and that `LevelDesign/` would trip the one-hash rule.
+  SPEC.md states the placeholder precedence. No tool code changed; the convention stand-ins and
+  the 1.2 format question stay open.
