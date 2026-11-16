@@ -378,19 +378,19 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 
 ## Tasks
 
-- [ ] Write `scripts/v72/model.ts`, `load.ts`, `dump.ts` and `opcodes.ts`; load all inputs and
+- [x] Write `scripts/v72/model.ts`, `load.ts`, `dump.ts` and `opcodes.ts`; load all inputs and
   print counts.
-- [ ] Write the correlation tests, then `correlate.ts` (dump first, AstaPS supplement second).
-- [ ] Write the cmd id and mask tests, then `cmdids.ts` and `masks.ts`.
+- [x] Write the correlation tests, then `correlate.ts` (dump first, AstaPS supplement second).
+- [x] Write the cmd id and mask tests, then `cmdids.ts` and `masks.ts`.
 - [ ] Write `shared.ts`; resolve any shared numbering change by a base edit.
-- [ ] Write `v72/Cargo.toml`, `build.rs` and `src/lib.rs` in 008's shape; add `v72` to
+- [x] Write `v72/Cargo.toml`, `build.rs` and `src/lib.rs` in 008's shape; add `v72` to
   `protocol.toml` with `entity_id_shift = 27`, `entity_index_bits = 27` and
   `client_entity_mark = 0`.
-- [ ] Write `emit.ts` and `report.ts`; generate `v72/proto/`; build with `--features v72` and
+- [x] Write `emit.ts` and `report.ts`; generate `v72/proto/`; build with `--features v72` and
   `all-versions` until clean.
-- [ ] Set `default = ["v72"]` (008_PROTO_REPO).
+- [x] Set `default = ["v72"]` (008_PROTO_REPO).
 - [ ] Write the golden tests in `v72/tests/golden.rs`.
-- [ ] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
+- [x] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
   with its source, and regenerate.
@@ -408,3 +408,42 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (09:34:27) M1 slice. `scripts/v72/` (bun, protobufjs 8.8.1 parses all three trees,
+  no line-scanner fallback needed) generates `v72/proto/`; `open-shen-proto-v72` builds with
+  `--features v72` and `all-versions`, and `default = ["v72"]`. Inputs: base 3906 types, v70
+  3460, the dump 3151 types with 1134 cmd ids (comments and nested enums all agree), AstaPS 2180
+  types and 2472 non-zero opcodes, no `names.toml` entries, no overrides. Tool tests: the 14 above
+  plus the agreeing cases, all green. `overrides.ts` was added for the `overrides.json` rules.
+- Gap summary: 1059 of 1660 base commands have a 7.2 cmd id; 1929 of 3457 base messages are
+  present; 1187 base fields are absent from present messages; 912 dump types stay unpaired; 317
+  values come from AstaPS. The compiler's own report counts 1126 absent base fields and 601
+  missing commands. The dump carries 1134 commands only, and 601 base commands get no cmd id; 228
+  of them have a non-zero AstaPS opcode, but step 6 needs a dump message carrying that cmd id and
+  only 5 have one (each fails the fingerprint or carries another named command).
+- Dump and AstaPS disagree on 20 cmd ids (dump kept, listed in the report). 13 field shape
+  mismatches are left out (base `UnknownMessage` placeholders, the `Channeller` spelling,
+  renamed referents such as `ShareCDBriefInfo`). `RegionInfo` and `QueryCurrRegionHttpRsp` keep
+  today's numbers in the dump; the 7.2-only `RegionInfo` strings stay out.
+- M1 command set: every command has its 7.2 cmd id except `ChangeAvatarReq`, which the dump
+  lacks entirely (AstaPS says 4204, but no dump message carries 4204). Absent fields:
+  `GetPlayerTokenReq` `account_ext`, `lang`, `psn_region` (and `gate_ticket`, which base does not
+  have); `GetPlayerTokenRsp` `account_type`, `gm_uid`, `is_login_white_list`,
+  `is_proficient_player`, `is_watchdog_uid`, `reg_platform` and the `unknown_*` fields;
+  `PlayerLoginReq` 18 fields (`checksum`, `client_token`, `security_library_md5`, ...);
+  `PlayerLoginRsp` `is_new_player`, `is_use_ability_hash`, `player_data_version` and 13 more;
+  `StoreWeightLimitNotify` all four count limits; `AvatarDataNotify.owned_trails_list`;
+  `PlayerEnterSceneNotify` `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*`
+  fields. Every AstaPS hand-applied mask agrees with the carried v70 mask.
+- Not done: the shared check finds `AbilityAppliedModifier.is_serverbuff_modifier` (13 shared,
+  14 in 7.2) and `SceneEntityAiInfo.born_pos` (2 shared, 12 in 7.2). Moving them to base drags
+  `AbilitySyncStateInfo`, `EntityAuthorityInfo`, `SceneWeaponInfo`, `SceneEntityInfo`,
+  `PlayTeamEntityInfo`, `SceneAvatarInfo` and `SceneMonsterInfo` along, which is 008's open
+  question 1 (entity ids on shared messages), so the base edit waits on it.
+- Not done: `v72_entity_move_payload_decodes_as_entity_move` waits on the payload mapping
+  annotations (006 Open questions 1 and 2); the other six golden tests pass. Client recovery
+  (input 7), the activity, cond and gacha client codes and the in-game checks need the running
+  client and were not attempted. No M1 plan read so far names a 7.2-only message (031, 056 and
+  057 put theirs at M4), so no base edit was made for M1.
