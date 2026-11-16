@@ -1069,3 +1069,14 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   forgotten on bless, since the evolution rules say nothing of whole messages; the common import
   still bypasses `links`, since a fixture claiming `links = "open_shen_common"` would clash with
   the real crate.
+- [11-16-2026] (07:41:38) Cross-branch critique. `toml` is now required as `1.2.1`, as on main.
+  The first slice's golden and internal-build tests were seen failing by breaking the emitter
+  after the fact: a wrong tag value failed most golden tests and two of the three internal ones,
+  dropping unknown fields from encode failed both re-emission tests, reversing the file order and
+  renaming the common path failed the two internal-build unit tests. Kept as they are: `payload_by`
+  stays an error, since emitting the field as plain bytes would hand other-version numbering to
+  receivers, which "Drop for other-version receivers" forbids, so 008's payload annotations wait
+  on 006 Open questions 1 and 2; the fixture crates stay nested and in `[workspace.dependencies]`,
+  mirroring `open-shen-proto`'s submodule layout, with `base` shared by three crates; the
+  `links` path stays for 010 to exercise, since a fixture owning `links = "open_shen_common"`
+  would fail the workspace resolve once the real crate exists.
