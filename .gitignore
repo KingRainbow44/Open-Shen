@@ -1,0 +1,8 @@
+target/
+
+.vs/
+.idea/
+.vscode/*
+
+AGENTS.local.md
+!.vscode/extensions.json

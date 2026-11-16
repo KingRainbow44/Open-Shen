@@ -1,0 +1,1 @@
+This folder contains the internals of the server. See `src` for user-exposed code.

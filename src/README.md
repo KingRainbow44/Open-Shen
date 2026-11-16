@@ -1,0 +1,1 @@
+This folder contains the user-exposed code. See `crates` for server source code.
