@@ -169,20 +169,34 @@ impl NodeStore {
                 debug!("status for {uid} ignored: no entry");
                 continue;
             };
-            if entry.epoch != update.epoch || entry.game != game {
-                debug!("stale status for {uid} from game {} ignored", game.get());
+            if entry.epoch == update.epoch && entry.game == game {
+                match settled(update.state) {
+                    Some(state) => {
+                        entry.state = state;
+                        entry.pending = None;
+                    }
+                    None => {
+                        self.players.remove(&uid);
+                    }
+                }
                 continue;
             }
-            let state = match update.state {
-                ReportedState::Online => PlayerState::Online,
-                ReportedState::SaveWait => PlayerState::SaveWait,
-                ReportedState::Offline => {
-                    self.players.remove(&uid);
-                    continue;
-                }
+            // A relogin replaced this epoch; a rollback must restore what it is now.
+            let replaced = entry.pending.as_mut().and_then(|pending| {
+                let previous = pending.previous.as_ref();
+                let matches = previous.is_some_and(|previous| {
+                    previous.epoch == update.epoch && previous.game == game
+                });
+                matches.then_some(&mut pending.previous)
+            });
+            let Some(previous) = replaced else {
+                debug!("stale status for {uid} from game {} ignored", game.get());
+                continue;
             };
-            entry.state = state;
-            entry.pending = None;
+            match (settled(update.state), previous.as_mut()) {
+                (Some(state), Some(previous)) => previous.state = state,
+                _ => *previous = None,
+            }
         }
     }
 
@@ -273,6 +287,15 @@ impl NodeStore {
             return Ok(entry.game);
         }
         choose(&self.servers).ok_or(LoginRefusal::NoGameServer)
+    }
+}
+
+/// `None` for `Offline`, which removes the entry.
+fn settled(state: ReportedState) -> Option<PlayerState> {
+    match state {
+        ReportedState::Online => Some(PlayerState::Online),
+        ReportedState::SaveWait => Some(PlayerState::SaveWait),
+        ReportedState::Offline => None,
     }
 }
 
@@ -526,6 +549,41 @@ mod tests {
         status(&mut store, sid(2), 7, ReportedState::Offline, epoch);
 
         assert_eq!(state(&store, 7), Some((PlayerState::Online, sid(1))));
+    }
+
+    #[test]
+    fn offline_for_the_replaced_epoch_survives_an_aborted_relogin() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let (game, epoch) = log_in(&mut store, 7, now);
+        status(&mut store, game, 7, ReportedState::SaveWait, epoch);
+        let relogin = begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
+
+        status(&mut store, game, 7, ReportedState::Offline, epoch);
+        store.login_abort(Uid(7), relogin.epoch);
+
+        assert_eq!(state(&store, 7), None);
+        assert_eq!(store.hold(Uid(7), Duration::from_secs(5), now), Ok(()));
+    }
+
+    #[test]
+    fn save_wait_for_the_replaced_epoch_is_restored_when_the_relogin_expires() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let (game, epoch) = log_in(&mut store, 7, now);
+        begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
+
+        status(&mut store, game, 7, ReportedState::SaveWait, epoch);
+        assert_eq!(state(&store, 7), Some((PlayerState::Pending, sid(1))));
+        store.expire_logins(now + PENDING_TTL);
+
+        let restored = store.locate(Uid(7)).unwrap();
+        assert_eq!(
+            (restored.state, restored.epoch),
+            (PlayerState::SaveWait, epoch)
+        );
     }
 
     #[test]
