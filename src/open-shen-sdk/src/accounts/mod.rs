@@ -274,6 +274,25 @@ impl Accounts {
         }
         let username = Username::parse(new.username)?;
         let email = new.email.map(Email::parse).transpose()?;
+        // `find` reads an `@` name from either column, so it may name only one account.
+        if let Some(email) = &email
+            && self
+                .store
+                .account_by_username(email.as_str())
+                .await?
+                .is_some()
+        {
+            return Err(AccountError::EmailTaken);
+        }
+        if username.as_str().contains('@')
+            && self
+                .store
+                .account_by_email(username.as_str())
+                .await?
+                .is_some()
+        {
+            return Err(AccountError::UsernameTaken);
+        }
         self.policy.check(new.password)?;
         let password_hash = hash(Zeroizing::new(new.password.to_owned())).await?;
         let account = NewAccount {

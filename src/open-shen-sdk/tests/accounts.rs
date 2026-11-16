@@ -589,6 +589,34 @@ async fn a_taken_username_or_email_is_reported_as_taken() {
     assert_eq!(retcode(&AccountError::UsernameTaken), Some(Retcode::FAIL));
 }
 
+#[tokio::test]
+async fn an_email_shaped_name_cannot_name_two_accounts() {
+    let (accounts, _) = setup("").await;
+    let new = |username, email| CreateAccount {
+        username,
+        email,
+        password: PASSWORD,
+        permissions: None,
+    };
+    let admin = NewAccountSource::Admin;
+    create(&accounts, "Lumine@Teyvat.com").await;
+    let shadow = new("mallory", Some("lumine@teyvat.com"));
+    let shadow = accounts.create(shadow, admin, NOW).await;
+    assert!(matches!(shadow, Err(AccountError::EmailTaken)));
+    accounts
+        .create(new("aether", Some("aether@teyvat.com")), admin, NOW)
+        .await
+        .unwrap();
+    let squat = accounts
+        .create(new("Aether@Teyvat.com", None), admin, NOW)
+        .await;
+    assert!(matches!(squat, Err(AccountError::UsernameTaken)));
+    let login = accounts
+        .login_password("lumine@teyvat.com", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(login.is_ok());
+}
+
 fn migrations_up_to(last: &str) -> PathBuf {
     let source =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/open-shen-data/migrations/sqlite");
