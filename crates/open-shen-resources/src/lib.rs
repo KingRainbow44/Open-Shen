@@ -1,5 +1,6 @@
 //! Resource pack reader and typed tables: the pack directory, its manifest, JSON reads, lookups.
 
+mod archive;
 mod area;
 mod binout;
 mod config;

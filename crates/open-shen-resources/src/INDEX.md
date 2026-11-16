@@ -8,12 +8,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 
 ---
 
+- `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
+  or one-folder layout, `MAX_ENTRY_BYTES` capped reads.
 - `area.rs`: `Area` and the per-area tables (`AvatarTables`, `WeaponTables`, `ItemTables`,
   `SceneTables`) with their loaders, which collect every error of the area.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
-- `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`.
-- `error.rs`: `PackError` (paths relative to the pack root, JSON line and column) and
+- `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
+- `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote and costume rows; `AddProp`,
   `CurveInfo`, `PropGrowCurve`.
@@ -37,6 +39,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   accessors, `for_tests` and setters, the dangling reference count.
   - [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
     log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
+  - [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in;
+    the load line shows an elapsed time under 5 s and the avatar spawns in Mondstadt.
   - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point
     `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue
     and the nearby teleport waypoint are interactable.
@@ -44,6 +48,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
   then prefix lookup; rows of an unknown kind are dropped.
-- `pack.rs`: `PackDir`: opens and validates the pack root, `scripts_root`, `exists`, file reads
-  that refuse paths leaving the pack root.
+- `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
+  `read_scripts`, file reads and listings that refuse paths leaving the pack root.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.

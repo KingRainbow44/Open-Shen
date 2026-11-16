@@ -1,5 +1,4 @@
 use std::panic;
-use std::path::{Path, PathBuf};
 use std::thread::{self, ScopedJoinHandle};
 use std::time::Instant;
 
@@ -15,7 +14,6 @@ use crate::pack::PackDir;
 #[derive(Debug)]
 pub struct ResourcePack {
     client_version: String,
-    scripts_root: PathBuf,
     path_hashes: PathHashIndex,
     avatar: Option<AvatarTables>,
     weapon: Option<WeaponTables>,
@@ -51,7 +49,6 @@ impl ResourcePack {
         let mut errors = Vec::new();
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
-            scripts_root: pack.scripts_root(),
             path_hashes: PathHashIndex::default(),
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
@@ -82,7 +79,6 @@ impl ResourcePack {
     pub fn for_tests(client_version: &str) -> Self {
         Self {
             client_version: client_version.to_owned(),
-            scripts_root: PathBuf::new(),
             path_hashes: PathHashIndex::default(),
             avatar: None,
             weapon: None,
@@ -118,10 +114,6 @@ impl ResourcePack {
 
     pub fn client_version(&self) -> &str {
         &self.client_version
-    }
-
-    pub fn scripts_root(&self) -> &Path {
-        &self.scripts_root
     }
 
     /// Empty until `set_path_hashes`: `load` does not read `Index/PathHash.json` yet.
