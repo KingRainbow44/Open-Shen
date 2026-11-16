@@ -12,6 +12,7 @@ open-shen-data = { workspace = true, features = ["sqlite", "postgres"] }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
+reqwest = { workspace = true, features = ["form"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
