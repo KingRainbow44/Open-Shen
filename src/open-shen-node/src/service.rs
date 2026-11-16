@@ -438,7 +438,7 @@ impl Node {
         };
         metrics::login(reply.outcome);
         if reply.outcome == LoginOutcome::GRANTED {
-            debug!("login of {uid} granted on game {}", reply.game_server_id);
+            info!("login of {uid} granted on game {}", reply.game_server_id);
         }
         answer(request.reply(&reply).await);
     }
