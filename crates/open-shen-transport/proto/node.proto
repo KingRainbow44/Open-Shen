@@ -1,0 +1,301 @@
+syntax = "proto3";
+package open_shen.transport;
+
+// The sender's identity always comes from the envelope, never from a body field.
+
+// Names in use: "kcp" (gate), "tunnel" (game), "services" and "partitions" (multi).
+message Endpoint {
+  string name = 1;
+  string address = 2;
+}
+
+enum ServerStatus {
+  SERVER_STATUS_NONE = 0;
+  SERVER_STATUS_LIVE = 1;
+  SERVER_STATUS_DRAINING = 2;
+}
+
+message ServerInfo {
+  uint32 kind = 1;
+  uint32 server_id = 2;
+  fixed64 incarnation = 3;
+  repeated Endpoint endpoints = 4;
+  uint32 load = 5;
+  uint32 max_load = 6;
+  ServerStatus status = 7;
+}
+
+message RegisterServerReq {
+  repeated Endpoint endpoints = 1;
+  repeated CommandInfo commands = 2; // game servers only
+}
+
+enum CommandTargetRule {
+  COMMAND_TARGET_RULE_NONE = 0;
+  COMMAND_TARGET_RULE_SERVER = 1; // the command's TargetRule::None
+  COMMAND_TARGET_RULE_PLAYER = 2;
+  COMMAND_TARGET_RULE_ONLINE = 3;
+}
+
+message CommandInfo {
+  string name = 1;
+  repeated string aliases = 2;
+  string usage = 3;
+  string node = 4; // permission node
+  CommandTargetRule target = 5;
+}
+
+message RegisterServerRsp {
+  int32 retcode = 1;
+  fixed64 node_incarnation = 2;
+}
+
+message ServerHeartbeatReq {
+  uint32 load = 1;
+  uint32 max_load = 2; // 0 = no limit
+  ServerStatus status = 3;
+}
+
+enum HeartbeatResult {
+  HEARTBEAT_RESULT_NONE = 0;
+  HEARTBEAT_RESULT_KNOWN = 1;
+  HEARTBEAT_RESULT_UNKNOWN = 2;
+  HEARTBEAT_RESULT_SUPERSEDED = 3;
+}
+
+message ServerHeartbeatRsp {
+  int32 retcode = 1;
+  HeartbeatResult result = 2;
+  fixed64 node_incarnation = 3;
+}
+
+message UnregisterServerNotify {}
+
+message ListServersReq {
+  uint32 kind = 1; // 0 = every kind
+}
+
+message ListServersRsp {
+  int32 retcode = 1;
+  repeated ServerInfo servers = 2;
+}
+
+enum ServerChange {
+  SERVER_CHANGE_NONE = 0;
+  SERVER_CHANGE_UP = 1;
+  SERVER_CHANGE_DOWN = 2;
+}
+
+message ServerChangedNotify {
+  ServerInfo server = 1;
+  ServerChange change = 2;
+  uint32 down_reason = 3;
+}
+
+message NodeStartedNotify {
+  fixed64 node_incarnation = 1;
+}
+
+message ServerUnreachableNotify {
+  uint32 kind = 1;
+  uint32 server_id = 2;
+  fixed64 incarnation = 3;
+}
+
+message ListCommandsReq {}
+
+message RegisteredCommand {
+  CommandInfo info = 1;
+  repeated uint32 server_ids = 2;
+}
+
+message ListCommandsRsp {
+  int32 retcode = 1;
+  repeated RegisteredCommand commands = 2;
+}
+
+message CommandServersReq {
+  string name = 1;
+}
+
+message CommandServersRsp {
+  int32 retcode = 1;
+  repeated uint32 server_ids = 2;
+}
+
+message LoginBeginReq {
+  uint32 uid = 1;
+  uint32 session_id = 2;
+  oneof intent {
+    bool fresh = 3;
+    uint32 transfer_to_player = 4;
+    uint32 transfer_to_home = 5;
+  }
+}
+
+enum LoginOutcome {
+  LOGIN_OUTCOME_NONE = 0;
+  LOGIN_OUTCOME_GRANTED = 1;
+  LOGIN_OUTCOME_NODE_RECOVERING = 2;
+  LOGIN_OUTCOME_NO_GAME_SERVER = 3;
+  LOGIN_OUTCOME_TARGET_OFFLINE = 4;
+  LOGIN_OUTCOME_STILL_ONLINE_ELSEWHERE = 5;
+  LOGIN_OUTCOME_HELD = 6;
+}
+
+message LoginBeginRsp {
+  int32 retcode = 1;
+  LoginOutcome outcome = 2;
+  uint32 game_server_id = 3;
+  fixed64 login_epoch = 4;
+}
+
+message LoginCommitReq {
+  uint32 uid = 1;
+  fixed64 login_epoch = 2;
+}
+
+enum CommitOutcome {
+  COMMIT_OUTCOME_NONE = 0;
+  COMMIT_OUTCOME_COMMITTED = 1;
+  COMMIT_OUTCOME_SUPERSEDED = 2;
+  COMMIT_OUTCOME_NOT_PENDING = 3;
+}
+
+message LoginCommitRsp {
+  int32 retcode = 1;
+  CommitOutcome outcome = 2;
+  fixed64 current_epoch = 3;
+}
+
+message LoginAbortNotify {
+  uint32 uid = 1;
+  fixed64 login_epoch = 2;
+}
+
+enum PlayerPresence {
+  PLAYER_PRESENCE_NONE = 0;
+  PLAYER_PRESENCE_ONLINE = 1;
+  PLAYER_PRESENCE_SAVE_WAIT = 2;
+  PLAYER_PRESENCE_OFFLINE = 3;
+}
+
+message PlayerStatus {
+  uint32 uid = 1;
+  PlayerPresence presence = 2;
+  fixed64 login_epoch = 3;
+  uint32 gate_id = 4;
+  uint32 session_id = 5;
+}
+
+message PlayerStatusNotify {
+  repeated PlayerStatus players = 1;
+}
+
+message AnnouncedHomeBody {
+  uint32 owner_uid = 1;
+  fixed64 home_epoch = 2;
+}
+
+message ReannounceReq {
+  repeated PlayerStatus players = 1;
+  repeated AnnouncedHomeBody homes = 2;
+}
+
+message ReannounceRsp {
+  int32 retcode = 1;
+  repeated uint32 conflicting_uids = 2;
+  repeated uint32 conflicting_homes = 3;
+}
+
+message LocatePlayersReq {
+  repeated uint32 uids = 1;
+}
+
+message LocatePlayersRsp {
+  int32 retcode = 1;
+  repeated PlayerLocation players = 2; // unknown uids are omitted
+}
+
+message PlayerLocation {
+  uint32 uid = 1;
+  PlayerPresence presence = 2;
+  uint32 game_id = 3;
+  uint32 gate_id = 4;
+  uint32 session_id = 5;
+}
+
+message KickPlayerReq {
+  uint32 uid = 1;
+  uint32 reason = 2; // CloseReason
+}
+
+enum KickOutcome {
+  KICK_OUTCOME_NONE = 0;
+  KICK_OUTCOME_KICKED = 1;
+  KICK_OUTCOME_NOT_ONLINE = 2;
+}
+
+message KickPlayerRsp {
+  int32 retcode = 1;
+  KickOutcome outcome = 2;
+}
+
+message KickPlayerNotify {
+  uint32 uid = 1;
+  uint32 reason = 2; // CloseReason
+}
+
+message HoldLoginsReq {
+  uint32 uid = 1;
+  uint32 hold_ms = 2; // capped at 60000
+}
+
+message HoldLoginsRsp {
+  int32 retcode = 1; // SUCC, or ANOTHER_LOGIN if online
+}
+
+message OnlineCountReq {}
+
+message OnlineCountRsp {
+  int32 retcode = 1;
+  uint32 total = 2;
+  message PerGame {
+    uint32 game_id = 1;
+    uint32 online = 2;
+    uint32 save_wait = 3;
+  }
+  repeated PerGame games = 3;
+}
+
+message ClaimHomeReq {
+  uint32 owner_uid = 1;
+}
+
+enum HomeClaimOutcome {
+  HOME_CLAIM_OUTCOME_NONE = 0;
+  HOME_CLAIM_OUTCOME_GRANTED = 1;
+  HOME_CLAIM_OUTCOME_HOSTED_ELSEWHERE = 2;
+}
+
+message ClaimHomeRsp {
+  int32 retcode = 1;
+  HomeClaimOutcome outcome = 2;
+  uint32 game_id = 3;
+  fixed64 home_epoch = 4;
+}
+
+message ReleaseHomeNotify {
+  uint32 owner_uid = 1;
+  fixed64 home_epoch = 2;
+}
+
+message LocateHomeReq {
+  uint32 owner_uid = 1;
+}
+
+message LocateHomeRsp {
+  int32 retcode = 1;
+  bool hosted = 2;
+  uint32 game_id = 3;
+}

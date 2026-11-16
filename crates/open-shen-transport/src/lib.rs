@@ -11,6 +11,7 @@ mod identity;
 mod in_process;
 mod incoming;
 mod metrics;
+mod presence;
 pub mod proto;
 mod router;
 mod subject;
@@ -23,6 +24,7 @@ pub use error::{BackendError, BrokerError};
 pub use identity::{Identity, IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind};
 pub use in_process::InProcessBus;
 pub use incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
+pub use presence::{Load, LoadReport, Presence, PresenceEvent, ServerState};
 pub use subject::{Delivery, QueueGroup, Subject, SubjectError, SubjectParts};
 pub use typed::{
     InstanceRpc, InstanceTopic, KindRpc, PartitionRpc, PartitionTopic, Route, Rpc, Topic,

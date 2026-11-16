@@ -1,0 +1,132 @@
+use std::time::Duration;
+
+use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_transport::BrokerConfig;
+use serde::Deserialize;
+
+use crate::store::StoreConfig;
+
+/// `[node]`; every key may be left out.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NodeConfig {
+    /// At least twice `broker.heartbeat_interval_ms`.
+    pub server_ttl_ms: u64,
+    /// Long enough for a dbgate load.
+    pub pending_login_ttl_ms: u64,
+    /// At least one `broker.heartbeat_interval_ms`, so every server re-registers inside it.
+    pub recovery_window_ms: u64,
+    pub probe_timeout_ms: u64,
+}
+
+impl Default for NodeConfig {
+    fn default() -> Self {
+        Self {
+            server_ttl_ms: 15_000,
+            pending_login_ttl_ms: 60_000,
+            recovery_window_ms: 10_000,
+            probe_timeout_ms: 1_000,
+        }
+    }
+}
+
+impl NodeConfig {
+    pub fn store(&self) -> StoreConfig {
+        StoreConfig {
+            server_ttl: Duration::from_millis(self.server_ttl_ms),
+            pending_login_ttl: Duration::from_millis(self.pending_login_ttl_ms),
+            recovery_window: Duration::from_millis(self.recovery_window_ms),
+        }
+    }
+
+    pub fn probe_timeout(&self) -> Duration {
+        Duration::from_millis(self.probe_timeout_ms)
+    }
+}
+
+/// Reads `[node]` and checks it against `broker.heartbeat_interval_ms`.
+pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
+    let config: NodeConfig = doc.section_or_default("node")?;
+    let broker: BrokerConfig = doc.section("broker")?;
+    let heartbeat = broker.heartbeat_interval_ms;
+    let invalid = |key, detail: String| ConfigError::Invalid {
+        path: "node".into(),
+        key,
+        detail,
+    };
+    if config.server_ttl_ms < heartbeat.saturating_mul(2) {
+        let detail = format!("must be at least twice the {heartbeat} ms heartbeat interval");
+        return Err(invalid("server_ttl_ms", detail));
+    }
+    if config.recovery_window_ms < heartbeat {
+        let detail = format!("must be at least the {heartbeat} ms heartbeat interval");
+        return Err(invalid("recovery_window_ms", detail));
+    }
+    Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BROKER: &str = "[broker]\nkind = \"in_process\"\n";
+
+    fn load(text: &str) -> Result<NodeConfig, ConfigError> {
+        let doc = ConfigDoc::from_parts(&format!("{BROKER}{text}"), Vec::new()).unwrap();
+        load_config(&doc)
+    }
+
+    #[test]
+    fn an_empty_node_section_loads_the_defaults() {
+        assert_eq!(load("").unwrap(), NodeConfig::default());
+        assert_eq!(load("[node]\n").unwrap(), NodeConfig::default());
+        let store = NodeConfig::default().store();
+        assert_eq!(store.server_ttl, Duration::from_secs(15));
+        assert_eq!(store.pending_login_ttl, Duration::from_secs(60));
+        assert_eq!(store.recovery_window, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_ttl_under_two_heartbeats_is_a_config_error() {
+        let short = load("[node]\nserver_ttl_ms = 9999\n");
+        let slow = load("heartbeat_interval_ms = 8000\n[node]\nserver_ttl_ms = 15000\n");
+        let exact = load("[node]\nserver_ttl_ms = 10000\n");
+
+        assert!(matches!(
+            short,
+            Err(ConfigError::Invalid {
+                key: "server_ttl_ms",
+                ..
+            })
+        ));
+        assert!(matches!(
+            slow,
+            Err(ConfigError::Invalid {
+                key: "server_ttl_ms",
+                ..
+            })
+        ));
+        assert_eq!(exact.unwrap().server_ttl_ms, 10_000);
+    }
+
+    #[test]
+    fn a_recovery_window_under_one_heartbeat_is_a_config_error() {
+        let short = load("[node]\nrecovery_window_ms = 4999\n");
+
+        assert!(matches!(
+            short,
+            Err(ConfigError::Invalid {
+                key: "recovery_window_ms",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn an_unknown_node_key_is_a_config_error() {
+        assert!(matches!(
+            load("[node]\nserver_ttl = 1\n"),
+            Err(ConfigError::Section { .. })
+        ));
+    }
+}

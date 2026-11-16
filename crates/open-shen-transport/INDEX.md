@@ -12,12 +12,15 @@ the `Broker` handle and its hub and in-process backends.
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
+- `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
+  messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
-- `src/catalogue.rs`: Subject constants, one module per serving service; `server::PING`.
+- `src/catalogue.rs`: Subject constants, one module per serving service; `server::PING`, every
+  `node::*` subject, `game::PLAYER_KICK`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
@@ -34,6 +37,8 @@ the `Broker` handle and its hub and in-process backends.
   undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
+- `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
+  its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.

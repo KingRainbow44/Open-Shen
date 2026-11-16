@@ -2012,6 +2012,23 @@ name = "open-shen-multi"
 version = "0.1.0"
 
 [[package]]
+name = "open-shen-node"
+version = "0.1.0"
+dependencies = [
+ "metrics",
+ "open-shen-bootstrap",
+ "open-shen-common",
+ "open-shen-transport",
+ "open-shen-types",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-proto"
 version = "0.1.0"
 dependencies = [
