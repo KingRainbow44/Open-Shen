@@ -121,7 +121,7 @@ where
     exit
 }
 
-/// Identity included, so a missing region exits as bad config before anything connects.
+/// Identity and broker kind included, so neither exits as a connect failure.
 fn configure(
     kind: ServiceKind,
     explicit: Option<&Path>,
@@ -129,7 +129,20 @@ fn configure(
     let doc = ConfigDoc::load(explicit)?;
     let common = CommonConfig::from_doc(&doc)?;
     let identity = common.identity(kind)?;
+    standalone_broker(&common)?;
     Ok((doc, common, identity))
+}
+
+/// Only the all-in-one owns an `InProcessBus`, so a lone server can never connect to one.
+fn standalone_broker(common: &CommonConfig) -> Result<(), ConfigError> {
+    match common.broker.backend {
+        BackendConfig::Hub { .. } => Ok(()),
+        BackendConfig::InProcess => Err(ConfigError::Invalid {
+            path: "broker".into(),
+            key: "kind",
+            detail: "`in_process` runs only inside the all-in-one".into(),
+        }),
+    }
 }
 
 fn log_config(doc: &ConfigDoc) {
@@ -236,6 +249,24 @@ pub(crate) fn classify<E>(result: Result<(), E>, shutdown_requested: bool) -> Ex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn common(broker: &str) -> CommonConfig {
+        let doc = ConfigDoc::from_parts(broker, Vec::new()).unwrap();
+        CommonConfig::from_doc(&doc).unwrap()
+    }
+
+    #[test]
+    fn a_standalone_server_rejects_the_in_process_broker_as_bad_config() {
+        let in_process = common("[broker]\nkind = \"in_process\"\n");
+        let rejected = standalone_broker(&in_process);
+        assert!(matches!(
+            rejected,
+            Err(ConfigError::Invalid { key: "kind", .. })
+        ));
+        let hub =
+            common("[broker]\nkind = \"hub\"\n[broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n");
+        assert!(standalone_broker(&hub).is_ok());
+    }
 
     #[test]
     fn ok_before_shutdown_is_classified_as_failed() {
