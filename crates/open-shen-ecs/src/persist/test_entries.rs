@@ -23,6 +23,10 @@ pub struct Item(pub u32);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Links(pub Vec<Entity>);
 
+/// Root reference to one object, inserted only when its link resolves and never removed by load.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Favourite(pub Entity);
+
 pub const LEVEL: PersistEntry = counter::<0>("test/level", PersistScope::Player);
 pub const REALM: PersistEntry = counter::<1>("test/realm", PersistScope::WorldOwner);
 pub const SUITE: PersistEntry = counter::<2>("test/suite", PersistScope::Group);
@@ -47,6 +51,17 @@ pub const BAG: PersistEntry = PersistEntry {
     changed: changed_on_objects::<Item>,
     save: save_bag,
     load: load_bag,
+};
+
+/// One guid `u64` little-endian, or nothing.
+pub const FAVOURITE: PersistEntry = PersistEntry {
+    tag: "test/favourite",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<Favourite>,
+    save: save_favourite,
+    load: load_favourite,
 };
 
 pub const LINKS: PersistEntry = links("test/links");
@@ -152,6 +167,27 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     let root = cx.root();
     cx.world().entity_mut(root).insert(Links(links));
+    Ok(())
+}
+
+fn save_favourite(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    if let Some(favourite) = cx.root().get::<Favourite>() {
+        out.extend_from_slice(&cx.guid_of(favourite.0)?.0.to_le_bytes());
+    }
+    Ok(())
+}
+
+fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let guid = bytes
+        .try_into()
+        .map_err(|_| PartError::Invalid("a favourite is 8 bytes"))?;
+    if let Some(object) = cx.link(Guid(u64::from_le_bytes(guid)))? {
+        let root = cx.root();
+        cx.world().entity_mut(root).insert(Favourite(object));
+    }
     Ok(())
 }
 

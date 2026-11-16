@@ -25,9 +25,11 @@ pub struct LoadCx<'w> {
     /// Each object with the tag that mentioned it first.
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
-    linked: Vec<(Guid, &'static str)>,
-    /// Filled before the reload; `link` answers `None` for these.
-    unclaimed: HashSet<Guid>,
+    linked: HashSet<Guid>,
+    /// Left unclaimed by the first pass, so `link` answers `None` on the restart.
+    gone: HashMap<Guid, &'static str>,
+    /// Tags whose `link` answered `None`.
+    unlinked: BTreeSet<&'static str>,
 }
 
 impl LoadCx<'_> {
@@ -66,13 +68,14 @@ impl LoadCx<'_> {
         Ok(entity)
     }
 
-    /// A stored reference: `object` on the first load, `None` on the reload once no tag claims it.
+    /// A stored reference: `object`, or `None` after a restart for a guid no tag claimed.
     pub fn link(&mut self, guid: Guid) -> Result<Option<Entity>, PartError> {
-        if self.unclaimed.contains(&guid) {
+        if self.gone.contains_key(&guid) {
+            self.unlinked.insert(self.tag);
             return Ok(None);
         }
         let entity = self.object(guid)?;
-        self.linked.push((guid, self.tag));
+        self.linked.insert(guid);
         Ok(Some(entity))
     }
 }
@@ -92,15 +95,17 @@ pub fn restore_player(
     {
         return Err(PersistError::AlreadyOnline(uid));
     }
-    let player = spawn_player(world, uid)?;
     let scopes = match role {
         WorldRole::Owner => OWNER_SCOPES,
         WorldRole::Guest => GUEST_SCOPES,
     };
-    if let Err(error) = restore_root(world, registry, player, Some(uid), scopes, envelope) {
+    let (mut player, mut pass) =
+        load_player(world, registry, uid, scopes, envelope, HashMap::new())?;
+    if let Some(gone) = pass.dangling() {
         world.despawn(player);
-        return Err(error);
+        (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
     }
+    finish_root(world, registry, player, scopes, envelope, pass);
     Ok(player)
 }
 
@@ -122,21 +127,76 @@ pub fn restore_into(
     if world.get::<SaveCursor>(root).is_some() {
         return Err(PersistError::AlreadyRestored(root));
     }
-    restore_root(world, registry, root, None, scopes, envelope)
+    let pass = load_pass(
+        world,
+        registry,
+        root,
+        None,
+        scopes,
+        envelope,
+        HashMap::new(),
+    )?;
+    finish_root(world, registry, root, scopes, envelope, pass);
+    Ok(())
 }
 
 const OWNER_SCOPES: &[PersistScope] = &[PersistScope::Player, PersistScope::WorldOwner];
 const GUEST_SCOPES: &[PersistScope] = &[PersistScope::Player];
 
+/// What one load of every tag left behind, before the cursor exists.
+struct Pass {
+    cache: BTreeMap<&'static str, StoredBlob>,
+    objects: HashMap<Guid, (Entity, &'static str)>,
+    claimed: HashSet<Guid>,
+    linked: HashSet<Guid>,
+    gone: HashMap<Guid, &'static str>,
+    unlinked: BTreeSet<&'static str>,
+}
+
+impl Pass {
+    /// Every unclaimed object, when a first pass linked one of them.
+    fn dangling(&self) -> Option<HashMap<Guid, &'static str>> {
+        let unclaimed: HashMap<_, _> = self
+            .objects
+            .iter()
+            .filter(|(guid, _)| !self.claimed.contains(guid))
+            .map(|(guid, (_, tag))| (*guid, *tag))
+            .collect();
+        let restart =
+            self.gone.is_empty() && unclaimed.keys().any(|guid| self.linked.contains(guid));
+        restart.then_some(unclaimed)
+    }
+}
+
+/// A fresh player root with every tag loaded; on error the root is despawned.
+fn load_player(
+    world: &mut World,
+    registry: &PersistRegistry,
+    uid: Uid,
+    scopes: &'static [PersistScope],
+    envelope: &SaveEnvelope,
+    gone: HashMap<Guid, &'static str>,
+) -> Result<(Entity, Pass), PersistError> {
+    let player = spawn_player(world, uid)?;
+    match load_pass(world, registry, player, Some(uid), scopes, envelope, gone) {
+        Ok(pass) => Ok((player, pass)),
+        Err(error) => {
+            world.despawn(player);
+            Err(error)
+        }
+    }
+}
+
 /// Loads every tag of `scopes` onto `root`; on error despawns the objects it spawned.
-fn restore_root(
+fn load_pass(
     world: &mut World,
     registry: &PersistRegistry,
     root: Entity,
     uid: Option<Uid>,
     scopes: &'static [PersistScope],
     envelope: &SaveEnvelope,
-) -> Result<(), PersistError> {
+    gone: HashMap<Guid, &'static str>,
+) -> Result<Pass, PersistError> {
     let mut cx = LoadCx {
         world,
         root,
@@ -144,8 +204,9 @@ fn restore_root(
         tag: "",
         objects: HashMap::new(),
         claimed: HashSet::new(),
-        linked: Vec::new(),
-        unclaimed: HashSet::new(),
+        linked: HashSet::new(),
+        gone,
+        unlinked: BTreeSet::new(),
     };
     let mut cache = BTreeMap::new();
     let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
@@ -153,6 +214,9 @@ fn restore_root(
         world,
         objects,
         claimed,
+        linked,
+        gone,
+        unlinked,
         ..
     } = cx;
     if let Err(error) = loaded {
@@ -161,6 +225,33 @@ fn restore_root(
         }
         return Err(error);
     }
+    Ok(Pass {
+        cache,
+        objects,
+        claimed,
+        linked,
+        gone,
+        unlinked,
+    })
+}
+
+/// Drops unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
+fn finish_root(
+    world: &mut World,
+    registry: &PersistRegistry,
+    root: Entity,
+    scopes: &'static [PersistScope],
+    envelope: &SaveEnvelope,
+    pass: Pass,
+) {
+    let Pass {
+        mut cache,
+        objects,
+        claimed,
+        gone,
+        unlinked,
+        ..
+    } = pass;
     for (guid, (entity, tag)) in &objects {
         if !claimed.contains(guid) {
             warn!("{tag} mentions object {guid}, which no tag claims; despawning it");
@@ -178,6 +269,24 @@ fn restore_root(
         })
         .map(|(tag, blob)| (tag.clone(), blob.clone()))
         .collect();
+
+    // A part this session does not load may own the object, so its links must survive the save.
+    let keep_links = !preserved.is_empty();
+    for (guid, tag) in &gone {
+        if keep_links {
+            warn!("{tag} mentions object {guid}, which no loaded tag claims; keeping its links");
+        } else {
+            warn!("{tag} mentions object {guid}, which no tag claims; dropping its links");
+        }
+    }
+    let mut pinned = BTreeMap::new();
+    for tag in unlinked {
+        cache.remove(tag);
+        if let Some(blob) = envelope.components.get(tag).filter(|_| keep_links) {
+            pinned.insert(tag, blob.clone());
+        }
+    }
+
     if !preserved.is_empty() {
         world
             .entity_mut(root)
@@ -192,13 +301,13 @@ fn restore_root(
         scopes,
         last,
         cache,
+        pinned,
         root_archetype,
         members,
     });
-    Ok(())
 }
 
-/// Caches only blobs that loaded as stored, so a migrated or reloaded tag is re-encoded next save.
+/// Caches only blobs that loaded as stored, so a migrated tag is re-encoded next save.
 fn load_tags(
     cx: &mut LoadCx,
     registry: &PersistRegistry,
@@ -210,26 +319,6 @@ fn load_tags(
         if let Some(blob) = load_tag(cx, entry, envelope)? {
             cache.insert(entry.tag, blob.clone());
         }
-    }
-
-    cx.unclaimed = cx
-        .objects
-        .keys()
-        .filter(|guid| !cx.claimed.contains(guid))
-        .copied()
-        .collect();
-    let relink: BTreeSet<&str> = cx
-        .linked
-        .iter()
-        .filter(|(guid, _)| cx.unclaimed.contains(guid))
-        .map(|(_, tag)| *tag)
-        .collect();
-    for entry in registry
-        .in_scopes(scopes)
-        .filter(|entry| relink.contains(entry.tag))
-    {
-        cache.remove(entry.tag);
-        load_tag(cx, entry, envelope)?;
     }
     Ok(())
 }
@@ -259,8 +348,8 @@ mod tests {
     use super::*;
     use crate::persist::test_entries::*;
     use crate::persist::{
-        MigrateError, PreservedComponents, SaveNeed, SchemaVersion, needs_save, snapshot,
-        test_entries,
+        MigrateError, PreservedComponents, SaveNeed, SchemaVersion, mark_dirty, needs_save,
+        snapshot, test_entries,
     };
 
     fn restore(
@@ -338,6 +427,69 @@ mod tests {
                 &*outcome.envelope.components[links.tag].data,
                 links_bytes(&[2, 1])
             );
+        }
+    }
+
+    #[test]
+    fn a_dangling_link_restarts_the_restore_on_a_fresh_root() {
+        let mut world = world();
+        let registry = registry(&[LEVEL, BAG, FAVOURITE]);
+        let before = entity_count(&mut world);
+        let saved = envelope(&[
+            ("test/level", 1, level_bytes(5)),
+            ("test/bag", 1, bag_bytes(&[(1, 10)])),
+            ("test/favourite", 1, links_bytes(&[7])),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert!(world.get::<Favourite>(player).is_none());
+        assert_eq!(world.get::<Level>(player), Some(&Counter(5)));
+        assert_eq!(world.resource::<PlayerIndex>().get(UID), Some(player));
+        assert!(world.resource::<GuidIndex>().get(guid(7)).is_none());
+        assert_eq!(entity_count(&mut world), before + 2);
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!((outcome.encoded, outcome.reused), (1, 2));
+        assert!(
+            outcome.envelope.components["test/favourite"]
+                .data
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_link_a_part_not_loaded_may_own_keeps_its_stored_blob() {
+        let registry = registry(&[BAG, LINKS, REALM]);
+        for (role, extra) in [
+            (
+                WorldRole::Owner,
+                ("newer-crate/unknown", 3, b"opaque".to_vec()),
+            ),
+            (WorldRole::Guest, ("test/realm", 1, level_bytes(8))),
+        ] {
+            let mut world = world();
+            let saved = envelope(&[
+                ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
+                ("test/links", 1, links_bytes(&[2, 7, 1])),
+                ("test/realm", 1, level_bytes(8)),
+                extra,
+            ]);
+
+            let player = restore_player(&mut world, &registry, UID, &saved, role).unwrap();
+            let index = world.resource::<GuidIndex>();
+            let expected = vec![index.get(guid(2)).unwrap(), index.get(guid(1)).unwrap()];
+            assert!(index.get(guid(7)).is_none());
+            assert_eq!(
+                world.get::<Links>(player),
+                Some(&Links(expected)),
+                "{role:?}"
+            );
+            assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+
+            world.get_mut::<Links>(player).unwrap().0.pop();
+            assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+            mark_dirty(&mut world, player);
+            let outcome = snapshot(&mut world, &registry, player).unwrap();
+            assert_eq!(outcome.envelope, saved, "{role:?}");
         }
     }
 
