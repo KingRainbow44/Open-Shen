@@ -571,7 +571,7 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   password key pin test.
 - [x] `password.rs`, tests first.
 - [x] Record the in-game checks in `INDEX.md`; run the full gate.
-- [ ] `exchange_seed`: explicit padding check through `decrypt_explicit`, tests first.
+- [x] `exchange_seed`: explicit padding check through `decrypt_explicit`, tests first.
 
 ## Progress
 
@@ -586,3 +586,7 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 - [11-16-2026] (06:16:54) Cross-branch review: `load` now refuses `server.pem` beside `server.der`
   with `DuplicateServerKey` instead of taking the PEM. The 027 mismatch over implicit rejection
   is added to the open question; decryption is unchanged.
+- [11-16-2026] (12:35:53) The implicit rejection question is answered: `exchange_seed` now checks
+  the PKCS#1 v1.5 padding through `decrypt_explicit` (raw RSA behind `rsa`'s `hazmat` feature,
+  enabled in this crate's `Cargo.toml` only) and fails with `Rsa(Decryption)`. 027 step 4 already
+  matched and is unchanged. `PasswordKey::decrypt` still uses implicit rejection.
