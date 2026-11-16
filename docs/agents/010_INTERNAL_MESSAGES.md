@@ -134,7 +134,7 @@ message PingReq {}
 
 message PingRsp {
   fixed64 incarnation = 1;
-  uint64 uptime_ms = 2;
+  uint64 uptime = 2;
 }
 ```
 
@@ -169,12 +169,14 @@ message PingRsp {
   `Uid`, `server_id` is `ServerId`, `session_id` is `SessionId`). Instants are `<name>_ms`, unix
   milliseconds in `uint64`; durations are `<name>_ms` too.
 - Enums: upper camel type, values prefixed with the shouty enum name, value 0 is `<ENUM>_NONE` and
-  means unset. The one exception is 011's `ReplyStatus`, whose value 0 is `REPLY_STATUS_OK`, the
-  status of every message that is not a failed reply (human).
+  means unset. 011's `ReplyStatus` is an exception: its value 0 is `REPLY_STATUS_OK`, the status
+  of every message that is not a failed reply (human). 015's `AuditKind` also gives 0 a real value
+  (open question 1).
 - Every `Rsp` has `int32 retcode = 1;` holding an `open_shen_types::Retcode` value, as the
   official server-only replies do (`SavePlayerDataRsp.retcode = 1`). A business failure is an OK
   reply carrying its retcode; a reply that needs text adds a `string reason` field, never the
-  envelope's error text (human).
+  envelope's error text (human). `PingRsp` is the exception: it has only the two fields the human
+  gave it, `incarnation` and `uptime` (011).
 - One request message per subject; its reply type is fixed by the name.
 - No well-known types (`google.protobuf.Timestamp` and friends), and no `import` of another
   crate's schema except `open_shen/common.proto` (agent). Everything shared goes through the
@@ -430,7 +432,8 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 
 ## Open questions
 
-None.
+1. 015's `AuditKind` has `AUDIT_KIND_NICKNAME = 0`, a real value, against the `<ENUM>_NONE` rule.
+   Renumber it behind an `AUDIT_KIND_NONE = 0`, or record a second exception?
 
 ## Progress
 
@@ -460,3 +463,7 @@ None.
   `REPLY_STATUS_OK` as the one exception to the `<ENUM>_NONE` rule; a reply that needs text gets a
   `string reason` field; `PingReq` and `PingRsp` live in the common package, built in
   `common.proto` with its lock reblessed.
+- [11-16-2026] (12:39:58) From 011's agent, on review: `PingRsp`'s second field is `uptime`, as the
+  human named it, and the message is recorded as the exception to the `retcode = 1` rule. The
+  naming rule no longer calls `ReplyStatus` the one exception; 015's `AuditKind` is open question
+  1 again.

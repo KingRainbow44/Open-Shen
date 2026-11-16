@@ -279,7 +279,7 @@ player blobs reach several MiB.
 ```proto
 // envelope.proto
 enum ReplyStatus {
-  REPLY_STATUS_OK = 0;          // also used by every non-reply message; not _NONE (010)
+  REPLY_STATUS_OK = 0;          // every non-reply message carries it, so 0 is OK, not _NONE
   REPLY_STATUS_BAD_REQUEST = 1; // body failed to decode or failed validation
   REPLY_STATUS_INTERNAL = 2;    // handler error
   REPLY_STATUS_UNAVAILABLE = 3; // handler is shutting down or overloaded
@@ -485,19 +485,21 @@ impl Broker {
 ### Ping
 
 `R.<kind>.{id}.server.ping` is one constant, `server::PING: KindRpc<PingReq, PingRsp>`, that
-takes the kind per call (human). Its messages live in 010's common package (human):
+takes the kind per call (human). Its messages live in 010's common package with the two fields
+the human gave, so `PingRsp` carries no `retcode`, an exception noted in 010 (human):
 
 ```proto
 // open_shen/common.proto
 message PingReq {}
 message PingRsp {
   fixed64 incarnation = 1;  // the answering server's Incarnation
-  uint64 uptime_ms = 2;     // since its Broker was built
+  uint64 uptime = 2;        // unit and start point: open question 2
 }
 ```
 
 `serve_ping` serves `PING` on the broker's own scope, kind and id with `Delivery::Fanout`,
-answers every request with its incarnation and uptime, and ends when `shutdown` is cancelled.
+answers every request with its incarnation, and ends when `shutdown` is cancelled. It leaves
+`uptime` at 0 until open question 2 is answered.
 A global kind has no instance subject, so `serve_ping` returns `BrokerError::Subject` for it.
 
 Backend contract, implemented by every `Backend` variant in `012_TRANSPORT_BACKENDS`:
@@ -898,7 +900,8 @@ Unit tests (`subject.rs`, `identity.rs`, `envelope.rs`, `typed.rs`, `catalogue.r
 - `parse_tells_instance_and_any_forms_apart_by_the_third_token`
 - `partition_subjects_format_as_p_and_the_number_and_allow_partition_zero`
 - `only_multi_has_partition_subjects`
-- `no_catalogue_operation_starts_with_a_partition_shaped_word`
+- `an_operation_never_starts_with_a_partition_shaped_word` (the grammar refuses one before any
+  catalogue constant can render it)
 - `parse_rejects_wildcards_uppercase_and_empty_tokens`
 - `parse_rejects_an_operation_word_that_starts_with_a_digit`
 - `parse_rejects_subjects_longer_than_128_bytes`
@@ -928,7 +931,8 @@ Behaviour tests run against every backend through the conformance suite of
 - `request_over_the_payload_limit_fails_before_sending`
 - `request_carries_the_callers_trace_and_uid_to_the_handler`
 - `dropping_a_responder_unanswered_makes_the_caller_time_out` (paused time)
-- `serve_ping_answers_on_the_instance_ping_subject` (paused time, checks the uptime)
+- `serve_ping_answers_on_the_instance_ping_subject` (paused time; two pings past an unread
+  member of the kind's queue group, so a serve that is not `Fanout` fails it)
 - `serve_ping_fails_for_a_global_kind`
 - `failed_requests_are_counted_by_reason` (a local `metrics` recorder)
 
@@ -977,9 +981,10 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 1. A reply status this build does not know: `FailStatus` has no variant for it, and the code
    reads it as `Internal`. Keep that, or add an `Unknown(i32)` variant?
-2. `PingRsp` has no `int32 retcode = 1`, against 010's rule that every `Rsp` has one; built with
-   the two fields the answer gave, `uptime` named `uptime_ms` by 010's duration rule. Add the
-   retcode (renumbering the other two), or note the exception in 010?
+2. `PingRsp.uptime`: which unit, and counted from when (process start, `Broker` construction,
+   the first `serve_ping`)? 010 names durations `<name>_ms`, so milliseconds would rename it
+   `uptime_ms`. Until then `serve_ping` leaves it 0; nothing reads it yet (022 and 028 only need
+   a reply).
 
 ## Progress
 
@@ -1052,3 +1057,11 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   `no_catalogue_operation_starts_with_a_partition_shaped_word` is
   `an_operation_never_starts_with_a_partition_shaped_word` in `subject.rs`, since the grammar
   refuses such an operation before any constant can render one.
+- [11-16-2026] (12:39:58) Review fixes. `PingRsp`'s field is `uptime`, as the human named it, and
+  `serve_ping` no longer fills it: its unit and start point were never decided (open question 2),
+  so the `Broker`'s `started` field is gone. `PingRsp` carrying no `retcode` is recorded as an
+  exception in 010, and the old retcode question deleted, since the human gave the message's
+  fields. `serve_ping_answers_on_the_instance_ping_subject` now fails when `serve_ping` joins the
+  kind's queue group instead of `Fanout`. The Tests list names the partition-word test that exists,
+  and the `envelope.proto` block's comment matches the file. Rewording commits 1799e55 and 971911d
+  needs a rebase of a branch this agent did not create, so it is left for the merge.
