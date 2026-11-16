@@ -27,6 +27,15 @@ for Windows.
     key set and the same unmodified DLL; the patch log names the fetched keys and login works.
 - `win/hooks.rs`: `install`: resolves every site and export, `InstallError`, then one `Transaction`
   committed with every other thread suspended.
+- `win/http.rs`: `MakeInitialUrl` and `BrowserLoadUrl` detours: `rewrite_url` onto the origin, the
+  query kept out of the log.
+  - [ ] **In-game:** start the all-in-one on `http://localhost:8080`, then the patched client; sdk's
+    log shows `/starlight/patchConfig`, the SDK and `/query_region_list` requests arriving, the patch
+    log names the fetched keys, and the login screen offers the Open Shen region.
+  - [ ] **In-game:** open an in-game web page (announcements); the log shows the `BrowserLoadUrl`
+    redirect and the page request reaches the origin.
+- `win/il2cpp.rs`: `read_managed_string`, `new_managed_string` through the game's own
+  `PtrToStringAnsi`, and the throttled warning for a string that fails.
 - `win/log.rs`: Tracing to `open-shen-patch.log` beside the executable, plus a console on
   `console = "shown"`.
 - `win/memprotect.rs`: Rebuilds the head of the hooked `NtProtectVirtualMemory` from
@@ -40,6 +49,10 @@ for Windows.
   - [ ] **In-game:** start the client with `--ps-addr 127.0.0.2 --ps-port 8081` and a server
     listening there; the log shows that origin and login works.
   - [ ] **In-game:** restore `Astrolabe.dll.orig`; the client starts as before the patch.
+- `win/security.rs`: `ServerKeyLoad` register stub swapping the 268-byte server key body, the
+  `SignCheck` detour reporting valid, the `SdkRsaEncrypt` detour passing our SDK key XML.
+  - [ ] **In-game:** log in with an account and its password; sdk decrypts the password with the
+    committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar spawns.
 - `win/winhttp.rs`: `WinHttpConnect`, `WinHttpOpenRequest` and `WinHttpCloseHandle` detours: a
   redirected domain connects to the origin, with the secure flag cleared for an http origin.
   - [ ] **In-game:** on the login screen use the account login dialog; the log shows
