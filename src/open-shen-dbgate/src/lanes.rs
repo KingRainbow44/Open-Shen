@@ -123,14 +123,26 @@ async fn run_lane(mut jobs: mpsc::Receiver<Job>, abandon: CancellationToken) -> 
             () = abandon.cancelled() => break,
             job = jobs.recv() => job,
         };
-        let Some(mut job) = job else {
+        let Some(Job {
+            operation,
+            uid,
+            work,
+        }) = job
+        else {
             return 0;
         };
+        // Its own task, so a panicking job fails alone instead of closing the lane for good.
+        let mut running = tokio::spawn(work);
         tokio::select! {
             biased;
-            () = &mut job.work => {}
+            finished = &mut running => {
+                if let Err(error) = finished {
+                    error!("{} failed: {error}", describe(operation, uid));
+                }
+            }
             () = abandon.cancelled() => {
-                log_abandoned(&job);
+                running.abort();
+                log_abandoned(operation, uid);
                 return 1 + abandon_queued(&mut jobs);
             }
         }
@@ -142,19 +154,23 @@ fn abandon_queued(jobs: &mut mpsc::Receiver<Job>) -> usize {
     jobs.close();
     let mut abandoned = 0;
     while let Ok(job) = jobs.try_recv() {
-        log_abandoned(&job);
+        log_abandoned(job.operation, job.uid);
         abandoned += 1;
     }
     abandoned
 }
 
-fn log_abandoned(job: &Job) {
-    match job.uid {
-        Some(uid) => error!(
-            "{} for uid {uid} abandoned at the drain deadline",
-            job.operation
-        ),
-        None => error!("{} abandoned at the drain deadline", job.operation),
+fn log_abandoned(operation: &str, uid: Option<Uid>) {
+    error!(
+        "{} abandoned at the drain deadline",
+        describe(operation, uid)
+    );
+}
+
+fn describe(operation: &str, uid: Option<Uid>) -> String {
+    match uid {
+        Some(uid) => format!("{operation} for uid {uid}"),
+        None => operation.to_owned(),
     }
 }
 
@@ -239,6 +255,21 @@ mod tests {
         lanes.reserve(PLAYER).unwrap().send(stuck());
         assert!(matches!(lanes.reserve(PLAYER), Err(LaneFull(0))));
         assert_eq!(lanes.drain(Duration::from_secs(1)).await, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panicking_job_leaves_its_lane_serving_the_next_one() {
+        let lanes = Lanes::start(1, 8);
+        let order = Arc::new(StdMutex::new(Vec::new()));
+        let panics = Job::new("panics", None, async { panic!("job panicked on purpose") });
+        lanes.reserve(PLAYER).unwrap().send(panics);
+        tokio::task::yield_now().await;
+        lanes
+            .reserve(PLAYER)
+            .unwrap()
+            .send(push(&order, 1, Duration::ZERO));
+        assert_eq!(lanes.drain(Duration::from_secs(60)).await, 0);
+        assert_eq!(*order.lock().unwrap(), [1]);
     }
 
     #[tokio::test(start_paused = true)]
