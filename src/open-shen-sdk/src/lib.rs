@@ -3,5 +3,6 @@
 pub mod accounts;
 pub mod broker;
 pub mod config;
+pub mod settings;
 
 pub use config::{SdkConfig, load_config};
