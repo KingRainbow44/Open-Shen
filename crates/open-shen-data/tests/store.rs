@@ -32,8 +32,29 @@ enum Cleanup {
     #[cfg(feature = "postgres")]
     Postgres {
         admin_url: String,
-        name: String,
+        schema: String,
     },
+}
+
+#[cfg(feature = "postgres")]
+const CREATE_SCHEMA: &str = "DO $$ BEGIN \
+    EXECUTE format('CREATE SCHEMA %I', current_setting('open_shen.test_schema')); END $$";
+#[cfg(feature = "postgres")]
+const DROP_SCHEMA: &str = "DO $$ BEGIN \
+    EXECUTE format('DROP SCHEMA %I CASCADE', current_setting('open_shen.test_schema')); END $$";
+
+/// Identifiers can't be bound, so the schema name reaches `%I` through a session setting.
+#[cfg(feature = "postgres")]
+async fn on_test_schema(admin_url: &str, schema: &str, statement: &'static str) {
+    use sqlx::Connection;
+
+    let mut admin = sqlx::PgConnection::connect(admin_url).await.unwrap();
+    sqlx::query("SELECT set_config('open_shen.test_schema', $1, false)")
+        .bind(schema)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    sqlx::raw_sql(statement).execute(&mut admin).await.unwrap();
 }
 
 impl TestDb {
@@ -61,25 +82,21 @@ impl TestDb {
     #[cfg(feature = "postgres")]
     async fn postgres() -> Option<Self> {
         use sqlx::ConnectOptions;
-        use sqlx::Connection;
 
         let admin_url = std::env::var(POSTGRES_URL_VAR).ok()?;
-        let name = format!(
+        let schema = format!(
             "open_shen_test_{}_{}",
             std::process::id(),
             NEXT_DATABASE.fetch_add(1, Ordering::Relaxed)
         );
-        let mut admin = sqlx::PgConnection::connect(&admin_url).await.unwrap();
-        // Test harness only: identifiers can't be bound, and `name` is built above.
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
-            .execute(&mut admin)
-            .await
-            .unwrap();
+        on_test_schema(&admin_url, &schema, CREATE_SCHEMA).await;
         let options: sqlx::postgres::PgConnectOptions = admin_url.parse().unwrap();
+        // `to_url_lossy` drops `options` but always ends in a query string, so append to it.
+        let url = format!("{}&options[search_path]={schema}", options.to_url_lossy());
         Some(Self {
-            url: options.database(&name).to_url_lossy().to_string(),
+            url,
             backend: Backend::Postgres,
-            cleanup: Cleanup::Postgres { admin_url, name },
+            cleanup: Cleanup::Postgres { admin_url, schema },
         })
     }
 
@@ -151,15 +168,8 @@ impl TestDb {
                 }
             }
             #[cfg(feature = "postgres")]
-            Cleanup::Postgres { admin_url, name } => {
-                use sqlx::Connection;
-
-                let mut admin = sqlx::PgConnection::connect(&admin_url).await.unwrap();
-                let drop = format!("DROP DATABASE {name} WITH (FORCE)");
-                sqlx::raw_sql(sqlx::AssertSqlSafe(drop))
-                    .execute(&mut admin)
-                    .await
-                    .unwrap();
+            Cleanup::Postgres { admin_url, schema } => {
+                on_test_schema(&admin_url, &schema, DROP_SCHEMA).await;
             }
         }
     }
@@ -170,7 +180,16 @@ macro_rules! instantiate {
         #[tokio::test(flavor = "multi_thread")]
         async fn $name() {
             let Some(db) = $fixture().await else {
-                eprintln!("skipped: {} is not set", super::POSTGRES_URL_VAR);
+                use std::io::Write as _;
+
+                // libtest swallows `eprintln!` from a passing test; a raw stderr write shows.
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "skipped, not run: {}::{} ({} is not set)",
+                    module_path!(),
+                    stringify!($name),
+                    super::POSTGRES_URL_VAR
+                );
                 return;
             };
             super::$name(&db).await;
