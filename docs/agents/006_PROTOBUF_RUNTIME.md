@@ -403,8 +403,8 @@ Payload fields (007's embedded payloads):
 - `PayloadDescriptor::messages` lists only the mappings whose message the set's numbering has.
   Any other argument decodes as `Raw`, and a typed payload for it writes no bytes.
 - Under a version numbering (`origin` non-zero), a message value holding a non-empty `Raw` from
-  another origin is left out where it sits (a list skips it, a map skips the entry, a singular or
-  oneof field is written as absent, a typed payload writes no bytes) and counted in
+  another origin, 0 included, is left out where it sits (a list skips it, a map skips the entry,
+  a singular or oneof field is written as absent, a typed payload writes no bytes) and counted in
   `raw_entries`. Under the base numbering
   (`origin` 0) nothing is left out, and a non-empty `Raw`'s non-zero origin is written as varint
   field `MAX_FIELD_NUMBER` of its message and read back; a payload read with an origin stays

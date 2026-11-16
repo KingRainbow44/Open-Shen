@@ -488,7 +488,7 @@ pub struct CombatInvokeEntry {
 
 pub mod combat_invoke_entry {
     pub enum CombatData {
-        /// `origin` is the decoding version's tag (`v72` is 72); 0 when built by the server.
+        /// `bytes` are in version `origin` (`v72` is 72); 0 is base, which no client reads.
         Raw { argument: super::CombatTypeArgument, origin: u16, bytes: ::std::vec::Vec<u8> },
         EvtBeingHit(super::EvtBeingHitInfo),
     }
@@ -526,7 +526,9 @@ pub mod combat_invoke_entry {
   is not deliverable writes no bytes, its selector stays), `len_` skips the same entries, and
   each one left out is counted in `encode_drops`, also inside a typed payload whose inner encode
   then writes nothing. Same-version receivers still get the raw bytes unchanged; an empty `Raw`
-  is deliverable everywhere.
+  is deliverable everywhere. A non-empty `Raw` with origin 0 is in base numbering, which no
+  client reads, so every version leaves it out and counts it; raw bytes the server writes for a
+  client carry that client's version tag as their origin.
 - `Packet::encode_base` and `decode_base` keep `origin`, so a `Raw` entry still names the version
   it was decoded under after the tunnel: the base codec writes it as varint field
   `MAX_FIELD_NUMBER` of the payload-bearing message, last, only for a non-empty `Raw` with a
@@ -966,6 +968,7 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `raw_payload_from_another_version_is_left_out_of_the_receivers_encoding` (and counted in
   `encode_drops`)
 - `raw_payload_is_kept_for_a_receiver_on_the_same_version`
+- `base_numbered_raw_payload_reaches_no_version`
 - `raw_payload_origin_survives_a_base_round_trip`
 - `payload_decoded_from_one_version_re_encodes_with_the_other_versions_numbers`
 - `empty_default_payload_writes_nothing`
@@ -1160,3 +1163,8 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   target directory with every dependency built from scratch, took 55.6 s, 62 s and 57.1 s in
   three runs, with other agents' builds sharing the machine: at the 60 s budget, not under it.
   The ported protocol carries no `payload_by` yet (008), so this build emits no payload codecs.
+- [11-16-2026] (13:28:28) Cross-branch critique on `feat/protobuf-payloads`. A non-empty `Raw`
+  with origin 0 is base-numbered, so every version leaves it out and counts it; the design now
+  says so and `base_numbered_raw_payload_reaches_no_version` pins it, seen failing against a
+  rule that delivered origin 0. The build time above excludes payload codecs; re-measure it once
+  008's payload annotation task lands.
