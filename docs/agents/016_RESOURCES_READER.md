@@ -311,11 +311,11 @@ A pack of another format major is server startup behaviour, covered by
 
 ## Tasks
 
-- [ ] Add `serde`, `serde_json`, `toml`, `thiserror`, `tracing` to `[workspace.dependencies]` in
+- [x] Add `serde`, `serde_json`, `toml`, `thiserror`, `tracing` to `[workspace.dependencies]` in
   sorted position.
-- [ ] `config.rs`, `manifest.rs` with `PACK_FORMAT`; manifest tests first.
-- [ ] `error.rs`; `json.rs` helpers; error-context tests against tiny inline fixtures.
-- [ ] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
+- [x] `config.rs`, `manifest.rs` with `PACK_FORMAT`; manifest tests first.
+- [x] `error.rs`; `json.rs` helpers; error-context tests against tiny inline fixtures.
+- [x] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
 - [ ] `load.rs`: `ResourcePack::load` with area threads and error collection; the collection and
   dangling-reference tests.
 - [ ] `the_real_pack_loads_without_errors`, run once against a pack built by 018.
@@ -326,3 +326,14 @@ A pack of another format major is server startup behaviour, covered by
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (06:25:15) Reader built: config, manifest pin, `PackDir`, JSON helpers, errors,
+  manifest-only fixture. `load.rs` waits for 017's `Area` and area tables (017's `area.rs` task
+  builds it "with 016's `ResourcePack`"), and with it `errors_from_every_area_are_collected_before_failing`,
+  `a_dangling_reference_is_counted_and_does_not_fail_the_load`,
+  `the_minimal_fixture_pack_loads_every_area` and the in-game item on the `load.rs` entry.
+  `a_duplicate_row_key_reports_the_file_row_and_key` needs 017's `Table::from_rows`. The real
+  pack test waits for a pack from 018. `read_dir` keys each file by its file name with the
+  `.json` extension. `PackDir::manifest()` added so `ResourcePack` can take the manifest.
