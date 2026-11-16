@@ -36,8 +36,7 @@ impl ResourcePack {
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
             let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
-            let names = wants(Area::Names)
-                .then(|| scope.spawn(|| NameIndex::load(pack).map_err(|error| vec![error])));
+            let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
             (
                 join(avatar),
                 join(weapon),

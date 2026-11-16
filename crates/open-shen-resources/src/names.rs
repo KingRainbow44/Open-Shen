@@ -116,15 +116,26 @@ impl NameIndex {
     }
 
     /// Reads every `Index/Names/<LANG>.json` present; a missing language is not an error.
-    pub fn load(pack: &PackDir) -> Result<Self, PackError> {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut languages = BTreeMap::new();
+        let mut errors = Vec::new();
         for lang in Lang::ALL {
             let path = format!("Index/Names/{}.json", lang.suffix());
-            if pack.exists(&path) {
-                languages.insert(lang, read_json(pack, &path)?);
+            if !pack.exists(&path) {
+                continue;
+            }
+            match read_json(pack, &path) {
+                Ok(rows) => {
+                    languages.insert(lang, rows);
+                }
+                Err(error) => errors.push(error),
             }
         }
-        Ok(Self::from_rows(languages))
+        if errors.is_empty() {
+            Ok(Self::from_rows(languages))
+        } else {
+            Err(errors)
+        }
     }
 
     pub fn lookup(&self, kind: NameKind, lang: Lang, text: &str) -> NameMatch {

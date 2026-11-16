@@ -154,6 +154,7 @@ fn errors_from_every_area_are_collected_before_failing() {
                 "Index/Names/EN.json",
                 Some(r#"[{"kind": "ITEM", "id": "x"}]"#),
             ),
+            ("Index/Names/DE.json", Some("[")),
         ],
     );
 
@@ -167,6 +168,7 @@ fn errors_from_every_area_are_collected_before_failing() {
             "ExcelBinOutput/WeaponCurveExcelConfigData.json",
             "ExcelBinOutput/ConstValueExcelConfigData.json",
             "BinOutput/Scene/Point/scene3_point.json",
+            "Index/Names/DE.json",
             "Index/Names/EN.json",
         ]
     );
