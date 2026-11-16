@@ -11,7 +11,7 @@ const DEFAULT_PATH: &str = "open-shen.toml";
 
 pub struct ConfigDoc {
     root: Table,
-    source: Option<ConfigSource>,
+    source: ConfigSource,
     overridden: Vec<String>,
 }
 
@@ -20,6 +20,8 @@ pub enum ConfigSource {
     File(PathBuf),
     /// `./open-shen.toml` is absent: environment only.
     DefaultFileMissing,
+    /// Built by `ConfigDoc::from_parts`; parse errors name the path `<inline>`.
+    Inline,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -67,12 +69,12 @@ impl ConfigDoc {
         Self::read(location(explicit, from_env.as_deref()), process_env())
     }
 
-    /// Text and variables in memory, for tests; no source is recorded.
+    /// Text and variables in memory, for tests and the all-in-one's checks.
     pub fn from_parts(
         toml_text: &str,
         env: impl IntoIterator<Item = (String, String)>,
     ) -> Result<Self, ConfigError> {
-        Self::parse(toml_text, Path::new("<inline>"), None, env)
+        Self::parse(toml_text, Path::new("<inline>"), ConfigSource::Inline, env)
     }
 
     fn read(
@@ -81,12 +83,12 @@ impl ConfigDoc {
     ) -> Result<Self, ConfigError> {
         let (Location::Explicit(path) | Location::Default(path)) = location;
         match std::fs::read_to_string(path) {
-            Ok(text) => Self::parse(&text, path, Some(ConfigSource::File(path.into())), env),
+            Ok(text) => Self::parse(&text, path, ConfigSource::File(path.into()), env),
             Err(error)
                 if matches!(location, Location::Default(_))
                     && error.kind() == io::ErrorKind::NotFound =>
             {
-                Self::parse("", path, Some(ConfigSource::DefaultFileMissing), env)
+                Self::parse("", path, ConfigSource::DefaultFileMissing, env)
             }
             Err(source) => Err(ConfigError::Read {
                 path: path.into(),
@@ -98,7 +100,7 @@ impl ConfigDoc {
     fn parse(
         text: &str,
         path: &Path,
-        source: Option<ConfigSource>,
+        source: ConfigSource,
         env: impl IntoIterator<Item = (String, String)>,
     ) -> Result<Self, ConfigError> {
         let mut root: Table = toml::from_str(text).map_err(|source| ConfigError::Parse {
@@ -113,11 +115,10 @@ impl ConfigDoc {
         })
     }
 
-    /// `None` for a document built with `from_parts`.
-    // Its caller is `main`'s startup log, which waits on the transport crate.
+    // Its caller is `main`'s startup log.
     #[cfg_attr(not(test), expect(dead_code))]
-    pub(crate) fn source(&self) -> Option<&ConfigSource> {
-        self.source.as_ref()
+    pub(crate) fn source(&self) -> &ConfigSource {
+        &self.source
     }
 
     /// Dotted keys set from the environment; their values may be secrets, so never log those.
@@ -220,7 +221,7 @@ mod tests {
     fn a_missing_default_config_file_loads_as_an_empty_document() {
         let location = Location::Default(Path::new("missing/open-shen.toml"));
         let doc = ConfigDoc::read(location, no_env()).unwrap();
-        assert_eq!(doc.source(), Some(&ConfigSource::DefaultFileMissing));
+        assert_eq!(doc.source(), &ConfigSource::DefaultFileMissing);
         assert!(!doc.has("server"));
     }
 
@@ -259,6 +260,12 @@ mod tests {
             .to_string();
         assert!(error.contains("[game.world.drop]"), "{error}");
         assert!(error.contains("max_split_count"), "{error}");
+    }
+
+    #[test]
+    fn a_document_built_from_parts_records_an_inline_source() {
+        let doc = ConfigDoc::from_parts("", no_env()).unwrap();
+        assert_eq!(doc.source(), &ConfigSource::Inline);
     }
 
     #[test]
