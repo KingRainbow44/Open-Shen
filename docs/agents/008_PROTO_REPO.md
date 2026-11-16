@@ -565,9 +565,12 @@ Integration tests in `tests/versions.rs`:
 - `v72_entity_id_shift_is_27` (a value the human stated for the 7.2 client)
 - `v72_encodes_the_neutral_avatar_one_as_0x0800_0001` (`(Avatar, 1)`, `0x0800_0001`, in a
   `SceneEntityInfo`; must match the 7.2 client)
-- `a_shift_21_version_encodes_the_neutral_avatar_one_as_0x0020_0001` (gated on `feature = "v70"`;
-  in a `SceneEntityInfo`, so it fails while that id is shared)
 - `query_curr_region_http_rsp_encodes_in_every_enabled_version`
+
+In the v70 crate, `v70/tests/shift.rs`, so the default `cargo test --workspace` runs it:
+
+- `a_shift_21_version_encodes_the_neutral_avatar_one_as_0x0020_0001` (in a `SceneEntityInfo`, so
+  it fails while that id is shared)
 
 Port script: one bun test, `port_applies_every_fix_exactly_once`, over a two-file fixture, and
 `port_marks_entity_ids_by_pattern_and_hand_list`.
@@ -681,3 +684,8 @@ None.
   id (and those 7.2 numbers differently) moved to base `define_base.proto` under 009, so the 18
   shared ids are marked and `UNMARKED_SHARED` is gone. The v70 shift test uses `SceneEntityInfo`
   again, as the test list asks.
+- [11-16-2026] (13:18:16) Review fixes under 009. The hand list gains
+  `EvtSetAttackTargetInfo.attack_target_id`, `SceneMonsterInfo.attack_target_id` and the
+  `ai_threat_map` keys of `AiThreatInfo` and `SceneEntityAiInfo`, each read as an entity id by
+  hk4e-sources. The shift-21 test moved to `v70/tests/shift.rs`: gated on `v70` in
+  `tests/versions.rs`, the default gate never ran it.
