@@ -1,0 +1,845 @@
+# Human - Quest Core
+
+"Design fully, mark newer quests blocked"
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"Own schema, modelled on official"
+
+"Use 7.1-era Lua for 7.2", "Publish built packs", "Seed server overlay from fan-made data"
+
+"World first"
+
+---
+
+# Agent - Quest Core
+
+## Scope
+
+Builds the core of `crates/open-shen-player-quest`: the per-player quest state (sub quests, parent
+quests, chapters, quest variables, global variables, time variables), the operation queue that
+accepts, starts, updates, finishes, fails, cancels, rolls back and removes quests in the official
+order, the client notifies and their order, login refresh and the login burst, persistence, the
+cached facts conditions read (`QuestFacts`), the quest step data model the pack must provide, the
+startability gate and the `quest-report` validation command (offline, and live inside a running
+game server), reward granting, random parent
+quests, inference pages, and the packet handlers that touch only quest state.
+
+Left to other plans: every cond, content and exec handler, the `QuestTrigger` input enum and the
+quest intents (`059_QUEST_HANDLERS`); talks, bargains, item giving, daily tasks, random tasks,
+hangouts and personal lines, which live in the same crate (`060_QUEST_TALK_TASKS`); the seam
+routes and intent executors (`032_GAME_SEAM`); the login sequence that calls the burst
+(`031_GAME_LOGIN_SAVE`); the quest Lua share configs' reader helpers (`019_LUA`); the pack format
+of the overlay table (`018_RESOURCE_PACK`); GM commands (`034_GAME_COMMANDS`, which call the API
+below).
+
+
+## Depends on
+
+- 020_ECS_CORE, 021_ECS_PERSIST_MOVE: `Plugin` (with `api`, the `PLUGIN_API` literal 1), `Registrar`
+  (`on_request`, `on_notify`, `on_event`, `on_player`, `persist`, `init_world`, `react`),
+  `PlayerPhase`, `HandlerCtx`, `emit`, `request`, `Outbox`, `Recipient`, `Timers`, `TimerSpec`,
+  `Clock`, `WallClock`, `PersistEntry`, `SaveCx`, `LoadCx`, `DirtyCx`, `changed_on_root`,
+  `GameData`.
+- 031_GAME_LOGIN_SAVE: `LoginRank`, `Registrar::login_notify`, rank 700 for quest.
+- 032_GAME_SEAM: names already used there and kept here: `QuestFacts`, `QuestTrigger`,
+  `trigger(&mut World, Entity, QuestTrigger)`, `QuestStateChanged { uid, quest_id, state }`.
+- 054_PLAYER_BASIC: `PlayerEvent`, `PlayerEventKind`, `emit_player`, `CondKind::{QuestFinished,
+  MainQuestFinished}`, `register_cond`, `open_state::recheck`, `DailyRules`,
+  `PlayerEventKind::DailyRefresh`, `player_core::intent::TransferPlayer`.
+- 055_PLAYER_ITEM: `item::grant(&mut World, Entity, &[ItemCount], ActionReason) -> GrantReport`,
+  `check_cost` and `pay` (quest item removal), `ItemStacks::count`, `ItemHistory`, `ActionReason`
+  (`QUEST_REWARD`, `QUEST_ITEM`, `QUEST_ACTION`, spelled as 008's generated constants).
+- 056_PLAYER_AVATAR: `SnapshotKind`, `mirror::snapshot(&mut World, Entity, source: Guid,
+  SnapshotKind) -> Result<Guid, Retcode>`, `mirror::remove_kind(&mut World, Entity, SnapshotKind)
+  -> u32`, for quests that lend avatars.
+- 057_PLAYER_TEAM_PROGRESS: `WorldFacts { players, in_own_world }`, `team::unlock` with
+  `TeamLockBy::Quest` for a parent that locked the team, `team::push_override`,
+  `team::pop_override` and `OverrideSource::Quest(QuestId)` for lent avatars.
+- 003_TYPES: `Uid`, `QuestId`, `MainQuestId`, `TalkId`, `SceneId`, `GroupId`, `ItemId`,
+  `ItemCount`, `RewardId`, `UnixMillis`, `Retcode`. Assumed additions for ids that pack rows
+  carry: `ChapterId(u32)`.
+- 017_RESOURCES_TABLES: `Table`, `MultiTable`, `reward::items`, `Area::Quest`. This plan specifies
+  the quest rows below; they are written into `open-shen-resources` (`excel/quest.rs`,
+  `binout/quest.rs`, `server/quest_accept.rs`) by the first task.
+- 019_LUA: `Vm::load_chunk`, `ChunkKey::QuestShare(MainQuestId)`, `TableReader`.
+- 030_GAME_RUNTIME (assumed addition, reconcile there): a way for the game binary to insert a
+  process-wide `Arc` resource into every new world. The quest share configs (`QuestScripts`) are
+  read once at startup by the game crate, since this crate may not depend on `open-shen-lua`.
+- 034_GAME_COMMANDS, 035_ADMIN: the `quest` command's `--force` flag and node, and the live
+  report as a console command and admin op (below).
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-player-quest/
+  Cargo.toml        deps: open-shen-ecs, open-shen-player-core, open-shen-proto,
+                    open-shen-protobuf, open-shen-resources, open-shen-types, bevy_ecs,
+                    thiserror, tracing
+  proto/save.proto  QuestCompBin and friends (Persistence)
+  src/lib.rs        PLUGIN, public re-exports
+  src/state.rs      QuestBook, SubQuest, ParentQuest, Chapter, the three state enums
+  src/ops.rs        QuestOp, QuestOps, run_ops (the official QuestOperator)
+  src/lifecycle.rs  accept, start, finish, fail, cancel, remove, rollback internals
+  src/vars.rs       quest vars, global vars, time vars, QuestUpdateQuestVarReq
+  src/chapter.rs    chapter state machine and ChapterStateNotify
+  src/notify.rs     every quest packet builder and the login burst hook
+  src/facts.rs      QuestFacts
+  src/gate.rs       Startability, BlockReason, startability()
+  src/report.rs     QuestReport, report(), the quest-report renderer
+  src/reward.rs     parent quest rewards
+  src/random.rs     RandomInfo, roll_entrance, roll_elements, substitute
+  src/inference.rs  InferencePage, WordState, interpret, associate, submit
+  src/scripts.rs    QuestScripts, QuestShare, RewindPoint (plain data, filled by the game crate)
+  src/persist.rs    QUEST_BOOK PersistEntry, encode and decode
+  src/handlers.rs   AddQuestContentProgressReq, QuestUpdateQuestVarReq
+  src/api.rs        the public functions other crates call
+  src/error.rs      QuestError
+  059: cond.rs, content.rs, exec.rs, trigger.rs, intent.rs; 060: talk.rs and the task modules
+```
+
+### State
+
+```rust
+/// Wire values: proto `QuestState`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum QuestState { None = 0, Unstarted = 1, Unfinished = 2, Finished = 3, Failed = 4 }
+
+/// Wire values: `ParentQuest.parent_quest_state`.
+#[repr(u8)]
+pub enum ParentQuestState { None = 0, Finished = 1, Failed = 2, Canceled = 3 }
+
+/// Wire values: proto `ChapterState`.
+#[repr(u8)]
+pub enum ChapterState { Invalid = 0, UnableToBegin = 1, Begin = 2, End = 3 }
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct QuestBook {
+    pub(crate) quests: BTreeMap<QuestId, SubQuest>,        // live sub quests only
+    pub(crate) parents: BTreeMap<MainQuestId, ParentQuest>,
+    pub(crate) chapters: BTreeMap<ChapterId, Chapter>,
+    pub(crate) global_vars: BTreeMap<u32, i32>,             // only values != the row default
+    pub(crate) dynamic_groups: BTreeMap<(SceneId, GroupId), DynamicGroupReg>,
+}
+
+pub struct SubQuest {
+    pub id: QuestId,
+    pub main: MainQuestId,
+    pub state: QuestState,
+    pub finish_progress: Vec<u32>,     // one counter per finish content, data order
+    pub fail_progress: Vec<u32>,       // one counter per fail content
+    pub accept_time_secs: u32,         // unix time, as the client shows it
+    pub start_time_secs: u32,
+    pub start_game_minutes: u32,       // QuestFacts.game_minutes at start
+}
+
+pub struct ParentQuest {
+    pub id: MainQuestId,
+    pub state: ParentQuestState,
+    pub children: BTreeMap<QuestId, QuestState>, // child_quest_state_list
+    pub quest_vars: Vec<i32>,                    // fixed length from MainQuestRow.quest_var_count
+    pub quest_var_seq: u32,                      // bumped on every var write
+    pub time_vars_secs: BTreeMap<u32, u32>,      // index -> unix time
+    pub reward_index: u32,
+    pub total_finish_count: u32,
+    pub today_finish_count: u32,
+    pub last_finish_time_secs: u32,
+    pub accept_time_secs: u32,
+    pub team: TeamLock,                          // LOCK_AVATAR_TEAM bookkeeping
+    pub random: Option<RandomInfo>,              // random parent quests only
+    pub inference: BTreeMap<u32, InferencePage>, // page id -> page
+}
+
+pub enum TeamLock { Free, Locked }
+pub struct Chapter { pub id: ChapterId, pub state: ChapterState, pub notified: Notified }
+pub enum Notified { No, Yes }
+pub struct DynamicGroupReg { pub suite: Option<u32>, pub by: QuestId }
+```
+
+Rules (from `PlayerQuestComp`, `Quest`, `ParentQuest`):
+
+- A sub quest exists in `quests` from accept until its parent ends. When the parent finishes,
+  fails or is canceled, each child's last state moves into `ParentQuest::children` and the child
+  leaves `quests` (official `recordChildQuestState` then `internalRemoveQuest`; agent, verify the
+  exact point against `internalFinishParentQuest`). `state(quest)` reads `quests` first, then
+  the parent's `children`, else `None`.
+- A finished parent stays in `parents` for ever with its finish counts; a repeatable main quest
+  (`MainQuestRow.repeatable`) is accepted again from scratch and keeps its counters.
+- Global vars start at `QuestGlobalVarConfigData.defaultValue`; only changed keys are stored.
+
+### The operation queue (`ops.rs`)
+
+The official server never changes quest state re-entrantly: every public call pushes a
+`QuestOp` and `QuestOperator::tryProcess` drains the queue unless it is already draining. Execs
+that touch other quests push ops too, so nested effects run after the current op, in push order.
+
+```rust
+pub(crate) enum QuestOp {
+    Accept { quest: QuestId, source: AcceptSource },
+    Start { quest: QuestId },
+    Update(ContentUpdate),                       // 059
+    Refresh { quest: QuestId },                  // re-evaluate state-driven contents
+    Finish { quest: QuestId },
+    Fail { quest: QuestId },
+    Remove { quest: QuestId },
+    FinishParent { main: MainQuestId },
+    FailParent { main: MainQuestId },
+    CancelParent { main: MainQuestId },
+    RemoveParent { main: MainQuestId },
+    RollbackParent { main: MainQuestId, to: QuestId },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AcceptSource { Cond, PostQuest, Gm, Exec, Talk, Coop, PersonalLine, DailyTask, Reputation }
+
+#[derive(Component, Default)]
+pub(crate) struct QuestOps { queue: VecDeque<QuestOp>, draining: Draining }
+enum Draining { Idle, Busy }
+
+/// Pushes `op` and drains unless a drain is already running further up the stack.
+pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp);
+```
+
+Drain cap: 2000 ops per drain (agent); past it the queue is cleared with `error!` naming the
+first ten ops, the same protection the 020 settle cap gives events.
+
+### Lifecycle (`lifecycle.rs`)
+
+Each step names the official function it follows. "Notify" means push to the outbox for the
+player; "emit" means 020 `emit`.
+
+Accept (`internalAcceptQuest`):
+1. Refuse when the quest exists, has no row, the parent is not startable (gate below), the parent
+   is finished and not repeatable, the world has other players and the main quest's
+   `activeMode` is single (official `isSingleModeQuest` with `PlayerMpComp::isInMpMode`), or
+   060's hangout check refuses (`canAcceptCoopPointNormalQuest`). Except for `AcceptSource::Gm`,
+   also refuse unless `checkCond(acceptCondComb, acceptCond)` holds (059).
+2. Create the sub quest `Unstarted` with `accept_time_secs = now`; emit `QuestStateChanged`.
+3. Create the parent if absent (`ParentQuest::onAccept`: vars zeroed, `accept_time_secs`, the
+   random roll for a random main and the inference pages, both below); if the
+   main quest begins a chapter, set the chapter `Begin` or `UnableToBegin` (`canStartParentQuest`)
+   and notify `ChapterStateNotify`.
+4. Clear any stale child state of this quest in the parent; insert; push `Start`.
+
+Start (`Quest::onStart`), only from `Unstarted`:
+1. `state = Unfinished`, `start_time_secs`, `start_game_minutes`.
+2. Notify `QuestListUpdateNotify { quest }`.
+3. Run `beginExec` in data order (059).
+4. Emit `QuestStateChanged`.
+5. Register the quest's scene ranges (059 intent `RegisterQuestSceneRange`).
+6. Push `Refresh` so state-driven contents (quest state, vars, items held) are evaluated at once.
+
+Update (`internalUpdateQuestContentProgress`): 059 matches a `ContentUpdate` against every
+`Unfinished` quest listening for its content type and param (an index kept in `QuestIndex`, the
+official `registerEventQuestMap`), skipping single-mode quests while the player is a guest in
+another player's world. Changed counters notify `QuestProgressUpdateNotify`; then the quest is
+checked (`checkAndUpdateState`): finish wins over fail when both hold.
+
+Finish (`Quest::finish`, then `PlayerQuestComp::internalFinishQuest`):
+1. `state = Finished`; run `finishExec` in data order.
+2. Notify `QuestListUpdateNotify { quest }`; emit `QuestStateChanged`.
+3. If the row has `finishParent`, push `FinishParent`.
+4. If the quest ends a chapter (`ChapterRow.end_quest_id`), set the chapter `End` and notify.
+5. Post quests (`triggerPostQuest`): push `Accept { source: PostQuest }` for every quest in
+   `QuestTables::post_quests(quest)`, the index of accept conds that name this quest.
+6. 054 `open_state::recheck(CondKind::QuestFinished)`.
+
+Fail mirrors finish with `failExec`, `failParent`, and no chapter step.
+
+Parent finish (`internalFinishParentQuest`): state `Finished`; move children; grant the reward
+(`reward.rs`): `reward::items(MainQuestRow.reward_id_list[reward_index])` (index 0 unless exec
+`UPDATE_PARENT_QUEST_REWARD_INDEX` moved it; agent, verify `ParentQuest::setRewardIndex` users),
+through 055 `item::grant` with `ActionReason::QUEST_REWARD`; bump `total_finish_count`,
+`today_finish_count`, `last_finish_time_secs`; clear the inference pages; notify
+`FinishedParentQuestUpdateNotify { parent_quest_list: [parent] }`; emit `ParentQuestStateChanged`;
+unlock the team if this parent locked it (057 `team::unlock(TeamLockBy::Quest(main))`); recheck
+`CondKind::MainQuestFinished` through 054's `open_state::recheck`, which also reruns 054's level
+walk with no gain (official `tryLevelUp` after the limits change), so adventure exp stored at a
+quest-locked cap levels the player up as soon as the ascension quest's parent finishes. Parent
+fail and cancel set their state, move children, notify, emit, grant nothing.
+
+Lent avatars: a quest that lends avatars (the first mirror users, M5, through 059's recovered
+mirror team execs) takes frozen copies with 056's `mirror::snapshot(world, player, source,
+kind)` and puts them in a team with 057's `team::push_override` under
+`OverrideSource::Quest(quest)`. When the parent finishes, fails or is cancelled, every override
+whose source is one of its children is popped with `team::pop_override` and the copies are
+released with `mirror::remove_kind`, so no lent avatar outlives its quest. The quest snapshot kind
+is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds).
+
+Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refused while the world
+has other players and the main quest is single mode. Every child after the target in `order`
+whose quest is live is removed (`QuestDelNotify`), the target is reset to `Unstarted` and
+accepted again, quest vars return to the rewind snapshot in `QuestScripts` when one exists, and
+when the share config names a rewind position the player is moved there with
+`TransferPlayer { reason: Quest }` (official `movePosAfterRollbackQuest`).
+
+Remove (`internalRemoveQuest`): drop from `quests`, unregister its scene ranges, notify
+`QuestDelNotify { quest_id }`.
+
+### Login and daily refresh
+
+- `PlayerPhase::Spawned`: build `QuestIndex` from the live quests; re-push
+  `RegisterDynamicGroup` for every `dynamic_groups` entry (046 asks for this); schedule the
+  time-var timers.
+- `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
+  state-driven contents; roll back every unfinished parent whose current child has `isRewind`
+  (official `tryRollbackAllParentQuest`, the checkpoint return players see after logging out
+  mid-quest); accept every quest whose accept conds hold with no event
+  (`tryAcceptQuestByCond(QUEST_COND_NONE)`), which is how a new pack's quests reach old saves;
+  start every `Unstarted` quest.
+- Login burst, rank 700 (031 lists three of these; the cond-meet and chapter notifies are added
+  here): `FinishedParentQuestNotify` (finished parents with children), `QuestListNotify` (every live
+  quest), `ServerCondMeetQuestListUpdateNotify` (060, talk-accepted quests whose server conds hold),
+  `QuestGlobalVarNotify` (every key with a row, default or stored), then one `ChapterStateNotify`
+  per chapter with `notified = No`, which then becomes `Yes`. This is `notifyAllData` followed by
+  `tryNotifyAllBeginChapter`.
+- `r.on_event::<PlayerEvent>` matching `PlayerEventKind::DailyRefresh` (054):
+  `today_finish_count = 0` on every parent.
+
+### Variables (`vars.rs`)
+
+- Quest vars: `ParentQuest::quest_vars`, length from the main quest row. Writes come from execs
+  (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every write bumps
+  `quest_var_seq`, notifies `QuestUpdateQuestVarNotify { parent_quest_id, quest_var,
+  parent_quest_var_seq }`, and runs 059 `refresh(RefreshKey::QuestVar(main))`, which re-evaluates
+  that parent's `QUEST_VAR_*` contents and the `QUEST_COND_QUEST_VAR_*` accept checks.
+- `QuestUpdateQuestVarReq { quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list }`:
+  rejected with `Retcode::QUEST_NOT_EXIST` when the parent is not live;
+  a stale `parent_quest_var_seq` is rejected with the same code (agent, verify
+  `updateQuestVarByClient`); each `QuestVarOp { index, value, is_add }` out of range rejects the
+  whole request. Response `QuestUpdateQuestVarRsp { retcode, .. }` after the notify.
+- Global vars: `set_global_var(world, player, key, value)` notifies
+  `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, runs
+  `refresh(RefreshKey::GlobalVar)`.
+- Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars_secs[index] = now`. Notify
+  `QuestUpdateQuestTimeVarNotify { parent_quest_id, time_var_map }`. Contents and conds
+  `TIME_VAR_GT_EQ` and `TIME_VAR_PASS_DAY` are re-checked by one wall-clock timer per player set
+  to the earliest pending deadline (official `onQuestTimeVarCheckTimer`), and at login.
+
+### Facts (`facts.rs`)
+
+```rust
+/// Written only by 032's fact writers; quest reacts on Changed<QuestFacts>.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct QuestFacts {
+    pub scene_id: Option<SceneId>,
+    pub in_own_world: bool,
+    pub regions: BTreeSet<u32>,
+    pub level_tags: BTreeSet<u32>,
+    pub scene_tags: BTreeSet<u32>,
+    pub activity_conds: BTreeSet<u32>,     // 062 ActivityCondChanged
+    pub climates: BTreeMap<u32, u32>,      // climate area -> climate type (039)
+    pub activity_open: BTreeSet<u32>,      // activity ids open now (062)
+    pub activity_ended: BTreeSet<u32>,     // activity ids past their end (062)
+    pub city_levels: BTreeMap<u32, u32>,   // 069 city id -> level
+    pub reputation_requests: BTreeSet<u32>,// 069 accepted reputation requests
+    pub aranara_states: BTreeMap<u32, u32>,// 069 collection id -> state
+    pub gcg_exp_overflow: bool,            // 074
+    pub game_minutes: u32,                 // 039 game clock, hour resolution
+}
+```
+
+The first six fields are 032's; the rest are added here (agent) for 059's conds, each written by a
+seam route from the owning crate's event, so this crate never names a world or leaf type. The
+activity sets are keyed by activity id, the key 059's `ACTIVITY_*` conds carry; 062's events
+name schedules, so the route maps each schedule to its activity before writing (062's
+`ActivityId` is a leaf type, so the field holds its `u32`). `game_minutes` is written from 039's
+`GameTimeChanged` and `GameHourPassed`. A react
+system in `Phase::Player` reruns accept checks and `Refresh` for the cond and content types that
+read a changed field.
+
+### Startability gate and the validation command (`gate.rs`, `report.rs`)
+
+A main quest is startable when all of these hold; otherwise every accept of one of its sub
+quests is refused with `QuestError::Blocked` and logged once per main quest at `debug!`:
+
+```rust
+pub enum Startability { Startable, Blocked(Vec<BlockReason>) }
+
+pub enum BlockReason {
+    NoSubQuests,
+    NoAcceptData(QuestId),              // no Server/QuestAccept.json row
+    NoFinishData(QuestId),              // no finishCond in BinOutput/Quest
+    UnknownTypeName(Box<str>),          // a type string this build cannot parse
+    Unsupported(HandlerKind),           // no official and no recovered handler (059)
+    NeedsPlugin { kind: HandlerKind, plugin: &'static str },   // a leaf not in this build
+    NoRandomEntrance,                   // a random main whose every entrance has a filter
+}
+pub enum HandlerKind { Cond(QuestCondType), Content(QuestContentType), Exec(QuestExecType),
+                       TalkExec(TalkExecType) }
+
+/// Pure and cheap: a few dozen rows per main quest, so it runs on every accept, no cache.
+pub fn startability(tables: &QuestTables, main: MainQuestId, plugins: &[&str]) -> Startability;
+
+pub struct QuestReport {
+    pub pack_version: String,
+    pub mains: u32,
+    pub startable: u32,
+    pub blocked: Vec<(MainQuestId, Vec<BlockReason>)>,
+    pub by_reason: BTreeMap<BlockReasonKind, u32>,   // main quests blocked by each kind
+    /// Startable mains that run at least one recovered handler, with those handlers.
+    pub recovered: Vec<(MainQuestId, Vec<HandlerKind>)>,
+    /// Live reports only: 059's failed-exec counters of the running process.
+    pub failed_execs: Option<BTreeMap<(MainQuestId, QuestExecType), u64>>,
+}
+/// `BlockReason` without its payload, for counting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BlockReasonKind { NoSubQuests, NoAcceptData, NoFinishData, UnknownTypeName, Unsupported,
+    NeedsPlugin, NoRandomEntrance }
+impl BlockReason { pub fn kind(&self) -> BlockReasonKind; }
+pub fn report(tables: &QuestTables, plugins: &[&str]) -> QuestReport;
+/// `report` plus the process's failed-exec counters (059 `QuestExecFailures`).
+pub fn report_live(tables: &QuestTables, plugins: &[&str], failures: &QuestExecFailures)
+    -> QuestReport;
+pub fn render_text(report: &QuestReport, out: &mut String);
+pub fn render_json(report: &QuestReport) -> String;
+```
+
+`plugins` is 020 `Registry::plugins()`, so a compose-your-own server without a leaf reports the
+quests that leaf would have fed. The offline command is a subcommand of the game binary and of the
+all-in-one binary: `open-shen-game quest-report --pack <dir> [--json] [--main <id>]` (agent); it
+loads only `Area::Quest` and the plugin registry, prints the report and exits non-zero only on a
+pack load failure. The live form runs inside a running game server over its loaded pack:
+`quest-report --live [--json] [--main <id>]` on the console (034, node `command.questreport`)
+and the admin op `quest.report` (035) answer `report_live`, so the report lists every main quest
+whose execs failed since the process started, with counts per exec type. At startup the game
+server logs one `info!` line with `mains`, `startable` and the number of mains in `recovered`.
+
+Measured against animegamedata2 7.2 data plus the fan-made accept seed (counts from this plan's
+research, re-run by the command): 4,507 main quests with sub quests; 129 lack accept data for at
+least one sub quest; with the M5 handler set 2,979 are fully supported, 3,633 with 060's tasks,
+3,762 at M7 and 3,879 at M8+. The remaining 499 use types added after 3.4: each such type is
+recovered from the 7.2 client and data where its meaning is unambiguous and runs as a `Recovered`
+handler (059's recovery rule); a main quest becomes startable once every type it uses has a
+handler, and stays blocked and listed under `Unsupported` while one type is unrecovered.
+
+### Quest step data (resources rows)
+
+Every field below is read by this plan or 059; the pack fills them, the server never infers them.
+
+```rust
+// open-shen-resources excel/quest.rs, binout/quest.rs, server/quest_accept.rs
+pub struct QuestTables {
+    pub mains: Table<MainQuestRow>,           // BinOutput/Quest/<id>.json top level
+    pub subs: Table<SubQuestRow>,             // its subQuests, merged with the accept overlay
+    pub chapters: Table<ChapterRow>,          // ChapterExcelConfigData
+    pub global_vars: Table<QuestGlobalVarRow>,// QuestGlobalVarConfigData
+    pub talks: Table<TalkRow>,                // 060
+    by_main: BTreeMap<MainQuestId, Vec<QuestId>>,          // sorted by order
+    by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>, // first param, the official
+                                                           // findAcceptCondQuestSet
+    post_quests: BTreeMap<QuestId, Vec<QuestId>>,          // accept STATE_EQUAL on this quest
+}
+
+pub struct MainQuestRow {
+    pub id: MainQuestId, pub kind: MainQuestType,          // AQ FQ LQ EQ DQ IQ VQ WQ
+    pub active_mode: PlayMode,                             // PLAY_MODE_SINGLE / _ALL / ...
+    pub repeatable: bool, pub chapter_id: Option<ChapterId>,
+    pub reward_id_list: Vec<RewardId>, pub quest_var_count: u32,  // agent: from the share config
+    pub lua_path: Option<Box<str>>, pub series: u32,
+}
+
+pub struct SubQuestRow {
+    pub id: QuestId, pub main: MainQuestId, pub order: u32,
+    pub accept: Option<AcceptData>,                        // None = NoAcceptData
+    pub finish_cond_comb: LogicType, pub finish_cond: Vec<QuestContent>,
+    pub fail_cond_comb: LogicType, pub fail_cond: Vec<QuestContent>,
+    pub finish_exec: Vec<QuestExec>, pub fail_exec: Vec<QuestExec>,
+    pub finish_parent: bool, pub fail_parent: bool,
+    pub is_rewind: bool, pub is_mp_block: bool,
+    pub exclusive_npcs: Vec<NpcId>, pub exclusive_places: Vec<u32>,
+}
+
+pub struct AcceptData {
+    pub cond_comb: LogicType, pub conds: Vec<QuestCond>, pub begin_exec: Vec<QuestExec>,
+    pub source: OverlaySource,                             // Official, FanSeed, Curated
+}
+
+pub struct QuestCond { pub kind: TypeName<QuestCondType>, pub params: Vec<Box<str>>,
+                       pub param_str: Box<str>, pub count: u32 }
+pub struct QuestContent { pub kind: TypeName<QuestContentType>, pub params: Vec<i64>,
+                          pub param_str: Box<str>, pub count: u32 }
+pub struct QuestExec { pub kind: TypeName<QuestExecType>, pub params: Vec<Box<str>> }
+
+/// A type string from the pack: a known variant, or the raw name kept for the report.
+pub enum TypeName<T> { Known(T), Unknown(Box<str>) }
+
+pub enum LogicType { None, And, Or, Not, AAndEtcOr, AAndBAndEtcOr, AOrEtcAnd, AOrBOrEtcAnd,
+                     AAndBOrEtcAnd }
+```
+
+`QuestCondType`, `QuestContentType`, `QuestExecType` and `TalkExecType` hold every name of the
+7.2 enums (059 lists them), parsed from the excel strings; they live in `open-shen-resources`
+because rows carry them (017's ownership rule) and 059 attaches behaviour.
+
+`LogicType` evaluation (`CommonMiscs::evaluateLogicComb`): `None` reads as `And` (agent, from
+`checkCond`); an empty list holds. `AAndEtcOr` is item 0 and any of the rest; `AAndBAndEtcOr` is
+items 0 and 1 and any of the rest; `AOrEtcAnd` is item 0 or all of the rest; `AOrBOrEtcAnd` is
+item 0 or 1 or all of the rest; `AAndBOrEtcAnd` is (items 0 and 1) or all of the rest. A content
+holds when its counter reaches `max(count, 1)` (agent, verify `Quest::isFinishable`).
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum QuestError {
+    #[error("quest {0} has no row")] UnknownQuest(QuestId),
+    #[error("main quest {0} is blocked: {1:?}")] Blocked(MainQuestId, Vec<BlockReason>),
+    #[error("quest {0} already exists")] Exists(QuestId),
+    #[error("quest {0} is not live")] NotLive(QuestId),
+    #[error("accept conds of {0} do not hold")] CondsNotMet(QuestId),
+    #[error("single-mode quest {0} refused in multiplayer")] SingleMode(QuestId),
+    #[error("parent {0} is finished and not repeatable")] ParentDone(MainQuestId),
+}
+impl QuestError { pub fn retcode(&self) -> Retcode; }   // QUEST_NOT_EXIST, FAIL, ...
+```
+
+### Public API (`api.rs`)
+
+```rust
+pub const PLUGIN: Plugin = Plugin { name: "player-quest", api: 1, build };
+
+pub fn accept(world: &mut World, player: Entity, quest: QuestId, source: AcceptSource)
+    -> Result<(), QuestError>;
+pub fn force_accept(world: &mut World, player: Entity, quest: QuestId, gate: Gate)
+    -> Result<(), Retcode>;
+pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode>;
+pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode>;
+pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode>;
+pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger);       // 059
+pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState;   // 053 binding
+/// `trigger(.., QuestTrigger::LuaNotify { key })`; 053 calls it for the scene owner only.
+pub fn lua_notify(world: &mut World, player: Entity, key: &str);
+pub fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState>;
+pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool;
+pub fn quest_global_var(world: &World, player: Entity, key: u32) -> i32;
+pub fn quest_var(world: &World, player: Entity, main: MainQuestId, index: u32) -> Option<i32>;
+pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32);
+```
+
+```rust
+/// Whether a GM accept honours the startability gate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gate { Honour, Skip }
+```
+
+`force_*` are the GM paths 034 names: they skip the accept conds. `force_accept` honours the
+startability gate (a blocked main answers `Retcode::FAIL` with the block reasons in the command
+output), because a blocked quest stalls on its first unsupported step. 034's
+`quest accept <id> --force` passes `Gate::Skip`; the flag needs its own permission node,
+`command.quest.force`, beside `command.quest`, so a permission set can grant the command and deny
+the bypass with the negated node `-command.quest.force` (003). A skipped gate logs one `warn!`
+naming the quest and its block reasons; unsupported steps then do nothing, as `run_execs` and
+`eval_conds` already treat them. `quest_global_var` returns the row default for an unset key and 0
+for a key with no row.
+
+### Random parent quests (`random.rs`)
+
+The 26 random mains of `RandomMainQuestExcelConfigData` (official `ParentQuestRandomInfo`) share
+sub quest rows from `RandomQuestExcelConfigData` whose params hold `{Name}` placeholders.
+
+```rust
+/// Wire: `ParentQuestRandomInfo`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RandomInfo { pub template_id: u32, pub entrance_id: u32, pub factors: Vec<u32> }
+
+/// Pure: a weighted pick over entrances whose filter list is empty.
+pub(crate) fn roll_entrance(entrances: &[RandomEntranceRow], below: &mut dyn FnMut(u32) -> u32)
+    -> Option<u32>;
+/// Pure: one weighted sample per template element; `factors` are the picked sample row ids.
+pub(crate) fn roll_elements(template: &RandomTemplateRow, pools: &RandomElemPools,
+    below: &mut dyn FnMut(u32) -> u32) -> (Vec<u32>, BTreeMap<Box<str>, Box<str>>);
+/// Pure: every `{Name}` in `params` replaced from the rolled map; unknown names stay as written.
+pub(crate) fn substitute(params: &[Box<str>], values: &BTreeMap<Box<str>, Box<str>>)
+    -> Vec<Box<str>>;
+```
+
+- The roll runs once when the parent is created, with `WorldRng` (`below(n)` as 017's
+  `drop::roll`); the values map is rebuilt from `factors` on load, so only `RandomInfo` is saved.
+- `RandomQuestEntranceExcelConfigData.filterList` uses obfuscated keys in 7.2, so an entrance
+  with a non-empty filter is skipped; a main with no entrance left is
+  `BlockReason::NoRandomEntrance` until 018's name map names the filter fields.
+- Cond, content and exec params of the main's sub quests go through `substitute` before 059
+  reads them. Sample rows whose type is no placeholder of the template (`{PlayerLevel}`,
+  `{MonsterLevel}`) are sample conditions; their meaning is checked against the official
+  `generateElemContentMap` before the first random main is enabled (agent).
+- `Quest.quest_config_id` is the shared row id; `quest_id` is the same id, one live instance per
+  random main (agent, verify `getRandomQuestRunTimeId`). `ParentQuest.random_info` is filled.
+
+### Inference pages (`inference.rs`)
+
+Sumeru deduction pages (`InferencePageExcelConfigData` by `parentQuestId`, words, conclusions):
+
+```rust
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InferencePage { pub words: BTreeMap<u32, WordState> }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WordState { pub unlocked_by: Option<u32>, pub progress: WordProgress }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WordProgress { pub interpreted: Done, pub associated: Done, pub submitted: Done }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Done { #[default] No, Yes }
+
+pub fn interpret(world: &mut World, player: Entity, page: u32, word: u32) -> Result<(), Retcode>;
+pub fn associate(world: &mut World, player: Entity, page: u32, base: u32, other: u32)
+    -> Result<(), Retcode>;
+/// The conclusion whose `wordList` holds `word`.
+pub fn submit(world: &mut World, player: Entity, page: u32, word: u32) -> Result<u32, Retcode>;
+```
+
+- Pages are created with the parent: every word of the page with `defaultUnlock` is unlocked,
+  the others when their `unlockCond` holds (059 conds; an unknown cond keeps the word locked).
+- `interpret` needs the word unlocked and `isCanInterpret`; `associate` needs both words
+  unlocked and `isCanAssociate`; both then run the word's actions (`INFERENCE_ACTION_UNLOCK_WORD`
+  unlocks its param word with `unlocked_by` set; other action types refuse with `FAIL` until
+  designed against the official `execInferenceAction`). `submit` marks the conclusion's words
+  submitted and starts `submitSuccessTalkId` through 060's talk API. A refusal is `FAIL`
+  (agent; the client then plays the row's error dialog itself).
+- Each change sends `ParentQuestInferenceDataNotify { parent_quest_id, inference_page_list }`;
+  finishing the parent clears its pages (official `clearInferenceData`).
+
+### Handlers (`handlers.rs`)
+
+- `AddQuestContentProgressReq { content_type, param, add_progress }` (`on_request`): only
+  `QUEST_CONTENT_FINISH_PLOT` (4) and `QUEST_CONTENT_NOT_FINISH_PLOT` (8) are accepted, the official
+  `isQuestContentProcessedByClient`; any other type answers `Retcode::FAIL` and changes nothing.
+  Accepted ones push `QuestOp::Update` with 059's `InternalTrigger::Plot`. Response
+  `AddQuestContentProgressRsp { retcode, content_type }`.
+- `QuestUpdateQuestVarReq` (`on_request`), above.
+- `InterpretInferenceWordReq`, `AssociateInferenceWordReq`, `SubmitInferenceWordReq`
+  (`on_request`) call `inference.rs` and answer with the request's ids and the retcode.
+
+Every other quest request that needs the world (`QuestCreateEntityReq`, `QuestDestroyNpcReq`,
+`QuestTransmitReq`) is a seam handler (032) calling this crate's checks.
+
+### Ordering summary (client-visible)
+
+Within one settle: `QuestListUpdateNotify` for a quest comes after the notifies its execs caused
+and before the notifies of quests its effects accept (post quests run as later ops);
+`QuestProgressUpdateNotify` precedes the `QuestListUpdateNotify` that finishes the same quest;
+reward item notifies precede `FinishedParentQuestUpdateNotify`; `ChapterStateNotify` follows the
+`QuestListUpdateNotify` of the quest that changed the chapter. Group effects of execs are intents
+that run in the same settle (the ruling 032 records), so their appear notifies follow the quest
+notifies in the same batch.
+
+## Persistence
+
+One tag, scope `Player`: `player-quest/quests`, version 1, `changed: changed_on_root::<QuestBook>`.
+
+```proto
+// crates/open-shen-player-quest/proto/save.proto
+message QuestCompBin {
+  repeated SubQuestBin quests = 1;
+  repeated ParentQuestBin parents = 2;
+  repeated ChapterBin chapters = 3;
+  map<uint32, sint32> global_vars = 4;
+  repeated DynamicGroupBin dynamic_groups = 5;
+}
+message SubQuestBin {
+  uint32 quest_id = 1; uint32 state = 2;
+  repeated uint32 finish_progress = 3; repeated uint32 fail_progress = 4;
+  uint32 accept_time_secs = 5; uint32 start_time_secs = 6; uint32 start_game_minutes = 7;
+}
+message ParentQuestBin {
+  uint32 main_id = 1; uint32 state = 2; map<uint32, uint32> children = 3;
+  repeated sint32 quest_vars = 4; uint32 quest_var_seq = 5; map<uint32, uint32> time_vars_secs = 6;
+  uint32 reward_index = 7; uint32 total_finish_count = 8; uint32 today_finish_count = 9;
+  uint32 last_finish_time_secs = 10; uint32 accept_time_secs = 11; bool team_locked = 12;
+  RandomInfoBin random = 13; repeated InferencePageBin inference = 14;
+}
+message RandomInfoBin { uint32 template_id = 1; uint32 entrance_id = 2;
+                        repeated uint32 factors = 3; }
+message InferencePageBin { uint32 page_id = 1; repeated InferenceWordBin words = 2; }
+message InferenceWordBin { uint32 word_id = 1; uint32 unlocked_by = 2; bool interpreted = 3;
+                           bool associated = 4; bool submitted = 5; }
+message ChapterBin { uint32 chapter_id = 1; uint32 state = 2; bool notified = 3; }
+message DynamicGroupBin { uint32 scene_id = 1; uint32 group_id = 2; uint32 suite = 3;
+                          uint32 by_quest = 4; }
+```
+
+Load rules (agent): a quest whose row no longer exists is dropped with `warn!` (a pack update
+removed it); a state value outside the enum fails the part (`PartError::Invalid`); progress
+vectors shorter than the row's content list are padded with zeros, longer ones truncated, both
+logged. Size check: 4,507 parents with about 34,000 child states encode to roughly 250 KB before
+zstd, inside 015's 896 KB sealed limit. The messages are entered in the crate's own
+`proto/schema.lock` (one lock per package, 010), so a renumbered or retyped field fails its test.
+
+## Events and intents
+
+Published (mechanism 1, same side and leaf subscribers directly, 032 routes to the world):
+
+- `QuestStateChanged { uid, quest_id, state }` on every sub quest state change.
+- `ParentQuestStateChanged { uid, main_id, state }`.
+- `QuestGlobalVarChanged { uid, key, value }`.
+- `ChapterStateChanged { uid, chapter_id, state }`.
+
+Consumed: `PlayerEvent` (054, directly: items, level, open states, daily refresh feed 059's
+contents and conds); `QuestTrigger` through `trigger` (059, seam routes for world and leaf events);
+`QuestFacts` changes (mechanism 6). Intents pushed are 059's, plus `TransferPlayer` (054) for
+rollback positions. 054 cond evaluators registered at `init_world`: `QuestFinished` and
+`MainQuestFinished`.
+
+## Packets
+
+Sent: `QuestListNotify`, `QuestListUpdateNotify`, `QuestDelNotify`, `QuestProgressUpdateNotify`,
+`FinishedParentQuestNotify`, `FinishedParentQuestUpdateNotify`, `ChapterStateNotify`,
+`QuestGlobalVarNotify`, `QuestUpdateQuestVarNotify`, `QuestUpdateQuestTimeVarNotify`,
+`ServerCondMeetQuestListUpdateNotify` (060 decides its content), `ParentQuestInferenceDataNotify`.
+Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInferenceWordReq`,
+`AssociateInferenceWordReq`, `SubmitInferenceWordReq`. `Quest` fields filled: `quest_id`, `state`,
+`start_time`, `parent_quest_id`, `quest_config_id` (= `quest_id`, random quests aside),
+`start_game_time`, `accept_time`, `finish_progress_list`, `fail_progress_list`; `ParentQuest`
+fields: `parent_quest_id`, `parent_quest_state`, `child_quest_list`, `quest_var`, `quest_var_seq`,
+`time_var_map`, `is_finished`, `accept_time`, `inference_page_list`, `random_info`. Orderings are
+in the Design section.
+
+## Data
+
+| Table | Source | 7.2 status |
+|---|---|---|
+| `BinOutput/Quest/<id>.json` (main quests, sub quests, talks) | animegamedata2 | present: 4,543 files, 34,249 sub quests; finish and fail conds and execs present, content `param_str` under a scrambled key (018 name map); accept conds and begin execs absent (server-only fields) |
+| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `source`) | seeded from AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` (fan-made) | 33,216 of 33,217 seed rows carry accept conds; 129 main quests uncovered |
+| `MainQuestExcelConfigData`, `QuestExcelConfigData` | animegamedata2 | present but key names partly scrambled; only used for fields the binout lacks |
+| `ChapterExcelConfigData` | animegamedata2 | present, 436 rows; `beginQuestId`, `endQuestId`, `needPlayerLevel` named |
+| `QuestGlobalVarConfigData` | animegamedata2 | present, 1,510 rows; `defaultValue` named |
+| `RandomMainQuestExcelConfigData`, `RandomQuestExcelConfigData`, `RandomQuestTemplateExcelConfigData`, `RandomQuestEntranceExcelConfigData`, `RandomQuestElemPoolExcelConfigData` | animegamedata2 | present: 26 mains, 98 sub quests, 32 entrances, 682 pool samples; entrance `filterList` keys obfuscated (entrances with filters skipped) |
+| `InferencePageExcelConfigData`, `InferenceWordExcelConfigData`, `InferenceConclusionExcelConfigData` | animegamedata2 | present: 55 pages, 296 words, 55 conclusions; one obfuscated word key not read |
+| `Quest/Share/Q<id>ShareConfig.lua` | AstaPS-Resource, 7.1-era | 2,882 files with `rewind_data` and `quest_data` keyed by sub quest, many entries empty |
+
+The accept overlay is seeded from fan-made AstaPS-Resource rows (`source: FanSeed`), which the
+human approved; rows are replaced by `Curated` ones as they are checked in-game. The overlay row
+shape is this plan's; 018 adds the file to its format and the seed import to its
+build tool. 7.2 key names the binout lacks (`activeMode` on some mains, `quest_var_count`) come
+from the share config or stay default; a field a handler needs that no source has blocks the
+feature, never a guess.
+
+## Tests
+
+Unit tests:
+
+- `state.rs`: `state_reads_a_removed_child_from_its_parent`,
+  `a_quest_without_a_parent_record_reads_as_none`.
+- `ops.rs`: `ops_pushed_during_a_drain_run_after_the_current_op`,
+  `a_runaway_drain_stops_at_the_cap_and_clears_the_queue`.
+- `lifecycle.rs`: `accept_creates_the_parent_and_starts_the_quest`,
+  `a_single_mode_quest_is_refused_while_other_players_are_in_the_world`,
+  `finish_runs_finish_execs_before_the_list_update`, `finish_parent_grants_the_reward_once`,
+  `post_quests_are_accepted_after_the_finished_quest_is_notified`,
+  `finish_wins_over_fail_when_both_hold_in_one_update`,
+  `a_finished_non_repeatable_parent_refuses_a_new_accept`,
+  `rollback_removes_later_children_and_restarts_the_target`,
+  `rollback_is_refused_in_multiplayer_for_single_mode_quests`.
+- `chapter.rs`: `the_end_quest_moves_its_chapter_to_end`,
+  `begin_chapter_notifies_are_sent_once_at_login`.
+- `vars.rs`: `every_quest_var_write_bumps_the_sequence`,
+  `a_client_var_request_with_a_stale_sequence_changes_nothing`,
+  `an_unset_global_var_reads_its_row_default`,
+  `the_time_var_timer_targets_the_earliest_deadline`.
+- `gate.rs`: `a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked`,
+  `an_unknown_type_name_blocks_and_is_named_in_the_reason`,
+  `a_leaf_cond_blocks_only_when_its_plugin_is_absent`,
+  `a_post_3_4_type_with_a_recovered_handler_does_not_block`,
+  `force_accept_honours_the_gate_unless_told_to_skip_it`.
+- `random.rs`: `roll_entrance_skips_entrances_with_filters`,
+  `roll_elements_picks_one_sample_per_element_by_weight`,
+  `substitute_replaces_every_known_placeholder_and_keeps_unknown_ones`,
+  `the_values_map_rebuilds_from_saved_factors`.
+- `inference.rs`: `default_unlock_words_open_with_the_parent`,
+  `associating_runs_unlock_word_on_its_param`, `interpret_refuses_a_locked_word`,
+  `submit_returns_the_conclusion_holding_the_word`, `finishing_the_parent_clears_its_pages`.
+- `report.rs`: `report_counts_each_blocked_main_once_per_reason`,
+  `json_report_round_trips_its_counts`, `recovered_lists_startable_mains_using_recovered_handlers`,
+  `a_live_report_carries_the_failed_exec_counts`.
+- `resources excel/quest.rs` (with the row task): `logic_none_reads_as_and`,
+  `every_logic_type_matches_the_official_truth_table`, `a_content_with_count_zero_needs_one`,
+  `post_quest_index_lists_quests_waiting_on_a_state_equal`.
+- `persist.rs`: `quest_book_round_trips_through_its_save_bin`,
+  `a_saved_quest_whose_row_vanished_is_dropped_on_load`,
+  `short_progress_vectors_are_padded_on_load`.
+- `handlers.rs`: `only_plot_contents_are_accepted_from_the_client`.
+- Integration, `tests/quest_flow.rs`, a hand-built `QuestTables` and no client: accept, progress,
+  finish parent, reward granted, post quest accepted, state saved and restored.
+
+In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDEX.md`:
+
+- [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon quest
+  shows in the quest log and its objective text appears on the HUD.
+- [ ] **In-game:** talk through the first quest step; the objective advances and the next step's
+  marker appears on the map without relogging.
+- [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
+  appear in the bag.
+- [ ] **In-game:** log out in the middle of a quest step marked as rewind, log back in; the quest is
+  back at its checkpoint and the player stands at the rewind position.
+- [ ] **In-game:** open the quest log after relogging; finished quests are under the completed tab
+  and the chapter card shows its state.
+- [ ] **In-game:** start a quest that the report lists as blocked (with a GM command); the command
+  answers refused and the quest log is unchanged.
+- [ ] **In-game:** start the same blocked quest with `quest accept <id> --force` from an account
+  holding `command.quest.force`; the quest shows in the log, and an account whose set denies
+  `-command.quest.force` gets `no permission`.
+- [ ] **In-game:** reach a Sumeru deduction page in its quest, link two clues and submit the
+  conclusion; each clue changes state on the page and the quest advances after the submit.
+- [ ] **In-game:** accept a random quest through its entrance; the quest log shows it with its
+  rolled target filled in (no `{Name}` text) and the objective can be finished.
+- [ ] **In-game:** grant adventure exp past a rank locked behind an ascension quest, then finish
+  that quest; the rank rises at once, without more exp or a relog.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/quest/player_quest_comp.cpp` (`acceptQuest`,
+  `internalAcceptQuest`, `canAcceptQuest`, `internalFinishQuest`, `internalFailQuest`,
+  `triggerPostQuest`, `tryAcceptQuestByCond`, `refreshQuestComp`, `tryRollbackAllParentQuest`,
+  `internalRollbackParentQuest`, `movePosAfterRollbackQuest`, `notifyAllData`,
+  `tryNotifyAllBeginChapter`, `updateQuestVarByClient`, `onQuestTimeVarCheckTimer`,
+  `registerEventQuestMap`, `isQuestContentProcessedByClient`),
+  `gameserver/src/player/quest/quest.cpp` (`onAccept`, `onStart`, `fail`, `checkAndUpdateState`,
+  `toClient`), `gameserver/src/player/quest/parent_quest.cpp` (`onAccept`, `recordChildQuestState`,
+  `setRewardIndex`, `toClient`), `gameserver/src/player/quest/quest_operator.cpp` (op queue),
+  `gameserver/src/handler/quest_handler.cpp` (`onAddQuestContentProgressReq`),
+  `hk4e_data/src/json_data_auto/ComponentDefines/ConfigQuestType.cpp` (enums),
+  `hk4e_data/src/txt_data_manual/QuestExcelConfig.cpp` (row checks).
+- Grasscutter: `src/main/java/emu/grasscutter/game/quest/QuestManager.java`,
+  `src/main/java/emu/grasscutter/game/quest/GameMainQuest.java`,
+  `src/main/java/emu/grasscutter/game/quest/GameQuest.java`,
+  `src/main/java/emu/grasscutter/game/quest/enums/LogicType.java`,
+  `src/main/java/emu/grasscutter/data/excels/quest/QuestData.java` (missing accept conds warning).
+- AstaPS: `src/main/java/emu/grasscutter/game/quest/QuestManager.java` and its recovery helpers
+  in the same folder (what a server without accept data ends up patching by hand).
+- AstaPS-Resource: `ExcelBinOutput/QuestExcelConfigData.json`, `Scripts/Quest/Share/`.
+- animegamedata2: `BinOutput/Quest/`, `ExcelBinOutput/ChapterExcelConfigData.json`,
+  `ExcelBinOutput/QuestGlobalVarConfigData.json`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_quest.proto`, `define.proto` (`Quest`).
+
+## Tasks
+
+- [ ] Resources: quest rows, `TypeName`, `LogicType` with its truth-table tests, `QuestTables`
+  indexes, the `Server/QuestAccept.json` reader; ask 018 for the overlay and seed import.
+- [ ] Crate skeleton: `Cargo.toml`, `lib.rs`, `PLUGIN`, workspace member in sorted position,
+  `INDEX.md` for the crate folder.
+- [ ] `state.rs` and `ops.rs`: tests, then types and the drain.
+- [ ] `lifecycle.rs`: tests for accept, start, finish, fail, parent end, rollback; then the code,
+  with 059's cond and exec calls stubbed by `todo!()` until 059 lands.
+- [ ] `vars.rs`, `chapter.rs`, `reward.rs`: tests, then code.
+- [ ] `random.rs`, `inference.rs`: resource rows for both table groups, tests, then code and the
+  three inference handlers.
+- [ ] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
+  binary (ask 022 or 030 for the subcommand slot); `report_live` with 059's counters, the
+  `quest-report --live` console command (034) and the `quest.report` admin op (035).
+- [ ] `force_accept` with `Gate`; ask 034 for `--force` and the `command.quest.force` node.
+- [ ] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
+- [ ] `notify.rs` and the rank 700 burst hook; `Spawned`, `Login` hooks and the `DailyRefresh`
+  event subscriber.
+- [ ] `handlers.rs`: tests, then registration.
+- [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
+- [ ] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
+
+## Open questions
+
+None.

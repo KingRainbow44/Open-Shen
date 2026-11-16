@@ -1,0 +1,870 @@
+# Human - Node
+
+"New `node` binary, registry only"
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"make a best judgement call"
+
+"Official transfer"
+
+"Multi-region by design"
+
+---
+
+# Agent - Node
+
+## Scope
+
+Builds `src/open-shen-node` (library plus thin `main.rs`), one per region, and the `presence`
+client helper in `crates/open-shen-transport` that every regional server runs against it, and
+that sdk and dispatch run once per region they serve. Node holds, in memory only:
+
+- the server registry: every regional server instance, its endpoints, load and liveness, plus
+  listing-only entries for the global servers (sdk, dispatch) that register with every region's
+  node they serve;
+- the region's command table: the custom commands each game server reports with its
+  registration (034);
+- the online map: uid to game server, with login state and the login epoch;
+- the home map: home owner uid to the game server hosting that home;
+
+and decides: login race arbitration (the replacement of the official `login_rand`
+compare-and-set), which game server a new login or a transfer goes to, where a kick goes, and how
+the maps are rebuilt after node restarts. It also holds logins of one uid on request (raw save
+import). Servers built from different protocol revisions register side by side: command ids are
+stable across builds (`008_PROTO_REPO`), so node compares no schema. The bootstrap may host the
+socket hub in node's process (`012_TRANSPORT_BACKENDS`, `022_SERVER_FACADE`).
+
+Human decisions this plan follows, in the ledger's words: node is a registry only (service
+registration, the uid and home to game server online map, login race arbitration, game choice
+for the gate) and routing itself is the broker; multi emulates the official multiserver, and Open
+Shen adds its own nodeserver; shared state was delegated, so node holds it in memory with no
+Redis; a co-op transfer saves the guest and re-points the gate session at the host's game; every
+regional server belongs to a region and subjects are prefixed by it.
+
+Left to other plans: the broker and subject grammar (`011_TRANSPORT_BROKER`); the gate's use of
+these answers (`027_GATE_ROUTING`); the game's login, save-wait and logout sequence that sends the
+status updates (`031_GAME_LOGIN_SAVE`); transfer and home visits (`033_GAME_COOP_TRANSFER`);
+config loading and logging bootstrap (`022_SERVER_FACADE`).
+
+## Depends on
+
+- `011_TRANSPORT_BROKER`: `Broker`, `Identity`, `ServerId`, `Incarnation`, `ServiceKind`,
+  `Scope`, `Region`, `Rpc`, `Topic`, `Delivery`, `Context`, the catalogue's `R.node.*`,
+  `R.<kind>.{id}.server.ping` and `R.game.{id}.player.kick` entries.
+- `012_TRANSPORT_BACKENDS`: `BrokerConfig` (`heartbeat_interval_ms`); the hub is served by the
+  bootstrap (022), not by node's code, and admits only clients that pass its shared-secret
+  handshake (`broker.hub.secret_file`).
+- `013_TRANSPORT_TUNNEL`: `SessionId`, `CloseReason`.
+- `003_TYPES`: `Uid` (assumed newtype over `u32`).
+- `022_SERVER_FACADE`: `ConfigDoc`, `ConfigError`, `open_shen_bootstrap::main`, the
+  `load_config` and `run(config, broker, shutdown)` shape; the bootstrap serves the hub for node
+  when `broker.hub.serve` is set, and serves `/metrics` from the process recorder.
+- `010_INTERNAL_MESSAGES`: `node.proto` layout, the shared internal package that holds shapes
+  more than one service uses (`Endpoint`, `ServerStatus` here), and the checked-in lock file of
+  message, field number and type that a test compares.
+- `003_TYPES`: `Retcode` (`SUCC`, `ANOTHER_LOGIN`).
+- `034_GAME_COMMANDS`: the custom command list a game reports at registration; its
+  `CommandInfo { name, aliases, usage, node, target }` maps one to one onto `node.proto`'s
+  `CommandInfo` (below), which is the type node and `Presence` hold.
+- `036_MULTI_SERVICES`: the `services` and `partitions` endpoints multi registers; node stores
+  them verbatim.
+
+## Design
+
+### Crate layout
+
+```
+src/open-shen-node/
+  Cargo.toml
+  src/main.rs       open_shen_bootstrap::main(ServiceKind::Node, load_config, run) (022)
+  src/lib.rs        load_config, pub async fn run, NodeConfig, NodeError
+  src/config.rs     NodeConfig and validation
+  src/store.rs      NodeStore: the only holder of node state; synchronous, takes `now`
+  src/registry.rs   ServerRegistry (owned by the store)
+  src/online.rs     PlayerTable and login arbitration (owned by the store)
+  src/homes.rs      HomeTable (owned by the store)
+  src/chooser.rs    game server choice
+  src/epoch.rs      EpochClock
+  src/service.rs    broker wiring: subscriptions, the select loop, timers, probes, replies
+crates/open-shen-transport/src/presence.rs
+```
+
+`store.rs` is the one module that holds state (agent, per the shared-state decision). Handlers in
+`service.rs` translate messages into `NodeStore` calls and results back into messages; they never
+keep state of their own. A shared backend later replaces `store.rs` and nothing else. It is a
+struct, not a trait, because there is one implementation.
+
+### Process model
+
+One task owns the `NodeStore` and handles every request, notify and timer in sequence (agent).
+Sequential handling makes every store operation atomic, which is what the official server needed
+Redis transactions for. The task never awaits a slow call while holding a decision: replies and
+the kick publish are awaited inline (they only enqueue), and liveness probes run as child tasks
+in a `JoinSet` that report back through an internal channel.
+
+```rust
+pub async fn run(config: NodeConfig, broker: Broker, shutdown: CancellationToken)
+    -> Result<(), NodeError>;
+```
+
+`run`:
+
+1. Refuse to start if another node already serves this region (one node per region; agent,
+   accepted): request `R.node.server.list` with
+   a 1 s timeout; any reply means a live node, fail with `NodeError::AnotherNode`. Only
+   `NoResponders` or `Timeout` lets startup continue.
+2. Build the store with a fresh `Incarnation`, in `Mode::Recovering`.
+3. `serve` every `R.node.*` rpc and `subscribe` every `R.node.*` topic with
+   `Delivery::Queue(node)`.
+4. Publish `R.node.started` (`NodeStartedNotify`).
+5. Loop on `tokio::select!` over every service and subscription, a 1 s `interval` that calls
+   `store.expire(now)`, the probe result channel, and `shutdown`.
+
+### Types
+
+```rust
+/// Per-uid login generation; replaces login_rand. Monotonic across node restarts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LoginEpoch(NonZeroU64);
+
+/// Per-owner hosting generation for homes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HomeEpoch(NonZeroU64);
+
+pub struct EpochClock { next: u64 }
+
+impl EpochClock {
+    /// Seeded from wall-clock microseconds so a restarted node never reissues an old epoch.
+    pub fn new(wall_micros: u64) -> Self;
+    pub fn next(&mut self) -> u64;
+    /// Called with every re-announced epoch so new ones stay above them.
+    pub fn observe(&mut self, seen: u64);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerState {
+    Live,
+    Draining,          // no new logins or homes are chosen here
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Load {
+    pub current: u32,  // online players plus pending logins, as the game counts them
+    pub max: u32,      // 0 = no limit
+}
+
+pub struct ServerRecord {
+    pub identity: Identity,
+    pub endpoints: Vec<Endpoint>,
+    pub commands: Vec<CommandInfo>,   // game servers only (034); empty for every other kind
+    pub load: Load,
+    pub optimistic: u32,          // logins chosen here since its last heartbeat
+    pub state: ServerState,
+    pub last_seen: Instant,
+}
+
+/// Names in use: "kcp" (gate), "tunnel" (game), "services" and "partitions" (multi, 036).
+pub struct Endpoint { pub name: String, pub address: String }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerState {
+    Pending,      // node granted a login; the game has not committed it yet
+    Online,
+    SaveWait,     // logged out, the game still holds unsaved data
+}
+
+pub struct PlayerEntry {
+    pub state: PlayerState,
+    pub epoch: LoginEpoch,
+    pub game: ServerId,
+    pub gate: Option<(ServerId, SessionId)>,
+    pub pending: Option<PendingLogin>,
+}
+
+pub struct PendingLogin {
+    pub deadline: Instant,
+    pub previous: Option<Box<PlayerEntry>>,   // restored if the login never commits
+}
+
+pub struct HomeEntry { pub game: ServerId, pub epoch: HomeEpoch }
+
+pub enum Mode {
+    Recovering { until: Instant },
+    Serving,
+}
+```
+
+### Store API
+
+`StoreConfig` holds the `[node]` durations as `Duration`s; `NodeConfig::store()` builds it.
+
+```rust
+pub struct NodeStore {
+    incarnation: Incarnation,
+    region: Region,
+    config: StoreConfig,
+    mode: Mode,
+    servers: ServerRegistry,
+    players: HashMap<Uid, PlayerEntry>,
+    homes: HashMap<Uid, HomeEntry>,
+    holds: HashMap<Uid, Instant>,      // uid -> hold expiry, independent of PlayerEntry
+    epochs: EpochClock,
+}
+
+impl NodeStore {
+    pub fn new(region: Region, incarnation: Incarnation, config: StoreConfig, now: Instant,
+        wall_micros: u64) -> Self;
+
+    pub fn register(&mut self, identity: Identity, endpoints: Vec<Endpoint>,
+        commands: Vec<CommandInfo>, now: Instant) -> Vec<StoreChange>;
+    pub fn heartbeat(&mut self, sender: &Sender, load: Load, state: ServerState, now: Instant)
+        -> HeartbeatOutcome;
+    pub fn unregister(&mut self, sender: &Sender) -> Vec<StoreChange>;
+    pub fn mark_down(&mut self, id: ServerId, kind: ServiceKind, incarnation: Incarnation,
+        reason: DownReason) -> Vec<StoreChange>;
+    pub fn expire(&mut self, now: Instant) -> Vec<StoreChange>;
+    pub fn list(&self, kind: Option<ServiceKind>) -> Vec<&ServerRecord>;
+    /// The region's merged custom command table, one row per name.
+    pub fn commands(&self) -> Vec<RegisteredCommand<'_>>;
+    /// Live game servers that registered `name`, as a name or an alias, lowest id first.
+    pub fn command_servers(&self, name: &str) -> Vec<ServerId>;
+
+    pub fn login_begin(&mut self, gate: ServerId, session: SessionId, uid: Uid,
+        intent: LoginIntent, now: Instant) -> Result<LoginGrant, LoginRefusal>;
+    pub fn login_commit(&mut self, game: ServerId, uid: Uid, epoch: LoginEpoch)
+        -> Result<(), CommitRefusal>;
+    pub fn login_abort(&mut self, uid: Uid, epoch: LoginEpoch);
+    pub fn player_status(&mut self, game: ServerId, updates: &[StatusUpdate]);
+    pub fn reannounce(&mut self, game: &Sender, players: &[AnnouncedPlayer],
+        homes: &[AnnouncedHome]) -> ReannounceOutcome;
+    pub fn locate(&self, uid: Uid) -> Option<&PlayerEntry>;
+    pub fn hold(&mut self, uid: Uid, hold: Duration, now: Instant) -> Result<(), HoldRefusal>;
+
+    pub fn home_claim(&mut self, game: ServerId, owner: Uid) -> HomeClaim;
+    pub fn home_release(&mut self, game: ServerId, owner: Uid, epoch: HomeEpoch);
+    pub fn home_locate(&self, owner: Uid) -> Option<ServerId>;
+
+    pub fn online_count(&self) -> OnlineCount;
+}
+
+pub enum LoginIntent {
+    Fresh,
+    TransferToPlayer(Uid),
+    TransferToHome(Uid),
+}
+
+pub struct LoginGrant { pub game: ServerId, pub epoch: LoginEpoch }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginRefusal {
+    Recovering,
+    NoGameServer,
+    TargetOffline,
+    StillOnlineElsewhere(ServerId),
+    Held,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldRefusal { Online }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommitRefusal {
+    Superseded { current: LoginEpoch },
+    NotPending,
+}
+
+pub enum HeartbeatOutcome { Known, Unknown, Superseded }
+
+pub enum StoreChange {
+    ServerUp(Identity),
+    ServerDown { identity: Identity, reason: DownReason, players_purged: u32, homes_purged: u32 },
+    RecoveryFinished,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownReason { Unregistered, HeartbeatMissed, ProbeFailed, Restarted }
+
+pub struct StatusUpdate { pub uid: Uid, pub state: ReportedState, pub epoch: LoginEpoch }
+pub enum ReportedState { Online, SaveWait, Offline }
+
+pub struct AnnouncedPlayer {
+    pub uid: Uid,
+    pub state: ReportedState,          // Online or SaveWait
+    pub epoch: LoginEpoch,
+    pub gate: Option<(ServerId, SessionId)>,
+}
+pub struct AnnouncedHome { pub owner: Uid, pub epoch: HomeEpoch }
+pub struct ReannounceOutcome { pub conflicting_players: Vec<Uid>, pub conflicting_homes: Vec<Uid> }
+
+pub enum HomeClaim {
+    Granted(HomeEpoch),
+    HostedElsewhere(ServerId),
+}
+
+pub struct RegisteredCommand<'a> { pub info: &'a CommandInfo, pub servers: Vec<ServerId> }
+```
+
+### Server registry
+
+- `register(identity)`: nothing about the sender's protocol revision is compared, so a rolling
+  upgrade runs old and new gates and games side by side (008's stable command ids).
+  - A global identity (`Scope::Global`: sdk, dispatch) is accepted on `server.register` and
+    `server.heartbeat` like a regional one, and is a listing-only entry: it appears in `list`
+    (`server.list`) and `ServerChangedNotify`, is never chosen, never a kick or locate target,
+    never probed with `server.ping` (011: global servers have no instance subjects), and goes
+    down only on a missed heartbeat or `server.unregister`.
+  - `commands` are kept for a game identity and replace the previous list on every register;
+    any other kind sending a non-empty list gets it ignored with a `warn!`.
+  - New id for that kind: insert, `ServerUp`.
+  - Same id and incarnation: refresh endpoints and `last_seen` (a retry), no change emitted.
+  - Same id, new incarnation: the old incarnation is treated as dead (a restart is far more
+    likely than a duplicate id); emit `ServerDown { reason: Restarted }` for the old one, purging
+    its players and homes, then `ServerUp` for the new one. Log `warn!` naming both
+    incarnations, so a real duplicate id shows up as repeated restarts in the log.
+- `heartbeat(sender)`: unknown id gives `Unknown` (the sender re-registers); known id with an
+  older incarnation gives `Superseded` (the sender shuts itself down rather than leave two
+  processes fighting over one id, see presence); otherwise
+  record load and state, reset `optimistic`, `Known`.
+- `expire(now)`: servers whose `last_seen` is older than `server_ttl` (15 s) go down with
+  `HeartbeatMissed`. Pending logins past their deadline are rolled back. `Recovering` whose
+  `until` has passed becomes `Serving` with `RecoveryFinished`.
+- Every `ServerDown` of a game purges every `PlayerEntry` and `HomeEntry` whose game is that
+  server. `service.rs` publishes `ServerChangedNotify` for every `ServerUp` and `ServerDown`.
+
+### Login arbitration
+
+Official behaviour, which this replaces: the gate read the player's status from Redis, picked the
+game server (reusing the recorded one when the player was online), stamped a random `login_rand`,
+and the game server applied a compare-and-set on `login_rand` before loading. A failed set failed
+the login. Status was deleted only after the save finished, so a player was never loaded twice.
+
+Here node is the single serialised owner of the map, so a race is settled when the request
+arrives, and the epoch carries the result to the game.
+
+`login_begin(gate, session, uid, intent, now)`:
+
+1. `Mode::Recovering` refuses with `Recovering`. A live hold on `uid` refuses with `Held`; the
+   gate answers it `WAIT_OTHER_LOGIN`.
+2. Drop the existing entry if its game is not a live registered server.
+3. Pick the target game:
+   - `Fresh` with an entry in any state: the entry's game. Online means a relogin the game
+     resolves itself (it disconnects the old session with `CloseReason::ServerRelogin`); SaveWait
+     means the game loads from its save-wait cache; Pending means a second login racing the
+     first, and both go to one game.
+   - `Fresh` without an entry: `chooser.choose()`, or `NoGameServer`.
+   - `TransferToPlayer(host)`: the host must have an `Online` entry, else `TargetOffline`. If the
+     guest has an `Online` or `SaveWait` entry on a different game, refuse with
+     `StillOnlineElsewhere(that game)`: its data is not saved yet and loading it on the host's
+     game would load stale data. The guest's game sends its `Offline` status after the save, then
+     tells the gate to transfer (`033_GAME_COOP_TRANSFER`).
+   - `TransferToHome(owner)`: the home's game if hosted; else the owner's game if the owner is
+     `Online`; else `chooser.choose()`. The same `StillOnlineElsewhere` check applies.
+4. `epoch = epochs.next()`. Replace the entry with `Pending` on the target game and this gate
+   session, keeping the old entry as `previous`, deadline `now + pending_login_ttl` (60 s, long
+   enough for a dbgate load).
+5. Add 1 to the target's `optimistic` load. Return `LoginGrant`.
+
+`login_commit(game, uid, epoch)`:
+
+- `Pending` with this epoch and this game: becomes `Online`, `pending` cleared. `Ok`.
+- `Online` with this epoch and this game: `Ok` (a retried commit).
+- Any other entry: `Superseded { current }`. No entry: `NotPending`. The game abandons that login
+  and closes its session with `CloseReason::ServerRelogin`.
+
+`login_abort(uid, epoch)` from the gate (client left mid-login) or the game (load failed): if the
+entry is `Pending` with that epoch, restore `previous` or remove the entry.
+
+`player_status(game, updates)`: each update applies only if the entry's epoch and game match;
+stale updates are ignored at `debug!`. `Online` and `SaveWait` set the state; `Offline` removes
+the entry.
+
+Pending expiry restores `previous` (or removes the entry) exactly like an abort.
+
+State machine for one uid:
+
+```
+(none)    --begin--> Pending
+Pending   --commit(epoch)--> Online
+Pending   --abort(epoch) | deadline--> previous entry, or (none)
+Pending   --begin--> Pending (new epoch, same game)
+Online    --begin--> Pending (new epoch, same game, previous = Online)
+Online    --status SaveWait--> SaveWait
+SaveWait  --begin--> Pending (same game, previous = SaveWait)
+SaveWait  --status Offline--> (none)
+Online    --status Offline--> (none)
+any       --its game goes down--> (none)
+```
+
+### Game server choice
+
+`Chooser` picks the live, non-draining game server with the lowest `current + optimistic`, below its
+`max` when `max > 0`, ties broken by the lowest `ServerId` (agent, accepted). The official balancer
+bucketed servers by two load thresholds and picked randomly inside the lowest bucket, adding a fixed
+load per pick until the next report. Least-loaded with the same optimistic add spreads a login burst
+evenly without randomness, which keeps tests deterministic.
+
+```rust
+pub(crate) fn choose(servers: &ServerRegistry) -> Option<ServerId>;
+```
+
+### Kick routing
+
+`R.node.player.kick` (`KickPlayerReq { uid, reason }`): if the uid has an entry in any state,
+publish `KickPlayerNotify { uid, reason }` to `R.game.{entry.game}.player.kick` and reply
+`KICKED`; else reply `NOT_ONLINE`. The game closes the session on its tunnel with the reason and
+later reports `Offline`. Every kick goes through node, so admin, sdk and game never look a player
+up first and never need to know where a player is to kick them.
+
+An account ban or delete needs no node step: sdk publishes `G.sdk.account.changed`, each game
+kicks its own online players of that account and each gate closes the sessions not yet in a game
+(023, 027, 031). Node does not know accounts.
+
+`R.node.player.hold` (`HoldLoginsReq { uid, hold_ms }`, queue group node) from admin and dbgate's
+import path (029, 035): an `Online`, `SaveWait` or `Pending` entry refuses with
+`HoldRefusal::Online` (`ANOTHER_LOGIN`); otherwise the uid is held until `now + min(hold_ms, 60 s)`
+and `SUCC`. A second hold extends it. `expire(now)` drops passed holds.
+
+Locating, for pushes and co-op applies: `R.node.player.locate` takes a list of uids and returns
+the entries it has. Node never forwards a push itself.
+
+### Command table
+
+Composed game servers may carry different custom commands, and a rolling upgrade mixes builds
+(008), so each game reports its custom `CommandInfo` list in `RegisterServerReq.commands` (034;
+stock commands are on every game and are not reported). Node keeps the list on the game's record
+and drops it with the record when the game goes down.
+
+- `R.node.commands.list` (`ListCommandsReq {}`): the region's merged table, one row per name with
+  every live game that registered it, for 034's `RemoteCommands`. When two games report the same
+  name with different info (a rolling upgrade changed its usage), the row carries the info of the
+  lowest server id and node logs a throttled `warn!` naming both (agent).
+- `R.node.command.servers` (`CommandServersReq { name }`): the live game servers that registered
+  `name` as a name or an alias, lowest id first, for 035's router; an empty list means no game has
+  it.
+
+### Homes
+
+`home_claim(game, owner)`: no entry, or an entry whose game is down: grant to `game` with a new
+`HomeEpoch`. Entry on `game` already: grant again with the same epoch. Entry elsewhere:
+`HostedElsewhere`. `home_release` removes the entry when game and epoch match.
+
+### Recovery after node restarts
+
+1. The new node starts in `Recovering` for `recovery_window` (10 s, twice the heartbeat interval;
+   agent, accepted) and refuses logins with `Recovering`; the gate shows the client a retry. Every
+   other operation works.
+2. It publishes `R.node.started`. Every presence client re-registers when it sees a new node
+   incarnation, either from that topic or from a heartbeat answered `Unknown`.
+3. Each game, on `PresenceEvent::NodeRestarted`, sends `ReannounceReq` with every player it holds
+   (Online and SaveWait, with epochs and gate sessions) and every home it hosts, in chunks of at
+   most 1000 players.
+4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch. If an entry
+   already exists for another game (two games both claim a uid), the higher epoch wins and the
+   loser's uids come back in `conflicting_players`; that game kicks them with
+   `CloseReason::ServerRelogin`. Homes are resolved the same way.
+5. When the window ends node serves logins. A game that re-announces late still merges, with the
+   same conflict rule.
+
+Gates and other servers hold no state in node beyond their registration, so re-registering is all
+they do.
+
+### Liveness probes
+
+`R.node.server.unreachable` (`ServerUnreachableNotify { kind, server_id, incarnation }`) from a
+gate or game that just failed to reach a peer: a report naming a global identity is ignored at
+`debug!` (it has no instance subject to probe); otherwise, if that incarnation is registered and
+no probe is already running for it, spawn a probe that requests `R.<kind>.{id}.server.ping` with
+`probe_timeout` (1 s). `NoResponders` or `Timeout` sends `ProbeFailed` back to the node task,
+which calls `mark_down(.., ProbeFailed)`. A reply ends the probe with no change. This removes a
+dead game from the map within about a second of the first gate noticing, instead of after the
+15 s heartbeat TTL.
+
+### Presence helper (in `open-shen-transport`)
+
+```rust
+pub struct Presence { task: JoinHandle<()>, shutdown: CancellationToken }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresenceEvent {
+    Registered { node: Incarnation },
+    NodeRestarted { node: Incarnation },
+    Superseded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadReport { pub load: Load, pub state: ServerState }
+
+impl Presence {
+    pub fn start(
+        broker: Broker,
+        endpoints: Vec<Endpoint>,
+        commands: Vec<CommandInfo>,       // a game's custom commands (034); empty elsewhere
+        load: watch::Receiver<LoadReport>,
+        heartbeat_interval: Duration,
+    ) -> (Self, mpsc::Receiver<PresenceEvent>);
+    /// Publishes UnregisterServerNotify, then stops the task.
+    pub async fn stop(self);
+}
+```
+
+`Load`, `ServerState` and `Endpoint` are defined in `open-shen-transport` next to `Presence`,
+since both node and every client use them; node re-uses them (the type blocks above show them for
+reading order).
+
+Loop: register (retry every heartbeat interval until a reply), emit `Registered`; then every
+interval send a heartbeat with the latest `LoadReport`:
+
+- `Known`: nothing.
+- `Unknown`: re-register; if the node incarnation in the reply differs from the last one, emit
+  `NodeRestarted`.
+- `Superseded`: emit `Superseded` and stop. The server logs `error!` and shuts down: a newer
+  process owns its id.
+- `NoResponders` or `Timeout`: throttled `warn!`, keep going.
+
+It also subscribes to `R.node.started` (fan-out) and re-registers at once on a new incarnation.
+A global server (sdk, dispatch) runs one `Presence` per region it serves (dispatch: its configured
+regions; sdk: the region list in its config, 023), each against that region's node, with its
+`Scope::Global` identity in the envelope (011). It registers for the listing only; nothing ever
+addresses it by instance, every global subject being served by its queue group.
+
+### Messages (`node.proto`, layout per `010_INTERNAL_MESSAGES`)
+
+The sender's identity always comes from the envelope, never from a body field.
+
+`Endpoint` and `ServerStatus` live in 010's shared internal package, since every presence client
+sends them; the rest is `node.proto`.
+
+```proto
+// shared internal package (010)
+message Endpoint { string name = 1; string address = 2; }
+enum ServerStatus { SERVER_STATUS_NONE = 0; SERVER_STATUS_LIVE = 1; SERVER_STATUS_DRAINING = 2; }
+
+// node.proto
+message ServerInfo {
+  uint32 kind = 1; uint32 server_id = 2; fixed64 incarnation = 3;
+  repeated Endpoint endpoints = 4; uint32 load = 5; uint32 max_load = 6; ServerStatus status = 7;
+}
+message RegisterServerReq {
+  repeated Endpoint endpoints = 1;
+  repeated CommandInfo commands = 2;   // game servers only
+}
+enum CommandTargetRule {             // 034's TargetRule
+  COMMAND_TARGET_RULE_NONE = 0; COMMAND_TARGET_RULE_SERVER = 1;   // SERVER is TargetRule::None
+  COMMAND_TARGET_RULE_PLAYER = 2; COMMAND_TARGET_RULE_ONLINE = 3;
+}
+message CommandInfo {
+  string name = 1; repeated string aliases = 2; string usage = 3;
+  string node = 4;                     // permission node
+  CommandTargetRule target = 5;
+}
+message RegisterServerRsp { int32 retcode = 1; fixed64 node_incarnation = 2; }
+message ServerHeartbeatReq { uint32 load = 1; uint32 max_load = 2; ServerStatus status = 3; }
+enum HeartbeatResult {
+  HEARTBEAT_RESULT_NONE = 0; HEARTBEAT_RESULT_KNOWN = 1; HEARTBEAT_RESULT_UNKNOWN = 2;
+  HEARTBEAT_RESULT_SUPERSEDED = 3;
+}
+message ServerHeartbeatRsp {
+  int32 retcode = 1; HeartbeatResult result = 2; fixed64 node_incarnation = 3;
+}
+message UnregisterServerNotify {}
+message ListServersReq { uint32 kind = 1; }               // 0 = every kind
+message ListServersRsp { int32 retcode = 1; repeated ServerInfo servers = 2; }
+enum ServerChange { SERVER_CHANGE_NONE = 0; SERVER_CHANGE_UP = 1; SERVER_CHANGE_DOWN = 2; }
+message ServerChangedNotify {
+  ServerInfo server = 1; ServerChange change = 2; uint32 down_reason = 3;
+}
+message NodeStartedNotify { fixed64 node_incarnation = 1; }
+message ServerUnreachableNotify { uint32 kind = 1; uint32 server_id = 2; fixed64 incarnation = 3; }
+message ListCommandsReq {}
+message RegisteredCommand { CommandInfo info = 1; repeated uint32 server_ids = 2; }
+message ListCommandsRsp { int32 retcode = 1; repeated RegisteredCommand commands = 2; }
+message CommandServersReq { string name = 1; }
+message CommandServersRsp { int32 retcode = 1; repeated uint32 server_ids = 2; }
+
+message LoginBeginReq {
+  uint32 uid = 1; uint32 session_id = 2;
+  oneof intent { bool fresh = 3; uint32 transfer_to_player = 4; uint32 transfer_to_home = 5; }
+}
+enum LoginOutcome {
+  LOGIN_OUTCOME_NONE = 0; LOGIN_OUTCOME_GRANTED = 1; LOGIN_OUTCOME_NODE_RECOVERING = 2;
+  LOGIN_OUTCOME_NO_GAME_SERVER = 3; LOGIN_OUTCOME_TARGET_OFFLINE = 4;
+  LOGIN_OUTCOME_STILL_ONLINE_ELSEWHERE = 5; LOGIN_OUTCOME_HELD = 6;
+}
+message LoginBeginRsp {
+  int32 retcode = 1; LoginOutcome outcome = 2; uint32 game_server_id = 3; fixed64 login_epoch = 4;
+}
+message LoginCommitReq { uint32 uid = 1; fixed64 login_epoch = 2; }
+enum CommitOutcome {
+  COMMIT_OUTCOME_NONE = 0; COMMIT_OUTCOME_COMMITTED = 1; COMMIT_OUTCOME_SUPERSEDED = 2;
+  COMMIT_OUTCOME_NOT_PENDING = 3;
+}
+message LoginCommitRsp { int32 retcode = 1; CommitOutcome outcome = 2; fixed64 current_epoch = 3; }
+message LoginAbortNotify { uint32 uid = 1; fixed64 login_epoch = 2; }
+
+enum PlayerPresence {
+  PLAYER_PRESENCE_NONE = 0; PLAYER_PRESENCE_ONLINE = 1; PLAYER_PRESENCE_SAVE_WAIT = 2;
+  PLAYER_PRESENCE_OFFLINE = 3;
+}
+message PlayerStatus {
+  uint32 uid = 1; PlayerPresence presence = 2; fixed64 login_epoch = 3;
+  uint32 gate_id = 4; uint32 session_id = 5;
+}
+message PlayerStatusNotify { repeated PlayerStatus players = 1; }
+message AnnouncedHomeBody { uint32 owner_uid = 1; fixed64 home_epoch = 2; }
+message ReannounceReq { repeated PlayerStatus players = 1; repeated AnnouncedHomeBody homes = 2; }
+message ReannounceRsp {
+  int32 retcode = 1; repeated uint32 conflicting_uids = 2; repeated uint32 conflicting_homes = 3;
+}
+
+message LocatePlayersReq { repeated uint32 uids = 1; }
+message LocatePlayersRsp {
+  int32 retcode = 1;
+  repeated PlayerLocation players = 2;   // unknown uids are omitted
+}
+message PlayerLocation {
+  uint32 uid = 1; PlayerPresence presence = 2; uint32 game_id = 3;
+  uint32 gate_id = 4; uint32 session_id = 5;
+}
+message KickPlayerReq { uint32 uid = 1; uint32 reason = 2; }        // CloseReason
+enum KickOutcome { KICK_OUTCOME_NONE = 0; KICK_OUTCOME_KICKED = 1; KICK_OUTCOME_NOT_ONLINE = 2; }
+message KickPlayerRsp { int32 retcode = 1; KickOutcome outcome = 2; }
+message KickPlayerNotify { uint32 uid = 1; uint32 reason = 2; }
+message HoldLoginsReq { uint32 uid = 1; uint32 hold_ms = 2; }      // capped at 60000
+message HoldLoginsRsp { int32 retcode = 1; }   // SUCC, or ANOTHER_LOGIN if online
+message OnlineCountReq {}
+message OnlineCountRsp {
+  int32 retcode = 1;
+  uint32 total = 2;
+  message PerGame { uint32 game_id = 1; uint32 online = 2; uint32 save_wait = 3; }
+  repeated PerGame games = 3;
+}
+message ClaimHomeReq { uint32 owner_uid = 1; }
+enum HomeClaimOutcome {
+  HOME_CLAIM_OUTCOME_NONE = 0; HOME_CLAIM_OUTCOME_GRANTED = 1;
+  HOME_CLAIM_OUTCOME_HOSTED_ELSEWHERE = 2;
+}
+message ClaimHomeRsp {
+  int32 retcode = 1; HomeClaimOutcome outcome = 2; uint32 game_id = 3; fixed64 home_epoch = 4;
+}
+message ReleaseHomeNotify { uint32 owner_uid = 1; fixed64 home_epoch = 2; }
+message LocateHomeReq { uint32 owner_uid = 1; }
+message LocateHomeRsp { int32 retcode = 1; bool hosted = 2; uint32 game_id = 3; }
+```
+
+Every `Rsp` carries `int32 retcode = 1` (010): `SUCC` whenever node answered, the typed outcome
+field says what it decided. Prose in other plans names an outcome value without its prefix
+(`TARGET_OFFLINE` for `LOGIN_OUTCOME_TARGET_OFFLINE`).
+
+Trust: node believes the envelope sender. Broker access is the trust boundary; on NATS it is
+guarded by the credentials in `broker.nats`, on the hub by its shared-secret handshake (012).
+
+### Configuration
+
+```toml
+[node]
+server_ttl_ms = 15000
+pending_login_ttl_ms = 60000
+recovery_window_ms = 10000
+probe_timeout_ms = 1000
+```
+
+```rust
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NodeConfig {
+    pub server_ttl_ms: u64,
+    pub pending_login_ttl_ms: u64,
+    pub recovery_window_ms: u64,
+    pub probe_timeout_ms: u64,
+}
+
+impl Default for NodeConfig { /* the values in the TOML above */ }
+
+pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError>;
+```
+
+`load_config` validates (`ConfigError::Invalid`): `server_ttl_ms` at least twice
+`broker.heartbeat_interval_ms`, and `recovery_window_ms` at least one heartbeat interval.
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum NodeError {
+    #[error("another node already serves region {0}")]
+    AnotherNode(String),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+}
+```
+
+### Metrics
+
+Through the `metrics` facade, exported by the bootstrap's `/metrics` (022), named under 022's
+rules (`open_shen_node_*`). No unbounded label: no uid, server id, session or command name.
+
+| Name | Kind | Labels | Measures |
+|---|---|---|---|
+| `open_shen_node_players` | gauge | state | entries by `pending`, `online`, `save_wait` |
+| `open_shen_node_homes` | gauge | none | hosted homes |
+| `open_shen_node_servers` | gauge | kind, state | registered servers, global listing entries included |
+| `open_shen_node_logins_total` | counter | outcome | `login_begin` results |
+| `open_shen_node_commits_total` | counter | outcome | `login_commit` results |
+| `open_shen_node_server_down_total` | counter | reason | `DownReason` |
+| `open_shen_node_kicks_total` | counter | outcome | `KICKED`, `NOT_ONLINE` |
+| `open_shen_node_commands` | gauge | none | distinct custom command names in the table |
+| `open_shen_node_recovering` | gauge | none | 1 while in `Mode::Recovering` |
+
+## Persistence
+
+None. Everything node holds is rebuilt by registration and re-announce. This is the re-open
+condition of the shared-state decision: several node instances sharing state would need a real
+store behind `store.rs`.
+
+## Events and intents
+
+None. Node is a server binary, not a logic crate.
+
+## Packets
+
+None. Node never sees a client packet.
+
+## Data
+
+None.
+
+## Tests
+
+Unit tests, all on `NodeStore` and its parts with an explicit `now`:
+
+- `config.rs`: `an_empty_node_section_loads_the_defaults`,
+  `a_ttl_under_two_heartbeats_is_a_config_error`.
+- `epoch.rs`: `epochs_increase_strictly`, `epochs_stay_above_every_observed_epoch`,
+  `a_restarted_clock_starts_above_the_previous_wall_clock_seed`.
+- `chooser.rs`: `chooser_picks_the_least_loaded_game_server`,
+  `optimistic_load_spreads_a_login_burst_across_servers`,
+  `heartbeat_resets_the_optimistic_load`, `draining_server_is_never_chosen`,
+  `server_at_its_max_load_is_never_chosen`, `ties_go_to_the_lowest_server_id`,
+  `no_live_game_server_means_no_choice`.
+- `registry.rs`: `new_server_registers_and_is_reported_up`,
+  `servers_from_different_protocol_revisions_register_side_by_side`,
+  `a_global_server_is_listed_but_never_chosen_or_probed`,
+  `repeated_register_with_the_same_incarnation_changes_nothing`,
+  `register_with_a_new_incarnation_purges_the_old_ones_players`,
+  `heartbeat_from_an_unknown_server_asks_it_to_register`,
+  `heartbeat_from_an_older_incarnation_is_superseded`,
+  `server_silent_past_the_ttl_goes_down_and_its_players_are_purged`,
+  `unregister_takes_a_server_down_at_once`,
+  `a_global_server_goes_down_only_on_a_missed_heartbeat_or_unregister`,
+  `multi_endpoints_are_listed_verbatim`.
+- `registry.rs`, command table: `a_games_commands_are_listed_with_its_server_id`,
+  `a_command_on_two_games_lists_both_servers`, `command_servers_matches_aliases`,
+  `a_reregister_replaces_the_command_list`, `a_downed_games_commands_leave_the_table`,
+  `commands_from_a_non_game_server_are_ignored`,
+  `conflicting_info_keeps_the_lowest_server_ids`.
+- `online.rs`: `fresh_login_without_an_entry_goes_to_the_chosen_game`,
+  `fresh_login_while_online_goes_back_to_the_same_game`,
+  `fresh_login_while_in_save_wait_goes_back_to_the_same_game`,
+  `two_racing_logins_go_to_one_game_and_only_the_newer_commits`,
+  `commit_with_a_stale_epoch_is_superseded`, `commit_without_a_pending_login_is_refused`,
+  `repeated_commit_of_the_same_epoch_succeeds`,
+  `pending_login_past_its_deadline_restores_the_previous_entry`,
+  `abort_restores_the_previous_entry`, `status_with_a_stale_epoch_is_ignored`,
+  `offline_status_removes_the_entry`, `entry_on_a_dead_game_is_dropped_at_login`,
+  `transfer_to_an_offline_host_is_refused`,
+  `transfer_while_still_online_on_another_game_is_refused`,
+  `transfer_after_the_guest_went_offline_goes_to_the_hosts_game`,
+  `home_transfer_goes_to_the_hosting_game_then_the_owners_then_the_chooser`,
+  `a_held_uid_refuses_logins_until_the_hold_expires`, `holding_an_online_uid_is_refused`,
+  `a_hold_is_capped_at_sixty_seconds`.
+- `homes.rs`: `first_claim_is_granted`, `claim_by_the_hosting_game_is_granted_again`,
+  `claim_while_hosted_elsewhere_names_the_host`, `claim_after_the_host_died_is_granted`,
+  `release_with_a_stale_epoch_is_ignored`.
+- `store.rs`: `logins_are_refused_while_recovering_and_served_after_the_window`,
+  `reannounce_restores_the_online_map`,
+  `reannounce_conflict_keeps_the_higher_epoch_and_reports_the_loser`,
+  `online_count_splits_online_and_save_wait_per_game`.
+- `service.rs` (in-process broker, paused time):
+  `second_node_in_one_region_refuses_to_start`,
+  `kick_is_published_to_the_game_holding_the_player`,
+  `kick_for_an_offline_player_reports_not_online`,
+  `unreachable_report_with_no_ping_responder_takes_the_server_down`,
+  `unreachable_report_for_a_live_server_changes_nothing`,
+  `unreachable_report_for_a_global_server_starts_no_probe`,
+  `node_started_is_published_on_startup`.
+- `presence.rs` (in-process broker, paused time):
+  `presence_registers_then_heartbeats_every_interval`,
+  `unknown_heartbeat_reregisters_and_reports_a_node_restart`,
+  `superseded_heartbeat_stops_presence_and_reports_it`,
+  `node_started_topic_triggers_an_immediate_reregister`,
+  `stop_publishes_unregister`, `a_global_server_runs_one_presence_per_region`.
+
+In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `store.rs` and
+`registry.rs`:
+
+- [ ] **In-game:** log in on client A, then log in to the same account on client B; A is
+  disconnected as a relogin and B's avatar spawns where A stood.
+- [ ] **In-game:** while logged in and walking, restart node; keep walking for 30 s without a
+  disconnect; then log in a second account; its avatar spawns once the recovery window has passed.
+- [ ] **In-game:** with two game servers running, log in four accounts; node's log shows the
+  logins spread two and two, and every avatar spawns.
+- [ ] **In-game:** with two game servers, log in, kill the game holding the player, and log in
+  again at once; the avatar spawns on the other game server at the last saved position, with no
+  wait for the 15 s heartbeat TTL.
+- [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick and
+  `open_shen_node_players{state="online"}` on node's `/metrics` drops by one.
+
+## References
+
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  - `nodeserver/src/service/player_mgr.cpp` (`findPlayerGameserverId`, `addPlayer`, `delPlayer`,
+    purge on `onServiceSessionDisconnect` for service type GAME).
+  - `nodeserver/src/service/home_mgr.cpp` (home owner to game server).
+  - `nodeserver/src/service/nodeserver_service.cpp` (route by `user_id` or `home_user_id` to the
+    holding game, "is not online, skip packet").
+  - `nodeserver/src/network/service_session.cpp`, `service_session_mgr.cpp` (register first,
+    sessions by type and app id).
+  - `nodeserver/src/handler/main_handler.cpp` (locally handled queries: online counts, check
+    online).
+  - `hk4e_common/src/redis_op_online_status.cpp` (`compareAndModifyPlayerStatus` and
+    `compareAndDeletePlayerStatus`: the `login_rand` compare-and-set replaced by epochs).
+  - `gameserver/src/handler/login_handler.cpp` (`asyncModifyPlayerStatus`, the CAS caller;
+    `disconnectClientAndLogin` relogin; `onNodeserverConnectedAndRegisteredNotify` re-sending
+    every online status after node reconnects).
+  - `gateserver/src/service/login_handler.cpp` (status lookup, reuse of the recorded game server,
+    transfer target lookup).
+  - `gateserver/src/service/gameserver_mgr.cpp` and
+    `framework/gamecore/src/utils/server_load_balance_mgr.cpp` (`chooseServer` buckets and
+    optimistic add).
+  - `hk4e_common/src/nodeserver_connect_base.cpp` (client side of registration and keepalive).
+  - `hk4e_proto/src/server_only/cmd_player.server.pb.cc` (`PlayerOnlineStatusNotify`),
+    `cmd_home.server.pb.cc` (`HomeOnlineStatusNotify`), `cmd_misc.server.pb.cc`
+    (`RegisterServiceNotify`, `NodeserverConnectedAndRegisteredNotify`,
+    `PlayerTransferNotify`), `cmd_muip.server.pb.cc` (`KickoutPlayerNotify`,
+    `CheckOnlinePlayerReq`).
+- Grasscutter: `src/main/java/emu/grasscutter/server/game/GameServer.java` (single-process online
+  player map, the case with nothing to arbitrate).
+
+## Tasks
+
+- [ ] Create `src/open-shen-node` with `Cargo.toml`, `src/lib.rs` and `src/main.rs` in one change
+  (an empty crate folder breaks the workspace), and an `INDEX.md` from the agent-index template.
+- [ ] `node.proto` per `010_INTERNAL_MESSAGES` (`Endpoint` and `ServerStatus` in the shared
+  package), its entries in 010's lock file, plus the `R.node.*` constants in the transport
+  catalogue.
+- [ ] `epoch.rs`: tests first, then `EpochClock`.
+- [ ] `registry.rs` and `chooser.rs`: tests with `todo!()` bodies, watch them fail, implement;
+  the command table and its two rpcs with them.
+- [ ] `online.rs`: the login arbitration tests, then the implementation.
+- [ ] `homes.rs`: tests, then implementation.
+- [ ] `store.rs`: recovery and re-announce tests, then the store tying the parts together.
+- [ ] `presence.rs` in `open-shen-transport`: tests on paused time, then the helper.
+- [ ] `service.rs`: wiring tests on the in-process broker, then the select loop, probes and
+  replies.
+- [ ] `config.rs` and `load_config`, tests first; `main.rs` as the three-line form (022).
+- [ ] The metrics above, recorded from `service.rs` after each store call.
+- [ ] Record the in-game checks in `src/open-shen-node/INDEX.md`.
+- [ ] Run the full gate from `rust.md`.
+
+## Open questions
+
+None.

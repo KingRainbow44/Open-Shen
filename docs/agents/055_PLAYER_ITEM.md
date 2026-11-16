@@ -1,0 +1,926 @@
+# Human - Player Items
+
+"Equipment as entities, materials as a map"
+
+"As proposed"
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"Own schema, modelled on official"
+
+"Own resource pack repo"
+
+"Seed server overlay from fan-made data"
+
+"World first"
+
+---
+
+# Agent - Player Items
+
+## Scope
+
+Builds `crates/open-shen-player-core/src/item/`: the material map on the player entity (materials,
+furniture and stored currencies), currency debt, weapon and artifact entities, virtual items,
+the `grant` and `pay` primitives every feature and 032's transactions call, the official bag
+limit checks and reward mail, the store notifies and their order, weapon upgrade, promotion and
+refinement, artifact upgrade with its main and sub stat rolls (pure functions with golden tests),
+item use as a plan returning `ItemEffect`s, locking, destroying materials with returns, expiring
+materials with their delete returns, and the `player-core/items` save tag.
+
+Left to other plans: who wears what and the props and abilities equipment gives
+(056_PLAYER_AVATAR, `equip`); resin regeneration and the currency props view (054); applying
+world effects of item use, the `UseItemReq` handler and food satiation (032, 042); drop tables and
+`drop::roll` (017); the mailbox itself (065, 036); shops, gacha and crafting, which call `grant`
+and `pay` (063, 064, 068).
+
+## Depends on
+
+- 054_PLAYER_BASIC: crate skeleton, `PlayerEvent`, `PlayerEventKind`, `emit_player`,
+  `basic::next_guid`, `basic::set_prop`, `basic::add_exp`, `basic::add_stamina_limit`,
+  `basic::resin::on_changed`, `profile::unlock_name_card`, `profile::unlock_picture`,
+  `open_state::set`, `intent` module, `DailyRefresh`.
+- 056_PLAYER_AVATAR: `avatar::obtain`, `avatar::add_exp`, `fetter::add_exp`,
+  `avatar::add_talent_material`, `fashion::unlock_costume`, `fashion::unlock_flycloak`,
+  `avatar::add_extra_prop`, `skin::unlock_weapon_skins`, `skin::unlock_trace_effect`, and
+  `EquippedBy` handling in `equip`.
+- 057_PLAYER_TEAM_PROGRESS: `ActiveTeam` readers (`team::active_avatars`), `WorldFacts`.
+- 020_ECS_CORE: `ids::spawn_object`, `ObjectGuid`, `GuidIndex`, `EquippedBy`, `EquipSummary`,
+  `Outbox`, `WorldRng`, `GameData`, `request`. 021: `PersistEntry`, `changed_on_root`,
+  `changed_on_objects`, `LoadCx::claim`, `SaveCx::objects`. 015: string tag `player-core/items`.
+- 017_RESOURCES_TABLES: `drop::roll`, `reward::items`, `ConstValues`; rows listed under Data.
+- 003_TYPES: `ItemId`, `Guid`, `Uid`, `ItemCount { item: ItemId, count: u32 }`,
+  `Retcode`, `UnixMillis`, `DropId`, `RewardId`, `FightProp`.
+- 008: `open_shen_proto::game::ActionReasonType`, re-exported here as `item::ActionReason`.
+- 032_GAME_SEAM uses `GrantReason::Interact`; the reason type is `ActionReason` and that value is
+  `ActionReason::GADGET_INTERACT`. 062, 067 and 069 assume `GrantReason` and a `Granted` result;
+  the names here are `ActionReason` and `GrantReport`. 063, 064 and 069 assume
+  `item::Cost(pub Vec<ItemCount>)`, defined here; `check_cost` also takes the reason.
+- 054's `intent.rs`: `SendOverflowMail { uid, items, reason }`, which 065 executes (it picks the
+  template from the reason); 065 calls `check_grant` before a claim.
+- 015_SAVE_FORMAT offline ops and 035_ADMIN: the `ChargeBack` op (this plan's) that 035's admin
+  API appends to put a currency into debt.
+
+## Design
+
+### Module layout
+
+```
+src/item/mod.rs        register, ItemClass, classify
+src/item/stacks.rs     ItemStacks, Stack, Currency, CurrencyDebt, ItemHistory, charge_back
+src/item/equipment.rs  Weapon, Reliquary, EquipLock, TrialEquip, spawn_equipment, EquipInit
+src/item/grant.rs      grant, grant_or_mail, grant_with_stack_limit, check_grant, check_loose
+src/item/pay.rs        check_cost, check_equip_cost, CostToken, pay
+src/item/limits.rs     BagLimits, capacity checks
+src/item/notify.rs     StoreBatch, flush_store (react system), item_proto, notify_all
+src/item/weapon.rs     weapon upgrade, promote, refine: pure math and handlers
+src/item/relic.rs      artifact upgrade and rolls: pure math and handler
+src/item/use_item.rs   UseTargets, UsePlan, check_use, consume, ItemEffect, UseOpClaims
+src/item/destroy.rs    DestroyMaterialReq, destroy returns
+src/item/cooldown.rs   ItemCooldowns
+src/item/expire.rs     MaterialDeletes, DeleteReturns, expiry timer, TakeMaterialDeleteReturnReq
+src/item/persist.rs    ITEMS entry
+```
+
+### Item classes
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemClass {
+    Currency(Currency),
+    Applied(AppliedVirtual),
+    Material,
+    Furniture,
+    Weapon,
+    Reliquary,
+}
+
+/// Item ids 101, 102, 105, 121, 146.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppliedVirtual { AvatarExp, AdventureExp, FetterExp, HomeExp, GcgExp }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Currency { Primogem, Mora, Genesis, RealmCurrency, Resin, LegendaryKey, GcgCoin }
+
+impl Currency {
+    pub const ALL: [Self; 7] = [/* ... */];
+    /// 201, 202, 203, 204, 106, 107, and the card game coin id from the 7.2 material rows.
+    pub const fn item_id(self) -> ItemId;
+    /// Hcoin, Scoin, Mcoin, HomeCoin, Resin, LegendaryKey, GcgCoin.
+    pub const fn prop(self) -> PlayerProp;
+    pub const fn not_enough(self) -> Retcode;  // HCOIN_NOT_ENOUGH, SCOIN_NOT_ENOUGH, ...
+    pub fn from_item(id: ItemId) -> Option<Self>;
+    pub fn from_prop(prop: PlayerProp) -> Option<Self>;
+}
+
+pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass>;
+```
+
+`classify` reads `MaterialExcelConfigData.itemType` (`ITEM_VIRTUAL`, `ITEM_MATERIAL`), the weapon,
+reliquary and home furniture tables, then the virtual id lists above. An id in no table is `None`.
+The virtual id mapping is Grasscutter's `Inventory.addVirtualItem`, checked against the 7.2 rows
+for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.2) is the official
+`PlayerItemComp::addVirtualItem` case that hands the count to the card game's exp.
+
+### The material map (`stacks.rs`)
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ItemStacks {
+    stacks: BTreeMap<ItemId, Stack>,
+    by_guid: HashMap<Guid, ItemId>,   // runtime index, rebuilt by load
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stack { pub guid: Guid, pub count: u32 }
+
+impl ItemStacks {
+    pub fn count(&self, id: ItemId) -> u32;
+    pub fn stack(&self, id: ItemId) -> Option<Stack>;
+    pub fn item_by_guid(&self, guid: Guid) -> Option<ItemId>;
+    pub fn iter(&self) -> impl Iterator<Item = (ItemId, Stack)> + '_;
+    pub fn kinds(&self, class: StackClass, pack: &ResourcePack) -> usize;
+    pub(crate) fn add(&mut self, id: ItemId, count: u32, guid: impl FnOnce() -> Guid) -> Change;
+    pub(crate) fn sub(&mut self, id: ItemId, count: u32) -> Change;   // removes at 0
+}
+
+/// Shorthand for callers outside player-core: `ItemStacks::count` of the player.
+pub fn count(world: &World, player: Entity, item: ItemId) -> u32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change { Added { guid: Guid, new: bool }, Updated { guid: Guid }, Removed { guid: Guid } }
+
+/// Every item id ever obtained; drives `ItemHint.is_new`.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ItemHistory(BTreeSet<ItemId>);
+```
+
+- One map holds materials, furniture and the seven currencies (human: one map component). A stack
+  gets a guid from 054's `next_guid` when it first appears and loses it at count 0, because the
+  client addresses materials by guid (`UseItemReq.guid`, `DestroyMaterialReq`). Currencies get
+  guids too, which are never sent (agent: one code path).
+- Mutations are crate-private; everything outside goes through `grant` and `pay`.
+- Counts are `u32`. A currency can still sit below zero, as the official server allows after a
+  refund: the debt is kept apart (below), so the stored count never goes negative.
+
+```rust
+/// The official `wait_sub_*`: what is owed per currency. The real balance is `count - debt`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct CurrencyDebt(BTreeMap<Currency, u32>);
+
+impl Currency {
+    /// Hcoin, Scoin, Mcoin, HomeCoin, GcgCoin carry debt; Resin and LegendaryKey never do.
+    pub const fn debt_prop(self) -> Option<PlayerProp>;
+}
+/// Signed balance: stored count minus debt.
+pub fn real_balance(world: &World, player: Entity, currency: Currency) -> i64;
+/// Takes `amount` even past zero: the count drops to 0 and the rest becomes debt.
+pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount: u32,
+    reason: ActionReason);
+```
+
+- `charge_back` is the official `subHcoinNegative` for each debt currency; `Currency::debt_prop`
+  `None` refuses it with an `error!`. It runs from the `ChargeBack { currency, amount }` offline op
+  (015), which 035's admin API appends (refunds, and recharge reversals once 064 has any).
+- A grant of a currency in debt repays the debt first and adds only the rest to the count
+  (official `addHcoin`).
+- `pay` charges the stored count only, so a player in debt cannot spend that currency.
+- Every debt change queues the currency's debt prop (`WaitSubHcoin` and the rest, 054) next to
+  the currency's own prop.
+
+### Equipment entities (`equipment.rs`)
+
+```rust
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Weapon { pub item_id: ItemId, pub level: u32, pub exp: u32, pub promote_level: u32,
+    pub refinement: u32 }   // refinement 0..=4, shown as rank 1..=5
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Reliquary { pub item_id: ItemId, pub level: u32, pub exp: u32, pub main_prop: u32,
+    pub append_props: Vec<u32> }   // level starts at 1 (+0); append ids repeat on upgrade
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EquipLock { #[default] Unlocked, Locked }
+
+/// Trial gear spawned for a trial avatar: not in the bag, not saved by this tag (056 owns it).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct TrialEquip;
+
+pub enum EquipInit {
+    Weapon { level: u32, promote_level: u32, refinement: u32 },
+    Reliquary { level: u32, main_prop: MainProp, append_props: AppendInit },
+}
+pub enum MainProp { Roll, Fixed(u32) }
+pub enum AppendInit { Roll, Fixed(Vec<u32>) }
+
+pub fn spawn_equipment(world: &mut World, player: Entity, item_id: ItemId, init: EquipInit)
+    -> Result<Entity, ItemError>;
+```
+
+An equipment entity is `ChildOf(player)` through 020's `spawn_object` with a guid from
+`next_guid`, plus `Weapon` or `Reliquary`, `EquipLock`, and 020's `EquipSummary`. Weapons start
+locked when `initialLockState` is 1 (7.2 field). A react system in `Phase::Player` rewrites
+`EquipSummary` (item id, level, promote, refinement, affixes) on `Changed<Weapon>` or
+`Changed<Reliquary>`; `EquippedBy` and `Equipment` are written only by 056.
+
+```rust
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ItemError {
+    #[error("item {0} is not in the pack")]
+    Unknown(ItemId),
+    #[error("item {0} is not equipment")]
+    NotEquipment(ItemId),
+    #[error("main prop depot {0} has no rolls with a weight")]
+    NoMainPropWeights(u32),
+    #[error(transparent)]
+    Id(#[from] IdError),
+}
+```
+
+### Granting (`grant.rs`)
+
+The official item component adds without checking and leaves the bag check to the caller
+(`PlayerItemComp::addItemBatch`, `checkAddItemBatch`, `checkFrontLooseAddItemBatch`,
+`grantRewardsOrSendMail`, `addItemBatchWithStackLimit`). The functions here are those, one to one.
+
+```rust
+/// Adds everything; bag limits are not checked. Never fails: unknown ids are reported.
+pub fn grant(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
+    -> GrantReport;
+/// One piece of equipment with chosen stats (trials, admin, quest rewards with fixed props).
+pub fn grant_equipment(world: &mut World, player: Entity, item_id: ItemId, init: EquipInit,
+    reason: ActionReason) -> GrantReport;
+/// Strict: `ITEM_EXCEED_LIMIT` when anything would pass a soft limit or a stack limit.
+pub fn check_grant(world: &World, player: Entity, items: &[ItemCount], reason: ActionReason)
+    -> Result<(), Retcode>;
+/// Loose: `ITEM_EXCEED_LIMIT` only when a store the batch needs is already at its soft limit.
+pub fn check_loose(world: &World, player: Entity, items: &[ItemCount], reason: ActionReason)
+    -> Result<(), Retcode>;
+/// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
+pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
+    reason: ActionReason) -> GrantOrMail;
+/// Clips each material and furniture to its `stackLimit` first; the excess is dropped.
+pub fn grant_with_stack_limit(world: &mut World, player: Entity, items: &[ItemCount],
+    reason: ActionReason) -> GrantReport;
+/// The count of `item` that still fits under its soft limit, stack limit or currency cap.
+pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32;
+
+#[derive(Debug, Default, PartialEq)]
+pub struct GrantReport {
+    pub obtained: Vec<ObtainedItem>,
+    /// Past a hard limit: logged and gone, as the official store drops them.
+    pub lost: Vec<ItemCount>,
+    pub unknown: Vec<ItemId>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum GrantOrMail { Granted(GrantReport), Mailed }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObtainedItem {
+    pub item_id: ItemId,
+    pub count: u32,
+    pub guid: Option<Guid>,
+    pub new: bool,
+}
+```
+
+Which check a caller uses is the caller's choice, by the official call site of the same feature:
+`check_grant` before anything the player pays for or claims (shops, crafting, exchanges, mail
+claims, upgrade returns), `grant_or_mail` for rewards that already left their source (quests,
+dungeon passes, level and promote rewards, achievements), `check_loose` for world pickups
+(monster and gadget drops, chests, gathering, statues and boss chests), `grant_with_stack_limit`
+where the official code clips (the stack limit variants of drops and rewards). Each plan names its
+check at the call site; 032's transactions run the check before the pay step.
+
+`grant`, per call:
+
+1. Merge equal ids, keeping first-appearance order; drop zero counts.
+2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
+3. A material with `useOnGain` is not stored: its core use ops run `count` times (gain avatar,
+   costume, flycloak, weapon skin, trace effect, name card, profile picture, talent material; see
+   item use). Ops only a leaf understands emit `UseOpOnGain { item_id, op, params, count }` and
+   nothing is stored (066 and 074 assume a standalone event of that name; here it is a
+   `PlayerEventKind` variant).
+4. `Applied`: `AdventureExp` calls `basic::add_exp`; `AvatarExp` and `FetterExp` give the full
+   amount to each avatar of the active team (`team::active_avatars`), fetter exp doubled by
+   `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` when `WorldFacts.players > 1`; `HomeExp` emits
+   `ItemsObtained` only (the home aggregate applies it, 052); `GcgExp` likewise emits
+   `ItemsObtained` only (074 applies it, as the official `addVirtualItem` case 146 calls
+   `PlayerGCGComp::addExp`).
+5. `Currency`: repays debt first, then adds; Resin is capped at `ResinRules.hard_max` and calls
+   `resin::on_changed`; any other currency refuses only a `u32` overflow (official
+   `checkAddScoin`, `SCOIN_EXCEED_LIMIT` and the like), which is reported as lost.
+6. `Material`, `Furniture`: added whole; a count past `stackLimit` is kept and logged, as the
+   official `Material::addCount` does. A new kind past the hard kind limit is lost.
+7. `Weapon`, `Reliquary`: one entity per count (`EquipInit` defaults: level 1, promote 0,
+   refinement 0, rolled main and append props); past the hard limit the rest is lost.
+8. Record the changes in the runtime `StoreBatch` component; emit `ItemsObtained { items, reason }`
+   once; note any expiring material's batch (expire below).
+
+`check_grant` is all or nothing over the batch: a material past `stackLimit`, a new material or
+furniture kind past its soft kind limit, or equipment past its soft count refuses the whole batch.
+`check_loose` refuses only when a needed store is already at its soft limit before the grant (a
+new material kind with material kinds at the limit, any weapon with weapons at the limit, and so
+on) or a material is already at its `stackLimit`; anything less is granted whole, even past the
+soft limit. Both refusals send `CheckAddItemExceedLimitNotify { exceeded_item_list,
+exceeded_item_type_list, is_drop, msg_type, reason }` when the reason shows it, with `is_drop`
+true only for `check_loose`; materials with `useOnGain` are never listed.
+
+`grant_or_mail` pushes one `SendOverflowMail { uid, items, reason }` with the whole batch when
+`check_grant` fails, and nothing reaches the bag; 065 picks the template from `reason`.
+
+### Paying (`pay.rs`)
+
+```rust
+/// Built only by the check functions, so `pay` needs no second validation.
+#[derive(Debug)]
+pub struct CostToken { player: Entity, lines: Vec<CostLine>, reason: ActionReason }
+
+#[derive(Debug)]
+enum CostLine { Stack { item_id: ItemId, count: u32 }, Equipment { entity: Entity, guid: Guid } }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cost(pub Vec<ItemCount>);
+
+pub fn check_cost(world: &World, player: Entity, cost: &Cost, reason: ActionReason)
+    -> Result<CostToken, Retcode>;
+/// Weapons or artifacts fed or consumed: owned, unlocked, not worn.
+pub fn check_equipment_cost(world: &World, player: Entity, guids: &[Guid], reason: ActionReason)
+    -> Result<CostToken, Retcode>;
+impl CostToken { pub fn and(self, other: CostToken) -> CostToken; }
+pub fn pay(world: &mut World, token: CostToken);
+```
+
+- Equal ids are summed before checking, so `Cost(vec![(202, 100), (202, 100)])` needs 200.
+- Retcodes: a currency short is `Currency::not_enough`; a material short is
+  `ITEM_COUNT_NOT_ENOUGH`; a guid not owned is `ITEM_NOT_EXIST`; locked is `EQUIP_IS_LOCKED`;
+  worn is `EQUIP_HAS_BEEN_WEARED`; the same guid twice is `ITEM_INVALID_USE_COUNT`.
+- `pay` subtracts and despawns. Nothing runs between check and pay in one world task (032), so a
+  shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
+- Emits `ItemsLost { items, reason }` once and records removals in `StoreBatch`.
+
+### Bag limits (`limits.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit { pub soft: u32, pub hard: u32 }
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct BagLimits { pub weapons: Limit, pub relics: Limit, pub material_kinds: Limit,
+    pub furniture_kinds: Limit, pub weight: u32 }
+```
+
+The official limits are data, read by `ConstValueExcelConfigMgr`: the soft limit is value 0 of
+`CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
+`CONST_VALUE_RELIQUARY_ITEM_LIMIT` and `CONST_VALUE_FURNITURE_ITEM_LIMIT`, the hard limit value 1
+(`getItemHardLimitByItemType`). The 7.2 values are material kinds 2600 and 3000, weapons 2000
+and 2400, artifacts 2700 and 2900, furniture kinds 2600 and 3000; the material row's third value
+(2400) has no known meaning and is not read. `[game.player.bag]` overrides any of them, and the
+in-game check of the bag screen confirms the client shows the same numbers. Soft limits gate the
+checks above; hard limits are where `grant` loses items. `weight` is
+`CONST_VALUE_PACK_MAX_WEIGHT` (30000), sent for the bag screen only. Trial and mirror equipment
+(`TrialEquip`) is not counted.
+
+### Store notifies and their order (`notify.rs`)
+
+A react system `flush_store`, in `Phase::Player` and ordered after 054's prop flush, drains
+`StoreBatch` once per settle round per player:
+
+1. `PlayerPropNotify` for changed currencies (through 054's prop batch, so it goes first).
+2. `StoreItemChangeNotify { item_list, store_type: STORE_PACK }` with every added or changed
+   stack and equipment entity, in change order.
+3. `StoreItemDelNotify { guid_list, store_type: STORE_PACK }` for removed stacks and entities.
+4. `ItemAddHintNotify { item_list, overflow_transformed_item_list, reason }` for grants whose
+   reason shows hints (all but `AUTO_RECOVER`, `BUY_RESIN`, `PLAYER_USE_ITEM` returns; agent).
+5. `CheckAddItemExceedLimitNotify` when a check refused.
+
+`AvatarAddNotify` from a use-on-gain avatar is sent by 056 immediately, so it precedes all of
+these. The order is the official one as far as the call sites show (store change inside
+`addItemBatch`, the hint from `notifyDropHint` afterwards), to verify in-game. Equipment in
+`item_list` is built by `item_proto(world, entity) -> Item` (weapon: level, exp, promote,
+`affix_map` from `skillAffix * 10 + refinement`; reliquary: level, exp, main prop, append ids;
+`is_locked`). `notify_all` (031's burst, after 054) sends `StoreWeightLimitNotify`, then
+`PlayerStoreNotify { item_list, store_type: STORE_PACK, weight_limit }`, then
+`ItemCdGroupTimeNotify`.
+
+### Weapon math (`weapon.rs`)
+
+All pure, over table rows passed in:
+
+```rust
+pub struct FoodWeapon { pub base_exp: u32, pub total_exp: u32 }
+/// `ceil(base_exp + total_exp * discount)` per weapon plus ore exp; discount is
+/// `CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM` (0.8).
+pub fn upgrade_exp(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32) -> u32;
+/// The exp Mora is charged on: each food weapon's `base_exp` only, plus ore exp times count.
+pub fn mora_exp(foods: &[FoodWeapon], ores: &[(u32, u32)]) -> u32;
+/// True when the gain passes the max by at least the largest single food's exp.
+pub fn wastes_a_food(total_exp: u32, max_total_exp: u32, gain: u32, largest_food: u32) -> bool;
+/// Walks the level table up to `max_level`; leftover exp is what did not fit.
+pub fn apply_exp(required: &dyn Fn(u32) -> Option<u32>, level: u32, exp: u32, max_level: u32,
+    gain: u32) -> ExpApplied;
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExpApplied { pub level: u32, pub exp: u32, pub leftover: u32 }
+/// `max(1, floor(mora_exp * CONST_VALUE_WEAPON_LEVELUP_COST[rank - 1]))`, 0.1 for every rank.
+pub fn upgrade_mora(mora_exp: u32, rate: f32) -> u32;
+/// Greedy largest first over `CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID` (104013, 104012,
+/// 104011 at 10000, 2000, 400 exp); exp below the smallest ore is lost.
+pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount>;
+/// Refinement after feeding: `min(4, current + 1 + fodder_refinement)`.
+pub fn refine_level(current: u32, fodder_refinement: u32) -> u32;
+pub fn total_exp(required: &dyn Fn(u32) -> Option<u32>, level: u32, exp: u32) -> u32;
+```
+
+Handlers (plain player-core requests):
+
+- `WeaponUpgradeReq`: target owned and below its max level; `max_level` is the `unlockMaxLevel`
+  of the target's promote row; check foods with `check_equipment_cost` (the target itself is
+  `ITEM_INVALID_TARGET`) and ores; refuse with `FAIL` when `wastes_a_food` (the official
+  `getWeaponUpgradeExp` rejects a feed that would still reach the max without its largest
+  item); charge `upgrade_mora(mora_exp)`, which counts the whole feed, the part past the cap
+  included, but not the food weapons' own levelled exp (official `getWeaponUpgradeExp`
+  `scoin_exp`); check the returned ores with `check_grant`; pay; apply; grant `return_ores` with
+  `UNGRADE_WEAPON_RETURN_MATERIAL`; emit `WeaponUpgraded`. The cost the client previews is checked
+  in-game against this.
+  Response `{ target_weapon_guid, old_level, cur_level, item_param_list: returned ores }`.
+- `CalcWeaponUpgradeReturnItemsReq`: the same computation with no changes.
+- `WeaponPromoteReq`: level must equal the current cap (`WEAPON_LEVEL_INVALID`), the next promote
+  row must exist (`WEAPON_PROMOTE_LEVEL_EXCEED_LIMIT`), `requiredPlayerLevel`
+  (`PLAYER_LEVEL_LESS_THAN`), pay `costItems` and `coinCost`; emit `WeaponPromoted`.
+- `WeaponAwakenReq { target_weapon_guid, item_guid }`: the fodder is a weapon of the same id or a
+  material listed in the weapon's `awakenMaterial`; refinement below 4; pay
+  `awakenCosts[refinement]` Mora and the fodder; set `refine_level`; emit `WeaponRefined`.
+  Response maps old and new `affix_id -> refinement`.
+
+### Artifact math (`relic.rs`)
+
+```rust
+/// Exp from food artifacts (`baseConvExp + floor(total_exp * 0.8)`) and materials
+/// (`ITEM_USE_ADD_RELIQUARY_EXP` param times count).
+pub fn upgrade_exp(foods: &[FoodRelic], materials: &[(u32, u32)], discount: f32) -> u32;
+/// Picks 1, 2 or 5 from `ReliquaryPowerupExcelConfigData` by the overlay weights.
+pub fn roll_power_up(rows: &[PowerUpRow], below: &mut dyn FnMut(u32) -> u32) -> u32;
+/// Levels, leftover, and how many `addPropLevels` entries were crossed.
+pub fn apply_exp(required: &dyn Fn(u32) -> Option<u32>, add_prop_levels: &[u32], level: u32,
+    exp: u32, max_level: u32, gain: u32) -> RelicExp;
+#[derive(Debug, PartialEq, Eq)]
+pub struct RelicExp { pub level: u32, pub exp: u32, pub append_rolls: u32 }
+
+/// Below four distinct stats: a new stat, weighted by `weight`, excluding the main stat's prop
+/// and stats already present. At four: one present stat upgraded, weighted by `upgradeWeight`
+/// over every affix row of a present stat.
+pub fn roll_append(depot: &[AffixRow], main_prop: FightProp, current: &[u32],
+    below: &mut dyn FnMut(u32) -> u32) -> Option<u32>;
+pub fn roll_main(depot: &[MainPropRow], below: &mut dyn FnMut(u32) -> u32) -> Option<u32>;
+pub fn initial_appends(depot: &[AffixRow], main_prop: FightProp, count: u32,
+    below: &mut dyn FnMut(u32) -> u32) -> Vec<u32>;
+```
+
+`below(n)` returns a uniform value in `0..n`; the caller passes `|n| world_rng.below(n)`, as 017's
+`drop::roll` does, so tests script exact draws. A weighted pick walks rows in table order and
+subtracts weights from `below(total)` (agent; the same rule as 017). `roll_append` returns `None`
+when no row qualifies (an exotic depot), and the level still rises. The algorithm is
+Grasscutter's `GameItem.addAppendProp`, which matches the official structure
+(`ReliquaryExcelConfigMgr::generateAppendPropId`, `randomPowerUpRate`); the official weights are
+server-only.
+
+`ReliquaryUpgradeReq`: foods with `check_equipment_cost`, materials, Mora
+(`floor(gain * CONST_VALUE_RELIQUARY_LEVELUP_COST[rank - 1])`, 1 in 7.2) paid; power up multiplies
+the gain; `apply_exp` against `ReliquaryLevelExcelConfigData` (`rank`, `level`, `exp`); each roll
+appends one id; emit `RelicUpgraded`. Response `{ target_reliquary_guid, old_level, cur_level,
+power_up_rate, old_append_prop_list, cur_append_prop_list }`.
+
+`ReliquaryDecomposeReq` (strongbox) is this crate's, and blocked: the 7.2 decompose rows name no
+output pool. It answers `RELIQUARY_DECOMPOSE_PARAM_ERROR` until the overlay provides one. 068 does
+not register it.
+
+### Item use (`use_item.rs`)
+
+Input from the seam, which converts 043's `CombatTargets` (`item_targets`) into it (032 worked
+example 2):
+
+```rust
+#[derive(Clone, Debug, Default)]
+pub struct UseTargets { pub team: Vec<UseTarget>, pub chosen: Option<UseTarget> }
+#[derive(Clone, Copy, Debug)]
+pub struct UseTarget { pub avatar: Entity, pub guid: Guid, pub life: TargetLife }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetLife { Alive, Dead }
+
+pub struct UseRequest { pub guid: Guid, pub count: u32, pub option_idx: u32 }
+
+pub fn check_use(world: &World, player: Entity, request: &UseRequest, targets: &UseTargets)
+    -> Result<UsePlan, Retcode>;
+/// Pays, runs every player-side op, sets the cooldown, emits `ItemUsed`, returns world effects.
+pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ItemEffect {
+    Heal { avatar: Entity, amount: HealAmount },
+    Energy { avatar: Entity, element: u32, same: f32, other: f32 },
+    Revive { avatar: Entity, hp: HealAmount },
+    ServerBuff { avatar: Entity, buff_id: u32, secs: f32 },
+    Stamina { gain: StaminaGain, amount: StaminaValue },
+    SpawnGadget { gadget_id: u32 },
+    RelaxDungeonTime { seconds: u32 },
+    RegionalPlayVar { var: u32, delta: i32 },
+    GadgetChainLevel { chain: u32, delta: u32 },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StaminaGain { Current, Temporary }
+
+#[derive(Resource, Default)]
+pub struct UseOpClaims(BTreeSet<ItemUseOp>);
+pub fn claim_use_op(world: &mut World, op: ItemUseOp);
+```
+
+`check_use` rules, in this order, each with its retcode:
+
+1. The guid is a stack in the map (`ITEM_NOT_EXIST`); count is 1 to `maxUseCount`
+   (`ITEM_INVALID_USE_COUNT`) and owned (`ITEM_COUNT_NOT_ENOUGH`).
+2. `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the `cdGroup` cooldown
+   (`ITEM_IN_COOLDOWN`).
+3. Every non-empty `itemUse` op is core, world or claimed by a leaf through `UseOpClaims`; any
+   other op makes the item unusable (`ITEM_NOT_USABLE`), so an item whose feature is not compiled
+   in is never consumed for nothing (agent). The blocked world ops below count as unclaimed.
+4. Targets by `useTarget`: `SPECIFY_ALIVE_AVATAR` needs `chosen` alive, `SPECIFY_DEAD_AVATAR` needs
+   it dead, `SPECIFY_AVATAR` any owned avatar, `CUR_TEAM` uses `team`, `PLAYER_AVATAR` the main
+   character (`ITEM_INVALID_TARGET`).
+5. `option_idx` within the list for `CHEST_SELECT_ITEM` and `GRANT_SELECT_REWARD`.
+
+Op families (the 7.2 materials use 63 distinct ops):
+
+- Core, run in `consume`: `ADD_ITEM`, `OPEN_RANDOM_CHEST` (`drop::roll(pack, drop, count,
+  player_level, below)` with the used count and the player's `PlayerLevel`, as the official
+  `internalUseItem` calls `DropUtils::dropItems`), `CHEST_SELECT_ITEM`,
+  `GRANT_SELECT_REWARD` (`reward::items`), `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`,
+  `GAIN_COSTUME`, `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE` (056's `skin`),
+  `GAIN_NAME_CARD`, `UNLOCK_PROFILE_PICTURE`, `SET_OPEN_STATE`,
+  `ADD_EXP` (avatar), `ADD_PERSIST_STAMINA`, `ADD_AVATAR_EXTRA_PROPERTY`. Grants inside use
+  reason `PLAYER_USE_ITEM`.
+- World, returned as `ItemEffect`: `ADD_CUR_HP`, `ADD_ELEM_ENERGY`, `ADD_ALL_ENERGY` (one
+  `Energy` per team avatar), `RELIVE_AVATAR`, `ADD_SERVER_BUFF` (food heals are server buffs),
+  `ADD_CUR_STAMINA`, `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`.
+- World, blocked: `ADD_TEMPORARY_STAMINA` (`StaminaGain::Temporary`), `ADD_REGIONAL_PLAY_VAR`
+  (`RegionalPlayVar`) and `ADD_GADGET_CHAIN_LEVEL` (`GadgetChainLevel`) have no world-side
+  executor in any plan yet, so `check_use` refuses their items with `ITEM_NOT_USABLE` and
+  `consume` never returns those variants. They unblock when a world plan defines the executor.
+- Leaf, claimed: furniture formulas and suites, card game cards, faces, backs and fields, cook
+  recipes, codex, home BGM and modules, forge and combine unlocks, photograph poses, battle pass,
+  activity ops. They get `ItemUsed` and read the item row themselves.
+
+`ADD_WEAPON_EXP` and `ADD_RELIQUARY_EXP` items are not "used"; they are upgrade materials. Effects
+of each world op are documented in the variant, and their exact formulas are world-combat's.
+The order of the returned effects is the op order in the row, then target order.
+
+### Cooldowns, locks, destroy
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
+```
+
+- Cooldowns use wall time; expired entries are pruned on save. Setting one sends
+  `ItemCdGroupTimeNotify`.
+- `SetEquipLockStateReq { target_equip_guid, is_locked }`: toggles `EquipLock`, sends
+  `StoreItemChangeNotify` with reason `LOCK_OR_STAR`.
+- `DestroyMaterialReq { material_list }`: each item needs `destroyRule == DESTROY_RETURN_MATERIAL`
+  (`ITEM_NOT_DROPABLE`); pay, then grant `destroyReturnMaterial` times count with
+  `DESTROY_MATERIAL`; response lists the returned ids and counts.
+- `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
+- `DropItemReq` answers `ITEM_NOT_DROPABLE` (agent: dropping into the world needs a world gadget
+  and nothing in 7.2 uses it).
+
+### Daily and auto conversions
+
+Conversions the server does on its own: adventure exp overflow to Mora (054), weapon upgrade
+leftover to ores (above), a duplicate avatar card to its constellation material or the
+Masterless Stella Fortuna (056), material destroy returns (above), and expiring materials
+(below).
+
+### Expiring materials (`expire.rs`)
+
+The official `MaterialDeleteExcelConfig` rule and `PlayerItemComp::checkMaterialDelete` flow:
+
+```rust
+/// One row per expiring material; the 3.4 columns: id, expire type, three time params,
+/// return items, round type.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MaterialDeleteRow {
+    pub item_id: ItemId,
+    pub rule: ExpireRule,
+    pub returns: Vec<(ItemId, f32)>,   // per expired unit
+    pub round: RoundType,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExpireRule {
+    /// Each obtained batch expires `secs` after it was obtained.
+    CountDown { secs: u32 },
+    /// Each batch expires `secs` into the week `weeks` after the one it was obtained in.
+    DelayWeekCountDown { weeks: u32, secs: u32 },
+    /// Every unit expires at one time.
+    DateTime { at: UnixMillis },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoundType { Floor = 0, Round = 1, Ceil = 2 }   // ratio first rounded to 1/1000
+
+/// Per expiring stack: delete time to count, the wire `delete_time_num_map`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MaterialDeletes(BTreeMap<ItemId, BTreeMap<UnixMillis, u32>>);
+/// Deleted counts and owed returns waiting for `TakeMaterialDeleteReturnReq`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeleteReturns { pub deleted: BTreeMap<ItemId, u32>, pub returns: BTreeMap<ItemId, u32> }
+
+/// Pure: the delete time of a batch obtained at `at`.
+pub fn delete_time(rule: ExpireRule, at: UnixMillis, week_start: &dyn Fn(UnixMillis) -> UnixMillis)
+    -> UnixMillis;
+/// Pure: return items for `count` expired units.
+pub fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount>;
+pub fn expire_due(world: &mut World, player: Entity, now: UnixMillis) -> bool;
+```
+
+- `grant` records each batch of an expiring material under its delete time; `pay` and destroy
+  take the earliest batches first.
+- A wall timer (020) sits at the earliest delete time; on fire, on `Spawned` and before
+  `TakeMaterialDeleteReturnReq`, `expire_due` removes every due unit with reason
+  `MATERIAL_DELETE_RETURN`, adds the units and `returns_for` to `DeleteReturns`, sends
+  `MaterialDeleteUpdateNotify`, and reschedules (official `checkAllMaterialDelete`).
+- `TakeMaterialDeleteReturnReq { type }` grants the owed returns of that type with
+  `MATERIAL_DELETE_RETURN` and sends `MaterialDeleteReturnNotify { delete_material_map,
+  return_item_map, type }`; the type is `SEED` for `MATERIAL_HOME_SEED` materials and `BAG` for
+  the rest (official `getMaterialDeleteReturnType`). The grant uses `check_grant`; a refusal keeps
+  the returns owed.
+- `item_proto` fills `material.delete_info` (`CountDownDelete`, `DelayWeekCountDownDelete` or
+  `DateTimeDelete`) for an expiring stack.
+
+The rows: the 7.2 dump has no general material delete table (only the Beyond one, which UGC's
+stub does not read), since the 3.4 table is server-side (`MaterialDeleteData.txt`). The 7.2 rows
+are recovered by client analysis using the 3.4 column names (the client's own material delete
+config, and the `MaterialDeleteInfo` it parses), marked as recovered; a `Server/` overlay
+`MaterialDelete` (018 format, the 3.4 columns) holds them and any operator rows. A material with
+no row never expires.
+
+## Persistence
+
+Tag `player-core/items`, scope `Player`, schema 1. `changed`:
+`changed_on_root::<ItemStacks>`, `ItemHistory`, `ItemCooldowns`, `CurrencyDebt`,
+`MaterialDeletes`, `DeleteReturns`, or `changed_on_objects::<Weapon>`,
+`Reliquary`, `EquipLock`. The tag claims every weapon and artifact entity it lists
+(`LoadCx::claim`); `TrialEquip` entities are skipped on save.
+
+```proto
+message ItemCompBin {
+  repeated StackBin stacks = 1;
+  repeated WeaponBin weapons = 2;
+  repeated ReliquaryBin reliquaries = 3;
+  repeated uint32 history = 4;
+  map<uint32, fixed64> cooldown_ready_ms = 5;
+  map<uint32, uint32> currency_debt = 6;          // currency item id to debt
+  map<uint32, DeleteBatchesBin> deletes = 7;      // expiring material id to its batches
+  map<uint32, uint32> deleted_owed = 8;           // DeleteReturns.deleted
+  map<uint32, uint32> returns_owed = 9;           // DeleteReturns.returns
+}
+message DeleteBatchesBin { map<fixed64, uint32> count_by_delete_ms = 1; }
+message StackBin { uint32 item_id = 1; fixed64 guid = 2; uint32 count = 3; }
+message WeaponBin { fixed64 guid = 1; uint32 item_id = 2; uint32 level = 3; uint32 exp = 4;
+  uint32 promote_level = 5; uint32 refinement = 6; bool locked = 7; }
+message ReliquaryBin { fixed64 guid = 1; uint32 item_id = 2; uint32 level = 3; uint32 exp = 4;
+  uint32 main_prop_id = 5; repeated uint32 append_prop_ids = 6; bool locked = 7; }
+```
+
+Load rules (agent):
+
+- A stack or equipment whose item id is no longer in the pack is kept unchanged and not sent to the
+  client (`warn!` once per id), so a pack rollback does not destroy items.
+- A guid seen twice keeps the first and logs `error!`.
+- Migrations follow 015: a meaning change bumps the schema and adds an `upgrade_v<n>` step with a
+  captured payload test. New fields get their lines in the crate's lock file (007, 010).
+- 021's one blob per tag (all equipment in this one) is measured here once a full account exists.
+
+## Events and intents
+
+Publishes `PlayerEvent` variants `ItemsObtained`, `ItemsLost`, `ItemUsed`, `WeaponUpgraded`,
+`WeaponPromoted`, `WeaponRefined`, `RelicUpgraded` (mechanism 1; leaves subscribe directly).
+Publishes `UseOpOnGain`. `grant_or_mail` pushes `SendOverflowMail { uid, items, reason }` with a
+whole reward batch (mechanism 2; executor in the game, 065). Applies the `ChargeBack` offline op
+(015). Writes shared `EquipSummary`
+(mechanism 3). `grant`, `check_cost`, `pay`, `check_use`, `consume` are the player-side steps of
+032's transactions (mechanism 5). Reads 057's `WorldFacts` for co-op fetter exp (mechanism 6).
+
+## Packets
+
+Handled here: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
+`WeaponAwakenReq`, `ReliquaryUpgradeReq`, `ReliquaryDecomposeReq` (blocked reply),
+`SetEquipLockStateReq`, `DestroyMaterialReq`, `McoinExchangeHcoinReq`, `DropItemReq`,
+`TakeMaterialDeleteReturnReq`. Handled by 032 with these functions: `UseItemReq`.
+
+Sent: `PlayerStoreNotify`, `StoreWeightLimitNotify`, `StoreItemChangeNotify`, `StoreItemDelNotify`,
+`ItemAddHintNotify`, `CheckAddItemExceedLimitNotify`, `ItemCdGroupTimeNotify`,
+`MaterialDeleteUpdateNotify`, `MaterialDeleteReturnNotify`, and every response
+above. Order inside one settle: currency props, store change, store delete, add hint, exceed
+limit, then the response (above; to verify in-game).
+
+## Data
+
+Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unless marked:
+
+- `MaterialExcelConfigData` (10,679 rows): `id`, `itemType`, `materialType`, `stackLimit`,
+  `maxUseCount`, `useTarget`, `itemUse[] { useOp, useParam[] }`, `useOnGain`, `useLevel`,
+  `cdTime`, `cdGroup`, `destroyRule`, `rankLevel`, `noFirstGetHint`. Enums `ItemUseOp`,
+  `ItemUseTarget`, `MaterialType`, `DestroyRule` with `Unknown`.
+- `WeaponExcelConfigData`: `id`, `rankLevel`, `weaponBaseExp`, `weaponPromoteId`, `skillAffix`,
+  `awakenCosts`, `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
+- `WeaponLevelExcelConfigData` (`requiredExps` by rank), `WeaponPromoteExcelConfigData`
+  (`costItems`, `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
+- `ReliquaryExcelConfigData` (4,352 rows): `rankLevel`, `mainPropDepotId`, `appendPropDepotId`,
+  `appendPropNum` (absent means 0), `addPropLevels`, `maxLevel`, `baseConvExp`, `setId`,
+  `equipType`.
+- `ReliquaryLevelExcelConfigData` (`rank`, `level`, `exp`, `addProps`),
+  `ReliquaryMainPropExcelConfigData` (`id`, `propDepotId`, `propType`),
+  `ReliquaryAffixExcelConfigData` (`id`, `depotId`, `propType`, `propValue`).
+- `ReliquaryPowerupExcelConfigData`: multiples only.
+- `HomeWorldFurnitureExcelConfigData`: `id`, `itemType`, `stackLimit`.
+- `ConstValueExcelConfigData`: `CONST_VALUE_WEAPON_LEVELUP_COST`,
+  `CONST_VALUE_RELIQUARY_LEVELUP_COST`, `CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM`,
+  `CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM`, `CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID`,
+  `CONST_VALUE_PACK_MAX_WEIGHT`, `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO`,
+  `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
+  `CONST_VALUE_RELIQUARY_ITEM_LIMIT`, `CONST_VALUE_FURNITURE_ITEM_LIMIT` (values 0 and 1).
+
+Missing for 7.2, `Server/` overlay tables (018 format) seeded from fan-made data as the human
+allowed:
+
+- Sub stat `weight` and `upgradeWeight` per affix row: overlay `ReliquarySubStatWeight` (key
+  `affixId`); AstaPS-Resource's `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` carries both
+  from an older client.
+- Power-up weights for 1, 2, 5: overlay `ReliquaryPowerupWeight` (key `multiple`), Grasscutter's
+  90, 9, 1 per hundred.
+- Main stat weights: overlay `ReliquaryMainStatWeight` (key `depotId`) per main prop depot,
+  seeded from community-documented rates and marked fan-made, as the human allowed. No local
+  file has them (AstaPS-Resource has 0 everywhere), so until the table is authored, artifact drops
+  with a rolled main stat are blocked; fixed main stats (admin, trials, rewards with fixed props)
+  work.
+- Strongbox output pools: none; `ReliquaryDecomposeReq` blocked.
+- Expiring materials: overlay `MaterialDelete` (key `id`; `expireType`, `expireTimeParam[3]`,
+  `returnItems`, `roundType`, the 3.4 columns), filled with rows recovered from the 7.2 client
+  and marked as recovered.
+
+## Tests
+
+Unit tests, in the file they cover; table rows are built in memory from 7.2 values:
+
+- `stacks.rs`: `a_new_stack_gets_a_guid_and_loses_it_at_zero`,
+  `currency_ids_and_props_map_both_ways` (all seven, `GcgCoin` included),
+  `guid_lookup_finds_the_stack_item`, `a_charge_back_past_zero_becomes_debt`,
+  `a_grant_repays_debt_before_adding`, `a_player_in_debt_cannot_pay`,
+  `resin_and_legendary_keys_carry_no_debt`.
+- `grant.rs`: `granting_equal_ids_merges_them_into_one_change`,
+  `an_unknown_item_id_is_reported_and_nothing_else_changes`,
+  `grant_keeps_a_material_past_its_stack_limit`, `grant_loses_equipment_past_the_hard_limit`,
+  `check_grant_refuses_the_whole_batch_when_one_item_passes_a_soft_limit`,
+  `check_loose_passes_a_batch_that_goes_past_the_soft_limit`,
+  `check_loose_refuses_a_weapon_when_weapons_are_already_at_the_soft_limit`,
+  `check_loose_sets_is_drop_and_check_grant_does_not`,
+  `grant_or_mail_mails_the_whole_reward_when_any_part_does_not_fit`,
+  `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`,
+  `the_soft_and_hard_limits_default_to_the_7_2_constants`,
+  `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
+  `adventure_exp_goes_to_the_player_level`, `avatar_exp_goes_to_every_active_team_avatar`,
+  `invokation_exp_is_reported_as_obtained_and_not_stored`,
+  `resin_is_capped_at_the_hard_max`, `room_for_returns_the_count_left_under_the_item_cap`.
+- `pay.rs`: `check_cost_sums_equal_ids_before_comparing`,
+  `a_short_currency_reports_its_own_retcode`, `a_locked_food_weapon_is_rejected`,
+  `a_worn_food_weapon_is_rejected`, `paying_removes_stacks_and_despawns_equipment`.
+- `notify.rs`: `one_settle_round_sends_one_store_change_with_every_item`,
+  `store_change_precedes_delete_and_hint`, `auto_recover_grants_send_no_hint`,
+  `item_proto_affix_map_uses_skill_affix_times_ten_plus_refinement`.
+- `weapon.rs`: `one_mystic_ore_takes_a_five_star_weapon_from_level_1_to_7_with_50_exp`
+  (7.2 golden), `three_mystic_ores_take_a_five_star_weapon_to_level_11_with_1675_exp`,
+  `food_weapon_exp_is_base_plus_four_fifths_of_its_total_rounded_up`,
+  `upgrade_mora_is_one_tenth_of_base_and_ore_exp_and_at_least_one`,
+  `mora_is_charged_for_exp_past_the_cap`, `a_feed_that_wastes_a_whole_food_is_refused`,
+  `leftover_exp_returns_the_largest_ores_first`,
+  `exp_past_the_promote_cap_is_leftover`, `refining_with_a_rank_two_fodder_adds_two_ranks`,
+  `refinement_never_passes_rank_five`, `promotion_needs_the_level_at_the_current_cap`.
+- `relic.rs`: `sixteen_thousand_three_hundred_exp_takes_a_five_star_artifact_from_0_to_4`
+  (3000 + 3725 + 4425 + 5150, one append roll at level 5),
+  `a_new_sub_stat_never_repeats_the_main_or_an_existing_stat`,
+  `with_four_stats_an_upgrade_picks_only_present_stats`,
+  `weighted_picks_follow_the_scripted_draws`, `power_up_multiplies_the_gain`,
+  `an_empty_qualifying_depot_rolls_nothing_and_still_levels`.
+- `use_item.rs`: `a_dead_avatar_target_is_refused_for_a_healing_item`,
+  `a_revive_item_needs_a_dead_target`, `an_item_in_cooldown_is_refused`,
+  `an_op_nobody_claims_makes_the_item_unusable`, `a_blocked_world_op_makes_the_item_unusable`,
+  `consume_returns_world_effects_in_row_order`,
+  `opening_random_chests_rolls_the_drop_with_the_used_count_and_player_level`,
+  `a_select_chest_grants_only_the_chosen_option`.
+- `expire.rs`: `a_count_down_batch_expires_its_seconds_after_it_was_obtained`,
+  `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`,
+  `returns_round_by_the_round_type`, `spending_takes_the_earliest_batch_first`,
+  `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`.
+- `persist.rs`: `item_comp_bin_encodes_to_the_golden_bytes`,
+  `an_item_missing_from_the_pack_survives_a_load_and_save_unchanged`,
+  `equipment_guids_round_trip_and_stay_claimed`, `trial_equipment_is_not_saved`.
+
+In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/INDEX.md`:
+
+- [ ] **In-game:** open the bag on a fresh login; materials, weapons and artifacts granted by
+  command show with correct counts, levels and locks, and the bag header shows 2000 weapons and
+  2700 artifacts as the limits.
+- [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears,
+  and the pickup popup lists both in that order.
+- [ ] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7 and
+  1000 Mora is spent.
+- [ ] **In-game:** feed a weapon with another levelled weapon and ores past its cap; the Mora
+  spent equals the cost the upgrade screen previewed.
+- [ ] **In-game:** feed weapons that overshoot the cap; the overflow returns as enhancement ores
+  shown in the result popup.
+- [ ] **In-game:** level an artifact from +0 to +4; one sub stat is added or raised in the result
+  screen, and it never duplicates the main stat.
+- [ ] **In-game:** refine a weapon with a duplicate; the refinement rank rises and the passive
+  description changes.
+- [ ] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
+  selected.
+- [ ] **In-game:** eat a healing dish on a damaged avatar and an attack dish with no target; HP
+  rises for the first, the buff icon shows for the second, and both counts drop by one.
+- [ ] **In-game:** fill the weapon bag to the limit, then claim a quest reward with a weapon and
+  Mora; a full-bag dialog shows and the whole reward arrives by mail.
+- [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the full-bag
+  notice shows and nothing is picked up.
+- [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it
+  leaves the bag, and the return dialog grants its return items.
+- [ ] **In-game:** charge back 100 primogems from a player holding 50 through the admin API; the
+  primogem counter shows the debt and a 50 primogem purchase is refused.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/item/player_item_comp.cpp` (`addItemBatch`,
+  `grantRewardsOrSendMail`, `checkAddItemBatch`, `checkFrontLooseAddItemBatch`,
+  `addItemBatchWithStackLimit`, `tryNotifyCheckAddItemExceedLimitNotify`, `addHcoin`,
+  `subHcoinNegative`, `checkMaterialDelete`, `takeMaterialDeleteReturnItem`,
+  `getMaterialDeleteReturnType`, `checkSubItemBatch`, `internalUseItem`, `filterUseTarget`,
+  `weaponUpgrade`, `checkWeaponUpgradeAndReturnItems`, `getWeaponUpgradeExp`, `weaponPromote`,
+  `weaponAwaken`,
+  `reliquaryUpgrade`, `generateReliquaryMainPropId`, `setEquipLockState`,
+  `destroyItemAndReturnMaterial`,
+  `notifyDropHint`, `notifyAllData`), `gameserver/src/player/item/item_store.cpp`,
+  `gameserver/src/player/item/pack_item_store.cpp` (`getMaxWeight`),
+  `gameserver/src/player/item/item_store.cpp` (`checkAddItemBatch`, `addItemBatch`: hard limits),
+  `gameserver/src/player/item/material.cpp` (`addCount`, delete info), `weapon.cpp`,
+  `reliquary.cpp`, `equip.cpp`,
+  `hk4e_data/src/txt_data_manual/ConstValueExcelConfig.cpp` (`getItemHardLimitByItemType`,
+  `checkItemLimitConfig`), `hk4e_data/src/txt_data_manual/MaterialExcelConfig.cpp`
+  (`rewriteMaterialDeleteExcelConfig`), `hk4e_data/src/txt_data_auto/MaterialExcelConfig.gen.cpp`
+  (`MaterialDeleteExcelConfig::init`), `hk4e_data/src/math_def.cpp` (`multiplyFloatToUInt`),
+  `hk4e_data/src/txt_data_manual/ReliquaryExcelConfig.cpp` (`generateAppendPropId`,
+  `generateMainPropId`, `randomPowerUpRate`), `hk4e_proto/src/server_only/bin.server.pb.cc`
+  (`PlayerItemCompBin`, `ItemBin`, `WeaponBin`, `ReliquaryBin`, `MaterialBin`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/systems/InventorySystem.java` (`upgradeRelic`,
+  `upgradeWeapon`, `calcWeaponUpgradeReturnItems`, `getLeftoverOres`, `refineWeapon`,
+  `promoteWeapon`, `destroyMaterial`, `useItem`),
+  `src/main/java/emu/grasscutter/game/inventory/Inventory.java` (`addVirtualItem`, `payItems`),
+  `src/main/java/emu/grasscutter/game/inventory/GameItem.java` (`addAppendProp`,
+  `upgradeRandomAppendProp`),
+  `src/main/java/emu/grasscutter/game/props/ItemUseAction/` (one class per op).
+- AstaPS: `src/main/java/emu/grasscutter/config/ConfigContainer.java` (`InventoryLimits`),
+  `src/main/java/emu/grasscutter/server/packet/send/PacketStoreWeightLimitNotify.java`.
+- AstaPS-Resource: `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` (sub stat weights).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_item.proto`, `define.proto` (`ActionReasonType`,
+  `StoreType`), `retcode.proto`.
+- animegamedata2: `ExcelBinOutput/MaterialExcelConfigData.json`,
+  `ExcelBinOutput/WeaponLevelExcelConfigData.json`,
+  `ExcelBinOutput/ReliquaryLevelExcelConfigData.json`,
+  `ExcelBinOutput/ConstValueExcelConfigData.json`.
+
+## Tasks
+
+- [ ] 017 rows for materials, weapons, artifacts, furniture and the constants above, with
+  `Unknown` enum variants; fixture rows for the tests.
+- [ ] 018 overlay entries `ReliquarySubStatWeight`, `ReliquaryPowerupWeight`,
+  `ReliquaryMainStatWeight`, seeded from fan-made data, and `MaterialDelete`.
+- [ ] Recover the 7.2 material delete rows from the client by the 3.4 column names; fill the
+  overlay, mark them recovered, report any material that cannot be recovered.
+- [ ] `stacks.rs`, `equipment.rs`: tests, then components and `spawn_equipment`.
+- [ ] `weapon.rs` and `relic.rs` pure functions: golden tests red, then green.
+- [ ] `pay.rs`: tests, then `check_cost`, `check_equipment_cost`, `pay`.
+- [ ] `stacks.rs` debt: tests, then `CurrencyDebt`, `charge_back`, the `ChargeBack` offline op;
+  hand 035 the command contract.
+- [ ] `limits.rs`, `grant.rs`: tests, then `grant`, `grant_equipment` (056 calls stubbed with
+  `todo!()` until 056 lands), `check_grant`, `check_loose`, `grant_or_mail`,
+  `grant_with_stack_limit`, `room_for`; hand each calling plan its check.
+- [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
+  `delete_info` in `item_proto`.
+- [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
+- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers.
+- [ ] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
+- [ ] `persist.rs`: golden and round-trip tests, then `ITEMS`.
+- [ ] Record the in-game items; run the full gate.
+
+## Open questions
+
+None.

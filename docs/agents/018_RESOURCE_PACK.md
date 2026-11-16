@@ -1,0 +1,534 @@
+# Human - Resource Pack
+
+"Own resource pack repo"
+
+"External path, tool in pack repo"
+
+"Use 7.1-era Lua for 7.2"
+
+"Publish built packs"
+
+"Seed server overlay from fan-made data"
+
+"Engine + authored card scripts in the pack"
+
+"Add a reminder somewhere regarding the GCG system: since we don't have the cards' behavior, we
+can technically rewrite it ourselves using the descriptions of the cards' abilities. These
+descriptions are in the game's textmaps, so we can use those. We just need to find a way to pull
+the textmap strings for the GCG system exclusively. Then, an agent can pick at each card."
+
+---
+
+# Agent - Resource Pack
+
+## Scope
+
+The separate resource pack repository, `Open-Shen-Resources`, named to sit next to
+`Open-Shen-Protocol`: its layout, the pack format specification (format 1), version folders, name maps for obfuscated keys
+and hashed file names, the name index for commands (034), the `Server/` overlay format, the build
+tool that turns raw dumps into a pack, validation, the extraction of card-game text for card authors (076), and licensing and
+distribution.
+
+Left to other plans: the reader inside the server (`016_RESOURCES_READER`) and the typed tables
+(`017_RESOURCES_TABLES`). This plan describes work in another repository; nothing here is built
+inside Open Shen except the format pin in 016.
+
+## Depends on
+
+- `016_RESOURCES_READER`: `PACK_FORMAT = 1`, `ResourcePack::load`, which the tool's `validate`
+  command calls.
+- `017_RESOURCES_TABLES`: the overlay row structs (`server/` module), which are the overlay
+  schema.
+- `019_LUA`: the Lua flavour (5.4) the tool compile-checks scripts against.
+- `061_WATCHER`: `open_shen_player_watcher::handler` and `TriggerMode::Client`, which `validate`
+  reads to know the client-mode trigger types.
+- `034_GAME_COMMANDS`: reads the name index through 017's `NameIndex`.
+- Raw sources, per version: animegamedata2 (7.2.0 `ExcelBinOutput`, `BinOutput`, `TextMap*.json`;
+  no Lua), AstaPS-Resource (`Scripts/`, 7.1-era decompiled Lua; `Server/` seeds), and, optionally,
+  a maintainer-supplied map data set, obtained into the workspace when the build stage is reached.
+
+## Design
+
+### Repository layout
+
+```
+Open-Shen-Resources/
+  README.md
+  SPEC.md                    the pack format, versioned with `format` / `format_minor`
+  LICENSE
+  Cargo.toml                 workspace with one member: tool/
+  tool/                      `open-shen-pack` CLI
+    src/main.rs              clap-free argument parsing with std::env::args (agent)
+    src/build/excel.rs       merge, rename, normalise excel
+    src/build/binout.rs      folder allowlist, hashed names, path index
+    src/build/scripts.rs     copy, normalise, compile-check Lua
+    src/build/overlay.rs     merge common and version overlays
+    src/validate.rs          load through open-shen-resources, strict checks
+    src/schema.rs            field report for one table
+    src/report.rs            report.json writer
+  sources/<version>.toml     where the raw inputs come from for that version
+  names/excel/<Table>.json   obfuscated key -> name, per table
+  names/binout/<version>/<path>.json   obfuscated key -> name, per binout file or folder
+  names/paths.json           path hash -> pack-relative name
+  names/SOURCES.md           how each name map entry was obtained
+  overlay/common/<Table>.json
+  overlay/<version>/<Table>.json
+  packs/<version>/           build output, not committed (see distribution)
+  text/<version>/gcg-<lang>.json   card-game text for card authors, not read by the server
+```
+
+The tool depends on `open-shen-resources` by git revision, so `validate` is the server's own
+reader and the overlay schema is the server's own structs; there is no second schema to drift
+(agent). It depends on `open-shen-player-watcher` at the same revision for one fact only, which
+trigger types are client-mode (`validate`, below).
+
+### Version folders
+
+One built pack per client version: `packs/7.2.0/`. The server's `resources.path` names one
+folder. Several client versions sharing a world (001) read the newest pack; an older client
+receives only ids it knows because the protocol layer, not the pack, handles version differences.
+
+`sources/7.2.0.toml`:
+
+```toml
+[excel]                      # ExcelBinOutput and BinOutput
+dump = "animegamedata2"
+revision = "<git commit of the dump>"
+[scripts]
+dump = "AstaPS-Resource"
+revision = "<git commit>"
+lua_era = "7.1"              # recorded in pack.toml; 7.2 Lua is not available
+[overlay_seed]
+dump = "AstaPS-Resource"
+revision = "<git commit>"
+[map_data]                   # optional; a maintainer-supplied map data set
+path = "<local path>"
+revision = "<date or hash of the copy used>"
+```
+
+The 7.2 pack uses the 7.1-era Lua (human: "Use 7.1-era Lua for 7.2"), with `lua_era = "7.1"`
+recorded, accepting that 7.2 content groups are missing until a 7.2 set exists. Which overlay
+tables the map data set seeds is decided when it is obtained; each such table names it as its
+provenance in `overlay/README.md`, and its project and path are never written in a tracked file.
+
+### Pack format 1 (SPEC.md)
+
+```
+packs/<version>/
+  pack.toml
+  ExcelBinOutput/<Table>.json
+  BinOutput/<Folder>/<file>.json
+  Index/PathHash.json
+  Index/Names/<LANG>.json
+  Scripts/{Common,Gadget,Quest,Scene}/...
+  Server/<Table>.json
+  Server/<Area>/<Kind>/<name>.json
+  report.json
+```
+
+`pack.toml`:
+
+```toml
+[pack]
+format = 1
+format_minor = 0
+client_version = "7.2.0"
+built_at = "2026-11-16T00:00:00Z"
+builder = "open-shen-pack 0.1.0"
+[sources]
+excel = "animegamedata2@<commit>"
+scripts = "AstaPS-Resource@<commit>"
+lua_era = "7.1"
+```
+
+Rules for every JSON file in a pack:
+
+1. UTF-8, no BOM, LF line endings, pretty-printed with two-space indent and object keys sorted,
+   so a rebuild from the same inputs is byte-identical and diffs read row by row (agent).
+2. Excel and overlay tables are a top-level array of row objects.
+3. Field names are the deobfuscated camelCase names wherever `names/` knows them; an unknown
+   obfuscated key stays as it is and is listed in `report.json`.
+4. 64-bit hashes are JSON numbers, never strings.
+5. A table split across `<Table>_0.json`, `<Table>_1.json` in the dump (7.2: `TalkExcelConfigData`)
+   is one file, rows concatenated in suffix order.
+
+Compatibility: adding a file, a folder or a field is a `format_minor` bump; renaming, removing or
+changing the type of anything the reader reads is a `format` bump, which needs a server release
+that accepts it (016's pin).
+
+### JSON, not a binary format (agent)
+
+Measured with `serde_json` on the 7.2 excel files: typed parsing runs at 0.77 to 1.04 GB/s, all
+337 MB of excel parse untyped in 1.8 s on one thread, and the server's eventual set of about
+480 MB parses in roughly 0.6 s at typed speed, well inside 016's 5 s budget. MessagePack or
+bincode would cut file size and perhaps halve parse time, but would lose readable diffs of the
+curated data and need a converter for every inspection. A binary format can come later as
+`format = 2` if a measured start exceeds the budget.
+
+### Name maps
+
+- `names/excel/<Table>.json`: `{ "<obfuscated key>": "<name>" }`. Applied to keys at every depth
+  of every row of that table. A mapped name that already exists in the same object is a build
+  error (collision). Measured share of obfuscated key occurrences in 7.2: about 8.6% overall; for
+  example 16 of 63 keys in `AvatarExcelConfigData`, 13 of 37 in `MainQuestExcelConfigData`, none
+  in `WeaponExcelConfigData`.
+- `names/binout/<version>/<path>.json`: the same shape, applied at every depth of the binout
+  file or of every file in the folder at `<path>` (agent). Obfuscated binout names change between
+  client versions (Starlight (kitkat-multiverse)'s 7.0 fallback names do not occur in 7.2), so
+  these maps are per version. The 7.2 rename table for `LevelEntity` (66 files, every key except
+  `$type` obfuscated) and `Common/ConfigGlobalCombat.json` (`defaultAbilities.IJAKKGBINDD` ->
+  `defaultTeamAbilities`, whose values are `TeamAbility_*` names; `ECKEKIALKKH`, `DGMMHCBBEJK`)
+  lives here (agent); until it exists 017 reads neither. 044 identifies which of `ECKEKIALKKH`
+  (1 entry) and `DGMMHCBBEJK` (12), if either, is the dungeon ability list from the 7.2 data and
+  client; that key is then added here as `dungeonAbilities`, the 3.4 name. If neither is, the
+  table gets no such entry and 044 runs on the 3.4 behaviour. The 7.2
+  `Ability` table must name `LimitHpDebtsByTagMixin`'s `LEKFLPFPKLC` (ratio) and `GLMIOJMEJMA`
+  (tags) and the heal tag predicate `EKFEGIIACOL`, which is a `$type` value, not a key, so that
+  entry renames the value of `$type` only (043, 045; agent).
+- `names/paths.json`: `{ "<u64 hash>": "BinOutput/Monster/ConfigMonster_<name>.json" }`. A
+  hash-named file whose hash is in the map is written under the mapped name.
+- `$type` values that are hashes rather than names (`BinOutput/WidgetNew/ConfigWidgetNew.json`,
+  072) are renamed by value-only entries like the heal tag predicate above. They come from
+  analysis of the 7.2 client, never from the shape of the fields under them.
+
+Each entry is curated by hand from reverse-engineering evidence and never guessed by the tool.
+Evidence, in order: the 3.4 name of the same field in hk4e-sources' generated config classes
+(`hk4e_data/src/txt_data_auto/`, `json_data_auto/`), matched by type and values; then runtime
+inspection or static analysis of the 7.2 client. `names/SOURCES.md` records how each entry was
+obtained, and the pull request that adds an entry carries the evidence. An entry is added when a
+server plan needs the field; until then that plan runs on its configured fallback (017 rule 3), so
+a missing entry never stops a feature.
+
+### Entries server plans need
+
+Each row below is a name map entry a server plan reads. "Located" means the 7.2 key is known and
+the entry is written as shown; the others still need their evidence (above). Until an
+entry exists its consumer runs on its configured fallback.
+
+| Table or file | 7.2 key | Name | Status | Consumer |
+|---|---|---|---|---|
+| `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | located (`TeamAbility_*` values) | 044 |
+| `Common/ConfigGlobalCombat.json` | `ECKEKIALKKH` or `DGMMHCBBEJK` | `dungeonAbilities` | added once 044 identifies it | 044, 045, 050 |
+| `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
+| `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | located by value (90 to 95, 95 to 100) | 056 |
+| `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | to locate through the 3.4 name; `Server/DropMaterial`'s `autoPick` stands in | 048 |
+| `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
+| `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
+| `GCGRuleExcelConfigData` | not found by value | the monster think time | to locate: the 3.4 names are five `ai_*_think_time` lists, and no 7.2 rule row carries a matching list; 037's 1 s config stands in | 037 |
+| `MatchNewRuleExcelConfigData` | `IOIILDAEIBE`; `AGHPDAGFGBD`, `LLMLEMBBHAE`; `BCMOHBGGMOD` | `isEnable`; `playerLevelBoundary`, `timeBoundary`; `dungeonSubType` | candidates by type and value (the one bool; 55 or 50 beside `minLevel`, and 5; the `DUNGEON_SUB_*` string), to confirm | 037 |
+| `ConstValueExcelConfigData` `CONST_VALUE_SOCIAL_CONFIG` | positional `value` slots | friend cap, request cap, blacklist cap | slot meanings to recover from the 7.2 client; no rename, recorded in `names/SOURCES.md` | 036 |
+| `ReputationLevelExcelConfigData` | `LBPGCPBMBBK`, `OOHICIKJAHN` | `requestNum`, `requestAcceptNum` | through the 3.4 names; both are 3 on all 46 rows, so their order is confirmed from the 7.2 client before it matters | 069 |
+| `AranaraCollectionExcelConfigData` | `PHHOGPAAAPH` | `type` | located (the row's one field besides `id`, `ARANARA_COLLECTION_TYPE_*` values) | 069 |
+| `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8) | 075, 052 |
+| `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
+| `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
+
+### Path index
+
+`Index/PathHash.json` is an array of `{ "hash": <u64>, "path": "<pack-relative path>",
+"source": "file_name" | "name_map" | "convention" }`, sorted by hash:
+
+- `file_name`: a file named `<u64>.json` in the dump; the hash is its stem.
+- `name_map`: from `names/paths.json`.
+- `convention`: an excel row whose hash field (for monsters `combatConfigHash`) matches no file,
+  while the file named by the client's own convention (`ConfigMonster_<monsterName>.json`)
+  exists. In 7.2, of 3,518 monster rows, 1,277 resolve by file name and 995 by convention. Further
+  conventions, after Starlight (kitkat-multiverse) on 7.0: a monster tries
+  `ConfigMonster_<monsterName>_<id>.json` before `ConfigMonster_<monsterName>.json`, and an avatar
+  `ConfigAvatar_<last _ segment of iconName>.json`, since several avatar rows share one `name`.
+  A convention is used only when the hash path fails; `report.json` counts each kind.
+
+The server only looks hashes up (017); all inference happens here, once, and is visible in the
+index.
+
+### Name index
+
+`Index/Names/<LANG>.json`, one file per text map language, is what 017's `NameIndex` loads for
+034's commands: an array of `{ "kind": "ITEM", "id": <u32>, "name": "<display name>" }` sorted by
+kind, then id, then name; an id can carry several names. In the 7.2 dump the names sit in the
+`TextMap_Medium<LANG>.json` set, not in `TextMap<LANG>.json`, so the build reads both sets
+(split files such as `TextMap_MediumRU_0.json`, `_1.json` merged) and skips empty strings. Where
+each kind's names come from, measured on 7.2 English:
+
+| Kind | Source | Resolves |
+|---|---|---|
+| `ITEM` | `nameTextMapHash` of `MaterialExcelConfigData`, `WeaponExcelConfigData`, `ReliquaryExcelConfigData` | 10,415 of 10,679; 270 of 288; 4,322 of 4,352 |
+| `AVATAR` | `AvatarExcelConfigData.nameTextMapHash` | 169 of 169 |
+| `MONSTER` | `describeId` to `MonsterDescribeExcelConfigData.nameTextMapHash`; the row's own hash resolves for none | 1,871 of 3,518 |
+| `GADGET` | `jsonName`, untranslated, the same in every language: no 7.2 gadget `nameTextMapHash` resolves | 24,074 of 31,682 carry a `jsonName` |
+| `QUEST` | `MainQuestExcelConfigData.titleTextMapHash`, under the main quest id | 2,661 of 4,543 |
+| `SCENE` | `DungeonExcelConfigData.nameTextMapHash` under its `sceneId`, plus every scene's untranslated `scriptData`; `SceneExcelConfigData` has no name hash | 682 of 2,426 dungeon names |
+
+Rows whose name does not resolve are left out and counted in `report.json` (`namesUnresolved`).
+The index is a convenience for operators: a kind's coverage gaps mean a number is typed instead.
+
+### Build tool
+
+```
+open-shen-pack build    --version 7.2.0 --excel-root <dir> --scripts-root <dir> --out packs/7.2.0
+open-shen-pack validate packs/7.2.0 [--strict]
+open-shen-pack schema   packs/7.2.0/ExcelBinOutput/MonsterExcelConfigData.json
+open-shen-pack gcg-text --version 7.2.0 --excel-root <dir> --lang EN --out text/7.2.0/gcg-en.json
+```
+
+`build` steps, in order, each writing into a fresh temporary directory that replaces `--out` only
+when every step passes:
+
+1. Read `sources/<version>.toml`; refuse if the input roots do not exist.
+2. Excel: every file in `ExcelBinOutput/` except the deny list (client presentation tables such
+   as `DialogExcelConfigData`, 93 MB, and `ManualTextMapConfigData`); merge split tables; apply
+   `names/excel/`; convert digit-string hash values to numbers; write sorted.
+3. BinOutput: only the allow list of folders the server reads (`Ability`, `AbilityGroup`,
+   `Avatar`, `Common`, `Coop` (060), `Gadget`, `GCG` (074, 076), `HomeworldDefaultSave`,
+   `LevelEntity`, `Monster`, `Quest`, `Scene/Point`, `Scene/WorldArea` (039), `Talent`,
+   `Widget`, `WidgetNew` (072)); `BinOutput/Talk` (57,643 files) and the other folders are left
+   out. Rename hashed files from `names/paths.json`; apply `names/binout/<version>/`. Adding a
+   folder is a `format_minor` bump; the five folders after the first list are format 1.1.
+4. Build `Index/PathHash.json`, then `Index/Names/` from the excel root's `TextMap/` folder.
+5. Scripts: copy `Scripts/` with CRLF turned into LF (1,733 files in AstaPS-Resource have CR) and
+   any BOM stripped; compile every file with Lua 5.4 (`mlua`, same flavour as 019). A file that
+   does not compile is left out and listed (two group files in scene 20136 fail with malformed
+   numbers). Common modules that are only a TODO stub are counted (189 of 395 in AstaPS-Resource).
+6. Overlay: start from `overlay/common/`, then for each table in `overlay/<version>/` replace rows
+   with the same key and append new ones.
+7. Write `pack.toml` and `report.json`.
+
+`report.json`:
+
+```json
+{
+  "obfuscatedKeys": { "<Table>": ["<key>", "..."] },
+  "unresolvedHashes": { "<Table>.<field>": 123 },
+  "scriptsExcluded": ["Scene/20136/scene20136_group220136003.lua"],
+  "scriptStubs": 189,
+  "danglingReferences": { "<Table>.<field>": 4 },
+  "namesUnresolved": { "MONSTER": 1647 },
+  "watcherIdClashes": [ { "id": 70001, "kinds": ["Achievement", "Activity"] } ],
+  "rowCounts": { "<Table>": 3518 }
+}
+```
+
+`validate`: parse `pack.toml`, run `open_shen_resources::ResourcePack::load` with `Area::ALL`, and
+compile every script again. `--strict` turns dangling references and `DropTable` cycles (which
+the official loader refuses, 017) into errors; CI of the pack repository runs `validate` (not
+strict) on every pull request.
+
+`validate` also reports every bare watcher row id shared by two client-mode rows of different
+watcher tables (061's `WatcherKind`s), a row being client-mode when 061's `handler` for its
+trigger type is `TriggerMode::Client`. Watcher ids reach the wire bare and only client-mode
+watchers reach it, so that is the one case where a client report would be ambiguous. Ids shared
+with server-mode rows are not reported; 061 keys them apart.
+
+`schema`: for one table, every key path seen, its JSON types, and the number of rows carrying it,
+so a server plan can declare its row struct (017) in minutes.
+
+`gcg-text`: the card-game text an agent needs to author card behaviour (human, GCG card text). It
+reads `GCGCardExcelConfigData` and `GCGSkillExcelConfigData` (and the card face and view tables for
+names), collects their name and description text hashes, resolves them against one language's text
+maps (both sets and split files, read as for the name index), and writes `[{ "cardId", "skillId",
+"name", "description" }]` sorted by id. Only hashes referenced from `GCG*` tables are written, so
+the file holds card-game strings exclusively. It is an authoring aid for `Server/Gcg/Skill/` (076);
+the server never reads it and it is not part of a pack. animegamedata2 at 7.2 has `TextMap` for
+CHS, CHT, DE, EN, ES, FR, ID, IT, JP, KR, PT, RU, TH, TR and VI, plus the `TextMap_Medium*` set.
+Which description fields carry the text and how placeholders such as `$[D__KEY__DAMAGE]` resolve is
+read from the 7.2 rows when the command is written; it is undesigned beyond this.
+
+### `Server/` overlay format
+
+Open Shen's own data that the client never ships. Rules:
+
+1. One file per table: `Server/<Table>.json`, PascalCase, never ending in `ExcelConfigData`, so
+   overlay tables cannot be mistaken for client tables. Rule 6 is the one exception.
+2. Top-level array of rows; camelCase fields; ids are numbers; enums are the client's
+   SCREAMING_SNAKE names; times are RFC 3339 UTC strings; durations are integer seconds in a
+   field ending `Secs`.
+3. Each row has a key field (`id` unless the table says otherwise); keys are unique after the
+   common and version merge.
+4. The server parses overlay rows with `deny_unknown_fields`: it is our format, so a typo is an
+   error, not a silently ignored field (agent).
+5. `overlay/README.md` lists every table with its provenance (hand-authored, or seeded from a
+   named dump at a named revision), since an overlay row is a claim about official behaviour.
+6. `Server/<Area>/<Kind>/` is a directory overlay of one JSON object per file, named
+   `<name>.json`, used only for script-like authored content (`Server/Gcg/Skill/`, 076). The
+   common and version merge replaces whole files by name. Added in format 1.1.
+
+Seeding from fan-made data is allowed (human: "Seed server overlay from fan-made data"); a seeded
+table keeps its provenance line and the note that its rows are not official.
+
+Initial tables:
+
+| Table | Key | Rows from | Status for 7.2 | Consumer |
+|---|---|---|---|---|
+| `VisionLevel` | `level` | Grasscutter and AstaPS `config/ConfigContainer.java` `visionOptions` (six rows, fan-made) | seed available | 040, M1 |
+| `DropTable` | `id` | AstaPS-Resource `Server/DropTableExcelConfigData.json` (fan-made) | seed available | 017 Drop area, M3 |
+| `DropSubTable` | `id` | AstaPS-Resource `Server/DropSubTableExcelConfigData.json` | seed available | M3 |
+| `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` | seed available; read only for `autoPick`, the stand-in for the hidden `autoEnterBag` until the name map locates it | 048, M3 |
+| `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
+| `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available | 048, M3 |
+| `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
+| `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` (fan-made accept conds) | seed available | 058, 059, M5 |
+| `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
+| `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
+| `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client) | seed available | 055, M4 |
+| `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seed available | 055, M4 |
+| `ReliquaryMainStatWeight` | `depotId` | community-documented rates (fan-made) | blocked: authored | 055, M4 |
+| `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
+| `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json`, `GadgetSpawns.json` (fan-made) | seed available; read only behind 049's switch, off by default | 046, 049 |
+| `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; each banner row's `beginTime` and `endTime` are its calendar pack entry (036), which an operator entry replaces | 063 |
+| `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
+| `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
+| `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
+| `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
+
+`DropTable` row shape, matching the seed so it imports without renaming, plus the official
+player level bounds `minLevel` and `maxLevel`, which the seed lacks and which default to 0
+(unbounded):
+
+```json
+{ "id": 1000000, "randomType": 1, "dropLevel": 0, "nodeType": 1, "fallToGround": true,
+  "sourceType": 22, "everydayLimit": 0, "historyLimit": 0, "activityLimit": 0,
+  "minLevel": 0, "maxLevel": 0,
+  "dropVec": [ { "itemId": 100301, "countRange": "1", "weight": 10000 } ] }
+```
+
+`countRange` is `"a"`, `"a;b"` or a decimal such as `"1.4"`, with the meaning 017's `drop::roll`
+gives it.
+
+Battle pass seasons have no overlay table: their windows exist only as operator entries in
+multi's calendar (064, 036), since no data carries a season window.
+
+`MaterialDelete` rows carry the 3.4 columns, `id`, `expireType`, `expireTimeParam` (three
+values), `returnItems` and `roundType`, plus `"source": "Recovered"`; 055 reads them into its
+`MaterialDeleteRow`, and its recovery fixes the value forms.
+
+`GachaProbRule` carries an optional `radiance` object, present only on the character event
+banners' rules: `{ "chanceByStreak": [<u32 per ten thousand>, ...], "source": "Recovered" }`, the
+Capturing Radiance reconstruction 063 defines.
+
+Group scripts spawn the open world's monsters. `WorldSpawns` keeps Grasscutter's `Spawns.json`
+shape so the seed imports without renaming: per entry `sceneId`, `groupId`, `blockId`, `pos`
+and `spawns` of `{ monsterId or gadgetId, configId, level, poseId, pos, rot }`. It only fills
+blocks whose script is missing from the pack: with 049's switch on (off by default), 046 loads
+each entry as a script-less `GroupOrigin::Overlay` group.
+
+### Licensing and distribution
+
+The raw dumps are the game publisher's data. The repository's own work (tool, name maps, overlay,
+spec) carries an open license. Built packs are published (human: "Publish built packs"): each
+`packs/<version>/` build is attached to a tagged release of the pack repository rather than
+committed, which keeps the repository small (agent). The server itself never ships data:
+`resources.path` points at a published pack or one the operator built.
+
+## Persistence
+
+None.
+
+## Events and intents
+
+None.
+
+## Packets
+
+None.
+
+## Data
+
+Produces every table 017 lists. Known gaps for 7.2, recorded in `report.json` and never filled by
+invention: no 7.2 Lua (7.1-era scripts used, with 189 stub common modules), obfuscated excel and
+binout keys without a map entry, monster rows resolving by neither hash nor convention, no gacha
+or schedule source.
+
+## Tests
+
+In the pack repository, as unit tests of the tool, on small hand-written inputs:
+
+- `split_tables_merge_in_suffix_order`
+- `excel_name_maps_rename_keys_at_every_depth`
+- `binout_name_maps_rename_keys_of_the_mapped_files_only`
+- `avatar_config_resolves_by_the_last_segment_of_icon_name_when_the_hash_fails`
+- `a_name_map_collision_fails_the_build_naming_table_and_key`
+- `digit_string_hashes_become_numbers`
+- `output_is_byte_identical_across_two_builds_of_the_same_input`
+- `hash_named_files_are_indexed_by_their_stem`
+- `a_convention_match_is_indexed_only_when_the_hash_has_no_file`
+- `a_script_that_does_not_compile_is_excluded_and_reported`
+- `crlf_and_bom_are_normalised_in_scripts`
+- `version_overlay_rows_replace_common_rows_with_the_same_key`
+- `a_failed_step_leaves_the_previous_output_untouched`
+- `validate_fails_on_a_pack_the_server_reader_rejects`
+- `validate_strict_fails_on_a_drop_table_cycle`
+- `directory_overlay_files_replace_common_files_by_name`
+- `gcg_text_writes_only_strings_referenced_from_gcg_tables`
+- `gcg_text_merges_split_text_maps`
+- `names_are_read_from_both_text_map_sets`
+- `a_monster_name_comes_through_its_describe_row`
+- `an_unresolved_name_is_left_out_and_counted`
+- `validate_reports_a_bare_watcher_id_shared_by_two_client_mode_rows_of_different_kinds`
+- `validate_ignores_a_watcher_id_shared_with_a_server_mode_row`
+
+In-game check, recorded in Open Shen on the `load.rs` entry of
+`crates/open-shen-resources/src/INDEX.md` because the effect shows there:
+
+- [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point
+  `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and
+  the nearby teleport waypoint are interactable.
+
+## References
+
+- animegamedata2: `ExcelBinOutput/` (split `TalkExcelConfigData_0.json`, `_1.json`; obfuscated
+  keys), `BinOutput/Monster/` (606 hash-named files), `BinOutput/Scene/Point/`.
+- AstaPS-Resource: `README.md` (layout under `resources/`), `Server/` (drop seeds, monster
+  mapping), `Scripts/` (decompiled Lua, CRLF files, stub common modules),
+  `docs/runtime-7.2-update.md`, `docs/runtime-7.2-manifest.json` (a manifest and validation file
+  per update, the idea `report.json` follows).
+- Genshin-Reverse: `genshinre/assetindex.py` (path hash lookups in the client asset index),
+  `docs/methods/binconfig-extraction-validation.md` (evidence standard for name map entries).
+- Grasscutter: `src/main/resources/defaults/data/` (hand-authored server data: banners, shop,
+  drops, spawns).
+- AstaPS: `src/main/java/emu/grasscutter/data/ResourceLoader.java` (files a 7.2 server reads).
+- Starlight (kitkat-multiverse): `Game/Starlight.Game.Resources/DataLoader.cs` and `GameData.cs`
+  (config conventions by `iconName` and `<name>_<id>`), `Game/Starlight.Game.Ability/Handlers/
+  Actions/` (7.0 obfuscated fallback names).
+
+## Tasks
+
+- [ ] Create the repository with README, LICENSE, SPEC.md for format 1.
+- [ ] Tool skeleton and `schema` command (useful on raw dumps on day one).
+- [ ] Excel step with merge, rename, normalisation; tests first.
+- [ ] BinOutput step and `Index/PathHash.json`; tests first.
+- [ ] `Index/Names/` from both text map sets, the six kinds in the name index table; tests first
+  (034 reads it through 017).
+- [ ] Scripts step with compile check; tests first.
+- [ ] Overlay merge, including rule 6 directories; seed `VisionLevel`, `DropTable`,
+  `DropSubTable`, `DropMaterial`, `MonsterDrop`, `GadgetDropTag`, `MonsterDropTag`,
+  `QuestAccept` and `WorldSpawns` (Grasscutter's `Spawns.json` shape) with provenance in
+  `overlay/README.md`.
+- [ ] Design the extraction of card-game-only text map strings, still undesigned (which
+  description fields carry the text, how placeholders resolve), in this plan from the 7.2 rows;
+  then the `gcg-text` command and its tests; write `text/7.2.0/gcg-en.json` for 076's authors.
+- [ ] At the build stage, obtain the maintainer-supplied map data set into the workspace and
+  record in this plan which overlay tables it seeds.
+- [ ] `validate` against `open-shen-resources` at a pinned revision, with the client-mode
+  watcher id report through `open-shen-player-watcher`; CI job.
+- [ ] Build `packs/7.2.0` and run 016's `the_real_pack_loads_without_errors` against it; attach
+  it to a release.
+- [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
+- [ ] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
+  `names/excel/` (058 skips filtered entrances until then).
+- [ ] Seed `TeamCounterAvatars` (057) and the three reliquary weight tables (055); author
+  `ReliquaryMainStatWeight` from community-documented rates, with provenance.
+- [ ] `MaterialDelete` (055) and `GachaProbRule`'s `radiance` (063): take the recovered rows from
+  their plans, marked `Recovered`.
+- [ ] M3: the 7.2 binout rename table for `LevelEntity`, `ConfigGlobalCombat`
+  (`defaultTeamAbilities`, and `dungeonAbilities` once 044 names its key) and the HP debt keys of
+  `Ability` in `names/binout/7.2.0/`, from evidence.
+- [ ] `names/SOURCES.md`, then the entries server plans have asked for, each with its evidence:
+  every row of "Entries server plans need", the `MaterialExcelConfigData` expiry fields (055), the
+  picture unlock fields (054), the revive HP constant and the persistent-dungeon field (050), the
+  special proud skill field and the hash-named `Talent` files (056), the
+  `NewActivityCondExcelConfigData` cond `param` (062) and the battle pass caps and reward lists
+  (064).
+
+## Open questions
+
+None.

@@ -1,0 +1,732 @@
+# Human - Data Storage
+
+"Blob per player. Support SQLite, Postgres, MySQL, MongoDB. The other databases can be later. At
+the very least SQLite and Postgres. Make sure that it supports all kinds of databases in the
+future (unless NoSQL comes with too many problems)."
+
+"Permissions on accounts + API tokens"
+
+"Multi-region by design"
+
+"Auto-create switch, admin create, and registration page. Auto-create & admin create are useful.
+Registration for production deployments."
+
+"Account ban (sdk)"
+
+"Region ban (uid)"
+
+"Account/player delete"
+
+---
+
+# Agent - Data Storage
+
+## Scope
+
+Builds `crates/open-shen-data`: the storage layer that `sdk` and `dbgate` open, and nothing else
+opens. It owns:
+
+- the backend abstraction and two backends (SQLite, Postgres) on `sqlx`;
+- the schema, as embedded migrations per backend;
+- row models for accounts, account tokens, uid allocation, player rows, block rows, home rows, the
+  offline operation queue and its dead-letter list (rules in 015), wish history, and sdk's runtime
+  settings and admin audit rows (023's);
+- account and region bans and the soft delete of accounts and players, as columns and operations;
+- the migration ledger every plan that adds a table or column takes its number from;
+- uid allocation and `data_version` optimistic concurrency (the official stale-save rejection);
+- connection pooling and the crate's error type;
+- the sealed blob frame (`blob.rs`), so dbgate can validate a blob it cannot decode.
+
+Left to other plans:
+
+- what is inside a blob, compression level, component tags, migrations of blob contents:
+  `015_SAVE_FORMAT`;
+- account semantics (password rules, token issuing and expiry, auto-create, permission names):
+  `023_SDK_ACCOUNTS`;
+- the dbgate broker operations, per-uid save queue that drops older queued saves, login response
+  splitting: `029_DBGATE`;
+- when the game saves, save-wait cache: `031_GAME_LOGIN_SAVE`;
+- the tables other plans add as new migrations, following the rules below and numbered from the
+  migration ledger: the `setting` and `admin_audit` tables and the account columns of
+  `023_SDK_ACCOUNTS`, mail and social state in `multi_blob` (`036_MULTI_SERVICES`), the offline
+  op request id (`029_DBGATE`). Their semantics stay with those plans.
+- ban and delete policy (who may ban, grace periods, kicks): `023_SDK_ACCOUNTS`, `029_DBGATE`,
+  `035_ADMIN`.
+
+## Depends on
+
+- `003_TYPES`: `Uid(u32)`, `AccountId(u32)`, `BlockId(u32)`, `ItemId(u32)`, `UnixMillis(u64)` and
+  `PermissionSet` with a canonical string form (`PermissionSet::to_db_string`,
+  `PermissionSet::parse`) that carries negated nodes as well as granted ones.
+- `030_GAME_RUNTIME` and `022_SERVER_FACADE`: the bootstrap's `/metrics` endpoint.
+- `022_SERVER_FACADE`: embeds `DatabaseConfig` in the `[sdk.database]` and `[dbgate.database]`
+  config sections.
+- External crates, checked on crates.io on 2026-11-16: `sqlx = "0.9.0"` (MSRV 1.94, below the
+  pinned nightly), `zstd = "0.14"` (latest 0.14.4; blob frame, see 015; confirm
+  `encode_all` and `decode_all` still exist before use), `thiserror`, `tracing`, `serde`,
+  `tokio`, `metrics = "0.24.6"`.
+
+```toml
+sqlx = { version = "0.9.0", default-features = false, features = [
+    "runtime-tokio", "sqlite-bundled", "postgres", "migrate", "derive", "macros",
+    "tls-rustls-ring-webpki",
+] }
+```
+
+`macros` is required: in sqlx 0.9.0 `sqlx::migrate!` is declared in `src/macros/mod.rs` behind
+`#[cfg(feature = "macros")]`. It is safe without a live database because no `query!` macro is
+used, so the build never needs `DATABASE_URL` (agent). `sqlite-bundled`
+instead of `sqlite` avoids the extension-loading and deserialize APIs we do not use (agent).
+sqlx 0.9 requires `impl SqlSafeStr` for query text, implemented for `&'static str`, so every
+statement is a `const &str`; no `format!` SQL anywhere, and `AssertSqlSafe` is banned in this
+crate (agent).
+
+## Design
+
+### Backend choice: an enum, not a trait (agent)
+
+Two backends exist now. MySQL and MongoDB are added after M6, once the operation set has stopped
+changing; the rules below keep both possible. Two now and two planned is enough for `rust.md` to
+allow either form. An enum wins:
+
+- `async fn` in a trait is not dyn-compatible, so a trait means boxing every future or making
+  `sdk` and `dbgate` generic over `S: Storage` all the way up. The enum is one concrete type.
+- Adding a backend adds a variant; every `match` then fails to compile until each operation is
+  implemented, which is the check we want.
+- No `sqlx` type crosses the public API, so a non-sqlx backend (MongoDB) is a variant too.
+
+`sqlx::Any` was rejected: it hides type differences (BYTEA vs BLOB, no unsigned in Postgres) and
+upsert syntax still differs per backend.
+
+### Rules that keep MySQL and a document store possible (agent)
+
+1. Every write is a single-row conditional write, or an insert guarded by a unique key with a
+   retry. No operation needs a multi-row transaction. Block saves report an outcome per block
+   instead of being atomic, as the official `SaveBlockDataRsp.block_succ_save_map` does.
+2. Timestamps are `INTEGER`/`BIGINT` columns holding Unix milliseconds (`UnixMillis` in the Rust
+   API), ids are `i64` columns holding `u32` values, blobs are raw bytes. No database-specific
+   types (no `TIMESTAMPTZ`, no JSON columns, no arrays).
+3. No query joins or aggregates beyond `MAX` and `COUNT` on one table.
+4. Secondary indexes only on the columns listed below.
+
+MongoDB mapping, for when it is added: one collection per table, `_id` = primary key; the
+conditional save is `update_one({_id: uid, data_version: {$lte: v}}, {$set: ...}, upsert)`, where a
+duplicate-key error on the upsert means the stored version is newer (stale); uid allocation and
+offline op sequence use the same unique-key retry.
+
+### Module layout
+
+```
+crates/open-shen-data/
+  Cargo.toml              features: default = ["sqlite", "postgres"]
+  migrations/sqlite/0001_initial.sql      and every later number in the ledger below
+  migrations/postgres/0001_initial.sql
+  src/lib.rs              pub use of the items below
+  src/config.rs           DatabaseConfig, Backend, url parsing
+  src/store.rs            Store enum, dispatch to backends
+  src/sqlite.rs           SqliteStore (cfg feature "sqlite")
+  src/postgres.rs         PgStore (cfg feature "postgres")
+  src/rows.rs             row and write models
+  src/blob.rs             SealedBlob frame (layout in 015)
+  src/error.rs            DataError
+  tests/store.rs          one suite instantiated per backend
+```
+
+`blob.rs`, `rows.rs` and the non-sqlx `DataError` variants compile with
+`default-features = false`; `Store`, the backends, `config.rs` and `DataError::{Sql, Migrate}`
+are gated on `any(feature = "sqlite", feature = "postgres")`. The game and multi depend on
+`open-shen-data` with `default-features = false` for `SealedBlob`, `BlobKind`, `DataVersion` and
+the offline op rows, so they never compile a database driver (001: only dbgate and sdk open a
+database).
+
+### Migration ledger
+
+The single allocation list of migration numbers. A plan takes the next free number by adding its
+row here in the same change; a number is never reused, and an applied file is never edited.
+
+| Number | File | Owning plan | Adds |
+|---|---|---|---|
+| 0001 | `0001_initial.sql` | 014 | every table below except `gacha_record` |
+| 0002 | `0002_accounts.sql` | 023 | `account.password_changed_at`, `account.country`, table `setting`, table `admin_audit` with index `admin_audit_at` |
+| 0003 | `0003_multi_blob.sql` | 036 | `multi_blob` |
+| 0004 | `0004_offline_op_request.sql` | 029 | `offline_op.request_id` and its index |
+| 0005 | `0005_gacha_record.sql` | 063 (DDL here) | `gacha_record` with index `gacha_record_at` |
+| 0006 | `0006_offline_op_dead.sql` | 015 (DDL here) | `offline_op_dead` |
+
+### Schema
+
+One schema for every deployment (agent): sdk's database carries empty player tables and dbgate's
+carries empty account tables. That keeps one migration set per backend. Accounts are global;
+everything else is per region, so each region's dbgate points at its own database.
+
+The all-in-one binary keeps that split: by default sdk opens `sqlite://data/accounts.db` and each
+region's dbgate `sqlite://data/region-<name>.db` (022 writes the defaults). The shared schema
+still lets an operator point both at one file, which works because no table is written by both.
+
+SQLite DDL (`migrations/sqlite/0001_initial.sql`). Postgres is the same with `BYTEA` for `BLOB`,
+`BIGINT` for `INTEGER` and `BIGINT GENERATED BY DEFAULT AS IDENTITY` for `AUTOINCREMENT`:
+
+```sql
+CREATE TABLE account (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT    NOT NULL UNIQUE,      -- stored lowercased
+    email         TEXT    UNIQUE,               -- stored lowercased, nullable
+    password_hash TEXT    NOT NULL,             -- Argon2 PHC string, written by sdk
+    permissions   TEXT    NOT NULL DEFAULT '',  -- PermissionSet::to_db_string, negations included
+    banned_until  INTEGER,                      -- NULL: not banned; i64::MAX: permanent
+    ban_reason    TEXT,
+    deleted_at    INTEGER,                      -- NULL: not deleted
+    purge_after   INTEGER,                      -- set with deleted_at
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+);
+CREATE TABLE account_token (
+    token_key  TEXT    PRIMARY KEY,             -- 023 decides: token or its hash
+    account_id INTEGER NOT NULL,
+    kind       INTEGER NOT NULL,                -- TokenKind
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX account_token_account ON account_token (account_id, kind);
+
+CREATE TABLE player_uid (
+    uid          INTEGER PRIMARY KEY,
+    account_id   INTEGER NOT NULL UNIQUE,
+    banned_until INTEGER,                       -- region ban, same encoding as account
+    ban_reason   TEXT,
+    deleted_at   INTEGER,
+    purge_after  INTEGER,
+    created_at   INTEGER NOT NULL
+);
+CREATE TABLE player (
+    uid          INTEGER PRIMARY KEY,
+    data_version INTEGER NOT NULL,
+    nickname     TEXT    NOT NULL,
+    level        INTEGER NOT NULL,
+    blob         BLOB    NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+CREATE INDEX player_nickname ON player (nickname);
+CREATE TABLE block (
+    uid          INTEGER NOT NULL,
+    block_id     INTEGER NOT NULL,
+    data_version INTEGER NOT NULL,
+    blob         BLOB    NOT NULL,
+    updated_at   INTEGER NOT NULL,
+    PRIMARY KEY (uid, block_id)
+);
+CREATE TABLE home (
+    uid          INTEGER PRIMARY KEY,
+    data_version INTEGER NOT NULL,
+    blob         BLOB    NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+CREATE TABLE offline_op (
+    uid        INTEGER NOT NULL,
+    seq        INTEGER NOT NULL,
+    kind       INTEGER NOT NULL,
+    payload    BLOB    NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (uid, seq)
+);
+```
+
+`0005_gacha_record.sql`:
+
+```sql
+CREATE TABLE gacha_record (
+    uid         INTEGER NOT NULL,
+    gacha_type  INTEGER NOT NULL,
+    seq         INTEGER NOT NULL,
+    schedule_id INTEGER NOT NULL,
+    item_id     INTEGER NOT NULL,
+    at          INTEGER NOT NULL,
+    PRIMARY KEY (uid, gacha_type, seq)
+);
+CREATE INDEX gacha_record_at ON gacha_record (uid, gacha_type, at);
+```
+
+`gacha_record_at` serves the `at >= since` bound of 029's list query, so a page of the last six
+months never scans a player's older history.
+
+`0006_offline_op_dead.sql` (015 owns the rules):
+
+```sql
+CREATE TABLE offline_op_dead (
+    uid            INTEGER NOT NULL,
+    seq            INTEGER NOT NULL,            -- the op's seq in offline_op when it was parked
+    kind           INTEGER NOT NULL,
+    payload        BLOB    NOT NULL,
+    reason         TEXT    NOT NULL,            -- rejection text, at most 1024 bytes
+    replay_request INTEGER NOT NULL,            -- random nonzero request id for its replay
+    created_at     INTEGER NOT NULL,            -- when the op was first queued
+    parked_at      INTEGER NOT NULL,
+    PRIMARY KEY (uid, seq)
+);
+```
+
+Promoted columns on `player` are `nickname` and `level` only (admin search and listing). The
+official row also promotes `exp`, `vip_point`, `json_data`, `extra_bin_data` and
+`before_login_bin_data`; we drop them because the envelope (015) carries everything and dbgate
+never needs to read inside it (agent).
+
+Migrations are embedded with `sqlx::migrate!("migrations/sqlite")` and
+`sqlx::migrate!("migrations/postgres")` and run by `Store::connect` every start. sqlx's migrator
+takes an advisory lock on Postgres, so several dbgates starting at once are safe. A database
+holding a migration this binary does not know makes sqlx fail with a missing-version error, which
+`connect` returns, so an older binary never runs against a newer schema. Files are append-only:
+an applied migration is never edited (sqlx checksums them).
+
+### Types
+
+```rust
+// config.rs
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct DatabaseConfig {
+    pub url: String,                 // "sqlite://data/region-dev.db" | "postgres://..."
+    pub max_connections: u32,        // default: 4 for SQLite, 16 for Postgres
+    pub acquire_timeout: Duration,   // default 10 s
+    pub sqlite_busy_timeout: Duration, // default 5 s, ignored by Postgres
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backend { Sqlite, Postgres }
+
+impl Backend {
+    /// Scheme decides the backend: `sqlite:`, `postgres:` or `postgresql:`.
+    pub fn from_url(url: &str) -> Result<Self, DataError>;
+}
+
+// store.rs
+pub enum Store {
+    #[cfg(feature = "sqlite")]
+    Sqlite(SqliteStore),
+    #[cfg(feature = "postgres")]
+    Postgres(PgStore),
+}
+
+// rows.rs
+pub struct DataVersion(pub u32);          // Ord; saved as INTEGER/BIGINT
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TokenKind { Session = 1, Combo = 2, Authkey = 4 }   // 3 was registration, dropped
+
+/// Stored as `i64::MAX` in `banned_until`.
+pub const BAN_PERMANENT: UnixMillis = UnixMillis(i64::MAX as u64);
+
+pub struct NewAccount { pub username: String, pub email: Option<String>,
+                        pub password_hash: String, pub permissions: PermissionSet }
+pub struct AccountRow { pub id: AccountId, pub username: String, pub email: Option<String>,
+                        pub password_hash: String, pub permissions: PermissionSet,
+                        pub banned_until: Option<UnixMillis>, pub ban_reason: Option<String>,
+                        pub deleted_at: Option<UnixMillis>, pub purge_after: Option<UnixMillis>,
+                        pub created_at: UnixMillis, pub updated_at: UnixMillis,
+                        pub password_changed_at: UnixMillis, // 023's 0002
+                        pub country: String }                // ISO 3166 alpha-2, "" unknown
+pub struct TokenRow { pub token_key: String, pub account_id: AccountId, pub kind: TokenKind,
+                      pub created_at: UnixMillis, pub expires_at: UnixMillis }
+pub struct UidRow { pub uid: Uid, pub account_id: AccountId,
+                    pub banned_until: Option<UnixMillis>, pub ban_reason: Option<String>,
+                    pub deleted_at: Option<UnixMillis>, pub purge_after: Option<UnixMillis> }
+
+pub struct PlayerSummary { pub nickname: String, pub level: u32 }
+pub struct PlayerRecord { pub uid: Uid, pub data_version: DataVersion,
+                          pub summary: PlayerSummary, pub blob: SealedBlob,
+                          pub updated_at: UnixMillis }
+pub struct PlayerWrite { pub uid: Uid, pub data_version: DataVersion,
+                         pub summary: PlayerSummary, pub blob: SealedBlob }
+pub struct BlockRecord { pub block_id: BlockId, pub data_version: DataVersion,
+                         pub blob: SealedBlob }
+pub struct BlockWrite  { pub block_id: BlockId, pub data_version: DataVersion,
+                         pub blob: SealedBlob }
+pub struct HomeRecord  { pub uid: Uid, pub data_version: DataVersion, pub blob: SealedBlob }
+pub struct HomeWrite   { pub uid: Uid, pub data_version: DataVersion, pub blob: SealedBlob }
+
+pub struct OfflineOpSeq(pub u64);
+pub struct OfflineOpRow { pub seq: OfflineOpSeq, pub kind: u32, pub payload: Vec<u8>,
+                          pub created_at: UnixMillis }
+pub struct DeadOfflineOpRow { pub uid: Uid, pub op: OfflineOpRow, pub reason: String,
+                              pub replay_request: NonZeroU64, pub parked_at: UnixMillis }
+
+/// 023's `setting` row; `value` is JSON, at most 16 KiB, checked by sdk.
+pub struct SettingRow { pub key: String, pub value: String, pub updated_at: UnixMillis,
+                        pub updated_by: String }
+pub struct AuditRow { pub id: u64, pub at: UnixMillis, pub caller: String, pub op: String,
+                      pub region: String, pub target_uid: Option<Uid>, pub outcome: String }
+/// `None` is no bound; `limit` is clamped by the caller (023: 100 by default, at most 1000).
+pub struct AuditFilter { pub since: Option<UnixMillis>, pub until: Option<UnixMillis>,
+                         pub caller: Option<String>, pub target_uid: Option<Uid>,
+                         pub limit: u32 }
+
+pub struct GachaRecordWrite { pub gacha_type: u32, pub schedule_id: u32, pub item_id: ItemId,
+                              pub at: UnixMillis }
+pub struct GachaRecordRow { pub gacha_type: u32, pub seq: u64, pub schedule_id: u32,
+                            pub item_id: ItemId, pub at: UnixMillis }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    Written,
+    /// The stored row is newer; the caller holds stale state and must not retry with it.
+    Stale { stored: DataVersion },
+}
+```
+
+`kind` on `OfflineOpRow` is the raw `OfflineOpKind` value from 015; the storage layer does not
+interpret it.
+
+### Operations
+
+All are `async fn(&self, ...)` on `Store`, each a `match self` forwarding to the backend's
+inherent method of the same name and signature.
+
+```rust
+impl Store {
+    pub async fn connect(config: &DatabaseConfig) -> Result<Self, DataError>; // pools + migrates
+    pub fn backend(&self) -> Backend;
+    pub async fn close(&self);
+
+    // accounts (sdk)
+    pub async fn create_account(&self, new: &NewAccount, now: UnixMillis)
+        -> Result<AccountRow, DataError>;
+    pub async fn account_by_id(&self, id: AccountId) -> Result<Option<AccountRow>, DataError>;
+    pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError>;
+    pub async fn account_by_email(&self, email: &str) -> Result<Option<AccountRow>, DataError>;
+    pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError>;
+    /// `None` lifts the ban; `Some(BAN_PERMANENT)` never expires.
+    pub async fn set_account_ban(&self, account: AccountId, until: Option<UnixMillis>,
+        reason: &str) -> Result<(), DataError>;
+    pub async fn mark_account_deleted(&self, account: AccountId, now: UnixMillis,
+        purge_after: UnixMillis) -> Result<(), DataError>;
+    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError>;
+    /// Removes accounts whose `purge_after` has passed, and their tokens.
+    pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError>;
+    pub async fn insert_token(&self, row: &TokenRow) -> Result<(), DataError>;
+    pub async fn token(&self, kind: TokenKind, key: &str) -> Result<Option<TokenRow>, DataError>;
+    pub async fn delete_tokens(&self, account: AccountId, kind: TokenKind)
+        -> Result<u64, DataError>;
+    pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError>;
+    /// Every account whose permissions string equals `from` gets `to`; returns the changed rows.
+    pub async fn replace_account_permissions(&self, from: &str, to: &str, now: UnixMillis)
+        -> Result<Vec<AccountRow>, DataError>;
+
+    // runtime settings and admin audit (sdk, 023)
+    /// Keys starting with `prefix`, in key order; `""` lists every setting.
+    pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError>;
+    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError>;
+    /// Ignores `row.id` and returns the assigned one.
+    pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError>;
+    /// Newest first, by `at` then `id`.
+    pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError>;
+    pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError>;
+
+    // uid, region bans and player soft delete (dbgate)
+    pub async fn uid_for_account(&self, account: AccountId) -> Result<Option<UidRow>, DataError>;
+    pub async fn allocate_uid(&self, account: AccountId, first: Uid, now: UnixMillis)
+        -> Result<Uid, DataError>;
+    pub async fn set_uid_ban(&self, uid: Uid, until: Option<UnixMillis>, reason: &str)
+        -> Result<(), DataError>;
+    pub async fn mark_player_deleted(&self, uid: Uid, now: UnixMillis, purge_after: UnixMillis)
+        -> Result<(), DataError>;
+    pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError>;
+    /// Deletes the player, block, home, offline op, dead-letter and wish rows; keeps `player_uid`.
+    pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError>;
+
+    // player, block, home blobs (dbgate)
+    pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError>;
+    pub async fn save_player(&self, write: &PlayerWrite, now: UnixMillis)
+        -> Result<SaveOutcome, DataError>;
+    pub async fn load_blocks(&self, uid: Uid) -> Result<Vec<BlockRecord>, DataError>;
+    pub async fn save_blocks(&self, uid: Uid, writes: &[BlockWrite], now: UnixMillis)
+        -> Result<Vec<(BlockId, SaveOutcome)>, DataError>;
+    /// Ids the uid does not hold count 0, so a retry is harmless; only 035's import calls it.
+    pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError>;
+    pub async fn load_home(&self, uid: Uid) -> Result<Option<HomeRecord>, DataError>;
+    pub async fn save_home(&self, write: &HomeWrite, now: UnixMillis)
+        -> Result<SaveOutcome, DataError>;
+    pub async fn find_players_by_nickname(&self, nickname: &str, limit: u32)
+        -> Result<Vec<(Uid, PlayerSummary)>, DataError>;
+
+    // offline operations (dbgate, on behalf of multi)
+    pub async fn append_offline_op(&self, uid: Uid, kind: u32, payload: &[u8], now: UnixMillis)
+        -> Result<OfflineOpSeq, DataError>;
+    pub async fn offline_ops_after(&self, uid: Uid, after: OfflineOpSeq, limit: u32)
+        -> Result<Vec<OfflineOpRow>, DataError>;
+    pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq) -> Result<u64, DataError>;
+    /// Insert guarded by `(uid, seq)`: a second park of the same op changes nothing.
+    pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError>;
+    /// Ordered by `(uid, seq)`, strictly after `after` (`(0, 0)` for the first page); `uid` set
+    /// keeps to that player.
+    pub async fn dead_offline_ops(&self, uid: Option<Uid>, after: (Uid, OfflineOpSeq),
+        limit: u32) -> Result<Vec<DeadOfflineOpRow>, DataError>;
+    pub async fn delete_dead_offline_op(&self, uid: Uid, seq: OfflineOpSeq)
+        -> Result<bool, DataError>;
+
+    // wish history (dbgate, for 063; served on R.dbgate.gacha.append and .list by 029)
+    pub async fn append_gacha_records(&self, uid: Uid, records: &[GachaRecordWrite])
+        -> Result<(), DataError>;
+    /// Newest first, `at >= since` only, skipping the `offset` newest (029 pages by `page * size`).
+    pub async fn gacha_records(&self, uid: Uid, gacha_type: u32, since: UnixMillis, offset: u32,
+        limit: u32) -> Result<Vec<GachaRecordRow>, DataError>;
+}
+```
+
+Two plans add `Store` methods in their own migrations and design them there: 036 the `multi_blob`
+operations (`load_multi_blob`, `load_multi_blobs(kind, owner, keys)` with empty `keys` meaning
+every key, `save_multi_blob`, `delete_multi_blob`), and 029 `load_blocks_after`,
+`player_uid_exists` and the `request_id` form of `append_offline_op`. They follow the rules of this
+plan (one statement each, `now` passed in, the `data_version` guard).
+
+The settings and audit methods are 023's semantics on 023's `0002` tables:
+`replace_account_permissions` is one `UPDATE account SET permissions = $to, updated_at = $now
+WHERE permissions = $from RETURNING *` (rule 1: one statement, no transaction; the MySQL backend
+selects the matching ids, then updates each guarded by `permissions = $from`). `put_setting` is
+an upsert on `key`. `list_audit` and `delete_audit_before` use `admin_audit_at`. Like every table,
+`setting` and `admin_audit` exist in dbgate's databases too and stay empty there.
+
+Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/player delete"):
+
+- A ban is active while `banned_until > now`; an expired ban needs no write to lift. `account`
+  carries the sdk ban, `player_uid` the region ban, so a region ban never touches the account.
+- Soft delete sets `deleted_at` and `purge_after`; `reactivate_*` clears both and returns `false`
+  when the row is already gone or was not deleted. The grace period is the caller's (023, 029).
+- `purge_due` and `purge_due_players` run one single-table `DELETE` per table, each safe to rerun,
+  so rule 1 above still holds. A purged player keeps its `player_uid` row (with `deleted_at` set),
+  so the uid is never reused.
+- `account_by_*` return the columns in `AccountRow` and `uid_for_account` in `UidRow`; refusing a
+  login is the caller's (023 for accounts, 029 answers `R.dbgate.player.uid` with `BLACK_UID`).
+
+`gacha_record.seq` is per `(uid, gacha_type)`, taken like the offline op sequence below; each
+record is its own guarded insert. Wish records are kept forever: there is no trim operation and
+no retention, and only a player purge removes them. The page shows the last six months by default, which is 029 passing
+`since = now - 063's window` to `gacha_records`; the window is 063's config.
+
+`now` is passed in, never read inside the crate, so tests control time (agent).
+
+### Optimistic concurrency
+
+`data_version` is a per-aggregate save counter the game increments for every save. A write is
+accepted when the stored version is lower or equal, exactly the official
+`update ... where uid=? and data_version<=?` followed by an insert when no row matched. Equal is
+accepted so a retried save of the same state is idempotent. SQLite and Postgres both do it in
+one statement:
+
+```sql
+INSERT INTO player (uid, data_version, nickname, level, blob, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (uid) DO UPDATE SET
+    data_version = excluded.data_version, nickname = excluded.nickname,
+    level = excluded.level, blob = excluded.blob, updated_at = excluded.updated_at
+WHERE player.data_version <= excluded.data_version
+```
+
+`rows_affected() == 1` is `Written`. `0` means the `WHERE` failed: read the stored version with
+`SELECT data_version FROM player WHERE uid = $1` and return `Stale { stored }`. `block` and
+`home` use the same statement shape. The MySQL backend will do update-then-insert like the
+official code.
+
+### Uid allocation
+
+Uids are per region, assigned on the first `GetPlayerToken` for an account (official
+`insertPlayerUidByAccount`). `allocate_uid`:
+
+1. `SELECT uid FROM player_uid WHERE account_id = $1`; found: return it (idempotent).
+2. `INSERT INTO player_uid (uid, account_id, created_at)
+   SELECT MAX(COALESCE(MAX(uid) + 1, $first), $first), $account, $now FROM player_uid`
+   (Postgres uses `GREATEST`).
+3. Unique violation on `account_id`: another dbgate won the race; go to step 1.
+   Unique violation on `uid`: retry from step 2, at most 8 times, then
+   `DataError::UidAllocationFailed`.
+
+Uids are never reused: deleting a player does not delete its `player_uid` row (agent). `first`
+comes from dbgate config, `dbgate.first_uid = 100000000` per region by default (agent, accepted);
+everything below it is reserved (the built-in command contact of 034 needs one).
+
+### Offline op sequence
+
+`append_offline_op` takes `COALESCE(MAX(seq), 0) + 1` for the uid and inserts; a primary key
+violation retries up to 8 times. More than `MAX_PENDING_OFFLINE_OPS = 1000` rows for one uid is
+`DataError::OfflineQueueFull` (the official queue has a `max_length` per op). How sequences are
+consumed, and when an op is parked in `offline_op_dead`, is 015. Parked rows do not count toward
+the limit, and their primary key is the op's original `(uid, seq)`.
+
+### Connections and pooling
+
+- One `sqlx::Pool` per `Store`. Postgres: `PgPoolOptions` with `max_connections`,
+  `acquire_timeout`. SQLite: `SqliteConnectOptions` with `create_if_missing(true)`,
+  `journal_mode(Wal)`, `synchronous(Normal)`, `foreign_keys(true)`, `busy_timeout`.
+- `sqlite::memory:` gives every connection its own empty database, so `connect` forces
+  `max_connections = 1` for an in-memory URL (agent). Tests rely on it.
+- WAL lets readers run beside one writer; writes queue on `busy_timeout`. That is enough for a
+  single-host deployment; a region that outgrows it moves to Postgres.
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum DataError {
+    #[error("database: {0}")]
+    Sql(#[from] sqlx::Error),
+    #[error("migration: {0}")]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error("database url `{0}` has no supported scheme")]
+    UnsupportedUrl(String),
+    #[error("backend {0:?} is not compiled into this binary")]
+    BackendDisabled(Backend),
+    #[error("username `{0}` is taken")]
+    UsernameTaken(String),
+    #[error("email `{0}` is taken")]
+    EmailTaken(String),
+    #[error("uid allocation for account {0} lost the race 8 times")]
+    UidAllocationFailed(AccountId),
+    #[error("offline op queue for uid {0} is full")]
+    OfflineQueueFull(Uid),
+    #[error("{table} row {key}: column {column} holds {detail}")]
+    Corrupt { table: &'static str, key: String, column: &'static str, detail: String },
+    #[error("blob: {0}")]
+    Blob(#[from] BlobError),
+}
+```
+
+Unique violations are recognised with `sqlx::error::DatabaseError::is_unique_violation()`.
+`Sql` and `Migrate` exist only with a backend feature. `Corrupt` covers values that do not fit
+their Rust type (a negative uid or timestamp, a `kind` outside
+`TokenKind`, a `permissions` string `PermissionSet::parse` rejects). No row is ever silently
+skipped.
+
+Logging: `debug!` per save outcome, `warn!` on `Stale` (with both versions in the message),
+`info!` on connect and migration (`applied {n} migrations`), `error!` only from callers.
+
+### Metrics
+
+Recorded in `store.rs` through the `metrics` facade; the bootstrap of sdk and dbgate exports them
+on `/metrics` (030, 022).
+
+| Name | Kind | Labels | Counts |
+|---|---|---|---|
+| `db_saves_total` | counter | table, outcome | `player`, `block`, `home` by `written` or `stale` |
+| `db_operation_seconds` | histogram | operation | each `Store` method by name |
+| `db_errors_total` | counter | operation | calls that returned a `DataError` |
+
+## Persistence
+
+This plan is the persistence schema; see Design. Blob contents belong to 015.
+
+## Events and intents
+
+None. The crate is called only by `sdk` and `dbgate`.
+
+## Packets
+
+None.
+
+## Data
+
+None. No resource pack table is read.
+
+## Tests
+
+Unit tests in `config.rs` and `blob.rs`; one integration suite in `tests/store.rs`, written once
+as functions taking `&Store` and instantiated for SQLite in memory always, and for Postgres when
+`OPEN_SHEN_TEST_POSTGRES_URL` is set (printed as skipped otherwise; a run without it reports the
+Postgres half as not run).
+
+- `sqlite_and_postgres_url_schemes_select_their_backend`
+- `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
+- `an_in_memory_sqlite_url_forces_a_single_connection`
+- `migrations_apply_to_an_empty_database_and_a_second_connect_applies_none`
+- `a_database_with_an_unknown_newer_migration_refuses_to_connect`
+- `creating_an_account_with_a_taken_username_returns_username_taken`
+- `usernames_and_emails_are_matched_case_insensitively`
+- `permissions_round_trip_through_the_account_row`
+- `expired_tokens_are_deleted_and_live_ones_kept`
+- `allocate_uid_returns_the_same_uid_for_the_same_account`
+- `the_first_allocated_uid_is_the_configured_first_uid`
+- `parallel_uid_allocations_for_different_accounts_never_collide` (SQLite on a temporary file,
+  so several connections race)
+- `a_first_save_inserts_the_player_row`
+- `a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version`
+- `a_save_with_an_equal_data_version_overwrites`
+- `block_saves_report_an_outcome_per_block_and_keep_newer_blocks`
+- `a_stale_home_save_leaves_the_stored_home_untouched`
+- `nickname_search_returns_matching_players_up_to_the_limit`
+- `offline_ops_are_returned_in_sequence_order_after_the_cursor`
+- `trim_removes_offline_ops_up_to_and_including_the_sequence_only`
+- `appending_past_the_pending_limit_returns_offline_queue_full`
+- `a_timed_account_ban_is_active_until_it_expires`
+- `a_permanent_ban_is_stored_as_i64_max`
+- `a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_untouched`
+- `reactivating_within_the_grace_clears_the_delete_columns`
+- `purge_due_removes_only_accounts_past_purge_after`
+- `purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused`
+- `gacha_records_page_newest_first_per_gacha_type`
+- `gacha_records_before_since_are_kept_but_not_listed`
+- `deleting_blocks_removes_only_the_listed_ids_and_counts_them`
+- `replacing_permissions_changes_only_accounts_with_the_exact_string`
+- `a_put_setting_overwrites_and_is_listed_by_prefix`
+- `audit_rows_list_newest_first_within_the_filter`
+- `deleting_audit_before_keeps_newer_rows`
+- `parking_an_offline_op_twice_keeps_one_dead_row`
+- `dead_offline_ops_page_by_uid_and_seq_and_filter_by_uid`
+- `parked_ops_do_not_count_toward_the_pending_limit`
+- `purging_a_player_removes_its_dead_offline_ops`
+- `a_stale_save_is_counted_in_db_saves_total` (local `metrics` recorder)
+- `migration_ledger_numbers_match_the_files_on_disk`
+
+`cargo check -p open-shen-data --no-default-features` (the game's build) must pass too; the
+workspace gate alone does not build that feature set.
+
+In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/INDEX.md`):
+
+- [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out,
+  restart every server, log in again; the avatar spawns where it logged out.
+- [ ] **In-game:** repeat the check above with dbgate on Postgres; same result.
+- [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in
+  on account B, then on A again; A shows its original uid and B a different one.
+
+## References
+
+- hk4e-sources: `hk4e_common/src/mysql_op_player_data.cpp` (`insertOrUpdatePlayerData` with
+  `data_version<=`, `insertPlayerUidByAccount`, `selectAllBlockData`, `insertOrUpdateBlockData`).
+- hk4e-sources: `hk4e_common/src/mysql_op_home_data.cpp` (`insertOrUpdateHomeData`).
+- hk4e-sources: `dbgate/src/service/data_version_mgr.cpp` (queued save skipping, used by 029).
+- hk4e-sources: `dbgate/src/service/login_handler.cpp` (blob validation before write).
+- Starlight: `Source/Starlight.SDK/Database/Sqlite/Entities/AccountEntity.cs`,
+  `Source/Starlight.SDK/Database/Sqlite/SqliteAccountRepository.cs` (account columns).
+- Starlight: `Source/Starlight.DbGate/DbGateConfig.cs` (provider enum), `StarlightDbContext.cs`.
+- hk4e-api: `src/main/java/org/httpsrv/database/entity/Account.java`, `Ticket.java`.
+- Grasscutter: `src/main/java/emu/grasscutter/database/DatabaseHelper.java` (per-entity
+  collections: the shape this plan avoids).
+
+## Tasks
+
+- [ ] Add `sqlx`, `zstd`, `thiserror`, `serde`, `tracing`, `tokio` to `[workspace.dependencies]`
+  in sorted position; set up `crates/open-shen-data/Cargo.toml` features.
+- [ ] `config.rs`: `DatabaseConfig`, `Backend::from_url`; tests for schemes and the in-memory
+  rule, failing first with `todo!()`.
+- [ ] `error.rs` and `rows.rs` types.
+- [ ] Write both `0001_initial.sql` files and the ledger's `0005_gacha_record.sql` and
+  `0006_offline_op_dead.sql`; `Store::connect` with migrations; migration tests.
+- [ ] `tests/store.rs` suite skeleton instantiated per backend, every test `todo!()`-backed, run
+  red.
+- [ ] SQLite: accounts and tokens; turn those tests green.
+- [ ] SQLite: uid allocation including the race test.
+- [ ] SQLite: player, block, home saves with `SaveOutcome`.
+- [ ] SQLite: offline op queue and the dead-letter list.
+- [ ] SQLite: bans, soft delete and purge; wish history; block delete.
+- [ ] SQLite: 023's settings, audit and permission replace methods on its `0002` tables.
+- [ ] The feature split: `cargo check -p open-shen-data --no-default-features` passes.
+- [ ] Postgres: same operations; run the suite against a local Postgres.
+- [ ] `blob.rs` frame from 015 with its tests.
+- [ ] Create `crates/open-shen-data/INDEX.md` and `crates/open-shen-data/src/INDEX.md` per the
+  agent-index skill, the in-game items on the `store.rs` entry.
+- [ ] Metrics above, with their counting test.
+- [ ] Full gate: fmt, clippy, test.
+- [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
+  `tests/store.rs` instantiated for each.
+
+## Open questions
+
+None.

@@ -1,0 +1,151 @@
+# Human - Roadmap
+
+World first (Recommended)
+
+This also means that writing `open-shen-client` is the first priority, so all future code can be integration tested with it.
+
+Full split, deep plans
+
+---
+
+# Agent - Roadmap
+
+The order in which the plans in this folder get built. `001_ARCHITECTURE.md` says what the pieces
+are; this file says when. A milestone is finished when every plan task it lists is ticked, the Rust
+gate passes, and every `**In-game:**` check the milestone names has been run against the patched
+7.2 client and ticked in the `INDEX.md` of the folder holding the code.
+
+## Rules for every milestone
+
+- A plan is usually built in slices across several milestones. Each plan's Tasks section marks its
+  tasks by stage; build only the stage the current milestone asks for.
+- Work test-first, as `.claude/rules/testing.md` describes. The plan is the design step.
+- One agent per plan at a time. Plans in the same milestone row with no dependency between them can
+  be built in parallel; the "Depends on" section of each plan is the authority.
+- The standing principles in `001_ARCHITECTURE.md` section 1 apply to every slice.
+- A feature whose data is missing from the resource pack is blocked, not approximated. Record the
+  block in the plan and move on. A single unknown value is not missing data: recover it from the
+  7.2 client, else ship its configurable fallback and record the in-game check.
+- A check stricter than the official server lands in the same milestone as the code it guards,
+  behind a switch that is off by default.
+- An in-game check needs the patched client from M0. A change verified only by unit tests is
+  reported as not verified.
+
+## M0: the client can reach us
+
+The patched client is the test rig for everything after it, so it comes first.
+
+| Plan | Slice |
+|---|---|
+| `077_CLIENT` | Committed key set, the patch built to order, deploy steps |
+| `003_TYPES` | Whatever `077` needs |
+| `004_CRYPTO` | Key loading and formats, so the committed keys are proven to match |
+
+Exit: the 7.2 client starts with the patch, trusts the committed keys, and its HTTP requests arrive
+at a local listener. Until `sdk` exists that listener can be anything that logs requests.
+
+## M1: login, loading screen, walking
+
+The whole distributed spine with an empty world. The largest milestone; most of it parallelises.
+
+| Track | Plans |
+|---|---|
+| Protocol | `006_PROTOBUF_RUNTIME` (with the JSON inspector), `007_PROTOBUF_COMPILER` (per-version codec crates, live field remapping, runtime `.proto` loading), `008_PROTO_REPO` (stable cmd ids, each version's entity id shift), `009_PROTO_V72`, `010_INTERNAL_MESSAGES` (lock file, shared internal package) |
+| Transport | `011_TRANSPORT_BROKER`, `012_TRANSPORT_BACKENDS` (in-process and socket hub with its shared-secret handshake; NATS may land in M6), `013_TRANSPORT_TUNNEL` (TLS streams) |
+| Storage and data | `014_DATA_STORAGE`, `015_SAVE_FORMAT`, `016_RESOURCES_READER`, `017_RESOURCES_TABLES` (M1 tables), `018_RESOURCE_PACK` (first pack build) |
+| Network edge | `005_KCP`, `026_GATE_SESSION`, `027_GATE_ROUTING` |
+| HTTP edge | `023_SDK_ACCOUNTS` (failed-login limiter, Turnstile on registration), `024_SDK_ENDPOINTS`, `025_DISPATCH` (signed ticket, region Ec2b, the maintenance setting read from `sdk`'s settings table) |
+| Region services | `028_NODE`, `029_DBGATE` |
+| Game core | `020_ECS_CORE`, `021_ECS_PERSIST_MOVE`, `030_GAME_RUNTIME`, `031_GAME_LOGIN_SAVE`, `032_GAME_SEAM` (routing skeleton) |
+| First logic | `039_WORLD_SCENE_CORE`, `040_WORLD_SCENE_AOI`, `041_WORLD_SCENE_ENTER`, `054_PLAYER_BASIC`, `056_PLAYER_AVATAR` (roster only), `057_PLAYER_TEAM_PROGRESS` (active team only) |
+| Hosting | `022_SERVER_FACADE` (bootstrap with Prometheus `/metrics` on every server, all-in-one binary with a SQLite file per role, versioned plugin interface), `038_COMPOSE_DEPLOY` (dev compose, images published to GitHub Container Registry by a CI job on tags) |
+
+Order inside M1: protocol and transport first, since everything links them; then the edges and
+region services in parallel; then game core; then first logic.
+
+Exit: a fresh account logs in, creates a character, reaches the open world, walks, logs out, logs
+back in at the saved position. A second client sees nothing of the first yet. Every server answers
+`/metrics`.
+
+## M2: a world with things in it
+
+| Plan | Slice |
+|---|---|
+| `019_LUA` | All of it |
+| `046_WORLD_GROUP` | Blocks, groups, suites, triggers, variables, persistence |
+| `048_WORLD_GADGET` | Chests, gather points, worktops, drop gadgets |
+| `049_WORLD_MONSTER_NPC` | Spawning, NPCs, death pipeline without combat maths, the `WorldSpawns` overlay behind its switch (off) |
+| `053_SCRIPT_LIB` | Stage 1 functions |
+| `055_PLAYER_ITEM` | Grant, pay, the bag notifies |
+| `034_GAME_COMMANDS` | Registry, stdin and chat frontends, the starter commands, the pack's name index, routing to the game servers that registered a command |
+
+Exit: monsters and gadgets appear and disappear with distance, a chest opens and its items reach
+the bag, gathered plants respawn, a trigger script fires.
+
+## M3: combat
+
+`042_WORLD_COMBAT_PROPS`, `043_WORLD_COMBAT_DAMAGE` (the extra sender check and hit damage cap
+built, off), `044_WORLD_ABILITY_RUNTIME`, `045_WORLD_ABILITY_ACTIONS` (stage 1, and the S4
+recompute built alongside combat behind a switch that is off by default),
+`047_WORLD_GROUP_CHALLENGE`, plus monster drops and hate list tracking in `049`, which credits
+every player on the hate list (`067` reads it later).
+
+Exit: monsters take damage and die, skills and bursts work with energy, avatars die and revive,
+drops land, an open-world challenge can be won and lost.
+
+## M4: progression
+
+`055_PLAYER_ITEM` (upgrades, use, expiring materials), `056_PLAYER_AVATAR` (levels, talents,
+constellations, equip, the Masterless Stella Fortuna grant for a duplicate at constellation six,
+and the 7.2-only avatar features: weapon skins, trace effects and levels 95 to 100, whose
+messages enter the base schema with this milestone), `057_PLAYER_TEAM_PROGRESS` (presets, the 7.2
+custom teams as backup teams under their 7.2 messages, waypoints, map),
+`068_FEATURE_CRAFT` (with forge points and the 7.2 take-all forge request).
+
+Exit: levelling, ascending and equipping change the numbers the client shows and the damage dealt;
+waypoints unlock and teleport works; food heals and revives.
+
+## M5: quests
+
+`058_QUEST_CORE`, `059_QUEST_HANDLERS` (stage 1), `060_QUEST_TALK_TASKS`, `061_WATCHER`,
+`053_SCRIPT_LIB` (quest-facing functions), and the mirror avatars designed in `056`, which quests
+are the first to lend. Post-3.4 condition, exec and watcher trigger types are recovered from the
+7.2 client and data as each one is reached, and marked as recovered.
+
+Exit: the opening story chain is playable for as far as the pack has step data; the validation
+command lists the quests it does not, and which unrecoverable type gates each one.
+
+## M6: other players
+
+`033_GAME_COOP_TRANSFER`, `036_MULTI_SERVICES` (partitioned by uid), `037_MULTI_MATCH_MP`,
+`065_FEATURE_MAIL`, `066_FEATURE_SOCIAL`, `071_FEATURE_MATCH`, `035_ADMIN` (TLS, the audit table,
+the maintenance command, dead-letter replay of offline operations), `012_TRANSPORT_BACKENDS`
+(NATS), `038_COMPOSE_DEPLOY` (deploy and region compose), and the co-op monster rescale on join
+in `049`.
+
+Exit: two clients on two game servers behind NATS join one world, see and hit the same monsters,
+chat, send mail, and the guest returns home when the host logs out.
+
+## M7: instances
+
+`050_WORLD_DUNGEON` (the official candidate-team flow for matched entry), `070_FEATURE_TOWER`.
+
+Exit: a domain can be entered alone and matched, cleared, and its reward claimed for resin; an
+abyss floor can be played and its stars recorded.
+
+## M8 and later: leaves, in parallel
+
+Any order, one agent each: `063_FEATURE_GACHA` (operator banner entries, the newer rules
+recovered from the client), `064_FEATURE_SHOP` (battle pass seasons from an operator calendar
+entry in `multi`), `067_FEATURE_ACHIEVEMENT`, `069_FEATURE_EXPLORATION`, `072_FEATURE_WIDGET`,
+`074_FEATURE_GCG` with `076_GCG_ENGINE` and card game player-vs-player matching in `037` (arena
+and activity match kinds answer with a stub), and the later stages of `045`, `053`, `059` and
+`061`.
+
+Last, because they lean on everything else: `062_FEATURE_ACTIVITY` (operator schedule entries,
+the registration hook on the game builder), `051_WORLD_PLAY`,
+`052_WORLD_HOME` with `075_FEATURE_HOME`, and the stub plan `073_FEATURE_UGC`.
+
+## Progress
+
+Agents append dated progress lines here, newest last, in the format `docs/agents/README.md` gives.

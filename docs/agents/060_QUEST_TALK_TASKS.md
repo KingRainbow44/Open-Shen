@@ -1,0 +1,502 @@
+# Human - Quest Talk and Tasks
+
+"Design fully, mark newer quests blocked"
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"Own schema, modelled on official"
+
+"Seed server overlay from fan-made data"
+
+"World first"
+
+---
+
+# Agent - Quest Talk and Tasks
+
+## Scope
+
+The quest-adjacent player state that lives in `crates/open-shen-player-quest` next to 058's quest
+book, one module each: NPC talks (talk execs, saved talks, met NPCs, talk-accepted quests),
+bargains, item giving, daily commissions, random tasks, the story co-op state machine (hangout
+events, official "main coop"), and personal lines (story quests unlocked with keys). Each feeds
+058 and 059 through internal triggers and publishes the events watchers and leaves need.
+
+These share the quest crate because their state is read by quest conds and contents and they read
+quest state back (official components Talk, Giving, DailyTask, RandTask, Coop, PersonalLine all
+sit beside Quest); splitting them into crates would need two-way dependencies (agent).
+
+Left to other plans: NPC entities, their positions and the distance check (`049_WORLD_MONSTER_NPC`,
+through the seam); spawning daily task groups and random task encounters (world-group, by intent);
+the quest engine (`058_QUEST_CORE`); handler tables (`059_QUEST_HANDLERS`); reputation, city and
+activity tasks (leaf plans). Co-op multiplayer is not this plan: "co-op" here is the single-player
+hangout story mode.
+
+## Depends on
+
+- 058_QUEST_CORE: `QuestBook`, `push`, `QuestOp`, `AcceptSource`, `accept`, `quest_var`,
+  `set_global_var`, `QuestTables`, `QuestScripts`, `QuestError`.
+- 059_QUEST_HANDLERS: `InternalTrigger`, `apply_update`, `refresh`, `RefreshKey`, `Raised`,
+  `eval_conds`, `ExecParams`, `NotifyGroupLua`, `QuestLuaEvent`.
+- 054_PLAYER_BASIC: `PlayerEvent` (`LevelUp`, `DailyRefresh`), `DailyRules`,
+  `player_core::intent::TransferPlayer`, `TransferDest` (with `DummyPoint { scene_id, name }`).
+- 055_PLAYER_ITEM: `check_cost`, `pay`, `grant`, `GrantReport`, `ItemStacks::count`,
+  `ActionReason::{ITEM_GIVING, GIVING_TAKE_BACK, BARGAIN_DEDUCT, DAILY_TASK_HOST,
+  DAILY_TASK_GUEST, DAILY_TASK_SCORE, DAILY_TASK_EXCHANGE_LEGENDARY_KEY, UNLOCK_PERSON_LINE,
+  UNLOCK_COOP_CHAPTER, TAKE_COOP_REWARD, RAND_TASK_HOST, RAND_TASK_GUEST}`.
+- 056_PLAYER_AVATAR: `avatar::by_id`, then `fetter::level(&World, Entity) -> u32` on the avatar
+  entity (0 when the avatar is not owned), and event `FetterLevelUp` (054 lists it).
+- 057_PLAYER_TEAM_PROGRESS: `WorldFacts { players, in_own_world }`.
+- 059_QUEST_HANDLERS: intent `SetGameTime` for `TALK_EXEC_SET_GAME_TIME`.
+- 053_SCRIPT_LIB: the ScriptLib binding `ActiveGadgetItemGiving` (mechanism 7), which calls
+  `giving::activate_gadget`.
+- 031_GAME_LOGIN_SAVE: `LoginRank` 800 (Talk), 1700 (DailyTask), 1800 (RandTask), 2000 (Giving),
+  3600 (PersonalLine), 4100 (Coop). 031 lists 1700 and 4100; the rest follow its rule of 100 times
+  the official component index.
+- 032_GAME_SEAM: the seam handler for `NpcTalkReq` (it resolves the NPC entity) and executors for
+  the intents below.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-player-quest/src/
+  talk.rs           TalkBook, on_talk, talk exec table, server cond meet list
+  bargain.rs        Bargains, Bargain, offer_price, start, stop
+  giving.rs         Givings, GivingRecord, activate, deactivate, on_item_giving, take_back
+  daily/mod.rs      DailyTasks, DailyTask, events in, finish and reward
+  daily/refresh.rs  generate (pure), pools
+  rand_task.rs      RandTasks, reward counting
+  coop.rs           CoopBook, MainCoop, CoopPoint, CoopChapter state machines
+  personal_line.rs  PersonalLines, keys, unlock
+  persist_tasks.rs  the six PersistEntry values
+```
+
+### Talks (`talk.rs`)
+
+```rust
+#[derive(Component, Default)]
+pub struct TalkBook {
+    pub(crate) finished: BTreeSet<TalkId>,     // SAVE_TALK_ID only, as official
+    pub(crate) met_npcs: BTreeSet<NpcId>,
+    pub(crate) current: Option<TalkId>,        // runtime
+    pub(crate) cond_meet: BTreeSet<QuestId>,   // runtime, last sent server-cond-meet list
+}
+
+/// Called by 032's NpcTalkReq handler after it validated the NPC entity.
+pub fn on_talk(world: &mut World, player: Entity, talk: TalkId, npc: Option<NpcId>)
+    -> Result<TalkId, Retcode>;
+pub fn is_talk_finished(world: &World, player: Entity, talk: TalkId) -> bool;
+```
+
+`NpcTalkReq { entity_id, talk_id, npc_entity_id }` flow (official `NpcHandler::onNpcTalkReq` and
+`PlayerTalkComp::onTalk`):
+
+1. Seam: the player must be in a scene with its avatar on the scene, else `Retcode::FAIL`;
+   `npc_entity_id` (or `entity_id`), when non-zero, must name a visible NPC or gadget, else
+   `NPC_NOT_EXIST`. The official server does not check distance; neither does this one (agent).
+2. `on_talk`: unknown talk row is `Retcode::FAIL`. Begin conditions are not checked: the client
+   evaluates them and the official server never did, and the 7.2 data strips them because only
+   the client reads them.
+3. `current = talk`; run the row's `finishExec` through the talk exec table below, data order.
+4. Internal trigger `Talk(talk)`: 059 contents `COMPLETE_TALK`, `COMPLETE_ANY_TALK`; accept
+   checks for `QUEST_COND_COMPLETE_TALK` with `Raised::Talk(talk)`; daily tasks finished by talk.
+5. Record the row's NPC in `met_npcs` when new (official `tryAddFisrtMetNpc`), send
+   `MetNpcIdListNotify { npc_first_met_id_list: [npc] }`.
+6. Emit `TalkFinished { uid, talk_id }`. Respond `NpcTalkRsp { retcode, entity_id, cur_talk_id,
+   npc_entity_id }` after every notify step 3 to 5 caused.
+
+Talk exec table (same shape as 059's, `TalkExecHandler { kind, provenance, run }` with 059's
+`Provenance`):
+
+| Type | 7.2 uses | Effect | Stage |
+|---|---|---|---|
+| `SET_QUEST_VAR`, `INC_QUEST_VAR`, `DEC_QUEST_VAR` | 386, 25, 1 | 058 quest var write on the talk's main quest | M5 |
+| `SET_QUEST_GLOBAL_VAR`, `INC_..`, `DEC_..` | 221, 15, 1 | 058 `set_global_var` | M5 |
+| `SAVE_TALK_ID` | 143 | insert into `finished`, `FinishedTalkIdListNotify` delta | M5 |
+| `NOTIFY_GROUP_LUA` | 26 | intent `NotifyGroupLua` | M5 |
+| `TRANS_SCENE_DUMMY_POINT` | 30 | intent `TransferPlayer` to a dummy point; blocked on data (041 has no dummy point table yet) | blocked |
+| `TRANSFER` | 0 | intent `TransferPlayer` to a scene point | M5 |
+| `SET_GAME_TIME` | 3 | intent `SetGameTime` (059; 032 calls 039) | M5 |
+| `SET_GADGET_STATE` | 0 | intent `SetGadgetState { uid, group_id, config_id, state }` (048) | M5 |
+| `SET_DAILY_TASK_VAR`, `INC_..`, `DEC_..` | 6, 1, 0 | daily task var write | M5+ |
+| `NOTIFY_GROUP_LUA_TALK_FINISH` | 47 | added after 3.4: recovered per 059's rule (7.2 rows carry one param, a group id or a comma list of them; sibling `NOTIFY_GROUP_LUA`), else blocked | recovery |
+| `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` | 15, 2 | added after 3.4: recovered per 059's rule (`UNLOCK_EVENTS_ITEM` rows carry two ids, a group of 4001 or 4004 then an entry; `CHANGE_WEAPON_MODE` an id and 0 or 1), else blocked | recovery |
+
+A talk with an exec that has no entry, official or recovered, blocks the main quest that owns it
+(058's gate reads `TalkRow`); a recovered talk exec is listed by `quest-report` like 059's.
+
+Talk-accepted quests (official `updateServerCondMeetStatus`): a quest whose accept conds contain
+`COMPLETE_TALK` is offered by the client as a talk option once its other conds hold. After every
+accept-check round, recompute the set of such quests (not yet accepted, gate passing, all conds
+except `COMPLETE_TALK` true) and send `ServerCondMeetQuestListUpdateNotify { add_quest_id_list,
+del_quest_id_list }` with the difference from `cond_meet`. The full list goes in 058's login burst.
+
+### Bargains (`bargain.rs`)
+
+Runtime only, as official (`PlayerTalkCompBin` has no bargain field). Bargain steps are rewind
+points in the data, so a relog mid-bargain drops the bargain and the quest step rewinds to start
+it again.
+
+```rust
+pub struct Bargain { pub id: u32, pub mood: u32, pub expected: u32, pub state: BargainState,
+                     pub fails: u32 }
+pub enum BargainState { Active, Succeeded, Failed }
+#[derive(Component, Default)] pub struct Bargains(BTreeMap<u32, Bargain>);
+
+pub fn start(world: &mut World, player: Entity, id: u32);     // exec START_BARGAIN
+pub fn stop(world: &mut World, player: Entity, id: u32);      // exec STOP_BARGAIN
+/// Pure: the official Bargain::offerPrice rules over the row and the random mood.
+pub fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> OfferOutcome;
+pub enum OfferOutcome { Accept, Retry { mood: u32 }, Fail }
+```
+
+- Start: mood drawn from `randomMood[0..=1]` with `WorldRng`, expected from `expectedValue`;
+  `BargainStartNotify { bargain_id, snapshot }`.
+- `BargainOfferPriceReq { bargain_id, price }`: not active is `BARGAIN_NOT_ACTIVATED`, finished is
+  `BARGAIN_FINISHED`; a price above what the player holds of `itemId` is refused
+  (`isPlayerItemLessThanBargainLimit`). Accept: pay with `deleteItem`, `BARGAIN_DEDUCT`, internal
+  trigger `Bargain { id, outcome: Succeeded }`, `BargainTerminateNotify`. Fail: same with
+  `Failed`.
+  `BargainOfferPriceRsp { retcode, bargain_result, result_param, cur_mood }` after the notifies.
+- `GetBargainDataReq`, `GetAllActivatedBargainDataReq`: answer from `Bargains`.
+- The offer math is open: the 3.4 code holds it in `Bargain::offerPrice`; the task that builds it
+  transcribes it into `offer` with a table test per branch.
+
+### Item giving (`giving.rs`)
+
+```rust
+pub struct GivingRecord { pub id: u32, pub state: GivingState, pub last_group: Option<u32>,
+                          pub source: GivingSource, pub materials: BTreeMap<ItemId, u32> }
+pub enum GivingState { Active, Finished }
+pub enum GivingSource { Quest, Gadget { group_id: GroupId, config_id: ConfigId } }
+#[derive(Component, Default)] pub struct Givings(BTreeMap<u32, GivingRecord>);
+
+pub fn activate(world: &mut World, player: Entity, id: u32);       // ACTIVE_ITEM_GIVING
+pub fn deactivate(world: &mut World, player: Entity, id: u32);     // DEACTIVE_ITEM_GIVING
+/// Pure: does this offer satisfy the row? Returns the matched group for GROUP methods.
+pub fn check_offer(row: &GivingRow, groups: &Table<GivingGroupRow>, offer: &[ItemCount])
+    -> Result<Option<u32>, Retcode>;
+```
+
+`ItemGivingReq { giving_id, item_param_list, item_guid_count_map, item_giving_type }`, in order:
+not active is `GIVING_NOT_ACTIVED`; finished and not `isRepeatable` is `GIVING_IS_FINISHED`; a
+guest in another world is `GIVING_NOT_IN_MY_WORLD`; then `check_offer` by `givingMethod`:
+`EXACT` needs exactly `exactItems`; `GROUP` needs every item of one group in `givingGroupIds`;
+`VAGUE_GROUP` needs `givingGroupCount` items from one group; `FAST` accepts any listed item
+(agent, verify each against `PlayerGivingComp::onItemGivingReq`). Wrong items are
+`GIVING_ITEM_WRONG`. Success: pay when `isRemoveItem` (`ITEM_GIVING`), record `materials` when
+`isTakeBack`, state `Finished`, internal trigger `Giving(id)`, `GivingRecordChangeNotify`,
+response `ItemGivingRsp { retcode, giving_id, giving_group_id }`. `TakeBackGivingItemReq`
+returns recorded materials with `GIVING_TAKE_BACK`. Gadget givings are activated by group Lua:
+053's `ActiveGadgetItemGiving(context, giving_id, group_id, config_id)` binding calls
+`activate_gadget(world, player, id, group_id, config_id)` (mechanism 7; official
+`activeGadgetItemGiving`, a ScriptLib function, not a gadget behaviour).
+
+### Daily commissions (`daily/`)
+
+Blocked: the daily task pools (sure, possible, common, backup, refresh times) are not in the 7.2
+data under a readable name, and drawing from every scene row would be invented logic. Until the
+pool table is found or a `Server/DailyTaskPool.json` overlay is seeded from fan-made data (which
+the human allowed), `generate` has no pools, no commission is issued, and the commission list is
+empty. Everything below is designed so the pools are the only missing piece.
+
+```rust
+pub struct DailyTask { pub id: u32, pub progress: u32, pub state: TaskState,
+                       pub drop_id: DropId, pub preview_reward: RewardId }
+pub enum TaskState { Unfinished, Finished }
+#[derive(Component, Default)]
+pub struct DailyTasks {
+    pub(crate) tasks: BTreeMap<u32, DailyTask>,
+    pub(crate) vars: BTreeMap<(u32, u32), i32>,      // (task id, index)
+    pub(crate) sure_pool: BTreeSet<u32>, pub(crate) possible_pools: BTreeSet<u32>,
+    pub(crate) refresh_times: u32, pub(crate) score_level: u32,
+    pub(crate) score: ScoreReward, pub(crate) finished_num: u32,
+    pub(crate) filter_city: Option<u32>, pub(crate) last_refresh: UnixMillis,
+}
+pub enum ScoreReward { NotTaken, Taken }
+
+/// Pure: pick today's tasks. Order is the official generateDailyTask.
+pub fn generate(input: &GenerateInput, rng: &mut dyn FnMut(u32) -> u32) -> Vec<u32>;
+pub struct GenerateInput<'a> {
+    pub count: u32,                       // ConstValue daily task number, 4 in 3.4
+    pub rows: &'a Table<DailyTaskRow>, pub sure: &'a BTreeSet<u32>,
+    pub possible: &'a BTreeSet<u32>, pub refresh_times: u32,
+    pub finished_quests: &'a dyn Fn(QuestId) -> bool, pub unlocked_cities: &'a BTreeSet<u32>,
+    pub filter_city: Option<u32>,
+}
+```
+
+1. Refresh on 054 `DailyRefresh` and at login when a boundary passed (official `tryRefresh`):
+   unregister yesterday's scene groups, clear tasks, vars and score state, `generate` in order
+   refresh-times config, sure pool, possible pools, common pool, backup pool, until `count`.
+   Score level is the `DailyTaskLevelExcelConfigData` row for the player level.
+2. Scene tasks (`DAILY_TASK_SCENE`, 435 rows): push intent `RegisterDailyTaskGroups { uid,
+   task_id, groups: newGroupVec, replaces: oldGroupVec, center, enter_distance, exit_distance }`,
+   executed by 032 with 046's `register_daily_task_groups(world, uid, scene, groups)`;
+   `UnregisterDailyTaskGroups` with `unregister_daily_task_groups`. Quest tasks (`DAILY_TASK_QUEST`, 257 rows):
+   058 `accept(questId, AcceptSource::DailyTask)`.
+3. Progress by `finishType` from world events routed by 032 to `daily::on_event(world, player,
+   DailyEvent)`: `MONSTER_NUM`, `MONSTER_ID_NUM`, `MONSTER_CONFIG_NUM` (049 kills inside the
+   task's groups), `GADGET_ID_NUM`, `GADGET_CONFIG_NUM` (048 gadget deaths), `CHEST_CONFIG`,
+   `GATHER`, `CHALLENGE` (047 challenge success). Talk and quest finish come internally. Exec
+   `NOTIFY_DAILY_TASK` finishes the task its quest belongs to.
+4. Finish: state `Finished`, `finished_num += 1`, `DailyTaskProgressNotify`, execute the row's
+   finish actions (`ADD_POSSIBLE_POOL`, `ADD_SURE_POOL`, `SET_VAR`, `INC_VAR`, `DEC_VAR`, each
+   with `VAR_EQ`, `VAR_GT`, `VAR_LT`, `VAR_NE` conds), roll `drop_id` and grant with
+   `DAILY_TASK_HOST` (or `DAILY_TASK_GUEST` in another player's world), unregister its groups.
+   Emit `DailyTaskFinished { uid, task_id }` (watcher `DAILY_TASK`, personal line keys).
+5. Score reward: once 4 are finished the Katheryne claim is a quest of the data; the reward
+   itself (`scoreDropId` of the level row) is granted by `take_score_reward` with
+   `DAILY_TASK_SCORE` and sends `DailyTaskScoreRewardNotify`.
+6. `DailyTaskFilterCityReq { city_id }`: city not unlocked is `DAILY_TASK_FILTER_CITY_NOT_OPEN`.
+   In co-op the host's tasks are shown to guests with `WorldOwnerDailyTaskNotify` (M6).
+
+### Random tasks (`rand_task.rs`)
+
+The official component only counts rewards (`PlayerRandTaskCompBin { last_reward_time,
+reward_num }`); encounters are world-side scene content. Here: `RandTasks { reward_num,
+last_reward: UnixMillis }`, `can_reward(world, player) -> bool` against the daily cap of
+`RandTaskLevelConfigData` (agent, verify), `on_finished(world, player, rand_task_id)` called by
+the seam when 046 reports the encounter group cleared, which grants `RandTaskRewardConfigData`
+items with `RAND_TASK_HOST`. Spawning is intent `SpawnRandTask { uid, rand_task_id }`, blocked:
+046 has no random task spawn, since no local data maps a random task id to its groups.
+`AddRandTaskInfoNotify` and `RemoveRandTaskInfoNotify` are world-side packets. M8+.
+
+### Story co-op (`coop.rs`)
+
+State machines (official enums, proto values):
+
+```rust
+pub enum ChapterState { Close = 0, CondNotMeet = 1, CondMeet = 2, Accept = 3 }
+pub enum PointState { Unstarted = 0, Started = 1, Finished = 2 }
+pub enum MainCoopStatus { Invalid = 0, Running = 1, Finished = 2 }
+
+pub struct CoopChapter { pub id: u32, pub state: ChapterState, pub viewed: Viewed,
+                         pub finished_ends: BTreeSet<u32>, pub rewards_taken: BTreeSet<u32> }
+pub struct CoopPoint { pub id: u32, pub state: PointState, pub self_confidence: u32 }
+pub struct MainCoop { pub id: u32, pub status: MainCoopStatus, pub save_points: Vec<u32>,
+                      pub normal_vars: BTreeMap<u32, i32>, pub temp_vars: BTreeMap<u32, i32>,
+                      pub seen_endings: BTreeMap<u32, u32>, pub confidence: u32 }
+#[derive(Component, Default)]
+pub struct CoopBook { chapters: BTreeMap<u32, CoopChapter>, points: BTreeMap<u32, CoopPoint>,
+                      mains: BTreeMap<u32, MainCoop>, current: Option<u32> }
+pub enum Viewed { No, Yes }
+```
+
+- Chapter: `Close` until its open conds (`COOP_COND_PLAYER_LEVEL`, `FINISH_QUEST`,
+  `AVATAR_FETTER_LEVEL`, `COOP_POINT_FINISH`, `CHAPTER_END_FINISH_COUNT`,
+  `CHAPTER_END_ALL_FINISH`) are evaluated; `CondNotMeet` or `CondMeet` by them; `Accept` after
+  `UnlockCoopChapterReq` pays `openMaterialId` x `openMaterialNum` (`UNLOCK_COOP_CHAPTER`).
+  Rechecked on level up, quest finish, fetter level up, point finish (official
+  `refreshChapterConds`). The 7.2 rows carry `unlockCond` names; conds outside the six are
+  blocked (data report).
+- Point: `StartCoopPointReq { coop_point }` needs the chapter `Accept` and the point reachable
+  from a finished point's `postPointList` (`COOP_POINT_LOCKED`); it accepts `acceptQuest`
+  (`AcceptSource::Coop`), state `Started`, main coop `Running`, emit `MainCoopStarted`. Quests
+  of a running coop may not start outside it (`canAcceptCoopPointNormalQuest`, 058 accept step 1).
+- Save points: `SaveMainCoopReq { id, self_confidence, normal_var_map, temp_var_map }` appends
+  the client's save point and vars; internal trigger `CoopPoint { coop, point }` drives
+  `MAIN_COOP_ENTER_SAVE_POINT` and `MAIN_COOP_ENTER_ANY_SAVE_POINT`. `FinishMainCoopReq { id,
+  ending_save_point_id }` sets `Finished`, records the ending, point `Finished`, and starts post
+  points' availability. Exec `FAIL_MAINCOOP` and `CancelCoopTaskReq` reset the point to
+  `Unstarted`, roll back its quests (058 `CancelParent`), keep save points (official
+  `tryFailMainCoop`, `onRollbackResetProgress`).
+- Rewards: `TakeCoopRewardReq` grants the `CoopRewardExcelConfigData` row once
+  (`COOP_REWARD_HAS_TAKEN`, `TAKE_COOP_REWARD`). `SetCoopChapterViewedReq` sets `Viewed::Yes`.
+- Data: `BinOutput/Coop` holds the per-coop graphs and is fully obfuscated in animegamedata2; only
+  the excel tables are usable, and they cannot drive endings. Hangouts are blocked until 018's
+  name map names the graph keys: `StartCoopPointReq` answers `COOP_POINT_LOCKED` and chapters
+  stay `CondNotMeet`.
+
+### Personal lines (`personal_line.rs`)
+
+```rust
+#[derive(Component, Default)]
+pub struct PersonalLines { pub(crate) unlocked: BTreeSet<u32>, pub(crate) daily_finished: u32 }
+pub fn unlock(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode>;
+pub fn redeem_key(world: &mut World, player: Entity) -> Result<(), Retcode>;
+```
+
+- `UnlockPersonalLineReq { personal_line_id }`: in order, open state off
+  (`PERSONAL_LINE_OPEN_STATE_OFF`), level below the chapter's need
+  (`PERSONAL_LINE_LEVEL_NOT_ENOUGH`), a `preQuestId` not finished
+  (`PERSONAL_LINE_PRE_QUEST_NOT_FINISH`), no key (`LEGENDARY_KEY_NOT_ENOUGH`); then pay one key
+  (`UNLOCK_PERSON_LINE`), insert, accept `startQuestId` (`AcceptSource::PersonalLine`), accept
+  checks for `PERSONAL_LINE_UNLOCK`, `PersonalLineNewUnlockNotify`.
+- Keys: `DailyTaskFinished` increments `daily_finished`; `RedeemLegendaryKeyReq` turns the
+  constant number of finished commissions into one key (`DAILY_TASK_EXCHANGE_LEGENDARY_KEY`),
+  `DAILY_TASK_NOT_ENOUGH_TO_REDEEM` when short, `LEGENDARY_KEY_EXCEED_LIMIT` at the cap (official
+  `redeemLegendaryKey`; the constant's 7.2 row name is a data gap).
+- `PersonalLineAllDataReq` answers with the unlocked set, the key progress and which lines are
+  unlockable.
+
+### Events this plan publishes for quest and watchers
+
+Internal to quest (059 `InternalTrigger`): `Talk`, `Giving`, `Bargain`, `CoopPoint`. Published
+(mechanism 1, for watcher 061 and leaves through the seam):
+`TalkFinished { uid, talk_id }`, `ItemGivingFinished { uid, giving_id }`,
+`BargainFinished { uid, bargain_id, outcome }`, `DailyTaskFinished { uid, task_id }`,
+`DailyTaskVarChanged { uid, task_id, index, value }`, `MainCoopStarted { uid, coop_id }`,
+`MainCoopSavePoint { uid, coop_id, point }`, `MainCoopFinished { uid, coop_id, ending }`,
+`PersonalLineUnlocked { uid, id }`.
+
+### Login burst
+
+| Rank | Messages |
+|---|---|
+| 800 | `FinishedTalkIdListNotify`, `MetNpcIdListNotify` |
+| 1700 | `DailyTaskDataNotify`, `DailyTaskUnlockedCitiesNotify` |
+| 2000 | `GivingRecordNotify` |
+| 4100 | `AllCoopInfoNotify`, `MainCoopUpdateNotify` for the running coop |
+
+Personal lines are fetched by request, not pushed (agent, verify against the 3.4
+`PlayerPersonalLineComp`, which has no `notifyAllData`).
+
+## Persistence
+
+All scope `Player`, version 1, `changed_on_root::<C>`; messages in the crate's `proto/save.proto`.
+
+| Tag | Component | Message |
+|---|---|---|
+| `player-quest/talks` | `TalkBook` | `TalkCompBin { repeated uint32 finished = 1; repeated uint32 met_npcs = 2; }` |
+| `player-quest/givings` | `Givings` | `GivingCompBin { repeated GivingRecordBin records = 1; }` |
+| `player-quest/daily-tasks` | `DailyTasks` | `DailyTaskCompBin` (fields mirror the struct) |
+| `player-quest/rand-tasks` | `RandTasks` | `RandTaskCompBin { uint32 reward_num = 1; fixed64 last_reward_ms = 2; }` |
+| `player-quest/coop` | `CoopBook` | `CoopCompBin { chapters = 1; points = 2; mains = 3; uint32 current = 4; }` |
+| `player-quest/personal-lines` | `PersonalLines` | `PersonalLineCompBin { repeated uint32 unlocked = 1; uint32 daily_finished = 2; }` |
+
+`GivingRecordBin { uint32 id = 1; uint32 state = 2; uint32 last_group = 3; uint32 group_id = 4;
+uint32 config_id = 5; map<uint32, uint32> materials = 6; }`. Runtime only: `TalkBook.current`,
+`cond_meet`, `Bargains`. A daily task id or giving id missing from the pack is dropped on load
+with `warn!`. The messages are entered in the crate's own `proto/schema.lock` (010).
+
+## Events and intents
+
+- Published: the list above.
+- Consumed: `PlayerEvent` (`LevelUp`, `DailyRefresh`, `FetterLevelUp`); 058 quest events
+  (internal); `daily::on_event` and `rand_task::on_finished` called by 032 routes.
+- Intents (new, executed by 032 unless noted): `SetGadgetState` (048),
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups { uid, task_id }` (046's
+  `register_daily_task_groups`, `unregister_daily_task_groups`), `SpawnRandTask` (blocked, no
+  executor in 046), and 054's `TransferPlayer`.
+
+## Packets
+
+Handled (`on_request` unless noted): `NpcTalkReq` (through the seam), `MeetNpcReq` (`on_notify`,
+adds to `met_npcs`), `BargainOfferPriceReq`, `GetBargainDataReq`, `GetAllActivatedBargainDataReq`,
+`ItemGivingReq`, `TakeBackGivingItemReq`, `DailyTaskFilterCityReq`, `StartCoopPointReq`,
+`SaveMainCoopReq`, `FinishMainCoopReq`, `CancelCoopTaskReq`, `UnlockCoopChapterReq`,
+`TakeCoopRewardReq`, `SaveCoopDialogReq`, `SetCoopChapterViewedReq`, `UnlockPersonalLineReq`,
+`RedeemLegendaryKeyReq`, `PersonalLineAllDataReq`. Sent: the burst messages; `NpcTalkRsp`;
+`ServerCondMeetQuestListUpdateNotify`; `BargainStartNotify`, `BargainTerminateNotify`;
+`GivingRecordChangeNotify`; `DailyTaskProgressNotify`, `DailyTaskScoreRewardNotify`;
+`MainCoopUpdateNotify`, `CoopPointUpdateNotify`, `CoopChapterUpdateNotify`,
+`CoopProgressUpdateNotify`, `MainCoopFailNotify`; `PersonalLineNewUnlockNotify`.
+
+Orderings: `NpcTalkRsp` after the quest notifies its execs caused (a talk that finishes a quest
+shows `QuestListUpdateNotify` first); `ItemGivingRsp` after the item removal notifies and the
+quest notifies; `DailyTaskProgressNotify` before the reward's item notifies.
+
+## Data
+
+| Table | Source | 7.2 status |
+|---|---|---|
+| `TalkExcelConfigData_0`, `_1` | animegamedata2 | present, 22,849 rows in `_0`; merged by 018 |
+| `NpcFirstMetExcelConfigData` | animegamedata2 | present, 167 rows |
+| `BargainExcelConfigData` | animegamedata2 | present, 11 rows |
+| `GivingExcelConfigData`, `GivingGroupExcelConfigData` | animegamedata2 | present, 815 and 652 rows; two scrambled keys unused |
+| `DailyTaskExcelConfigData`, `DailyTaskLevelExcelConfigData`, `DailyTaskRewardExcelConfigData` | animegamedata2 | present, 692, 12 and 3 rows |
+| daily task pools (sure, possible, common, backup, refresh times) | not in animegamedata2 under a readable name | blocked: commissions issue nothing until found or seeded as a fan-made overlay |
+| `RandTaskExcelConfigData`, `RandTaskLevelConfigData`, `RandTaskRewardConfigData` | animegamedata2 | present, 34 rows |
+| `MainCoopExcelConfigData`, `CoopChapterExcelConfigData`, `CoopPointExcelConfigData`, `CoopRewardExcelConfigData` | animegamedata2 | present, 19, 19 and 415 rows |
+| `BinOutput/Coop` | animegamedata2 | 19 files, keys scrambled: hangouts blocked |
+| `PersonalLineExcelConfigData` | animegamedata2 | present, 49 rows; two scrambled keys unused |
+| legendary key constant | `ConstValueExcelConfigData` | row name unknown: gap |
+
+## Tests
+
+Unit tests:
+
+- `talk.rs`: `a_talk_runs_its_finish_execs_in_order`, `only_save_talk_id_marks_a_talk_finished`,
+  `a_talk_is_not_refused_for_its_begin_conditions`,
+  `an_unknown_talk_is_refused_and_changes_nothing`,
+  `the_server_cond_meet_list_sends_only_the_difference`,
+  `a_talk_completing_a_quest_responds_after_the_quest_notify`.
+- `bargain.rs`: one test per branch of `offer` once transcribed, plus
+  `an_offer_on_an_inactive_bargain_is_refused`.
+- `giving.rs`: `exact_giving_rejects_extra_items`, `group_giving_needs_one_whole_group`,
+  `vague_group_giving_counts_items_from_one_group`, `a_finished_giving_refuses_unless_repeatable`,
+  `take_back_returns_the_recorded_materials`.
+- `daily/refresh.rs`: `generate_takes_sure_pool_tasks_before_common_ones`,
+  `generate_never_exceeds_the_daily_count`, `generate_skips_tasks_of_locked_cities`,
+  `a_filtered_city_is_preferred`.
+- `daily/mod.rs`: `monster_kills_outside_the_task_groups_do_not_count`,
+  `finish_actions_add_to_the_sure_pool`, `a_guest_finish_grants_with_the_guest_reason`.
+- `coop.rs`: `a_chapter_moves_to_cond_meet_when_its_conds_hold`,
+  `a_point_is_locked_until_a_previous_point_finishes`,
+  `failing_a_main_coop_resets_the_point_and_keeps_save_points`,
+  `a_coop_reward_is_granted_once`.
+- `personal_line.rs`: `unlock_checks_level_then_pre_quests_then_keys`,
+  `redeeming_needs_enough_finished_commissions`.
+- `persist_tasks.rs`: one round-trip test per tag.
+
+In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDEX.md`:
+
+- [ ] **In-game:** talk to a quest NPC whose dialogue finishes the step; the dialogue plays to the
+  end and the quest advances.
+- [ ] **In-game:** walk up to an NPC that offers a quest by talk; the talk option shows, and
+  choosing it starts the quest.
+- [ ] **In-game:** hand items to an NPC in a quest that asks for them; wrong items are refused
+  with the NPC's mistake line, the right ones finish the step and leave the bag.
+- [ ] **In-game:** after the daily reset, open the commission list while commissions are
+  blocked; it opens empty and the menu does not hang.
+- [ ] **In-game:** start a hangout event while hangouts are blocked; the client gets
+  `COOP_POINT_LOCKED` and the hangout page stays usable.
+- [ ] **In-game:** redeem a story key after enough commissions and unlock a story quest; the key
+  count drops and the story quest starts.
+- [ ] **In-game:** log out in the middle of a bargain and log back in; the bargain is gone and the
+  quest step is back at the point that starts it.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/talk/player_talk_comp.cpp` (`onTalk`, `execTalk`,
+  `tryAddFisrtMetNpc`, `notifyAllData`), `gameserver/src/player/talk/bargain.cpp` (`activate`,
+  `offerPrice`, `terminate`), `gameserver/src/player/giving/player_giving_comp.cpp`
+  (`onItemGivingReq`, `onTakeBackGivingItemReq`, `activeGadgetItemGiving`),
+  `gameserver/src/player/player_daily_task_comp.cpp` (`generateDailyTask`, the `chooseTaskFrom*`
+  functions, `onMonsterDie`, `execFinishAction`, `onDailyTaskFinish`, `takeScoreReward`),
+  `gameserver/src/player/rand_task/player_rand_task_comp.cpp`,
+  `gameserver/src/player/coop/player_coop_comp.cpp` (`refreshChapterConds`, `startCoopPoint`,
+  `saveMainCoop`, `finishMainCoop`, `tryFailMainCoop`, `canAcceptCoopPointNormalQuest`),
+  `gameserver/src/player/personal_line/player_personal_line_comp.cpp` (`unlockPersonalLine`,
+  `redeemLegendaryKey`, `onDailyTaskRewardEvent`),
+  `gameserver/src/player/quest/player_quest_comp.cpp` (`updateServerCondMeetStatus`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/talk/TalkManager.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerNpcTalkReq.java`,
+  `src/main/java/emu/grasscutter/game/player/PlayerProgressManager.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/talk/` and its giving and daily task managers.
+- animegamedata2: the tables in Data.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_npc.proto`, `cmd_quest.proto`,
+  `cmd_coop.proto`, `retcode.proto`.
+
+## Tasks
+
+- [ ] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
+- [ ] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; seam handler task
+  for 032.
+- [ ] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
+- [ ] `giving.rs`: `check_offer` tests, then the request handlers.
+- [ ] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
+- [ ] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
+- [ ] `coop.rs`: state machine tests, then handlers.
+- [ ] `personal_line.rs`, `rand_task.rs`: tests, then code.
+- [ ] `persist_tasks.rs` and messages: round-trip tests, then entries; burst hooks.
+- [ ] Wire 059's M5+ handlers to these modules; record the in-game items; full gate.
+
+## Open questions
+
+None.

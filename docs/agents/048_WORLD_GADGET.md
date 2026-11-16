@@ -1,0 +1,846 @@
+# Human - World Gadget
+
+"World / player / features"
+
+"Official model"
+
+"Pure logic, outbox + events"
+
+"One entity, components from both sides"
+
+"World first"
+
+"Own resource pack repo"
+
+- Gadget states missing from 3.4: "Recover from client if possible. Use Grasscutter's values as a
+  fallback. Verify in-game."
+- Interaction distance: "Client-sided value. Recover from client. (I think the interaction
+  distance is 8m, so use this as a default)"
+
+---
+
+# Agent - World Gadget
+
+## Scope
+
+Builds the gadget half of `crates/open-shen-world-gadget`: the gadget entity kind, its core
+components and state machine, the classification of every official gadget component, the
+interaction flow behind `GadgetInteractReq` (check, outcome, cost and reward through a 032
+transaction), chests, world drops and pickup, gather points and their respawn, worktops and
+options, platforms on routes, avatar and monster weapon gadgets, gadgets created by clients
+(`EvtCreateGadgetNotify`), and the persisted gadget parts of a group.
+
+Left to other plans: the monster and NPC kinds in the same crate (`049_WORLD_MONSTER_NPC`); what
+spawns a group member and when (`046_WORLD_GROUP`, which calls the builders registered here);
+paying costs and granting items (player-core through the seam, `032_GAME_SEAM`, `055_PLAYER_ITEM`);
+gadget HP and fight properties (`042_WORLD_COMBAT_PROPS`); abilities on gadgets (`044`, `045`);
+gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home gadgets (`052`).
+
+## Depends on
+
+- `046_WORLD_GROUP`: `FromGroup`, `GroupMembers`, `MemberKind`, `MemberBuilders`, `SpawnSpec`,
+  `SpawnSource`, `RemoveMode`, `raise`, `GroupEvent`, `GroupTarget`, `EventType`,
+  `on_member_died`, `DeathKind`, `GroupRecords`, `ScriptVm`, `SANDBOX_TABLES`.
+- `019_LUA`: `GadgetScript`, `ConstTable`, `ChunkKey::Gadget`, `TableReader`.
+- `020_ECS_CORE`: `Outbox`, `Recipient`, `emit`, `Event`, `Timers`, `WorldRng`, `GameData`,
+  `PlayerIndex`, `Equipment`, `EquipSummary`, `Avatar`, `ChildOf`, `Registrar::persist`.
+- `021_ECS_PERSIST_MOVE`: `PersistEntry`, `PersistScope::Group`, `SaveCx`, `DirtyCx`.
+- `017_RESOURCES_TABLES`: `GadgetRow`, `GatherRow`, `GadgetInteractRow`, `MaterialRow`
+  (`gadgetId` for drop appearance), `drop::roll`, `reward::items`; new rows listed under Data.
+- `003_TYPES`: `GadgetId`, `ItemId`, `ItemCount`, `DropId`, `RewardId`, `ConfigId`, `EntityId`,
+  `EntityCategory`, `Uid`, `PeerId`, `Guid`, `Retcode`, `Vec3`. This plan adds to 003's retcode
+  list the base names it uses: `ENTITY_NOT_EXIST`, `DISTANCE_LONG`, `GADGET_NOT_INTERACTIVE`,
+  `GADGET_NOT_GATHERABLE`, `CHEST_IS_LOCKED`, `WORKTOP_OPTION_NOT_EXIST`,
+  `GADGET_INTERACT_COND_NOT_MEET`, `MP_NOT_IN_MY_WORLD`.
+- `039_WORLD_SCENE_CORE`: `InScene { scene, id }`, `Transform`, `SceneRoot`, `WorldState.owner`,
+  `spawn_entities(world, Vec<(Option<Entity>, SpawnSpec)>, VisionContext)`, `despawn_entities`,
+  `SpawnSpec { scene, category, transform, visibility, authority, id }`, `SpawnId::{Allocate,
+  FromClient, Reserved}`, `VisionContext { kind: VisionType, param }`, `AuthorityRule`,
+  `InfoHooks::entity`, `SceneLayouts`, `players_in_scene`.
+- `040_WORLD_SCENE_AOI`: `Visibility::{Range, OwnerOnly { uid, level }}`, `VisionLevel`,
+  `viewers_of`, `GroupVisionType`.
+- `055_PLAYER_ITEM` (through the seam): `check_loose` and `grant` for world pickups.
+- `057_PLAYER_TEAM_PROGRESS` (through the seam): `dungeon_records::is_weekly_boss_chest`,
+  `WeeklyBossRules`, `weekly_boss_cost`.
+- `041_WORLD_SCENE_ENTER`: `OnField { slot, weapon_id }`, `CurrentAvatar`, `in_own_main_world`.
+- `042_WORLD_COMBAT_PROPS`: `CreatureLevel(pub u32)` on creatures, `FightProps` inserted by
+  `init_gadget_props(world, entity, &GadgetRow, level)`, `CombatSet::Recalc`; 043's event
+  `CreatureDied { entity, scene, killer, killer_entity, reason, attack_tag }`.
+- `044_WORLD_ABILITY_RUNTIME` and `045_WORLD_ABILITY_ACTIONS`: `Executors`, `ActionCtx`,
+  `MixinCtx`, `MixinHooks`, `ActionKind`, `MixinKind`, `ConfigAction`, `ConfigMixin`,
+  `ExecError`, the intent `SpawnTrifles`, `init_creature_abilities`, `AbilitySet`.
+- `049_WORLD_MONSTER_NPC` (same crate): `SpawnLevelOverride` on a scene.
+- `022_SERVER_FACADE`: the `[game.world.drop]` config section (`max_split_count`).
+- `003_TYPES`: `EntityId::is_client_allocated()`, decoded per version at the gate.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-gadget/src/
+  lib.rs           PLUGIN, init_world (MemberBuilders, GADGET_STATE table)
+  consts.rs        GadgetState, GadgetType, GadgetBornType, constant tables
+  gadget.rs        Gadget, GadgetStateComp, Interactable, TalkState, spawn_gadget, scene info
+  state.rs         set_state, set_interactable, revert_to_script
+  interact/mod.rs  InteractOp, InteractPlan, InteractReward, InteractCost, plan, apply
+  interact/check.rs  shared checks (visibility, distance, guest, oneoff)
+  chest.rs         Chest component, chest plan and apply
+  gather.rs        Gather component, gather plan and apply, respawn pass
+  trifle.rs        Trifle (world drop item), spawn_world_drops, pickup, expiry
+  worktop.rs       Worktop, set_options, del_option, SelectWorktopOptionReq
+  platform.rs      Platform, route start, stop, change; route data
+  weapon.rs        WeaponGadget, spawn_field_weapons, respawn_weapon_gadget, despawn_field_weapons,
+                   monster weapons
+  client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
+  death.rs         gadget death pipeline
+  ability.rs       045 action executors and mixin hooks for gadget kinds, the SpawnTrifles executor
+  persist.rs       GADGET_PARTS entry and payloads
+  error.rs         GadgetError, SpawnError
+  monster/, npc/   049
+```
+
+### Constants
+
+```rust
+pub const GADGET_STATE: ConstTable;   // values below
+pub const GADGET_BORN_TYPE: ConstTable;   // NONE 0, IN_AIR 1, PLAYER 2, MONSTER_HIT 3,
+                                          // MONSTER_DIE 4, GADGET 5, GROUND 6
+pub const ROUTE_TYPE: ConstTable;     // OneWay, Round, Reciprocate: values from 7.2 route data
+```
+
+`GadgetState` values: official 3.4 table `Default` 0, `GatherDrop` 1, `ChestLocked` 101,
+`ChestOpened` 102, `ChestTrap` 103, `ChestBramble` 104, `ChestFrozen` 105, `ChestRock` 106,
+`ExcitedState` 200, `GearStart` 201, `GearStop` 202, `DestroyState` 300, `CrystalExplode` 303,
+`CrystalDrain` 304, `StatueActive` 401. The 7.1-era scripts also use `GearAction1` 203,
+`GearAction2` 204, `CrystalResonate1` 301, `CrystalResonate2` 302, `Action01` 901, `Action02` 902,
+`Action03` 903, absent from the 3.4 table. Their 7.2 values are recovered from the 7.2 client (its
+gadget state enum, by runtime inspection or static analysis); until then the values above, taken
+from Grasscutter's table, are the fallback, and each is verified in-game on a gear puzzle.
+Any other member reads as `UNKNOWN_CONSTANT` (019). States stay a plain `u32` on the wire and in
+components: scripts set arbitrary numbers and the client animates them.
+
+### Classification of the official gadget components
+
+Attachment follows official `EntityMgr::addGadgetComp`: by `interactId`, `route_id`, gather
+config, ability-gadget parameters, then by the excel `type`. Each row: official component,
+attached for, Open Shen milestone and owner.
+
+- `GadgetInteractComp`, any gadget with `interact_id` (`GadgetInteractExcelConfigData`): M2, here.
+- `ChestComp`, type `Chest`: M2, here. `BossChestComp`, chest with `boss_chest`: M3, here (resin
+  cost through 032). `BlossomChestComp`, `is_blossom_chest`: M8, here, scheduling in
+  `069_FEATURE_EXPLORATION`.
+- `GatherComp`, gather gadgets (`GatherObject`, `point_type`): M2, here.
+- `WorktopComp`, type `Worktop`, also on `SealGadget` and `CoinCollectLevelGadget`: M2, here.
+- `PlatformComp`, any gadget with `route_id` (type `Platform` is the common case): M2, here.
+- `GearComp`, type `Gear`: M2, here (state only).
+- `TrifleComp`, world drop items (`DropItem`): M3, here.
+- `GadgetClientComp`, gadgets created by `EvtCreateGadgetNotify`: M3, here.
+- `GadgetAbilityComp`, server-created ability gadgets: M3, here with 044.
+- `CrystalComp`, type `ElemCrystal`: M3, here (energy through 042).
+- `GadgetGeneralRewardComp`, type `GeneralRewardPoint` (world boss rewards): M3, here.
+- `StatueComp`, type `RewardStatue` (domain reward): M7, here, settle in 050.
+- `QuestGadgetComp`, type `QuestGadget`: M5, here, quest hooks through the seam.
+- `UIInteractComp`, type `UIInteractGadget`: M5, here.
+- `GadgetViewComp`, type `ViewPoint`: M5, here; exploration progress in 069.
+- `GadgetEnvAnimalComp`, type `EnvAnimal`: M4, here with 049's env animals.
+- `GadgetVehicleComp`, type `Vehicle`: M8, here.
+- `MassiveEntity` (non-component): M8, here.
+- `WeaponGadget`, `AvatarWeaponGadget`, `MonsterWeaponGadget` (non-component entity classes):
+  M1 for avatar weapons (avatar appear carries the weapon entity), M2 for monster weapons, here.
+- `GadgetSealComp` and its three seal battles, `GadgetPlayComp` and `GadgetCruciblePlay`,
+  `MpPlayRewardComp` (type `MpPlayRewardPoint`): M8, `051_WORLD_PLAY`.
+- `HomeGatherComp`: `052_WORLD_HOME`.
+- `OfferingComp` (type `OfferingGadget`), `DeshretObeliskComp`: M8, component here, progress in
+  `069_FEATURE_EXPLORATION`.
+- `MiracleRingComp`, `WidgetGadgetComp` (type `WidgetGadget`): M8, component here, owner
+  `072_FEATURE_WIDGET`.
+- `FishPoolComp` (type `FishPool`, fish rods): M8, component here, fishing rules in a feature plan.
+- `CustomGadgetComp`, `FoundationComp`, `EchoShellComp`, `ScreenComp`, `NightCrowComp`,
+  `RoguelikeOperatorComp`, `ActivityInteractComp`, `CoinCollectOperatorComp`: M8+, component
+  here, rules in `062_FEATURE_ACTIVITY` or the activity's plan.
+
+A gadget whose type has no built component spawns as a plain gadget (state, appear, die), so
+the client still sees it; interacting with it returns `Retcode::GADGET_INTERACT_COND_NOT_MEET`.
+
+### Gadget core (`gadget.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct Gadget {
+    pub gadget_id: GadgetId,
+    pub kind: GadgetType,          // excel `type`
+    pub born: GadgetBornType,
+    pub owner: Option<Entity>,     // owner_entity_id
+    pub prop_owner: Option<Entity>,
+    pub script: Option<Arc<GadgetScript>>,   // group gadgets only
+    pub mark_flag: u32,
+    pub interact_id: Option<u32>,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GadgetStateComp(pub u32);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interactable { Enabled, Disabled }
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TalkState(pub u32);
+
+pub struct GadgetSpawn {
+    pub scene: Entity, pub gadget_id: GadgetId, pub pos: Vec3, pub rot: Vec3, pub level: u32,
+    pub born: GadgetBornType, pub state: u32, pub interact: Interactable,
+    pub owner: Option<Entity>, pub script: Option<Arc<GadgetScript>>,
+}
+
+pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError>;
+/// Item effect `SpawnGadget` (032): at the player's current avatar, owned by that player.
+pub fn spawn_at_avatar(world: &mut World, player: Entity, gadget_id: GadgetId)
+    -> Result<Entity, SpawnError>;
+pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInfo>;
+```
+
+`spawn_gadget`:
+
+1. `GadgetRow` must exist (`SpawnError::UnknownGadget`).
+2. Spawn the entity with `Gadget`, `GadgetStateComp`, `Interactable`, `CreatureLevel` and the
+   kind component from the classification above.
+3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { scene, category: Gadget, transform,
+   visibility: Visibility::Range(row.vision_level), authority: AuthorityRule::Viewer, id:
+   SpawnId::Allocate })], VisionContext { kind: VISION_BORN, param: 0 })`: 039 allocates the id,
+   inserts `InScene` and sends the appear batch. An `Err` despawns the entity again
+   (`SpawnError::NoEntityId`).
+4. Fight properties through 042 when the gadget config has HP; abilities through 044's
+   `init_creature_abilities`.
+
+`init_world` registers `scene_gadget_info` (and 049's monster and NPC info builders) in 039's
+`InfoHooks::entity`, so appear notifies carry it.
+
+The group builder (`MemberBuilders::spawn`, registered in `init_world`) turns a `GadgetScript`
+into a `GadgetSpawn`: `state` from the script (absent is `Default`), `interact` from
+`is_enable_interact` (absent is enabled; gather rows with `initDisableInteract` start disabled),
+inserts 040's `GroupVisionType(spec.vision_type)` before step 3 when it is non-zero, then applies
+the group's saved part (persist below), then raises `GADGET_CREATE { param1: config_id,
+source_eid }` to the group.
+
+`scene_gadget_info` fills `gadget_id`, `group_id`, `config_id`, `owner_entity_id`,
+`born_type`, `gadget_state`, `gadget_type` (excel type code), `is_enable_interact`, `interact_id`,
+`mark_flag`, `prop_owner_entity_id`, `authority_peer_id`, and the `content` oneof from the kind
+component: `trifle_item`, `gather_gadget { item_id, is_forbid_guest }`, `worktop { option_list,
+is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`.
+
+### State machine (`state.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateCause { Script, Interact, Revert, Ability }
+
+pub fn set_state(world: &mut World, gadget: Entity, state: u32, cause: StateCause)
+    -> Result<(), GadgetError>;
+pub fn set_interactable(world: &mut World, gadget: Entity, value: Interactable)
+    -> Result<(), GadgetError>;
+pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript);
+```
+
+- Setting the current state is a no-op: no notify, no event (official `tryTriggerStateChangeEvent`
+  fires on change only).
+- On change: write the component, send `GadgetStateNotify { gadget_entity_id, gadget_state,
+  is_enable_interact }` to the gadget's viewers, then raise `GADGET_STATE_CHANGE { param1: new,
+  param2: config_id, param3: old, source_eid }` to its group (Grasscutter and AstaPS pass state and
+  config id in that order; `param3` is agent), then emit `GadgetStateChanged`.
+- `set_interactable` sends the same notify with the unchanged state.
+- `revert_to_script` (046's `revert` builder, used by suite refresh) sets the script state and
+  interactability, clears worktop options to the script's, and stops a started platform.
+- State meaning the server enforces: a chest opens only from `Default` (official
+  `ChestComp::interactCheck`), `ChestLocked` answers `Retcode::CHEST_IS_LOCKED`; everything else
+  is the script's business.
+
+### Interaction (`interact/`)
+
+Handled by 032's `GadgetInteractReq` transaction; this module supplies its check and act halves.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InteractOp { Start, Finish }              // InterOpType
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InteractKind { PickItem, Gather, OpenChest, OpenStatue, Consume, GeneralReward,
+                        View, QuestGadget, UiInteract }   // InteractType, client codes
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InteractCost { pub items: Vec<ItemCount> }    // resin is item 106 (agent)
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InteractReward { None, Drop { drop: DropId, count: u32, owner_items: ItemLimit },
+                          Reward(RewardId), Items(Vec<ItemCount>) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemLimit { None, Chest, Gather, Monster }       // passed to player-core's limits
+
+#[derive(Debug)]
+pub struct InteractPlan {
+    pub uid: Uid,
+    pub gadget: Entity,
+    pub gadget_id: GadgetId,
+    pub kind: InteractKind,
+    pub op: InteractOp,
+    pub cost: Option<InteractCost>,
+    pub reward: InteractReward,
+    pub effect: InteractEffect,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum InteractEffect {
+    None,                                   // a Start op, or a pure acknowledgement
+    SetState { state: u32, interact: Interactable },
+    OpenChest,
+    Gather,
+    PickUp,
+}
+
+pub struct InteractApplied { pub drop_pos: Vec3, pub scene: Entity }
+
+/// The 7.2 client's interaction distance; 8 m until recovered from the client.
+pub const INTERACT_DISTANCE_M: f32 = 8.0;
+
+pub fn plan(world: &World, player: Entity, gadget_entity_id: EntityId, op: InteractOp)
+    -> Result<InteractPlan, Retcode>;
+pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
+```
+
+`plan` runs on `&World` and changes nothing (032 transaction rule). Checks, first failure wins:
+
+1. The entity exists, is a gadget, and is visible to the player: else `Retcode::ENTITY_NOT_EXIST`.
+2. `Interactable::Enabled`: else `Retcode::GADGET_NOT_INTERACTIVE`.
+3. Distance from the player's current avatar to the gadget at most `INTERACT_DISTANCE_M`: else
+   `Retcode::DISTANCE_LONG`, logged with the distance. The bound is the client's own interaction
+   distance, recovered from the 7.2 client; 8 m until it is (human ruling).
+4. The kind's own check: chest (below), gather (below), trifle owner, worktop has no interact.
+5. `GadgetInteractRow` when `interact_id` is set: `isGuestInteract` false refuses guests
+   (`Retcode::MP_NOT_IN_MY_WORLD`); `isMpModeInteract` false refuses while the world is in co-op;
+   `condList` entries the server cannot evaluate yet refuse with
+   `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent: safer than ignoring them); `costItems` become
+   the plan's cost; `actionList` with `INTERACT_ACTION_STATE` becomes `SetState`.
+6. `Start` ops return a plan with `effect: None` and no cost or reward (agent: the client sends
+   `Start` for hold-to-interact; the reward comes with `Finish`).
+
+`apply` writes the effect, never fails, and returns where drops land. Order per kind is given in
+the kind sections. Rolling and granting `reward` is the seam's, after `apply` (032): `Drop` goes
+through `drop::roll(pack, drop, count, player_level, below)` with the plan's `count` (the
+gadget's `drop_count`, 1 when the script gives none) and the interacting player's level,
+`Reward` through `reward::items`, then the seam splits the items (trifle section). World drops,
+chests and gathering are world pickups: the seam checks the batch with 055's `check_loose`,
+which refuses only when a store the batch needs is already full and then sends the full-bag
+notice with `is_drop`, and grants the direct part with `grant` once it passes.
+
+032's worked example names `InteractPlan { gadget, cost: Option<Cost>, reward: RewardId,
+next_state }`; this plan's `InteractCost`, `InteractReward` and `InteractEffect` replace those
+fields (agent; 032 needs the three names updated).
+
+### Chests (`chest.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct Chest { pub drop: Option<DropId>, pub drop_count: u32,   // script's, 1 when absent
+                   pub showcutscene: bool, pub kind: ChestKind }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChestKind { Common, Boss, Blossom }
+```
+
+- Drop id: the script's `chest_drop_id`, else `drop_id`, else `drop_tag` resolved through the
+  overlay's chest drop mapping (017 `Drop` area), else none (agent order, after official
+  `findDropIdCountByFallbackDropIdOrDropTag`).
+- Check: state `Default`; only the world owner opens chests (official `isInMyPlayerWorld`; a guest
+  gets `Retcode::MP_NOT_IN_MY_WORLD`); a one-off chest whose loot is banned by its record gets
+  `Retcode::GADGET_NOT_INTERACTIVE`.
+- Plan: `Drop { drop, count: drop_count, owner_items: ItemLimit::Chest }`.
+- Boss chests (`ChestKind::Boss`) in the open world ask 057's
+  `dungeon_records::is_weekly_boss_chest(rules, None, scene_id, group_id)` through the seam; when
+  it holds, the resin cost is 057's `weekly_boss_cost` (official `BossChestComp::isWeeklyBossChest`
+  and the weekly resin discount). Boss chests in dungeons are 050's, with `Some(dungeon)`.
+- Apply: `set_state(ChestOpened)`, `Interactable::Disabled`, record the chest in
+  `GroupRecords::opened_chests`, then `on_member_died(Killed)` (official
+  `Group::onGroupGadgetDieEvent` on open, so one-off chests stay opened), raise `ANY_GADGET_DIE
+  { param1: config_id }`, emit `ChestOpened`. The opened gadget stays until its group unloads; the
+  client plays the open and fade (agent; verify).
+
+### World drops and pickup (`trifle.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct Trifle { pub item: ItemCount, pub expires_ms: u64 }
+
+pub fn spawn_world_drops(world: &mut World, scene: Entity, pos: Vec3, owners: &[Uid],
+    items: &[ItemCount], born: GadgetBornType) -> Vec<Entity>;
+pub fn split_drops(pack: &ResourcePack, items: Vec<ItemCount>) -> DropSplit;   // pure, tested
+pub struct DropSplit { pub direct: Vec<ItemCount>, pub world: Vec<ItemCount> }
+```
+
+- Official chests and monsters split a roll, and `split_drops` copies it
+  (`DropUtils::dropAndSplitItems`, then `Scene::dropItems` and `Scene::checkIsDirectAddDropItem`):
+  - A material whose row sets `isSplitDrop` (7.2: 287 rows) becomes single-count drops, at most
+    the official `MAX_SPLIT_COUNT` of them, and the rest one more drop. The constant's value is not
+    in the decompiled code; `[game.world.drop] max_split_count` holds it, 10 until it is recovered
+    (agent).
+  - Direct to the bag: items 101, 102 and 105 always (hard-coded in official), and materials whose
+    row sets `autoEnterBag`. That field is hidden in 7.2 (no key by that name in the 7.2 or 7.1
+    data); 018's name map locates it through the 3.4 name, and until then the fan-made
+    `Server/DropMaterial` overlay's `autoPick` (seeded from AstaPS-Resource, as AstaPS uses it)
+    stands in, verified in-game.
+  - Everything else drops in the world, items without a material row (weapons, artifacts)
+    included.
+- Each owner gets its own trifle per world item (official `getDropSurroundPlayers`): one entity
+  per (owner, item), `Visibility::OwnerOnly { uid: owner, level }` (040), gadget id from the
+  item's `MaterialRow.gadget_id`
+  (a material without one goes direct), scattered within 1.5 m of `pos` by `WorldRng` (agent).
+- Pickup is `GadgetInteractReq` with kind `PickItem`: check the owner is the player; plan
+  `Items([item])` with limit `ItemLimit::None` (limits were applied at roll); apply despawns the
+  trifle (`VisionContext { kind: VISION_REMOVE, .. }`).
+- Expiry: 600 s on the wall clock (agent), then despawn.
+
+### Gather points (`gather.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct Gather { pub gather_id: u32, pub item: ItemId, pub forbid_guest: bool,
+                    pub refresh_id: Option<u32>, pub save: GatherSave }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GatherSave { Low, High, None }     // GatherExcel saveType
+
+pub fn gather_row_for(pack: &ResourcePack, gadget: GadgetId, point_type: Option<u32>)
+    -> Option<&GatherRow>;
+pub fn respawn_due_gathers(world: &mut World);   // tick system, every 60 s (agent)
+```
+
+- A gadget is a gather point when a `GatherRow` matches its `point_type` (group script) or its
+  gadget id. 7.2 has 763 rows.
+- Check: `forbid_guest` refuses guests (`Retcode::GADGET_NOT_GATHERABLE`); a banned one-off loot
+  record refuses the same way.
+- Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
+  seam grants it through `check_loose` and `grant`.
+- Apply, in the official `GatherComp` order: record `gather_refresh[config] = now` in the group's
+  records; the gadget dies through `death.rs` with `DieCause::Gathered` (records, `ANY_GADGET_DIE`,
+  `VISION_DIE`, no drops; official `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`);
+  then raise `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both
+  events, `ANY_GADGET_DIE` first.
+- Respawn: at group load (official `refreshDeletedGatherInfo`) and every 60 s for loaded groups,
+  a gathered point whose `refresh_id` period (`RefreshPolicyExcelConfigData`) has elapsed is
+  spawned again and its record cleared. No `refresh_id` respawns at the group's next refresh.
+
+### Worktops (`worktop.rs`)
+
+```rust
+#[derive(Component, Clone, Debug, Default)]
+pub struct Worktop { pub options: BTreeSet<u32>, pub guest_can_operate: bool }
+
+pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result<(), GadgetError>;
+pub fn del_option(world: &mut World, gadget: Entity, option: u32) -> Result<(), GadgetError>;
+fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionReq)
+    -> SelectWorktopOptionRsp;
+```
+
+- `set_options` adds (official `SetWorktopOptionsByGroupId` appends) and `del_option` removes;
+  each sends `WorktopOptionNotify { gadget_entity_id, option_list }` to viewers when the set
+  changed.
+- `SelectWorktopOptionReq`: the gadget must be visible, a worktop, and hold the option, else
+  `Retcode::WORKTOP_OPTION_NOT_EXIST`; a guest needs `guest_can_operate`. Then raise
+  `SELECT_OPTION { param1: config_id, param2: option, uid }` and emit `WorktopSelected`. The
+  response comes after the triggers' notifies (`on_request`).
+
+### Platforms (`platform.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct Platform { pub route_id: u32, pub state: PlatformRun, pub start_index: u32,
+                      pub start_scene_ms: u64, pub point_array: bool }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlatformRun { Stopped, Running }
+
+pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
+pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
+pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(), GadgetError>;
+```
+
+- `start` and `stop` send `PlatformStartRouteNotify` and `PlatformStopRouteNotify` with the
+  platform info (route id, start index, start scene time) to the scene; `set_route` sends
+  `PlatformChangeRouteNotify`. A script `start_route = true` starts at spawn.
+- Reach events: `PLATFORM_REACH_POINT { param1: config_id, param2: route_id, param3: point }` is
+  raised by a scene-clock timer per route point (official `PlatformComp`); the route timings need
+  the scene route binout, which is hash-named in animegamedata2 and needs 018's name map, so
+  reach points are blocked on data (M2 ships start, stop and route change only).
+  `AVATAR_NEAR_PLATFORM` and `PLATFORM_ARRIVAL` come from `ClientScriptEventNotify` (046 forwards)
+  and are raised with the client's params.
+
+### Weapon gadgets (`weapon.rs`)
+
+```rust
+#[derive(Component, Clone, Copy, Debug)]
+pub struct WeaponGadget { pub weapon_id: ItemId, pub item: Option<Entity>, pub holder: Entity }
+
+/// React system on Added<OnField> (041): the weapon under the id 041 allocated.
+pub fn spawn_field_weapons(added: Query<(Entity, &OnField), Added<OnField>>, ..);
+pub fn respawn_weapon_gadget(changed: Query<(Entity, &Equipment), Changed<Equipment>>, ..);
+/// React system on RemovedComponents<OnField>: despawns the avatar's weapon entity.
+pub fn despawn_field_weapons(removed: RemovedComponents<OnField>, ..);
+pub fn weapon_scene_info(world: &World, weapon: Entity) -> Option<SceneWeaponInfo>;
+```
+
+- A weapon entity has category `Weapon`, `ChildOf(avatar)` (020 rule) and no `ObjectGuid`, so 021
+  skips it; it is rebuilt from `Equipment` and `EquipSummary` on every scene entry.
+  `spawn_field_weapons` spawns it with `SpawnSpec { category: Weapon, visibility:
+  Visibility::Hidden, id: SpawnId::Reserved(on_field.weapon_id), .. }` in the same settle as
+  041's `join_scene`, before the view activates (041 allocates the id so its burst can name it;
+  world-scene never calls this crate).
+- `respawn_weapon_gadget`, react schedule, `Phase::World`, `.before(CombatSet::Recalc)` and
+  before 044's ability sync (032 order): despawn the old weapon entity, spawn the new one under
+  the same reserved id, send `AvatarEquipChangeNotify` to the scene when the avatar is on the
+  field.
+- Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
+  `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
+
+### Client-created gadgets (`client.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct ClientGadget { pub creator: Uid, pub config_id: u32, pub guid: u64,
+                          pub owner: Option<Entity>, pub camp_id: u32, pub camp_type: u32,
+                          pub life: ClientGadgetLife }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientGadgetLife { UntilDestroyed, ByOwner }
+
+#[derive(Component, Default)]
+pub struct CreatedGadgets(pub BTreeSet<Entity>);   // on the creating player
+
+fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify);
+fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroyGadgetNotify);
+pub fn destroy_created_by(world: &mut World, player: Entity);   // leave scene, disconnect
+```
+
+`EvtCreateGadgetNotify` (ability bullets, elemental fields, summons; official
+`FightHandler::onEvtCreateGadgetNotify`):
+
+1. `init_pos` and `init_euler_angles` are finite; the sender has a current scene; `init_pos` is
+   inside the scene's bounds (`SceneScript`
+   `begin_pos` and `size`); `config_id` names a gadget config; else drop with a throttled
+   `warn!`.
+2. `entity_id` is the client's own and is kept, never remapped (official): it must be non-zero,
+   free in the scene (`EntityIndex`), and marked as client-allocated. 3.4 marks it with non-zero
+   bits above its 24-bit layout (`entity_id >> 29`); the gate's per-version decoder exposes the mark
+   as `EntityId::is_client_allocated()` (003), and the 7.2 mark is recovered from the 7.2 client's
+   local id allocator by runtime inspection or static analysis. Until it is recovered, any free id
+   of category `Gadget` is accepted. Anything else is dropped with a throttled `warn!`.
+3. The owner entity, when given, is looked up among living and dead entities of the scene
+   (official `findEntityWithDead`). `is_true_life_time_by_owner` sets `ByOwner`; when that owner is
+   missing or not alive, push `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's
+   players (official). `sight_group_with_owner` gives the gadget `Visibility::WithOwner(owner)`
+   (040), else `Range` of its vision level.
+4. Level by the gadget config's `levelOption` (official): 3 the owner creature's level, 1 the
+   dungeon revise level (the scene's `SpawnLevelOverride`, 049; 050 sets it), 2 the world level,
+   anything else the config's own `level`.
+5. Spawn with `GadgetBornType::Player`, `SpawnSpec { id: SpawnId::FromClient(entity_id),
+   authority: AuthorityRule::Owner(sender), .. }`, `ClientGadget`, add to the sender's
+   `CreatedGadgets`.
+6. Forward the notify unchanged to the other players of the scene (`Recipient::Scene { except:
+   sender }`) and do not send the creator an appear notify (agent: the client already shows it).
+
+`EvtDestroyGadgetNotify`: only the creator may destroy (else drop); despawn with
+`VISION_MISS`, remove from `CreatedGadgets`, forward to the others. A `ByOwner` gadget dies
+with its owner. `destroy_created_by` runs on the creator leaving the scene or disconnecting
+(official destroy-on-leave and destroy-on-disconnect lists). `EvtDestroyServerGadgetNotify`
+(client asking to destroy a server gadget) is honoured only for gadgets whose config allows it
+(M3, 044 flag).
+
+### Death (`death.rs`)
+
+A gadget dies when 042 sets it dead (HP), a script kills it, or an interaction consumes it:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DieCause { Killed, Script, Interact, Gathered }
+
+pub fn die(world: &mut World, gadget: Entity, cause: DieCause, killer: Option<Uid>);
+```
+
+1. Life state dead; `GadgetStateComp` unchanged.
+2. Drops: `drop_id` or `drop_tag` rolled by the seam route on `GadgetDied` (world drops only;
+   official `Gadget::dropDie`) with the gadget's `drop_count` (1 when absent) and the scene
+   owner's level (official `dropDie` takes `Scene::getOwnPlayer`), then `check_loose` and
+   `grant` as above; skipped for `DieCause::Gathered`.
+3. `on_member_died(Killed)` (046), then raise `ANY_GADGET_DIE { param1: config_id, source_eid }`.
+4. Despawn with `VISION_DIE`; emit `GadgetDied`.
+
+### Ability executors (`ability.rs`)
+
+`init_world` registers in 045's `Executors`: the actions `CreateGadget`, `Summon`,
+`KillServerGadget`, `ChangeGadgetState`, `CreateMovingPlatform` and `DropSubfield`; the mixin
+hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`), `FieldEntityCountChangeMixin`,
+`ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`; and an executor for 045's
+intent `SpawnTrifles`, which calls `spawn_world_drops` with the intent's owners. 060's
+`SetGadgetState { uid, group_id, config_id, state }` is executed by 032, which resolves the
+gadget with 046's `find_group` and `member` and calls `set_state`.
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum SpawnError {
+    #[error("gadget {0} is not in GadgetExcelConfigData")]
+    UnknownGadget(GadgetId),
+    #[error("monster {0} is not in MonsterExcelConfigData")]
+    UnknownMonster(MonsterId),
+    #[error("npc {0} is not in NpcExcelConfigData")]
+    UnknownNpc(NpcId),
+    #[error("scene {0:?} has no free entity id")]
+    NoEntityId(Entity),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GadgetError {
+    #[error("{0:?} is not a gadget")]
+    NotAGadget(Entity),
+    #[error("{0:?} is not a worktop")]
+    NotAWorktop(Entity),
+    #[error("{0:?} is not a platform")]
+    NotAPlatform(Entity),
+    #[error("route {0} is not in the route data")]
+    UnknownRoute(u32),
+}
+```
+
+### Functions for 053
+
+`set_state`, `set_interactable`, `set_options`, `del_option`, `platform::{start, stop,
+set_route}`, `gadget_state(world, gadget) -> Option<u32>`, `spawn_world_drops` (for
+`ScriptLib.DropSubfield`-style calls), all by entity; 053 resolves `(group, config_id)` through
+046's `member`.
+
+## Persistence
+
+Tag `world-gadget/gadgets`, scope `Group`, schema 1, on the group root, holding the gadgets of
+that group that are `persistent` in the script or chests (official `GroupGadgetBin` map):
+
+```proto
+message GroupGadgetsCompBin { map<uint32, GadgetPartBin> gadgets = 1; }   // by config id
+message GadgetPartBin {
+  uint32 state = 1;
+  bool interact_disabled = 2;
+  uint32 talk_state = 3;
+  WorktopPartBin worktop = 101;       // official GroupGadgetBin field numbers kept for 101 to 107
+  PlatformPartBin platform = 102;
+}
+message WorktopPartBin { repeated uint32 options = 1; }
+message PlatformPartBin { uint32 route_id = 1; uint32 point_index = 2; bool running = 3; }
+```
+
+`changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
+changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
+blossom chest, general reward, fish pool and custom gadget parts join with their milestones, as
+new fields. Runtime only: trifles, client gadgets, weapon gadgets.
+
+## Events and intents
+
+Published (mechanism 1), types in this crate:
+
+- `ChestOpened { uid, gadget_id, chest_kind: ChestKind, group_id, config_id }`: quest
+  `OpenChest`, watcher (032 route; adds `group_id` and `config_id` to 032's shape).
+- `Gathered { uid, gadget: Entity, gadget_id, group_id, config_id, item: ItemId }`: quest and
+  watcher (official `WorldGatherEvent`), 069 routine and 072 widgets (through 032, which reads the
+  group from here), 052's home plants (`gadget` names the plant field's gadget). `group_id` and
+  `config_id` are 0 for a gadget outside any group, such as a home plant.
+- `GadgetStateChanged { gadget_id, group_id, config_id, old: u32, new: u32 }`: quest content
+  `GADGET_STATE_CHANGE`.
+- `GadgetDied { scene: Entity, pos: Vec3, gadget_id, group_id, config_id, killer: Option<Uid>,
+  drop: Option<DropId>, owners: Vec<Uid> }`: seam drop route, quest `DESTROY_GADGET`.
+- `WorktopSelected { uid, gadget_id, group_id, config_id, option }`: quest and watcher.
+- `GadgetInteracted { uid, gadget_id, group_id, config_id, kind: InteractKind }`: quest content
+  `INTERACT_GADGET`.
+
+Consumed: 043's `CreatureDied` for gadgets; `PlayerPhase::Leaving` and `LeftScene` for
+`destroy_created_by`; 041's `OnField` added and removed (weapons); 045's `SpawnTrifles` intent.
+Transactions (mechanism 5): 032's interact handler calls `plan` and `apply`; 032's item effect
+calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSummary` read by
+`respawn_weapon_gadget`.
+
+## Packets
+
+- Sent: `GadgetStateNotify` (state change, interactability change), `WorktopOptionNotify`,
+  `PlatformStartRouteNotify`, `PlatformStopRouteNotify`, `PlatformChangeRouteNotify`,
+  `AvatarEquipChangeNotify` (with the weapon respawn), forwarded `EvtCreateGadgetNotify` and
+  `EvtDestroyGadgetNotify`. Appear and disappear notifies are 040's, carrying
+  `scene_gadget_info`.
+- Handled here (`on_request` or `on_notify`): `SelectWorktopOptionReq` -> `SelectWorktopOptionRsp
+  { retcode, gadget_entity_id, option_id }`; `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify`,
+  `EvtDestroyServerGadgetNotify` (no response).
+- `GadgetInteractReq` is 032's handler. Order to the player for a chest: `GadgetStateNotify`,
+  item notifies from the grant, quest updates, `GadgetInteractRsp { gadget_entity_id,
+  interact_type, gadget_id, op_type, retcode }` (032); world drops appear (040) in the same batch.
+
+## Data
+
+All present in animegamedata2 at 7.2 unless stated:
+
+- `GadgetExcelConfigData` (31,682 rows; `type` names as in the classification: `Gadget` 22,392,
+  `Platform` 1,863, `GatherObject` 900, `Worktop` 540, `Chest` 321): `GadgetRow { id, type,
+  json_name, vision_level, camp_id, interact_name_hash }` (017 M2).
+- `GatherExcelConfigData` (763): `GatherRow { gadget_id, item_id, point_type, refresh_id,
+  save_type, is_forbid_guest, init_disable_interact, area_id }`.
+- `GadgetInteractExcelConfigData` (370): `GadgetInteractRow { interact_id, action_list,
+  cond_list, cost_items, is_mp_mode_interact, is_guest_interact }` (new, Gadget area).
+- `RefreshPolicyExcelConfigData` (20): gather respawn period (shared with 046).
+- `MaterialExcelConfigData`: `gadget_id` for drop appearance and `isSplitDrop` (017 M4 table,
+  needed at M3); `autoEnterBag` is hidden in 7.2 (see world drops).
+- `BinOutput/Gadget` configs (704 hashed files) through 018's path index: HP presence, controller
+  script name.
+- Overlay (018's tables): `Server/DropTable`, `Server/GadgetDropTag` (the chest drop mapping by
+  `drop_tag`) and `Server/DropMaterial` (only its `autoPick`, standing in for `autoEnterBag`),
+  seeded from AstaPS-Resource's `DropTableExcelConfigData`, `GadgetMapping` and
+  `DropMaterialExcelConfigData` (fan-made). Blocked without the first two: chest contents and
+  world drops.
+- Blocked: scene route data for platform reach points (hash-named, needs 018's name map).
+- Scripts: `Scripts/Gadget/*.lua` controller scripts (7.1-era) for M3 gadget controllers.
+
+## Tests
+
+Unit tests:
+
+- `consts.rs`: `gadget_state_values_match_the_official_table`,
+  `the_7_1_extra_gadget_states_are_listed`.
+- `gadget.rs`: `a_group_gadget_spawns_with_its_script_state`,
+  `a_gather_row_with_init_disable_interact_starts_disabled`,
+  `scene_gadget_info_fills_the_worktop_content`, `an_unknown_gadget_id_fails_to_spawn`.
+- `state.rs`: `setting_the_current_state_sends_nothing`,
+  `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
+  `revert_to_script_restores_state_and_options`.
+- `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_out_of_range`,
+  `plan_accepts_a_gadget_at_the_interaction_distance`,
+  `plan_changes_nothing_in_the_world`, `a_start_op_plans_no_reward`,
+  `an_unbuilt_interact_condition_refuses_the_interaction`.
+- `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
+  `opening_a_chest_records_it_and_raises_any_gadget_die`,
+  `chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag`,
+  `a_chest_without_drop_count_plans_a_count_of_one`,
+  `a_chest_plans_its_script_drop_count`.
+- `trifle.rs`: `split_drops_sends_101_102_105_and_auto_enter_bag_items_direct`,
+  `split_drops_sends_items_without_a_material_row_to_the_world`,
+  `a_split_drop_material_becomes_single_count_drops_up_to_the_cap`,
+  `each_owner_gets_its_own_world_drop`, `only_the_owner_can_pick_up_a_drop`,
+  `an_expired_drop_despawns`.
+- `gather.rs`: `a_forbid_guest_gather_point_refuses_guests`,
+  `gathering_records_the_time_and_despawns_the_point`,
+  `gathering_raises_any_gadget_die_then_gather`,
+  `a_gather_point_respawns_after_its_refresh_period`.
+- `worktop.rs`: `set_options_appends_and_notifies_once`,
+  `selecting_a_missing_option_returns_worktop_option_not_exist`,
+  `selecting_an_option_raises_select_option_with_config_and_option`.
+- `client.rs`: `a_client_gadget_outside_the_scene_bounds_is_dropped`,
+  `a_client_gadget_keeps_the_clients_entity_id`, `a_taken_client_entity_id_is_dropped`,
+  `a_by_owner_gadget_with_a_dead_owner_notifies_owner_left_scene`,
+  `a_sight_group_gadget_follows_its_owners_visibility`,
+  `only_the_creator_can_destroy_a_client_gadget`,
+  `leaving_the_scene_destroys_the_players_client_gadgets`,
+  `a_by_owner_client_gadget_dies_with_its_owner`.
+- `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
+  `a_weapon_entity_appears_with_the_id_041_allocated`,
+  `leaving_the_field_despawns_the_weapon`.
+- `client.rs`: `a_client_gadget_in_a_scene_with_a_level_override_takes_that_level`.
+- `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
+- `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`.
+
+In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
+
+- `chest.rs`:
+  - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation, items
+    appear in the inventory, the chest stays open after walking away and back.
+  - [ ] **In-game:** try a locked chest guarded by monsters; the client shows it locked and
+    nothing is granted.
+  - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
+    full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
+    weapons adds both.
+  - [ ] **In-game:** claim the open-world weekly boss reward three times in one week; the first
+    three claims cost the discounted resin (30), the fourth the full cost.
+- `gather.rs`:
+  - [ ] **In-game:** pick a Windwheel Aster; the flower disappears, one item is added, and it is
+    back after its respawn time.
+  - [ ] **In-game:** pick a gather point a group script watches with an `ANY_GADGET_DIE` trigger;
+    the script reacts (both events raised).
+- `interact/`:
+  - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
+    it, from several angles; the server never answers `DISTANCE_LONG` (the 8 m default against the
+    client's distance).
+- `consts.rs`:
+  - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
+    animates as in the official game (the recovered or fallback state values).
+- `trifle.rs`:
+  - [ ] **In-game:** kill a slime that drops mora; the mora drop appears on the ground and walking
+    over it adds the mora.
+  - [ ] **In-game:** open a chest whose loot holds character exp, ores and a weapon; exp and every
+    item the client auto-collects reach the bag at once, the rest lie on the ground, and an ore
+    stack lies as single pieces (direct and split rules).
+- `worktop.rs`:
+  - [ ] **In-game:** use a worktop option on a puzzle pedestal (talk option on a gadget); the
+    option disappears and the puzzle reacts.
+- `client.rs`:
+  - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner sees
+    the gadget and it vanishes when it expires, and the client's later invocations about it reach
+    the partner (the client's id kept).
+- `weapon.rs`:
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+    hand changes for the player and for a co-op partner.
+
+## References
+
+- hk4e-sources: `gameserver/src/entity/entity_mgr.cpp` (`addGadgetComp` attachment rules,
+  `createGadget`, `createClientGadget`, `createTrifle`), `gameserver/src/gadget/gadget.cpp`
+  (`setState`, `tryTriggerStateChangeEvent`, `interact`, `interactCheck`, `dropDie`, `toBin`,
+  `fromBin`, `revertInitState`), `gameserver/src/gadget/chest_comp.cpp`,
+  `gameserver/src/gadget/gather_comp.cpp`, `gameserver/src/gadget/worktop_comp.cpp`,
+  `gameserver/src/gadget/platform_comp.cpp`, `gameserver/src/gadget/trifle_comp.cpp`,
+  `gameserver/src/gadget/gadget_client_comp.cpp`, `gameserver/src/gadget/gadget_interact_comp.cpp`,
+  `gameserver/src/gadget/weapon_gadget.cpp`, every other file in `gameserver/src/gadget/` (one per
+  classified component), `gameserver/src/handler/fight_handler.cpp`
+  (`onEvtCreateGadgetNotify`, `onEvtDestroyGadgetNotify`, `onEvtDestroyServerGadgetNotify`),
+  `hk4e_data/src/script_lib_base.cpp` (`GadgetState` table),
+  `hk4e_data/src/json_data_auto/ComponentDefines/ConfigEntityType.cpp` (entity type codes),
+  `hk4e_proto/src/server_only/bin.block.pb.cc` (`GroupGadgetBin`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/entity/EntityGadget.java`,
+  `game/entity/gadget/GadgetChest.java`, `game/entity/gadget/GadgetGatherObject.java`,
+  `game/entity/gadget/GadgetWorktop.java`, `game/entity/EntityClientGadget.java`,
+  `game/entity/EntityItem.java`, `scripts/constants/ScriptGadgetState.java`,
+  `server/packet/recv/HandlerSelectWorktopOptionReq.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/entity/EntityGadget.java`,
+  `game/entity/gadget/GadgetObject.java`, `game/entity/platform/`.
+- AstaPS-Resource: `Server/DropMaterialExcelConfigData.json`, `Server/GadgetMapping.json`.
+- hk4e-sources boss chests: `gameserver/src/gadget/boss_chest_comp.cpp` (`isWeeklyBossChest`).
+- hk4e-sources drop split: `gameserver/src/item/drop_utils.cpp` (`dropAndSplitItems`,
+  `MAX_SPLIT_COUNT`), `gameserver/src/scene/scene.cpp` (`dropItems`, `checkIsDirectAddDropItem`),
+  `gameserver/src/gadget/gather_comp.cpp` (gather order), `gameserver/src/group/group.cpp`
+  (`onGroupGadgetDieEvent`).
+- animegamedata2: `ExcelBinOutput/GadgetExcelConfigData.json`, `GatherExcelConfigData.json`,
+  `GadgetInteractExcelConfigData.json`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_gadget.proto`, `cmd_fight.proto`,
+  `define.proto` (`SceneGadgetInfo`, `GadgetBornType`).
+
+## Tasks
+
+- [ ] Crate skeleton `crates/open-shen-world-gadget` with `PLUGIN` depending on world-group;
+  `error.rs`; workspace and `crates/INDEX.md` entries.
+- [ ] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
+- [ ] `consts.rs` with its value tests.
+- [ ] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
+- [ ] `weapon.rs` for M1: `spawn_field_weapons`, `despawn_field_weapons`, `weapon_scene_info`;
+  then `respawn_weapon_gadget`.
+- [ ] `ability.rs` (S2 of 045): the six action executors, the five mixin hooks, the
+  `SpawnTrifles` executor; `spawn_at_avatar` for 032.
+- [ ] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
+- [ ] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
+- [ ] `persist.rs` and `proto/save.proto`.
+- [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
+- [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
+- [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03`, the
+  interaction distance, and the client-allocated entity id mark; record how each was obtained.
+- [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
+- [ ] `INDEX.md` with the in-game items; full gate.
+
+## Open questions
+
+None.

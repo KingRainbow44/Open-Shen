@@ -1,0 +1,768 @@
+# Human - Multi Match and Co-op
+
+"`multi` should emulate the `multiserver`. You will need to add your own `nodeserver`."
+
+"Official transfer"
+
+"In the host's world task"
+
+"make a best judgement call"
+
+"Pure logic, outbox + events"
+
+- How the co-op apply is relayed: "Through multi I think is the official behavior. If so, do through
+  multi. Otherwise, do game-to-game."
+
+---
+
+# Agent - Multi Match and Co-op
+
+## Scope
+
+Human decisions this plan follows, in the ledger's words: multi emulates the official multiserver
+next to a new node binary; a co-op guest is saved, the gate re-points the session to the host's
+game server and the guest loads into the host's world task, the same in-process and cross-server;
+dungeons run in the host's world task, homes get their own; shared state is the agent's best
+judgement; logic crates never see the broker and push intents the game executes.
+
+Builds three services of `src/open-shen-multi`, on the framework of `036_MULTI_SERVICES`:
+
+- `mp`: the co-op directory. Who is open for co-op, who hosts whom, the "join a world" list.
+- `match`: the official match pools (dungeon, mp play, general and card game), match units, guest
+  offers and team confirmation, and the hand-off that brings matched guests into the host's world
+  or, for a card game, into one duel.
+- `gcg`: card duel hosting. Rooms that own an `open-shen-gcg-engine` duel, relay each player's
+  operations from their game server, push message packs back, run AI seats and timers, settle
+  results, and snapshot every running room so a multi restart resumes it. Rooms are partitioned
+  across multi processes by duel id and sharded over actor tasks inside one.
+
+Left to other plans: the duel rules and AI (`076_GCG_ENGINE`); the player-side card game, decks,
+invitations and the duel table dungeon (`074_FEATURE_GCG`); the player-side match state, start
+and cancel packets and punishments (`071_FEATURE_MATCH`); the co-op apply, accept and transfer
+itself, including the game-to-game apply relay (`033_GAME_COOP_TRANSFER`); the domain team and
+entering a dungeon (`050_WORLD_DUNGEON`); the service framework, partitions, `Pusher` and
+`offline::append` (036).
+
+## Depends on
+
+- `036_MULTI_SERVICES`: `MultiService::{Mp, Match, Gcg}`, `run`, the per-partition single
+  instance guard, `Partition`, `PartitionMap`, the region-wide services on partition 0,
+  `BlobStore`, `BlobKind::GcgRoom`, `Pusher`, `Pushed`, `offline::append`, `ServerCalls`,
+  `PlayerLocator::world_of` (assumed there).
+- `011_TRANSPORT_BROKER`: `Broker`, `Rpc`, `Topic`, `InstanceTopic`, `Incoming`, `Sender`,
+  `Context`, catalogue lines `R.multi.mp.status.*`, `R.multi.match.unit.*`,
+  `R.multi.gcg.duel.create`, `R.game.{id}.match.result`.
+- `028_NODE`: `PlayerStatusNotify` on `R.node.player.status` (subscribed with the multi queue
+  group, which S3 of 011 gives its own copy), `PlayerPresence`.
+- `010_INTERNAL_MESSAGES`: `GamePayload::{from_packet, to_packet}`.
+- `076_GCG_ENGINE`: `Duel`, `DuelSetup` (with `timers: Option<PhaseTimers>`), `SeatSetup`,
+  `DeckList`, `Controller`, `Operation`, `Output`, `Pack`, `Outcome`, `EndReason`, `CardCatalog`,
+  `DeckId`, `ai::decide`, `SetupError`, `OpError`; a duel is deterministic for one seed, setup and operation list, and `DuelSetup` and
+  `Operation` encode to a store message, so a room can be rebuilt by replay.
+- `071_FEATURE_MATCH`: `MatchReply::{Agree, Refuse}`, which the game maps onto `confirm(uid,
+  agree)` (`Agree` is `true`) when it builds `ConfirmMatchReq` (032).
+- `074_FEATURE_GCG`: the `GcgSettle` offline op kind and its message (defined there);
+  `check_can_match` and `duel::on_match_formed` on the game side of a card game match.
+- `033_GAME_COOP_TRANSFER`: `MpApplyReq` on `R.game.{id}.mp.apply`;
+  a host-side pre-approval `coop::pre_approve(&mut World, host: Uid, guests: &[Uid], until)`;
+  `TransferReason::MatchJoin`.
+- `071_FEATURE_MATCH`: `MatchState` and the intents `StartMatch`, `CancelMatch`, `ConfirmMatch`,
+  `ReportMatchMember`, `SyncMatchUnit`.
+- `050_WORLD_DUNGEON`: the candidate team the matched players enter the domain through; the
+  dungeon row's `type` (`DUNGEON_CHESS` halves the player cap).
+- `003_TYPES` (assumed): `Uid`, `UnixMillis`, `DungeonId`.
+- `open-shen-proto` base messages: `GCGMessagePackNotify`, `GCGAskDuelRsp`, `GCGOperationReq`,
+  `GCGOperationRsp`, `GCGHeartBeatNotify`, `GCGSkillPreviewNotify`, `GCGBackToDuelRsp`.
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-multi/src/
+  mp.rs               MpDirectory (pure) and the mp service loop
+  matching/unit.rs    MatchUnit, MatchPlayer, MatchKind, Identity (pure)
+  matching/pool.rs    Pool: host and guest placement, team pools, expiries (pure)
+  matching/service.rs one actor task over every pool
+  gcg/room.rs         Room around an engine Duel: seats, sequence numbers, timers (pure)
+  gcg/snapshot.rs     RoomBin from and to a Room, replay (pure, golden-tested)
+  gcg/wire.rs         engine Output and views to base GCG messages (pure, golden-tested)
+  gcg/service.rs      the partition's shard actors, snapshot writes, restore at start
+```
+
+Each service runs as actor tasks, like node (028): requests, notifies, node status changes and a
+1 s `interval` are handled in sequence by one `tokio::select!` per actor, so every operation on a
+pool or room is atomic (agent). No I/O is awaited while a decision is half made: pushes are
+published after the state change, and settle appends and snapshot writes run as child tasks in a
+`JoinSet` reporting back through a channel.
+
+Placement over 036's partitions:
+
+- `mp` and `match` are region-wide state (the directory's join list and each pool need every
+  listing and unit in one place, as the official match service keeps one pool per kind), so they
+  run on partition 0 only, one actor each.
+- `gcg` is partitioned by duel id. The partition that creates a room allocates a `DuelId`
+  congruent to its own number modulo the partition count, so every later call reaches it with
+  `PartitionMap::of_key(duel_id)`. Inside a partition, rooms are sharded over `gcg.shards` actor
+  tasks (default 4, agent) by `(duel_id / partition_count) % shards`; a request goes to its
+  room's shard through a channel, and each shard keeps 011's per-viewer push order.
+
+A multi restart loses the directory and the pools. The directory refills within one refresh
+interval; a queued unit's next sync is answered `MATCH_NOT_IN_MATCH` and 071 ends the match.
+Running duels survive: each room is restored from its snapshot (below).
+
+Metrics, on 036's `/metrics`: units waiting and hosting per pool, offers, confirm timeouts and
+rematches, formed teams, rooms per shard, snapshot writes and their latency, restored rooms.
+
+### Co-op directory (`mp`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpSetting { Refuse, Ask, Free }          // MpSettingType without NONE
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorldRole { Solo, Hosting { guests: Vec<Uid> }, GuestOf(Uid) }
+
+pub struct MpListing {
+    pub uid: Uid,
+    pub game: ServerId,              // envelope sender of the last update
+    pub nickname: String,
+    pub level: u32,
+    pub world_level: u32,
+    pub head_avatar_id: u32,
+    pub head_costume_id: u32,
+    pub name_card_id: u32,
+    pub signature: String,
+    pub setting: MpSetting,
+    pub role: WorldRole,
+    pub blacklist: Vec<Uid>,         // the listed player's own blacklist
+    pub refreshed: Instant,
+}
+
+pub struct MpDirectory { by_uid: HashMap<Uid, MpListing>, host_of: HashMap<Uid, Uid> }
+
+impl MpDirectory {
+    /// Replaces the listing and rebuilds `host_of` entries for its guests.
+    pub fn update(&mut self, listing: MpListing);
+    pub fn remove(&mut self, uid: Uid) -> bool;
+    pub fn get(&self, uid: Uid) -> Option<&MpListing>;
+    pub fn host_of(&self, uid: Uid) -> Option<Uid>;
+    /// Hosts the viewer may join: not the viewer, setting not Refuse, not a guest, fewer than
+    /// four players, no blacklist either way; a random sample of at most `limit`.
+    pub fn joinable(&self, viewer: Uid, viewer_blacklist: &[Uid], limit: usize,
+        below: &mut dyn FnMut(u32) -> u32) -> Vec<&MpListing>;
+    /// Drops listings not refreshed within `ttl`.
+    pub fn expire(&mut self, now: Instant, ttl: Duration) -> Vec<Uid>;
+}
+```
+
+- The game publishes `UpdateMpStatusNotify` (topic) after login, on every change of setting,
+  role, level or profile, and every 60 s; `RemoveMpStatusNotify` on logout. Listings expire after
+  180 s without a refresh (agent), and a node `PLAYER_PRESENCE_OFFLINE` status removes one at once.
+- `mp.status.list` (`GetMpStatusListReq { viewer, blacklist }`) answers `joinable` with
+  `limit = 20` (agent; the client list holds about that many).
+- `mp.status.get` (`GetMpStatusReq { uid }`) answers one listing, with its host if it is a
+  guest. 033 and 071 use it to resolve "join X" and to show "in co-op" on profiles.
+
+The apply and accept relay is not here, as officially: `PlayerMpComp::applyEnterMp` builds
+`PlayerApplyEnterMpNotify` with the applicant's game (`src_app_id`), addresses it to the host's
+uid and sends it to the game service without a target game; the game's network manager hands it
+to node, and `NodeserverService::defaultProcessPacketFunc` looks the uid up
+(`PlayerMgr::findPlayerGameserverId`) and forwards it to the host's game, dropping it when the
+host is offline. `MpHandler::onPlayerApplyEnterMpNotify` answers back to `src_app_id` directly.
+Multiserver never sees an apply. So 033 locates the host through node and sends `MpApplyReq`
+straight to the host's game (`R.game.{id}.mp.apply`), with the reply game in the request.
+
+### Matching (`match`)
+
+The pools copy the official multiserver match service (`MatchPoolBase` and its dungeon, mp play,
+general and card game pools). Two shapes exist: host and guest (dungeon, mp play), where single
+players are offered one at a time to a host's world, and team (general, card game), where a team
+forms and every member confirms.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct MatchUnitId(Uid);                       // the unit's host uid, as officially
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MatchKind {
+    Dungeon(DungeonId),
+    MpPlay(u32),                                   // MpPlayMatchExcelConfigData id
+    General(u32),                                  // MatchExcelConfigData id
+    Gcg(u32),                                      // GCGMatchExcelConfigData id
+}
+
+pub struct MatchPlayer {
+    pub uid: Uid, pub game: ServerId,
+    pub nickname: String, pub level: u32, pub world_level: u32,
+    /// Profile for the confirm prompt's player list (`OnlinePlayerInfo`, rebuilt by 071).
+    pub name_card_id: u32, pub signature: String,
+    pub head_avatar_id: u32, pub head_costume_id: u32,
+    pub blacklist: Vec<Uid>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Identity { None, Host, Guest }
+
+pub struct MatchUnit {
+    pub id: MatchUnitId,
+    pub kind: MatchKind,
+    pub players: Vec<MatchPlayer>,                 // host first; the players in its world
+    pub wants_host: bool,                          // official expect identity HOST
+    pub identity: Identity,
+    pub begin: Instant,                            // reset on rematch
+    pub joined_team: Option<Instant>,              // a guest's offer time
+    pub rematches: u32,
+    pub slots: BTreeMap<Uid, Instant>,             // a host's agreed guests on their way
+    pub synced: Instant,
+    pub gcg: Option<GcgUnit>,                      // card game: deck and optional AI deck
+}
+
+pub struct PoolRules {
+    pub max_players: u8,
+    pub guest_confirm: Duration,     // 30 s, MatchUnitBase::isMatchConfirmTimeout
+    pub rematch_limit: u32,          // 4, past it the unit fails
+    pub slot: Duration,              // 360 s, MatchUnitBase::removeExpiredSlotUid
+    pub host_timeout: Duration,      // 3600 s, MatchUnitBase::isMatchTimeout
+    pub sync_timeout: Duration,      // 20 s, MatchPoolBase::processMatchTeamVec
+    pub team_confirm: Duration,      // general: confirmTime; card game: 60 s
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TeamId(NonZeroU32);
+
+/// A card game unit's duel deck, and the AI deck an AI fallback would use (none for plain PvP).
+pub struct GcgUnit {
+    pub deck: Vec<u8>,
+    pub ai_deck: Option<DeckId>,
+    pub ai_after: Option<Duration>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MatchEffect {
+    Started { uids: Vec<Uid>, estimate: Duration },
+    Host { host: Uid },
+    GuestOffered { guest: Uid, host: Uid, deadline: Instant },
+    GuestAgreed { guest: Uid, host: Uid },
+    TeamConfirm { team: TeamId, members: Vec<MatchPlayer>, deadline: Instant },
+    Agreed { team: TeamId, uids: Vec<Uid>, agreed: Vec<Uid> },
+    Dismissed { team: TeamId, uids: Vec<Uid>, reason: RemoveReason, requeued: Vec<Uid> },
+    TeamFormed { team: TeamId, kind: MatchKind, members: Vec<Uid> },
+    Removed { uids: Vec<Uid>, reason: RemoveReason },
+    Requeued { uids: Vec<Uid> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoveReason {
+    Cancelled, Logout, Interrupted, Refused, ConfirmTimeout, Finished, Timeout, Failed,
+    Transferred,
+}
+
+impl Pool {
+    pub fn new(kind: MatchKind, rules: PoolRules) -> Self;
+    pub fn add(&mut self, unit: MatchUnit, now: Instant) -> Result<Vec<MatchEffect>, MatchError>;
+    pub fn remove(&mut self, uid: Uid, reason: RemoveReason) -> Vec<MatchEffect>;
+    pub fn confirm(&mut self, uid: Uid, agree: bool, now: Instant) -> Vec<MatchEffect>;
+    /// The host's game reports a player entering or leaving its world.
+    pub fn member(&mut self, host: Uid, uid: Uid, joined: bool, now: Instant) -> Vec<MatchEffect>;
+    pub fn sync(&mut self, uid: Uid, players: Vec<MatchPlayer>, now: Instant)
+        -> Result<(), MatchError>;
+    /// Expiries first, then placement, as one official dealMatch pass.
+    pub fn tick(&mut self, now: Instant, rng: &mut impl Rng) -> Vec<MatchEffect>;
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum MatchError {
+    #[error("unit has {0} players, pool allows {1}")]
+    TooManyPlayers(usize, u8),
+    #[error("{0} is already queued")]
+    AlreadyQueued(Uid),
+    #[error("{0} has no unit")]
+    NoSuchUnit(Uid),
+}
+```
+
+Host and guest pools, each `tick` (official `MatchPoolBase::processMatchTeamVec` then
+`processMatchUnitWithoutTeam`, at most 2000 waiting units per pass):
+
+1. A unit not synced within `sync_timeout` is removed with `Failed`.
+2. A host drops agreed-guest slots older than `slot`. It is finished (`Finished`) when no guest
+   is offered to it and its players reach `max_players`; it times out (`Timeout`) after
+   `host_timeout` since `begin` with no guest offered or on its way.
+3. A guest offered longer than `guest_confirm` without agreeing is rematched: back to waiting
+   with a fresh `begin` and `rematches + 1`, `Requeued`; past `rematch_limit` it is removed with
+   `Failed`.
+4. Waiting units without identity: a unit of two or more players, or one with `wants_host`,
+   becomes a host (`Host`). A single player is offered to a host chosen from a random sample of up
+   to 100 hosts of the pool: the host's world level is not above the guest's, its players plus
+   offered guests plus slots are below `max_players`, and no blacklist holds either side
+   (`MatchUnitBase::isPlayerInBlacklist`); among those the highest world level wins, then the
+   fewest possible players (`MatchPoolBase::computeBestMatchTeam`). A dungeon with an enabled
+   `MatchNewRuleExcelConfigData` row uses the dungeon pool's own rule instead
+   (`DungeonMatchPool::computeBestMatchTeam`): hosts are ranked by how many of their players are
+   at or past `playerLevelBoundary`, by their wait against `timeBoundary`, then by player count,
+   and a guest below the boundary does not fill a host's last slot when no player there is at or
+   past it. The comparator is ported as written there, with golden cases.
+   No host fits: the single player becomes a host itself.
+5. An offer is `GuestOffered`; the guest's agreement is `GuestAgreed` to both, a slot on the
+   host, and the guest's unit leaves the pool; a refusal removes the guest (`Refused`) and the
+   host keeps matching.
+6. `member(host, uid, joined)` adds or drops the player on the host's unit and clears its slot,
+   so the host fills as guests actually arrive (official `MatchPlayerJoinNotify` and
+   `MatchPlayerQuitNotify`).
+
+`max_players` is 4 for a dungeon, 2 when the dungeon's `type` is `DUNGEON_CHESS`
+(`DungeonMatchUnit::initMaxPlayers`), and the mp play row's `maxPlayers`.
+
+Team pools: general teams form from waiting units up to the row's player count and confirm
+within `confirmTime` (`GeneralMatchTeam`, 60 s when the row has none). The card game pool copies
+the official `gcg_match_pool` and `gcg_match_team`: it pairs two one-player units (071 adds the
+player alone) and confirms within 60 s (`GCGMatchTeam::refreshConfirm`). `TeamConfirm` carries
+both members' profiles, from which 071 sends `PlayerMatchSuccNotify` with `gcg_match_info`
+(`notifyMatchSuccToAll`); each agree is an `Agreed`, which 071 relays as
+`PlayerGCGMatchConfirmNotify`; a dismissal is a `Dismissed`, sent as
+`PlayerGCGMatchDismissNotify` (`onTeamDismiss`). A unit whose `GcgUnit.ai_deck` is set and whose
+wait passed its AI time is paired with an AI seat instead, which agrees after a random 1 to 3 s
+(`GCGMatchTeam::onMatchAISucc`); plain random PvP units carry none. A refusal or the deadline
+removes who did not agree (`Refused`, `ConfirmTimeout`) and puts the rest back with
+`Dismissed { requeued }`. All agreed: `TeamFormed`; for a card game, multi then creates a
+`Match` duel itself (below), and 074's `duel::on_match_formed` takes it on each player's game.
+
+Units leave a pool when the client cancels (`match.unit.remove`, `Cancelled`), when the player
+sends a successful domain team invite while matching (`Interrupted`, 071, official
+`onDungeonCandidateTeamInviteReq`), when node reports a member offline (`Logout`), and when 071
+reports a member transferred (`Transferred`).
+
+The host's dungeon entry is not multi's: after `Host`, the host's world turns multiplayer (071,
+033), agreed guests join it (033), and the players enter through 050's candidate team as any
+co-op world does.
+
+Matching messages (`multi.proto`):
+
+```proto
+message MatchPlayerInfo { uint32 uid = 1; string nickname = 2; uint32 level = 3;
+                          uint32 world_level = 4; repeated uint32 blacklist = 5;
+                          uint32 name_card_id = 6; string signature = 7;
+                          uint32 head_avatar_id = 8; uint32 head_costume_id = 9; }
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; }   // 074's duel deck, store form
+message AddMatchUnitReq { uint32 kind = 1; uint32 target_id = 2;  // dungeon, mp play or match id
+                          repeated MatchPlayerInfo players = 3; bool wants_host = 4;
+                          GcgMatchDeck gcg = 5; }
+message AddMatchUnitRsp { int32 retcode = 1; uint64 estimate_ms = 2; }
+message RemoveMatchUnitReq { uint32 uid = 1; uint32 reason = 2; }
+message RemoveMatchUnitRsp { int32 retcode = 1; }
+message ConfirmMatchReq { uint32 uid = 1; bool agree = 2; }   // 071 MatchReply::Agree = true
+message ConfirmMatchRsp { int32 retcode = 1; }
+message MatchMemberNotify { uint32 host_uid = 1; uint32 uid = 2; bool joined = 3; }
+message SyncMatchUnitReq { uint32 uid = 1; repeated MatchPlayerInfo players = 2; }
+message SyncMatchUnitRsp { int32 retcode = 1; }               // MATCH_NOT_IN_MATCH: no unit
+message MatchResultNotify {
+  uint32 uid = 1;
+  oneof event {
+    MatchStarted started = 2; MatchHost host = 3; MatchGuestOffered offered = 4;
+    MatchGuestAgreed guest_agreed = 5; MatchTeamConfirm team_confirm = 6; MatchAgreed agreed = 7;
+    MatchDismissed dismissed = 8; MatchTeamFormed formed = 9; MatchRemoved removed = 10;
+    MatchRequeued requeued = 11;
+  }
+}
+// match_id: the target id (GCGMatchExcelConfigData id for a card game); blacklists left empty
+message MatchTeamConfirm { uint32 team_id = 1; uint32 match_id = 2; uint64 deadline_ms = 3;
+                           repeated MatchPlayerInfo members = 4; }
+```
+
+`MatchResultNotify` is pushed per player to that player's game (the `game` of the unit's player,
+taken from the envelope sender of `AddMatchUnitReq` and refreshed by each sync). A game that gets
+an event for a player it no longer holds ignores it; multi's own timers then clean up.
+
+### Card game hosting (`gcg`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DuelId(NonZeroU32);            // GCGGameBriefData.game_uid
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VerifyCode(u32);               // random per room; a stale client is told apart
+
+pub enum Seat {
+    Player { uid: Uid, game: ServerId, link: Link },
+    Ai { deck: DeckId },                  // 076's NPC deck; 076 has no AI profile type
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link { Loading, Ready, Disconnected { since: Instant } }
+
+pub struct Room {
+    pub id: DuelId,
+    pub verify: VerifyCode,
+    /// The client's `GCGGameBusinessType` value; 074 maps its own `BusinessType` to it.
+    pub business: u32,
+    pub game_id: u32,                     // GCGGameExcelConfigData id
+    pub custom_params: Vec<u32>,
+    duel: Duel,
+    seats: [Seat; 2],                     // index = Controller::index()
+    server_seq: [u32; 2],                 // per viewer, +1 per pushed notify
+    ai_due: Option<Instant>,
+    state: RoomState,
+}
+
+pub enum RoomState {
+    WaitingInit { deadline: Instant },
+    Running,
+    Finished { outcome: Outcome, linger_until: Instant },
+}
+
+/// Packets for one viewer, already in client order.
+pub struct Delivery { pub uid: Uid, pub game: ServerId, pub packets: Vec<Packet> }
+
+impl Room {
+    pub fn create(id: DuelId, verify: VerifyCode, setup: DuelSetup, seats: [Seat; 2],
+        catalog: &CardCatalog, seed: u64, now: Instant) -> Result<Self, SetupError>;
+    pub fn init_finished(&mut self, uid: Uid, catalog: &CardCatalog, now: Instant)
+        -> Vec<Delivery>;
+    pub fn operate(&mut self, uid: Uid, op_seq: u32, op: Operation, catalog: &CardCatalog,
+        now: Instant) -> Vec<Delivery>;   // ends with GCGOperationRsp for the operator
+    pub fn ask(&self, uid: Uid) -> Option<Packet>;           // GCGAskDuelRsp
+    pub fn back(&mut self, uid: Uid, game: ServerId) -> Option<Packet>;  // GCGBackToDuelRsp
+    pub fn give_up(&mut self, uid: Uid, catalog: &CardCatalog, now: Instant) -> Vec<Delivery>;
+    pub fn disconnected(&mut self, uid: Uid, now: Instant);
+    /// Timeouts, AI moves, heartbeats.
+    pub fn tick(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery>;
+    pub fn outcome(&self) -> Option<&Outcome>;
+}
+```
+
+Room life:
+
+1. **Create** (`gcg.duel.create`, rpc, to the partition of the first player's uid; or internal,
+   when a card game team forms): `CreateGcgDuelReq { business_type (uint32), game_id,
+   custom_params, players }` with one or two `GcgPlayerData { uid, nickname, head_avatar_id,
+   head_costume_id, characters, cards, card_faces, card_back_id, field_id }`. One player: the
+   other seat is AI with the deck `GCGGameExcelConfigData.enemyCardGroupId` names. Two players:
+   both seats are players (PvP invite). The engine validates both decks (076 `SetupError`).
+   Allocate a `DuelId` (a counter in steps of the partition count, starting at the partition's
+   number, wrapping, skipping live ids), a random `VerifyCode`, a seed from `rand`. Reply
+   `{ retcode, duel_id, verify_code, brief }` where `brief` is a `GamePayload` of
+   `GCGGameBriefDataNotify` for the caller to forward. A uid already seated in a running room is
+   refused (`GCG_ALREADY_IN_DUEL`). A formed card game team creates its duel the same way, in the
+   partition of its first player, with `GCGGameBusinessType` `Match`, game
+   `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and both units' decks, then pushes `MatchTeamFormed` with
+   the duel's brief to each player's game, where 074's `duel::on_match_formed` takes it.
+   Every create fills 076's `DuelSetup.timers` from `[multi.gcg.operation_timers]` (default
+   none, so no operation timer runs until the rule row's timer fields are named, 076).
+2. **Init** (`gcg.duel.init`, topic): each player's client finishes loading; when every player
+   seat is `Ready`, `Duel::start` runs and the first packs go out. Not ready within the rule's
+   `initTimeOut` (`GCGRuleExcelConfigData`, read by `GCGGameMode::init`; 100 s for rule 1 in the
+   7.2 data): the duel ends with `EndReason::InitTimeout`.
+3. **Operate** (`gcg.duel.operate`, topic): `GcgOperateNotify { duel_id, verify_code, uid,
+   request }` where `request` is the client's `GCGOperationReq` as a `GamePayload`. A wrong
+   verify code or a uid not seated is dropped at `debug!`. The engine applies it; every resulting
+   pack is rendered per viewer by `wire.rs`.
+4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
+   `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
+   game to the envelope sender, since a reconnect may land on another game server.
+5. **Tick**: operation timers (076 decides the default operation on timeout); an AI seat whose
+   turn it is acts when `ai_due` passes (the rule's monster think time, `GCGGameMode::init`, once
+   018's name map names the 7.2 field; 1 s from config until then);
+   `GCGHeartBeatNotify { server_seq }` to each ready player every 10 s (agent).
+6. **Disconnect**: a node offline status for a seated uid marks it `Disconnected`; the engine keeps
+   running and timeouts play its default operations. Not back within the rule's
+   `disconnectTimeOut` (`GCGGameMode::init` copies it into the duel's rule): the duel ends with
+   `EndReason::Disconnected`. The 7.2 rule 1 holds 120 s (its field is obfuscated in the dump and
+   matches AstaPS-Resource's `disconnectTimeOut` by value); a rule without the field uses
+   `gcg.reconnect_window_ms` (180 s). The in-game check below confirms the client's own
+   countdown.
+7. **Finish**: after the game-over pack, for each player seat append the `GcgSettle` offline op
+   (074) through `offline::append` and push `OfflineOpNotify`, exactly as the official
+   `sendGameSettle` uses `SendGCGOfflineOpReq`. The settle survives a game server crash and is
+   applied once. The room lingers 60 s so late `ask` or `back` calls get the final state, then is
+   dropped and its snapshot deleted.
+
+Snapshots (`gcg/snapshot.rs`). A running room is written to `multi_blob` as
+`BlobKind::GcgRoom` (owner the partition, key the duel id) after create and after every change of
+its operation list, by a child task per room: one write in flight, the next coalesced, so a burst
+of operations costs one write after it. The snapshot holds what replays the duel, not the engine's
+state:
+
+```proto
+message RoomBin {               // store.proto, BlobKind::GcgRoom
+  uint32 duel_id = 1; uint32 verify_code = 2; uint32 business_type = 3; uint32 game_id = 4;
+  repeated uint32 custom_params = 5;
+  bytes setup = 6;              // 076's DuelSetup, store encoding
+  uint64 seed = 7;
+  repeated SeatBin seats = 8;   // player uid and game, or the AI deck
+  repeated OpBin ops = 9;       // every applied operation in order, timeout defaults and AI
+                                // moves included: controller, 076's encoding
+  repeated uint32 server_seq = 10;
+  uint64 started_at_ms = 11;
+}
+message SeatBin { uint32 uid = 1; uint32 game = 2; uint32 ai_deck = 3; }
+message OpBin { uint32 controller = 1; bytes op = 2; }
+```
+
+At start, each gcg partition loads its `GcgRoom` blobs (`load_all`), replays each with 076's
+engine, marks every player seat `Disconnected` from now (so each player has the full reconnect
+window), restarts timers from now, and serves again; a client returns through `back`. A snapshot
+that fails to replay is logged at `error!`, its players get a `GcgSettle` with
+`EndReason::Disconnected` for both sides (no winner, agent), and it is deleted. Snapshots carry no
+`GamePayload` (010: persisted messages never do).
+
+Ordering (agent): every packet for one viewer, including the `GCGOperationRsp` that answers
+their operation, rides `R.game.{id}.push.gcg` from the room's one shard actor, so 011's S4 keeps
+them in order. Operations come in on a topic for the same reason; a request and reply would race the
+pushes. The official order, message packs before the operation response, is kept inside
+`Room::operate`'s output.
+
+```proto
+message GcgPushNotify {
+  uint32 uid = 1;
+  uint32 duel_id = 2;
+  repeated GamePayload packets = 3;     // client commands for uid, in order
+}
+```
+
+The game side (074) forwards each packet to the client through the outbox. It keeps a
+`op_seq -> client_seq` map for the pending operations so the forwarded `GCGOperationRsp` carries
+the client sequence of the `GCGOperationReq` it answers.
+
+`wire.rs` (pure):
+
+```rust
+pub fn pack_notify(packs: &[Pack], viewer: Controller, server_seq: u32) -> GCGMessagePackNotify;
+pub fn duel_snapshot(duel: &Duel, viewer: Controller, room: &RoomMeta) -> GCGDuel;
+pub fn operation_from(request: &GCGOperationReq) -> Result<(u32, Operation), WireError>;
+pub fn brief(room: &RoomMeta, players: &[GcgPlayerData]) -> GCGGameBriefData;
+
+#[derive(Debug, thiserror::Error)]
+pub enum WireError {
+    #[error("operation has no op set")] Empty,
+    #[error("operation {0} is not supported")] Unsupported(&'static str),
+}
+```
+
+Hidden information is decided by the engine's per-viewer view (076); `wire.rs` only maps fields.
+`GCGOperationVehicle`, `Discover`, `DiscoverRefresh` and `ChangeCharacterIndex` are
+`WireError::Unsupported` until 076 implements them.
+
+Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition number,
+0 for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid` of the first player for a create):
+
+```
+  R.multi.{part}.mp.status.update     topic  Q  game -> multi   UpdateMpStatusNotify
+  R.multi.{part}.mp.status.remove     topic  Q  game -> multi   RemoveMpStatusNotify
+  R.multi.{part}.mp.status.list       rpc    Q  game -> multi   GetMpStatusListReq
+  R.multi.{part}.mp.status.get        rpc    Q  game -> multi   GetMpStatusReq
+  R.multi.{part}.match.unit.add       rpc    Q  game -> multi   AddMatchUnitReq
+  R.multi.{part}.match.unit.remove    rpc    Q  game -> multi   RemoveMatchUnitReq
+  R.multi.{part}.match.unit.confirm   rpc    Q  game -> multi   ConfirmMatchReq
++ R.multi.{part}.match.unit.member    topic  Q  game -> multi   MatchMemberNotify
++ R.multi.{part}.match.unit.sync      rpc    Q  game -> multi   SyncMatchUnitReq
+  R.multi.{part}.gcg.duel.create      rpc    Q  game -> multi   CreateGcgDuelReq
+  R.multi.{part}.gcg.duel.init        topic  Q  game -> multi   GcgInitFinishNotify
+  R.multi.{part}.gcg.duel.operate     topic  Q  game -> multi   GcgOperateNotify
+  R.multi.{part}.gcg.duel.ask         rpc    Q  game -> multi   GcgAskDuelReq
+  R.multi.{part}.gcg.duel.back        rpc    Q  game -> multi   GcgBackToDuelReq
+  R.multi.{part}.gcg.duel.give_up     rpc    Q  game -> multi   GcgGiveUpReq
+  R.multi.{part}.gcg.duel.preview     topic  Q  game -> multi   GcgPreviewAskNotify
+  R.game.{id}.match.result     topic  F  multi -> game   MatchResultNotify
++ R.game.{id}.push.gcg         topic  F  multi -> game   GcgPushNotify
+```
+
+`ask`, `back` and `give_up` on a room that no longer exists answer `GCG_DUEL_NOT_FOUND`; 074 then
+ends the duel on its side and takes the player out of the duel table dungeon. After a multi
+restart a restored room answers as before, so only a duel whose snapshot could not be replayed
+surfaces this way.
+
+### Configuration
+
+```toml
+[multi.match]
+guest_confirm_ms = 30000        # official values; operators may tune them
+rematch_limit = 4
+slot_ms = 360000
+host_timeout_ms = 3600000
+sync_timeout_ms = 20000
+gcg_team_confirm_ms = 60000
+
+[multi.gcg]
+shards = 4
+reconnect_window_ms = 180000    # only for a rule row without disconnectTimeOut
+ai_think_ms = 1000              # until the rule's think time field is named
+heartbeat_ms = 10000
+linger_ms = 60000
+# [multi.gcg.operation_timers]  # none by default; 076's PhaseTimers fields, in ms
+```
+
+They deserialize into `MatchConfig` and `GcgConfig` (`serde(default, deny_unknown_fields)`), the
+`r#match` and `gcg` fields of 036's `MultiConfig`; `GcgConfig::operation_timers` is an
+`Option<PhaseTimers>` copied into every `DuelSetup.timers`. The init timeout has no key: it is always the
+rule's `initTimeOut`.
+
+## Persistence
+
+Running duel rooms: `RoomBin` in `multi_blob` (`BlobKind::GcgRoom`, owner the partition, key
+the duel id), deleted when the room is dropped; in 010's lock file and golden-tested with the
+other `store.proto`
+messages. A duel's result is persisted as a `GcgSettle` offline op, which is 015's queue. The
+directory and the pools are memory only: a lost listing returns with the next refresh, and a
+lost unit ends at its next sync.
+
+## Events and intents
+
+Multi has no ECS. Game side: 071 pushes `StartMatch`, `CancelMatch`, `ConfirmMatch`,
+`ReportMatchMember`, `SyncMatchUnit`; 074 pushes
+`CreateDuel` (`R.multi.gcg.duel.create`), `ForwardDuelInit` (`R.multi.gcg.duel.init`),
+`ForwardDuelOperation` (`R.multi.gcg.duel.operate`), `AskDuel`, `BackToDuel`
+(`R.multi.gcg.duel.back`), `GiveUpDuel`; 033 and 066 publish the mp status.
+The game executes them through 036's `ServerCalls`; pushes come back through `WorldHandle::run`.
+
+## Packets
+
+None from multi directly, but multi builds these base messages for 074 to forward unchanged:
+`GCGGameBriefDataNotify`, `GCGMessagePackNotify`, `GCGOperationRsp`, `GCGAskDuelRsp`,
+`GCGBackToDuelRsp`, `GCGHeartBeatNotify`, `GCGSkillPreviewNotify`. Client order for one viewer:
+all message packs an operation caused, then its `GCGOperationRsp`; `server_seq` increases by one
+per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
+
+## Data
+
+- `DungeonExcelConfigData` `type` (`DUNGEON_CHESS` caps a match at 2): exists for 7.2.
+- `MatchNewRuleExcelConfigData` (`isEnable`, `playerLevelBoundary`, `timeBoundary` per dungeon):
+  exists for 7.2; field names to check against 018's name map.
+- `MpPlayMatchExcelConfigData` (`maxPlayers`): exists, every row a past activity.
+- `MatchExcelConfigData` (`confirmTime` named; player counts obfuscated, blocked on 018's name
+  map), `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH`: general matching forms teams once
+  the counts are named.
+- `GCGMatchExcelConfigData`: three rows, only `id` in the 7.2 dump; `GCGRuleExcelConfigData`
+  (`initTimeOut`, `disconnectTimeOut`, think time): three rows, fields obfuscated in 7.2, matched
+  to AstaPS-Resource's names by value for rule 1 until 018's name map names them.
+- `GCGGameExcelConfigData` (`cardGroupId`, `enemyCardGroupId`, `ruleId`), `GCGDeckExcelConfigData`
+  and every table 076 lists: exist; the skill logic does not (076).
+
+## Tests
+
+Unit tests:
+
+- `joinable_excludes_refusing_guests_full_worlds_and_blacklists_both_ways`
+- `updating_a_host_rebuilds_host_of_for_its_guests`
+- `listings_expire_after_the_ttl_without_a_refresh`
+- `a_unit_of_two_players_becomes_a_host`
+- `a_single_player_is_offered_to_the_highest_world_level_host_that_fits`
+- `a_host_above_the_guests_world_level_is_never_offered`
+- `a_blacklist_either_way_keeps_a_guest_from_a_host`
+- `no_fitting_host_makes_the_single_player_a_host`
+- `a_guest_that_does_not_confirm_in_30_s_is_rematched_with_a_fresh_begin`
+- `the_fifth_confirm_timeout_fails_the_guest`
+- `an_agreed_guests_slot_expires_after_360_s`
+- `a_host_finishes_when_its_world_reaches_the_cap`
+- `a_chess_dungeon_caps_at_two`
+- `a_host_times_out_after_an_hour_without_guests`
+- `an_unsynced_unit_is_removed_after_20_s`
+- `the_new_player_rule_keeps_the_last_slot_for_an_experienced_player` (golden cases from
+  `DungeonMatchPool::computeBestMatchTeam`)
+- `a_general_team_confirms_within_its_confirm_time_and_requeues_the_agreed`
+- `two_card_game_units_pair_and_form_after_both_agree`
+- `a_card_game_team_confirm_carries_both_members_profiles`
+- `a_created_duel_takes_its_timers_from_config_and_none_by_default`
+- `room_waits_for_every_player_seat_before_starting`
+- `init_timeout_ends_the_duel_with_init_timeout`
+- `operation_with_a_wrong_verify_code_is_ignored`
+- `operator_receives_message_packs_before_the_operation_rsp`
+- `server_seq_increases_by_one_per_pack_notify_per_viewer`
+- `an_ai_seat_acts_once_its_think_time_passes`
+- `a_disconnected_player_loses_after_the_rules_disconnect_timeout`
+- `a_rule_without_disconnect_timeout_uses_the_configured_window`
+- `init_waits_for_the_rules_init_timeout`
+- `duel_ids_of_a_partition_are_congruent_to_its_number`
+- `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
+- `room_bin_encoding_matches_the_golden_bytes`
+- `back_to_duel_rebinds_the_seat_to_the_new_game_server`
+- `pack_notify_encoding_matches_the_golden_bytes` (and one golden per `wire.rs` function)
+
+Service tests on the in-process broker, time paused:
+
+- `a_finished_duel_appends_one_settle_per_player_and_pushes_it`
+- `node_offline_status_removes_queued_units_and_directory_listings`
+- `pushes_for_one_viewer_arrive_in_order_across_many_operations`
+- `a_restarted_partition_restores_its_rooms_and_answers_back`
+- `a_burst_of_operations_writes_one_coalesced_snapshot`
+- `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`
+- `a_sync_after_a_restart_answers_not_in_match`
+
+In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
+
+- [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
+  sees A with the right level and name card; B joins and A's world shows two players.
+- [ ] **In-game:** clients A, B, C each start co-op matching for the same domain; one becomes the
+  host and the other two get the confirm prompt; after they accept, they load into the host's
+  world, the host opens the domain team at the entrance, and all three enter together.
+- [ ] **In-game:** in the same setup, C declines; C's matching stops and the host keeps matching.
+- [ ] **In-game:** two clients start card game matching; both get the confirm prompt, both accept
+  and both load into one duel table.
+- [ ] **In-game:** challenge a tavern NPC to a card duel; the table loads, the opening hand and
+  dice appear, a played skill deals its damage, and the NPC takes its turns.
+- [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is
+  recorded (challenge list, experience), and a second login shows it once.
+- [ ] **In-game:** mid-duel, kill the client and log in again within two minutes; the duel resumes
+  at the same state. Stay away past the client's countdown; the duel ends as a loss, and the
+  countdown the client showed matches the rule's `disconnectTimeOut`.
+- [ ] **In-game:** mid-duel, restart multi; the client reconnects through `back` and the duel
+  continues from the same state.
+
+## References
+
+- hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  `multiserver/src/mp/mp_player_mgr.cpp`, `multiserver/src/handler/mp_handler.cpp`
+  (`onUpdateMpStatusNotify`, `onGetPlayerMpStatusListReq`).
+- hk4e-sources: the apply relay, `gameserver/src/player/mp/player_mp_comp.cpp` (`applyEnterMp`),
+  `gameserver/src/network/network_mgr.cpp` (`sendPacket`: a game-service packet with no target
+  game goes to node), `nodeserver/src/service/nodeserver_service.cpp`
+  (`defaultProcessPacketFunc`, `findPlayerGameserverId`), `gameserver/src/handler/mp_handler.cpp`
+  (`onPlayerApplyEnterMpNotify`).
+- hk4e-sources: `multiserver/src/service/match/match_pool_base.cpp` (`dealMatch`,
+  `processMatchTeamVec`, `processMatchUnitWithoutTeam`, `selectSuitableMatchTeam`,
+  `computeBestMatchTeam`, `confirmGuestUnit`, `rematch`, `notifyMatchStart`),
+  `dungeon_match_pool.cpp` (`computeBestMatchTeam`, `computeOldPlayerCount`),
+  `general_match_pool.cpp`, `general_match_team.cpp` (`refreshConfirm`), `gcg_match_pool.cpp`,
+  `gcg_match_team.cpp` (`refreshConfirm`, `onMatchAISucc`), `match_unit_base.cpp`
+  (`isMatchTimeout`, `isMatchConfirmTimeout`, `removeExpiredSlotUid`, `isMatchFinish`,
+  `isPlayerInBlacklist`, `DungeonMatchUnit::initMaxPlayers`, `GCGMatchUnit::isMatchAI`),
+  `match_team.cpp` (`getHostMatchUnit`).
+- hk4e-sources: `gameserver/src/handler/dungeon_handler.cpp`
+  (`onDungeonCandidateTeamInviteReq` interrupts a running match).
+- hk4e-sources: `gameserver/src/player/match/player_match_comp.cpp`
+  (`onPlayerApplyEnterMpAfterMatchAgreedNotify`, `onHostUnitMatchSucc`).
+- hk4e-sources: `multiserver/src/handler/gcg_handler.cpp` (`onServerGCGCreateSingleGameReq`,
+  `onServerGCGOperationReq`, `onServerGCGBackToDuelReq`, `sendGameSettle`),
+  `multiserver/src/card_game/gcg_game_mgr.cpp` (`createPVEGameMode`, `onTimer`),
+  `multiserver/src/card_game/game_mode/gcg_game_mode.cpp` (`init`: the rule's `initTimeOut`,
+  `disconnectTimeOut` and think time; `process`, `trySendMsgPack`, `onInitTimeout`,
+  `onOpTimeout`), `multiserver/src/service/gcg_service.cpp`.
+- hk4e-sources: `hk4e_proto/src/server_only/cmd_mp.server.pb.cc`, `cmd_match.server.pb.cc`,
+  `cmd_gcg.server.pb.cc` (`ServerGCGVerify`, `ServerGCGMessagePackNotify`, `SendGCGOfflineOpReq`).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_gcg.proto` (`GCGOperationReq`,
+  `GCGMessagePackNotify`, `GCGDuel`, `GCGGameBriefData`), `cmd_match.proto`, `cmd_mp.proto`.
+- animegamedata2: `ExcelBinOutput/MatchExcelConfigData.json`, `MatchNewRuleExcelConfigData.json`,
+  `GCGMatchExcelConfigData.json`, `GCGGameExcelConfigData.json`, `GCGRuleExcelConfigData.json`,
+  `ConstValueExcelConfigData.json`. AstaPS-Resource: `ExcelBinOutput/GCGRuleExcelConfigData.json`
+  (the rule's field names).
+
+## Tasks
+
+- [ ] Report to the lead: the catalogue lines for 011 in their partitioned form; for 076,
+  deterministic replay and the store encodings of `DuelSetup` and `Operation`; for 018, names
+  for `GCGRuleExcelConfigData` and `MatchNewRuleExcelConfigData` fields.
+- [ ] `multi.proto`: mp, match and gcg messages; golden tests for the ones carrying `GamePayload`.
+- [ ] `mp.rs`: directory tests with `todo!()`, implement, then the service loop with node status.
+- [ ] `matching/unit.rs` and `pool.rs`: host and guest, expiry, team and card game tests first;
+  port `DungeonMatchPool::computeBestMatchTeam`'s comparator with golden cases; implement.
+- [ ] `matching/service.rs`: actor, pushes, member reports, syncs, node status removal, the duel
+  creation for formed card game teams.
+- [ ] `gcg/wire.rs` against 076's first stage types, golden tests first.
+- [ ] `gcg/room.rs` with 076's test catalog: lifecycle tests first, implement.
+- [ ] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, then implement.
+- [ ] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
+  restore at start, settle appends in a `JoinSet`, linger and drop.
+- [ ] Add the in-game items to `src/open-shen-multi/INDEX.md`.
+- [ ] Full gate from `rust.md`.
+
+## Open questions
+
+None.

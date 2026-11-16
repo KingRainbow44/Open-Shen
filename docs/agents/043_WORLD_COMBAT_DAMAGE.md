@@ -1,0 +1,734 @@
+# Human - World Combat Damage
+
+"Official model"
+
+"Ticket + first-packet fallback, mixed worlds allowed"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"M3 combat scope"
+
+"Note that a more up-to-date Starlight is at `https://github.com/kitkat-multiverse/Starlight`. I
+cannot guarentee the same level of quality or design, but it's worth having a more up-to-date
+implementation."
+
+---
+
+# Agent - World Combat Damage
+
+## Scope
+
+Builds the intake half of `crates/open-shen-world-combat`: the per-argument handlers it
+registers on 039's `CombatInvocationsNotify` routes, `EvtBeingHitInfo` processing with the bounds
+the server checks and the one function where validation tightens later, applying damage and the
+kill pipeline (death records, kill events that trigger drops), element aura storage and reaction
+records, server buffs (avatar, team and creature), satiation, share cooldowns, HP debts
+(server-executed, M3), the forwarded `Evt*Notify` family, and the world-side checks the seam's
+item use needs.
+
+Left to other plans: fight props, HP writes, life state, energy and stamina (042, same crate);
+ability invokes, modifiers and the server-executed actions that heal, kill or add buffs (044,
+045); the combat invoke handler, forwarding, movement and authority (039); drops, monster death
+handling and despawn (048, 049); `UseItemReq` itself and item effects (032 and 055); avatar switch
+after death and team revive at a statue (041, 057 and the seam).
+
+## Depends on
+
+- 042_WORLD_COMBAT_PROPS: `FightProps`, `Life`, `HpChange`, `HpReason`, `HpOutcome`, `change_hp`,
+  `set_life_state`, `DieInfo`, `CombatSet`, `HpGuards`, `CombatError`, `FieldPosition`, the
+  `world-combat/avatar-combat-state` tag (this plan fills fields 2 and 5 to 7).
+- 045_WORLD_ABILITY_ACTIONS (caller): `AddHPDebts`, `ReduceHPDebts`, `HealHP`,
+  `SwitchHealToHPDebtsMixin` and `LimitHpDebtsByTagMixin` call `debt.rs`.
+- 020_ECS_CORE: prelude, `Registrar::on_notify`, `HandlerCtx`, `Outbox`, `Recipient`, `emit`,
+  `Timers`, `TimerSpec`, `Clock`, `PausableClock`, `WallClock`, `GameData`, `PlayerIndex`,
+  `GuidIndex`, `ActiveTeam`, `Avatar`.
+- 039_WORLD_SCENE_CORE: `CombatInvokeRoutes`, `InvokeHandler`, `InvokeCtx`, `InvokeVerdict`
+  (the `CombatInvocationsNotify` handler and its forwarding are 039's), `InScene { scene, id }`,
+  `entity_by_id`, `players_in_scene`, `PlayerOwned`, `Authority`, `peer_of`, `Transform`, and
+  `invoke::recipients(&World, sender: Uid, about: Option<Entity>, ForwardType, peers: &[PeerId])
+  -> Vec<Uid>` (the handler's rules, used by the standalone `Evt*Notify` forwards below).
+- 040_WORLD_SCENE_AOI: `viewers_of(&World, Entity) -> Vec<Uid>`.
+- 041_WORLD_SCENE_ENTER: `ScenePresence { scene, .. }`, `Entering` (present while a player
+  transfers), `OnField`, `CurrentAvatar`, `TeamEntity`, `TeamDeath` (returned by `team_death`).
+- 007_PROTOBUF_COMPILER: the typed `combat_invoke_entry::CombatData` (`EvtBeingHit(
+  EvtBeingHitInfo)`, `Raw { argument, bytes }`), decoded with the packet; a malformed inner
+  payload fails the whole packet's decode. The gate transcodes embedded payloads to base encoding
+  inbound and to the receiver's version outbound; a `Raw` entry reaches only receivers on the
+  sender's client version and is left out for every other version (007).
+- 026_GATE_SESSION: splits `UnionCmdNotify` at the gate; its inner messages arrive at the game as
+  separate packets in order.
+- 017_RESOURCES_TABLES: this plan adds `BuffRow`, `ShareCdRow`, `MaterialRow.satiation_params`.
+- 003_TYPES: `Guid`, `Uid`, `PeerId`, `EntityId`, `ElementType`, `LifeState`, `PlayerDieType`,
+  `UnixMillis`, `Retcode`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-combat/src/
+  ids.rs              InstancedAbilityId, InstancedModifierId (shared with 044)
+  invoke.rs           register_invoke_routes: per-argument handlers on 039's CombatInvokeRoutes
+  evt.rs              forwarded Evt*Notify handlers (one generic function)
+  hit.rs              HitReport, HitVerdict, CombatLimits, validate_hit, PendingHits, apply_hits
+  recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
+  kill.rs             kill, on_killed, DieRecords, DieInvincible, LastDieType, team_death,
+                      CreatureDied, AvatarDied
+  element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
+  buff.rs             BuffId, ServerBuffUid, BuffKind, ServerBuffs, add_server_buff, del_server_buff
+  satiation.rs        Satiation, SatiationParams, add_satiation, satiation_full, check_satiation
+  share_cd.rs         ShareCdId, ShareCooldowns, try_start_share_cd
+  debt.rs             HpDebtLimit, HpDebtChange, split_heal, change_hp_debts, set_hp_debt_limit,
+                      clear_hp_debt_limit, heal_paying_debts
+  item.rs             CombatTarget, CombatTargets, SatiationState, item_targets
+```
+
+### Combat invoke routes (`invoke.rs`)
+
+039 owns `CombatInvocationsNotify`: it decodes nothing itself, runs the handlers registered per
+`CombatTypeArgument` in registration order, then forwards each surviving entry about the entity
+the last handler named, grouped per receiver, pushed once after the whole packet. World-combat
+registers in its `init_world`:
+
+| # | CombatTypeArgument | Handler here | Verdict |
+|---|---|---|---|
+| 0 | `None` | `drop_entry` | `Drop` |
+| 1 | `EvtBeingHit` | `hit::on_being_hit` (below) | `Forward { about: defender }`, or `Drop` |
+| 4 | `SetAttackTarget` | store `AttackTarget(EntityId)` on the monster (not read yet) | `Forward { about: entity }` |
+| 16 | `BeingHealedNtf` | `drop_entry` (the official server treats it as a wrong type) | `Drop` |
+| 17 | `SkillAnchorPositionNtf` | store `SkillAnchor(Vec3)` on the avatar | `Drop` (stored, never forwarded) |
+
+The other arguments are 039's (7 `EntityMove`, 10 `ForceSetPosInfo`, 14 `SyncTransform`) or
+unrouted and forwarded about `None` by 039: 2, 3, 5, 6, 8, 9, 11, 12, 13, 15, 18 (animator
+state, face to dir, rush move, animator params, sync position, steer motion, compensate pos,
+monster blink, fixed rush, light core, grappling hook). Row 6 has an `is_server_cache` flag the
+official server keeps for late joiners; no plan stores it yet, so it is forward-only (agent).
+Stamina and fall damage add `EntityMove` handlers after 039's (042).
+
+Ordering: 039 pushes the forwarded batch at the end of its handler. Hit damage must reach peers
+after the hit itself (the official handler calls `doHurt` after `flushAll`), so `on_being_hit`
+only queues the accepted hit in `PendingHits`; the react system `apply_pending_hits` (first in
+`Phase::World`, `CombatSet::Recalc` runs after it) applies them in the same settle. Everything
+042 sends for the damage therefore follows the forwarded `CombatInvocationsNotify` in the
+outbox, and `set_life_state` needs no explicit flush.
+
+039 forwards as the official 3.4 server does: `getForwardSendPlayerUidVec` sends `ToHost`,
+`ToAllGuest` and `ToAllExistExceptCur` to nobody, and a generic entry from a player who is not the
+creature's authority forwards to nobody (`checkAuthority = true`); hits pass `false`, so a hit is
+forwarded whoever reports it.
+
+### Forwarded `Evt*Notify` (`evt.rs`)
+
+The standalone notifies the client sends with a `forward_type` field are re-sent whole to
+`invoke::recipients(sender, about, forward_type, &[])` (the official `forwardSendPacket`), with no
+server action except where noted: `EvtAnimatorParameterNotify`, `EvtFaceToDirNotify`,
+`EvtFaceToEntityNotify`, `EvtSetAttackTargetNotify` (also stores `AttackTarget`),
+`EvtAnimatorStateChangedNotify`, `EvtRushMoveNotify`, `EvtBulletHitNotify`,
+`EvtBulletDeactiveNotify`, `EvtBulletMoveNotify`, `EvtAvatarEnterFocusNotify`,
+`EvtAvatarExitFocusNotify`, `EvtAvatarUpdateFocusNotify`, `EvtAiSyncSkillCdNotify` and
+`EntityAiSyncNotify` (049 reads neither), `EvtEntityStartDieEndNotify` (also emits
+`DieAnimationEnded { entity }`), `EvtDoSkillSuccNotify` (also emits `SkillCast { avatar,
+skill_id }`), and `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`, whose hits go through the
+same `hit::on_being_hit` before the notify is forwarded.
+
+```rust
+fn forward_evt<M: Command + Clone>(world: &mut World, ctx: &HandlerCtx, msg: M,
+    about: Option<Entity>, forward: ForwardType);
+```
+
+`EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify` and `EvtDestroyServerGadgetNotify` are 048's.
+
+### Hit processing (`hit.rs`)
+
+```rust
+pub struct HitReport {
+    pub sender: Entity,
+    pub attacker: Option<Entity>,    // alive, or resolved through DieRecords
+    pub defender: Option<Entity>,
+    pub info: EvtBeingHitInfo,       // copy of the entry's typed payload
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum HitVerdict { Apply { damage: f32 }, NoDamage(NoDamage), Drop(DropHit) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoDamage { DefenderMissing, InTransfer, DefenderDead, Guarded, DieInvincible,
+    UnknownAttacker, NotInvolved }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropHit { NonFinite(&'static str), NegativeDamage, OverLimit }
+
+/// `[game.combat]`; every field defaults to the official behaviour (off, no cap).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct CombatLimits {
+    pub check_hit_sender: bool,          // row 6
+    pub max_hit_damage: Option<f32>,     // row 5; unset means no cap
+    pub recompute_damage: bool,          // row 10
+}
+
+/// The one place hit validation tightens; pure over &World.
+pub fn validate_hit(world: &World, report: &HitReport, limits: &CombatLimits) -> HitVerdict;
+
+/// 039 route for EvtBeingHit; also called for the standalone EvtBeingHit notifies.
+pub(crate) fn on_being_hit(world: &mut World, ctx: &InvokeCtx, entry: &mut CombatInvokeEntry)
+    -> InvokeVerdict;
+
+#[derive(Resource, Default)]
+pub(crate) struct PendingHits(Vec<AcceptedHit>);
+/// React system, first in Phase::World: applies queued hits in arrival order.
+pub(crate) fn apply_pending_hits(world: &mut World);
+```
+
+`validate_hit`, in order. Rows marked (official) are the 3.4 behaviour; (switch) rows are
+stricter than the official server and run only when their `CombatLimits` field turns them on.
+
+1. (official) Every float in the attack result (`damage`, `damage_shield`, `endure_delta`,
+   `element_amplify_rate`, `element_durability_attenuation`, the hit point, hit, resolved and
+   retreat directions, the hit angles) is finite and below `f32::MAX`: else `Drop(NonFinite)`.
+   The official server answers 201 (`RETCODE_FLOAT_ERROR`) and drops the entry.
+2. (official) Defender missing: `NoDamage(DefenderMissing)`; the forwarded info gets
+   `critical_rand = u32::MAX`.
+3. (official) Defender's owning player is transferring (041's `Entering` present):
+   `NoDamage(InTransfer)`.
+4. (official) Attacker missing even in `DieRecords`: `NoDamage(UnknownAttacker)`.
+5. `damage < 0`: `Drop(NegativeDamage)`, since a hit never raises HP. (switch) With
+   `max_hit_damage` set, `damage` above it: `Drop(OverLimit)` with `warn!` naming the sender;
+   unset (the default) means no cap.
+6. (switch) With `check_hit_sender` on: the sender owns the attacker or the defender (its avatar
+   through `ChildOf`, or `PlayerOwned`), or is the `Authority` of either (`peer_of` the sender);
+   otherwise `NoDamage(NotInvolved)` with a `debug!`. Off by default: the official server lets any
+   client in the scene report any hit.
+7. Defender has no `FightProps` or is not `Alive`: `NoDamage(DefenderDead)`.
+8. (official) Defender's `HpGuards::blocks_damage()` (invincible or lock HP): `NoDamage(Guarded)`,
+   as `Creature::onBeingHit` sets the final damage to 0 (042).
+9. Defender is an avatar of a player inside its die-invincible window: `NoDamage(DieInvincible)`.
+10. `Apply { damage }`: with `recompute_damage` off (the default), `damage` is
+    `info.attack_result.damage`, the client's number. (switch) With it on, `damage` is
+    `recompute::server_damage` (below), and the forwarded info carries it.
+
+The official 3.4 server computes the damage itself: `AttackResult::fromClient` finds the ability
+and invoke site by `instanced_ability_id`, `instanced_modifier_id` and `local_id`, then
+`Creature::onBeingHit` runs the formula and applies its `server_damage`, except for a weapon or
+massive entity defender, which keeps the client number. `recompute.rs` ports that path in M3,
+behind `recompute_damage`:
+
+```rust
+/// None when the invoke site or the attack config cannot be resolved; row 10 then keeps the
+/// client number and logs `debug!` once per ability.
+pub fn server_damage(world: &World, report: &HitReport) -> Option<f32>;
+```
+
+It needs 044's site resolution and 045's damage mixins (`ModifyDamageMixin` and the rest of S4),
+which are built in M3 behind the same switch. The ported steps, each from `onBeingHit`: attacker and
+owner mixin modifications, `calcElementRatio`, `calcDamageExtra`, the defense factor from the
+defender's `CUR_DEFENSE` (less the attack's defense ignore ratio and delta), the attacker's level
+and the `defense_resist_ratios` constant (A1, B1, C), level suppression
+(`LevelSuppressExcelConfigData`), the critical roll from `genCriticHash` against
+`server_critical_rand`, element reaction bonuses and `onAfterBeingHit`. A server number more than
+0.01 from the client's logs `debug!` with both, as the official server logs the mismatch; the server
+number wins.
+
+`on_being_hit` matches `CombatData::EvtBeingHit(info)` on the entry (any other variant: `Drop`),
+builds the report, calls `validate_hit`, writes the verdict into that `info` in place (`Apply`:
+the row 10 damage; `NoDamage`: `info.attack_result.damage = 0`), and returns `Forward { about:
+defender }`, or `Drop` for `Drop(_)`.
+A missing defender forwards about `None` (039 then sends to the whole scene; the official server
+uses the sender's current avatar's viewers, close enough for an entry every client ignores).
+`Apply` also pushes an `AcceptedHit { attacker, defender, damage, attack_tag, element }` to
+`PendingHits`. `apply_pending_hits` calls `change_hp(defender, HpChange { delta: -damage,
+reason, source: attacker, .. })` per hit in arrival order, where `reason` is `SubAvatar` for an
+avatar-owned attacker, `SubMonster` for a monster, `SubGear` for a gadget, else `SubAbility`;
+then emits `CreatureDamaged { target, attacker, attacker_uid, amount, element }`, and for an
+avatar defender also `AvatarBeaten { uid, scene, avatar, attacker }`. A killing hit reaches
+`on_killed` through `change_hp` (042), as every other HP loss does.
+
+Grasscutter's `Scene.handleAttack` applies `result.getDamage()` to the defender with no check of
+any field; that is the mistake rows 1 to 9 exist to avoid.
+
+### Kills (`kill.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DieReason { Hit, KillSelf, Script, Gm, Ability, Fall, Drown, Abyss }
+
+/// HP to 0 and Dead regardless of HpGuards; used by KillSelf, SET_KILLED_STATE, Lua and GM.
+pub fn kill(world: &mut World, entity: Entity, reason: DieReason, killer: Option<Entity>);
+pub(crate) fn on_killed(world: &mut World, entity: Entity, reason: DieReason,
+    killer: Option<Entity>);
+
+#[derive(Resource, Default)]
+pub struct DieRecords(VecDeque<DieRecord>);   // newest last, pruned after 10 s (agent)
+pub struct DieRecord { pub entity_id: EntityId, pub scene: Entity, pub owner_uid: Option<Uid>,
+    pub died_at: UnixMillis }
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct DieInvincible { pub until: UnixMillis }   // on the player entity
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct LastDieType(pub PlayerDieType);   // on the player entity, saved
+
+/// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
+pub fn team_death(world: &World, player: Entity) -> TeamDeath;
+```
+
+`team_death` reads `LastDieType`, written on every avatar death (the official
+`PlayerAvatarComp::onAvatarDie` and `allAvatarDie` both set `die_type_`), and computes
+`revivable_after_all_dead` as the official `PlayerAvatarComp::isRevivableAfterAllDead`: true when
+any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, with `p` from
+`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT` (10 in 7.2).
+
+`on_killed`, in order:
+
+1. Push a `DieRecord` (the official `Scene::addDieCreatureRecord`), so late hits and invokes whose
+   attacker or caster just died still resolve.
+2. Resolve the killer's original player (`Creature::findOriginalPlayer`): `PlayerOwned` gives
+   the uid directly (client gadgets, summons); a weapon or avatar walks `ChildOf` to the player.
+3. Emit `CreatureDied { entity, scene, killer: Option<Uid>, killer_entity: Option<Entity>,
+   reason: DieReason, attack_tag: Option<Arc<str>> }` (the shape 048 and 049 assumed, plus
+   `scene`, `killer_entity` and the killing hit's attack tag for 061).
+   World-gadget subscribes: 049 for monsters (drops, `MonsterDied`, group records), 048 for
+   gadgets. This crate rolls no drops.
+4. Avatar: emit `AvatarDied { uid, avatar: Guid, die_type, scene, killer: Option<Entity> }` (046
+   raises `AVATAR_DIE` from it; 047 counts `DownLess` from it, since the server cannot tell a
+   downed avatar from a dead one) and set `DieInvincible { until: now +
+   CONST_VALUE_DIE_INVINCIBLE_CONFIG }` (5000 ms) on its player. When every `OnField` avatar of
+   that player is now dead, also emit `AllAvatarsDead { uid, scene, die_type: PlayerDieType,
+   murderer: Option<EntityId> }` (050, 051). Switching to the next avatar is the client's
+   `AvatarDieAnimationEndReq`, handled by the seam with 041 and 057.
+
+### Element bookkeeping (`element.rs`)
+
+The server needs element state for predicates (`ByHasElement`, 045), shields (`ElementShieldMixin`)
+and records (watchers, challenges), not to resolve reactions itself under the official model.
+
+```rust
+#[derive(Component, Clone, Debug, Default)]
+pub struct ElementAura(pub Vec<AuraEntry>);
+pub struct AuraEntry { pub element: ElementType, pub durability: f32,
+    pub modifier: InstancedModifierId }
+
+impl ElementAura {
+    pub fn has(&self, element: ElementType) -> bool;
+    pub fn attach(&mut self, element: ElementType, durability: f32, modifier: InstancedModifierId);
+    pub fn set_durability(&mut self, modifier: InstancedModifierId, remaining: f32);
+    pub fn detach(&mut self, modifier: InstancedModifierId);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReactionType(pub u32);
+
+pub struct ReactionReport { pub target: Entity, pub source: Option<Entity>,
+    pub reaction: ReactionType, pub source_element: ElementType, pub reactor_element: ElementType }
+pub fn record_reaction(world: &mut World, report: ReactionReport);
+```
+
+An element on a creature is an applied modifier whose config names an `elementType`; 044 calls
+`attach`, `set_durability` (`META_MODIFIER_DURABILITY_CHANGE`) and `detach` from its modifier
+mirror, so `ElementAura` has one writer, world-ability (agent). `InstancedAbilityId(pub u32)` and
+`InstancedModifierId(pub u32)` live in this crate's `ids.rs` because buffs and auras store them
+and world-combat cannot depend on world-ability; 044 re-exports them (agent). `record_reaction`
+is called by 044 for `META_TRIGGER_ELEMENT_REACTION`; it checks both entities are in the
+sender's scene and emits `ElementReactionTriggered { target, source, reaction, source_uid }`.
+
+### Server buffs (`buff.rs`)
+
+From `BuffExcelConfigData` (309 rows in 7.2: 233 `SERVER_BUFF_TEAM`, 76 `SERVER_BUFF_AVATAR`):
+`serverBuffId`, `abilityName`, `modifierName`, `time`, `groupId`, `isPersistent`,
+`isDelWhenLeaveScene`, `stackType`.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BuffId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ServerBuffUid(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuffKind { Avatar, Team, Creature }
+
+#[derive(Clone, Debug)]
+pub struct ActiveBuff {
+    pub uid: ServerBuffUid,
+    pub id: BuffId,
+    pub kind: BuffKind,
+    pub group: u32,
+    pub left: Option<Duration>,          // None: no time limit
+    pub instanced_modifier: Option<InstancedModifierId>,   // reported back by the client
+    timer: Option<TimerId>,
+}
+
+/// On avatars (Avatar kind), on the player entity (Team kind), on any other creature (Creature).
+#[derive(Component, Clone, Debug, Default)]
+pub struct ServerBuffs { next_uid: u32, active: Vec<ActiveBuff> }
+
+/// `duration` None: the row's `time` (054's `AddServerBuff` carries its own).
+pub fn add_server_buff(world: &mut World, target: Entity, buff: BuffId,
+    duration: Option<Duration>) -> Result<ServerBuffUid, BuffError>;
+pub fn del_server_buff(world: &mut World, target: Entity, buff: BuffId) -> bool;
+pub fn record_buff_modifier(world: &mut World, target: Entity, uid: ServerBuffUid,
+    modifier: InstancedModifierId);
+pub fn server_buff_list(world: &World, entity: Entity) -> Vec<ServerBuff>;   // appear, life notify
+```
+
+Rules:
+
+- `add_server_buff` looks up the row (`BuffError::Unknown`), picks the holder by kind (a team buff
+  given an avatar goes on that avatar's player), removes an active buff of the same `group` first
+  (`delAllBuffByGroupId`), allocates the next uid, schedules expiry on the owning player's
+  `PausableClock`, and
+  sends `ServerBuffChangeNotify { change_type: Add, server_buff_list, avatar_guid_list |
+  entity_id_list, is_creature_buff }`. Team buffs list every avatar of the player's scene team.
+- The client adds the modifier itself and reports it with `META_MODIFIER_CHANGE` carrying
+  `server_buff_uid`; 044 calls `record_buff_modifier` (the official `Buff::setInstancedModifierId`).
+- Expiry and `del_server_buff` send the `Del` notify and emit `ServerBuffRemoved`.
+- Team buffs follow the team: when 041's scene team changes, `sync_team_buffs` (react system on
+  `Changed<ActiveTeam>`) re-sends the add notify for avatars that joined.
+- `isDelWhenLeaveScene` buffs are removed on world-scene's `LeftScene`.
+- Avatar and team buffs with `isPersistent` are saved with their remaining time (Persistence);
+  creature buffs are never saved.
+- Buff time is the official one: a buff's expiry is in the owning player's game time
+  (`Avatar::getPlayerTimeMs`, the saved `PlayerBasicComp` player time), which is 020's
+  `PausableClock`. The official server pauses avatar buffs on disconnect (`BuffComp::onDisconnect`
+  stores the left time, `Buff::pause`) and resumes them at the next login (`tryRecoverAllBuff`,
+  expiry = player time + left time); the pausable clock does the same, since it does not run
+  while the player is offline. A buff without a time limit never expires (`is_permanent_`).
+
+### Satiation (`satiation.rs`)
+
+Official `Avatar::addSatiation`, `refreshSatiation`, `isSatiationFull`, with the 7.2 constant
+`CONST_VALUE_SATIATION_PARAM` = (bound 100, recover 0.3 per second, penalty 30 s).
+
+```rust
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Satiation { pub value: f32, pub penalty_s: f32, pub last_refresh_s: f64 }
+
+pub struct SatiationParams { pub bound: f32, pub recover_per_s: f32, pub penalty_s: f32 }
+
+/// Pure: decays `value` by `recover_per_s` for the time past the penalty.
+pub fn refresh(sat: &mut Satiation, now_s: f64, params: &SatiationParams);
+pub fn is_full(sat: &Satiation, params: &SatiationParams) -> bool;  // penalty > 0 or value >= bound
+/// count * (param_b / max(1, max_hp) + param_a); sets the penalty when the bound is crossed.
+pub fn add(sat: &mut Satiation, param_a: f32, param_b: f32, count: u32, max_hp: f32,
+    params: &SatiationParams);
+
+/// For the seam's item use: Err when every target avatar is full.
+pub fn check_satiation(world: &World, avatars: &[Entity]) -> Result<(), Retcode>;
+pub fn add_satiation(world: &mut World, avatars: &[Entity], param_a: f32, param_b: f32,
+    count: u32);
+```
+
+Time is the owning player's game clock in seconds (`PausableClock`, as `Avatar::getPlayerTime`).
+`add_satiation` sends one `AvatarSatiationDataNotify` listing every changed avatar with
+`finish_time` and `penalty_finish_time` in that clock (agent: the exact fields of
+`getProtoSatiationData` were not traced; in-game check). 032 wrote `check_satiation(world,
+&plan)`; world-combat cannot see player-core's `UsePlan`, so the seam passes the target avatars
+instead (reconcile in 032).
+
+### Share cooldowns (`share_cd.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShareCdId(pub u32);
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct ShareCooldowns(BTreeMap<ShareCdId, Vec<UnixMillis>>);   // start time per used charge
+
+pub fn try_start_share_cd(world: &mut World, player: Entity, id: ShareCdId)
+    -> Result<(), ShareCdRejected>;
+pub fn send_all_share_cd(world: &mut World, player: Entity);   // AllShareCDDataNotify
+```
+
+From `ShareCDExcelConfigData` (28 rows: `coolDownList[{coolDownTime, token}]`, `maxChargeNum`).
+`try_start_share_cd` drops charges whose cooldown elapsed, rejects when `maxChargeNum` charges are
+cooling, else records `now`. Called by 045's `AvatarShareCDSkillStart`. `AllShareCDDataNotify`
+is sent at login and on every scene entry; its `cd_start_time` is in scene time, not wall time
+(AstaPS notes the client shows a wall-clock timestamp as the remaining time otherwise), so the
+send converts `start` through 039's scene clock (agent; in-game check).
+
+### HP debts (`debt.rs`)
+
+HP debts are M3 scope and server-executed. No official source covers them (the 3.4 server
+predates them), so every rule here follows Starlight (kitkat-multiverse) on 7.0 and is confirmed
+by the debt in-game check. The debt is 042's `CUR_HP_DEBTS` on an avatar; any other creature
+ignores every call below.
+
+```rust
+/// Runtime only, on avatars: the cap `LimitHpDebtsByTagMixin` set, until that modifier goes.
+#[derive(Component, Clone, Debug, Default)]
+pub struct HpDebtLimit { pub cap: f32, pub tags: BTreeSet<Arc<str>>,
+                         pub modifiers: BTreeSet<InstancedModifierId> }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HpDebtChange { pub before: f32, pub after: f32, pub reason: ChangeHpDebts }
+
+/// (repaid, healed) for a heal of `amount`; pure.
+pub fn split_heal(amount: f32, debt: f32, cur_hp: f32, max_hp: f32) -> (f32, f32);
+pub fn change_hp_debts(world: &mut World, avatar: Entity, delta: f32, tag: &str)
+    -> Option<HpDebtChange>;
+pub fn set_hp_debt_limit(world: &mut World, avatar: Entity, ratio: f32, tags: Vec<Arc<str>>,
+    modifier: InstancedModifierId);
+pub fn clear_hp_debt_limit(world: &mut World, avatar: Entity, modifier: InstancedModifierId);
+pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, heal_tag: &str,
+    mute: bool) -> HpOutcome;
+```
+
+- Cap: `2 * max_hp` by default. A tag listed in `HpDebtLimit.tags` is capped at
+  `min(2 * max_hp, cap)`, where `set_hp_debt_limit` fixed `cap = max_hp * ratio + debt` at the
+  moment the mixin was added (`maxHpDebtRatio`, `hpDebtTags`). `clear_hp_debt_limit` on the
+  modifier's removal restores the default.
+- `change_hp_debts` (045's `AddHPDebts` with `+value`, `ReduceHPDebts` with `-value`): the new
+  debt is `cur + delta` clamped to `[0, cap]`; write it, send the one-prop diff, then, when it
+  changed, `EntityFightPropChangeReasonNotify { prop_type: CUR_HP_DEBTS, prop_delta,
+  paid_hp_debts: -delta when negative, reason: PROP_CHANGE_REASON_ABILITY, change_hp_reason:
+  ADD_ABILITY when negative else NONE, change_hp_debts }` with `PAY_FINISH` when the debt reached
+  0, `ADD_ABILITY` when it rose, else `REDUCE_ABILITY`.
+- `heal_paying_debts` (045's `HealHP` on an avatar; other creatures use 042's `heal`): nothing for
+  a dead avatar, under `lock_heal`, or at full HP with no debt (agent: `lock_heal` blocks the
+  repayment too). `split_heal` pays the debt first: `repaid = min(amount, debt)`, `healed =
+  min(max_hp - cur_hp, amount - repaid)`. Pushed to the viewers in this order:
+  1. When `repaid > 0`: the `CUR_HP_DEBTS` update, the `CUR_HP_PAID_DEBTS = repaid` update, the
+     debt reason notify (`REDUCE_ABILITY`, or `PAY_FINISH` at 0), then `CUR_HP_PAID_DEBTS = 0`
+     and its update.
+  2. When `healed > 0`: the `CUR_HP` update.
+  3. When either is above 0: `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry
+     (`EvtBeingHealedNotify { target_id, source_id, heal_amount: repaid + healed, heal_tag }`,
+     `FORWARD_TYPE_TO_ALL`).
+  4. When `healed > 0`: `EntityFightPropChangeReasonNotify { prop_type: CUR_HP, prop_delta:
+     healed, reason: ABILITY, or NONE when `mute` (the action's `muteHealEffect`),
+     change_hp_reason: ADD_ABILITY }`, and 042's `AvatarHpChanged`.
+- `SwitchHealToHPDebtsMixin` (045) runs before `heal_paying_debts`: a matching mixin turns the
+  heal into `change_hp_debts(+heal * ratio)` and no HP is healed.
+
+### Item use checks (`item.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SatiationState { Hungry, Full }
+pub struct CombatTarget { pub avatar: Guid, pub entity: Entity, pub life: LifeState,
+    pub satiation: SatiationState, pub field: FieldPosition }
+pub struct CombatTargets(pub Vec<CombatTarget>);
+/// target_guid 0 means the current team.
+pub fn item_targets(world: &World, player: Entity, target_guid: Guid) -> CombatTargets;
+```
+
+The seam converts `CombatTargets` into 055's `UseTargets` before player-core's `check_use` (032
+worked example 2); player-core cannot name this crate's types.
+
+## Persistence
+
+- Fields 5 to 7 of `AvatarCombatBin` (042's tag `world-combat/avatar-combat-state`): satiation
+  value, penalty, persistent avatar buffs; field 2 of `AvatarCombatStateCompBin`: the player's
+  persistent team buffs.
+
+```proto
+message ServerBuffBin {
+  uint32 buff_id = 1;
+  uint32 left_ms = 2;          // 0 = no time limit
+}
+```
+
+  Buff uids and modifier ids are not saved; they are reallocated on load, and the client
+  re-reports modifiers after the next appear.
+- New tag `world-combat/share-cd`, scope `Player`, schema 1: `ShareCdCompBin { repeated
+  ShareCdBin entries = 1; }`, `ShareCdBin { uint32 id = 1; repeated uint64 start_ms = 2; }`.
+- Field 8 of `AvatarCombatBin`: `float cur_hp_debts = 8`, so a debt survives a relog like HP
+  (agent).
+- Field 3 of `AvatarCombatStateCompBin`: `LastDieType`, as the official
+  `PlayerAvatarCompBin.die_type`.
+- `DieRecords`, `DieInvincible`, `ElementAura`, `PendingHits`, `HpDebtLimit` are runtime only.
+
+## Events and intents
+
+Published (world-side subscribers register directly; player-side ones through 032's routes):
+
+- `CreatureDied { entity, scene, killer: Option<Uid>, killer_entity: Option<Entity>, reason:
+  DieReason, attack_tag: Option<Arc<str>> }` (048, 049 subscribe; the seam routes the avatar case
+  to watchers).
+- `AvatarDied { uid, avatar: Guid, die_type, scene: Entity, killer: Option<Entity> }` (046
+  `AVATAR_DIE`, 047 `DownLess` and `DieLess`), `AllAvatarsDead { uid, scene, die_type:
+  PlayerDieType, murderer: Option<EntityId> }` (050, 051).
+- `AvatarBeaten { uid, scene: Entity, avatar: Guid, attacker: Option<Entity> }`: an accepted hit
+  on an avatar (047 `BeatenLess`).
+- `ShieldAbsorbed { uid, amount: f32 }`: defined here, emitted by 045's shield mixin mirror when a
+  shield's value drops (047). Frozen avatars are 044's `AbilityStateChanged` with
+  `AbilityState::ElementFrozen`.
+- `CreatureDamaged { target, attacker: Option<Entity>, attacker_uid: Option<Uid>, amount: f32,
+  element: ElementType }` (049 hate lists, 047 challenges). 051 assumed the name `CreatureHurt`;
+  this plan keeps 049's name.
+- `ElementReactionTriggered { target, source: Option<Entity>, reaction: ReactionType,
+  source_uid: Option<Uid> }` (watchers through the seam).
+- `SkillCast { avatar: Entity, skill_id: u32 }`, `DieAnimationEnded { entity }`,
+  `ServerBuffRemoved { target, buff: BuffId }`.
+
+Consumed: `AddServerBuff`, `DelServerBuff` (player-core intents, executed by the seam calling
+`add_server_buff`, `del_server_buff`); `LeftScene` (039) for leave-scene buffs.
+
+## Packets
+
+Handled: the `CombatInvocationsNotify` arguments in the route table (through 039's handler);
+`EvtBeingHitNotify`, `EvtBeingHitsCombineNotify` and the forwarded `Evt*Notify` list (`on_notify`).
+
+Sent:
+
+- Through 039: `CombatInvocationsNotify` per receiver group, with `EvtBeingHitInfo` carrying the
+  accepted damage.
+- Then, per accepted hit: 042's fight prop notifies, change-reason notify and, on death, the life
+  state notifies.
+- `ServerBuffChangeNotify`, `AvatarSatiationDataNotify`, `AllShareCDDataNotify`.
+- HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
+  `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, and `CombatInvocationsNotify`
+  (`BEING_HEALED_NTF`), in `heal_paying_debts`' order (debt, paid debt, debt reason, paid debt
+  reset, HP, being healed, HP reason).
+
+Ordering the client sees for one `CombatInvocationsNotify` from a peer: forwarded combat entries
+(including the hit), then `EntityFightPropUpdateNotify`, then `LifeStateChangeNotify` when the hit
+killed (`apply_pending_hits` runs after 039's handler pushed the forwards).
+
+## Data
+
+| Table | Use | 7.2 |
+|---|---|---|
+| `BuffExcelConfigData` | server buffs | present, 309 rows |
+| `ShareCDExcelConfigData` | share cooldowns | present, 28 rows |
+| `MaterialExcelConfigData.satiationParams` | food satiation | present; key name to confirm in 018's name map |
+| `ConstValueExcelConfigData` | satiation params, die invincible | present |
+| `BinOutput/Common/ConfigGlobalCombat.json` | `attacktagToElementreactionDictionary` for records | present |
+| `BinOutput/Ability` debt types, read by 045 | `AddHPDebts` 22, `ReduceHPDebts` 1, `SwitchHealToHPDebtsMixin` 2, `LimitHpDebtsByTagMixin` 1 uses | present |
+
+## Tests
+
+Unit tests:
+
+- `invoke.rs`: `skill_anchor_is_stored_and_not_forwarded`,
+  `being_healed_entries_are_dropped`, `set_attack_target_stores_the_target`,
+  `hit_damage_is_queued_not_applied_inside_the_handler`,
+  `pending_hits_apply_in_arrival_order`.
+- `evt.rs`: `do_skill_succ_forwards_and_emits_skill_cast`,
+  `a_standalone_being_hit_notify_is_validated_before_forwarding`.
+- `hit.rs`: `a_nan_damage_drops_the_entry`, `a_missing_defender_forwards_with_max_critical_rand`,
+  `a_defender_in_transfer_takes_no_damage`, `negative_damage_is_dropped`,
+  `damage_over_a_set_limit_is_dropped`, `no_damage_limit_applies_by_default`,
+  `an_uninvolved_sender_deals_no_damage_when_the_check_is_on`,
+  `an_uninvolved_sender_deals_damage_by_default`,
+  `an_invincible_or_hp_locked_defender_takes_no_damage`,
+  `a_dead_attacker_from_die_records_still_deals_damage`,
+  `die_invincible_avatars_take_no_damage`, `an_accepted_hit_sets_the_reason_by_attacker_kind`,
+  `an_accepted_hit_on_an_avatar_emits_avatar_beaten`,
+  `recompute_off_applies_the_client_damage`, `recompute_on_applies_the_server_damage`,
+  `a_weapon_defender_keeps_the_client_damage_under_recompute`,
+  `an_unresolved_site_keeps_the_client_damage_under_recompute`.
+- `recompute.rs`: `server_damage_matches_captured_hits` (golden hits from a captured 7.2 session:
+  attacker and defender props, attack config and the client's number),
+  `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
+  `the_critical_roll_matches_the_official_hash`.
+- `kill.rs`: `kill_ignores_invincible`, `on_killed_records_the_dead_creature`,
+  `the_killer_uid_follows_weapon_and_gadget_owners_to_the_player`,
+  `die_records_are_pruned_after_ten_seconds`, `an_avatar_death_starts_die_invincible`,
+  `the_last_field_avatar_dying_emits_all_avatars_dead_with_the_murderer`,
+  `team_death_carries_the_last_avatar_die_type`,
+  `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
+  `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`.
+- `element.rs`: `attach_then_detach_by_modifier_leaves_no_element`,
+  `a_reaction_between_unknown_entities_is_ignored`.
+- `buff.rs`: `a_buff_of_the_same_group_replaces_the_old_one`,
+  `a_team_buff_given_an_avatar_lands_on_its_player`,
+  `a_buff_expires_on_the_players_game_clock`, `an_unknown_buff_id_fails`,
+  `persistent_buffs_save_their_remaining_time`, `a_given_duration_overrides_the_row_time`,
+  `a_buff_does_not_run_out_while_its_player_is_offline`, `a_buff_without_a_time_never_expires`.
+- `satiation.rs`: `satiation_decays_at_point_three_per_second_after_the_penalty`,
+  `crossing_the_bound_starts_the_thirty_second_penalty`,
+  `added_satiation_uses_max_hp_floored_at_one`, `check_fails_only_when_every_target_is_full`.
+- `share_cd.rs`: `a_share_cd_rejects_when_every_charge_is_cooling`,
+  `an_elapsed_charge_is_reusable`, `share_cd_start_converts_to_scene_time`.
+- `debt.rs`: `a_heal_pays_the_debt_before_hp_rises`, `debt_is_capped_at_twice_max_hp`,
+  `a_tag_limit_caps_debt_below_the_default`, `clearing_the_limit_restores_the_default_cap`,
+  `paying_the_last_debt_reports_pay_finish`, `a_monster_ignores_debt_changes`,
+  `cur_hp_debts_round_trips_in_the_avatar_combat_state`.
+
+In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
+
+- `hit.rs`:
+  - [ ] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
+    the client shows and it dies when the bar is empty.
+  - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
+    clients show the same HP bar and the monster dies on both screens at the same time.
+  - [ ] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
+    co-op partner's screen shows the same HP.
+  - [ ] **In-game:** with `recompute_damage = true`, hit a hilichurl with normal attacks, a skill
+    and a reaction; the server log shows no client and server damage mismatch above 0.01 and the
+    HP bar follows the damage numbers.
+- `kill.rs`:
+  - [ ] **In-game:** let the active avatar die and the next one switch in; the new avatar takes no
+    damage from the attack that killed the first for about five seconds.
+- `buff.rs`:
+  - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
+    once, with the second dish's duration; log out and in, the buff is still there.
+- `satiation.rs`:
+  - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
+    is refused, and after about thirty seconds plus the decay time eating works again.
+- `debt.rs`:
+  - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal;
+    the debt bar fills, then drains, and HP does not rise until the debt is paid.
+- `share_cd.rs`:
+  - [ ] **In-game:** use a skill with a shared cooldown, then teleport to another region; the
+    cooldown on the button keeps counting down from where it was, not from a huge number.
+
+## References
+
+- hk4e-sources: `gameserver/src/handler/fight_handler.cpp` (`onCombatInvocationsNotify`,
+  `processEvtBeingHitInfo`, `getForwardSendPlayerUidVec`, `getCreatureNotifyPlayerUid`,
+  `forwardSendPacket`, the `onEvt*Notify` handlers), `gameserver/src/creature/creature.cpp`
+  (`onBeingHit`, `doHurt`, `changeLifeState`, `onDie`, `findOriginalPlayer`),
+  `gameserver/src/creature/attack_result.cpp` (`fromClient`, the recompute path),
+  `gameserver/src/buff/buff.cpp` (`pause`, `recover`, `toBin`, `getLeftTime`),
+  `gameserver/src/buff/buff_comp.cpp` (`onDisconnect`, `tryRecoverAllBuff`),
+  `gameserver/src/network/player_send_packet_controller.cpp` (per-receiver batching),
+  `gameserver/src/buff/creature_buff_comp.cpp`, `gameserver/src/buff/buff_comp.cpp`,
+  `gameserver/src/buff/buff.cpp`, `gameserver/src/player/avatar/avatar.cpp` (`addSatiation`,
+  `refreshSatiation`, `isSatiationFull`), `gameserver/src/player/avatar/player_avatar_comp.cpp`
+  (`addTeamBuff`, `isDieInvincible`, `onAvatarDie`, `allAvatarDie`, `isRevivableAfterAllDead`),
+  `gameserver/src/player/item/player_item_comp.cpp`
+  (satiation check on food), `gameserver/src/player/player_share_cd_comp.cpp`,
+  `gameserver/src/monster/monster.cpp` (`onDie`, `dropDie`), `gameserver/src/scene/scene.cpp`
+  (`addDieCreatureRecord`, `getViewingPlayers`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/world/Scene.java` (`handleAttack`, the
+  unchecked damage),
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerCombatInvocationsNotify.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerEvtDoSkillSuccNotify.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/ability/ShareCDHelper.java` (scene-time cooldown
+  start), `src/main/java/emu/grasscutter/game/ability/PartyReviveHelper.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_fight.proto` (`ForwardType`,
+  `CombatTypeArgument`, `AttackResult`, `EvtBeingHitInfo`, `CombatInvokeEntry`,
+  `ServerBuffChangeNotify`), `cmd_avatar.proto` (`AvatarSatiationDataNotify`),
+  `cmd_share_cd.proto`.
+- Starlight (kitkat-multiverse), 7.0 evidence for HP debts:
+  `Game/Starlight.Game.Ability/HpDebts/HpDebtService.cs` (cap, heal order, reasons),
+  `Game/Starlight.Game.Ability/HpDebts/SwitchHealToHpDebtsProcessor.cs`,
+  `Game/Starlight.Game.Ability/AbilityComponent.cs` (`SetHpDebtLimit`, `GetHpDebtMaximum`),
+  `Game/Starlight.Game.Ability/Handlers/Actions/HealHPHandler.cs`.
+- animegamedata2: `ExcelBinOutput/BuffExcelConfigData.json`,
+  `ExcelBinOutput/ShareCDExcelConfigData.json`, `BinOutput/Common/ConfigGlobalCombat.json`.
+
+## Tasks
+
+- [ ] `hit.rs`: `validate_hit` tests row by row, then `validate_hit`, `on_being_hit`,
+  `PendingHits`, `apply_pending_hits`, and the three `[game.combat]` switches in `CombatLimits`.
+- [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
+  the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins.
+- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDieType`,
+  `team_death`, the events; tell 032 the `team_death` signature.
+- [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
+- [ ] `evt.rs`: one forwarding test per server action, then the handlers.
+- [ ] `element.rs`: tests, then the component and `record_reaction`.
+- [ ] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
+- [ ] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
+- [ ] `satiation.rs` and `item.rs`: tests, then implementation; tell 032 the `check_satiation`
+  signature and the `CombatTargets` to `UseTargets` conversion.
+- [ ] `share_cd.rs`: tests, then implementation and its tag.
+- [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
+  tell 045 the signatures.
+- [ ] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
+
+## Open questions
+
+None.

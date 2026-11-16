@@ -1,0 +1,725 @@
+# Human - Game Commands
+
+"New `admin` binary, gRPC"
+
+"Chat commands, Stdin console, A separate admin CLI built for compose use"
+
+"Permissions on accounts + API tokens"
+
+"Compose-your-own server"
+
+"Set any player prop"
+
+"Unlock map"
+
+"Godmode"
+
+---
+
+# Agent - Game Commands
+
+## Scope
+
+Builds `src/open-shen-game/src/console/`, the game server's side of admin operations:
+
+- the command registry: names, aliases, usage, permission node, target rule and a parser from
+  text to 035's `AdminOp`; the stock commands; commands added through the builder;
+- the region-wide command table: each game server reports the commands it registered to node, and
+  a command runs only on a game server that registered it;
+- names in commands: item, monster, gadget, avatar, quest and scene arguments accept a name from
+  the resource pack's name index as well as an id;
+- the chat frontend: a built-in server contact in every friend list, private messages to it
+  parsed as commands, replies sent back as chat messages;
+- the stdin frontend for the game server and the all-in-one binary;
+- the permission check for player callers, negated nodes included, and the `@uid` and `target`
+  syntax;
+- the executor: the broker service that runs an `AdminOp` on the world holding the target player,
+  and the dispatch from each op to the logic crate that owns it;
+- the `permission` command, which sets or replaces account permission sets through 035's grant
+  guard;
+- the receiving side of server announcements;
+- `RunCommand`: a raw command line from the gRPC API, parsed and run here.
+
+Human decisions this plan follows, in the ledger's words: a new admin binary serves gRPC and
+translates to broker requests, and the in-game console and commands inside the game server are
+clients of the same admin operations; chat commands go to a built-in server contact and reply as
+chat messages, the game server and the all-in-one binary read a stdin prompt, and a separate admin
+CLI serves Compose deployments; accounts carry a permission set stored by sdk and chat commands
+check the caller's permissions per command; a composed server registers its plugins and commands
+through a builder, with no dynamic loading. Three developer commands are required: set any
+player prop (`/prop <name> <value>` over the full player property table, bounds checked), unlock
+the map (every waypoint, area and map fog for a player), and a per-player godmode toggle, off by
+default and behind a permission.
+
+Left to other plans: the admin operation messages, `AdminRouter`, the gRPC API, tokens and the CLI
+(`035_ADMIN`); permission node matching and negation (`023_SDK_ACCOUNTS`, `003_TYPES`); the
+per-server command list in node (`028_NODE`); building the name index into the pack
+(`018_RESOURCE_PACK`) and loading it (`017_RESOURCES_TABLES`); the per-player
+permission cache (`AccountPermissions`, `031_GAME_LOGIN_SAVE`); friend list and private chat
+handling (`066_FEATURE_SOCIAL`); what each op does in the world (the owning plans in the command
+table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
+
+## Depends on
+
+- `035_ADMIN`: `open_shen_transport::admin::{AdminOp, AdminRouter, AdminRequest, AdminOutcome,
+  AdminError, Caller, AdminCommandReq, AdminCommandRsp, RunCommandReq, RunCommandRsp,
+  ServerAnnounce, op_node}`, `AdminRouter::{set_permissions, replace_permissions}` with the
+  caller's `held` set, `SetPermissionsReq` and `ReplacePermissionsReq` (023's, re-exported), the
+  subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` (addressed to one game, no queue
+  group) and `R.game.server.announce`; the audit table, written through the router; `QuestOp`
+  carries `force`. Assumed addition: `AdminRouter::audit(&self, AuditEntry)`, the public form of
+  035's `record`, for the rows a frontend writes itself (below).
+- `028_NODE`: the game's registration carries `repeated CommandInfo commands` (below);
+  `R.node.commands.list` answers the region's merged table, and `R.node.command.servers { name }`
+  (035's router) the games that registered one name.
+- `031_GAME_LOGIN_SAVE`: `PlayerLocator::{get, world_of}`, `AccountPermissions`, `LoginService`,
+  and a runtime `ClientLanguage` component holding the client's text language.
+- `030_GAME_RUNTIME`: `WorldHandle::run`, `RuntimeEnv`, 031's requested `runtime::defer` and
+  `WorldCx::env`.
+- `020_ECS_CORE`: `Registrar::{on_event, init_world}`, `Outbox::send`, `Recipient`, `PlayerIndex`,
+  `WallClock`, the packet trait `Command` (hence the registry type is `CommandSpec`).
+- `022_SERVER_FACADE`: `GameBuilder` and `GameServer`. This plan adds
+  `GameBuilder::command(CommandSpec)` and `GameServer::console(&self) -> ConsoleHandle`, and
+  provides the `open_shen_game::console::run_stdin(handle, shutdown)` that 022 assumed.
+- `003_TYPES` (owner of the node grammar: `*`, dotted words, a trailing `.*`, and a leading `-`
+  that negates a node): `PermissionNode::parse`, `PermissionSet::{parse, all, allows}`;
+  `command.*` grants every `command.` node, `command.give.others` included, and a negated node
+  such as `-command.give.others` withholds what it matches from any grant. `023_SDK_ACCOUNTS`
+  stores the sets.
+- `017_RESOURCES_TABLES` and `018_RESOURCE_PACK`: the `NameIndex` table the pack builds from the
+  7.2 text maps (below): `NameIndex::lookup(kind, lang, text) -> NameMatch`.
+- `042_WORLD_COMBAT_PROPS`: `heal(world, entity, HealAmount, HpReason) -> HpOutcome`,
+  `HpReason::AddGm`, and the `GmInvincible` marker on the player entity, under which no avatar of
+  that player loses HP.
+- `041_WORLD_SCENE_ENTER`: `begin_transfer(world, player, TransferDest::Pos { scene_id, pos, rot:
+  None }, TransferReason::Gm)`, `CurrentAvatar`; 039's `Transform` for the spawn position.
+- `048_WORLD_GADGET` and `049_WORLD_MONSTER_NPC`: `spawn_gadget(world, GadgetSpawn { .. })`,
+  `spawn_monster(world, MonsterSpawn { .. })`, both `-> Result<Entity, SpawnError>`.
+- `054_PLAYER_BASIC`: `PlayerProp::from_name(&str) -> Option<PlayerProp>`, `PlayerProp::bounds(self)
+  -> Option<(i64, i64)>`, `set_prop(world, player, PlayerProp, i64)` (infallible).
+- `055_PLAYER_ITEM`: `item::grant(world, player, &[ItemCount], ActionReason) -> GrantReport`.
+- `057_PLAYER_TEAM_PROGRESS`: `team::active_avatars(world, player) -> Vec<Entity>`,
+  `scene_progress::unlock_all(world, player, scene) -> UnlockCount` and
+  `map_area::open_all(world, player) -> u32`; 017's scene table lists the scenes to unlock.
+- `058_QUEST_CORE`: `force_accept(world, player, QuestId, Gate)` and `force_finish(world,
+  player, QuestId)`, both `-> Result<(), Retcode>`, with `Gate::{Honour, Skip}`;
+  `report_live(tables, plugins, failures) -> QuestReport` and its renderer.
+- `064_FEATURE_SHOP`: `grant_product(world, player, Product) -> Result<GrantReport, Retcode>`,
+  `Product::{Mcoin, Card}`.
+- `066_FEATURE_SOCIAL`: `contact::SERVER_CONTACT_UID` (uid 99), the `ContactProfile` resource
+  this plan fills from `[game.console]`, the intent `ContactMessage { uid, text }` pushed for
+  every line a player sends the contact, executed here, and `contact::reply(world, player,
+  text)`, which records and sends each answer line as the contact.
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-game/src/console/
+  mod.rs        PLUGIN, ConsoleHandle, CONSOLE_UID, CommandSpec, TargetRule, SpecKind, AccountCall
+  registry.rs   CommandRegistry: lookup by name or alias, help text
+  remote.rs     RemoteCommands: the region's command table from node, CommandInfo
+  args.rs       tokenize, ArgReader, ArgError, name resolution through NameIndex
+  frontend.rs   run_line: the shared path from text to AdminRouter for every frontend
+  chat.rs       ContactMessage executor, replies through 066's contact::reply, the target memory
+  stdin.rs      run_stdin
+  serve.rs      R.game.{id}.admin.command, R.game.{id}.admin.run, R.game.server.announce
+  exec.rs       exec: AdminOp on a player entity, dispatch to owning crates
+  commands.rs   the stock CommandSpec list and their parsers
+```
+
+### Command specs
+
+```rust
+pub struct CommandSpec {
+    pub name: &'static str,                 // [a-z0-9_-], unique across names and aliases
+    pub aliases: &'static [&'static str],
+    pub usage: &'static str,                // "give <item_id> [count]"
+    pub summary: &'static str,
+    pub node: &'static str,                 // PermissionNode, checked at registration
+    pub target: TargetRule,
+    pub kind: SpecKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetRule {
+    None,       // server-wide: list, announce
+    Player,     // any existing player; offline targets go through the offline queue
+    Online,     // the target must be online somewhere in the region
+}
+
+pub enum SpecKind {
+    /// Parsed here into a stock op that AdminRouter sends wherever its owner is.
+    Op(fn(&mut ArgReader) -> Result<AdminOp, ArgError>),
+    /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
+    Custom(CustomExec),
+    /// Runs on the game process that read the line, with no target: quest-report.
+    Local(LocalExec),
+    /// Answered by the frontend itself: help, target.
+    Builtin(Builtin),
+    /// An account call the frontend makes through the router with the caller's own set.
+    Account(fn(&mut ArgReader) -> Result<AccountCall, ArgError>),
+}
+
+pub enum AccountCall { Set(SetPermissionsReq), Replace(ReplacePermissionsReq) }
+
+pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
+pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin { Help, Target }
+```
+
+`CommandRegistry` is built once by `GameBuilder::build` from the stock list plus every
+`GameBuilder::command` call and stored in `RuntimeEnv` (030 addition) and in a world resource for
+the executor. Building fails with `BuildError::Command(CommandError)` on a duplicate name or
+alias, a name that is not `[a-z0-9_-]`, a node that does not parse or is negated, or a `Custom`
+spec whose target is `TargetRule::None`, since a custom command runs on its target's world
+(agent).
+
+```rust
+pub struct CommandRegistry { specs: Vec<CommandSpec>, by_name: HashMap<&'static str, usize> }
+impl CommandRegistry {
+    pub fn get(&self, name: &str) -> Option<&CommandSpec>;          // name or alias, any case
+    pub fn custom(&self, name: &str) -> Option<CustomExec>;
+    pub fn visible_to(&self, allowed: impl Fn(&str) -> bool) -> impl Iterator<Item = &CommandSpec>;
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum CommandError {
+    #[error("command name {0} is used twice")]
+    Duplicate(&'static str),
+    #[error("command name {0} is not lowercase ascii")]
+    BadName(&'static str),
+    #[error("permission node {0} does not parse")]
+    BadNode(&'static str),
+    #[error("custom command {0} needs a target")]
+    CustomNeedsTarget(&'static str),
+}
+```
+
+### Stock commands
+
+| Command | Aliases | Usage | Node | Target | Op | Runs in |
+|---|---|---|---|---|---|---|
+| `help` | `?` | `help [command]` | none | None | builtin | frontend |
+| `target` | `t` | `target <uid> \| target off` | none | None | builtin | frontend |
+| `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
+| `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
+| `spawn` | | `spawn monster <id> [count] [level] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
+| `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
+| `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
+| `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
+| `quest` | `q` | `quest accept\|finish <quest_id> [--force]` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
+| `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
+| `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
+| `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
+| `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
+| `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
+| `mail` | | `mail <title> <body> [item_id:count...]` | `command.mail` | Player | `SendMail` | multi (036) |
+| `recharge` | | `recharge mcoin\|card <config_id>` | `command.recharge` | Online | `GrantProduct` | 064 |
+| `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
+
+Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
+`level` 1 to 200; coordinates finite; `announce` 1 to 3600 seconds and 1 to 500 characters; at
+most 10 mail attachments.
+
+`quest accept <id> --force` passes `Gate::Skip` to 058's `force_accept`, and without the flag
+`Gate::Honour`; the flag adds `command.quest.force` to the required nodes, so a set can grant
+`command.quest` and withhold the bypass with `-command.quest.force`. `quest-report` renders 058's
+`report_live` over this process's tables and failure counters (one game's view, since each game
+counts its own failures); `--live` is required, the offline form being the game binary's
+subcommand (058). `prop` takes the `PROP_*` name with or without the prefix, in any case: the
+parser drops a leading `PROP_` and hands the rest to 054's `PlayerProp::from_name`.
+
+Other plans' permission nodes, checked by their own code and listed by `help` under
+"other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
+
+### Tokenizing and targets (`args.rs`)
+
+```rust
+/// Splits on ASCII whitespace; "double quotes" group, \" escapes a quote.
+pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError>;
+
+pub struct ArgReader<'a> { args: &'a [String], at: usize }
+impl<'a> ArgReader<'a> {
+    pub fn u32(&mut self, what: &'static str) -> Result<u32, ArgError>;
+    pub fn opt_u32(&mut self, what: &'static str, default: u32, range: RangeInclusive<u32>)
+        -> Result<u32, ArgError>;
+    pub fn f32(&mut self, what: &'static str) -> Result<f32, ArgError>;
+    pub fn word(&mut self, what: &'static str) -> Result<&'a str, ArgError>;
+    /// A decimal id, or a name looked up in the pack's name index for `kind`.
+    pub fn id(&mut self, what: &'static str, kind: NameKind, names: &Names<'_>)
+        -> Result<u32, ArgError>;
+    /// Removes `--<name>` wherever it stands; true when it was present.
+    pub fn flag(&mut self, name: &'static str) -> bool;
+    pub fn rest(&mut self) -> &'a [String];
+    pub fn finish(self) -> Result<(), ArgError>;  // TrailingArgs when anything is left
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ArgError {
+    #[error("missing {0}")]
+    Missing(&'static str),
+    #[error("{what} must be a number, got {got}")]
+    NotANumber { what: &'static str, got: String },
+    #[error("{what} must be in {min}..={max}")]
+    OutOfRange { what: &'static str, min: i64, max: i64 },
+    #[error("unexpected {0}")]
+    TrailingArgs(String),
+    #[error("unclosed quote")]
+    UnclosedQuote,
+    #[error("unknown choice {0}")]
+    UnknownChoice(String),
+    #[error("no {what} is called {name}")]
+    UnknownName { what: &'static str, name: String },
+    #[error("{name} could be {}", .candidates.join(", "))]
+    AmbiguousName { name: String, candidates: Vec<String> },
+}
+```
+
+### Names (`args.rs`)
+
+The pack ships a compact name index built from the 7.2 text maps (018), so an argument that is
+not a number is looked up by name:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NameKind { Item, Monster, Gadget, Avatar, Quest, Scene }
+
+/// The pack's index for one language and the language the caller reads.
+pub struct Names<'a> { pub index: &'a NameIndex, pub lang: Lang }
+
+pub enum NameMatch { One(u32), Many(Vec<(u32, String)>), None }
+```
+
+- Matching ignores case and runs of whitespace; an exact name wins over a prefix. A prefix
+  that fits one entry is that entry. Several fits answer `AmbiguousName` with the first five as
+  `name (id)`; none answers `UnknownName`.
+- Multi-word names are quoted (`give "Mystic Enhancement Ore" 10`).
+- The language is the caller's client language when the pack carries it (player callers, from the
+  `ClientLanguage` component 031 keeps from `PlayerLoginReq.language_type` and
+  `PlayerSetLanguageReq`), else `[game.console] language` (default `EN`).
+  The stdin operator and token callers use the config language.
+- `give`, `spawn`, `quest` and `tp`'s scene take names; ids keep working unchanged.
+
+Line grammar, the same in every frontend (agent, after Grasscutter's `@uid`):
+
+```
+line    = [ "/" | "!" ] name { arg } [ "@" uid ] { arg }
+```
+
+A leading `/` or `!` is dropped. One token of the form `@<digits>` anywhere after the name sets the
+target for this line and is removed before parsing. Without it, the target is the caller's
+remembered `target`, else the caller itself (players only). `target <uid>` remembers a target for
+the caller (per player, in the chat frontend's `TargetMemory` resource; per process for stdin);
+`target off` forgets it. A stdin line for a `Player` or `Online` command without any target is
+`ArgError::Missing("@uid")`. A token of the form `--<word>` is a flag, read by the command's
+parser with `ArgReader::flag`; an unknown flag is `TrailingArgs`.
+
+### Permissions
+
+Checked by the frontend before anything is sent (agent): the broker is trusted, so executors do
+not check again.
+
+```rust
+/// The node the caller must hold for `spec` aimed at `target`.
+pub fn required(spec: &CommandSpec, caller: &Caller, target: Option<Uid>) -> Vec<PermissionNode>;
+```
+
+- The spec's `node` always.
+- `<node>.others` when the target is a player other than the caller, Grasscutter's targeted
+  permission, which lets an operator hand out self-only cheats for testing. A console or token
+  caller has no uid, so every target is another player and both nodes are required; `command.*`
+  or `*` covers both.
+- A flag's own node when the flag is given (`command.quest.force`).
+- Each required node goes through 003's `PermissionSet::allows`, so a negated node in the set
+  refuses it whatever grants it: `command.*` with `-command.give.others` gives self-only `give`.
+- `help` lists only commands whose `node` the caller is allowed; `help` and `target` need
+  nothing.
+- Player callers: `AccountPermissions` on their entity (031). The console caller holds
+  `PermissionSet::all()` (`*`). `RunCommand` callers: the permission set the token carries (035).
+- The same set is the `held` set an `Account` spec passes to `AdminRouter::set_permissions` or
+  `replace_permissions`, so 035's grant guard lets a caller grant only nodes it holds; the console
+  may grant anything.
+- A refusal replies `no permission: <node>`.
+
+Audit: every chat, stdin and `RunCommand` line that reaches a decision leaves one row in 035's
+audit table, through the router. A routed op or account call is recorded by the router method
+itself. A permission refusal and a `Local` run are recorded by the frontend with
+`AdminRouter::audit` (caller, command name, target, outcome) before it replies. Builtins and parse
+errors leave none.
+
+### The shared path (`frontend.rs`)
+
+```rust
+pub struct LineInput<'a> {
+    pub caller: Caller,
+    pub permissions: &'a PermissionSet,    // the stdin operator passes PermissionSet::all()
+    pub remembered: Option<Uid>,
+    pub names: Names<'a>,
+    pub remote: &'a RemoteCommands,         // custom commands other game servers registered
+    pub line: &'a str,
+}
+
+pub enum LineResult {
+    /// Needs the router; the frontend awaits it off the world task.
+    Route(AdminRequest),
+    /// Answered locally: help text, target changes, parse errors, refusals.
+    Reply(Vec<String>),
+    SetTarget(Option<Uid>),
+    /// A `Local` spec: the frontend runs it on this process with `RuntimeEnv`.
+    Local(LocalExec, Vec<String>),
+    /// An `Account` spec: the frontend awaits the router call with `permissions` as `held`.
+    Account(AccountCall),
+}
+
+/// Pure: tokenize, resolve the target, look up the spec (local, then remote), check
+/// permissions, parse.
+pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult;
+
+/// Lines a finished request prints; errors become one line, "error: ...".
+pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String>;
+```
+
+`run_line` is a pure function so every rule above is unit tested without a world.
+
+### Commands other game servers registered (`remote.rs`)
+
+Composed servers may differ, and a rolling upgrade mixes builds (008), so a custom command runs
+only where it is registered:
+
+```rust
+/// What a game reports to node for each of its custom specs (stock commands are on every game).
+pub struct CommandInfo { pub name: String, pub aliases: Vec<String>, pub usage: String,
+                         pub node: String, pub target: TargetRule }
+
+pub struct RemoteCommands { by_name: HashMap<String, (CommandInfo, BTreeSet<ServerId>)> }
+impl RemoteCommands {
+    pub fn get(&self, name: &str) -> Option<(&CommandInfo, &BTreeSet<ServerId>)>;
+    pub fn registered_on(&self, name: &str, server: ServerId) -> bool;
+}
+```
+
+- At start the game registers its `CommandInfo` list with node (028, part of its registration),
+  and the console fetches `R.node.commands.list` into `RemoteCommands`, refreshed every 30 s and
+  once on a name it does not know (agent).
+- `run_line` finds a name in the local registry first, then in `RemoteCommands`. A remote name
+  parses into `AdminOp::Custom { name, args }` with the info's node and target rule, checked as
+  any spec is.
+- 035's router sends a `Custom` op to the target's game only if node lists the name for that
+  game; otherwise it answers `AdminError::UnknownCommand("<name> is not registered on game
+  <id>")` without sending. A game that receives a `Custom` it does not know (the table was
+  stale) answers the same error.
+- `RunCommandReq` from the gRPC API arrives on `R.game.{id}.admin.run` of the one game 035's
+  router picked from `R.node.command.servers` (the target's game when it registered the command,
+  else the lowest id), which parses it with its registry plus `RemoteCommands`.
+
+### Chat frontend (`chat.rs`)
+
+```rust
+/// 066's `SERVER_CONTACT_UID`, Grasscutter's SERVER_CONSOLE_UID; below the first real uid.
+pub const CONSOLE_UID: Uid = open_shen_feature_social::contact::SERVER_CONTACT_UID;
+
+#[derive(Resource, Default)]
+pub struct TargetMemory(HashMap<Uid, Uid>);
+```
+
+`chat.rs` is compiled only with the `feature-social` Cargo feature (022); without it the chat
+frontend is absent and stdin and the admin CLI remain.
+
+- `init_world` fills 066's `ContactProfile` from `[game.console]`: nickname `contact_name` (default
+  `"Server"`), `head_avatar_id` and `name_card_id` from config (default the traveler's icon),
+  signature `"Type help"` (agent). The contact keeps uid 99, below every real uid
+  (`dbgate.first_uid`, 014), so no player can ever hold it. 066 lists the contact first in the
+  friend list, always online, and keeps its chat history.
+- The executor of 066's `ContactMessage { uid, text }` (mechanism 2, registered by this plugin):
+  read `AccountPermissions` and the caller's remembered target, `run_line`. `Reply` and
+  `SetTarget` answer in the same settle; `Local` runs its function on the world task with
+  `cx.env()` and answers in the same settle. `Route` and `Account` defer: the deferred effect
+  spawns a task into
+  the `TaskTracker` owned by `ConsoleHandle` (closed and awaited on shutdown, the token cancelling
+  it) that awaits `AdminRouter::run` or the account call (timeout 10 s, agent), then
+  `locator.world_of(uid)` and
+  `world.run` to send the reply. A player who left meanwhile gets nothing, logged at `debug!`.
+- Replies: one `contact::reply(world, player, chunk)` per 500 characters of output, at most 10
+  per command; longer output ends with `"... (truncated)"` (agent). 066 turns each into a
+  `PrivateChatNotify` from uid 99 and keeps it in the contact's history.
+
+Ordering per caller: 066 sends the echo of the player's own line and `PrivateChatRsp`, then pushes
+`ContactMessage`; the reply notifies arrive afterwards, in output order.
+
+### Stdin frontend (`stdin.rs`)
+
+```rust
+#[derive(Clone)]
+pub struct ConsoleHandle {
+    registry: Arc<CommandRegistry>,
+    router: AdminRouter,
+    server: ServerId,
+    env: RuntimeEnv,            // Local specs and the name index
+    remote: Arc<RwLock<Arc<RemoteCommands>>>,   // std; refreshed from node every 30 s
+    tasks: TaskTracker,         // tokio-util; chat command tasks, drained on shutdown
+}
+
+/// Reads lines until EOF or shutdown; prints each reply line to stdout.
+pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken);
+```
+
+The caller is `Caller::Console { server }`. Lines are read with `tokio::io::stdin` through
+`BufReader::lines`; there is no prompt or line editor, since log lines share the terminal (agent).
+EOF ends the loop quietly, so a container without a TTY does not spin. One command runs at a time;
+a second line waits for the first. `Local` specs run with the handle's `RuntimeEnv`; `Account`
+specs pass `PermissionSet::all()` as `held`.
+
+### Executor (`serve.rs`, `exec.rs`)
+
+`serve.rs` serves, on each game process:
+
+| Subject | Delivery | Message | Behaviour |
+|---|---|---|---|
+| `R.game.{id}.admin.command` | direct | `AdminCommandReq { uid, caller, op }` | run `op` on the uid's world |
+| `R.game.{id}.admin.run` | direct, no queue group | `RunCommandReq { caller, permissions, target_uid, line }` | `run_line` with the given permissions, then `AdminRouter::run`, the account call (`held` is the carried set) or the `Local` function here |
+| `R.game.server.announce` | topic, fan-out | `ServerAnnounce { text, seconds, config_id }` | `ServerAnnounceNotify` to every online player |
+
+`admin.command`: `locator.get(uid)`; absent is `AdminError::NotHere`, which makes the router
+locate again once (035). Present: `world.run(|cx| exec(cx.world, entity, &op))` and the outcome
+lines in `AdminCommandRsp`.
+
+```rust
+/// Runs one online op; the caller already resolved `player` in this world.
+pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<String>, ExecError>;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ExecError {
+    #[error("rejected with retcode {0:?}")]
+    Rejected(Retcode),
+    #[error("{0}")]
+    Custom(String),
+    #[error("op {0} does not run on a game server")]
+    WrongServer(&'static str),
+    #[error("spawn failed: {0}")]
+    Spawn(#[from] SpawnError),
+}
+```
+
+Dispatch, each a call into the owning crate as a transaction (032 mechanism 5), so a rejected op
+changes nothing:
+
+| Op | Call | Output |
+|---|---|---|
+| `GrantItems` | `item::grant(.., ActionReason::Gm)` | `gave 1000 x 202 to 100000001` |
+| `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
+| `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times | `spawned 3 x 21010101` |
+| `SetProp` | bounds check, then `set_prop` | `set PROP_PLAYER_LEVEL to 60` |
+| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
+| `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
+| `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
+| `Heal` | `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` per `team::active_avatars` entity | `healed 4 avatars` |
+| `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })` or `Card` | `granted product 2 to 100000001` |
+| `Custom { name, args }` | the registry's `CustomExec`; a name this game does not have is `AdminError::UnknownCommand` | its lines |
+| anything else | none | `WrongServer` |
+
+`prop` takes any `PlayerProp` name `PlayerProp::from_name` knows, the full table, not a short list.
+`GmInvincible` is a runtime marker on the player entity (not saved, so off after a relog); 042's
+`change_hp` refuses damage to every avatar of a player that carries it, so an avatar added under
+godmode is covered with no system here.
+
+`set_prop` cannot fail, so the executor refuses a value outside `PlayerProp::bounds()` (054's
+table; `None` means unbounded) with `Rejected(Retcode::FAIL)` and a reply naming the bound before
+calling it. A `SpawnError` (unknown id, no free
+entity id) becomes `ExecError::Spawn`.
+
+Change notifies from the call go out with the world's normal flush, so the target's client sees a
+grant exactly as it sees a chest reward.
+
+Announcements: the receiving game pushes, to each online player of each world through
+`world.run`, `ServerAnnounceNotify { announce_data_list: [AnnounceData { config_id,
+center_system_text: text, count_down_text: text, begin_time: now, end_time: now + seconds,
+center_system_frequency: 1, count_down_frequency: 1 }] }`. Which text field the 7.2 client draws is
+an in-game check. `config_id` is chosen by the router so that every server shows one announcement
+once.
+
+### Config
+
+```rust
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default)]
+pub struct ConsoleConfig {          // [game.console]
+    pub chat: bool,                 // true; false makes the executor ignore ContactMessage
+    pub stdin: bool,                // true; the stock binary skips run_stdin when false
+    pub contact_name: String,       // "Server"
+    pub contact_avatar_id: u32,     // 10000005, ContactProfile.head_avatar_id
+    pub contact_name_card_id: u32,  // ContactProfile.name_card_id
+    pub reply_timeout_ms: u64,      // 10000
+    pub language: String,           // "EN"; name lookups for callers with no client language
+}
+```
+
+### Custom commands from a composed server
+
+```rust
+GameBuilder::stock()
+    .command(CommandSpec {
+        name: "rain", aliases: &[], usage: "rain <seconds>", summary: "start rain",
+        node: "command.rain", target: TargetRule::Online,
+        kind: SpecKind::Custom(my_weather::rain_command),
+    })
+```
+
+The game reports `rain` to node with its registration, so any game's console can parse it, and
+the router sends it only to a target whose game registered it (above). Game servers in one region
+may be built with different commands. `CommandSpec`, `SpecKind` and `GameBuilder::command` are
+part of the versioned plugin interface (022), so a change to them is a `CHANGELOG.md` entry.
+
+## Persistence
+
+None. `TargetMemory`, `RemoteCommands` and the console's remembered target are runtime only.
+
+## Events and intents
+
+- Executes 066's `ContactMessage` intent (mechanism 2).
+- Pushes nothing; the work each op does raises the owning crate's own events.
+
+## Packets
+
+Sent: `ServerAnnounceNotify`; the replies from uid 99 are `PrivateChatNotify`s sent by 066's
+`contact::reply`. Handled: none directly; `PrivateChatReq` and `GetPlayerFriendListReq` stay with
+066, which pushes `ContactMessage`. Order: the echo and `PrivateChatRsp` from 066, then the reply
+notifies in output order.
+
+## Data
+
+`NameIndex` (pack, built by 018 from `TextMap<LANG>.json` and the item, monster, gadget,
+avatar, quest and scene tables; 7.2 has all of them, 15 languages). Item, monster, gadget, quest
+and prop ids are validated by the crate each op calls, and an unknown id comes back as a
+`Rejected` retcode the reply names.
+
+## Tests
+
+Unit tests:
+
+- `args.rs`: `quoted_words_stay_together`, `an_escaped_quote_is_kept_inside_a_quoted_word`,
+  `an_unclosed_quote_is_an_error`, `a_missing_count_takes_the_default`,
+  `a_count_over_the_limit_is_out_of_range`, `leftover_arguments_are_refused`.
+- `registry.rs`: `a_command_is_found_by_any_alias_in_any_case`,
+  `a_duplicate_alias_fails_the_build`, `a_command_with_an_unparsable_node_fails_the_build`,
+  `a_custom_command_without_a_target_fails_the_build`,
+  `help_lists_only_commands_the_caller_may_run`.
+- `frontend.rs`: `a_leading_slash_or_bang_is_ignored`, `an_at_uid_anywhere_sets_the_target`,
+  `a_player_without_a_target_targets_themselves`, `a_remembered_target_is_used_until_target_off`,
+  `targeting_another_player_needs_the_others_node`, `the_console_needs_no_permission_nodes`,
+  `a_stdin_line_without_a_target_for_a_player_command_is_refused`,
+  `give_parses_into_a_grant_of_one_item`, `spawn_gadget_parses_into_a_gadget_spawn`,
+  `mail_attachments_parse_as_item_and_count_pairs`, `an_unknown_command_suggests_help`,
+  `recharge_parses_into_a_product_grant`, `the_operator_permission_set_parses`,
+  `prop_and_setprop_are_one_command`, `prop_takes_the_name_with_or_without_its_prefix`,
+  `godmode_parses_on_and_off_only`, `permission_set_parses_into_an_account_call`,
+  `an_account_call_passes_the_callers_own_set_as_held`,
+  `a_refusal_and_a_local_run_each_write_one_audit_row`,
+  `a_negated_node_refuses_what_a_wildcard_grants`, `force_needs_its_own_node`,
+  `quest_report_without_live_is_refused`, `a_remote_custom_command_parses_with_its_reported_node`,
+  `an_unknown_name_everywhere_suggests_help`.
+- `args.rs` (names, over a small test index): `a_name_resolves_to_its_id`,
+  `an_exact_name_beats_a_longer_prefix`, `an_ambiguous_prefix_lists_five_candidates`,
+  `an_id_skips_the_name_lookup`, `a_quoted_multi_word_name_resolves`,
+  `a_flag_is_read_wherever_it_stands`.
+- `remote.rs`: `a_custom_command_is_registered_only_on_the_servers_that_reported_it`,
+  `a_refresh_replaces_the_table`.
+- `chat.rs`: `long_output_is_split_into_500_character_messages`,
+  `output_past_ten_messages_is_truncated`, `the_contact_profile_is_filled_from_config`,
+  `a_contact_message_with_chat_off_is_ignored`.
+- `exec.rs` (test world built with the real owning plugins and a test resource pack):
+  `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
+  `a_prop_value_out_of_bounds_is_rejected`, `unlock_map_unlocks_every_point_of_the_tables`,
+  `godmode_blocks_damage_until_turned_off`,
+  `a_custom_op_runs_its_registered_function`,
+  `an_op_owned_by_another_server_is_wrong_server`.
+- `serve.rs` (in-process broker, paused time): `a_command_for_a_uid_not_here_is_not_here`,
+  `run_command_checks_the_tokens_permissions`, `an_announcement_reaches_every_online_player_once`,
+  `a_custom_op_for_a_game_without_it_is_unknown_command`.
+
+In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
+
+- [ ] **In-game:** open the friend list; a "Server" contact is at the top and online.
+- [ ] **In-game:** with `command.*` granted, send `give 202 1000` to the Server contact; a reply
+  message arrives and the Mora count rises by 1000 without a relog.
+- [ ] **In-game:** without any permission, send `give 202 1000`; the reply says no permission and
+  Mora is unchanged.
+- [ ] **In-game:** send `tp 2000 250 -1000 3`; the loading screen runs and the avatar stands at
+  that spot in Teyvat.
+- [ ] **In-game:** send `spawn monster 21010101 3`; three hilichurls appear near the avatar and
+  fight back.
+- [ ] **In-game:** send `help`; the reply lists the commands the account may run, in several
+  messages if long.
+- [ ] **In-game:** type `announce 30 Restart in five minutes` on the game server's stdin; every
+  logged-in client shows the text as a banner.
+- [ ] **In-game:** with two accounts online, the first sends `give 202 1 @<second uid>` holding
+  `command.give.others`; the second account's Mora rises by one.
+- [ ] **In-game:** send `prop player_level 60`; the Adventure Rank shows 60. Send it with 61;
+  the reply names the bound and the rank is unchanged.
+- [ ] **In-game:** send `give "Mystic Enhancement Ore" 10`; the ore count rises by ten. Send
+  `give Mystic 1`; the reply lists the candidates and nothing is granted.
+- [ ] **In-game:** with `command.*` and `-command.give.others`, send `give 202 1 @<second uid>`;
+  the reply says no permission, and `give 202 1` to yourself works.
+- [ ] **In-game:** send `unlockmap` on a fresh account; the map shows every waypoint unlocked and
+  no fog, and teleporting to a far waypoint works.
+- [ ] **In-game:** send `godmode on` and stand in a hilichurl camp; HP does not drop. `godmode off`;
+  damage lands again.
+- [ ] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals
+  appear in the wallet, with the first-purchase bonus the first time.
+- [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's
+  `give 202 1` to the Server contact then works without a relog. From a player holding only
+  `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
+  permission.
+
+## References
+
+- Grasscutter:
+  - `src/main/java/emu/grasscutter/command/Command.java` (label, aliases, usage, permission,
+    `permissionTargeted`, `TargetRequirement`), `command/CommandMap.java` (`invoke`, `@uid`
+    parsing, remembered targets, `logCommands`), `command/DefaultPermissionHandler.java`.
+  - `src/main/java/emu/grasscutter/GameConstants.java` (`SERVER_CONSOLE_UID`),
+    `game/chat/ChatSystem.java` (private chat to the console uid runs a command),
+    `server/packet/send/PacketGetPlayerFriendListRsp.java` (the console contact in the list).
+  - `command/commands/GiveCommand.java`, `command/commands/AnnounceCommand.java`,
+    `command/commands/PermissionCommand.java` (grant and revoke from chat),
+    `server/packet/send/PacketServerAnnounceNotify.java` (the text fields set for a banner).
+- Grasscutter: `command/DefaultPermissionHandler.java` and `game/Account.java`
+  (`hasPermission`: a `-` prefixed node removes what a wildcard grants).
+- hk4e-sources (paths under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  `gameserver/src/player/gm/player_gm_comp.cpp` (official GM commands on a player),
+  `muipserver/src/handler/request_handler.cpp` (operator commands routed to the owning server).
+- Starlight: `Source/Starlight/Commands/ICommand.cs`,
+  `Source/Starlight/Commands/CommandRegistry.cs`, `Source/Starlight/Console/ConsoleService.cs`
+  (stdin console loop).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_chat.proto` (`PrivateChatNotify`, `ChatInfo`),
+  `cmd_social.proto` (`FriendBrief`), `cmd_activity.proto` (`ServerAnnounceNotify`,
+  `AnnounceData`).
+
+## Tasks
+
+- [ ] Report to the lead: `CommandInfo` in the game's node registration and
+  `R.node.commands.list` for 028; the router's registered-on check before sending `Custom`,
+  `QuestOp.force`, a public `AdminRouter::audit` and audit rows for 035; the `NameIndex` table for
+  017 and 018.
+- [ ] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
+  implement; then the name tests over a test index and `ArgReader::id`.
+- [ ] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
+  checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
+- [ ] `commands.rs` and `frontend.rs`: `run_line` and parser tests against 035's `AdminOp`, then
+  the stock specs.
+- [ ] `exec.rs`: dispatch tests on a test world with the real owning plugins, then `exec` as
+  each lands (give and tp first; the rest when 042, 048, 049, 054, 058 and 064 exist).
+- [ ] `remote.rs`: table tests, then the node fetch and refresh.
+- [ ] `serve.rs`: broker tests, then the subscriptions.
+- [ ] `chat.rs`: split and profile tests, then the `ContactMessage` executor (after 066's
+  contact).
+- [ ] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
+  all-in-one entry.
+- [ ] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
+
+## Open questions
+
+None.

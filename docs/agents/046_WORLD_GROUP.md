@@ -1,0 +1,1111 @@
+# Human - World Group
+
+"mlua, official split"
+
+"One task per world"
+
+"Drain to fixpoint after each handler"
+
+"Own schema, modelled on official"
+
+"World / player / features"
+
+"World first"
+
+---
+
+# Agent - World Group
+
+## Scope
+
+Builds the group half of `crates/open-shen-world-group`: block save units, group load and unload
+by player position, dynamic, pattern and replaced groups, suites, the trigger registry and its
+evaluation, the full `EventType` list and the group event queue, the Lua call convention on the
+world task's `Vm`, variables, script timers and time axes, monster tides, group regions, and group
+persistence (dead entities, one-off records, trigger counts, variables, suite index) saved per
+dirty block.
+
+Left to other plans: challenges and group-level dungeon conditions, which live in this crate's
+`challenge/` module (`047_WORLD_GROUP_CHALLENGE`); what a monster, gadget or NPC is once spawned,
+gadget state and its persisted parts (`048_WORLD_GADGET`, `049_WORLD_MONSTER_NPC`); every
+`ScriptLib` binding (`053_SCRIPT_LIB`, which calls the API in `api.rs` below); Lua flavour, sandbox,
+cache and table extraction (`019_LUA`); positions, AOI cells and entity appear (`039`, `040`); the
+block row I/O and save cadence (`029_DBGATE`, `031_GAME_LOGIN_SAVE`); quest-side intents and their
+executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
+
+## Depends on
+
+- `019_LUA`: `Vm`, `VmLimits`, `ChunkKey::Group`, `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`,
+  `ContextFields`, `ScriptEvent`, `LuaError`, `GroupScript`, `SuiteScript`, `TriggerScript`,
+  `VariableScript`, `RegionScript`, `SceneScript`, `BlockScript`, `BlockGroupEntry`,
+  `Replaceable`, `ScriptCache` (`get(path)` takes no `&Lua`), `TableReader`, `ENVS_REGISTRY`
+  (`"open_shen.envs"`, mirrored for every kept chunk), `Vm::load_replacements`. `ContextFields`
+  and `ScriptEvent` carry ids as `Option<Uid>` and `Option<EntityId>`, which Lua sees as 0 when
+  `None`. Field additions requested from 019 (agent): on
+  `BlockGroupEntry`, `load_strategy`, `life_cycle`, `weathers`, `activity_id` (from
+  `rely_start_world_level_limit_activity_id`), `force_unload_nodelay`, `unload_when_disconnect`,
+  `is_ignore_world_level_revise`; on `RegionScript`, `vision_type_list: Vec<u32>`; the Lua key
+  is `is_replaceable`, not `replaceable`; the
+  monster key is `isOneoff`. Replacement table `Scene/groups_replacement.lua` extracted by
+  `Vm::load_replacements` as `Vec<(GroupId, Vec<GroupId>)>`.
+- `020_ECS_CORE`: `Plugin`, `Registrar`, `Phase`, `Event`, `emit`, `SignalQueue`, `Outbox`,
+  `Recipient`, `Timers`, `TimerSpec`, `Clock::Game`, `Fired`, `WorldRng`, `WallClock`,
+  `GameData`, `WorldOwner`, `PlayerIndex`, and 020's `RegistryRef(pub Arc<Registry>)` (requested
+  of 020, F48 of its review) so world code can reach the `PersistRegistry`.
+- `021_ECS_PERSIST_MOVE`: `PersistEntry`, `PersistScope::Group`, `PersistScope::WorldOwner`,
+  `SaveEnvelope`, `restore_into`, `snapshot`, `needs_save`, `changed_on_root`, `SaveCx`, `LoadCx`.
+- `015_SAVE_FORMAT`: `BlockData { format, groups: [GroupData { group_id, parts }] }`: each group
+  root of a block is one `SaveEnvelope`, and the game binary maps a block's `(GroupId,
+  SaveEnvelope)` pairs to `BlockData` with `encode_block` (`decode_block` on load); 1 tag string
+  per part.
+- `003_TYPES`: `SceneId`, `BlockId`, `GroupId`, `ConfigId`, `Uid`, `EntityId`, `Vec2`, `Vec3`,
+  `UnixMillis`, `Retcode`; this plan adds `ENTITY_NOT_EXIST` to 003's retcode list.
+- `039_WORLD_SCENE_CORE`: `SceneRoot { id, kind, owner }` on a scene entity, `InScene { scene,
+  id }` and `Transform` on scene entities, `WorldState.owner`, `players_in_scene(&World, Entity)
+  -> Vec<Uid>`, `spawn_entities` and `despawn_entities` with 039's `SpawnSpec`, `SpawnId`,
+  `VisionContext`, `AuthorityRule`, `EntityKind`; events `EnteredScene`, `LevelTagChanged`.
+- `040_WORLD_SCENE_AOI`: `VisionLevel` (with `VisionLevel::ALL`), `VisionTable`, `Visibility`,
+  `viewers_of(&World, Entity) -> Vec<Uid>`, `LoadAnchor`, `update_sight`, `PlayerView`,
+  `ViewHooks`, `GroupVisionType`, `add_region_group_vision_types`,
+  `del_region_group_vision_types`.
+- `030_GAME_RUNTIME`: inserts `ScriptInputs` (below) from the shared `ScriptCache` and the
+  `[game.lua]` `VmLimits` into every world before any `init_world` (its `WorldPreset`).
+- `041_WORLD_SCENE_ENTER`: `ScenePresence { scene, .. }` on players, `in_own_main_world`, event
+  `SceneEnterDone`.
+- `042_WORLD_COMBAT_PROPS`: nothing at load; `049` uses its level formula.
+- `047_WORLD_GROUP_CHALLENGE`: `challenge::on_trigger_fired`, `challenge::can_unload`,
+  `challenge::on_group_exit_player_view`, `ChallengeRecords` (same crate).
+- Crates: `mlua` through `open_shen_lua::mlua`, `bevy_ecs` (workspace), `thiserror`, `tracing`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-group/src/
+  lib.rs          PLUGIN, init_world (ScriptInputs, VmInstallers, constants, resources)
+  consts.rs       EventType, RegionShape, GroupKillPolicy, constant tables for the sandbox
+  event.rs        GroupEvent, GroupTarget, raise, dispatch, GroupDispatch (private signal),
+                  PlayerEnteredRegion, RegionMove
+  vm.rs           ScriptInputs, ScriptVm, CurrentCall, VmInstallers, ensure_vm, call_condition,
+                  call_action, context building, error throttle
+  ability.rs      the ServerLuaTriggerEvent executor (045's table)
+  scripts.rs      SceneScripts: per scene block list, group entries, load grids, replacements
+  group.rs        Group, GroupKey, GroupIndex, GroupLife, Handling, FromGroup, GroupMembers
+  load.rs         wanted-set computation, validity, load_group, unload_group, residual timers
+  suite.rs        SuiteState, RefreshRequest, refresh, set_suite, extra suites, go_to_suite
+  spawn.rs        SpawnSpec, MemberBuilders, spawn_member, remove_member, kill_member
+  trigger.rs      TriggerTable, TriggerSlot, matches_source, evaluate
+  variable.rs     Variables, get, set, change
+  timer.rs        ScriptTimers, TimeAxes, create_timer, cancel_timer, time axis calls
+  tide.rs         MonsterTides, MonsterTide, start_tide, on_tide_member_died
+  region.rs       ScriptRegion, RegionMembers, update_regions (tick system)
+  dynamic.rs      DynamicGroups, register, unregister, daily task groups, pattern groups,
+                  replacement
+  records.rs      GroupRecords (dead, one-off, gather refresh, trigger counts), DeathKind,
+                  group_cleared
+  persist.rs      GROUP_STATE, SCENE_GROUPS, BlockStore, BlockState, collect_dirty_blocks,
+                  GroupSeeds, snapshot_groups, load_instance_groups
+  api.rs          the functions 053 and 032 call, re-exported at crate root
+  error.rs        GroupError
+  challenge/      047
+```
+
+### Constants and `EventType`
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum EventType { None = 0, AnyMonsterDie = 1, /* ... one variant per row below ... */ }
+impl EventType {
+    pub const fn code(self) -> u32;
+    pub fn from_code(code: i64) -> Option<Self>;
+    pub const fn lua_name(self) -> &'static str;   // "EVENT_ANY_MONSTER_DIE"
+}
+pub const EVENT_TYPE: ConstTable;      // built from EventType::ALL
+pub const REGION_SHAPE: ConstTable;    // NONE 0, SPHERE 1, CUBIC 2, CYLINDER 3, POLYGON 4
+pub const GROUP_KILL_POLICY: ConstTable;
+pub const ENTITY_TYPE: ConstTable;     // NONE 0, AVATAR 1, MONSTER 2, NPC 3, GADGET 4, REGION 5, ..
+/// Built from 040's `VisionLevel::ALL` and `VisionLevel::from_name`; no second enum here.
+pub const VISION_LEVEL_TYPE: ConstTable;
+pub const SANDBOX_TABLES: &[ConstTable];   // this crate's tables; 048 adds GadgetState etc.
+```
+
+Values are the official 3.4 `data::EventType` map. Every one of the 81 names used by the 7.1-era
+scripts in AstaPS-Resource is in it (checked), so no 7.x value is guessed. A trigger whose
+`event` is not a known code is kept, logged once at `warn!`, and never matches.
+
+Every event, its code and who raises it (a crate raises through `raise`; the seam row comes in
+through 032 intents executed by `api.rs`):
+
+- world-group, this plan: `GROUP_LOAD` 29, `GROUP_WILL_UNLOAD` 30, `GROUP_WILL_REFRESH` 31,
+  `GROUP_REFRESH` 32, `VARIABLE_CHANGE` 3, `TIMER_EVENT` 15, `TIME_AXIS_PASS` 72,
+  `MONSTER_TIDE_OVER` 35, `MONSTER_TIDE_CREATE` 36, `MONSTER_TIDE_DIE` 37, `POOL_MONSTER_TIDE_OVER`
+  66, `POOL_MONSTER_TIDE_CREATE` 67, `POOL_MONSTER_TIDE_DIE` 68, `ENTER_REGION` 4, `LEAVE_REGION` 5,
+  `CLIENT_EXECUTE` 10, `LUA_NOTIFY` 106.
+- world-group, 047: `CHALLENGE_SUCCESS` 16, `CHALLENGE_FAIL` 17, `CHALLENGE_PAUSE` 95.
+- world-gadget, 048: `ANY_GADGET_DIE` 2, `GADGET_CREATE` 6, `GADGET_STATE_CHANGE` 7, `SELECT_OPTION`
+  9, `GATHER` 20, `AVATAR_NEAR_PLATFORM` 25, `PLATFORM_REACH_POINT` 26, `SPECIFIC_GADGET_HP_CHANGE`
+  34, `BLOSSOM_CHEST_DIE` 40, `GADGET_LUA_NOTIFY` 44, `GENERAL_REWARD_DIE` 53,
+  `GENERAL_REWARD_TAKEN` 61, `PLATFORM_REACH_ARRAYPOINT` 62, `GADGETTALK_DONE` 74,
+  `ACTIVITY_INTERACT_GADGET` 94, `MICHIAE_INTERACT` 104, `SELECT_UIINTERACT` 105,
+  `ECHO_SHELL_INTERACT` 116, `PLATFORM_ARRIVAL` 2701.
+- world-gadget, 049: `ANY_MONSTER_DIE` 1, `ANY_MONSTER_LIVE` 11, `SPECIFIC_MONSTER_HP_CHANGE` 12,
+  `MONSTER_BATTLE` 22, `MONSTER_DIE_BEFORE_LEAVE_SCENE` 55, `ANY_MONSTER_CAPTURE` 93,
+  `ANY_MONSTER_CAPTURE_AND_DISAPPEAR` 103.
+- world-scene, 039 to 041: `CUTSCENE_END` 24, `UNLOCK_TRANS_POINT` 27, `SET_GAME_TIME` 75,
+  `LEVEL_TAG_CHANGE` 96, `OBSERVATION_POINT_NOTIFY` 114, `DEATH_ZONE_OBSERVE` 118,
+  `DEATH_ZONE_STATUS_CHANGE` 119.
+- world-combat, 043: `AVATAR_DIE` 77.
+- world-dungeon, 050: `DUNGEON_SETTLE` 8, `DUNGEON_BROADCAST_ONTIMER` 14, `DUNGEON_REWARD_GET` 33,
+  `DUNGEON_REVIVE` 58, `DUNGEON_ALL_AVATAR_DIE` 60, `DUNGEON_AVATAR_SLIP_DIE` 69,
+  `FLEUR_FAIR_DUNGEON_ALL_PLAYER_ENTER` 73, `CUSTOM_DUNGEON_START` 97 to
+  `CUSTOM_DUNGEON_OFFICIAL_RESTART` 102, `CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER` 3201.
+- world-play, 051: `SEAL_BATTLE_BEGIN` 18, `SEAL_BATTLE_END` 19, `SEALAMP_PHASE_CHANGE` 38,
+  `BLOSSOM_PROGRESS_FINISH` 39, `GADGET_PLAY_START` 41, `GADGET_PLAY_START_CD` 42,
+  `GADGET_PLAY_STOP` 43, `MP_PLAY_PREPARE` 45, `MP_PLAY_BATTLE` 46, `MP_PLAY_PREPARE_INTERRUPT` 47,
+  `SELECT_DIFFICULTY` 48, `SCENE_MP_PLAY_BATTLE_STATE` 49, `SCENE_MP_PLAY_BATTLE_STAGE_CHANGE` 50,
+  `SCENE_MP_PLAY_BATTLE_RESULT` 51, `SEAL_BATTLE_PROGRESS_DECREASE` 52,
+  `SCENE_MP_PLAY_BATTLE_INTERRUPT` 54, `SCENE_MP_PLAY_OPEN` 56, `SCENE_MP_PLAY_ALL_AVATAR_DIE` 59,
+  `SCENE_MULTISTAGE_PLAY_STAGE_END` 63, `SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` 64,
+  `MECHANICUS_PICKED_CARD` 65, `GALLERY_START` 70, `GALLERY_STOP` 71, `HIDE_AND_SEEK_PLAYER_QUIT`
+  76, `SCENE_MULTISTAGE_PLAY_STAGE_START` 78, `GALLERY_PROGRESS_PASS` 79, `GALLERY_PROGRESS_EMPTY`
+  80, `GALLERY_PROGRESS_FULL` 81, `HUNTING_FINISH_FINAL` 82, `LUNA_RITE_SACRIFICE` 84,
+  `SUMO_SWITCH_TEAM_EVENT` 85, `FISHING_START` 86 to `FISHING_TIMEOUT_FLEE` 89,
+  `ROGUE_CELL_STATE_CHANGE` 90 to `ROGUE_CELL_FINISH_SELECT_CARD` 92, `PHOTO_FINISH` 107,
+  `IRODORI_MASTER_READY` 108, `ROGUE_START_FIGHT` 109 to `ROGUE_OPEN_ACCESS` 112,
+  `GALLERY_PLAYER_LEAVE_SCENE` 120, `PLAYER_BACK_GALLERY_REVIVE_POINT` 2800,
+  `GALLERY_CANNOT_START_AFTER_COUNTDOWN` 2801, `TRAINING_FUNGUS_SELECT_DONE` 3202,
+  `GALLERY_PRE_START` 3300.
+- player and feature side through the seam (032 `NotifyGroupLua`):
+  `CITY_LEVELUP_UNLOCK_DUNGEON_ENTRY` 13, `QUEST_FINISH` 21, `CITY_LEVELUP` 23, `QUEST_START` 28,
+  `OFFERING_LEVELUP` 57, `USE_WIDGET_TOY_FOX_CAMERA` 83, `GADGET_GIVING_FINISHED` 113,
+  `GADGET_GIVING_TAKEBACK` 115, `ARANARA_COLLECTION_COLLECTED` 117, `CUSTOM_GADGET_SLOT_MAP_CHANGED`
+  3000, `GRAVEN_PHOTO_REFRESH_GROUP` 3001, `GADGET_CHAIN_LEVEL_CHANGE` 3101,
+  `GCG_TAVERN_SCENE_REFRESH` 3200.
+- nobody: `NONE` 0.
+
+M2 needs only the world-group, 048 and 049 rows plus `ENTER_REGION` and `QUEST_*`; a row whose
+raiser is not built yet simply never fires.
+
+### Groups as entities
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GroupKey { pub scene: Entity, pub group: GroupId }
+
+#[derive(Component)]
+pub struct Group {
+    pub key: GroupKey,
+    pub scene_id: SceneId,
+    pub block: BlockId,
+    pub script: Arc<GroupScript>,
+    pub entry: BlockGroupEntry,
+    pub life: GroupLife,
+    pub handling: Handling,
+    pub origin: GroupOrigin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupLife { Active, Unloading }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handling { Running, Muted }   // Muted drops events raised during a suite clean
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupOrigin { Block, Dynamic, Pattern { pattern_id: u32 }, Overlay }
+
+#[derive(Resource, Default)]
+pub struct GroupIndex(HashMap<GroupKey, Entity>);   // kept by on_insert/on_discard hooks
+/// Pattern groups by scene and generated id: a namespace of their own, as official.
+#[derive(Resource, Default)]
+pub struct PatternGroupIndex(HashMap<GroupKey, Entity>);
+
+/// Players viewing at least one member (official `Group::getViewingPlayerUids`).
+#[derive(Component, Default)]
+pub struct GroupViewers(BTreeMap<Uid, u32>);   // uid -> members in that player's view
+
+/// On every monster, gadget, NPC and region a group spawned.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(immutable)]
+pub struct FromGroup { pub group: Entity, pub group_id: GroupId, pub config_id: ConfigId }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MemberKind { Monster, Gadget, Npc, Region }
+
+#[derive(Component, Default)]
+pub struct GroupMembers(BTreeMap<(MemberKind, ConfigId), Entity>);
+impl GroupMembers {
+    pub fn get(&self, kind: MemberKind, config: ConfigId) -> Option<Entity>;
+    pub fn of_kind(&self, kind: MemberKind) -> impl Iterator<Item = (ConfigId, Entity)> + '_;
+}
+```
+
+A group entity carries `Group`, `SuiteState`, `TriggerTable`, `Variables`, `GroupRecords`,
+`GroupMembers`, `GroupViewers`, `MonsterTides` and `ChallengeSlots` (047); its scene is
+`Group.key.scene` (it is not a scene entity, so it carries no `InScene`). `init_world` registers 040
+`ViewHooks` that count, per player, the members with `FromGroup` entering and leaving that player's
+view; when a count drops to zero the uid leaves `GroupViewers` and
+`challenge::on_group_exit_player_view(world, group, uid, remaining)` runs (official
+`Group::onExitPlayerView`). It is a persistence root of scope `Group` (021). Members are not
+`ChildOf` the group: scene membership is world-scene's, and members are despawned explicitly by
+`remove_member` (agent: `ChildOf` would also pull members into 021's object walk).
+
+### Block and scene scripts
+
+```rust
+#[derive(Resource)]
+pub struct SceneScripts(HashMap<SceneId, Arc<SceneGroups>>);   // filled at scene creation
+
+pub struct SceneGroups {
+    pub scene: SceneScript,
+    pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
+    pub grids: BTreeMap<VisionLevel, GroupGrid>,   // by entry.vision_type
+    pub replaced_by: HashMap<GroupId, Vec<GroupId>>,   // from groups_replacement.lua
+}
+
+pub struct GroupGrid { cell_m: f32, range_m: f32, cells: HashMap<(i32, i32), Vec<GroupId>> }
+impl GroupGrid { pub fn near(&self, pos: Vec2) -> impl Iterator<Item = GroupId> + '_; }
+```
+
+The startup `Vm` (019) loads every scene and block script once per process into an
+`Arc<SceneGroups>` cache in the game server; `init_world` clones the handle map into the world.
+Grids bucket group positions on the x/z plane; `near` returns groups within `range_m` of `pos`.
+Each level's grid takes its cell width and range from 040's `VisionTable` for that level, the
+same numbers entity sight uses (Grasscutter's `addGridPositionToMap` buckets groups with the
+entity vision options), so no separate load range exists.
+
+### Loading and unloading (`load.rs`)
+
+```rust
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct GroupLoadConfig {
+    pub unload_delay: Duration,        // default 10 s (agent)
+    pub max_unloads_per_pass: u32,     // default 50 (agent)
+    pub pass_every: Duration,          // default 1 s (agent)
+}
+
+pub fn load_group(world: &mut World, scene: Entity, group: GroupId, origin: GroupOrigin)
+    -> Result<Entity, GroupError>;
+pub fn unload_group(world: &mut World, group: Entity, reason: UnloadReason) -> bool;
+/// Tick system, Phase::World, `.after(update_sight)`.
+pub fn load_around_anchors(world: &mut World);
+/// Tick system, Phase::World; the periodic unload pass.
+pub fn update_group_loading(world: &mut World);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnloadReason { OutOfRange, Replaced, Unregistered, SceneClosed, Dead }
+```
+
+Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq` and 040 moves when a
+cell changes, so groups load before the MEET batch of `EnterSceneDoneReq`:
+
+1. `load_around_anchors` runs on `Changed<LoadAnchor>` and `RemovedComponents<LoadAnchor>`: for
+   each scene touched, wanted = union over the scene's anchors of `grid.near(anchor.pos)` across
+   every vision level's grid, filtered by `is_valid`. Wanted groups not in `GroupIndex` load, in
+   ascending group id.
+2. `update_group_loading` runs every `pass_every`: a loaded `GroupOrigin::Block` group not in the
+   last wanted set gets an unload deadline `now + unload_delay` (`force_unload_nodelay` means
+   now); wanted again clears it. Due groups unload while `can_unload` holds, at most
+   `max_unloads_per_pass` per pass; the rest wait for the next pass.
+
+`is_valid(group)` (official `SceneBlockGroupComp::isGroupValid`), first failure wins:
+
+1. An entry exists in `SceneGroups.entries`.
+2. Not in the scene's dead set (`SetGroupDead`, kept by `SCENE_GROUPS`).
+3. Not replaced by an active replacing group (`dynamic.rs`).
+4. `dynamic_load` groups only when `DynamicGroups` holds them.
+5. `life_cycle` game-hour window contains the scene's game hour; `weathers`, when set, contains
+   the current weather (039 supplies both).
+6. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
+   (agent: loading them would show event content with no event running).
+
+With 049's `[game.world] world_spawns` switch on, a block whose script is missing from the pack
+takes its groups from 018's `Server/WorldSpawns` instead: each entry is a script-less group
+(`GroupOrigin::Overlay`) loaded and unloaded by the same anchor rules, whose members are the
+entry's spawns and which has no suites, triggers or variables. Off (the default), such a block
+stays empty.
+
+`load_group` order (agent, from official `Group::init`):
+
+1. Spawn the group entity with its components; insert into `GroupIndex`.
+2. Restore the saved envelope from `BlockStore` with `restore_into(.., PersistScope::Group, ..)`.
+3. Refresh policy: if `entry.refresh_id` names a policy whose period elapsed since
+   `records.last_refresh`, or the stored suite is 0, pick the suite by `refresh_suite_index` and
+   clean the records (`GroupRecords::clean_for_refresh`); else keep the stored suite.
+4. Initialise variables missing from the store with their script values.
+5. Create the suite (`suite::create`, below), which spawns members and raises their create events.
+6. `raise(GROUP_LOAD)`; send `GroupSuiteNotify { group_map: {id: suite} }` to the scene's players
+   whose `PlayerView` is active. A player still entering gets every loaded group at once on
+   041's `SceneEnterDone`: one `GroupSuiteNotify` listing all of the scene's groups (official
+   `notifyGroupSuiteToClient` in `Player::enterSceneDone`).
+
+`unload_group`:
+
+1. If `life` is already `Unloading`, return false. Set `Unloading`; handle `GROUP_WILL_UNLOAD`
+   synchronously (below); stop the group's timers and time axes.
+2. Push the private signal `FinishUnload(group)`, so events already queued for the group run
+   first. Its subscriber snapshots the group into `BlockStore`, removes every member without die
+   events, sends `GroupUnloadNotify { group_list }` to the scene's players, despawns the group.
+
+### The event queue (`event.rs`)
+
+```rust
+#[derive(Clone, Debug)]
+pub struct GroupEvent { pub kind: EventType, pub target: GroupTarget, pub evt: ScriptEvent }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupTarget {
+    Group(Entity),
+    /// Every active group of the scene with a trigger for the event, in ascending group id.
+    Scene(Entity),
+}
+
+pub fn raise(world: &mut World, event: GroupEvent);
+```
+
+The official server keeps a cached event queue per group and processes it at once unless that
+group is already running a trigger. Lua cannot nest here (the `Vm` is taken out of the world for
+the length of a call), so (agent):
+
+- `raise` drops the event at `trace!` when the target group is `Unloading` or `Muted` (the
+  official `stopHandleEvent` window), else pushes the private event `GroupDispatch(event)` onto
+  the world's `SignalQueue`. Its subscriber runs `dispatch`. The 020 FIFO gives the official
+  "events raised by an action run after it" order, and the 800-signal settle cap replaces the
+  official 500-events-per-group cap.
+- `GROUP_WILL_UNLOAD` and `GROUP_WILL_REFRESH` always run before the step that removes the
+  entities their scripts read, as official. With no Lua call running they are handled
+  synchronously. A refresh requested from inside Lua (a `RefreshGroup` call) defers the refresh
+  instead: the will-refresh event is queued, then the private signal `FinishRefresh`, so the FIFO
+  runs the event's triggers against the old members first (`set_suite` below).
+- `evt.event_type` is always `kind.code()`.
+
+### Triggers (`trigger.rs`)
+
+```rust
+#[derive(Component, Default)]
+pub struct TriggerTable {
+    by_event: BTreeMap<EventType, BTreeSet<String>>,   // names in byte order, as official
+    slots: HashMap<String, TriggerSlot>,
+}
+
+pub struct TriggerSlot {
+    pub script: Arc<TriggerScript>,
+    pub suites: BTreeSet<u32>,     // suites that hold it; empty means removed
+    pub count: u32,                // persisted in GroupRecords by config id
+}
+
+pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -> bool;
+pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<u32, GroupError>;
+```
+
+`matches_source` (official `isTriggerEventMatch`, `isRegionEventMatch`):
+
+- `ENTER_REGION` and `LEAVE_REGION`: `""` matches `param2 == 1` (avatar), `"0"` matches any, a
+  number matches `param2 ==` that entity type, anything else never matches.
+- Every other event: `""` matches; otherwise `source == evt.source_name`.
+
+`evaluate` runs in two phases, like official `internalHandleEvent`:
+
+1. Collect: for each name in `by_event[kind]` in order, skip when the slot is gone, when
+   `trigger_count > 0 && count >= trigger_count`, when `forbid_guest` and `evt.uid` is a player not
+   in their own world, or when the source does not match. Then run `condition` when present (Lua
+   error or non-boolean is false, logged throttled). Matching names go into a list.
+2. Fire: for each collected name, skip if the slot was removed by an earlier action. Run `action`
+   when present. On success (or no action, agent): `count += 1`, call
+   `challenge::on_trigger_fired(world, group, &slot, kind)` (047), emit `GroupTriggerFired`. A Lua
+   error in the action logs at `warn!` with group and function, does not count, fires nothing. A
+   non-zero action result is logged at `debug!` and otherwise ignored.
+
+A `LuaError::Budget` (019's per-call instruction budget ran out, likely an infinite loop) aborts
+only the call that ran out: a condition reads as false, an action as failed, as for any Lua error
+above. It is logged at `error!` with the power-of-two throttle from `rust.md`, keyed by chunk and
+function. The trigger stays enabled, and its next event runs it with a fresh budget.
+
+Return value: number of actions fired (tests).
+
+### The Lua call convention (`vm.rs`)
+
+```rust
+/// The game's script inputs: the shared cache and the `[game.lua]` limits (030 inserts it).
+#[derive(Resource, Clone)]
+pub struct ScriptInputs { pub cache: Arc<ScriptCache>, pub limits: VmLimits }
+
+#[derive(Resource)]
+pub struct ScriptVm(pub Vm);
+
+/// The running trigger call; 053's bindings read it instead of the Lua `context` table.
+#[derive(Resource, Clone, Debug)]
+pub struct CurrentCall {
+    pub scene: Entity, pub group: Entity, pub group_id: GroupId, pub uid: Option<Uid>,
+    pub owner_uid: Uid, pub source_eid: Option<EntityId>, pub target_eid: Option<EntityId>,
+    pub function: Arc<str>,
+}
+
+/// One installer per script crate, run in registration order on every new `Vm`.
+#[derive(Resource, Default)]
+pub struct VmInstallers(pub Vec<fn(&mut Vm) -> Result<(), LuaError>>);
+
+/// Builds `ScriptVm` when it is missing: first use and after a lost call alike.
+pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError>;
+
+pub(crate) fn call_condition(world: &mut World, group: Entity, function: &str,
+    evt: &ScriptEvent) -> Result<bool, LuaError>;
+pub(crate) fn call_action(world: &mut World, group: Entity, function: &str,
+    evt: &ScriptEvent) -> Result<i64, LuaError>;
+pub fn lua_running(world: &World) -> bool;   // a call holds ScriptVm (CurrentCall present)
+```
+
+`init_world` inserts an empty `VmInstallers` and no `ScriptVm`. Every script crate's
+`init_world`, all registered after this one, pushes its one installer into `VmInstallers` and
+runs nothing. The first chunk load or call goes through `ensure_vm`, so every installer has run
+before the first chunk loads: it builds `Vm::new(inputs.cache.clone(), &SandboxSpec { constants },
+inputs.limits)` from the `ScriptInputs` resource (the `[game.lua]` `VmLimits` of the game config,
+019's `Default` when the section is absent), with this crate's tables and 048's, then runs every
+`VmInstallers` entry in order (each binds through `Vm::install_global`), reloads the chunks of
+every `Active` group, and inserts `ScriptVm`. An installer error (a wiring bug, such as two
+crates binding one name) is logged at `error!` and the other installers still run; 053's
+double-binding test catches it before a release. Each call inserts `CurrentCall` from the event
+and the group, then is
+`world.resource_scope::<ScriptVm, _>(|world, mut vm| vm.0.action(&key, f, world, &ctx, evt))`
+(`World::resource_scope` checked in the 0.20.1 source), with `key = ChunkKey::Group(group_id)`
+and:
+
+```rust
+ContextFields {
+    uid: evt.uid, owner_uid: Some(world.resource::<WorldOwner>().uid),
+    source_entity_id: evt.source_eid, target_entity_id: evt.target_eid, group_id,
+}
+```
+
+`CurrentCall` is removed after the call on every return path. An event raised by a binding
+during the call is queued (`GroupDispatch` on the `SignalQueue`) and runs after the call returns.
+
+VM rebuild: a panic inside `resource_scope` leaves `ScriptVm` out of the world. The next call
+finds it missing and `ensure_vm` builds it again exactly as the first time, then makes the call;
+one `warn!` names the lost call (none on the first build). A panic therefore costs one trigger
+(030's panic limit still stops the world after three).
+
+The group's chunk is loaded by `load_group` through `Vm::load_group` and unloaded by the despawn
+in `FinishUnload`. 032's `TriggerMatched` intent is not used: trigger bodies run here, and the
+script crate only installs functions and executes 045's Lua intents (agent; 032 dropped its
+`TriggerMatched` route).
+
+### Suites (`suite.rs`)
+
+```rust
+#[derive(Component, Clone, Debug, Default)]
+pub struct SuiteState {
+    pub main: u32,                    // 1-based, 0 = none
+    pub target: u32,                  // consumed once by refresh_suite_index
+    pub extra: BTreeSet<u32>,         // AddExtraGroupSuite
+}
+
+/// `RandomOf` is 059's `QuestSuite::Random(list)`; it is why neither type is `Copy`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SuiteRef { Next, Index(u32), Random, RandomOf(Vec<u32>) }
+
+#[derive(Clone, Debug)]
+pub struct RefreshRequest { pub suite: SuiteRef, pub exclude_current: bool,
+                            pub chest_records: ChestRecords }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChestRecords { Keep, Clear }
+
+pub fn refresh(world: &mut World, group: Entity, request: RefreshRequest)
+    -> Result<u32, GroupError>;
+pub fn set_suite(world: &mut World, group: Entity, suite: u32, chest: ChestRecords)
+    -> Result<(), GroupError>;
+pub fn add_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError>;
+pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError>;
+pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError>;
+pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError>;
+pub(crate) fn refresh_suite_index(script: &GroupScript, state: &mut SuiteState,
+    exclude: u32, rng: &mut WorldRng) -> u32;   // pure, tested
+```
+
+`refresh_suite_index` (official): a non-zero `target` is returned and cleared; `rand_suite` picks
+by `rand_weight` among suites other than `exclude` (all of them if that leaves none);
+otherwise the current suite when it equals `end_suite`, else `init_config.suite`. `refresh`
+takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by their
+`rand_weight` (agent; an empty or unknown list is `GroupError::NoSuchSuite`).
+
+`set_suite(group, n)`:
+
+1. `n` must index `script.suites` (`GroupError::NoSuchSuite`). A current suite with `ban_refresh`
+   refuses a `Next` refresh (`refresh` returns the current index, nothing changes).
+2. Handle `GROUP_WILL_REFRESH` (deferred when called from Lua, below); `handling = Muted`.
+3. Clean: every gadget whose config id is in suite `n` stays and is reset to its script state by
+   048's builder hook `revert`; every other member is removed without die events; triggers of the
+   old main and extra suites go; `extra` is emptied; records clean per `chest` (dead lists and
+   gadget parts cleared, one-off records kept; chest records kept with `Keep`).
+4. Variables reset to their script values, except `no_refresh` ones.
+5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
+6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
+
+Called while a Lua call runs, `set_suite` (and `refresh` through it) does step 1, picks `n` and
+returns it at once, queues `GROUP_WILL_REFRESH`, then pushes `FinishRefresh { group, suite: n,
+chest }`, whose subscriber runs steps 2 to 6 without raising the will-event again. A refresh of
+the same group requested while one is pending replaces it (agent).
+
+`create(group, n)` adds, in this order (official `createSuiteInitConfigEntity`): triggers,
+monsters, gadgets, regions, NPCs. A member is skipped when its config id is in
+`records.oneoff_dead`, or in `records.dead` (killed since the last refresh), or already present.
+Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suite and saved as
+`persistent` are re-created after the suite (official "create dynamic monster").
+
+Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
+anything; `remove_extra_suite` removes members and triggers that no other active suite holds,
+silently; `kill_extra_suite` does the same but members die (`spawn::kill_member`, die events
+raised, no drops; agent, verify). `go_to_suite` is the official rand-suite variant: when `n` is
+the current suite it drops and re-adds that suite's triggers and recreates its missing members;
+otherwise it is `set_suite(n, Keep)` without `GROUP_WILL_REFRESH`.
+
+### Spawning members (`spawn.rs`)
+
+Monster, gadget and NPC kinds live in world-gadget, which depends on this crate, so suites reach
+them through builders it registers (agent: the dependency points up and suite order must stay
+synchronous, because `GROUP_REFRESH` scripts set states on gadgets the refresh just created).
+
+```rust
+pub struct SpawnSpec<'a> {
+    pub scene: Entity, pub group: Entity, pub group_id: GroupId, pub config_id: ConfigId,
+    pub level: u32, pub source: SpawnSource<'a>,
+    /// The block entry's `vision_type`; 0 when absent.
+    pub vision_type: u32,
+}
+pub enum SpawnSource<'a> {
+    Monster(&'a MonsterScript), Gadget(&'a GadgetScript), Npc(&'a NpcScript),
+    TideMonster { script: &'a MonsterScript, tide: u32 },
+}
+
+#[derive(Resource, Clone, Copy)]
+pub struct MemberBuilders {
+    pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
+    pub revert: fn(&mut World, Entity, &GadgetScript),
+    pub remove: fn(&mut World, Entity, RemoveMode),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoveMode { Silent, Kill }
+
+pub fn spawn_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupError>;
+pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode);
+```
+
+`init_world` inserts no `MemberBuilders`; 048's `init_world` does. Without it (a server built with
+no gadget plugin) groups load with triggers and regions only, and one `warn!` is logged. Regions
+are built here. `spawn_member` inserts `FromGroup`, records the entity in `GroupMembers`, and the
+builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`). `level` is the script
+level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
+builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
+set holds it ever see the member (official `Group` passes its `vision_type` into every entity's
+create param as `group_vision_type`).
+
+### Deaths and records (`records.rs`)
+
+```rust
+#[derive(Component, Clone, Debug, Default)]
+pub struct GroupRecords {
+    pub dead: BTreeSet<(MemberKind, ConfigId)>,
+    pub oneoff_dead: BTreeMap<(MemberKind, ConfigId), u32>,   // value: replaceable version
+    pub opened_chests: BTreeSet<ConfigId>,
+    pub gather_refresh: BTreeMap<ConfigId, UnixMillis>,
+    pub trigger_counts: BTreeMap<ConfigId, u32>,
+    pub last_refresh: UnixMillis,
+    pub revise_level: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeathKind { Killed, Removed }
+
+/// Called by world-gadget after a member died; updates records, tides and challenges.
+pub fn on_member_died(world: &mut World, member: Entity, kind: DeathKind);
+```
+
+Rules (agent unless marked official):
+
+- A killed monster or gadget goes into `dead`; with `isOneoff` also into `oneoff_dead` with the
+  entry's `is_replaceable.version` (official `del_monster_list` and `GroupProductBin`).
+- `dead` and gadget parts clear on a suite refresh; `oneoff_dead` clears only when the block
+  entry's replaceable version is newer than the recorded one.
+- `Removed` (suite clean, `RemoveEntityByConfigId`) records nothing.
+- After the last monster of the group dies, emit `GroupMonstersCleared` (quest content
+  `CLEAR_GROUP_MONSTER`).
+
+### Variables, timers, time axes, tides
+
+```rust
+#[derive(Component, Clone, Debug, Default)]
+pub struct Variables(BTreeMap<String, i64>);
+
+pub fn variable(world: &World, group: Entity, name: &str) -> Option<i64>;
+pub fn set_variable(world: &mut World, group: Entity, name: &str, value: i64)
+    -> Result<(), GroupError>;
+pub fn change_variable(world: &mut World, group: Entity, name: &str, delta: i64)
+    -> Result<i64, GroupError>;
+```
+
+Only names declared in `variables` exist (`GroupError::NoSuchVariable`); a write that changes the
+value raises `VARIABLE_CHANGE { source_name: name, param1: new, param2: old }` to the same group.
+`ScriptLib.CreateGroupVariable` (one use in the pack) is 053's and adds a declared name.
+
+```rust
+#[derive(Resource, Default)]
+pub struct ScriptTimers { next: u64, slots: HashMap<u64, ScriptTimerSlot> }
+pub enum ScriptTimerSlot { Timer { group: Entity, name: String },
+                           Axis { group: Entity, name: String } }
+
+pub fn create_timer(world: &mut World, group: Entity, name: &str, delay: Duration)
+    -> Result<(), GroupError>;
+pub fn cancel_timer(world: &mut World, group: Entity, name: &str) -> bool;
+pub fn init_time_axis(world: &mut World, group: Entity, name: &str, points_s: &[u32],
+    repeat: AxisRepeat) -> Result<(), GroupError>;
+pub fn end_time_axis(world: &mut World, group: Entity, name: &str) -> bool;
+pub fn pause_time_axis(world: &mut World, group: Entity, name: &str) -> bool;
+pub fn continue_time_axis(world: &mut World, group: Entity, name: &str) -> bool;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AxisRepeat { Once, Loop }
+```
+
+- Timers use 020's `Timers` on `Clock::Game(scene)` (the scene's pausable clock), owner = the
+  group entity, payload = slot id; a callback resolves the slot and raises `TIMER_EVENT` with
+  `source_name = name`. A second timer of the same name replaces the first (agent).
+- A time axis's points are cumulative seconds and must strictly increase
+  (`GroupError::AxisPoints`). Cue `i` raises `TIME_AXIS_PASS { source_name: name, param1: i }`,
+  1-based; `Loop` restarts after the last cue, `Once` ends. Pause and continue keep the remaining
+  delay.
+- Neither is persisted (official keeps neither in `GroupBin`); unloading cancels them.
+
+```rust
+#[derive(Component, Default)]
+pub struct MonsterTides(BTreeMap<u32, MonsterTide>);   // by tide index
+
+pub struct MonsterTide {
+    pub configs: Vec<ConfigId>, pub total: u32, pub min_alive: u32, pub max_alive: u32,
+    pub created: u32, pub killed: u32, pub alive: BTreeMap<ConfigId, Entity>, pub next: usize,
+    pub state: TideState,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TideState { Running, Paused, Finished }
+
+pub fn start_tide(world: &mut World, group: Entity, index: u32, configs: Vec<ConfigId>,
+    total: u32, min_alive: u32, max_alive: u32) -> Result<(), GroupError>;
+pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> Vec<ConfigId>;   // pure, tested
+```
+
+`tide_spawn_plan` (official `checkAndAddTideMonster`): when running and `alive < min_alive`, take
+config ids round-robin from `next`, skipping ids already alive, until `alive == max_alive` or
+`created == total`, at most 100 per call. Each spawn raises `MONSTER_TIDE_CREATE { source_name:
+index, param1: config id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index,
+param1: killed }` and refills; when `killed == total` the tide finishes and raises
+`MONSTER_TIDE_OVER { source_name: index }`. Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
+(M7+, activity content).
+
+### Regions (`region.rs`)
+
+```rust
+#[derive(Component, Clone, Debug)]
+pub struct ScriptRegion { pub shape: RegionShape, pub center: Vec3, pub radius: f32,
+                          pub size: Vec3, pub height: f32, pub points: Vec<Vec2> }
+#[derive(Component, Default)]
+pub struct RegionMembers(BTreeSet<Entity>);
+
+impl ScriptRegion { pub fn contains(&self, pos: Vec3) -> bool; }   // pure, tested per shape
+pub fn update_regions(world: &mut World);   // tick system, Phase::World
+```
+
+`update_regions` tests every avatar whose `Transform` changed against the regions of its scene,
+plus other entity kinds only for regions whose triggers name a non-avatar source (agent). Enter
+raises `ENTER_REGION { param1: region config id, param2: entity type, source_eid: region entity,
+target_eid: entity, uid }`, leave raises `LEAVE_REGION` the same way, and for avatars it also
+emits this crate's `PlayerEnteredRegion` (quest facts). A despawned entity leaves silently.
+
+A region whose script has a `vision_type_list` (019) adds it to the vision type set of the player
+whose avatar enters, through 040's `add_region_group_vision_types(world, player, region,
+types)`, and the leave, the region's despawn or the player's scene change removes it with
+`del_region_group_vision_types` (official `Region::addRegionGroupVisionType` and
+`PlayerViewMgr::addRegionGroupVisionTypeSet`).
+
+A region entity is spawned through 039's `spawn_entities` with `SpawnSpec { category: Region,
+visibility: Visibility::Hidden, authority: AuthorityRule::Host, id: SpawnId::Allocate, .. }`
+and removed with `despawn_entities`.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegionMove { Enter, Leave }
+#[derive(Clone, Debug)]
+pub struct PlayerEnteredRegion { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
+                                 pub region_config_id: ConfigId, pub movement: RegionMove }
+```
+
+### Dynamic, pattern and replaced groups (`dynamic.rs`)
+
+```rust
+#[derive(Resource, Default)]
+pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
+pub struct DynamicEntry { pub suite: Option<u32>, pub owners: BTreeSet<Uid> }
+
+pub fn register_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId,
+    suite: Option<u32>) -> Result<(), GroupError>;
+pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId);
+```
+
+- Registering marks the group loadable (validity rule 4) and loads it at once when its scene is
+  running and a player is in range; `suite` becomes the target suite. Unregistering drops the
+  owner and unloads when no owner remains. Runtime only, as official: quest state re-registers
+  on `PlayerPhase::Spawned` (058).
+- Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
+  groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId])`
+  and `unregister_daily_task_groups(world, uid, scene, groups)` call the two functions above per
+  group. 060's `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
+- Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it
+  replaces unload with `UnloadReason::Replaced` and stay invalid while it is loaded. Chains are
+  resolved once per scene at startup by topological order; a cycle is logged and both groups load
+  (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old: Vec<GroupId> }`.
+- Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
+  `SceneBlockGroupComp::createPatternGroup`): `create_pattern_group(world, scene, pattern_id,
+  parent_quest) -> Result<GroupId, GroupError>` loads the group script the pattern id names
+  (official `LuaConfigMgr::findPatternGroupInfoConfig`) with `GroupOrigin::Pattern { pattern_id }`
+  under an id allocated at runtime from the scene's own counter (official `genPatternGroupId`): it
+  increments from 1 to 9999, wraps to 1 and skips ids of live pattern groups of the scene; all
+  9999 live is `GroupError::PatternIdsExhausted`. Pattern groups live in `PatternGroupIndex`, not
+  `GroupIndex`, and `find_group` looks there second. A parent quest that already owns a pattern
+  group in the scene is refused and logged (official). `remove_pattern_group(world, scene, group)`
+  unloads it with `Unregistered`, which frees the id.
+
+### Ability executor (`ability.rs`)
+
+`init_world` registers `ServerLuaTriggerEvent` in 045's `Executors`: the executor calls `raise`
+with the configured event on the owner's `FromGroup` group (no group: logs and does nothing).
+
+### Persistence (`persist.rs`)
+
+See the Persistence section for the saved shapes. Runtime types:
+
+```rust
+#[derive(Resource, Default)]
+pub struct BlockStore(BTreeMap<BlockId, BlockState>);
+
+pub struct BlockState { pub groups: BTreeMap<GroupId, SaveEnvelope>, pub dirty: bool }
+
+pub fn insert_loaded_blocks(world: &mut World,
+    blocks: Vec<(BlockId, BTreeMap<GroupId, SaveEnvelope>)>);
+/// Snapshots dirty loaded groups into the store, then takes every dirty block.
+pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupError>;
+pub fn mark_block_dirty(world: &mut World, block: BlockId);   // after a failed save
+pub struct DirtyBlock { pub block: BlockId, pub groups: BTreeMap<GroupId, SaveEnvelope> }
+```
+
+- Blocks are the host's: 031 loads all of the world owner's block rows with the player and calls
+  `insert_loaded_blocks` before the first scene starts; guests' blocks are never loaded.
+- `collect_dirty_blocks` runs `needs_save` (021) on every loaded group root, snapshots dirty ones
+  into the store and marks their block dirty; unload snapshots too. 031 encodes each
+  `DirtyBlock` with 015's `encode_block` and saves it with its own `data_version`.
+- A dungeon or home scene's groups never enter `BlockStore`. Their owners keep them as seeds:
+
+```rust
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GroupSeeds(pub BTreeMap<GroupId, SaveEnvelope>);
+/// Runs `snapshot` on every group root of the scene.
+pub fn snapshot_groups(world: &mut World, scene: Entity) -> Result<GroupSeeds, GroupError>;
+/// The seeds take the place of `BlockStore` for that scene's `load_group` step 2.
+pub fn load_instance_groups(world: &mut World, scene: Entity, seeds: &GroupSeeds)
+    -> Result<(), GroupError>;
+```
+
+  050 calls them for persistent dungeons (a plain dungeon passes empty seeds, so its groups are
+  runtime only, as official); 052 keeps one `GroupSeeds` per home scene in its module state.
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum GroupError {
+    #[error("group {0} has no script in scene {1}")]
+    NoScript(GroupId, SceneId),
+    #[error("group {0}: {1}")]
+    Lua(GroupId, #[source] LuaError),
+    #[error("group {group}: suite {suite} does not exist")]
+    NoSuchSuite { group: GroupId, suite: u32 },
+    #[error("group {group}: variable {name} is not declared")]
+    NoSuchVariable { group: GroupId, name: String },
+    #[error("group {0}: time axis points must strictly increase")]
+    AxisPoints(GroupId),
+    #[error("group {0} is not loaded")]
+    NotLoaded(GroupId),
+    #[error("group {group} config {config}: {source}")]
+    Spawn { group: GroupId, config: ConfigId, #[source] source: SpawnError },
+    #[error("{0:?} is not a group entity")]
+    NotAGroup(Entity),
+    #[error("scene {0:?} has 9999 live pattern groups")]
+    PatternIdsExhausted(Entity),
+    #[error("parent quest {0} already owns a pattern group in this scene")]
+    PatternGroupExists(u32),
+    #[error(transparent)]
+    Persist(#[from] PersistError),
+}
+```
+
+`api.rs` functions return `Result<_, GroupError>`; 053 maps an error to the Lua return value `-1`
+and logs it with the throttle from `rust.md`.
+
+### Public API for 053 and 032 (`api.rs`)
+
+`refresh`, `set_suite`, `add_extra_suite`, `remove_extra_suite`, `kill_extra_suite`, `go_to_suite`,
+`variable`, `set_variable`, `change_variable`, `create_timer`, `cancel_timer`, the four time axis
+calls, `start_tide`, `pause_tide`, `resume_tide`, `register_dynamic_group`,
+`unregister_dynamic_group`, `register_daily_task_groups`, `unregister_daily_task_groups`,
+`create_pattern_group`, `remove_pattern_group`, `set_group_dead(world, scene, group)`,
+`find_group(world, scene, GroupId) -> Option<Entity>`, `member(world, group, MemberKind,
+ConfigId) -> Option<Entity>`, `spawn_by_config(world, group, MemberKind, ConfigId) ->
+Result<Entity, GroupError>`, `remove_by_config(world, group, MemberKind, ConfigId, RemoveMode) ->
+bool`, `notify_lua(world, scene, GroupTarget, ScriptEvent)` (032 `NotifyGroupLua` and
+`EVENT_LUA_NOTIFY`), `group_cleared(world, group) -> bool` (no living monster and no running
+tide; 047 and 050), `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, and for 053 the
+`CurrentCall` and `VmInstallers` resources.
+
+## Persistence
+
+Two tags, both `Persist` entries of this crate (021), schema version 1 each:
+
+- `world-group/group`, scope `Group`, on every group root. Payload `GroupStateCompBin` in
+  `crates/open-shen-world-group/proto/save.proto`:
+
+```proto
+message GroupStateCompBin {
+  uint32 suite = 1;
+  uint32 target_suite = 2;
+  repeated uint32 extra_suites = 3;
+  map<string, int64> variables = 4;          // only names whose value differs from the script
+  repeated MemberRef dead = 5;
+  repeated OneoffRecord oneoff_dead = 6;
+  repeated uint32 opened_chests = 7;
+  map<uint32, fixed64> gather_refresh_ms = 8;
+  map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
+  fixed64 last_refresh_ms = 10;
+  uint32 revise_level = 11;
+  repeated MemberRef persistent_extra = 12;   // persistent members created outside suites
+}
+message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
+message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
+```
+
+  Challenge records (047) and gadget parts (048) are separate tags on the same root.
+- `world-group/scene-groups`, scope `WorldOwner`, on the host player: dead groups per scene
+  (`SetGroupDead`), the official `SceneBlockGroupCompBin.dead_group_list`:
+  `message SceneGroupsCompBin { map<uint32, GroupIdList> dead_groups = 1; }`.
+
+Blocks are 015's `BlockData` rows, one per dirty block, written by 031 from `collect_dirty_blocks`.
+Runtime only: timers, time axes, tides, region membership, dynamic registrations, `Handling`.
+
+## Events and intents
+
+Published (mechanism 1 unless stated):
+
+- `GroupTriggerFired { owner: Uid, uid: Option<Uid>, scene_id, group_id, trigger_config_id,
+  trigger_name: Arc<str> }`: quest content `TRIGGER_FIRE` (032 route).
+- `GroupMonstersCleared { scene_id, group_id, uid: Option<Uid> }`: quest `CLEAR_GROUP_MONSTER`.
+- `GroupsReplaced { scene_id, new, old }`: quest and watcher.
+- `PlayerEnteredRegion { uid, scene_id, group_id, region_config_id, movement: RegionMove }`, this
+  crate's type, for group regions (032 routes it to quest facts).
+- Private signals `GroupDispatch` and `FinishUnload`, subscribed only by this crate.
+
+Consumed:
+
+- Intents from 032 executors, which call `api.rs`: `RefreshGroupSuite`, `RegisterDynamicGroup`,
+  `UnregisterDynamicGroup`, `NotifyGroupLua`, `CreatePatternGroup`, `RemovePatternGroup` (059),
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups` (060); `SpawnRandTask` (060) is blocked.
+- `LoadAnchor` changes (040, same side): group loading.
+- `SceneEnterDone` (041): the entering player's `GroupSuiteNotify`.
+- `EnteredScene` (039): seed regions for that player.
+- `QuestStateChanged` (032 route) becomes `notify_lua` with `QUEST_START` or `QUEST_FINISH`,
+  `param1 = quest id`, broadcast to the scene (official `PlayerQuestComp` notifies every group).
+
+Script (mechanism 7): 053 calls `api.rs` directly.
+
+## Packets
+
+- Sent: `GroupSuiteNotify { group_map }` to every player of the scene after a load or a suite
+  change, after the members' `SceneEntityAppearNotify` (040) in the same batch (agent; official
+  `notifyClientSuite` runs after `createSuite`). `GroupUnloadNotify { group_list }` after the
+  members' disappear notifies.
+- Handled: `ExecuteGroupTriggerReq { source_name, source_entity_id, target_entity_id, param1..3 }`
+  -> `ExecuteGroupTriggerRsp { retcode }`, registered with `on_request`. Resolves the group of
+  `source_entity_id` (must carry `FromGroup` and be visible to the sender, else
+  `Retcode::ENTITY_NOT_EXIST`), raises `CLIENT_EXECUTE` with those fields and `uid`. The response
+  follows any notify the triggers send.
+- Handled: `ClientScriptEventNotify { event_type, source_entity_id, target_entity_id, param_list }`
+  when `event_type` is `AVATAR_NEAR_PLATFORM`; forwarded to 048 (platforms), which raises it.
+
+## Data
+
+- `Scripts/Scene/<s>/scene<s>.lua`, block and group scripts, `Scripts/Scene/groups_replacement.lua`,
+  `Scripts/Common/*`: 7.1-era set from AstaPS-Resource, the human's choice for 7.2. 189 of 395
+  common modules are stubs (019), so some groups load with fewer triggers; those groups are
+  blocked on data.
+- `RefreshPolicyExcelConfigData` (7.2: 20 rows, `type` `REFRESH_INTERVAL` and others, `time` as a
+  string): the refresh period of `refresh_id`. New `Scene` area table in 017.
+- `WorldLevelExcelConfigData`: not read here (049).
+- Group load ranges: the cell width and range per vision level of 040's `VisionTable`
+  (`Server/VisionLevel.json`), as Grasscutter buckets groups with the entity vision options. The
+  six `VisionLevelType` names are the ones the 7.1-era scripts use.
+
+## Tests
+
+Unit tests, in the file they cover (hand-written chunks and structs in the real shape):
+
+- `consts.rs`: `event_type_codes_match_the_official_table`,
+  `every_event_name_used_by_the_pack_scripts_has_a_code` (fixture list of 81 names),
+  `an_unknown_event_code_never_matches_a_trigger`.
+- `trigger.rs`: `an_empty_region_source_matches_only_avatars`,
+  `a_zero_region_source_matches_any_entity_type`,
+  `a_numeric_region_source_matches_that_entity_type`,
+  `a_non_region_source_must_equal_the_event_source_name`,
+  `triggers_are_evaluated_in_name_order`,
+  `every_condition_runs_before_the_first_action`,
+  `a_trigger_removed_by_an_earlier_action_does_not_fire`,
+  `a_trigger_stops_after_its_trigger_count`, `a_trigger_count_of_zero_is_unlimited`,
+  `a_failing_action_does_not_increment_the_count`,
+  `a_forbid_guest_trigger_ignores_a_guest_uid`,
+  `a_condition_error_reads_as_false`.
+- `event.rs`: `events_raised_by_an_action_run_after_it`,
+  `events_for_a_muted_group_are_dropped`, `a_scene_target_reaches_groups_in_id_order`,
+  `will_unload_is_handled_before_members_are_removed`,
+  `a_refresh_requested_from_lua_runs_will_refresh_against_the_old_members`,
+  `a_pending_refresh_is_replaced_by_a_later_one`.
+- `suite.rs`: `refresh_suite_index_returns_the_target_once`,
+  `refresh_suite_index_stays_on_the_end_suite`,
+  `refresh_suite_index_falls_back_to_the_init_suite`,
+  `random_suites_never_pick_the_excluded_suite_when_another_exists`,
+  `random_of_picks_only_listed_suites`,
+  `set_suite_keeps_gadgets_shared_with_the_new_suite`,
+  `set_suite_resets_variables_except_no_refresh_ones`,
+  `a_ban_refresh_suite_refuses_a_next_refresh`,
+  `group_refresh_is_raised_after_the_new_members_exist`,
+  `remove_extra_suite_keeps_members_another_suite_holds`,
+  `one_off_dead_monsters_are_not_respawned_by_a_refresh`.
+- `variable.rs`: `setting_an_equal_value_raises_nothing`,
+  `variable_change_carries_new_and_old_values`, `an_undeclared_variable_is_an_error`.
+- `timer.rs`: `a_group_timer_raises_timer_event_with_its_name` (paused time),
+  `a_second_timer_with_the_same_name_replaces_the_first`,
+  `time_axis_points_must_strictly_increase`, `a_looping_time_axis_restarts_after_its_last_cue`,
+  `a_paused_time_axis_keeps_its_remaining_delay`, `unloading_a_group_cancels_its_timers`.
+- `tide.rs`: `tide_spawn_plan_fills_up_to_max_alive_when_below_min`,
+  `tide_spawn_plan_skips_config_ids_already_alive`, `tide_spawn_plan_stops_at_the_total`,
+  `a_tide_finishes_when_every_monster_is_killed`.
+- `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
+  `entering_and_leaving_a_region_raise_one_event_each`,
+  `a_region_vision_type_list_applies_only_while_inside`.
+- `vm.rs`: `current_call_is_removed_after_a_failing_action`,
+  `a_missing_vm_is_rebuilt_with_installers_and_active_groups`,
+  `every_installer_runs_before_the_first_chunk_loads`,
+  `the_vm_takes_the_configured_limits`,
+  `a_budget_error_fails_only_that_call_and_the_trigger_stays_enabled`.
+- `load.rs`: `a_moved_anchor_loads_the_groups_near_it`, `a_removed_anchor_lets_its_groups_unload`,
+  `an_overlay_group_loads_only_for_a_scriptless_block_with_the_switch_on`,
+  `scene_enter_done_sends_one_suite_notify_with_every_group`,
+  `a_dynamic_group_loads_only_while_registered`,
+  `a_replaced_group_unloads_when_its_replacement_loads`,
+  `groups_out_of_range_unload_after_the_delay`, `a_group_with_activity_conditions_does_not_load`,
+  `unload_passes_respect_the_per_pass_cap`.
+- `persist.rs`: `a_group_round_trips_through_the_block_store`,
+  `unloading_a_changed_group_marks_its_block_dirty`,
+  `collect_dirty_blocks_returns_each_dirty_block_once`,
+  `an_elapsed_refresh_policy_resets_the_suite_at_load`,
+  `instance_groups_round_trip_through_group_seeds`.
+- `records.rs`: `group_cleared_is_false_while_a_tide_runs`.
+- `dynamic.rs`: `a_removed_pattern_group_unloads_and_frees_its_id`,
+  `pattern_ids_wrap_after_9999_and_skip_live_ones`,
+  `a_second_pattern_group_for_one_parent_quest_is_refused`.
+- `group.rs`: `a_player_leaves_group_viewers_when_its_last_member_leaves_view`.
+
+Integration, `tests/groups.rs`, against a fixture pack with three hand-written groups:
+`a_chest_group_unlocks_after_its_monsters_die`, `a_group_reloaded_after_logout_keeps_its_state`.
+
+In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
+
+- `load.rs`:
+  - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
+    gadgets appear as you approach and the server log shows the groups loading, with no group
+    loading twice.
+  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+    loading screen clears.
+- `suite.rs`:
+  - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
+    visible) and can be opened.
+- `persist.rs`:
+  - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
+    chest stays opened. Log out and in; it is still opened.
+- `region.rs`:
+  - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
+- `timer.rs`:
+  - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
+    reset when the time runs out.
+- `trigger.rs`:
+  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
+    fires. The host walking in fires it.
+
+## References
+
+- hk4e-sources: `gameserver/src/group/group.cpp` (`init`, `findInitSuiteIndex`, `refresh`,
+  `refreshSuiteIndex`, `setSuite`, `cleanSuite`, `goToGroupSuite`, `addExtraGroupSuite`,
+  `killExtraGroupSuite`, `isTriggerEventMatch`, `isRegionEventMatch`, `handleEvent`,
+  `processCachedEvent`, `addScriptTimer`, `initTimeAxis`, `TimeAxis::onTimerCue`,
+  `onGroupMonsterDieEvent`, `fromBin`, `toBin`), `gameserver/src/group/group.script.hpp`
+  (`internalHandleEvent`: two-phase evaluation, counts, `ChallengeComp::onTriggerFired`),
+  `gameserver/src/group/monster_tide_comp.cpp`, `gameserver/src/group/pool_monster_tide_comp.cpp`,
+  `gameserver/src/scene/scene_block_group_comp.cpp` (`isGroupValid`,
+  `getLoadGroupsWithinSight`, `unloadInvalidGroups`, `unloadGroup`, `registerGroups`,
+  `createPatternGroup`, `genPatternGroupId`, `findPatternGroupByParentQuest`),
+  `Group::onExitPlayerView` in `group.cpp`, `gameserver/src/scene/groups_replacement_mgr.cpp`,
+  `gameserver/src/player/block_data.cpp`, `hk4e_data/src/script_lib_base.cpp` (constant tables,
+  `Event` fields), `hk4e_data/src/txt_data_auto/ComponentDefines/CommonScriptConfig.gen.cpp`
+  (`EventType` values), `hk4e_proto/src/server_only/bin.block.pb.cc` (`GroupBin`, `BlockBin`).
+- Grasscutter: `src/main/java/emu/grasscutter/scripts/SceneScriptManager.java`,
+  `scripts/SceneTimeAxis.java`, `scripts/service/ScriptMonsterTideService.java`,
+  `scripts/constants/EventType.java`, `game/world/SceneGroupInstance.java`.
+- AstaPS: `src/main/java/emu/grasscutter/scripts/SceneScriptManager.java`,
+  `scripts/RegionMembershipTick.java`, `scripts/SceneTimeAxis.java`.
+- AstaPS-Resource: `Scripts/Scene/groups_replacement.lua`, `Scripts/Scene/3/scene3_block3001.lua`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_scene.proto` (`GroupSuiteNotify`,
+  `GroupUnloadNotify`, `ExecuteGroupTriggerReq`, `ClientScriptEventNotify`).
+
+## Tasks
+
+- [ ] Crate skeleton `crates/open-shen-world-group` (Cargo.toml, `src/lib.rs`, `PLUGIN`), added
+  to the workspace and `crates/INDEX.md`; `error.rs`.
+- [ ] `consts.rs`: code-table tests red, then `EventType` and the constant tables.
+- [ ] `group.rs`: `Group`, `GroupIndex` and `PatternGroupIndex` hooks, `FromGroup`,
+  `GroupMembers`, `GroupViewers` through 040's `ViewHooks`.
+- [ ] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
+- [ ] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget and rebuild tests, then
+  `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`, `dispatch`.
+- [ ] `spawn.rs` and `records.rs` with a test builder.
+- [ ] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
+- [ ] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
+- [ ] `scripts.rs` and `load.rs`: grid and validity tests, then `load_around_anchors`,
+  `update_group_loading` and the `SceneEnterDone` subscriber.
+- [ ] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
+  `GroupSeeds`.
+- [ ] `dynamic.rs`: dynamic, daily task and replacement tests; pattern groups and their id
+  counter with M5.
+- [ ] `ability.rs`: the `ServerLuaTriggerEvent` executor.
+- [ ] Tell 032 that `PlayerEnteredRegion` is world-group's and that executors call
+  `snapshot_groups` and `load_instance_groups`; tell 053 about `CurrentCall` and `VmInstallers`
+  (push one installer, run nothing); tell 030 to insert `ScriptInputs`.
+- [ ] Packet handlers `ExecuteGroupTriggerReq`, `ClientScriptEventNotify`.
+- [ ] Integration tests against the fixture pack; `INDEX.md` with the in-game items; full gate.
+
+## Open questions
+
+1. Group load grids: `SceneGroups.grids` buckets groups per vision level "by entry.vision_type",
+   but the block entry's `vision_type` is the group vision type 040 now filters on (official
+   `LuaConfigMgr::loadGroupInfoScriptConfig` passes it to every member as `group_vision_type`;
+   7.1-era values include 33090026, which is no vision level). Official 3.4 picks the groups to
+   load with `SceneScriptConfig::getLoadGroupIdVecFromPos` on a coordinate change of the eye
+   (`SceneBlockGroupComp::getLoadGroupsWithinSight`, `onPlayerEyePosChange`), and gates groups
+   marked `is_load_by_vision_type` with `isGroupVisionTypeValid`. Recommended: port the official
+   position lookup and the `is_load_by_vision_type` gate, dropping the per-level grids.
+   Alternative: keep the per-level grids, keyed by a level that is not `vision_type`.

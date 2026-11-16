@@ -1,0 +1,1056 @@
+# Human - Player Basic
+
+"World / player / features"
+
+"As proposed"
+
+"One entity, components from both sides"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"Packets + timers + slow tick"
+
+"Own schema, modelled on official"
+
+"Own resource pack repo"
+
+"World first"
+
+"Set any player prop"
+
+- Exp at a quest-locked adventure rank cap: "As the official server does"
+
+---
+
+# Agent - Player Basic
+
+## Scope
+
+Builds the skeleton of `crates/open-shen-player-core` (manifest, save schema build, `PLUGIN`) and
+its `basic` part: the player entity's own components, the profile (nickname, signature, head
+image, name card, birthday) with the optional nickname and signature audit, player properties and
+their notifies, adventure rank and world level,
+open states with their unlock conditions, original resin and its wall-clock regeneration, the
+daily reset hook, the pausable player clock, the guid sequence, born data, the registration
+time, the `PlayerEvent` type every player-core module publishes, the shared `intent` module, and
+the `player-core/basic` save tag. It also fixes where stamina lives. Game time of day and its lock
+are world-scene's (039), not this crate's.
+
+Left to other plans: the material map, equipment and the grant and pay primitives
+(055_PLAYER_ITEM); avatars (056_PLAYER_AVATAR); teams, scene progression records and world facts
+(057_PLAYER_TEAM_PROGRESS); the login sequence that calls `basic::notify_all` (031); draining
+stamina, spring volume and climate (042_WORLD_COMBAT_PROPS); friends, show lists and chat
+(066_FEATURE_SOCIAL); multiplayer settings (033_GAME_COOP_TRANSFER).
+
+## Depends on
+
+- 020_ECS_CORE: `PlayerUid`, `ids::spawn_player`, `PlayerIndex`, `Outbox`, `Recipient`, `send`,
+  `emit`, `request`, `Event`, `Intent`, `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`,
+  `schedule`, `cancel`, `WallClock`, `PausableClock`, `ClockState`, `WorldRng`, `GameData`,
+  `Plugin`, `Registrar`, `PlayerPhase`, `HandlerCtx`, `Phase`, and the seam components
+  `PlayerLevel`, `WorldLevel`, `PlayerCard`, `Stamina`, `StaminaValue`.
+- 021_ECS_PERSIST_MOVE: `PersistEntry`, `SchemaVersion`, `changed_on_root`, `SaveCx`, `LoadCx`,
+  `PartError`. 015_SAVE_FORMAT: tags are strings `<crate>/<component>`; this plan's is
+  `player-core/basic`, scope `Player`.
+- 010_INTERNAL_MESSAGES: `InternalBuild::from_cargo_env("proto")`, package `open_shen.player_core`.
+- 007/008: base messages under `open_shen_proto::game`, open enum newtypes, `Retcode` constants
+  without the `RETCODE_` prefix (`Retcode::OPEN_STATE_NOT_OPEN`).
+- 003_TYPES (assumed): `Uid`, `Guid`, `UnixMillis`, `Retcode`, `AvatarId`, `ItemId`, `ItemCount`,
+  `QuestId`, `MainQuestId`, `RewardId`.
+- 017_RESOURCES_TABLES: `ResourcePack`, `reward::items`. Rows this plan adds are listed under Data.
+- 042_WORLD_COMBAT_PROPS: drains and saves `Stamina` and keeps the limit it gets from
+  `StaminaLimitChanged`. 043_WORLD_COMBAT_DAMAGE: `add_server_buff(.., duration)` takes
+  `AddServerBuff.secs`.
+- 032_GAME_SEAM names `EquipChanged`, `ItemUsed` and `DungeonFinished` as separate events; here
+  they are variants of one `PlayerEventKind`, so 032 matches on it. 032 also executes the
+  `SubmitAudit` intent below and sends the born nickname's `BornAudit` (the outbound HTTP calls to
+  the operator's moderation service).
+- 015_SAVE_FORMAT offline ops: the `AuditResult` op (this plan's) carries a moderation verdict; it
+  is registered through 022's `GameBuilder::offline_op` and appended by 035's admin API.
+- 039_WORLD_SCENE_CORE: owns the game clock, its lock and `ChangeGameTimeReq`; consumes
+  `PauseChanged` through a 032 route.
+
+## Design
+
+### Crate layout
+
+The whole crate, with the plan owning each file:
+
+```
+crates/open-shen-player-core/
+  Cargo.toml  build.rs  proto/save.proto          054 (each plan adds its messages)
+  src/lib.rs            PLUGIN, module list                        054
+  src/proto.rs          include of generated save messages         054
+  src/event.rs          PlayerEvent, PlayerEventKind               054 (variants from all four)
+  src/intent.rs         shared player-to-world intents             054, 055
+  src/basic/mod.rs      register, player components, spawn hook    054
+  src/basic/profile.rs  Profile, Birthday, handlers                054
+  src/basic/audit.rs    ContentAudits, AuditRules, submit, on_result, auto_pass,
+                        born_audit, born_verdict                   054
+  src/basic/props.rs    PlayerProp, PlayerProps, set_prop, notifies 054
+  src/basic/level.rs    add_exp, level locks, world level          054
+  src/basic/cond.rs     CondKey, CondTable, register_cond, eval    054
+  src/basic/open_state.rs  OpenStates, recheck, SetOpenStateReq    054
+  src/basic/resin.rs    ResinRecord, ResinRules, regen, BuyResinReq 054
+  src/basic/time.rs     player clock pause, PlayerSetPauseReq, Registration 054
+  src/basic/daily.rs    DailyReset, DailyRules, next_boundary      054
+  src/basic/guid.rs     GuidSeq, next_guid                         054
+  src/basic/born.rs     check_born_data, set_born_data             054
+  src/basic/notify.rs   notify_all, player_data_notify             054
+  src/basic/persist.rs  BASIC entry                                054
+  src/item/...          055     src/avatar/... src/equip/...       056
+  src/team/... src/scene_progress/... src/dungeon_records/... src/facts.rs   057
+```
+
+`Cargo.toml` depends on `open-shen-ecs`, `open-shen-proto`, `open-shen-protobuf`,
+`open-shen-resources`, `open-shen-types`, `bevy_ecs` (direct, as 020 requires for the derives),
+`thiserror`, `tracing`; build dependency `open-shen-protobuf-compiler`. The save package's
+numbering is pinned by the crate's checked-in lock file and its `lock::check` test (007, 010);
+each plan adding a save field adds its lock line in the same change.
+
+### The player entity
+
+Spawned by 021's `restore_player`; every component below is inserted by `basic::persist::load`
+(empty bytes give the first-login defaults).
+
+| Component | Purpose | Saved |
+|---|---|---|
+| `Profile` | nickname, signature, head image, name card, birthday, unlocks | yes |
+| `ContentAudits` | pending nickname and signature audits, monthly submit counts | yes |
+| `PlayerProps` | player-core-owned `PlayerProp` values | yes |
+| `OpenStates` | open state id to value | yes |
+| `ResinRecord` | regen deadline, purchases today | yes |
+| `DailyReset` | last reset boundary passed | yes |
+| `Registration` | first login time | yes |
+| `PausableClock` (020) | player time, paused in single-player menus | `player_ms` only |
+| `GuidSeq` | next object guid | yes |
+| `PlayerLevel`, `WorldLevel`, `PlayerCard` | shared (020), rebuilt | no |
+
+### Profile (`profile.rs`)
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct Profile {
+    pub nickname: String,
+    pub signature: String,
+    pub head_image: HeadImage,
+    pub name_card: ItemId,
+    pub birthday: Option<Birthday>,
+    pub name_cards: BTreeSet<ItemId>,
+    pub pictures: BTreeSet<ProfilePictureId>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeadImage { pub avatar_id: AvatarId, pub costume_id: u32, pub picture: ProfilePictureId }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Birthday { month: u8, day: u8 }
+impl Birthday {
+    /// Rejects month 0, day 0 and days past the month, with February 29 allowed.
+    pub fn new(month: u32, day: u32) -> Result<Self, ProfileError>;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProfilePictureId(pub u32);
+
+pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError>;
+pub fn check_signature(text: &str) -> Result<(), ProfileError>;
+/// Called by 055 when a name card item is used on gain.
+pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId);
+pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePictureId);
+
+#[derive(Clone, Copy, Debug)]
+pub struct NameLimits { pub max_chars: usize }   // CONST_VALUE_NICKNAME_MAX_LENGTH[0], 14 in 7.2
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ProfileError {
+    #[error("nickname is empty")]
+    EmptyName,
+    #[error("nickname has {0} characters, over the limit")]
+    NameTooLong(usize),
+    #[error("signature has {0} characters, over 50")]
+    SignatureTooLong(usize),
+    #[error("text contains a control character")]
+    ControlChar,
+    #[error("birthday {month}/{day} is not a date")]
+    BadBirthday { month: u32, day: u32 },
+}
+/// `NICKNAME_IS_EMPTY`, `NICKNAME_TOO_LONG`, `SIGNATURE_ILLEGAL`, `BIRTHDAY_FORMAT_ERROR`.
+impl ProfileError { pub fn retcode(&self) -> Retcode; }
+```
+
+Rules (agent unless cited): characters are counted as `char`s; the 50 signature limit is
+Grasscutter's, since 7.2 data has no constant for it. The length and control-character checks
+always run, audit or not; a nickname or signature that passes them goes through `audit::submit`
+below, which sets it at once when no audit service is configured. A birthday can be set once
+(`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
+holds, 056 `avatar::by_id`) or an unlocked picture (`PROFILE_PICTURE_NOT_UNLOCKED`). Any profile
+change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+
+### Nickname and signature audit (`audit.rs`)
+
+The official audit, copied (`PlayerBasicComp::onChangeNickName`,
+`PlayerSocialComp::onChangeSignature`, `Player::asyncNicknameSignatureAuditRequest`): with an
+audit service configured, a new nickname or signature waits for a verdict before it shows; without
+one it is set at once.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AuditKind { Nickname, Signature }
+
+/// The client's `AuditState`: 0, 1, 2.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AuditState { #[default] None, Waiting, Failed }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ContentAudit {
+    pub content: String,
+    pub submit_time: UnixMillis,
+    pub submit_count: u32,
+    pub state: AuditState,
+}
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ContentAudits {
+    pub nickname: ContentAudit,
+    pub signature: ContentAudit,
+    /// Calendar month (year * 12 + month) the submit counts belong to.
+    pub month: u32,
+}
+
+/// From `[game.audit]`; `enabled` is true when `url` is set.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct AuditRules {
+    pub enabled: bool,
+    pub nickname_monthly_limit: u32,
+    pub signature_monthly_limit: u32,
+    pub auto_pass: Duration,
+}
+
+/// Audit off: sets the text. Audit on: parks it as `Waiting` and pushes `SubmitAudit`.
+pub fn submit(world: &mut World, player: Entity, kind: AuditKind, text: &str, now: UnixMillis)
+    -> Result<(), Retcode>;
+/// A verdict for `content`; ignored unless that exact text is `Waiting`.
+pub fn on_result(world: &mut World, player: Entity, kind: AuditKind, content: &str, pass: bool)
+    -> AuditOutcome;
+/// Passes every `Waiting` audit submitted at least `auto_pass` ago.
+pub fn auto_pass(world: &mut World, player: Entity, now: UnixMillis);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AuditOutcome { Applied, Rejected, NotWaiting, Mismatch }
+```
+
+Rules:
+
+- Audit on, `submit`: the text is trimmed; equal to the current value (or, while `Waiting`, to the
+  pending text) is `NICKNAME_NOT_CHANGED` or `SIGNATURE_NOT_CHANGED`; `submit_count` at the
+  monthly limit is `NICKNAME_MONTHLY_LIMIT` or `SIGNATURE_MONTHLY_LIMIT`. Otherwise the count rises,
+  the audit becomes `{ content, submit_time: now, Waiting }`, the request answers success, and
+  `SubmitAudit { uid, kind, content, auto_pass_at }` is pushed (`auto_pass_at` is
+  `now + auto_pass`).
+- `on_result` with `pass`: sets the nickname or signature, rebuilds `PlayerCard`, emits
+  `ProfileChanged`, sends `PlayerNicknameNotify` or `PlayerSignatureNotify`, clears the audit to
+  `None`. Without `pass`: the audit becomes `Failed` and the old text stays. Both send the audit
+  data notify.
+- `auto_pass` runs on `Login` after the offline ops are applied (official
+  `Player::onLoginOfflineMsgDone`), as `on_result(.., pass: true)` for each expired `Waiting` audit.
+- Submit counts reset at the first daily boundary of a new calendar month (official
+  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), at the region's `DailyRules` offset.
+- `PlayerNicknameAuditDataNotify` and `PlayerSignatureAuditDataNotify` carry `ContentAuditInfo {
+  is_open: enabled, content, submit_count, audit_state, submit_limit }`.
+- `[game.audit]` keys: `url` (unset by default, so the audit is off), `timeout_ms`, `language`,
+  `nickname_monthly_limit`, `signature_monthly_limit`, `auto_pass_hours`. The official values are
+  operator switches (`monthly_limit`, `auto_pass_hours`) with no default in the code; Open Shen's
+  defaults are 5, 5 and 72 (agent), all configurable.
+
+The verdict reaches the player as the offline op `AuditResult { kind, content, pass }` (015),
+appended by 035's admin API, which the operator's moderation service or an operator calls. That
+is the official route (`PlayerOfflineMsgComp::procNicknameAuditResultOp`): the HTTP reply to the
+callout only acknowledges, so an offline or moved player still gets the verdict.
+
+`SubmitAudit` is executed by the game (032) as an outbound HTTPS `POST` of JSON to
+`[game.audit] url` with `[game.audit] timeout_ms`, off the world task. The body mirrors the
+official `NicknameSignatureAuditData`: `queue_key` (`nickname` or `signature`), `audit_field_list`
+with the submitted text and its `auto_pass_time` plus the current nickname and signature, and
+`aux_field_list` with `uid`, the account id, `region` and `lang` (`[game.audit] language`). A
+failed call is logged and counted on 030's `/metrics`; the audit stays `Waiting` until a verdict or
+the auto pass.
+
+The born screen cannot wait for an offline verdict, since the client holds the screen until
+`SetPlayerBornDataRsp`. Its nickname takes the official `onSetPlayerBornDataReq` route instead:
+one call whose reply is the verdict, made only when an audit service is configured.
+
+```rust
+/// The born nickname call 031 defers; `None` when `[game.audit] url` is unset.
+pub fn born_audit(world: &World, player: Entity, nickname: &str) -> Option<BornAudit>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BornAudit { pub uid: Uid, pub nickname: String }
+
+/// The reply's word filter action; `None` when the call failed or timed out.
+pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode>;
+```
+
+- The game sends a `BornAudit` off the world task, as it sends `SubmitAudit` (032): a `POST` to
+  `[game.audit] url` with `[game.audit] timeout_ms`, the same body with `queue_key`
+  `born_nickname` and no current nickname, and a reply carrying `action`. Logic crates are pure
+  (001), so the call itself never runs in this crate.
+- `born_verdict` copies the official handler: action 0 passes; 4 (unchecked) passes and logs the
+  nickname as unchecked, as the official `PlayerLogBodyUncheckedNickname` stat log does; any other
+  action is `NICKNAME_WORD_ILLEGAL`. A failed or timed-out call counts as unchecked (agent), so a
+  moderation outage never blocks account creation.
+
+### Player properties (`props.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u32)]
+pub enum PlayerProp {
+    LastChangeAvatarTime = 10001, IsFlyable = 10006, IsWeatherLocked = 10007,
+    IsGameTimeLocked = 10008, IsTransferable = 10009, MaxStamina = 10010,
+    CurPersistStamina = 10011, CurTemporaryStamina = 10012, PlayerLevel = 10013,
+    PlayerExp = 10014, Hcoin = 10015, Scoin = 10016, MpSettingType = 10017,
+    IsMpModeAvailable = 10018, WorldLevel = 10019, Resin = 10020, Mcoin = 10025,
+    LegendaryKey = 10027, IsHasFirstShare = 10028, ForgePoint = 10029,
+    WorldLevelLimit = 10039, WorldLevelAdjustCd = 10040, LegendaryDailyTaskNum = 10041,
+    HomeCoin = 10042, IsAutoUnlockSpecificEquip = 10044, GcgCoin = 10045, OnlineTime = 10047,
+    MaxSpringVolume = 10002, CurSpringVolume = 10003, IsSpringAutoUse = 10004,
+    SpringAutoUsePercent = 10005, CurClimateMeter = 10035, CurClimateType = 10036,
+    CurClimateAreaId = 10037, CurClimateAreaClimateType = 10038, IsDiveable = 10048,
+    MaxDiveStamina = 10049, CurPersistDiveStamina = 10050, RoleCombatCoin = 10053,
+    CurPhlogiston = 10054, WaitSubHcoin = 10022, WaitSubScoin = 10023, WaitSubMcoin = 10026,
+    WaitSubHomeCoin = 10043, WaitSubGcgCoin = 10046,
+}
+impl PlayerProp {
+    pub const fn id(self) -> u32;
+    pub fn from_id(id: u32) -> Option<Self>;
+    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`); for 034's `/prop`.
+    pub fn from_name(name: &str) -> Option<Self>;
+    pub const fn owner(self) -> PropOwner;
+    /// Inclusive min and max; `None` for an unbounded prop.
+    pub const fn bounds(self) -> Option<(i64, i64)>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropOwner { Basic, Currency, Stamina, Feature }
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct PlayerProps(BTreeMap<PlayerProp, i64>);
+
+/// Writes a `Basic` or `Feature` prop and queues one `PlayerPropNotify` per settle.
+pub fn set_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64);
+pub fn prop(world: &World, player: Entity, prop: PlayerProp) -> i64;
+/// Every prop the client gets in `PlayerDataNotify`, whoever owns it.
+pub fn all_props(world: &World, player: Entity) -> BTreeMap<PlayerProp, i64>;
+/// Shorthands other plans call: the adventure rank and one open state.
+pub fn level(world: &World, player: Entity) -> u32;
+pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool;
+```
+
+Ownership: `Basic` props live in `PlayerProps`. `Currency` props (`Hcoin`, `Scoin`, `Mcoin`,
+`HomeCoin`, `Resin`, `LegendaryKey`, `GcgCoin`) are not stored here: they are entries of 055's
+material map, read through `item::Currency::from_prop` (human: currencies are part of the map).
+`Stamina` props (`CurPersistStamina`, `CurTemporaryStamina`) are read from 020's shared
+`Stamina`; `MaxStamina` is a `Basic` prop. `Feature` props (`ForgePoint`,
+`LegendaryDailyTaskNum`, `MpSettingType`, `IsGameTimeLocked`) are written by the owning plan
+through `set_prop`; 059 writes `IsGameTimeLocked` next to its `LockGameTime` intent, and the lock
+itself is 039's. The debt props `WaitSubHcoin`, `WaitSubScoin`, `WaitSubMcoin`,
+`WaitSubHomeCoin` and `WaitSubGcgCoin` are `Currency` props too: they read 055's `CurrencyDebt` of
+that currency (the official `wait_sub_*`, a balance below zero after a charge-back), and 055 queues
+their notify when the debt changes.
+
+The props from `MaxSpringVolume` on in the enum follow Starlight (kitkat-multiverse)
+(`Source/Starlight.Game/Player/PlayerProps.cs`); their names are checked against the 7.2
+`PropType` before coding. `IsDiveable`, `MaxDiveStamina` and `CurPersistDiveStamina` are `Basic`
+(first login sets 1, 10000 and 10000, without which the client cannot dive; Starlight
+(kitkat-multiverse) defaults `IsDiveable` to 1 and its dive toggle sets the pair to 10000; dive
+stamina drain is not designed yet, so the current value stays at its max, agent). The spring, climate,
+`RoleCombatCoin` and `CurPhlogiston` props are `Feature` props with no writer yet, sent as 0.
+
+Bounds (`bounds`, after Starlight (kitkat-multiverse)): `PlayerLevel` 1 to 60, `WorldLevel` and
+`WorldLevelLimit` 0 to 8, `MpSettingType` 0 to 2, `Resin` 0 to 2000, `ForgePoint` 0 to 400000
+(the 7.2 `CONST_VALUE_FORGE_POINT_DAY_LIMIT`, the value 068 refills to),
+`MaxStamina` 0 to 24000, `MaxDiveStamina` and `CurPersistDiveStamina` 0 to 10000,
+`MaxSpringVolume` 0 to 8500000, `SpringAutoUsePercent` 0 to 100. `set_prop` clamps to the bounds
+and caps a current value at its max (`CurPersistDiveStamina <= MaxDiveStamina`,
+`CurSpringVolume <= MaxSpringVolume`); lowering a max lowers its current. A `PropValue` on the
+wire carries the value in both `val` and `ival`. 034's `/prop` refuses a value outside `bounds`
+before it calls `set_prop`, as Starlight (kitkat-multiverse) refuses one in its prop command.
+
+Notify batching (agent): `set_prop` records the prop in a runtime `PendingPropNotify` component;
+a react system in `Phase::Player` sends one `PlayerPropNotify { prop_map }` per player per
+settle round and clears it. A value set back to what it was before the round sends nothing.
+`PlayerPropChangeReasonNotify` is sent for `PlayerExp` and `PlayerLevel`, with reason
+`PROP_CHANGE_PLAYER_ADD_EXP` or `PROP_CHANGE_LEVELUP`, as the official `tryLevelUp` does, and for
+`MaxStamina` with `PROP_CHANGE_CITY_LEVELUP` when a statue level raises it (Starlight
+(kitkat-multiverse) `PropsModule.cs`).
+
+### Stamina
+
+Current stamina is 020's shared `Stamina { cur_persist, cur_temporary }` (in `StaminaValue`,
+hundredths of a point) on the player entity. world-combat (042) is its only writer: it drains it,
+saves it in its own player-scope tag and sends `PlayerPropNotify` for the two current values.
+player-core only reads it, for `PlayerDataNotify`.
+
+The limit crosses as an event, not a component. player-core keeps it as `PlayerProp::MaxStamina`
+in `PlayerProps` (default `CONST_VALUE_STAMINA_LIMIT` 100, so 10000) and exposes
+`basic::add_stamina_limit(world, player, StaminaValue)`, capped at the stamina limit plus
+`CONST_VALUE_EXTRA_STAMINA_LIMIT[0]` (240 points), for the statue offering feature. Every change,
+and once on `Spawned` so world-combat starts with the saved limit, emits
+`PlayerEventKind::StaminaLimitChanged { limit }`, which 032 routes to world-combat. No copy of
+current stamina exists on the player side and 032 has no stamina bridge.
+
+### Adventure rank and world level (`level.rs`)
+
+```rust
+pub fn add_exp(world: &mut World, player: Entity, exp: u32, reason: ActionReason) -> ExpOutcome;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExpOutcome { pub old_level: u32, pub new_level: u32, pub absorbed: u32,
+    pub converted: Vec<ItemCount> }
+
+/// Pure: levels gained, stored exp, and what spills past the game's max total exp.
+pub fn apply_exp(table: &PlayerLevelTable, level: u32, exp: u32, gain: u32, cap: u32)
+    -> ExpStep;
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExpStep {
+    pub level: u32,
+    pub exp: u32,
+    pub spilled: u32,
+    /// The player was already at the max total exp before this gain.
+    pub was_at_max: bool,
+}
+/// Pure: `floor(spilled / transformBaseCount)` times each `transformResults` entry.
+pub fn overflow_items(row: &OverflowTransformRow, spilled: u32) -> Vec<ItemCount>;
+
+/// Pure: the level cap and world level the player is entitled to now.
+pub fn level_limits(locks: &[LevelLockRow], level: u32, finished: &dyn Fn(MainQuestId) -> bool)
+    -> LevelLimits;
+#[derive(Debug, PartialEq, Eq)]
+pub struct LevelLimits { pub level_cap: u32, pub world_level_limit: u32 }
+
+pub fn take_level_reward(world: &mut World, player: Entity, level: u32)
+    -> Result<RewardId, Retcode>;
+pub fn adjust_world_level(world: &mut World, player: Entity, expect: u32, now: UnixMillis)
+    -> Result<AdjustOutcome, Retcode>;
+```
+
+Algorithm of `add_exp`:
+
+1. `limits = level_limits(...)`; the quest check is `cond::eval(CondKey::MainQuestFinished(id))`.
+2. `apply_exp` adds the gain to the stored exp, then walks `PlayerLevelExcelConfigData.exp`
+   from the current level while the stored exp covers the level's requirement, the level is below
+   the table's max level (60) and below the cap (official `PlayerBasicComp::tryLevelUp`). At a
+   quest-locked cap the walk stops and all of the exp stays stored, however far past the next
+   level's requirement; the client shows a full bar waiting for the ascension quest.
+3. Spill is measured only against the max total exp, the sum of `exp` over levels 1 to 59 (the
+   level 60 row's cumulative total, official `getPlayerMaxTotalExp`). Whatever puts the level's
+   cumulative exp plus the stored exp above it is removed from the stored exp as `spilled`
+   (official `internalCheckAndModifyOverflowedExp`). At level 60 every gain is spilled.
+4. Spill is converted only when `was_at_max` holds and the reason is not `FORGE_RETURN`,
+   `OVERFLOW_TRANSFORM` or itself a transform result; a gain that crosses the max loses its spill
+   unconverted, as the official code does. The conversion is `overflow_items` over the
+   `OverflowTransformExcelConfigData` row of item 102 (7.2: base count 1, 10 Mora per exp),
+   granted through 055 `item::grant` with `ActionReason::OVERFLOW_TRANSFORM` marked as a
+   transform result, and listed in `ItemAddHintNotify.overflow_transformed_item_list` by 055.
+   `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it);
+   `converted` is the transform grant.
+5. Each level gained sets `PlayerLevel`, rebuilds `PlayerCard`, emits
+   `PlayerEventKind::LevelUp`, and adds the level to `PendingLevelRewards` (rewards are taken by
+   `TakePlayerLevelRewardReq`, `rewardId` of the level row, granted with
+   `PLAYER_UPGRADE_REWARD`), then rechecks open states (`CondKey::PlayerLevel`).
+6. World level: `PlayerLevelLockExcelConfigData` gives `worldLevel` per lock row reached
+   (`unlockPlayerLevel` met and `unlockMainQuestId` finished). Raising the limit raises the world
+   level to it, sets `WorldLevel`, and emits `WorldLevelChanged`. Each change of the limits, and
+   every `Login`, reruns the level walk with no gain (official `tryUpgradeWorldLevel` and
+   `onLogin` call `tryLevelUp`), so exp stored at a lifted cap levels the player up at once; 058's
+   `MainQuestFinished` recheck triggers it. `AdjustWorldLevelReq` lowers it
+   by at most `CONST_VALUE_WORLD_LEVEL_ADJUST[0]` (2) below the limit, with a cooldown of
+   `[1]` hours (24) stored in `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`,
+   `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In co-op the host's world level applies; that is the world's
+   reading of the host's `WorldLevel` (039), not this crate's concern.
+
+### Conditions shared by player-core (`cond.rs`)
+
+Open states, level locks, fetters (056) and expedition slots depend on facts held by crates above
+player-core (quests, offerings, city reputation, card game level). Those crates register
+evaluators; player-core never names them (agent):
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CondKind { PlayerLevel, QuestFinished, MainQuestFinished, OfferingLevel,
+    CityReputationLevel, GcgLevel, TribalReputationFinishNum, BeyondLevel }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CondKey { pub kind: CondKind, pub params: [u32; 2] }
+
+pub type CondFn = fn(&World, Entity, [u32; 2]) -> bool;
+
+#[derive(Resource, Default)]
+pub struct CondTable(BTreeMap<CondKind, CondFn>);
+
+/// Called from a plugin's `init_world`; a second evaluator for one kind is an `error!` and ignored.
+pub fn register_cond(world: &mut World, kind: CondKind, eval: CondFn);
+/// Unregistered kinds are false, logged once per kind at `warn!`.
+pub fn eval(world: &World, player: Entity, cond: CondKey) -> bool;
+```
+
+Each kind has one registering plan:
+
+| `CondKind` | Registered by |
+|---|---|
+| `PlayerLevel` | 054 (this plan) |
+| `QuestFinished`, `MainQuestFinished` | 058 |
+| `OfferingLevel`, `CityReputationLevel` | 069 |
+| `TribalReputationFinishNum` | none yet: 069 has no tribal reputation module, so it is blocked |
+| `GcgLevel` | 074 |
+| `BeyondLevel` | none yet: blocked until a plan owns it, so its states stay closed |
+
+A crate whose facts changed calls `open_state::recheck(world, player, kind)`. There is no other
+way to set a cond fact.
+
+### Open states (`open_state.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct OpenStateId(pub u32);
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct OpenStates(BTreeMap<OpenStateId, u32>);
+impl OpenStates { pub fn is_open(&self, id: OpenStateId) -> bool; }
+
+/// Opens every closed state of `OpenStateConfigData` whose conds mention `kind` and all hold.
+pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenStateId>;
+pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId>;
+/// Item use `ITEM_USE_SET_OPEN_STATE` and admin commands.
+pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
+```
+
+- First login: rows with `defaultState` are set to 1.
+- `Login` hook: `recheck_all`, so data added by a pack update opens states for old saves. The
+  states it opens go into `OpenStateUpdateNotify` of the burst, not a change notify.
+- At runtime, newly opened states go out in one `OpenStateChangeNotify` per settle round and emit
+  `OpenStateChanged` each.
+- A row with no cond and no `defaultState` stays closed until something sets it.
+- `SetOpenStateReq { key, value }` is accepted only for rows with `allowClientOpen`, value 0 or 1
+  (`OPEN_STATE_NOT_OPEN` otherwise), and only once the row's conds hold.
+- Never closed again, except `set(.., 0)` by a command.
+
+### Resin (`resin.rs`)
+
+```rust
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ResinRecord { pub next_add_at: Option<UnixMillis>, pub bought_today: u32 }
+
+#[derive(Resource, Clone, Debug)]
+pub struct ResinRules {
+    pub hard_max: u32,          // CONST_VALUE_RESIN_PARAM[0], 2000
+    pub regen_cap: u32,         // [1], 200
+    pub regen_every: Duration,  // [2] minutes, 8
+    pub buy_amount: u32,        // [3], 60
+    pub buy_costs: Vec<u32>,    // [4] in primogems, 50,100,100,150,200,200
+}
+
+/// Pure: resin after catching up to `now`, and the next deadline.
+pub fn regen(value: u32, next_add_at: Option<UnixMillis>, now: UnixMillis, rules: &ResinRules)
+    -> (u32, Option<UnixMillis>);
+pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode>;
+```
+
+The resin count is the material map entry for item 106 (055); this module owns only the regen
+state. Rules:
+
+- Below `regen_cap` with no deadline, the next deadline is `now + regen_every`. Each passed
+  deadline adds one and moves the deadline by `regen_every`; reaching the cap clears it. Values
+  above the cap (refills) never regen and never get clipped below `hard_max`.
+- A wall timer (020 `Clock::Wall`, owner the player) is scheduled at the deadline; on fire,
+  `regen` runs and the grant goes through 055 with `ActionReason::AUTO_RECOVER`, which sends
+  `ResinChangeNotify { cur_value, next_add_timestamp, cur_buy_count }` and the prop notify.
+- On `Spawned`, `regen` catches up for the time the player was offline, then the timer is
+  scheduled again (timers do not persist, 020).
+- Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
+  or stops.
+- `BuyResinReq`: `bought_today < buy_costs.len()` (`RESIN_BOUGHT_COUNT_EXCEEDED`), pays
+  `buy_costs[bought_today]` primogems (`HCOIN_NOT_ENOUGH`), grants `buy_amount` with
+  `BUY_RESIN`. The daily reset sets `bought_today` to 0.
+- Gated by open state `OPEN_STATE_RESIN` when the pack names it (`RESIN_OPENSTATE_OFF`).
+
+### Player time and registration (`time.rs`)
+
+```rust
+pub fn set_paused(world: &mut World, player: Entity, state: ClockState) -> Result<(), Retcode>;
+
+/// Player entity; set once on first login, never changed.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Registration { pub at: UnixMillis }
+/// When the player first logged in; 062 reads it for new-player schedules.
+pub fn register_time(world: &World, player: Entity) -> UnixMillis;
+```
+
+- Player time is the 020 `PausableClock` on the player. `PlayerSetPauseReq` pauses or resumes
+  it only while the player is alone in their own world (057 `WorldFacts`: `players == 1`,
+  `in_own_world`), else `Retcode::FAIL` (agent). It emits `PauseChanged` so world-scene pauses
+  the scene clock, and sends `PlayerTimeNotify { is_paused, player_time, server_time }`.
+- Game time of day, `ChangeGameTimeReq`, `PlayerGameTimeNotify` and the time lock are 039's.
+  Quests reach them through 059's `SetGameTime` and `LockGameTime` intents, executed by 032.
+- `Registration.at` is set to the wall clock on `FirstLogin`.
+
+### Daily reset (`daily.rs`)
+
+```rust
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DailyReset { pub last_boundary: UnixMillis }
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct DailyRules { pub reset_hour: u8, pub utc_offset_minutes: i16 }   // 4, [game.daily]
+
+/// Pure: the first reset boundary strictly after `now`.
+pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis;
+/// Pure: whole boundaries crossed in `(last, now]`.
+pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
+```
+
+On `Spawned` and at each wall timer at `next_boundary`: when at least one boundary was crossed,
+set `last_boundary`, reset `bought_today`, then emit one `DailyRefresh { boundaries }`, which
+items, dungeon records, expeditions and every leaf subscribe to. A player offline for a week gets
+one event with `boundaries: 7`, never seven events (agent). The reset is 4:00 at the region's
+UTC offset, `[game.daily] utc_offset_minutes` (default 0), matching the official 4 am server
+time; every game server of a region carries the same value, so all players of a region roll over
+together. There is no per-player offset.
+
+### Guids and born data
+
+```rust
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GuidSeq(u32);
+/// `(uid << 32) | seq`, seq starting at 1; panics never, wraps are an `error!` and reuse nothing.
+pub fn next_guid(world: &mut World, player: Entity) -> Guid;
+
+/// One of the two traveler ids, then the local nickname checks; reads only.
+pub fn check_born_data(world: &World, player: Entity, avatar_id: AvatarId, nickname: &str)
+    -> Result<(), Retcode>;
+pub fn set_born_data(world: &mut World, player: Entity, avatar_id: AvatarId, nickname: &str)
+    -> Result<(), Retcode>;
+```
+
+The guid layout is the official `PlayerBasicComp::genGuid` (high word uid, low word sequence),
+so guids are unique across players as well. 031's `SetPlayerBornDataReq` handler calls
+`check_born_data` first, then, with an audit service configured, defers the `born_audit` call and
+resumes through `WorldHandle::run` with `born_verdict`, then calls `set_born_data`.
+`check_born_data` accepts only the two avatar ids of `AvatarHeroEntityExcelConfigData` (10000005
+and 10000007 in 7.2) and runs the length and control-character checks of `profile.rs` on the
+nickname (the official `PlayerBasicComp::checkNickName`), returning `ProfileError::retcode`.
+`set_born_data` runs `check_born_data` again, sets the nickname without an audit (the official
+`Player::setPlayerBornData` calls `setNickName` directly), and calls 056
+`avatar::obtain(.., ActionReason::INIT_AVATAR)`; the team from `CONST_VALUE_INIT_TEAM_AVATAR` is
+057's first-login default.
+
+### Events (`event.rs`)
+
+One event type for the whole crate, so a leaf subscribes once and matches; every subscriber sees
+every player event, and matching on the kind is cheap. It implements
+020's `Event`.
+
+```rust
+#[derive(Clone, Debug)]
+pub struct PlayerEvent { pub uid: Uid, pub player: Entity, pub kind: PlayerEventKind }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayerEventKind {
+    // basic (054)
+    LevelUp { old: u32, new: u32 },
+    WorldLevelChanged { old: u32, new: u32 },
+    OpenStateChanged { id: OpenStateId, value: u32 },
+    ProfileChanged { field: ProfileField },
+    PropChanged { prop: PlayerProp, old: i64, new: i64 },
+    DailyRefresh { boundaries: u32 },
+    PauseChanged { state: ClockState },
+    StaminaLimitChanged { limit: StaminaValue },
+    // items (055)
+    ItemsObtained { items: Vec<ObtainedItem>, reason: ActionReason },
+    ItemsLost { items: Vec<ItemCount>, reason: ActionReason },
+    ItemUsed { item_id: ItemId, count: u32, target: Option<Guid> },
+    UseOpOnGain { item_id: ItemId, op: ItemUseOp, params: Vec<String>, count: u32 },
+    WeaponUpgraded { guid: Guid, item_id: ItemId, old_level: u32, new_level: u32 },
+    WeaponPromoted { guid: Guid, item_id: ItemId, promote_level: u32 },
+    WeaponRefined { guid: Guid, item_id: ItemId, refinement: u32 },
+    RelicUpgraded { guid: Guid, item_id: ItemId, old_level: u32, new_level: u32 },
+    // avatars (056)
+    AvatarObtained { guid: Guid, avatar_id: AvatarId, reason: ActionReason },
+    AvatarRemoved { guid: Guid, avatar_id: AvatarId },
+    AvatarLevelUp { guid: Guid, avatar_id: AvatarId, old: u32, new: u32 },
+    AvatarPromoted { guid: Guid, avatar_id: AvatarId, promote_level: u32 },
+    SkillUpgraded { guid: Guid, skill_id: SkillId, level: u32 },
+    TalentUnlocked { guid: Guid, talent_id: TalentId },
+    SkillDepotChanged { guid: Guid, depot: SkillDepotId },
+    CostumeObtained { costume_id: CostumeId },
+    FlycloakObtained { flycloak_id: FlycloakId },
+    CostumeChanged { guid: Guid, costume_id: Option<CostumeId> },
+    FetterLevelUp { guid: Guid, level: u32 },
+    ExpeditionStarted { guid: Guid, expedition_id: ExpeditionId },
+    ExpeditionFinished { guid: Guid, expedition_id: ExpeditionId },
+    EquipChanged { avatar: Guid, slot: EquipSlot, old: Option<Guid>, new: Option<Guid> },
+    // teams and progress (057)
+    TeamEdited { team_id: TeamId },
+    ActiveTeamChanged { mode: TeamMode },
+    CurrentAvatarChanged { old: Option<Guid>, new: Guid },
+    SceneUnlocked { scene_id: SceneId },
+    SceneLocked { scene_id: SceneId },
+    ForceChanged { scene_id: SceneId, force_id: u32, state: ForceState },
+    PointUnlocked { scene_id: SceneId, point_id: PointId },
+    AreaUnlocked { scene_id: SceneId, area_id: u32 },
+    MapAreaOpened { map_area_id: u32 },
+    DungeonFinished { dungeon_id: DungeonId, outcome: DungeonOutcome, first_pass: FirstPass },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileField { Nickname, Signature, HeadImage, NameCard, Birthday }
+
+pub fn emit_player(world: &mut World, player: Entity, kind: PlayerEventKind);
+```
+
+Types named in variants belong to the plan of their module (`ObtainedItem` 055, `EquipSlot`,
+`CostumeId`, `FlycloakId`, `TalentId`, `ExpeditionId` 056, `TeamId`, `TeamMode`, `DungeonOutcome`,
+`FirstPass`, `ForceState` 057). Codex, achievement and watcher hooks are these events and nothing
+else.
+
+### Shared intents (`intent.rs`)
+
+Requests that several player-side crates push to the world, executed once by the game (032):
+
+```rust
+#[derive(Clone, Debug)]
+pub struct TransferPlayer { pub uid: Uid, pub dest: TransferDest, pub reason: TransferReason }
+#[derive(Clone, Debug, PartialEq)]
+pub enum TransferDest {
+    Point { scene_id: SceneId, point_id: PointId },
+    Position { scene_id: SceneId, pos: Vec3, rot: Vec3 },
+    /// A named dummy point of the scene, looked up by 041.
+    DummyPoint { scene_id: SceneId, name: Arc<str> },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferReason { Quest, Waypoint, Command, ItemUse, Dungeon }
+```
+
+A dungeon is entered only through `EnterDungeon` below, never as a transfer destination.
+
+```rust
+#[derive(Clone, Debug)] pub struct HealAvatar { pub avatar: Guid, pub amount: HealAmount }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HealAmount { Flat(f32), MaxHpRatio(f32) }
+#[derive(Clone, Debug)] pub struct AddAvatarEnergy { pub avatar: Guid, pub amount: f32 }
+#[derive(Clone, Debug)] pub struct ReviveAvatar { pub avatar: Guid, pub hp_ratio: f32 }
+#[derive(Clone, Debug)]
+/// `secs` is the buff's own duration; 032 passes it to 043's `add_server_buff`.
+pub struct AddServerBuff { pub avatar: Guid, pub buff_id: u32, pub secs: f32 }
+#[derive(Clone, Debug)] pub struct DelServerBuff { pub avatar: Guid, pub buff_id: u32 }
+```
+
+Intents other plans already named, hosted here so any player-side crate can push them:
+
+```rust
+/// Save this player now (031's `save_now`); pushed after grants that must not be lost.
+#[derive(Clone, Debug)] pub struct RequestSave { pub uid: Uid }
+/// Post a nickname or signature to the moderation service (032 executes, see the audit).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmitAudit { pub uid: Uid, pub kind: AuditKind, pub content: String,
+    pub auto_pass_at: UnixMillis }
+/// Mail to any player; defined here, 065 executes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendMail { pub to: Uid, pub mail: OutgoingMail }
+/// A whole reward 055's `grant_or_mail` could not place; 065 picks the template from `reason`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendOverflowMail { pub uid: Uid, pub items: Vec<ItemCount>, pub reason: ActionReason }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutgoingMail {
+    pub content: MailContent,
+    /// At most 50, 036's `MailError::TooManyItems`.
+    pub items: Vec<MailAttachment>,
+    /// None: the template's `expireDays` or multi's default.
+    pub expire_days: Option<u32>,
+    pub importance: MailImportance,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MailContent {
+    /// `MailExcelConfigData` id.
+    Template { config_id: u32, arguments: Vec<String> },
+    Text { title: String, content: String, sender: String },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MailAttachment {
+    pub item: ItemId, pub count: u32, pub level: u32, pub promote_level: u32,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MailImportance { #[default] Normal, Starred }
+
+/// Enter a dungeon from a point (050 executes, through 032).
+#[derive(Clone, Debug)]
+pub struct EnterDungeon { pub uid: Uid, pub dungeon_id: DungeonId, pub point_id: PointId }
+```
+
+Each implements 020's `Intent`.
+
+### Plugin and login burst
+
+```rust
+pub const PLUGIN: Plugin = Plugin { name: "player-core", api: 1, build };
+fn build(r: &mut Registrar) {
+    basic::register(r); item::register(r); avatar::register(r); equip::register(r);
+    team::register(r); scene_progress::register(r); dungeon_records::register(r);
+}
+```
+
+`basic::register` adds `init_world` (inserts `CondTable`, `ResinRules`, `DailyRules`,
+`NameLimits`, `AuditRules` defaults; the game overwrites rules from config afterwards), the
+`AuditResult` offline op handler, the `BASIC` entry, the
+react system for prop notifies, hooks `Spawned` (rebuild shared components, emit
+`StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`recheck_all`, the level
+walk with no gain, `audit::auto_pass`), and the handlers listed under Packets.
+
+`basic::notify_all(world, player)` is called by 031 as part of the data burst, and sends in this
+order, the official `Player::notifyAllData` then `PlayerBasicComp::notifyAllData` order:
+`PlayerDataNotify { prop_map, nick_name, server_time, is_first_login_today, region_id }`,
+`PlayerNicknameAuditDataNotify`, `PlayerLevelRewardUpdateNotify`, `OpenStateUpdateNotify`, then
+`PlayerSignatureAuditDataNotify` (the official social component's burst sends it; it goes last
+here, to verify in-game). 031 calls 055, 056 and 057's
+`notify_all` after it, in that order.
+
+## Persistence
+
+Tag `player-core/basic`, scope `Player`, schema 1, `changed` true when
+any saved component above changed on the root (`changed_on_root` per component).
+
+```proto
+// crates/open-shen-player-core/proto/save.proto, package open_shen.player_core
+message BasicCompBin {
+  ProfileBin profile = 1;
+  map<uint32, int64> props = 2;          // PlayerProp id to value, owner Basic and Feature only
+  map<uint32, uint32> open_states = 3;
+  ResinRecordBin resin = 4;
+  fixed64 last_daily_boundary_ms = 5;
+  reserved 6;                            // was game_time, before 039 took the clock
+  uint64 player_time_ms = 7;
+  uint32 guid_seq = 8;
+  repeated uint32 pending_level_rewards = 9;
+  fixed64 world_level_adjust_cd_ms = 10;
+  fixed64 register_time_ms = 11;
+  ContentAuditBin nickname_audit = 12;
+  ContentAuditBin signature_audit = 13;
+  uint32 audit_month = 14;
+}
+message ContentAuditBin {
+  string content = 1;  fixed64 submit_time_ms = 2;  uint32 submit_count = 3;  uint32 state = 4;
+}
+message ProfileBin {
+  string nickname = 1;  string signature = 2;
+  uint32 head_avatar_id = 3;  uint32 head_costume_id = 4;  uint32 head_picture_id = 5;
+  uint32 name_card_id = 6;  uint32 birthday_month = 7;  uint32 birthday_day = 8;
+  repeated uint32 name_cards = 9;  repeated uint32 pictures = 10;
+}
+message ResinRecordBin { fixed64 next_add_ms = 1; uint32 bought_today = 2; }
+```
+
+`player_time_ms` restores the `PausableClock` running (a pause never survives a logout). For the
+promoted row columns (014: `nickname`, `level`), `basic::summary(&World, Entity) ->
+ProfileSummary { nickname, level }` is what 031 reads.
+
+## Events and intents
+
+Publishes `PlayerEvent` (mechanism 1, same-side and leaf subscribers directly; 032 routes
+`PauseChanged` to world-scene and `StaminaLimitChanged` to world-combat). Defines the shared intents
+above, `SubmitAudit` among them (mechanism 2, executed by 032). Applies the `AuditResult` offline
+op (015). Writes shared components `PlayerLevel`, `WorldLevel`,
+`PlayerCard`; reads `Stamina` (mechanism 3). The stamina limit crosses as `StaminaLimitChanged`
+(mechanism 1). Reads 057's `WorldFacts` (mechanism 6).
+Consumes nothing from the world directly.
+
+## Packets
+
+Handled here with `on_request` (all touch only player-core):
+`SetPlayerNameReq`, `SetPlayerSignatureReq`, `SetPlayerHeadImageReq`, `SetNameCardReq`,
+`SetPlayerBirthdayReq`, `GetAllUnlockNameCardReq`, `SetOpenStateReq`, `TakePlayerLevelRewardReq`,
+`AdjustWorldLevelReq`, `BuyResinReq`, `PlayerSetPauseReq`; `SetPlayerNameReq` and
+`SetPlayerSignatureReq` go through `audit::submit`. `SetPlayerPropReq`
+answers `Retcode::FAIL` and changes nothing (agent: the client may not set server props).
+`SetPlayerBornDataReq` is 031's; `ChangeGameTimeReq` is 039's.
+
+Sent: `PlayerDataNotify`, `PlayerPropNotify`, `PlayerPropChangeReasonNotify`,
+`PlayerNicknameAuditDataNotify`, `PlayerSignatureAuditDataNotify`, `PlayerNicknameNotify`,
+`PlayerSignatureNotify`,
+`OpenStateUpdateNotify`, `OpenStateChangeNotify`, `PlayerLevelRewardUpdateNotify`,
+`ResinChangeNotify`, `PlayerTimeNotify`, `ProfilePictureChangeNotify`,
+`UnlockNameCardNotify`, `ServerTimeNotify` (on login and after a daily refresh).
+
+Orderings (agent, to verify): on a level up, `PlayerPropChangeReasonNotify`, then the batched
+`PlayerPropNotify`, then `OpenStateChangeNotify`, then the request's response. Every notify of a
+request precedes its response (020).
+
+## Data
+
+Rows to add in 017 (`excel/player.rs`, area `Avatar`), all present in the 7.2 dump with named
+fields unless marked:
+
+- `PlayerLevelExcelConfigData`: `level`, `exp`, `rewardId`, `unlockWorldLevel`,
+  `expeditionLimitAdd` (read by 056's expedition slots).
+- `PlayerLevelLockExcelConfigData`: `playerLevelUpperLimit`, `unlockPlayerLevel`,
+  `unlockMainQuestId`, `worldLevel`; the 7.2 row for world level 9 has an obfuscated flag
+  (`BAGMALDCNHD`) whose meaning is unknown; it is not read.
+- `WorldLevelExcelConfigData`: read by world crates; listed for the world level bound 1 to 9.
+- `OpenStateConfigData`: `id`, `defaultState`, `allowClientOpen`, `cond[] { condType, param,
+  param2 }`. 154 of 710 rows have conds; two obfuscated keys are not read.
+- `ConstValueExcelConfigData`, as a `name -> Vec<String>` lookup (017 assumed `ConstValues`):
+  `CONST_VALUE_RESIN_PARAM`, `CONST_VALUE_STAMINA_LIMIT`, `CONST_VALUE_EXTRA_STAMINA_LIMIT`,
+  `CONST_VALUE_NICKNAME_MAX_LENGTH`, `CONST_VALUE_WORLD_LEVEL_ADJUST`,
+  `CONST_VALUE_INIT_TEAM_AVATAR`; `CONST_VALUE_FORGE_POINT_DAY_LIMIT` only in the bound test.
+- `ProfilePictureExcelConfigData`: `id`, `unlockParam`; the unlock type field is obfuscated
+  (`FBFBNKHLFAO`), so picture unlocks by avatar and costume are blocked on 018's name map; until
+  then avatar head images (by avatar id) work and pictures stay locked.
+- `OverflowTransformExcelConfigData`: `transformId`, `transformType`, `transformItemLimitType`,
+  `transformResults`, and `LMHOIAPIKIF`, which is the 3.4 `transform_base_count` (located through
+  the 3.4 column names: it is the one 3.4 column the 7.2 row leaves unnamed; 7.2 value 1). 018's
+  name map gets the entry `LMHOIAPIKIF = transformBaseCount`.
+- `AvatarHeroEntityExcelConfigData`: the two born avatar ids.
+
+## Tests
+
+Unit tests, in the file they cover:
+
+- `profile.rs`: `a_nickname_of_fourteen_characters_is_accepted_and_fifteen_is_rejected`,
+  `an_empty_nickname_is_rejected_with_nickname_is_empty`,
+  `february_twenty_ninth_is_a_valid_birthday_and_april_thirty_first_is_not`,
+  `a_birthday_cannot_be_set_twice`, `a_head_image_needs_an_owned_avatar_or_unlocked_picture`.
+- `audit.rs`: `with_no_audit_service_a_nickname_is_set_at_once`,
+  `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`,
+  `an_unchanged_nickname_is_refused_with_nickname_not_changed`,
+  `the_monthly_limit_refuses_with_nickname_monthly_limit`,
+  `a_passing_verdict_sets_the_nickname_and_clears_the_audit`,
+  `a_failing_verdict_keeps_the_old_text_and_marks_failed`,
+  `a_verdict_for_other_text_is_ignored`, `a_waiting_audit_auto_passes_after_the_configured_hours`,
+  `submit_counts_reset_in_a_new_month`, `a_long_nickname_is_refused_before_any_audit`,
+  `born_audit_is_none_without_an_audit_service`,
+  `born_verdict_passes_actions_zero_and_four_and_refuses_the_rest_as_word_illegal`,
+  `a_failed_born_audit_call_passes_as_unchecked`.
+- `props.rs`: `prop_ids_match_the_client_prop_type_numbers` (golden list),
+  `setting_a_prop_twice_in_one_round_sends_one_notify_with_the_last_value`,
+  `a_prop_set_back_to_its_old_value_sends_nothing`,
+  `currency_props_are_read_from_the_material_map`, `debt_props_are_read_from_currency_debt`,
+  `prop_names_resolve_without_the_prefix_in_any_case`, `set_prop_clamps_to_the_bounds_table`,
+  `the_forge_point_bound_is_the_7_2_forge_point_day_limit`,
+  `lowering_a_max_lowers_its_current`, `first_login_makes_the_player_able_to_dive`,
+  `the_stamina_limit_is_emitted_on_spawn_and_on_each_change`,
+  `add_stamina_limit_stops_at_the_extra_limit`.
+- `level.rs`: `apply_exp_crosses_each_threshold_of_the_7_2_table` (375, 500, 625 at levels 1
+  to 3), `exp_at_a_quest_locked_cap_is_all_kept_past_the_next_level`,
+  `exp_kept_at_a_cap_levels_up_when_the_cap_lifts`, `exp_at_level_sixty_is_all_spilled`,
+  `a_gain_that_crosses_the_max_total_loses_its_spill`,
+  `spill_at_the_max_converts_at_ten_mora_per_exp`, `a_forge_return_spill_is_not_converted`,
+  `a_transform_result_never_transforms_again`, `level_limits_need_both_the_level_and_the_quest`,
+  `world_level_follows_the_highest_lock_row_reached`,
+  `world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown`,
+  `a_level_reward_is_granted_once`.
+- `cond.rs`: `an_unregistered_cond_kind_is_false`, `a_second_evaluator_for_a_kind_is_ignored`.
+- `open_state.rs`: `default_states_open_on_first_login`,
+  `a_state_with_level_and_quest_conds_opens_only_when_both_hold`,
+  `recheck_by_kind_skips_states_without_that_kind`,
+  `set_open_state_req_refuses_a_row_without_allow_client_open`.
+- `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
+  `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
+  `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
+  `buying_past_the_daily_limit_is_refused`.
+- `time.rs`: `pausing_is_refused_with_another_player_in_the_world`,
+  `register_time_is_set_on_first_login_and_kept_on_later_logins`.
+- `daily.rs`: `next_boundary_is_four_in_the_morning_at_the_configured_offset`,
+  `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`,
+  `a_login_on_the_same_day_crosses_nothing`.
+- `guid.rs`: `guids_carry_the_uid_in_the_high_word_and_increase`.
+- `persist.rs`: `basic_comp_bin_encodes_to_the_golden_bytes`,
+  `an_empty_blob_loads_first_login_defaults`, `a_basic_save_round_trips_every_field`.
+- `born.rs`: `born_data_accepts_only_the_two_traveler_ids`,
+  `check_born_data_refuses_a_long_nickname_and_changes_nothing`.
+
+In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic/INDEX.md`:
+
+- [ ] **In-game:** log in with a fresh account and finish the born screen with a nickname; the
+  paimon menu shows that nickname, adventure rank 1 and world level 0.
+- [ ] **In-game:** grant adventure exp through a command to pass rank 12; the level-up banner
+  shows, the menus unlocked at that rank (for example co-op) become available without relog.
+- [ ] **In-game:** at a quest-locked rank, grant exp worth two levels; the bar stays full, and
+  finishing the ascension quest raises the rank twice without more exp.
+- [ ] **In-game:** at rank 60, grant 100 adventure exp; Mora rises by 1000 and the pickup popup
+  lists it as converted.
+- [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile
+  shows the name under review, and after a passing `AuditResult` through the admin API the new
+  name shows without relog.
+- [ ] **In-game:** spend 20 original resin, wait eight minutes; the resin counter goes up by one
+  and the timer under it restarts. Log out for sixteen minutes and back in; two more are added.
+- [ ] **In-game:** buy resin with primogems from the resin menu; 60 resin is added and the price
+  shown for the next purchase rises to 100.
+- [ ] **In-game:** change the signature, name card, head image and birthday in the profile page;
+  each change is shown after reopening the page and after a relog.
+- [ ] **In-game:** open the paimon menu in single player; enemies and the in-game clock stop until
+  the menu closes.
+- [ ] **In-game:** log in after the 4 am boundary passes while offline; daily resin purchase count
+  is reset to zero.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/basic/player_basic_comp.cpp` (`addExp`, `tryLevelUp`,
+  `internalCheckAndModifyOverflowedExp`, `calcExpOverflowTransformItem`, `getTotalExp`,
+  `onChangeNickName`, `onNicknameAuditResult`, `checkAndAutoPassNicknameAudit`,
+  `notifyNicknameAuditData`, `onMonthlyRefresh`, `calcWorldLevelLimit`, `tryUpgradeWorldLevel`,
+  `checkSingleOpenStateCond`, `updateAllOpenStateOnLogin`, `setOpenStateByClient`, `genGuid`,
+  `onDailyRefresh`, `setIsPaused`, `addPersistStaminaLimit`, `changeCurStamina`,
+  `notifyAllData`), `gameserver/src/player/basic/profile_picture.cpp`,
+  `gameserver/src/player/item/auto_recover_item_proxy.cpp` (resin regen and purchases),
+  `gameserver/src/player/player.cpp` (`notifyAllData`, `notifyPlayerData`,
+  `asyncNicknameSignatureAuditRequest`, `onLoginOfflineMsgDone`, `setPlayerBornData`),
+  `gameserver/src/handler/player_handler.cpp` (`onSetPlayerBornDataReq`, the remote word filter
+  callback),
+  `gameserver/src/player/social/player_social_comp.cpp` (`onChangeSignature`,
+  `onSignatureAuditResult`), `gameserver/src/player/player_offline_msg_comp.cpp`
+  (`procNicknameAuditResultOp`), `hk4e_data/src/txt_data_manual/PlayerExcelConfig.cpp`
+  (`getPlayerMaxTotalExp`), `hk4e_common/src/feature_switch_mgr.cpp` (`monthly_limit`,
+  `auto_pass_hours`),
+  `gameserver/src/player/avatar/avatar.cpp` (`procStaminaInTimer`: the world drains stamina),
+  `hk4e_proto/src/server_only/bin.server.pb.cc` (`PlayerBasicCompBin`, `AutoRecoverItemBin`,
+  `PlayerSocialCompBin` for signature, name cards and birthday).
+- Grasscutter: `src/main/java/emu/grasscutter/game/props/PlayerProperty.java` (prop ids),
+  `src/main/java/emu/grasscutter/game/player/Player.java` (exp and level),
+  `src/main/java/emu/grasscutter/game/player/PlayerProgressManager.java` (open states),
+  `src/main/java/emu/grasscutter/game/managers/ResinManager.java`,
+  `src/main/java/emu/grasscutter/game/player/PlayerBirthday.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/managers/ResinManager.java` (purchase price list),
+  `src/main/java/emu/grasscutter/game/props/PlayerProperty.java` (7.2 additions 10052 to 10054),
+  `src/main/java/emu/grasscutter/server/packet/send/PacketPlayerDataNotify.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_player.proto`, `cmd_social.proto`,
+  `cmd_item.proto` (`ResinChangeNotify`), `cmd_misc.proto`.
+- animegamedata2: `ExcelBinOutput/ConstValueExcelConfigData.json`,
+  `ExcelBinOutput/OpenStateConfigData.json`, `ExcelBinOutput/PlayerLevelLockExcelConfigData.json`.
+
+## Tasks
+
+- [ ] Crate skeleton: `Cargo.toml`, `build.rs`, empty `proto/save.proto` with its lock file and
+  `lock::check` test, `lib.rs` with `PLUGIN`, workspace member in sorted position, `INDEX.md` for
+  the crate and `src/basic/`.
+- [ ] `event.rs` and `intent.rs` with the types above (no tests; plain data).
+- [ ] 017 rows for player level, level lock, open state, const values, profile pictures.
+- [ ] `guid.rs`, `props.rs`: tests, then code, including the batching react system.
+- [ ] `profile.rs`: tests, then code and handlers.
+- [ ] `audit.rs`: tests, then `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`,
+  the `AuditResult` offline op handler and the `[game.audit]` rules; hand 032 the `SubmitAudit`
+  and `BornAudit` contracts, 031 the born sequence and 035 the verdict command.
+- [ ] `cond.rs`, `open_state.rs`: tests, then code and `SetOpenStateReq`.
+- [ ] `level.rs`: golden table tests, then `apply_exp`, `overflow_items`, `level_limits`,
+  `add_exp`, rewards, world level adjust; 018 name map entry for `transformBaseCount`.
+- [ ] `resin.rs`: pure `regen` tests with paused tokio time for the timer, then code (needs 055's
+  `grant` and `pay`; stub them with `todo!()` until 055 lands).
+- [ ] `daily.rs`, `time.rs`: tests, then code and handlers.
+- [ ] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`.
+- [ ] Record the in-game items; run the full gate.
+
+## Open questions
+
+None.

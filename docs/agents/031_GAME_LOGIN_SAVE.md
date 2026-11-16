@@ -1,0 +1,1068 @@
+# Human - Game Login and Save
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"One task per world"
+
+"Own schema, modelled on official"
+
+"Official transfer"
+
+"Compose-your-own server"
+
+"World first"
+
+"Account ban (sdk)"
+
+---
+
+# Agent - Game Login and Save
+
+## Scope
+
+Builds `src/open-shen-game/src/login/` and `src/open-shen-game/src/save/` (beside 015's
+`save/envelope.rs`, `save/offline.rs`, `save/retired.rs`):
+
+- the `PlayerLoginReq` path from tunnel session open to `PlayerLoginRsp`: node commit, load from
+  the save-wait cache or dbgate, decode, `restore_player` into the right world task, first-login
+  and born data flow, offline ops, the ranked login burst plugins contribute to,
+  scene entry and the response;
+- relogin and reconnect within the official hold;
+- `PingReq` and the ping timeout;
+- disconnect, logout and kick, through one `save::leave_world`;
+- the save pipeline: dirty-driven saves on the official cadence, immediate saves, data versions,
+  one save in flight per aggregate, retries, the save-wait cache until dbgate acknowledges,
+  shutdown flush;
+- the login and save metrics;
+
+Left to other plans: the world task and session routing (`030_GAME_RUNTIME`); dbgate's operations
+(`029_DBGATE`); the envelope and blob (`015_SAVE_FORMAT`); snapshots and restores
+(`021_ECS_PERSIST_MOVE`); co-op, home visits and where a transfer goes (`033_GAME_COOP_TRANSFER`);
+what enter-scene sends after `PlayerEnterSceneNotify` (`041_WORLD_SCENE_ENTER`); the content of
+each burst message (the feature plans named in the burst table); commands and permission checks
+(`034_GAME_COMMANDS`).
+
+Human decisions this plan follows, in the ledger's words: logic crates push to an outbox and
+queues the game drains to a fixpoint after each handler, then flushes one ordered batch, and plans
+note client-visible orderings; one tokio task per world; the save is Open Shen's own envelope
+whose component bytes each crate owns and versions; a co-op transfer saves the guest before the
+gate re-points the session; the stock game binary registers every feature plugin; M1 is login and
+walk; an account ban kicks online sessions.
+
+## Depends on
+
+- `030_GAME_RUNTIME`: `RuntimeEnv`, `WorldDirectory`, `WorldHandle::run`, `WorldCx`
+  (`attach`, `detach`, `players`, `key`), `WorldKey`, `SessionTable`, `Route`, `SessionRef`,
+  `InboundPacket`. This plan needs four changes there, to be reconciled in 030:
+  - `RuntimeEnv` gains `login: Arc<LoginService>`, `saves: SaveQueue`, `broker: Broker`, and
+    `WorldCx::env(&self) -> &RuntimeEnv`.
+  - A deferred-effect queue: `runtime::defer(world: &mut World, f: impl FnOnce(&mut WorldCx) +
+    Send + 'static)`, drained by the world task after each flush. Handlers that must leave the
+    world (logout) or start async work (033) use it.
+  - `WorldCx::players()` counts players present in `PlayerIndex`, not attached sessions, so a
+    player held for reconnect keeps the world running and its timers firing.
+  - `Stopping` runs `save::leave_world` for every present player, attached or not.
+  - The reader's `Opened` and `Closed` calls use the signatures under "Entry points" below.
+- `020_ECS_CORE` and `021_ECS_PERSIST_MOVE`: `Registry::{restore_player, snapshot_player,
+  extract_player, run_player_hooks}`, `PlayerPhase`, `SaveEnvelope`, `WorldRole`, `needs_save`,
+  `SaveNeed`, `PlayerIndex`, `Outbox`, `Recipient`, `Timers`, `WallClock`. Additions asked of 020:
+  `LoginRank`, `Registrar::login_notify`,
+  `Registry::run_login_burst`, `Outbox::truncate(len)`. Asked of 021: `persist::mark_dirty(world,
+  root)`, which drops the cursor cache so the next `needs_save` is `Dirty`.
+- `013_TRANSPORT_TUNNEL`: `SessionKey`, `ClientSeq`, `CloseReason`, `TunnelSessionOpen`,
+  `TransferTarget`, `TunnelSessionTransfer`, `OutboundBatch::{session_close,
+  session_transfer}`.
+- `026_GATE_SESSION`: the gate forwards every `PingReq` to the game instead of answering it.
+- `015_SAVE_FORMAT`: `run`, `RunStop` (`Done`, `Park`, `Relay`), `R.dbgate.offline_op.park`
+  (`ParkOfflineOpReq`) and the dead-letter list for parked offline ops; `open_player(uid,
+  &SealedBlob)`, `seal_player(&SaveEnvelope)` (the only path for player blobs; the envelope carries
+  no uid or per-entity keys, the uid is only the row key, and `decode_player` takes it for error
+  context), `EnvelopeError`, `OfflineOpCursor`, `OfflineOpKind`, `pending`, `SealedBlob::seal` for
+  block and home blobs, `BlobKind`. 015 writes the in-memory envelope as `PlayerSnapshot`; 021 names
+  it `SaveEnvelope`. This plan uses 021's name.
+- `029_DBGATE`: `LoadPlayerReq`, `LoadBlocksReq`, `SavePlayerReq`, `SaveBlocksReq`,
+  `SaveResult`, `ListOfflineOpsReq`, `TrimOfflineOpsReq`.
+- `028_NODE`: `LoginEpoch`, `R.node.login.commit`, `R.node.login.abort`,
+  `R.node.player.status` (`PlayerStatusNotify`), `R.node.player.reannounce`,
+  `R.game.{id}.player.kick`, `PresenceEvent::NodeRestarted`.
+- `023_SDK_ACCOUNTS`: `G.sdk.account.get` (`GetAccountReq`, `GetAccountRsp { account:
+  AccountInfo }`, permissions as `PermissionSet::to_db_string`), and `G.sdk.account.changed`
+  (`AccountChangedNotify { account, change }`, `change` one of `PERMISSIONS`, `BANNED`,
+  `DELETED`). 023 leaves the per-player cache to 034; it lives in `OnlineEntry.permissions` here,
+  read by 034.
+- `036_MULTI_SERVICES`: `OfflineOpNotify { uid, seq }` on `R.game.{id}.push.offline_op`; it
+  assumed `PlayerLocator::world_of` and `offline::apply_through`, both defined here, and the
+  player's creation time on the loaded player (`PlayerCreatedAt`). `ServerCalls` with its
+  `PartitionMap`, and `R.multi.{part}.mail.send` (`SendMailReq { to_uid, mail,
+  from_offline_op_seq }`) for `SendMail` offline ops.
+- `029_DBGATE`: `LoadPlayerRsp.created_at_ms`, the `player_uid.created_at` of the uid.
+- `034_GAME_COMMANDS`: reads `ClientLanguage` for its name lookups.
+- `041_WORLD_SCENE_ENTER`: `enter::begin_login_enter(world, player, LoginEnter { kind:
+  LoginEnterKind, first_enter: FirstEnter })`, `enter::begin_arrival(world, player, Arrival)`.
+- `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`.
+- `064_FEATURE_SHOP`: `BattlePassAllDataNotify` at rank 3000.
+- 056 `avatar::count(world, player) -> usize`; intent `player_core::intent::RequestSave { uid }`.
+- `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
+  GroupError>`, `mark_block_dirty`; 015's `encode_block` and `decode_block`.
+- `054_PLAYER_BASIC`: `basic::notify_all`, `basic::set_born_data(world, player, AvatarId, &str)`,
+  `basic::summary -> ProfileSummary { nickname, level }`, `DailyRules` (054 owns the daily
+  reset). Assumed, to reconcile with 054: `basic::check_born_data(&World, Entity, AvatarId, &str)
+  -> Result<(), Retcode>` (avatar and the local nickname checks) and its optional external
+  nickname audit, an async call that answers with a `Retcode`.
+- `022_SERVER_FACADE`: the offline op handler table registered with
+  `GameBuilder::offline_op(OfflineOpKind, OfflineOpHandler)`, reached as `RuntimeEnv::offline_ops`
+  (030).
+- `003_TYPES`: `Uid`, `AccountId`, `BlockId`, `AvatarId`, `UnixMillis`, `Retcode` (`FAIL`,
+  `LOGIN_DB_FAIL`, `LOGIN_INIT_FAIL`), `PermissionSet`, `CloseReason`.
+
+## Design
+
+### Module layout
+
+```
+src/open-shen-game/src/login/
+  mod.rs        LoginService, entry points, PlayerLocator, OnlineEntry
+  driver.rs     the async login driver, LoginError, retcode mapping
+  load.rs       LoadedPlayer: from save-wait or dbgate, block pages, offline op pages
+  enter.rs      enter_world (runs on the world task), LoginKind, silent stage
+  burst.rs      the rank table constants, LoginRsp builder
+  born.rs       AwaitingBornData, SetPlayerBornDataReq handler
+  ping.rs       PingReq handler, LastPing, the ping timeout check, the ping checks
+  language.rs   ClientLanguage, PlayerCreatedAt, PlayerSetLanguageReq handler
+  account.rs    permission fetch at login, AccountChangedNotify handling
+src/open-shen-game/src/save/
+  mod.rs        leave_world, LeaveReason, save_now, SaveTrigger
+  versions.rs   SaveVersions
+  queue.rs      SaveQueue, SaveJob, AggregateKey, the saver task
+  state.rs      AggregateState: the pure per-aggregate state machine
+  wait.rs       SaveWaitCache, SaveWaitEntry, AfterSave
+  cadence.rs    the per-world save timer
+  shutdown.rs   flush on process shutdown
+  envelope.rs offline.rs retired.rs   (015)
+```
+
+### Entry points
+
+The names 030 assumes, with the parameters they turned out to need:
+
+```rust
+// login/mod.rs
+/// Called by the tunnel reader on `Opened`; never awaits.
+pub fn on_session_open(login: &Arc<LoginService>, session: SessionRef, open: TunnelSessionOpen);
+/// Called for frames of a session whose route is `Login`; never awaits.
+pub fn on_frame(login: &Arc<LoginService>, key: SessionKey, client_seq: ClientSeq, packet: Packet);
+/// Called on `Closed` (and `Lost`) for a session whose route is `Login`.
+pub fn on_session_closed(login: &Arc<LoginService>, key: SessionKey, reason: CloseReason);
+
+// save/mod.rs
+/// Takes the player out of this world for `reason`; see "Leaving".
+pub fn leave_world(cx: &mut WorldCx, uid: Uid, reason: LeaveReason);
+```
+
+`SessionRef` instead of a bare `SessionKey` in `on_session_open` (the reader holds the
+`TunnelTx`), and `on_session_closed` is new; both are reconciliation items for 030.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaveReason {
+    Disconnect(CloseReason),   // tunnel closed or ping timeout; saved, then held for the grace
+    GraceExpired,
+    Logout,                    // PlayerLogoutReq
+    Kick(CloseReason),         // node, admin, sdk account change
+    Relogin,                   // a newer login of this uid finished elsewhere
+    Transfer(TransferTarget),  // 033: co-op join, leave, home
+    ForeignWrite,              // dbgate holds a newer save than any this server sent
+    Shutdown,
+}
+```
+
+### Online directory
+
+```rust
+/// Every uid this game process holds, in a world or logging in. std lock, never across await.
+pub struct PlayerLocator(RwLock<HashMap<Uid, OnlineEntry>>);
+
+#[derive(Clone)]
+pub struct OnlineEntry {
+    pub world: WorldHandle,
+    pub session: Option<SessionRef>,   // None while held for reconnect or transferring out
+    pub epoch: LoginEpoch,
+    pub account: AccountId,
+    pub permissions: PermissionSet,    // from GetAccountRsp, replaced on AccountChangedNotify
+}
+
+impl PlayerLocator {
+    pub fn get(&self, uid: Uid) -> Option<OnlineEntry>;
+    /// The name 036 and 037 call.
+    pub fn world_of(&self, uid: Uid) -> Option<WorldHandle>;
+    pub fn uids(&self) -> Vec<Uid>;
+}
+```
+
+Kicks, admin commands (034) and co-op (033) find a player through it. Node re-announce reads it
+together with the save-wait cache.
+
+### Login state machine (one per session)
+
+```
+Opened   --PlayerLoginReq--> Locked     (waits for the per-uid login lock)
+Opened   --other frame--> Opened        (dropped at debug!)
+Opened   --10 s, no PlayerLoginReq--> close LoginUnfinished, node abort
+Locked   --uid online here--> Rebinding --entered--> InWorld
+Locked   --else--> Committing
+Committing --commit Ok--> Loading
+Committing --Superseded | NotPending--> close ServerRelogin
+Loading  --loaded and decoded--> Entering
+Loading  --error--> PlayerLoginRsp{retcode}, close ServerKick, status Offline
+Entering --world.run Ok--> InWorld      (route becomes InWorld { uid, world })
+Entering --world.run Err--> PlayerLoginRsp{LOGIN_INIT_FAIL}, close, status Offline
+any      --session closed--> cancel the driver; node abort before Loading, leave after Entering
+any      --login_timeout (30 s)--> as session closed, plus close LoginUnfinished
+```
+
+The driver is one tokio task per attempt, held in `LoginService` with its `AbortHandle`. A
+per-uid `tokio::sync::Mutex<()>` serialises attempts for one uid on this server: two racing
+logins that node sent here (028 "both go to one game") run one after the other, and the second
+finds the first online and rebinds. Nothing in the driver holds a std lock across an await.
+
+The transfer target is `TunnelSessionOpen.transfer`, never the request's own `is_transfer`,
+`target_uid` or `target_home_owner_uid` fields: 027 replays the session's cached `PlayerLoginReq`
+with `ClientSeq::NONE` and does not promise to rewrite them. So a transfer and a fresh login run
+the same driver, and the response's transfer fields are filled from the tunnel's target.
+
+### Commit, then load
+
+Node's epoch replaces the official `login_rand` compare-and-set, which ran before the load. The
+driver commits first (agent): a superseded attempt stops before an expensive load, and node only
+grants this server a login when the player is offline or held here, so the stored data is
+current.
+
+1. `R.node.login.commit { uid, login_epoch }` (5 s). `SUPERSEDED` or `NOT_PENDING` stops the
+   attempt.
+2. In parallel (`tokio::join!`): `G.sdk.account.get` for the permissions (failure logs `warn!` and
+   continues with an empty permission set), and the player load:
+   - `SaveWaitCache::get(uid)` hit: the entry's encoded envelope, blocks, versions and creation
+     time. The entry stays in the cache until the login succeeds.
+   - Else `R.dbgate.player.load`, then `R.dbgate.block.load` while `next_block_id != 0`.
+     `exists = false` is a new player with an empty envelope and version 0. `created_at_ms` is
+     the player's creation time (014's `player_uid.created_at`), present for a new player too.
+3. Decode: `open_player(uid, &blob)` (015; never `SealedBlob::open` directly). Any failure,
+   including `PersistError` from a part newer than this build later on, refuses the login with
+   `Retcode::LOGIN_INIT_FAIL` and writes nothing (015 rule 2).
+4. Offline ops: the cursor is read from the envelope's `game/offline-op-cursor` part; pages of
+   `R.dbgate.offline_op.list(uid, cursor, 100)` until `more` is false.
+5. Pick the world: no transfer target is `WorldKey { Big, uid }` through
+   `WorldDirectory::get_or_start`. A player or home target is resolved by 033's
+   `coop::admit(env, uid, target) -> Admission`, which names the world, the role and the
+   `Arrival`, or falls back to the player's own world with a retcode.
+6. `world.run(move |cx| enter_world(cx, input))`.
+
+```rust
+pub(crate) struct LoginInput {
+    pub uid: Uid,
+    pub session: SessionRef,
+    pub epoch: LoginEpoch,
+    pub account: AccountId,
+    pub permissions: PermissionSet,
+    pub created_at: UnixMillis,          // player_uid.created_at, for 065's global mail filter
+    pub req_seq: ClientSeq,
+    pub req: PlayerLoginReq,
+    pub kind: LoginKind,
+    pub is_new: bool,
+    pub envelope: SaveEnvelope,
+    pub blocks: Vec<(BlockId, DataVersion, Vec<u8>)>,
+    pub versions: SaveVersions,
+    pub offline_ops: Vec<OfflineOpRow>,
+    pub role: WorldRole,
+    pub arrival: Option<Arrival>,        // set for Transfer, from Admission::Join (033)
+    pub join_fail: Option<(TransferTarget, Retcode)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginKind { Fresh, Relogin, Transfer }
+
+/// The enter call 041 gets: Fresh and Relogin map to `LoginEnterKind`, Transfer to its arrival.
+pub(crate) enum EnterCall { Login(LoginEnter), Arrival(Arrival) }
+pub(crate) fn enter_call(kind: LoginKind, is_new: bool, arrival: Option<Arrival>) -> EnterCall;
+```
+
+### Entering the world (`enter.rs`, on the world task)
+
+```rust
+pub(crate) fn enter_world(cx: &mut WorldCx, input: LoginInput) -> Result<(), LoginError>;
+```
+
+1. Mark `outbox.len()`. `registry.restore_player(world, uid, &envelope, role)`; its `Spawned`
+   hooks run (021).
+2. Owner role only: `decode_block` each row, then `insert_loaded_blocks(world, blocks)` (046).
+3. Insert `SaveVersions`, `AccountPermissions(permissions)`, `LoginInfo { kind, is_new }`,
+   `PlayerCreatedAt(created_at)` and `ClientLanguage` from `req.language_type`, all runtime only,
+   on the player entity. `PlayerCreatedAt` is what the mail glue sends with every mailbox call
+   (036, 065's global mail filter); `ClientLanguage` is the text language 034's name lookups use.
+4. `is_new`: `PlayerPhase::FirstLogin` hooks (born scene and position, starting open states).
+5. Apply offline ops with 015's `run`, each as a transaction, through the handler registered for its
+   kind in `env.offline_ops` (022's `GameBuilder::offline_op`), until it stops (015 flow step 4).
+   The cursor becomes the last applied op's seq. `Park` (an op its handler rejects, or whose kind
+   has no handler in this build) and `Relay` (a `SendMail` op) hand the stop to the offline op
+   driver below, which runs after this login's flush; ops after the stop wait for it. The login goes
+   on either way: a failed park or relay never fails a login.
+6. `PlayerPhase::Login` hooks: 054's audit auto-pass runs here, after the ops of step 5, so a
+   verdict queued offline is applied before an auto pass. Daily reset runs inside 054's `Spawned`
+   hook in step 1, so a login after a missed boundary is already refreshed here.
+7. Silent stage ends: `Outbox::truncate(mark)`. Everything steps 1 to 6 pushed for this player is
+   dropped, since the burst sends the full state; an item granted offline must not reach the
+   client as a change notify before the store notify that lists it (agent).
+8. `cx.attach(uid, session)`, directory entry, route `InWorld`; schedule the reconnect and cadence
+   timers.
+9. Born check: `avatar::count == 0` sends `DoSetPlayerBornDataNotify` and inserts
+    `AwaitingBornData`; step 10 is skipped.
+10. `registry.run_login_burst(world, player)`; then `join_fail` for a player target as
+    `JoinPlayerFailNotify` (a home target's failure is answered by 075 with
+    `JoinHomeWorldFailNotify`, so 031 sends nothing for it); then by `enter_call`:
+    `enter::begin_login_enter(world, player, LoginEnter { kind: LoginEnterKind::Fresh` or
+    `Relogin, first_enter: FirstEnter::Yes` when `is_new` else `No })`, or for a transfer
+    `enter::begin_arrival(world, player, arrival)` (041). Either pushes `PlayerEnterSceneNotify`.
+11. Push `PlayerLoginRsp` as an `Outbound` for this player with `client_seq = req_seq`.
+
+The run settles and flushes as one batch (030), so the client sees, in this order:
+
+```
+existing player:  burst (rank order), [JoinPlayerFailNotify], PlayerEnterSceneNotify,
+                  PlayerLoginRsp
+new player:       DoSetPlayerBornDataNotify, PlayerLoginRsp
+```
+
+Starlight (kitkat-multiverse) sends the full burst before the born notify on 7.0; that is the
+fallback if the 7.2 client stalls on a burst-less born screen.
+
+This is the official order: `Player::login` calls `initAndBeginEnterScene`, which calls
+`notifyAllData` and then joins the scene, and `PlayerLoginRsp` is sent after `login` returns.
+`PlayerLoginRsp` fields set: `retcode`, `is_new_player`, `is_relogin`, `is_transfer`,
+`target_uid`, `target_home_owner_uid`, `player_data_version`; the version and resource fields
+come from the region's version config (025, through 022's config) and are left default until that
+plan defines them.
+
+After the run returns, the driver removes the save-wait entry, if any, and finishes. On `Err`,
+the world already rolled back (`restore_player` is atomic, 021); the driver sends the failure
+response, closes the session, publishes `Offline` and keeps the save-wait entry.
+
+### The login burst (`burst.rs`)
+
+A registered ordered list (agent): each plugin contributes its full-state notifies with a rank,
+and `run_login_burst` calls hooks by ascending rank, ties in registration order.
+
+```rust
+// open-shen-ecs plugin.rs (020 addition)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LoginRank(pub u16);
+impl Registrar {
+    pub fn login_notify(&mut self, rank: LoginRank, hook: fn(&mut World, Entity));
+}
+```
+
+Ranks are 100 times the official player component's construction index, so a new feature takes
+its official slot and the burst keeps the official order. `PlayerDataNotify` comes first, as
+`notifyAllData` calls `notifyPlayerData` before the component loop. One exception: 054 orders
+057 after 056, so 057 takes 600 instead of its official 300.
+
+| Rank | Official comp | Messages | Plan |
+|---|---|---|---|
+| 100 | Basic | `basic::notify_all`: `PlayerDataNotify`, `PlayerNicknameAuditDataNotify`, `PlayerLevelRewardUpdateNotify`, `OpenStateUpdateNotify`, `PlayerSignatureAuditDataNotify` | 054 |
+| 400 | Item | `StoreWeightLimitNotify`, `PlayerStoreNotify` | 055 |
+| 500 | Avatar | `AvatarDataNotify`, `AvatarWeaponSkinDataNotify`, `AvatarExpeditionDataNotify` | 056 |
+| 600 | Scene | `CustomTeamListNotify`, then `AllMarkPointNotify` | 057 |
+| 700 | Quest | `FinishedParentQuestNotify`, `QuestListNotify`, `QuestGlobalVarNotify` | 058 |
+| 1300 | Cook | `CookDataNotify` | 068 |
+| 1700 | DailyTask | `DailyTaskDataNotify` | 060 |
+| 2100 | Forge | `ForgeDataNotify` | 068 |
+| 2200 | Investigation | `PlayerInvestigationAllInfoNotify` | 069 |
+| 2300 | Activity | `ActivityScheduleInfoNotify` | 062 |
+| 2400 | Watcher | `PushTipsAllDataNotify` | 061 |
+| 2600 | Tower | `TowerBriefDataNotify` | 070 |
+| 2900 | Blossom | `BlossomBriefInfoNotify` | 069 |
+| 3000 | BattlePass | `BattlePassAllDataNotify` | 064 |
+| 3400 | Achievement | `AchievementAllDataNotify` | 067 |
+| 3500 | Codex | `CodexDataFullNotify` | 067 |
+| 3900 | Reputation | `CityReputationDataNotify` | 069 |
+| 4000 | Widget | `AllWidgetDataNotify`, `WidgetGadgetAllDataNotify` | 072 |
+| 4100 | Coop | `CoopDataNotify` | 060 |
+| 4300 | Combine | `CombineDataNotify` | 068 |
+| 4400 | Offering | `PlayerOfferingDataNotify` | 069 |
+| 4600 | Routine | `WorldAllRoutineTypeNotify` | 069 |
+| 5200 | RegionSearch | `RegionSearchNotify` | 069 |
+| 5300 | Home | `PlayerHomeCompInfoNotify` | 075 |
+| 5800 | GroupLink | `GroupLinkAllNotify` | 069 |
+| 5900 | Fishing | `PlayerFishingDataNotify` | 069 |
+| 6700 | AranaraCollection | `AranaraCollectionDataNotify` | 069 |
+| 6800 | GCG | `GCGBasicDataNotify` and the rest of 074's list, then `GCGGameBriefDataNotify` if a duel is active | 074 |
+
+Constants for these ranks live in `burst.rs` as `pub const RANK_*: LoginRank`. Milestone 1 needs
+only ranks 100, 400, 500 and 600. Messages the 7.2 client expects that the base schema lacks
+(056's `AvatarWeaponSkinDataNotify` and 057's `CustomTeamListNotify` among them) enter base with
+their owning plan's milestone (009) and are slotted here by that plan. `AvatarSatiationDataNotify`
+is not in the burst: world-combat sends it itself (056).
+
+### Born data (`born.rs`)
+
+```rust
+/// Runtime only: a player with no avatar, between `DoSetPlayerBornDataNotify` and its born data.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AwaitingBornData;
+
+pub const MAIN_CHARACTER_MALE: AvatarId = AvatarId(10000005);
+pub const MAIN_CHARACTER_FEMALE: AvatarId = AvatarId(10000007);
+```
+
+`SetPlayerBornDataReq { avatar_id, nick_name }` is registered with `on_notify`, because the
+nickname audit may answer after the handler returns, and places its response with
+`Outbox::respond` (020):
+
+1. No `AwaitingBornData`, or the player already has an avatar: respond `Retcode::FAIL`.
+2. `basic::check_born_data` (054): `avatar_id` is one of the two constants, and the nickname
+   passes the local length and control-character checks. A failure is the response's retcode.
+3. With 054's external audit hook configured, `defer` (030) the audit call; its answer comes back
+   through `WorldHandle::run` and either continues at step 4 or responds with the audit's
+   retcode. Without the hook, step 4 runs at once. This is the official
+   `onSetPlayerBornDataReq`, which sends the nickname to its remote word filter and re-pushes the
+   request when the filter answers.
+4. `basic::set_born_data` (054) grants the avatar and sets the nickname (`PlayerNicknameNotify`);
+   remove `AwaitingBornData`; `request_save`; `registry.run_login_burst(world, player)`;
+   `enter::begin_login_enter(world, player, LoginEnter { kind: LoginEnterKind::Fresh,
+   first_enter: FirstEnter::Yes })`; then `Outbox::respond(ctx, SetPlayerBornDataRsp { retcode:
+   SUCC })`.
+
+The client sees the born-data notifies, the burst, `PlayerEnterSceneNotify`, then
+`SetPlayerBornDataRsp`. The scene is entered inside the handler, as the 3.4 server does (human):
+`Player::setPlayerBornData` calls `setBornAvatar`, `setNickName` and then
+`initAndBeginEnterScene` (`notifyAllData`, then the scene join), and the handler wrapper sends the
+Rsp after it returns.
+
+AstaPS reports that 7.1 clients play a second intro and want the scene entry only after two
+false-then-true `PlayerSetPauseReq` cycles (`BornIntroGate`), while Starlight (kitkat-multiverse)
+enters at once on 7.0. The new-account in-game check below decides it for 7.2: the pause-cycle
+hold is built only if that check shows the client cutting its intro short or reconnecting (task
+below).
+
+A player who disconnects while `AwaitingBornData` logs in again through the same check: no avatar
+means the born notify again.
+
+### Relogin and reconnect
+
+The uid is in the directory when the driver takes its lock (an `Online` relogin from a second
+client, or a reconnect while held): `world.run(|cx| rebind(cx, input))`:
+
+1. The old session, if attached, is closed with `CloseReason::ServerRelogin` and detached; the
+   reconnect timer, if set, is cancelled.
+2. Attach the new session; directory entry and route as above.
+3. `LoginInfo.kind = Relogin`; `Login` hooks; burst; `begin_login_enter(LoginEnter { kind:
+   LoginEnterKind::Relogin, first_enter: FirstEnter::No })`;
+   `PlayerLoginRsp { is_relogin: true }`.
+
+`is_relogin` is true only when `PlayerLoginReq.client_token` equals the previous session's (the
+official `is_client_relogin`); the rebind happens either way. This is
+`disconnectClientAndLogin`.
+
+Reconnect hold, the official rule (human): a tunnel close does not log the player out at once.
+`leave_world(Disconnect)` detaches the session, sets the directory session to `None`, saves the
+player at once with `save_now` (the official `Player::onPlayerDisconnect` enqueues a save), and
+schedules a `reconnect_grace` wall timer of 120 s through `LoginService`, the default of the
+official `time_wait_reconnect`. The player stays in the world, so co-op partners keep seeing them
+and the host's world keeps running. When the timer fires it calls
+`world.run(|cx| leave_world(cx, uid, GraceExpired))`, the counterpart of the `PlayerLogoutReq`
+with reason `DISCONNECT` that the official `Player::onTimer` pushes once `disconnect_time +
+time_wait_reconnect` has passed. A login inside the hold rebinds.
+
+### Ping (`ping.rs`)
+
+The gate forwards every `PingReq` once `PlayerLoginRsp` has gone out (026, 027), and the game
+answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::onPingReq` do:
+
+- `PingReq { seq, client_time, ue_time, total_tick_time, sc_data, .. }`, registered with
+  `on_request`: `PingRsp { retcode: 0, seq, client_time }`, sent with the request's `ClientSeq`
+  (030 places it), and `LastPing(UnixMillis)` (runtime only) on the player is set to now.
+- The official anti-cheat checks run only with `[game.login_save] ping_checks = true` (default
+  false, 001 principle 3). Each only logs at `warn!` and counts
+  `open_shen_game_ping_check_failures_total{check}`, as the official checks only write an
+  anti-cheat log; none closes the session:
+  - `ue_time`, the official `Player::anticheatCheckOnPingReq`: with the previous ping's send time
+    and `ue_time` kept in `LastPing`, `delta = (sent_ms - last_sent_ms) / 1000` and `timescale =
+    (ue_time - last_ue_time) / delta` (0 when `delta` is 0); a failure is `delta < 0`,
+    `timescale < 0`, `timescale >= ping_timescale_limit` (default 2.0, the official
+    `unity_engine_timescale_limit`) or a NaN `ue_time`. `sent_ms` is the packet head's
+    `sent_ms`. The new values are kept either way.
+  - Security channel, the official `security_config.is_sec_channel_open` branch: a non-empty
+    `sc_data` is checked by the official `SecurityUtils::verifySecurityChannelReportOnPingReq`
+    rule, ported in `ping.rs`, and each report it yields is logged.
+  - Total tick time, the official `PlayerBasicComp::checkAndUpdateClientTotalTickTime`: a
+    non-zero `total_tick_time` is compared with the wall clock as that function does.
+- The cadence timer (below) closes the session of an attached player whose `LastPing` is set and
+  older than `ping_timeout` (120 s, the literal in the official `Player::onTimer`) with
+  `CloseReason::PingTimeout` (10, the reason the official `disconnectSession` call passes). The
+  close takes the disconnect path above. A player that never pinged is never timed out, as in
+  the official check.
+- A `PingReq` that arrives while the session is still logging in is dropped with the other
+  frames of that stage.
+
+### Client language and creation time (`language.rs`)
+
+```rust
+/// Runtime only: the client's text language, for 034's name lookups.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientLanguage(pub LanguageType);
+
+/// Runtime only: `player_uid.created_at` (014), sent by the mail glue with every mailbox call.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerCreatedAt(pub UnixMillis);
+```
+
+Both are inserted at login (step 3 above). `PlayerSetLanguageReq { language_type }`, registered
+with `on_request`, follows the official `PlayerHandler::onPlayerSetLanguageReq`: a value that is
+not a `LanguageType`, or 0, answers `PlayerSetLanguageRsp { retcode: FAIL }`; otherwise
+`ClientLanguage` takes it and the response is `SUCC`.
+
+### Leaving (`save/mod.rs`)
+
+`leave_world(cx, uid, reason)`:
+
+1. Not present: return. `Disconnect` with `reconnect_grace > 0`: save and hold as above, and
+   return.
+2. The player owns this Big world and has guests: 033's `coop::dissolve(cx, reason)` sends every
+   guest home first.
+3. `ForeignWrite`: `extract_player` and drop the envelope; close the session with
+   `ServerKick`; publish `Offline`; done. Nothing may overwrite the newer save.
+4. Otherwise build the save before the extract: for the owner, `collect_dirty_blocks` and
+   `encode_block` each.
+   Then `registry.extract_player(world, uid)` (`Leaving` hooks, snapshot, despawn); the envelope
+   is sealed by the saver with `seal_player`. Versions from `SaveVersions` plus one each.
+5. Detach the session. `Kick(r)` and `Shutdown` close it with `r` or `ServerShutdown`, `Logout`
+   with `ClientClose`, `Relogin` leaves it to the rebind, `Transfer` keeps it open with route
+   `Transferring`.
+6. `SaveWaitCache::insert` with `AfterSave::Offline`, or `AfterSave::Transfer { session, target }`
+   for a transfer; submit the jobs; publish `SaveWait` to node; remove the directory entry.
+7. When every job of the entry is acknowledged: publish `Offline`, then for a transfer send
+   `session_transfer(session, TunnelSessionTransfer { target })` on its tunnel, then remove the
+   entry. A transfer that is not acknowledged within `transfer_timeout` (30 s) closes the session
+   with `TransferFailed`; the entry stays until its save lands.
+
+`PlayerLogoutReq` (`on_notify`): `runtime::defer(world, |cx| leave_world(cx, uid, Logout))`. No
+response; the official handler sends none.
+
+Kicks: `R.game.{own id}.player.kick` (`KickPlayerNotify { uid, reason }`) is subscribed by
+`LoginService`: an attempt in progress is cancelled and its session closed with the reason; a
+present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotify` with
+`PERMISSIONS` replaces `OnlineEntry.permissions` and the `AccountPermissions` component (through
+`world.run`) for every online uid of that account, so a grant applies without a relog (023's
+in-game check). With `BANNED` or `DELETED` every login attempt of that account is cancelled and
+its session closed, and every present uid of the account gets
+`world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent: 003 has no ban close reason, and
+the client's prompt comes from the next login's refusal). Sessions not yet in a game are the
+gate's to close (027).
+
+```rust
+/// What 034's chat commands check; runtime only, set at enter and on AccountChangedNotify.
+#[derive(Component, Clone, Debug)]
+pub struct AccountPermissions(pub PermissionSet);
+```
+
+### Data versions
+
+```rust
+/// Runtime only; filled from the load, moved into the save-wait entry on leave.
+#[derive(Component, Clone, Debug, Default)]
+pub struct SaveVersions {
+    pub player: DataVersion,
+    pub blocks: BTreeMap<BlockId, DataVersion>,
+}
+```
+
+Each snapshot of an aggregate sends `loaded + 1`, `loaded + 2` and so on (015). A relogin from the
+save-wait cache continues from the entry's versions.
+
+### Save pipeline (`queue.rs`, `state.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AggregateKey { Player(Uid), Blocks(Uid), Home(Uid) }
+
+pub struct SaveJob {
+    pub key: AggregateKey,
+    pub body: SaveBody,
+    pub after_ack: AfterAck,
+}
+pub enum SaveBody {
+    Player { version: DataVersion, envelope: Arc<SaveEnvelope>, summary: ProfileSummary },
+    Blocks(BTreeMap<BlockId, (DataVersion, Arc<[u8]>)>),
+    Home { version: DataVersion, envelope: Arc<[u8]> },
+}
+pub enum AfterAck {
+    Nothing,
+    /// Trims up to `upto`; parked ops are already in 015's dead-letter list.
+    TrimOfflineOps { upto: OfflineOpSeq },
+}
+
+/// The queue is the per-aggregate state map itself: at most one job in flight and one queued.
+#[derive(Clone)]
+pub struct SaveQueue {
+    states: Arc<Mutex<HashMap<AggregateKey, AggregateState>>>,  // std lock, never across await
+    wake: Arc<Notify>,
+}
+impl SaveQueue {
+    pub fn start(broker: Broker, events: mpsc::Sender<SaveEvent>, config: SaveConfig)
+        -> (Self, JoinHandle<()>);
+    /// Writes the job into its aggregate's state (replacing an older queued one) and wakes the
+    /// saver; never blocks.
+    pub fn submit(&self, job: SaveJob);
+    /// Resolves when nothing is queued or in flight, or lists what is left at the deadline.
+    pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>>;
+}
+
+pub enum SaveEvent {
+    Acked { key: AggregateKey, versions: Vec<DataVersion> },
+    Foreign { key: AggregateKey, stored: DataVersion },
+    Failed { key: AggregateKey, reason: SaveFailure },  // rejected or too large; not retried
+}
+```
+
+The saver task seals on `spawn_blocking` (`seal_player` for the player, `SealedBlob::seal` for
+block and home blobs) and sends. `events` is bounded (1024); the saver awaits space, which only
+slows saving while `LoginService` catches up. Per aggregate, the pure
+state machine in `state.rs`:
+
+```
+Idle       --submit(j)--> InFlight(j)
+InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job;
+                                                        block maps merge, newer version per block)
+InFlight   --WRITTEN | SUPERSEDED--> Acked; queued ? InFlight(queued) : Idle
+InFlight   --STALE stored <= highest_sent--> as WRITTEN (an earlier send of ours landed late)
+InFlight   --STALE stored > highest_sent--> Foreign; queued dropped; Idle
+InFlight   --REJECTED | TooLargeSealed--> Failed; queued ? InFlight(queued) : Idle
+InFlight   --Timeout | NoResponders | Remote(Internal | Unavailable)--> Backoff(until)
+Backoff    --until--> InFlight(queued or the same job, same version)
+backoff: 1 s doubling per consecutive failure, capped at 60 s, reset on any ack
+```
+
+One save in flight per aggregate is what makes `STALE` meaningful across several dbgates (029). A
+retry resends the same version, which dbgate accepts again (equal versions overwrite). Saves are
+never dropped while the process lives (human), and memory stays bounded without dropping them: the
+map holds one entry per aggregate with at most one job in flight and one queued, so its size is at
+most the present plus save-wait players' aggregates. The count of aggregates waiting is logged at
+`warn!` every minute while it is above 1000.
+
+`LoginService` consumes `SaveEvent`s: `Acked` marks save-wait entries and, for
+`TrimOfflineOps { upto }`, sends `R.dbgate.offline_op.trim`; `Foreign` runs
+`leave_world(ForeignWrite)` for a present player or drops a save-wait entry, with an `error!`
+naming both versions; `Failed` logs `error!` with the uid and, for an online player, calls
+`persist::mark_dirty` (player) or 046's `mark_block_dirty` (block) so the state is retried at
+the next cadence instead of being forgotten.
+
+### Save cadence (`cadence.rs`)
+
+One repeating wall timer per world task, every `check_interval` (10 s, agent). For each present
+player: when `needs_save` is `Dirty` and the last save is older than `save_interval`, save; then the
+ping timeout check above. `save_interval` is 60 s, the official `timer_save_time_interval` (human):
+the official `Player::onTimer` enqueues a save whenever that much time has passed since the last
+one, and at once when the player is flagged `is_need_save_`. The dirty check only skips writes that
+would store the bytes already saved. `save_now(cx, uid, SaveTrigger)` saves immediately without the
+interval and is used by:
+
+- `player_core::intent::RequestSave { uid }`, which any crate pushes after something that must not
+  be lost to a crash (a wish, a purchase), the official "save when gacha" and "save when
+  recharge" switches made per call site;
+- leaving the world, through `leave_world`.
+
+A save of a present player: `needs_save`; `snapshot_player`; versions plus one;
+for the owner also `collect_dirty_blocks` with block versions plus one; `basic::summary` for the
+promoted columns; submit with `AfterAck::TrimOfflineOps { upto: cursor }` when the cursor moved
+since the last trimmed save.
+
+A Home world (033) runs the same timer for its root instead, with `home_save_interval` (300 s,
+the official `home_timer_save_time_interval`): 021's `needs_save` and `snapshot` on 052's
+`HomeRoot`, `encode_home` (015), submitted as `AggregateKey::Home(owner)` with the claim's version
+plus one; the stop path is 033's.
+
+### Save-wait cache (`wait.rs`)
+
+```rust
+pub struct SaveWaitCache(Mutex<HashMap<Uid, SaveWaitEntry>>);   // std lock
+
+pub struct SaveWaitEntry {
+    pub epoch: LoginEpoch,
+    pub player: Pending,
+    pub blocks: BTreeMap<BlockId, Pending>,
+    pub versions: SaveVersions,
+    pub account: AccountId,
+    pub permissions: PermissionSet,
+    pub created_at: UnixMillis,
+    pub then: AfterSave,
+    pub since: Instant,
+}
+pub struct Pending { pub version: DataVersion, pub bytes: Arc<[u8]>, pub acked: bool }
+pub enum AfterSave { Offline, Transfer { session: SessionRef, target: TransferTarget } }
+
+impl SaveWaitCache {
+    pub fn insert(&self, uid: Uid, entry: SaveWaitEntry);    // replaces; newer versions win
+    pub fn get(&self, uid: Uid) -> Option<SaveWaitSnapshot>;  // clones Arcs, keeps the entry
+    pub fn mark_acked(&self, key: AggregateKey, versions: &[DataVersion]) -> Option<Completed>;
+    pub fn remove(&self, uid: Uid);
+    pub fn uids(&self) -> Vec<Uid>;
+}
+```
+
+The entry holds the encoded envelope, not the sealed blob, so a relogin skips decompression. An
+ack for a version older than the entry's does not complete it. This is the official
+`PlayerSaveWaitData` plus `loadPlayerDataFromSaveWait`: a player who logs out and back in before
+the database answers gets the state they left, never the older row.
+
+### Node bookkeeping
+
+| When | Message |
+|---|---|
+| attempt starts loading | `R.node.login.commit` |
+| attempt fails before commit, or the session closes first | `R.node.login.abort` |
+| player leaves into save-wait | `PlayerStatusNotify` `SaveWait` |
+| entry fully acknowledged, load failure after commit, foreign write | `PlayerStatusNotify` `Offline` |
+| `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session) and cache (`SaveWait`) |
+
+Status updates publish immediately, one `PlayerStatus` each; batching per second is left until
+login bursts show it matters (agent).
+
+### Shutdown flush (`shutdown.rs`)
+
+On the process token (022):
+
+1. `TunnelListener::drain` (new tunnels refused, `GoAway` sent); presence reports `Draining`.
+2. New logins: attempts not yet committed are aborted with node abort and `ServerShutdown`.
+3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_world(Shutdown)` for each
+   present player, so every player lands in the save-wait cache.
+4. `SaveQueue::drained(now + shutdown_timeout)` (60 s, human). Leftovers are logged at `error!`
+   by uid: that is progress lost, and the operator must know.
+5. Publish the remaining `Offline` statuses, close the broker.
+
+This is `logoutAllOnlinePlayerAndMoveToSaveWait` followed by the official shutdown save check.
+
+### Offline ops after login
+
+A live `OfflineOpNotify { uid, seq }` on `R.game.{id}.push.offline_op` (036) runs:
+
+```rust
+// save/offline.rs, beside 015's handlers
+/// Applies `pushed` when it is the op after the cursor; else reports the gap to list.
+pub fn apply_through(world: &mut World, uid: Uid, upto: OfflineOpSeq,
+    pushed: Option<(OfflineOpSeq, OfflineOp)>) -> Result<(), OfflineApplyError>;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum OfflineApplyError {
+    #[error("uid {0} is not in this world")]
+    NotHere(Uid),
+    #[error("ops after {cursor:?} up to the pushed seq are missing")]
+    Gap { cursor: OfflineOpSeq },
+}
+
+/// The subscription's handler: world_of, apply_through, and on Gap a list from dbgate first.
+pub async fn deliver_offline_ops(env: &RuntimeEnv, uid: Uid, seq: OfflineOpSeq);
+```
+
+The ops run in `world.run`, outside the silent stage, so their change notifies reach the client.
+They stop at a `Park` or `Relay` exactly as at login and go to the driver below.
+Ops at or below the cursor are skipped, so a push racing the login list applies nothing twice
+(015). A uid that is not online here is ignored; its next login lists the queue.
+
+The offline op driver (`save/offline.rs`) finishes a stop off the world task, one per player at
+a time, through `defer` (030), as 015's flow step 4 sets out:
+
+- `Park { op, reason }`: `R.dbgate.offline_op.park` (`ParkOfflineOpReq`, 015); a successful
+  reply confirms it, and parking a seq already parked is a no-op that succeeds.
+- `Relay(op)`, a `SendMail` op: the op goes to multi as `SendMailReq { to_uid, mail,
+  from_offline_op_seq: seq }` on `R.multi.{part}.mail.send` through 036's `ServerCalls`, the
+  partition from its `PartitionMap`. `SUCC`, a duplicate included, counts as applied;
+  `MAIL_FULL` or `PLAYER_NOT_EXIST` parks the op with the retcode's name as the reason, as above.
+- Confirmed: `world.run` sets `OfflineOpCursor` to the op's seq and runs `run` again over the
+  remaining rows; a later stop starts the driver again.
+- Failed (a timeout, no responders, any other retcode): the cursor stays before the op, the run
+  ends with `warn!`, and an `OfflineOpRetry` wall timer of 60 s on the player retries it while
+  the player stays online. The next push or login retries it too. The cursor never passes an op
+  that is neither applied nor parked.
+
+### Daily reset
+
+Owned by 054 (`DailyReset`, `DailyRules`, `DailyRefresh`). `[game.daily] utc_offset_minutes`
+reaches 054's `DailyRules` through 030's world preset, so every world of a region resets at the
+same hour; this plan adds nothing to it.
+
+### Config
+
+```rust
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default)]
+pub struct LoginSaveConfig {           // [game.login_save]
+    pub login_timeout_ms: u64,         // 30000
+    pub login_req_timeout_ms: u64,     // 10000
+    pub reconnect_grace_ms: u64,       // 120000, official time_wait_reconnect
+    pub ping_timeout_ms: u64,          // 120000, official ping check
+    pub transfer_timeout_ms: u64,      // 30000
+    pub check_interval_ms: u64,        // 10000
+    pub save_interval_ms: u64,         // 60000, official timer_save_time_interval
+    pub home_save_interval_ms: u64,    // 300000, official home_timer_save_time_interval
+    pub retry_base_ms: u64,            // 1000
+    pub retry_cap_ms: u64,             // 60000
+    pub shutdown_timeout_ms: u64,      // 60000
+    pub ping_checks: bool,             // false; the official ping anti-cheat checks
+    pub ping_timescale_limit: f32,     // 2.0, official unity_engine_timescale_limit
+}
+```
+
+### Errors and retcodes
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum LoginError {
+    #[error("login superseded by epoch {0:?}")]
+    Superseded(Option<LoginEpoch>),
+    #[error("dbgate: {0}")]
+    Load(#[from] BrokerError),
+    #[error("save: {0}")]
+    Decode(#[from] EnvelopeError),
+    #[error("restore: {0}")]
+    Restore(#[from] PersistError),
+    #[error("world: {0}")]
+    World(#[from] WorldError),
+    #[error("bad login request: {0}")]
+    BadRequest(&'static str),
+    #[error("login timed out")]
+    Timeout,
+}
+
+impl LoginError {
+    /// Load is LOGIN_DB_FAIL (22), Decode/Restore/World LOGIN_INIT_FAIL (23), BadRequest FAIL;
+    /// Superseded and Timeout send no response, only a close.
+    pub fn retcode(&self) -> Option<Retcode>;
+}
+```
+
+### Metrics
+
+Recorded through the `metrics` macros into 022's process recorder, next to 030's runtime metrics:
+
+| Metric | Kind | Source |
+|---|---|---|
+| `open_shen_game_players` | gauge, label `state` (`online`, `held`, `save_wait`) | locator and save-wait cache |
+| `open_shen_game_logins_total` | counter, label `result` (`ok`, `rebind`, `superseded`, `db_fail`, `init_fail`, `timeout`, `closed`) | the driver |
+| `open_shen_game_saves_total` | counter, labels `aggregate` (`player`, `blocks`, `home`) and `result` (`written`, `foreign`, `failed`, `retry`) | `SaveEvent`s and backoffs |
+| `open_shen_game_saves_pending` | gauge | aggregates queued or in flight |
+| `open_shen_game_ping_check_failures_total` | counter, label `check` (`ue_time`, `sec_channel`, `tick_time`) | `ping.rs`, only with `ping_checks` on |
+
+Parks and failed relays are counted by 015's `offline_ops_parked_total` and
+`offline_op_holds_total`, recorded by the driver.
+
+## Persistence
+
+Parts saved by this plan, scope `Player`, owned by the game binary: 015's
+`game/offline-op-cursor` only. `SaveVersions`,
+`AwaitingBornData`, `LastPing`, `LoginInfo`, `AccountPermissions`, `PlayerCreatedAt`,
+`ClientLanguage`, the `OfflineOpRetry` timer and the locator are runtime only. Every other
+byte saved is the owning crate's, through 021.
+
+## Events and intents
+
+- Consumes `player_core::intent::RequestSave { uid }` (mechanism 2, executor `save_now`).
+- Consumes `G.sdk.account.changed` (broker, not a seam event): permissions refresh, ban and
+  delete kicks.
+- Runs `PlayerPhase::{Spawned, FirstLogin, Login, Leaving}` hooks and
+  the ranked login burst; publishes no events of its own.
+
+## Packets
+
+Handled: `PlayerLoginReq` (by the login driver, not the registry), `PlayerLogoutReq` (`on_notify`),
+`SetPlayerBornDataReq` (`on_notify`, answered with `Outbox::respond`), `PingReq` (`on_request`),
+`PlayerSetLanguageReq` (`on_request`). Sent: `PlayerLoginRsp`, `DoSetPlayerBornDataNotify`,
+`SetPlayerBornDataRsp`, `PingRsp`, `PlayerSetLanguageRsp`, `JoinPlayerFailNotify` (built for 033;
+`JoinHomeWorldFailNotify` is 075's). Every burst message is sent by its owning crate's hook.
+
+Orderings the client depends on, per receiver: the burst, then `PlayerEnterSceneNotify`, then
+`PlayerLoginRsp`, in one batch; for a new player `DoSetPlayerBornDataNotify` then
+`PlayerLoginRsp`; after born data, the burst, then `PlayerEnterSceneNotify`, then
+`SetPlayerBornDataRsp`. Nothing reaches the client before the burst on login: the silent stage
+drops it.
+
+## Data
+
+None directly. Born avatars are checked against `AvatarExcelConfigData` by 056. The daily reset
+offset is config (`[game.daily]`, 054), not data.
+
+## Tests
+
+Unit tests:
+
+- `login/burst.rs`: `burst_hooks_run_in_rank_order_whatever_the_registration_order`,
+  `equal_ranks_keep_registration_order`, `player_data_rank_is_the_lowest`.
+- `login/enter.rs` (test registry, test plugins):
+  `the_login_response_is_the_last_packet_of_the_batch`, `player_enter_scene_follows_the_burst`,
+  `fresh_and_relogin_map_to_login_enter_and_a_transfer_to_its_arrival`,
+  `a_failed_home_target_sends_no_join_home_fail_notify_from_here`,
+  `a_new_player_without_avatars_gets_only_the_born_notify_and_the_response`,
+  `packets_pushed_before_the_burst_are_dropped`,
+  `offline_ops_apply_before_the_burst_shows_the_state`,
+  `a_parked_op_holds_later_ops_without_failing_the_login`,
+  `the_login_hook_runs_after_the_offline_ops`,
+  `the_player_carries_its_creation_time_and_client_language`,
+  `a_failed_restore_leaves_no_player_and_no_session`.
+- `login/born.rs`: `born_data_with_a_non_traveler_avatar_is_refused`,
+  `born_data_twice_is_refused_the_second_time`,
+  `born_data_sends_the_burst_and_the_scene_entry_before_its_response`,
+  `an_audited_nickname_is_answered_after_the_audit_returns`,
+  `a_refused_audit_answers_its_retcode_and_grants_no_avatar`.
+- `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
+  `ping_checks_off_never_runs_the_timescale_check`,
+  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`,
+  `a_ping_check_failure_keeps_the_session_open`,
+  `set_language_zero_or_unknown_is_refused`, `set_language_updates_client_language`,
+  `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`,
+  `a_player_that_never_pinged_is_not_timed_out`.
+- `login/driver.rs` (in-process broker, paused time, fake node and dbgate services):
+  `a_superseded_commit_stops_before_loading`,
+  `a_relogin_rebinds_and_closes_the_old_session_with_relogin`,
+  `two_attempts_for_one_uid_run_one_after_the_other`,
+  `a_session_closed_before_commit_aborts_the_login_at_node`,
+  `a_save_wait_hit_loads_without_asking_dbgate`, `block_pages_are_fetched_until_the_cursor_is_zero`,
+  `a_future_part_version_refuses_the_login_and_writes_nothing`,
+  `a_blob_sealed_for_another_uid_refuses_the_login`,
+  `an_account_ban_notify_kicks_every_online_uid_of_the_account`,
+  `an_account_ban_notify_cancels_a_login_in_progress`,
+  `no_login_request_within_ten_seconds_closes_the_session`.
+- `save/state.rs`: `a_second_submit_waits_for_the_first_ack`,
+  `a_newer_queued_job_replaces_an_older_one`,
+  `queued_block_maps_merge_keeping_the_newer_version_per_block`,
+  `stale_at_or_below_the_highest_sent_version_counts_as_acked`,
+  `stale_above_the_highest_sent_version_is_foreign`,
+  `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`,
+  `submits_while_in_flight_keep_one_queued_job_per_aggregate`.
+- `save/wait.rs`: `an_entry_completes_only_when_player_and_blocks_are_acked`,
+  `an_ack_for_an_older_version_does_not_complete_the_entry`, `a_reinsert_keeps_the_newer_versions`.
+- `save/mod.rs`: `disconnect_saves_at_once_and_logs_out_after_the_hold`,
+  `a_login_within_the_grace_rebinds_instead_of_loading`, `logout_closes_with_client_close`,
+  `a_transfer_keeps_the_session_open_until_the_save_is_acked`,
+  `a_foreign_write_extracts_without_saving`, `the_host_leaves_after_its_guests`.
+- `save/offline.rs`: `a_pushed_op_right_after_the_cursor_applies_without_listing`,
+  `a_pushed_op_past_a_gap_reports_the_gap`, `a_pushed_op_at_or_below_the_cursor_is_skipped`,
+  `a_rejected_op_is_parked_before_the_cursor_passes_it`,
+  `an_op_without_a_handler_is_parked_with_its_kind_in_the_reason`,
+  `a_failed_park_keeps_the_cursor_and_retries_after_sixty_seconds`,
+  `a_send_mail_op_moves_the_cursor_only_after_multi_answers_succ`,
+  `a_mail_full_reply_parks_the_send_mail_op`,
+  `the_retry_timer_stops_when_the_player_leaves`.
+- `save/cadence.rs`: `a_clean_player_is_not_saved`, `a_dirty_player_waits_for_the_save_interval`,
+  `request_save_ignores_the_interval`, `a_home_root_waits_for_the_home_save_interval`.
+- `save/shutdown.rs`: `shutdown_moves_every_present_player_to_save_wait`,
+  `shutdown_reports_aggregates_still_unsaved_at_the_deadline`.
+
+In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
+`src/open-shen-game/src/save/INDEX.md`:
+
+- [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
+  the saved position, and the inventory and party match the last session.
+- [ ] **In-game:** log in on a new account; the character choice screen appears; pick a traveler
+  and a name; the intro plays to its end and the avatar spawns in the world with that name,
+  without a reconnect and without the intro being cut short.
+- [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
+  where it stood and the server log shows a rebind, not a load.
+- [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
+  where it stood and the server log shows a load, not a rebind.
+- [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
+  display keeps updating.
+- [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
+  minutes; the session stays open and the log shows no `ue_time` or `tick_time` failure.
+- [ ] **In-game:** queue a mail-carrying offline op for an offline player through admin, log in;
+  the mail is in the mailbox once and the log shows the cursor passing the op after multi's
+  reply.
+- [ ] **In-game:** log in on the same account from a second client; the first client shows the
+  relogin prompt and the second spawns where the first stood.
+- [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
+  in; the chest is opened and its rewards are in the bag.
+- [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in
+  again; progress from just before the kick is there.
+- [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
+  disconnected, and a login attempt shows the account frozen prompt.
+
+## References
+
+- hk4e-sources (paths under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
+  - `gameserver/src/handler/login_handler.cpp`: `playerLogin`, `asyncModifyPlayerStatus`,
+    `onPlayerLoginRsp`, `playerLoginResult`, `asyncPlayerLoginInit`,
+    `asyncPlayerLoginInitCallback`, `addPlayerToOnlineMap`, `loadPlayerDataFromSaveWait`,
+    `disconnectClientAndLogin`, `onPlayerLogoutReq`, `onPlayerDisconnectNotify`,
+    `onKickoutPlayerNotify`, `onSavePlayerDataRsp`, `onNodeserverConnectedAndRegisteredNotify`.
+  - `gameserver/src/player/player.cpp`: `Player::login` (born notify when there is no avatar,
+    `onLoginDailyRefresh`, `afterLogin`), `notifyAllData`, `initAndBeginEnterScene`,
+    `setPlayerBornData` (`setBornAvatar`, `setNickName`, then `initAndBeginEnterScene`),
+    `onPlayerDisconnect` (save enqueued, `disconnect_time_` set), `onTimer` (save once
+    `timer_save_time_interval` has passed or when `is_need_save_`, ping timeout after 120 s with
+    `disconnectSession(10)`, `PlayerLogoutReq` with reason `DISCONNECT` after
+    `time_wait_reconnect`), `onPingReq` (`PingRsp` with `seq` and `client_time`,
+    `updateLastPingTime`), `logout`, `firstLogin`, `onDailyRefresh`,
+    `checkAndSetLastRefreshTime`.
+  - `gameserver/src/player/player_mgr.cpp`: `enqueueSavePlayer`, `checkSaveCoolDown`,
+    `checkSaveWaitPlayer`, `mvOnlinePlayerToSaveWait`, `logoutAllOnlinePlayerAndMoveToSaveWait`,
+    `onDailyRefreshTimer`.
+  - `gameserver/src/handler/player_handler.cpp` (`onSetPlayerBornDataReq`: local nickname check,
+    remote word filter request, the request re-pushed when it answers).
+  - `gameserver/src/handler/player_misc_handler.cpp` (`onPingReq`: `Player::onPingReq`, then
+    `anticheatCheckOnPingReq` with the packet's `sent_ms` and `ue_time`, then the Rsp);
+    `gameserver/src/player/player.cpp` (`Player::onPingReq`: the `is_sec_channel_open` branch,
+    `checkAndUpdateClientTotalTickTime`; `anticheatCheckOnPingReq`: the timescale rule);
+    `hk4e_common/src/security_utils.h` (`unity_engine_timescale_limit` 2.0,
+    `is_sec_channel_open` false); `gameserver/src/handler/player_handler.cpp`
+    (`onPlayerSetLanguageReq`).
+  - `gameserver/src/config/config.cpp` (`loadSystemConfig` defaults: `time_wait_reconnect` 120,
+    `timer_save_time_interval` 60, `home_timer_save_time_interval` 300,
+    `player_save_timeout_max_cooldown_expo`, `shutdown_save_check_interval`,
+    `player_save_when_gacha`).
+- AstaPS: `src/main/java/emu/grasscutter/game/player/Player.java` (`onLogin` burst order),
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerPlayerLoginReq.java`,
+  `src/main/java/emu/grasscutter/server/packet/recv/HandlerSetPlayerBornDataReq.java`,
+  `src/main/java/emu/grasscutter/server/born/BornIntroGate.java` (7.1 pause-cycle handoff).
+- Starlight (kitkat-multiverse), 7.0 evidence: `Game/Starlight.Game.Player/BornModule.cs` and the
+  PlayerBorn lifecycle in `Game/Starlight.Game.World/SceneModule.cs` (scene entry right after
+  `SetPlayerBornDataRsp`, no pause handling), `Source/Starlight.Game/Player/PlayerModule.cs`
+  (full burst before `DoSetPlayerBornDataNotify` for a new player).
+- Grasscutter: `src/main/java/emu/grasscutter/game/player/Player.java` (`onLogin`,
+  `doDailyReset`), `src/main/java/emu/grasscutter/server/packet/recv/HandlerPlayerLoginReq.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_player.proto` (`PlayerLoginReq`,
+  `PlayerLoginRsp`, `PlayerLogoutReq`, `SetPlayerBornDataReq`, `DoSetPlayerBornDataNotify`).
+
+## Tasks
+
+- [ ] 020 additions: `LoginRank`, `Registrar::login_notify`, `Registry::run_login_burst`,
+  `Outbox::truncate`, each with its test; 021's
+  `persist::mark_dirty` with its test. Note them in those plans' progress sections.
+- [ ] 030 changes: `RuntimeEnv` fields, `WorldCx::env`, `runtime::defer`, present-player counting
+  and `Stopping` coverage, the reader's entry-point signatures; tests first.
+- [ ] `save/state.rs`: state machine tests red, then `AggregateState`.
+- [ ] `save/wait.rs`: tests, then `SaveWaitCache`.
+- [ ] `save/queue.rs`: saver task over the in-process broker with a fake dbgate service.
+- [ ] `login/burst.rs` rank constants and the burst order tests.
+- [ ] `login/enter.rs`: the ordering tests with test plugins, then `enter_world` and `rebind`.
+- [ ] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
+  driver, `on_session_open`, `on_frame`, `on_session_closed`.
+- [ ] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
+- [ ] `save/cadence.rs` and `RequestSave`; `login/account.rs` and kicks.
+- [ ] `login/born.rs`: born and audit tests, then the handler.
+- [ ] `login/ping.rs`: ping tests, then the handler, the timeout check on the cadence timer and
+  the three ping checks behind `ping_checks`; port the security channel check from the official
+  `SecurityUtils::verifySecurityChannelReportOnPingReq` (hk4e-sources
+  `hk4e_common/src/security_utils.cpp`).
+- [ ] `login/language.rs`: tests, then `ClientLanguage`, `PlayerCreatedAt` and the
+  `PlayerSetLanguageReq` handler.
+- [ ] `save/offline.rs`: the offline op driver tests (park, relay, 60 s retry), then the driver.
+- [ ] Run the new-account in-game check. If the 7.2 client cuts its intro short or reconnects,
+  add the pause-cycle hold (count two false-then-true `PlayerSetPauseReq` cycles through 054's
+  `PauseChanged` before the burst and scene entry, as AstaPS's `BornIntroGate`) and update this
+  plan's born section.
+- [ ] Metrics in the table above.
+- [ ] `save/shutdown.rs`: tests, then wire it into `GameServer::run`.
+- [ ] Create both `INDEX.md` files with the in-game items; run the full gate.
+
+## Open questions
+
+None.

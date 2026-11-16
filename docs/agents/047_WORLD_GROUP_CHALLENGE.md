@@ -1,0 +1,560 @@
+# Human - World Group Challenge
+
+"World first"
+
+"Official model"
+
+"mlua, official split"
+
+"In the host's world task"
+
+"Drain to fixpoint after each handler"
+
+---
+
+# Agent - World Group Challenge
+
+## Scope
+
+Builds `crates/open-shen-world-group/src/challenge/`: challenges started from group scripts
+(`ActiveChallenge`, father and child challenges), the 25 official challenge condition kinds and
+how each `ChallengeType` composes them, progress counters and their inputs, success, failure and
+pause, challenge timers on the scene clock, the client notifies and best-value records. Dungeon
+pass conditions are 050's (its `PassTracker` reads this module's `ChallengeFinished` and 046's
+`group_cleared`).
+
+Left to other plans: the trigger machinery, `raise` and `GroupError` (`046_WORLD_GROUP`); dungeon
+pass logic, settle, revive and the dungeon timer UI (`050_WORLD_DUNGEON`); the `ScriptLib`
+bindings that call this module (`053_SCRIPT_LIB`); platforms and routes, which are gadget
+components (`048_WORLD_GADGET`); tower floor stars (`070_FEATURE_TOWER`); rewards for finishing a
+challenge (none in the open world; dungeon rewards are 050 and the seam).
+
+## Depends on
+
+- `046_WORLD_GROUP`: `Group`, `GroupKey`, `GroupMembers`, `GroupViewers`, `FromGroup`,
+  `MemberKind`, `raise`, `GroupEvent`, `GroupTarget`, `EventType`, `TriggerSlot`, `GroupError`,
+  `GroupRecords`; 046 calls `on_group_exit_player_view` (below).
+- `020_ECS_CORE`: `Timers`, `TimerSpec`, `Clock::Game`, `Fired`, `Outbox`, `Recipient`, `emit`,
+  `Event`, `PausableClock`, `Registrar::persist`.
+- `021_ECS_PERSIST_MOVE`: `PersistEntry`, `PersistScope::Group`.
+- `017_RESOURCES_TABLES`: a `DungeonChallengeRow` in the `Dungeon` area (added by this plan).
+- `003_TYPES`: `GroupId`, `ConfigId`, `MonsterId`, `Uid`, `SceneId`.
+- `039_WORLD_SCENE_CORE`: `players_in_scene(&World, Entity) -> Vec<Uid>`, the scene's
+  `PausableClock`. 041: `CurrentAvatar` and the player's `Entering` destination.
+- `050_WORLD_DUNGEON`: the scene's dungeon type (`DUNGEON_EFFIGY`, `DUNGEON_CHAR_AMUSEMENT`).
+- `043_WORLD_COMBAT_DAMAGE` events: `AvatarDied { uid, avatar: Guid, die_type, scene: Entity,
+  killer }` (both `DownLess` and `DieLess`: the server cannot tell a downed avatar from a dead
+  one), `AvatarBeaten { uid, scene, avatar, attacker }`, `CreatureDamaged { target, attacker,
+  attacker_uid, amount, element }`, `ShieldAbsorbed { uid, amount }`, `ElementReactionTriggered {
+  target, source, reaction: ReactionType, source_uid }`; 042's `HpRatioChanged { entity, ratio }`
+  for gadgets with HP.
+- `044_WORLD_ABILITY_RUNTIME`: `AbilityStateChanged { entity, state, change }`; `ElementFrozen`
+  added on an avatar is the `FrozenLess` input.
+- `049_WORLD_MONSTER_NPC` calls `challenge::on_monster_died(world, &MonsterDeath)` (below).
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-world-group/src/challenge/
+  mod.rs       ChallengeSlots, Challenge, ChallengeState, begin, finish, can_unload, api fns
+  kind.rs      ChallengeType, CondKind, compose (type -> conditions with their params)
+  cond.rs      Cond, CondRole, CondInput, Cond::apply (pure), Cond::progress
+  timer.rs     challenge timers on the scene clock
+  father.rs    father and child challenges
+  record.rs    ChallengeRecords, CHALLENGE_RECORDS persist entry
+  notify.rs    begin, data and finish notifies
+```
+
+### Types and conditions (`kind.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum ChallengeType {   // official data::ChallengeType, excel string names
+    KillCount = 1, KillCountInTime = 2, Survive = 3, TimeFly = 4, KillCountFast = 5,
+    KillCountFrozenLess = 6, KillMonsterInTime = 7, TriggerInTime = 8, GuardHp = 9,
+    KillCountGuardHp = 10, TriggerInTimeFly = 11, Trigger2AvoidTrigger1 = 12,
+    FatherSuccInTime = 13, MonsterDamageCount = 14, ElementReactionCount = 15,
+    FreezeEnemyInTime = 16, CrystalElementReactionCount = 17, ShieldAbsorbDamageCount = 18,
+    ElementTrial = 19, SwirlElementReactionCount = 20, DieLessInTime = 21, SurviveInTime = 22,
+    TriggerCount = 23, LuaCount = 24, LuaInTime = 25,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum CondKind {        // official data::ChallengeCondType
+    InTime = 1, AllTime = 2, KillCount = 3, Survive = 4, TimeInc = 5, KillFast = 6,
+    DownLess = 7, BeatenLess = 8, UnnaturalCount = 9, FrozenLess = 10, KillMonster = 11,
+    Trigger = 12, GuardHp = 13, TimeDec = 14, ChildSucc = 15, ChildFail = 16,
+    FlightGetBadge = 17, MonsterDamageCount = 18, ElementReactionCount = 19,
+    FreezeEnemyInTime = 20, CrystalElementReactionCount = 21, ShieldAbsorbDamageCount = 22,
+    SwirlElementReactionCount = 23, DieLess = 24, Lua = 25,
+}
+
+/// `param_index` is the official per-condition index `ChallengeDataNotify` carries; 0 sends none.
+pub struct CondSpec { pub kind: CondKind, pub role: CondRole, pub param_index: u32,
+                      pub params: Vec<u32> }
+
+/// Splits the script's param list over the type's conditions; None for an unbuilt type.
+pub fn compose(kind: ChallengeType, params: &[u32]) -> Option<Vec<CondSpec>>;
+```
+
+Composition, from official `ChallengeComp::buildConditionAndParams`: the condition list and each
+condition's `param_index` per type are read directly from it, and the script-parameter index
+lists are copied into `compose` as data from the same function; each type is pinned by a test
+against a real script call. The number after each condition is its `param_index`:
+
+| Type | Conditions |
+|---|---|
+| `KillCount` | `KillCount` 1 |
+| `KillCountInTime` | `InTime` 2, `KillCount` 1 |
+| `Survive` | `AllTime` 1, `Survive` 0, `TimeDec` 0 |
+| `TimeFly` | `InTime` 2, `KillCount` 1, `TimeInc` 0 |
+| `KillCountFast` | `KillFast` 2, `KillCount` 1 |
+| `KillCountFrozenLess` | `KillCount` 1, `FrozenLess` 2 |
+| `KillMonsterInTime` | `InTime` 1, `KillMonster` 0 |
+| `TriggerInTime` | `InTime` 1, `Trigger` 2 (params padded with defaults to 7) |
+| `GuardHp` | `AllTime` 2, `GuardHp` 1, `TimeDec` 0 |
+| `KillCountGuardHp` | `KillCount` 1, `GuardHp` 2 |
+| `TriggerInTimeFly` | `InTime` 2, `Trigger` 0, `TimeInc` 1 |
+| `Trigger2AvoidTrigger1` | `Trigger` (goal) 1, `Trigger` (limit) 0 |
+| `FatherSuccInTime` | `ChildSucc` 1, `ChildFail` 2, `InTime` 3 |
+| `MonsterDamageCount` .. `SwirlElementReactionCount` | the one condition of the same name, 1 |
+| `DieLessInTime` | `AllTime` 1, `DieLess` 2 |
+| `SurviveInTime` | `InTime` 1, `Survive` 0 |
+| `TriggerCount` | `Trigger` 1 |
+| `LuaCount` | `Lua` 1 |
+| `LuaInTime` | `InTime` 1, `Lua` 2 |
+| `ElementTrial` | none in official; `compose` returns `None` |
+
+Worked example from AstaPS-Resource: `ActiveChallenge(context, 1, 1002, 300, 230102003, 25, 0)`
+with challenge 1002 of type `KillCountInTime` gives `InTime { limit: 300 s }` and
+`KillCount { group: 230102003, count: 25 }`.
+
+### Conditions (`cond.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondRole {
+    Goal,       // the challenge succeeds when every goal is met
+    Limit,      // breaking one fails the challenge
+    Display,    // progress shown to the client only (TimeDec, TimeInc's display)
+}
+
+#[derive(Clone, Debug)]
+pub enum Cond {
+    InTime { limit: Duration, deadline_ms: u64 },
+    AllTime { duration: Duration, deadline_ms: u64 },
+    KillCount { group: GroupId, goal: u32, count: u32 },
+    KillMonster { group: GroupId, config: ConfigId, done: bool },
+    KillFast { window: Duration, last_kill_ms: u64 },
+    Survive,
+    TimeInc { per_kill: Duration },
+    TimeDec,
+    CountLess { kind: CondKind, max: u32, count: u32 },  // Down, Beaten, Frozen, DieLess
+    Trigger { tag: String, goal: u32, count: u32 },
+    GuardHp { group: GroupId, config: ConfigId, min_percent: u32, percent: u32 },
+    Child { kind: CondKind, goal: u32, count: u32 },        // ChildSucc, ChildFail
+    Counter { kind: CondKind, goal: u32, count: u32 },      // damage, reactions, shield, Lua
+    Unnatural { group: GroupId, goal: u32, count: u32 },
+}
+
+#[derive(Clone, Debug)]
+pub enum CondInput<'a> {
+    MonsterDied { group: GroupId, config: ConfigId, cause: DeathCause, at_ms: u64 },
+    AvatarDied, AvatarBeaten, AvatarFrozen,
+    TriggerFired { group: GroupId, tag: &'a str },
+    GuardHp { group: GroupId, config: ConfigId, percent: u32 },
+    Damage { amount: u32 }, Reaction { kind: ReactionClass }, ShieldAbsorb { amount: u32 },
+    ChildSettled { result: ChallengeResult },
+    LuaProgress { delta: u32 },
+    Clock { now_ms: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeathCause { Natural, Unnatural }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReactionClass { Crystallize, Swirl, Other }
+/// By the client's `ElementReactionType` names: the crystallize rows, the swirl rows, the rest.
+pub fn reaction_class(reaction: ReactionType) -> ReactionClass;   // pure
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondOutcome { Unchanged, Progress(u32), Met, Broken }
+
+impl Cond {
+    pub fn from_spec(spec: &CondSpec, now_ms: u64) -> Result<Self, ChallengeError>;
+    pub fn apply(&mut self, input: &CondInput) -> CondOutcome;    // pure, unit tested
+    pub fn progress(&self) -> u32;                                 // value for ChallengeDataNotify
+}
+```
+
+Rules per condition (agent unless marked official; each is one `apply` arm):
+
+- `InTime`: a `Clock` input at or past the deadline is `Broken` (Limit). Its progress is the
+  seconds left. Extending it (`TimeInc`, `AddChallengeDuration`, relax) moves the deadline.
+- `AllTime`: reaching the deadline is `Met` (Goal); used by survive and guard challenges.
+- `KillCount`: a `MonsterDied` of `group` counts; `Met` at `goal`. A group of 0 counts every
+  monster in the scene.
+- `KillMonster`: the named config id dying is `Met`.
+- `KillFast`: a kill later than `window` after the previous one (or the start) is `Broken`.
+- `TimeInc` (display role, applied by the challenge): each kill adds `per_kill` to the `InTime`.
+- `Survive`: `Broken` when every avatar of every viewing player is dead (the challenge checks
+  team state on `AvatarDied`; agent).
+- `CountLess` kinds: each matching input counts; `Broken` when `count > max`. `DownLess` and
+  `DieLess` both count `AvatarDied`, `BeatenLess` counts `AvatarBeaten`, `FrozenLess` counts
+  `AvatarFrozen`.
+- Reaction counters: `ElementReactionCount` counts every class, `CrystalElementReactionCount`
+  only `Crystallize`, `SwirlElementReactionCount` only `Swirl`.
+- `Trigger`: `TriggerFired` with an equal tag counts; `Met` at `goal` (official
+  `ChallengeCondTrigger::isTriggerTagMatch`). In `Trigger2AvoidTrigger1` the second is a Limit:
+  its first count is `Broken`.
+- `GuardHp`: `Broken` when the guarded gadget's percent drops below `min_percent`, or the gadget
+  dies.
+- `Child`: counts settled children of the matching result; `ChildSucc` is a Goal, `ChildFail` a
+  Limit broken at `goal`.
+- `Counter` and `Unnatural`: count; `Met` at `goal`. `Unnatural` counts monster deaths with
+  `DeathCause::Unnatural` (fall, drown; 049 sets it).
+- `FlightGetBadge` is not built (activity content); a type composing it is refused at begin.
+
+### Challenges (`mod.rs`)
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChallengeIndex(pub u32);   // the script's first argument, unique per group
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChallengeId(pub u32);      // DungeonChallengeConfigData id
+
+#[derive(Component, Default)]
+pub struct ChallengeSlots(BTreeMap<ChallengeIndex, Challenge>);
+
+pub struct Challenge {
+    pub index: ChallengeIndex,
+    pub id: ChallengeId,
+    pub kind: ChallengeType,
+    pub group: Entity,
+    pub scene: Entity,
+    pub params: Vec<u32>,
+    pub conds: Vec<(CondRole, Cond)>,
+    pub state: ChallengeState,
+    pub begin_ms: u64,
+    pub viewers: BTreeSet<Uid>,
+    pub father: Option<ChallengeIndex>,
+    pub children: Vec<ChallengeIndex>,
+    pub child_goals: Option<ChildGoals>,
+    pub timer: Option<TimerId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChallengeState { Created, Running, Paused, Finished(ChallengeResult) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChallengeResult { Success, Fail }
+
+pub struct ChildGoals { pub success: u32, pub fail: u32 }
+
+pub fn begin(world: &mut World, group: Entity, index: ChallengeIndex, id: ChallengeId,
+    params: Vec<u32>) -> Result<(), ChallengeError>;
+pub fn finish(world: &mut World, group: Entity, index: ChallengeIndex, result: ChallengeResult,
+    reason: FinishReason) -> Result<(), ChallengeError>;
+/// Every running challenge of the scene, in group id then index order (050's settle).
+pub fn finish_scene_challenges(world: &mut World, scene: Entity, result: ChallengeResult,
+    reason: FinishReason);
+/// (limit, elapsed) of a running or just finished challenge with a time limit (050's tower stars).
+pub fn challenge_timing(world: &World, group: Entity, index: ChallengeIndex)
+    -> Option<(Duration, Duration)>;
+pub fn pause(world: &mut World, group: Entity, index: ChallengeIndex) -> Result<(), ChallengeError>;
+pub fn add_progress(world: &mut World, group: Entity, index: ChallengeIndex, delta: u32)
+    -> Result<(), ChallengeError>;
+pub fn add_duration(world: &mut World, group: Entity, index: ChallengeIndex, seconds: i32)
+    -> Result<(), ChallengeError>;
+pub fn relax_time(world: &mut World, scene: Entity, seconds: u32);   // 050, item use
+pub fn can_unload(world: &World, group: Entity) -> bool;              // 046's unload gate
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinishReason { Conditions, Script, AllViewersLeft, GroupUnloaded, DungeonSettled, Gm }
+```
+
+`begin(group, index, id, params)`:
+
+1. `id` must exist in `DungeonChallengeConfigData` (`ChallengeError::UnknownId`); `index` must not
+   be running in the group (`AlreadyRunning`; the official server refuses a duplicate).
+2. `compose(kind, params)`; `None` is `ChallengeError::Unsupported(kind)`.
+3. Viewers are the group's `GroupViewers` at begin (046; official
+   `recordToViewingPlayersOnChallengeBegin`).
+4. Build the conditions at the scene's game time; schedule one game timer on the scene clock for
+   the earliest deadline (`InTime`, `AllTime`, `KillFast`), payload = slot key.
+5. State `Running`; send `DungeonChallengeBeginNotify` to viewers; emit `ChallengeStarted`.
+
+Input routing: each input goes to every `Running` challenge of the scene, in group id then index
+order. After each `apply`:
+
+- `Progress(v)`: when the condition's `param_index` is not 0, send `ChallengeDataNotify {
+  challenge_index, param_index, value: v }` to viewers (official
+  `ChallengeCondition::internalNotifyChallengeData`); `v` is the class's own value, ported per
+  condition class from `challenge_condition.cpp`.
+- `Broken` on a Limit: finish `Fail`. `Met` on a Goal: when every Goal is met, finish `Success`.
+  `Met` on `AllTime` makes every remaining goal count as met (survive style).
+- A finished challenge ignores input. One input never finishes a challenge twice.
+
+`finish`:
+
+1. State `Finished(result)`; cancel its timer.
+2. Time cost `now - begin` in seconds. Record the best value for the challenge's
+   `recordType` (`CHALLENGE_RECORD_TYPE_IN_TIME`: smaller time is better) in `ChallengeRecords`;
+   `is_new_record` when it improved.
+3. Send `DungeonChallengeFinishNotify { challenge_index, is_success, finish_type, time_cost,
+   current_value, is_new_record, challenge_record_type }` to viewers; send `ChallengeRecordNotify`
+   when a record changed.
+4. Raise `CHALLENGE_SUCCESS` or `CHALLENGE_FAIL` to the group, filled as official
+   `ChallengeComp::finishChallenge` fills it: `source_name = index.to_string()` (scripts use the
+   index as source, checked in AstaPS-Resource), `param1 = id`, `param2` = the seconds left on the
+   challenge's time limit (official `checkAndGetChallengeLeftTime`; 0 without a limit),
+   `param_str1` = the challenge's transaction number, `source_eid` = the current avatar of the
+   group's owner player (`CurrentAvatar`, 041). The transaction number is made at begin as
+   `"{owner_uid}-{begin_ms}"` (agent: official takes the owner's next log transaction number,
+   `PlayerBasicComp::getNextTransNo`).
+5. A child reports to its father (`ChildSettled`). Emit `ChallengeFinished`.
+6. Remove the slot at the end of the settle (official `delFinishedChallengeInScene` on the next
+   scene timer), so a script can still query it in the success trigger.
+
+Pause (`EVENT_CHALLENGE_PAUSE`, official `pauseChallengeByScript`): finish type `PAUSE`, state
+`Paused`, timers stop, and `CHALLENGE_PAUSE` is raised with the same fields as step 4; there is no
+resume in official.
+
+Viewers leaving, as official `ChallengeComp::onGroupExitPlayerView`. 046 calls
+
+```rust
+pub fn on_group_exit_player_view(world: &mut World, group: Entity, uid: Uid, remaining: usize);
+```
+
+when a player stops viewing every member of the group (a teleport, walking out of range, leaving
+the scene or the world):
+
+- `remaining == 0`, the group's last viewer left: every challenge of the group finishes `Fail` with
+  `AllViewersLeft`, except in a dungeon of type `DUNGEON_EFFIGY` or `DUNGEON_CHAR_AMUSEMENT` when
+  the player is not transferring to another scene; there nothing finishes.
+- Otherwise each running child challenge whose row sets
+  `isSettleWhenAllRelatedPlayerExitSightAsChild`, and for which `uid` is the last of its begin-time
+  viewers still viewing the group, finishes `Fail`; every other challenge keeps running.
+- In both cases the leaving player gets `DungeonChallengeFinishNotify { challenge_index,
+  is_success: false }` for the group's challenges it was shown (official `notifyOnGuestExit`), so
+  its banner goes.
+
+A group with a `Running` challenge refuses to unload (`can_unload` false); a scene closing
+finishes it with `GroupUnloaded`.
+
+### Father and child challenges (`father.rs`)
+
+```rust
+pub fn create_father(world: &mut World, group: Entity, index: ChallengeIndex, id: ChallengeId,
+    duration_s: u32, goals: ChildGoals) -> Result<(), ChallengeError>;
+pub fn attach_child(world: &mut World, group: Entity, father: ChallengeIndex,
+    child: ChallengeIndex, id: ChallengeId, params: Vec<u32>, goals: ChildGoals)
+    -> Result<(), ChallengeError>;
+pub fn start_father(world: &mut World, group: Entity, father: ChallengeIndex)
+    -> Result<(), ChallengeError>;
+```
+
+A father is `FatherSuccInTime` built from `duration_s` and `goals`; children are `Created` until
+`start_father` begins the father and then each child in attach order. The begin notify of a child
+carries `father_index`. A father that finishes stops its running children with `Fail`
+(agent; official `endFatherChallenge`).
+
+### Trigger hook
+
+046 calls `on_trigger_fired(world, group, slot, kind)` after every fired action; it routes
+`CondInput::TriggerFired { group, tag: slot.script.tag }` when the trigger has a tag.
+
+### Monster deaths
+
+```rust
+pub struct MonsterDeath { pub scene: Entity, pub group: GroupId, pub config: ConfigId,
+                          pub monster: MonsterId, pub cause: DeathCause, pub killer: Option<Uid> }
+pub fn on_monster_died(world: &mut World, death: &MonsterDeath);
+```
+
+Called by 049's death pipeline before the group's `ANY_MONSTER_DIE` is raised, so a challenge
+finished by the kill raises its success event first (official order: `ChallengeComp::onMonsterDie`
+runs inside the die handling, before the group trigger queue drains; agent on the exact order).
+
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum ChallengeError {
+    #[error("challenge id {0} is not in DungeonChallengeConfigData")]
+    UnknownId(u32),
+    #[error("challenge type {0:?} is not supported")]
+    Unsupported(ChallengeType),
+    #[error("challenge index {0:?} is already running in this group")]
+    AlreadyRunning(ChallengeIndex),
+    #[error("challenge index {0:?} is not in this group")]
+    NoSuchChallenge(ChallengeIndex),
+    #[error("challenge {index:?}: {reason}")]
+    BadParams { index: ChallengeIndex, reason: &'static str },
+    #[error(transparent)]
+    Group(#[from] GroupError),
+}
+```
+
+### Functions for 053
+
+`active_challenge` (`begin`), `create_father_challenge`, `attach_child_challenge`,
+`start_father_challenge`, `stop_challenge(world, group, index, ChallengeResult)` (`finish` with
+`Script`), `pause_challenge`, `add_challenge_progress`, `add_challenge_duration`,
+`challenge_state(world, group, index) -> Option<ChallengeState>`. Each `ScriptLib` wrapper returns
+0 on `Ok` and `-1` on `Err`, as the scripts test (`if 0 ~= ScriptLib.ActiveChallenge(...)`).
+
+## Persistence
+
+Tag `world-group/challenge-records`, scope `Group`, schema 1, on the group root (official
+`GroupBin.challenge_record_list`):
+
+```proto
+message ChallengeRecordsCompBin { repeated ChallengeRecordBin records = 1; }
+message ChallengeRecordBin {
+  uint32 challenge_index = 1;
+  uint32 challenge_id = 2;
+  uint32 record_type = 3;
+  uint32 best_value = 4;
+}
+```
+
+Running challenges are runtime only; a group cannot unload while one runs, and a logout or world
+shutdown fails them (agent: official also does not resume a challenge after a restart).
+
+## Events and intents
+
+Published (mechanism 1), types in this crate:
+
+- `ChallengeStarted { scene_id, group_id, index: ChallengeIndex, challenge_id: ChallengeId,
+  uids: Vec<Uid> }`.
+- `ChallengeFinished { scene_id, group_id, index, challenge_id: ChallengeId, result:
+  ChallengeResult, time_cost_s: u32, uids: Vec<Uid> }`: 050 (pass conditions and settle),
+  watcher and quest through the seam (official `ChallengeFinishEvent`).
+
+Consumed: 043's avatar and damage events and 044's `AbilityStateChanged` (listed in Depends
+on), group trigger fires and group view exits (direct calls from 046), monster deaths (direct
+call from 049). Script (mechanism 7): 053 calls the functions above.
+
+## Packets
+
+All sent to the challenge's viewers, from the settle that caused them:
+
+- `DungeonChallengeBeginNotify { challenge_id, challenge_index, group_id, uid_list, param_list,
+  father_index }`, before any `ChallengeDataNotify` for that challenge.
+- `ChallengeDataNotify { challenge_index, param_index, value }` on every progress change.
+- `DungeonChallengeFinishNotify`, then `ChallengeRecordNotify { group_id, challenge_record_list }`
+  when a record changed, then the group's success or fail trigger effects. The trigger runs
+  later in the same settle, so its notifies follow the finish notify in the batch.
+
+No request is handled here.
+
+## Data
+
+- `DungeonChallengeConfigData` (7.2: 963 rows; `id`, `challengeType`, `recordType`,
+  `interruptButtonType`, `isSuccessWhenNotSettled`, `teamAbilityGroupList`, text hashes): new
+  `DungeonChallengeRow` in 017's `Dungeon` area, fields `id`, `challenge_type`, `record_type`,
+  `is_success_when_not_settled`, `team_ability_group_list`,
+  `is_settle_when_all_related_player_exit_sight_as_child`. That last field is the 3.4 name; no
+  7.2 row carries a key by that name, so it reads false until 018's name map finds it.
+- `DungeonPassExcelConfigData` (7.2: 405 rows): read by 050, not here.
+- Types present in 7.2 data, by row count: `TriggerInTime` 314, `TriggerCount` 207,
+  `KillCountInTime` 134, `FatherSuccInTime` 116; every type above appears except `ElementTrial`.
+- `teamAbilityGroupList` (32 rows) grants abilities during a challenge; it needs 044 and is M3+.
+
+## Tests
+
+Unit tests:
+
+- `kind.rs`: `kill_count_in_time_splits_time_group_and_count`,
+  `param_index_matches_the_official_table_for_every_type`,
+  `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`,
+  `trigger_in_time_pads_missing_params_with_defaults`, `element_trial_is_unsupported`.
+- `cond.rs`: `in_time_breaks_at_its_deadline`, `all_time_is_met_at_its_deadline`,
+  `kill_count_counts_only_its_group`, `a_zero_group_kill_count_counts_every_monster`,
+  `kill_fast_breaks_when_a_kill_is_too_slow`, `die_less_breaks_on_one_more_than_allowed`,
+  `a_trigger_condition_counts_only_its_tag`, `the_avoid_trigger_breaks_on_its_first_fire`,
+  `guard_hp_breaks_below_its_percent`, `time_inc_moves_the_in_time_deadline`,
+  `down_less_and_die_less_both_count_avatar_deaths`,
+  `reaction_class_maps_crystallize_and_swirl_rows`,
+  `the_crystal_counter_ignores_other_reactions`.
+- `mod.rs`: `a_challenge_succeeds_when_every_goal_is_met`,
+  `a_broken_limit_fails_the_challenge_once`, `a_finished_challenge_ignores_later_input`,
+  `starting_a_running_index_is_refused`,
+  `success_raises_challenge_success_with_the_index_as_source`,
+  `a_better_time_updates_the_record`, `a_group_with_a_running_challenge_cannot_unload`,
+  `the_last_viewer_leaving_fails_the_challenge`,
+  `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`,
+  `a_flagged_child_fails_when_its_last_related_player_leaves`,
+  `the_last_viewer_leaving_an_effigy_dungeon_keeps_its_challenges`,
+  `a_zero_param_index_condition_sends_no_data_notify`,
+  `success_carries_the_time_left_and_the_owner_avatar`,
+  `finish_scene_challenges_finishes_every_running_one_once`,
+  `challenge_timing_reports_limit_and_elapsed`.
+- `father.rs`: `children_start_with_their_father`, `enough_child_successes_complete_the_father`,
+  `a_finished_father_fails_its_running_children`.
+- `record.rs`: `challenge_records_round_trip`.
+
+In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/INDEX.md`:
+
+- `mod.rs`:
+  - [ ] **In-game:** start an open-world "defeat all opponents in time" challenge (a challenge
+    marker in Mondstadt); the timer banner appears, the kill counter rises with each kill and the
+    success banner shows after the last one.
+  - [ ] **In-game:** start the same challenge and let the timer run out; the fail banner shows and
+    the group's challenge gadget resets.
+  - [ ] **In-game:** start a challenge and teleport away; the challenge fails and the banner goes.
+  - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out
+    of range; the guest's banner goes while the host's challenge keeps counting.
+- `record.rs`:
+  - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
+    shows a new record.
+
+## References
+
+- hk4e-sources: `gameserver/src/dungeon/challenge_comp.cpp` (`beginChallenge`,
+  `buildConditionAndParams`, `finishChallenge`, `onMonsterDie`, `onTriggerFired`,
+  `createFatherChallenge`, `attachChildChallenge`, `startFatherChallenge`,
+  `onGroupExitPlayerView`, `notifyOnGuestExit`, `checkAndGetChallengeLeftTime`,
+  `delFinishedChallengeInScene`, `Challenge::isLastViewingRelatedPlayer`),
+  `gameserver/src/dungeon/challenge_condition.cpp`
+  (one class per condition kind), `gameserver/src/dungeon/dungeon_condition.cpp`
+  (`DungeonCondKillGroupMonster` and the other kinds),
+  `hk4e_data/src/txt_data_auto/DungeonExcelConfig.gen.cpp` (`ChallengeType`, `ChallengeCondType`,
+  `ChallengeRecordType`, `DungeonCondType` names and values),
+  `hk4e_proto/src/server_only/bin.block.pb.cc` (`ChallengeRecordBin`).
+- Grasscutter: `src/main/java/emu/grasscutter/game/dungeons/challenge/WorldChallenge.java`,
+  `game/dungeons/challenge/factory/ChallengeFactory.java`,
+  `game/dungeons/challenge/trigger/InTimeTrigger.java`, `trigger/GuardTrigger.java`,
+  `game/dungeons/challenge/enums/ChallengeCondType.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/dungeons/challenge/WorldChallenge.java`.
+- AstaPS-Resource: group scripts calling `ScriptLib.ActiveChallenge`, `CreateFatherChallenge`,
+  `AttachChildChallenge`, `StartFatherChallenge` (argument shapes).
+- animegamedata2: `ExcelBinOutput/DungeonChallengeConfigData.json`,
+  `ExcelBinOutput/DungeonPassExcelConfigData.json`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_dungeon.proto`.
+
+## Tasks
+
+- [ ] `DungeonChallengeRow` in 017's dungeon area, with a parse test on an inline row.
+- [ ] `kind.rs`: composition tests red, then `compose` with the index lists from the official
+  function.
+- [ ] `cond.rs`: one test per rule, then `Cond::apply`.
+- [ ] `mod.rs`: lifecycle tests with a fake scene clock, then `begin`, input routing, `finish`,
+  `on_group_exit_player_view`.
+- [ ] Identify which official finish stat reason skips the success or fail event in
+  `finishChallenge` (the branch on value 2) and copy it.
+- [ ] `notify.rs`: begin, data and finish notify builders.
+- [ ] `father.rs`: tests, then father and child functions.
+- [ ] `record.rs` with its persist entry and proto.
+- [x] Subscribe to 043's events once 043 names them; update `Depends on`.
+- [ ] `INDEX.md` with the in-game items; full gate.
+
+## Open questions
+
+None.

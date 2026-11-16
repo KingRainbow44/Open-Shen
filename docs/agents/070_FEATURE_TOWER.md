@@ -1,0 +1,496 @@
+# Human - Tower
+
+"World / player / features"
+
+"In the host's world task"
+
+"Pure logic, outbox + events"
+
+"Own schema, modelled on official"
+
+"Own resource pack repo"
+
+"World first"
+
+---
+
+# Agent - Tower
+
+## Scope
+
+Builds `crates/open-shen-feature-tower`, the player side of the Spiral Abyss: which schedule is
+current and when it changes, floor and level records, stars, best records per schedule, floor star
+rewards and first-clear rewards, team setup validation, the monthly reset, the record handbook, and
+the hand-off of a level entry to the world.
+
+Left to other plans: the tower floor runtime (dungeon scene, the two halves, the challenge timer,
+live star conditions, the mid-level team change, mirror avatars, settle) is 050_WORLD_DUNGEON; the
+crossing glue (route of `DungeonSettled`, executor of `EnterTowerLevel`) is 032_GAME_SEAM; reward
+granting is player-core (055); teams outside the tower are 057.
+
+## Depends on
+
+- 020_ECS_CORE, 021_ECS_PERSIST_MOVE: as in every leaf (`Plugin`, `Registrar`, `HandlerCtx`,
+  `Outbox`, `SignalQueue`, `emit`, `request`, `WallClock`, `Timers`, `PersistEntry`).
+- 017_RESOURCES_TABLES: adds rows to the existing `Area::Tower` and `reward::items`.
+- 032_GAME_SEAM: feature-tower is named there as `on_dungeon_settled`; this plan fixes its
+  signature (below) and adds one intent row.
+- 003_TYPES: `Guid`, `AvatarId`, `DungeonId`, `RewardId`, `UnixMillis`, `Retcode` (constants
+  spelled as the generated proto names, `Retcode::NOT_IN_TOWER_LEVEL`), `ItemCount`.
+- 054_PLAYER_BASIC: `basic::is_open(&World, Entity, OpenStateId) -> bool`,
+  `PlayerEventKind::OpenStateChanged { id, value }`, `DailyRules { reset_hour,
+  utc_offset_minutes }` for the schedule boundaries.
+- 055_PLAYER_ITEM: `item::grant(&mut World, Entity, &[ItemCount], ActionReason) -> GrantReport`
+  with `ActionReason::{TOWER_FIRST_PASS_REWARD, TOWER_FLOOR_STAR_REWARD}`.
+- 056_PLAYER_AVATAR: `avatar::by_guid(&World, Entity, Guid) -> Option<Entity>`,
+  `avatar::is_trial(&World, Entity) -> bool`.
+- 058, 059 player-quest: `player_quest::trigger(&mut World, Entity, QuestTrigger::TowerLevel
+  { floor, level })` for `FINISH_TOWER_LEVEL`.
+- 061_WATCHER: `player_watcher::report(&mut World, Entity, WatcherTriggerType, param, delta)`.
+- 050_WORLD_DUNGEON (through 032): `SettleResult.tower: Option<TowerOutcome { floor_id,
+  level_index, stars, finished_conds }>` and `PlayerStats.fight`, which 032 copies into this
+  crate's `TowerSettle`; `world_dungeon::tower::enter_level(&mut World, Entity, TowerLevelPlan)
+  -> Result<Entity, DungeonError>`, built by 032 from `EnterTowerLevel`;
+  `world_dungeon::tower::surrender(&mut World, Entity) -> Result<(), DungeonError>`; 050's event
+  `TowerEnterFailed { uid }`, which an `Err` from `enter_level` also emits;
+  `TowerLevelStarCondNotify` and `TowerMiddleLevelChangeTeamNotify` are sent by 050.
+
+Crate dependencies: `open-shen-ecs`, `open-shen-player-core`, `open-shen-player-quest`,
+`open-shen-player-watcher`, `open-shen-resources`, `open-shen-types`, `open-shen-proto`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-feature-tower/
+  proto/save.proto  TowerCompBin
+  src/lib.rs        PLUGIN, TowerError
+  src/schedule.rs   current, next_change, open floors (pure over tables)
+  src/record.rs     TowerRecords: floors, levels, stars, monthly summaries
+  src/progress.rs   TowerProgress: chosen teams, current level, buffs
+  src/team.rs       team validation (pure)
+  src/reward.rs     floor star and first-pass reward ids (pure)
+  src/settle.rs     on_dungeon_settled, TowerSettle, FightCounters
+  src/handlers.rs   the tower requests
+  src/persist.rs    PersistEntry and save/load
+```
+
+### Ids and components
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TowerScheduleId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TowerFloorId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TowerBuffId(pub u32);
+
+/// Bit i set means star condition i + 1 of that level was met; 0b111 is three stars.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StarMask(pub u8);
+
+#[derive(Component, Debug, Default)]
+pub struct TowerRecords {
+    pub schedule: Option<TowerScheduleId>,
+    pub floors: BTreeMap<TowerFloorId, FloorRecord>,
+    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, oldest dropped
+    pub first_interact_done: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FloorRecord {
+    pub levels: BTreeMap<u32, StarMask>,     // level index 1..=3 -> best stars
+    pub star_reward_progress: u32,           // 0, 3, 6 or 9: highest tier claimed
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MonthlySummary {
+    pub best_floor_index: u32,
+    pub best_level_index: u32,
+    pub total_stars: u32,
+    pub combat: FightSummary,                // most used, most kills, highest hit, ...
+}
+
+#[derive(Component, Debug, Default)]
+pub struct TowerProgress {
+    pub floor: Option<TowerFloorId>,
+    pub level_index: u32,                     // next level to fight, 1..=3
+    pub teams: Vec<Vec<Guid>>,                // one per half, from TowerTeamSelectReq
+    pub buffs: Vec<TowerBuffId>,
+    pub state: RunState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunState { #[default] Idle, TeamsChosen, InLevel }
+```
+
+`TowerRecords` mirrors the official floor and monthly maps; `TowerProgress` mirrors
+`cur_level_record` (named so it does not collide with 050's runtime `TowerRun`). HP and energy carry
+between levels on their own, since the avatars are the player's own entities (050). The official
+daily reward fields (`last_daily_reward_time`, `daily_floor_index`) belong to a removed corridor
+reward and are not modelled (agent).
+
+### Schedule (`schedule.rs`)
+
+```rust
+pub struct CurrentSchedule<'a> {
+    pub row: &'a TowerScheduleRow,
+    pub start: UnixMillis,                         // first detail's open time
+    pub close: UnixMillis,                         // closeTime
+    pub floors: Vec<(TowerFloorId, UnixMillis)>,   // floor and the open time of its detail
+}
+
+pub fn current<'a>(tables: &'a TowerTables, rules: DailyRules, now: UnixMillis,
+    overlay: Option<&'a TowerScheduleOverride>) -> Option<CurrentSchedule<'a>>;
+pub fn next_change(tables: &TowerTables, rules: DailyRules, now: UnixMillis)
+    -> Option<UnixMillis>;
+pub fn check_floor_enterable(records: &TowerRecords, sched: Option<&CurrentSchedule>,
+    entrance: &[TowerFloorId], tables: &TowerTables, floor_index: u32) -> Result<(), Retcode>;
+pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloorId]) -> bool;
+```
+
+- The 7.2 `TowerScheduleExcelConfigData` carries real windows (`schedules[].openTime`,
+  `closeTime`, local time strings). `current` picks the row whose first open time is at or before
+  `now` and whose close time is after it, the highest `scheduleId` winning an overlap. Floors are
+  the `floorList`s of every detail already open.
+- The strings carry no zone; 054's `DailyRules::utc_offset_minutes` turns them into instants, so
+  the tower rolls over on the same day boundary as every daily reset. Parsing into zone-less
+  times happens once at load in 017's row; the offset is applied per call.
+- The optional overlay `Server/TowerScheduleOverride.json` lets an operator pin one schedule id
+  with its own window, for a server that wants an older rotation (agent):
+  `[{ "id": 1, "scheduleId": 112, "start": "2026-11-16T04:00:00Z", "end": "2026-12-16T04:00:00Z" }]`.
+  It replaces 018's planned `TowerSchedule` overlay, which this design does not need.
+- `check_floor_enterable` ports the official `PlayerTowerComp::checkFloorEnterable`. Floors are
+  addressed by `floorIndex` in entrance-then-schedule order (1 to 8 the permanent corridor
+  `entranceFloorId`, 9 to 12 the schedule's floors). In order:
+  1. A floor that already has a record is enterable.
+  2. `open::TOWER` closed: `OPEN_STATE_NOT_OPEN`. No current schedule: `TOWER_NOT_OPEN`.
+  3. `floor_index` above the last index whose schedule detail is open at `now` (the official
+     `findLastFloorIndexByTimestamp`), or no such index: `TOWER_FLOOR_NOT_OPEN`. No floor row at
+     that index: `NOT_FOUND_CONFIG`.
+  4. Index 1 is enterable.
+  5. The previous index's floor must have a record holding every level of its level group
+     (`TOWER_PREV_FLOOR_NOT_FINISH`), and its total stars must reach the previous floor's own
+     `unlockStarCount` (`TOWER_STAR_NOT_ENOUGH`); 6 on every 7.2 floor row.
+
+  The corridor-to-spire step (last entrance floor to the first schedule floor) follows AstaPS, the
+  rule the human expects: six stars, the last entrance floor's `unlockStarCount`, open floor 9,
+  with step 5's "every level passed" not required there. This differs from the official rule,
+  which also wants every level of floor 8 passed (six stars from two chambers then do not open
+  floor 9); the difference is flagged in open question 1 and settled by the in-game check.
+- `is_finished_entrance_floor` (`TowerAllDataRsp.is_finished_entrance_floor` and the brief and
+  record notifies): the highest floor index with a record is above the last entrance index, as
+  the official `isFinishEntranceFloor`.
+
+### Monthly reset (`record.rs`)
+
+```rust
+pub fn refresh_schedule(records: &mut TowerRecords, run: &mut TowerProgress,
+    current: Option<TowerScheduleId>, entrance: &[TowerFloorId]) -> ScheduleChange;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScheduleChange { Unchanged, Started(TowerScheduleId), Ended(TowerScheduleId) }
+```
+
+Runs on `PlayerPhase::Login`, on `TowerAllDataReq`, and from a wall timer set at `next_change`.
+When the saved id differs from the current one:
+
+1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`.
+2. Every `FloorRecord` not in `entrance` is removed; entrance floors are permanent.
+3. `TowerProgress` resets to `Idle` (a player inside a level when the schedule rolls is settled
+   by 050 first, then reset at the next refresh).
+4. `schedule = current`, an empty summary is inserted for it, `summaries` is trimmed to 12.
+5. `TowerBriefDataNotify` is sent when the player is online.
+
+A player offline across two rotations is handled the same way at login; nothing runs per month on
+the server.
+
+### Teams (`team.rs`)
+
+```rust
+pub fn check_teams(world: &World, player: Entity, floor: &TowerFloorRow, teams: &[TowerTeam])
+    -> Result<Vec<Vec<Guid>>, Retcode>;
+```
+
+Rules, in order: `check_floor_enterable` for the floor's index (its retcode); `teams.len() ==
+teamNum` (`TOWER_TEAM_NUM_ERROR`); each team 1..=4 avatars (`TOWER_TEAM_NUM_ERROR`); each guid an
+owned, non-trial avatar (`CAN_NOT_FIND_AVATAR`); no avatar in two teams (`TOWER_TEAM_NUM_ERROR`, the
+official "avatar num in team error"). Ok moves the run to `TeamsChosen` with the floor and the first
+level whose stars are below full (the official resume rule).
+
+### Entering a level
+
+`TowerEnterLevelReq { enter_point_id }`: run must be `TeamsChosen` (`NOT_IN_TOWER_LEVEL` otherwise);
+the level row is `(floor.levelGroupId, run.level_index)`. The handler pushes, then answers:
+
+```rust
+#[derive(Debug)]
+pub struct EnterTowerLevel {
+    pub uid: Uid,
+    pub floor: TowerFloorId,
+    pub level_index: u32,
+    pub dungeon_id: DungeonId,
+    pub enter_point_id: u32,
+    pub teams: Vec<Vec<Guid>>,
+    pub buffs: Vec<TowerBuffId>,
+    pub monster_level: u32,                  // floor overrideMonsterLevel or level monsterLevel
+}
+impl Intent for EnterTowerLevel {}
+
+#[derive(Debug)]
+pub struct SurrenderTowerLevel { pub uid: Uid }
+impl Intent for SurrenderTowerLevel {}
+```
+
+The seam executes `EnterTowerLevel` by building 050's `TowerLevelPlan` (guids to avatar entities,
+buff ids to `TowerBuff` rows, star conditions from the level's `conds`) and calling
+`world_dungeon::tower::enter_level`, which runs the dungeon in the host's world task (human
+ruling). The response
+lists the level's offered buffs: every id of `towerBuffConfigStrList[level_index - 1]` (`id:weight`
+pairs) is sent as an offer, and a selection among them is accepted. Whether the 7.2 client shows a
+buff choice is an in-game check; if it never asks, nothing else depends on the offers.
+`TowerBuffSelectReq` accepts one offered id (`ALREADY_HAS_TOWER_BUFF` for a second pick on the same
+level). `TowerSurrenderReq` requires `InLevel` and pushes `SurrenderTowerLevel`; 032 executes it
+with 050's `world_dungeon::tower::surrender`, which settles it as `Fail(Quit)`.
+
+A failed `EnterTowerLevel` (`enter_level` returned `Err`, so the dungeon could not be created)
+comes back as 050's event `TowerEnterFailed { uid }`, routed by 032, which returns the run to `TeamsChosen`.
+
+### Settle (`settle.rs`)
+
+```rust
+pub struct TowerSettle {
+    pub floor: TowerFloorId,
+    pub level_index: u32,
+    pub outcome: LevelOutcome,
+    pub stars: StarMask,                     // from TowerOutcome.finished_conds
+    pub fight: FightCounters,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelOutcome { Success, Fail, Surrender }
+/// 032 fills it field for field from 050's `PlayerStats.fight: FightStats`; this crate cannot
+/// name the world-side type.
+#[derive(Clone, Debug, Default)]
+pub struct FightCounters(pub BTreeMap<AvatarId, AvatarCounters>);
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AvatarCounters { pub damage_dealt: f32, pub damage_taken: f32, pub kills: u32,
+                            pub skill_casts: u32, pub burst_casts: u32 }
+
+pub fn on_dungeon_settled(world: &mut World, player: Entity, settle: &TowerSettle)
+    -> TowerLevelEndNotify;
+```
+
+The seam calls it from its `DungeonSettled` route for tower dungeons, building `TowerSettle` from
+`SettleResult.outcome` and `.tower` and from `PlayerStats.fight` (empty when 050 collected
+none), then sends the returned
+notify (032 worked example "dungeon settle"; the tower sends `TowerLevelEndNotify` where other
+dungeons send `DungeonSettleNotify`).
+
+1. `Success`: record `max(old, stars)` per bit for the level; first success of the level on this
+   schedule grants the chamber reward (below) with `ActionReason::TOWER_FIRST_PASS_REWARD` into
+   `reward_item_list`; update the summary's best floor and level and `total_stars` (sum of best
+   stars over the current schedule's floors); advance `level_index`. After level
+   3 the run goes `Idle` and `next_floor_id` names the next open floor, with `continue_state`
+   1 (agent: 0 none, 1 next floor, 2 next level, from the official `composeSettleInfoOnFinishLevel`
+   names; to verify).
+2. `Fail` or `Surrender`: no record change, run back to `TeamsChosen`.
+3. Fight counters accumulate into the summary's `FightSummary`.
+4. `player_watcher::report`: `TOWER_STARS_NUM` and `DONE_TOWER_STARS` with the floor's total,
+   `FINISH_TOWER_LEVEL` on success, `DONE_TOWER_UNHURT` when 050 reports no damage. On success
+   also `player_quest::trigger(QuestTrigger::TowerLevel { floor, level })`.
+5. `TowerFloorRecordChangeNotify` and `TowerCurLevelRecordChangeNotify` go before the end notify.
+
+### Rewards (`reward.rs`)
+
+```rust
+pub fn star_reward(tables: &TowerTables, sched: &TowerScheduleRow, floor: &TowerFloorRow, tier: u32)
+    -> Option<RewardId>;
+pub fn chamber_reward(tables: &TowerTables, sched: &TowerScheduleRow, floor: &TowerFloorRow,
+    level: &TowerLevelRow) -> Option<RewardId>;
+```
+
+Lookup order: the schedule's `rewardGroup` row of `TowerRewardExcelConfigData` for the floor's
+`floorIndex` (`rewardId3Stars`, `rewardId6Stars`, `rewardId9Stars`, `rewardIdRoom[level - 1]`),
+then the floor row (`rewardIdThreeStars`, `SixStars`, `NineStars`) or the level's
+`firstPassRewardId`. This is AstaPS's reading of the 7.2 tables (agent).
+
+`TowerGetFloorStarRewardReq { floor_id }` claims every tier from `star_reward_progress + 3` up to
+the floor's stars in one request, grants the merged items with
+`ActionReason::TOWER_FLOOR_STAR_REWARD`, and sets the progress. `TOWER_NO_FLOOR_STAR_RECORD`
+when no record, `TOWER_STAR_NOT_ENOUGH` when nothing is claimable.
+
+### Errors
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum TowerError {
+    #[error("tower schedule {0}: unparsable time {1:?}")]
+    BadTime(u32, String),
+    #[error("floor {0} has no levels in group {1}")]
+    EmptyFloor(u32, u32),
+}
+```
+
+Load-time only (017 row validation calls these); handlers return retcodes.
+
+## Persistence
+
+Tag `feature-tower/tower`, scope `Player`, schema 1, holding `TowerRecords` and `TowerProgress`:
+
+```proto
+message TowerCompBin {
+  uint32 schedule_id = 1;
+  repeated FloorRecordBin floors = 2;
+  repeated MonthlySummaryBin summaries = 3;
+  bool first_interact_done = 4;
+  TowerProgressBin progress = 5;
+}
+message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 2;
+                         uint32 star_reward_progress = 3; }
+message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
+                            uint32 best_level_index = 3; uint32 total_stars = 4;
+                            FightSummaryBin combat = 5; }
+message TowerProgressBin { uint32 floor_id = 1; uint32 level_index = 2; repeated TeamBin teams = 3;
+                           repeated uint32 buffs = 4; reserved 5; uint32 state = 6; }
+message TeamBin { repeated uint64 avatar_guids = 1; }
+```
+
+`FightSummaryBin` holds the official six pairs (most revealed, most kills, highest hit, most damage
+taken, most normal skills, most bursts) as `(avatar_id, value)`. A saved `InLevel` state loads as
+`TeamsChosen`: a logout inside a level abandons the attempt (no stars, run back to teams chosen),
+as official, since the official server tears the dungeon down on logout.
+
+## Events and intents
+
+- Published intents: `EnterTowerLevel`, `SurrenderTowerLevel` (executed by the seam into 050).
+- Consumed through the seam: `DungeonSettled` (as `on_dungeon_settled`), 050's
+  `TowerEnterFailed`.
+- Consumed directly: `PlayerEventKind::OpenStateChanged` for `open::TOWER`, `OpenStateId(42)`
+  (sends `TowerBriefDataNotify`).
+- Published events: none. Achievements and activities see tower progress through the watcher
+  reports and the quest trigger listed under settle.
+
+## Packets
+
+| Request | Response | Notes |
+|---|---|---|
+| `TowerAllDataReq` | `TowerAllDataRsp` | refresh first; `is_interact` sets `first_interact_done` |
+| `TowerTeamSelectReq` | `TowerTeamSelectRsp` | `TowerCurLevelRecordChangeNotify` first |
+| `TowerEnterLevelReq` | `TowerEnterLevelRsp` | the scene entry notifies of 050 precede the Rsp |
+| `TowerBuffSelectReq` | `TowerBuffSelectRsp` | |
+| `TowerSurrenderReq` | `TowerSurrenderRsp` | `TowerLevelEndNotify` (fail) precedes the Rsp |
+| `TowerGetFloorStarRewardReq` | `TowerGetFloorStarRewardRsp` | item notifies, record notify, Rsp |
+| `TowerRecordHandbookReq` | `TowerRecordHandbookRsp` | from `summaries` |
+
+Sent: `TowerBriefDataNotify` at login (031 burst, rank 2600) and on schedule change,
+`TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`, `TowerLevelEndNotify`. Not sent
+here: `TowerLevelStarCondNotify`, `TowerMiddleLevelChangeTeamNotify` (050).
+`TowerDailyRewardProgressChangeNotify` is never sent. `skip_floor_state` is always `NONE` (Data).
+
+## Data
+
+| Table | Source | 7.2 status |
+|---|---|---|
+| `TowerScheduleExcelConfigData` | excel | present, with real windows up to 2027-01 |
+| `TowerFloorExcelConfigData` | excel | present |
+| `TowerLevelExcelConfigData` | excel | present; `conds` read by 050 |
+| `TowerRewardExcelConfigData` | excel | present |
+| `TowerBuffExcelConfigData` | excel | present |
+| `TowerSkipFloorExcelConfigData` | excel | blocked: both fields obfuscated |
+| `TowerScheduleOverride` | overlay | optional, hand-authored |
+| `RewardExcelConfigData` | excel | present (017) |
+
+`scheduleRewards.minStarCount` has no named reward id; schedule star rewards are blocked.
+`commemorative_reward_id` is 0.
+
+## Tests
+
+Unit tests:
+
+- `schedule.rs`: `the_schedule_open_at_now_is_current`, `an_overlap_picks_the_higher_schedule_id`,
+  `no_schedule_is_current_after_the_last_close_time`, `next_change_is_the_current_close_time`,
+  `the_daily_rules_offset_shifts_every_window`, `floors_of_a_later_detail_open_at_its_own_time`,
+  `the_override_overlay_replaces_the_excel_window`, `a_floor_with_a_record_is_always_enterable`,
+  `a_floor_past_the_last_open_detail_is_not_open`,
+  `a_floor_needs_every_level_of_the_previous_floor_passed`,
+  `a_floor_needs_the_previous_floors_unlock_star_count`,
+  `six_stars_on_the_last_entrance_floor_open_the_first_schedule_floor`,
+  `the_entrance_is_finished_once_a_schedule_floor_has_a_record`.
+- `record.rs`: `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`,
+  `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`.
+- `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
+  `an_avatar_in_both_halves_is_refused`, `a_trial_avatar_is_refused`,
+  `team_select_resumes_at_the_first_level_below_three_stars`.
+- `settle.rs`: `stars_keep_the_best_bits_per_level`,
+  `the_chamber_reward_is_granted_once_per_schedule`, `a_failed_level_keeps_records`,
+  `clearing_level_three_names_the_next_open_floor`, `a_success_reports_finish_tower_level`.
+- `reward.rs`: `the_reward_group_row_wins_over_the_floor_row`,
+  `claiming_star_rewards_drains_every_reached_tier`, `a_claimed_tier_is_never_granted_twice`.
+- `persist.rs`: `tower_records_round_trip`, `a_saved_in_level_run_loads_as_teams_chosen`.
+
+In-game checks, recorded in the crate's `INDEX.md`:
+
+- [ ] **In-game:** open the Spiral Abyss menu at the teleporter; the current period, its end date
+  and the floors 9 to 12 lineup show, matching the 7.2 schedule for today.
+- [ ] **In-game:** pick two teams for floor 1 and enter; the chamber loads with the first team.
+  Picking the same character in both teams is refused by the client or the server.
+- [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear reward
+  and the floor shows three stars afterwards. Clear it again; no second first-clear reward.
+- [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
+  and the chest shows claimed after a relog.
+- [ ] **In-game:** surrender inside a chamber; the failure screen shows and the chamber can be
+  entered again.
+- [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
+  record whether the client offers floor 9 (AstaPS's rule) or keeps it locked (the official rule).
+- [ ] **In-game:** enter a chamber whose level lists buffs; record whether the client shows a
+  buff choice, and if it does, pick one and see it applied in the chamber.
+- [ ] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars
+  are recorded and the teams stay chosen.
+- [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
+  rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/tower/player_tower_comp.cpp` (`checkFloorEnterable`,
+  `isFinishEntranceFloor`, `checkAndRefreshTowerSchedule`,
+  `internalStartSchedule`, `internalFinishSchedule`, `selectTowerTeam`, `enterTowerLevelDungeon`,
+  `onDungeonSettle`, `updateTowerFloorRecordOnFinishLevel`, `getFloorStarReward`,
+  `composeSettleInfoOnFinishLevel`, `resetMirrorAvatarCurProp`), `gameserver/src/handler/` tower
+  handler, `hk4e_proto` `bin.server` `PlayerTowerCompBin`, `TowerCurLevelRecordBin`,
+  `TowerMonthlySummaryBin`.
+- Grasscutter: `src/main/java/emu/grasscutter/game/tower/TowerManager.java`,
+  `game/tower/TowerSystem.java`, `game/tower/TowerScheduleConfig.java`.
+- AstaPS: `src/main/java/emu/grasscutter/game/tower/TowerManager.java` (resume rule, star claim
+  loop, `canEnterScheduleFloor`: six stars on the last entrance floor),
+  `game/tower/TowerRewards.java` (reward group first), `game/tower/TowerSystem.java`
+  (schedule rotation), `src/test/java/emu/grasscutter/game/tower/TowerScheduleWindowTest.java`.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_tower.proto`, `retcode.proto`.
+- animegamedata2: `ExcelBinOutput/TowerScheduleExcelConfigData.json`, `TowerFloor`, `TowerLevel`,
+  `TowerReward`, `TowerBuff`, `TowerSkipFloor`.
+
+## Tasks
+
+- [ ] Create the crate and its `INDEX.md` entry; add the tower rows (with parsed open and close
+  instants) to `Area::Tower` in `open-shen-resources`, with row tests.
+- [ ] `schedule.rs`: tests, then `current`, `next_change`, `check_floor_enterable`,
+  `is_finished_entrance_floor`, the override overlay.
+- [ ] `record.rs`: refresh tests, then `refresh_schedule` and the schedule timer.
+- [ ] `team.rs`: tests, then `check_teams` and `TowerTeamSelectReq`.
+- [ ] `reward.rs`: tests, then lookups and `TowerGetFloorStarRewardReq`.
+- [ ] `progress.rs`, `settle.rs`: tests, then `EnterTowerLevel`, surrender, `on_dungeon_settled`.
+- [ ] Report to the lead for 032: the `EnterTowerLevel` executor (builds `TowerLevelPlan`), the
+  `SurrenderTowerLevel` executor, the `TowerEnterFailed` route and the `TowerSettle` mapping.
+- [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [ ] `persist.rs` with round trips; handbook handler; login notify through `login_notify` at
+  rank 2600.
+- [ ] Record the in-game items; full gate.
+
+## Open questions
+
+1. Recommended: keep AstaPS's corridor-to-spire rule (six stars on floor 8 open floor 9) as the
+   human expected, since the official `checkFloorEnterable` differs: it also requires every
+   chamber of floor 8 passed, so six stars from chambers 1 and 2 alone open floor 9 under
+   AstaPS's rule and not under the official one. Which rule should that step use? The
+   alternative is the official rule for every step, AstaPS's dropped; the in-game check above
+   shows what the 7.2 client expects.

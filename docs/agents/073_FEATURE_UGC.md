@@ -1,0 +1,159 @@
+# Human - UGC
+
+"UGC / custom dungeons, Limited-time activities, Recharge / payment"
+
+"World / player / features"
+
+---
+
+# Agent - UGC
+
+## Scope
+
+Builds `crates/open-shen-feature-ugc` as a stub: every request the client sends from the user
+generated content menus (music game beatmaps, the custom dungeon editor "Divine Ingenuity", and
+the newer UGC dungeon editor) gets an immediate, well-formed answer, so the client never waits on
+a response. Nothing is created, saved, shared or entered.
+
+Left to nobody yet: real UGC storage, sharing codes, recommendation lists and the dungeon editors.
+A future plan replaces this crate's handlers one by one; the request list below is its starting
+point.
+
+## Depends on
+
+- 020_ECS_CORE: `Plugin`, `Registrar::on_request`, `Registrar::on_player`, `HandlerCtx`,
+  `Outbox`, `Recipient`.
+- open-shen-player-core only for the dependency rule (a leaf depends on player-core); nothing of
+  it is called.
+- 003_TYPES: `Retcode`, whose constants are the generated proto names without `RETCODE_`
+  (`Retcode::SUCC`, `Retcode::UGC_NOT_OPEN`).
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-feature-ugc/
+  src/lib.rs        PLUGIN, the handler registrations
+  src/music.rs      UGC (music game and card) requests
+  src/custom.rs     custom dungeon requests
+  src/dungeon.rs    UGC dungeon requests
+```
+
+No components, no tables, no events. Each handler is a plain function from request to response:
+
+```rust
+fn get_recommend(_: &mut World, _: &HandlerCtx, req: GetRecommendCustomDungeonReq)
+    -> GetRecommendCustomDungeonRsp {
+    GetRecommendCustomDungeonRsp { retcode: Retcode::SUCC.into(), ..Default::default() }
+}
+```
+
+Two answer shapes (agent):
+
+- **Read requests** (lists, state checks, update checks) answer success with empty contents, so
+  the menu opens and shows nothing.
+- **Write and enter requests** answer the feature's "not open" retcode and echo the request's
+  identifying fields (type, guid, room id), so the client shows its own refusal message instead
+  of a spinner.
+
+### Answers
+
+| Request | Answer |
+|---|---|
+| `CheckUgcStateReq` | `SUCC` |
+| `CheckUgcUpdateReq` | `SUCC`, empty `update_ugc_guid_list`, echo `ugc_type` |
+| `GetUgcBriefInfoReq` | `UGC_BRIEF_NOT_FOUND`, echo type and guid |
+| `GetUgcReq` | `UGC_DATA_NOT_FOUND`, echo guid, type, usage |
+| `SaveUgcReq`, `PublishUgcReq`, `DelUgcReq` | `UGC_NOT_OPEN`, echo type and guid |
+| `GetCustomDungeonReq` | `SUCC`, empty `brief_list`, no ban |
+| `GetRecommendCustomDungeonReq`, `GetStoreCustomDungeonReq` | `SUCC`, empty list |
+| `SearchCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_FOUND` |
+| `EnterCustomDungeonReq`, `TryCustomDungeonReq`, `SaveCustomDungeonRoomReq`, `ChangeCustomDungeonRoomReq`, `PublishCustomDungeonReq`, `RemoveCustomDungeonReq`, `StoreCustomDungeonReq`, `LikeCustomDungeonReq`, `ReplayCustomDungeonReq`, `BackPlayCustomDungeonOfficialReq`, `ExitCustomDungeonTryReq`, `OutStuckCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_OPEN` |
+| `CheckUgcDungeonFeatureSwitchReq` | `SUCC` |
+| `GetUgcDungeonBriefListReq` | `SUCC`, empty lists, echo `get_brief_type` |
+| `UgcDungeonOpStarredDungeonReq`, `UgcDungeonOpStarredRoomReq` | `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`, echo fields |
+| every other `*Req` of `cmd_ugc_dungeon.proto` (enter, add, save, edit, publish, import, shop, tower, buff, chest, restart, switch room) | `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` |
+
+Login (`PlayerPhase::Login`, 031 burst): `UgcNotify` with `is_ugc_publish_feature_closed: true`
+and `is_ugc_link_button_feature_closed: true`, the rest false, and
+`UgcDungeonStarredDungeonAndRoomNotify` empty. The entry points open empty: the menu stays
+reachable, publishing and share links are hidden. If an in-game check shows a menu that waits on
+something the stub cannot answer, `UgcNotify.is_ugc_feature_closed` becomes `true` and the UGC
+entry points are hidden instead.
+`CustomDungeonOfficialNotify` is not sent: it describes official stages the player has played,
+and there are none.
+
+Which requests the 7.2 client sends when opening each menu is not captured anywhere locally.
+The in-game checks below find out; a request that turns out to be missing from the table is added
+with the same two rules. A request the base schema lacks (7.2 only) enters base when this plan's
+milestone is built, by 009's "Base gaps" hand edit under its recovered name or an Open Shen name
+recorded in 008's `names.toml`, and is then answered the same way.
+
+## Persistence
+
+None. The official `PlayerUgcCompBin` (60) and `PlayerCustomDungeonCompBin` (58) are not modelled;
+a stub has nothing to keep (agent).
+
+## Events and intents
+
+None.
+
+## Packets
+
+Handled with `on_request`: every request in the table. Sent: `UgcNotify` and
+`UgcDungeonStarredDungeonAndRoomNotify` at login. No ordering constraints: each response is the
+only packet its request causes.
+
+## Data
+
+None. The `Ugc*` and `UGC*` excel tables (31 in 7.2) are not read.
+
+## Tests
+
+One unit test file, `tests/answers.rs`, building the plugin into a test world and calling each
+handler:
+
+- `every_read_request_answers_success_with_empty_contents`
+- `every_write_request_answers_its_features_not_open_retcode`
+- `answers_echo_the_requests_identifying_fields`
+- `login_sends_ugc_notify_with_publishing_closed`
+
+In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
+
+- [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
+  empty and closes normally, with no endless loading indicator.
+- [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
+  it; it opens empty, and creating or entering a stage shows a refusal message.
+- [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
+  message, never hangs; note in this plan which requests the client sent (server log at `debug!`).
+  A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
+  check and see the entry hidden.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/ugc/player_ugc_comp.cpp`,
+  `gameserver/src/player/ugc/base_ugc.cpp`,
+  `gameserver/src/player/ugc/music_game_ugc.cpp`,
+  `gameserver/src/player/custom_dungeon/player_custom_dungeon_comp.cpp` (the requests and their
+  real flows, for the future plan), `hk4e_proto` `bin.server` `PlayerUgcCompBin`,
+  `PlayerCustomDungeonCompBin`.
+- AstaPS: `src/main/java/emu/grasscutter/server/packet/recv/HandlerCheckUgcStateReq.java`,
+  `HandlerCheckUgcUpdateReq.java`, `HandlerGetUgcBriefInfoReq.java`, `HandlerGetUgcReq.java`
+  (the same stub answers on 7.2).
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_ugc.proto`, `cmd_custom_dungeon.proto`,
+  `cmd_ugc_dungeon.proto`, `retcode.proto`.
+
+## Tasks
+
+- [ ] Create the crate with `PLUGIN` and add it to the workspace and `crates/INDEX.md`.
+- [ ] Write `tests/answers.rs` against `todo!()` handlers; watch it fail.
+- [ ] Implement the handlers in `music.rs`, `custom.rs`, `dungeon.rs` and the login notifies.
+- [ ] Add each 7.2-only request the in-game checks find to base (009's "Base gaps"), then answer
+  it by the two rules.
+- [ ] Record the in-game items in the crate's `INDEX.md`; full gate.
+- [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+
+## Open questions
+
+None.

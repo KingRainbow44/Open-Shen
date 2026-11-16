@@ -1,0 +1,855 @@
+# Human - Watcher
+
+"World / player / features"
+
+"Pure logic, outbox + events"
+
+"Drain to fixpoint after each handler"
+
+"Own schema, modelled on official"
+
+"Design fully, mark newer quests blocked"
+
+"World first"
+
+---
+
+# Agent - Watcher
+
+## Scope
+
+`crates/open-shen-player-watcher`: the generic progress engine every "do X, N times" goal runs on.
+Achievements, battle pass missions, activity watchers, world watchers, investigations, reunion
+and trial goals are all a `triggerConfig` (type and params) plus a `progress` target in their own
+tables; the official server runs them all through one `PlayerWatcherComp`. This plan covers that
+engine: watcher registration by owners, the input every event is turned into, the handler table
+keyed by trigger type, refreshable (state-driven) and client-reported watchers, global watchers
+with their predicates, push tips, stat collectors and record values, persistence, and the catalog
+of every trigger type with the event that feeds it and its stage.
+
+Left to owners: what a finished watcher grants and which notify shows it (achievement 067,
+activities 062, battle pass 064, exploration and investigations 069). Daily commissions do not use
+watchers in 3.4 (their `finishType` progress is 060's). The 7.2 data adds 329 trigger types after
+3.4. They follow the same rule as quest types (059): each is recovered from the 7.2 client and
+the 7.2 data where its meaning is unambiguous and runs as a handler marked `Recovered`; a type
+that cannot be recovered gets no handler, its watchers never progress, and `watcher-report` lists
+it. Nothing is guessed.
+
+## Depends on
+
+- 020_ECS_CORE, 021_ECS_PERSIST_MOVE: `Plugin`, `Registrar`, `emit`, `request`, `Outbox`,
+  `PlayerPhase`, `PersistEntry`, `changed_on_root`, `WallClock`, `GameData`, `GrantedAbilities`,
+  `AbilitySource`. Asked of 020 (agent): `AbilitySource::Watcher`.
+- 031_GAME_LOGIN_SAVE: `LoginRank` 2400 (Watcher: `WatcherAllDataNotify`, `PushTipsAllDataNotify`).
+- 054_PLAYER_BASIC: `PlayerEvent`, `PlayerEventKind`, `DailyRules`.
+- 055_PLAYER_ITEM: `ItemStacks::count`, `item::grant`, `ActionReason::PUSH_TIPS_REWARD`.
+- 056_PLAYER_AVATAR: `avatar::count`. 057_PLAYER_TEAM_PROGRESS:
+  `team::current_avatar(&World, Entity) -> Option<Guid>`.
+- 045_WORLD_ABILITY_ACTIONS: `WatcherFinished { uid, watcher_id }` from `ServerFinishWatcherMixin`,
+  routed by 032 to `finish`.
+- 032_GAME_SEAM: routes from world, quest and 060 events into `WatcherEvent` (below); quest and
+  watcher are peers, so quest-fed triggers also cross the seam.
+- 017_RESOURCES_TABLES: every table with a `triggerConfig` and `WatcherTriggerType` (every 7.2
+  name, string-parsed, `TypeName`, as 058's quest enums).
+- Names other plans already use for this crate, kept: 062's `WatcherId` (now a struct carrying
+  a `WatcherKind`, below), `WatcherConfig`, `add`, `remove`, `progress`,
+  `WatcherProgress { cur, total, .. }`,
+  `WatcherProgressed { uid, watcher_id, cur, total, .. }` (the bool `finished` becomes
+  `status: WatcherStatus`, which 062 and 067 match on); 068's and 070's
+  `report(&mut World, Entity, WatcherTriggerType, param: u32, delta: u32)`.
+
+## Design
+
+### Module layout
+
+```
+crates/open-shen-player-watcher/
+  Cargo.toml        deps: open-shen-ecs, open-shen-player-core, open-shen-resources,
+                    open-shen-types, bevy_ecs, open-shen-protobuf, thiserror, tracing
+  proto/save.proto  WatcherCompBin
+  src/lib.rs        PLUGIN, re-exports
+  src/state.rs      Watchers, WatcherState, WatcherProgress, WatcherIndex
+  src/api.rs        add, remove, progress, report, report_with
+  src/input.rs      WatcherEvent and its kinds
+  src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
+  src/table/        quest.rs item.rs avatar.rs scene.rs combat.rs dungeon.rs client.rs
+  src/stats.rs      Window, ReactionStats, SkillStats, Records
+  src/global.rs     global watchers and predicates
+  src/push_tips.rs  PushTips, read and reward handlers
+  src/client.rs     WatcherEventNotify, WatcherEventTypeNotify, WatcherEventStageNotify
+  src/persist.rs    the PersistEntry
+  src/report.rs     WatcherReport, report()
+```
+
+### Configs and state
+
+```rust
+/// The table a watcher row comes from. Saved by code: never renumber.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum WatcherKind {
+    Achievement = 1,      // AchievementExcelConfigData (067)
+    Activity = 2,         // NewActivityWatcherConfigData (062)
+    BattlePass = 3,       // BattlePassMissionExcelConfigData (064)
+    Investigation = 4,    // InvestigationTargetConfigData (069)
+    Global = 5,           // GlobalWatcherConfigData (this crate)
+    World = 6,            // WorldWatcherConfigData (062)
+    H5Activity = 7,       // H5ActivityWatcherExcelConfigData (062)
+    Reunion = 8,          // ReunionWatcherExcelConfigData (062)
+    ReunionV2 = 9,        // ReunionV2WatcherExcelConfigData (062)
+    MpPlay = 10,          // MpPlayWatcherConfigData (062)
+    TrialAvatar = 11,     // TrialAvatarActivityDataExcelConfigData (062)
+    Beyond = 12,          // the Beyond* watcher tables (062)
+}
+
+/// A row id is unique only inside its table, so the key carries the table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WatcherId { pub kind: WatcherKind, pub id: u32 }
+impl WatcherId { pub const fn new(kind: WatcherKind, id: u32) -> Self; }
+
+/// The shared `triggerConfig` plus `progress` of every watcher table row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WatcherConfig {
+    pub trigger: TypeName<WatcherTriggerType>,
+    pub params: [Box<str>; 5],       // paramList, empty strings for unused slots
+    pub progress: u32,               // target, at least 1
+}
+
+pub struct WatcherProgress { pub cur: u32, pub total: u32, pub status: WatcherStatus }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WatcherStatus { InProgress, Finished }
+
+pub(crate) struct WatcherState {
+    pub config: Arc<WatcherConfig>,
+    pub cur: u32,
+    pub done: Done,
+}
+pub enum Done { No, Yes }
+
+#[derive(Component, Default)]
+pub struct Watchers {
+    pub(crate) active: BTreeMap<WatcherId, WatcherState>,
+    pub(crate) dormant: BTreeMap<WatcherId, u32>,          // saved progress not yet re-added
+    pub(crate) records: Records,
+}
+
+#[derive(Component, Default)]
+pub(crate) struct WatcherIndex(BTreeMap<WatcherTriggerType, BTreeSet<WatcherId>>);
+```
+
+`WatcherStatus` is `Finished` exactly when the internal `done` is `Yes`.
+
+### Owner API (`api.rs`)
+
+```rust
+/// Idempotent: a second add with the same config keeps progress; a different config for a live
+/// key is an error! and ignored.
+pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig);
+pub fn remove(world: &mut World, player: Entity, id: WatcherId);
+pub fn progress(world: &World, player: Entity, id: WatcherId) -> Option<WatcherProgress>;
+/// Leaf entry for the common case: one param slot compared, progress added.
+pub fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, param: u32,
+              delta: u32);
+/// Leaf entry for anything richer: the leaf supplies the match over its own input type.
+pub fn report_with<T>(world: &mut World, player: Entity, kind: WatcherTriggerType, input: &T,
+                      matcher: fn(&WatcherConfig, &T) -> Option<Step>);
+
+/// Official `ServerFinishWatcher`: finishes a live watcher whatever its progress; unknown ids
+/// are ignored at `debug!`.
+pub fn finish(world: &mut World, player: Entity, id: WatcherId);
+/// For the ability mixin, which names a bare row id: finishes every live watcher with that id.
+pub fn finish_raw(world: &mut World, player: Entity, id: u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step { Add(u32), Set(u32), Max(u32) }
+```
+
+Ids on the wire are bare `u32` row ids (`WatcherAllDataNotify`, `WatcherChangeNotify`, the
+client's reports). The official server kept one id space across tables; 7.2 tables reuse ids, so
+the key here carries the kind and the wire uses `id.id`. Only client-mode watchers ever reach the
+wire, and 018's pack validation reports a bare id shared by two client-mode rows of different
+kinds, the one case where the wire would be ambiguous.
+
+`add` (official `addWatcher`): move saved progress from `dormant` when present; index it; for a
+refreshable kind evaluate it at once; for a client kind with an ability param grant the ability
+(below) and send `WatcherChangeNotify { new_watcher_list: [id] }` when the client must report it.
+`remove` (official `delWatcher`) undoes each step and drops the progress.
+
+Owners re-add their watchers on `PlayerPhase::Login` before rank 2400 runs (all owners' login
+hooks run before the burst, 031). A saved watcher no owner re-adds stays dormant and is saved
+again, so a feature switched off keeps its players' progress (agent).
+
+### The input enum problem
+
+The official server subscribes each watcher class to one event type of a global event bus that
+every component publishes on. Here, the crate cannot name world or leaf events (DAG), and one
+enum of every event would have to live below all of them. Solution (agent):
+
+1. Core events this crate can name get typed variants of `WatcherEvent`: everything from
+   player-core (direct subscriber), and the world and quest facts 032 routes in as plain data.
+2. Leaves call `report` or `report_with` themselves, after their own event, the same way the
+   official features call `PlayerWatcherComp::trigger*` (`triggerDoneTowerStars`,
+   `triggerSkilledAtRecipe`, about 90 such entry points in 3.4). The leaf owns the match, so the
+   watcher crate needs no type from it and no trait.
+
+```rust
+/// Built by this crate from PlayerEvent and by 032 routes from world, quest and 060 events.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WatcherEvent {
+    QuestFinished { quest_id: QuestId },
+    ParentQuestFinished { main_id: MainQuestId },
+    QuestGlobalVar { key: u32, value: i32 },
+    TalkFinished { talk_id: TalkId },
+    DailyTaskFinished { task_id: u32 },
+    DailyTaskVar { task_id: u32, index: u32, value: i32 },
+    MainCoopSavePoint { coop_id: u32, point: u32, vars: Vec<(u32, i32)> },
+    ItemsObtained { items: Vec<ItemCount> },
+    ItemsLost { items: Vec<ItemCount> },
+    ItemUsed { item_id: ItemId, count: u32 },
+    Login { daily: DayCount },
+    LevelUp { level: u32 },
+    AvatarChanged { avatar_id: AvatarId, change: AvatarChange },
+    EquipChanged { item_id: ItemId, change: EquipChange },
+    PointUnlocked { scene_id: SceneId, point_id: PointId },
+    AreaUnlocked { scene_id: SceneId, area_id: u32 },
+    GroupPlayerAction { group_id: GroupId, param: [u32; 3] },
+    ChallengeFinished { challenge_id: u32, success: Outcome, time_cost_s: u32 },
+    ChestOpened { gadget_id: GadgetId, kind: u32 },
+    Gathered { gadget_id: GadgetId, item_id: ItemId, coop: Coop },
+    GadgetInteracted { gadget_id: GadgetId, kind: u32 },
+    MonsterKilled { monster_id: MonsterId, category: u32, area: u32, coop: Coop },
+    BossKilledByHate { monster_id: MonsterId },
+    AvatarKilled { by_monster: Option<MonsterId>, by_ability: Option<AbilityHash> },
+    SceneEntered { scene_id: SceneId },
+    ClimateAreaEntered { area_id: u32 },
+    Reaction { reaction: u32, kill: Kill, damage: f32, at_ms: u64 },
+    SkillCast { skill_id: u32, energy: Energy, at_ms: u64 },
+    Hurt { by_ability: Option<AbilityHash>, at_ms: u64 },
+    AbilityState { state: u32, active: Active, at_ms: u64 },
+    Motion { kind: MotionKind, duration_ms: u64, distance: f32 },
+    CriticalDamage { damage: f32 },
+    DungeonSettled { dungeon_id: DungeonId, success: Outcome, same_element: SameElement,
+                     coop: Coop, first_pass: FirstPass },
+    ScenePlaySettled { play_id: u32, success: Outcome },
+}
+pub enum Outcome { Success, Fail }
+pub enum Coop { Alone, WithOthers }
+pub enum MotionKind { Dash, Climb, Fly }
+// AvatarChange, EquipChange, Kill, Energy, Active, SameElement, DayCount, FirstPass: small
+// enums with one variant per official event this crate folds into them.
+
+/// The seam and this crate's own subscriber call this.
+pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent);
+```
+
+### Handler table (`table.rs`)
+
+```rust
+pub struct TriggerHandler {
+    pub kind: WatcherTriggerType,
+    pub provenance: Provenance,      // Official (3.4 class) or Recovered (post-3.4, below)
+    pub mode: TriggerMode,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provenance { Official, Recovered }
+
+pub enum TriggerMode {
+    /// Progress steps when a matching event arrives (official ServerWatcher::tryUpdateProgress).
+    Event { on: EventKind, step: fn(&WatcherConfig, &WatcherEvent) -> Option<Step> },
+    /// Progress is recomputed from state on add and on each listed event kind
+    /// (official RefreshableServerWatcher, 86 classes in 3.4).
+    State { on: &'static [EventKind], eval: fn(&World, Entity, &WatcherConfig) -> u32 },
+    /// Only the client moves it (official ClientWatcher, 13 trigger types in 3.4).
+    Client,
+    /// A leaf reports it through report or report_with; no event here.
+    Leaf,
+}
+
+pub(crate) static HANDLERS: &[TriggerHandler];     // sorted by kind, test-checked
+pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler>;
+```
+
+`feed` looks up `EventKind -> kinds -> WatcherIndex -> ids`, runs `step` for each, applies the
+step capped at `progress`, and on any change emits `WatcherProgressed`. A `report` call runs the
+same path for one kind, with the default matcher: config param 0 empty or equal to `param`,
+`Step::Add(delta)`. A kind with no entry, or a `Leaf` kind reported by nobody, never progresses.
+
+Step application (agent, verify `BaseWatcher::setProgress` users): `Add` saturates at the
+target; `Set` replaces; `Max` keeps the larger (record values). Once `cur >= progress` the watcher
+is `Done::Yes`; further events are ignored, and owners with `isDeleteWatcherAfterFinish` call
+`remove` themselves.
+
+Param matching follows each official class: most compare param 0 with the event's id, `_AND` and
+`_OR` kinds read param 0 as a comma list (all or any of the ids, `FINISH_QUEST_AND` counts each
+listed quest once), area kinds compare param 1. Each handler file transcribes its classes'
+`tryUpdateProgress` with one test per class.
+
+### Client-reported watchers (`client.rs`)
+
+Client progress is trusted, as the 3.4 server trusted it: only tutorials and a few achievements
+use client-mode triggers, and the server has no way to recompute them.
+
+- `WatcherEventNotify { watcher_id, add_progress }`: every active watcher whose `id.id` is
+  `watcher_id` and whose handler is `Client` steps by `Step::Add(add_progress)`; none found is
+  dropped at `debug!` (official "watcher not exist or is server trigger").
+- `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }`: every active
+  `Client` watcher of that type whose params equal `param_list` steps by `add_progress`.
+- `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
+  (agent, verify `onWatcherEventStageNotify`).
+- Client watchers whose type is `COMBAT_CONFIG_COMMON` name `ability:modifier` in param 0; while
+  such a watcher is active its ability is in the player's `GrantedAbilities` under
+  `AbilitySource::Watcher`, which world-ability turns into the level ability the client watches
+  (agent, verify `processAbilityGroupOnAddWatcher`).
+- `WatcherAllDataNotify { watcher_list }` at login lists every active client-mode watcher;
+  `WatcherChangeNotify { new_watcher_list, removed_watcher_list }` on add and remove.
+
+### Global watchers and push tips (`global.rs`, `push_tips.rs`)
+
+Global watchers are owned by this crate: the 973 rows of `GlobalWatcherConfigData` (120
+`isDisuse`, skipped).
+
+1. At `PlayerPhase::Login` and when a predicate input changes (quest finished, GCG level, current
+   avatar), each row whose `predicateConfigs` all hold is added as
+   `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`).
+   Predicates: `PREDICATE_QUEST_FINISH` (72 uses), `PREDICATE_CURRENT_AVATAR` (3),
+   `PREDICATE_GCG_LEVEL` (2); a row with an unknown predicate stays off. The quest and GCG facts
+   arrive through the seam as `WatcherEvent::QuestFinished` and a `GlobalFacts` component the seam
+   writes (agent).
+2. A finished global watcher is recorded in `finished_global` and removed; every
+   `PushTipsConfigData` row with its `watcherId` (1,826 rows) goes to `PushTipsState::Start`, sent
+   in `PushTipsChangeNotify` (official `finishGlobalWatcher`, `internalAddPushTips`).
+3. `PushTipsReadFinishReq { push_tips_id }`: `Start` to `Read`; response after the change notify.
+4. `GetPushTipsRewardReq { push_tips_id_list }`: each `Read` (or `Start`) tip with a `rewardId`
+   grants it once with `PUSH_TIPS_REWARD` and moves to `Finish`; the rest are skipped; response
+   lists the tips granted.
+
+```rust
+pub enum PushTipsState { None = 0, Start = 1, Read = 2, Finish = 3 }
+#[derive(Component, Default)]
+pub struct PushTips(BTreeMap<u32, PushTipsState>);
+```
+
+### Stat collectors and records (`stats.rs`)
+
+Some triggers count events inside a time window (official `ElementReactionStatCollector`,
+`SkillStatCollector`, the `TimeInterval*` events):
+
+```rust
+/// Entries older than `window_ms` before the newest are dropped on every add.
+pub struct Window { window_ms: u64, entries: VecDeque<(u64, f32)> }
+impl Window {
+    pub fn add(&mut self, at_ms: u64, value: f32);
+    pub fn count(&self) -> usize;
+    pub fn sum(&self) -> f32;
+}
+pub(crate) struct ReactionStats(BTreeMap<(WatcherId, u32), Window>);
+pub(crate) struct SkillStats(BTreeMap<WatcherId, Window>);
+#[derive(Default)]
+pub struct Records { pub max_critical_damage: f32, pub max_dash_ms: u64, pub max_fly_ms: u64,
+                     pub max_fly_distance: f32 }
+```
+
+The window length and threshold come from the watcher's params (for example
+`ELEMENT_REACTION_TIMELIMIT_KILL_NUM`: reaction type, seconds, count). Windows are runtime only
+and use the event's world time (`at_ms`), never the wall clock, so a paused game does not expire
+them. Records are saved and fed `Step::Max`.
+
+### Orderings
+
+Within one settle: the owner's notify for a watcher (for example 067's achievement update) comes
+after the event that moved it, since `WatcherProgressed` is emitted inside the same drain;
+`WatcherChangeNotify` precedes any `WatcherEventNotify` the client could send for the new id;
+`PushTipsChangeNotify` follows the event that finished the global watcher.
+
+### Catalog
+
+Stage is when the event's source exists. A watcher progresses only once its owner exists too, so
+achievements start at 067's milestone even when their triggers are M5; global watchers and push
+tips (tutorial tips) are this crate's own and start at M5.
+
+#### 3.4 triggers fed by core events (148 official events, 3,770 rows)
+
+| Official event | 7.2 uses | Triggers (7.2 uses) | Source here | Stage |
+|---|---|---|---|---|
+| `FinishQuestEvent` | 779 | `FINISH_QUEST_AND` 584, `FINISH_QUEST_OR` 195 | 058 `QuestStateChanged` (route) | M5 |
+| `GroupMarkPlayerActionEvent` | 619 | `GROUP_NOTIFY` 619 | 046 `GroupPlayerAction` from ScriptLib `MarkPlayerAction` (route; assumed) | M5 |
+| `ObtainItemEvent` | 378 | `OBTAIN_MATERIAL_NUM` 356, `OBTAIN_ITEM_NUM` 13, `POSSESS_MATERIAL_NUM` 6, `OBTAIN_RELIQUARY_NUM` 3 | 054 `ItemsObtained` | M5 |
+| `FinishParentQuestEvent` | 236 | `FINISH_PARENT_QUEST_AND` 208, `FINISH_PARENT_QUEST_OR` 28 | 058 `ParentQuestStateChanged` (route) | M5 |
+| `DungeonChallengeSuccessEvent` | 199 | `FINISH_CHALLENGE` 199 | 047 `ChallengeFinished` (route) | M5 |
+| `LoseItemEvent` | 107 | `COST_MATERIAL` 107 | 054 `ItemsLost` | M5 |
+| `ChestOpenEvent` | 89 | `OPEN_WORLD_CHEST` 78, `OPEN_CHEST_WITH_GADGET_ID` 11 | 048 `ChestOpened` (route) | M5 |
+| `RoundMonsterDieEvent` | 89 | `MONSTER_DIE` 71, `MONSTER_CATEGORY_DIE` 12, `KILL_MONSTER_IN_AREA` 6 | 049 `KillMonster` (route) | M5 |
+| `PlayerLoginEvent` | 62 | `LOGIN` 50, `ACCUMULATE_DAILY_LOGIN` 12 | `PlayerPhase::Login` hook | M5 |
+| `UnlockTransPointEvent` | 45 | `UNLOCK_TRANS_POINT` 31, `UNLOCK_SPECIFIC_TRANS_POINT` 14 | 054 `PointUnlocked` | M5 |
+| `ChallengeFinishEvent` | 44 | `FINISH_CHALLENGE_LEFT_TIME` 31, `FINISH_CHALLENGE_IN_DURATION` 10, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` 3 | 047 `ChallengeFinished` (route) | M5 |
+| `UseElementEnergyItemEvent` | 41 | `ELEMENT_BALL` 41 | 042 energy orb pickup (route; assumed event) | M5 |
+| `UnlockAreaEvent` | 38 | `UNLOCK_AREA` 38 | 054 `AreaUnlocked` | M5 |
+| `AvatarPromoteEvent` | 33 | `AVATAR_PROMOTE_EXCLUDING_PLAYER` 25, `AVATAR_PROMOTE` 8 | 054 `AvatarPromoted` | M5 |
+| `ElementReactionStatUpdateEvent` | 27 | `ELEMENT_REACTION_TIMELIMIT_KILL_NUM` 21, `ELEMENT_REACTION_TIMELIMIT_NUM` 6, `ELEMENT_REACTION_TIMELIMIT_DAMAGE_NUM` 0 | stat collector, fed by 043 reactions (route) | M5 |
+| `InteractConsumeGadgetEvent` | 27 | `UNLOCK_GATE_TEMPLE` 26, `INTERACT_GADGET_WITH_INTERACT_ID` 1 | 048 `GadgetInteracted` (route) | M5 |
+| `MonsterBeKilledByHateListEvent` | 25 | `BATTLE_FOR_MONSTER_DIE_OR` 14, `BATTLE_FOR_MONSTER_DIE_AND` 11 | 049 `BossKilledByHate` (route) | M5 |
+| `KillMonsterEvent` | 16 | `KILL_GROUP_MONSTER` 14, `KILL_GROUP_SPECIFIC_MONSTER` 2 | 049 `KillMonster` (route) | M5 |
+| `WeaponLevelupEvent` | 16 | `SPECIFIED_WEAPON_UPGRADE` 10, `WEAPON_UPGRADE` 6 | 054 `WeaponUpgraded` | M5 |
+| `ReliquaryLevelupEvent` | 15 | `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 8, `RELIQUARY_UPGRADE` 7 | 054 `RelicUpgraded` | M5 |
+| `AvatarExpeditionFinishEvent` | 13 | `AVATAR_EXPEDITION` 13 | 054 `ExpeditionFinished` | M5 |
+| `QuestGlobalVarUpdateEvent` | 13 | `QUEST_GLOBAL_VAR_EQUAL` 13 | 058 `QuestGlobalVarChanged` (route) | M5 |
+| `ReliquaryAddExpEvent` | 10 | `ANY_RELIQUARY_UPGRADE` 7, `ANY_RELIQUARY_UPGRADE_NUM` 3 | 054 `RelicUpgraded` | M5 |
+| `PlayerWorldLevelLimitUpEvent` | 9 | `WORLD_LEVEL_UP` 9 | 054 `WorldLevelChanged` | M5 |
+| `WorldGatherEvent` | 9 | `WORLD_GATHER` 9 | 048 `Gathered` (route) | M5 |
+| `WeaponAddExpEvent` | 8 | `ANY_WEAPON_UPGRADE_NUM` 8 | 054 `WeaponUpgraded` | M5 |
+| `WeaponPromoteEvent` | 8 | `WEAPON_PROMOTE` 8 | 054 `WeaponPromoted` | M5 |
+| `ElementTypeChangeEvent` | 6 | `ELEMENT_TYPE_CHANGE` 6 | 054 `SkillDepotChanged` | M5 |
+| `TimeIntervalAbilityStateEvent` | 6 | `CUR_AVATAR_ABILITY_STATE` 6 | 044 `AbilityStateChanged` window (route) | M5 |
+| `UseItemEvent` | 6 | `USE_ITEM` 6 | 054 `ItemUsed` | M5 |
+| `AvatarLevelupEvent` | 5 | `AVATAR_UPGRADE` 5 | 054 `AvatarLevelUp` | M5 |
+| `CombatMulticondConfigCommonEvent` | 5 | `COMBAT_MULTICOND_CONFIG_COMMON` 5 | client report (`WatcherEventTypeNotify`) | M5 |
+| `KilledBySpecificAbilityEvent` | 5 | `KILLED_BY_SPECIFIC_ABILITY` 5 | 043 `CreatureDied { attack_tag: Option<Arc<str>>, .. }`, matched on the tag (route) | M5 |
+| `WeaponAwakenEvent` | 4 | `SPECIFIED_WEAPON_AWAKEN` 4 | 054 `WeaponRefined` | M5 |
+| `WearOrTakeOffEquipEvent` | 4 | `RELIQUARY_SET_NUM` 3, `WEAR_RELIQUARY` 1 | 054 `EquipChanged` | M5 |
+| `AbilityStatePassTimeEvent` | 3 | `ABILITY_STATE_PASS_TIME` 3 | 044 `AbilityStateChanged` (route) | M5 |
+| `FetterLevelUpdateEvent` | 3 | `FETTER_LEVEL_AVATAR_NUM` 3 | 054 `FetterLevelUp` | M5 |
+| `KilledByCertainMonsterEvent` | 3 | `KILLED_BY_CERTAIN_MONSTER` 3 | 043 `AvatarDied { killer: Option<Entity>, .. }`, the killer's monster id (route) | M5 |
+| `PlayerLevelupEvent` | 3 | `PLAYER_LEVEL` 3 | 054 `LevelUp` | M5 |
+| `RecordMaxCriticalDamageUpdateEvent` | 3 | `MAX_CRITICAL_DAMAGE` 3 | record value, fed by 043 `CreatureDamaged` (route) | M5 |
+| `PlatformStartMoveEvent` | 2 | `PLATFORM_START_MOVE` 2 | 048 platform start (route; assumed) | M5 |
+| `PostEnterSceneEvent` | 2 | `ENTER_SCENE_NOT_DUNGEON` 2 | 041 `SceneEnterDone` (route) | M5 |
+| `AvatarSkillOrProudSkillLevelupEvent` | 1 | `UPGRADE_TALENT` 1 | 054 `SkillUpgraded` | M5 |
+| `CompleteTalkEvent` | 1 | `TALK_NUM` 1 | 060 `TalkFinished` (route) | M5 |
+| `EnterClimateAreaEvent` | 1 | `ENTER_CLIMATE_AREA` 1 | 039 `WorldAreaEntered` (route) | M5 |
+| `EnvAnimalEvent` | 1 | `CAPTURE_ENV_ANIMAL_REACH_NUM` 1 | 049 animal event (route; assumed) | M5 |
+| `FullSatiationEvent` | 1 | `FULL_SATIATION_TEAM_AVATAR_NUM` 1 | 056 satiation (assumed event) | M5 |
+| `GadgetInteractableEvent` | 1 | `GADGET_INTERACTABLE` 1 | 048 `GadgetInteracted` (route) | M5 |
+| `KillGadgetsBySpecificSkillEvent` | 1 | `KILL_GADGETS_BY_SPECIFIC_SKILL` 1 | 043 `CreatureDied` with its `attack_tag` (route) | M5 |
+| `RecordMaxDashTimeUpdateEvent` | 1 | `MAX_DASH_TIME` 1 | record value, fed by motion (route; assumed) | M5 |
+| `RecordMaxFlyMapDistanceUpdateEvent` | 1 | `MAX_FLY_MAP_DISTANCE` 1 | record value, fed by motion (route; assumed) | M5 |
+| `RecordMaxFlyTimeUpdateEvent` | 1 | `MAX_FLY_TIME` 1 | record value, fed by motion (route; assumed) | M5 |
+| `ShieldSourceNumUpdateEvent` | 1 | `SHIELD_SOURCE_NUM` 1 | 044 ability state (route) | M5 |
+| `SitDownEvent` | 1 | `SIT_DOWN_IN_POINT` 1 | 048 `GadgetInteracted` seat (route) | M5 |
+| `SkillStatUpdateEvent` | 1 | `USE_ENERGY_SKILL_NUM_TIMELIMIT` 1 | stat collector, fed by 043 `SkillCast` (route) | M5 |
+| `TeleportWithCertainPortalEvent` | 1 | `TELEPORT_WITH_CERTAIN_PORTAL` 1 | 041 transfer (route; assumed) | M5 |
+| `TimeIntervalClimbEvent` | 1 | `CLIMB` 1 | 040 motion window (route; assumed) | M5 |
+| `TimeIntervalDashEvent` | 1 | `DASH` 1 | 040 motion window (route; assumed) | M5 |
+| `TimeIntervalFlyEvent` | 1 | `FLY` 1 | 040 motion window (route; assumed) | M5 |
+| `TimeIntervalHurtByAbilityEvent` | 1 | `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` 1 | 043 `CreatureDamaged` window (route) | M5 |
+| `TimeIntervalHurtEvent` | 1 | `CUR_AVATAR_HURT` 1 | 043 `CreatureDamaged` window (route) | M5 |
+| `UnlockScenePointEvent` | 1 | `UNLOCK_SCENE_POINT` 1 | 054 `PointUnlocked` | M5 |
+| `AvatarExpeditionStartEvent` | 0 | `START_AVATAR_EXPEDITION` 0 | 054 `ExpeditionStarted` | M5 |
+| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained` | M5 |
+| `DailyTaskRewardEvent` | 40 | `DAILY_TASK` 40 | 060 `DailyTaskFinished` (route) | M5+ |
+| `MainCoopSavePointAndEvent` | 37 | `MAIN_COOP_SAVE_POINT_AND` 37 | 060 `MainCoopSavePoint` (route) | M5+ |
+| `DailyTaskVarUpdateEvent` | 7 | `DAILY_TASK_VAR_EQUAL` 7 | 060 `DailyTaskVarChanged` (route) | M5+ |
+| `MainCoopVarEqualEvent` | 2 | `MAIN_COOP_VAR_EQUAL` 2 | 060 `MainCoopSavePoint` vars (route) | M5+ |
+| `MainCoopSavePointOrEvent` | 1 | `MAIN_COOP_SAVE_POINT_OR` 1 | 060 `MainCoopSavePoint` (route) | M5+ |
+| `MpKillMonsterNumEvent` | 61 | `MP_KILL_MONSTER_NUM` 54, `MP_KILL_MONSTER_ID_NUM` 7 | 049 `KillMonster` in co-op (route) | M6 |
+| `MpAreaGatherTimesEvent` | 3 | `STEAL_FOOD_TIMES` 3 | 048 `Gathered` in co-op (route) | M6 |
+| `FinishDungeonEvent` | 71 | `FINISH_DUNGEON` 61, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` 6, `TAKE_DUNGEON_FIRST_PASS_REWARD` 4, `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` 0 | 050 `DungeonSettled` (route) | M7 |
+| `DoneTowerStarsEvent` | 42 | `TOWER_STARS_NUM` 41, `DONE_TOWER_STARS` 1 | 070 `report` | M7 |
+| `FinishTowerLevelEvent` | 11 | `FINISH_TOWER_LEVEL` 11 | 070 `report` | M7 |
+| `WeeklyBossKillEvent` | 9 | `WEEKLY_BOSS_KILL` 9 | 050 `DungeonSettled` (route) | M7 |
+| `DoneTowerUnhurtEvent` | 3 | `DONE_TOWER_UNHURT` 3 | 070 `report` | M7 |
+| `MpDungeonSucceedEvent` | 3 | `MP_DUNGEON_TIMES` 3 | 050 `DungeonSettled` with players (route) | M7 |
+| `BossChestTakeEvent` | 2 | `WORLD_BOSS_REWARD` 2 | 048 `ChestOpened` boss chest (route) | M7 |
+| `DoneDungeonWithSameElementAvatarsEvent` | 1 | `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 1 | 050 `DungeonSettled` (route) | M7 |
+| `DoneTowerGadgetUnhurtEvent` | 1 | `DONE_TOWER_GADGET_UNHURT` 1 | 070 `report` | M7 |
+| `DungeonEntryChangeToBeExploredEvent` | 1 | `DUNGEON_ENTRY_TO_BE_EXPLORED` 1 | 050 entry state (route) | M7 |
+| `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report` | M8+ |
+| `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
+| `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report` | M8+ |
+| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
+| `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report` | M8+ |
+| `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
+| `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report` | M8+ |
+| `CityLevelupEvent` | 13 | `CITY_LEVEL_UP` 13 | 069 `report` | M8+ |
+| `PlayerBuyShopEvent` | 11 | `BUY_SHOP_GOODS_COUNT` 6, `BUY_SHOP_GOODS` 3, `BUY_SHOP_GOODS_AND` 1, `BUY_SHOP_ITEM_ID` 1 | 064 `report` | M8+ |
+| `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report` | M8+ |
+| `CustomDungeonOfficialCoinEvent` | 10 | `CUSTOM_DUNGEON_OFFICIAL_COIN` 10 | 073 `report` | M8+ |
+| `HomeCoinEvent` | 10 | `HOME_COIN` 10 | 075 `report` | M8+ |
+| `HomeFieldGatherEvent` | 9 | `HOME_FIELD_GATHER_COUNT` 9 | 075 `report` | M8+ |
+| `FishingSuccEvent` | 8 | `FISHING_SUCC_NUM` 8 | 069 `report` | M8+ |
+| `FurnitureMakeEvent` | 8 | `FURNITURE_MAKE` 8 | 075 `report` | M8+ |
+| `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report` | M8+ |
+| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report` | M8+ |
+| `HomeLevelEvent` | 7 | `HOME_LEVEL` 7 | 075 `report` | M8+ |
+| `OpenBlossomChestEvent` | 7 | `OPEN_BLOSSOM_CHEST` 7 | 069 `report` | M8+ |
+| `PlayerCombineEvent` | 7 | `COMBINE_ITEM` 6, `DO_COMBINE` 1 | 068 `report` | M8+ |
+| `UnlockFurnitureEvent` | 7 | `UNLOCK_FURNITURE_COUNT` 7 | 075 `report` | M8+ |
+| `GCGAddCardEvent` | 6 | `GCG_OBTAIN_CARD` 3, `GCG_OBTAIN_CHARACTER_CARD` 3 | 074 `report` | M8+ |
+| `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
+| `HomeAvatarTalkEvent` | 6 | `HOME_AVATAR_TALK_FINISH_ALL_COUNT` 6, `HOME_AVATAR_TALK_FINISH_COUNT` 0 | 075 `report` | M8+ |
+| `OfficialCustomDungeonFinishEvent` | 6 | `FINISH_CUSTOM_DUNGEON_OFFICIAL` 6 | 073 `report` | M8+ |
+| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | 069 `report` | M8+ |
+| `CityReputationFinishRequest` | 5 | `CITY_REPUTATION_FINISH_REQUEST` 5 | 069 `report` | M8+ |
+| `CityReputationLevelup` | 5 | `CITY_REPUTATION_LEVEL` 5 | 069 `report` | M8+ |
+| `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report` | M8+ |
+| `UnlockRecipeEvent` | 5 | `UNLOCK_RECIPE` 4, `UNLOCK_SPECIFIC_RECIPE_OR` 1 | 068 `report` | M8+ |
+| `GalleryTimeUpEvent` | 4 | `BOUNCE_CONJURING_FINISH_COUNT` 4 | 051 `GallerySettled` (route) | M8+ |
+| `EnterVehicleEvent` | 3 | `ENTER_VEHICLE` 3 | 051 vehicle (route; assumed) | M8+ |
+| `HomeAvatarShowInEvent` | 3 | `HOME_AVATAR_IN_COUNT` 3, `HOME_AVATAR_IN` 0 | 075 `report` | M8+ |
+| `HomeBgmUnlockEvent` | 3 | `HOME_UNLOCK_BGM_COUNT` 3 | 075 `report` | M8+ |
+| `HomeLimitedShopBuyEvent` | 3 | `HOME_LIMITED_SHOP_BUY` 3 | 075 `report` | M8+ |
+| `ObtainWoodEvent` | 3 | `OBTAIN_WOOD_TYPE` 2, `OBTAIN_WOOD_COUNT` 1 | 075 `report` | M8+ |
+| `PlaceMiracleRingEvent` | 3 | `PLACE_MIRACLE_RING` 3 | 072 `report` | M8+ |
+| `PlayerEnterHomeEvent` | 3 | `ENTER_SELF_HOME` 3 | 075 `report` | M8+ |
+| `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route) | M8+ |
+| `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report` | M8+ |
+| `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 051 vehicle (route; assumed) | M8+ |
+| `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report` | M8+ |
+| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report` | M8+ |
+| `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report` | M8+ |
+| `HomeAvatarFetterGetEvent` | 2 | `HOME_AVATAR_FETTER_GET` 2 | 075 `report` | M8+ |
+| `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 051 vehicle (route; assumed) | M8+ |
+| `PlayerCompoundEvent` | 2 | `DO_COMPOUND` 2 | 068 `report` | M8+ |
+| `CreateCustomDungeonEvent` | 1 | `CREATE_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
+| `EnterHomeRoomEvent` | 1 | `HOME_ENTER_ROOM` 1 | 075 `report` | M8+ |
+| `FishingFailEvent` | 1 | `FISHING_FAIL_NUM` 1 | 069 `report` | M8+ |
+| `FishingShockEvent` | 1 | `SHOCK_FISH_NUM` 1 | 069 `report` | M8+ |
+| `GCGSaveDeckEvent` | 1 | `GCG_VALID_DECK_NUM` 1 | 074 `report` | M8+ |
+| `MiracleRingDeliverItemEvent` | 1 | `MIRACLE_RING_DELIVER_ITEM` 1 | 072 `report` | M8+ |
+| `MiracleRingTakeRewardEvent` | 1 | `MIRACLE_RING_TAKE_REWARD` 1 | 072 `report` | M8+ |
+| `MusicGameSaveUgcEvent` | 1 | `MUSIC_GAME_SAVE_UGC` 1 | 073 `report` | M8+ |
+| `MusicGameSettleOthersUgcEvent` | 1 | `MUSIC_GAME_SETTLE_OTHERS_UGC` 1 | 073 `report` | M8+ |
+| `PlayCustomDungeonEvent` | 1 | `PLAY_OTHER_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
+| `PublishCustomDungeonEvent` | 1 | `PUBLISH_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
+| `RoutineFinishEvent` | 1 | `FINISH_ROUTINE` 1 | 069 `report` | M8+ |
+| `UnlockCodexEvent` | 1 | `UNLOCK_SPECIFIC_ANIMAL_CODEX` 1 | 067 `report` | M8+ |
+| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 051 vehicle (route; assumed) | M8+ |
+| `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 051 vehicle (route; assumed) | M8+ |
+| `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
+| `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
+| `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report` | M8+ |
+| `RandTaskFinishEvent` | 0 | `RAND_TASK` 0 | 060 random task finish (route) | M8+ |
+| `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report` | M8+ |
+
+#### 3.4 client triggers (963 rows, M5, through the client notifies)
+
+`COMBAT_CONFIG_COMMON` 509, `GENERAL_GADGET_OR` 209, `NEW_MONSTER` 159, `GENERAL_GADGET` 75,
+`NEW_AFFIX` 4, `ENTER_AIRFLOW` 1, `CHANGE_INPUT_DEVICE_TYPE` 1, `PAIMON_ANGRY_VOICE_EASTER_EGG` 1,
+`WIND_CRYSTAL` 1, `TAKE_PHOTO` 1, `FISHING_KEEP_BONUS` 1, `GCG_SHARE_DECK` 1, `ELEMENT_VIEW` 0.
+
+#### 3.4 activity triggers (95 official events, 1,415 rows, M8+, 062 calls `report_with`)
+
+`ExhibitionAccumulableValueEvent` (`EXHIBITION_ACCUMULABLE_VALUE` 119);
+`FleurFairMusicGameSettleEvent` (`FLEUR_FAIR_MUSIC_GAME_REACH_SCORE` 79); `SumoGallerySettleEvent`
+(`SUMO_STAGE_SCORE_REACH` 72, `SUMO_TOTAL_MAX_SCORE_REACH` 5);
+`ExhibitionReplaceableValueSettleNumEvent` (`EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` 66);
+`CrystalLinkDungeonSettleEvent` (`CRYSTAL_LINK_LEVEL_SCORE_REACH` 61,
+`CRYSTAL_LINK_TOTAL_MAX_SCORE_REACH` 2); `GroupSummerTimeSprintBoatReachPointsEvent`
+(`GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` 37); `BrickBreakerDungeonLevelFinishEvent`
+(`BRICK_BREAKER_DUNGEON_LEVEL_SCORE` 28, `BRICK_BREAKER_FINISH_DUNGEON_LEVEL` 6,
+`BRICK_BREAKER_DUNGEON_LEVEL_COMBO` 3, `BRICK_BREAKER_DUNGEON_LEVEL_ELEM_REACTION` 0,
+`BRICK_BREAKER_DUNGEON_LEVEL_BALL_ELEM_REACTION` 0); `BrickBreakerWorldLevelFinishEvent`
+(`BRICK_BREAKER_WORLD_LEVEL_SCORE` 18, `BRICK_BREAKER_FINISH_WORLD_LEVEL` 7,
+`BRICK_BREAKER_WORLD_LEVEL_COMBO` 6, `BRICK_BREAKER_WORLD_LEVEL_ELEM_REACTION` 2,
+`BRICK_BREAKER_WORLD_LEVEL_BALL_ELEM_REACTION` 0); `FungusFighterTrainingNewRecordScoreEvent`
+(`FUNGUS_FIGHTER_TRAINING_REACH_SCORE` 32); `GalleryElectroherculesBattleSettleEvent`
+(`ELECTROHERCULES_BATTLE_FINISH_LEVEL` 32); `CollectSetOfReadingsEvent` (`COLLECT_SET_OF_READINGS`
+30); `EffigyChallengeV2FinishRoomEvent` (`EFFIGY_CHALLENGE_V2_FINISH_ROOM` 29);
+`InstableSprayScoreEvent` (`INSTABLE_SPRAY_REACH_SCORE` 26); `DuelHeartGallerySettleEvent`
+(`DUEL_HEART_FINISH_LEVEL` 25); `MechanicusDungeonSettleEvent` (`MECHANICUS_KILL_MONSTER` 7,
+`MECHANICUS_BUILDING_POINT` 6, `MECHANICUS_BATTLE_DIFFICULT_ESCAPE` 6, `MECHANICUS_DIFFICULT` 3,
+`MECHANICUS_DIFFICULT_EQ` 1, `MECHANICUS_BATTLE_END` 1); `ActivityScoreExceedValueEvent`
+(`ACTIVITY_SCORE_EXCEED_VALUE` 23); `FinishRogueDiaryStageEvent` (`FINISH_ROGUE_DIARY_STAGE` 23);
+`MuqadasPotionLevelWeaknessNumEvent` (`MUQADAS_POTION_LEVEL_WEAKNESS_NUM` 23);
+`GroupFlightChallengeReachPointsEvent` (`GROUP_FLIGHT_CHALLENGE_REACH_POINTS` 22);
+`FleurFairDungeonFinishEvent` (`FLEUR_FAIR_DUNGEON_FINISH_WITH_GROUP_VARIABLE` 12,
+`FLEUR_FAIR_DUNGEON_FINISH_IN_LIMIT_TIME` 4, `FLEUR_FAIR_DUNGEON_FINISH_KEEP_ENERGY` 4,
+`FLEUR_FAIR_DUNGEON_FINISH_WITH_BUFF_NUM` 2); `GalleryBuoyantCombatSettleEvent`
+(`GALLERY_BUOYANT_COMBAT_REACH_SCORE` 21); `GalleryGravenInnocenceRaceScoreEvent`
+(`GRAVEN_INNOCENCE_RACE_REACH_SCORE` 21); `MuqadasPotionLevelScoreEvent`
+(`MUQADAS_POTION_LEVEL_SCORE` 21); `MuqadasPotionLevelOnceWeaknessNumEvent`
+(`MUQADAS_POTION_LEVEL_ONCE_WEAKNESS_NUM` 21); `FungusFighterCultivateFungusEvent`
+(`FUNGUS_FIGHTER_CULTIVATE_FUNGUS` 21); `LunaRiteSearchEvent` (`LUNA_RITE_SEARCH` 20);
+`GravenInnocenceCampFinishLevelEvent` (`GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` 20);
+`IslandPartyReachScoreEvent` (`ISLAND_PARTY_REACH_SCORE` 19); `IrodoriMasterLevelEvent`
+(`IRODORI_FINISH_MASTER_STAGE` 18); `IrodoriChessSettleNewRecordEvent`
+(`IRODORI_CHESS_STAGE_REACH_SCORE` 18); `TeamChainStageSuccessFinishEvent` (`TEAM_CHAIN_SCORE_REACH`
+16, `TEAM_CHAIN_FINISH_STAGE_CNT` 1); `PotionStageLevelPassEvent` (`POTION_STAGE_OBTAIN_MEDAL_NUM`
+12, `POTION_STAGE_LEVEL_PASS_NUM` 4); `SpiceMakeFormulaTimesEvent` (`SPICE_MAKE_FORMULA_TIMES` 16);
+`VintageFinishCampEvent` (`VINTAGE_FINISH_CAMP` 16); `VintageMarketCoinAChangeEvent`
+(`VINTAGE_MARKET_COIN_A` 16); `CoinCollectGalleryFinishEvent` (`COIN_COLLECT_RESULT_REACH` 16);
+`MpPlayBattleSettleEvent` (`CRUCIBLE_ELEMENT_SCORE` 12, `CRUCIBLE_WORLD_LEVEL_SCORE` 3);
+`GalleryFishSettleEvent` (`GALLERY_FISH_REACH_SCORE` 15); `SpiceMakeFormulaSuccessfulTimesEvent`
+(`SPICE_MAKE_FORMULA_SUCCESSFUL_TIMES` 14); `GalleryBalloonSettleEvent`
+(`GALLERY_BALLOON_REACH_SCORE` 13); `GalleryFallSettleEvent` (`GALLERY_FALL_REACH_SCORE` 13);
+`BartenderChallengeModuleLevelScoreEvent` (`BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE` 13);
+`LanV3ShadowFinishLevelEvent` (`LAN_V3_SHADOW_FINISH_LEVEL` 13); `GalleryTriathlonScoreEvent`
+(`GALLERY_TRIATHLON_REACH_SCORE` 12); `GallerySalvageSettleEvent` (`GALLERY_SALVAGE_REACH_SCORE`
+12); `FinishRogueDiaryStageRoundEvent` (`FINISH_ROGUE_DIARY_STAGE_ROUND` 12);
+`FungusFighterCaptureFungusEvent` (`FUNGUS_FIGHTER_CAPTURE_FUNGUS` 11); `TakeGeneralRewardEvent`
+(`TAKE_GENERAL_REWARD` 10); `CrucibleSubmitBall` (`CRUCIBLE_SUBMIT_BALL` 10);
+`DeliverItemToSalesmanEvent` (`DELIVER_ITEM_TO_SALESMAN` 9); `ChessDungeonSettleEvent`
+(`CHESS_DUNGEON_ADD_SCORE` 5, `CHESS_KILL_MONSTERS` 2, `CHESS_COST_BUILDING_POINTS` 2);
+`RogueDungeonSettleEvent` (`ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` 3,
+`ROGUE_FINISH_WITH_AVATAR_NUM_LESS_THAN` 3, `ROGUE_FINISH_NO_AVATAR_DEAD` 2,
+`ROGUE_FINISH_WITH_AVATAR_ELEMENT_TYPE_NUM_LESS_THAN` 1, `ROGUE_FINISH_ALL_CHALLENGE_CELL` 0);
+`MechanicusLevelupGearEvent` (`MECHANICUS_LEVELUP_GEAR` 8); `MechanicusBattleEndEvent`
+(`MECHANICUS_BATTLE_END_GEAR_MORE_THAN` 3, `MECHANICUS_BATTLE_DIFFICULT_GEAR_NUM` 3,
+`MECHANICUS_BATTLE_END_PURE_GEAR_DAMAGE` 1, `MECHANICUS_BATTLE_DIFFICULT_GEAR_ID_NUM` 1,
+`MECHANICUS_BATTLE_END_BUILD_GEAR_MORE_THAN` 0); `GalleryBounceConjuringSettleEvent`
+(`BOUNCE_CONJURING_SCORE` 7); `MechanicusBattleScoreEvent` (`MECHANICUS_DIFFICULT_SCORE` 6);
+`PotionStageScoreChangeEvent` (`POTION_STAGE_REACH_TOTAL_SCORE` 6); `SpiceGiveFoodTimesEvent`
+(`SPICE_GIVE_FOOD_TIMES` 6); `RogueShikigamiUpgradeEvent` (`ROGUE_SHIKIGAMI_UPGRADE` 5);
+`IrodoriFinishFlowerThemeEvent` (`IRODORI_FINISH_FLOWER_THEME` 5); `BlessingExchangePicEvent`
+(`BLESSING_EXCHANGE_PIC_NUM` 4); `IrodoriFinishPoetryThemeEvent` (`IRODORI_FINISH_POETRY_THEME` 4);
+`MechanicusUnlockGearEvent` (`MECHANICUS_UNLOCK_GEAR` 3); `PlantFlowerCommonObtainFlowerEvent`
+(`PLANT_FLOWER_COMMON_OBTAIN_FLOWER_TYPE` 3); `VintageHuntingScoreEvent` (`VINTAGE_HUNTING_SCORE`
+3); `VintageCollectDecorationNumEvent` (`VINTAGE_COLLECT_DECORATION_NUM` 3);
+`EffigyChallengeScoreEvent` (`EFFIGY_CHALLENGE_SCORE` 2); `ActivityExpeditionFinishEvent`
+(`ACTIVITY_EXPEDITION_FINISH` 2); `ChannellerSlabLoopDungeonScoreEvent`
+(`ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` 2); `TreasureMapDoneRegionEvent`
+(`TREASURE_MAP_DONE_REGION` 2); `GearFinishJigsawPictureEvent` (`GEAR_FINISH_JIGSAW_PICTURE` 2);
+`VintageHuntingFinishBossEvent` (`VINTAGE_HUNTING_FINISH_BOSS` 2);
+`VintageHuntingFinishBossInTimeEvent` (`VINTAGE_HUNTING_FINISH_BOSS_IN_TIME` 2);
+`ActivityChannellerSlabFinishAllCampEvent` (`ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` 1);
+`ActivityChannellerSlabFinishAllOneoffDungeonEvent`
+(`ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` 1); `GroupVariableSetValueToEvent`
+(`GROUP_VARIABLE_SET_VALUE_TO` 1); `CrucibleSubmitMaxBall` (`CRUCIBLE_MAX_BALL` 1);
+`CrucibleMaxElementScore` (`CRUCIBLE_MAX_SCORE` 1); `SeaLampMiniQuestFinishEvent`
+(`SEA_LAMP_MINI_QUEST` 1); `FleurFairDungeonMissionFinishEvent` (`FLEUR_FAIR_DUNGEON_MISSION_FINISH`
+1); `RogueMonsterDieDieEvent` (`ROGUE_KILL_MONSTER_NUM` 1); `BuoyantCombatReachNewScoreLevelEvent`
+(`BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL` 1); `PlantFlowerSetWishEvent` (`PLANT_FLOWER_SET_WISH` 1);
+`PlantFlowerGiveFlowerEvent` (`PLANT_FLOWER_GIVE_FLOWER` 1); `PlantFlowerObtainFlowerEvent`
+(`PLANT_FLOWER_OBTAIN_FLOWER_TYPE` 1); `BartenderFinishStoryModuleEvent`
+(`BARTENDER_FINISH_STORY_MODULE` 1); `BartenderUnlockFormulaEvent` (`BARTENDER_UNLOCK_FORMULA` 1);
+`MichiaeMatsuriUnlockCrystalSkillEvent` (`MICHIAE_MATSURI_UNLOCK_CRYSTAL_SKILL_REACH_NUM` 1);
+`FinishActivityMichiaeDarkChallengeEvent` (`MICHIAE_MATSURI_FINISH_DARK_CHALLENGE_REACH_NUM` 1);
+`TreasureSeelieDoneRegionEvent` (`TREASURE_SEELIE_DONE_REGION` 1); `VintageHuntingCaptureNumEvent`
+(`VINTAGE_HUNTING_CAPTURE_NUM` 1); `VintageHuntingCaptureNoBattleNumEvent`
+(`VINTAGE_HUNTING_CAPTURE_NO_BATTLE_NUM` 1); `VintageDecorationCompleteEvent`
+(`VINTAGE_DECORATION_COMPLETE` 1); `VintageMarketContentFinishEvent`
+(`VINTAGE_MARKET_CONTENT_FINISH` 1); `RogueTriggerCurseEvent` (`ROGUE_CURSE_NUM` 0).
+
+#### 3.4 triggers with no event found (297 rows, M8+, the owning activity reports them)
+
+The official class exists but its event is raised inside the activity code; the activity's plan
+names the entry point when it transcribes the class.
+
+`PHOTO_FINISH_POS_ID` 97, `DUNGEON_MIST_TRIAL_STAT` 28, `CHAR_AMUSEMENT_FINISH_STAGE_ID` 19,
+`LANV2_FIREWORKS_CHALLENGE_REACH_SCORE` 18, `LAN_V3_RACE_REACH_SCORE` 13,
+`GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` 12, `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` 10,
+`FINISH_LANV2_PROJECTION_LEVEL` 9, `FINISH_FIND_HILICHURL_LEVEL` 8,
+`ROCK_BOARD_EXPLORE_FINISH_STAGE_ID` 7, `GEAR_FINISH_LEVEL_ID` 6, `WINTER_CAMP_SNOWMAN_COMPLEIET` 5,
+`GRAVEN_INNOCENCE_CARVE_COMPLETE_NUM` 5, `MECHANICUS_BATTLE_END_CARD_TARGET_MORE_THAN` 4,
+`MECHANICUS_BATTLE_END_GEAR_KILL_MORE_THAN` 4, `CHESS_REACH_LEVEL` 4, `HUNTING_FINISH_NUM` 4,
+`LUMINANCE_STONE_CHALLENGE_SCORE_REACH` 4, `MECHANICUS_BATTLE_END_EXCAPED_LESS_THAN` 3,
+`MECHANICUS_BATTLE_END_POINTS_MORE_THAN` 3, `MECHANICUS_BATTLE_END_ROUND_MORE_THAN` 3,
+`MECHANICUS_BATTLE_FIN_CHALLENGE_MORE_THAN` 3, `MECHANICUS_BATTLE_INTERACT_COUNT` 3,
+`ROGUE_DESTROY_GADGET_NUM` 3, `GACHA_MAKE_ROBOT_NUM` 3, `MECHANICUS_BATTLE_END_CARD_PICK_MORE_THAN`
+2, `CHESS_DUNGEON_SUCC_WITH_ESCAPED_MONSTERS_LESS_THAN` 2,
+`CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` 2, `ROGUE_SELECT_CARD_NUM` 2,
+`BLESSING_REDEEM_REWARD_NUM` 2, `GACHA_CONVERT_ROBOT_NUM` 2, `FINISH_DAILY_DELIVERY_NUM` 1,
+`MECHANICUS_BATTLE_END_ROUND` 1, `HUNTING_FAIL_NUM` 1, `GACHA_GET_ROBOT_NUM` 1,
+`GACHA_GIVE_ROBOT_NUM` 1, `VINTAGE_HUNTING_CAPTURE_TYPE` 1, `VINTAGE_HUNTING_BOSS_GO_WEAK` 1,
+`MECHANICUS_BATTLE_WATCHER_FINISH_COUNT` 0, `DUNGEON_ELEMENT_REACTION_NUM` 0,
+`CHESS_DUNGEON_SUCC_WITH_CARD_COUNT_LESS_OR_EQUAL` 0,
+`CHESS_DUNGEON_SUCC_WITH_CARD_COUNT_GREATER_THAN` 0, `GACHA_FINISH_STAGE_ID` 0, `VINTAGE_POPULARITY`
+0.
+
+#### Types added after 3.4 (recovered from the 7.2 client)
+
+329 types, 3,410 rows, no official source. Each is recovered where the evidence makes its meaning
+unambiguous and gets an entry with `provenance: Provenance::Recovered`; until then it has no entry
+and its watchers never progress. Evidence, strongest first:
+
+1. Client-mode triggers: the 7.2 client implements these itself and only reports progress. Static
+   analysis of the 7.2 client (its watcher trigger enum located by member name, then the client
+   watcher classes registered for it) shows which new types the client runs; each becomes a
+   `Client` entry, with nothing else to recover, since the client computes the progress.
+2. The 7.2 data: the `paramList` shapes of every row of the type, which table each param's ids
+   resolve in, and the goal text of the rows (achievement and activity descriptions say what is
+   counted).
+3. A 3.4 sibling the name extends (`ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` beside
+   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL`, `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` beside
+   `TOWER_STARS_NUM`): the sibling's official class is the base, changed only where the name and
+   the evidence say so.
+
+A type counts as recovered when the evidence fixes its event (or state), its param matching and
+its step. If two readings fit, it stays reported. Each recovered type gets a catalog note naming
+its evidence and an in-game check on one goal that uses it.
+
+Recovery order (agent; a work list, not a ruling on meaning): client-mode types first (one static
+analysis pass covers them all); then siblings of 3.4 classes; then types fed by a core event this
+crate already has (`FINISH_CHAPTER` from 058's `ChapterStateChanged`, the `*_AREA_EXPLORE_PERCENT`
+types from 069's exploration); then activity-play types (`ACTIVITY_PLAY_LEVEL_*`,
+`FINISH_ACTIVITY_PLAY_LEVEL`, the `*_SCORE_REACH` family, `BEYOND_*`, `GCG_PVE_*`), recovered with
+the 062 kind or the leaf (074 for card game modes) that reports them, as `Leaf` entries.
+
+Those with 15 or more uses:
+
+`ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH` 411, `FINISH_ACTIVITY_PLAY_LEVEL` 225,
+`GCG_PVE_MODE_SCROE_REACH` 135, `GCG_PVE_INFINITE_SCROE_REACH` 132, `FINISH_CHAPTER` 90,
+`ACTIVITY_PLAY_LEVEL_SUCC` 72, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` 60,
+`MULTI_SCENE_LEVEL1_AREA_EXPLORE_PERCENT` 57, `GCG_PVE_PUZZLE_WIN` 37,
+`EFFIGY_CHALLENGE_V5_FINISH_LEVEL_WITH_DIFFICULTY_AND_STAR` 34, `MULTI_AREA_EXPLORE_PERCENT` 30,
+`BEYOND_FINISH_PLAY_CNT_REACH` 27, `ACTIVITY_PLAY_LEVEL_SUCC_IN_TIME` 25,
+`LAN_V5_BADGET_BATTLE_SCORE_REACH` 25, `ARENA_CHALLENGE_V5_FINISH_LEVEL` 25,
+`WATERGUN_LEVEL_SCORE_REACH` 25, `ACROBATICS_BATTLE_FINISH_STAGE` 25, `ARENA_CHALLENGE_FINISH_LEVEL`
+25, `OBTAIN_UGC_2_OFFICIAL_SCORE` 25, `ACTIVITY_PLAY_LEVEL_SUCC_WITH_COLLECT_NUM` 25,
+`MUSIC_GAME_REACH_SCORE` 24, `SHUFFLE_BOARD_SCORE_REACH` 24,
+`MONSTER_VS_MONSTER_FINISH_ATTACK_LEVEL` 23, `ROLE_COMBAT_FINISH_ROUND` 22,
+`MONSTER_VS_MONSTER_FINISH_DEFENCE_LEVEL` 22, `DAILY_ENTER_HALL_OR_BEYOND_SCENE_CNT` 22,
+`NATLAN_ARENA_FINISH_LEVEL` 21, `TOWER_CHALLENGE_LEVEL_LAYER_REACH` 21, `GAIN_BUFF_SCORE_REACH` 21,
+`GOAL_CHALLENGE_SCORE_REACH` 21, `QUICK_TIME_COMBAT_SCORE_REACH` 21,
+`MULTI_CHARACTER_WITH_STAGE_AND_DIFFICULTY_AVATAR_NUM_REACH` 21, `EFFIGY_CHELLENGE_V4_LEVEL_SCORE`
+21, `TOWER_DEFENSE_WAVE_REACH` 19, `NATLAN_TOUR_PARKOUR_REACH_SCORE` 19,
+`RECHARGE_DISK_LEVEL_SCORE_REACH` 19, `BULLET_HELL_SCORE_REACH` 19, `FISHBLASTER_SCORE_REACH` 19,
+`BEYOND_TIER_SCORE_REACH` 19, `ACTIVITY_PLAY_LEVEL_SUCC_WITH_HIT_POINT` 17,
+`FAIRY_TALES_COMBAT_SCORE_REACH` 17, `AUTO_TIME_STOP_SCORE_REACH` 17,
+`FUNGUS_FIGHTER_V2_FINISH_LEVEL` 17, `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` 16,
+`SLIME_CANNON_FINISH_WAVE` 16, `FEVER_BATTLE_SCORE_REACH` 16, `FLOAT_TOY_SCORE_REACH` 16,
+`SLIME_CANNON_SCORE_REACH` 16, `LAN_V4_CARP_JUMP_SCORE_REACH` 16, `STAMINA_FIGHT_FINISH_LEVEL` 16,
+`RAINBOW_PRINCE_FIGHT_DUNGEON_SCORE` 16, `PITCH_POT_SCORE_REACH` 16, `SORUSH_TRIAL_FINISH_GALLERY`
+16, `BEYOND_FINISH_PLAY_IN_DIFFERENT_LEVEL_CNT_REACH` 16,
+`BEYOND_RANKING_LIST_REACH_PERCENTAGE_OR_RANK` 16, `BEYOND_MULTIPLAYER_FINISH_PLAY_CNT_REACH` 15,
+`THEME_PARK_SIM_FACILITY_EXPAND_REACH` 15.
+
+The other 272 types have under 15 uses each (1,212 rows). `watcher-report` lists every trigger
+type with its provenance and row count, and every unrecovered type with the rows it holds back.
+
+## Persistence
+
+One tag, scope `Player`: `player-watcher/watchers`, version 1, `changed_on_root::<Watchers>` or
+`changed_on_root::<PushTips>`.
+
+```proto
+message WatcherCompBin {
+  repeated WatcherProgressBin progress = 1;  // active and dormant, finished included
+  repeated uint32 finished_global = 2;
+  map<uint32, uint32> push_tips = 3;         // id -> PushTipsState
+  float max_critical_damage = 4;
+  uint64 max_dash_ms = 5; uint64 max_fly_ms = 6; float max_fly_distance = 7;
+}
+message WatcherProgressBin { uint32 kind = 1; uint32 id = 2; uint32 cur = 3; }  // WatcherKind code
+```
+
+Load puts every entry in `dormant`; owners and the global pass re-add them at login. A dormant
+entry no owner re-adds is saved again unchanged, so a feature that is switched off keeps its
+players' progress. An unknown kind code fails the part (`PartError::Invalid`). Windows and the
+index are runtime only. The messages are entered in the crate's own `proto/schema.lock` (010).
+
+## Events and intents
+
+- Published: `WatcherProgressed { uid, watcher_id: WatcherId, cur, total, status: WatcherStatus }`
+  on every change (owners match on `watcher_id.kind`); `PushTipsChanged { uid, push_tips_id,
+  state }`.
+- Consumed: `PlayerEvent` directly; `feed` from 032 routes (quest events, 060 events, world
+  events per the catalog); `report` and `report_with` from leaves; `GlobalFacts` (mechanism 6);
+  045's `WatcherFinished { uid, watcher_id: u32 }` through a 032 route to `finish_raw`
+  (mechanism 1).
+- Pushed: none. Ability grants go through `GrantedAbilities` (mechanism 3).
+
+## Packets
+
+Sent: `WatcherAllDataNotify`, `WatcherChangeNotify`, `PushTipsAllDataNotify`,
+`PushTipsChangeNotify`, `PushTipsReadFinishRsp`, `GetPushTipsRewardRsp`. Handled:
+`WatcherEventNotify`, `WatcherEventTypeNotify`, `WatcherEventStageNotify` (`on_notify`),
+`PushTipsReadFinishReq`, `GetPushTipsRewardReq` (`on_request`). Burst rank 2400:
+`WatcherAllDataNotify`, then `PushTipsAllDataNotify`.
+
+## Data
+
+| Table | Rows (7.2) | Owner | Status |
+|---|---|---|---|
+| `NewActivityWatcherConfigData` | 4,740 | 062 | present |
+| `AchievementExcelConfigData` | 2,073 | 067 | present |
+| `GlobalWatcherConfigData` | 973 | 061 | present, `predicateConfigs` named |
+| `PushTipsConfigData` | 1,826 | 061 | present |
+| `BattlePassMissionExcelConfigData` | 590 | 064 | present |
+| `InvestigationTargetConfigData` | 254 | 069 | present |
+| `H5ActivityWatcherExcelConfigData`, `ReunionWatcherExcelConfigData`, `ReunionV2WatcherExcelConfigData`, `MpPlayWatcherConfigData`, `TrialAvatarActivityDataExcelConfigData`, the `Beyond*` watcher tables | 1,005 together | 062 | present |
+| `WorldWatcherConfigData` | 147 | 062 | present (`condId`, `rewardID`) |
+
+Across these the 7.2 data uses 686 trigger types in 9,855 watcher rows: 357 types (6,445 rows)
+exist in 3.4, 329 types (3,410 rows) do not. The 3.4 code defines 383 trigger names: 368 server
+classes (86 of them refreshable) and 13 client ones. Row ids repeat across tables, which
+`WatcherKind` keys apart; the pack validation (018) reports a bare id shared by two client-mode
+rows of different kinds.
+
+## Tests
+
+Unit tests:
+
+- `api.rs`: `adding_twice_keeps_progress`, `adding_a_live_id_with_another_config_is_ignored`,
+  `the_same_row_id_of_two_kinds_is_two_watchers`, `finish_raw_finishes_every_kind_with_that_id`,
+  `finish_completes_a_watcher_below_its_target`,
+  `remove_drops_progress_and_the_index_entry`, `a_dormant_watcher_regains_saved_progress_on_add`.
+- `table.rs`: `handler_table_is_sorted_and_unique`, `an_unsupported_kind_never_progresses`,
+  `every_3_4_trigger_used_by_the_data_has_an_entry_by_its_stage`,
+  `every_post_3_4_entry_is_marked_recovered`; one test per recovered type against its evidence.
+- Step rules: `add_saturates_at_the_target`, `max_keeps_the_larger_value`,
+  `a_done_watcher_ignores_later_events`, `progressed_is_emitted_only_on_change`.
+- `table/quest.rs`: `finish_quest_and_counts_each_listed_quest_once`,
+  `finish_quest_or_finishes_on_any_listed_quest`.
+- `table/item.rs`: `obtain_material_num_counts_only_the_named_material`,
+  `possess_material_num_reads_the_held_count`.
+- `report`: `report_with_an_empty_param_matches_any`, `report_with_runs_the_leaf_matcher`.
+- `client.rs`: `a_server_watcher_ignores_client_progress`,
+  `a_client_report_steps_the_client_watcher_whatever_its_kind`,
+  `event_type_notify_matches_params_exactly`,
+  `a_combat_config_watcher_grants_its_ability_while_active`.
+- `global.rs`: `a_global_watcher_is_enabled_when_its_quest_predicate_holds`,
+  `finishing_a_global_watcher_starts_its_push_tips`, `an_unknown_predicate_keeps_the_row_off`.
+- `push_tips.rs`: `a_push_tip_reward_is_granted_once`, `read_moves_start_to_read`.
+- `stats.rs`: `window_drops_entries_older_than_its_length`,
+  `reaction_kill_count_triggers_at_the_threshold_inside_the_window`.
+- `persist.rs`: `watchers_round_trip_through_their_save_bin`,
+  `loaded_progress_is_dormant_until_re_added`, `a_dormant_watcher_no_owner_re_adds_is_saved_again`,
+  `an_unknown_kind_code_fails_the_part`.
+
+In-game checks, on the module entries in `crates/open-shen-player-watcher/src/INDEX.md`:
+
+- [ ] **In-game:** on a fresh account, finish the quest that unlocks the first combat tutorial;
+  the tutorial tip appears in the tips list and can be opened.
+- [ ] **In-game:** open a new tip, then claim its reward; the reward reaches the bag and the tip
+  shows as read and claimed after relogging.
+- [ ] **In-game:** perform an action a client-reported tutorial watches (for example a plunge
+  attack); the tutorial for it appears.
+- [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062 exists);
+  the progress is unchanged.
+- [ ] **In-game:** for each recovered type, make progress on one goal that uses it (named in its
+  catalog note); the goal's counter moves as the client shows it.
+
+## References
+
+- hk4e-sources: `gameserver/src/player/watcher/player_watcher_comp.cpp` (`addWatcher`, `delWatcher`,
+  `onBaseEvent`, `onWatcherProgressUpdate`, `finishGlobalWatcher`, `tryEnableGlobalWatcher`,
+  `checkGlobalWatcherPredicateConfig`, `internalAddPushTips`, `onPushTipsReadFinish`,
+  `onPushTipsRewardReq`, `onWatcherEventNotify`, `onWatcherEventTypeNotify`,
+  `onWatcherEventStageNotify`, `processAbilityGroupOnAddWatcher`, the `trigger*` entry points),
+  `gameserver/src/player/watcher/watcher.cpp` and `watcher.h` (the server, refreshable and client
+  watcher classes), `gameserver/src/player/watcher/watcher_for_activity.cpp`,
+  `gameserver/src/player/watcher/element_reaction_stat_collector.cpp`,
+  `gameserver/src/player/watcher/skill_stat_collector.cpp`,
+  `hk4e_data/src/txt_data_manual/WatcherExcelConfig.cpp` (the registry and its checks),
+  `hk4e_data/src/txt_data_auto/ComponentDefines/CommonExcelConfig.gen.cpp` (trigger names).
+- Grasscutter: `src/main/java/emu/grasscutter/game/props/WatcherTriggerType.java`.
+- Genshin-Reverse: `versions/7.1.0-global/windows-x64/metadata/fields.csv` (7.1 trigger names,
+  the starting point for locating the client's trigger enum).
+- The 7.2 client: static analysis and runtime inspection for the post-3.4 types.
+- animegamedata2: the tables in Data.
+- Starlight-Protocol: `Starlight.Protocol.Base/cmd_watcher.proto`.
+
+## Tasks
+
+- [ ] Resources: `WatcherTriggerType` with every 7.2 name, the shared `TriggerConfig` row part,
+  `GlobalWatcherConfigData`, `PushTipsConfigData`; ask 018 for the duplicate id check.
+- [ ] Crate skeleton, `PLUGIN`, workspace member, `INDEX.md`.
+- [ ] `state.rs`, `api.rs`: tests for add, remove, dormant, steps; then code.
+- [ ] `input.rs`, `table.rs`: table tests, then `feed` and `report`.
+- [ ] Handler groups in usage order, each transcribed from its 3.4 classes test-first: quest,
+  items, scene, combat, dungeon.
+- [ ] `client.rs`: tests, then the three notifies and the ability grant (ask 020 for
+  `AbilitySource::Watcher`).
+- [ ] `global.rs`, `push_tips.rs`: tests, then code and handlers; burst hook.
+- [ ] `stats.rs`: window tests, then collectors and records.
+- [ ] `persist.rs`: round-trip tests, then the entry.
+- [ ] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
+- [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
+  in-game item for each; list every type found ambiguous in this plan, with why.
+- [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
+- [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog.
+- [ ] Record the in-game items; full gate.
+
+## Open questions
+
+None.
