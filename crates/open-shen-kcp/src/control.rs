@@ -120,7 +120,7 @@ impl Control {
 
         let mut max_ack = None;
         let mut rest = datagram;
-        while !rest.is_empty() {
+        while rest.len() >= form.header_len() {
             let (decoded, tail) = segment::decode(rest, form).expect("datagram validated above");
             self.apply(decoded.header, decoded.data, &mut max_ack);
             rest = tail;
@@ -299,7 +299,7 @@ impl Control {
         let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
         let mut mismatches = 0;
         let mut rest = datagram;
-        while !rest.is_empty() {
+        loop {
             let (decoded, tail) = segment::decode(rest, form)?;
             let header = decoded.header;
             if header.conv != self.conv {
@@ -318,8 +318,11 @@ impl Control {
                 }
             }
             rest = tail;
+            // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
+            if rest.len() < form.header_len() {
+                return Ok(mismatches);
+            }
         }
-        Ok(mismatches)
     }
 
     fn apply(&mut self, header: SegmentHeader, data: &[u8], max_ack: &mut Option<u32>) {
@@ -726,6 +729,22 @@ mod tests {
         assert_eq!(server.input(&datagrams[0]), Err(Rejection::TokenMismatch));
         assert_eq!(server.form(), None);
         assert_eq!(server.recv(), None);
+    }
+
+    #[test]
+    fn trailing_bytes_shorter_than_a_header_are_ignored() {
+        let (mut client, mut server) = pair();
+        client.send(b"first").unwrap();
+        deliver(&mut server, &flushed(&mut client));
+        client.send(b"second").unwrap();
+        let mut datagram = flushed(&mut client).remove(0);
+        assert_eq!(server.input(&datagram[..31]), Err(Rejection::BadLength));
+        datagram.extend_from_slice(&[0; 31]);
+        deliver(&mut server, &[datagram]);
+        assert_eq!(
+            received(&mut server),
+            [b"first".to_vec(), b"second".to_vec()]
+        );
     }
 
     #[test]
