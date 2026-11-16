@@ -235,14 +235,14 @@ pub(crate) async fn serve_connection<S>(
         return;
     };
     reader.set_max_frame(max_frame(hub.max_payload));
-    debug!("hub client {name} connected from {peer}");
+    debug!("hub client {name:?} connected from {peer}");
     let closing = shutdown.child_token();
     let (control, control_rx) = mpsc::channel(CONTROL_CAPACITY);
     tokio::join!(
         read_loop(reader, lease, control, closing.clone()),
         write_loop(writer, deliveries, control_rx, closing),
     );
-    debug!("hub client {name} from {peer} disconnected");
+    debug!("hub client {name:?} from {peer} disconnected");
 }
 
 type Reader<S> = FrameReader<ReadHalf<S>>;
@@ -542,7 +542,7 @@ fn warn_unauthorized(peer: &str, name: &str) {
     static FAILURES: AtomicU32 = AtomicU32::new(0);
     let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
-        warn!("refused hub client {name} from {peer}: bad proof ({count} so far)");
+        warn!("refused hub client {name:?} from {peer}: bad proof ({count} so far)");
     }
 }
 
