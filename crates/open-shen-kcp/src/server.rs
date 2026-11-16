@@ -275,6 +275,13 @@ impl KcpServer {
             self.queue_frame(from, Handshake::Establish { conv, token, data });
             return;
         }
+        if self
+            .config
+            .max_pending_sessions
+            .is_some_and(|max| self.pending.len() >= max)
+        {
+            return;
+        }
         let conv = self.random_conv();
         let token = Token::new(token).unwrap_or_else(|| self.random_token());
         let session = Session {
@@ -1051,5 +1058,35 @@ mod tests {
             message: b"hello".to_vec(),
         };
         assert_eq!(harness.events()[1..], [message]);
+    }
+
+    fn pending_capped_at_one() -> Harness {
+        Harness::with(KcpConfig {
+            max_pending_sessions: Some(1),
+            ..KcpConfig::default()
+        })
+    }
+
+    #[test]
+    fn pending_cap_drops_new_connects_but_answers_a_pending_peer() {
+        let mut harness = pending_capped_at_one();
+        let first = harness.connect(A);
+        harness.send_connect(0, B, 0, CONNECT_DATA);
+        assert!(harness.transmits().is_empty());
+        assert_eq!(harness.connect(A), first);
+        assert_eq!(harness.server.len(), 1);
+        assert_eq!(harness.events().len(), 1);
+    }
+
+    #[test]
+    fn pending_slot_frees_once_the_session_sends_a_segment() {
+        let mut harness = pending_capped_at_one();
+        let (_, mut client) = harness.connected_client(A);
+        harness.send_connect(0, B, 0, CONNECT_DATA);
+        assert_eq!(harness.server.len(), 1);
+        harness.deliver(10, A, &sent(&mut client, b"here"));
+        harness.transmits();
+        harness.connect(B);
+        assert_eq!(harness.server.len(), 2);
     }
 }

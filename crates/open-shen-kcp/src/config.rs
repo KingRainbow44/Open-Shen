@@ -16,6 +16,9 @@ pub struct KcpConfig {
     pub wait_snd_check_interval: Duration,
     /// Stricter than the official server, which follows a session to any source address.
     pub pin_peer_address: bool,
+    /// Caps sessions that have not sent a segment yet; `None`, as on the official server, admits
+    /// spoofed connects until `max_sessions`.
+    pub max_pending_sessions: Option<usize>,
 }
 
 impl Default for KcpConfig {
@@ -30,6 +33,7 @@ impl Default for KcpConfig {
             wait_snd_max: 10_000,
             wait_snd_check_interval: Duration::from_secs(1),
             pin_peer_address: false,
+            max_pending_sessions: None,
         }
     }
 }
