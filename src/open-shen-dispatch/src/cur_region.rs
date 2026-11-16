@@ -31,8 +31,8 @@ pub struct CurRegionQuery {
 pub struct Ask<'q> {
     pub region: &'q str,
     pub query: &'q CurRegionQuery,
-    /// The peer, or the first `X-Forwarded-For` hop with `trust_forwarded`.
-    pub client_ip: IpAddr,
+    /// Peer or trusted first `X-Forwarded-For` hop; `None` matches no allow list.
+    pub client_ip: Option<IpAddr>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -100,7 +100,9 @@ pub fn decide<'a>(
     }
     if let Some(window) = maintenance.window(region, config)
         && (window.begin_unix_secs..window.end_unix_secs).contains(&now.unix_secs)
-        && !window.allow_ips.contains(&ask.client_ip)
+        && !ask
+            .client_ip
+            .is_some_and(|ip| window.allow_ips.contains(&ip))
     {
         return Decision::Stopped {
             proto,
@@ -304,7 +306,7 @@ mod tests {
         Ask {
             region,
             query,
-            client_ip,
+            client_ip: Some(client_ip),
         }
     }
 
@@ -453,6 +455,26 @@ mod tests {
             first,
         );
         assert!(matches!(decision, Decision::Serve { .. }));
+    }
+
+    #[test]
+    fn an_unknown_client_ip_matches_no_allow_list() {
+        let wildcard = WINDOW.replace("127.0.0.1", "0.0.0.0");
+        let state = state("", &format!("{DEV}{wildcard}"));
+        let query = query("OSRELWin7.2.0");
+        let unknown = Ask {
+            client_ip: None,
+            ..ask("dev", &query, CLIENT)
+        };
+        let decision = decide(
+            &state,
+            &mut gates(&["10.0.0.1"]),
+            &Maintenance::default(),
+            &unknown,
+            NOW,
+            first,
+        );
+        assert!(matches!(decision, Decision::Stopped { .. }));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::rejection::QueryRejection;
@@ -81,15 +81,13 @@ async fn security_file() -> Response {
     ([(header::CONTENT_TYPE, "text/plain")], "").into_response()
 }
 
-/// Unspecified when the listener gives no peer: it never matches an allow list by accident.
-fn client_ip(peer: Option<IpAddr>, headers: &HeaderMap, trust_forwarded: bool) -> IpAddr {
+/// `None` when `serve_http` gives no peer and nothing trusted was forwarded.
+fn client_ip(peer: Option<IpAddr>, headers: &HeaderMap, trust_forwarded: bool) -> Option<IpAddr> {
     let forwarded = trust_forwarded
         .then(|| headers.get("x-forwarded-for")?.to_str().ok())
         .flatten()
         .and_then(|hops| hops.split(',').next()?.trim().parse().ok());
-    forwarded
-        .or(peer)
-        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+    forwarded.or(peer)
 }
 
 #[cfg(test)]
@@ -105,10 +103,10 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("x-forwarded-for", "203.0.113.9, 10.0.0.1".parse().unwrap());
         let peer = Some(ip("10.0.0.2"));
-        assert_eq!(client_ip(peer, &headers, true), ip("203.0.113.9"));
-        assert_eq!(client_ip(peer, &headers, false), ip("10.0.0.2"));
+        assert_eq!(client_ip(peer, &headers, true), Some(ip("203.0.113.9")));
+        assert_eq!(client_ip(peer, &headers, false), peer);
         headers.insert("x-forwarded-for", "junk".parse().unwrap());
-        assert_eq!(client_ip(peer, &headers, true), ip("10.0.0.2"));
-        assert_eq!(client_ip(None, &HeaderMap::new(), true), ip("0.0.0.0"));
+        assert_eq!(client_ip(peer, &headers, true), peer);
+        assert_eq!(client_ip(None, &headers, true), None);
     }
 }

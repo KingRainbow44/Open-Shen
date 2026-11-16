@@ -24,7 +24,8 @@ answer with its signed gate ticket.
     fields it asked for.
   - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
     log in; the client shows the maintenance dialog with the configured message and times. Add
-    your IP; login works again.
+    your IP; login works again. Run it behind a proxy with `trust_forwarded = true`: served
+    directly, dispatch sees no peer address and the allow list matches nobody.
   - [ ] **In-game:** with no config window, set one through the admin CLI's maintenance command
     while dispatch runs; the next login shows the maintenance dialog without a dispatch restart.
     Clear it; login works again.
