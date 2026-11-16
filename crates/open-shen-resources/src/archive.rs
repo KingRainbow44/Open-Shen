@@ -317,6 +317,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_zip_entry_past_the_cap_or_its_declared_size_is_refused_on_read() {
+        let temp = TempPath::new("zip-entry-cap.zip");
+        let bytes = zip_bytes(&[
+            ("pack.toml", MANIFEST.as_bytes()),
+            ("Scripts/a.lua", b"a = 1"),
+        ]);
+
+        // The crate's reader stops at the declared size, so it fails an under-declared entry.
+        for (declared, kind) in [
+            (MAX_ENTRY_BYTES as u32 + 1, ErrorKind::FileTooLarge),
+            (4, ErrorKind::InvalidData),
+        ] {
+            let pack = open_zip(&temp, &declaring(bytes.clone(), declared)).unwrap();
+
+            let error = pack.read("Scripts/a.lua").unwrap_err();
+
+            let PackError::Io { path, source } = &error else {
+                panic!("{declared}: {error:?}");
+            };
+            assert_eq!(
+                (path.as_str(), source.kind()),
+                ("Scripts/a.lua", kind),
+                "{declared}"
+            );
+        }
+    }
+
+    #[test]
     fn a_zip_whose_entries_declare_more_than_the_pack_cap_is_refused() {
         let temp = TempPath::new("zip-total.zip");
         let entry_size = (MAX_PACK_BYTES / 8 - (1 << 20)) as u32;
