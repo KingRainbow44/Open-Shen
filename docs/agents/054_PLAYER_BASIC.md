@@ -420,7 +420,7 @@ pub struct ExpOutcome { pub old_level: u32, pub new_level: u32, pub absorbed: u3
     pub converted: Vec<ItemCount> }
 
 /// Pure: levels gained, stored exp, and what spills past the game's max total exp.
-pub fn apply_exp(table: &PlayerLevelTable, level: u32, exp: u32, gain: u32, cap: u32)
+pub fn apply_exp(table: &Table<PlayerLevelRow>, level: u32, exp: u32, gain: u32, cap: u32)
     -> ExpStep;
 #[derive(Debug, PartialEq, Eq)]
 pub struct ExpStep {
