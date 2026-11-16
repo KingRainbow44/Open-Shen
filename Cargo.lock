@@ -419,6 +419,7 @@ dependencies = [
 name = "open-shen-resources"
 version = "0.1.0"
 dependencies = [
+ "open-shen-types",
  "serde",
  "serde_json",
  "thiserror",

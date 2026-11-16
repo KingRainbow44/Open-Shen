@@ -1,0 +1,299 @@
+use std::collections::HashMap;
+
+use open_shen_types::{FightProp, SceneId, WeaponType};
+use serde::de::DeserializeOwned;
+use tracing::{debug, warn};
+
+use crate::binout::scene_point::{ScenePointKind, ScenePoints, scene_of_file};
+use crate::error::PackError;
+use crate::excel::avatar::{
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
+    AvatarSkillRow,
+};
+use crate::excel::item::ConstValues;
+use crate::excel::player::{OpenStateRow, PlayerLevelRow};
+use crate::excel::scene::SceneRow;
+use crate::excel::warn_unknown;
+use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
+use crate::json::{Presence, read_dir, read_rows};
+use crate::pack::PackDir;
+use crate::table::{MultiTable, Row, Table};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Area {
+    Avatar,
+    Weapon,
+    Item,
+    Scene,
+    Monster,
+    Gadget,
+    Npc,
+    Ability,
+    Drop,
+    Quest,
+    Dungeon,
+    Tower,
+    Shop,
+    Gacha,
+    Achievement,
+    Activity,
+    Home,
+    Gcg,
+    Names,
+}
+
+impl Area {
+    pub const ALL: [Self; 19] = [
+        Self::Avatar,
+        Self::Weapon,
+        Self::Item,
+        Self::Scene,
+        Self::Monster,
+        Self::Gadget,
+        Self::Npc,
+        Self::Ability,
+        Self::Drop,
+        Self::Quest,
+        Self::Dungeon,
+        Self::Tower,
+        Self::Shop,
+        Self::Gacha,
+        Self::Achievement,
+        Self::Activity,
+        Self::Home,
+        Self::Gcg,
+        Self::Names,
+    ];
+}
+
+const AVATAR_EXCEL: &str = "ExcelBinOutput/AvatarExcelConfigData.json";
+const AVATAR_SKILL_DEPOT_EXCEL: &str = "ExcelBinOutput/AvatarSkillDepotExcelConfigData.json";
+const AVATAR_SKILL_EXCEL: &str = "ExcelBinOutput/AvatarSkillExcelConfigData.json";
+const AVATAR_CURVE_EXCEL: &str = "ExcelBinOutput/AvatarCurveExcelConfigData.json";
+const AVATAR_PROMOTE_EXCEL: &str = "ExcelBinOutput/AvatarPromoteExcelConfigData.json";
+const PLAYER_LEVEL_EXCEL: &str = "ExcelBinOutput/PlayerLevelExcelConfigData.json";
+const OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OpenStateConfigData.json";
+const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
+const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
+const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
+const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
+const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
+const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
+const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
+
+#[derive(Debug, Default)]
+pub struct AvatarTables {
+    pub avatars: Table<AvatarRow>,
+    pub skill_depots: Table<AvatarSkillDepotRow>,
+    pub skills: Table<AvatarSkillRow>,
+    /// Keyed by level.
+    pub curves: Table<AvatarCurveRow>,
+    /// Keyed by avatar promote id, one row per promote level.
+    pub promotes: MultiTable<AvatarPromoteRow>,
+    pub player_levels: Table<PlayerLevelRow>,
+    pub open_states: Table<OpenStateRow>,
+    pub costumes: Table<AvatarCostumeRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct WeaponTables {
+    pub weapons: Table<WeaponRow>,
+    /// Keyed by level.
+    pub curves: Table<WeaponCurveRow>,
+    /// Keyed by weapon promote id, one row per promote level.
+    pub promotes: MultiTable<WeaponPromoteRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct ItemTables {
+    pub const_values: ConstValues,
+}
+
+#[derive(Debug, Default)]
+pub struct SceneTables {
+    pub scenes: Table<SceneRow>,
+    pub points: HashMap<SceneId, ScenePoints>,
+}
+
+/// Collects every error of one area so a single start lists them all.
+struct AreaLoad<'a> {
+    pack: &'a PackDir,
+    errors: Vec<PackError>,
+}
+
+impl<'a> AreaLoad<'a> {
+    fn new(pack: &'a PackDir) -> Self {
+        Self {
+            pack,
+            errors: Vec::new(),
+        }
+    }
+
+    fn rows<R: DeserializeOwned>(&mut self, path: &str) -> Vec<R> {
+        read_rows(self.pack, path, Presence::Required).unwrap_or_else(|error| {
+            self.errors.push(error);
+            Vec::new()
+        })
+    }
+
+    fn table<R: Row>(&mut self, path: &str, rows: Vec<R>) -> Table<R> {
+        Table::from_rows(path, rows).unwrap_or_else(|error| {
+            self.errors.push(error);
+            Table::default()
+        })
+    }
+
+    fn read_table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
+        let rows = self.rows(path);
+        self.table(path, rows)
+    }
+
+    fn finish<T>(self, tables: T) -> Result<T, Vec<PackError>> {
+        if self.errors.is_empty() {
+            Ok(tables)
+        } else {
+            Err(self.errors)
+        }
+    }
+}
+
+fn unknown_add_props(props: &[AddProp]) -> usize {
+    props
+        .iter()
+        .filter(|prop| prop.prop_type == FightProp::Unknown)
+        .count()
+}
+
+impl AvatarTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let avatars: Vec<AvatarRow> = load.rows(AVATAR_EXCEL);
+        warn_unknown(
+            AVATAR_EXCEL,
+            &avatars,
+            &[
+                ("weaponType", |row| {
+                    usize::from(row.weapon_type == WeaponType::Unknown)
+                }),
+                ("propGrowCurves.type", |row| {
+                    row.prop_grow_curves
+                        .iter()
+                        .filter(|curve| curve.prop_type == FightProp::Unknown)
+                        .count()
+                }),
+            ],
+        );
+        let promotes: Vec<AvatarPromoteRow> = load.rows(AVATAR_PROMOTE_EXCEL);
+        warn_unknown(
+            AVATAR_PROMOTE_EXCEL,
+            &promotes,
+            &[("addProps.propType", |row| unknown_add_props(&row.add_props))],
+        );
+        let tables = Self {
+            avatars: load.table(AVATAR_EXCEL, avatars),
+            skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
+            skills: load.read_table(AVATAR_SKILL_EXCEL),
+            curves: load.read_table(AVATAR_CURVE_EXCEL),
+            promotes: MultiTable::from_rows(promotes),
+            player_levels: load.read_table(PLAYER_LEVEL_EXCEL),
+            open_states: load.read_table(OPEN_STATE_EXCEL),
+            costumes: load.read_table(AVATAR_COSTUME_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.avatars.len(),
+            self.skill_depots.len(),
+            self.skills.len(),
+            self.curves.len(),
+            self.promotes.len(),
+            self.player_levels.len(),
+            self.open_states.len(),
+            self.costumes.len(),
+        ]
+    }
+}
+
+impl WeaponTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let weapons: Vec<WeaponRow> = load.rows(WEAPON_EXCEL);
+        warn_unknown(
+            WEAPON_EXCEL,
+            &weapons,
+            &[("weaponProp.propType", |row| {
+                row.weapon_prop
+                    .iter()
+                    .filter(|prop| prop.prop_type == FightProp::Unknown)
+                    .count()
+            })],
+        );
+        let promotes: Vec<WeaponPromoteRow> = load.rows(WEAPON_PROMOTE_EXCEL);
+        warn_unknown(
+            WEAPON_PROMOTE_EXCEL,
+            &promotes,
+            &[("addProps.propType", |row| unknown_add_props(&row.add_props))],
+        );
+        let tables = Self {
+            weapons: load.table(WEAPON_EXCEL, weapons),
+            curves: load.read_table(WEAPON_CURVE_EXCEL),
+            promotes: MultiTable::from_rows(promotes),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.weapons.len(), self.curves.len(), self.promotes.len()]
+    }
+}
+
+impl ItemTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let rows = load.rows(CONST_VALUE_EXCEL);
+        let const_values =
+            ConstValues::from_rows(CONST_VALUE_EXCEL, rows).unwrap_or_else(|error| {
+                load.errors.push(error);
+                ConstValues::default()
+            });
+        load.finish(Self { const_values })
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.const_values.len()]
+    }
+}
+
+impl SceneTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let scenes = load.read_table(SCENE_EXCEL);
+        let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
+            load.errors.extend(errors);
+            Vec::new()
+        });
+        let mut points = HashMap::with_capacity(files.len());
+        let mut other = 0;
+        for (name, file) in files {
+            let Some(scene) = scene_of_file(&name) else {
+                warn!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
+                continue;
+            };
+            other += file
+                .points
+                .values()
+                .filter(|point| point.kind == ScenePointKind::Other)
+                .count();
+            points.insert(scene, file);
+        }
+        debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+        load.finish(Self { scenes, points })
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        let points = self.points.values().map(|file| file.points.len()).sum();
+        vec![self.scenes.len(), points]
+    }
+}

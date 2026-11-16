@@ -1,7 +1,75 @@
+use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use open_shen_resources::{PackDir, PackError, ResourcesConfig};
+use open_shen_resources::{
+    Area, NameKind, NameMatch, PackDir, PackError, ResourcePack, ResourcesConfig, ScenePointKind,
+};
+use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
+
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
+
+/// A copy of the fixture pack with some files replaced (`Some`) or removed (`None`).
+struct TempPack {
+    root: PathBuf,
+}
+
+impl TempPack {
+    fn new(name: &str, changes: &[(&str, Option<&str>)]) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "open-shen-resources-load-{}-{name}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        copy_dir(Path::new(FIXTURE), &root);
+        for (relative, contents) in changes {
+            let path = root.join(relative);
+            match contents {
+                Some(contents) => fs::write(path, contents).unwrap(),
+                None => fs::remove_file(path).unwrap(),
+            }
+        }
+        Self { root }
+    }
+
+    fn load(&self) -> Result<ResourcePack, Vec<PackError>> {
+        let config = ResourcesConfig {
+            path: self.root.clone(),
+        };
+        ResourcePack::load(&config, &Area::ALL).map_err(|error| error.0)
+    }
+}
+
+impl Drop for TempPack {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn error_path(error: &PackError) -> &str {
+    match error {
+        PackError::Io { path, .. }
+        | PackError::Json { path, .. }
+        | PackError::DuplicateKey { path, .. }
+        | PackError::Invalid { path, .. }
+        | PackError::Manifest { path, .. } => path,
+        other => panic!("{other:?}"),
+    }
+}
 
 #[test]
 fn a_missing_pack_directory_names_the_configured_path() {
@@ -34,4 +102,105 @@ fn a_pack_path_naming_a_file_is_not_reported_missing() {
     };
     assert_eq!(path, "tests/fixtures/pack-minimal/pack.toml");
     assert_eq!(source.kind(), ErrorKind::NotADirectory);
+}
+
+#[test]
+fn the_minimal_fixture_pack_loads_every_area() {
+    let config = ResourcesConfig {
+        path: PathBuf::from(FIXTURE),
+    };
+
+    let resources = ResourcePack::load(&config, &Area::ALL).unwrap();
+
+    assert_eq!(resources.client_version(), "7.2.0");
+    assert_eq!(resources.scripts_root(), Path::new(FIXTURE).join("Scripts"));
+    assert!(resources.avatar().avatars.contains(AvatarId(10000901)));
+    assert_eq!(resources.avatar().promotes.get(901).len(), 2);
+    assert!(resources.weapon().weapons.contains(ItemId(11901)));
+    let const_values = &resources.item().const_values;
+    assert_eq!(const_values.u32("CONST_VALUE_GAME_TIME_PER_DAY"), Some(24));
+    assert_eq!(resources.scene().scenes.len(), 2);
+    let points = &resources.scene().points[&SceneId(3)];
+    assert_eq!(
+        points.get(PointId(1)).unwrap().kind,
+        ScenePointKind::SceneTransPoint
+    );
+    assert_eq!(
+        resources.names().lookup(
+            NameKind::Avatar,
+            open_shen_resources::Lang::En,
+            "fixture traveller"
+        ),
+        NameMatch::One(10000901)
+    );
+}
+
+#[test]
+fn errors_from_every_area_are_collected_before_failing() {
+    let temp = TempPack::new(
+        "every-area",
+        &[
+            (
+                "ExcelBinOutput/AvatarExcelConfigData.json",
+                Some("[{\"id\" 1}]"),
+            ),
+            ("ExcelBinOutput/WeaponCurveExcelConfigData.json", None),
+            (
+                "ExcelBinOutput/ConstValueExcelConfigData.json",
+                Some(r#"[{"name": "A"}, {"name": "A"}]"#),
+            ),
+            ("BinOutput/Scene/Point/scene3_point.json", Some("{")),
+            (
+                "Index/Names/EN.json",
+                Some(r#"[{"kind": "ITEM", "id": "x"}]"#),
+            ),
+        ],
+    );
+
+    let errors = temp.load().unwrap_err();
+
+    let paths: Vec<&str> = errors.iter().map(error_path).collect();
+    assert_eq!(
+        paths,
+        [
+            "ExcelBinOutput/AvatarExcelConfigData.json",
+            "ExcelBinOutput/WeaponCurveExcelConfigData.json",
+            "ExcelBinOutput/ConstValueExcelConfigData.json",
+            "BinOutput/Scene/Point/scene3_point.json",
+            "Index/Names/EN.json",
+        ]
+    );
+}
+
+#[test]
+fn a_duplicate_row_key_reports_the_file_row_and_key() {
+    let temp = TempPack::new(
+        "duplicate",
+        &[(
+            "ExcelBinOutput/WeaponExcelConfigData.json",
+            Some(r#"[{"id": 11901}, {"id": 11902}, {"id": 11901}]"#),
+        )],
+    );
+
+    let errors = temp.load().unwrap_err();
+
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        messages,
+        ["ExcelBinOutput/WeaponExcelConfigData.json: row 2: duplicate key ItemId(11901)"]
+    );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_loads_without_errors() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let started = Instant::now();
+
+    let result = ResourcePack::load(&ResourcesConfig { path: pack.into() }, &Area::ALL);
+
+    println!("loaded in {:?}", started.elapsed());
+    if let Err(error) = result {
+        panic!("{error}: {:#?}", error.0);
+    }
 }

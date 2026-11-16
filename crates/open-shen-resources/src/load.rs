@@ -1,0 +1,293 @@
+use std::panic;
+use std::path::{Path, PathBuf};
+use std::thread::{self, ScopedJoinHandle};
+use std::time::Instant;
+
+use tracing::{info, warn};
+
+use crate::area::{Area, AvatarTables, ItemTables, SceneTables, WeaponTables};
+use crate::config::ResourcesConfig;
+use crate::error::{LoadError, PackError};
+use crate::names::NameIndex;
+use crate::pack::PackDir;
+
+#[derive(Debug)]
+pub struct ResourcePack {
+    client_version: String,
+    scripts_root: PathBuf,
+    avatar: Option<AvatarTables>,
+    weapon: Option<WeaponTables>,
+    item: Option<ItemTables>,
+    scene: Option<SceneTables>,
+    names: Option<NameIndex>,
+}
+
+type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
+
+impl ResourcePack {
+    /// Blocking; call from `spawn_blocking` in async code.
+    pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError> {
+        let started = Instant::now();
+        let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
+        let wants = |area| areas.contains(&area);
+        let (avatar, weapon, item, scene, names) = thread::scope(|scope| {
+            let pack = &pack;
+            let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
+            let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
+            let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
+            let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
+            let names = wants(Area::Names)
+                .then(|| scope.spawn(|| NameIndex::load(pack).map_err(|error| vec![error])));
+            (
+                join(avatar),
+                join(weapon),
+                join(item),
+                join(scene),
+                join(names),
+            )
+        });
+
+        let mut errors = Vec::new();
+        let resources = Self {
+            client_version: pack.manifest().client_version.clone(),
+            scripts_root: pack.scripts_root(),
+            avatar: collect(avatar, &mut errors),
+            weapon: collect(weapon, &mut errors),
+            item: collect(item, &mut errors),
+            scene: collect(scene, &mut errors),
+            names: collect(names, &mut errors),
+        };
+        if !errors.is_empty() {
+            return Err(LoadError(errors));
+        }
+
+        let dangling = resources.dangling_references();
+        if dangling > 0 {
+            warn!("resources: {dangling} references to rows that do not exist");
+        }
+        let counts = resources.row_counts();
+        info!(
+            "resources {} loaded in {:?}: {} tables, {} rows",
+            resources.client_version,
+            started.elapsed(),
+            counts.len(),
+            counts.iter().sum::<usize>()
+        );
+        Ok(resources)
+    }
+
+    /// Empty areas, for tests that set exactly the tables they need.
+    pub fn for_tests(client_version: &str) -> Self {
+        Self {
+            client_version: client_version.to_owned(),
+            scripts_root: PathBuf::new(),
+            avatar: None,
+            weapon: None,
+            item: None,
+            scene: None,
+            names: None,
+        }
+    }
+
+    pub fn set_avatar(&mut self, tables: AvatarTables) {
+        self.avatar = Some(tables);
+    }
+
+    pub fn set_weapon(&mut self, tables: WeaponTables) {
+        self.weapon = Some(tables);
+    }
+
+    pub fn set_item(&mut self, tables: ItemTables) {
+        self.item = Some(tables);
+    }
+
+    pub fn set_scene(&mut self, tables: SceneTables) {
+        self.scene = Some(tables);
+    }
+
+    pub fn set_names(&mut self, names: NameIndex) {
+        self.names = Some(names);
+    }
+
+    pub fn client_version(&self) -> &str {
+        &self.client_version
+    }
+
+    pub fn scripts_root(&self) -> &Path {
+        &self.scripts_root
+    }
+
+    pub fn avatar(&self) -> &AvatarTables {
+        self.avatar
+            .as_ref()
+            .expect("avatar tables requested at startup")
+    }
+
+    pub fn weapon(&self) -> &WeaponTables {
+        self.weapon
+            .as_ref()
+            .expect("weapon tables requested at startup")
+    }
+
+    pub fn item(&self) -> &ItemTables {
+        self.item
+            .as_ref()
+            .expect("item tables requested at startup")
+    }
+
+    pub fn scene(&self) -> &SceneTables {
+        self.scene
+            .as_ref()
+            .expect("scene tables requested at startup")
+    }
+
+    pub fn names(&self) -> &NameIndex {
+        self.names
+            .as_ref()
+            .expect("names tables requested at startup")
+    }
+
+    /// References to rows that do not exist; the client's own data has them, so they only warn.
+    pub(crate) fn dangling_references(&self) -> usize {
+        let mut dangling = 0;
+        let mut report = |what: String| {
+            dangling += 1;
+            if dangling == 1 || u32::try_from(dangling).is_ok_and(u32::is_power_of_two) {
+                warn!("{what} ({dangling} dangling so far)");
+            }
+        };
+        let Some(avatar) = &self.avatar else {
+            return 0;
+        };
+        for row in avatar.avatars.iter() {
+            let depot = row.skill_depot_id;
+            if depot.0 != 0 && !avatar.skill_depots.contains(depot) {
+                report(format!(
+                    "avatar {}: skill depot {depot} does not exist",
+                    row.id
+                ));
+            }
+            let weapon = row.initial_weapon;
+            if let Some(weapons) = &self.weapon
+                && weapon.0 != 0
+                && !weapons.weapons.contains(weapon)
+            {
+                report(format!(
+                    "avatar {}: initial weapon {weapon} does not exist",
+                    row.id
+                ));
+            }
+        }
+        dangling
+    }
+
+    fn row_counts(&self) -> Vec<usize> {
+        let mut counts = Vec::new();
+        if let Some(avatar) = &self.avatar {
+            counts.extend(avatar.row_counts());
+        }
+        if let Some(weapon) = &self.weapon {
+            counts.extend(weapon.row_counts());
+        }
+        if let Some(item) = &self.item {
+            counts.extend(item.row_counts());
+        }
+        if let Some(scene) = &self.scene {
+            counts.extend(scene.row_counts());
+        }
+        if let Some(names) = &self.names {
+            counts.push(names.len());
+        }
+        counts
+    }
+}
+
+fn join<T>(handle: Option<ScopedJoinHandle<'_, T>>) -> Option<T> {
+    handle.map(|handle| {
+        handle
+            .join()
+            .unwrap_or_else(|payload| panic::resume_unwind(payload))
+    })
+}
+
+fn collect<T>(result: AreaResult<T>, errors: &mut Vec<PackError>) -> Option<T> {
+    match result? {
+        Ok(tables) => Some(tables),
+        Err(area_errors) => {
+            errors.extend(area_errors);
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::AssertUnwindSafe;
+
+    use open_shen_types::{AvatarId, ItemId, SkillDepotId};
+
+    use super::*;
+    use crate::excel::avatar::{AvatarRow, AvatarSkillDepotRow};
+    use crate::excel::weapon::WeaponRow;
+    use crate::table::Table;
+
+    fn avatar(id: u32, skill_depot: u32, weapon: u32) -> AvatarRow {
+        AvatarRow {
+            id: AvatarId(id),
+            skill_depot_id: SkillDepotId(skill_depot),
+            initial_weapon: ItemId(weapon),
+            ..AvatarRow::default()
+        }
+    }
+
+    #[test]
+    fn resources_for_tests_builds_only_the_areas_set() {
+        let mut resources = ResourcePack::for_tests("7.2.0");
+        resources.set_avatar(AvatarTables {
+            avatars: Table::from_rows("test", vec![avatar(10000901, 0, 0)]).unwrap(),
+            ..AvatarTables::default()
+        });
+
+        assert_eq!(resources.client_version(), "7.2.0");
+        assert!(resources.avatar().avatars.contains(AvatarId(10000901)));
+        let missing = panic::catch_unwind(AssertUnwindSafe(|| resources.weapon().weapons.len()));
+        let message = *missing.unwrap_err().downcast::<String>().unwrap();
+        assert_eq!(message, "weapon tables requested at startup");
+    }
+
+    #[test]
+    fn a_dangling_reference_is_counted_and_does_not_fail_the_load() {
+        let mut resources = ResourcePack::for_tests("7.2.0");
+        let avatars = vec![
+            avatar(10000901, 901, 11101),
+            avatar(10000902, 902, 11199),
+            avatar(10000903, 999, 0),
+        ];
+        resources.set_avatar(AvatarTables {
+            avatars: Table::from_rows("test", avatars).unwrap(),
+            skill_depots: Table::from_rows(
+                "test",
+                [901, 902]
+                    .map(|id| AvatarSkillDepotRow {
+                        id: SkillDepotId(id),
+                    })
+                    .into(),
+            )
+            .unwrap(),
+            ..AvatarTables::default()
+        });
+
+        assert_eq!(resources.dangling_references(), 1);
+
+        let weapon = WeaponRow {
+            id: ItemId(11101),
+            ..WeaponRow::default()
+        };
+        resources.set_weapon(WeaponTables {
+            weapons: Table::from_rows("test", vec![weapon]).unwrap(),
+            ..WeaponTables::default()
+        });
+
+        assert_eq!(resources.dangling_references(), 2);
+    }
+}

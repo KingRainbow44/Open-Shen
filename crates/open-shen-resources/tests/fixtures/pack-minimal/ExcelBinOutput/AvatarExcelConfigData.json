@@ -1,0 +1,20 @@
+[
+  {
+    "id": 10000901,
+    "skillDepotId": 901,
+    "weaponType": "WEAPON_SWORD_ONE_HAND",
+    "initialWeapon": 11901,
+    "hpBase": 1000.0,
+    "attackBase": 20.0,
+    "defenseBase": 60.0,
+    "critical": 0.05,
+    "criticalHurt": 0.5,
+    "propGrowCurves": [
+      { "type": "FIGHT_PROP_BASE_HP", "growCurve": "GROW_CURVE_HP_S4" },
+      { "type": "FIGHT_PROP_BASE_ATTACK", "growCurve": "GROW_CURVE_ATTACK_S4" },
+      { "type": "FIGHT_PROP_BASE_DEFENSE", "growCurve": "GROW_CURVE_HP_S4" }
+    ],
+    "avatarPromoteId": 901,
+    "combatConfigHash": 17000000000000000001
+  }
+]
