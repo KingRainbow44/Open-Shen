@@ -1,0 +1,256 @@
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::de::DeserializeOwned;
+use toml::{Table, Value};
+
+use crate::env::{EnvError, apply_env};
+
+const CONFIG_PATH_VAR: &str = "OPEN_SHEN_CONFIG";
+const DEFAULT_PATH: &str = "open-shen.toml";
+
+pub struct ConfigDoc {
+    root: Table,
+    source: Option<ConfigSource>,
+    overridden: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfigSource {
+    File(PathBuf),
+    /// `./open-shen.toml` is absent: environment only.
+    DefaultFileMissing,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("parse {path}: {source}")]
+    Parse {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+    #[error("environment: {0}")]
+    Env(#[from] EnvError),
+    #[error("section [{0}] is missing")]
+    MissingSection(String),
+    #[error("[{path}]: {source}")]
+    Section {
+        path: String,
+        #[source]
+        source: toml::de::Error,
+    },
+    #[error("[{path}] {key}: {detail}")]
+    Invalid {
+        path: String,
+        key: &'static str,
+        detail: String,
+    },
+}
+
+enum Location<'a> {
+    Explicit(&'a Path),
+    Default(&'a Path),
+}
+
+impl ConfigDoc {
+    /// `--config`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`; only the last may be absent.
+    pub fn load(explicit: Option<&Path>) -> Result<Self, ConfigError> {
+        let from_env = std::env::var_os(CONFIG_PATH_VAR).map(PathBuf::from);
+        let location = match explicit.or(from_env.as_deref()) {
+            Some(path) => Location::Explicit(path),
+            None => Location::Default(Path::new(DEFAULT_PATH)),
+        };
+        Self::read(location, process_env())
+    }
+
+    /// Text and variables in memory, for tests; no source is recorded.
+    pub fn from_parts(
+        toml_text: &str,
+        env: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, ConfigError> {
+        Self::parse(toml_text, Path::new("<inline>"), None, env)
+    }
+
+    fn read(
+        location: Location<'_>,
+        env: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, ConfigError> {
+        let (path, required) = match location {
+            Location::Explicit(path) => (path, true),
+            Location::Default(path) => (path, false),
+        };
+        match std::fs::read_to_string(path) {
+            Ok(text) => Self::parse(&text, path, Some(ConfigSource::File(path.into())), env),
+            Err(error) if !required && error.kind() == io::ErrorKind::NotFound => {
+                Self::parse("", path, Some(ConfigSource::DefaultFileMissing), env)
+            }
+            Err(source) => Err(ConfigError::Read {
+                path: path.into(),
+                source,
+            }),
+        }
+    }
+
+    fn parse(
+        text: &str,
+        path: &Path,
+        source: Option<ConfigSource>,
+        env: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, ConfigError> {
+        let mut root: Table = toml::from_str(text).map_err(|source| ConfigError::Parse {
+            path: path.into(),
+            source,
+        })?;
+        let overridden = apply_env(&mut root, env)?;
+        Ok(Self {
+            root,
+            source,
+            overridden,
+        })
+    }
+
+    /// `None` for a document built with `from_parts`.
+    pub fn source(&self) -> Option<&ConfigSource> {
+        self.source.as_ref()
+    }
+
+    /// Dotted keys set from the environment; their values may be secrets, so never log those.
+    pub fn overridden(&self) -> &[String] {
+        &self.overridden
+    }
+
+    pub fn has(&self, path: &str) -> bool {
+        self.lookup(path).is_some()
+    }
+
+    pub fn section<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+        let value = self
+            .lookup(path)
+            .ok_or_else(|| ConfigError::MissingSection(path.into()))?;
+        deserialize(path, value.clone())
+    }
+
+    /// Absent section deserialises from an empty table, so `#[serde(default)]` fills it.
+    pub fn section_or_default<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+        let value = self
+            .lookup(path)
+            .cloned()
+            .unwrap_or_else(|| Value::Table(Table::new()));
+        deserialize(path, value)
+    }
+
+    fn lookup(&self, path: &str) -> Option<&Value> {
+        let mut segments = path.split('.');
+        let mut value = self.root.get(segments.next()?)?;
+        for segment in segments {
+            value = value.get(segment)?;
+        }
+        Some(value)
+    }
+}
+
+/// Through `Value` rather than text, so the error names the bad key.
+fn deserialize<T: DeserializeOwned>(path: &str, value: Value) -> Result<T, ConfigError> {
+    value.try_into().map_err(|source| ConfigError::Section {
+        path: path.into(),
+        source,
+    })
+}
+
+/// Lossy, so a stray non-UTF-8 variable elsewhere in the environment can't stop startup.
+fn process_env() -> impl Iterator<Item = (String, String)> {
+    std::env::vars_os().map(|(name, value)| {
+        (
+            name.to_string_lossy().into_owned(),
+            value.to_string_lossy().into_owned(),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+
+    use super::*;
+
+    #[derive(Debug, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct DropSection {
+        #[serde(default = "ten")]
+        max_split_count: u32,
+    }
+
+    fn ten() -> u32 {
+        10
+    }
+
+    fn no_env() -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    #[test]
+    fn a_missing_default_config_file_loads_as_an_empty_document() {
+        let location = Location::Default(Path::new("missing/open-shen.toml"));
+        let doc = ConfigDoc::read(location, no_env()).unwrap();
+        assert_eq!(doc.source(), Some(&ConfigSource::DefaultFileMissing));
+        assert!(!doc.has("server"));
+    }
+
+    #[test]
+    fn a_missing_explicit_config_file_is_a_read_error() {
+        let path = Path::new("missing/open-shen.toml");
+        let error = ConfigDoc::read(Location::Explicit(path), no_env())
+            .err()
+            .unwrap();
+        assert!(
+            matches!(&error, ConfigError::Read { path: named, .. } if named == path),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_section_error_names_the_dotted_path_and_the_bad_key() {
+        let doc = ConfigDoc::from_parts("[game.world.drop]\nmax_split_count = \"x\"\n", no_env())
+            .unwrap();
+        let error = doc
+            .section::<DropSection>("game.world.drop")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("[game.world.drop]"), "{error}");
+        assert!(error.contains("max_split_count"), "{error}");
+    }
+
+    #[test]
+    fn section_or_default_deserialises_an_absent_section_from_defaults() {
+        let doc = ConfigDoc::from_parts("[game]\n", no_env()).unwrap();
+        let drop: DropSection = doc.section_or_default("game.world.drop").unwrap();
+        assert_eq!(drop.max_split_count, 10);
+        let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
+        assert!(
+            matches!(&error, ConfigError::MissingSection(path) if path == "game.world.drop"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_unknown_key_in_a_deny_unknown_fields_section_is_rejected() {
+        let env = [(
+            "OPEN_SHEN__GAME__WORLD__DROP__MAX_SPLIT".to_string(),
+            "3".to_string(),
+        )];
+        let doc = ConfigDoc::from_parts("", env).unwrap();
+        assert_eq!(doc.overridden(), ["game.world.drop.max_split"]);
+        let error = doc
+            .section::<DropSection>("game.world.drop")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("max_split"), "{error}");
+    }
+}

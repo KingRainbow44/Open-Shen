@@ -9,4 +9,7 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
 
 ---
 
+- `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`), `ConfigSource`,
+  `ConfigError`.
+- `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
 - `src/lib.rs`: Re-exports only.
