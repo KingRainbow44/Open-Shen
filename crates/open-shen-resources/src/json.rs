@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 
 use serde::de::DeserializeOwned;
 use tracing::warn;
@@ -72,12 +72,17 @@ fn json_file_names(pack: &PackDir, directory: &str) -> Result<Vec<String>, PackE
     let mut names = Vec::new();
     for entry in fs::read_dir(pack.path(directory)?).map_err(io_error)? {
         let path = entry.map_err(io_error)?.path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        let name = path.file_name().unwrap_or_default();
+        if !name.as_encoded_bytes().ends_with(b".json") || !path.is_file() {
             continue;
-        };
-        if name.ends_with(".json") && path.is_file() {
-            names.push(name.to_owned());
         }
+        let Some(name) = name.to_str() else {
+            return Err(io_error(io::Error::new(
+                ErrorKind::InvalidFilename,
+                format!("{} is not UTF-8", name.display()),
+            )));
+        };
+        names.push(name.to_owned());
     }
     Ok(names)
 }
@@ -224,6 +229,25 @@ mod tests {
                 "{directory:?}"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_dir_reports_a_json_file_whose_name_is_not_utf8() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let temp = TempPack::new("dir-utf8", &[("Server/Kind/a.json", "{\"id\": 1}")]);
+        let name = OsStr::from_bytes(b"bad\xff.json");
+        fs::write(temp.root.join("Server/Kind").join(name), "{").unwrap();
+
+        let errors = read_dir::<Row>(&temp.pack, "Server/Kind").unwrap_err();
+
+        let [PackError::Io { path, source }] = errors.as_slice() else {
+            panic!("{errors:?}");
+        };
+        assert_eq!(path, "Server/Kind");
+        assert_eq!(source.kind(), ErrorKind::InvalidFilename);
     }
 
     #[test]
