@@ -511,6 +511,7 @@ pub struct LoadReport { pub load: Load, pub state: ServerState }
 impl Presence {
     pub fn start(
         broker: Broker,
+        region: Region,                   // whose node; a global server runs one per region
         endpoints: Vec<Endpoint>,
         commands: Vec<CommandInfo>,       // a game's custom commands (034); empty elsewhere
         load: watch::Receiver<LoadReport>,
@@ -927,3 +928,6 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   through a pending relogin, kicks for players a re-announce displaces, saturating epoch clock,
   sender kind checks, `run` ending on a closed broker, `server.list` bad requests, `info!` login
   grants, gauges on the tick, and `Presence` events, drop and early stop.
+- [11-16-2026] (15:21:06) `Presence::start` takes a `region` after `broker`, since a global
+  server's broker is scoped `global` and cannot name the region's node. Plans 027, 031 and 036
+  show the five-argument form and need the region added by their owners.
