@@ -22,6 +22,8 @@ pub enum CryptoError {
     DuplicateKeyId(KeyId),
     #[error("no server key in {0}")]
     MissingServerKey(PathBuf),
+    #[error("{0} holds both server.pem and server.der")]
+    DuplicateServerKey(PathBuf),
     #[error(
         "server key must be RSA-2048 with e = 65537, the size the 7.x client stores; \
          got {bits} bits"

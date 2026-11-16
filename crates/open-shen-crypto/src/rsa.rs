@@ -56,11 +56,14 @@ enum KeyFile {
 impl RsaKeys {
     /// `<dir>/server.{pem,der}` and `<dir>/client/<key id>.{pem,der}`.
     pub fn load(dir: &Path) -> Result<Self, CryptoError> {
-        let server_path = ["server.pem", "server.der"]
-            .into_iter()
-            .map(|name| dir.join(name))
-            .find(|path| path.is_file())
-            .ok_or_else(|| CryptoError::MissingServerKey(dir.to_owned()))?;
+        let server_path = match (dir.join("server.pem"), dir.join("server.der")) {
+            (pem, der) if pem.is_file() && der.is_file() => {
+                return Err(CryptoError::DuplicateServerKey(dir.to_owned()));
+            }
+            (pem, _) if pem.is_file() => pem,
+            (_, der) if der.is_file() => der,
+            _ => return Err(CryptoError::MissingServerKey(dir.to_owned())),
+        };
         let server = read_private(&server_path)?;
         let bits = server.n().bit_width() as usize;
         if bits != SERVER_KEY_BITS || *server.e_bytes() != SERVER_KEY_EXPONENT {
@@ -481,6 +484,18 @@ mod tests {
         let dir = ScratchDir::new("duplicate", &files);
         let result = RsaKeys::load(&dir.0);
         assert!(matches!(result, Err(CryptoError::DuplicateKeyId(KeyId(2)))));
+    }
+
+    #[test]
+    fn load_rejects_both_server_pem_and_der() {
+        let files = [
+            ("server.pem", "server.pem"),
+            ("server.der", "formats/pkcs8.der"),
+            ("client/2.pem", "client/2.pem"),
+        ];
+        let dir = ScratchDir::new("two-servers", &files);
+        let result = RsaKeys::load(&dir.0);
+        assert!(matches!(result, Err(CryptoError::DuplicateServerKey(_))));
     }
 
     #[test]

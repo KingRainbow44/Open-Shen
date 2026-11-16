@@ -339,8 +339,9 @@ Format detection: a file whose first bytes are `-----BEGIN` is PEM and is tried 
 PKCS#1 by its label; anything else is DER, tried as PKCS#8 private, SPKI public, PKCS#1 private,
 PKCS#1 public in that order. A `client/` file name that is not `<decimal u32>.<pem|der>` is
 `KeyName`, an error at startup rather than a silently missing key (agent). Two files for one key
-id are `DuplicateKeyId`. A server key whose modulus is not 2048 bits or whose public exponent is
-not 65537 is `ServerKeyShape`: the patched client stores the server key in a fixed 2048-bit slot
+id are `DuplicateKeyId`; `server.pem` beside `server.der` is `DuplicateServerKey` (agent). A
+server key whose modulus is not 2048 bits or whose public exponent is not 65537 is
+`ServerKeyShape`: the patched client stores the server key in a fixed 2048-bit slot
 (Starlight-Patch overwrites a 268-byte key body), so a larger key loads here and breaks every
 client. The password key keeps any size; the client takes it as XML.
 
@@ -393,6 +394,8 @@ pub enum CryptoError {
     DuplicateKeyId(KeyId),
     #[error("no server key in {0}")]
     MissingServerKey(PathBuf),
+    #[error("{0} holds both server.pem and server.der")]
+    DuplicateServerKey(PathBuf),
     #[error("server key must be RSA-2048 with e = 65537, the size the 7.x client stores; got {bits} bits")]
     ServerKeyShape { bits: usize },
     #[error("no client key for key id {0:?}")]
@@ -480,7 +483,8 @@ Unit tests:
   `exchange_signature_covers_the_server_seed_bytes`, `exchange_with_an_unknown_key_id_fails`,
   `exchange_rejects_a_rand_key_over_512_bytes`, `exchange_rejects_a_seed_under_8_bytes`,
   `load_reads_pem_and_der_in_pkcs1_and_pkcs8`, `load_rejects_a_client_file_without_a_key_id`,
-  `load_rejects_two_files_for_one_key_id`, `load_without_a_server_key_fails`,
+  `load_rejects_two_files_for_one_key_id`, `load_rejects_both_server_pem_and_der`,
+  `load_without_a_server_key_fails`,
   `load_rejects_a_server_key_that_is_not_rsa_2048`,
   `password_key_decrypts_a_client_encrypted_password`,
   `encrypt_to_server_decrypts_with_the_server_private_key`,
@@ -567,3 +571,5 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   accepted side, the two decrypt calls carry the implicit-rejection trap, and the test key
   commands in the crate `INDEX.md` now reproduce every file. The implicit rejection itself is an
   open question above; nothing was changed in how decryption fails.
+- [11-16-2026] (06:16:54) Cross-branch review: `load` now refuses `server.pem` beside `server.der`
+  with `DuplicateServerKey` instead of taking the PEM.
