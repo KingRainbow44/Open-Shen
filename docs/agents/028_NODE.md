@@ -848,24 +848,24 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 
 ## Tasks
 
-- [ ] Create `src/open-shen-node` with `Cargo.toml`, `src/lib.rs` and `src/main.rs` in one change
+- [x] Create `src/open-shen-node` with `Cargo.toml`, `src/lib.rs` and `src/main.rs` in one change
   (an empty crate folder breaks the workspace), and an `INDEX.md` from the agent-index template.
-- [ ] `node.proto` per `010_INTERNAL_MESSAGES` (`Endpoint` and `ServerStatus` in it, package
+- [x] `node.proto` per `010_INTERNAL_MESSAGES` (`Endpoint` and `ServerStatus` in it, package
   `open_shen.transport`), its entries in the transport crate's lock file, plus the `R.node.*`
   constants in the transport catalogue.
-- [ ] `epoch.rs`: tests first, then `EpochClock`.
-- [ ] `registry.rs` and `chooser.rs`: tests with `todo!()` bodies, watch them fail, implement;
+- [x] `epoch.rs`: tests first, then `EpochClock`.
+- [x] `registry.rs` and `chooser.rs`: tests with `todo!()` bodies, watch them fail, implement;
   the command table and its two rpcs with them.
-- [ ] `online.rs`: the login arbitration tests, then the implementation.
-- [ ] `homes.rs`: tests, then implementation.
-- [ ] `store.rs`: recovery and re-announce tests, then the store tying the parts together.
-- [ ] `presence.rs` in `open-shen-transport`: tests on paused time, then the helper.
-- [ ] `service.rs`: wiring tests on the in-process broker, then the select loop, probes and
+- [x] `online.rs`: the login arbitration tests, then the implementation.
+- [x] `homes.rs`: tests, then implementation.
+- [x] `store.rs`: recovery and re-announce tests, then the store tying the parts together.
+- [x] `presence.rs` in `open-shen-transport`: tests on paused time, then the helper.
+- [x] `service.rs`: wiring tests on the in-process broker, then the select loop, probes and
   replies.
-- [ ] `config.rs` and `load_config`, tests first; `main.rs` as the three-line form (022).
-- [ ] The metrics above, recorded from `service.rs` after each store call.
-- [ ] Record the in-game checks in `src/open-shen-node/INDEX.md`.
-- [ ] Run the full gate from `rust.md`.
+- [x] `config.rs` and `load_config`, tests first; `main.rs` as the three-line form (022).
+- [x] The metrics above, recorded from `service.rs` after each store call.
+- [x] Record the in-game checks in `src/open-shen-node/INDEX.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
