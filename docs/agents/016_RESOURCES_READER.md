@@ -365,3 +365,10 @@ None.
   `a_duplicate_row_key_reports_the_file_row_and_key`, `the_minimal_fixture_pack_loads_every_area`,
   and `the_real_pack_loads_without_errors`, ignored without `OPEN_SHEN_TEST_PACK` and not yet run
   against a pack from 018. The in-game item sits on the `load.rs` entry. Gate passes.
+- [11-16-2026] (07:46:01) Review fixes. `a_dangling_reference_is_counted_and_does_not_fail_the_load`
+  is split in two: `a_dangling_reference_is_counted` (unit, `for_tests`) and
+  `a_dangling_reference_does_not_fail_the_load` (integration, `ResourcePack::load` of a fixture copy
+  whose avatar names a missing skill depot and weapon). The `tests/load.rs` load tests were seen
+  failing against a `todo!()` `ResourcePack::load`, and the dangling one against a load that fails
+  on a dangling reference. The Names area reports every broken `Index/Names` file, not just the
+  first. Requesting an area with no tables yet still loads nothing for it. Gate passes.

@@ -598,3 +598,16 @@ None.
   and monster weapon rules (M2, M3), `ScenePointArrays` (M5). A loader run over the raw 7.2
   excel in animegamedata2 parsed every M1 table without errors; 52 hash-named point files and
   `scene-1_point.json` are skipped with a warning until 018 renames them.
+- [11-16-2026] (07:46:01) Review fixes. A lookup whose fits all name one id is `One` (an id can
+  carry several names, 018), so `Many` always lists at least two ids. `player_level_for_exp` stops
+  at the last row even when that row carries `exp`. `scene_of_file` takes only a canonical decimal
+  scene id, so `scene03_point.json` is skipped with the not-a-scene-file warning instead of
+  replacing `scene3_point.json`'s points. Rule 4 now holds in `MultiTable` too; deviation:
+  `MultiTable::from_rows` takes the file path, like `Table::from_rows`, to name the dropped row.
+  `formula` is a public module exporting `avatar_base_props`, `weapon_base_props`,
+  `player_level_for_exp` and `BaseProps`, as 042 and 056 name them (the crate root keeps its
+  re-exports). The rule 5 field lists are constants the loaders and their test share.
+  `PathHashIndex::load` and `NameIndex::load` are crate-private; `NameIndex::load` returns every
+  broken language file. Left for the plan owner: which display name a `Many` carries when one of
+  several fitting ids has two fitting names (today each fitting name is listed), and which
+  `ResourcePack` slot holds `PathHashIndex`. Gate passes.
