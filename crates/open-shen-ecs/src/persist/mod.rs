@@ -84,6 +84,11 @@ pub enum PersistError {
     AlreadyRestored(Entity),
     #[error(transparent)]
     Id(#[from] IdError),
+    #[error("{player:?} stays in the world after its Leaving hooks: {source}")]
+    LeaveAborted {
+        player: Entity,
+        source: Box<PersistError>,
+    },
 }
 
 /// Every registered entry, sorted by tag.
