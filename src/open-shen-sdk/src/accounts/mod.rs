@@ -21,7 +21,7 @@ use tracing::{debug, info};
 use zeroize::Zeroizing;
 
 pub use authkey::{Authkey, AuthkeyOwner};
-pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter};
+pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
 pub use standing::{BanUntil, Standing};
@@ -170,16 +170,18 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Login, AccountError> {
-        let address = LimitKey::Address(client);
-        if let Err(retry_after_secs) = self.limiter.check(address, now) {
-            info!("throttled a login from {client}");
-            return Err(AccountError::Throttled { retry_after_secs });
-        }
+        let address = self
+            .limiter
+            .reserve(LimitKey::Address(client), now)
+            .map_err(|retry_after_secs| {
+                info!("throttled a login from {client}");
+                AccountError::Throttled { retry_after_secs }
+            })?;
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
         let (account, created) = match self.find(identifier).await? {
             Some(account) => (account, Created::Existing),
             None if !self.auto_create => {
-                self.limiter.fail(address, now);
+                address.keep();
                 return Err(AccountError::UnknownAccount);
             }
             None => self.auto_create(identifier, &password, now).await?,
@@ -473,17 +475,17 @@ impl Accounts {
         &self,
         account: &AccountRow,
         password: Zeroizing<String>,
-        address: LimitKey,
+        address: Reserved<'_>,
         now: UnixMillis,
     ) -> Result<(), AccountError> {
         let key = LimitKey::Account(account.id);
-        if let Err(retry_after_secs) = self.limiter.check(key, now) {
+        let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
             info!("throttled a login to account {}", account.id);
-            return Err(AccountError::Throttled { retry_after_secs });
-        }
+            AccountError::Throttled { retry_after_secs }
+        })?;
         if !verify(password, account.password_hash.clone()).await? {
-            self.limiter.fail(key, now);
-            self.limiter.fail(address, now);
+            reserved.keep();
+            address.keep();
             debug!("wrong password for account {}", account.id);
             return Err(AccountError::WrongPassword);
         }

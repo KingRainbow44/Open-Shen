@@ -119,6 +119,31 @@ async fn repeated_wrong_passwords_throttle_the_account_before_the_password_is_ch
     assert!(login.is_ok());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn parallel_wrong_passwords_cannot_outrun_the_account_limit() {
+    let (accounts, _) = setup("").await;
+    create(&accounts, "lumine").await;
+    let mut attempts = tokio::task::JoinSet::new();
+    for host in 0..40u8 {
+        let accounts = accounts.clone();
+        let address = IpAddr::from([198, 51, 100, host]);
+        attempts.spawn(async move {
+            accounts
+                .login_password("lumine", plain("wrong password"), address, NOW)
+                .await
+        });
+    }
+    let mut checked = 0;
+    while let Some(result) = attempts.join_next().await {
+        match result.unwrap() {
+            Err(AccountError::WrongPassword) => checked += 1,
+            Err(AccountError::Throttled { .. }) => {}
+            other => panic!("expected a refusal, got {:?}", other.err()),
+        }
+    }
+    assert!(checked <= 5, "{checked} wrong passwords were checked");
+}
+
 #[tokio::test]
 async fn password_login_with_auto_create_on_creates_the_account_once() {
     let (accounts, _) = setup("auto_create = true\ndefault_permissions = [\"player.*\"]").await;
