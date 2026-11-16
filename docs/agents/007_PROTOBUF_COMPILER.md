@@ -1079,6 +1079,11 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
    its bytes: re-encode it in the decoding numbering and decode that, or start an empty payload
    of the new argument, as the decoders do now? Recommended: the empty payload, since no client
    splits a payload-bearing message.
+4. The build time budget. With 008's 55 payload mappings, a clean debug build of base and
+   `open-shen-proto-v72` took 58.7 s to 82 s, mostly over the 60 s budget, and the same build
+   without the annotations was no faster. Raise the budget, or cut the build (fewer generated
+   lines per field, or a release-mode build script)? Recommended: raise it to 90 s until a build
+   on an idle machine says otherwise, since the spread between runs is wider than the overrun.
 
 ## Progress
 
@@ -1168,3 +1173,8 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   says so and `base_numbered_raw_payload_reaches_no_version` pins it, seen failing against a
   rule that delivered origin 0. The build time above excludes payload codecs; re-measure it once
   008's payload annotation task lands.
+- [11-16-2026] (15:13:15) Build time re-measured once 008's payload annotations landed (55
+  mappings, payload codecs included): a clean debug build of `open-shen-proto-base` and
+  `open-shen-proto-v72` in a fresh target directory took 74 s and 76 s starting at load 2 and
+  58.7 s starting at load 13; without the annotations, 82 s starting at load 12. Over the 60 s
+  budget in three of four runs; Open questions 4.
