@@ -15,5 +15,5 @@ conversions to `open-shen-types`.
   shape.
 - `proto/schema.lock`: Lock for `common.proto`.
 - `src/lib.rs`: `From` between `VecBin` and `Vec3`, and between the proto and types `ItemCount`;
-  lock, conversion and golden-byte tests.
+  lock, `links` contract, conversion and golden-byte tests.
 - `src/proto.rs`: Includes the generated `open_shen.common.rs`.

@@ -56,6 +56,18 @@ mod tests {
     }
 
     #[test]
+    fn links_metadata_yields_the_env_name_the_compiler_reads() {
+        // Cargo names the variable DEP_<links>_<metadata key>, uppercased.
+        assert!(include_str!("../Cargo.toml").contains("links = \"open_shen_common\""));
+        assert!(include_str!("../build.rs").contains("cargo::metadata=proto_dir="));
+        let compiler = include_str!("../../open-shen-protobuf-compiler/src/lib.rs");
+        assert!(compiler.contains("\"DEP_OPEN_SHEN_COMMON_PROTO_DIR\""));
+        assert!(compiler.contains("dir.join(\"common.proto\")"));
+        let common = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/common.proto");
+        assert!(common.is_file());
+    }
+
+    #[test]
     fn vec_bin_converts_to_and_from_vec3() {
         let position = Vec3::new(1.5, -200.25, 3.0);
         let bin = proto::VecBin::from(position);
