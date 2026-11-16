@@ -9,6 +9,7 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
 
 ---
 
+- `src/args.rs`: `parse_args` for `--config <path>`, `--health`, `--help`, `--version`.
 - `src/common.rs`: `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
 - `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`), `ConfigSource`,
   `ConfigError`.
