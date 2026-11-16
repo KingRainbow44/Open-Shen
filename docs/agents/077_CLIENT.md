@@ -755,3 +755,5 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   `iced-x86` dev dependency, the `AtomicUsize` trampoline and the stub's home in `win/security.rs`;
   the two answered open questions are gone and the `ServerKeyLoad` site guard is a new one; the
   slot note now says it would skip `SignCheck` too; the crate index carries the full scan report.
+- [11-16-2026] (08:58:46) Cross-branch critique: the http-first fetch and the unguarded
+  `ServerKeyLoad` site are open questions one and two; both keep the plan's behaviour until answered.
