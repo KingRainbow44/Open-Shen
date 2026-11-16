@@ -9,3 +9,4 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+thiserror = "2"
