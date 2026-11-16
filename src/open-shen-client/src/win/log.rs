@@ -15,9 +15,13 @@ use crate::config::Console;
 
 const LOG_FILE: &str = "open-shen-patch.log";
 
+pub(super) fn path(game_dir: &Path) -> PathBuf {
+    game_dir.join(LOG_FILE)
+}
+
 /// Truncates the log at each start; without a writable game folder only the console logs.
 pub(super) fn init(game_dir: &Path, console: Console) -> PathBuf {
-    let path = game_dir.join(LOG_FILE);
+    let path = path(game_dir);
     let file = File::create(&path)
         .ok()
         .map(|file| fmt::layer().with_ansi(false).with_writer(Mutex::new(file)));

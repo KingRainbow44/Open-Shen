@@ -9,7 +9,7 @@ mod winhttp;
 
 use std::ffi::c_void;
 use std::path::Path;
-use std::{env, fs, thread};
+use std::{env, fs, panic, thread};
 
 use tracing::{error, info};
 use windows_sys::Win32::Foundation::{HINSTANCE, TRUE};
@@ -36,16 +36,24 @@ pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c
     BOOL::from(
         thread::Builder::new()
             .name("open-shen-patch".into())
-            .spawn(init)
+            .spawn(run)
             .is_ok(),
     )
 }
 
-fn init() {
+/// A panic in `init` would end only this thread and leave the game running unpatched.
+fn run() {
+    panic::set_hook(Box::new(|info| error!("{info}")));
     let game_dir = env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .unwrap_or_default();
+    if panic::catch_unwind(|| init(&game_dir)).is_err() {
+        exit_with_message("The patch failed to start.", &log::path(&game_dir));
+    }
+}
+
+fn init(game_dir: &Path) {
     let config_text = fs::read_to_string(game_dir.join("config.toml")).ok();
     let (mut config, config_error) = PatchConfig::load(config_text.as_deref());
     let args: Vec<String> = env::args_os()
@@ -53,7 +61,7 @@ fn init() {
         .collect();
     let args_error = config.apply_args(&args).err();
 
-    let log_path = log::init(&game_dir, config.console);
+    let log_path = log::init(game_dir, config.console);
     let origin = config.origin();
     info!(
         "open-shen-client {} patching onto {}",
@@ -88,12 +96,15 @@ fn fail(failures: &[InstallError], log_path: &Path) -> ! {
         error!("{failure}: this client build is not supported by the patch");
     }
     let listed: Vec<String> = failures.iter().map(ToString::to_string).collect();
-    let text = format!(
-        "This client build is not supported by the patch.\n\n{}\n\nLog: {}",
-        listed.join("\n"),
-        log_path.display()
+    let message = format!(
+        "This client build is not supported by the patch.\n\n{}",
+        listed.join("\n")
     );
-    let text = wide(&text);
+    exit_with_message(&message, log_path)
+}
+
+fn exit_with_message(message: &str, log_path: &Path) -> ! {
+    let text = wide(&format!("{message}\n\nLog: {}", log_path.display()));
     let caption = wide("Open Shen");
     // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call.
     unsafe {
@@ -104,7 +115,7 @@ fn fail(failures: &[InstallError], log_path: &Path) -> ! {
             MB_OK | MB_ICONERROR,
         )
     };
-    // SAFETY: ends the process; no hook is installed, so the game's state needs no undoing.
+    // SAFETY: ends the process; nothing on this thread needs unwinding first.
     unsafe { ExitProcess(1) }
 }
 
