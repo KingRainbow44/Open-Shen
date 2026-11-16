@@ -316,19 +316,20 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let id: i64 = row.try_get(0)?;
-            // Tokens first: a crash after them leaves the account due, so the rerun finishes it.
-            sqlx::query(DELETE_ACCOUNT_TOKENS)
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
+            // Account first, so a reactivation since the select keeps its tokens; strays expire.
             let deleted = sqlx::query(DELETE_DUE_ACCOUNT)
                 .bind(id)
                 .bind(sql_millis(now))
                 .fetch_optional(&self.pool)
                 .await?;
-            if deleted.is_some() {
-                purged.push(AccountId(read_u32("account", id, "id", id)?));
+            if deleted.is_none() {
+                continue;
             }
+            sqlx::query(DELETE_ACCOUNT_TOKENS)
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+            purged.push(AccountId(read_u32("account", id, "id", id)?));
         }
         Ok(purged)
     }
