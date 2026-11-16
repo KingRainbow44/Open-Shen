@@ -529,25 +529,32 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-crypto` with `Cargo.toml`, `src/lib.rs`, `STARLIGHT-LICENSE` and an
+- [x] Create `crates/open-shen-crypto` with `Cargo.toml`, `src/lib.rs`, `STARLIGHT-LICENSE` and an
   `INDEX.md` in one change; add the workspace dependencies in sorted position.
-- [ ] `pad.rs`: tests, then `XorPad`.
-- [ ] `mt64.rs`: the standard check value and the three pad vectors as failing tests, then the
+- [x] `pad.rs`: tests, then `XorPad`.
+- [x] `mt64.rs`: the standard check value and the three pad vectors as failing tests, then the
   engine and `session_pad`.
-- [ ] `ec2b/tables.rs`: port `KEY_XORPAD` and `AES_XORPAD` from Starlight; write the inverse AES
+- [x] `ec2b/tables.rs`: port `KEY_XORPAD` and `AES_XORPAD` from Starlight; write the inverse AES
   tables from FIPS-197 with their test.
-- [ ] `ec2b/aes.rs` and `ec2b/mod.rs`: golden tests first (`generate`, `for_region`,
+- [x] `ec2b/aes.rs` and `ec2b/mod.rs`: golden tests first (`generate`, `for_region`,
   `derive_pad`), then the code.
-- [ ] Generate the test keys into `tests/keys/` with `openssl` (2048-bit, PKCS#8 and PKCS#1
+- [x] Generate the test keys into `tests/keys/` with `openssl` (2048-bit, PKCS#8 and PKCS#1
   copies), note the command in the crate's `INDEX.md`.
-- [ ] `rsa.rs`: `load` tests, then loading; `sign_server` and `verify_server` tests, then both;
+- [x] `rsa.rs`: `load` tests, then loading; `sign_server` and `verify_server` tests, then both;
   `seal_region`, `exchange_seed` and `encrypt_to_server` tests, then all three; `PasswordKey`; the
   public-half accessors.
-- [ ] Commit the community key set under `resources/keys/` from the sources above, with the
+- [x] Commit the community key set under `resources/keys/` from the sources above, with the
   password key pin test.
-- [ ] `password.rs`, tests first.
-- [ ] Record the in-game checks in `INDEX.md`; run the full gate.
+- [x] `password.rs`, tests first.
+- [x] Record the in-game checks in `INDEX.md`; run the full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (05:55:40) All tasks built; the gate passes. `tracing` was left out of the crate
+  because nothing here logs. With both `server.pem` and `server.der` present, `load` takes the PEM.
+  The golden vectors live in `tests/vectors.rs`; `committed_key_set_loads_with_key_ids_2_to_5`
+  also loads `resources/keys/` as a whole.
