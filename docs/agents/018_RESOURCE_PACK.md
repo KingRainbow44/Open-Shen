@@ -241,8 +241,7 @@ client's own (human: compute the real path hashes, convention only as a marked f
   values equal the hash of a named file's path (nested folders such as
   `AnimatorConfig/NPC_Controller/NPC_Controller_Special/` included), and each of the 126
   hash-named `BinOutput/Quest/` files is the hash of `Quest/<main quest id>`. Every other excel
-  hash of those two tables is a hash-named file's stem, so no 7.2 monster or avatar row needs a
-  convention. The longest allow-listed path is 146 bytes with the suffix, so the 512-byte padding
+  hash of those two tables is a hash-named file's stem. The longest allow-listed path is 146 bytes with the suffix, so the 512-byte padding
   is untested on 7.2 data.
 - `path`: a file with a real name; the hash is computed from its path. An all-digit stem that fits
   in `u32` is a real name too: the `Quest/<main quest id>` files are named by id, as the 126
@@ -257,8 +256,11 @@ client's own (human: compute the real path hashes, convention only as a marked f
   `ConfigMonster_<monsterName>.json`, and an avatar `ConfigAvatar_<last _ segment of
   iconName>.json`, since several avatar rows share one `name` (after Starlight on 7.0). Rows
   sharing a hash whose conventions name different files leave that hash out. A convention is
-  used only when the hash has no file; `report.json` counts each kind, and the 7.2.0 build has
-  none.
+  used only when the hash has no file in the pack; `report.json` counts each kind. With real
+  hashes a convention entry is a stand-in, never the hash's own file, whose path would hash to
+  something else. In 7.2.0, 14 monster and 4 avatar rows resolve this way and 19 monster rows not
+  at all; all 37 point at hash-named files in the dump's `BinOutput/_unknown/`, which the allow
+  list leaves out (open question).
 
 Two files with one hash fail the build. The server only looks hashes up (017); all inference
 happens here, once, and is visible in the index.
@@ -334,13 +336,15 @@ when every step passes:
 {
   "namesUnresolved": { "EN": { "ITEM": 312, "MONSTER": 1647, "QUEST": 1882 } },
   "obfuscatedKeys": { "<Table>": ["<key>", "..."] },
-  "pathHashSources": { "convention": 594, "file_name": 5473 },
+  "pathHashSources": { "convention": 9, "file_name": 1055, "path": 11754 },
   "pointArrays": { "arrays": 1550, "scenes": 86 },
-  "resolvedHashes": { "<Table>.<field>": { "file_name": 1335, "monster_name": 1047 } },
+  "resolvedHashes": {
+    "<Table>.<field>": { "file_name": 1335, "monster_name": 14, "path": 2150 }
+  },
   "rowCounts": { "<Table>": 3518 },
   "scriptStubs": 189,
   "scriptsExcluded": ["Scene/20136/scene20136_group220136003.lua"],
-  "unresolvedHashes": { "<Table>.<field>": 1136 }
+  "unresolvedHashes": { "<Table>.<field>": 19 }
 }
 ```
 
@@ -595,6 +599,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - Overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool has no
   per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that the
   intended stand-in?
+- 37 excel rows (33 monster, 4 avatar) carry a `combatConfigHash` whose file is hash-named in the
+  dump's `BinOutput/_unknown/`, a folder the allow list leaves out; 18 of them get a convention
+  stand-in, 19 stay unresolved. Should the build copy `_unknown/` files an allow-listed table
+  references, and under which folder, or leave them out as now?
+- The README licenses the tool, the specification and the name maps under the AGPL-3.0, as the
+  human answered. The overlay is the repository's own work too, but seeded tables carry fan-made
+  rows: is the overlay AGPL-3.0, or does each table keep its seed's terms?
 
 ## Progress
 
@@ -633,3 +644,17 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `the_real_pack_loads_without_errors` (0.32 s), which covers the excel tables, scene points and the
   name index only: no reader loads `Index/PathHash.json`, `BinOutput/Scene/PointArray/`,
   `Scripts/` or `Server/` from a real pack until `validate` and 017's slots for them exist.
+- [11-16-2026] (12:53:30) Human answers applied in `Open-Shen-Resources`: `Index/PathHash.json`
+  now holds the client's own path hashes (MD5-based, proven on 2,150 monster, 154 avatar and
+  9,222 NPC excel hashes and on the 126 hash-named quest files), with the `path` source and the
+  conventions kept as the marked fallback; a `names/paths.json` entry must hash back to its key;
+  an all-digit stem that fits in `u32` is a real name. Format 1.2 (`format_minor = 2`). SPEC.md
+  states that a new name-index kind is a minor bump and that an ambiguous name lookup lists every
+  fitting name. The README licenses the tool, the specification and the name maps under the
+  AGPL-3.0 and says no game data or built pack is committed, where the inputs come from and that
+  the data is its owner's, outside that licence; `git ls-files` holds no game data. 4 new tool
+  tests, 47 in all; tool gate passes. The rebuilt 7.2.0 pack indexes 11,754 hashes by path, 1,055
+  by file name and 9 by convention; 19 monster rows stay unresolved (open question), and
+  `the_real_pack_loads_without_errors` passes on it (0.38 s). The client's hash routine was not
+  located in the 7.2 binary itself (eight MD5 routines, no symbols), so the 512-byte padding case
+  rests on the reference formula; no 7.2 path reaches it.
