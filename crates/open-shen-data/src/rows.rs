@@ -119,6 +119,10 @@ pub struct HomeWrite {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct OfflineOpSeq(pub u64);
 
+/// Random per logical op, chosen by the sender and reused on its retries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OfflineOpRequestId(pub NonZeroU64);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OfflineOpRow {
     pub seq: OfflineOpSeq,

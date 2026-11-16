@@ -15,8 +15,8 @@ Sources of `open-shen-data`: `Store`, its two sqlx backends, row models, `DataEr
 - `error.rs`: `DataError`; `Sql`, `Migrate` and `BackendDisabled` only with a backend feature.
 - `lib.rs`: Re-exports only.
 - `postgres.rs`: `PgStore` connect options and the embedded Postgres migrator.
-- `rows.rs`: Row and write models, `DataVersion`, `OfflineOpSeq`, `TokenKind`, `SaveOutcome`,
-  `BAN_PERMANENT`.
+- `rows.rs`: Row and write models, `DataVersion`, `OfflineOpSeq`, `OfflineOpRequestId`,
+  `TokenKind`, `SaveOutcome`, `BAN_PERMANENT`.
 - `sql.rs`: `SqlStore<DB>`, every operation's SQL shared by both backends, column decoding into
   `Corrupt`, the migration runner.
 - `sqlite.rs`: `SqliteStore` connect options (WAL, busy timeout) and the embedded SQLite migrator.

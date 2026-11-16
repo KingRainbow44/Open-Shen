@@ -11,8 +11,8 @@ use crate::sqlite::SqliteStore;
 use crate::{
     AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
     DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
-    NewAccount, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome,
-    SettingRow, TokenKind, TokenRow, UidRow,
+    NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary,
+    PlayerWrite, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 pub enum Store {
@@ -198,6 +198,15 @@ impl Store {
         forward!(self.uid_for_account(account))
     }
 
+    pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError> {
+        forward!(self.player_uid_exists(uid))
+    }
+
+    /// `player_uid.created_at`; `None` when the uid has no row.
+    pub async fn uid_created_at(&self, uid: Uid) -> Result<Option<UnixMillis>, DataError> {
+        forward!(self.uid_created_at(uid))
+    }
+
     pub async fn allocate_uid(
         &self,
         account: AccountId,
@@ -252,6 +261,16 @@ impl Store {
         forward!(self.load_blocks(uid))
     }
 
+    /// At most `limit` blocks with an id above `after`, ascending.
+    pub async fn load_blocks_after(
+        &self,
+        uid: Uid,
+        after: BlockId,
+        limit: u32,
+    ) -> Result<Vec<BlockRecord>, DataError> {
+        forward!(self.load_blocks_after(uid, after, limit))
+    }
+
     pub async fn save_blocks(
         &self,
         uid: Uid,
@@ -292,14 +311,16 @@ impl Store {
         forward!(self.find_players_by_nickname(nickname, limit))
     }
 
+    /// A request id already queued for `uid` returns its original seq and `false`.
     pub async fn append_offline_op(
         &self,
         uid: Uid,
+        request_id: Option<OfflineOpRequestId>,
         kind: u32,
         payload: &[u8],
         now: UnixMillis,
-    ) -> Result<OfflineOpSeq, DataError> {
-        forward!(self.append_offline_op(uid, kind, payload, now))
+    ) -> Result<(OfflineOpSeq, bool), DataError> {
+        forward!(self.append_offline_op(uid, request_id, kind, payload, now))
     }
 
     pub async fn offline_ops_after(

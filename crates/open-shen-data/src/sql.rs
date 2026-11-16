@@ -10,8 +10,8 @@ use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool,
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
     DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, NewAccount,
-    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob,
-    SettingRow, TokenKind, TokenRow, UidRow,
+    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite,
+    SaveOutcome, SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 const INSERT_ATTEMPTS: u32 = 8;
@@ -98,6 +98,7 @@ const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_
 // A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
+const PLAYER_UID_CREATED_AT: &str = "SELECT created_at FROM player_uid WHERE uid = $1";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
 // Live ops go through MARK_TRIMMED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
 const DELETE_PLAYER_DATA: [&str; 5] = [
@@ -124,6 +125,8 @@ const FIND_BY_NICKNAME: &str =
 
 const LOAD_BLOCKS: &str =
     "SELECT block_id, data_version, blob FROM block WHERE uid = $1 ORDER BY block_id";
+const LOAD_BLOCKS_AFTER: &str = "SELECT block_id, data_version, blob FROM block \
+    WHERE uid = $1 AND block_id > $2 ORDER BY block_id LIMIT $3";
 const SAVE_BLOCK: &str = "INSERT INTO block (uid, block_id, data_version, blob, updated_at) \
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (uid, block_id) DO UPDATE SET \
     data_version = excluded.data_version, blob = excluded.blob, updated_at = excluded.updated_at \
@@ -139,17 +142,20 @@ const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) 
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
 
 // One statement so racers can't overfill or slip under the trim mark; seq clashes retry.
-const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
-    SELECT $1, CASE WHEN live > trimmed THEN live ELSE trimmed END + 1, $2, $3, $4 \
+const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op \
+    (uid, seq, kind, payload, created_at, request_id) \
+    SELECT $1, CASE WHEN live > trimmed THEN live ELSE trimmed END + 1, $2, $3, $4, $6 \
     FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
     COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
     FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
+const OFFLINE_OP_BY_REQUEST: &str = "SELECT seq FROM offline_op WHERE uid = $1 AND request_id = $2";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
 // SQLite needs the WHERE here: without it, `ON CONFLICT` parses as a join constraint.
 const PARK_LIVE_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
-    SELECT uid, seq, kind, payload, $3, $4, created_at, $5 FROM offline_op \
+    SELECT uid, seq, kind, payload, $3, CASE WHEN request_id <> 0 THEN request_id ELSE $4 END, \
+    created_at, $5 FROM offline_op \
     WHERE uid = $1 AND seq = $2 ON CONFLICT DO NOTHING RETURNING seq";
 // From live rows, not `upto`, so an `upto` past the queue never skips the sequence ahead.
 const MARK_TRIMMED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
@@ -560,6 +566,19 @@ where
         }))
     }
 
+    pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError> {
+        Ok(self.uid_created_at(uid).await?.is_some())
+    }
+
+    pub async fn uid_created_at(&self, uid: Uid) -> Result<Option<UnixMillis>, DataError> {
+        let row = sqlx::query(PLAYER_UID_CREATED_AT)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| Columns::new(&row, "player_uid", uid).millis("created_at"))
+            .transpose()
+    }
+
     pub async fn allocate_uid(
         &self,
         account: AccountId,
@@ -707,16 +726,22 @@ where
             .bind(i64::from(uid.0))
             .fetch_all(&self.pool)
             .await?;
-        let mut blocks = Vec::with_capacity(rows.len());
-        for row in &rows {
-            let columns = Columns::new(row, "block", uid);
-            blocks.push(BlockRecord {
-                block_id: BlockId(columns.u32("block_id")?),
-                data_version: DataVersion(columns.u32("data_version")?),
-                blob: SealedBlob::from_stored(columns.bytes("blob")?),
-            });
-        }
-        Ok(blocks)
+        rows.iter().map(|row| block_record(row, uid)).collect()
+    }
+
+    pub async fn load_blocks_after(
+        &self,
+        uid: Uid,
+        after: BlockId,
+        limit: u32,
+    ) -> Result<Vec<BlockRecord>, DataError> {
+        let rows = sqlx::query(LOAD_BLOCKS_AFTER)
+            .bind(i64::from(uid.0))
+            .bind(i64::from(after.0))
+            .bind(i64::from(limit))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|row| block_record(row, uid)).collect()
     }
 
     pub async fn save_blocks(
@@ -837,31 +862,57 @@ where
     pub async fn append_offline_op(
         &self,
         uid: Uid,
+        request_id: Option<OfflineOpRequestId>,
         kind: u32,
         payload: &[u8],
         now: UnixMillis,
-    ) -> Result<OfflineOpSeq, DataError> {
+    ) -> Result<(OfflineOpSeq, bool), DataError> {
+        let request_bits = request_id.map_or(0, |id| sql_bits(id.0));
         let mut lost = None;
         for _ in 0..INSERT_ATTEMPTS {
+            if let Some(seq) = self.queued_request(uid, request_bits).await? {
+                return Ok((seq, false));
+            }
             let inserted = sqlx::query(APPEND_OFFLINE_OP)
                 .bind(i64::from(uid.0))
                 .bind(i64::from(kind))
                 .bind(payload)
                 .bind(sql_millis(now))
                 .bind(MAX_PENDING_OFFLINE_OPS)
+                .bind(request_bits)
                 .fetch_optional(&self.pool)
                 .await;
             match inserted {
                 Ok(Some(row)) => {
                     let seq: i64 = row.try_get(0)?;
-                    return Ok(OfflineOpSeq(read_u64("offline_op", uid, "seq", seq)?));
+                    return Ok((OfflineOpSeq(read_u64("offline_op", uid, "seq", seq)?), true));
                 }
                 Ok(None) => return Err(DataError::OfflineQueueFull(uid)),
+                // A racer took the seq or queued this request id; the next pass tells which.
                 Err(error) if is_unique_violation(&error) => lost = Some(error),
                 Err(error) => return Err(error.into()),
             }
         }
         Err(lost.expect("the loop ran at least once").into())
+    }
+
+    /// `request_bits` 0 is no request id, so nothing is ever queued under it.
+    async fn queued_request(
+        &self,
+        uid: Uid,
+        request_bits: i64,
+    ) -> Result<Option<OfflineOpSeq>, DataError> {
+        if request_bits == 0 {
+            return Ok(None);
+        }
+        let row = sqlx::query(OFFLINE_OP_BY_REQUEST)
+            .bind(i64::from(uid.0))
+            .bind(request_bits)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| Columns::new(&row, "offline_op", uid).u64("seq"))
+            .transpose()
+            .map(|seq| seq.map(OfflineOpSeq))
     }
 
     pub async fn offline_ops_after(
@@ -1144,6 +1195,22 @@ where
         updated_at: columns.millis("updated_at")?,
         password_changed_at: columns.millis("password_changed_at")?,
         country: columns.text("country")?,
+    })
+}
+
+fn block_record<R>(row: &R, uid: Uid) -> Result<BlockRecord, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let columns = Columns::new(row, "block", uid);
+    Ok(BlockRecord {
+        block_id: BlockId(columns.u32("block_id")?),
+        data_version: DataVersion(columns.u32("data_version")?),
+        blob: SealedBlob::from_stored(columns.bytes("blob")?),
     })
 }
 

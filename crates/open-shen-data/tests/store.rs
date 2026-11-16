@@ -10,8 +10,8 @@ use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use open_shen_data::{
     AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, Backend, BlobKind, BlockWrite, DataError,
     DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordWrite, HomeWrite, NewAccount,
-    OfflineOpRow, OfflineOpSeq, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow,
-    Store, TokenKind, TokenRow,
+    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerSummary, PlayerWrite, SaveOutcome,
+    SealedBlob, SettingRow, Store, TokenKind, TokenRow,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 
@@ -313,6 +313,12 @@ suite!(
         an_email_shaped_name_names_only_one_account,
         renaming_an_account_onto_another_accounts_email_is_refused,
         purging_an_account_frees_its_names,
+        block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit,
+        uid_created_at_and_exists_read_the_player_uid_row,
+        an_append_with_a_queued_request_id_returns_the_original_seq,
+        the_same_request_id_on_two_uids_queues_on_both,
+        appends_without_a_request_id_are_never_deduplicated,
+        a_trim_parks_a_row_with_its_request_id_as_the_replay_request,
     ],
     file: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
@@ -427,10 +433,14 @@ fn seqs(rows: &[OfflineOpRow]) -> Vec<u64> {
 async fn append_ops(store: &Store, uid: Uid, count: u32) {
     for kind in 0..count {
         store
-            .append_offline_op(uid, kind, b"op", UnixMillis(10))
+            .append_offline_op(uid, None, kind, b"op", UnixMillis(10))
             .await
             .unwrap();
     }
+}
+
+fn request(id: u64) -> Option<OfflineOpRequestId> {
+    Some(OfflineOpRequestId(NonZeroU64::new(id).unwrap()))
 }
 
 fn migration_files(dir: &Path) -> BTreeSet<String> {
@@ -890,10 +900,10 @@ async fn offline_ops_are_returned_in_sequence_order_after_the_cursor(db: &TestDb
     let other = Uid(FIRST_UID.0 + 1);
     for (kind, payload) in [(1, b"a"), (2, b"b"), (3, b"c")] {
         let seq = store
-            .append_offline_op(FIRST_UID, kind, payload, UnixMillis(kind as u64))
+            .append_offline_op(FIRST_UID, None, kind, payload, UnixMillis(kind as u64))
             .await
             .unwrap();
-        assert_eq!(seq, OfflineOpSeq(kind as u64));
+        assert_eq!(seq, (OfflineOpSeq(kind as u64), true));
     }
     append_ops(&store, other, 1).await;
 
@@ -1013,14 +1023,14 @@ async fn appending_past_the_pending_limit_returns_offline_queue_full(db: &TestDb
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 1000).await;
     let error = store
-        .append_offline_op(FIRST_UID, 1, b"one too many", UnixMillis(1))
+        .append_offline_op(FIRST_UID, None, 1, b"one too many", UnixMillis(1))
         .await
         .unwrap_err();
     assert!(matches!(error, DataError::OfflineQueueFull(uid) if uid == FIRST_UID));
     let other = Uid(FIRST_UID.0 + 1);
     assert!(
         store
-            .append_offline_op(other, 1, b"", UnixMillis(1))
+            .append_offline_op(other, None, 1, b"", UnixMillis(1))
             .await
             .is_ok()
     );
@@ -1036,11 +1046,11 @@ async fn parked_ops_do_not_count_toward_the_pending_limit(db: &TestDb) {
             .unwrap();
     }
     let thousandth = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(1))
+        .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(1))
         .await;
-    assert_eq!(thousandth.unwrap(), OfflineOpSeq(1000));
+    assert_eq!(thousandth.unwrap(), (OfflineOpSeq(1000), true));
     let error = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(1))
+        .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(1))
         .await
         .unwrap_err();
     assert!(matches!(error, DataError::OfflineQueueFull(_)));
@@ -1054,7 +1064,7 @@ async fn concurrent_appends_stop_at_the_pending_limit(db: &TestDb) {
         let store = Arc::clone(&store);
         racers.spawn(async move {
             store
-                .append_offline_op(FIRST_UID, kind, b"racer", UnixMillis(1))
+                .append_offline_op(FIRST_UID, None, kind, b"racer", UnixMillis(1))
                 .await
         });
     }
@@ -1324,10 +1334,10 @@ async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &T
         .await
         .unwrap();
     let next = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(6))
         .await
         .unwrap();
-    assert_eq!(next, OfflineOpSeq(4));
+    assert_eq!(next, (OfflineOpSeq(4), true));
     let dead = [(OfflineOpSeq(4), "rejected")];
     let trimmed = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(4), &dead, UnixMillis(7))
@@ -1352,10 +1362,10 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
         .await
         .unwrap();
     let next = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(7))
+        .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(7))
         .await
         .unwrap();
-    assert_eq!(next, OfflineOpSeq(6));
+    assert_eq!(next, (OfflineOpSeq(6), true));
 }
 
 const APPEND_ON_MARK_SQLITE: &str = "CREATE TRIGGER append_on_mark \
@@ -1387,10 +1397,10 @@ async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
         .unwrap();
     assert_eq!(trimmed, (5, 0));
     let next = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(6))
         .await
         .unwrap();
-    assert_eq!(next, OfflineOpSeq(7));
+    assert_eq!(next, (OfflineOpSeq(7), true));
     let live = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
@@ -1416,10 +1426,10 @@ async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
         .unwrap();
     store.purge_due_players(UnixMillis(200)).await.unwrap();
     let next = store
-        .append_offline_op(uid, 1, b"", UnixMillis(300))
+        .append_offline_op(uid, None, 1, b"", UnixMillis(300))
         .await
         .unwrap();
-    assert_eq!(next, OfflineOpSeq(3));
+    assert_eq!(next, (OfflineOpSeq(3), true));
 }
 
 async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
@@ -1619,6 +1629,124 @@ async fn gacha_records_before_since_are_kept_but_not_listed(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(all.len(), 2);
+}
+
+async fn block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit(db: &TestDb) {
+    let store = db.store().await;
+    let writes: Vec<_> = [9, 3, 5, 7, 1].map(|id| block(id, 1, "b")).into();
+    store
+        .save_blocks(FIRST_UID, &writes, UnixMillis(1))
+        .await
+        .unwrap();
+    let other = Uid(FIRST_UID.0 + 1);
+    store
+        .save_blocks(other, &[block(4, 1, "o")], UnixMillis(1))
+        .await
+        .unwrap();
+    let ids = |blocks: Vec<open_shen_data::BlockRecord>| -> Vec<u32> {
+        blocks.iter().map(|block| block.block_id.0).collect()
+    };
+    let first = store
+        .load_blocks_after(FIRST_UID, BlockId(0), 2)
+        .await
+        .unwrap();
+    assert_eq!(ids(first), [1, 3]);
+    let next = store
+        .load_blocks_after(FIRST_UID, BlockId(3), 2)
+        .await
+        .unwrap();
+    assert_eq!(ids(next), [5, 7]);
+    let last = store
+        .load_blocks_after(FIRST_UID, BlockId(7), 2)
+        .await
+        .unwrap();
+    assert_eq!(ids(last), [9]);
+    let past = store
+        .load_blocks_after(FIRST_UID, BlockId(9), 2)
+        .await
+        .unwrap();
+    assert!(past.is_empty());
+}
+
+async fn uid_created_at_and_exists_read_the_player_uid_row(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(4242))
+        .await
+        .unwrap();
+    assert!(store.player_uid_exists(uid).await.unwrap());
+    assert_eq!(
+        store.uid_created_at(uid).await.unwrap(),
+        Some(UnixMillis(4242))
+    );
+    let unknown = Uid(uid.0 + 1);
+    assert!(!store.player_uid_exists(unknown).await.unwrap());
+    assert_eq!(store.uid_created_at(unknown).await.unwrap(), None);
+}
+
+async fn an_append_with_a_queued_request_id_returns_the_original_seq(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 2).await;
+    let first = store
+        .append_offline_op(FIRST_UID, request(77), 5, b"mail", UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(first, (OfflineOpSeq(3), true));
+    let retried = store
+        .append_offline_op(FIRST_UID, request(77), 5, b"mail", UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(retried, (OfflineOpSeq(3), false));
+    let queued = store
+        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    assert_eq!(seqs(&queued), [1, 2, 3]);
+}
+
+async fn the_same_request_id_on_two_uids_queues_on_both(db: &TestDb) {
+    let store = db.store().await;
+    let other = Uid(FIRST_UID.0 + 1);
+    for uid in [FIRST_UID, other] {
+        let appended = store
+            .append_offline_op(uid, request(u64::MAX), 1, b"", UnixMillis(1))
+            .await
+            .unwrap();
+        assert_eq!(appended, (OfflineOpSeq(1), true));
+    }
+}
+
+async fn appends_without_a_request_id_are_never_deduplicated(db: &TestDb) {
+    let store = db.store().await;
+    for seq in 1..=2 {
+        let appended = store
+            .append_offline_op(FIRST_UID, None, 1, b"same", UnixMillis(1))
+            .await
+            .unwrap();
+        assert_eq!(appended, (OfflineOpSeq(seq), true));
+    }
+}
+
+async fn a_trim_parks_a_row_with_its_request_id_as_the_replay_request(db: &TestDb) {
+    let store = db.store().await;
+    store
+        .append_offline_op(FIRST_UID, request(u64::MAX - 4), 1, b"a", UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(&store, FIRST_UID, 1).await;
+    let dead = [(OfflineOpSeq(1), "kept id"), (OfflineOpSeq(2), "fresh id")];
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &dead, UnixMillis(9))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (2, 2));
+    let parked = store
+        .dead_offline_ops(Some(FIRST_UID), (Uid(0), OfflineOpSeq(0)), 10)
+        .await
+        .unwrap();
+    assert_eq!(parked[0].replay_request.get(), u64::MAX - 4);
+    assert_eq!(parked[1].reason, "fresh id");
+    assert_ne!(parked[1].replay_request.get(), u64::MAX - 4);
 }
 
 async fn deleting_blocks_removes_only_the_listed_ids_and_counts_them(db: &TestDb) {
