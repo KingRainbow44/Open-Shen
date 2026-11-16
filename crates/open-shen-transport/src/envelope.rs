@@ -308,6 +308,19 @@ mod tests {
     }
 
     #[test]
+    fn envelope_header_of_exactly_4096_bytes_is_accepted() {
+        let mut envelope = Envelope {
+            sender_kind: 5,
+            sender_id: 1,
+            sender_region: "dev".into(),
+            ..Envelope::default()
+        };
+        envelope.error = "e".repeat(MAX_HEADER_LEN - envelope.encoded_len() - 3);
+        assert_eq!(envelope.encoded_len(), MAX_HEADER_LEN);
+        assert!(decode_header(&payload_with_header(&envelope)).is_ok());
+    }
+
+    #[test]
     fn envelope_rejects_a_sender_region_that_does_not_match_its_kind() {
         let sender = |kind: u32, region: &str| Envelope {
             sender_kind: kind,
