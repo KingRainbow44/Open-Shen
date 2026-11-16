@@ -383,6 +383,14 @@ impl Node {
     }
 
     async fn on_login_begin(&mut self, request: Request<LoginBeginReq, LoginBeginRsp>) {
+        if request.sender.kind != ServiceKind::Gate {
+            answer(
+                request
+                    .fail(FailStatus::BadRequest, "only a gate begins logins")
+                    .await,
+            );
+            return;
+        }
         let message = &request.message;
         let intent = match message.intent {
             Some(login_begin_req::Intent::Fresh(_)) => LoginIntent::Fresh,
@@ -432,6 +440,14 @@ impl Node {
     }
 
     async fn on_login_commit(&mut self, request: Request<LoginCommitReq, LoginCommitRsp>) {
+        if request.sender.kind != ServiceKind::Game {
+            answer(
+                request
+                    .fail(FailStatus::BadRequest, "only a game commits logins")
+                    .await,
+            );
+            return;
+        }
         let (game, uid) = (request.sender.id, Uid(request.message.uid));
         let result = match LoginEpoch::new(request.message.login_epoch) {
             Some(epoch) => self.store.login_commit(game, uid, epoch),
@@ -461,6 +477,9 @@ impl Node {
     }
 
     fn on_player_status(&mut self, notify: Incoming<PlayerStatusNotify>) {
+        if !from_game(&notify.sender, "player status") {
+            return;
+        }
         let updates: Vec<StatusUpdate> = notify
             .message
             .players
@@ -619,6 +638,14 @@ impl Node {
     }
 
     async fn on_home_claim(&mut self, request: Request<ClaimHomeReq, ClaimHomeRsp>) {
+        if request.sender.kind != ServiceKind::Game {
+            answer(
+                request
+                    .fail(FailStatus::BadRequest, "only a game claims homes")
+                    .await,
+            );
+            return;
+        }
         let game = request.sender.id;
         let claim = self.store.home_claim(game, Uid(request.message.owner_uid));
         let (outcome, game_id, home_epoch) = match claim {
@@ -636,6 +663,9 @@ impl Node {
     }
 
     fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
+        if !from_game(&notify.sender, "home release") {
+            return;
+        }
         if let Some(epoch) = HomeEpoch::new(notify.message.home_epoch) {
             let owner = Uid(notify.message.owner_uid);
             self.store.home_release(notify.sender.id, owner, epoch);
@@ -726,6 +756,16 @@ impl Node {
             }
         }
     }
+}
+
+/// Ids are unique per kind only, so gate 1 must not pass for game 1.
+fn from_game(sender: &Sender, what: &str) -> bool {
+    let game = sender.kind == ServiceKind::Game;
+    if !game {
+        let (kind, id) = (sender.kind.label(), sender.id.get());
+        debug!("{what} from {kind} {id} ignored: only games send it");
+    }
+    game
 }
 
 fn identity(sender: &Sender) -> Identity {
@@ -1026,6 +1066,52 @@ mod tests {
             (notify.uid, notify.reason),
             (7, CloseReason::ServerRelogin.code())
         );
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_gate_cannot_commit_a_login_for_the_game_sharing_its_id() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let login = LoginBeginReq {
+            uid: 7,
+            session_id: 3,
+            intent: Some(login_begin_req::Intent::Fresh(true)),
+            ..LoginBeginReq::default()
+        };
+        let route = gate.route(&node::LOGIN_BEGIN);
+        let granted = gate
+            .request(&route, &login, &Context::default())
+            .await
+            .unwrap();
+        let commit = LoginCommitReq {
+            uid: 7,
+            login_epoch: granted.login_epoch,
+            ..LoginCommitReq::default()
+        };
+        let route = gate.route(&node::LOGIN_COMMIT);
+
+        let by_gate = gate.request(&route, &commit, &Context::default()).await;
+        let by_game = game_server
+            .request(&route, &commit, &Context::default())
+            .await
+            .unwrap();
+
+        let refused = matches!(
+            by_gate,
+            Err(BrokerError::Remote {
+                status: FailStatus::BadRequest,
+                ..
+            })
+        );
+        assert!(refused, "{by_gate:?}");
+        assert_eq!(by_game.outcome, CommitOutcome::COMMITTED);
         node.stop().await;
     }
 
