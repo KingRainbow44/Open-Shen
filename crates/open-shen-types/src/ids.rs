@@ -107,4 +107,21 @@ mod tests {
             AbilityHash(3531639848)
         );
     }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn ids_serialize_as_bare_numbers() {
+        use crate::{EntityId, Retcode, UnixMillis};
+
+        assert_eq!(serde_json::to_string(&Uid(10001)).unwrap(), "10001");
+        assert_eq!(serde_json::from_str::<Uid>("10001").unwrap(), Uid(10001));
+        let guid = Guid::new(Uid(1), 2);
+        assert_eq!(serde_json::to_string(&guid).unwrap(), "4294967298");
+        assert_eq!(
+            serde_json::to_string(&EntityId::from_raw(0x0800_0001)).unwrap(),
+            "134217729"
+        );
+        assert_eq!(serde_json::to_string(&UnixMillis(1500)).unwrap(), "1500");
+        assert_eq!(serde_json::to_string(&Retcode::FAIL).unwrap(), "-1");
+    }
 }

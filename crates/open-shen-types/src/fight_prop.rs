@@ -153,6 +153,25 @@ mod tests {
         assert_eq!(FightProp::from_code(0), Some(FightProp::None));
     }
 
+    #[cfg(feature = "serde")]
+    #[test]
+    fn excel_enums_serialize_as_their_excel_name() {
+        use crate::WeaponType;
+
+        assert_eq!(
+            serde_json::to_string(&FightProp::BaseHp).unwrap(),
+            r#""FIGHT_PROP_BASE_HP""#
+        );
+        assert_eq!(
+            serde_json::to_string(&FightProp::Unknown).unwrap(),
+            r#""UNKNOWN""#
+        );
+        let parsed: Vec<WeaponType> =
+            serde_json::from_str(r#"["WEAPON_POLE", "WEAPON_SOMETHING_NEW"]"#).unwrap();
+        assert_eq!(parsed, [WeaponType::Pole, WeaponType::Unknown]);
+        assert!(serde_json::from_str::<FightProp>("1").is_err());
+    }
+
     #[test]
     fn fight_prop_codes_match_grasscutter_for_hp_and_energy() {
         assert_eq!(FightProp::BaseHp.code(), 1);

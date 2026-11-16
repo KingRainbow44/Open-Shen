@@ -143,6 +143,36 @@ impl PermissionSet {
     }
 }
 
+#[cfg(feature = "serde")]
+impl serde::Serialize for PermissionNode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for PermissionNode {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Self::parse(&text).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for PermissionSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_db_string())
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for PermissionSet {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Self::parse(&text).map_err(serde::de::Error::custom)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PermissionError {
     #[error(
@@ -362,6 +392,36 @@ mod tests {
         assert_eq!(set(""), PermissionSet::empty());
         assert_eq!(PermissionSet::empty().to_db_string(), "");
         assert!(!PermissionSet::empty().allows(&node("player")));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn permissions_serialize_as_their_canonical_strings() {
+        let grants = set("server.announce, *,-admin.*");
+        assert_eq!(
+            serde_json::to_string(&grants).unwrap(),
+            r#""*,-admin.*,server.announce""#
+        );
+        assert_eq!(
+            serde_json::from_str::<PermissionSet>(r#""player.*""#).unwrap(),
+            set("player.*")
+        );
+        assert_eq!(
+            serde_json::to_string(&node("-admin.*")).unwrap(),
+            r#""-admin.*""#
+        );
+        assert_eq!(
+            serde_json::from_str::<PermissionNode>(r#""*""#).unwrap(),
+            node("*")
+        );
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn bad_permission_string_fails_to_deserialize() {
+        assert!(serde_json::from_str::<PermissionSet>(r#""player.*,Admin""#).is_err());
+        assert!(serde_json::from_str::<PermissionNode>(r#""player.**""#).is_err());
+        assert!(serde_json::from_str::<PermissionSet>("[]").is_err());
     }
 
     #[test]

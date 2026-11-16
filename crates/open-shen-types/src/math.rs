@@ -120,6 +120,14 @@ mod tests {
         assert_eq!(Vec2::new(-3.0, 4.0).length(), 5.0);
     }
 
+    #[cfg(feature = "serde")]
+    #[test]
+    fn vec3_deserializes_missing_axes_as_zero() {
+        let partial: Vec3 = serde_json::from_str(r#"{"x": 1.5, "z": -2.0}"#).unwrap();
+        assert_eq!(partial, Vec3::new(1.5, 0.0, -2.0));
+        assert_eq!(serde_json::from_str::<Vec3>("{}").unwrap(), Vec3::ZERO);
+    }
+
     #[test]
     fn vec3_xz_drops_the_height() {
         assert_eq!(Vec3::new(1.0, 200.0, 3.0).xz(), Vec2::new(1.0, 3.0));
