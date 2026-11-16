@@ -1081,6 +1081,60 @@ name = "open-shen-multi"
 version = "0.1.0"
 
 [[package]]
+name = "open-shen-proto"
+version = "0.1.0"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-proto-v65",
+ "open-shen-proto-v66",
+ "open-shen-proto-v70",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "open-shen-proto-base"
+version = "0.1.0"
+dependencies = [
+ "heck",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "thiserror",
+]
+
+[[package]]
+name = "open-shen-proto-v65"
+version = "0.1.0"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "thiserror",
+]
+
+[[package]]
+name = "open-shen-proto-v66"
+version = "0.1.0"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "thiserror",
+]
+
+[[package]]
+name = "open-shen-proto-v70"
+version = "0.1.0"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "thiserror",
+]
+
+[[package]]
 name = "open-shen-protobuf"
 version = "0.1.0"
 dependencies = [

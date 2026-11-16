@@ -1,0 +1,5 @@
+[submodule "crates/open-shen-proto"]
+	path = crates/open-shen-proto
+	url = ../Open-Shen-Protocol.git
+	branch = main
+	update = checkout

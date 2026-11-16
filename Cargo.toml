@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "src/*"]
+members = ["crates/*", "crates/open-shen-proto/base", "crates/open-shen-proto/v*", "src/*"]
 
 [workspace.package]
 edition = "2024"
@@ -15,6 +15,7 @@ heck = "0.5.0"
 metrics = "0.24.6"
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
+open-shen-proto = { path = "crates/open-shen-proto", default-features = false }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
 open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
 open-shen-protobuf-fixtures-base = { path = "crates/open-shen-protobuf-fixtures/base" }
