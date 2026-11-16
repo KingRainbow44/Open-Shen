@@ -910,12 +910,12 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 - [ ] Add workspace dependencies (`tokio`, `bytes`, `thiserror`, `tracing`, `rand`, `serde`) in
   sorted position and wire `open-shen-transport`'s `Cargo.toml` to them and to `open-shen-common`.
-- [ ] `identity.rs`: write the identity tests with `todo!()` bodies, watch them fail, implement.
-- [ ] `subject.rs`: write the grammar tests, watch them fail, implement `Subject`, `QueueGroup`,
+- [x] `identity.rs`: write the identity tests with `todo!()` bodies, watch them fail, implement.
+- [x] `subject.rs`: write the grammar tests, watch them fail, implement `Subject`, `QueueGroup`,
   `Delivery`.
-- [ ] `envelope.proto` and `envelope.rs` per `010_INTERNAL_MESSAGES`: golden and round-trip tests
+- [x] `envelope.proto` and `envelope.rs` per `010_INTERNAL_MESSAGES`: golden and round-trip tests
   first, then the header codec and `Context`.
-- [ ] `typed.rs`: `Rpc`, `InstanceRpc`, `Topic`, `InstanceTopic`, `Route`, `TopicRoute`, with the
+- [x] `typed.rs`: `Rpc`, `InstanceRpc`, `Topic`, `InstanceTopic`, `Route`, `TopicRoute`, with the
   scope tests.
 - [ ] `error.rs` and `broker.rs` skeleton: the `Backend` enum with the in-process variant only,
   methods returning `todo!()`; land once `012_TRANSPORT_BACKENDS` task "in-process backend" is in.
@@ -929,4 +929,56 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 ## Open questions
 
-None.
+1. Building an `Incarnation` from the wire. 013, 025 and 028 carry it as `fixed64` and need the
+   type back; this plan gives only `random()`. Proposed: a `NonZeroU64` field and
+   `Incarnation::new(u64) -> Option<Self>` like `ServerId::new`, with `decode_header` refusing 0
+   through a new `EnvelopeError` variant. Until then the decoder accepts 0 and nothing outside this
+   crate can build one.
+2. `server::PING`. `R.<kind>.{id}.server.ping` is served by every regional kind, but `InstanceRpc`
+   fixes one kind per constant: one constant per kind, or a kind argument for this route? Also,
+   where do `PingReq` and `PingRsp` live, and with which fields? Blocks `catalogue.rs` and
+   `serve_ping`, which 022 and 028 call.
+3. `ReplyStatus` value 0 is `REPLY_STATUS_OK` here, against 010's rule that value 0 is
+   `<ENUM>_NONE` and means unset. A rename keeps number 0, so the lock still passes; which plan
+   wins? 015's `AuditKind` has the same conflict.
+
+## Progress
+
+- [11-16-2026] (10:39:53) M1 slice, backend-independent part. Built `identity.rs`, `subject.rs`
+  (`Subject`, `SubjectParts`, `SubjectError`, `QueueGroup::service`, `Delivery`), `envelope.proto`
+  with its blessed lock and `schema_matches_the_lock_file`, `envelope.rs` (payload codec,
+  `Context`, `TraceId`, `Sender`, `EnvelopeError`) and `typed.rs`. Every listed unit test for
+  those files was seen failing on `todo!()` first, plus extra tests for region tokens, partition
+  shaped words, the 4096-byte header cap, sender validation and the 1024-byte error cut.
+- Deviations: `EnvelopeError::BadRegion(SubjectError)` added, since a sender region from the wire
+  must be validated before it can become a `Region`; `Subject::any` refuses an operation whose
+  first word is partition shaped with `SubjectError::BadToken`. `EnvelopeError` lives in
+  `envelope.rs`. `Header`, `encode_payload`, `decode_header` and `Route::subject` carry
+  `#[expect(dead_code)]` outside tests until `broker.rs` reads them.
+- Not built: `broker.rs`, `incoming.rs`, `error.rs` (`BrokerError` wraps 012's `BackendError`),
+  `ReplyTo`, the broker-level behaviour tests and `metrics.rs`, all waiting on 012's in-process
+  backend. `catalogue.rs` waits on two answers: where `PingReq`/`PingRsp` live and their fields,
+  and how `server::PING` names a per-kind subject when `InstanceRpc` fixes one kind.
+- Workspace task left open: `bytes` added; `tokio`, `tracing`, `serde` and `open-shen-common`
+  are not wired, since nothing built yet uses them and cargo warns on unused dependencies.
+- Gate passed for this slice; the gate task stays open until the broker tasks land.
+- [11-16-2026] (10:49:46) Review fixes. `decode_header` now refuses a sender whose region
+  contradicts its kind with `EnvelopeError::SenderScope(IdentityError)`, through the
+  `check_kind_scope` that `Identity::new` also uses (deviation: one more `EnvelopeError` variant).
+  A test pins that a 4096-byte header still decodes. `Region`'s field is private. `Subject` and
+  `TraceId` implement `Display` (the subject text, the decimal id) for `BrokerError` and the
+  `rpc` span. The golden bytes lost their trailing comments.
+- Still open: whether a wire `sender_incarnation` of 0 is refused (`Incarnation` holds a `u64`, so
+  the decoder accepts it); `REPLY_STATUS_OK = 0` here against 010's `<ENUM>_NONE` rule, already
+  in the lock, which can be regenerated before this branch merges.
+- [11-16-2026] (10:55:11) Cross-branch critique verdicts. No code changed.
+  - `Incarnation` has no wire constructor, and the decoder accepts a zero `sender_incarnation`:
+    confirmed, not built. The plan defines neither the constructor nor a zero-incarnation error,
+    and the decoder matches it as written; both are open question 1. Nothing built yet needs it.
+  - `server::PING` cannot be one `InstanceRpc`: confirmed, already open, now open question 2.
+  - `REPLY_STATUS_OK = 0` against 010's `<ENUM>_NONE` rule: confirmed, a conflict between two
+    plans, now open question 3.
+  - `Delivery` and `EnvelopeError` colliding with 012 and 015 names: rejected. Both are the names
+    this plan prescribes; 012's crate-private `Delivery` lives in its router module, whose API
+    takes `Option<QueueGroup>`, and 015's `EnvelopeError` sits under `save::envelope` in the game
+    binary, so module paths keep them apart and neither needs an alias.

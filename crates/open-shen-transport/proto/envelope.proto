@@ -1,0 +1,21 @@
+syntax = "proto3";
+package open_shen.transport;
+
+enum ReplyStatus {
+  REPLY_STATUS_OK = 0;          // also used by every non-reply message
+  REPLY_STATUS_BAD_REQUEST = 1; // body failed to decode or failed validation
+  REPLY_STATUS_INTERNAL = 2;    // handler error
+  REPLY_STATUS_UNAVAILABLE = 3; // handler is shutting down or overloaded
+}
+
+// The broker's header; the body follows it on the wire, outside this message.
+message Envelope {
+  uint32 sender_kind = 1;          // ServiceKind discriminant
+  uint32 sender_id = 2;            // ServerId
+  fixed64 sender_incarnation = 3;
+  string sender_region = 4;        // empty for global senders
+  fixed64 trace_id = 5;            // 0 = none
+  uint32 uid = 6;                  // 0 = not about one player
+  ReplyStatus status = 7;
+  string error = 8;                // set with status != OK, at most 1024 bytes
+}
