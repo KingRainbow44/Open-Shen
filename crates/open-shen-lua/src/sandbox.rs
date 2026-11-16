@@ -9,6 +9,7 @@ use tracing::{debug, warn};
 use crate::cache::ScriptCache;
 use crate::error::BudgetExhausted;
 
+#[derive(Clone, Copy)]
 pub struct ConstTable {
     /// `"EventType"`.
     pub name: &'static str,
