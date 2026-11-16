@@ -40,7 +40,7 @@ and the registration page.
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
-  hourly `run_sweep` task.
+  `run_sweep` task (at start, then hourly).
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
 - `src/broker.rs`: `retcode`, the `G.sdk.*` reply retcode for an `AccountError`.

@@ -22,15 +22,15 @@ impl Accounts {
     }
 }
 
-/// Sweeps every hour on the wall clock until `shutdown`; a failed sweep waits for the next.
+/// Sweeps at start, then `SWEEP_EVERY` after each sweep until `shutdown`.
 pub async fn run_sweep(accounts: Accounts, shutdown: CancellationToken) {
     loop {
+        if let Err(error) = accounts.sweep(UnixMillis::now()).await {
+            warn!("account sweep failed, retrying in {SWEEP_EVERY:?}: {error}");
+        }
         tokio::select! {
             () = shutdown.cancelled() => return,
             () = tokio::time::sleep(SWEEP_EVERY) => {}
-        }
-        if let Err(error) = accounts.sweep(UnixMillis::now()).await {
-            warn!("account sweep failed, retrying in {SWEEP_EVERY:?}: {error}");
         }
     }
 }
