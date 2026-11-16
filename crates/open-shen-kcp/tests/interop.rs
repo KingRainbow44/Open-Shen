@@ -144,7 +144,12 @@ fn ys_kcp_checked_output_is_accepted_and_reassembled() {
         link.server.stats(link.conv).unwrap().form,
         Some(HeaderForm::Checked)
     );
-    assert_eq!(link.server.check_code_mismatches(), 0);
+    assert!(
+        link.server
+            .rejections()
+            .iter()
+            .all(|&(_, count)| count == 0)
+    );
 }
 
 #[test]

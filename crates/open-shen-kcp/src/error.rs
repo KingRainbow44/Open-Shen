@@ -20,7 +20,7 @@ pub enum Rejection {
     TokenMismatch,
     FormUndecided,
     BadLength,
-    CheckCode, // counted once enforcement is on, see `KcpServer::check_code_mismatches`
+    CheckCode, // counted, but the datagram is still accepted until enforcement is on
     UnsupportedCmd,
     OutsideWindow, // a push at or past `rcv_nxt + receive_window`
 }

@@ -100,7 +100,6 @@ pub struct KcpServer {
     /// None when the interval overflows `Instant`, which turns the check off.
     next_wait_snd_check: Option<Instant>,
     rejections: [u64; Rejection::ALL.len()],
-    check_code_mismatches: u64,
 }
 
 struct Session {
@@ -140,7 +139,6 @@ impl KcpServer {
             transmits: VecDeque::new(),
             accepting: Accepting::Yes,
             rejections: [0; Rejection::ALL.len()],
-            check_code_mismatches: 0,
         }
     }
 
@@ -233,11 +231,6 @@ impl KcpServer {
 
     pub fn rejections(&self) -> [(Rejection, u64); Rejection::ALL.len()] {
         Rejection::ALL.map(|rejection| (rejection, self.rejections[rejection as usize]))
-    }
-
-    /// Pushes whose check word differs from `check_code(data)`; counted, not yet rejected.
-    pub fn check_code_mismatches(&self) -> u64 {
-        self.check_code_mismatches
     }
 
     pub fn len(&self) -> usize {
@@ -367,11 +360,11 @@ impl KcpServer {
         if let Some(pending_from) = session.pending_from.take() {
             self.pending.remove(&pending_from);
         }
-        let previous = self.check_code_mismatches;
-        self.check_code_mismatches += session.control.take_check_code_mismatches();
-        if previous.checked_ilog2() != self.check_code_mismatches.checked_ilog2() {
-            let total = self.check_code_mismatches;
-            debug!("check code mismatch from {from} ({total} so far)");
+        let mismatches = &mut self.rejections[Rejection::CheckCode as usize];
+        let previous = *mismatches;
+        *mismatches += session.control.take_check_code_mismatches();
+        if previous.checked_ilog2() != mismatches.checked_ilog2() {
+            debug!("check code mismatch from {from} ({mismatches} so far)");
         }
 
         // Acks leave now, not on the next tick: the 7.x client shows its ping from them.
@@ -995,7 +988,7 @@ mod tests {
         let mut datagrams = sent(&mut client, b"hello");
         datagrams[0][28] ^= 0xff;
         harness.deliver(10, A, &datagrams);
-        assert_eq!(harness.server.check_code_mismatches(), 1);
+        assert_eq!(harness.rejected(Rejection::CheckCode), 1);
         let message = KcpEvent::Message {
             conv,
             message: b"hello".to_vec(),

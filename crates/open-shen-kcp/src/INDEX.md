@@ -20,8 +20,8 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 - `lib.rs`: Re-exports only.
 - `segment.rs`: `SegmentHeader` codec in the `Plain` 28-byte and `Checked` 32-byte forms,
   `Command`, `check_code` (low word of xxh3_64) and `detect_form`.
-  - [ ] **In-game:** log in and walk for ten minutes; no disconnect, and the gate's check code
-    mismatch counter stays at 0 (confirms the xxh3 formula; enforcement waits on this one).
+  - [ ] **In-game:** log in and walk for ten minutes; no disconnect, and the `CheckCode` count in
+    `KcpServer::rejections()` stays at 0 (confirms the xxh3 formula; enforcement waits on this).
   - [ ] **In-game:** with enforcement on, log in and play for ten minutes; no disconnect and no
     `CheckCode` rejection.
 - `server.rs`: `KcpServer`, the session table keyed by `Conv`: connects, limits, peer address
