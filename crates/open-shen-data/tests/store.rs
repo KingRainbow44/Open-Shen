@@ -610,7 +610,7 @@ async fn allocating_past_the_last_u32_uid_fails_without_writing_a_row(db: &TestD
 }
 
 async fn parallel_uid_allocations_for_different_accounts_never_collide(db: &TestDb) {
-    // Eight racers: each can lose at most seven times, inside the eight-retry budget.
+    // Only Postgres races into the retry; SQLite takes the write lock before the MAX read.
     let store = Arc::new(db.store().await);
     let mut racers = tokio::task::JoinSet::new();
     for account in 1..=8 {
