@@ -56,6 +56,8 @@ unsafe extern "C" fn server_key_stub() {
         "push rsi",
         "push rbp",
         "push rsp",
+        // `push rsp` stores rsp from before itself, 12 slots below the site's.
+        "add qword ptr [rsp], 0x60",
         "push rbx",
         "push rdx",
         "push rcx",
