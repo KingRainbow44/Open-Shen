@@ -4,10 +4,14 @@ mod envelope;
 mod identity;
 pub mod proto;
 mod subject;
+mod typed;
 
 pub use envelope::{Context, EnvelopeError, ReplyStatus, Sender, TraceId};
 pub use identity::{Identity, IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind};
 pub use subject::{Delivery, QueueGroup, Subject, SubjectError, SubjectParts};
+pub use typed::{
+    InstanceRpc, InstanceTopic, PartitionRpc, PartitionTopic, Route, Rpc, Topic, TopicRoute,
+};
 
 #[cfg(test)]
 mod tests {

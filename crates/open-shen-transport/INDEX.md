@@ -22,3 +22,5 @@ envelope header and typed routes.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`.
+- `src/typed.rs`: `Rpc`, `InstanceRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`, `PartitionTopic`
+  (subject constants bound to message types) and the `Route` and `TopicRoute` they resolve to.
