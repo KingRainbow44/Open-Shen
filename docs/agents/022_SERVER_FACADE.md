@@ -631,7 +631,8 @@ Order, each step's failure exiting with the code named:
    required for a TCP hub, optional for a Unix one) on a child of the shutdown token, so the hub
    stops when shutdown is requested (human), failure exit 1 (moved here from `028_NODE`'s
    `main.rs`). The handle is stopped again after the broker closes, which joins its accept task.
-9. `Broker::connect(&common.broker, identity)`; failure exit 1.
+9. `Broker::connect(&common.broker, identity)` raced against the shutdown token, so a signal
+   while connecting exits 0 at once instead of waiting out `connect_timeout_ms`; failure exit 1.
 10. Spawn the exporter future until the token is cancelled, `info!("{kind} {id} starting")`, then
     `run` inside the server span.
 11. Log the error, or `Ok` before shutdown; `classify`; on `Failed` cancel the token so stray
@@ -1007,7 +1008,8 @@ Unit tests in `open-shen-bootstrap`:
 - `args.rs`: `args_accept_config_and_health_and_reject_anything_else`.
 - `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
   `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`,
-  `a_standalone_server_rejects_the_in_process_broker_as_bad_config`.
+  `a_standalone_server_rejects_the_in_process_broker_as_bad_config`,
+  `a_shutdown_while_the_broker_connects_exits_clean_without_running`.
 
 Unit tests in `open-shen` (`stages.rs` on paused time):
 
@@ -1047,8 +1049,8 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080` and
   log in on a new account; the avatar spawns and can walk.
 - [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
-  stopping from `Edge` to `Registry`, the process exits 0 within 30 s, and after a restart the
-  avatar spawns where it stood.
+  stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`, the
+  process exits 0, and after a restart the avatar spawns where it stood.
 - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in;
   the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
 - [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
@@ -1105,7 +1107,11 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 
 ## Open questions
 
-None.
+- `038_COMPOSE_DEPLOY`'s `stop_grace_period: 40s` is documented as "above shutdown_timeout_ms
+  (30 s)", and its `stop_grace_period_exceeds_the_default_shutdown_timeout` test pins that
+  relation, but the default is now 90 s, so the test as planned fails. A lone server ignores the
+  key, yet `031_GAME_LOGIN_SAVE` drains saves for up to 60 s. Raise 038's grace period above 90 s,
+  or pin it to the 60 s save drain instead?
 
 ## Progress
 
@@ -1146,3 +1152,7 @@ None.
   process shutdown token, so `ShutdownSignal::install` moved before the hub. Smoke-run as a node
   hosting a Unix hub: SIGINT stopped the hub, removed its socket and exited 0; the node's own
   broker lost the hub while `run` drained. `health::probe` still waits on `server::PING`.
+- [11-16-2026] (13:48:46) Review fixes: `Broker::connect` is raced against the shutdown token,
+  since the handler now runs before it and a signal while connecting waited out
+  `connect_timeout_ms` and exited 1. The Ctrl-C in-game check no longer names the old 30 s, and
+  038's grace period against the 90 s default is an open question.
