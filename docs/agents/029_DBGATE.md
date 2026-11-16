@@ -847,3 +847,11 @@ None.
   presence registration (028) and `open_shen_dbgate_login_block_pages`; no value was given for
   `MAX_BLOCKS_PER_SAVE`, so that check is not built. Service and purge tests run on real time,
   since paused time fires sqlx's acquire timeout while SQLite works on its own thread.
+- [11-16-2026] (14:39:52) Review fixes: `verify` now refuses a blob over its sealed limit, block
+  id 0 and an import expecting `u32::MAX` are `BadRequest`, reactivation past `purge_after` leaves
+  the player deleted, a panicking job no longer closes its lane, save outcomes and failed replies
+  are logged, and the two-instance test proves both instances serve. Open for a human:
+  `block_page = 30` puts a full `LoadPlayerRsp` over the 8 MiB cap (28 is the largest that fits);
+  029 answers a refused reactivation `SUCC` with the delete columns while 035 expects
+  `ACCOUNT_NOT_EXIST`; `tests/ops.rs` needs `ops` public although this plan declares it
+  `pub(crate)`; no ceiling is given for `lanes`.
