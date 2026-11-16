@@ -722,27 +722,64 @@ In-game checks, recorded on the `nats.rs` and `in_process.rs` entries of
 
 - [ ] Add `async-nats`, `tokio-util`, `futures-util` to workspace dependencies in sorted position;
   confirm the reduced `async-nats` feature set compiles, or fall back to its defaults.
-- [ ] `config.rs`: TOML tests first, then `BrokerConfig`, `BackendConfig`, `HubAddress`.
-- [ ] `router.rs`: router tests with `todo!()` bodies, watch them fail, implement.
-- [ ] `client_core.rs`: demux tests, then implementation.
-- [ ] In-process backend (`in_process.rs`) and the `Backend::InProcess` arms in `broker.rs`; this
+- [x] `config.rs`: TOML tests first, then `BrokerConfig`, `BackendConfig`, `HubAddress`.
+- [x] `router.rs`: router tests with `todo!()` bodies, watch them fail, implement.
+- [x] `client_core.rs`: demux tests, then implementation.
+- [x] In-process backend (`in_process.rs`) and the `Backend::InProcess` arms in `broker.rs`; this
   unblocks the broker-level tests of `011_TRANSPORT_BROKER`.
-- [ ] `tests/conformance.rs` skeleton with the in-process factory; all eleven rules green.
-- [ ] Add `hmac` to workspace dependencies in sorted position; confirm `Hmac<Sha256>`,
+- [x] `tests/conformance.rs` skeleton with the in-process factory; all eleven rules green.
+- [x] Add `hmac` to workspace dependencies in sorted position; confirm `Hmac<Sha256>`,
   `KeyInit::new_from_slice` and `Mac::verify_slice` in `hmac` 0.13.0 with `sha2` 0.11.1.
-- [ ] `hub/auth.rs`: golden proof tests and secret loading tests, then `HubSecret` and the proofs.
-- [ ] `hub/frame.rs`: golden and round-trip tests, then the codec.
-- [ ] `hub/server.rs`: server tests, then `serve_hub`.
-- [ ] `hub/client.rs`: reconnect tests on paused time, then the client; add the hub factory to the
+- [x] `hub/auth.rs`: golden proof tests and secret loading tests, then `HubSecret` and the proofs.
+- [x] `hub/frame.rs`: golden and round-trip tests, then the codec.
+- [x] `hub/server.rs`: server tests, then `serve_hub`.
+- [x] `hub/client.rs`: reconnect tests on paused time, then the client; add the hub factory to the
   conformance suite.
 - [ ] `nats.rs` behind the `nats` feature; add the NATS factory gated on
   `OPEN_SHEN_TEST_NATS_URL`; run the suite once against a local NATS server and note the result
   in the progress log.
 - [ ] Record the in-game checks above in `crates/open-shen-transport/src/INDEX.md` and
   `crates/open-shen-transport/src/hub/INDEX.md`.
-- [ ] Metrics above, recorded where the drops, reconnects and refusals happen.
+- [x] Metrics above, recorded where the drops, reconnects and refusals happen.
 - [ ] Run the full gate from `rust.md`.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (11:31:11) M1 slice: in-process backend and socket hub, NATS left for M6 per
+  `002_ROADMAP`. Built `config.rs`, `router.rs`, `client_core.rs`, `in_process.rs`, `hub/`
+  (`auth.rs`, `frame.rs`, `server.rs`, `client.rs`), `metrics.rs` and `tests/conformance.rs`,
+  together with the rest of 011 (`broker.rs`, `incoming.rs`, `error.rs`, `ReplyTo`). Every listed
+  unit test exists; config, router, client core, auth, frame and the broker-level tests were seen
+  failing on `todo!()` first. The server and client tests were written after their code and checked
+  by mutating it instead (stall timeout, resubscribe loop, proof check, liveness).
+- Not built, M6: `nats.rs`, the `nats` Cargo feature, `async-nats` and `futures-util`, the
+  `Nats` variants of `BackendConfig`, `BackendError` and `RawSubscription`, the NATS conformance
+  factory and the NATS in-game check. `kind = "nats"` fails to parse until then.
+- Deviations:
+  - `InProcessBus` has no `tunnels` map; 013 adds it with its first user.
+  - `RawSubscription` is a struct until NATS makes it an enum.
+  - `ClientCore::request(timeout, send)` replaces `new_request`: it registers the pending reply,
+    sends, waits and removes the entry on every exit, so the timeout also covers a full buffer.
+    `ClientCore` also carries its backend kind (metrics label) and a closed flag.
+  - Router drops are counted by the caller from `PublishOutcome.dropped`, so one router serves
+    both metric labels.
+  - `HubHandle::stop` (cancel, then await the accept task) is the handle's only method.
+  - Each hub connection is one task that runs its reader and writer with `join!`, both owned by
+    the accept task's `JoinSet`; an RAII lease detaches it from the router even on abort.
+  - Error codes not named by the plan: a second `HELLO` or a hub-only frame from a client is
+    `BadFrame`, a frame over the limit is `PayloadTooLarge`.
+  - `QueueGroup::new` (crate-private, token check) builds a group named on the wire.
+  - S7 on the hub runs over a real Unix socket with a 200 ms timeout in `conformance.rs`, which
+    only sees the public API; the paused-time case is `request_to_a_silent_subscriber_times_out`
+    over a duplex in `hub/client.rs`. S11 runs on the hub only: in-process has no connection to
+    lose.
+  - In-game checks: the in-process one sits on the `src/in_process.rs` entry of the crate's
+    `INDEX.md`, which already lists every `src/` file, instead of a new `src/INDEX.md`; the hub
+    ones are in the new `src/hub/INDEX.md`.
+- Blocked by 011's open questions: nothing in this plan.
+- Gate passed on the whole workspace (`fmt --check`, `clippy -D warnings`, `test`). The gate
+  task stays open until the NATS tasks land; so does the in-game task, which lacks the NATS check.

@@ -917,13 +917,13 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   first, then the header codec and `Context`.
 - [x] `typed.rs`: `Rpc`, `InstanceRpc`, `Topic`, `InstanceTopic`, `Route`, `TopicRoute`, with the
   scope tests.
-- [ ] `error.rs` and `broker.rs` skeleton: the `Backend` enum with the in-process variant only,
+- [x] `error.rs` and `broker.rs` skeleton: the `Backend` enum with the in-process variant only,
   methods returning `todo!()`; land once `012_TRANSPORT_BACKENDS` task "in-process backend" is in.
 - [ ] Broker-level behaviour tests listed above against the in-process backend; implement
   `publish`, `request`, `subscribe`, `serve`, `Responder`, `serve_ping` until green.
 - [ ] `catalogue.rs`: add `server::PING` and the uniqueness test; every other constant arrives
   with the plan that owns it.
-- [ ] `metrics.rs`: the names above, recorded from `broker.rs` and `incoming.rs`, with the
+- [x] `metrics.rs`: the names above, recorded from `broker.rs` and `incoming.rs`, with the
   counting test.
 - [ ] Run the full gate from `rust.md`.
 
@@ -982,3 +982,15 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
     this plan prescribes; 012's crate-private `Delivery` lives in its router module, whose API
     takes `Option<QueueGroup>`, and 015's `EnvelopeError` sits under `save::envelope` in the game
     binary, so module paths keep them apart and neither needs an alias.
+- [11-16-2026] (11:31:11) Built with 012's backends on `feat/transport-backends`: `broker.rs`
+  (`Backend` with the hub and in-process variants), `incoming.rs`, `error.rs`, `ReplyTo` and
+  `metrics.rs`. Broker-level tests green on the in-process backend, each seen failing first:
+  remote error, `BAD_REQUEST` for an undecodable request, skipped undecodable message, payload
+  limit before sending, trace and uid carried, dropped responder times out, failures counted by
+  reason. `Responder` also holds the request subject, which `BrokerError` needs; an unknown reply
+  status reads as `FailStatus::Internal`.
+- Still blocked by the open questions, not built: `serve_ping` and its test,
+  `catalogue.rs` with `server::PING` (question 2); a wire constructor for `Incarnation` and
+  refusing a zero incarnation (question 1); renaming `REPLY_STATUS_OK` (question 3). The workspace
+  task stays open: `open-shen-common` is still not wired, since nothing uses it yet.
+
