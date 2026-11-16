@@ -189,13 +189,11 @@ fn fits<'a>(kind: NameKind, entries: impl Iterator<Item = &'a NameEntry>) -> Nam
         .filter(|entry| entry.kind == kind)
         .map(|entry| (entry.id, entry.name.to_string()))
         .collect();
-    match fits.len() {
-        0 => NameMatch::None,
-        1 => NameMatch::One(fits[0].0),
-        _ => {
-            fits.sort();
-            NameMatch::Many(fits)
-        }
+    fits.sort();
+    match fits.as_slice() {
+        [] => NameMatch::None,
+        [(id, _), ..] if fits.iter().all(|(other, _)| other == id) => NameMatch::One(*id),
+        _ => NameMatch::Many(fits),
     }
 }
 
@@ -272,6 +270,19 @@ mod tests {
                 (300, "Fish".to_owned()),
                 (400, "Fishing Rod".to_owned()),
             ])
+        );
+    }
+
+    #[test]
+    fn one_id_with_two_fitting_names_is_one() {
+        let index = english(vec![
+            row(NameKind::Scene, 3, "Fixture World"),
+            row(NameKind::Scene, 3, "Fixture Worldmap"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Scene, Lang::En, "fix"),
+            NameMatch::One(3)
         );
     }
 
