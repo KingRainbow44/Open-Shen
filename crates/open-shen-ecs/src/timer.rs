@@ -94,7 +94,7 @@ pub fn cancel(world: &mut World, id: TimerId) -> bool {
     world.resource_mut::<Timers>().remove(id).is_some()
 }
 
-/// Wall time of the earliest due timer; a paused clock adds only timers due before the pause.
+/// Wall time of the earliest due timer; paused clocks contribute nothing.
 pub fn next_deadline(world: &World) -> Option<UnixMillis> {
     earliest(world, None).map(|(at, _)| at)
 }
@@ -193,14 +193,13 @@ fn earliest(world: &World, watermark: Option<TimerId>) -> Option<(UnixMillis, Ti
         let Some(clock) = world.get::<PausableClock>(*clock) else {
             continue;
         };
+        if clock.state() == ClockState::Paused {
+            continue;
+        }
         let Some((at_ms, id)) = game_timers.keys().find(|(_, id)| below(*id)) else {
             continue;
         };
         let game_now = clock.projected_ms(now);
-        // Like `PausableTimerMgr`, a pause still fires what was due before it.
-        if clock.state() == ClockState::Paused && *at_ms > game_now {
-            continue;
-        }
         let at = if *at_ms >= game_now {
             UnixMillis(now.0.saturating_add(at_ms - game_now))
         } else {
@@ -362,27 +361,32 @@ mod tests {
     }
 
     #[test]
-    fn a_game_timer_due_before_its_clock_paused_still_fires() {
+    fn a_paused_clock_fires_nothing_until_it_resumes() {
         let (mut world, owner) = world(0);
         let clock = world.spawn(PausableClock::new(0, UnixMillis(0))).id();
-        schedule(
-            &mut world,
-            TimerSpec {
-                clock: Clock::Game(clock),
-                ..wall(owner, 100, 1)
-            },
-        )
-        .unwrap();
+        let game = |delay_ms, payload| TimerSpec {
+            clock: Clock::Game(clock),
+            ..wall(owner, delay_ms, payload)
+        };
+        schedule(&mut world, game(100, 1)).unwrap();
 
         set_now(&mut world, 150);
         world
             .get_mut::<PausableClock>(clock)
             .unwrap()
             .pause(UnixMillis(150));
-        assert_eq!(next_deadline(&world), Some(UnixMillis(100)));
-        assert_eq!(fire(&mut world), 1);
-        assert_eq!(world.resource::<Log>().0[0].1, Duration::from_millis(50));
+        schedule(&mut world, game(0, 2)).unwrap();
+        set_now(&mut world, 900);
         assert_eq!(next_deadline(&world), None);
+        assert_eq!(fire(&mut world), 0);
+
+        world
+            .get_mut::<PausableClock>(clock)
+            .unwrap()
+            .resume(UnixMillis(1_000));
+        set_now(&mut world, 1_000);
+        assert_eq!(fire(&mut world), 2);
+        assert_eq!(payloads(&world), [1, 2]);
     }
 
     #[test]
