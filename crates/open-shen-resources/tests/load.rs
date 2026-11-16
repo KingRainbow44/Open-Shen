@@ -279,12 +279,12 @@ fn the_real_pack_loads_without_errors() {
     let config = ResourcesConfig { path: pack.into() };
     let started = Instant::now();
 
-    let result = ResourcePack::load(&config, &Area::ALL);
+    let pack = PackDir::open(&config).unwrap();
+    let result = ResourcePack::load_from(&pack, &Area::ALL);
 
     println!("loaded in {:?}", started.elapsed());
     let started = Instant::now();
-    let scripts = PackDir::open(&config).and_then(|pack| pack.read_scripts());
-    let scripts = scripts.unwrap();
+    let scripts = pack.read_scripts().unwrap();
     let bytes: usize = scripts.iter().map(|(_, source)| source.len()).sum();
     println!(
         "read {} scripts ({bytes} bytes) in {:?}",

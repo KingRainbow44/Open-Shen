@@ -27,11 +27,15 @@ type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
 impl ResourcePack {
     /// Blocking; call from `spawn_blocking` in async code.
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError> {
-        let started = Instant::now();
         let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
+        Self::load_from(&pack, areas)
+    }
+
+    /// [`Self::load`] over an open pack, so `read_scripts` needs no second open.
+    pub fn load_from(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError> {
+        let started = Instant::now();
         let wants = |area| areas.contains(&area);
         let (avatar, weapon, item, scene, names) = thread::scope(|scope| {
-            let pack = &pack;
             let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));

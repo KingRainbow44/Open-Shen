@@ -35,8 +35,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Index/PathHash.json`, with a public `from_rows`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
-- `load.rs`: `ResourcePack`: `load` with one thread per requested area, the path index slot,
-  accessors, `for_tests` and setters, the dangling reference count.
+- `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
+  index slot, accessors, `for_tests` and setters, the dangling reference count.
   - [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
     log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
   - [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in;
