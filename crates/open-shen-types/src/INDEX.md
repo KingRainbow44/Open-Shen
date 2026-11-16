@@ -9,4 +9,6 @@ retcodes, session values and permission sets.
 
 ---
 
+- `ids.rs`: Id newtypes (`Uid`, `Guid`, excel and scene ids), `Guid` packing, `AbilityHash::of`.
 - `lib.rs`: Re-exports only; every module is private.
+- `macros.rs`: Crate-private `id!`, the derives and conversions every id shares.
