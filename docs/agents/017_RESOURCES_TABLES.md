@@ -553,25 +553,48 @@ In-game checks:
 
 ## Tasks
 
-- [ ] `table.rs`: `Row`, `Table`, `MultiTable` with tests first.
-- [ ] `index.rs`: `PathHash`, `PathHashIndex` against a fixture `Index/PathHash.json`.
-- [ ] `names.rs`: `NameIndex` and `Area::Names` against a fixture `Index/Names/EN.json`, tests
+- [x] `table.rs`: `Row`, `Table`, `MultiTable` with tests first.
+- [x] `index.rs`: `PathHash`, `PathHashIndex` against a fixture `Index/PathHash.json`.
+- [x] `names.rs`: `NameIndex` and `Area::Names` against a fixture `Index/Names/EN.json`, tests
   first (with 034).
-- [ ] `ConstValues::u32_at` and `speed_limits`, tests first (039).
-- [ ] `area.rs`: `Area`, `ResourcePack::for_tests` and setters (with 016's `ResourcePack`).
-- [ ] M1 rows: avatar, weapon, scene, player level, open state; fixture rows in
+- [x] `ConstValues::u32_at` and `speed_limits`, tests first (039).
+- [x] `area.rs`: `Area`, `ResourcePack::for_tests` and setters (with 016's `ResourcePack`).
+- [x] M1 rows: avatar, weapon, scene, player level, open state; fixture rows in
   `tests/fixtures/pack-minimal`.
-- [ ] `formula/prop.rs` with the Ayaka golden test red, then green.
-- [ ] Scene points binout with the `$type` enum.
+- [x] `formula/prop.rs` with the Ayaka golden test red, then green.
+- [x] Scene points binout with the `$type` enum.
 - [ ] M5: `ScenePointArrays` from `BinOutput/Scene/PointArray`, tests first (041).
 - [ ] M2 rows: gadget, monster, npc, world level, binout gadget and monster configs.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
   binout rename table maps their keys; blocked until then.
-- [ ] Update `crates/open-shen-resources/INDEX.md` for every new file.
-- [ ] Full gate.
+- [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
+- [x] Full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (07:32:36) M1 slice built with 016's `ResourcePack`. `Row`, `Table`, `MultiTable`;
+  `PathHash`, `PathHashIndex` (with a public `load`; which `ResourcePack` slot holds it is not
+  decided, so nothing loads it yet); `NameIndex` with `Lang::ALL` and `Lang::suffix`; `ConstValues`
+  with `from_rows`; `Area` with all 19 variants, of which `Avatar`, `Weapon`, `Item`, `Scene` and
+  `Names` load tables and the rest load nothing until their rows land; `AvatarTables`,
+  `WeaponTables`, `ItemTables`, `SceneTables`; `ScenePoints`; `avatar_base_props`,
+  `weapon_base_props`, `player_level_for_exp`; the unknown enum count (`warn_unknown`). Gate
+  passes. Deviations: `Row::Key` also needs `Default` for rule 4; `DuplicateKey.row` is the 0-based
+  array index; `ScenePoint` keeps `$type` as a `kind` field with `Other` as default instead of
+  `#[serde(tag)]`, since three 7.2 points have no `$type`; weapon curves reuse `AvatarCurveRow`
+  as `WeaponCurveRow`; a `Many` name match lists entries, so one id with two fitting names appears
+  twice. Rows declare their key, the fields this plan states and what the formulas read; the
+  fields 039 (`SceneRow` `type`, `subtype`), 054 (player level and open state) and 056 (skill
+  depot, skill, costume, `AvatarRow` extras) list are theirs to add. Not built:
+  `AvatarFlycloakExcelConfigData` (its id is under the obfuscated `FBBOPPGICOK`),
+  `AvatarTables::configs` (`BinOutput/Avatar`, M3), `monster_base_props` and its test (M2
+  monster tables), `drop`, `reward`, `CountRange` and their tests (M3 overlay), the equip affix
+  and monster weapon rules (M2, M3), `ScenePointArrays` (M5). A loader run over the raw 7.2
+  excel in animegamedata2 parsed every M1 table without errors; 52 hash-named point files and
+  `scene-1_point.json` are skipped with a warning until 018 renames them.

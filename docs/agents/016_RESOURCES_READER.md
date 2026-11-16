@@ -315,13 +315,13 @@ A pack of another format major is server startup behaviour, covered by
   sorted position.
 - [x] `config.rs`, `manifest.rs` with `PACK_FORMAT`; manifest tests first.
 - [x] `error.rs`; `json.rs` helpers; error-context tests against tiny inline fixtures.
-- [ ] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
-- [ ] `load.rs`: `ResourcePack::load` with area threads and error collection; the collection and
+- [x] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
+- [x] `load.rs`: `ResourcePack::load` with area threads and error collection; the collection and
   dangling-reference tests.
 - [ ] `the_real_pack_loads_without_errors`, run once against a pack built by 018.
-- [ ] Create `crates/open-shen-resources/INDEX.md` and `crates/open-shen-resources/src/INDEX.md`,
+- [x] Create `crates/open-shen-resources/INDEX.md` and `crates/open-shen-resources/src/INDEX.md`,
   the in-game item on the `load.rs` entry.
-- [ ] Full gate.
+- [x] Full gate.
 
 ## Open questions
 
@@ -354,3 +354,14 @@ None.
   wait for 017's `Area` (016 and 017 depend on each other; the plan owner decides which lands the
   first `Area`). 019's `ScriptCache::preload` takes a `&Path`, so the Lua crate is not blocked;
   only 030's wiring is, and `PackDir::scripts_root()` returns the same path meanwhile.
+- [11-16-2026] (07:32:36) `load.rs` built with 017's M1 areas: `ResourcePack::load` with one
+  scoped thread per requested area, every area's errors collected into `LoadError`, the dangling
+  reference count (skill depot and initial weapon of each avatar, warned with the power-of-two
+  throttle, never failing the load), the load line, accessors that panic for an area not
+  requested, `for_tests` and the setters. The fixture pack has rows for every M1 table, scene 3's
+  points, `Index/PathHash.json` and `Index/Names/EN.json`. Tests added:
+  `errors_from_every_area_are_collected_before_failing`,
+  `a_dangling_reference_is_counted_and_does_not_fail_the_load` (unit, through `for_tests`),
+  `a_duplicate_row_key_reports_the_file_row_and_key`, `the_minimal_fixture_pack_loads_every_area`,
+  and `the_real_pack_loads_without_errors`, ignored without `OPEN_SHEN_TEST_PACK` and not yet run
+  against a pack from 018. The in-game item sits on the `load.rs` entry. Gate passes.
