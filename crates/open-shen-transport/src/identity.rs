@@ -134,16 +134,21 @@ pub struct Identity {
 impl Identity {
     /// Fails when `scope` is `Global` for a regional kind or a region for a global kind.
     pub fn new(scope: Scope, kind: ServiceKind, id: ServerId) -> Result<Self, IdentityError> {
-        match (&scope, kind.is_global()) {
-            (Scope::Region(_), true) => Err(IdentityError::GlobalKindInRegion(kind)),
-            (Scope::Global, false) => Err(IdentityError::RegionalKindWithoutRegion(kind)),
-            _ => Ok(Self {
-                scope,
-                kind,
-                id,
-                incarnation: Incarnation::random(),
-            }),
-        }
+        check_kind_scope(&scope, kind)?;
+        Ok(Self {
+            scope,
+            kind,
+            id,
+            incarnation: Incarnation::random(),
+        })
+    }
+}
+
+pub(crate) fn check_kind_scope(scope: &Scope, kind: ServiceKind) -> Result<(), IdentityError> {
+    match (scope, kind.is_global()) {
+        (Scope::Region(_), true) => Err(IdentityError::GlobalKindInRegion(kind)),
+        (Scope::Global, false) => Err(IdentityError::RegionalKindWithoutRegion(kind)),
+        _ => Ok(()),
     }
 }
 

@@ -4,7 +4,9 @@ use bytes::Bytes;
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_types::Uid;
 
-use crate::identity::{Incarnation, Region, Scope, ServerId, ServiceKind};
+use crate::identity::{
+    IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind, check_kind_scope,
+};
 use crate::proto::Envelope;
 pub use crate::proto::ReplyStatus;
 use crate::subject::SubjectError;
@@ -128,6 +130,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         "" => Scope::Global,
         region => Scope::Region(Region::new(region).map_err(EnvelopeError::BadRegion)?),
     };
+    check_kind_scope(&scope, kind)?;
     let header = Header {
         sender: Sender {
             scope,
@@ -159,6 +162,8 @@ pub enum EnvelopeError {
     ZeroSender,
     #[error("sender region: {0}")]
     BadRegion(SubjectError),
+    #[error("sender: {0}")]
+    SenderScope(#[from] IdentityError),
 }
 
 #[cfg(test)]
@@ -300,6 +305,30 @@ mod tests {
             Err(EnvelopeError::BadRegion(SubjectError::BadToken(_)))
         ));
         assert!(decode(sender(5, 1, "dev")).is_ok());
+    }
+
+    #[test]
+    fn envelope_rejects_a_sender_region_that_does_not_match_its_kind() {
+        let sender = |kind: u32, region: &str| Envelope {
+            sender_kind: kind,
+            sender_id: 1,
+            sender_region: region.into(),
+            ..Envelope::default()
+        };
+        let decode = |envelope| decode_header(&payload_with_header(&envelope));
+        assert!(matches!(
+            decode(sender(5, "")),
+            Err(EnvelopeError::SenderScope(
+                IdentityError::RegionalKindWithoutRegion(ServiceKind::Game)
+            ))
+        ));
+        assert!(matches!(
+            decode(sender(1, "dev")),
+            Err(EnvelopeError::SenderScope(
+                IdentityError::GlobalKindInRegion(ServiceKind::Sdk)
+            ))
+        ));
+        assert!(decode(sender(1, "")).is_ok());
     }
 
     #[test]
