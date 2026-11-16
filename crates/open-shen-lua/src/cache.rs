@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -149,7 +150,7 @@ fn read_scripts(
     sources: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), LuaError> {
     let io_error = |path: &Path, source| LuaError::Io {
-        path: path.display().to_string(),
+        path: relative_display(root, path),
         source,
     };
     let entries = fs::read_dir(dir).map_err(|source| io_error(dir, source))?;
@@ -163,15 +164,25 @@ fn read_scripts(
             continue;
         }
         let relative = path.strip_prefix(root).unwrap_or(&path);
-        let key = relative
+        let Some(parts) = relative
             .components()
-            .map(|component| component.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/");
-        let source = fs::read(&path).map_err(|source| io_error(relative, source))?;
-        sources.push((key, source));
+            .map(|component| component.as_os_str().to_str())
+            .collect::<Option<Vec<_>>>()
+        else {
+            return Err(io_error(&path, ErrorKind::InvalidFilename.into()));
+        };
+        let source = fs::read(&path).map_err(|source| io_error(&path, source))?;
+        sources.push((parts.join("/"), source));
     }
     Ok(())
+}
+
+fn relative_display(root: &Path, path: &Path) -> String {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    if relative.as_os_str().is_empty() {
+        return ".".to_owned();
+    }
+    relative.display().to_string()
 }
 
 #[cfg(test)]
@@ -309,6 +320,31 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn preload_errors_name_paths_relative_to_the_scripts_root() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let root = TempDir(
+            std::env::temp_dir().join(format!("open-shen-lua-names-{}", std::process::id())),
+        );
+        let missing = ScriptCache::preload(&root.0).err().unwrap();
+        assert!(
+            matches!(&missing, LuaError::Io { path, .. } if path == "."),
+            "{missing}"
+        );
+
+        fs::create_dir_all(root.0.join("Gadget")).unwrap();
+        let name = std::ffi::OsStr::from_bytes(b"bad\xff.lua");
+        fs::write(root.0.join("Gadget").join(name), "x = 1").unwrap();
+        let error = ScriptCache::preload(&root.0).err().unwrap();
+        let LuaError::Io { path, source } = &error else {
+            panic!("{error}");
+        };
+        assert!(path.starts_with("Gadget/bad"), "{path}");
+        assert_eq!(source.kind(), std::io::ErrorKind::InvalidFilename);
     }
 
     #[test]
