@@ -49,6 +49,8 @@ pub(crate) enum InvalidRequest {
     ZeroReplayRequest,
     #[error("find without a uid, account id or nickname")]
     NoFindKey,
+    #[error("import expects data_version {}, which has no next version", u32::MAX)]
+    VersionExhausted,
 }
 
 pub(crate) fn uid(raw: u32) -> Result<Uid, InvalidRequest> {
@@ -190,6 +192,9 @@ pub(crate) fn find_by(req: FindPlayerReq) -> Result<(FindBy, u32), InvalidReques
 }
 
 pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest> {
+    if req.expected_data_version == u32::MAX {
+        return Err(InvalidRequest::VersionExhausted);
+    }
     Ok(ImportRequest {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
@@ -439,6 +444,21 @@ mod tests {
             ..SaveBlocksReq::default()
         };
         assert_eq!(block_writes(req), Err(InvalidRequest::ZeroBlock));
+    }
+
+    #[test]
+    fn an_import_expecting_the_last_data_version_is_invalid() {
+        let import_at = |expected_data_version| ImportPlayerReq {
+            uid: 7,
+            expected_data_version,
+            ..ImportPlayerReq::default()
+        };
+        assert_eq!(
+            import(import_at(u32::MAX)).unwrap_err(),
+            InvalidRequest::VersionExhausted
+        );
+        let below = import(import_at(u32::MAX - 1)).unwrap();
+        assert_eq!(below.expected, DataVersion(u32::MAX - 1));
     }
 
     #[test]
