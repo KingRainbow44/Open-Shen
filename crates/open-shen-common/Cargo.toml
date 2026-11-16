@@ -1,0 +1,17 @@
+[package]
+name = "open-shen-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "open_shen_common"
+
+[dependencies]
+open-shen-protobuf = { workspace = true }
+open-shen-types = { workspace = true }
+
+[build-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+
+[dev-dependencies]
+open-shen-protobuf-compiler = { workspace = true }

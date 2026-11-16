@@ -1193,6 +1193,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-common"
+version = "0.1.0"
+dependencies = [
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-types",
+]
+
+[[package]]
 name = "open-shen-crypto"
 version = "0.1.0"
 dependencies = [
@@ -1344,6 +1353,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-protobuf-fixtures-base",
  "open-shen-protobuf-fixtures-internal",
+ "open-shen-protobuf-fixtures-linked",
  "open-shen-protobuf-fixtures-v98",
  "open-shen-protobuf-fixtures-v99",
 ]
@@ -1372,6 +1382,15 @@ dependencies = [
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-protobuf-fixtures-common",
+]
+
+[[package]]
+name = "open-shen-protobuf-fixtures-linked"
+version = "0.1.0"
+dependencies = [
+ "open-shen-common",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
 ]
 
 [[package]]

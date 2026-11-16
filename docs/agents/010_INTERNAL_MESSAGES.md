@@ -402,16 +402,16 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-common` with its `Cargo.toml` (`links`), `build.rs`,
+- [x] Create `crates/open-shen-common` with its `Cargo.toml` (`links`), `build.rs`,
   `proto/common.proto`, `src/lib.rs` and agent index in one change; add it to
   `[workspace.dependencies]` in sorted position.
-- [ ] Write the `open-shen-common` tests with `todo!()` conversions, watch them fail, implement;
+- [x] Write the `open-shen-common` tests with `todo!()` conversions, watch them fail, implement;
   bless its first lock.
 - [ ] With 011's `build.rs` and `src/proto.rs` in place, add `proto/payload.proto` and the
   `open-shen-proto` dependency (no version features).
 - [ ] Write the `GamePayload` tests with `todo!()` bodies for `from_packet` and `to_packet`, watch
   them fail, implement; bless the transport lock.
-- [ ] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
+- [x] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
   a `save.proto` follow these rules, including the lock test, and that 001's crate table needs the
   `open-shen-common` row.
 - [ ] Full gate from `rust.md`.
@@ -419,3 +419,28 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (09:17:32) M1 slice. Built `crates/open-shen-common`: `links = "open_shen_common"`,
+  `build.rs` printing `proto_dir` metadata, `proto/common.proto` with `VecBin`, `CountBin` and
+  `ItemCount`, the blessed `proto/schema.lock`, `From` conversions to `open_shen_types::Vec3` and
+  `ItemCount`, and the listed tests, all seen failing on `todo!()` first except the codec-only
+  golden test. Added `count_bin_encoding_matches_the_golden_bytes`, which the Tests list omits
+  but the persisted-message rule asks for. The conversions and lock test live in `src/lib.rs`.
+- Not built: `payload.proto`, `GamePayload`, its error type and its five tests. Their task waits
+  on 011's transport `build.rs` and `src/proto.rs`, and `open-shen-transport` is still an empty
+  crate on this branch.
+- 001's crate table already carries the `open-shen-common` row.
+- [11-16-2026] (09:21:20) Review fixes. Added
+  `links_metadata_yields_the_env_name_the_compiler_reads`, which pins `links`, the `proto_dir`
+  metadata key, `common.proto` and the compiler's `DEP_OPEN_SHEN_COMMON_PROTO_DIR`; seen failing
+  with `links` and the key renamed. Saw
+  `count_bin_encoding_matches_the_golden_bytes` fail with `CountBin.value` renumbered to 3. The
+  gate passed for the M1 slice only, so the gate task stays open until tasks 3 and 4 land.
+- [11-16-2026] (10:14:23) Critique fix. Replaced
+  `links_metadata_yields_the_env_name_the_compiler_reads`, which string-matched another crate's
+  source, with the `open-shen-protobuf-fixtures-linked` fixture: a crate depending on the real
+  `open-shen-common` whose build script resolves the common import through
+  `InternalBuild::from_cargo_env`. Saw its build fail with the `proto_dir` key renamed and with
+  `links` renamed.

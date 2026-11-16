@@ -1,0 +1,8 @@
+syntax = "proto3";
+package open_shen.linked;
+
+import "open_shen/common.proto";
+
+message DropNotify {
+  open_shen.common.ItemCount item = 1;
+}

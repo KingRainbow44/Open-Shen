@@ -1,0 +1,21 @@
+syntax = "proto3";
+package open_shen.common;
+
+// Saves embed every message here, so none of them may ever change shape.
+
+message VecBin {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+}
+
+// An id and how many, for the per-id tallies saves keep.
+message CountBin {
+  uint32 key = 1;
+  uint32 value = 2;
+}
+
+message ItemCount {
+  uint32 item = 1;
+  uint32 count = 2;
+}
