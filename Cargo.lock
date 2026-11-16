@@ -1831,6 +1831,16 @@ dependencies = [
 [[package]]
 name = "open-shen-sdk"
 version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "open-shen-crypto",
+ "open-shen-types",
+ "rand 0.10.4",
+ "serde",
+ "sha2 0.11.1",
+ "thiserror",
+ "zeroize",
+]
 
 [[package]]
 name = "open-shen-transport"
