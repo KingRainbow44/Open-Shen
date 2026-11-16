@@ -15,4 +15,6 @@ swap, signature check, SDK key, HTTP and WinHTTP redirect, official dispatch blo
   `target/x86_64-pc-windows-msvc/release/openshen.dll`.
 - `build.rs`: Public halves of `resources/keys/server` and `password` into `$OUT_DIR`, as the
   268-byte server key blob and the SDK key XML.
+- `config.example.toml`: Every `config.toml` key with its default; copied beside the game
+  executable as `config.toml`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.

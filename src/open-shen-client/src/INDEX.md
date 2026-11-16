@@ -8,6 +8,8 @@ The crate's modules. Everything outside `win/` is pure and tested on Linux.
 
 ---
 
+- `config.rs`: `PatchConfig` (`config.toml`, `--ps-addr`, `--ps-port`), `Origin`, `Scheme`,
+  `Domain`, `Console`.
 - `keys.rs`: `PatchKeys`, the embedded keys, `parse_patch_config` for `/starlight/patchConfig`,
   `server_key_blob_from_pem`, `fingerprint`.
 - `lib.rs`: Module list only.
