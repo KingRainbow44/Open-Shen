@@ -929,7 +929,18 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 ## Open questions
 
-None.
+1. Building an `Incarnation` from the wire. 013, 025 and 028 carry it as `fixed64` and need the
+   type back; this plan gives only `random()`. Proposed: a `NonZeroU64` field and
+   `Incarnation::new(u64) -> Option<Self>` like `ServerId::new`, with `decode_header` refusing 0
+   through a new `EnvelopeError` variant. Until then the decoder accepts 0 and nothing outside this
+   crate can build one.
+2. `server::PING`. `R.<kind>.{id}.server.ping` is served by every regional kind, but `InstanceRpc`
+   fixes one kind per constant: one constant per kind, or a kind argument for this route? Also,
+   where do `PingReq` and `PingRsp` live, and with which fields? Blocks `catalogue.rs` and
+   `serve_ping`, which 022 and 028 call.
+3. `ReplyStatus` value 0 is `REPLY_STATUS_OK` here, against 010's rule that value 0 is
+   `<ENUM>_NONE` and means unset. A rename keeps number 0, so the lock still passes; which plan
+   wins? 015's `AuditKind` has the same conflict.
 
 ## Progress
 
@@ -960,3 +971,14 @@ None.
 - Still open: whether a wire `sender_incarnation` of 0 is refused (`Incarnation` holds a `u64`, so
   the decoder accepts it); `REPLY_STATUS_OK = 0` here against 010's `<ENUM>_NONE` rule, already
   in the lock, which can be regenerated before this branch merges.
+- [11-16-2026] (10:55:11) Cross-branch critique verdicts. No code changed.
+  - `Incarnation` has no wire constructor, and the decoder accepts a zero `sender_incarnation`:
+    confirmed, not built. The plan defines neither the constructor nor a zero-incarnation error,
+    and the decoder matches it as written; both are open question 1. Nothing built yet needs it.
+  - `server::PING` cannot be one `InstanceRpc`: confirmed, already open, now open question 2.
+  - `REPLY_STATUS_OK = 0` against 010's `<ENUM>_NONE` rule: confirmed, a conflict between two
+    plans, now open question 3.
+  - `Delivery` and `EnvelopeError` colliding with 012 and 015 names: rejected. Both are the names
+    this plan prescribes; 012's crate-private `Delivery` lives in its router module, whose API
+    takes `Option<QueueGroup>`, and 015's `EnvelopeError` sits under `save::envelope` in the game
+    binary, so module paths keep them apart and neither needs an alias.
