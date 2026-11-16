@@ -78,6 +78,10 @@ pub enum PersistError {
     },
     #[error("{0:?} has no SaveCursor; it was never restored")]
     NoCursor(Entity),
+    #[error("{0:?} roots are restored with restore_player")]
+    PlayerScope(PersistScope),
+    #[error("{0:?} already has a SaveCursor")]
+    AlreadyRestored(Entity),
     #[error(transparent)]
     Id(#[from] IdError),
 }

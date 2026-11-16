@@ -100,11 +100,15 @@ pub fn restore_into(
     envelope: &SaveEnvelope,
 ) -> Result<(), PersistError> {
     let scopes: &'static [PersistScope] = match scope {
-        PersistScope::Player => &[PersistScope::Player],
-        PersistScope::WorldOwner => &[PersistScope::WorldOwner],
+        PersistScope::Player | PersistScope::WorldOwner => {
+            return Err(PersistError::PlayerScope(scope));
+        }
         PersistScope::Group => &[PersistScope::Group],
         PersistScope::Home => &[PersistScope::Home],
     };
+    if world.get::<SaveCursor>(root).is_some() {
+        return Err(PersistError::AlreadyRestored(root));
+    }
     restore_root(world, registry, root, None, scopes, envelope)
 }
 
@@ -309,6 +313,36 @@ mod tests {
         let broken = envelope(&[("test/suite", 1, vec![9])]);
         assert!(restore_into(&mut world, &registry, group, PersistScope::Group, &broken).is_err());
         assert!(world.get_entity(group).is_ok());
+    }
+
+    #[test]
+    fn restore_into_refuses_player_scopes() {
+        let mut world = world();
+        let registry = registry(&[LEVEL, REALM]);
+        let root = world.spawn_empty().id();
+        for scope in [PersistScope::Player, PersistScope::WorldOwner] {
+            assert!(matches!(
+                restore_into(&mut world, &registry, root, scope, &full_envelope()),
+                Err(PersistError::PlayerScope(refused)) if refused == scope
+            ));
+        }
+        assert!(world.get::<SaveCursor>(root).is_none());
+        assert!(world.get::<Level>(root).is_none());
+    }
+
+    #[test]
+    fn restore_into_refuses_a_root_restored_before() {
+        let mut world = world();
+        let registry = registry(&[SUITE]);
+        let group = world.spawn_empty().id();
+        let first = envelope(&[("test/suite", 1, level_bytes(4))]);
+        restore_into(&mut world, &registry, group, PersistScope::Group, &first).unwrap();
+        let second = envelope(&[("test/suite", 1, level_bytes(9))]);
+        assert!(matches!(
+            restore_into(&mut world, &registry, group, PersistScope::Group, &second),
+            Err(PersistError::AlreadyRestored(root)) if root == group
+        ));
+        assert_eq!(world.get::<Suite>(group), Some(&Counter(4)));
     }
 
     #[test]
