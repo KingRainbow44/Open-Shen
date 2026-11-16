@@ -424,6 +424,7 @@ dependencies = [
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-protobuf-fixtures-base",
+ "open-shen-protobuf-fixtures-internal",
  "open-shen-protobuf-fixtures-v98",
  "open-shen-protobuf-fixtures-v99",
 ]

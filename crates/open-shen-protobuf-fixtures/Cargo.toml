@@ -16,5 +16,9 @@ open-shen-protobuf-fixtures-base = { workspace = true }
 open-shen-protobuf-fixtures-v98 = { workspace = true, optional = true }
 open-shen-protobuf-fixtures-v99 = { workspace = true, optional = true }
 
+[dev-dependencies]
+# Path dependencies are workspace members, so the root `members` glob stays as it is.
+open-shen-protobuf-fixtures-internal = { path = "internal" }
+
 [build-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
