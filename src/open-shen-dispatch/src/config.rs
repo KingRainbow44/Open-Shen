@@ -14,7 +14,7 @@ use crate::version::{ClientVersion, is_major_minor};
 pub struct DispatchConfig {
     /// Origin the region list points the client at; else taken from the request.
     pub public_url: Option<String>,
-    /// Only behind a proxy that sets `X-Forwarded-*` itself (the Compose proxy does).
+    /// Only behind a proxy that replaces `X-Forwarded-*` (Caddy does), never one that appends.
     #[serde(default)]
     pub trust_forwarded: bool,
     /// Sent verbatim, never re-serialised: the client is reported to care about key order.
