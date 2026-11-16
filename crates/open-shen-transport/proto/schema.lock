@@ -1,4 +1,28 @@
 # open_shen.transport; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AnnouncedHomeBody
+  field 1 owner_uid uint32 implicit
+  field 2 home_epoch fixed64 implicit
+message ClaimHomeReq
+  field 1 owner_uid uint32 implicit
+message ClaimHomeRsp
+  field 1 retcode int32 implicit
+  field 2 outcome HomeClaimOutcome implicit
+  field 3 game_id uint32 implicit
+  field 4 home_epoch fixed64 implicit
+message CommandInfo
+  field 1 name string implicit
+  field 2 aliases string repeated
+  field 3 usage string implicit
+  field 4 node string implicit
+  field 5 target CommandTargetRule implicit
+message CommandServersReq
+  field 1 name string implicit
+message CommandServersRsp
+  field 1 retcode int32 implicit
+  field 2 server_ids uint32 repeated
+message Endpoint
+  field 1 name string implicit
+  field 2 address string implicit
 message Envelope
   field 1 sender_kind uint32 implicit
   field 2 sender_id uint32 implicit
@@ -8,8 +32,176 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message HoldLoginsReq
+  field 1 uid uint32 implicit
+  field 2 hold_ms uint32 implicit
+message HoldLoginsRsp
+  field 1 retcode int32 implicit
+message KickPlayerNotify
+  field 1 uid uint32 implicit
+  field 2 reason uint32 implicit
+message KickPlayerReq
+  field 1 uid uint32 implicit
+  field 2 reason uint32 implicit
+message KickPlayerRsp
+  field 1 retcode int32 implicit
+  field 2 outcome KickOutcome implicit
+message ListCommandsReq
+message ListCommandsRsp
+  field 1 retcode int32 implicit
+  field 2 commands RegisteredCommand repeated
+message ListServersReq
+  field 1 kind uint32 implicit
+message ListServersRsp
+  field 1 retcode int32 implicit
+  field 2 servers ServerInfo repeated
+message LocateHomeReq
+  field 1 owner_uid uint32 implicit
+message LocateHomeRsp
+  field 1 retcode int32 implicit
+  field 2 hosted bool implicit
+  field 3 game_id uint32 implicit
+message LocatePlayersReq
+  field 1 uids uint32 repeated
+message LocatePlayersRsp
+  field 1 retcode int32 implicit
+  field 2 players PlayerLocation repeated
+message LoginAbortNotify
+  field 1 uid uint32 implicit
+  field 2 login_epoch fixed64 implicit
+message LoginBeginReq
+  field 1 uid uint32 implicit
+  field 2 session_id uint32 implicit
+  field 3 fresh bool implicit oneof intent
+  field 4 transfer_to_player uint32 implicit oneof intent
+  field 5 transfer_to_home uint32 implicit oneof intent
+message LoginBeginRsp
+  field 1 retcode int32 implicit
+  field 2 outcome LoginOutcome implicit
+  field 3 game_server_id uint32 implicit
+  field 4 login_epoch fixed64 implicit
+message LoginCommitReq
+  field 1 uid uint32 implicit
+  field 2 login_epoch fixed64 implicit
+message LoginCommitRsp
+  field 1 retcode int32 implicit
+  field 2 outcome CommitOutcome implicit
+  field 3 current_epoch fixed64 implicit
+message NodeStartedNotify
+  field 1 node_incarnation fixed64 implicit
+message OnlineCountReq
+message OnlineCountRsp
+  field 1 retcode int32 implicit
+  field 2 total uint32 implicit
+  field 3 games OnlineCountRsp.PerGame repeated
+message OnlineCountRsp.PerGame
+  field 1 game_id uint32 implicit
+  field 2 online uint32 implicit
+  field 3 save_wait uint32 implicit
+message PlayerLocation
+  field 1 uid uint32 implicit
+  field 2 presence PlayerPresence implicit
+  field 3 game_id uint32 implicit
+  field 4 gate_id uint32 implicit
+  field 5 session_id uint32 implicit
+message PlayerStatus
+  field 1 uid uint32 implicit
+  field 2 presence PlayerPresence implicit
+  field 3 login_epoch fixed64 implicit
+  field 4 gate_id uint32 implicit
+  field 5 session_id uint32 implicit
+message PlayerStatusNotify
+  field 1 players PlayerStatus repeated
+message ReannounceReq
+  field 1 players PlayerStatus repeated
+  field 2 homes AnnouncedHomeBody repeated
+message ReannounceRsp
+  field 1 retcode int32 implicit
+  field 2 conflicting_uids uint32 repeated
+  field 3 conflicting_homes uint32 repeated
+message RegisterServerReq
+  field 1 endpoints Endpoint repeated
+  field 2 commands CommandInfo repeated
+message RegisterServerRsp
+  field 1 retcode int32 implicit
+  field 2 node_incarnation fixed64 implicit
+message RegisteredCommand
+  field 1 info CommandInfo implicit
+  field 2 server_ids uint32 repeated
+message ReleaseHomeNotify
+  field 1 owner_uid uint32 implicit
+  field 2 home_epoch fixed64 implicit
+message ServerChangedNotify
+  field 1 server ServerInfo implicit
+  field 2 change ServerChange implicit
+  field 3 down_reason uint32 implicit
+message ServerHeartbeatReq
+  field 1 load uint32 implicit
+  field 2 max_load uint32 implicit
+  field 3 status ServerStatus implicit
+message ServerHeartbeatRsp
+  field 1 retcode int32 implicit
+  field 2 result HeartbeatResult implicit
+  field 3 node_incarnation fixed64 implicit
+message ServerInfo
+  field 1 kind uint32 implicit
+  field 2 server_id uint32 implicit
+  field 3 incarnation fixed64 implicit
+  field 4 endpoints Endpoint repeated
+  field 5 load uint32 implicit
+  field 6 max_load uint32 implicit
+  field 7 status ServerStatus implicit
+message ServerUnreachableNotify
+  field 1 kind uint32 implicit
+  field 2 server_id uint32 implicit
+  field 3 incarnation fixed64 implicit
+message UnregisterServerNotify
+enum CommandTargetRule
+  value 0 COMMAND_TARGET_RULE_NONE
+  value 1 COMMAND_TARGET_RULE_SERVER
+  value 2 COMMAND_TARGET_RULE_PLAYER
+  value 3 COMMAND_TARGET_RULE_ONLINE
+enum CommitOutcome
+  value 0 COMMIT_OUTCOME_NONE
+  value 1 COMMIT_OUTCOME_COMMITTED
+  value 2 COMMIT_OUTCOME_SUPERSEDED
+  value 3 COMMIT_OUTCOME_NOT_PENDING
+enum HeartbeatResult
+  value 0 HEARTBEAT_RESULT_NONE
+  value 1 HEARTBEAT_RESULT_KNOWN
+  value 2 HEARTBEAT_RESULT_UNKNOWN
+  value 3 HEARTBEAT_RESULT_SUPERSEDED
+enum HomeClaimOutcome
+  value 0 HOME_CLAIM_OUTCOME_NONE
+  value 1 HOME_CLAIM_OUTCOME_GRANTED
+  value 2 HOME_CLAIM_OUTCOME_HOSTED_ELSEWHERE
+enum KickOutcome
+  value 0 KICK_OUTCOME_NONE
+  value 1 KICK_OUTCOME_KICKED
+  value 2 KICK_OUTCOME_NOT_ONLINE
+enum LoginOutcome
+  value 0 LOGIN_OUTCOME_NONE
+  value 1 LOGIN_OUTCOME_GRANTED
+  value 2 LOGIN_OUTCOME_NODE_RECOVERING
+  value 3 LOGIN_OUTCOME_NO_GAME_SERVER
+  value 4 LOGIN_OUTCOME_TARGET_OFFLINE
+  value 5 LOGIN_OUTCOME_STILL_ONLINE_ELSEWHERE
+  value 6 LOGIN_OUTCOME_HELD
+enum PlayerPresence
+  value 0 PLAYER_PRESENCE_NONE
+  value 1 PLAYER_PRESENCE_ONLINE
+  value 2 PLAYER_PRESENCE_SAVE_WAIT
+  value 3 PLAYER_PRESENCE_OFFLINE
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST
   value 2 REPLY_STATUS_INTERNAL
   value 3 REPLY_STATUS_UNAVAILABLE
+enum ServerChange
+  value 0 SERVER_CHANGE_NONE
+  value 1 SERVER_CHANGE_UP
+  value 2 SERVER_CHANGE_DOWN
+enum ServerStatus
+  value 0 SERVER_STATUS_NONE
+  value 1 SERVER_STATUS_LIVE
+  value 2 SERVER_STATUS_DRAINING
