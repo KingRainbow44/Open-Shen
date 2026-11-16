@@ -34,10 +34,10 @@ pub struct PersistEntry {
     pub scope: PersistScope,
     pub schema: SchemaVersion,
     pub steps: &'static [MigrationStep],
-    /// True when anything this entry writes changed since the last snapshot.
+    /// What this entry writes changed since the last snapshot; only `changed_on_*` see removals.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes (protobuf defaults) without a blob; may run twice, so replace, never append.
+    /// Empty bytes (protobuf defaults) without a blob; one that calls `link` may run twice.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
