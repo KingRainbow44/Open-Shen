@@ -746,4 +746,40 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 
 ## Open questions
 
-None.
+Raised by the review of the M1 build; nothing below was built past what the plan states.
+
+1. Offline op seq restarts at 1 once a trim empties the live queue (`MAX(seq)` sees live rows
+   only). New ops then sit at or below 015's `OfflineOpCursor` and are never applied, and a reused
+   seq that gets parked collides with the old `(uid, seq)` in `offline_op_dead`, so the trim's
+   delete drops it. A fix needs a per-uid high-water mark that survives trims (a new migration
+   from the ledger, or another rule). Which?
+2. `purge_due_players` deletes the data, then clears `purge_after` guarded by `purge_after <= now`.
+   A `reactivate_player` between them leaves an active uid with no data, left out of the result.
+   Clearing first closes that, but a crash after it leaves data no rerun finds. Which wins?
+   (`purge_due` was reordered: stray tokens of a purged account expire, so it has no such cost.)
+3. 014 keeps `deleted_at` on a purged uid, so its login stays refused; 029 says the purge clears
+   the delete columns and the next login starts a new player on the same uid. Which?
+4. A second `mark_account_deleted` or `mark_player_deleted` within the grace overwrites
+   `deleted_at` and `purge_after`, restarting the grace. Keep that, or first delete wins?
+5. `DatabaseConfig.max_connections` is `u32` here with a backend-dependent default, which
+   `#[serde(default)]` cannot pick before the URL is known. Built as `Option<u32>` (`None`: 4 for
+   SQLite, 16 for Postgres). Keep it, or `u32` with a sentinel?
+6. The blob frame's reserved bytes 6..8 are written as 0 and ignored on open. Reject nonzero (a
+   new `BlobError` variant), or keep ignoring them?
+7. Allocation past `u32::MAX` now fails with `UidAllocationFailed`, whose text says it lost the
+   race 8 times. Add a variant for an exhausted range?
+8. Several first connects to one fresh SQLite file fail with "database is locked": the switch to
+   WAL takes a lock `busy_timeout` cannot wait on. It matters if sdk and dbgate share one file on
+   their first start. Handle it, or document one first start per file?
+
+## Progress
+
+- [11-16-2026] (07:04:51) Review fixes. `migrate` takes the migration lock before reading the
+  ledger, so concurrent Postgres connects migrate once. `append_offline_op` counts and inserts in
+  one statement, so racers cannot pass 1000. `allocate_uid` never writes a uid past `u32::MAX`.
+  `update_account` no longer writes the ban and delete columns. `mark_player_deleted` leaves a
+  purged uid alone. `purge_due` deletes the account before its tokens. `LengthMismatch.actual`
+  counts the real length up to `MAX_UNCOMPRESSED + 1`. The Postgres suite runs each test in its
+  own schema with no `format!` SQL, and prints a skip line when its URL is unset. Every behaviour
+  fix but the `purge_due` reorder (a race no test can pin) has a test, seen failing first; no new
+  in-game checks.
