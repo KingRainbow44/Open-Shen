@@ -326,6 +326,15 @@ Tool tests (bun, in `scripts/v72/`):
 - `mask_disagreeing_with_the_hand_checked_list_fails_the_run`
 - `emitted_files_use_the_base_spelling_of_field_names`
 - `an_override_without_its_source_fails_the_run`
+- `a_commented_out_opcode_is_not_read`
+- `astaps_numbers_of_a_stale_message_are_not_used` (AstaPS's gaps document lists the messages
+  still on 7.1 numbers)
+- `an_astaps_opcode_on_a_differently_named_dump_command_is_not_taken`
+- `every_alt_of_a_base_field_matches`
+- `a_shared_field_7_2_numbers_differently_is_reported`
+- `a_dump_command_paired_with_a_non_command_base_message_is_reported`
+- `an_override_fills_a_message_the_dump_lacks`
+- `the_generator_writes_only_to_a_folder_of_its_own`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -337,6 +346,8 @@ tokens):
 - `v72_set_up_avatar_team_req_unmasks_the_team_id`
 - `v72_entity_move_payload_decodes_as_entity_move`
 - `v72_scene_entity_info_entity_id_is_carried_unshifted`
+- `v72_entity_fight_prop_update_notify_entity_id_is_carried_unshifted` (a marked field, so it
+  fails on any shift but 27; the shared `SceneEntityInfo.entity_id` is unmarked)
 - `v72_query_curr_region_http_rsp_uses_the_7_2_numbering` (existing `RegionInfo` fields at
   today's numbers)
 
@@ -378,19 +389,19 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 
 ## Tasks
 
-- [ ] Write `scripts/v72/model.ts`, `load.ts`, `dump.ts` and `opcodes.ts`; load all inputs and
+- [x] Write `scripts/v72/model.ts`, `load.ts`, `dump.ts` and `opcodes.ts`; load all inputs and
   print counts.
-- [ ] Write the correlation tests, then `correlate.ts` (dump first, AstaPS supplement second).
-- [ ] Write the cmd id and mask tests, then `cmdids.ts` and `masks.ts`.
+- [x] Write the correlation tests, then `correlate.ts` (dump first, AstaPS supplement second).
+- [x] Write the cmd id and mask tests, then `cmdids.ts` and `masks.ts`.
 - [ ] Write `shared.ts`; resolve any shared numbering change by a base edit.
-- [ ] Write `v72/Cargo.toml`, `build.rs` and `src/lib.rs` in 008's shape; add `v72` to
+- [x] Write `v72/Cargo.toml`, `build.rs` and `src/lib.rs` in 008's shape; add `v72` to
   `protocol.toml` with `entity_id_shift = 27`, `entity_index_bits = 27` and
   `client_entity_mark = 0`.
-- [ ] Write `emit.ts` and `report.ts`; generate `v72/proto/`; build with `--features v72` and
+- [x] Write `emit.ts` and `report.ts`; generate `v72/proto/`; build with `--features v72` and
   `all-versions` until clean.
-- [ ] Set `default = ["v72"]` (008_PROTO_REPO).
+- [x] Set `default = ["v72"]` (008_PROTO_REPO).
 - [ ] Write the golden tests in `v72/tests/golden.rs`.
-- [ ] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
+- [x] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
   with its source, and regenerate.
@@ -407,4 +418,91 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 
 ## Open questions
 
-None.
+1. The dump's folder also holds a single-file export of the same 7.2 schema, with 4012 cmd ids
+   against the 1134 in the 56 per-topic files. 4204 is in it, on an obfuscated message whose
+   numbers match AstaPS's `ChangeAvatarReq` (`move_pos` 5, `skill_id` 6, `guid` 7). Inputs
+   name only the per-topic files. Should the tool read the export, and which wins on a
+   disagreement?
+2. The shared check finds 30 shared fields 7.2 does not hold at their number. Some are on M1
+   traffic (`SceneEntityAiInfo.is_ai_open` absent and `born_pos` at 12;
+   `AvatarInfo.cand_skill_depot_id_list` 36 and `SceneAvatarInfo`'s 30 held by
+   `unlocked_skill_depot_id_list`) and two change type (`Quest.lacked_place_list`,
+   `Quest.lacked_npc_map`). Moving them to base waits on 008's open question 1 (entity ids on
+   shared messages). Until then the default `v72` codec writes these fields at today's shared
+   numbers with no build warning or failing test, so a 7.2 client reads them as its own field at
+   that number or drops them; an M1 check that fails on avatar or entity appear info looks here
+   first. Several of the 30 are only renames at the same number (`ProfilePicture`, the
+   `unknown_*` placeholders) and are fine on the wire.
+3. Base `PlayerEnterSceneNotify` has no `create_player_uid`, `dungeon_difficulty_type` or
+   `template_loading_id`, which 7.2 carries at 957, 5 and 2008 (AstaPS names; the dump has
+   them obfuscated). Do they enter base for 041? Their Starlight masks, and the obfuscated
+   field's, did not survive the v70 port (v70 has `template_loading_id` 673 and
+   `dungeon_difficulty_type` 831 unmasked), a 008 matter. Starlight's V70 `mask.json` and the
+   "Masks expected in v72" list hold 30 masks, not 27; v70 and v72 carry 26.
+4. 63 dump commands pair with a base message that has no `(open_shen.command)` (`LeaveSceneRsp`
+   3791, `PlayerLogoutNotify` 4089, ...). Step 9 makes each a base command only when a plan
+   handles it; none is in the M1 set. Confirm that reading.
+5. AstaPS gives `ClientSetGameTimeReq`/`Rsp` 792 and 3517, which the dump names
+   `SkipPlayerGameTimeReq`/`Rsp`; AstaPS lists `SkipPlayerGameTime*` as separate, with no 7.2
+   id. Same command renamed, or two? Not taken until answered.
+
+## Progress
+
+- [11-16-2026] (09:34:27) M1 slice. `scripts/v72/` (bun, protobufjs 8.8.1 parses all three trees,
+  no line-scanner fallback needed) generates `v72/proto/`; `open-shen-proto-v72` builds with
+  `--features v72` and `all-versions`, and `default = ["v72"]`. `overrides.ts` was added for
+  the `overrides.json` rules. No `names.toml` entries, no overrides. No M1 plan read so far
+  names a 7.2-only message (031, 056 and 057 put theirs at M4), so no base edit was made for M1.
+  Every AstaPS hand-applied mask agrees with the carried v70 mask.
+- [11-16-2026] (10:01:52) Review fixes; the counts below replace the first run's, which read
+  AstaPS's commented-out opcodes and its stale 7.1 numbers as 7.2 values.
+  - Tool: opcodes are read only from live lines; AstaPS messages its gaps document lists as
+    still on 7.1 give no numbers; an AstaPS opcode landing on a dump command with another real
+    name is reported, not taken; every `alts` of a field counts; the shared check reports a
+    shared field 7.2 lacks or gives to another field; dump commands paired with a base message
+    that is no command are reported; an override can fill a base message the dump lacks and
+    fails on a name base lacks; `--out` refuses any repository folder but `v72/proto`. The 8
+    new tool tests were seen failing first, and so were the dump and `names.toml` tests the
+    first run wrote after their code.
+  - Golden: the marked `EntityFightPropUpdateNotify.entity_id` test fails with a shift of 21;
+    the region test now decodes its bytes back through base (no version decodes a standalone).
+  - Inputs: base 3906 types, v70 3460, the dump 3151 types with 1134 cmd ids (comments and
+    nested enums all agree), AstaPS 2180 types, 1316 live non-zero opcodes, 105 stale messages.
+  - Gap summary: 1058 of 1660 base commands have a 7.2 cmd id; 1928 of 3457 base messages are
+    present; 1188 base fields are absent from present messages; 913 dump types stay unpaired;
+    314 values come from AstaPS. The compiler counts 1127 absent base fields and 602 missing
+    commands. Of the 602, 161 have a live AstaPS opcode; 3 of those land on a dump message, each
+    one the dump names otherwise (`SkipPlayerGameTimeReq`/`Rsp`, `HomeCreateBlueprintRsp`), so
+    none is taken. `ClientSetGameTimeReq` lost the 792 the first run gave it.
+  - Dump and AstaPS disagree on 4 cmd ids (`AddBackupAvatarTeamRsp`,
+    `AvatarExpeditionGetRewardReq`, `SceneCreateEntityRsp`, `UgcNotify`; dump kept). 13 field
+    shape mismatches are left out (base `UnknownMessage` placeholders, the `Channeller`
+    spelling, renamed referents such as `ShareCDBriefInfo`). Commands base lacks: 76, of which
+    63 pair with a base message that is no command (open question 4). `RegionInfo` and
+    `QueryCurrRegionHttpRsp` keep today's numbers in the dump; the 7.2-only `RegionInfo`
+    strings stay out.
+  - M1 command set: every command has its 7.2 cmd id except `ChangeAvatarReq`: no message in the
+    dump's 56 per-topic files carries AstaPS's 4204, though its single-file export does (open
+    question 1). Absent fields: `GetPlayerTokenReq` `account_ext`, `lang`, `psn_region` (and
+    `gate_ticket`, which base does not have); `GetPlayerTokenRsp` `account_type`, `gm_uid`,
+    `is_login_white_list`, `is_proficient_player`, `is_watchdog_uid`, `reg_platform` and the
+    `unknown_*` fields; `PlayerLoginReq` 18 fields (`checksum`, `client_token`,
+    `security_library_md5`, ...); `PlayerLoginRsp` `is_new_player`, `is_use_ability_hash`,
+    `player_data_version` and 13 more; `StoreWeightLimitNotify` all four count limits;
+    `AvatarDataNotify.owned_trails_list`; `PlayerEnterSceneNotify` `is_first_login_enter_scene`,
+    `is_skip_ui` and the `unknown_*` fields. `PlayerEnterSceneNotify` will also show unknown
+    fields 957, 5 and 2008 (`create_player_uid`, `dungeon_difficulty_type`,
+    `template_loading_id`), which base lacks (open question 3); `SceneEntityAppearNotify` and
+    `AvatarDataNotify` carry the shared mismatches of open question 2.
+  - Not done: the shared base edit (open question 2).
+    `v72_entity_move_payload_decodes_as_entity_move` waits on the payload mapping annotations
+    (006 open questions 1 and 2); the other seven golden tests pass. Client recovery (input 7), the activity, cond and gacha client codes and
+    the in-game checks need the running client and were not attempted.
+- [11-16-2026] (10:14:24) Cross-branch critique verdicts.
+  - Shared mismatches under the default `v72` feature: confirmed by a rerun of the tool (30, the
+    tree regenerates unchanged), not fixed. The fix is the base edit open question 2 waits on;
+    reverting the default would leave the 7.2 client with no codec at all, and a golden test of
+    today's numbers would pin the wrong value. Open question 2 now states the wire consequence.
+  - Protocol commits made on Open-Shen-Protocol `main`: rejected. This run was told to commit
+    there and push `HEAD:main`; Open Shen `main` still pins 7bf7715, which a plain
+    `git submodule update` checks out, so only `--remote` picks up the v72 commits.
