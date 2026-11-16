@@ -4,6 +4,7 @@ mod config;
 mod envelope;
 mod identity;
 pub mod proto;
+mod router;
 mod subject;
 mod typed;
 

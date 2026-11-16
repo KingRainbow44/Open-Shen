@@ -133,6 +133,20 @@ pub enum Delivery {
     Queue(QueueGroup),
 }
 
+/// A reply inbox owned by the backend; never a `Subject`, which refuses the `_INBOX.` prefix.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ReplyTo(Arc<str>);
+
+impl ReplyTo {
+    pub(crate) fn new(text: impl Into<Arc<str>>) -> Self {
+        Self(text.into())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// `lower *( lower | digit | "_" )`, the shape of every operation word and region.
 pub(crate) fn is_word(text: &str) -> bool {
     let mut bytes = text.bytes();

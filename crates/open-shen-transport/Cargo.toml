@@ -12,6 +12,8 @@ open-shen-types = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
 
 [build-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
