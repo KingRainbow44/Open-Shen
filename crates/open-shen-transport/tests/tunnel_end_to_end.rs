@@ -3,7 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_proto::{MessageKind, Packet};
+use bytes::Bytes;
+use open_shen_proto::MessageKind;
 use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{
     ClientSeq, CloseReason, OutFrame, OutboundBatch, SessionId, TunnelConnector, TunnelDialConfig,
@@ -34,8 +35,17 @@ fn session() -> SessionId {
     SessionId::new(7).unwrap()
 }
 
-fn packet() -> Packet {
-    Packet::decode_base(MessageKind::ALL[0], &[]).unwrap()
+/// Opaque to the tunnel, and longer than a TLS record and the writer's chunk.
+fn body() -> Bytes {
+    (0..100_000u32).map(|i| (i % 251) as u8).collect()
+}
+
+fn out(client_seq: ClientSeq) -> OutFrame {
+    OutFrame {
+        kind: MessageKind::ALL[0],
+        client_seq,
+        body: body(),
+    }
 }
 
 async fn start_listener(
@@ -65,7 +75,7 @@ async fn messages_flow_both_ways(listen: &str) {
     let (connector, mut gate_events) = TunnelConnector::new(gate, TunnelDialConfig::default());
     let tx = connector.get(GAME).await.unwrap();
 
-    let request = OutFrame::encode(&packet(), ClientSeq(5));
+    let request = out(ClientSeq(5));
     let mut batch = OutboundBatch::default();
     let open = TunnelSessionOpen {
         uid: 10001,
@@ -90,20 +100,19 @@ async fn messages_flow_both_ways(listen: &str) {
     match next(game.rx.recv()).await {
         TunnelEvent::Frame {
             session: from,
-            kind,
             client_seq,
-            body,
+            body: got,
             ..
         } => {
             assert_eq!((from, client_seq), (session(), ClientSeq(5)));
-            assert_eq!(Packet::decode_base(kind, &body).unwrap(), packet());
+            assert_eq!(got, body());
         }
         _ => panic!("expected a Frame"),
     }
 
     let mut reply = OutboundBatch::default();
-    reply.frames(session(), &[OutFrame::encode(&packet(), ClientSeq(5))]);
-    reply.fanout(&[session()], &OutFrame::encode(&packet(), ClientSeq::NONE));
+    reply.frames(session(), &[out(ClientSeq(5))]);
+    reply.fanout(&[session()], &out(ClientSeq::NONE));
     reply.session_close(session(), CloseReason::ServerKick);
     game.tx.send(reply).unwrap();
 
@@ -111,13 +120,18 @@ async fn messages_flow_both_ways(listen: &str) {
     assert_eq!(from, GAME);
     assert!(matches!(
         event,
-        TunnelEvent::Frame { session: to, client_seq: ClientSeq(5), .. } if to == session()
+        TunnelEvent::Frame { session: to, client_seq: ClientSeq(5), body: ref got, .. }
+            if to == session() && *got == body()
     ));
     match next(gate_events.recv()).await.1 {
         TunnelEvent::Fanout {
-            sessions, flags, ..
+            sessions,
+            flags,
+            body: got,
+            ..
         } => {
             assert_eq!(sessions, Arc::from([session()]));
+            assert_eq!(got, body());
             assert!(flags.is_batch_end());
         }
         _ => panic!("expected a Fanout"),
