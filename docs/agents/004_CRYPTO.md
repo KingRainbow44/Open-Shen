@@ -559,7 +559,9 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   `exchange_seed` hands the gate a session seed the client does not share instead of the official
   `-1`. The crate has no explicit-rejection call. Options: keep it (the client fails on the next
   frame), or check the padding by hand behind the `hazmat` feature (an explicit padding oracle,
-  which matters once a deployment runs private keys). Not built until decided.
+  which matters once a deployment runs private keys). Not built until decided. 027 step 4 is
+  written against the explicit form (a `CryptoError` answers `Retcode::FAIL`); whichever option
+  is taken, 027 or this plan changes to match.
 
 ## Progress
 
@@ -572,4 +574,5 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   commands in the crate `INDEX.md` now reproduce every file. The implicit rejection itself is an
   open question above; nothing was changed in how decryption fails.
 - [11-16-2026] (06:16:54) Cross-branch review: `load` now refuses `server.pem` beside `server.der`
-  with `DuplicateServerKey` instead of taking the PEM.
+  with `DuplicateServerKey` instead of taking the PEM. The 027 mismatch over implicit rejection
+  is added to the open question; decryption is unchanged.
