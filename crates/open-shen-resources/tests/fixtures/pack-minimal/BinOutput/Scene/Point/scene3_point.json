@@ -1,0 +1,10 @@
+{
+  "points": {
+    "1": {
+      "$type": "SceneTransPoint",
+      "pos": { "x": 100.0, "y": 200.0, "z": -300.0 },
+      "tranPos": { "x": 101.0, "y": 200.0, "z": -300.0 }
+    },
+    "2": { "$type": "DungeonWayPoint", "pos": { "y": 5.0 } }
+  }
+}

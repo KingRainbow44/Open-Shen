@@ -1,0 +1,381 @@
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use tracing::warn;
+
+use crate::error::PackError;
+use crate::json::read_json;
+use crate::pack::PackDir;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum NameKind {
+    Item,
+    Monster,
+    Gadget,
+    Avatar,
+    Quest,
+    Scene,
+    /// A kind a newer pack added; its rows are dropped when the index is built.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The text map languages of the 7.2 client; the file suffix is the upper-case name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Lang {
+    Chs,
+    Cht,
+    De,
+    En,
+    Es,
+    Fr,
+    Id,
+    It,
+    Jp,
+    Kr,
+    Pt,
+    Ru,
+    Th,
+    Tr,
+    Vi,
+}
+
+impl Lang {
+    pub const ALL: [Self; 15] = [
+        Self::Chs,
+        Self::Cht,
+        Self::De,
+        Self::En,
+        Self::Es,
+        Self::Fr,
+        Self::Id,
+        Self::It,
+        Self::Jp,
+        Self::Kr,
+        Self::Pt,
+        Self::Ru,
+        Self::Th,
+        Self::Tr,
+        Self::Vi,
+    ];
+
+    pub const fn suffix(self) -> &'static str {
+        match self {
+            Self::Chs => "CHS",
+            Self::Cht => "CHT",
+            Self::De => "DE",
+            Self::En => "EN",
+            Self::Es => "ES",
+            Self::Fr => "FR",
+            Self::Id => "ID",
+            Self::It => "IT",
+            Self::Jp => "JP",
+            Self::Kr => "KR",
+            Self::Pt => "PT",
+            Self::Ru => "RU",
+            Self::Th => "TH",
+            Self::Tr => "TR",
+            Self::Vi => "VI",
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum NameMatch {
+    One(u32),
+    Many(Vec<(u32, String)>),
+    None,
+}
+
+/// One entry of `Index/Names/<LANG>.json`; an id can carry several names.
+#[derive(Debug, Deserialize)]
+pub struct NameRow {
+    pub kind: NameKind,
+    pub id: u32,
+    pub name: String,
+}
+
+/// Per language and kind: entries sorted by normalised name, then id.
+#[derive(Debug, Default)]
+pub struct NameIndex {
+    by_lang: BTreeMap<Lang, Box<[NameEntry]>>,
+}
+
+#[derive(Debug)]
+pub struct NameEntry {
+    pub kind: NameKind,
+    pub id: u32,
+    pub name: Box<str>,
+    key: Box<str>,
+}
+
+impl NameIndex {
+    pub fn from_rows(languages: BTreeMap<Lang, Vec<NameRow>>) -> Self {
+        let by_lang = languages
+            .into_iter()
+            .map(|(lang, rows)| (lang, sorted_entries(rows)))
+            .collect();
+        Self { by_lang }
+    }
+
+    /// Reads every `Index/Names/<LANG>.json` present; a missing language is not an error.
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut languages = BTreeMap::new();
+        let mut errors = Vec::new();
+        for lang in Lang::ALL {
+            let path = format!("Index/Names/{}.json", lang.suffix());
+            if !pack.exists(&path) {
+                continue;
+            }
+            match read_json::<Vec<NameRow>>(pack, &path) {
+                Ok(rows) => {
+                    let unknown = rows.iter().filter(|r| r.kind == NameKind::Unknown).count();
+                    if unknown > 0 {
+                        warn!("{path}: {unknown} names of an unknown kind, skipped");
+                    }
+                    languages.insert(lang, rows);
+                }
+                Err(error) => errors.push(error),
+            }
+        }
+        if languages.is_empty() && errors.is_empty() {
+            warn!("Index/Names: no language files, every name lookup finds nothing");
+        }
+        if errors.is_empty() {
+            Ok(Self::from_rows(languages))
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub fn lookup(&self, kind: NameKind, lang: Lang, text: &str) -> NameMatch {
+        let key = normalise(text);
+        let Some(entries) = self.by_lang.get(&lang) else {
+            return NameMatch::None;
+        };
+        if key.is_empty() {
+            return NameMatch::None;
+        }
+        let start = entries.partition_point(|entry| *entry.key < *key);
+        let candidates = &entries[start..];
+        let exact = candidates.iter().take_while(|entry| *entry.key == *key);
+        let found = fits(kind, exact);
+        if found != NameMatch::None {
+            return found;
+        }
+        fits(
+            kind,
+            candidates
+                .iter()
+                .take_while(|entry| entry.key.starts_with(&key)),
+        )
+    }
+
+    pub fn has(&self, lang: Lang) -> bool {
+        self.by_lang.contains_key(&lang)
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_lang.values().map(|entries| entries.len()).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+fn sorted_entries(rows: Vec<NameRow>) -> Box<[NameEntry]> {
+    let mut entries: Vec<NameEntry> = rows
+        .into_iter()
+        .filter(|row| row.kind != NameKind::Unknown)
+        .map(|row| NameEntry {
+            kind: row.kind,
+            id: row.id,
+            key: normalise(&row.name).into(),
+            name: row.name.into(),
+        })
+        .collect();
+    entries.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
+    entries.into()
+}
+
+fn normalise(text: &str) -> String {
+    text.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn fits<'a>(kind: NameKind, entries: impl Iterator<Item = &'a NameEntry>) -> NameMatch {
+    let mut fits: Vec<(u32, String)> = entries
+        .filter(|entry| entry.kind == kind)
+        .map(|entry| (entry.id, entry.name.to_string()))
+        .collect();
+    fits.sort();
+    match fits.as_slice() {
+        [] => NameMatch::None,
+        [(id, _), ..] if fits.iter().all(|(other, _)| other == id) => NameMatch::One(*id),
+        _ => NameMatch::Many(fits),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::config::ResourcesConfig;
+
+    fn row(kind: NameKind, id: u32, name: &str) -> NameRow {
+        NameRow {
+            kind,
+            id,
+            name: name.to_owned(),
+        }
+    }
+
+    fn english(rows: Vec<NameRow>) -> NameIndex {
+        NameIndex::from_rows(BTreeMap::from([(Lang::En, rows)]))
+    }
+
+    #[test]
+    fn name_lookup_ignores_case_and_runs_of_whitespace() {
+        let index = english(vec![row(NameKind::Item, 101, "Iron  Chunk")]);
+
+        let found = index.lookup(NameKind::Item, Lang::En, "  iron \t CHUNK ");
+
+        assert_eq!(found, NameMatch::One(101));
+    }
+
+    #[test]
+    fn an_exact_name_wins_over_a_prefix() {
+        let index = english(vec![
+            row(NameKind::Item, 102, "Iron Chunk Plus"),
+            row(NameKind::Item, 101, "Iron Chunk"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::En, "iron chunk"),
+            NameMatch::One(101)
+        );
+    }
+
+    #[test]
+    fn a_prefix_that_fits_one_entry_is_that_entry() {
+        let index = english(vec![
+            row(NameKind::Item, 101, "Iron Chunk"),
+            row(NameKind::Item, 201, "Sweet Flower"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::En, "sweet"),
+            NameMatch::One(201)
+        );
+    }
+
+    #[test]
+    fn a_name_shared_by_two_ids_is_many_in_id_order() {
+        let index = english(vec![
+            row(NameKind::Item, 300, "Fish"),
+            row(NameKind::Item, 120, "Fish"),
+            row(NameKind::Item, 400, "Fishing Rod"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::En, "fish"),
+            NameMatch::Many(vec![(120, "Fish".to_owned()), (300, "Fish".to_owned())])
+        );
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::En, "fi"),
+            NameMatch::Many(vec![
+                (120, "Fish".to_owned()),
+                (300, "Fish".to_owned()),
+                (400, "Fishing Rod".to_owned()),
+            ])
+        );
+    }
+
+    #[test]
+    fn one_id_with_two_fitting_names_is_one() {
+        let index = english(vec![
+            row(NameKind::Scene, 3, "Fixture World"),
+            row(NameKind::Scene, 3, "Fixture Worldmap"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Scene, Lang::En, "fix"),
+            NameMatch::One(3)
+        );
+    }
+
+    #[test]
+    fn name_lookup_in_a_language_the_pack_lacks_finds_nothing() {
+        let pack = PackDir::open(&ResourcesConfig {
+            path: PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/pack-minimal"
+            )),
+        })
+        .unwrap();
+
+        let index = NameIndex::load(&pack).unwrap();
+
+        assert!(index.has(Lang::En));
+        assert!(!index.has(Lang::De));
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::En, "fixture ore"),
+            NameMatch::One(101)
+        );
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::De, "fixture ore"),
+            NameMatch::None
+        );
+    }
+
+    #[test]
+    fn name_lookup_only_matches_the_asked_kind() {
+        let index = english(vec![
+            row(NameKind::Monster, 21010101, "Hilichurl"),
+            row(NameKind::Gadget, 70000001, "Hilichurl"),
+        ]);
+
+        assert_eq!(
+            index.lookup(NameKind::Gadget, Lang::En, "hilichurl"),
+            NameMatch::One(70000001)
+        );
+        assert_eq!(
+            index.lookup(NameKind::Avatar, Lang::En, "hilichurl"),
+            NameMatch::None
+        );
+    }
+
+    #[test]
+    fn a_name_row_of_an_unknown_kind_is_dropped() {
+        let rows: Vec<NameRow> = serde_json::from_str(
+            r#"[
+                {"kind": "ITEM", "id": 101, "name": "Iron Chunk"},
+                {"kind": "FURNITURE", "id": 102, "name": "Iron Chair"}
+            ]"#,
+        )
+        .unwrap();
+
+        let index = english(rows);
+
+        assert_eq!(index.len(), 1);
+        assert_eq!(
+            index.lookup(NameKind::Unknown, Lang::En, "iron"),
+            NameMatch::None
+        );
+    }
+
+    #[test]
+    fn an_empty_text_finds_nothing() {
+        let index = english(vec![row(NameKind::Item, 101, "Iron Chunk")]);
+
+        assert_eq!(
+            index.lookup(NameKind::Item, Lang::En, "   "),
+            NameMatch::None
+        );
+    }
+}

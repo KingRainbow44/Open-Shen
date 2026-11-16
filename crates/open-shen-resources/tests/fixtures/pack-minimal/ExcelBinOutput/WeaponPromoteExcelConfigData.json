@@ -1,0 +1,8 @@
+[
+  { "weaponPromoteId": 11901, "addProps": [{ "propType": "FIGHT_PROP_BASE_ATTACK" }] },
+  {
+    "weaponPromoteId": 11901,
+    "promoteLevel": 1,
+    "addProps": [{ "propType": "FIGHT_PROP_BASE_ATTACK", "value": 10.0 }]
+  }
+]

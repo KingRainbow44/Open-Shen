@@ -1,0 +1,19 @@
+[
+  {
+    "avatarPromoteId": 901,
+    "addProps": [
+      { "propType": "FIGHT_PROP_BASE_HP" },
+      { "propType": "FIGHT_PROP_BASE_DEFENSE" },
+      { "propType": "FIGHT_PROP_BASE_ATTACK" }
+    ]
+  },
+  {
+    "avatarPromoteId": 901,
+    "promoteLevel": 1,
+    "addProps": [
+      { "propType": "FIGHT_PROP_BASE_HP", "value": 500.0 },
+      { "propType": "FIGHT_PROP_BASE_DEFENSE", "value": 30.0 },
+      { "propType": "FIGHT_PROP_BASE_ATTACK", "value": 10.0 }
+    ]
+  }
+]

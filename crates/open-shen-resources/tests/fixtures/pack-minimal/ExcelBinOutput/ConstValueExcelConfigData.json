@@ -1,0 +1,4 @@
+[
+  { "name": "CONST_VALUE_GAME_TIME_PER_DAY", "value": ["24", "", "", "", "", ""] },
+  { "name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM", "value": ["1000", "40", "40", "40", "40", "40"] }
+]

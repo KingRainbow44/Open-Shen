@@ -8,12 +8,39 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 
 ---
 
+- `area.rs`: `Area` and the per-area tables (`AvatarTables`, `WeaponTables`, `ItemTables`,
+  `SceneTables`) with their loaders, which collect every error of the area.
+- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
+  for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column) and
   `LoadError`.
+- `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote and costume rows; `AddProp`,
+  `CurveInfo`, `PropGrowCurve`.
+- `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing) and
+  `SpeedLimits`.
+- `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values.
+- `excel/player.rs`: `PlayerLevelRow` and `OpenStateRow`.
+- `excel/scene.rs`: `SceneRow`.
+- `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
+- `formula/level.rs`: `player_level_for_exp` over `PlayerLevelExcelConfigData`.
+- `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
+  promote rows.
+  - [ ] **In-game:** log in with a fresh account and open the character screen; the main
+    character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
+  - [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
+    the character screen match the values the client shows for that level and ascension.
+- `index.rs`: `PathHash` and `PathHashIndex`, the hash to pack path lookup of `Index/PathHash.json`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
+- `load.rs`: `ResourcePack`: `load` with one thread per requested area, accessors, `for_tests` and
+  setters, the dangling reference count.
+  - [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
+    log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
+- `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
+  then prefix lookup; rows of an unknown kind are dropped.
 - `pack.rs`: `PackDir`: opens and validates the pack root, `scripts_root`, `exists`, file reads
   that refuse paths leaving the pack root.
+- `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.

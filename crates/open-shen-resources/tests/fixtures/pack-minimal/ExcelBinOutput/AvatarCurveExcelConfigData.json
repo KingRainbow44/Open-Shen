@@ -1,0 +1,16 @@
+[
+  {
+    "level": 1,
+    "curveInfos": [
+      { "type": "GROW_CURVE_HP_S4", "arith": "ARITH_MULTI", "value": 1.0 },
+      { "type": "GROW_CURVE_ATTACK_S4", "arith": "ARITH_MULTI", "value": 1.0 }
+    ]
+  },
+  {
+    "level": 2,
+    "curveInfos": [
+      { "type": "GROW_CURVE_HP_S4", "arith": "ARITH_MULTI", "value": 1.5 },
+      { "type": "GROW_CURVE_ATTACK_S4", "arith": "ARITH_MULTI", "value": 1.25 }
+    ]
+  }
+]

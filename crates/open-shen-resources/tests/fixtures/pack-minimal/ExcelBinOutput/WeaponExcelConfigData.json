@@ -1,0 +1,10 @@
+[
+  {
+    "id": 11901,
+    "weaponPromoteId": 11901,
+    "weaponProp": [
+      { "propType": "FIGHT_PROP_BASE_ATTACK", "initValue": 40.0, "type": "GROW_CURVE_ATTACK_101" },
+      { "type": "GROW_CURVE_CRITICAL_101" }
+    ]
+  }
+]

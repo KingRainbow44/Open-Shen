@@ -1,0 +1,6 @@
+[
+  { "kind": "ITEM", "id": 101, "name": "Fixture Ore" },
+  { "kind": "ITEM", "id": 102, "name": "Fixture Ore Chunk" },
+  { "kind": "AVATAR", "id": 10000901, "name": "Fixture Traveller" },
+  { "kind": "SCENE", "id": 3, "name": "Fixture World" }
+]

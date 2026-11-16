@@ -1,0 +1,9 @@
+[
+  {
+    "level": 1,
+    "curveInfos": [
+      { "type": "GROW_CURVE_ATTACK_101", "arith": "ARITH_MULTI", "value": 1.0 },
+      { "type": "GROW_CURVE_CRITICAL_101", "arith": "ARITH_MULTI", "value": 1.0 }
+    ]
+  }
+]

@@ -128,7 +128,7 @@ pub struct AvatarRow {
 ```rust
 // table.rs
 pub trait Row {
-    type Key: Copy + Ord + Debug;
+    type Key: Copy + Ord + Debug + Default;
     /// True for tables where key 0 is a real row; rule 4 then keeps it.
     const ZERO_KEY_VALID: bool = false;
     fn key(&self) -> Self::Key;
@@ -150,7 +150,8 @@ impl<R: Row> Table<R> {
 pub struct MultiTable<R: Row> { rows: Box<[R]> }
 
 impl<R: Row> MultiTable<R> {
-    pub fn from_rows(rows: Vec<R>) -> Self;
+    /// Drops key-0 rows by rule 4, naming the file.
+    pub fn from_rows(path: &str, rows: Vec<R>) -> Self;
     pub fn get(&self, key: R::Key) -> &[R];
 }
 ```
@@ -175,7 +176,10 @@ pub struct AvatarTables {
     pub skills: Table<AvatarSkillRow>,
     pub curves: Table<AvatarCurveRow>,          // key: level
     pub promotes: MultiTable<AvatarPromoteRow>, // key: avatar promote id
-    pub configs: HashMap<AvatarId, AvatarConfig>,
+    pub player_levels: Table<PlayerLevelRow>,
+    pub open_states: Table<OpenStateRow>,
+    pub costumes: Table<AvatarCostumeRow>,
+    pub configs: HashMap<AvatarId, AvatarConfig>, // M3, BinOutput/Avatar
 }
 
 impl AvatarTables {
@@ -227,9 +231,9 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   misspelt in the client data and is read as spelt: `defaultAbilities.monterEliteAbilityName` (value
   `MonsterEliteAbility`).
 - **Scene points** (`BinOutput/Scene/Point/scene<N>_point.json`): `{ points: { "<id>": { "$type":
-  ..., pos, rot, tranPos, ... } } }`. `$type` maps to a Rust enum through
-  `#[serde(tag = "$type")]` with `#[serde(other)] Other`; vectors omit zero components, so
-  `Vec3` deserializes with field defaults.
+  ..., pos, rot, tranPos, ... } } }`. `$type` is a field, `kind: ScenePointKind`, with
+  `#[serde(other)] Other` as its default, not `#[serde(tag = "$type")]`: a few 7.2 points carry
+  no `$type`. Vectors omit zero components, so `Vec3` deserializes with field defaults.
 - **Scene point arrays** (`BinOutput/Scene/PointArray/scene<N>_point_array.json`, 018 step 5):
   the routes 041's point-array moves follow, the official `JsonConfigMgr::findScenePointArray`
   lookup by scene and array id. The file stem gives the scene.
@@ -267,7 +271,7 @@ server never reads a `TextMap` itself.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum NameKind { Item, Monster, Gadget, Avatar, Quest, Scene }
+pub enum NameKind { Item, Monster, Gadget, Avatar, Quest, Scene, #[serde(other)] Unknown }
 
 /// The text map languages of the 7.2 client; the file suffix is the upper-case name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -288,7 +292,9 @@ impl NameIndex {
 `lookup` normalises the text and every name the same way (lower case, runs of whitespace as one
 space, trimmed). Entries of `kind` whose name equals the text win: one is `One`, several are
 `Many`. With no exact fit, entries whose name starts with the text are tried the same way.
-Nothing is `None`, and so is a language the pack lacks. `Many` lists every fit in id order with
+Nothing is `None`, and so is a language the pack lacks. Rows of a kind this build does not know (a newer
+pack minor) are dropped with one `warn!` per file, and a pack with no language file at all
+logs one `warn!`. `Many` lists every fit in id order with
 its display name; 034 decides how many to show. A name shared by several ids (two material rows
 named alike) is `Many`, never a guess.
 
@@ -553,25 +559,70 @@ In-game checks:
 
 ## Tasks
 
-- [ ] `table.rs`: `Row`, `Table`, `MultiTable` with tests first.
-- [ ] `index.rs`: `PathHash`, `PathHashIndex` against a fixture `Index/PathHash.json`.
-- [ ] `names.rs`: `NameIndex` and `Area::Names` against a fixture `Index/Names/EN.json`, tests
+- [x] `table.rs`: `Row`, `Table`, `MultiTable` with tests first.
+- [x] `index.rs`: `PathHash`, `PathHashIndex` against a fixture `Index/PathHash.json`.
+- [x] `names.rs`: `NameIndex` and `Area::Names` against a fixture `Index/Names/EN.json`, tests
   first (with 034).
-- [ ] `ConstValues::u32_at` and `speed_limits`, tests first (039).
-- [ ] `area.rs`: `Area`, `ResourcePack::for_tests` and setters (with 016's `ResourcePack`).
-- [ ] M1 rows: avatar, weapon, scene, player level, open state; fixture rows in
+- [x] `ConstValues::u32_at` and `speed_limits`, tests first (039).
+- [x] `area.rs`: `Area`, `ResourcePack::for_tests` and setters (with 016's `ResourcePack`).
+- [x] M1 rows: avatar, weapon, scene, player level, open state; fixture rows in
   `tests/fixtures/pack-minimal`.
-- [ ] `formula/prop.rs` with the Ayaka golden test red, then green.
-- [ ] Scene points binout with the `$type` enum.
+- [x] `formula/prop.rs` with the Ayaka golden test red, then green.
+- [x] Scene points binout with the `$type` enum.
 - [ ] M5: `ScenePointArrays` from `BinOutput/Scene/PointArray`, tests first (041).
 - [ ] M2 rows: gadget, monster, npc, world level, binout gadget and monster configs.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
   binout rename table maps their keys; blocked until then.
-- [ ] Update `crates/open-shen-resources/INDEX.md` for every new file.
-- [ ] Full gate.
+- [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
+- [x] Full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (07:32:36) M1 slice built with 016's `ResourcePack`. `Row`, `Table`, `MultiTable`;
+  `PathHash`, `PathHashIndex` (with a public `load`; which `ResourcePack` slot holds it is not
+  decided, so nothing loads it yet); `NameIndex` with `Lang::ALL` and `Lang::suffix`; `ConstValues`
+  with `from_rows`; `Area` with all 19 variants, of which `Avatar`, `Weapon`, `Item`, `Scene` and
+  `Names` load tables and the rest load nothing until their rows land; `AvatarTables`,
+  `WeaponTables`, `ItemTables`, `SceneTables`; `ScenePoints`; `avatar_base_props`,
+  `weapon_base_props`, `player_level_for_exp`; the unknown enum count (`warn_unknown`). Gate
+  passes. Deviations: `Row::Key` also needs `Default` for rule 4; `DuplicateKey.row` is the 0-based
+  array index; `ScenePoint` keeps `$type` as a `kind` field with `Other` as default instead of
+  `#[serde(tag)]`, since three 7.2 points have no `$type`; weapon curves reuse `AvatarCurveRow`
+  as `WeaponCurveRow`; a `Many` name match lists entries, so one id with two fitting names appears
+  twice. Rows declare their key, the fields this plan states and what the formulas read; the
+  fields 039 (`SceneRow` `type`, `subtype`), 054 (player level and open state) and 056 (skill
+  depot, skill, costume, `AvatarRow` extras) list are theirs to add. Not built:
+  `AvatarFlycloakExcelConfigData` (its id is under the obfuscated `FBBOPPGICOK`),
+  `AvatarTables::configs` (`BinOutput/Avatar`, M3), `monster_base_props` and its test (M2
+  monster tables), `drop`, `reward`, `CountRange` and their tests (M3 overlay), the equip affix
+  and monster weapon rules (M2, M3), `ScenePointArrays` (M5). A loader run over the raw 7.2
+  excel in animegamedata2 parsed every M1 table without errors; 52 hash-named point files and
+  `scene-1_point.json` are skipped with a warning until 018 renames them.
+- [11-16-2026] (07:46:01) Review fixes. A lookup whose fits all name one id is `One` (an id can
+  carry several names, 018), so `Many` always lists at least two ids. `player_level_for_exp` stops
+  at the last row even when that row carries `exp`. `scene_of_file` takes only a canonical decimal
+  scene id, so `scene03_point.json` is skipped with the not-a-scene-file warning instead of
+  replacing `scene3_point.json`'s points. Rule 4 now holds in `MultiTable` too; deviation:
+  `MultiTable::from_rows` takes the file path, like `Table::from_rows`, to name the dropped row.
+  `formula` is a public module exporting `avatar_base_props`, `weapon_base_props`,
+  `player_level_for_exp` and `BaseProps`, as 042 and 056 name them (the crate root keeps its
+  re-exports). The rule 5 field lists are constants the loaders and their test share.
+  `PathHashIndex::load` and `NameIndex::load` are crate-private; `NameIndex::load` returns every
+  broken language file. Left for the plan owner: which display name a `Many` carries when one of
+  several fitting ids has two fitting names (today each fitting name is listed), and which
+  `ResourcePack` slot holds `PathHashIndex`. Gate passes.
+- [11-16-2026] (07:53:06) Cross-branch critique fixes. `NameKind` gains `#[serde(other)] Unknown`;
+  such rows are dropped with one warning per language file, and an `Area::Names` load that finds no
+  language file warns once. Point files not named `scene<N>_point.json` log at `debug!` each and
+  one `warn!` with their count. `the_real_pack_loads_without_errors` also asserts every loaded M1
+  table holds rows and that English names exist. The Design section now shows the shipped shapes
+  (`Row::Key: Default`, `MultiTable::from_rows(path, rows)`, the `ScenePoint` `kind` field, the
+  extra `AvatarTables` fields). Left for the plan owners: `player_level_for_exp` (cumulative exp,
+  no cap) and 054's `apply_exp` over a `PlayerLevelTable` describe the same walk two ways; and
+  `PathHashIndex` still has no public constructor or `ResourcePack` slot. Gate passes.
