@@ -629,9 +629,11 @@ None.
   `player_data_`, `block_data_` and `home_data_encoding_matches_the_golden_bytes`, seen failing
   with `PartData.version` and `GroupData.group_id` renumbered. `open-shen-game` gained `lib.rs`
   for these modules; `main.rs` is unchanged.
-- Offline runner, partial: `pending`, `run`, `OpOutcome { Applied, Rejected }`,
-  `RunStop { Done, Park }` and `park_reason` in `save/offline.rs`, with the two cursor tests,
-  the four park tests and the 1024-byte reason test, all seen failing on `todo!()` first.
+- Offline runner, partial: `pending`, `run`, `OpOutcome { Applied, Rejected }` and
+  `RunStop { Done, Park }` in `save/offline.rs`, with the two cursor tests,
+  `a_rejected_offline_op_is_parked_before_the_cursor_passes_it`,
+  `ops_after_a_rejected_op_wait_for_its_park` and the 1024-byte reason test, all seen failing on
+  `todo!()` first.
   `open-shen-data` joined `[workspace.dependencies]` without its backend features.
 - Not built, waiting on code not on this branch: `save/envelope.rs` and `save/retired.rs` (021's
   `SaveEnvelope` and registry); `offline_op.proto`, its lock lines and the dead-letter messages
@@ -639,5 +641,12 @@ None.
   `OfflineOpHandler`, `OfflineOpRejected` and the `GrantItems` handler (the generated `OfflineOp`,
   021's `PersistEntry`, 022's `GameBuilder::offline_op`, 055's grant);
   `an_offline_op_kind_without_a_handler_is_parked_with_its_kind_in_the_reason` (the handler
-  table); the metrics (031's save path and the offline glue). Handoff and `SendMail` wait for 065.
+  table); `a_failed_park_leaves_the_cursor_before_the_op` (the park step, which needs the
+  dead-letter messages); the metrics (031's save path and the offline glue). Handoff and `SendMail` wait for 065.
 - Gate passed for this slice; the gate task stays open until the rest lands.
+- [11-16-2026] (10:31:04) Review fixes. `run` skips a seq at or below the cursor it has reached,
+  not the one it started from, so a repeated or lower seq in the slice is no longer applied twice
+  or moves the cursor back (`a_seq_the_run_already_passed_is_skipped`). `run` cuts the park reason
+  to 1024 bytes itself and `park_reason` is gone; the reason test now goes through `run`. Removed
+  the earlier `a_failed_park_leaves_the_cursor_before_the_op`, which modelled no park and repeated
+  the two park tests above.
