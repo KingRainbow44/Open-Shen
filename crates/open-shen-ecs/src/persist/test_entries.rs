@@ -67,6 +67,15 @@ pub const FAVOURITE: PersistEntry = PersistEntry {
 pub const LINKS: PersistEntry = links("test/links");
 /// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
 pub const LINKS_FIRST: PersistEntry = links("test/a-links");
+/// `LINKS` at schema 2, same bytes as version 1.
+pub const LINKS_V2: PersistEntry = PersistEntry {
+    schema: SchemaVersion(2),
+    steps: &[MigrationStep {
+        from: SchemaVersion(1),
+        run: same_links,
+    }],
+    ..LINKS
+};
 
 const fn counter<const N: u8>(tag: &'static str, scope: PersistScope) -> PersistEntry {
     PersistEntry {
@@ -142,6 +151,10 @@ fn load_bag(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         cx.world().entity_mut(object).insert(Item(count));
     }
     Ok(())
+}
+
+fn same_links(bytes: &[u8]) -> Result<Vec<u8>, PartError> {
+    Ok(bytes.to_vec())
 }
 
 fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {

@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use open_shen_types::{Guid, Uid};
 use tracing::warn;
@@ -146,6 +146,8 @@ const GUEST_SCOPES: &[PersistScope] = &[PersistScope::Player];
 /// What one load of every tag left behind, before the cursor exists.
 struct Pass {
     cache: BTreeMap<&'static str, StoredBlob>,
+    /// Tags that dropped a link, each with the blob it loaded, at its current schema.
+    unlinked: BTreeMap<&'static str, StoredBlob>,
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
     linked: HashSet<Guid>,
@@ -209,7 +211,15 @@ fn load_pass(
         dropped: Vec::new(),
     };
     let mut cache = BTreeMap::new();
-    let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
+    let mut unlinked = BTreeMap::new();
+    let loaded = load_tags(
+        &mut cx,
+        registry,
+        scopes,
+        envelope,
+        &mut cache,
+        &mut unlinked,
+    );
     let LoadCx {
         world,
         objects,
@@ -227,6 +237,7 @@ fn load_pass(
     }
     Ok(Pass {
         cache,
+        unlinked,
         objects,
         claimed,
         linked,
@@ -245,7 +256,8 @@ fn finish_root(
     pass: Pass,
 ) {
     let Pass {
-        mut cache,
+        cache,
+        unlinked,
         objects,
         claimed,
         dropped,
@@ -278,14 +290,11 @@ fn finish_root(
             warn!("{tag} links object {guid}, which no tag claims; dropping the link");
         }
     }
-    let unlinked: BTreeSet<_> = dropped.iter().map(|(tag, _)| *tag).collect();
-    let mut pinned = BTreeMap::new();
-    for tag in unlinked {
-        cache.remove(tag);
-        if let Some(blob) = envelope.components.get(tag).filter(|_| keep_links) {
-            pinned.insert(tag, blob.clone());
-        }
-    }
+    let pinned = if keep_links {
+        unlinked
+    } else {
+        BTreeMap::new()
+    };
 
     if !preserved.is_empty() {
         world
@@ -307,28 +316,42 @@ fn finish_root(
     });
 }
 
-/// Caches only blobs that loaded as stored, so a migrated tag is re-encoded next save.
+/// Caches only blobs that loaded as stored and dropped no link; the rest are re-encoded next save.
 fn load_tags(
     cx: &mut LoadCx,
     registry: &PersistRegistry,
     scopes: &[PersistScope],
     envelope: &SaveEnvelope,
     cache: &mut BTreeMap<&'static str, StoredBlob>,
+    unlinked: &mut BTreeMap<&'static str, StoredBlob>,
 ) -> Result<(), PersistError> {
     for entry in registry.in_scopes(scopes) {
-        if let Some(blob) = load_tag(cx, entry, envelope)? {
-            cache.insert(entry.tag, blob.clone());
+        let dropped = cx.dropped.len();
+        let Some((stored, bytes)) = load_tag(cx, entry, envelope)? else {
+            continue;
+        };
+        let current = match bytes {
+            Cow::Borrowed(_) => stored.clone(),
+            Cow::Owned(data) => StoredBlob {
+                schema: entry.schema,
+                data: data.into(),
+            },
+        };
+        if cx.dropped.len() > dropped {
+            unlinked.insert(entry.tag, current);
+        } else if current.schema == stored.schema {
+            cache.insert(entry.tag, current);
         }
     }
     Ok(())
 }
 
-/// The stored blob when it loaded without migration.
+/// The stored blob and the bytes `load` saw, migrated up to `entry.schema`.
 fn load_tag<'e>(
     cx: &mut LoadCx,
     entry: &PersistEntry,
     envelope: &'e SaveEnvelope,
-) -> Result<Option<&'e StoredBlob>, PersistError> {
+) -> Result<Option<(&'e StoredBlob, Cow<'e, [u8]>)>, PersistError> {
     cx.tag = entry.tag;
     let part = |source| PersistError::Part {
         tag: entry.tag,
@@ -340,7 +363,7 @@ fn load_tag<'e>(
     };
     let bytes = migrate(entry, blob.schema, &blob.data)?;
     (entry.load)(cx, &bytes).map_err(part)?;
-    Ok(matches!(bytes, Cow::Borrowed(_)).then_some(blob))
+    Ok(Some((blob, bytes)))
 }
 
 #[cfg(test)]
@@ -491,6 +514,24 @@ mod tests {
             let outcome = snapshot(&mut world, &registry, player).unwrap();
             assert_eq!(outcome.envelope, saved, "{role:?}");
         }
+    }
+
+    #[test]
+    fn a_pinned_migrated_tag_is_saved_at_its_current_schema() {
+        let mut world = world();
+        let registry = registry(&[BAG, LINKS_V2]);
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
+            ("test/links", 1, links_bytes(&[2, 7, 1])),
+            ("newer-crate/unknown", 3, b"opaque".to_vec()),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        let links = &outcome.envelope.components["test/links"];
+        assert_eq!(links.schema, SchemaVersion(2));
+        assert_eq!(&*links.data, links_bytes(&[2, 7, 1]));
     }
 
     #[test]
