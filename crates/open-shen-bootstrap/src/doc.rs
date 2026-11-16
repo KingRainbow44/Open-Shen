@@ -82,13 +82,13 @@ impl ConfigDoc {
         location: Location<'_>,
         env: impl IntoIterator<Item = (String, String)>,
     ) -> Result<Self, ConfigError> {
-        let (path, required) = match location {
-            Location::Explicit(path) => (path, true),
-            Location::Default(path) => (path, false),
-        };
+        let (Location::Explicit(path) | Location::Default(path)) = location;
         match std::fs::read_to_string(path) {
             Ok(text) => Self::parse(&text, path, Some(ConfigSource::File(path.into())), env),
-            Err(error) if !required && error.kind() == io::ErrorKind::NotFound => {
+            Err(error)
+                if matches!(location, Location::Default(_))
+                    && error.kind() == io::ErrorKind::NotFound =>
+            {
                 Self::parse("", path, Some(ConfigSource::DefaultFileMissing), env)
             }
             Err(source) => Err(ConfigError::Read {
