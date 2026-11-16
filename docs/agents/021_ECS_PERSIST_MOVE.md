@@ -583,12 +583,13 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] Human answers, tests first: `LoadCx::link` and the step 5 reload that clears a reference to
   an object no tag claims.
 - [x] Human answers, tests first: a failed extract snapshot keeps the player.
-- [ ] Human answers, tests first: a dangling link restarts the restore once on a fresh root.
-- [ ] Human answers, tests first: a tag that linked an object a part not loaded this session may
+- [x] Human answers, tests first: a dangling link restarts the restore once on a fresh root.
+- [x] Human answers, tests first: a tag that linked an object a part not loaded this session may
   own keeps its stored blob in `SaveCursor.pinned`.
-- [ ] Human answers, tests first: a failed extract snapshot after the `Leaving` hooks is
+- [x] Human answers, tests first: a failed extract snapshot after the `Leaving` hooks is
   `PersistError::LeaveAborted`, the hook point for 030's re-entry through 041's scene entry.
-- [ ] Human answers: 056's design resolves equip references with `LoadCx::link`.
+- [x] Human answers: 056's design resolves equip references with `LoadCx::link`.
+
 - [ ] The explicit removal helper for a hand-written `changed` outside the root's tree, once the
   open question below is answered.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
@@ -659,3 +660,13 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   in step 5 is an open question. `PLUGIN_API` stays 1: no `link` caller exists yet. The
   `crates/INDEX.md` bootstrap entry is reworded so it stays true once 022's metrics and `main`
   merge.
+- [11-16-2026] (13:52:59) Edge answers built. A restore whose link dangles restarts
+  once on a fresh player root, `link` giving `None` for every guid the first pass left
+  unclaimed, so no `load` sees an earlier run's writes. A tag whose `link` gave `None` is
+  re-encoded without the reference, unless the envelope holds a part this session does not load
+  (any preserved blob): then its stored blob goes into `SaveCursor.pinned`, which every save writes
+  unchanged and `mark_dirty` keeps. `Registry::extract_player` wraps a failure after the
+  `Leaving` hooks in `PersistError::LeaveAborted { player, source }`; 031's `leave_world` must
+  match it and re-enter `player` through 041's scene entry (not built: 030, 031, 041). 056 now
+  names `LoadCx::link` for equip references. Not built: the explicit removal helper for a
+  hand-written `changed`, since how it records outside entities is still open.
