@@ -97,7 +97,8 @@ pub struct KcpServer {
     events: VecDeque<KcpEvent>,
     transmits: VecDeque<Transmit>,
     accepting: Accepting,
-    next_wait_snd_check: Instant,
+    /// None when the interval overflows `Instant`, which turns the check off.
+    next_wait_snd_check: Option<Instant>,
     rejections: [u64; Rejection::ALL.len()],
     check_code_mismatches: u64,
 }
@@ -128,7 +129,7 @@ const CONNECT_WINDOW: Duration = Duration::from_secs(1);
 impl KcpServer {
     pub fn new(config: KcpConfig, now: Instant, rng: StdRng) -> Self {
         Self {
-            next_wait_snd_check: now + config.wait_snd_check_interval,
+            next_wait_snd_check: now.checked_add(config.wait_snd_check_interval),
             config,
             epoch: now,
             rng,
@@ -186,9 +187,9 @@ impl KcpServer {
 
     pub fn update(&mut self, now: Instant) {
         let now_ms = clock::millis_since(self.epoch, now);
-        let check_wait_snd = now >= self.next_wait_snd_check;
+        let check_wait_snd = self.next_wait_snd_check.is_some_and(|at| now >= at);
         if check_wait_snd {
-            self.next_wait_snd_check = now + self.config.wait_snd_check_interval;
+            self.next_wait_snd_check = now.checked_add(self.config.wait_snd_check_interval);
         }
         self.connect_buckets
             .retain(|_, bucket| now - bucket.window_start < CONNECT_WINDOW);
@@ -880,6 +881,21 @@ mod tests {
         assert_eq!(harness.events(), [closed(conv, CloseCause::WaitSndMax)]);
         let code = CloseReason::WaitSndMax.code();
         assert_eq!(disconnect_code(&harness.transmits()), Some(code));
+    }
+
+    #[test]
+    fn out_of_range_config_values_do_not_panic() {
+        let config = KcpConfig {
+            mtu: usize::MAX,
+            wait_snd_check_interval: Duration::MAX,
+            ..KcpConfig::default()
+        };
+        let mut harness = Harness::with(config);
+        let (conv, _) = harness.connect(A);
+        harness.server.send(conv, b"still here").unwrap();
+        harness.update(10);
+        assert_eq!(segments(&harness.transmits()).len(), 1);
+        assert_eq!(harness.server.len(), 1);
     }
 
     #[test]

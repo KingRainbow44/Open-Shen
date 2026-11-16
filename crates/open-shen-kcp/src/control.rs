@@ -103,7 +103,7 @@ impl Control {
             rcv_queue: VecDeque::new(),
             rcv_buf: VecDeque::new(),
             acks: Vec::new(),
-            out: Vec::with_capacity(config.mtu),
+            out: Vec::new(),
             check_code_mismatches: 0,
         }
     }
@@ -159,7 +159,7 @@ impl Control {
         if message.is_empty() {
             return Err(KcpError::EmptyMessage);
         }
-        let max = self.max_fragments * self.mss;
+        let max = self.max_fragments.saturating_mul(self.mss);
         if message.len() > max {
             return Err(KcpError::MessageTooLarge {
                 len: message.len(),
