@@ -80,7 +80,7 @@ mod tests {
 
     use super::*;
     use crate::LuaError;
-    use crate::vm::{ChunkKey, Vm, test_vm};
+    use crate::vm::{ChunkKey, ENVS_REGISTRY, Vm, test_vm};
 
     #[derive(Default)]
     struct Recorder {
@@ -142,41 +142,51 @@ mod tests {
     fn context_and_evt_fields_are_visible_to_the_script() {
         let mut vm = vm_with(
             "function action_echo(context, evt)\n\
-             return context.uid * 1000000 + context.group_id * 1000 + evt.type * 100 \
-                    + evt.param1 + evt.param2 + evt.param3 + evt.param4 \
-                    + (evt.source_name == 'four' and 10 or 0) \
-                    + (evt.param_str1 == 'x' and 20 or 0) \
-                    + (evt.source_eid == context.source_entity_id and 40 or 0)\n\
+             seen = { context.uid, context.owner_uid, context.source_entity_id,\n\
+                      context.target_entity_id, context.group_id, evt.type, evt.param1,\n\
+                      evt.param2, evt.param3, evt.param4, evt.source_eid, evt.target_eid,\n\
+                      evt.uid }\n\
+             names = { evt.source_name, evt.param_str1 }\n\
              end",
         );
-        let source = EntityId::new(EntityCategory::Monster, 5).unwrap();
+        let entity = |index| EntityId::new(EntityCategory::Monster, index).unwrap();
         let fields = ContextFields {
             uid: Some(Uid(3)),
-            source_entity_id: Some(source),
+            owner_uid: Some(Uid(4)),
+            source_entity_id: Some(entity(5)),
+            target_entity_id: Some(entity(6)),
             group_id: GroupId(7),
-            ..ContextFields::default()
         };
         let event = ScriptEvent {
             event_type: 2,
-            param1: 1,
-            param2: 1,
-            param3: 1,
-            param4: 1,
-            source_eid: Some(source),
+            param1: 11,
+            param2: 12,
+            param3: 13,
+            param4: 14,
+            source_eid: Some(entity(15)),
+            target_eid: Some(entity(16)),
+            uid: Some(Uid(17)),
             source_name: "four".into(),
             param_str1: "x".into(),
-            ..ScriptEvent::default()
         };
-        let result = vm
-            .action(
-                &KEY,
-                "action_echo",
-                &mut Recorder::default(),
-                &fields,
-                &event,
-            )
-            .unwrap();
-        assert_eq!(result, 3_000_000 + 7_000 + 200 + 4 + 10 + 20 + 40);
+        vm.action(
+            &KEY,
+            "action_echo",
+            &mut Recorder::default(),
+            &fields,
+            &event,
+        )
+        .unwrap();
+        let envs: Table = vm.lua().named_registry_value(ENVS_REGISTRY).unwrap();
+        let env: Table = envs.get(format!("{KEY:?}")).unwrap();
+        let seen: Vec<i64> = env.get("seen").unwrap();
+        let id = |index| i64::from(entity(index));
+        assert_eq!(
+            seen,
+            [3, 4, id(5), id(6), 7, 2, 11, 12, 13, 14, id(15), id(16), 17]
+        );
+        let names: Vec<String> = env.get("names").unwrap();
+        assert_eq!(names, ["four", "x"]);
     }
 
     #[test]
