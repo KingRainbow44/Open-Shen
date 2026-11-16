@@ -396,6 +396,8 @@ Rules:
 - `fire_due` takes a watermark `TimerId` at entry and fires only ids below it, so a zero-delay
   timer scheduled by a callback waits for the next pass (agent).
 - A timer whose owner no longer exists is dropped unfired; despawn needs no cleanup call.
+- A paused clock fires nothing, not even a timer that came due before the pause; it fires on
+  resume. The official `PausableTimerMgr::update` runs `TimerMgr::update` only while unpaused.
 - `Repeat::Every(p)`: next due is `due + p`; if that is already past, the first future multiple,
   so a sleeping world fires once on wake, not in a burst (agent).
 - Timers are runtime state. A crate that needs one across a save stores the end time in its own
@@ -744,6 +746,7 @@ Unit tests, in the file they cover:
 - `timer.rs`: `wall_timers_fire_in_deadline_order`,
   `timers_with_equal_deadlines_fire_in_schedule_order`,
   `game_timers_wait_while_their_clock_is_paused`,
+  `a_paused_clock_fires_nothing_until_it_resumes`,
   `a_timer_scheduled_during_fire_due_waits_for_the_next_pass`,
   `a_repeating_timer_fires_once_after_a_long_sleep`,
   `a_timer_whose_owner_was_despawned_never_fires`, `a_cancelled_timer_never_fires`,
@@ -788,25 +791,73 @@ client-visible checks.
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-ecs` (Cargo.toml, `src/lib.rs`) and add the three workspace
-  dependencies in sorted position; add the crate to its folder's `INDEX.md`.
-- [ ] `prelude.rs`: write the re-export list, checking every path against the 0.20.1 docs.
-- [ ] Root `clippy.toml` with the banned bevy paths; write
+- [x] Create `crates/open-shen-ecs` (Cargo.toml, `src/lib.rs`) and add the three workspace
+  dependencies in sorted position.
+- [ ] Add the crate to its folder's `INDEX.md`. Blocked: `crates/` has no `INDEX.md` (see Open
+  questions).
+- [x] `prelude.rs`: write the re-export list, checking every path against the 0.20.1 docs.
+- [x] Root `clippy.toml` with the banned bevy paths; write
   `clippy_config_bans_messages_and_observers`; check whether `#[derive(Message)]` in a scratch
-  crate is flagged and record the answer here.
-- [ ] `ids.rs`: tests first, then components, hooks, indexes, `spawn_*`, `owner_of`.
-- [ ] `outbox.rs`: tests, then implementation.
-- [ ] `signal.rs`: tests for ordering, routing and both guards, then `SignalQueue`, `Routes`,
+  crate is flagged and record the answer here. Answer: no. Neither `#[derive(Message)]` nor
+  `#[derive(Event)]` is flagged, even with the `Message` and `Event` traits listed in
+  `disallowed-types`; review has to catch them. Clippy also has no glob paths, so the config
+  lists each banned type and method, every entry `allow-invalid` (crates without `bevy_ecs`
+  cannot resolve them).
+- [x] `ids.rs`: tests first, then components, hooks, indexes, `spawn_*`, `owner_of`.
+- [x] `outbox.rs`: tests, then implementation.
+- [x] `signal.rs`: tests for ordering, routing and both guards, then `SignalQueue`, `Routes`,
   `settle`.
-- [ ] `clock.rs`: tests, then implementation.
-- [ ] `timer.rs`: tests, then implementation.
-- [ ] `rng.rs`: tests, then implementation.
-- [ ] `seam.rs`: the change-detection test, then the components; `convert.rs` with its test.
-- [ ] `world.rs` and `plugin.rs`: tests, then `PLUGIN_API`, `Registrar` (with
+- [x] `clock.rs`: tests, then implementation.
+- [x] `timer.rs`: tests, then implementation.
+- [x] `rng.rs`: tests, then implementation.
+- [x] `seam.rs`: the change-detection test, then the components; `convert.rs` with its test.
+- [x] `world.rs` and `plugin.rs`: tests, then `PLUGIN_API`, `Registrar` (with
   `on_request_fallback`), `Registry`, `new_world`, schedules, `login_notify` and
   `run_login_burst`.
-- [ ] Run the full gate from `rust.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
-None.
+- `crates/` has no `INDEX.md`. Create one (listing every crate in `crates/`, owned by no single
+  plan), or drop the "add the crate to its folder's `INDEX.md`" step?
+- Component hooks in logic crates follow "this crate's index hooks are the model", but a hook
+  needs `bevy_ecs::lifecycle::HookContext` and `bevy_ecs::world::DeferredWorld`, and the prelude
+  is "exactly this, and nothing else". Add both to the prelude, or let a crate that writes hooks
+  import them from `bevy_ecs` directly?
+- `Repeat::Every(Duration::ZERO)` currently repeats every millisecond. Keep that, or reject it at
+  `schedule` with a new `TimerError` variant?
+- `WorldRng::range` with an empty range (`start > end`) returns `start`, as `below(0)` returns 0.
+  Keep that, or panic like `rand`'s `random_range`?
+
+## Progress
+
+- [11-16-2026] (09:29:24) M1 slice built: every task above. Left to 021 and not built here:
+  `Registrar::persist`, `Registry::persist` and the player restore, snapshot and extract calls,
+  `RegistryError::Persist`, `PersistEntry`. `crates/` has no `INDEX.md`, so the crate carries its
+  own `INDEX.md` and `src/INDEX.md` instead of a line in a parent index. Choices the design left
+  open: `WallClock::new` exists so `new_world` can seed it; timers read a game clock's projected
+  time, so `fire_due` and `next_deadline` do not need `advance_clocks` to run first; timers on a
+  despawned clock entity are dropped at the next `fire_due`; `Repeat::Every` with a zero period
+  repeats every millisecond; `WorldRng::range` returns the start of an empty range; the hooks
+  skip indexing when the index resource is missing (`spawn_*` initialise it); `settle` counts only
+  delivered signals, so the trip drops the 801st and everything after it; `on_notify` and
+  `on_request` take `M: Command + 'static`, and a handler given a packet of another kind panics
+  (the runtime routes by `MessageKind`). The `reflect` bans are inert while `bevy_ecs` builds
+  without `bevy_reflect`, since the module does not exist.
+- [11-16-2026] (09:42:48) Review fixes. `Registrar` now holds each plugin's `init_world`, `tick`,
+  `react`, subscribers, executors, player hooks and login hooks until its `build` returns, so a
+  dependency's registrations always come first, even when the dependent registers before calling
+  `add`; registrations made outside any plugin commit at `finish`. A game timer due before its
+  clock paused now fires, and `next_deadline` reports it. `clippy.toml` gained
+  `EntityWorldMut::trigger`, `World::trigger_ref_with`, `DeferredWorld::write_message_batch`,
+  `DeferredWorld::write_message_default` and the free commands `system::command::{trigger,
+  trigger_with, write_message}` and `system::entity_command::observe`; a scratch crate on
+  `bevy_ecs =0.20.1` with `allow-invalid` removed flags every one of them, and every
+  non-`reflect` entry resolves. The settle kind-mismatch and duplicate-id `error!` lines are
+  throttled; `rng.rs` has no narrowing `as` casts left. The packet-kind `expect` in handler decode
+  stays: the plan's `Handler` signatures have no error path, and a mismatch is a runtime routing
+  bug, not client input.
+- [11-16-2026] (10:13:45) Cross-branch review fix. The paused-clock rule from the last entry is
+  reverted: hk4e-sources `PausableTimerMgr::update` stores the time and notifies on a pause and
+  never fires, so a paused clock again fires nothing, a zero-delay timer scheduled on it included.
+  `a_paused_clock_fires_nothing_until_it_resumes` replaces the test that pinned the old rule.

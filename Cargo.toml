@@ -13,6 +13,7 @@ anyhow = "1.0.104"
 argon2 = "0.6.0"
 axum = "0.8.9"
 base64 = "0.23"
+bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 heck = "0.5.0"
 metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false, features = ["http-listener"] }
@@ -26,9 +27,12 @@ open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
 open-shen-protobuf-fixtures-base = { path = "crates/open-shen-protobuf-fixtures/base" }
 open-shen-protobuf-fixtures-v98 = { path = "crates/open-shen-protobuf-fixtures/v98" }
 open-shen-protobuf-fixtures-v99 = { path = "crates/open-shen-protobuf-fixtures/v99" }
+open-shen-resources = { path = "crates/open-shen-resources" }
 open-shen-types = { path = "crates/open-shen-types" }
 protox = "0.10.0"
 rand = "0.10.4"
+rand_core = "0.10.1"
+rand_pcg = "0.10.2"
 rsa = { version = "0.10.0", features = ["pkcs1v15"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

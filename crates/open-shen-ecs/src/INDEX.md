@@ -1,0 +1,30 @@
+# Index of `src/`
+
+Sources of `open-shen-ecs`. Handlers, timer callbacks and subscribers take `&mut World`; systems
+are for the tick and react schedules only.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `clock.rs`: `WallClock`, `PausableClock` (pause never counts), `ClockState`, `advance_clocks`.
+- `convert.rs`: `to_vector` and `from_vector`, `Vec3` to and from the protocol `Vector`.
+- `ids.rs`: `PlayerUid` and `ObjectGuid` immutable components, `PlayerIndex` and `GuidIndex` kept
+  by hooks, `spawn_player`, `spawn_object`, `owner_of`, `IdError`.
+- `lib.rs`: Module list.
+- `outbox.rs`: `Outbox`, `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
+- `plugin.rs`: `PLUGIN_API`, `Plugin`, `Registrar`, `Registry` (`new_world`, schedules, handlers,
+  player hooks, `run_login_burst`), `Phase`, `TickSchedule`, `ReactSchedule`, `PlayerPhase`,
+  `HandlerCtx`, `LoginRank`, `Handler`, `RegistryError`.
+- `prelude.rs`: The allowed `bevy_ecs` re-exports plus this crate's public names.
+- `rng.rs`: `WorldRng` over `Pcg64Mcg`: `below`, `range`, `chance`, `pick_weighted`.
+- `seam.rs`: Shared seam components: `PlayerLevel`, `WorldLevel`, `PlayerCard`, `Avatar`,
+  `AvatarSceneInfo`, `ActiveTeam`, `Equipment`, `EquippedBy`, `EquipSummary`, `PropSources`,
+  `GrantedAbilities`, `GrantedTalents`, `Stamina`.
+- `signal.rs`: `Event`, `Intent`, `SignalQueue`, `emit`, `request`, `Routes`, `settle` with its
+  800 signal and round guards, `SettleLimits`, `SettleReport`, `GuardTrip`.
+- `timer.rs`: `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`,
+  `next_deadline`, `fire_due`, `TimerError`.
+- `world.rs`: `WorldKind`, `WorldOwner`, `GameData`, `RegistryRef`, `WorldInit`, `WorldParts`.
