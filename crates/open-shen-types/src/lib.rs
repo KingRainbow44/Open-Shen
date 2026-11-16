@@ -9,6 +9,7 @@ mod fight_prop;
 mod ids;
 mod item;
 mod math;
+mod permission;
 mod retcode;
 mod session;
 mod time;
@@ -23,6 +24,7 @@ pub use ids::{
 };
 pub use item::ItemCount;
 pub use math::{Vec2, Vec3};
+pub use permission::{PermissionError, PermissionNode, PermissionSet};
 pub use retcode::Retcode;
 pub use session::{ClientSeq, CloseReason};
 pub use time::UnixMillis;
