@@ -97,7 +97,7 @@ where
     };
     if args.mode == RunMode::Health {
         eprintln!("--health: the probe is not built yet");
-        return Exit::Failed;
+        return Exit::BadConfig;
     }
     // Before the hub, or a peer's `hub_connections` increment is lost but its decrement is not.
     let exporter = match install_metrics(&common.metrics, kind.label(), &common.server) {
