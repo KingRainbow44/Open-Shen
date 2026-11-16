@@ -74,7 +74,9 @@ Defined in 018; the reader relies on exactly these top-level entries:
                                   read_dir (Server/Gcg/Skill/ for 076)
 ```
 
-Anything else in the directory is ignored. Paths in errors are always relative to the pack root.
+Anything else in a directory pack is ignored; in a zip, the entry validation and the size and
+layout rules below cover every entry, read or not. Paths in errors are always relative to the pack
+root.
 
 ### Configuration
 
@@ -239,8 +241,9 @@ Rules:
    name, either reported by `has_duplicate_names` (the crate's name map would otherwise keep one
    silently) or two raw names that decode to one.
 3. **Size caps.** An entry whose declared size passes `MAX_ENTRY_BYTES` is refused before reading
-   (`Io` with `FileTooLarge`), and the read stops one byte past the declared size, failing the
-   same way, so an entry that under-declares cannot exhaust memory either. The buffer grows with
+   (`Io` with `FileTooLarge`), and no read passes the declared size: the crate's reader fails
+   there with `InvalidData`, and the read stops one byte past it with `FileTooLarge` should a
+   reader not, so an entry that under-declares cannot exhaust memory either. The buffer grows with
    the bytes read, never reserved from the declared size. At open, the declared sizes of every
    entry are summed and a total past `MAX_PACK_BYTES` fails the open with `PackError::Zip`
    naming `resources.path`, so `read_scripts`, which holds every script at once, and any other
@@ -264,7 +267,9 @@ Rules:
    `ScriptCache::preload` takes the result (019), so open-shen-lua does no file I/O and needs no
    dependency on this crate. A non-UTF-8 file name in a directory pack is `Io` with
    `InvalidFilename` naming the listed directory. `ResourcePack::scripts_root()` is removed: a
-   path into a zip means nothing outside this crate.
+   path into a zip means nothing outside this crate. A caller that needs tables and scripts opens
+   the pack once and calls `ResourcePack::load_from` and `read_scripts` on it (agent), so a zip's
+   central directory is parsed and validated once.
 
 
 ### Loading strategy
@@ -276,6 +281,8 @@ pub struct ResourcePack { /* manifest, path_hashes, an Option<...Tables> per Are
 impl ResourcePack {
     /// Blocking; call from `spawn_blocking` in async code.
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError>;
+    /// `load` over a pack already open; the game server then calls `read_scripts` on it.
+    pub fn load_from(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError>;
     pub fn client_version(&self) -> &str;
     pub fn path_hashes(&self) -> &PathHashIndex; // 017, empty until `load` reads it (017)
     pub fn scene(&self) -> &SceneTables;     // one accessor per Area, defined by 017
@@ -388,6 +395,7 @@ committed binary:
 - `two_raw_names_that_decode_to_one_are_refused` (a CP437 name and its UTF-8 twin)
 - `a_symbolic_link_entry_is_refused` (root and one-folder layouts, pack-relative path)
 - `an_entry_past_the_cap_or_its_declared_size_is_refused`
+- `a_zip_entry_past_the_cap_or_its_declared_size_is_refused_on_read` (through `PackDir::read`)
 - `a_zip_whose_entries_declare_more_than_the_pack_cap_is_refused`
 - `a_corrupt_zip_is_an_error_naming_the_configured_path`
 - `read_dir_and_exists_see_the_same_files_in_a_zip`
@@ -443,7 +451,11 @@ A pack of another format major is server startup behaviour, covered by
 
 ## Open questions
 
-None.
+- 001's human data principle says "The server reads a pack directory named in its config"; the
+  human's later "Ensure that packs can be loaded from a ZIP file." extends it. Should 001's line
+  be reworded to name the zip form too?
+- 019's pack test cannot read a zip pack without `open-shen-resources` as a dev-dependency of
+  `open-shen-lua`, which 001's crate table does not list (019's open question). Allow it?
 
 ## Progress
 
@@ -520,3 +532,13 @@ None.
   `scripts_root`. `the_real_pack_loads_without_errors`, release build, warm cache, second of two
   runs: the directory loads in 0.33 s and reads 44,504 scripts in 0.46 s; the zip loads in 0.51 s
   and reads them in 0.69 s. Gate passes. 030 gets a progress note naming the removed APIs.
+- [11-16-2026] (14:19:18) Final critique fixes. `ResourcePack::load_from(&PackDir, &[Area])` lets
+  the game server open the pack once for tables and scripts; `load` opens and delegates, so 017,
+  018 and 022 keep their wiring, and 030's interface lines now name the current APIs.
+  `a_zip_entry_past_the_cap_or_its_declared_size_is_refused_on_read` covers the entry cap through
+  `PackDir::read`, seen failing with the cap bypassed; an under-declared entry stops at the
+  crate's own size check (`InvalidData`), so rule 3 says so. The pack-wide size, layout and
+  validation rules stay as designed and the reader section now says they cover every zip entry.
+  Open questions added for 001's "pack directory" line and 019's dev-dependency. Release build,
+  second of two runs: the directory loads in 0.38 s and reads 44,504 scripts in 0.51 s; the zip
+  loads in 0.49 s and reads them in 0.60 s. Gate passes.
