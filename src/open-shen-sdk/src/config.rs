@@ -61,7 +61,7 @@ pub struct TurnstileConfig {
 #[serde(deny_unknown_fields)]
 pub struct SdkHttpConfig {
     pub listen: SocketAddr,
-    /// True behind the Compose proxy: the client address is the first `X-Forwarded-For` hop.
+    /// Only behind a proxy that replaces `X-Forwarded-For` (Caddy does): its first hop is trusted.
     #[serde(default)]
     pub trust_forwarded_for: bool,
 }
