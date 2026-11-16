@@ -129,6 +129,13 @@ message ItemCount {
   uint32 item = 1;
   uint32 count = 2;
 }
+
+message PingReq {}
+
+message PingRsp {
+  fixed64 incarnation = 1;
+  uint64 uptime = 2;
+}
 ```
 
 - A crate that uses it depends on `open-shen-common` and writes
@@ -142,9 +149,11 @@ message ItemCount {
 - A shape moves here once a second crate's schema needs it; a shape only one crate's schemas use
   stays in that crate. `VecBin` (039's scene location), `CountBin` (063's and 064's tallies) and
   `ItemCount` (015's `GrantItems`, 035's admin ops, 036's `MailAttachment` and multi's
-  `store.proto`) start here. `Endpoint` and `ServerStatus` (028) are only used by
+  `store.proto`) start here, with `PingReq` and `PingRsp`, 011's `server.ping` that every
+  regional server answers (human). `Endpoint` and `ServerStatus` (028) are only used by
   `open-shen-transport` schemas, so they stay in `node.proto`.
-- The package follows the persisted rules: saves embed these messages, so they never change shape.
+- The package follows the persisted rules: saves embed its shapes and every server answers ping
+  with them, so they never change shape.
 
 ### Naming
 
@@ -160,9 +169,14 @@ message ItemCount {
   `Uid`, `server_id` is `ServerId`, `session_id` is `SessionId`). Instants are `<name>_ms`, unix
   milliseconds in `uint64`; durations are `<name>_ms` too.
 - Enums: upper camel type, values prefixed with the shouty enum name, value 0 is `<ENUM>_NONE` and
-  means unset.
+  means unset. 011's `ReplyStatus` is an exception: its value 0 is `REPLY_STATUS_OK`, the status
+  of every message that is not a failed reply (human). 015's `AuditKind` also gives 0 a real value
+  (open question 1).
 - Every `Rsp` has `int32 retcode = 1;` holding an `open_shen_types::Retcode` value, as the
-  official server-only replies do (`SavePlayerDataRsp.retcode = 1`).
+  official server-only replies do (`SavePlayerDataRsp.retcode = 1`). A business failure is an OK
+  reply carrying its retcode; a reply that needs text adds a `string reason` field, never the
+  envelope's error text (human). `PingRsp` is the exception: it has only the two fields the human
+  gave it, `incarnation` and `uptime` (011).
 - One request message per subject; its reply type is fixed by the name.
 - No well-known types (`google.protobuf.Timestamp` and friends), and no `import` of another
   crate's schema except `open_shen/common.proto` (agent). Everything shared goes through the
@@ -418,7 +432,8 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 
 ## Open questions
 
-None.
+1. 015's `AuditKind` has `AUDIT_KIND_NICKNAME = 0`, a real value, against the `<ENUM>_NONE` rule.
+   Renumber it behind an `AUDIT_KIND_NONE = 0`, or record a second exception?
 
 ## Progress
 
@@ -444,3 +459,11 @@ None.
   `open-shen-common` whose build script resolves the common import through
   `InternalBuild::from_cargo_env`. Saw its build fail with the `proto_dir` key renamed and with
   `links` renamed.
+- [11-16-2026] (12:29:01) From 011's agent, on the human's answers: `ReplyStatus` value 0 stays
+  `REPLY_STATUS_OK` as the one exception to the `<ENUM>_NONE` rule; a reply that needs text gets a
+  `string reason` field; `PingReq` and `PingRsp` live in the common package, built in
+  `common.proto` with its lock reblessed.
+- [11-16-2026] (12:39:58) From 011's agent, on review: `PingRsp`'s second field is `uptime`, as the
+  human named it, and the message is recorded as the exception to the `retcode = 1` rule. The
+  naming rule no longer calls `ReplyStatus` the one exception; 015's `AuditKind` is open question
+  1 again.

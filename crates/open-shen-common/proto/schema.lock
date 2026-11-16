@@ -5,6 +5,10 @@ message CountBin
 message ItemCount
   field 1 item uint32 implicit
   field 2 count uint32 implicit
+message PingReq
+message PingRsp
+  field 1 incarnation fixed64 implicit
+  field 2 uptime uint64 implicit
 message VecBin
   field 1 x float implicit
   field 2 y float implicit

@@ -14,8 +14,10 @@ the `Broker` handle and its hub and in-process backends.
   `ReplyStatus`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
-- `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve, close), the
-  `Backend` enum, `RawSubscription`; broker-level behaviour tests on the in-process backend.
+- `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
+  `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
+  in-process backend.
+- `src/catalogue.rs`: Subject constants, one module per serving service; `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
@@ -37,6 +39,7 @@ the `Broker` handle and its hub and in-process backends.
   queue group round robin, reply inboxes, no-responders.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
-- `src/typed.rs`: `Rpc`, `InstanceRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`, `PartitionTopic`
-  (subject constants bound to message types) and the `Route` and `TopicRoute` they resolve to.
+- `src/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
+  `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
+  they resolve to.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.

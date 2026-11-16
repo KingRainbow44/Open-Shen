@@ -1,6 +1,7 @@
 //! The message broker: identities, subjects, envelope, typed routes and the backends.
 
 mod broker;
+pub mod catalogue;
 mod client_core;
 mod config;
 mod envelope;
@@ -24,7 +25,8 @@ pub use in_process::InProcessBus;
 pub use incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
 pub use subject::{Delivery, QueueGroup, Subject, SubjectError, SubjectParts};
 pub use typed::{
-    InstanceRpc, InstanceTopic, PartitionRpc, PartitionTopic, Route, Rpc, Topic, TopicRoute,
+    InstanceRpc, InstanceTopic, KindRpc, PartitionRpc, PartitionTopic, Route, Rpc, Topic,
+    TopicRoute,
 };
 
 #[cfg(test)]

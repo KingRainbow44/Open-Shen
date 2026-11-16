@@ -121,6 +121,8 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         .and_then(ServiceKind::from_u8)
         .ok_or(EnvelopeError::UnknownKind(envelope.sender_kind))?;
     let id = ServerId::new(envelope.sender_id).ok_or(EnvelopeError::ZeroSender)?;
+    let incarnation =
+        Incarnation::new(envelope.sender_incarnation).ok_or(EnvelopeError::ZeroIncarnation)?;
     let scope = match envelope.sender_region.as_str() {
         "" => Scope::Global,
         region => Scope::Region(Region::new(region).map_err(EnvelopeError::BadRegion)?),
@@ -131,7 +133,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
             scope,
             kind,
             id,
-            incarnation: Incarnation(envelope.sender_incarnation),
+            incarnation,
         },
         context: Context {
             trace: NonZeroU64::new(envelope.trace_id).map(TraceId),
@@ -155,6 +157,8 @@ pub enum EnvelopeError {
     UnknownKind(u32),
     #[error("sender id is 0")]
     ZeroSender,
+    #[error("sender incarnation is 0")]
+    ZeroIncarnation,
     #[error("sender region: {0}")]
     BadRegion(SubjectError),
     #[error("sender: {0}")]
@@ -178,7 +182,7 @@ mod tests {
                 scope: Scope::Region(Region::new("dev").unwrap()),
                 kind: ServiceKind::Game,
                 id: ServerId::new(3).unwrap(),
-                incarnation: Incarnation(0x0102_0304_0506_0708),
+                incarnation: Incarnation::new(0x0102_0304_0506_0708).unwrap(),
             },
             context: Context {
                 trace: NonZeroU64::new(0x1112_1314_1516_1718).map(TraceId),
@@ -195,7 +199,7 @@ mod tests {
                 scope: Scope::Global,
                 kind: ServiceKind::Sdk,
                 id: ServerId::new(1).unwrap(),
-                incarnation: Incarnation(0),
+                incarnation: Incarnation::new(1).unwrap(),
             },
             context: Context::default(),
             status: ReplyStatus::OK,
@@ -233,7 +237,9 @@ mod tests {
             assert_eq!(Envelope::decode(&rest).unwrap().uid, 42);
         }
         let payload = encode_payload(&empty_header(), &body(0));
-        assert_eq!(payload.as_ref(), [0x00, 0x04, 0x08, 0x01, 0x10, 0x01]);
+        let incarnation = [0x19, 0x01, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(payload[..6], [0x00, 0x0d, 0x08, 0x01, 0x10, 0x01]);
+        assert_eq!(payload[6..], incarnation);
     }
 
     #[test]
@@ -272,6 +278,7 @@ mod tests {
         let sender = |kind: u32, id: u32, region: &str| Envelope {
             sender_kind: kind,
             sender_id: id,
+            sender_incarnation: 1,
             sender_region: region.into(),
             ..Envelope::default()
         };
@@ -296,10 +303,29 @@ mod tests {
     }
 
     #[test]
+    fn envelope_rejects_a_zero_sender_incarnation() {
+        let sender = |incarnation: u64| Envelope {
+            sender_kind: 5,
+            sender_id: 1,
+            sender_incarnation: incarnation,
+            sender_region: "dev".into(),
+            ..Envelope::default()
+        };
+        let decode = |envelope| decode_header(&payload_with_header(&envelope));
+        assert!(matches!(
+            decode(sender(0)),
+            Err(EnvelopeError::ZeroIncarnation)
+        ));
+        let decoded = decode(sender(u64::MAX)).unwrap().0;
+        assert_eq!(decoded.sender.incarnation.get(), u64::MAX);
+    }
+
+    #[test]
     fn envelope_header_of_exactly_4096_bytes_is_accepted() {
         let mut envelope = Envelope {
             sender_kind: 5,
             sender_id: 1,
+            sender_incarnation: 1,
             sender_region: "dev".into(),
             ..Envelope::default()
         };
@@ -313,6 +339,7 @@ mod tests {
         let sender = |kind: u32, region: &str| Envelope {
             sender_kind: kind,
             sender_id: 1,
+            sender_incarnation: 1,
             sender_region: region.into(),
             ..Envelope::default()
         };
