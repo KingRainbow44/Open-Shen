@@ -8,7 +8,7 @@ message ItemCount
 message PingReq
 message PingRsp
   field 1 incarnation fixed64 implicit
-  field 2 uptime_ms uint64 implicit
+  field 2 uptime uint64 implicit
 message VecBin
   field 1 x float implicit
   field 2 y float implicit
