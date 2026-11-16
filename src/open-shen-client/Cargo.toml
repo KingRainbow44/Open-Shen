@@ -33,6 +33,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[dev-dependencies]
+iced-x86 = { version = "1.22.0", default-features = false, features = ["decoder", "std"] }
+
 [build-dependencies]
 base64 = { workspace = true }
 rsa = { workspace = true }

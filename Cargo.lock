@@ -999,6 +999,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "detour",
+ "iced-x86",
  "rsa",
  "serde",
  "serde_json",

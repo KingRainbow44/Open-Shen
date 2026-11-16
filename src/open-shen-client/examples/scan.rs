@@ -4,9 +4,13 @@ use std::error::Error;
 use std::process::ExitCode;
 use std::{env, fs};
 
+use iced_x86::{Decoder, DecoderOptions};
 use openshen::pe::{PeError, PeHeaders};
 use openshen::scan::{Resolution, ScanReport, SectionView};
-use openshen::sites::Section;
+use openshen::sites::{Section, Site};
+
+/// detour writes a `jmp rel32` at the site and relocates every instruction it overlaps.
+const PATCH_LEN: usize = 5;
 
 fn main() -> Result<ExitCode, Box<dyn Error>> {
     let path = env::args_os()
@@ -20,6 +24,10 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     for site in &report.sites {
         let signature = site.signature;
         let outcome = match &site.resolution {
+            Resolution::Found { rva, candidate } if signature.site == Site::ServerKeyLoad => {
+                let lengths = relocated_lengths(&text, *rva);
+                format!("ok {rva:#x} (candidate {candidate}), relocates {lengths:?} bytes")
+            }
             Resolution::Found { rva, candidate } => format!("ok {rva:#x} (candidate {candidate})"),
             Resolution::Missing => "MISSING".to_string(),
             Resolution::Ambiguous { candidate, rvas } => {
@@ -55,4 +63,14 @@ fn view<'a>(
         bytes,
         rva: header.virtual_address,
     })
+}
+
+fn relocated_lengths(text: &SectionView<'_>, rva: u32) -> Vec<usize> {
+    let start = (rva - text.rva) as usize;
+    let mut decoder = Decoder::new(64, &text.bytes[start..], DecoderOptions::NONE);
+    let mut lengths = Vec::new();
+    while lengths.iter().sum::<usize>() < PATCH_LEN && decoder.can_decode() {
+        lengths.push(decoder.decode().len());
+    }
+    lengths
 }
