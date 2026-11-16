@@ -662,8 +662,9 @@ message CreateAccountReq {    // G.sdk.account.create
   string permissions = 4;     // empty: sdk.default_permissions
 }
 message CreateAccountRsp {
-  int32 retcode = 1;          // SUCC, FAIL with the reason in the envelope error text
+  int32 retcode = 1;          // SUCC, FAIL
   AccountInfo account = 2;
+  string reason = 3;          // why, set with FAIL
 }
 message SetPermissionsReq {   // G.sdk.account.set_permissions
   uint32 account_id = 1;
@@ -746,15 +747,15 @@ message ListAuditRsp {
 ```
 
 Failure mapping: a request that does not decode is answered by the broker (`BAD_REQUEST`); an
-`AccountError::Store` is `Request::fail(FailStatus::Internal, ..)`; every other error is a normal
-reply with the retcode in the table:
+`AccountError::Store` is `Request::fail(FailStatus::Internal, ..)`; every other error is an OK
+reply with the retcode in the table, and text only in a `reason` field (011, human):
 
 | Error | Retcode |
 |---|---|
 | `TokenRejected`, unparsable token | `TOKEN_ERROR` |
 | `UnknownAccount`, `Deleted` | `ACCOUNT_NOT_EXIST` |
 | `Banned` | `ACCOUNT_FREEZE` |
-| `Name`, `Password`, `UsernameTaken`, `EmailTaken` | `FAIL`, reason in the error text |
+| `Name`, `Password`, `UsernameTaken`, `EmailTaken` | `FAIL`, the error text in `reason` |
 
 `Throttled` comes only from `login_password`, which is HTTP (024), so no broker reply carries it.
 

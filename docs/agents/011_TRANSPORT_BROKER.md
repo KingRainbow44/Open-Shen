@@ -64,7 +64,7 @@ crates/open-shen-transport/
   src/identity.rs     Region, Scope, ServiceKind, ServerId, Incarnation, Identity
   src/subject.rs      Subject, SubjectError, QueueGroup, Delivery, ReplyTo
   src/envelope.rs     Envelope header codec, Context, TraceId, ReplyStatus
-  src/typed.rs        Rpc, InstanceRpc, Topic, InstanceTopic, Route, TopicRoute
+  src/typed.rs        Rpc, InstanceRpc, KindRpc, Topic, InstanceTopic, Route, TopicRoute
   src/broker.rs       Broker, Backend enum, publish/request/subscribe/serve
   src/incoming.rs     Subscription, Service, Request, Message metadata
   src/catalogue.rs    every subject constant, one `pub mod` per service
@@ -121,10 +121,12 @@ pub struct ServerId(NonZeroU32);
 
 /// Random per process start, so a restart under the same `ServerId` is told apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Incarnation(u64);
+pub struct Incarnation(NonZeroU64);
 
 impl Incarnation {
-    pub fn random() -> Self; // rand, never 0
+    pub fn random() -> Self;                      // rand, never 0
+    pub const fn new(value: u64) -> Option<Self>; // None for 0, like ServerId::new
+    pub const fn get(self) -> u64;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -148,6 +150,9 @@ pub enum IdentityError {
     RegionalKindWithoutRegion(ServiceKind),
 }
 ```
+
+`Incarnation::new` builds one back from the wire, where 013, 025 and 028 carry it as `fixed64`; 0
+is never an incarnation (human).
 
 `ServerId` comes from configuration (agent, accepted): stable, human-readable in logs, and set per
 replica through `OPEN_SHEN__SERVER__ID` in Compose. The official server also used static app ids.
@@ -268,10 +273,13 @@ offset  size  field
 The body is not a field of the envelope so a receiver slices it out of the `Bytes` without a copy;
 player blobs reach several MiB.
 
+`REPLY_STATUS_OK` keeps value 0, a documented exception to 010's rule that value 0 is
+`<ENUM>_NONE` (human): every message that is not a failed reply carries it.
+
 ```proto
 // envelope.proto
 enum ReplyStatus {
-  REPLY_STATUS_OK = 0;          // also used by every non-reply message
+  REPLY_STATUS_OK = 0;          // also used by every non-reply message; not _NONE (010)
   REPLY_STATUS_BAD_REQUEST = 1; // body failed to decode or failed validation
   REPLY_STATUS_INTERNAL = 2;    // handler error
   REPLY_STATUS_UNAVAILABLE = 3; // handler is shutting down or overloaded
@@ -324,6 +332,9 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes;
 pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), EnvelopeError>;
 ```
 
+`decode_header` refuses a sender whose kind, id, incarnation or region is invalid: an unknown
+kind, an id or incarnation of 0 (human), a bad region token, or a region that contradicts the kind.
+
 Trace ids are a bare `u64` for log correlation, not W3C trace context (agent, accepted); adopting
 OpenTelemetry later changes the envelope.
 
@@ -340,6 +351,8 @@ pub struct Rpc<Q, R> {
     _types: PhantomData<fn(Q) -> R>,
 }
 pub struct InstanceRpc<Q, R> { /* same fields */ }
+/// An instance rpc every regional kind serves; the kind is given per call.
+pub struct KindRpc<Q, R> { operation: &'static str, _types: PhantomData<fn(Q) -> R> }
 pub struct PartitionRpc<Q, R> { /* same fields */ }
 pub struct Topic<M> { kind: ServiceKind, operation: &'static str, _types: PhantomData<fn(M)> }
 pub struct InstanceTopic<M> { /* same fields */ }
@@ -356,6 +369,11 @@ impl<Q: Message, R: Message> Rpc<Q, R> {
 }
 impl<Q: Message, R: Message> InstanceRpc<Q, R> {
     pub fn to(&self, scope: &Scope, server: ServerId) -> Result<Route<Q, R>, SubjectError>;
+}
+impl<Q: Message, R: Message> KindRpc<Q, R> {
+    pub const fn new(operation: &'static str) -> Self;
+    pub fn to(&self, scope: &Scope, kind: ServiceKind, server: ServerId)
+        -> Result<Route<Q, R>, SubjectError>;
 }
 impl<Q: Message, R: Message> PartitionRpc<Q, R> {
     pub fn to(&self, scope: &Scope, partition: u16) -> Result<Route<Q, R>, SubjectError>;
@@ -464,6 +482,24 @@ impl Broker {
 }
 ```
 
+### Ping
+
+`R.<kind>.{id}.server.ping` is one constant, `server::PING: KindRpc<PingReq, PingRsp>`, that
+takes the kind per call (human). Its messages live in 010's common package (human):
+
+```proto
+// open_shen/common.proto
+message PingReq {}
+message PingRsp {
+  fixed64 incarnation = 1;  // the answering server's Incarnation
+  uint64 uptime_ms = 2;     // since its Broker was built
+}
+```
+
+`serve_ping` serves `PING` on the broker's own scope, kind and id with `Delivery::Fanout`,
+answers every request with its incarnation and uptime, and ends when `shutdown` is cancelled.
+A global kind has no instance subject, so `serve_ping` returns `BrokerError::Subject` for it.
+
 Backend contract, implemented by every `Backend` variant in `012_TRANSPORT_BACKENDS`:
 
 ```rust
@@ -549,6 +585,10 @@ pub enum FailStatus {
 }
 ```
 
+`fail` is for the broker-level statuses above. A handler's business failure is an OK reply whose
+body carries the retcode (010's `retcode = 1`); a response message that needs text carries it in
+a `string reason` field, never in the envelope's error text (human).
+
 A request published without a reply inbox (a plain `publish` onto an rpc subject) is answered by
 nobody; `Service::next` hands it out with a `Responder` whose `to` is `None`, and `reply` on it is
 a no-op logged at `debug!`.
@@ -618,6 +658,8 @@ pub enum EnvelopeError {
     UnknownKind(u32),
     #[error("sender id is 0")]
     ZeroSender,
+    #[error("sender incarnation is 0")]
+    ZeroIncarnation,
 }
 ```
 
@@ -828,7 +870,7 @@ Notes on the catalogue:
 - `catalogue.rs` declares each line as a constant in `pub mod sdk`, `dispatch`, `node`,
   `gate`, `game`, `dbgate`, `multi`, `server` (ping): for example
   `pub const LOGIN_BEGIN: Rpc<LoginBeginReq, LoginBeginRsp>` built with
-  `Rpc::new(ServiceKind::Node, "login.begin")`.
+  `Rpc::new(ServiceKind::Node, "login.begin")`. `server::PING` is the one `KindRpc`.
   A constant is added when its owning plan lands, not before; this table is the plan.
 
 ## Persistence
@@ -865,6 +907,7 @@ Unit tests (`subject.rs`, `identity.rs`, `envelope.rs`, `typed.rs`, `catalogue.r
 - `regional_service_with_the_global_scope_is_rejected`
 - `region_named_global_is_reserved`
 - `server_id_zero_is_rejected`
+- `incarnation_zero_is_rejected`
 - `service_kind_labels_and_discriminants_round_trip`
 - `global_services_have_no_instance_subjects`
 - `identity_rejects_a_scope_that_does_not_match_its_kind`
@@ -872,6 +915,8 @@ Unit tests (`subject.rs`, `identity.rs`, `envelope.rs`, `typed.rs`, `catalogue.r
 - `envelope_golden_bytes_match_the_documented_layout`
 - `envelope_body_is_sliced_without_copying`
 - `envelope_with_a_header_length_past_the_payload_is_truncated`
+- `envelope_rejects_a_zero_sender_incarnation`
+- `ping_routes_take_the_kind_per_call`
 - `every_catalogue_subject_is_valid_and_unique`
 
 Behaviour tests run against every backend through the conformance suite of
@@ -883,7 +928,8 @@ Behaviour tests run against every backend through the conformance suite of
 - `request_over_the_payload_limit_fails_before_sending`
 - `request_carries_the_callers_trace_and_uid_to_the_handler`
 - `dropping_a_responder_unanswered_makes_the_caller_time_out` (paused time)
-- `serve_ping_answers_on_the_instance_ping_subject`
+- `serve_ping_answers_on_the_instance_ping_subject` (paused time, checks the uptime)
+- `serve_ping_fails_for_a_global_kind`
 - `failed_requests_are_counted_by_reason` (a local `metrics` recorder)
 
 In-game checks: none of its own. The broker is exercised by the login checks recorded under
@@ -929,20 +975,11 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 
 ## Open questions
 
-1. Building an `Incarnation` from the wire. 013, 025 and 028 carry it as `fixed64` and need the
-   type back; this plan gives only `random()`. Proposed: a `NonZeroU64` field and
-   `Incarnation::new(u64) -> Option<Self>` like `ServerId::new`, with `decode_header` refusing 0
-   through a new `EnvelopeError` variant. Until then the decoder accepts 0 and nothing outside this
-   crate can build one.
-2. `server::PING`. `R.<kind>.{id}.server.ping` is served by every regional kind, but `InstanceRpc`
-   fixes one kind per constant: one constant per kind, or a kind argument for this route? Also,
-   where do `PingReq` and `PingRsp` live, and with which fields? Blocks `catalogue.rs` and
-   `serve_ping`, which 022 and 028 call.
-3. `ReplyStatus` value 0 is `REPLY_STATUS_OK` here, against 010's rule that value 0 is
-   `<ENUM>_NONE` and means unset. A rename keeps number 0, so the lock still passes; which plan
-   wins? 015's `AuditKind` has the same conflict.
-4. A reply status this build does not know: `FailStatus` has no variant for it, and the code
+1. A reply status this build does not know: `FailStatus` has no variant for it, and the code
    reads it as `Internal`. Keep that, or add an `Unknown(i32)` variant?
+2. `PingRsp` has no `int32 retcode = 1`, against 010's rule that every `Rsp` has one; built with
+   the two fields the answer gave, `uptime` named `uptime_ms` by 010's duration rule. Add the
+   retcode (renumbering the other two), or note the exception in 010?
 
 ## Progress
 
