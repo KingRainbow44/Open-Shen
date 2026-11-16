@@ -381,7 +381,11 @@ impl Builder<'_> {
         for value in enumeration.values() {
             let value_name = strip_marker(value.name()).to_owned();
             let rust_name = enum_constant(&proto_name, &value_name);
-            if !seen.insert(rust_name.clone()) {
+            if rust_name.is_empty() {
+                let location = format!("{dotted}.{value_name}");
+                let message = format!("a value of {dotted} is empty once the marker is stripped");
+                diags.error(DiagnosticKind::NameCollision, &location, message);
+            } else if !seen.insert(rust_name.clone()) {
                 let location = format!("{dotted}.{value_name}");
                 let message = format!("two values of {dotted} are both named {rust_name}");
                 diags.error(DiagnosticKind::NameCollision, &location, message);
@@ -462,7 +466,10 @@ impl Builder<'_> {
                 }
             };
             let rust_name = snake_ident(&proto_name);
-            if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
+            if rust_name.is_empty() {
+                let text = format!("a field of {dotted} is empty once the marker is stripped");
+                diags.error(DiagnosticKind::NameCollision, &location, text);
+            } else if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
                 let text = format!("field name `{rust_name}` collides in {dotted}");
                 diags.error(DiagnosticKind::NameCollision, &location, text);
             }
@@ -662,7 +669,10 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
     let mut claim = |path: &[String], location: &str, diags: &mut Diagnostics| {
         let (name, scope) = path.split_last().expect("rust paths are never empty");
         let key = name.trim_start_matches("r#").to_owned();
-        if !scopes.entry(scope.to_vec()).or_default().insert(key) {
+        if key.is_empty() {
+            let text = format!("{location} is empty once the marker is stripped");
+            diags.error(DiagnosticKind::NameCollision, location, text);
+        } else if !scopes.entry(scope.to_vec()).or_default().insert(key) {
             let text = format!("`{}` collides with another item", path.join("::"));
             diags.error(DiagnosticKind::NameCollision, location, text);
         }
@@ -795,6 +805,16 @@ mod tests {
             "message A { message Rsp { option (open_shen.standalone) = true; } }\n\
              message B { message Rsp { option (open_shen.standalone) = true; } }",
         );
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+    }
+
+    #[test]
+    fn a_name_that_is_only_the_marker_is_an_error() {
+        let (_, kinds) = base("message A { uint32 _ = 1; }");
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+        let (_, kinds) = base("message _ { uint32 a = 1; }");
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+        let (_, kinds) = base("enum E { _ = 0; }");
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
     }
 
