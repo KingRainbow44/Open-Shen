@@ -98,6 +98,9 @@ pub(crate) fn validate(manifest: &Manifest, diags: &mut Diagnostics) {
             || digits.parse::<u16>().is_err()
         {
             error(format!("version name `{name}` is not `v` plus digits"));
+        } else if digits.starts_with('0') {
+            // Origin 0 is the server's, and `v072` would share `v72`'s origin.
+            error(format!("version name `{name}` starts its digits with 0"));
         }
         if !names.insert(name) {
             error(format!("version `{name}` is listed twice"));
@@ -275,6 +278,18 @@ mod tests {
             "{}{}",
             version("v72", "7.2", 27, 27, 0),
             version("v71", "7.2", 27, 27, 0)
+        ));
+        assert_eq!(errors(&text).len(), 1);
+    }
+
+    #[test]
+    fn version_names_that_give_the_server_origin_or_repeat_one_are_rejected() {
+        let text = manifest(&version("v0", "7.2", 27, 27, 0));
+        assert_eq!(errors(&text).len(), 1);
+        let text = manifest(&format!(
+            "{}{}",
+            version("v72", "7.2", 27, 27, 0),
+            version("v072", "7.1", 27, 27, 0)
         ));
         assert_eq!(errors(&text).len(), 1);
     }
