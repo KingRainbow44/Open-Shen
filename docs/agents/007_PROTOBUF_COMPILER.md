@@ -513,26 +513,37 @@ pub mod combat_invoke_entry {
   then decodes the inner message with the same numbering's `merge_` function at that reader's
   depth. An argument with no `payload` mapping, or whose message the version lacks, stays `Raw`,
   tagged with the decoding version's origin; an empty `Raw` gets origin 0, since it carries no
-  numbering. A malformed inner payload fails the whole decode (agent).
+  numbering. A malformed inner payload fails the whole decode (agent). A version that keeps the
+  selector but not the payload field decodes the selector as an empty payload of that argument,
+  typed when mapped, as if the bytes were absent.
+- A later chunk of the same message that carries the selector without the payload, with the
+  argument the payload already has, keeps the payload, as proto3 keeps a `bytes` field a chunk
+  leaves out. The same chunk with another argument is Open questions 3.
 - `Raw` bytes keep the sender's numbering, so they are delivered only to receivers on the same
   version (human: "Drop for other-version receivers"). A version codec leaves out every entry
   that is not `deliverable_to` its own origin: a repeated field skips the entry, a map skips the
-  entry, a singular or oneof field is written as absent, `len_` skips the same entries, and each
-  one left out is counted in `encode_drops`. Same-version receivers still get the raw bytes
-  unchanged; an empty `Raw` is deliverable everywhere.
+  entry, a singular, oneof or payload field is written as absent (a typed payload whose message
+  is not deliverable writes no bytes, its selector stays), `len_` skips the same entries, and
+  each one left out is counted in `encode_drops`, also inside a typed payload whose inner encode
+  then writes nothing. Same-version receivers still get the raw bytes unchanged; an empty `Raw`
+  is deliverable everywhere.
 - `Packet::encode_base` and `decode_base` keep `origin`, so a `Raw` entry still names the version
   it was decoded under after the tunnel: the base codec writes it as varint field
   `MAX_FIELD_NUMBER` of the payload-bearing message, last, only for a non-empty `Raw` with a
   non-zero origin. `decode_base` keeps a payload read with an origin as `Raw`, since its bytes are
-  in that version's numbering. Version codecs never write it and ignore it on decode.
+  in that version's numbering and a typed variant has no origin to keep. An origin above
+  `u16::MAX` fails the decode with `DecodeError::InvalidOrigin` (006). Version codecs never write
+  it and ignore it on decode.
 - `to_dynamic` puts a `Value::Payload` in the payload's slot and leaves the selector's slot `None`
   (006). A version's descriptor set lists only the mappings whose message that version has.
-- `payload_by` belongs on an implicit `bytes` field outside a oneof and must name an implicit
-  enum sibling outside a oneof; a message holds at most one, since the base origin has one field
-  number; a `command` or `standalone` message holds none, since a top-level message has nowhere
-  to be left out (agent). Every `payload` must name a Base or Shared message, and a version that
+- `payload_by` must name a singular enum sibling, every `payload` must name a Base or Shared
+  message, two constants of one number (`allow_alias`) cannot both name one, and a version that
   keeps the payload field must keep its selector (`PayloadInvalid`). A variant named `Raw`, or two
   constants with one camel name, is `NameCollision`.
+- Until Open questions 2 is settled the compiler also refuses with `PayloadInvalid` a payload
+  field that is not an implicit `bytes` outside a oneof, a selector that is not an implicit enum
+  outside a oneof, a second `payload_by` in one message, and a `payload_by` on a `command` or
+  `standalone` message.
 - The gate counts the `Raw` entries it forwards per argument, which is the list of mappings the
   base schema still lacks (008), and reads the drops per receiver version from
   `Version::encode_drops` (027).
@@ -907,6 +918,7 @@ Compiler unit tests run on inline schemas through the in-memory resolver:
 - `fields_colliding_after_snake_case_are_an_error`
 - `enum_prefix_is_stripped_unless_it_leaves_a_leading_digit`
 - `payload_naming_a_missing_message_is_an_error`
+- `payload_on_two_aliases_of_one_number_is_an_error`
 - `payload_by_on_a_command_or_twice_in_one_message_is_an_error`
 - `payload_variants_are_the_camel_cased_constants_of_each_mapped_value`
 - `version_keeping_a_payload_without_its_selector_is_an_error`
@@ -958,6 +970,12 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `payload_decoded_from_one_version_re_encodes_with_the_other_versions_numbers`
 - `empty_default_payload_writes_nothing`
 - `payload_and_selector_are_written_in_field_order`
+- `shared_payload_message_is_written_in_its_one_numbering_in_every_version`
+- `entity_id_left_out_of_an_otherwise_empty_payload_is_counted_on_both_paths`
+- `raw_payload_from_another_version_inside_a_typed_payload_is_left_out`
+- `selector_only_chunk_keeps_the_earlier_payload`
+- `version_without_the_payload_field_decodes_the_selector_as_an_empty_payload`
+- `base_origin_wider_than_16_bits_fails_the_decode`
 - `remapped_encoder_counts_left_out_ids_and_raw_entries`
 - `shared_message_uses_one_numbering_in_every_version`
 - `recursive_message_round_trips`
@@ -1044,6 +1062,20 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
    Does that fit "prost only in admin", given protox was accepted as build-time only?
    Alternative: a hand-written proto3 parser of about 1 500 lines in the compiler, so no binary
    ever links prost.
+2. Payload placement. The rules above say only that `payload_by` names a singular enum sibling.
+   The compiler refuses the shapes the codecs do not handle: an `optional` selector (is an
+   argument of 0 then written, and how does presence survive the selector leaving the struct?),
+   a selector or payload in a oneof, a payload that is not implicit `bytes`, two payloads in one
+   message (the base origin is one field, `MAX_FIELD_NUMBER`; which number would the second
+   take?), and a payload on a `command` or `standalone` message (a top-level message has no
+   enclosing field to leave out under the delivery rule: drop only the payload, or refuse the
+   packet?). Recommended: keep refusing them until a real schema needs one, since
+   `CombatInvokeEntry` and `AbilityInvokeEntry` fit.
+3. A later chunk carrying the selector with another argument and no payload. proto3 keeps the
+   earlier bytes and re-reads them under the new argument, but a typed payload no longer holds
+   its bytes: re-encode it in the decoding numbering and decode that, or start an empty payload
+   of the new argument, as the decoders do now? Recommended: the empty payload, since no client
+   splits a payload-bearing message.
 
 ## Progress
 
@@ -1115,3 +1147,16 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   keeps a payload carrying an origin as `Raw`.
 - Still open: `runtime.rs`, `install_schema` and `Version::load_schema` (Open questions 1), and
   with them the shared correlation view, so the `correlate.rs` task stays unticked.
+- [11-16-2026] (13:40:00) Review fixes on `feat/protobuf-payloads`. An id or `Raw` entry left out
+  inside a typed payload whose inner encode writes nothing is now counted in the compiled codecs,
+  as the reflective path did. The delivery rule now applies in payload position on both paths. A
+  chunk carrying only the payload's current argument keeps the payload, a version without the
+  payload field decodes the selector as an empty typed payload as the reflective path did, a base
+  origin above `u16::MAX` fails with the new `DecodeError::InvalidOrigin`, and a second `payload`
+  on an aliased number is `PayloadInvalid`. Fixture `PayloadNode` (its own payload message, no
+  payload field in `v98`) covers them; the new tests were seen failing first. The placement
+  rules the previous entry called agent decisions are Open questions 2.
+- Build time: a clean debug build of `open-shen-proto-base` and `open-shen-proto-v72`, in a fresh
+  target directory with every dependency built from scratch, took 55.6 s, 62 s and 57.1 s in
+  three runs, with other agents' builds sharing the machine: at the 60 s budget, not under it.
+  The ported protocol carries no `payload_by` yet (008), so this build emits no payload codecs.

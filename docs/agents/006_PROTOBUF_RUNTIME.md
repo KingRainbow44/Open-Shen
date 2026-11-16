@@ -398,15 +398,18 @@ Payload fields (007's embedded payloads):
   argument; the selector's own slot stays `None` (agent). `encode_dynamic` writes the selector
   from the payload value, and `merge_dynamic` folds the selector it reads into it, whichever
   arrives first. The inner message decodes at the payload's nested depth. An empty `Raw` decodes
-  with origin 0, since it carries no numbering.
+  with origin 0, since it carries no numbering. A later chunk carrying only the selector, with the
+  argument the payload already has, leaves the payload as it is (007).
 - `PayloadDescriptor::messages` lists only the mappings whose message the set's numbering has.
   Any other argument decodes as `Raw`, and a typed payload for it writes no bytes.
 - Under a version numbering (`origin` non-zero), a message value holding a non-empty `Raw` from
   another origin is left out where it sits (a list skips it, a map skips the entry, a singular or
-  oneof field is written as absent) and counted in `raw_entries`. Under the base numbering
+  oneof field is written as absent, a typed payload writes no bytes) and counted in
+  `raw_entries`. Under the base numbering
   (`origin` 0) nothing is left out, and a non-empty `Raw`'s non-zero origin is written as varint
   field `MAX_FIELD_NUMBER` of its message and read back; a payload read with an origin stays
-  `Raw`, since its bytes are in that version's numbering.
+  `Raw`, since its bytes are in that version's numbering, and an origin above `u16::MAX` fails
+  the decode (`InvalidOrigin`).
 
 ```rust
 /// One version's live overrides; generated as a `static` in each version crate.
@@ -553,6 +556,8 @@ pub enum DecodeError {
     RecursionLimit { limit: u32 },
     #[error("entity id field {field} has a category above 31")]
     InvalidEntityId { field: u32 },
+    #[error("payload origin {origin} does not fit 16 bits")]
+    InvalidOrigin { origin: u64 },
 }
 ```
 
