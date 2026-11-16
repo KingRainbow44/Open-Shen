@@ -1,0 +1,147 @@
+use std::fmt::Display;
+use std::sync::Arc;
+
+use mlua::{FromLua, Table};
+use open_shen_types::{Vec2, Vec3};
+
+use crate::error::LuaError;
+
+/// A Lua table read into Rust, errors naming the chunk and a field path like `gadgets[3].pos`.
+pub struct TableReader {
+    table: Table,
+    chunk: Arc<str>,
+    field: String,
+}
+
+impl TableReader {
+    pub(crate) fn root(table: Table, chunk: &str) -> Self {
+        Self {
+            table,
+            chunk: chunk.into(),
+            field: String::new(),
+        }
+    }
+
+    pub fn req<T: FromLua>(&self, key: &str) -> Result<T, LuaError> {
+        self.opt(key)?.ok_or_else(|| self.error(key, "missing"))
+    }
+
+    pub fn opt<T: FromLua>(&self, key: &str) -> Result<Option<T>, LuaError> {
+        self.table
+            .raw_get::<Option<T>>(key)
+            .map_err(|cause| self.error(key, cause))
+    }
+
+    /// Absent is false.
+    pub fn flag(&self, key: &str) -> Result<bool, LuaError> {
+        Ok(self.opt(key)?.unwrap_or(false))
+    }
+
+    /// Absent axes are 0.
+    pub fn vec3(&self, key: &str) -> Result<Vec3, LuaError> {
+        self.child(key)?
+            .ok_or_else(|| self.error(key, "missing"))?
+            .as_vec3()
+    }
+
+    pub fn child(&self, key: &str) -> Result<Option<TableReader>, LuaError> {
+        Ok(self.opt::<Table>(key)?.map(|table| Self {
+            table,
+            chunk: self.chunk.clone(),
+            field: self.field_path(key),
+        }))
+    }
+
+    /// Array part, in order; absent is empty.
+    pub fn list(&self, key: &str) -> Result<Vec<TableReader>, LuaError> {
+        let Some(array) = self.child(key)? else {
+            return Ok(Vec::new());
+        };
+        let mut items = Vec::new();
+        for index in 1..=array.table.raw_len() {
+            let table = array
+                .table
+                .raw_get::<Table>(index)
+                .map_err(|cause| array.error_at(&array.item_path(index), cause))?;
+            items.push(Self {
+                table,
+                chunk: self.chunk.clone(),
+                field: array.item_path(index),
+            });
+        }
+        Ok(items)
+    }
+
+    /// Absent is empty.
+    pub fn ids<T: From<u32>>(&self, key: &str) -> Result<Vec<T>, LuaError> {
+        Ok(self.array::<u32>(key)?.into_iter().map(T::from).collect())
+    }
+
+    /// Array part, in order; absent is empty.
+    pub(crate) fn array<T: FromLua>(&self, key: &str) -> Result<Vec<T>, LuaError> {
+        let Some(array) = self.child(key)? else {
+            return Ok(Vec::new());
+        };
+        let mut values = Vec::new();
+        for index in 1..=array.table.raw_len() {
+            let value = array
+                .table
+                .raw_get::<T>(index)
+                .map_err(|cause| array.error_at(&array.item_path(index), cause))?;
+            values.push(value);
+        }
+        Ok(values)
+    }
+
+    pub(crate) fn vec3_or_zero(&self, key: &str) -> Result<Vec3, LuaError> {
+        match self.child(key)? {
+            Some(axes) => axes.as_vec3(),
+            None => Ok(Vec3::ZERO),
+        }
+    }
+
+    /// `y` comes from `y_key`: scene tables write `{ x, z }`, region point arrays `{ x, y }`.
+    pub(crate) fn vec2_or_zero(&self, key: &str, y_key: &str) -> Result<Vec2, LuaError> {
+        match self.child(key)? {
+            Some(axes) => axes.as_vec2(y_key),
+            None => Ok(Vec2::default()),
+        }
+    }
+
+    pub(crate) fn as_vec3(&self) -> Result<Vec3, LuaError> {
+        Ok(Vec3::new(self.axis("x")?, self.axis("y")?, self.axis("z")?))
+    }
+
+    pub(crate) fn as_vec2(&self, y_key: &str) -> Result<Vec2, LuaError> {
+        Ok(Vec2::new(self.axis("x")?, self.axis(y_key)?))
+    }
+
+    pub(crate) fn error(&self, key: &str, message: impl Display) -> LuaError {
+        self.error_at(&self.field_path(key), message)
+    }
+
+    fn axis(&self, key: &str) -> Result<f32, LuaError> {
+        Ok(self.opt(key)?.unwrap_or(0.0))
+    }
+
+    fn error_at(&self, field: &str, message: impl Display) -> LuaError {
+        LuaError::Extract {
+            path: self.chunk.to_string(),
+            field: field.to_owned(),
+            message: message.to_string(),
+        }
+    }
+
+    fn field_path(&self, key: &str) -> String {
+        if self.field.is_empty() {
+            key.to_owned()
+        } else {
+            format!("{}.{key}", self.field)
+        }
+    }
+
+    /// 1-based, as the script author counts.
+    fn item_path(&self, index: usize) -> String {
+        format!("{}[{index}]", self.field)
+    }
+}

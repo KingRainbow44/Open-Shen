@@ -164,8 +164,8 @@ pub enum PackError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{} resource errors; first: {}", .0.len(), .0[0])]
 pub struct LoadError(pub Vec<PackError>);
+// Display: "{n} resource errors; first: {error}", or "0 resource errors" when empty.
 ```
 
 `Json` is built from `serde_json::Error::line()` and `column()`, so a broken row points at its place
@@ -311,10 +311,10 @@ A pack of another format major is server startup behaviour, covered by
 
 ## Tasks
 
-- [ ] Add `serde`, `serde_json`, `toml`, `thiserror`, `tracing` to `[workspace.dependencies]` in
+- [x] Add `serde`, `serde_json`, `toml`, `thiserror`, `tracing` to `[workspace.dependencies]` in
   sorted position.
-- [ ] `config.rs`, `manifest.rs` with `PACK_FORMAT`; manifest tests first.
-- [ ] `error.rs`; `json.rs` helpers; error-context tests against tiny inline fixtures.
+- [x] `config.rs`, `manifest.rs` with `PACK_FORMAT`; manifest tests first.
+- [x] `error.rs`; `json.rs` helpers; error-context tests against tiny inline fixtures.
 - [ ] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
 - [ ] `load.rs`: `ResourcePack::load` with area threads and error collection; the collection and
   dangling-reference tests.
@@ -326,3 +326,31 @@ A pack of another format major is server startup behaviour, covered by
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (06:25:15) Reader built: config, manifest pin, `PackDir`, JSON helpers, errors,
+  manifest-only fixture. `load.rs` waits for 017's `Area` and area tables (017's `area.rs` task
+  builds it "with 016's `ResourcePack`"), and with it `errors_from_every_area_are_collected_before_failing`,
+  `a_dangling_reference_is_counted_and_does_not_fail_the_load`,
+  `the_minimal_fixture_pack_loads_every_area` and the in-game item on the `load.rs` entry.
+  `a_duplicate_row_key_reports_the_file_row_and_key` needs 017's `Table::from_rows`. The real
+  pack test waits for a pack from 018. `read_dir` keys each file by its file name with the
+  `.json` extension. `PackDir::manifest()` added so `ResourcePack` can take the manifest.
+- [11-16-2026] (06:31:47) Review fixes. `PackDir` refuses relative paths with a root, prefix or
+  `..` component (`Io`, `InvalidInput`) in `read`, `exists` and `read_dir`; `read_dir("")` reads
+  the pack root instead of the filesystem root. `open` reports a path that is a file or fails
+  with another I/O error as `Io`, keeping `Missing` for not-found only. `read_dir` reports a
+  `*.json` name that is not UTF-8 instead of skipping it. Manifest errors prefix the message
+  with the line and column. `PackDir::manifest()` stays `pub` until `load.rs` calls it, since
+  an unused `pub(crate)` fails the dead code lint. Fixture task unticked: the fixture holds only
+  the manifest until 017 adds tables. Still open, for the plan owner: whether `read_dir` takes
+  `Presence` (018's format 1.0 packs have no `Server/<Area>/<Kind>/` directories), whether
+  `LoadError` keeps its public field given its `Display` panics when empty, and where the in-game
+  item lives until `load.rs` exists.
+- [11-16-2026] (07:10:00) Cross-branch critique. `LoadError`'s `Display` is hand-written so an
+  empty list prints `0 resource errors` instead of panicking on `.0[0]`; the public field stays,
+  since 030 and the plan name it. `ResourcePack`, `ResourcePack::load` and `scripts_root()` still
+  wait for 017's `Area` (016 and 017 depend on each other; the plan owner decides which lands the
+  first `Area`). 019's `ScriptCache::preload` takes a `&Path`, so the Lua crate is not blocked;
+  only 030's wiring is, and `PackDir::scripts_root()` returns the same path meanwhile.
