@@ -59,7 +59,8 @@ stamina, spring volume and climate (042_WORLD_COMBAT_PROPS); friends, show lists
   without the `RETCODE_` prefix (`Retcode::OPEN_STATE_NOT_OPEN`).
 - 003_TYPES (assumed): `Uid`, `Guid`, `UnixMillis`, `Retcode`, `AvatarId`, `ItemId`, `ItemCount`,
   `QuestId`, `MainQuestId`, `RewardId`.
-- 017_RESOURCES_TABLES: `ResourcePack`, `reward::items`. Rows this plan adds are listed under Data.
+- 017_RESOURCES_TABLES: `ResourcePack`, `Table`, `PlayerLevelRow`, `reward::items`. Rows this plan
+  adds are listed under Data.
 - 042_WORLD_COMBAT_PROPS: drains and saves `Stamina` and keeps the limit it gets from
   `StaminaLimitChanged`. 043_WORLD_COMBAT_DAMAGE: `add_server_buff(.., duration)` takes
   `AddServerBuff.secs`.
