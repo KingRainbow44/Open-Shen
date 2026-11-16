@@ -488,18 +488,18 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 
 ## Tasks
 
-- [ ] `tag.rs` and `migrate.rs`: tests first, then `PersistScope`, `check_tag`, `SchemaVersion`,
+- [x] `tag.rs` and `migrate.rs`: tests first, then `PersistScope`, `check_tag`, `SchemaVersion`,
   `MigrationStep`, `migrate`, `MigrateError`.
-- [ ] `mod.rs`: registry tests, then `PersistEntry`, `PersistRegistry`, `Registrar::persist`.
-- [ ] `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
-- [ ] Test entries (`Level`, `Bag`, `Links`) in a shared `#[cfg(test)]` module.
-- [ ] `save.rs`: snapshot and dirty tests, then `SaveCx`, `DirtyCx`, the `changed_on_*` helpers,
+- [x] `mod.rs`: registry tests, then `PersistEntry`, `PersistRegistry`, `Registrar::persist`.
+- [x] `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
+- [x] Test entries (`Level`, `Bag`, `Links`) in a shared `#[cfg(test)]` module.
+- [x] `save.rs`: snapshot and dirty tests, then `SaveCx`, `DirtyCx`, the `changed_on_*` helpers,
   `SaveCursor`, `snapshot`, `needs_save`, `mark_dirty`.
-- [ ] `load.rs`: fix-up, claim, atomicity and migration tests, then `LoadCx`, `restore_player`,
+- [x] `load.rs`: fix-up, claim, atomicity and migration tests, then `LoadCx`, `restore_player`,
   `restore_into`.
-- [ ] `moving.rs`: tests, then `extract_player`.
-- [ ] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
-- [ ] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
+- [x] `moving.rs`: tests, then `extract_player`.
+- [x] `Registry` wrappers with the hook-order tests (020's `plugin.rs`).
+- [x] Add the in-game items to `crates/open-shen-ecs/src/persist/INDEX.md`; run the full gate.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
   tag is planned in the owning crate only if a save stalls its world task.
@@ -507,3 +507,17 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-16-2026] (11:13:45) M1 slice built: every task above except the snapshot timing, which waits
+  on 055. Choices the design left open: a tag word is lowercase ASCII letters and digits;
+  `finish` checks the step count, not that each step's `from` counts 1, 2, ...; `migrate` runs
+  steps by position and names `from` only in `MigrateError::Step`; a stored schema 0 is
+  `ZeroVersion`; `LoadCx::object` maps a guid already in the world to `ForeignObject` and a
+  non-player root to `PartError::Invalid`, since `ids::spawn_object` takes only player owners;
+  `SaveCx::guid_of` is `Unsaved` for an entity without `ObjectGuid` and `ForeignObject` for one
+  outside the root's tree; `PreservedComponents` is inserted only when it has blobs; the persist
+  names go in the prelude. Open: group and home roots cannot own objects until `spawn_object`
+  accepts them (046, 052); removing a saved component from the root or an object leaves no tick,
+  so it is not seen as a change.
