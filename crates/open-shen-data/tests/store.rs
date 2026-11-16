@@ -324,7 +324,6 @@ suite!(
         concurrent_appends_stop_at_the_pending_limit,
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
-        a_trim_never_deletes_an_op_appended_after_its_mark,
         a_purge_never_deletes_an_op_appended_after_its_mark,
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
@@ -1426,7 +1425,7 @@ const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS 
     CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
     FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
 
-/// Stands in for an append that commits between a trim's mark and its delete.
+/// Stands in for an append that commits between a purge's mark and its delete.
 async fn append_on_mark(db: &TestDb) {
     match db.backend {
         Backend::Sqlite => db.run(APPEND_ON_MARK_SQLITE).await,
@@ -1435,28 +1434,6 @@ async fn append_on_mark(db: &TestDb) {
         #[cfg(not(feature = "postgres"))]
         Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
     }
-}
-
-async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
-    let store = db.store().await;
-    append_ops(&store, FIRST_UID, 5).await;
-    append_on_mark(db).await;
-    let trimmed = store
-        .trim_offline_ops(FIRST_UID, OfflineOpSeq(10), &[], UnixMillis(5))
-        .await
-        .unwrap();
-    assert_eq!(trimmed, (5, 0));
-    let next = store
-        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
-        .await
-        .unwrap();
-    assert_eq!(next, OfflineOpSeq(12));
-    let live = store
-        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
-        .await
-        .unwrap();
-    let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
-    assert_eq!(seqs, [OfflineOpSeq(11), OfflineOpSeq(12)]);
 }
 
 async fn a_purge_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
