@@ -162,6 +162,7 @@ pub(crate) fn new_env(lua: &Lua, env_meta: &Table, bind_require: &Function) -> m
     let env = lua.create_table()?;
     env.set_metatable(Some(env_meta.clone()))?;
     env.raw_set("require", bind_require.call::<Function>(env.clone())?)?;
+    env.raw_set("_G", env.clone())?;
     Ok(env)
 }
 
@@ -257,6 +258,29 @@ mod tests {
         assert_eq!(b.opt::<Value>("seen_function").unwrap(), None);
         let globals = vm.lua().globals();
         assert_eq!(globals.raw_get::<Value>("leaked").unwrap(), Value::Nil);
+    }
+
+    #[test]
+    fn underscore_g_and_the_environment_metatable_stay_inside_one_group() {
+        let mut vm = test_vm(&[
+            (
+                "Gadget/a.lua",
+                "_G.leaked = 1\n\
+                 hidden = getmetatable(_ENV) == false\n\
+                 locked = not pcall(setmetatable, _ENV, {})",
+            ),
+            ("Gadget/b.lua", "seen = leaked"),
+        ]);
+        let a = vm
+            .load_chunk(ChunkKey::Gadget("a".into()), "Gadget/a.lua")
+            .unwrap();
+        let b = vm
+            .load_chunk(ChunkKey::Gadget("b".into()), "Gadget/b.lua")
+            .unwrap();
+        assert_eq!(a.req::<i64>("leaked").unwrap(), 1);
+        assert!(a.req::<bool>("hidden").unwrap());
+        assert!(a.req::<bool>("locked").unwrap());
+        assert_eq!(b.opt::<Value>("seen").unwrap(), None);
     }
 
     #[test]

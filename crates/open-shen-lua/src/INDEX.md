@@ -21,7 +21,8 @@ only loads bytecode from memory.
 - `extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path.
 - `lib.rs`: Re-exports, `mlua` included.
 - `sandbox.rs`: `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`, the trimmed standard library,
-  `math.pow`, `os.time`, `os.clock`, `print`, and per-environment `require`.
+  `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, and per-environment
+  `require` and `_G`.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
   chunk environments, `condition` and `action` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters

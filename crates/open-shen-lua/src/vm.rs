@@ -74,6 +74,7 @@ impl Vm {
             let lua = sandbox::new_state(sandbox)?;
             let env_meta = lua.create_table()?;
             env_meta.raw_set("__index", lua.globals())?;
+            env_meta.raw_set("__metatable", false)?;
             let bind_require = sandbox::require_binder(&lua, cache.clone())?;
             lua.set_named_registry_value(ENVS_REGISTRY, lua.create_table()?)?;
             let hook_budget = budget.clone();
