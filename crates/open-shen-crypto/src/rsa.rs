@@ -489,6 +489,31 @@ mod tests {
     }
 
     #[test]
+    fn exchange_rejects_a_rand_key_shorter_than_the_server_key() {
+        let keys = test_keys();
+        let public = keys.server_public();
+        // Stripped of a leading zero and left-padded back, a ciphertext still decrypts.
+        let ciphertext = (0u64..)
+            .map(|n| {
+                let em = encoded_message(&[0, 2], 8, &n.to_be_bytes());
+                STANDARD
+                    .decode(raw_rand_key(&public, &em))
+                    .expect("own base64")
+            })
+            .find(|ciphertext| ciphertext[0] == 0)
+            .expect("some ciphertext starts with a zero byte");
+        let full = keys.exchange_seed(KeyId(2), &STANDARD.encode(&ciphertext), ServerSeed(1));
+        assert!(full.is_ok());
+
+        let short = STANDARD.encode(&ciphertext[1..]);
+        let result = keys.exchange_seed(KeyId(2), &short, ServerSeed(1));
+        assert!(matches!(
+            result,
+            Err(CryptoError::Rsa(rsa::Error::Decryption))
+        ));
+    }
+
+    #[test]
     fn exchange_checks_the_pkcs1_padding_explicitly() {
         let keys = test_keys();
         let public = keys.server_public();
