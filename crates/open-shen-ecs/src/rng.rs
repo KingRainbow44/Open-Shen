@@ -23,7 +23,8 @@ impl WorldRng {
 
     /// Unbiased value in `0..bound` (widening multiply with rejection); 0 when `bound` is 0.
     pub fn below(&mut self, bound: u32) -> u32 {
-        self.below_u64(u64::from(bound)) as u32
+        let value = self.below_u64(u64::from(bound));
+        u32::try_from(value).expect("below_u64 stays under a u32 bound")
     }
 
     /// Returns the start of an empty range instead of panicking.
@@ -33,7 +34,8 @@ impl WorldRng {
             return start;
         }
         let span = u64::from(end - start) + 1;
-        start + self.below_u64(span) as u32
+        let offset = self.below_u64(span);
+        start + u32::try_from(offset).expect("offset stays under end - start + 1")
     }
 
     /// False when `denominator` is 0.
@@ -61,9 +63,11 @@ impl WorldRng {
         }
         let threshold = bound.wrapping_neg() % bound;
         loop {
-            let product = u128::from(self.next_u64()) * u128::from(bound);
-            if product as u64 >= threshold {
-                return (product >> 64) as u64;
+            let value = self.next_u64();
+            // `wrapping_mul` is the low half of the widening product.
+            if value.wrapping_mul(bound) >= threshold {
+                let high = (u128::from(value) * u128::from(bound)) >> 64;
+                return u64::try_from(high).expect("the high half of a u64 product fits a u64");
             }
         }
     }
