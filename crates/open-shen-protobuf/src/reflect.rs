@@ -786,7 +786,7 @@ mod tests {
         ];
         let target = vec![FieldDescriptor {
             entity_id: true,
-            mask: Some(Mask::new(&[MaskStep::Add(5)])),
+            mask: Some(Mask::new(&[MaskStep::Sub(6)])),
             ..field("entity_id", 1, K::UInt32, R::Implicit)
         }];
         DescriptorSet {
@@ -931,21 +931,29 @@ mod tests {
         );
     }
 
+    fn v21(set: &DescriptorSet) -> Numbering<'_> {
+        Numbering {
+            set,
+            entity_id_shift: Some(21),
+            origin: 21,
+        }
+    }
+
+    fn target(id: u32) -> DynamicMessage {
+        DynamicMessage {
+            fields: vec![Some(Value::U32(id))],
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn dynamic_encode_shifts_the_entity_id_before_masking() {
         let set = set();
-        let v21 = Numbering {
-            set: &set,
-            entity_id_shift: Some(21),
-            origin: 21,
-        };
-        let target = |id| DynamicMessage {
-            fields: vec![Some(Value::U32(id))],
-            ..Default::default()
-        };
+        let v21 = v21(&set);
 
+        // Sub(6) borrows into the category bits, so the two orders give different bytes.
         let wire = encode(&v21, TARGET, &target(0x0800_0001));
-        assert_eq!(wire, [0x08, 0x86, 0x80, 0x80, 0x01]);
+        assert_eq!(wire, [0x08, 0xfb, 0xff, 0x7f], "0x0020_0001 - 6");
         assert_eq!(merge(&v21, TARGET, &wire), Ok(target(0x0800_0001)));
 
         assert_eq!(
