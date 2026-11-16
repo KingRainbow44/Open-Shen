@@ -23,6 +23,7 @@ touch the OS.
   - [ ] **In-game:** log in fresh; the gate log shows the first frame after `GetPlayerTokenRsp`
     decoding under the session pad, and the avatar spawns.
 - `pad.rs`: `XorPad`, the 4096-byte XOR pad applied to every frame, offset reset per message.
+- `password.rs`: Argon2id `hash_password` and `verify_password` over PHC strings.
 - `rsa.rs`: `RsaKeys` (key directory loading, `seal_region`, `exchange_seed`, `encrypt_to_server`,
   `sign_server`), `verify_server`, and `PasswordKey` for sdk passwords.
   - [ ] **In-game:** with the default `keys_dir` and the patched 7.2 client, start the client
