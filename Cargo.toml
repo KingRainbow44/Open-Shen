@@ -11,9 +11,12 @@ publish = false
 [workspace.dependencies]
 argon2 = "0.6.0"
 base64 = "0.23"
+open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-types = { path = "crates/open-shen-types" }
 rand = "0.10.4"
 rsa = { version = "0.10.0", features = ["pkcs1v15"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2"
+tracing = "0.1"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
