@@ -255,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dangling_reference_is_counted_and_does_not_fail_the_load() {
+    fn a_dangling_reference_is_counted() {
         let mut resources = ResourcePack::for_tests("7.2.0");
         let avatars = vec![
             avatar(10000901, 901, 11101),

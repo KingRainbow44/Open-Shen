@@ -194,6 +194,28 @@ fn a_duplicate_row_key_reports_the_file_row_and_key() {
 }
 
 #[test]
+fn a_dangling_reference_does_not_fail_the_load() {
+    let temp = TempPack::new(
+        "dangling",
+        &[(
+            "ExcelBinOutput/AvatarExcelConfigData.json",
+            Some(r#"[{"id": 10000901, "skillDepotId": 999, "initialWeapon": 11999}]"#),
+        )],
+    );
+
+    let resources = temp.load().unwrap();
+
+    let avatar = resources.avatar().avatars.get(AvatarId(10000901)).unwrap();
+    assert!(
+        !resources
+            .avatar()
+            .skill_depots
+            .contains(avatar.skill_depot_id)
+    );
+    assert!(!resources.weapon().weapons.contains(avatar.initial_weapon));
+}
+
+#[test]
 #[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_loads_without_errors() {
     let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
