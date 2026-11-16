@@ -808,7 +808,23 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 4. The human answer on 023's client IP sets the order `CF-Connecting-IP` from a trusted proxy,
    then the `X-Forwarded-For` hop per a trusted proxy count, then the peer. This plan has only
    `trust_forwarded: bool` and still takes the first hop. Does dispatch follow the same order,
-   with which config keys (sdk's, shared?), and does one `client_ip` serve both servers?
+   with which config keys (sdk's, shared?), and does one `client_ip` serve both servers? Until
+   then, behind a proxy that appends to `X-Forwarded-For` (nginx's `$proxy_add_x_forwarded_for`)
+   the first hop is the client's own text, so `X-Forwarded-For: 127.0.0.1` passes the example
+   `allow_ips` and skips a stop window; only a replacing proxy (038's Caddy) is safe.
+5. `choose` counts a pick against `max` through `pending`, and only the gate's next beat clears
+   it, so `max - online` unauthenticated `GET /query_cur_region` calls per beat interval make a
+   capped gate look full and real clients get "No gate available"; each call also costs two RSA
+   private key operations. 001 principle 3 puts rate limits on by default, but this plan names
+   none. Should the cap check use `online` only (with `pending` kept for ordering), should
+   `pending` age out before the next beat, and what limit (per address, needing question 4's
+   client IP, or global, with which config keys) guards the route?
+6. A gate reports liveness and load twice: to node through `ServerHeartbeatReq` (`028_NODE`,
+   `ServerStatus`, expiry by `server_ttl_ms`, least `current + optimistic` with ties to the
+   lowest id) and to dispatch through `GateHeartbeatNotify` (`GateState`, expiry at three
+   self-reported intervals, least `online + pending` with random ties). The two tables can
+   disagree on whether a gate is alive. Keep both, or have dispatch read node's list and drop
+   `GateHeartbeatNotify`?
 
 ## Progress
 
@@ -852,3 +868,8 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
     (`commits.md` forbids rebasing a branch this agent did not create).
   - Deviation: dev-only `tower` (`ServiceExt::oneshot` in `tests/dispatch.rs`), already in the
     lock through `axum`, is not in the checked crate list above.
+- [11-16-2026] (15:22:18) Cross-branch critique. `trust_forwarded`'s doc now says the proxy must
+  replace `X-Forwarded-*`, never append. Open questions 4 (the spoofable first hop), 5 (`pending`
+  exhaustion and the missing rate limit) and 6 (gate liveness reported to node and to dispatch)
+  carry the rest; none is built, since each needs a design answer. Transport's crypto dependency
+  stays as built, pending open question 3.
