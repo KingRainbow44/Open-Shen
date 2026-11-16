@@ -1,4 +1,4 @@
-//! Golden vectors computed by running Starlight's own Ec2b and MT19937-64 code.
+//! Golden vectors; the pads match Starlight's code, the blobs use our domain, not Starlight's.
 
 use open_shen_crypto::{Ec2b, Mt19937_64, SessionSeed, session_pad};
 use rsa::sha2::{Digest, Sha256};
