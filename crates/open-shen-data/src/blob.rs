@@ -76,11 +76,18 @@ impl SealedBlob {
     }
 
     fn decompress_into(&self, declared: u32, out: &mut impl Write) -> Result<(), BlobError> {
-        let decoder = zstd::stream::Decoder::new(&self.0[HEADER_LEN..])?;
-        // One byte past `declared` proves a mismatch without inflating a bomb.
-        let actual = io::copy(&mut decoder.take(u64::from(declared) + 1), out)? as usize;
-        if actual != declared as usize {
-            return Err(BlobError::LengthMismatch { declared, actual });
+        let mut decoder = zstd::stream::Decoder::new(&self.0[HEADER_LEN..])?;
+        // One byte past `declared` proves a mismatch without inflating a bomb into `out`.
+        let mut actual = io::copy(&mut (&mut decoder).take(u64::from(declared) + 1), out)?;
+        if actual > u64::from(declared) {
+            let rest = (MAX_UNCOMPRESSED as u64 + 1).saturating_sub(actual);
+            actual += io::copy(&mut decoder.take(rest), &mut io::sink())?;
+        }
+        if actual != u64::from(declared) {
+            return Err(BlobError::LengthMismatch {
+                declared,
+                actual: actual as usize,
+            });
         }
         Ok(())
     }
@@ -129,7 +136,11 @@ pub enum BlobError {
         limit: usize,
     },
     #[error("blob decompressed to {actual} bytes, header says {declared}")]
-    LengthMismatch { declared: u32, actual: usize },
+    LengthMismatch {
+        declared: u32,
+        /// Counted to `MAX_UNCOMPRESSED + 1` at most, so a bomb reads as one byte over.
+        actual: usize,
+    },
     #[error("zstd: {0}")]
     Zstd(#[from] io::Error),
 }
@@ -239,6 +250,36 @@ mod tests {
         assert!(matches!(
             blob.open(BlobKind::Player).unwrap_err(),
             BlobError::Truncated
+        ));
+    }
+
+    #[test]
+    fn a_payload_longer_than_declared_reports_its_real_length() {
+        let mut bytes = SealedBlob::seal(BlobKind::Player, &[1; 100]).unwrap().0;
+        bytes[8..12].copy_from_slice(&9u32.to_le_bytes());
+        let error = SealedBlob::from_stored(bytes)
+            .verify(BlobKind::Player)
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            BlobError::LengthMismatch {
+                declared: 9,
+                actual: 100
+            }
+        ));
+    }
+
+    #[test]
+    fn a_bomb_is_counted_only_to_one_byte_past_the_limit() {
+        let mut bytes = header_with(1, 9);
+        let bomb = zstd::stream::encode_all(&vec![0; MAX_UNCOMPRESSED + 4096][..], 3).unwrap();
+        bytes.extend(bomb);
+        let error = SealedBlob::from_stored(bytes)
+            .verify(BlobKind::Player)
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            BlobError::LengthMismatch { declared: 9, actual } if actual == MAX_UNCOMPRESSED + 1
         ));
     }
 
