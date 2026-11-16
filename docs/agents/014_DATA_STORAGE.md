@@ -283,12 +283,12 @@ an applied migration is never edited (sqlx checksums them).
 ```rust
 // config.rs
 #[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct DatabaseConfig {
     pub url: String,                 // "sqlite://data/region-dev.db" | "postgres://..."
     pub max_connections: u32,        // default: 4 for SQLite, 16 for Postgres
-    pub acquire_timeout: Duration,   // default 10 s
-    pub sqlite_busy_timeout: Duration, // default 5 s, ignored by Postgres
+    pub acquire_timeout: Duration,   // TOML `acquire_timeout_ms`, default 10 s
+    pub sqlite_busy_timeout: Duration, // TOML `sqlite_busy_timeout_ms`, default 5 s, not Postgres
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -650,6 +650,8 @@ Postgres half as not run).
 - `sqlite_and_postgres_url_schemes_select_their_backend`
 - `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
 - `an_in_memory_sqlite_url_forces_a_single_connection`
+- `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
+- `database_timeouts_are_read_as_integer_milliseconds`
 - `migrations_apply_to_an_empty_database_and_a_second_connect_applies_none`
 - `a_database_with_an_unknown_newer_migration_refuses_to_connect`
 - `creating_an_account_with_a_taken_username_returns_username_taken`
@@ -689,7 +691,7 @@ Postgres half as not run).
 - `parked_ops_do_not_count_toward_the_pending_limit`
 - `purging_a_player_removes_its_dead_offline_ops`
 - `a_stale_save_is_counted_in_db_saves_total` (local `metrics` recorder)
-- `migration_ledger_numbers_match_the_files_on_disk`
+- `every_migration_file_has_a_row_in_the_migration_ledger`
 
 `cargo check -p open-shen-data --no-default-features` (the game's build) must pass too; the
 workspace gate alone does not build that feature set.
@@ -718,32 +720,74 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 
 ## Tasks
 
-- [ ] Add `sqlx`, `zstd`, `thiserror`, `serde`, `tracing`, `tokio` to `[workspace.dependencies]`
+- [x] Add `sqlx`, `zstd`, `thiserror`, `serde`, `tracing`, `tokio` to `[workspace.dependencies]`
   in sorted position; set up `crates/open-shen-data/Cargo.toml` features.
-- [ ] `config.rs`: `DatabaseConfig`, `Backend::from_url`; tests for schemes and the in-memory
+- [x] `config.rs`: `DatabaseConfig`, `Backend::from_url`; tests for schemes and the in-memory
   rule, failing first with `todo!()`.
-- [ ] `error.rs` and `rows.rs` types.
-- [ ] Write both `0001_initial.sql` files and the ledger's `0005_gacha_record.sql` and
+- [x] `error.rs` and `rows.rs` types.
+- [x] Write both `0001_initial.sql` files and the ledger's `0005_gacha_record.sql` and
   `0006_offline_op_dead.sql`; `Store::connect` with migrations; migration tests.
-- [ ] `tests/store.rs` suite skeleton instantiated per backend, every test `todo!()`-backed, run
+- [x] `tests/store.rs` suite skeleton instantiated per backend, every test `todo!()`-backed, run
   red.
-- [ ] SQLite: accounts and tokens; turn those tests green.
-- [ ] SQLite: uid allocation including the race test.
-- [ ] SQLite: player, block, home saves with `SaveOutcome`.
-- [ ] SQLite: offline op queue and the dead-letter list.
-- [ ] SQLite: bans, soft delete and purge; wish history; block delete.
-- [ ] SQLite: 023's settings, audit and permission replace methods on its `0002` and `0007`
+- [x] SQLite: accounts and tokens; turn those tests green.
+- [x] SQLite: uid allocation including the race test.
+- [x] SQLite: player, block, home saves with `SaveOutcome`.
+- [x] SQLite: offline op queue and the dead-letter list.
+- [x] SQLite: bans, soft delete and purge; wish history; block delete.
+- [x] SQLite: 023's settings, audit and permission replace methods on its `0002` and `0007`
   tables.
-- [ ] The feature split: `cargo check -p open-shen-data --no-default-features` passes.
-- [ ] Postgres: same operations; run the suite against a local Postgres.
-- [ ] `blob.rs` frame from 015 with its tests.
-- [ ] Create `crates/open-shen-data/INDEX.md` and `crates/open-shen-data/src/INDEX.md` per the
+- [x] The feature split: `cargo check -p open-shen-data --no-default-features` passes.
+- [x] Postgres: same operations; run the suite against a local Postgres.
+- [x] `blob.rs` frame from 015 with its tests.
+- [x] Create `crates/open-shen-data/INDEX.md` and `crates/open-shen-data/src/INDEX.md` per the
   agent-index skill, the in-game items on the `store.rs` entry.
-- [ ] Metrics above, with their counting test.
-- [ ] Full gate: fmt, clippy, test.
+- [x] Metrics above, with their counting test.
+- [x] Full gate: fmt, clippy, test.
 - [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
 
 ## Open questions
 
-None.
+Raised by the review of the M1 build; nothing below was built past what the plan states.
+
+1. Offline op seq restarts at 1 once a trim empties the live queue (`MAX(seq)` sees live rows
+   only). New ops then sit at or below 015's `OfflineOpCursor` and are never applied, and a reused
+   seq that gets parked collides with the old `(uid, seq)` in `offline_op_dead`, so the trim's
+   delete drops it. A fix needs a per-uid high-water mark that survives trims (a new migration
+   from the ledger, or another rule). Which?
+2. `purge_due_players` deletes the data, then clears `purge_after` guarded by `purge_after <= now`.
+   A `reactivate_player` between them leaves an active uid with no data, left out of the result.
+   Clearing first closes that, but a crash after it leaves data no rerun finds. Which wins?
+   (`purge_due` was reordered: stray tokens of a purged account expire, so it has no such cost.)
+3. 014 keeps `deleted_at` on a purged uid, so its login stays refused; 029 says the purge clears
+   the delete columns and the next login starts a new player on the same uid. Which?
+4. A second `mark_account_deleted` or `mark_player_deleted` within the grace overwrites
+   `deleted_at` and `purge_after`, restarting the grace. Keep that, or first delete wins?
+5. `DatabaseConfig.max_connections` is `u32` here with a backend-dependent default, which
+   `#[serde(default)]` cannot pick before the URL is known. Built as `Option<u32>` (`None`: 4 for
+   SQLite, 16 for Postgres). Keep it, or `u32` with a sentinel?
+6. The blob frame's reserved bytes 6..8 are written as 0 and ignored on open. Reject nonzero (a
+   new `BlobError` variant), or keep ignoring them?
+7. Allocation past `u32::MAX` now fails with `UidAllocationFailed`, whose text says it lost the
+   race 8 times. Add a variant for an exhausted range?
+8. Several first connects to one fresh SQLite file fail with "database is locked": the switch to
+   WAL takes a lock `busy_timeout` cannot wait on. It matters if sdk and dbgate share one file on
+   their first start. Handle it, or document one first start per file?
+
+## Progress
+
+- [11-16-2026] (07:04:51) Review fixes. `migrate` takes the migration lock before reading the
+  ledger, so concurrent Postgres connects migrate once. `append_offline_op` counts and inserts in
+  one statement, so racers cannot pass 1000. `allocate_uid` never writes a uid past `u32::MAX`.
+  `update_account` no longer writes the ban and delete columns. `mark_player_deleted` leaves a
+  purged uid alone. `purge_due` deletes the account before its tokens. `LengthMismatch.actual`
+  counts the real length up to `MAX_UNCOMPRESSED + 1`. The Postgres suite runs each test in its
+  own schema with no `format!` SQL, and prints a skip line when its URL is unset. Every behaviour
+  fix but the `purge_due` reorder (a race no test can pin) has a test, seen failing first; no new
+  in-game checks.
+- [11-16-2026] (21:30:00) Cross-branch critique fixes. `DatabaseConfig` reads its timeouts as
+  `acquire_timeout_ms` and `sqlite_busy_timeout_ms` integers, the `_ms` form 012 and 026 use, since
+  a bare `Duration` only parsed as `{ secs, nanos }`; it denies unknown keys like 023's
+  `SdkConfig`. The ledger test is renamed to what it checks: reserved rows (0003, 0004) have no
+  file yet. Out-of-order 0003 and 0004 after 0007 stay as the ledger allocated them; sqlx and
+  `migrate` match applied versions as a set. No new in-game checks.

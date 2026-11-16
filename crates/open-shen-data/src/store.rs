@@ -1,0 +1,398 @@
+use std::time::Instant;
+
+use metrics::{counter, histogram};
+use open_shen_types::{AccountId, BlockId, Uid, UnixMillis};
+use tracing::{debug, info, warn};
+
+#[cfg(feature = "postgres")]
+use crate::postgres::PgStore;
+#[cfg(feature = "sqlite")]
+use crate::sqlite::SqliteStore;
+use crate::{
+    AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
+    DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
+    NewAccount, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome,
+    SettingRow, TokenKind, TokenRow, UidRow,
+};
+
+pub enum Store {
+    #[cfg(feature = "sqlite")]
+    Sqlite(SqliteStore),
+    #[cfg(feature = "postgres")]
+    Postgres(PgStore),
+}
+
+/// Times the call into `db_operation_seconds` and counts its errors in `db_errors_total`.
+macro_rules! forward {
+    ($self:ident.$operation:ident($($arg:expr),*)) => {
+        timed(stringify!($operation), async {
+            match $self {
+                #[cfg(feature = "sqlite")]
+                Store::Sqlite(store) => store.$operation($($arg),*).await,
+                #[cfg(feature = "postgres")]
+                Store::Postgres(store) => store.$operation($($arg),*).await,
+            }
+        })
+        .await
+    };
+}
+
+impl Store {
+    /// Opens the pool and runs every pending migration; a newer unknown migration is an error.
+    pub async fn connect(config: &DatabaseConfig) -> Result<Self, DataError> {
+        let backend = Backend::from_url(&config.url)?;
+        let (store, applied) = timed("connect", open(backend, config)).await?;
+        info!("connected to the {backend:?} database, applied {applied} migrations");
+        Ok(store)
+    }
+
+    pub fn backend(&self) -> Backend {
+        match self {
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(_) => Backend::Sqlite,
+            #[cfg(feature = "postgres")]
+            Self::Postgres(_) => Backend::Postgres,
+        }
+    }
+
+    pub async fn close(&self) {
+        match self {
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(store) => store.close().await,
+            #[cfg(feature = "postgres")]
+            Self::Postgres(store) => store.close().await,
+        }
+    }
+
+    pub async fn create_account(
+        &self,
+        new: &NewAccount,
+        now: UnixMillis,
+    ) -> Result<AccountRow, DataError> {
+        forward!(self.create_account(new, now))
+    }
+
+    pub async fn account_by_id(&self, id: AccountId) -> Result<Option<AccountRow>, DataError> {
+        forward!(self.account_by_id(id))
+    }
+
+    pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
+        forward!(self.account_by_username(name))
+    }
+
+    pub async fn account_by_email(&self, email: &str) -> Result<Option<AccountRow>, DataError> {
+        forward!(self.account_by_email(email))
+    }
+
+    /// Leaves the ban and delete columns alone: only their own operations write those.
+    pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError> {
+        forward!(self.update_account(row, now))
+    }
+
+    /// `None` lifts the ban; `Some(BAN_PERMANENT)` never expires.
+    pub async fn set_account_ban(
+        &self,
+        account: AccountId,
+        until: Option<UnixMillis>,
+        reason: &str,
+    ) -> Result<(), DataError> {
+        forward!(self.set_account_ban(account, until, reason))
+    }
+
+    pub async fn mark_account_deleted(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+        purge_after: UnixMillis,
+    ) -> Result<(), DataError> {
+        forward!(self.mark_account_deleted(account, now, purge_after))
+    }
+
+    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
+        forward!(self.reactivate_account(account))
+    }
+
+    /// Removes accounts whose `purge_after` has passed, and their tokens.
+    pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError> {
+        forward!(self.purge_due(now))
+    }
+
+    pub async fn insert_token(&self, row: &TokenRow) -> Result<(), DataError> {
+        forward!(self.insert_token(row))
+    }
+
+    pub async fn token(&self, kind: TokenKind, key: &str) -> Result<Option<TokenRow>, DataError> {
+        forward!(self.token(kind, key))
+    }
+
+    pub async fn delete_tokens(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+    ) -> Result<u64, DataError> {
+        forward!(self.delete_tokens(account, kind))
+    }
+
+    pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
+        forward!(self.delete_expired_tokens(now))
+    }
+
+    /// Every account whose permissions string equals `from` gets `to`; returns the changed rows.
+    pub async fn replace_account_permissions(
+        &self,
+        from: &str,
+        to: &str,
+        now: UnixMillis,
+    ) -> Result<Vec<AccountRow>, DataError> {
+        forward!(self.replace_account_permissions(from, to, now))
+    }
+
+    /// Keys starting with `prefix`, in key order; `""` lists every setting.
+    pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
+        forward!(self.list_settings(prefix))
+    }
+
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
+        forward!(self.put_setting(row))
+    }
+
+    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
+        forward!(self.delete_setting(key))
+    }
+
+    /// Ignores `row.id` and returns the assigned one.
+    pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {
+        forward!(self.append_audit(row))
+    }
+
+    /// Newest first, by `at` then `id`.
+    pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError> {
+        forward!(self.list_audit(filter))
+    }
+
+    pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError> {
+        forward!(self.delete_audit_before(at))
+    }
+
+    pub async fn uid_for_account(&self, account: AccountId) -> Result<Option<UidRow>, DataError> {
+        forward!(self.uid_for_account(account))
+    }
+
+    pub async fn allocate_uid(
+        &self,
+        account: AccountId,
+        first: Uid,
+        now: UnixMillis,
+    ) -> Result<Uid, DataError> {
+        forward!(self.allocate_uid(account, first, now))
+    }
+
+    pub async fn set_uid_ban(
+        &self,
+        uid: Uid,
+        until: Option<UnixMillis>,
+        reason: &str,
+    ) -> Result<(), DataError> {
+        forward!(self.set_uid_ban(uid, until, reason))
+    }
+
+    pub async fn mark_player_deleted(
+        &self,
+        uid: Uid,
+        now: UnixMillis,
+        purge_after: UnixMillis,
+    ) -> Result<(), DataError> {
+        forward!(self.mark_player_deleted(uid, now, purge_after))
+    }
+
+    pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError> {
+        forward!(self.reactivate_player(uid))
+    }
+
+    /// Deletes the player, block, home, offline op, dead-letter and wish rows; keeps `player_uid`.
+    pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
+        forward!(self.purge_due_players(now))
+    }
+
+    pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError> {
+        forward!(self.load_player(uid))
+    }
+
+    pub async fn save_player(
+        &self,
+        write: &PlayerWrite,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let outcome = forward!(self.save_player(write, now))?;
+        count_save("player", write.uid, write.data_version, outcome);
+        Ok(outcome)
+    }
+
+    pub async fn load_blocks(&self, uid: Uid) -> Result<Vec<BlockRecord>, DataError> {
+        forward!(self.load_blocks(uid))
+    }
+
+    pub async fn save_blocks(
+        &self,
+        uid: Uid,
+        writes: &[BlockWrite],
+        now: UnixMillis,
+    ) -> Result<Vec<(BlockId, SaveOutcome)>, DataError> {
+        let outcomes = forward!(self.save_blocks(uid, writes, now))?;
+        for (write, &(_, outcome)) in writes.iter().zip(&outcomes) {
+            count_save("block", uid, write.data_version, outcome);
+        }
+        Ok(outcomes)
+    }
+
+    /// Ids the uid does not hold count 0, so a retry is harmless; only the admin import calls it.
+    pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError> {
+        forward!(self.delete_blocks(uid, ids))
+    }
+
+    pub async fn load_home(&self, uid: Uid) -> Result<Option<HomeRecord>, DataError> {
+        forward!(self.load_home(uid))
+    }
+
+    pub async fn save_home(
+        &self,
+        write: &HomeWrite,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let outcome = forward!(self.save_home(write, now))?;
+        count_save("home", write.uid, write.data_version, outcome);
+        Ok(outcome)
+    }
+
+    pub async fn find_players_by_nickname(
+        &self,
+        nickname: &str,
+        limit: u32,
+    ) -> Result<Vec<(Uid, PlayerSummary)>, DataError> {
+        forward!(self.find_players_by_nickname(nickname, limit))
+    }
+
+    pub async fn append_offline_op(
+        &self,
+        uid: Uid,
+        kind: u32,
+        payload: &[u8],
+        now: UnixMillis,
+    ) -> Result<OfflineOpSeq, DataError> {
+        forward!(self.append_offline_op(uid, kind, payload, now))
+    }
+
+    pub async fn offline_ops_after(
+        &self,
+        uid: Uid,
+        after: OfflineOpSeq,
+        limit: u32,
+    ) -> Result<Vec<OfflineOpRow>, DataError> {
+        forward!(self.offline_ops_after(uid, after, limit))
+    }
+
+    /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`.
+    pub async fn trim_offline_ops(
+        &self,
+        uid: Uid,
+        upto: OfflineOpSeq,
+        dead: &[(OfflineOpSeq, &str)],
+        now: UnixMillis,
+    ) -> Result<(u64, u64), DataError> {
+        forward!(self.trim_offline_ops(uid, upto, dead, now))
+    }
+
+    /// Insert guarded by `(uid, seq)`: a second park of the same op changes nothing.
+    pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError> {
+        forward!(self.park_offline_op(op))
+    }
+
+    /// Ordered by `(uid, seq)`, strictly after `after`; `uid` set keeps to that player.
+    pub async fn dead_offline_ops(
+        &self,
+        uid: Option<Uid>,
+        after: (Uid, OfflineOpSeq),
+        limit: u32,
+    ) -> Result<Vec<DeadOfflineOpRow>, DataError> {
+        forward!(self.dead_offline_ops(uid, after, limit))
+    }
+
+    pub async fn delete_dead_offline_op(
+        &self,
+        uid: Uid,
+        seq: OfflineOpSeq,
+    ) -> Result<bool, DataError> {
+        forward!(self.delete_dead_offline_op(uid, seq))
+    }
+
+    pub async fn append_gacha_records(
+        &self,
+        uid: Uid,
+        records: &[GachaRecordWrite],
+    ) -> Result<(), DataError> {
+        forward!(self.append_gacha_records(uid, records))
+    }
+
+    /// Newest first, `at >= since` only, skipping the `offset` newest.
+    pub async fn gacha_records(
+        &self,
+        uid: Uid,
+        gacha_type: u32,
+        since: UnixMillis,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<GachaRecordRow>, DataError> {
+        forward!(self.gacha_records(uid, gacha_type, since, offset, limit))
+    }
+}
+
+async fn open(backend: Backend, config: &DatabaseConfig) -> Result<(Store, usize), DataError> {
+    match backend {
+        #[cfg(feature = "sqlite")]
+        Backend::Sqlite => {
+            let (store, applied) = SqliteStore::connect(config).await?;
+            Ok((Store::Sqlite(store), applied))
+        }
+        #[cfg(feature = "postgres")]
+        Backend::Postgres => {
+            let (store, applied) = PgStore::connect(config).await?;
+            Ok((Store::Postgres(store), applied))
+        }
+        // Reachable only in a build with one backend feature off.
+        #[allow(unreachable_patterns)]
+        disabled => Err(DataError::BackendDisabled(disabled)),
+    }
+}
+
+async fn timed<T>(
+    operation: &'static str,
+    call: impl Future<Output = Result<T, DataError>>,
+) -> Result<T, DataError> {
+    let started = Instant::now();
+    let result = call.await;
+    histogram!("db_operation_seconds", "operation" => operation)
+        .record(started.elapsed().as_secs_f64());
+    if result.is_err() {
+        counter!("db_errors_total", "operation" => operation).increment(1);
+    }
+    result
+}
+
+fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: SaveOutcome) {
+    match outcome {
+        SaveOutcome::Written => {
+            debug!(
+                "{table} save for uid {uid} written at version {}",
+                attempted.0
+            );
+            counter!("db_saves_total", "table" => table, "outcome" => "written").increment(1);
+        }
+        SaveOutcome::Stale { stored } => {
+            warn!(
+                "stale {table} save for uid {uid}: version {} is below the stored {}",
+                attempted.0, stored.0
+            );
+            counter!("db_saves_total", "table" => table, "outcome" => "stale").increment(1);
+        }
+    }
+}

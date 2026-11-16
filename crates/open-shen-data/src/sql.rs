@@ -1,0 +1,1182 @@
+//! Operations shared by the SQLite and Postgres backends; both accept `$n` and `ON CONFLICT`.
+
+use std::fmt::Display;
+use std::num::NonZeroU64;
+
+use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
+use sqlx::migrate::{Migrate, Migrator};
+use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type};
+
+use crate::{
+    AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
+    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, NewAccount,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob,
+    SettingRow, TokenKind, TokenRow, UidRow,
+};
+
+const INSERT_ATTEMPTS: u32 = 8;
+const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
+
+macro_rules! account_columns {
+    () => {
+        "id, username, email, password_hash, permissions, banned_until, ban_reason, deleted_at, \
+         purge_after, created_at, updated_at, password_changed_at, country"
+    };
+}
+
+const CREATE_ACCOUNT: &str = concat!(
+    "INSERT INTO account (username, email, password_hash, permissions, created_at, updated_at) \
+     VALUES ($1, $2, $3, $4, $5, $5) RETURNING ",
+    account_columns!()
+);
+const ACCOUNT_BY_ID: &str = concat!("SELECT ", account_columns!(), " FROM account WHERE id = $1");
+const ACCOUNT_BY_USERNAME: &str = concat!(
+    "SELECT ",
+    account_columns!(),
+    " FROM account WHERE username = $1"
+);
+const ACCOUNT_BY_EMAIL: &str = concat!(
+    "SELECT ",
+    account_columns!(),
+    " FROM account WHERE email = $1"
+);
+const UPDATE_ACCOUNT: &str = "UPDATE account SET username = $2, email = $3, password_hash = $4, \
+    permissions = $5, password_changed_at = $6, country = $7, updated_at = $8 WHERE id = $1";
+const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = $2, ban_reason = $3 WHERE id = $1";
+const MARK_ACCOUNT_DELETED: &str =
+    "UPDATE account SET deleted_at = $2, purge_after = $3 WHERE id = $1";
+const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
+    WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
+const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= $1 ORDER BY id";
+const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = $1";
+const DELETE_DUE_ACCOUNT: &str =
+    "DELETE FROM account WHERE id = $1 AND purge_after <= $2 RETURNING id";
+const REPLACE_PERMISSIONS: &str = concat!(
+    "UPDATE account SET permissions = $2, updated_at = $3 WHERE permissions = $1 RETURNING ",
+    account_columns!()
+);
+
+const INSERT_TOKEN: &str = "INSERT INTO account_token \
+    (token_key, account_id, kind, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)";
+const TOKEN: &str = "SELECT token_key, account_id, kind, created_at, expires_at \
+    FROM account_token WHERE token_key = $1 AND kind = $2";
+const DELETE_TOKENS: &str =
+    "DELETE FROM account_token WHERE account_id = $1 AND kind = $2 RETURNING token_key";
+const DELETE_EXPIRED_TOKENS: &str =
+    "DELETE FROM account_token WHERE expires_at <= $1 RETURNING token_key";
+
+const LIST_SETTINGS: &str = "SELECT key, value, updated_at, updated_by FROM setting \
+    WHERE substr(key, 1, length($1)) = $1 ORDER BY key";
+const PUT_SETTING: &str = "INSERT INTO setting (key, value, updated_at, updated_by) \
+    VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO UPDATE SET value = excluded.value, \
+    updated_at = excluded.updated_at, updated_by = excluded.updated_by";
+const DELETE_SETTING: &str = "DELETE FROM setting WHERE key = $1 RETURNING key";
+
+const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
+    (at, caller, op, region, target_uid, outcome) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id";
+const LIST_AUDIT: &str = "SELECT id, at, caller, op, region, target_uid, outcome \
+    FROM admin_audit WHERE ($1 IS NULL OR at >= $1) AND ($2 IS NULL OR at <= $2) \
+    AND ($3 IS NULL OR caller = $3) AND ($4 IS NULL OR target_uid = $4) \
+    ORDER BY at DESC, id DESC LIMIT $5";
+const DELETE_AUDIT_BEFORE: &str = "DELETE FROM admin_audit WHERE at < $1 RETURNING id";
+
+const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
+    purge_after FROM player_uid WHERE account_id = $1";
+// Uids below `first` are reserved, so they never seed the next one.
+const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
+    SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
+    WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
+const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
+// A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
+const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_after = $3 \
+    WHERE uid = $1 AND (deleted_at IS NULL OR purge_after IS NOT NULL)";
+const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
+    WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
+const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
+const DELETE_PLAYER_DATA: [&str; 6] = [
+    "DELETE FROM player WHERE uid = $1",
+    "DELETE FROM block WHERE uid = $1",
+    "DELETE FROM home WHERE uid = $1",
+    "DELETE FROM offline_op WHERE uid = $1",
+    "DELETE FROM offline_op_dead WHERE uid = $1",
+    "DELETE FROM gacha_record WHERE uid = $1",
+];
+const FINISH_PLAYER_PURGE: &str = "UPDATE player_uid SET purge_after = NULL \
+    WHERE uid = $1 AND purge_after <= $2 RETURNING uid";
+
+const LOAD_PLAYER: &str =
+    "SELECT uid, data_version, nickname, level, blob, updated_at FROM player WHERE uid = $1";
+const SAVE_PLAYER: &str = "INSERT INTO player \
+    (uid, data_version, nickname, level, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
+    ON CONFLICT (uid) DO UPDATE SET data_version = excluded.data_version, \
+    nickname = excluded.nickname, level = excluded.level, blob = excluded.blob, \
+    updated_at = excluded.updated_at \
+    WHERE player.data_version <= excluded.data_version RETURNING uid";
+const PLAYER_VERSION: &str = "SELECT data_version FROM player WHERE uid = $1";
+const FIND_BY_NICKNAME: &str =
+    "SELECT uid, nickname, level FROM player WHERE nickname = $1 ORDER BY uid LIMIT $2";
+
+const LOAD_BLOCKS: &str =
+    "SELECT block_id, data_version, blob FROM block WHERE uid = $1 ORDER BY block_id";
+const SAVE_BLOCK: &str = "INSERT INTO block (uid, block_id, data_version, blob, updated_at) \
+    VALUES ($1, $2, $3, $4, $5) ON CONFLICT (uid, block_id) DO UPDATE SET \
+    data_version = excluded.data_version, blob = excluded.blob, updated_at = excluded.updated_at \
+    WHERE block.data_version <= excluded.data_version RETURNING uid";
+const BLOCK_VERSION: &str = "SELECT data_version FROM block WHERE uid = $1 AND block_id = $2";
+const DELETE_BLOCK: &str = "DELETE FROM block WHERE uid = $1 AND block_id = $2 RETURNING uid";
+
+const LOAD_HOME: &str = "SELECT uid, data_version, blob FROM home WHERE uid = $1";
+const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) \
+    VALUES ($1, $2, $3, $4) ON CONFLICT (uid) DO UPDATE SET \
+    data_version = excluded.data_version, blob = excluded.blob, updated_at = excluded.updated_at \
+    WHERE home.data_version <= excluded.data_version RETURNING uid";
+const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
+
+// Count and insert are one statement so racers can't overfill; the seq key makes them retry.
+const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    SELECT $1, next, $2, $3, $4 FROM (SELECT COALESCE(MAX(seq), 0) + 1 AS next, \
+    COUNT(*) AS pending FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 \
+    RETURNING seq";
+const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
+    WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
+// SQLite needs the WHERE here: without it, `ON CONFLICT` parses as a join constraint.
+const PARK_LIVE_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
+    (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
+    SELECT uid, seq, kind, payload, $3, $4, created_at, $5 FROM offline_op \
+    WHERE uid = $1 AND seq = $2 ON CONFLICT DO NOTHING RETURNING seq";
+const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 RETURNING seq";
+const PARK_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
+    (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING";
+const DEAD_OFFLINE_OPS: &str = "SELECT uid, seq, kind, payload, reason, replay_request, \
+    created_at, parked_at FROM offline_op_dead WHERE ($1 IS NULL OR uid = $1) \
+    AND (uid > $2 OR (uid = $2 AND seq > $3)) ORDER BY uid, seq LIMIT $4";
+const DELETE_DEAD_OFFLINE_OP: &str =
+    "DELETE FROM offline_op_dead WHERE uid = $1 AND seq = $2 RETURNING seq";
+
+const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
+    (uid, gacha_type, seq, schedule_id, item_id, at) \
+    SELECT $1, $2, COALESCE(MAX(seq), 0) + 1, $3, $4, $5 FROM gacha_record \
+    WHERE uid = $1 AND gacha_type = $2";
+const GACHA_RECORDS: &str = "SELECT gacha_type, seq, schedule_id, item_id, at FROM gacha_record \
+    WHERE uid = $1 AND gacha_type = $2 AND at >= $3 ORDER BY at DESC, seq DESC \
+    LIMIT $4 OFFSET $5";
+
+/// One pool of either backend; `DB` is only ever `Sqlite` or `Postgres`.
+pub struct SqlStore<DB: Database> {
+    pub(crate) pool: Pool<DB>,
+}
+
+impl<DB> SqlStore<DB>
+where
+    DB: Database,
+    DB::Arguments: IntoArguments<DB>,
+    for<'c> &'c mut DB::Connection: Executor<'c, Database = DB>,
+    for<'a> &'a str: ColumnIndex<DB::Row> + Encode<'a, DB> + Type<DB>,
+    for<'a> &'a [u8]: Encode<'a, DB> + Type<DB>,
+    for<'a> i64: Encode<'a, DB> + Decode<'a, DB> + Type<DB>,
+    for<'a> String: Encode<'a, DB> + Decode<'a, DB> + Type<DB>,
+    for<'a> Vec<u8>: Decode<'a, DB> + Type<DB>,
+    for<'a> Option<i64>: Encode<'a, DB>,
+    for<'a> Option<&'a str>: Encode<'a, DB>,
+    usize: ColumnIndex<DB::Row>,
+{
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+
+    pub async fn create_account(
+        &self,
+        new: &NewAccount,
+        now: UnixMillis,
+    ) -> Result<AccountRow, DataError> {
+        let username = new.username.to_lowercase();
+        let email = new.email.as_deref().map(str::to_lowercase);
+        let created = sqlx::query(CREATE_ACCOUNT)
+            .bind(username.as_str())
+            .bind(email.as_deref())
+            .bind(new.password_hash.as_str())
+            .bind(new.permissions.to_db_string())
+            .bind(sql_millis(now))
+            .fetch_one(&self.pool)
+            .await;
+        match created {
+            Ok(row) => account_row(&row),
+            Err(error) if is_unique_violation(&error) => {
+                Err(self.taken(None, username, email).await)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn account_by_id(&self, id: AccountId) -> Result<Option<AccountRow>, DataError> {
+        let row = sqlx::query(ACCOUNT_BY_ID)
+            .bind(i64::from(id.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
+        let row = sqlx::query(ACCOUNT_BY_USERNAME)
+            .bind(name.to_lowercase())
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn account_by_email(&self, email: &str) -> Result<Option<AccountRow>, DataError> {
+        let row = sqlx::query(ACCOUNT_BY_EMAIL)
+            .bind(email.to_lowercase())
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError> {
+        let username = row.username.to_lowercase();
+        let email = row.email.as_deref().map(str::to_lowercase);
+        let updated = sqlx::query(UPDATE_ACCOUNT)
+            .bind(i64::from(row.id.0))
+            .bind(username.as_str())
+            .bind(email.as_deref())
+            .bind(row.password_hash.as_str())
+            .bind(row.permissions.to_db_string())
+            .bind(sql_millis(row.password_changed_at))
+            .bind(row.country.as_str())
+            .bind(sql_millis(now))
+            .execute(&self.pool)
+            .await;
+        match updated {
+            Ok(_) => Ok(()),
+            Err(error) if is_unique_violation(&error) => {
+                Err(self.taken(Some(row.id), username, email).await)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Which unique column a failed write hit; neither backend names it portably.
+    async fn taken(
+        &self,
+        own: Option<AccountId>,
+        username: String,
+        email: Option<String>,
+    ) -> DataError {
+        match self.account_by_username(&username).await {
+            Ok(Some(holder)) if Some(holder.id) != own => DataError::UsernameTaken(username),
+            Ok(_) => DataError::EmailTaken(email.unwrap_or_default()),
+            Err(error) => error,
+        }
+    }
+
+    pub async fn set_account_ban(
+        &self,
+        account: AccountId,
+        until: Option<UnixMillis>,
+        reason: &str,
+    ) -> Result<(), DataError> {
+        sqlx::query(SET_ACCOUNT_BAN)
+            .bind(i64::from(account.0))
+            .bind(until.map(sql_millis))
+            .bind(until.map(|_| reason))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_account_deleted(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+        purge_after: UnixMillis,
+    ) -> Result<(), DataError> {
+        sqlx::query(MARK_ACCOUNT_DELETED)
+            .bind(i64::from(account.0))
+            .bind(sql_millis(now))
+            .bind(sql_millis(purge_after))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
+        let row = sqlx::query(REACTIVATE_ACCOUNT)
+            .bind(i64::from(account.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError> {
+        let due = sqlx::query(ACCOUNTS_DUE)
+            .bind(sql_millis(now))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut purged = Vec::with_capacity(due.len());
+        for row in &due {
+            let id: i64 = row.try_get(0)?;
+            // Account first, so a reactivation since the select keeps its tokens; strays expire.
+            let deleted = sqlx::query(DELETE_DUE_ACCOUNT)
+                .bind(id)
+                .bind(sql_millis(now))
+                .fetch_optional(&self.pool)
+                .await?;
+            if deleted.is_none() {
+                continue;
+            }
+            sqlx::query(DELETE_ACCOUNT_TOKENS)
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+            purged.push(AccountId(read_u32("account", id, "id", id)?));
+        }
+        Ok(purged)
+    }
+
+    pub async fn insert_token(&self, row: &TokenRow) -> Result<(), DataError> {
+        sqlx::query(INSERT_TOKEN)
+            .bind(row.token_key.as_str())
+            .bind(i64::from(row.account_id.0))
+            .bind(i64::from(row.kind as u8))
+            .bind(sql_millis(row.created_at))
+            .bind(sql_millis(row.expires_at))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn token(&self, kind: TokenKind, key: &str) -> Result<Option<TokenRow>, DataError> {
+        let row = sqlx::query(TOKEN)
+            .bind(key)
+            .bind(i64::from(kind as u8))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let columns = Columns::new(&row, "account_token", key);
+        let kind = columns.int("kind")?;
+        Ok(Some(TokenRow {
+            token_key: columns.text("token_key")?,
+            account_id: AccountId(columns.u32("account_id")?),
+            kind: token_kind(kind).ok_or_else(|| columns.corrupt("kind", kind))?,
+            created_at: columns.millis("created_at")?,
+            expires_at: columns.millis("expires_at")?,
+        }))
+    }
+
+    pub async fn delete_tokens(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+    ) -> Result<u64, DataError> {
+        let deleted = sqlx::query(DELETE_TOKENS)
+            .bind(i64::from(account.0))
+            .bind(i64::from(kind as u8))
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(deleted.len() as u64)
+    }
+
+    pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
+        let deleted = sqlx::query(DELETE_EXPIRED_TOKENS)
+            .bind(sql_millis(now))
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(deleted.len() as u64)
+    }
+
+    pub async fn replace_account_permissions(
+        &self,
+        from: &str,
+        to: &str,
+        now: UnixMillis,
+    ) -> Result<Vec<AccountRow>, DataError> {
+        let rows = sqlx::query(REPLACE_PERMISSIONS)
+            .bind(from)
+            .bind(to)
+            .bind(sql_millis(now))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(account_row).collect()
+    }
+
+    pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
+        let rows = sqlx::query(LIST_SETTINGS)
+            .bind(prefix)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut settings = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let key: String = row.try_get("key")?;
+            let columns = Columns::new(row, "setting", &key);
+            settings.push(SettingRow {
+                value: columns.text("value")?,
+                updated_at: columns.millis("updated_at")?,
+                updated_by: columns.text("updated_by")?,
+                key,
+            });
+        }
+        Ok(settings)
+    }
+
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
+        sqlx::query(PUT_SETTING)
+            .bind(row.key.as_str())
+            .bind(row.value.as_str())
+            .bind(sql_millis(row.updated_at))
+            .bind(row.updated_by.as_str())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
+        let deleted = sqlx::query(DELETE_SETTING)
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(deleted.is_some())
+    }
+
+    pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {
+        let id: i64 = sqlx::query(APPEND_AUDIT)
+            .bind(sql_millis(row.at))
+            .bind(row.caller.as_str())
+            .bind(row.op.as_str())
+            .bind(row.region.as_str())
+            .bind(row.target_uid.map(|uid| i64::from(uid.0)))
+            .bind(row.outcome.as_str())
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
+        read_u64("admin_audit", id, "id", id)
+    }
+
+    pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError> {
+        let rows = sqlx::query(LIST_AUDIT)
+            .bind(filter.since.map(sql_millis))
+            .bind(filter.until.map(sql_millis))
+            .bind(filter.caller.as_deref())
+            .bind(filter.target_uid.map(|uid| i64::from(uid.0)))
+            .bind(i64::from(filter.limit))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut audit = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let id: i64 = row.try_get("id")?;
+            let columns = Columns::new(row, "admin_audit", id);
+            audit.push(AuditRow {
+                id: columns.u64("id")?,
+                at: columns.millis("at")?,
+                caller: columns.text("caller")?,
+                op: columns.text("op")?,
+                region: columns.text("region")?,
+                target_uid: columns.opt_u32("target_uid")?.map(Uid),
+                outcome: columns.text("outcome")?,
+            });
+        }
+        Ok(audit)
+    }
+
+    pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError> {
+        let deleted = sqlx::query(DELETE_AUDIT_BEFORE)
+            .bind(sql_millis(at))
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(deleted.len() as u64)
+    }
+
+    pub async fn uid_for_account(&self, account: AccountId) -> Result<Option<UidRow>, DataError> {
+        let row = sqlx::query(UID_FOR_ACCOUNT)
+            .bind(i64::from(account.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let columns = Columns::new(&row, "player_uid", format!("for account {account}"));
+        Ok(Some(UidRow {
+            uid: Uid(columns.u32("uid")?),
+            account_id: AccountId(columns.u32("account_id")?),
+            banned_until: columns.opt_millis("banned_until")?,
+            ban_reason: columns.opt_text("ban_reason")?,
+            deleted_at: columns.opt_millis("deleted_at")?,
+            purge_after: columns.opt_millis("purge_after")?,
+        }))
+    }
+
+    pub async fn allocate_uid(
+        &self,
+        account: AccountId,
+        first: Uid,
+        now: UnixMillis,
+    ) -> Result<Uid, DataError> {
+        for _ in 0..INSERT_ATTEMPTS {
+            if let Some(existing) = self.uid_for_account(account).await? {
+                return Ok(existing.uid);
+            }
+            let inserted = sqlx::query(INSERT_NEXT_UID)
+                .bind(i64::from(account.0))
+                .bind(i64::from(first.0))
+                .bind(sql_millis(now))
+                .bind(i64::from(u32::MAX))
+                .fetch_optional(&self.pool)
+                .await;
+            match inserted {
+                Ok(Some(row)) => {
+                    let uid: i64 = row.try_get(0)?;
+                    return Ok(Uid(read_u32("player_uid", uid, "uid", uid)?));
+                }
+                // Every uid from `first` up to `u32::MAX` is taken.
+                Ok(None) => return Err(DataError::UidAllocationFailed(account)),
+                // Either another dbgate took this uid, or gave this account one; recheck both.
+                Err(error) if is_unique_violation(&error) => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(DataError::UidAllocationFailed(account))
+    }
+
+    pub async fn set_uid_ban(
+        &self,
+        uid: Uid,
+        until: Option<UnixMillis>,
+        reason: &str,
+    ) -> Result<(), DataError> {
+        sqlx::query(SET_UID_BAN)
+            .bind(i64::from(uid.0))
+            .bind(until.map(sql_millis))
+            .bind(until.map(|_| reason))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_player_deleted(
+        &self,
+        uid: Uid,
+        now: UnixMillis,
+        purge_after: UnixMillis,
+    ) -> Result<(), DataError> {
+        sqlx::query(MARK_PLAYER_DELETED)
+            .bind(i64::from(uid.0))
+            .bind(sql_millis(now))
+            .bind(sql_millis(purge_after))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError> {
+        let row = sqlx::query(REACTIVATE_PLAYER)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
+        let due = sqlx::query(PLAYERS_DUE)
+            .bind(sql_millis(now))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut purged = Vec::with_capacity(due.len());
+        for row in &due {
+            let uid: i64 = row.try_get(0)?;
+            for statement in DELETE_PLAYER_DATA {
+                sqlx::query(statement).bind(uid).execute(&self.pool).await?;
+            }
+            let finished = sqlx::query(FINISH_PLAYER_PURGE)
+                .bind(uid)
+                .bind(sql_millis(now))
+                .fetch_optional(&self.pool)
+                .await?;
+            if finished.is_some() {
+                purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?));
+            }
+        }
+        Ok(purged)
+    }
+
+    pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError> {
+        let row = sqlx::query(LOAD_PLAYER)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let columns = Columns::new(&row, "player", uid);
+        Ok(Some(PlayerRecord {
+            uid: Uid(columns.u32("uid")?),
+            data_version: DataVersion(columns.u32("data_version")?),
+            summary: PlayerSummary {
+                nickname: columns.text("nickname")?,
+                level: columns.u32("level")?,
+            },
+            blob: SealedBlob::from_stored(columns.bytes("blob")?),
+            updated_at: columns.millis("updated_at")?,
+        }))
+    }
+
+    pub async fn save_player(
+        &self,
+        write: &PlayerWrite,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let uid = i64::from(write.uid.0);
+        let written = sqlx::query(SAVE_PLAYER)
+            .bind(uid)
+            .bind(i64::from(write.data_version.0))
+            .bind(write.summary.nickname.as_str())
+            .bind(i64::from(write.summary.level))
+            .bind(write.blob.as_bytes())
+            .bind(sql_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        if written.is_some() {
+            return Ok(SaveOutcome::Written);
+        }
+        let stored = sqlx::query(PLAYER_VERSION).bind(uid);
+        self.stale(stored, "player", write.uid).await
+    }
+
+    pub async fn load_blocks(&self, uid: Uid) -> Result<Vec<BlockRecord>, DataError> {
+        let rows = sqlx::query(LOAD_BLOCKS)
+            .bind(i64::from(uid.0))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut blocks = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let columns = Columns::new(row, "block", uid);
+            blocks.push(BlockRecord {
+                block_id: BlockId(columns.u32("block_id")?),
+                data_version: DataVersion(columns.u32("data_version")?),
+                blob: SealedBlob::from_stored(columns.bytes("blob")?),
+            });
+        }
+        Ok(blocks)
+    }
+
+    pub async fn save_blocks(
+        &self,
+        uid: Uid,
+        writes: &[BlockWrite],
+        now: UnixMillis,
+    ) -> Result<Vec<(BlockId, SaveOutcome)>, DataError> {
+        let mut outcomes = Vec::with_capacity(writes.len());
+        for write in writes {
+            let written = sqlx::query(SAVE_BLOCK)
+                .bind(i64::from(uid.0))
+                .bind(i64::from(write.block_id.0))
+                .bind(i64::from(write.data_version.0))
+                .bind(write.blob.as_bytes())
+                .bind(sql_millis(now))
+                .fetch_optional(&self.pool)
+                .await?;
+            let outcome = if written.is_some() {
+                SaveOutcome::Written
+            } else {
+                let stored = sqlx::query(BLOCK_VERSION)
+                    .bind(i64::from(uid.0))
+                    .bind(i64::from(write.block_id.0));
+                self.stale(stored, "block", uid).await?
+            };
+            outcomes.push((write.block_id, outcome));
+        }
+        Ok(outcomes)
+    }
+
+    pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError> {
+        let mut deleted = 0;
+        for id in ids {
+            let row = sqlx::query(DELETE_BLOCK)
+                .bind(i64::from(uid.0))
+                .bind(i64::from(id.0))
+                .fetch_optional(&self.pool)
+                .await?;
+            deleted += u64::from(row.is_some());
+        }
+        Ok(deleted)
+    }
+
+    pub async fn load_home(&self, uid: Uid) -> Result<Option<HomeRecord>, DataError> {
+        let row = sqlx::query(LOAD_HOME)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let columns = Columns::new(&row, "home", uid);
+        Ok(Some(HomeRecord {
+            uid: Uid(columns.u32("uid")?),
+            data_version: DataVersion(columns.u32("data_version")?),
+            blob: SealedBlob::from_stored(columns.bytes("blob")?),
+        }))
+    }
+
+    pub async fn save_home(
+        &self,
+        write: &HomeWrite,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let uid = i64::from(write.uid.0);
+        let written = sqlx::query(SAVE_HOME)
+            .bind(uid)
+            .bind(i64::from(write.data_version.0))
+            .bind(write.blob.as_bytes())
+            .bind(sql_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        if written.is_some() {
+            return Ok(SaveOutcome::Written);
+        }
+        let stored = sqlx::query(HOME_VERSION).bind(uid);
+        self.stale(stored, "home", write.uid).await
+    }
+
+    /// The upsert's `WHERE` failed, so a row exists and holds a newer version.
+    async fn stale<'q>(
+        &self,
+        version: sqlx::query::Query<'q, DB, DB::Arguments>,
+        table: &'static str,
+        uid: Uid,
+    ) -> Result<SaveOutcome, DataError> {
+        let row = version.fetch_one(&self.pool).await?;
+        let stored = Columns::new(&row, table, uid).u32("data_version")?;
+        Ok(SaveOutcome::Stale {
+            stored: DataVersion(stored),
+        })
+    }
+
+    pub async fn find_players_by_nickname(
+        &self,
+        nickname: &str,
+        limit: u32,
+    ) -> Result<Vec<(Uid, PlayerSummary)>, DataError> {
+        let rows = sqlx::query(FIND_BY_NICKNAME)
+            .bind(nickname)
+            .bind(i64::from(limit))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut players = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let uid: i64 = row.try_get("uid")?;
+            let columns = Columns::new(row, "player", uid);
+            let summary = PlayerSummary {
+                nickname: columns.text("nickname")?,
+                level: columns.u32("level")?,
+            };
+            players.push((Uid(columns.u32("uid")?), summary));
+        }
+        Ok(players)
+    }
+
+    pub async fn append_offline_op(
+        &self,
+        uid: Uid,
+        kind: u32,
+        payload: &[u8],
+        now: UnixMillis,
+    ) -> Result<OfflineOpSeq, DataError> {
+        let mut lost = None;
+        for _ in 0..INSERT_ATTEMPTS {
+            let inserted = sqlx::query(APPEND_OFFLINE_OP)
+                .bind(i64::from(uid.0))
+                .bind(i64::from(kind))
+                .bind(payload)
+                .bind(sql_millis(now))
+                .bind(MAX_PENDING_OFFLINE_OPS)
+                .fetch_optional(&self.pool)
+                .await;
+            match inserted {
+                Ok(Some(row)) => {
+                    let seq: i64 = row.try_get(0)?;
+                    return Ok(OfflineOpSeq(read_u64("offline_op", uid, "seq", seq)?));
+                }
+                Ok(None) => return Err(DataError::OfflineQueueFull(uid)),
+                Err(error) if is_unique_violation(&error) => lost = Some(error),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(lost.expect("the loop ran at least once").into())
+    }
+
+    pub async fn offline_ops_after(
+        &self,
+        uid: Uid,
+        after: OfflineOpSeq,
+        limit: u32,
+    ) -> Result<Vec<OfflineOpRow>, DataError> {
+        let rows = sqlx::query(OFFLINE_OPS_AFTER)
+            .bind(i64::from(uid.0))
+            .bind(sql_u64(after.0))
+            .bind(i64::from(limit))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|row| offline_op_row(&Columns::new(row, "offline_op", uid)))
+            .collect()
+    }
+
+    pub async fn trim_offline_ops(
+        &self,
+        uid: Uid,
+        upto: OfflineOpSeq,
+        dead: &[(OfflineOpSeq, &str)],
+        now: UnixMillis,
+    ) -> Result<(u64, u64), DataError> {
+        let mut parked = 0;
+        for &(seq, reason) in dead {
+            let row = sqlx::query(PARK_LIVE_OFFLINE_OP)
+                .bind(i64::from(uid.0))
+                .bind(sql_u64(seq.0))
+                .bind(reason)
+                .bind(sql_bits(random_replay_request()))
+                .bind(sql_millis(now))
+                .fetch_optional(&self.pool)
+                .await?;
+            parked += u64::from(row.is_some());
+        }
+        let removed = sqlx::query(TRIM_OFFLINE_OPS)
+            .bind(i64::from(uid.0))
+            .bind(sql_u64(upto.0))
+            .fetch_all(&self.pool)
+            .await?;
+        Ok((removed.len() as u64, parked))
+    }
+
+    pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError> {
+        sqlx::query(PARK_OFFLINE_OP)
+            .bind(i64::from(op.uid.0))
+            .bind(sql_u64(op.op.seq.0))
+            .bind(i64::from(op.op.kind))
+            .bind(op.op.payload.as_slice())
+            .bind(op.reason.as_str())
+            .bind(sql_bits(op.replay_request))
+            .bind(sql_millis(op.op.created_at))
+            .bind(sql_millis(op.parked_at))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn dead_offline_ops(
+        &self,
+        uid: Option<Uid>,
+        after: (Uid, OfflineOpSeq),
+        limit: u32,
+    ) -> Result<Vec<DeadOfflineOpRow>, DataError> {
+        let rows = sqlx::query(DEAD_OFFLINE_OPS)
+            .bind(uid.map(|uid| i64::from(uid.0)))
+            .bind(i64::from(after.0.0))
+            .bind(sql_u64(after.1.0))
+            .bind(i64::from(limit))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut dead = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let uid: i64 = row.try_get("uid")?;
+            let columns = Columns::new(row, "offline_op_dead", uid);
+            let replay = columns.int("replay_request")? as u64;
+            dead.push(DeadOfflineOpRow {
+                uid: Uid(columns.u32("uid")?),
+                op: offline_op_row(&columns)?,
+                reason: columns.text("reason")?,
+                replay_request: NonZeroU64::new(replay)
+                    .ok_or_else(|| columns.corrupt("replay_request", 0))?,
+                parked_at: columns.millis("parked_at")?,
+            });
+        }
+        Ok(dead)
+    }
+
+    pub async fn delete_dead_offline_op(
+        &self,
+        uid: Uid,
+        seq: OfflineOpSeq,
+    ) -> Result<bool, DataError> {
+        let row = sqlx::query(DELETE_DEAD_OFFLINE_OP)
+            .bind(i64::from(uid.0))
+            .bind(sql_u64(seq.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn append_gacha_records(
+        &self,
+        uid: Uid,
+        records: &[GachaRecordWrite],
+    ) -> Result<(), DataError> {
+        for record in records {
+            self.append_gacha_record(uid, record).await?;
+        }
+        Ok(())
+    }
+
+    async fn append_gacha_record(
+        &self,
+        uid: Uid,
+        record: &GachaRecordWrite,
+    ) -> Result<(), DataError> {
+        let mut lost = None;
+        for _ in 0..INSERT_ATTEMPTS {
+            let inserted = sqlx::query(APPEND_GACHA_RECORD)
+                .bind(i64::from(uid.0))
+                .bind(i64::from(record.gacha_type))
+                .bind(i64::from(record.schedule_id))
+                .bind(i64::from(record.item_id.0))
+                .bind(sql_millis(record.at))
+                .execute(&self.pool)
+                .await;
+            match inserted {
+                Ok(_) => return Ok(()),
+                Err(error) if is_unique_violation(&error) => lost = Some(error),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(lost.expect("the loop ran at least once").into())
+    }
+
+    pub async fn gacha_records(
+        &self,
+        uid: Uid,
+        gacha_type: u32,
+        since: UnixMillis,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<GachaRecordRow>, DataError> {
+        let rows = sqlx::query(GACHA_RECORDS)
+            .bind(i64::from(uid.0))
+            .bind(i64::from(gacha_type))
+            .bind(sql_millis(since))
+            .bind(i64::from(limit))
+            .bind(i64::from(offset))
+            .fetch_all(&self.pool)
+            .await?;
+        let mut records = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let columns = Columns::new(row, "gacha_record", uid);
+            records.push(GachaRecordRow {
+                gacha_type: columns.u32("gacha_type")?,
+                seq: columns.u64("seq")?,
+                schedule_id: columns.u32("schedule_id")?,
+                item_id: ItemId(columns.u32("item_id")?),
+                at: columns.millis("at")?,
+            });
+        }
+        Ok(records)
+    }
+}
+
+/// Reads typed columns, turning anything that doesn't fit its Rust type into `Corrupt`.
+struct Columns<'r, R> {
+    row: &'r R,
+    table: &'static str,
+    key: String,
+}
+
+impl<'r, R> Columns<'r, R>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    fn new(row: &'r R, table: &'static str, key: impl Display) -> Self {
+        Self {
+            row,
+            table,
+            key: key.to_string(),
+        }
+    }
+
+    fn corrupt(&self, column: &'static str, detail: impl Display) -> DataError {
+        DataError::Corrupt {
+            table: self.table,
+            key: self.key.clone(),
+            column,
+            detail: detail.to_string(),
+        }
+    }
+
+    fn int(&self, column: &'static str) -> Result<i64, DataError> {
+        Ok(self.row.try_get(column)?)
+    }
+
+    fn u32(&self, column: &'static str) -> Result<u32, DataError> {
+        let value = self.int(column)?;
+        u32::try_from(value).map_err(|_| self.corrupt(column, value))
+    }
+
+    fn opt_u32(&self, column: &'static str) -> Result<Option<u32>, DataError> {
+        let value: Option<i64> = self.row.try_get(column)?;
+        value
+            .map(|value| u32::try_from(value).map_err(|_| self.corrupt(column, value)))
+            .transpose()
+    }
+
+    fn u64(&self, column: &'static str) -> Result<u64, DataError> {
+        let value = self.int(column)?;
+        u64::try_from(value).map_err(|_| self.corrupt(column, value))
+    }
+
+    fn millis(&self, column: &'static str) -> Result<UnixMillis, DataError> {
+        self.u64(column).map(UnixMillis)
+    }
+
+    fn opt_millis(&self, column: &'static str) -> Result<Option<UnixMillis>, DataError> {
+        let value: Option<i64> = self.row.try_get(column)?;
+        value
+            .map(|value| {
+                u64::try_from(value)
+                    .map(UnixMillis)
+                    .map_err(|_| self.corrupt(column, value))
+            })
+            .transpose()
+    }
+
+    fn text(&self, column: &'static str) -> Result<String, DataError> {
+        Ok(self.row.try_get(column)?)
+    }
+
+    fn opt_text(&self, column: &'static str) -> Result<Option<String>, DataError> {
+        Ok(self.row.try_get(column)?)
+    }
+
+    fn bytes(&self, column: &'static str) -> Result<Vec<u8>, DataError> {
+        Ok(self.row.try_get(column)?)
+    }
+}
+
+fn account_row<R>(row: &R) -> Result<AccountRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let id: i64 = row.try_get("id")?;
+    let columns = Columns::new(row, "account", id);
+    let permissions = columns.text("permissions")?;
+    Ok(AccountRow {
+        id: AccountId(columns.u32("id")?),
+        username: columns.text("username")?,
+        email: columns.opt_text("email")?,
+        password_hash: columns.text("password_hash")?,
+        permissions: PermissionSet::parse(&permissions)
+            .map_err(|error| columns.corrupt("permissions", error))?,
+        banned_until: columns.opt_millis("banned_until")?,
+        ban_reason: columns.opt_text("ban_reason")?,
+        deleted_at: columns.opt_millis("deleted_at")?,
+        purge_after: columns.opt_millis("purge_after")?,
+        created_at: columns.millis("created_at")?,
+        updated_at: columns.millis("updated_at")?,
+        password_changed_at: columns.millis("password_changed_at")?,
+        country: columns.text("country")?,
+    })
+}
+
+fn offline_op_row<R>(columns: &Columns<'_, R>) -> Result<OfflineOpRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    Ok(OfflineOpRow {
+        seq: OfflineOpSeq(columns.u64("seq")?),
+        kind: columns.u32("kind")?,
+        payload: columns.bytes("payload")?,
+        created_at: columns.millis("created_at")?,
+    })
+}
+
+fn read_u32(
+    table: &'static str,
+    key: impl Display,
+    column: &'static str,
+    value: i64,
+) -> Result<u32, DataError> {
+    u32::try_from(value).map_err(|_| corrupt(table, key, column, value))
+}
+
+fn read_u64(
+    table: &'static str,
+    key: impl Display,
+    column: &'static str,
+    value: i64,
+) -> Result<u64, DataError> {
+    u64::try_from(value).map_err(|_| corrupt(table, key, column, value))
+}
+
+fn corrupt(table: &'static str, key: impl Display, column: &'static str, value: i64) -> DataError {
+    DataError::Corrupt {
+        table,
+        key: key.to_string(),
+        column,
+        detail: value.to_string(),
+    }
+}
+
+/// Saturates at `i64::MAX`, which is also `BAN_PERMANENT`, so "forever" stays forever.
+fn sql_millis(at: UnixMillis) -> i64 {
+    sql_u64(at.0)
+}
+
+fn sql_u64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// Bit-for-bit, not saturating: a replay request id uses all 64 bits.
+fn sql_bits(value: NonZeroU64) -> i64 {
+    value.get() as i64
+}
+
+fn random_replay_request() -> NonZeroU64 {
+    NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN)
+}
+
+fn token_kind(code: i64) -> Option<TokenKind> {
+    match code {
+        1 => Some(TokenKind::Session),
+        2 => Some(TokenKind::Combo),
+        4 => Some(TokenKind::Authkey),
+        _ => None,
+    }
+}
+
+fn is_unique_violation(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::Database(database) if database.is_unique_violation())
+}
+
+/// Applies what the database lacks and returns how many that was; a newer unknown one errors.
+pub(crate) async fn migrate(
+    migrator: &Migrator,
+    connection: &mut impl Migrate,
+) -> Result<usize, DataError> {
+    // Lock before reading the ledger; Postgres advisory locks nest, so `run_direct` relocks.
+    connection.lock().await?;
+    connection
+        .ensure_migrations_table(&migrator.table_name)
+        .await?;
+    let applied = connection
+        .list_applied_migrations(&migrator.table_name)
+        .await?;
+    let pending = migrator
+        .iter()
+        .filter(|migration| migration.migration_type.is_up_migration())
+        .filter(|migration| applied.iter().all(|done| done.version != migration.version))
+        .count();
+    // Not `Migrator::run`: its `Acquire` bound leaves `Store::connect` not provably `Send`.
+    migrator.run_direct(None, connection, false).await?;
+    connection.unlock().await?;
+    Ok(pending)
+}

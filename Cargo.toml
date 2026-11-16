@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 argon2 = "0.6.0"
 base64 = "0.23"
+metrics = "0.24.6"
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-types = { path = "crates/open-shen-types" }
@@ -18,7 +19,10 @@ rand = "0.10.4"
 rsa = { version = "0.10.0", features = ["pkcs1v15"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sqlx = { version = "0.9.0", default-features = false }
 thiserror = "2"
+tokio = "1.54.1"
 toml = "1.2.1"
 tracing = "0.1.44"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+zstd = "0.14.4"

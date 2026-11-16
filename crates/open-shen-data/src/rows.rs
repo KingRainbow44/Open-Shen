@@ -1,0 +1,194 @@
+use std::num::NonZeroU64;
+
+use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
+
+use crate::SealedBlob;
+
+/// Per-aggregate save counter; a save is accepted when the stored one is lower or equal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DataVersion(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum TokenKind {
+    Session = 1,
+    Combo = 2,
+    /// 3 was registration, dropped; never reuse it.
+    Authkey = 4,
+}
+
+/// Stored as `i64::MAX` in `banned_until`.
+pub const BAN_PERMANENT: UnixMillis = UnixMillis(i64::MAX as u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewAccount {
+    pub username: String,
+    pub email: Option<String>,
+    pub password_hash: String,
+    pub permissions: PermissionSet,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountRow {
+    pub id: AccountId,
+    pub username: String,
+    pub email: Option<String>,
+    pub password_hash: String,
+    pub permissions: PermissionSet,
+    pub banned_until: Option<UnixMillis>,
+    pub ban_reason: Option<String>,
+    pub deleted_at: Option<UnixMillis>,
+    pub purge_after: Option<UnixMillis>,
+    pub created_at: UnixMillis,
+    pub updated_at: UnixMillis,
+    pub password_changed_at: UnixMillis,
+    /// ISO 3166 alpha-2, `""` when unknown.
+    pub country: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenRow {
+    pub token_key: String,
+    pub account_id: AccountId,
+    pub kind: TokenKind,
+    pub created_at: UnixMillis,
+    pub expires_at: UnixMillis,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UidRow {
+    pub uid: Uid,
+    pub account_id: AccountId,
+    pub banned_until: Option<UnixMillis>,
+    pub ban_reason: Option<String>,
+    pub deleted_at: Option<UnixMillis>,
+    pub purge_after: Option<UnixMillis>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerSummary {
+    pub nickname: String,
+    pub level: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRecord {
+    pub uid: Uid,
+    pub data_version: DataVersion,
+    pub summary: PlayerSummary,
+    pub blob: SealedBlob,
+    pub updated_at: UnixMillis,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerWrite {
+    pub uid: Uid,
+    pub data_version: DataVersion,
+    pub summary: PlayerSummary,
+    pub blob: SealedBlob,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockRecord {
+    pub block_id: BlockId,
+    pub data_version: DataVersion,
+    pub blob: SealedBlob,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockWrite {
+    pub block_id: BlockId,
+    pub data_version: DataVersion,
+    pub blob: SealedBlob,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HomeRecord {
+    pub uid: Uid,
+    pub data_version: DataVersion,
+    pub blob: SealedBlob,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HomeWrite {
+    pub uid: Uid,
+    pub data_version: DataVersion,
+    pub blob: SealedBlob,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OfflineOpSeq(pub u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfflineOpRow {
+    pub seq: OfflineOpSeq,
+    /// Raw `OfflineOpKind`; this crate never interprets it.
+    pub kind: u32,
+    pub payload: Vec<u8>,
+    pub created_at: UnixMillis,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeadOfflineOpRow {
+    pub uid: Uid,
+    pub op: OfflineOpRow,
+    pub reason: String,
+    pub replay_request: NonZeroU64,
+    pub parked_at: UnixMillis,
+}
+
+/// `value` is JSON, at most 16 KiB, checked by sdk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingRow {
+    pub key: String,
+    pub value: String,
+    pub updated_at: UnixMillis,
+    pub updated_by: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditRow {
+    pub id: u64,
+    pub at: UnixMillis,
+    pub caller: String,
+    pub op: String,
+    pub region: String,
+    pub target_uid: Option<Uid>,
+    pub outcome: String,
+}
+
+/// `None` is no bound, both time bounds inclusive; the caller clamps `limit`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AuditFilter {
+    pub since: Option<UnixMillis>,
+    pub until: Option<UnixMillis>,
+    pub caller: Option<String>,
+    pub target_uid: Option<Uid>,
+    pub limit: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GachaRecordWrite {
+    pub gacha_type: u32,
+    pub schedule_id: u32,
+    pub item_id: ItemId,
+    pub at: UnixMillis,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GachaRecordRow {
+    pub gacha_type: u32,
+    pub seq: u64,
+    pub schedule_id: u32,
+    pub item_id: ItemId,
+    pub at: UnixMillis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    Written,
+    /// The stored row is newer; the caller holds stale state and must not retry with it.
+    Stale {
+        stored: DataVersion,
+    },
+}
