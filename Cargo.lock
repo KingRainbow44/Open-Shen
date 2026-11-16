@@ -1829,6 +1829,10 @@ version = "0.1.0"
 [[package]]
 name = "open-shen-transport"
 version = "0.1.0"
+dependencies = [
+ "rand 0.10.4",
+ "thiserror",
+]
 
 [[package]]
 name = "open-shen-types"
