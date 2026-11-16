@@ -43,19 +43,11 @@ pub struct PartitionTopic<M> {
 
 /// A subject bound to its message types; only `Broker` methods consume it.
 pub struct Route<Q, R> {
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read by `Broker`, which is not built yet")
-    )]
     pub(crate) subject: Subject,
     _types: PhantomData<fn(Q) -> R>,
 }
 
 pub struct TopicRoute<M> {
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read by `Broker`, which is not built yet")
-    )]
     pub(crate) subject: Subject,
     _types: PhantomData<fn(M)>,
 }

@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use crate::identity::{Region, Scope, ServerId, ServiceKind};
 
-const MAX_SUBJECT_LEN: usize = 128;
+pub(crate) const MAX_SUBJECT_LEN: usize = 128;
 const MAX_OPERATION_WORDS: usize = 4;
+const MAX_GROUP_LEN: usize = 32;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Subject(Arc<str>);
@@ -122,6 +123,14 @@ impl QueueGroup {
         Self(kind.label().into())
     }
 
+    /// A group named on the wire, which must be a token like the default names.
+    pub(crate) fn new(name: &str) -> Result<Self, SubjectError> {
+        if name.len() > MAX_GROUP_LEN || !is_word(name) {
+            return Err(SubjectError::BadToken(name.to_owned()));
+        }
+        Ok(Self(name.into()))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -131,6 +140,20 @@ impl QueueGroup {
 pub enum Delivery {
     Fanout,
     Queue(QueueGroup),
+}
+
+/// A reply inbox owned by the backend; never a `Subject`, which refuses the `_INBOX.` prefix.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ReplyTo(Arc<str>);
+
+impl ReplyTo {
+    pub(crate) fn new(text: impl Into<Arc<str>>) -> Self {
+        Self(text.into())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// `lower *( lower | digit | "_" )`, the shape of every operation word and region.
@@ -475,5 +498,12 @@ mod tests {
         let long = "r".repeat(33);
         let text = format!("{long}.game.x");
         assert_eq!(Subject::parse(&text), Err(SubjectError::BadToken(long)));
+    }
+
+    #[test]
+    fn queue_group_from_the_wire_is_a_token_of_at_most_32_bytes() {
+        assert!(QueueGroup::new(&"g".repeat(32)).is_ok());
+        assert!(QueueGroup::new(&"g".repeat(33)).is_err());
+        assert!(QueueGroup::new("Game").is_err());
     }
 }

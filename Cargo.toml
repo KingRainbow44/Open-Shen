@@ -16,6 +16,7 @@ base64 = "0.23"
 bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 bytes = "1.12.1"
 heck = "0.5.0"
+hmac = "0.13.0"
 metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false, features = ["http-listener"] }
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
@@ -38,6 +39,7 @@ rand_pcg = "0.10.2"
 rsa = { version = "0.10.0", features = ["pkcs1v15"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.11.1"
 sqlx = { version = "0.9.0", default-features = false }
 thiserror = "2"
 tokio = "1.54.1"
