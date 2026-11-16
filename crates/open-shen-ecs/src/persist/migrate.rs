@@ -28,6 +28,12 @@ pub enum MigrateError {
         expected: usize,
         found: usize,
     },
+    #[error("{tag}: step {expected:?} upgrades from {found:?}")]
+    StepOrder {
+        tag: &'static str,
+        expected: SchemaVersion,
+        found: SchemaVersion,
+    },
     #[error("{tag}: schema version 0 is reserved")]
     ZeroVersion { tag: &'static str },
     #[error("{tag}: step from {from:?}: {source}")]
@@ -68,7 +74,7 @@ pub fn migrate<'a>(
     Ok(bytes)
 }
 
-/// `steps` must hold exactly `schema - 1` entries, the first upgrading from 1.
+/// `steps` must hold exactly `schema - 1` entries, upgrading from 1, 2, ... in order.
 pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
     let Some(expected) = entry.schema.0.checked_sub(1) else {
         return Err(MigrateError::ZeroVersion { tag: entry.tag });
@@ -81,6 +87,15 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             expected,
             found: entry.steps.len(),
         });
+    }
+    for (from, step) in (1..entry.schema.0).map(SchemaVersion).zip(entry.steps) {
+        if step.from != from {
+            return Err(MigrateError::StepOrder {
+                tag: entry.tag,
+                expected: from,
+                found: step.from,
+            });
+        }
     }
     Ok(())
 }

@@ -189,6 +189,31 @@ mod tests {
     }
 
     #[test]
+    fn finish_rejects_steps_out_of_order() {
+        const fn step(from: u16) -> MigrationStep {
+            MigrationStep {
+                from: SchemaVersion(from),
+                run: |bytes| Ok(bytes.to_vec()),
+            }
+        }
+        const SWAPPED: PersistEntry = PersistEntry {
+            schema: SchemaVersion(3),
+            steps: &[step(2), step(1)],
+            ..LEVEL
+        };
+        assert!(matches!(
+            finish(&[SWAPPED]),
+            Err(RegistryError::Persist(PersistRegistryError::Migrations(
+                MigrateError::StepOrder {
+                    tag: "test/level",
+                    expected: SchemaVersion(1),
+                    found: SchemaVersion(2),
+                }
+            )))
+        ));
+    }
+
+    #[test]
     fn finish_rejects_a_tag_outside_the_grammar() {
         for tag in [
             "player-core",
