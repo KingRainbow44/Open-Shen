@@ -1067,3 +1067,12 @@ None.
   `common.rs` and `disabled_metrics_install_no_recorder` tests. `ConfigDoc::from_parts` records no
   source (`source()` is `None`) and names its parse errors `<inline>`. The workspace has no
   `open-shen-bootstrap` path entry yet; its first consumer adds it.
+- [11-16-2026] (08:11:34) Review fixes: an empty `RUST_LOG` falls back to `[logging] level` and a
+  non-Unicode one is a `LoggingError::Filter`; overrides sort by their lowercased key; a section
+  path through a non-table value is `ConfigError::Section`; the `--config`, `OPEN_SHEN_CONFIG`,
+  default order has a test; `ConfigDoc::source` and `overridden` are crate-private. The workspace
+  now lists `anyhow`, `metrics-exporter-prometheus` and the `open-shen-bootstrap` path entry.
+  Undecided and left as built: a section error can print an environment-supplied value, a
+  background task failing is only seen after `serve_http` stops serving, `pretty` uses the
+  default `fmt` formatter, two variables differing only in case both apply, a `.` inside a
+  variable's segment is accepted, and what `from_parts` records as its source.
