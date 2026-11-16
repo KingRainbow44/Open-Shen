@@ -136,8 +136,8 @@ workspace glob `src/*` covers it. The `rlib` crate type lets `cargo test --works
 
 ### Loading as `Astrolabe.dll` (`src/proxy.rs`)
 
-The patch loads early by taking the place of the client's own `Astrolabe.dll`, which the game
-P/Invokes by name (human). `openshen.dll` exports every name the 7.2 client's `Astrolabe.dll`
+The patch loads early by taking the place of the client's own `Astrolabe.dll` (human), which the
+game P/Invokes by name (agent). `openshen.dll` exports every name the 7.2 client's `Astrolabe.dll`
 exports, each one a PE forwarder to the same name in `Astrolabe.dll.orig`, the original renamed
 beside it (human). The loader resolves a forwarder when the game looks the name up, so the
 original's code runs unchanged and the patch carries none of it.
@@ -153,12 +153,14 @@ pub fn export_arg(name: &str) -> String;
 
 `build.rs` includes `proxy.rs` with `#[path]` and, for an msvc target only, prints one
 `cargo::rustc-cdylib-link-arg=` per name with `export_arg`. They are `/EXPORT` arguments, not a
-`.def` file, because rustc already passes its own `.def` for `DllMain` (agent). The loader splits
-a forwarder at its last dot and appends no `.dll` to a name that has one, so the target loads as
-`Astrolabe.dll.orig`. The list is read from the installed client's `Astrolabe.dll` (47 names on
-7.2, all `Astrolabe_*`); the game binds them by name, so ordinals are not kept. A client build that
-adds an export adds it here, and `llvm-readobj --coff-exports` on the built DLL shows each name as
-forwarded.
+`.def` file, because rustc already passes its own `.def` for `DllMain` (agent). Any other Windows
+target is a build error, since it would give a DLL that forwards nothing. Under Proton the loader
+splits a forwarder at its last dot and appends no `.dll` to a name that has one, so the target
+loads as `Astrolabe.dll.orig` (agent); native Windows is not checked (open questions). The list is
+read from the installed client's `Astrolabe.dll` (47 names on 7.2, all `Astrolabe_*`) and a test
+pins the SHA-256 of its names, sorted and joined by newlines; the game binds them by name, so
+ordinals are not kept. A client build that adds an export adds it here and to that digest, and
+`llvm-readobj --coff-exports` on the built DLL shows each name as forwarded.
 
 ### Key material
 
@@ -539,8 +541,8 @@ What each interception does:
 managed heap; its address sits in a `OnceLock<usize>`. A hook that cannot read or allocate a string
 calls the original unchanged and warns through the power-of-two throttle from rust.md.
 
-Proton: the same msvc DLL runs under Proton, which is Wine; the only Wine-specific path is step 4,
-and the log file (not the console, which Proton may not show) is the place to read results.
+Proton: the same msvc DLL runs under Proton, which is Wine, with no Wine-specific path; the log
+file (not the console, which Proton may not show) is the place to read results.
 
 Panics: every detour is a non-unwinding `extern` function, so a panic aborts the game instead of
 unwinding through its frames; hook bodies use no `unwrap` and fall through to the original on any
@@ -568,11 +570,11 @@ It needs only the rustup target, no linker. Without the target it is reported as
 Generic, for any machine (launching the game itself is in the local instructions):
 
 1. Build `openshen.dll`.
-2. Find the client's own `Astrolabe.dll` in `GenshinImpact_Data/Plugins/` (another copy under
-   `BeyondAssets/` belongs to an editor tool and is left alone). Rename it to
+2. Find the client's own `Astrolabe.dll` in the `Plugins/` folder of its Unity data folder
+   (another copy under `BeyondAssets/` belongs to an editor tool and is left alone). Rename it to
    `Astrolabe.dll.orig` in the same folder once; never overwrite the backup.
 3. Copy `openshen.dll` in its place as `Astrolabe.dll`, so the forwarders find
-   `Astrolabe.dll.orig`, and `config.example.toml` beside the executable as `config.toml` when the
+   `Astrolabe.dll.orig` (seen under Proton only), and `config.example.toml` beside the executable as `config.toml` when the
    server is not on `localhost:8080`.
 4. Start the game the local way and read `open-shen-patch.log` before anything else.
 5. Restore `Astrolabe.dll.orig` before an official update, so the launcher sees an intact install.
@@ -642,7 +644,7 @@ Unit tests, all on Linux:
 - `syscall.rs`: `protect_stub_head_decrements_the_neighbours_syscall_number`
   (`4C 8B D1 B8 51 00 00 00` gives `4C 8B D1 B8 50 00 00 00`).
 - `proxy.rs`: `export_arg_forwards_a_name_to_the_same_name_in_the_original`,
-  `the_export_list_is_the_47_sorted_astrolabe_names_of_the_7_2_client`.
+  `the_export_list_matches_the_7_2_client_astrolabe_dll`.
 
 Nothing in `win/` gets a unit test (testing.md: wiring and behaviour only visible against the real
 client). Offline check, a task step rather than a test: the `scan` example against the 7.2 client
@@ -732,7 +734,8 @@ README-level description only.
 
 ## Open questions
 
-Raised by the review of the first build; the code keeps the plan's behaviour until answered.
+Raised by the reviews of the first build and of the proxy; the code keeps the plan's behaviour
+until answered.
 
 - `ServerKeyLoad` is found by its function's first 80 bytes plus a fixed `+0x2bf2`, and its
   registers (`rdi`, `rbx`) are named once for the whole table. A later build that keeps that
@@ -752,6 +755,9 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
 - `rewrite_url` keeps a query or fragment that follows the authority directly
   (`https://hoyoverse.com?lang=en` gives `<origin>?lang=en`), where the redirect rules say "the
   bare origin". Keep it?
+- Native Windows is not checked: does its loader split `Astrolabe.dll.orig.<name>` at the last
+  dot, as Wine does, and find `Astrolabe.dll.orig` beside the proxy in `Plugins/` through the
+  default search order? If not, which name or load step should the original get?
 
 ## Progress
 
@@ -807,7 +813,7 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   dispatch and SDK requests, which then reach the official servers: the patch must load early.
   Not tried: deploying as `Astrolabe.dll`, which waits on the exports open question.
 - [11-16-2026] (12:26:42) `Astrolabe.dll` proxy and https-only fetch on
-  `feat/client-astrolabe-proxy`. The 7.2 client's `Astrolabe.dll` in `GenshinImpact_Data/Plugins/`
+  `feat/client-astrolabe-proxy`. The 7.2 client's `Astrolabe.dll` in its plugins folder
   exports 47 `Astrolabe_*` names, not the 38 the human's decision counted; all 47 are forwarded.
   Deployed as `Astrolabe.dll` beside `Astrolabe.dll.orig` with no `config.toml` (the 7.2 client
   under Proton, a logging listener on `127.0.0.1:8080`): the game loaded the patch and found the
@@ -817,3 +823,8 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   blocked `dispatchosglobal.yuanshen.com`; the login screen came up. With `https = true` the fetch
   sent one TLS handshake and no plain request, failed with WinHTTP error 12157, and fell back to the
   embedded keys. Original `Astrolabe.dll` restored afterwards; the restored client was not started.
+- [11-16-2026] (12:33:16) Review fixes on `feat/client-astrolabe-proxy`: the deploy steps no
+  longer name the client's data folder; the forwarder's last-dot split is marked as seen under
+  Proton, with native Windows a new open question; the export test pins the SHA-256 of the 7.2
+  names instead of their shape; a non-msvc Windows build fails in `build.rs`; the Proton note no
+  longer names step 4 as Wine-specific.
