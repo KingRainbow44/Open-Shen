@@ -550,7 +550,12 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 
 ## Open questions
 
-None.
+- `rsa` 0.10.0's `pkcs1v15_decrypt` uses implicit rejection: a `client_rand_key` or password
+  encrypted to another key returns `Ok` with synthetic plaintext, not `CryptoError::Rsa`, so
+  `exchange_seed` hands the gate a session seed the client does not share instead of the official
+  `-1`. The crate has no explicit-rejection call. Options: keep it (the client fails on the next
+  frame), or check the padding by hand behind the `hazmat` feature (an explicit padding oracle,
+  which matters once a deployment runs private keys). Not built until decided.
 
 ## Progress
 
@@ -558,3 +563,7 @@ None.
   because nothing here logs. With both `server.pem` and `server.der` present, `load` takes the PEM.
   The golden vectors live in `tests/vectors.rs`; `committed_key_set_loads_with_key_ids_2_to_5`
   also loads `resources/keys/` as a whole.
+- [11-16-2026] (06:06:35) Review fixes: a 512-byte `client_rand_key` test pins the limit from the
+  accepted side, the two decrypt calls carry the implicit-rejection trap, and the test key
+  commands in the crate `INDEX.md` now reproduce every file. The implicit rejection itself is an
+  open question above; nothing was changed in how decryption fails.
