@@ -28,6 +28,7 @@ pub const UNKNOWN_CONSTANT: i64 = -1;
 pub(crate) fn new_state(spec: &SandboxSpec) -> mlua::Result<Lua> {
     let libs = StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8;
     let lua = Lua::new_with(libs, LuaOptions::default())?;
+    LazyLock::force(&PROCESS_START);
     let globals = lua.globals();
     for name in ["load", "loadstring", "dofile", "loadfile", "collectgarbage"] {
         globals.raw_set(name, Value::Nil)?;
