@@ -42,7 +42,7 @@ for Windows.
   `NtQuerySection`, on Windows and under Wine; an intact stub is left alone.
 - `win/mod.rs`: `DllMain`, the init thread (config, log, keys, memprotect, hooks) and the failure
   path: `MessageBoxW` naming the failed sites, then `ExitProcess(1)`.
-  - [ ] **In-game:** deploy the DLL with no `config.toml` and no server running and start the
+  - [x] **In-game:** deploy the DLL with no `config.toml` and no server running and start the
     client; `open-shen-patch.log` appears in the game folder, names the embedded keys with
     fingerprint `c2fa85c0e7092238`, lists every Required site as installed, and the client shows a
     network error instead of reaching an official server.
