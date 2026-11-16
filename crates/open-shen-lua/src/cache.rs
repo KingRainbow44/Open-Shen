@@ -259,6 +259,10 @@ mod tests {
             cache.get("Gadget/absent.lua"),
             Err(LuaError::NotFound { .. })
         ));
+        let loaded = vm(&cache).load_chunk(ChunkKey::Gadget("broken".into()), "Gadget/broken.lua");
+        assert!(matches!(loaded, Err(LuaError::Syntax { .. })));
+        let reported = cache.reported.lock().unwrap();
+        assert!(reported.contains("Gadget/broken.lua"));
     }
 
     #[test]
