@@ -19,5 +19,5 @@ pub use env::{ENV_PREFIX, EnvError};
 #[cfg(feature = "http")]
 pub use http::{HttpServeError, HttpService, serve_http};
 pub use logging::{LoggingError, init_logging};
-pub use metrics::MetricsConfig;
+pub use metrics::{MetricsConfig, MetricsError, install_metrics};
 pub use shutdown::ShutdownSignal;

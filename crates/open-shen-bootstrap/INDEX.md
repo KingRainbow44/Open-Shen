@@ -22,7 +22,8 @@ common config sections, logging, signal-driven shutdown and the HTTP listener he
 - `src/lib.rs`: Re-exports only.
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`; one-line `text`
   (the default), multi-line `pretty` or `json` to stdout.
-- `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default.
+- `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default; `install_metrics`
+  sets the Prometheus recorder with the `process`, `region` and `server_id` labels.
   - [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
     game's online player gauge reads 1 and its input counter rises between two fetches while the
     avatar walks.
