@@ -1,4 +1,4 @@
-use heck::{ToShoutySnakeCase, ToSnakeCase};
+use heck::{ToShoutySnakeCase, ToSnakeCase, ToUpperCamelCase};
 
 /// `_AkaFesDetailInfo` is `AkaFesDetailInfo`; only one leading `_` is a marker.
 pub(crate) fn strip_marker(name: &str) -> &str {
@@ -21,6 +21,11 @@ pub(crate) fn snake_ident(name: &str) -> String {
 /// Type names keep the proto spelling.
 pub(crate) fn type_ident(name: &str) -> String {
     identifier(strip_marker(name).to_owned())
+}
+
+/// Oneof enums and their variants: `entity_info` is `EntityInfo`.
+pub(crate) fn camel_ident(name: &str) -> String {
+    identifier(strip_marker(name).to_upper_camel_case())
 }
 
 fn identifier(name: String) -> String {
@@ -69,6 +74,8 @@ mod tests {
         assert_eq!(snake_ident("performID"), "perform_id");
         assert_eq!(snake_ident("_avatarGuid"), "avatar_guid");
         assert_eq!(type_ident("GCGDuelChallenge"), "GCGDuelChallenge");
+        assert_eq!(camel_ident("monster_id"), "MonsterId");
+        assert_eq!(camel_ident("self"), "Self_");
     }
 
     #[test]

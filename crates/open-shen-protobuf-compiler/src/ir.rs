@@ -6,7 +6,7 @@ use protox::prost_reflect::{
 };
 
 use crate::diag::{DiagnosticKind, Diagnostics};
-use crate::names::{enum_constant, snake_ident, strip_marker, type_ident};
+use crate::names::{camel_ident, enum_constant, snake_ident, strip_marker, type_ident};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -441,7 +441,7 @@ impl Builder<'_> {
             oneof_index.insert(oneof.full_name().to_owned(), oneofs.len());
             oneofs.push(OneofIr {
                 proto_name: oneof.name().to_owned(),
-                rust_name: heck::ToUpperCamelCase::to_upper_camel_case(oneof.name()),
+                rust_name: camel_ident(oneof.name()),
             });
         }
 
@@ -494,6 +494,14 @@ impl Builder<'_> {
                 entity_id: entity_id && role == Role::Base,
                 boxed: false,
             });
+        }
+
+        for oneof in &oneofs {
+            let name = snake_ident(&oneof.proto_name);
+            if !rust_names.insert(name.clone()) {
+                let text = format!("oneof `{name}` collides with a field of {dotted}");
+                diags.error(DiagnosticKind::NameCollision, &dotted, text);
+            }
         }
 
         MessageIr {

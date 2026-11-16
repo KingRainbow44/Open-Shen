@@ -198,7 +198,7 @@ fn oneof_variant(
             "{}::{}::{}",
             paths.module(schema, id),
             oneof.rust_name,
-            heck::ToUpperCamelCase::to_upper_camel_case(field.proto_name.as_str())
+            crate::names::camel_ident(&field.proto_name)
         ),
         snake_ident(&oneof.proto_name),
     ))

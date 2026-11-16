@@ -149,7 +149,7 @@ fn emit_oneof(
         if field.oneof == Some(index) {
             w.line(format!(
                 "{}({}),",
-                heck::ToUpperCamelCase::to_upper_camel_case(field.proto_name.as_str()),
+                crate::names::camel_ident(&field.proto_name),
                 boxed(field, leaf_type(schema, paths, &field.ty))
             ));
         }

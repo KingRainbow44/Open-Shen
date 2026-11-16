@@ -376,7 +376,7 @@ impl Codec<'_> {
             "{}::{}::{}",
             self.paths.module(self.schema, id),
             oneof.rust_name,
-            heck::ToUpperCamelCase::to_upper_camel_case(field.proto_name.as_str())
+            crate::names::camel_ident(&field.proto_name)
         );
         Some((path, snake_ident(&oneof.proto_name)))
     }
