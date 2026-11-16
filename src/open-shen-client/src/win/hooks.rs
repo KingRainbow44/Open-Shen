@@ -8,7 +8,7 @@ use tracing::{info, warn};
 use windows_sys::Win32::Foundation::FARPROC;
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 
-use super::{dns, wide, winhttp};
+use super::{dns, http, il2cpp, security, wide, winhttp};
 use crate::config::PatchConfig;
 use crate::pe::{PeError, PeHeaders};
 use crate::scan::{Resolution, ScanReport, SectionView};
@@ -44,19 +44,32 @@ struct Exports {
     close_handle: winhttp::CloseHandleFn,
 }
 
+/// The client's sites as addresses; built only once every Required site resolved.
+struct Sites<'a> {
+    base: usize,
+    report: &'a ScanReport,
+}
+
 /// Every failure is collected before anything is hooked, so the failure path names them all.
 pub(super) fn install(config: &PatchConfig) -> Result<usize, Vec<InstallError>> {
-    let mut failures = match scan_client() {
-        Ok(report) => report_failures(&report),
-        Err(e) => vec![InstallError::Pe(e)],
+    let (base, report) = match scan_client() {
+        Ok(scanned) => scanned,
+        Err(e) => return Err(vec![InstallError::Pe(e)]),
     };
+    let mut failures = report_failures(&report);
     match find_exports(&mut failures) {
-        Some(exports) if failures.is_empty() => enable(config, &exports).map_err(|e| vec![e]),
+        Some(exports) if failures.is_empty() => {
+            let sites = Sites {
+                base,
+                report: &report,
+            };
+            enable(config, &sites, &exports).map_err(|e| vec![e])
+        }
         _ => Err(failures),
     }
 }
 
-fn scan_client() -> Result<ScanReport, PeError> {
+fn scan_client() -> Result<(usize, ScanReport), PeError> {
     // SAFETY: a null name is the process executable, mapped for the life of the process.
     let base = unsafe { GetModuleHandleW(std::ptr::null()) }
         .cast::<u8>()
@@ -78,10 +91,27 @@ fn scan_client() -> Result<ScanReport, PeError> {
             rva: header.virtual_address,
         })
     };
-    Ok(ScanReport::scan(
-        &view(Section::Text)?,
-        &view(Section::Il2cpp)?,
-    ))
+    let report = ScanReport::scan(&view(Section::Text)?, &view(Section::Il2cpp)?);
+    Ok((base as usize, report))
+}
+
+impl Sites<'_> {
+    fn address(&self, site: Site) -> Option<usize> {
+        self.report
+            .sites
+            .iter()
+            .find_map(|report| match report.resolution {
+                Resolution::Found { rva, .. } if report.signature.site == site => {
+                    Some(self.base + rva as usize)
+                }
+                _ => None,
+            })
+    }
+
+    fn required(&self, site: Site) -> usize {
+        self.address(site)
+            .expect("install checked every Required site")
+    }
 }
 
 fn report_failures(report: &ScanReport) -> Vec<InstallError> {
@@ -145,7 +175,38 @@ fn find_exports(failures: &mut Vec<InstallError>) -> Option<Exports> {
     })
 }
 
-fn enable(config: &PatchConfig, exports: &Exports) -> Result<usize, InstallError> {
+fn enable(
+    config: &PatchConfig,
+    sites: &Sites<'_>,
+    exports: &Exports,
+) -> Result<usize, InstallError> {
+    il2cpp::set_ptr_to_string_ansi(sites.required(Site::PtrToStringAnsi));
+    // SAFETY: the address is the `ServerKeyLoad` site `scan` resolved.
+    let server_key = unsafe { security::server_key_detour(sites.required(Site::ServerKeyLoad)) }?;
+    // SAFETY: the address is the `SignCheck` site, whose signature the alias spells out.
+    let sign_check =
+        unsafe { transmute::<usize, security::SignCheckFn>(sites.required(Site::SignCheck)) };
+    // SAFETY: the address is the `SdkRsaEncrypt` site, whose signature the alias spells out.
+    let sdk_rsa_encrypt = unsafe {
+        transmute::<usize, security::SdkRsaEncryptFn>(sites.required(Site::SdkRsaEncrypt))
+    };
+    // SAFETY: both targets were resolved for the sites `initialize` expects.
+    unsafe { security::initialize(sign_check, sdk_rsa_encrypt) }?;
+
+    let origin = config.origin().url();
+    // SAFETY: the address is the `MakeInitialUrl` site, whose signature the alias spells out.
+    let make_initial_url =
+        unsafe { transmute::<usize, http::MakeInitialUrlFn>(sites.required(Site::MakeInitialUrl)) };
+    // SAFETY: the target is the `MakeInitialUrl` site.
+    unsafe { http::initialize_make_initial_url(origin.clone(), make_initial_url) }?;
+    let browser_load_url = sites.address(Site::BrowserLoadUrl);
+    if let Some(address) = browser_load_url {
+        // SAFETY: the address is the `BrowserLoadUrl` site, whose signature the alias spells out.
+        let target = unsafe { transmute::<usize, http::BrowserLoadUrlFn>(address) };
+        // SAFETY: the target is the `BrowserLoadUrl` site.
+        unsafe { http::initialize_browser_load_url(origin, target) }?;
+    }
+
     // SAFETY: the target is the `getaddrinfo` export `find_exports` looked up by name.
     unsafe { dns::initialize(exports.getaddrinfo) }
         .map_err(InstallError::hook(exports.getaddrinfo as usize))?;
@@ -160,13 +221,22 @@ fn enable(config: &PatchConfig, exports: &Exports) -> Result<usize, InstallError
     }?;
     let mut transaction = Transaction::new();
     transaction
+        .enable(server_key)
+        .enable(&security::SignCheck)
+        .enable(&security::SdkRsaEncrypt)
+        .enable(&http::MakeInitialUrl)
         .enable(&dns::GetAddrInfo)
         .enable(&winhttp::Connect)
         .enable(&winhttp::OpenRequest)
         .enable(&winhttp::CloseHandle);
+    let mut count = REQUIRED_HOOK_COUNT;
+    if browser_load_url.is_some() {
+        transaction.enable(&http::BrowserLoadUrl);
+        count += 1;
+    }
     // SAFETY: every other thread is suspended while the patches are written.
     unsafe { transaction.commit(Threads::All) }.map_err(InstallError::Commit)?;
-    Ok(HOOK_COUNT)
+    Ok(count)
 }
 
 impl InstallError {
@@ -175,4 +245,4 @@ impl InstallError {
     }
 }
 
-const HOOK_COUNT: usize = 4;
+const REQUIRED_HOOK_COUNT: usize = 8;
