@@ -1,0 +1,631 @@
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use open_shen_bootstrap::ConfigDoc;
+use open_shen_data::{BAN_PERMANENT, DatabaseConfig, Store};
+use open_shen_sdk::accounts::{
+    AccountChange, AccountError, AccountKey, Accounts, BanUntil, ClientPassword, CreateAccount,
+    Created, NewAccountSource,
+};
+use open_shen_sdk::broker::retcode;
+use open_shen_sdk::load_config;
+use open_shen_transport::Region;
+use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
+
+const NOW: UnixMillis = UnixMillis(1_000_000_000);
+const PASSWORD: &str = "correct horse";
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+static NEXT_DATABASE: AtomicU32 = AtomicU32::new(0);
+
+fn client() -> IpAddr {
+    "203.0.113.9".parse().unwrap()
+}
+
+fn plain(password: &str) -> ClientPassword<'_> {
+    ClientPassword::Plain(password)
+}
+
+async fn setup(sdk: &str) -> (Accounts, Arc<Store>) {
+    let text = format!(
+        "[sdk]\npassword_transport = \"rsa_or_plain\"\n{sdk}\n\
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n"
+    );
+    let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+    let store = Arc::new(Store::connect(&config.database).await.unwrap());
+    (Accounts::new(store.clone(), &config, None), store)
+}
+
+async fn create(accounts: &Accounts, username: &str) -> AccountId {
+    let new = CreateAccount {
+        username,
+        email: None,
+        password: PASSWORD,
+        permissions: None,
+    };
+    accounts
+        .create(new, NewAccountSource::Admin, NOW)
+        .await
+        .unwrap()
+        .id
+}
+
+async fn session(accounts: &Accounts, username: &str) -> String {
+    let login = accounts
+        .login_password(username, plain(PASSWORD), client(), NOW)
+        .await
+        .unwrap();
+    login.session.secret.expose().to_owned()
+}
+
+async fn token_count(store: &Store) -> u64 {
+    store
+        .delete_expired_tokens(UnixMillis(u64::MAX))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn password_login_with_auto_create_off_rejects_an_unknown_account() {
+    let (accounts, store) = setup("").await;
+    let result = accounts
+        .login_password("nobody", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::UnknownAccount)));
+    assert!(store.account_by_username("nobody").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn unknown_accounts_count_against_the_address_limit() {
+    let (accounts, _) = setup("login_failures_per_address = 2").await;
+    for _ in 0..2 {
+        let result = accounts
+            .login_password("nobody", plain(PASSWORD), client(), NOW)
+            .await;
+        assert!(matches!(result, Err(AccountError::UnknownAccount)));
+    }
+    let result = accounts
+        .login_password("nobody", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::Throttled { .. })));
+}
+
+#[tokio::test]
+async fn repeated_wrong_passwords_throttle_the_account_before_the_password_is_checked() {
+    let (accounts, _) = setup("").await;
+    create(&accounts, "lumine").await;
+    for attempt in 0..5 {
+        let address: IpAddr = format!("198.51.100.{attempt}").parse().unwrap();
+        let result = accounts
+            .login_password("lumine", plain("wrong password"), address, NOW)
+            .await;
+        assert!(matches!(result, Err(AccountError::WrongPassword)));
+    }
+    let result = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(
+        result,
+        Err(AccountError::Throttled {
+            retry_after_secs: 900
+        })
+    ));
+    let later = NOW.saturating_add(open_shen_sdk::accounts::LOGIN_WINDOW);
+    let login = accounts
+        .login_password("lumine", plain(PASSWORD), client(), later)
+        .await;
+    assert!(login.is_ok());
+}
+
+#[tokio::test]
+async fn password_login_with_auto_create_on_creates_the_account_once() {
+    let (accounts, _) = setup("auto_create = true\ndefault_permissions = [\"player.*\"]").await;
+    let first = accounts
+        .login_password("Paimon@Teyvat.com", plain(PASSWORD), client(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(first.created, Created::AutoCreated);
+    assert_eq!(first.account.username, "paimon@teyvat.com");
+    assert_eq!(first.account.permissions.to_db_string(), "player.*");
+    let second = accounts
+        .login_password("paimon@teyvat.com", plain(PASSWORD), client(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(second.created, Created::Existing);
+    assert_eq!(second.account.id, first.account.id);
+    let wrong = accounts
+        .login_password(
+            "paimon@teyvat.com",
+            plain("not the password"),
+            client(),
+            NOW,
+        )
+        .await;
+    assert!(matches!(wrong, Err(AccountError::WrongPassword)));
+}
+
+#[tokio::test]
+async fn auto_create_applies_the_password_policy() {
+    let (accounts, store) = setup("auto_create = true").await;
+    let result = accounts
+        .login_password("newcomer", plain("short"), client(), NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::Password(_))));
+    assert!(
+        store
+            .account_by_username("newcomer")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn two_concurrent_auto_creates_of_one_name_yield_one_account() {
+    let (accounts, _) = setup("auto_create = true").await;
+    let (first, second) = tokio::join!(
+        accounts.login_password("aether", plain(PASSWORD), client(), NOW),
+        accounts.login_password("aether", plain(PASSWORD), client(), NOW),
+    );
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert_eq!(first.account.id, second.account.id);
+    let created = [first.created, second.created];
+    assert!(created.contains(&Created::AutoCreated) && created.contains(&Created::Existing));
+}
+
+#[tokio::test]
+async fn a_wrong_password_is_rejected_and_issues_no_token() {
+    let (accounts, store) = setup("").await;
+    create(&accounts, "lumine").await;
+    let result = accounts
+        .login_password("lumine", plain("wrong password"), client(), NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::WrongPassword)));
+    assert_eq!(token_count(&store).await, 0);
+    session(&accounts, "lumine").await;
+    assert_eq!(token_count(&store).await, 1);
+}
+
+#[tokio::test]
+async fn a_session_token_logs_in_until_it_expires() {
+    let (accounts, _) = setup("session_token_ttl_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let row = accounts.login_session(id, &token, NOW).await.unwrap();
+    assert_eq!(row.id, id);
+    let almost = UnixMillis(NOW.0 + 59_999);
+    assert!(accounts.login_session(id, &token, almost).await.is_ok());
+    let expired = UnixMillis(NOW.0 + 60_000);
+    let result = accounts.login_session(id, &token, expired).await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+    let junk = accounts.login_session(id, "not-a-token", NOW).await;
+    assert!(matches!(junk, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn session_owner_finds_the_account_of_a_live_session_token() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    assert_eq!(accounts.session_owner(&token, NOW).await.unwrap(), id);
+    let unknown = "Abc123Abc123Abc123Abc123Abc123Ab";
+    let result = accounts.session_owner(unknown, NOW).await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn issuing_a_combo_token_revokes_the_previous_one() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let first = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    let first = first.secret.expose().to_owned();
+    assert!(accounts.verify_combo(id, &first, NOW).await.is_ok());
+    assert!(accounts.verify_combo(id, &first, NOW).await.is_ok());
+    let second = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    let result = accounts.verify_combo(id, &first, NOW).await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+    let second = second.secret.expose();
+    assert_eq!(accounts.verify_combo(id, second, NOW).await.unwrap().id, id);
+}
+
+#[tokio::test]
+async fn a_combo_token_of_another_account_is_rejected() {
+    let (accounts, _) = setup("").await;
+    let lumine = create(&accounts, "lumine").await;
+    let aether = create(&accounts, "aether").await;
+    let token = session(&accounts, "lumine").await;
+    let refused = accounts.issue_combo(aether, &token, NOW).await;
+    assert!(matches!(refused, Err(AccountError::TokenRejected)));
+    let combo = accounts.issue_combo(lumine, &token, NOW).await.unwrap();
+    let result = accounts
+        .verify_combo(aether, combo.secret.expose(), NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn verify_token_with_an_expired_combo_answers_token_error() {
+    let (accounts, _) = setup("combo_token_ttl_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    let later = UnixMillis(NOW.0 + 60_000);
+    let error = accounts
+        .verify_combo(id, combo.secret.expose(), later)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, AccountError::TokenRejected));
+    assert_eq!(retcode(&error), Some(Retcode::TOKEN_ERROR));
+}
+
+#[tokio::test]
+async fn get_account_by_username_returns_the_same_account_as_by_id() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let by_id = accounts.get(AccountKey::Id(id)).await.unwrap();
+    let by_name = accounts.get(AccountKey::Username("Lumine")).await.unwrap();
+    assert_eq!(by_id, by_name);
+    let missing = accounts.get(AccountKey::Id(AccountId(999))).await;
+    assert!(matches!(missing, Err(AccountError::UnknownAccount)));
+}
+
+#[tokio::test]
+async fn a_banned_account_cannot_log_in_until_the_ban_expires() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let until = UnixMillis(NOW.0 + DAY_MS);
+    accounts
+        .ban(id, BanUntil::At(until), "cheating", NOW)
+        .await
+        .unwrap();
+    let result = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(
+        result,
+        Err(AccountError::Banned { until: BanUntil::At(at) }) if at == until
+    ));
+    let wrong = accounts
+        .login_password("lumine", plain("wrong password"), client(), NOW)
+        .await;
+    assert!(matches!(wrong, Err(AccountError::WrongPassword)));
+    let after = accounts
+        .login_password("lumine", plain(PASSWORD), client(), until)
+        .await;
+    assert!(after.is_ok());
+}
+
+#[tokio::test]
+async fn banning_revokes_the_session_and_combo_tokens() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    accounts
+        .ban(id, BanUntil::Permanent, "", NOW)
+        .await
+        .unwrap();
+    accounts.unban(id, NOW).await.unwrap();
+    let session = accounts.login_session(id, &token, NOW).await;
+    assert!(matches!(session, Err(AccountError::TokenRejected)));
+    let verify = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
+    assert!(matches!(verify, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
+    let (accounts, store) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    // Straight to the store, as a ban racing the combo issue would leave the token behind.
+    store
+        .set_account_ban(id, Some(BAN_PERMANENT), "cheating")
+        .await
+        .unwrap();
+    let error = accounts
+        .verify_combo(id, combo.secret.expose(), NOW)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        AccountError::Banned {
+            until: BanUntil::Permanent
+        }
+    ));
+    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));
+}
+
+#[tokio::test]
+async fn banning_an_account_sends_account_changed_with_banned() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let mut changes = accounts.changes();
+    accounts
+        .ban(id, BanUntil::Permanent, "cheating", NOW)
+        .await
+        .unwrap();
+    let (row, change) = changes.try_recv().unwrap();
+    assert_eq!((row.id, change), (id, AccountChange::Banned));
+    assert_eq!(row.ban_reason.as_deref(), Some("cheating"));
+    accounts.unban(id, NOW).await.unwrap();
+    assert!(changes.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_deleted_account_is_refused_and_reactivation_restores_it() {
+    let (accounts, _) = setup("delete_grace_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    let mut changes = accounts.changes();
+    let deleted = accounts.delete(id, NOW).await.unwrap();
+    assert_eq!(deleted.purge_after, Some(UnixMillis(NOW.0 + 60_000)));
+    assert_eq!(changes.try_recv().unwrap().1, AccountChange::Deleted);
+    let result = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::Deleted)));
+    assert_eq!(
+        retcode(&AccountError::Deleted),
+        Some(Retcode::ACCOUNT_NOT_EXIST)
+    );
+    let restored = accounts.reactivate(id, NOW).await.unwrap();
+    assert_eq!((restored.deleted_at, restored.purge_after), (None, None));
+    let login = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(login.is_ok());
+}
+
+#[tokio::test]
+async fn reactivating_a_purged_account_is_unknown_account() {
+    let (accounts, store) = setup("delete_grace_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    accounts.delete(id, NOW).await.unwrap();
+    store.purge_due(UnixMillis(NOW.0 + 60_000)).await.unwrap();
+    let result = accounts.reactivate(id, NOW).await;
+    assert!(matches!(result, Err(AccountError::UnknownAccount)));
+}
+
+#[tokio::test]
+async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let region = Region::new("dev").unwrap();
+    let (authkey, expires_at) = accounts
+        .issue_authkey(id, Uid(100000001), &region, NOW)
+        .await
+        .unwrap();
+    assert_eq!(expires_at, UnixMillis(NOW.0 + DAY_MS));
+    let owner = accounts
+        .verify_authkey(authkey.expose(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(
+        (owner.account, owner.uid, owner.region),
+        (id, Uid(100000001), region)
+    );
+    let forged = authkey.expose().replacen("100000001", "100000002", 1);
+    let result = accounts.verify_authkey(&forged, NOW).await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn an_expired_authkey_answers_token_error() {
+    let (accounts, _) = setup("authkey_ttl_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    let region = Region::new("dev").unwrap();
+    let (authkey, _) = accounts
+        .issue_authkey(id, Uid(100000001), &region, NOW)
+        .await
+        .unwrap();
+    let later = UnixMillis(NOW.0 + 60_000);
+    let error = accounts
+        .verify_authkey(authkey.expose(), later)
+        .await
+        .unwrap_err();
+    assert_eq!(retcode(&error), Some(Retcode::TOKEN_ERROR));
+}
+
+#[tokio::test]
+async fn a_banned_account_is_refused_an_authkey() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let region = Region::new("dev").unwrap();
+    accounts
+        .ban(id, BanUntil::Permanent, "", NOW)
+        .await
+        .unwrap();
+    let result = accounts.issue_authkey(id, Uid(1), &region, NOW).await;
+    assert!(matches!(result, Err(AccountError::Banned { .. })));
+}
+
+#[tokio::test]
+async fn setting_permissions_sends_account_changed() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let mut changes = accounts.changes();
+    let set = PermissionSet::parse("command.*,-command.ban").unwrap();
+    let row = accounts
+        .set_permissions(id, set.clone(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(row.permissions, set);
+    let (sent, change) = changes.try_recv().unwrap();
+    assert_eq!(
+        (sent.permissions, change),
+        (set, AccountChange::Permissions)
+    );
+}
+
+#[tokio::test]
+async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
+    let (accounts, _) = setup("default_permissions = [\"player.*\"]").await;
+    let first = create(&accounts, "lumine").await;
+    let second = create(&accounts, "aether").await;
+    let other = create(&accounts, "paimon").await;
+    let custom = PermissionSet::parse("command.*").unwrap();
+    accounts
+        .set_permissions(other, custom.clone(), NOW)
+        .await
+        .unwrap();
+    let mut changes = accounts.changes();
+    let from = PermissionSet::parse("player.*").unwrap();
+    let to = PermissionSet::parse("player.*,command.help").unwrap();
+    assert_eq!(
+        accounts.replace_permissions(&from, &to, NOW).await.unwrap(),
+        2
+    );
+    let mut changed = vec![
+        changes.try_recv().unwrap().0.id,
+        changes.try_recv().unwrap().0.id,
+    ];
+    changed.sort();
+    assert_eq!(changed, vec![first, second]);
+    let untouched = accounts.get(AccountKey::Id(other)).await.unwrap();
+    assert_eq!(untouched.permissions, custom);
+}
+
+#[tokio::test]
+async fn set_country_stores_the_country() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    accounts.set_country(id, "DE", NOW).await.unwrap();
+    assert_eq!(
+        accounts.get(AccountKey::Id(id)).await.unwrap().country,
+        "DE"
+    );
+}
+
+#[tokio::test]
+async fn registration_creates_are_refused_while_registration_is_closed() {
+    let (accounts, _) = setup("").await;
+    let new = CreateAccount {
+        username: "lumine",
+        email: Some("lumine@teyvat.com"),
+        password: PASSWORD,
+        permissions: None,
+    };
+    let result = accounts
+        .create(new, NewAccountSource::Registration, NOW)
+        .await;
+    assert!(matches!(result, Err(AccountError::RegistrationClosed)));
+}
+
+#[tokio::test]
+async fn a_taken_username_or_email_is_reported_as_taken() {
+    let (accounts, _) = setup("").await;
+    let new = |username, email| CreateAccount {
+        username,
+        email,
+        password: PASSWORD,
+        permissions: None,
+    };
+    let source = NewAccountSource::Admin;
+    let first = new("lumine", Some("lumine@teyvat.com"));
+    accounts.create(first, source, NOW).await.unwrap();
+    let username = accounts.create(new("LUMINE", None), source, NOW).await;
+    assert!(matches!(username, Err(AccountError::UsernameTaken)));
+    let email = new("aether", Some("Lumine@Teyvat.com"));
+    let email = accounts.create(email, source, NOW).await;
+    assert!(matches!(email, Err(AccountError::EmailTaken)));
+    let bad = accounts.create(new("a b", None), source, NOW).await;
+    assert!(matches!(bad, Err(AccountError::Name(_))));
+    assert_eq!(retcode(&AccountError::UsernameTaken), Some(Retcode::FAIL));
+}
+
+fn migrations_up_to(last: &str) -> PathBuf {
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/open-shen-data/migrations/sqlite");
+    let dir = scratch("migrations");
+    std::fs::create_dir_all(&dir).unwrap();
+    for entry in std::fs::read_dir(source).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if name.as_str() <= last {
+            std::fs::copy(&path, dir.join(name)).unwrap();
+        }
+    }
+    dir
+}
+
+fn scratch(what: &str) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "open-shen-sdk-{what}-{}-{}",
+        std::process::id(),
+        NEXT_DATABASE.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+/// A SQLite file holding the migrations up to `last`, as an older server left it.
+async fn older_database(last: &str, seed: &'static str) -> (String, PathBuf, PathBuf) {
+    let file = scratch("db");
+    let url = format!("sqlite://{}?mode=rwc", file.display());
+    let dir = migrations_up_to(last);
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::migrate::Migrator::new(dir.as_path())
+        .await
+        .unwrap()
+        .run(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+    pool.close().await;
+    (url, file, dir)
+}
+
+async fn open(url: &str) -> Store {
+    let config = DatabaseConfig {
+        url: url.into(),
+        ..DatabaseConfig::default()
+    };
+    Store::connect(&config).await.unwrap()
+}
+
+#[tokio::test]
+async fn migration_0002_adds_its_columns_to_an_existing_database() {
+    let seed = "INSERT INTO account (username, password_hash, permissions, created_at, updated_at) \
+                VALUES ('lumine', 'x', '', 1, 1)";
+    let (url, file, dir) = older_database("0001_initial.sql", seed).await;
+    let store = open(&url).await;
+    let row = store.account_by_username("lumine").await.unwrap().unwrap();
+    assert_eq!(
+        (row.password_changed_at, row.country.as_str()),
+        (UnixMillis(0), "")
+    );
+    store.close().await;
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn migration_0007_adds_the_setting_and_audit_tables() {
+    let (url, file, dir) = older_database("0006_offline_op_dead.sql", "SELECT 1").await;
+    let store = open(&url).await;
+    let row = open_shen_data::SettingRow {
+        key: "maintenance/dev".into(),
+        value: "{}".into(),
+        updated_at: NOW,
+        updated_by: "console 1".into(),
+    };
+    store.put_setting(&row).await.unwrap();
+    assert_eq!(
+        store.list_settings("maintenance/").await.unwrap(),
+        vec![row]
+    );
+    let audit = open_shen_data::AuditRow {
+        id: 0,
+        at: NOW,
+        caller: "console 1".into(),
+        op: "ban".into(),
+        region: "dev".into(),
+        target_uid: None,
+        outcome: "ok".into(),
+    };
+    assert!(store.append_audit(&audit).await.unwrap() > 0);
+    store.close().await;
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -16,7 +16,6 @@ pub enum Standing {
 }
 
 impl BanUntil {
-    #[cfg_attr(not(test), expect(dead_code, reason = "`Accounts` is not built yet"))]
     pub(crate) fn stored(self) -> UnixMillis {
         match self {
             Self::Permanent => BAN_PERMANENT,
@@ -26,7 +25,6 @@ impl BanUntil {
 }
 
 /// A ban whose time has passed reads as `Active`; deletion wins over a ban.
-#[cfg_attr(not(test), expect(dead_code, reason = "`Accounts` is not built yet"))]
 pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing {
     if row.deleted_at.is_some() {
         let purge_after = row.purge_after.unwrap_or_default();

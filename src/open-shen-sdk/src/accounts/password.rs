@@ -45,7 +45,6 @@ impl PasswordPolicy {
     }
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "`Accounts` is not built yet"))]
 pub(crate) fn reveal(
     sent: ClientPassword<'_>,
     key: Option<&PasswordKey>,
