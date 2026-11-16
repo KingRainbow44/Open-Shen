@@ -128,11 +128,19 @@ async fn bind(address: &HubAddress, has_secret: bool) -> Result<Listener, HubErr
     match address {
         #[cfg(unix)]
         HubAddress::Unix(path) => {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 
             if path.exists() {
-                if UnixStream::connect(path).await.is_ok() {
-                    return Err(HubError::AddressInUse(address.to_string()));
+                match UnixStream::connect(path).await {
+                    Ok(_) => return Err(HubError::AddressInUse(address.to_string())),
+                    Err(error) if error.kind() != io::ErrorKind::ConnectionRefused => {
+                        return Err(bind_error(error));
+                    }
+                    Err(_) => {}
+                }
+                let metadata = std::fs::symlink_metadata(path).map_err(bind_error)?;
+                if !metadata.file_type().is_socket() {
+                    return Err(bind_error(io::ErrorKind::AlreadyExists.into()));
                 }
                 debug!("removing the stale hub socket {}", path.display());
                 std::fs::remove_file(path).map_err(bind_error)?;
@@ -756,6 +764,18 @@ mod tests {
             Some(Frame::Challenge { .. })
         ));
         hub.stop().await;
+    }
+
+    #[tokio::test]
+    async fn regular_file_at_the_socket_path_is_left_alone() {
+        let path = temp_path("regular.sock");
+        std::fs::write(&path, b"not a socket").unwrap();
+
+        let refused = serve_hub(&unix_config(&path), CancellationToken::new()).await;
+
+        assert!(matches!(refused, Err(HubError::Bind { .. })));
+        assert_eq!(std::fs::read(&path).unwrap(), b"not a socket");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[tokio::test]
