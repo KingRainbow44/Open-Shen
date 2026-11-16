@@ -1,0 +1,36 @@
+# Index of `crates/`
+
+The server's internal libraries, one `open-shen-<name>` crate per folder; user-exposed code lives
+in `src/`.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `open-shen-bootstrap/`: Shared process plumbing: TOML config with environment overlay, common
+  config sections, logging, signal shutdown, the HTTP listener helper.
+- `open-shen-common/`: The `open_shen.common` internal protobuf package and its conversions to
+  `open-shen-types`.
+- `open-shen-crypto/`: Region and session XOR pads, Ec2b, RSA key loading and signing, Argon2id.
+- `open-shen-data/`: Storage for sdk and dbgate: SQLite and Postgres on sqlx, schema migrations,
+  row models, the sealed blob frame.
+- `open-shen-ecs/`: The `bevy_ecs` foundation: allowed subset, ids, outbox, signals, clocks,
+  timers, RNG, seam components, plugin contract, persistence and player moves.
+- `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
+- `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
+  script cache, one `Vm` per world task.
+- `open-shen-proto/`: The client protocol submodule: facade, base crate and one crate per client
+  version.
+- `open-shen-protobuf-compiler/`: Build-script code generator over protox: base, version, facade
+  and internal crates.
+- `open-shen-protobuf-fixtures/`: Test-only crates that run the compiler over synthetic schemas.
+- `open-shen-protobuf/`: Wire runtime generated messages call into: `Reader`, encode, `Message`,
+  `DecodeError`, unknown fields, masks, reflection, JSON.
+- `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
+  `ResourcePack`.
+- `open-shen-transport/`: The message broker: server identities, subjects, envelope header, typed
+  routes, `Broker` with hub and in-process backends.
+- `open-shen-types/`: Ids, values and enums every crate shares: id newtypes, entity id, math,
+  retcodes, session values, permission sets.
