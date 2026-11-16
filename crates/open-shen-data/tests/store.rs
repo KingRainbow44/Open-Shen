@@ -226,7 +226,7 @@ suite!(
         expired_tokens_are_deleted_and_live_ones_kept,
         allocate_uid_returns_the_same_uid_for_the_same_account,
         the_first_allocated_uid_is_the_configured_first_uid,
-        allocating_past_the_last_u32_uid_fails_without_writing_a_row,
+        allocating_past_the_last_u32_uid_returns_uid_range_exhausted,
         a_first_save_inserts_the_player_row,
         a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version,
         a_save_with_an_equal_data_version_overwrites,
@@ -621,7 +621,7 @@ async fn the_first_allocated_uid_is_the_configured_first_uid(db: &TestDb) {
     assert_eq!(second, Uid(FIRST_UID.0 + 1));
 }
 
-async fn allocating_past_the_last_u32_uid_fails_without_writing_a_row(db: &TestDb) {
+async fn allocating_past_the_last_u32_uid_returns_uid_range_exhausted(db: &TestDb) {
     let store = db.store().await;
     let last = Uid(u32::MAX);
     let uid = store
@@ -633,10 +633,7 @@ async fn allocating_past_the_last_u32_uid_fails_without_writing_a_row(db: &TestD
         .allocate_uid(AccountId(2), last, UnixMillis(1))
         .await
         .unwrap_err();
-    assert!(matches!(
-        error,
-        DataError::UidAllocationFailed(AccountId(2))
-    ));
+    assert!(matches!(error, DataError::UidRangeExhausted(first) if first == last));
     assert!(store.uid_for_account(AccountId(2)).await.unwrap().is_none());
 }
 

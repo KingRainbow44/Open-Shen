@@ -23,6 +23,8 @@ pub enum DataError {
     EmailTaken(String),
     #[error("uid allocation for account {0} lost the race 8 times")]
     UidAllocationFailed(AccountId),
+    #[error("every uid from {0} up to u32::MAX is taken")]
+    UidRangeExhausted(Uid),
     #[error("offline op queue for uid {0} is full")]
     OfflineQueueFull(Uid),
     #[error("{table} row {key}: column {column} holds {detail}")]

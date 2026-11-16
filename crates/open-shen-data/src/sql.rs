@@ -565,8 +565,7 @@ where
                     let uid: i64 = row.try_get(0)?;
                     return Ok(Uid(read_u32("player_uid", uid, "uid", uid)?));
                 }
-                // Every uid from `first` up to `u32::MAX` is taken.
-                Ok(None) => return Err(DataError::UidAllocationFailed(account)),
+                Ok(None) => return Err(DataError::UidRangeExhausted(first)),
                 // Either another dbgate took this uid, or gave this account one; recheck both.
                 Err(error) if is_unique_violation(&error) => continue,
                 Err(error) => return Err(error.into()),
