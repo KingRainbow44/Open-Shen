@@ -81,7 +81,7 @@ pub struct PersistEntry {
     /// True when anything this entry writes changed since the last snapshot.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes (protobuf defaults) without a blob; may run twice, so replace, never append.
+    /// Empty bytes without a blob; a `link` caller may rerun and must remove what it then skips.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
@@ -161,8 +161,11 @@ pub enum MigrateError {
 - `load` stores a reference to another object only through `LoadCx::link`, never through
   `object` or `claim`, so a reference to an object no tag claims is cleared (step 5). `object`
   stays for a tag that only attaches components to an object another tag claims (042).
-- A `load` that calls `link` may run twice (step 5), so it replaces what it writes, never
-  appends. A load that never calls `link` runs once, as before `link` existed.
+- A `load` that calls `link` may run twice (step 5), the second time over what the first wrote,
+  with nothing rolled back. So it replaces what it writes, never appends, and removes what the
+  second run skips: a component it inserts only when `link` gives `Some` is removed when `link`
+  gives `None`, or it keeps an entity step 5 then despawns. A load that never calls `link` runs
+  once, as before `link` existed.
 - `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
   that 020 versions as `PLUGIN_API`; a breaking change to them bumps it. `link`, the step 5
   reload and removal tracking in `changed_on_*` are additions that break no existing entry (a
@@ -390,13 +393,13 @@ as it was.
    `ids::spawn_object(root, guid)`, so they are `ChildOf(root)` and the order of tags never
    matters. This is the entity reference fix-up: a tag that refers to another object (an
    avatar's equipped weapon) links its guid and gets the entity, whichever tag created it.
-5. After the last tag, every tag that linked an object nobody claimed is loaded again from the
-   same bytes, with `link` giving `None` for that guid, and is left out of the cache, so its
-   reference is cleared at load and the next save re-encodes the tag without it (human). Then
-   objects nobody claimed are despawned with a `warn!` naming tag and guid (a world-combat state
-   entry for an avatar the roster no longer has). Claims count only from the tags loaded for
-   these scopes, so a link whose claiming tag is preserved instead (a `WorldOwner` tag while a
-   guest, a plugin missing from this build) is cleared too, and stays cleared once saved. No
+5. After the last tag, every tag that linked an object nobody claimed is loaded again from the same
+   bytes, over what its first run wrote, with `link` giving `None` for that guid, and is left out of
+   the cache, so its reference is cleared at load and the next save re-encodes the tag without it
+   (human). Then objects nobody claimed are despawned with a `warn!` naming tag and guid (a
+   world-combat state entry for an avatar the roster no longer has). Claims count only from the tags
+   loaded for these scopes, so a link whose claiming tag is preserved instead (a `WorldOwner` tag
+   while a guest, a plugin missing from this build) is cleared too, and stays cleared once saved. No
    planned `WorldOwner` tag claims objects; see Open questions.
 6. On any error, despawn the root (its objects go with it) and return the error with its tag.
 7. Insert `SaveCursor { scopes, members, cache, root_archetype }` (scopes from `role`), the
@@ -579,6 +582,10 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   unregistered plugin's preserved blob) is cleared, and the loss is saved. Should step 5 keep
   such a tag's stored blob instead, or should claims be limited to tags of the linking tag's
   scope?
+- The step 5 reload relies on each `link` caller removing what its second run skips. Should
+  step 5 enforce that instead, by restarting the whole restore on a fresh player root with the
+  unclaimed guids known (only player roots can hold objects, so `restore_into` never reloads)?
+  Every tag would then load twice when one link dangles, not only the `link` callers.
 - Removal is seen only by `changed_on_root` and `changed_on_objects`. Should a hand-written
   `changed` over entities outside the tree (048's member gadgets) see removals too, and how are
   their old archetypes recorded?
@@ -628,3 +635,9 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   `PLUGIN_API` stays 1: the reload reaches only `link` callers. Open with the human: links whose
   claimer is not loaded, removals seen by a hand-written `changed`; 056 resolves `AvatarEquip`
   references with `LoadCx::object` and needs `link` (reported, not edited).
+- [11-16-2026] (13:18:13) Cross-branch critique. The step 5 reload runs over what the first run
+  wrote, so a `link` caller that inserts only on `Some` kept a reference to an entity step 5
+  despawns; the `load` contract now says the rerun removes what it skips, and enforcing that
+  in step 5 is an open question. `PLUGIN_API` stays 1: no `link` caller exists yet. The
+  `crates/INDEX.md` bootstrap entry is reworded so it stays true once 022's metrics and `main`
+  merge.
