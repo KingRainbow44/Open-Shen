@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 rand = { workspace = true }
 rsa = { workspace = true }
 thiserror = { workspace = true }
