@@ -9,7 +9,10 @@ use open_shen_types::{ClientSeq, Uid};
 use crate::clock::WallClock;
 use crate::ids::{GuidIndex, PlayerIndex};
 use crate::outbox::Outbox;
-use crate::persist::{PersistEntry, PersistRegistry, PersistRegistryError};
+use crate::persist::{
+    self, PersistEntry, PersistError, PersistRegistry, PersistRegistryError, SaveEnvelope,
+    SaveOutcome, WorldRole,
+};
 use crate::prelude::*;
 use crate::rng::WorldRng;
 use crate::signal::{Event, Intent, Routes, SignalQueue};
@@ -356,6 +359,38 @@ impl Registry {
     pub fn persist(&self) -> &PersistRegistry {
         &self.persist
     }
+
+    /// Then `PlayerPhase::Spawned` hooks.
+    pub fn restore_player(
+        &self,
+        world: &mut World,
+        uid: Uid,
+        envelope: &SaveEnvelope,
+        role: WorldRole,
+    ) -> Result<Entity, PersistError> {
+        let player = persist::restore_player(world, &self.persist, uid, envelope, role)?;
+        self.run_player_hooks(world, PlayerPhase::Spawned, player);
+        Ok(player)
+    }
+
+    pub fn snapshot_player(
+        &self,
+        world: &mut World,
+        player: Entity,
+    ) -> Result<SaveOutcome, PersistError> {
+        persist::snapshot(world, &self.persist, player)
+    }
+
+    /// `PlayerPhase::Leaving` hooks first.
+    pub fn extract_player(
+        &self,
+        world: &mut World,
+        uid: Uid,
+    ) -> Result<SaveEnvelope, PersistError> {
+        let player = persist::player_entity(world, uid)?;
+        self.run_player_hooks(world, PlayerPhase::Leaving, player);
+        persist::extract_player(world, &self.persist, uid)
+    }
 }
 
 fn build_schedule(label: impl ScheduleLabel, adds: &[AddSystemsFn]) -> Schedule {
@@ -395,6 +430,9 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::persist::test_entries::{
+        self, BAG, Counter, Item, LEVEL, Level, UID, full_envelope,
+    };
     use crate::signal::{SettleLimits, emit, request, settle};
 
     #[derive(Resource, Default)]
@@ -818,5 +856,85 @@ mod tests {
             SettleLimits::default(),
         );
         assert_eq!(lines(&parts.world), ["opened", "granted"]);
+    }
+
+    #[derive(Resource, Debug, PartialEq, Eq)]
+    struct SeenAtSpawn {
+        level: u32,
+        items: usize,
+    }
+
+    const SAVED: Plugin = Plugin {
+        name: "saved",
+        api: 1,
+        build: |r| {
+            r.persist(LEVEL);
+            r.persist(BAG);
+            r.on_player(PlayerPhase::Spawned, |world, player| {
+                let level = world.get::<Level>(player).map_or(0, |level| level.0);
+                let items = world.query::<&Item>().iter(world).count();
+                world.insert_resource(SeenAtSpawn { level, items });
+            });
+        },
+    };
+
+    #[test]
+    fn spawned_hooks_run_after_every_tag_is_loaded() {
+        let registry = registry(&[SAVED]).unwrap();
+        let mut world = test_entries::world();
+        registry
+            .restore_player(&mut world, UID, &full_envelope(), WorldRole::Owner)
+            .unwrap();
+        assert_eq!(
+            world.resource::<SeenAtSpawn>(),
+            &SeenAtSpawn { level: 5, items: 2 }
+        );
+    }
+
+    #[test]
+    fn changes_made_by_spawned_hooks_are_saved() {
+        let levelling = plugin("levelling", |r| {
+            r.add(SAVED);
+            r.on_player(PlayerPhase::Spawned, |world, player| {
+                world.get_mut::<Level>(player).unwrap().0 = 99;
+            });
+        });
+        let registry = registry(&[levelling]).unwrap();
+        let mut world = test_entries::world();
+        let player = registry
+            .restore_player(&mut world, UID, &full_envelope(), WorldRole::Owner)
+            .unwrap();
+        let outcome = registry.snapshot_player(&mut world, player).unwrap();
+        assert_eq!(outcome.encoded, 1);
+        assert_eq!(
+            &*outcome.envelope.components["test/level"].data,
+            test_entries::level_bytes(99)
+        );
+    }
+
+    #[test]
+    fn leaving_hooks_run_before_the_extract_snapshot() {
+        let leaving = plugin("leaving", |r| {
+            r.add(SAVED);
+            r.on_player(PlayerPhase::Leaving, |world, player| {
+                assert!(world.get::<Counter<0>>(player).is_some());
+                world.get_mut::<Level>(player).unwrap().0 = 42;
+            });
+        });
+        let registry = registry(&[leaving]).unwrap();
+        let mut world = test_entries::world();
+        registry
+            .restore_player(&mut world, UID, &full_envelope(), WorldRole::Owner)
+            .unwrap();
+        let envelope = registry.extract_player(&mut world, UID).unwrap();
+        assert_eq!(
+            &*envelope.components["test/level"].data,
+            test_entries::level_bytes(42)
+        );
+        assert!(world.resource::<PlayerIndex>().is_empty());
+        assert!(matches!(
+            registry.extract_player(&mut world, UID),
+            Err(PersistError::NoSuchPlayer(UID))
+        ));
     }
 }

@@ -15,7 +15,7 @@ pub fn extract_player(
     Ok(outcome.envelope)
 }
 
-fn player_entity(world: &World, uid: Uid) -> Result<Entity, PersistError> {
+pub(crate) fn player_entity(world: &World, uid: Uid) -> Result<Entity, PersistError> {
     world
         .get_resource::<PlayerIndex>()
         .and_then(|index| index.get(uid))
