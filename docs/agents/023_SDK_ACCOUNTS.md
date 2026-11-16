@@ -1089,25 +1089,97 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 
 ## Tasks
 
-- [ ] `0002_accounts.sql` and `0007_sdk_settings_audit.sql` for both backends and their `014`
+- [x] `0002_accounts.sql` and `0007_sdk_settings_audit.sql` for both backends and their `014`
   ledger rows, `TokenKind` and store additions, with both migration tests.
-- [ ] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
+- [x] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
   implement; add the test RSA key fixture.
 - [ ] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
   `start`.
-- [ ] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
-- [ ] `accounts/mod.rs`: write the integration tests above, then `Accounts`, including ban,
-  delete, reactivate and the authkey.
+- [x] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
+- [x] `accounts/mod.rs`: write the integration tests above that need neither the broker nor the
+  audit table, then `Accounts`, including ban, delete, reactivate and the authkey.
 - [ ] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
 - [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
   pruning).
 - [ ] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
   constants for the `G.sdk.*` lines, `broker.rs` with the broker integration tests.
-- [ ] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
-- [ ] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
-- [ ] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
+- [x] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
+- [x] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
+- [x] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
 
-None.
+- `ban` with `BanUntil::At(t)` where `t <= now` revokes the tokens and sends `Banned`, yet the
+  account reads `Active`. Refuse it (with which retcode), or treat it as an unban?
+- Should `delete` (and `ban`) also revoke authkeys? Today an authkey issued before a delete or a
+  ban works again after `reactivate` or `unban`, until it expires.
+- `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
+  `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
+  bans through the store (a ban racing a combo issue). Keep that, or change the design?
+- `client_ip` takes the first `X-Forwarded-For` hop, as this plan, 024 and 025 say. That is safe
+  behind 038's Caddy, which replaces the header from an untrusted peer, but behind a proxy that
+  appends (nginx's `$proxy_add_x_forwarded_for`) a client picks its own address and slips both
+  limiters. Switch sdk and dispatch to the last hop, or keep the first and require a replacing
+  proxy?
+- The Turnstile secret may sit inline in TOML (`secret`) or in an environment variable, while
+  012's hub secret is file-only and never a config value. Keep the two conventions, or move
+  Turnstile to a `secret_file` like the hub?
+
+## Progress
+
+- [11-16-2026] (11:27:18) M1 slice, broker-independent part. Built `name.rs`, `token.rs`,
+  `password.rs` (with `tests/fixtures/keys/password.der`), `standing.rs`, `authkey.rs`,
+  `limiter.rs`, `config.rs` with `load_config`, `accounts/mod.rs`, `sweep.rs`, `settings.rs`,
+  `http/turnstile.rs`, `http/register.rs` with `static/register.html`, `broker::retcode` and
+  `INDEX.md` with the in-game checks. Every listed unit and integration test that does not need
+  the broker was seen failing on `todo!()` first, except the two migration tests: 014 had
+  already shipped `0002`, `0007`, `TokenKind::Authkey` and the store additions, so those pass on
+  arrival. Gate passed for this slice; the gate task stays open until the broker tasks land.
+- Deviations: `PasswordError::NoKey` (an encrypted password while no key is loaded, possible
+  under `rsa_or_plain`); `TokenTtl` carries `authkey`; `issue_authkey` returns
+  `(Authkey, UnixMillis)`, since an authkey is not a 32-character `TokenSecret`; `Authkey` keeps
+  its parsed region and uid; `Accounts` holds `Arc<Store>` (`Store` is not `Clone`), built with
+  `Accounts::new(store, &config, key)`, changes read from `Accounts::changes`; `SettingError`
+  is `NotJson`, `TooLarge`, `Store`; `load_password_key` takes `password.pem` or `password.der`
+  and refuses both. `http/register.rs` has its own `Register` state and `router()` until 024's
+  `SdkState` exists, and holds `client_ip`.
+- Test changes: the sweep is tested through `Accounts::sweep(now)` with explicit times; a
+  paused-clock test of `run_sweep` was dropped because tokio's auto-advance fires sqlx's pool
+  acquire timeout (`PoolTimedOut`).
+  `a_banned_account_is_refused_at_verify_token_with_account_freeze` bans through the store,
+  since `Accounts::ban` revokes the combo token first and verify then answers `TOKEN_ERROR`.
+  Without a broker, `banning_an_account_sends_account_changed_with_banned`,
+  `setting_permissions_sends_account_changed` and `a_setting_put_is_listed_by_prefix` check the
+  `changes()` channel or the store instead of a publish.
+- Not built: `start`, `run`, `SdkError` and one `Presence` per region (028's `Presence`, 011's
+  `Broker`, 022's `run`); `proto/sdk.proto`, its lock lines, the `G.sdk.*` catalogue constants and
+  the rpc handlers (011's `Broker` and `catalogue.rs` are not on this branch);
+  `verify_token_over_the_broker_returns_the_account_with_its_permissions` and
+  `sdk_registers_with_the_node_of_each_configured_region`; `audit.rs`, its tests and the sweep's
+  audit retention (the roadmap puts the audit table in M6 with 035).
+- Found: bootstrap's `serve_http` serves the router without `ConnectInfo`, so
+  `/account/register` (and 024's client address) needs it served through
+  `into_make_service_with_connect_info::<SocketAddr>`. `create_account` leaves
+  `password_changed_at` at 0; this plan does not say whether a new account sets it.
+- [11-16-2026] (11:44:39) Review fixes. `set_permissions` and `set_country` now write one column
+  each through 014's new `set_account_permissions` and `set_account_country`, so they cannot
+  undo each other. Logins reserve their limiter slot (`LoginLimiter::reserve`, a `Reserved`
+  guard) before the password check, so parallel guesses no longer outrun the limits;
+  `LoginLimiter::new` takes `NonZeroU32`. Throttled-login `info!` lines use the power-of-two gate
+  from `rust.md`. A repeat `delete` keeps the first grace and sends nothing; `reactivate` past
+  `purge_after` is `UnknownAccount` even before the sweep. `/account/register` 404s whenever
+  `sdk.registration` is closed, Turnstile or not. `RegisterLimiter` counts IPv6 per /64, like
+  the login limiter. `TurnstileConfig`'s `Debug` hides the secret. `run_sweep` sweeps at start,
+  then hourly. Rejected: counting malformed registration POSTs (axum's `Form` rejects them before
+  any siteverify or Argon2 work), and the `expect`s in `Accounts::new` (config invariants
+  `load_config` checks, now named in its doc). Gate passed.
+- [11-16-2026] (12:07:10) Cross-branch critique. `create` now refuses an email that is another
+  account's username (`EmailTaken`) and an `@` username that is another account's email
+  (`UsernameTaken`), since `find` tries an `@` identifier as an email first and a registrant could
+  otherwise shadow an email-shaped username; the check runs before the insert, so two concurrent
+  creates can still race past it. `trust_forwarded_for`'s doc now says the proxy must replace the
+  header. Rejected: switching `client_ip` to the last hop (this plan, 024 and 025 all say first
+  hop, and 038's Caddy replaces the header) and moving the Turnstile secret to a file (this plan
+  allows it inline); both are open questions. No action for the shared `Cargo.toml` and
+  `Cargo.lock` merge, which the critique found clean. Gate passed.

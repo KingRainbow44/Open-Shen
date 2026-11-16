@@ -42,6 +42,12 @@ const ACCOUNT_BY_EMAIL: &str = concat!(
 );
 const UPDATE_ACCOUNT: &str = "UPDATE account SET username = $2, email = $3, password_hash = $4, \
     permissions = $5, password_changed_at = $6, country = $7, updated_at = $8 WHERE id = $1";
+const SET_ACCOUNT_PERMISSIONS: &str = concat!(
+    "UPDATE account SET permissions = $2, updated_at = $3 WHERE id = $1 RETURNING ",
+    account_columns!()
+);
+const SET_ACCOUNT_COUNTRY: &str =
+    "UPDATE account SET country = $2, updated_at = $3 WHERE id = $1 RETURNING id";
 const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = $2, ban_reason = $3 WHERE id = $1";
 const MARK_ACCOUNT_DELETED: &str =
     "UPDATE account SET deleted_at = $2, purge_after = $3 WHERE id = $1";
@@ -254,6 +260,36 @@ where
             }
             Err(error) => Err(error.into()),
         }
+    }
+
+    pub async fn set_account_permissions(
+        &self,
+        account: AccountId,
+        permissions: &PermissionSet,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        let row = sqlx::query(SET_ACCOUNT_PERMISSIONS)
+            .bind(i64::from(account.0))
+            .bind(permissions.to_db_string())
+            .bind(sql_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn set_account_country(
+        &self,
+        account: AccountId,
+        country: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let row = sqlx::query(SET_ACCOUNT_COUNTRY)
+            .bind(i64::from(account.0))
+            .bind(country)
+            .bind(sql_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
     }
 
     /// Which unique column a failed write hit; neither backend names it portably.

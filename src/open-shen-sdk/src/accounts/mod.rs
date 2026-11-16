@@ -1,0 +1,606 @@
+mod authkey;
+mod limiter;
+mod name;
+mod password;
+mod standing;
+mod sweep;
+mod token;
+
+use std::fmt::Display;
+use std::net::IpAddr;
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password};
+use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
+use open_shen_transport::Region;
+use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
+use tokio::sync::broadcast;
+use tokio::task;
+use tracing::{debug, info};
+use zeroize::Zeroizing;
+
+pub use authkey::{Authkey, AuthkeyOwner};
+pub(crate) use limiter::per_host;
+pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
+pub use name::{Email, NameError, Username};
+pub use password::{ClientPassword, PasswordError, PasswordPolicy};
+pub use standing::{BanUntil, Standing};
+pub use sweep::{SWEEP_EVERY, run_sweep};
+pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
+
+use crate::config::{PasswordTransport, Registration, SdkConfig};
+
+const CHANGED_CAPACITY: usize = 1024;
+
+static THROTTLED: AtomicU32 = AtomicU32::new(0);
+
+#[derive(Clone)]
+pub struct Accounts {
+    store: Arc<Store>,
+    key: Option<Arc<PasswordKey>>,
+    policy: PasswordPolicy,
+    transport: PasswordTransport,
+    registration_open: bool,
+    auto_create: bool,
+    defaults: PermissionSet,
+    ttl: TokenTtl,
+    delete_grace: Duration,
+    limiter: Arc<LoginLimiter>,
+    changed: broadcast::Sender<(AccountRow, AccountChange)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountChange {
+    Permissions,
+    Banned,
+    Deleted,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum AccountKey<'a> {
+    Id(AccountId),
+    Username(&'a str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Created {
+    Existing,
+    AutoCreated,
+}
+
+pub struct Login {
+    pub account: AccountRow,
+    pub session: IssuedToken,
+    pub created: Created,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewAccountSource {
+    AutoCreate,
+    Registration,
+    Admin,
+}
+
+pub struct CreateAccount<'a> {
+    pub username: &'a str,
+    pub email: Option<&'a str>,
+    pub password: &'a str,
+    /// `None` takes `sdk.default_permissions`.
+    pub permissions: Option<PermissionSet>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AccountError {
+    #[error("name: {0}")]
+    Name(#[from] NameError),
+    #[error("password: {0}")]
+    Password(#[from] PasswordError),
+    #[error("no such account")]
+    UnknownAccount,
+    #[error("wrong password")]
+    WrongPassword,
+    #[error("too many failed logins, retry in {retry_after_secs} s")]
+    Throttled { retry_after_secs: u64 },
+    #[error("token is unknown, expired or belongs to another account")]
+    TokenRejected,
+    #[error("account is banned until {until:?}")]
+    Banned { until: BanUntil },
+    #[error("account is deleted")]
+    Deleted,
+    #[error("registration is closed")]
+    RegistrationClosed,
+    #[error("username is taken")]
+    UsernameTaken,
+    #[error("email is taken")]
+    EmailTaken,
+    #[error("hash: {0}")]
+    Hash(#[from] CryptoError),
+    #[error("storage: {0}")]
+    Store(DataError),
+}
+
+impl From<DataError> for AccountError {
+    fn from(error: DataError) -> Self {
+        match error {
+            DataError::UsernameTaken(_) => Self::UsernameTaken,
+            DataError::EmailTaken(_) => Self::EmailTaken,
+            other => Self::Store(other),
+        }
+    }
+}
+
+impl Accounts {
+    /// `config` must have passed `load_config`; `key` must be `Some` under the rsa transport.
+    pub fn new(store: Arc<Store>, config: &SdkConfig, key: Option<Arc<PasswordKey>>) -> Self {
+        let defaults = config
+            .default_permission_set()
+            .expect("sdk.default_permissions checked by load_config");
+        let (changed, _) = broadcast::channel(CHANGED_CAPACITY);
+        Self {
+            store,
+            key,
+            policy: PasswordPolicy::DEFAULT,
+            transport: config.password_transport,
+            registration_open: config.registration == Registration::Open,
+            auto_create: config.auto_create,
+            defaults,
+            ttl: TokenTtl {
+                session: Duration::from_secs(config.session_token_ttl_secs),
+                combo: Duration::from_secs(config.combo_token_ttl_secs),
+                authkey: Duration::from_secs(config.authkey_ttl_secs),
+            },
+            delete_grace: Duration::from_secs(config.delete_grace_secs),
+            limiter: Arc::new(LoginLimiter::new(
+                NonZeroU32::new(config.login_failures_per_account)
+                    .expect("sdk.login_failures_per_account checked by load_config"),
+                NonZeroU32::new(config.login_failures_per_address)
+                    .expect("sdk.login_failures_per_address checked by load_config"),
+            )),
+            changed,
+        }
+    }
+
+    pub(crate) fn registration_open(&self) -> bool {
+        self.registration_open
+    }
+
+    /// The changes `G.sdk.account.changed` carries.
+    pub fn changes(&self) -> broadcast::Receiver<(AccountRow, AccountChange)> {
+        self.changed.subscribe()
+    }
+
+    pub async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Login, AccountError> {
+        let address = self
+            .limiter
+            .reserve(LimitKey::Address(client), now)
+            .map_err(|retry_after_secs| {
+                throttled(format_args!("from {client}"), retry_after_secs)
+            })?;
+        let password = password::reveal(password, self.key.as_deref(), self.transport)?;
+        let (account, created) = match self.find(identifier).await? {
+            Some(account) => (account, Created::Existing),
+            None if !self.auto_create => {
+                address.keep();
+                return Err(AccountError::UnknownAccount);
+            }
+            None => self.auto_create(identifier, &password, now).await?,
+        };
+        if created == Created::Existing {
+            self.check_password(&account, password, address, now)
+                .await?;
+        }
+        check_active(&account, now)?;
+        let session = self
+            .issue(account.id, TokenKind::Session, self.ttl.session, now)
+            .await?;
+        debug!("account {} logged in with a password", account.id);
+        Ok(Login {
+            account,
+            session,
+            created,
+        })
+    }
+
+    pub async fn login_session(
+        &self,
+        account: AccountId,
+        session: &str,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        let token = self.live_token(TokenKind::Session, session, now).await?;
+        if token.account_id != account {
+            return Err(AccountError::TokenRejected);
+        }
+        let row = self.get(AccountKey::Id(account)).await?;
+        check_active(&row, now)?;
+        Ok(row)
+    }
+
+    /// The live session token's account, for a verify whose `mid` is not an account id.
+    pub async fn session_owner(
+        &self,
+        session: &str,
+        now: UnixMillis,
+    ) -> Result<AccountId, AccountError> {
+        let token = self.live_token(TokenKind::Session, session, now).await?;
+        Ok(token.account_id)
+    }
+
+    pub async fn issue_combo(
+        &self,
+        account: AccountId,
+        session: &str,
+        now: UnixMillis,
+    ) -> Result<IssuedToken, AccountError> {
+        self.login_session(account, session, now).await?;
+        self.store.delete_tokens(account, TokenKind::Combo).await?;
+        self.issue(account, TokenKind::Combo, self.ttl.combo, now)
+            .await
+    }
+
+    /// Leaves the token in place: the client presents the same one again on reconnect.
+    pub async fn verify_combo(
+        &self,
+        account: AccountId,
+        combo: &str,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        let token = self.live_token(TokenKind::Combo, combo, now).await?;
+        if token.account_id != account {
+            return Err(AccountError::TokenRejected);
+        }
+        let row = self.get(AccountKey::Id(account)).await?;
+        check_active(&row, now)?;
+        Ok(row)
+    }
+
+    pub async fn create(
+        &self,
+        new: CreateAccount<'_>,
+        source: NewAccountSource,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        if source == NewAccountSource::Registration && !self.registration_open {
+            return Err(AccountError::RegistrationClosed);
+        }
+        let username = Username::parse(new.username)?;
+        let email = new.email.map(Email::parse).transpose()?;
+        // `find` reads an `@` name from either column, so it may name only one account.
+        if let Some(email) = &email
+            && self
+                .store
+                .account_by_username(email.as_str())
+                .await?
+                .is_some()
+        {
+            return Err(AccountError::EmailTaken);
+        }
+        if username.as_str().contains('@')
+            && self
+                .store
+                .account_by_email(username.as_str())
+                .await?
+                .is_some()
+        {
+            return Err(AccountError::UsernameTaken);
+        }
+        self.policy.check(new.password)?;
+        let password_hash = hash(Zeroizing::new(new.password.to_owned())).await?;
+        let account = NewAccount {
+            username: username.as_str().to_owned(),
+            email: email.map(|email| email.as_str().to_owned()),
+            password_hash,
+            permissions: new.permissions.unwrap_or_else(|| self.defaults.clone()),
+        };
+        let row = self.store.create_account(&account, now).await?;
+        info!("account {} created by {source:?}", row.id);
+        Ok(row)
+    }
+
+    pub async fn get(&self, key: AccountKey<'_>) -> Result<AccountRow, AccountError> {
+        let row = match key {
+            AccountKey::Id(id) => self.store.account_by_id(id).await?,
+            AccountKey::Username(name) => self.store.account_by_username(name).await?,
+        };
+        row.ok_or(AccountError::UnknownAccount)
+    }
+
+    pub async fn set_permissions(
+        &self,
+        account: AccountId,
+        set: PermissionSet,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        let row = self
+            .store
+            .set_account_permissions(account, &set, now)
+            .await?
+            .ok_or(AccountError::UnknownAccount)?;
+        self.notify(&row, AccountChange::Permissions);
+        Ok(row)
+    }
+
+    /// Every account whose stored set equals `from` gets `to`; returns how many changed.
+    pub async fn replace_permissions(
+        &self,
+        from: &PermissionSet,
+        to: &PermissionSet,
+        now: UnixMillis,
+    ) -> Result<u32, AccountError> {
+        let rows = self
+            .store
+            .replace_account_permissions(&from.to_db_string(), &to.to_db_string(), now)
+            .await?;
+        for row in &rows {
+            self.notify(row, AccountChange::Permissions);
+        }
+        Ok(rows.len().try_into().unwrap_or(u32::MAX))
+    }
+
+    pub async fn set_country(
+        &self,
+        account: AccountId,
+        country: &str,
+        now: UnixMillis,
+    ) -> Result<(), AccountError> {
+        if !self
+            .store
+            .set_account_country(account, country, now)
+            .await?
+        {
+            return Err(AccountError::UnknownAccount);
+        }
+        Ok(())
+    }
+
+    pub async fn ban(
+        &self,
+        account: AccountId,
+        until: BanUntil,
+        reason: &str,
+        _now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        self.get(AccountKey::Id(account)).await?;
+        self.store
+            .set_account_ban(account, Some(until.stored()), reason)
+            .await?;
+        self.revoke_tokens(account).await?;
+        let row = self.get(AccountKey::Id(account)).await?;
+        self.notify(&row, AccountChange::Banned);
+        Ok(row)
+    }
+
+    /// Publishes nothing: no game has to act on an unban.
+    pub async fn unban(
+        &self,
+        account: AccountId,
+        _now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        self.get(AccountKey::Id(account)).await?;
+        self.store.set_account_ban(account, None, "").await?;
+        self.get(AccountKey::Id(account)).await
+    }
+
+    /// Player data stays until the purge; a repeat delete keeps the first grace.
+    pub async fn delete(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        let row = self.get(AccountKey::Id(account)).await?;
+        if row.deleted_at.is_some() {
+            return Ok(row);
+        }
+        let purge_after = now.saturating_add(self.delete_grace);
+        self.store
+            .mark_account_deleted(account, now, purge_after)
+            .await?;
+        self.revoke_tokens(account).await?;
+        let row = self.get(AccountKey::Id(account)).await?;
+        self.notify(&row, AccountChange::Deleted);
+        Ok(row)
+    }
+
+    /// Past the grace the account is as good as purged, even before the sweep reaches it.
+    pub async fn reactivate(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        let row = self.get(AccountKey::Id(account)).await?;
+        if row
+            .purge_after
+            .is_some_and(|purge_after| purge_after <= now)
+        {
+            return Err(AccountError::UnknownAccount);
+        }
+        self.store.reactivate_account(account).await?;
+        self.get(AccountKey::Id(account)).await
+    }
+
+    /// Older authkeys stay valid, since several regions may each hold one.
+    pub async fn issue_authkey(
+        &self,
+        account: AccountId,
+        uid: Uid,
+        region: &Region,
+        now: UnixMillis,
+    ) -> Result<(Authkey, UnixMillis), AccountError> {
+        let row = self.get(AccountKey::Id(account)).await?;
+        check_active(&row, now)?;
+        let authkey = Authkey::generate(region, uid);
+        let expires_at = now.saturating_add(self.ttl.authkey);
+        let token = TokenRow {
+            token_key: authkey.hash(),
+            account_id: account,
+            kind: TokenKind::Authkey,
+            created_at: now,
+            expires_at,
+        };
+        self.store.insert_token(&token).await?;
+        Ok((authkey, expires_at))
+    }
+
+    pub async fn verify_authkey(
+        &self,
+        authkey: &str,
+        now: UnixMillis,
+    ) -> Result<AuthkeyOwner, AccountError> {
+        let authkey = Authkey::parse(authkey).ok_or(AccountError::TokenRejected)?;
+        let token = self
+            .store
+            .token(TokenKind::Authkey, &authkey.hash())
+            .await?
+            .filter(|token| token.expires_at > now)
+            .ok_or(AccountError::TokenRejected)?;
+        let row = self.get(AccountKey::Id(token.account_id)).await?;
+        check_active(&row, now)?;
+        Ok(AuthkeyOwner {
+            account: row.id,
+            uid: authkey.uid(),
+            region: authkey.region().clone(),
+        })
+    }
+
+    /// An `@` identifier tries the email first, then the username.
+    async fn find(&self, identifier: &str) -> Result<Option<AccountRow>, AccountError> {
+        if identifier.contains('@')
+            && let Some(row) = self.store.account_by_email(identifier).await?
+        {
+            return Ok(Some(row));
+        }
+        Ok(self.store.account_by_username(identifier).await?)
+    }
+
+    async fn auto_create(
+        &self,
+        identifier: &str,
+        password: &str,
+        now: UnixMillis,
+    ) -> Result<(AccountRow, Created), AccountError> {
+        let new = CreateAccount {
+            username: identifier,
+            email: None,
+            password,
+            permissions: None,
+        };
+        match self.create(new, NewAccountSource::AutoCreate, now).await {
+            Ok(row) => {
+                info!("auto-created account {}", row.id);
+                Ok((row, Created::AutoCreated))
+            }
+            // A concurrent login created it first; the password check decides from here.
+            Err(AccountError::UsernameTaken) => {
+                let row = self.find(identifier).await?;
+                Ok((row.ok_or(AccountError::UnknownAccount)?, Created::Existing))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Runs before the standing check, so a wrong guess learns nothing about a ban.
+    async fn check_password(
+        &self,
+        account: &AccountRow,
+        password: Zeroizing<String>,
+        address: Reserved<'_>,
+        now: UnixMillis,
+    ) -> Result<(), AccountError> {
+        let key = LimitKey::Account(account.id);
+        let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
+            throttled(format_args!("to account {}", account.id), retry_after_secs)
+        })?;
+        if !verify(password, account.password_hash.clone()).await? {
+            reserved.keep();
+            address.keep();
+            debug!("wrong password for account {}", account.id);
+            return Err(AccountError::WrongPassword);
+        }
+        self.limiter.clear(key);
+        Ok(())
+    }
+
+    async fn live_token(
+        &self,
+        kind: TokenKind,
+        secret: &str,
+        now: UnixMillis,
+    ) -> Result<TokenRow, AccountError> {
+        let secret = TokenSecret::parse(secret).ok_or(AccountError::TokenRejected)?;
+        let token = self.store.token(kind, secret.hash().as_str()).await?;
+        token
+            .filter(|token| token.expires_at > now)
+            .ok_or(AccountError::TokenRejected)
+    }
+
+    async fn issue(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+        ttl: Duration,
+        now: UnixMillis,
+    ) -> Result<IssuedToken, AccountError> {
+        let secret = TokenSecret::generate();
+        let expires_at = now.saturating_add(ttl);
+        let token = TokenRow {
+            token_key: secret.hash().as_str().to_owned(),
+            account_id: account,
+            kind,
+            created_at: now,
+            expires_at,
+        };
+        self.store.insert_token(&token).await?;
+        Ok(IssuedToken { secret, expires_at })
+    }
+
+    async fn revoke_tokens(&self, account: AccountId) -> Result<(), AccountError> {
+        self.store
+            .delete_tokens(account, TokenKind::Session)
+            .await?;
+        self.store.delete_tokens(account, TokenKind::Combo).await?;
+        Ok(())
+    }
+
+    fn notify(&self, row: &AccountRow, change: AccountChange) {
+        // Err only means nobody subscribed yet, which leaves nothing to tell.
+        let _ = self.changed.send((row.clone(), change));
+    }
+}
+
+fn throttled(target: impl Display, retry_after_secs: u64) -> AccountError {
+    let count = THROTTLED.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    if count == 1 || count.is_power_of_two() {
+        info!("throttled a login {target} ({count} so far)");
+    }
+    AccountError::Throttled { retry_after_secs }
+}
+
+fn check_active(row: &AccountRow, now: UnixMillis) -> Result<(), AccountError> {
+    match standing::standing(row, now) {
+        Standing::Active => Ok(()),
+        Standing::Banned { until, .. } => Err(AccountError::Banned { until }),
+        Standing::Deleted { .. } => Err(AccountError::Deleted),
+    }
+}
+
+/// Argon2 takes tens of milliseconds of CPU, so it runs off the async workers.
+async fn hash(password: Zeroizing<String>) -> Result<String, CryptoError> {
+    task::spawn_blocking(move || hash_password(&password))
+        .await
+        .expect("argon2 hashing does not panic")
+}
+
+async fn verify(password: Zeroizing<String>, phc: String) -> Result<bool, CryptoError> {
+    task::spawn_blocking(move || verify_password(&password, &phc))
+        .await
+        .expect("argon2 verification does not panic")
+}
