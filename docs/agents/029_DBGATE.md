@@ -474,9 +474,9 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   through node (035) after the write, so the next login meets the refusal. `purge.rs` runs
   `purge_due_players(now)` every hour on every instance (deletes are idempotent): it removes the
   player's `player`, `block`, `home`, `offline_op`, `offline_op_dead` and `gacha_record` rows and
-  clears the delete
-  columns, keeping the `player_uid` row, so the account's next login starts a new player on the
-  same uid and no other account ever gets it (agent). An account purge at sdk (023) does not
+  clears only `purge_after`, keeping the `player_uid` row with `deleted_at` set as a permanent
+  tombstone (014, human): the account's next login is still `ACCOUNT_NOT_EXIST`, neither
+  `reactivate` nor `delete` changes it, and no account ever gets the uid again. An account purge at sdk (023) does not
   reach regions; the admin deletes the players with it (035).
 - **Wish history.** `append` writes one row per item in pull order; nothing is ever trimmed, so a
   player's history is kept forever (063). `list` clamps `size` to 1..=20 and reads newest first,
