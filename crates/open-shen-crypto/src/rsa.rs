@@ -105,6 +105,7 @@ impl RsaKeys {
         if ciphertext.len() > MAX_RAND_KEY_LEN {
             return Err(CryptoError::RandKeyTooLong(ciphertext.len()));
         }
+        // rsa 0.10 rejects bad padding implicitly: a wrong-key seed comes back Ok, as junk.
         let plain = self.server.pkcs1v15_decrypt(&ciphertext)?;
         let Some(client) = plain.first_chunk::<8>() else {
             return Err(CryptoError::SeedTooShort(plain.len()));
@@ -153,6 +154,7 @@ impl PasswordKey {
 
     /// Base64 PKCS#1 v1.5 ciphertext to the UTF-8 password.
     pub fn decrypt(&self, ciphertext: &str) -> Result<String, CryptoError> {
+        // rsa 0.10 rejects bad padding implicitly: a wrong-key password may decrypt to junk.
         let plain = self.0.pkcs1v15_decrypt(&STANDARD.decode(ciphertext)?)?;
         String::from_utf8(plain).map_err(|_| CryptoError::PasswordUtf8)
     }
