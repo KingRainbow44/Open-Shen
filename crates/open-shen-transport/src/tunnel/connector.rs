@@ -367,13 +367,12 @@ mod tests {
         let mut listener = listener(&bus).await;
         connector.get(GAME).await.unwrap();
         let game_side = listener.accept().await.unwrap();
+        listener.drain();
         drop(listener);
         game_side.tx.close();
-        next_lost(&mut events).await;
-        assert_eq!(backoff_after(&connector).await, FIRST_BACKOFF);
-        tokio::time::advance(FIRST_BACKOFF).await;
+        assert_eq!(next_lost(&mut events).await, LostReason::PeerClosed);
         assert!(connector.get(GAME).await.is_err());
-        assert_eq!(backoff_after(&connector).await, 2 * FIRST_BACKOFF);
+        assert_eq!(backoff_after(&connector).await, FIRST_BACKOFF);
     }
 
     #[tokio::test(start_paused = true)]
