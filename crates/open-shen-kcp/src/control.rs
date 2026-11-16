@@ -762,12 +762,16 @@ mod tests {
     }
 
     fn push(sn: u32, data: &[u8]) -> Vec<u8> {
+        push_with_wnd(sn, 256, data)
+    }
+
+    fn push_with_wnd(sn: u32, wnd: u16, data: &[u8]) -> Vec<u8> {
         let header = SegmentHeader {
             conv: CONV,
             token: TOKEN,
             cmd: Command::Push,
             frg: 0,
-            wnd: 256,
+            wnd,
             ts: 0,
             sn,
             una: 0,
@@ -780,8 +784,7 @@ mod tests {
     #[test]
     fn push_outside_the_receive_window_is_skipped_and_the_rest_of_the_datagram_applies() {
         let (_, mut server) = pair();
-        let mut outside = push(257, b"far");
-        outside[10..12].copy_from_slice(&7u16.to_le_bytes());
+        let outside = push_with_wnd(257, 7, b"far");
         let datagram = [push(0, b"near"), push(256, b"edge"), outside].concat();
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.acks, [(0, 0), (256, 0)]);
