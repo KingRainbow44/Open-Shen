@@ -758,6 +758,11 @@ until answered.
 - Native Windows is not checked: does its loader split `Astrolabe.dll.orig.<name>` at the last
   dot, as Wine does, and find `Astrolabe.dll.orig` beside the proxy in `Plugins/` through the
   default search order? If not, which name or load step should the original get?
+- Any fetch failure falls back to the embedded keys, whose private halves are committed under
+  `resources/keys/`. A deployment with its own `crypto.keys_dir` and `https = true` is moved onto
+  publicly known keys by anyone on the path who resets the connection or fails the TLS handshake,
+  with only a `warn!` in the patch log. The ledger makes the embedded fallback non-fatal; should a
+  `config.toml` setting make a failed fetch fatal for such a deployment?
 
 ## Progress
 
@@ -828,3 +833,6 @@ until answered.
   Proton, with native Windows a new open question; the export test pins the SHA-256 of the 7.2
   names instead of their shape; a non-msvc Windows build fails in `build.rs`; the Proton note no
   longer names step 4 as Wine-specific.
+- [11-16-2026] (13:26:41) Cross-branch critique: a failed fetch moving a deployment with its own
+  keys onto the committed community set is a new open question; the fallback stays as the ledger
+  decided until answered.
