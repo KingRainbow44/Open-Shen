@@ -580,3 +580,139 @@ pub(crate) mod test_support {
         (numbering.map(|n| (schema, n)), kinds(&diags), messages)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::files;
+
+    /// A fresh directory under the system temp dir, removed again on drop.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "open-shen-protobuf-compiler-{name}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("temp dir is writable");
+            Self(path)
+        }
+
+        fn write(&self, name: &str, text: &str) {
+            let path = self.0.join(name);
+            fs::create_dir_all(path.parent().expect("has a parent")).unwrap();
+            fs::write(path, text).unwrap();
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const INTERNAL: &str = "syntax = \"proto3\";\npackage open_shen.fixture;\n";
+
+    #[test]
+    fn internal_build_reads_every_proto_file_in_its_directory_in_sorted_order() {
+        let dir = TempDir::new("internal-order");
+        dir.write(
+            "proto/b.proto",
+            &format!("{INTERNAL}message B {{ uint32 a = 1; }}"),
+        );
+        dir.write(
+            "proto/a.proto",
+            &format!("{INTERNAL}import \"b.proto\";\nmessage A {{ B b = 1; }}"),
+        );
+        dir.write("proto/notes.txt", "not a schema");
+        let proto = dir.0.join("proto");
+        let report = InternalBuild::new(proto.clone(), dir.0.clone(), None)
+            .run()
+            .unwrap();
+        assert_eq!(report.diagnostics, []);
+        assert_eq!(
+            report.inputs,
+            [proto.clone(), proto.join("a.proto"), proto.join("b.proto")]
+        );
+        let output = fs::read_to_string(dir.0.join("open_shen.fixture.rs")).unwrap();
+        assert!(output.contains("pub struct A {") && output.contains("pub struct B {"));
+        assert!(output.contains("pub const SCHEMA_LOCK"));
+    }
+
+    #[test]
+    fn common_package_import_resolves_to_the_common_crate_path() {
+        let common = files(&[(
+            load::COMMON_IMPORT,
+            "syntax = \"proto3\";\npackage open_shen.common;\nmessage ItemCount { uint32 item = 1; }",
+        )]);
+        let own = files(&[(
+            "grant.proto",
+            &format!(
+                "{INTERNAL}import \"open_shen/common.proto\";\n\
+                 message Grant {{ repeated open_shen.common.ItemCount items = 1; }}"
+            ),
+        )]);
+        let mut diags = Diagnostics::new(Scope::Internal);
+        let (package, output) = compile_internal(&own, &common, &mut diags).expect("compiles");
+        assert_eq!(diags.list, []);
+        assert_eq!(package, "open_shen.fixture");
+        assert!(output.contains("::std::vec::Vec<::open_shen_common::proto::ItemCount>"));
+        assert!(output.contains("::open_shen_protobuf::Message::merge(&mut v"));
+        assert!(!output.contains("pub struct ItemCount"));
+    }
+
+    #[test]
+    fn internal_file_with_a_client_option_is_an_error() {
+        let own = files(&[(
+            "a.proto",
+            &format!(
+                "{INTERNAL}import \"open_shen/options.proto\";\n\
+                 message A {{ option (open_shen.command) = 1; uint32 b = 1 [(open_shen.entity_id) = true]; }}"
+            ),
+        )]);
+        let mut diags = Diagnostics::new(Scope::Internal);
+        assert!(compile_internal(&own, &[], &mut diags).is_none());
+        assert_eq!(
+            test_support::kinds(&diags),
+            [DiagnosticKind::OptionOutsideRole; 2]
+        );
+    }
+
+    #[test]
+    fn a_schema_error_writes_no_output_file() {
+        let dir = TempDir::new("protocol-error");
+        dir.write(
+            "protocol.toml",
+            "format = 1\ncrate_prefix = \"p\"\n[base]\ndir = \"base/proto\"\n",
+        );
+        dir.write(
+            "base/proto/cmd.proto",
+            &format!(
+                "{}message A {{ option (open_shen.command) = 1; }}\n\
+                 message B {{ option (open_shen.command) = 1; }}",
+                test_support::HEADER
+            ),
+        );
+        let build = ProtocolBuild::new(
+            dir.0.join("protocol.toml"),
+            dir.0.clone(),
+            Part::Base,
+            vec![],
+        );
+        let report = build.run().unwrap();
+        assert!(report.has_errors());
+        assert!(!dir.0.join("base.rs").exists());
+        dir.write(
+            "base/proto/cmd.proto",
+            &format!(
+                "{}message A {{ option (open_shen.command) = 1; }}",
+                test_support::HEADER
+            ),
+        );
+        let report = build.run().unwrap();
+        assert!(!report.has_errors(), "{:?}", report.diagnostics);
+        assert!(dir.0.join("base.rs").exists() && dir.0.join("schema.lock").exists());
+    }
+}
