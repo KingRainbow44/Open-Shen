@@ -609,7 +609,7 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
 - [x] `password.rs`, tests first.
 - [x] Record the in-game checks in `INDEX.md`; run the full gate.
 - [x] `exchange_seed`: explicit padding check through `decrypt_explicit`, tests first.
-- [ ] `exchange_seed`: the official block and seed rules by default, the strict ones behind
+- [x] `exchange_seed`: the official block and seed rules by default, the strict ones behind
   `SeedRules::Strict`, tests first; describe `strict_seed_exchange` in 026 and 027.
 
 ## Open questions
@@ -642,3 +642,7 @@ None.
   where 001 principle 3 wants stricter-than-official checks behind an off-by-default switch. The
   official decrypt was reread and matches the design text; the switch is added to the open
   question as the recommended answer, with the code unchanged until it is decided.
+- [11-16-2026] (13:43:07) The seed rules question is answered (human): `exchange_seed` takes
+  `SeedRules`, `Official` by default (any whole number of blocks, every block's padding checked,
+  the seed zero-filled from the first block), `Strict` for one block and an 8-byte seed. 026
+  carries `[gate] strict_seed_exchange` and 027 step 4 passes it; the gate passes.
