@@ -1,12 +1,14 @@
 //! The region's node: server registry, online and home maps, login arbitration.
 
 mod chooser;
+mod config;
 mod epoch;
 mod homes;
 mod online;
 mod registry;
 mod store;
 
+pub use config::{NodeConfig, load_config};
 pub use epoch::{EpochClock, HomeEpoch, LoginEpoch};
 pub use homes::{HomeClaim, HomeEntry};
 pub use online::{

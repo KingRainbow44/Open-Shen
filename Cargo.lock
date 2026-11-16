@@ -1976,8 +1976,10 @@ version = "0.1.0"
 name = "open-shen-node"
 version = "0.1.0"
 dependencies = [
+ "open-shen-bootstrap",
  "open-shen-transport",
  "open-shen-types",
+ "serde",
  "tokio",
  "tracing",
 ]

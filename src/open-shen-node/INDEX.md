@@ -11,6 +11,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 
 - `src/chooser.rs`: `choose`, the least-loaded live game server under its max, ties to the lowest
   id.
+- `src/config.rs`: `[node]` as `NodeConfig`, `load_config` and its checks against the broker
+  heartbeat interval.
 - `src/epoch.rs`: `LoginEpoch`, `HomeEpoch` and `EpochClock`, seeded from wall-clock microseconds.
 - `src/homes.rs`: `HomeEntry`, `HomeClaim`; `NodeStore::home_claim`, `home_release`,
   `home_locate`.
