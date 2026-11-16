@@ -7,6 +7,7 @@ mod sweep;
 mod token;
 
 use std::net::IpAddr;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -127,7 +128,7 @@ impl From<DataError> for AccountError {
 }
 
 impl Accounts {
-    /// `key` must be `Some` under `password_transport = "rsa"`.
+    /// `config` must have passed `load_config`; `key` must be `Some` under the rsa transport.
     pub fn new(store: Arc<Store>, config: &SdkConfig, key: Option<Arc<PasswordKey>>) -> Self {
         let defaults = config
             .default_permission_set()
@@ -148,8 +149,10 @@ impl Accounts {
             },
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             limiter: Arc::new(LoginLimiter::new(
-                config.login_failures_per_account,
-                config.login_failures_per_address,
+                NonZeroU32::new(config.login_failures_per_account)
+                    .expect("sdk.login_failures_per_account checked by load_config"),
+                NonZeroU32::new(config.login_failures_per_address)
+                    .expect("sdk.login_failures_per_address checked by load_config"),
             )),
             changed,
         }

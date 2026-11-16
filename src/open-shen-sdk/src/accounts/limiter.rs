@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr};
+use std::num::NonZeroU32;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,12 +19,12 @@ pub enum LimitKey {
 /// Counts per sdk instance, so N instances behind one proxy allow N times the limit.
 pub struct LoginLimiter {
     failures: Mutex<HashMap<LimitKey, VecDeque<UnixMillis>>>,
-    per_account: u32,
-    per_address: u32,
+    per_account: NonZeroU32,
+    per_address: NonZeroU32,
 }
 
 impl LoginLimiter {
-    pub fn new(per_account: u32, per_address: u32) -> Self {
+    pub fn new(per_account: NonZeroU32, per_address: NonZeroU32) -> Self {
         Self {
             failures: Mutex::default(),
             per_account,
@@ -37,7 +38,8 @@ impl LoginLimiter {
         let limit = match key {
             LimitKey::Account(_) => self.per_account,
             LimitKey::Address(_) => self.per_address,
-        } as usize;
+        }
+        .get() as usize;
         let failures = self.lock();
         let Some(times) = failures.get(&key) else {
             return Ok(());
@@ -101,13 +103,18 @@ mod tests {
 
     const WINDOW_MS: u64 = 15 * 60 * 1000;
 
+    fn limiter(per_account: u32, per_address: u32) -> LoginLimiter {
+        let limit = |n| NonZeroU32::new(n).unwrap();
+        LoginLimiter::new(limit(per_account), limit(per_address))
+    }
+
     fn address(text: &str) -> LimitKey {
         LimitKey::Address(text.parse().unwrap())
     }
 
     #[test]
     fn an_address_is_refused_after_its_failure_limit_until_the_window_passes() {
-        let limiter = LoginLimiter::new(5, 20);
+        let limiter = limiter(5, 20);
         let key = address("203.0.113.9");
         for at in 0..20 {
             assert_eq!(limiter.check(key, UnixMillis(at * 1000)), Ok(()));
@@ -124,7 +131,7 @@ mod tests {
 
     #[test]
     fn an_account_is_refused_after_five_failures_in_fifteen_minutes() {
-        let limiter = LoginLimiter::new(5, 20);
+        let limiter = limiter(5, 20);
         let key = LimitKey::Account(AccountId(7));
         for minute in 0..4 {
             limiter.fail(key, UnixMillis(minute * 60_000));
@@ -141,7 +148,7 @@ mod tests {
 
     #[test]
     fn a_successful_login_clears_the_account_failures() {
-        let limiter = LoginLimiter::new(5, 20);
+        let limiter = limiter(5, 20);
         let key = LimitKey::Account(AccountId(7));
         for _ in 0..5 {
             limiter.fail(key, UnixMillis(0));
@@ -153,7 +160,7 @@ mod tests {
 
     #[test]
     fn ipv6_addresses_in_one_slash_64_share_a_counter() {
-        let limiter = LoginLimiter::new(5, 2);
+        let limiter = limiter(5, 2);
         limiter.fail(address("2001:db8::1"), UnixMillis(0));
         limiter.fail(address("2001:db8::ffff:2"), UnixMillis(0));
         assert!(
@@ -176,7 +183,7 @@ mod tests {
 
     #[test]
     fn prune_drops_keys_outside_the_window() {
-        let limiter = LoginLimiter::new(5, 20);
+        let limiter = limiter(5, 20);
         limiter.fail(address("203.0.113.9"), UnixMillis(0));
         limiter.fail(LimitKey::Account(AccountId(7)), UnixMillis(60_000));
         limiter.prune(UnixMillis(WINDOW_MS));
