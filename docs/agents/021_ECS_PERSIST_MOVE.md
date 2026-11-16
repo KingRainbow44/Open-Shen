@@ -163,12 +163,14 @@ pub enum MigrateError {
   stays for a tag that only attaches components to an object another tag claims (042).
 - Every `load` may run twice: when a link dangles, step 5 restarts the whole restore on a fresh
   root (human). A `load` therefore writes nothing outside the root and its objects, since the
-  restart throws away only the first root's tree.
+  restart throws away only the first root's tree, and claims the same objects whatever `link`
+  returns, since a link that dangles again after the restart fails the restore (agent).
 - `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
   that 020 versions as `PLUGIN_API`; a breaking change to them bumps it. `link`, the step 5
-  restart, the pinned blobs of step 7 and removal tracking in `changed_on_*` are additions that
-  break no existing entry (a restart hands every load a fresh root, as a first load does, and a
-  removal only ever adds a save), so the number stays 1 (agent).
+  restart, the pinned blobs of step 7 and removal tracking in `changed_on_*` change it, but no
+  plugin outside this crate's tests registers an entry yet, so none breaks and the number stays 1
+  (agent). The rerun rule above binds every `load` from now on. `PersistError` and `Registry` are
+  not in 020's list, so `LeaveAborted` is outside the contract.
 
 ```rust
 pub struct PersistRegistry { entries: Vec<PersistEntry>, by_tag: HashMap<&'static str, usize> }
@@ -300,11 +302,11 @@ stamped at most `now` and is inside it; a change after it is stamped `now + 1` o
 take a fresh tick when they run), so the next snapshot sees it.
 
 `needs_save` does steps 1 and 2 without encoding: `Dirty` as soon as any unpinned entry's
-`changed` is true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty` after a failed
-save, which empties the cache so every tag counts as missing. A stamp older than bevy's
-`MAX_CHANGE_AGE` is clamped, and so is `SaveCursor.last`, by `clamp_save_cursors` in the tick
-schedule (bevy clamps only its own ticks), so a very long idle player is at worst encoded once
-more than needed; the comparison only ever errs towards saving.
+`changed` is true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty`
+after a failed save, which empties the cache so every unpinned tag counts as missing. A stamp
+older than bevy's `MAX_CHANGE_AGE` is clamped, and so is `SaveCursor.last`, by
+`clamp_save_cursors` in the tick schedule (bevy clamps only its own ticks), so a very long idle
+player is at worst encoded once more than needed; the comparison only ever errs towards saving.
 
 A removed component leaves no tick, yet removing a saved component marks its tag dirty (human).
 The cursor keeps the `ArchetypeId` of the root and of each object at the last snapshot or restore;
@@ -335,9 +337,11 @@ pub struct LoadCx<'w> {
     world: &'w mut World,
     root: Entity,
     uid: Option<Uid>,
-    objects: HashMap<Guid, Entity>,
+    objects: HashMap<Guid, (Entity, &'static str)>,  // with the tag that mentioned it first
     claimed: HashSet<Guid>,
-    gone: HashSet<Guid>,    // left unclaimed by the first pass; empty unless restarted
+    linked: HashMap<Guid, &'static str>,             // with the tag that linked it first
+    gone: HashSet<Guid>,                             // left unclaimed by the first pass
+    dropped: Vec<(&'static str, Guid)>,              // each link that gave `None`, with its tag
 }
 impl LoadCx<'_> {
     pub fn uid(&self) -> Option<Uid>;
@@ -404,18 +408,23 @@ as it was.
    again from the same bytes, with `link` giving `None` for each guid the first pass left
    unclaimed. No `load` ever sees what an earlier run wrote. Then objects nobody claims (only
    `object` mentioned them) are despawned with a `warn!` naming tag and guid (a world-combat state
-   entry for an avatar the roster no longer has), and each dropped link gets a `warn!` too. Claims
-   count only from the tags loaded for these scopes. Only player roots hold objects, so
-   `restore_into` never restarts.
+   entry for an avatar the roster no longer has), and each dropped link gets a `warn!` naming the
+   tag that linked it. Claims count only from the tags loaded for these scopes. A link that
+   dangles again after the restart (a `load` that claims only when a link resolves) fails the
+   restore under the linking tag, since a second restart is not in the answer (agent); see Open
+   questions. Only player roots hold objects, so `restore_into` never restarts.
 6. On any error, despawn the root (its objects go with it) and return the error with its tag.
 7. Insert `SaveCursor { scopes, members, cache, pinned, root_archetype }` (scopes from `role`). A
    tag whose `link` gave `None` stays out of the cache, so the next save re-encodes it without the
    reference, unless a part of the envelope is not loaded this session (a `WorldOwner` blob while
    a guest, a tag this build does not register): that part may own the object, so the tag's
-   stored blob goes into `pinned` and every save writes it unchanged, never cleared (human). No
-   planned `WorldOwner` tag claims objects. The cache holds the other blobs that loaded without
-   migration, byte for byte; then `increment_change_tick` and set `last`. An unchanged fresh load
-   is `Clean`; a migrated tag is re-encoded by the next save, as 015 requires.
+   stored blob goes into `pinned` and every save writes it unchanged, never cleared (human). Any
+   preserved blob counts, since which part owns a guid is unknown until that part loads (agent).
+   A pinned blob is the one `load` saw, migrated up to `entry.schema`, so a migrated tag is still
+   written at its current schema. No planned `WorldOwner` tag claims objects. The cache holds the
+   other blobs that loaded without migration, byte for byte; then `increment_change_tick` and set
+   `last`. An unchanged fresh load is `Clean`; a migrated tag is re-encoded by the next save, as
+   015 requires.
 
 First login is `restore_player` with an empty envelope: every entry loads its defaults, then 031
 runs the `FirstLogin` hooks.
@@ -454,7 +463,7 @@ impl Registry {
         role: WorldRole) -> Result<Entity, PersistError>;
     pub fn snapshot_player(&self, world: &mut World, player: Entity)
         -> Result<SaveOutcome, PersistError>;
-    /// `PlayerPhase::Leaving` hooks first; a failed snapshot after them is `LeaveAborted`.
+    /// `PlayerPhase::Leaving` hooks first; a failure is `LeaveAborted` if the player still exists.
     pub fn extract_player(&self, world: &mut World, uid: Uid) -> Result<SaveEnvelope, PersistError>;
 }
 ```
@@ -464,8 +473,9 @@ world and `Registry::extract_player` returns `PersistError::LeaveAborted { playe
 (human). That variant is the hook point: the caller (031's `leave_world`, under 030's runtime)
 re-enters `player` through the runtime's normal scene entry path (041), never by running the
 `Spawned` hooks again, which would schedule 020's saved timers twice and push 054's daily reset
-outside 031's silent stage. `persist::extract_player` runs no hooks and returns the snapshot
-error unwrapped.
+outside 031's silent stage. A `Leaving` hook that despawned the player leaves nothing to
+re-enter, so that failure comes back unwrapped (agent). `persist::extract_player` runs no hooks
+and returns the snapshot error unwrapped.
 
 What a move carries and what it rebuilds:
 
@@ -524,7 +534,8 @@ tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Link
   `objects_nobody_claims_are_despawned`, `a_link_to_an_object_nobody_claims_is_cleared_at_load`,
   `a_dangling_link_restarts_the_restore_on_a_fresh_root`,
   `a_link_a_part_not_loaded_may_own_keeps_its_stored_blob`,
-
+  `a_link_that_dangles_again_after_the_restart_fails_the_restore`,
+  `a_pinned_migrated_tag_is_saved_at_its_current_schema`,
   `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
   `restore_into_refuses_a_root_restored_before`,
   `restoring_a_uid_already_online_fails`, `a_migrated_tag_is_reencoded_at_the_first_save`,
@@ -535,7 +546,8 @@ tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Link
   `timers_owned_by_an_extracted_player_never_fire`.
 - 020's `plugin.rs` wrappers: `spawned_hooks_run_after_every_tag_is_loaded`,
   `changes_made_by_spawned_hooks_are_saved`, `leaving_hooks_run_before_the_extract_snapshot`,
-  `a_failed_extract_snapshot_keeps_the_player`.
+  `a_failed_extract_snapshot_keeps_the_player`,
+  `a_leaving_hook_that_despawns_the_player_is_not_leave_aborted`.
 
 In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/persist/INDEX.md`:
 
@@ -580,8 +592,8 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   restored root (`PlayerScope`, `AlreadyRestored`).
 - [x] Human answers, tests first: removing a saved component marks its tag dirty (cursor
   archetypes).
-- [x] Human answers, tests first: `LoadCx::link` and the step 5 reload that clears a reference to
-  an object no tag claims.
+- [x] Human answers, tests first: `LoadCx::link`, which drops a reference to an object no tag
+  claims (step 5).
 - [x] Human answers, tests first: a failed extract snapshot keeps the player.
 - [x] Human answers, tests first: a dangling link restarts the restore once on a fresh root.
 - [x] Human answers, tests first: a tag that linked an object a part not loaded this session may
@@ -589,7 +601,6 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] Human answers, tests first: a failed extract snapshot after the `Leaving` hooks is
   `PersistError::LeaveAborted`, the hook point for 030's re-entry through 041's scene entry.
 - [x] Human answers: 056's design resolves equip references with `LoadCx::link`.
-
 - [ ] The explicit removal helper for a hand-written `changed` outside the root's tree, once the
   open question below is answered.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
@@ -604,10 +615,15 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   that lists them (a new field, so a `PLUGIN_API` bump), or the helper recording the entities it
   was asked about (no contract change, but an entity that left the list is seen only if the helper
   is told the whole list in one call)?
-- A tag pinned by restore step 7 drops this session's changes to it, with a `warn!` at each save.
-  Is that loss acceptable for a part not loaded here, or should the restore keep the unresolved
-  guids for the tag's `save` to write back (a `SaveCx` addition every `link` caller must use)?
-
+- A tag pinned by restore step 7 drops this session's changes to it, with a `warn!` at each save,
+  and any preserved blob pins it (a guest always has its `WorldOwner` blobs preserved). Under 056
+  one dangling equip guid in a guest's `player-core/avatars` would drop that session's roster
+  changes. Is that loss acceptable, should only some preserved parts pin, or should the restore
+  keep the unresolved guids for the tag's `save` to write back (a `SaveCx` addition every `link`
+  caller must use)?
+- A link that dangles again after the step 5 restart fails the restore (agent), so a `load` that
+  claims only when a link resolves refuses the login. Should it instead restart again until no
+  link dangles, or is the one restart plus the claim rule above right?
 
 ## Progress
 
@@ -670,3 +686,9 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   match it and re-enter `player` through 041's scene entry (not built: 030, 031, 041). 056 now
   names `LoadCx::link` for equip references. Not built: the explicit removal helper for a
   hand-written `changed`, since how it records outside entities is still open.
+- [11-16-2026] (14:28:45) Review fixes. A pinned blob is the one `load` saw, migrated to the
+  current schema, not the stored bytes. A link that dangles again after the restart fails the
+  restore, and `load` must claim the same objects whatever `link` returns (agent; see Open
+  questions). Each dropped link gets one `warn!` naming the tag that linked it. A `Leaving` hook
+  that despawned the player is not `LeaveAborted`. 031 must match `LeaveAborted` and re-enter
+  `player` through 041's scene entry path (not built: 030, 031, 041).
