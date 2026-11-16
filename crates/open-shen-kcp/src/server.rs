@@ -657,6 +657,28 @@ mod tests {
     }
 
     #[test]
+    fn pinned_peer_address_ignores_a_disconnect_from_another_address() {
+        let config = KcpConfig {
+            pin_peer_address: true,
+            ..KcpConfig::default()
+        };
+        let mut harness = Harness::with(config);
+        let (conv, token) = harness.connect(A);
+        let frame = Handshake::Disconnect {
+            conv: conv.get(),
+            token: token.get(),
+            code: 3,
+        };
+        harness.deliver(10, B, &[frame.encode().to_vec()]);
+        assert_eq!(harness.server.len(), 1);
+        harness.deliver(20, A, &[frame.encode().to_vec()]);
+        assert_eq!(
+            harness.events()[1..],
+            [closed(conv, CloseCause::Peer { code: 3 })]
+        );
+    }
+
+    #[test]
     fn unknown_conv_is_rejected_without_a_reply() {
         let mut harness = Harness::new();
         let mut stranger = client(0x1234, 0x5678);
