@@ -141,7 +141,7 @@ cannot be addressed by a path) (agent).
 [server]                      # this process
 region = "dev"                # required for regional kinds, ignored by sdk and dispatch
 id = 1                        # ServerId, unique per (scope, kind); default 1
-shutdown_timeout_ms = 30000
+shutdown_timeout_ms = 30000   # all-in-one only, each shutdown stage (see Open questions)
 
 [logging]
 level = "info"                # tracing EnvFilter directives; RUST_LOG wins when set
@@ -334,7 +334,7 @@ pub struct ServerSection {
     #[serde(default = "defaults::server_id")]
     pub id: NonZeroU32,
     #[serde(default = "defaults::shutdown_timeout_ms")]
-    pub shutdown_timeout_ms: u64,
+    pub shutdown_timeout_ms: u64, // all-in-one only (its step 7); a lone server ignores it
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1113,6 +1113,13 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   Keep `text`, or name it otherwise before configs depend on it?
 - Step 6: until `health::probe` exists, `--health` prints one line on stderr and exits 1 rather
   than starting the server. Keep that, or reject `--health` as a usage error (exit 2) until then?
+- `[server] shutdown_timeout_ms` defaults to 30 s (agent) and bounds each all-in-one shutdown
+  stage (step 7), but `031_GAME_LOGIN_SAVE` drains game saves for up to 60 s (human), so the
+  `World` stage would be aborted mid-save and progress lost. `038_COMPOSE_DEPLOY`'s
+  `stop_grace_period: 40s` and the 30 s in the Ctrl-C in-game check above assume the same 30 s.
+  Raise the default above 60 s, let `World` wait for the game's own bounded drain, or something
+  else? A lone server does not read the key: a hung one waits for a second signal, or for the
+  container's kill after `stop_grace_period`, which is the shutdown design above.
 
 ## Progress
 
@@ -1145,3 +1152,5 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `disabled_metrics_install_no_recorder` test moved to its own binary so its global recorder
   leaks into no other test. The hub token, the `text` name and the `--health` placeholder are now
   open questions.
+- [11-16-2026] (13:17:54) Cross-plan review: `[server] shutdown_timeout_ms` is documented as read
+  only by the all-in-one, and its 30 s default against 031's 60 s save drain is an open question.
