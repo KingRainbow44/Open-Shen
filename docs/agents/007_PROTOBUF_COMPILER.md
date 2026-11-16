@@ -1049,7 +1049,23 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 - Not run: the ported Starlight-Protocol build and its time budget; 008 does not exist yet.
 - Deviations: parse errors carry the file name only, not `line:col` (protox exposes the span
   through `miette`, which is not a listed dependency). `InternalBuild::new` exists beside
-  `from_cargo_env` so the fixture can pass the common directory without `links`. A masked entity
-  id field whose `mask.decode(0)` is not a valid wire id starts at 0 in `fresh_`, where the
-  reflective decoder fails instead.
-
+  `from_cargo_env` so the fixture can pass the common directory without `links`.
+- [11-16-2026] (07:30:19) Review fixes. The generated code now compiles for an enum or float in a
+  oneof, packed fixed-width repeats and masked `fixed32` fields, and for a facade with no version
+  enabled. An absent masked entity id whose unmasked zero is not a valid wire id fails the decode
+  as the reflective path does (per `merge_` call, so a message split across two chunks would fail
+  on a chunk without it). New build errors: a field type outside the schema, colliding codec
+  names and `MessageKind`/`StandaloneRef` variants, a name that is only the marker, a first packet
+  with no cmd id in its version, version digits starting with 0, an internal package that is not
+  `open_shen.<crate>`. The lock refuses a command moved to a new id and a field moved between
+  oneofs. The fixtures gained `MiscNotify`, `EntityOwner` and a common lock test; the root
+  `members` line is back to the globs.
+- The emitter golden tests and the internal-build tests of the first slice were written after
+  the code and never seen failing; the tests added in the review round were.
+- Open, not built: `remap` of a `Shared` message and of a number outside `1..=MAX_FIELD_NUMBER`
+  still returns Ok, since refusing them needs new `RemapError` variants in 006; a
+  `client_codes.toml` created after the first build is not picked up, since watching the version
+  directory would rebuild base on every version change; a message removed from a lock is
+  forgotten on bless, since the evolution rules say nothing of whole messages; the common import
+  still bypasses `links`, since a fixture claiming `links = "open_shen_common"` would clash with
+  the real crate.
