@@ -32,17 +32,14 @@ impl ResourcePack {
         let started = Instant::now();
         let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
         let wants = |area| areas.contains(&area);
-        let (path_hashes, avatar, weapon, item, scene, names) = thread::scope(|scope| {
+        let (avatar, weapon, item, scene, names) = thread::scope(|scope| {
             let pack = &pack;
-            let path_hashes =
-                scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error]));
             let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
             let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
             let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
             (
-                join(Some(path_hashes)),
                 join(avatar),
                 join(weapon),
                 join(item),
@@ -55,7 +52,7 @@ impl ResourcePack {
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
             scripts_root: pack.scripts_root(),
-            path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
+            path_hashes: PathHashIndex::default(),
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
             item: collect(item, &mut errors),
@@ -127,7 +124,7 @@ impl ResourcePack {
         &self.scripts_root
     }
 
-    /// Loaded whatever areas were asked for; empty in `for_tests` until set.
+    /// Empty until `set_path_hashes`: `load` does not read `Index/PathHash.json` yet.
     pub fn path_hashes(&self) -> &PathHashIndex {
         &self.path_hashes
     }
@@ -197,7 +194,7 @@ impl ResourcePack {
     }
 
     fn row_counts(&self) -> Vec<usize> {
-        let mut counts = vec![self.path_hashes.len()];
+        let mut counts = Vec::new();
         if let Some(avatar) = &self.avatar {
             counts.extend(avatar.row_counts());
         }

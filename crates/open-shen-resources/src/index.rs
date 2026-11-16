@@ -39,6 +39,8 @@ impl PathHashIndex {
         })
     }
 
+    // Unused until it is settled which `ResourcePack::load` calls read the index.
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
         Self::from_rows(read_rows(pack, PATH_HASH_INDEX, Presence::Required)?)
     }
