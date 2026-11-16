@@ -40,10 +40,15 @@ fn main() {
 
 fn forward_astrolabe_exports() {
     println!("cargo::rerun-if-changed=src/proxy.rs");
-    // Only the MSVC linker takes `/EXPORT`; on Linux the cdylib is an empty `.so`.
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+    // Only the MSVC linker takes `/EXPORT`; a gnu `openshen.dll` would forward nothing.
+    assert_eq!(
+        env::var("CARGO_CFG_TARGET_ENV").as_deref(),
+        Ok("msvc"),
+        "openshen.dll builds for an msvc Windows target only"
+    );
     for name in proxy::ASTROLABE_EXPORTS {
         println!("cargo::rustc-cdylib-link-arg={}", proxy::export_arg(name));
     }
