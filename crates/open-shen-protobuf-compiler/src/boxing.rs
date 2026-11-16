@@ -1,6 +1,6 @@
 use crate::ir::{FieldType, Label, MessageId, Schema};
 
-/// Boxes each singular message field whose referent shares its owner's strongly connected component.
+/// Boxes each singular message field whose referent is in its owner's strongly connected component.
 pub(crate) fn mark_boxed(schema: &mut Schema) {
     let component = components(schema);
     for (owner, message) in schema.messages.iter_mut().enumerate() {
