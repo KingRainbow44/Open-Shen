@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -333,13 +334,23 @@ fn count_job(operation: &'static str, outcome: &'static str) {
         .increment(1);
 }
 
-fn count_save(aggregate: &'static str, result: SaveResult) {
+/// `REJECTED` is logged by `ops` with its `BlobError`; `STALE` means another writer.
+fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result: SaveResult) {
     let label = match result {
         SaveResult::Written => "written",
         SaveResult::Stale { .. } => "stale",
         SaveResult::Superseded => "superseded",
         SaveResult::Rejected => "rejected",
     };
+    match result {
+        SaveResult::Stale { stored } => {
+            warn!(
+                "{aggregate} save v{version} of {row} is stale, stored v{}",
+                stored.0
+            );
+        }
+        _ => debug!("{aggregate} save v{version} of {row}: {label}"),
+    }
     counter!("open_shen_dbgate_saves_total", "aggregate" => aggregate, "result" => label)
         .increment(1);
 }
@@ -356,7 +367,6 @@ async fn save_unless_superseded(
     save: impl Future<Output = Result<SaveResult, DataError>>,
 ) -> Result<SaveResult, DataError> {
     let result = if supersede.is_superseded(key, version) {
-        debug!("skipped save version {version}: a newer one is queued");
         Ok(SaveResult::Superseded)
     } else {
         save.await
@@ -439,12 +449,13 @@ fn save_player(
     req: SavePlayerReq,
 ) -> Result<Planned<SavePlayerRsp>, InvalidRequest> {
     let write = convert::player_write(req)?;
-    let (key, version) = (LaneKey::Player(write.uid), write.data_version.0);
+    let (uid, version) = (write.uid, write.data_version.0);
+    let key = LaneKey::Player(uid);
     let (store, supersede) = (Arc::clone(&shared.store), Arc::clone(&shared.supersede));
     let planned = Planned::new(key, async move {
         let save = ops::save_player(&store, write, UnixMillis::now());
         let result = save_unless_superseded(&supersede, key, version, save).await?;
-        count_save("player", result);
+        record_save("player", &format_args!("uid {uid}"), version, result);
         let (result, stored_data_version) = convert::save_result(result);
         Ok(SavePlayerRsp {
             retcode: SUCC,
@@ -463,10 +474,12 @@ fn save_blocks(
     let (uid, writes) = convert::block_writes(req)?;
     let store = Arc::clone(&shared.store);
     Ok(Planned::new(LaneKey::Player(uid), async move {
+        let versions: Vec<u32> = writes.iter().map(|write| write.data_version.0).collect();
         let saved = ops::save_blocks(&store, uid, writes, UnixMillis::now()).await?;
         let mut results = Vec::with_capacity(saved.len());
-        for (block_id, result) in saved {
-            count_save("block", result);
+        for ((block_id, result), version) in saved.into_iter().zip(versions) {
+            let row = format_args!("block {} of uid {uid}", block_id.0);
+            record_save("block", &row, version, result);
             let (result, stored_data_version) = convert::save_result(result);
             results.push(BlockSaveResult {
                 block_id: block_id.0,
@@ -502,12 +515,13 @@ fn load_home(shared: &Shared, req: LoadHomeReq) -> Result<Planned<LoadHomeRsp>, 
 
 fn save_home(shared: &Shared, req: SaveHomeReq) -> Result<Planned<SaveHomeRsp>, InvalidRequest> {
     let write = convert::home_write(req)?;
-    let (key, version) = (LaneKey::Home(write.uid), write.data_version.0);
+    let (uid, version) = (write.uid, write.data_version.0);
+    let key = LaneKey::Home(uid);
     let (store, supersede) = (Arc::clone(&shared.store), Arc::clone(&shared.supersede));
     let planned = Planned::new(key, async move {
         let save = ops::save_home(&store, write, UnixMillis::now());
         let result = save_unless_superseded(&supersede, key, version, save).await?;
-        count_save("home", result);
+        record_save("home", &format_args!("uid {uid}"), version, result);
         let (result, stored_data_version) = convert::save_result(result);
         Ok(SaveHomeRsp {
             retcode: SUCC,
@@ -652,10 +666,11 @@ fn import_player(
     req: ImportPlayerReq,
 ) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
     let import = convert::import(req)?;
+    let (uid, version) = (import.uid, import.expected.0 + 1);
     let store = Arc::clone(&shared.store);
-    Ok(Planned::new(LaneKey::Player(import.uid), async move {
+    Ok(Planned::new(LaneKey::Player(uid), async move {
         let result = ops::import_player(&store, import, UnixMillis::now()).await?;
-        count_save("player", result);
+        record_save("player", &format_args!("uid {uid}"), version, result);
         let (result, stored_data_version) = convert::save_result(result);
         Ok(ImportPlayerRsp {
             retcode: SUCC,
