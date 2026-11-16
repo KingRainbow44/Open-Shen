@@ -16,6 +16,7 @@ pub struct ServerSection {
     /// Unique per scope and kind.
     #[serde(default = "defaults::server_id")]
     pub id: NonZeroU32,
+    /// Read only by the all-in-one, as each shutdown stage's budget; a lone server ignores it.
     #[serde(default = "defaults::shutdown_timeout_ms")]
     pub shutdown_timeout_ms: u64,
 }
