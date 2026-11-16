@@ -104,6 +104,12 @@ fn variants(
             continue;
         };
         if !numbers.insert(value.number) {
+            let text = format!(
+                "{} names a payload for number {}, which another constant already maps",
+                value.proto_name, value.number
+            );
+            diags.error(DiagnosticKind::PayloadInvalid, location, text);
+            valid = false;
             continue;
         }
         let rust_name = camel_ident(value.rust_name.trim_start_matches("r#"));
@@ -219,5 +225,15 @@ mod tests {
             COMBAT_TYPE_ARGUMENT_RAW = 1 [(open_shen.payload) = \"EvtBeingHitInfo\"];\n}\n";
         let (_, kinds) = base(&format!("{raw}{HIT}{ENTRY}"));
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+    }
+
+    #[test]
+    fn payload_on_two_aliases_of_one_number_is_an_error() {
+        let aliased = "enum CombatTypeArgument {\n  option allow_alias = true;\n\
+            COMBAT_TYPE_ARGUMENT_NONE = 0;\n\
+            COMBAT_TYPE_ARGUMENT_HIT = 1 [(open_shen.payload) = \"EvtBeingHitInfo\"];\n\
+            COMBAT_TYPE_ARGUMENT_STRIKE = 1 [(open_shen.payload) = \"EvtBeingHitInfo\"];\n}\n";
+        let (_, kinds) = base(&format!("{aliased}{HIT}{ENTRY}"));
+        assert_eq!(kinds, [DiagnosticKind::PayloadInvalid]);
     }
 }
