@@ -241,8 +241,8 @@ client's own (human: compute the real path hashes, convention only as a marked f
   values equal the hash of a named file's path (nested folders such as
   `AnimatorConfig/NPC_Controller/NPC_Controller_Special/` included), and each of the 126
   hash-named `BinOutput/Quest/` files is the hash of `Quest/<main quest id>`. Every other excel
-  hash of those two tables is a hash-named file's stem. The longest allow-listed path is 146 bytes with the suffix, so the 512-byte padding
-  is untested on 7.2 data.
+  hash of those two tables is a hash-named file's stem. The longest allow-listed path is 146
+  bytes with the suffix, so the 512-byte padding is untested on 7.2 data.
 - `path`: a file with a real name; the hash is computed from its path. An all-digit stem that fits
   in `u32` is a real name too: the `Quest/<main quest id>` files are named by id, as the 126
   hash-named quest files show.
@@ -483,7 +483,8 @@ None.
 Produces every table 017 lists. Known gaps for 7.2, recorded in `report.json` and never filled by
 invention: no 7.2 Lua (7.1-era scripts used, with 189 stub common modules), obfuscated excel and
 binout keys without a map entry, excel hashes resolving by neither path, file name nor
-convention, scene point arrays only for the scenes the 7.1-era scripts have, no gacha or schedule source.
+convention, scene point arrays only for the scenes the 7.1-era scripts have, no gacha or schedule
+source.
 
 ## Tests
 
