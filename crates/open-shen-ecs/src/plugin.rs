@@ -383,7 +383,7 @@ impl Registry {
         persist::snapshot(world, &self.persist, player)
     }
 
-    /// `PlayerPhase::Leaving` hooks first; a failed snapshot keeps the player and reruns `Spawned`.
+    /// `PlayerPhase::Leaving` hooks first; a failed snapshot keeps the player in the world.
     pub fn extract_player(
         &self,
         world: &mut World,
@@ -391,11 +391,7 @@ impl Registry {
     ) -> Result<SaveEnvelope, PersistError> {
         let player = persist::player_entity(world, uid)?;
         self.run_player_hooks(world, PlayerPhase::Leaving, player);
-        let extracted = persist::extract_player(world, &self.persist, uid);
-        if extracted.is_err() {
-            self.run_player_hooks(world, PlayerPhase::Spawned, player);
-        }
-        extracted
+        persist::extract_player(world, &self.persist, uid)
     }
 }
 
@@ -945,12 +941,10 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_extract_snapshot_keeps_the_player_and_reruns_spawned_hooks() {
+    fn a_failed_extract_snapshot_keeps_the_player() {
         let unsavable = plugin("unsavable", |r| {
             r.persist(LINKS);
-            r.on_player(PlayerPhase::Spawned, |world, _| log(world, "spawned"));
             r.on_player(PlayerPhase::Leaving, |world, player| {
-                log(world, "leaving");
                 let gadget = world.spawn_empty().id();
                 world.get_mut::<Links>(player).unwrap().0 = vec![gadget];
             });
@@ -968,6 +962,5 @@ mod tests {
             })
         ));
         assert_eq!(world.resource::<PlayerIndex>().get(UID), Some(player));
-        assert_eq!(lines(&world), ["spawned", "leaving", "spawned"]);
     }
 }
