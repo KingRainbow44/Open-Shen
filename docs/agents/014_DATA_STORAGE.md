@@ -468,8 +468,7 @@ impl Store {
     pub async fn mark_player_deleted(&self, uid: Uid, now: UnixMillis, purge_after: UnixMillis)
         -> Result<(), DataError>;
     pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError>;
-    /// Deletes the player, block, home, offline op, dead-letter, trim mark and wish rows; keeps
-    /// `player_uid`.
+    /// Deletes the uid's game data and wish rows; its `player_uid` row and trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError>;
 
     // player, block, home blobs (dbgate)
@@ -492,7 +491,7 @@ impl Store {
         -> Result<OfflineOpSeq, DataError>;
     pub async fn offline_ops_after(&self, uid: Uid, after: OfflineOpSeq, limit: u32)
         -> Result<Vec<OfflineOpRow>, DataError>;
-    /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`.
+    /// Parks the `dead` seqs, raises the trim mark, deletes up to `upto` but not past the mark.
     pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq,
         dead: &[(OfflineOpSeq, &str)], now: UnixMillis) -> Result<(u64, u64), DataError>;
     /// Insert guarded by `(uid, seq)`: a second park of the same op changes nothing.
@@ -538,7 +537,8 @@ Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/p
 - `purge_due` and `purge_due_players` run one single-table `DELETE` per table, each safe to rerun,
   so rule 1 above still holds. A purged player keeps its `player_uid` row with `deleted_at` set
   and `purge_after` cleared, a permanent tombstone (human): its login stays refused, the uid is
-  never reissued, and neither `reactivate_player` nor `mark_player_deleted` changes it.
+  never reissued, and neither `reactivate_player` nor `mark_player_deleted` changes it. Its
+  `offline_op_trimmed` row stays with it, so an op appended to it later never reuses a seq.
 - `account_by_*` return the columns in `AccountRow` and `uid_for_account` in `UidRow`; refusing a
   login is the caller's (023 for accounts, 029 answers `R.dbgate.player.uid` with `BLACK_UID`).
 
@@ -586,8 +586,9 @@ Uids are per region, assigned on the first `GetPlayerToken` for an account (offi
    Unique violation on `uid`: retry from step 2, at most 8 times, then
    `DataError::UidAllocationFailed`.
 
-The insert never writes a uid past `u32::MAX`. When every uid from `first` up is taken it writes
-nothing, and `allocate_uid` returns `DataError::UidRangeExhausted(first)` (human), so
+The insert never writes a uid past `u32::MAX`, and never back-fills a gap below the highest uid
+from `first` up. Once that highest uid is `u32::MAX` it writes nothing, even with free uids below
+it, and `allocate_uid` returns `DataError::UidRangeExhausted(first)` (human), so
 `UidAllocationFailed` only ever means lost races.
 
 Uids are never reused: deleting a player does not delete its `player_uid` row (agent). `first`
@@ -611,10 +612,12 @@ to rerun, so rule 1 holds: one insert per `dead` seq copying its live row into `
 (the given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or a random
 nonzero one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
 `offline_op_trimmed.seq` to the highest live seq up to `upto`, guarded so it never lowers; then
-one `DELETE` of the live rows up to `upto`. A crash between them leaves the parked copies, the
-mark and the live rows, and the retried trim skips the seqs already parked. The mark comes from
-live rows, not from `upto`, so an `upto` past the queue never pushes the sequence ahead. A dead seq with no live row is skipped. 029 validates the
-list (every seq at most `upto`, reasons at most 1024 bytes).
+one `DELETE` of the live rows up to `upto` and never past the mark, so an op appended between the
+upsert and the delete keeps its row and its seq. A crash between them leaves the parked copies,
+the mark and the live rows, and the retried trim skips the seqs already parked. The mark comes
+from live rows, not from `upto` (agent), so an `upto` past the queue never pushes the sequence
+ahead (open question 2). A dead seq with no live row is skipped. 029 validates the list (every
+seq at most `upto`, reasons at most 1024 bytes).
 
 ### Connections and pooling
 
@@ -645,7 +648,7 @@ pub enum DataError {
     EmailTaken(String),
     #[error("uid allocation for account {0} lost the race 8 times")]
     UidAllocationFailed(AccountId),
-    #[error("every uid from {0} up to u32::MAX is taken")]
+    #[error("the highest uid from {0} up is u32::MAX, so no next uid fits")]
     UidRangeExhausted(Uid),
     #[error("offline op queue for uid {0} is full")]
     OfflineQueueFull(Uid),
@@ -749,7 +752,9 @@ Postgres half as not run).
 - `allocating_past_the_last_u32_uid_returns_uid_range_exhausted`
 - `an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue`
 - `a_lower_trim_never_lowers_the_trim_mark`
-- `purging_a_player_removes_its_trim_mark`
+- `a_trim_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
+  append; SQLite on a temporary file, and Postgres)
+- `purging_a_player_keeps_its_trim_mark`
 - `a_repeat_delete_keeps_the_first_grace`
 - `an_email_shaped_name_names_only_one_account`
 - `renaming_an_account_onto_another_accounts_email_is_refused`
@@ -814,17 +819,27 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   `DataError::UidRangeExhausted`, one SQLite file per server.
 - [x] 023's email-shaped name rule as the `account_name` unique key (`0009_account_name.sql`); run
   the suite against SQLite and a local Postgres.
-- [ ] `purge_due_players` ordering, once open question 1 is answered.
+- [ ] Purge ordering, once open question 1 is answered.
+- [ ] Trim mark source, once open question 2 is answered.
 - [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
 
 ## Open questions
 
-1. `purge_due_players` deletes the data, then clears `purge_after` guarded by `purge_after <= now`.
-   A `reactivate_player` between them leaves an active uid with no data, left out of the result.
-   Clearing first closes that, but a crash after it leaves data no rerun finds. Which wins? The
-   recorded answer, "purge oldest-deleted first", does not say which of the two orders it picks,
-   so the data-first order stays as built.
+1. The recorded answer for the purge, "purge oldest-deleted first", has two readings:
+   - Order the due rows by deletion age. `PLAYERS_DUE` and `ACCOUNTS_DUE` take them in uid and id
+     order; the answer may ask for `deleted_at` (or `purge_after`) order instead.
+   - Pick between the two step orders the question asked about. `purge_due_players` deletes the
+     data, then clears `purge_after` guarded by `purge_after <= now`. A `reactivate_player`
+     between them leaves an active uid with no data, left out of the result. Clearing first
+     closes that, but a crash after it leaves data no rerun finds.
+
+   Which reading, and for the second, which order? Both stay as built until answered.
+2. The trim mark is the highest live seq up to `upto`, never `upto` itself. When 015's cursor is
+   above every seq the uid was ever given (a caller bug, or a queue trimmed empty before 0008),
+   the next op lands at or below the cursor, `offline_ops_after(cursor)` never returns it, and the
+   next trim deletes it unapplied. Raising the mark to `upto` closes that, but an out-of-range
+   `upto` then pushes the uid's sequence ahead for good. Keep live rows, or take `upto`?
 
 ## Progress
 
@@ -851,3 +866,9 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   unique key, kept by triggers (0009). Every new test was seen failing first except
   `purging_an_account_frees_its_names`, which guards the delete trigger. The suite ran against
   SQLite and Postgres 17. The purge ordering stays open; no new in-game checks.
+- [11-16-2026] (13:00:08) Review fixes. A trim deletes no live row past its own mark, so an op
+  appended between the mark and the delete keeps its seq; a purge keeps the uid's trim mark with
+  its tombstone. `UidRangeExhausted` and the allocation text now say what the query checks: the
+  highest uid from `first` up is `u32::MAX`. Open question 1 names both readings of the purge
+  answer; open question 2 asks whether the mark should come from `upto`. Both new tests were seen
+  failing first on SQLite and Postgres 17; no new in-game checks.
