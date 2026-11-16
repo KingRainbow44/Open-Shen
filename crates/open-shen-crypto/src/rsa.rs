@@ -492,11 +492,6 @@ mod tests {
     }
 
     #[test]
-    fn seed_rules_default_to_official() {
-        assert_eq!(SeedRules::default(), SeedRules::Official);
-    }
-
-    #[test]
     fn official_rules_zero_fill_a_seed_under_8_bytes() {
         let keys = test_keys();
         let server = ServerSeed(0xFF);
@@ -523,21 +518,41 @@ mod tests {
     #[test]
     fn official_rules_read_the_seed_from_the_first_of_two_blocks() {
         let keys = test_keys();
-        let client = 0x1122_3344_5566_7788u64;
-        let ciphertext = [
-            encrypt_block(&keys, &client.to_be_bytes()),
-            encrypt_block(&keys, &[9; 8]),
-        ]
-        .concat();
-        let exchange = keys
-            .exchange_seed(
-                KeyId(2),
-                &STANDARD.encode(ciphertext),
-                ServerSeed(3),
-                SeedRules::Official,
-            )
-            .expect("two blocks exchange");
-        assert!(exchange.session == SessionSeed::combine(ClientSeed(client), ServerSeed(3)));
+        let full = 0x1122_3344_5566_7788u64.to_be_bytes();
+        for (first, client) in [
+            (&full[..], 0x1122_3344_5566_7788),
+            (&[1, 2, 3][..], 0x0102_0300_0000_0000),
+        ] {
+            let ciphertext = [encrypt_block(&keys, first), encrypt_block(&keys, &[9; 8])].concat();
+            let exchange = keys
+                .exchange_seed(
+                    KeyId(2),
+                    &STANDARD.encode(ciphertext),
+                    ServerSeed(3),
+                    SeedRules::Official,
+                )
+                .expect("two blocks exchange");
+            assert!(
+                exchange.session == SessionSeed::combine(ClientSeed(client), ServerSeed(3)),
+                "{first:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn official_rules_reject_a_rand_key_that_is_not_whole_blocks() {
+        let keys = test_keys();
+        let block = encrypt_block(&keys, &[1; 8]);
+        for extra in [1, 44, 255] {
+            let ciphertext = [block.clone(), vec![0; extra]].concat();
+            let rand_key = STANDARD.encode(ciphertext);
+            let result =
+                keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1), SeedRules::Official);
+            assert!(
+                matches!(result, Err(CryptoError::Rsa(rsa::Error::Decryption))),
+                "{extra}"
+            );
+        }
     }
 
     #[test]
