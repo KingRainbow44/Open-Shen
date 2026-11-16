@@ -27,6 +27,7 @@ pub(crate) struct Control {
     token: u32,
     form: Option<HeaderForm>,
     mtu: usize,
+    cap_push_length: bool,
     mss: usize,
     max_fragments: usize,
     snd_una: u32,
@@ -82,6 +83,7 @@ impl Control {
             token,
             form: None,
             mtu: config.mtu,
+            cap_push_length: config.cap_push_length,
             mss,
             max_fragments,
             snd_una: 0,
@@ -314,7 +316,7 @@ impl Control {
                 return Err(Rejection::TokenMismatch);
             }
             if header.cmd == Command::Push {
-                if decoded.data.len() > self.mtu {
+                if self.cap_push_length && decoded.data.len() > self.mtu {
                     return Err(Rejection::BadLength);
                 }
                 if form == HeaderForm::Checked && decoded.check != segment::check_code(decoded.data)
@@ -796,9 +798,22 @@ mod tests {
     }
 
     #[test]
+    fn push_longer_than_the_mtu_is_accepted_with_the_cap_off() {
+        let config = KcpConfig {
+            mtu: 100,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        server.update(0, &mut |_| {});
+        assert_eq!(server.input(&push(0, &[1; 101])), Ok(()));
+        assert_eq!(server.rcv_nxt, 1);
+    }
+
+    #[test]
     fn push_longer_than_the_mtu_rejects_the_datagram() {
         let config = KcpConfig {
             mtu: 100,
+            cap_push_length: true,
             ..KcpConfig::default()
         };
         let mut server = Control::new(CONV, TOKEN, &config);

@@ -3,7 +3,7 @@ use std::time::Duration;
 /// Defaults: the 7.2 client's value where it has one, else official 3.4, else AstaPS.
 #[derive(Clone, Debug)]
 pub struct KcpConfig {
-    /// The 7.2 client's MTU once recovered, official 1200 until then; caps inbound push length.
+    /// The 7.2 client's MTU once recovered, official 1200 until then.
     pub mtu: usize,
     pub send_window: u16,
     /// Also caps a message at `receive_window - 1` fragments.
@@ -18,6 +18,8 @@ pub struct KcpConfig {
     pub pin_peer_address: bool,
     /// Caps sessions yet to send a segment; at the cap a real client's connect drops too.
     pub max_pending_sessions: Option<usize>,
+    /// Rejects a datagram holding a push longer than `mtu`; the official server has no cap.
+    pub cap_push_length: bool,
 }
 
 impl Default for KcpConfig {
@@ -33,6 +35,7 @@ impl Default for KcpConfig {
             wait_snd_check_interval: Duration::from_secs(1),
             pin_peer_address: false,
             max_pending_sessions: None,
+            cap_push_length: false,
         }
     }
 }
