@@ -21,8 +21,8 @@ for Windows.
 - `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.
 - `syscall.rs`: `protect_stub_head`, a system call stub rebuilt from its neighbour.
 - `win/dns.rs`: `getaddrinfo` detour; the two global dispatch hosts resolve to `0.0.0.0`.
-- `win/fetch.rs`: `GET /starlight/patchConfig` over WinHTTP, http then https, 3 s per attempt;
-  any failure falls back to the embedded keys.
+- `win/fetch.rs`: `GET /starlight/patchConfig` over WinHTTP, http then https, 3 s per WinHTTP
+  phase; any failure falls back to the embedded keys.
   - [ ] **In-game:** run the servers with a `crypto.keys_dir` holding a freshly generated RSA-2048
     key set and the same unmodified DLL; the patch log names the fetched keys and login works.
 - `win/hooks.rs`: `install`: resolves every site and export, `InstallError`, then one `Transaction`
