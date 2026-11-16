@@ -4,6 +4,7 @@ mod decode;
 pub mod encode;
 pub mod entity_id;
 mod error;
+pub mod json;
 mod mask;
 pub mod reflect;
 mod unknown;
