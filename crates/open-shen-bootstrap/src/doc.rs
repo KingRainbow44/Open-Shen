@@ -273,16 +273,16 @@ mod tests {
     #[test]
     fn an_unknown_key_in_a_deny_unknown_fields_section_is_rejected() {
         let env = [(
-            "OPEN_SHEN__GAME__WORLD__DROP__MAX_SPLIT".to_string(),
+            "OPEN_SHEN__GAME__WORLD__DROP__MAX_SPLITS".to_string(),
             "3".to_string(),
         )];
         let doc = ConfigDoc::from_parts("", env).unwrap();
-        assert_eq!(doc.overridden(), ["game.world.drop.max_split"]);
+        assert_eq!(doc.overridden(), ["game.world.drop.max_splits"]);
         let error = doc
             .section::<DropSection>("game.world.drop")
             .unwrap_err()
             .to_string();
-        assert!(error.contains("max_split"), "{error}");
+        assert!(error.contains("unknown field `max_splits`"), "{error}");
     }
 
     #[test]
