@@ -263,4 +263,5 @@ fn the_real_pack_loads_without_errors() {
     assert!(!resources.scene().scenes.is_empty());
     assert!(!resources.scene().points.is_empty());
     assert!(resources.names().has(Lang::En));
+    assert!(!resources.path_hashes().is_empty());
 }
