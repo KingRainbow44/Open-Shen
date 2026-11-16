@@ -229,7 +229,7 @@ impl Store {
         forward!(self.reactivate_player(uid))
     }
 
-    /// Deletes the player, block, home, offline op, dead-letter and wish rows; keeps `player_uid`.
+    /// Deletes game data and wish rows; the `player_uid` row and a raised trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
         forward!(self.purge_due_players(now))
     }
@@ -311,7 +311,7 @@ impl Store {
         forward!(self.offline_ops_after(uid, after, limit))
     }
 
-    /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`.
+    /// Parks the `dead` seqs, raises the trim mark, deletes up to `upto` but not past the mark.
     pub async fn trim_offline_ops(
         &self,
         uid: Uid,

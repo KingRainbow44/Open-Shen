@@ -120,6 +120,22 @@ impl TestDb {
         }
     }
 
+    async fn run(&self, sql: &'static str) {
+        match self.backend {
+            Backend::Sqlite => {
+                let pool = sqlx::SqlitePool::connect(&self.url).await.unwrap();
+                sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+            }
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                let pool = sqlx::PgPool::connect(&self.url).await.unwrap();
+                sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+            }
+            #[cfg(not(feature = "postgres"))]
+            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+        }
+    }
+
     async fn insert_future_migration(&self) {
         const SQL: &str = "INSERT INTO _sqlx_migrations \
             (version, description, success, checksum, execution_time) \
@@ -145,6 +161,43 @@ impl TestDb {
             #[cfg(not(feature = "postgres"))]
             Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
         }
+    }
+
+    /// The database an older binary leaves: migrations up to `last`, then `seed`.
+    async fn migrate_up_to(&self, last: &str, seed: &'static str) {
+        let dir = std::env::temp_dir().join(format!(
+            "open-shen-data-migrations-{}-{}",
+            std::process::id(),
+            NEXT_DATABASE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in migration_files(&self.migration_dir()) {
+            if name.as_str() <= last {
+                std::fs::copy(self.migration_dir().join(&name), dir.join(&name)).unwrap();
+            }
+        }
+        let migrator = sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap();
+        match self.backend {
+            Backend::Sqlite => {
+                let options: sqlx::sqlite::SqliteConnectOptions = self.url.parse().unwrap();
+                let pool = sqlx::SqlitePool::connect_with(options.create_if_missing(true))
+                    .await
+                    .unwrap();
+                migrator.run(&pool).await.unwrap();
+                sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+                pool.close().await;
+            }
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                let pool = sqlx::PgPool::connect(&self.url).await.unwrap();
+                migrator.run(&pool).await.unwrap();
+                sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+                pool.close().await;
+            }
+            #[cfg(not(feature = "postgres"))]
+            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn migration_dir(&self) -> PathBuf {
@@ -226,7 +279,7 @@ suite!(
         expired_tokens_are_deleted_and_live_ones_kept,
         allocate_uid_returns_the_same_uid_for_the_same_account,
         the_first_allocated_uid_is_the_configured_first_uid,
-        allocating_past_the_last_u32_uid_fails_without_writing_a_row,
+        allocating_past_the_last_u32_uid_returns_uid_range_exhausted,
         a_first_save_inserts_the_player_row,
         a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version,
         a_save_with_an_equal_data_version_overwrites,
@@ -255,6 +308,11 @@ suite!(
         dead_offline_ops_page_by_uid_and_seq_and_filter_by_uid,
         parked_ops_do_not_count_toward_the_pending_limit,
         purging_a_player_removes_its_dead_offline_ops,
+        an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue,
+        a_repeat_delete_keeps_the_first_grace,
+        an_email_shaped_name_names_only_one_account,
+        renaming_an_account_onto_another_accounts_email_is_refused,
+        purging_an_account_frees_its_names,
     ],
     file: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
@@ -262,6 +320,11 @@ suite!(
         parallel_uid_allocations_for_different_accounts_never_collide,
         concurrent_appends_stop_at_the_pending_limit,
         a_permanent_ban_is_stored_as_i64_max,
+        a_lower_trim_never_lowers_the_trim_mark,
+        a_trim_never_deletes_an_op_appended_after_its_mark,
+        purging_a_player_raises_its_trim_mark_past_every_op,
+        concurrent_creates_never_give_one_name_two_accounts,
+        migration_0009_claims_the_names_of_existing_accounts,
     ],
     postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
 );
@@ -621,7 +684,7 @@ async fn the_first_allocated_uid_is_the_configured_first_uid(db: &TestDb) {
     assert_eq!(second, Uid(FIRST_UID.0 + 1));
 }
 
-async fn allocating_past_the_last_u32_uid_fails_without_writing_a_row(db: &TestDb) {
+async fn allocating_past_the_last_u32_uid_returns_uid_range_exhausted(db: &TestDb) {
     let store = db.store().await;
     let last = Uid(u32::MAX);
     let uid = store
@@ -633,10 +696,7 @@ async fn allocating_past_the_last_u32_uid_fails_without_writing_a_row(db: &TestD
         .allocate_uid(AccountId(2), last, UnixMillis(1))
         .await
         .unwrap_err();
-    assert!(matches!(
-        error,
-        DataError::UidAllocationFailed(AccountId(2))
-    ));
+    assert!(matches!(error, DataError::UidRangeExhausted(first) if first == last));
     assert!(store.uid_for_account(AccountId(2)).await.unwrap().is_none());
 }
 
@@ -1253,6 +1313,251 @@ async fn purging_a_player_removes_its_dead_offline_ops(db: &TestDb) {
         .unwrap();
     let uids: Vec<Uid> = left.iter().map(|row| row.uid).collect();
     assert_eq!(uids, [other]);
+}
+
+async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 3).await;
+    let dead = [(OfflineOpSeq(3), "rejected")];
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(3), &dead, UnixMillis(5))
+        .await
+        .unwrap();
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(4));
+    let dead = [(OfflineOpSeq(4), "rejected")];
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(4), &dead, UnixMillis(7))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (1, 1));
+}
+
+async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 5).await;
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(5), &[], UnixMillis(5))
+        .await
+        .unwrap();
+    // A live row under the mark, as a trim that lost its delete to a racing trim leaves one.
+    let stray = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+        VALUES (100000000, 2, 1, '', 1) RETURNING seq";
+    assert_eq!(db.scalar(stray).await, 2);
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(6))
+        .await
+        .unwrap();
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(7))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(6));
+}
+
+const APPEND_ON_MARK_SQLITE: &str = "CREATE TRIGGER append_on_mark \
+    AFTER INSERT ON offline_op_trimmed BEGIN \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); END";
+#[cfg(feature = "postgres")]
+const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS trigger \
+    LANGUAGE plpgsql AS $$ BEGIN \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); RETURN NULL; END $$; \
+    CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
+    FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
+
+async fn a_trim_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 5).await;
+    // Stands in for an append that commits between the trim's mark and its delete.
+    match db.backend {
+        Backend::Sqlite => db.run(APPEND_ON_MARK_SQLITE).await,
+        #[cfg(feature = "postgres")]
+        Backend::Postgres => db.run(APPEND_ON_MARK_POSTGRES).await,
+        #[cfg(not(feature = "postgres"))]
+        Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+    }
+    let trimmed = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(10), &[], UnixMillis(5))
+        .await
+        .unwrap();
+    assert_eq!(trimmed, (5, 0));
+    let next = store
+        .append_offline_op(FIRST_UID, 1, b"", UnixMillis(6))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(7));
+    let live = store
+        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    let seqs: Vec<OfflineOpSeq> = live.iter().map(|op| op.seq).collect();
+    assert_eq!(seqs, [OfflineOpSeq(6), OfflineOpSeq(7)]);
+}
+
+async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(&store, uid, 2).await;
+    store
+        .trim_offline_ops(uid, OfflineOpSeq(1), &[], UnixMillis(2))
+        .await
+        .unwrap();
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
+        .await
+        .unwrap();
+    store.purge_due_players(UnixMillis(200)).await.unwrap();
+    let next = store
+        .append_offline_op(uid, 1, b"", UnixMillis(300))
+        .await
+        .unwrap();
+    assert_eq!(next, OfflineOpSeq(3));
+}
+
+async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "venti").await.id;
+    for (now, purge_after) in [(10, 100), (50, 500)] {
+        store
+            .mark_account_deleted(id, UnixMillis(now), UnixMillis(purge_after))
+            .await
+            .unwrap();
+    }
+    let row = store.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.deleted_at, row.purge_after),
+        (Some(UnixMillis(10)), Some(UnixMillis(100)))
+    );
+
+    let uid = store
+        .allocate_uid(id, FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    for (now, purge_after) in [(10, 100), (50, 500)] {
+        store
+            .mark_player_deleted(uid, UnixMillis(now), UnixMillis(purge_after))
+            .await
+            .unwrap();
+    }
+    let row = store.uid_for_account(id).await.unwrap().unwrap();
+    assert_eq!(
+        (row.deleted_at, row.purge_after),
+        (Some(UnixMillis(10)), Some(UnixMillis(100)))
+    );
+}
+
+async fn an_email_shaped_name_names_only_one_account(db: &TestDb) {
+    let store = db.store().await;
+    let lumine = new_account("Lumine@Teyvat.com", None);
+    store.create_account(&lumine, UnixMillis(1)).await.unwrap();
+    let shadow = new_account("mallory", Some("lumine@teyvat.com"));
+    let error = store
+        .create_account(&shadow, UnixMillis(2))
+        .await
+        .unwrap_err();
+    assert!(matches!(&error, DataError::EmailTaken(email) if email == "lumine@teyvat.com"));
+
+    let aether = new_account("aether", Some("aether@teyvat.com"));
+    store.create_account(&aether, UnixMillis(3)).await.unwrap();
+    let squat = new_account("AETHER@teyvat.com", None);
+    let error = store
+        .create_account(&squat, UnixMillis(4))
+        .await
+        .unwrap_err();
+    assert!(matches!(&error, DataError::UsernameTaken(name) if name == "aether@teyvat.com"));
+
+    let own = new_account("paimon@teyvat.com", Some("Paimon@Teyvat.com"));
+    store.create_account(&own, UnixMillis(5)).await.unwrap();
+}
+
+async fn renaming_an_account_onto_another_accounts_email_is_refused(db: &TestDb) {
+    let store = db.store().await;
+    let kaeya = new_account("kaeya", Some("kaeya@teyvat.com"));
+    store.create_account(&kaeya, UnixMillis(1)).await.unwrap();
+    let diluc = new_account("diluc@teyvat.com", None);
+    store.create_account(&diluc, UnixMillis(1)).await.unwrap();
+    let lumine = account(&store, "lumine").await;
+
+    let mut renamed = lumine.clone();
+    renamed.username = "kaeya@teyvat.com".into();
+    let error = store.update_account(&renamed, UnixMillis(2)).await;
+    assert!(
+        matches!(error, Err(DataError::UsernameTaken(_))),
+        "{error:?}"
+    );
+    let mut emailed = lumine.clone();
+    emailed.email = Some("diluc@teyvat.com".into());
+    let error = store.update_account(&emailed, UnixMillis(2)).await;
+    assert!(matches!(error, Err(DataError::EmailTaken(_))), "{error:?}");
+
+    let mut moved = lumine;
+    moved.username = "lumi".into();
+    store.update_account(&moved, UnixMillis(3)).await.unwrap();
+    account(&store, "lumine").await;
+}
+
+async fn purging_an_account_frees_its_names(db: &TestDb) {
+    let store = db.store().await;
+    let venti = new_account("venti@teyvat.com", None);
+    let id = store
+        .create_account(&venti, UnixMillis(1))
+        .await
+        .unwrap()
+        .id;
+    store
+        .mark_account_deleted(id, UnixMillis(2), UnixMillis(3))
+        .await
+        .unwrap();
+    assert_eq!(store.purge_due(UnixMillis(4)).await.unwrap(), [id]);
+    let heir = new_account("barbatos", Some("venti@teyvat.com"));
+    store.create_account(&heir, UnixMillis(5)).await.unwrap();
+}
+
+async fn concurrent_creates_never_give_one_name_two_accounts(db: &TestDb) {
+    let store = Arc::new(db.store().await);
+    let mut racers = tokio::task::JoinSet::new();
+    for racer in 0..8 {
+        let store = Arc::clone(&store);
+        let new = if racer % 2 == 0 {
+            new_account("shared@teyvat.com", None)
+        } else {
+            new_account(&format!("racer{racer}"), Some("shared@teyvat.com"))
+        };
+        racers.spawn(async move { store.create_account(&new, UnixMillis(1)).await });
+    }
+    let mut created = 0;
+    for result in racers.join_all().await {
+        match result {
+            Ok(_) => created += 1,
+            Err(DataError::UsernameTaken(_) | DataError::EmailTaken(_)) => {}
+            Err(error) => panic!("{error}"),
+        }
+    }
+    assert_eq!(created, 1);
+}
+
+async fn migration_0009_claims_the_names_of_existing_accounts(db: &TestDb) {
+    let seed = "INSERT INTO account (username, email, password_hash, created_at, updated_at) \
+        VALUES ('lumine@teyvat.com', NULL, 'x', 1, 1), ('aether', 'aether@teyvat.com', 'x', 1, 1)";
+    db.migrate_up_to("0008_offline_op_trimmed.sql", seed).await;
+    let store = db.store().await;
+    let shadow = new_account("mallory", Some("lumine@teyvat.com"));
+    let error = store.create_account(&shadow, UnixMillis(2)).await;
+    assert!(matches!(error, Err(DataError::EmailTaken(_))), "{error:?}");
+    let squat = new_account("aether@teyvat.com", None);
+    let error = store.create_account(&squat, UnixMillis(2)).await;
+    assert!(
+        matches!(error, Err(DataError::UsernameTaken(_))),
+        "{error:?}"
+    );
 }
 
 async fn gacha_records_page_newest_first_per_gacha_type(db: &TestDb) {

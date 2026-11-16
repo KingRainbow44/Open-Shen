@@ -109,6 +109,10 @@ impl SealedBlob {
                 found: header[5],
             });
         }
+        let reserved = [header[6], header[7]];
+        if reserved != [0, 0] {
+            return Err(BlobError::Reserved(reserved));
+        }
         let declared = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
         if declared as usize > MAX_UNCOMPRESSED {
             return Err(BlobError::TooLargeUncompressed(declared));
@@ -141,6 +145,8 @@ pub enum BlobError {
         /// Counted to `MAX_UNCOMPRESSED + 1` at most, so a bomb reads as one byte over.
         actual: usize,
     },
+    #[error("blob reserved bytes are {0:02x?}, expected zero")]
+    Reserved([u8; 2]),
     #[error("zstd: {0}")]
     Zstd(#[from] io::Error),
 }
@@ -242,6 +248,19 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn a_nonzero_reserved_byte_is_rejected() {
+        let mut bytes = SealedBlob::seal(BlobKind::Player, b"x").unwrap().0;
+        bytes[7] = 1;
+        let blob = SealedBlob::from_stored(bytes);
+        for error in [
+            blob.open(BlobKind::Player).unwrap_err(),
+            blob.verify(BlobKind::Player).unwrap_err(),
+        ] {
+            assert!(matches!(error, BlobError::Reserved([0, 1])), "{error}");
+        }
     }
 
     #[test]

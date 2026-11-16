@@ -49,8 +49,8 @@ const SET_ACCOUNT_PERMISSIONS: &str = concat!(
 const SET_ACCOUNT_COUNTRY: &str =
     "UPDATE account SET country = $2, updated_at = $3 WHERE id = $1 RETURNING id";
 const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = $2, ban_reason = $3 WHERE id = $1";
-const MARK_ACCOUNT_DELETED: &str =
-    "UPDATE account SET deleted_at = $2, purge_after = $3 WHERE id = $1";
+const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = $2, purge_after = $3 \
+    WHERE id = $1 AND deleted_at IS NULL";
 const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
     WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
 const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= $1 ORDER BY id";
@@ -93,17 +93,17 @@ const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_
     SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
     WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
-// A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
 const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_after = $3 \
-    WHERE uid = $1 AND (deleted_at IS NULL OR purge_after IS NOT NULL)";
+    WHERE uid = $1 AND deleted_at IS NULL";
+// A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
-const DELETE_PLAYER_DATA: [&str; 6] = [
+// Live ops go through MARK_TRIMMED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
+const DELETE_PLAYER_DATA: [&str; 5] = [
     "DELETE FROM player WHERE uid = $1",
     "DELETE FROM block WHERE uid = $1",
     "DELETE FROM home WHERE uid = $1",
-    "DELETE FROM offline_op WHERE uid = $1",
     "DELETE FROM offline_op_dead WHERE uid = $1",
     "DELETE FROM gacha_record WHERE uid = $1",
 ];
@@ -138,11 +138,12 @@ const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) 
     WHERE home.data_version <= excluded.data_version RETURNING uid";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
 
-// Count and insert are one statement so racers can't overfill; the seq key makes them retry.
+// One statement so racers can't overfill or slip under the trim mark; seq clashes retry.
 const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
-    SELECT $1, next, $2, $3, $4 FROM (SELECT COALESCE(MAX(seq), 0) + 1 AS next, \
-    COUNT(*) AS pending FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 \
-    RETURNING seq";
+    SELECT $1, CASE WHEN live > trimmed THEN live ELSE trimmed END + 1, $2, $3, $4 \
+    FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
+    COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
+    FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
 // SQLite needs the WHERE here: without it, `ON CONFLICT` parses as a join constraint.
@@ -150,7 +151,14 @@ const PARK_LIVE_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
     SELECT uid, seq, kind, payload, $3, $4, created_at, $5 FROM offline_op \
     WHERE uid = $1 AND seq = $2 ON CONFLICT DO NOTHING RETURNING seq";
-const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 RETURNING seq";
+// From live rows, not `upto`, so an `upto` past the queue never skips the sequence ahead.
+const MARK_TRIMMED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
+    SELECT $1, top FROM (SELECT MAX(seq) AS top FROM offline_op WHERE uid = $1 AND seq <= $2) \
+    AS trimmed WHERE top IS NOT NULL ON CONFLICT (uid) DO UPDATE SET seq = excluded.seq \
+    WHERE offline_op_trimmed.seq < excluded.seq";
+// Capped at the mark, so an op appended since MARK_TRIMMED keeps its seq and its row.
+const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 \
+    AND seq <= (SELECT seq FROM offline_op_trimmed WHERE uid = $1) RETURNING seq";
 const PARK_OFFLINE_OP: &str = "INSERT INTO offline_op_dead \
     (uid, seq, kind, payload, reason, replay_request, created_at, parked_at) \
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING";
@@ -292,18 +300,27 @@ where
         Ok(row.is_some())
     }
 
-    /// Which unique column a failed write hit; neither backend names it portably.
+    /// Which name a failed write hit; neither backend names the column portably.
     async fn taken(
         &self,
         own: Option<AccountId>,
         username: String,
         email: Option<String>,
     ) -> DataError {
-        match self.account_by_username(&username).await {
-            Ok(Some(holder)) if Some(holder.id) != own => DataError::UsernameTaken(username),
-            Ok(_) => DataError::EmailTaken(email.unwrap_or_default()),
-            Err(error) => error,
+        // `account_name` also refuses a username that is another account's email.
+        for holder in [
+            self.account_by_username(&username).await,
+            self.account_by_email(&username).await,
+        ] {
+            match holder {
+                Ok(Some(holder)) if Some(holder.id) != own => {
+                    return DataError::UsernameTaken(username);
+                }
+                Ok(_) => {}
+                Err(error) => return error,
+            }
         }
+        DataError::EmailTaken(email.unwrap_or_default())
     }
 
     pub async fn set_account_ban(
@@ -565,8 +582,7 @@ where
                     let uid: i64 = row.try_get(0)?;
                     return Ok(Uid(read_u32("player_uid", uid, "uid", uid)?));
                 }
-                // Every uid from `first` up to `u32::MAX` is taken.
-                Ok(None) => return Err(DataError::UidAllocationFailed(account)),
+                Ok(None) => return Err(DataError::UidRangeExhausted(first)),
                 // Either another dbgate took this uid, or gave this account one; recheck both.
                 Err(error) if is_unique_violation(&error) => continue,
                 Err(error) => return Err(error.into()),
@@ -621,6 +637,13 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let uid: i64 = row.try_get(0)?;
+            for statement in [MARK_TRIMMED, TRIM_OFFLINE_OPS] {
+                sqlx::query(statement)
+                    .bind(uid)
+                    .bind(i64::MAX)
+                    .execute(&self.pool)
+                    .await?;
+            }
             for statement in DELETE_PLAYER_DATA {
                 sqlx::query(statement).bind(uid).execute(&self.pool).await?;
             }
@@ -877,6 +900,11 @@ where
                 .await?;
             parked += u64::from(row.is_some());
         }
+        sqlx::query(MARK_TRIMMED)
+            .bind(i64::from(uid.0))
+            .bind(sql_u64(upto.0))
+            .execute(&self.pool)
+            .await?;
         let removed = sqlx::query(TRIM_OFFLINE_OPS)
             .bind(i64::from(uid.0))
             .bind(sql_u64(upto.0))
