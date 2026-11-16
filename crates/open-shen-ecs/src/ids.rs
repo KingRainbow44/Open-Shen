@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fmt::Display;
 use std::hash::Hash;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
@@ -141,10 +142,14 @@ fn insert_first<K: Copy + Eq + Hash + Display>(
             slot.insert(entity);
         }
         Entry::Occupied(slot) if *slot.get() != entity => {
-            error!(
-                "id {key} is already on {}, not indexing {entity}",
-                slot.get()
-            );
+            static DUPLICATES: AtomicU32 = AtomicU32::new(0);
+            let count = DUPLICATES.fetch_add(1, Ordering::Relaxed) + 1;
+            if count == 1 || count.is_power_of_two() {
+                error!(
+                    "id {key} is already on {}, not indexing {entity} ({count} so far)",
+                    slot.get()
+                );
+            }
         }
         Entry::Occupied(_) => {}
     }

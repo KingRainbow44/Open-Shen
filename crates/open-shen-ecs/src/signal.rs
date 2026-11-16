@@ -172,10 +172,14 @@ impl Routes {
                 }
             }
             (Some(_), kind) => {
-                error!(
-                    "dropped {} pushed as {kind:?} but routed as the other kind",
-                    signal.type_name
-                );
+                static MISMATCHED: AtomicU32 = AtomicU32::new(0);
+                let count = MISMATCHED.fetch_add(1, Ordering::Relaxed) + 1;
+                if count == 1 || count.is_power_of_two() {
+                    error!(
+                        "dropped {} pushed as {kind:?}, routed as the other ({count} so far)",
+                        signal.type_name
+                    );
+                }
             }
         }
     }
