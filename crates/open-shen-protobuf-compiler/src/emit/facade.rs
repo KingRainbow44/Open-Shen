@@ -20,9 +20,10 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     let each = |w: &mut Writer, signature: &str, body: &dyn Fn(&VersionSection) -> String| {
         w.open(format!("{signature} {{"));
         if versions.is_empty() {
-            let args = arguments(signature);
-            if !args.is_empty() {
-                w.line(format!("let _ = ({});", args.join(", ")));
+            match arguments(signature)[..] {
+                [] => {}
+                [arg] => w.line(format!("let _ = {arg};")),
+                ref args => w.line(format!("let _ = ({});", args.join(", "))),
             }
             w.line("match self {}");
         } else {
@@ -206,4 +207,17 @@ fn arguments(signature: &str) -> Vec<&str> {
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facade_without_versions_discards_a_lone_argument_without_parentheses() {
+        let text = emit_facade("p", &[]);
+        assert!(text.contains("let _ = cmd_id;"), "{text}");
+        assert!(text.contains("let _ = (cmd_id, body);"), "{text}");
+        assert!(!text.contains("let _ = (cmd_id);"), "{text}");
+    }
 }
