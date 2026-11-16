@@ -951,3 +951,12 @@ None.
 - Workspace task left open: `bytes` added; `tokio`, `tracing`, `serde` and `open-shen-common`
   are not wired, since nothing built yet uses them and cargo warns on unused dependencies.
 - Gate passed for this slice; the gate task stays open until the broker tasks land.
+- [11-16-2026] (10:49:46) Review fixes. `decode_header` now refuses a sender whose region
+  contradicts its kind with `EnvelopeError::SenderScope(IdentityError)`, through the
+  `check_kind_scope` that `Identity::new` also uses (deviation: one more `EnvelopeError` variant).
+  A test pins that a 4096-byte header still decodes. `Region`'s field is private. `Subject` and
+  `TraceId` implement `Display` (the subject text, the decimal id) for `BrokerError` and the
+  `rpc` span. The golden bytes lost their trailing comments.
+- Still open: whether a wire `sender_incarnation` of 0 is refused (`Incarnation` holds a `u64`, so
+  the decoder accepts it); `REPLY_STATUS_OK = 0` here against 010's `<ENUM>_NONE` rule, already
+  in the lock, which can be regenerated before this branch merges.
