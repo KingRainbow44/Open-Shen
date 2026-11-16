@@ -229,6 +229,9 @@ impl ProtocolBuild {
                     &version_files,
                     &mut diags,
                 );
+                if let Some(numbering) = &numbering {
+                    check_version_first_packets(&schema, numbering, version, &mut diags);
+                }
                 report.diagnostics = diags.list;
                 if let Some(numbering) = numbering.filter(|_| !report.has_errors()) {
                     let base_crate = format!("{}_base", manifest.crate_prefix);
@@ -271,6 +274,25 @@ fn check_first_packets(manifest: &Manifest, schema: &Schema, diags: &mut Diagnos
                 );
                 diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
             }
+        }
+    }
+}
+
+/// A first packet this version gives no cmd id could never select the version.
+fn check_version_first_packets(
+    schema: &Schema,
+    numbering: &Numbering,
+    version: &manifest::VersionSection,
+    diags: &mut Diagnostics,
+) {
+    for name in &version.first_packets {
+        let id = schema
+            .by_name
+            .get(&format!("{}.{name}", schema.package))
+            .expect("first packets are checked as base commands");
+        if !numbering.cmd_ids.contains_key(&id) {
+            let text = format!("{}: first packet {name} has no cmd id", version.name);
+            diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
         }
     }
 }
@@ -700,6 +722,42 @@ mod tests {
             );
             assert_eq!(test_support::kinds(&diags), [DiagnosticKind::Parse]);
         }
+    }
+
+    #[test]
+    fn first_packet_without_a_cmd_id_in_its_version_is_a_manifest_error() {
+        let dir = TempDir::new("first-packet");
+        dir.write(
+            "protocol.toml",
+            "format = 1\ncrate_prefix = \"p\"\n[base]\ndir = \"base/proto\"\n\
+             [[version]]\nname = \"v1\"\nclient = \"1.0\"\nfirst_packets = [\"A\"]\n\
+             entity_id_shift = 27\nentity_index_bits = 27\nclient_entity_mark = 0\n",
+        );
+        let command = "message A { option (open_shen.command) = 1; }";
+        dir.write(
+            "base/proto/cmd.proto",
+            &format!("{}{command}", test_support::HEADER),
+        );
+        dir.write(
+            "v1/proto/cmd.proto",
+            "syntax = \"proto3\";\npackage open_shen.proto.v1;\nmessage A {}",
+        );
+        let version = Part::Version("v1".to_owned());
+        let build = ProtocolBuild::new(dir.0.join("protocol.toml"), dir.0.clone(), version, vec![]);
+        let report = build.run().unwrap();
+        let errors: Vec<DiagnosticKind> = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| d.kind)
+            .collect();
+        assert_eq!(
+            errors,
+            [DiagnosticKind::Manifest],
+            "{:?}",
+            report.diagnostics
+        );
+        assert!(!dir.0.join("v1.rs").exists());
     }
 
     #[test]
