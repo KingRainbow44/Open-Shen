@@ -377,7 +377,7 @@ enum Due { Wall(UnixMillis), Game { clock: Entity, at_ms: u64 } }
 
 pub fn schedule(world: &mut World, spec: TimerSpec) -> Result<TimerId, TimerError>;
 pub fn cancel(world: &mut World, id: TimerId) -> bool;
-/// Wall time of the earliest due timer; a paused clock adds only timers due before the pause.
+/// Wall time of the earliest due timer; paused clocks contribute nothing.
 pub fn next_deadline(world: &World) -> Option<UnixMillis>;
 /// Fires every timer due at `WallClock::now`, earliest first, calling `after_each` after each one.
 pub fn fire_due(world: &mut World, after_each: &mut dyn FnMut(&mut World)) -> u32;
@@ -396,8 +396,8 @@ Rules:
 - `fire_due` takes a watermark `TimerId` at entry and fires only ids below it, so a zero-delay
   timer scheduled by a callback waits for the next pass (agent).
 - A timer whose owner no longer exists is dropped unfired; despawn needs no cleanup call.
-- A paused clock still fires the timers that were due before it paused, since the official
-  `PausableTimerMgr::update` runs one last pass when it sees the pause. Timers due later wait.
+- A paused clock fires nothing, not even a timer that came due before the pause; it fires on
+  resume. The official `PausableTimerMgr::update` runs `TimerMgr::update` only while unpaused.
 - `Repeat::Every(p)`: next due is `due + p`; if that is already past, the first future multiple,
   so a sleeping world fires once on wake, not in a burst (agent).
 - Timers are runtime state. A crate that needs one across a save stores the end time in its own
@@ -746,7 +746,7 @@ Unit tests, in the file they cover:
 - `timer.rs`: `wall_timers_fire_in_deadline_order`,
   `timers_with_equal_deadlines_fire_in_schedule_order`,
   `game_timers_wait_while_their_clock_is_paused`,
-  `a_game_timer_due_before_its_clock_paused_still_fires`,
+  `a_paused_clock_fires_nothing_until_it_resumes`,
   `a_timer_scheduled_during_fire_due_waits_for_the_next_pass`,
   `a_repeating_timer_fires_once_after_a_long_sleep`,
   `a_timer_whose_owner_was_despawned_never_fires`, `a_cancelled_timer_never_fires`,
@@ -857,3 +857,7 @@ client-visible checks.
   throttled; `rng.rs` has no narrowing `as` casts left. The packet-kind `expect` in handler decode
   stays: the plan's `Handler` signatures have no error path, and a mismatch is a runtime routing
   bug, not client input.
+- [11-16-2026] (10:13:45) Cross-branch review fix. The paused-clock rule from the last entry is
+  reverted: hk4e-sources `PausableTimerMgr::update` stores the time and notifies on a pause and
+  never fires, so a paused clock again fires nothing, a zero-delay timer scheduled on it included.
+  `a_paused_clock_fires_nothing_until_it_resumes` replaces the test that pinned the old rule.
