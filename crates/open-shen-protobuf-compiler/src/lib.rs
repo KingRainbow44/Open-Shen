@@ -399,6 +399,12 @@ fn compile_internal(
         diags.error(DiagnosticKind::Parse, "proto", text);
         return None;
     };
+    let crate_name = package.strip_prefix("open_shen.").unwrap_or_default();
+    if crate_name.is_empty() || crate_name.contains('.') {
+        let text = format!("internal package `{package}` is not `open_shen.<crate>`");
+        diags.error(DiagnosticKind::Parse, "proto", text);
+        return None;
+    }
     let roles: HashMap<String, Role> = files
         .iter()
         .map(|file| (file.name.clone(), Role::Internal))
@@ -678,6 +684,22 @@ mod tests {
             test_support::kinds(&diags),
             [DiagnosticKind::OptionOutsideRole; 2]
         );
+    }
+
+    #[test]
+    fn internal_package_outside_open_shen_is_an_error() {
+        for package in ["foo", "open_shen", "open_shen.a.b"] {
+            let own = files(&[(
+                "a.proto",
+                &format!("syntax = \"proto3\";\npackage {package};\nmessage A {{}}"),
+            )]);
+            let mut diags = Diagnostics::new(Scope::Internal);
+            assert!(
+                compile_internal(&own, &[], &mut diags).is_none(),
+                "{package}"
+            );
+            assert_eq!(test_support::kinds(&diags), [DiagnosticKind::Parse]);
+        }
     }
 
     #[test]
