@@ -724,3 +724,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   passes. `packs/7.2.0.zip` (105 MB, 60,932 files) was built from the same inputs into a scratch
   `--out`, whose files match `packs/7.2.0/` apart from `built_at`, and passes 016's
   `the_real_pack_loads_without_errors`.
+- [11-16-2026] (14:06:23) Review fixes in `Open-Shen-Resources`: a failed directory swap now
+  removes `<file>.partial` as a failed write does; SPEC.md lists the summed size cap and says an
+  unsupported compression method fails on read, not at open. 52 tool tests, tool gate passes.
