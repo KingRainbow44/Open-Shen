@@ -23,6 +23,13 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/player.rs`: `PlayerLevelRow` and `OpenStateRow`.
 - `excel/scene.rs`: `SceneRow`.
 - `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
+- `formula/level.rs`: `player_level_for_exp` over `PlayerLevelExcelConfigData`.
+- `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and promote
+  rows.
+  - [ ] **In-game:** log in with a fresh account and open the character screen; the main
+    character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
+  - [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
+    the character screen match the values the client shows for that level and ascension.
 - `index.rs`: `PathHash` and `PathHashIndex`, the hash to pack path lookup of `Index/PathHash.json`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
