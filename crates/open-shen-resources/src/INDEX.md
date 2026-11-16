@@ -18,6 +18,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `lib.rs`: Re-exports only.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
+- `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact then
+  prefix lookup.
 - `pack.rs`: `PackDir`: opens and validates the pack root, `scripts_root`, `exists`, file reads
   that refuse paths leaving the pack root.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
