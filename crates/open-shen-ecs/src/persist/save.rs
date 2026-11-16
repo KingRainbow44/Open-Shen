@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use bevy_ecs::system::SystemChangeTick;
 use open_shen_types::Guid;
 
 use super::{
@@ -215,6 +216,19 @@ pub fn mark_dirty(world: &mut World, root: Entity) {
     }
 }
 
+/// Bevy clamps only its own ticks to `Tick::MAX` old; an unclamped `last` wraps and hides changes.
+pub(crate) fn clamp_save_cursors(
+    mut cursors: Query<&mut SaveCursor, Allow<Disabled>>,
+    ticks: SystemChangeTick,
+) {
+    let now = ticks.this_run().get();
+    for mut cursor in &mut cursors {
+        if now.wrapping_sub(cursor.last.get()) > Tick::MAX.get() {
+            cursor.last = Tick::new(now.wrapping_sub(Tick::MAX.get()));
+        }
+    }
+}
+
 /// `ObjectGuid` descendants over `Children`, by guid; a child without one hides its subtree.
 pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)> {
     let mut objects = Vec::new();
@@ -236,6 +250,7 @@ pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)
 
 #[cfg(test)]
 mod tests {
+    use bevy_ecs::change_detection::CHECK_TICK_THRESHOLD;
     use open_shen_types::Uid;
 
     use super::*;
@@ -355,6 +370,23 @@ mod tests {
         assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);
         let outcome = snapshot(&mut world, &registry, player).unwrap();
         assert_eq!(blob(&outcome.envelope, "test/level"), level_bytes(7));
+    }
+
+    #[test]
+    #[ignore = "advances the world tick 2^32 - 1 times, about 30s in a debug build"]
+    fn a_change_after_the_tick_wraps_past_an_idle_root_is_seen() {
+        let (mut world, registry, player) = restored(PLAYER_TAGS);
+        let mut tick = Schedule::default();
+        tick.add_systems(clamp_save_cursors);
+        for step in 0..u32::MAX {
+            world.increment_change_tick();
+            if step % CHECK_TICK_THRESHOLD == 0 {
+                tick.run(&mut world);
+            }
+        }
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+        world.get_mut::<Level>(player).unwrap().0 = 6;
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);
     }
 
     #[test]

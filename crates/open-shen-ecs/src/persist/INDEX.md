@@ -16,7 +16,7 @@ restoring roots from an envelope and moving a player out of a world.
 - `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
 - `moving.rs`: `extract_player`, snapshot then recursive despawn.
 - `save.rs`: `SaveCx`, `DirtyCx`, `changed_on_root`, `changed_on_objects`, `SaveCursor`,
-  `needs_save`, `snapshot`, `mark_dirty`.
+  `needs_save`, `snapshot`, `mark_dirty`, `clamp_save_cursors` (tick schedule system).
   - [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the
     save to finish, log in again; the avatar holds the new weapon and its ATK matches the
     character screen from before the logout.

@@ -326,7 +326,9 @@ impl Registry {
     }
 
     pub fn build_tick(&self) -> Schedule {
-        build_schedule(TickSchedule, &self.tick)
+        let mut schedule = build_schedule(TickSchedule, &self.tick);
+        schedule.add_systems(persist::clamp_save_cursors.in_set(Phase::World));
+        schedule
     }
 
     pub fn build_react(&self) -> Schedule {
