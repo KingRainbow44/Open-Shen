@@ -313,7 +313,8 @@ impl Node {
             value => match u8::try_from(value).ok().and_then(ServiceKind::from_u8) {
                 Some(kind) => Some(kind),
                 None => {
-                    answer(request.reply(&ListServersRsp::default()).await);
+                    let unknown = format!("unknown server kind {value}");
+                    answer(request.fail(FailStatus::BadRequest, &unknown).await);
                     return;
                 }
             },
@@ -1138,6 +1139,30 @@ mod tests {
         );
         assert!(refused, "{by_gate:?}");
         assert_eq!(by_game.outcome, CommitOutcome::COMMITTED);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn listing_an_unknown_kind_is_a_bad_request() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let request = ListServersReq {
+            kind: 200,
+            ..ListServersReq::default()
+        };
+
+        let route = admin.route(&node::SERVER_LIST);
+        let reply = admin.request(&route, &request, &Context::default()).await;
+
+        let refused = matches!(
+            reply,
+            Err(BrokerError::Remote {
+                status: FailStatus::BadRequest,
+                ..
+            })
+        );
+        assert!(refused, "{reply:?}");
         node.stop().await;
     }
 
