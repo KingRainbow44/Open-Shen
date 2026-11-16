@@ -141,7 +141,7 @@ cannot be addressed by a path) (agent).
 [server]                      # this process
 region = "dev"                # required for regional kinds, ignored by sdk and dispatch
 id = 1                        # ServerId, unique per (scope, kind); default 1
-shutdown_timeout_ms = 30000   # all-in-one only, each shutdown stage (see Open questions)
+shutdown_timeout_ms = 90000   # all-in-one only, each shutdown stage (human)
 
 [logging]
 level = "info"                # tracing EnvFilter directives; RUST_LOG wins when set
@@ -399,10 +399,10 @@ pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError>;
 
 `EnvFilter` from `RUST_LOG` when set and non-empty, else `config.level`; a `fmt` layer, one-line
 `text` or multi-line `pretty`, either with ANSI only when stdout is a terminal, or JSON with the
-current span list. The `text` name is the agent's (see Open questions); the human chose one line
-as the default. Output goes to stdout only; containers collect it (agent). Each server's `run` is
-entered inside `info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's
-interleaved lines stay attributable.
+current span list. The one-line default and its `text` name are the human's. Output goes to
+stdout only; containers collect it (agent). Each server's `run` is entered inside
+`info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's interleaved
+lines stay attributable.
 
 ### Metrics (`metrics.rs`)
 
@@ -621,19 +621,19 @@ Order, each step's failure exiting with the code named:
 4. `init_logging`, exit 2 on a bad filter; `info!` the config source and the overridden keys.
 5. `load(&doc)`; exit 2.
 6. `--health`: `health::probe`, exit 0 or 1. Until the probe exists (it needs 011's
-   `server::PING`), `--health` prints one line on stderr and exits 1 (agent, see Open questions).
+   `server::PING`), `--health` prints one line on stderr and exits 2 (human).
 7. `install_metrics(&common.metrics, kind.label(), &common.server)`; failure exit 1.
    The `--health` probe returned at step 6, so it never binds the metrics port it probes. Before
    the hub, so the hub's first `hub_connections` increment is not dropped by the no-op recorder
    while its decrement lands in the real one (agent).
-8. `kind == Node` with `broker.kind = "hub"` and `broker.hub.serve = true`: `serve_hub` (it reads
-   `broker.hub.secret_file` itself; 012: required for a TCP hub, optional for a Unix one), kept
-   until exit, failure exit 1 (moved here from `028_NODE`'s `main.rs`). The token it gets is
-   undecided (see Open questions); as built it is a token of its own, never cancelled, and the
-   handle is stopped after the broker closes.
+8. `ShutdownSignal::install`, failure exit 1. Then, for `kind == Node` with `broker.kind = "hub"`
+   and `broker.hub.serve = true`: `serve_hub` (it reads `broker.hub.secret_file` itself; 012:
+   required for a TCP hub, optional for a Unix one) on a child of the shutdown token, so the hub
+   stops when shutdown is requested (human), failure exit 1 (moved here from `028_NODE`'s
+   `main.rs`). The handle is stopped again after the broker closes, which joins its accept task.
 9. `Broker::connect(&common.broker, identity)`; failure exit 1.
-10. `ShutdownSignal::install`, spawn the exporter future until the token is cancelled,
-    `info!("{kind} {id} starting")`, then `run` inside the server span.
+10. Spawn the exporter future until the token is cancelled, `info!("{kind} {id} starting")`, then
+    `run` inside the server span.
 11. Log the error, or `Ok` before shutdown; `classify`; on `Failed` cancel the token so stray
     tasks stop; `broker.close()`; abort the exporter task; stop the hub; exit.
 
@@ -1105,21 +1105,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 
 ## Open questions
 
-- Step 8: which token does the node's own `serve_hub` get? The earlier text said a child token
-  and "kept until exit", but no shutdown token exists before step 10, and a child of it would
-  stop the hub while the broker and the other servers on the host still use it. Built: a token of
-  its own, the handle stopped after the broker closes.
-- `[logging] format`: the one-line default needs a config name; it is `text`, the agent's choice.
-  Keep `text`, or name it otherwise before configs depend on it?
-- Step 6: until `health::probe` exists, `--health` prints one line on stderr and exits 1 rather
-  than starting the server. Keep that, or reject `--health` as a usage error (exit 2) until then?
-- `[server] shutdown_timeout_ms` defaults to 30 s (agent) and bounds each all-in-one shutdown
-  stage (step 7), but `031_GAME_LOGIN_SAVE` drains game saves for up to 60 s (human), so the
-  `World` stage would be aborted mid-save and progress lost. `038_COMPOSE_DEPLOY`'s
-  `stop_grace_period: 40s` and the 30 s in the Ctrl-C in-game check above assume the same 30 s.
-  Raise the default above 60 s, let `World` wait for the game's own bounded drain, or something
-  else? A lone server does not read the key: a hung one waits for a second signal, or for the
-  container's kill after `stop_grace_period`, which is the shutdown design above.
+None.
 
 ## Progress
 
@@ -1154,3 +1140,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   open questions.
 - [11-16-2026] (13:17:54) Cross-plan review: `[server] shutdown_timeout_ms` is documented as read
   only by the all-in-one, and its 30 s default against 031's 60 s save drain is an open question.
+- [11-16-2026] (13:33:29) The human's answers to the four open questions are applied:
+  `[server] shutdown_timeout_ms` defaults to 90 s, `text` stays the one-line format's name,
+  `--health` exits 2 until the probe exists, and the node's own hub serves on a child of the
+  process shutdown token, so `ShutdownSignal::install` moved before the hub. Smoke-run as a node
+  hosting a Unix hub: SIGINT stopped the hub, removed its socket and exited 0; the node's own
+  broker lost the hub while `run` drained. `health::probe` still waits on `server::PING`.
