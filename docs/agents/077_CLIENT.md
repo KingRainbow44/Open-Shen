@@ -689,7 +689,14 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
 
 - The fetch tries `http` first even when `https = true`. A TLS listener such as 038's Caddy
   answers plain HTTP with a 400, which ends the fetch, so an HTTPS deployment always gets the
-  embedded keys. Should `https = true` try `https` first, or only?
+  embedded keys. It is also a downgrade: whoever answers the plain request first supplies the
+  server and SDK keys the client then trusts, against principle 3. Should `https = true` try
+  `https` first, or only?
+- `ServerKeyLoad` and `SignCheck` have no signature: the 7.2 `.text` holds no plain RSA key
+  (`RSA1`, PKCS#1 or SPKI DER), so finding the two routines needs a disassembly pass of its own,
+  which also has to name the key registers and the `SignCheck` signature and success value. Until
+  then every start takes the failure path. Who does that pass, and are `security.rs` and
+  `http.rs` built before it?
 - WinHTTP has no per-request timeout: 3 s applies to each of resolve, connect, send and receive,
   so one attempt can take about 12 s while the game runs unhooked. Is that acceptable, or how
   should the 3 s be split?
@@ -717,3 +724,8 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   ends the fetch; hook errors name their own target and a failed commit is `InstallError::Commit`;
   the stub rebuild refuses a neighbour that is not a stub; a panic in init reaches the failure
   box; `server_key_load_is_never_hooked_at_the_function_entry` guards the unrecovered offset.
+- [11-16-2026] (07:46:25) Signatures for the four il2cpp sites, from the method addresses of the
+  7.2 metadata dump: `PtrToStringAnsi` `0x19c54ad0`, `SdkRsaEncrypt`
+  (`MiHoYo.SDK.SDKUtil.RSAEncrypt`) `0x199af3d0`, `MakeInitialUrl` `0x1a378620`, `BrowserLoadUrl` (`Browser.LoadURL(string, bool)`)
+  `0x1a3983f0`, each `ok` in `scan`; call, jump and RIP-relative displacements are wildcards.
+  `ServerKeyLoad` and `SignCheck` are still `MISSING` (open questions).
