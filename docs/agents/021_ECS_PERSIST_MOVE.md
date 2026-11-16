@@ -167,9 +167,10 @@ pub enum MigrateError {
   returns, since a link that dangles again after the restart fails the restore (agent).
 - `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
   that 020 versions as `PLUGIN_API`; a breaking change to them bumps it. `link`, the step 5
-  restart, the pinned blobs of step 7 and removal tracking in `changed_on_*` change it, but no
-  plugin outside this crate's tests registers an entry yet, so none breaks and the number stays 1
-  (agent). The rerun rule above binds every `load` from now on. `PersistError` and `Registry` are
+  restart, the pinned blobs of step 7 and removal tracking in `changed_on_*` change it. The number
+  stays 1 (agent): 022 writes the first `CHANGELOG.md` entries, under plugin API 1, at the
+  facade's first commit, which has not landed, and no plugin outside this crate's tests registers
+  an entry; see Open questions. The rerun rule above binds every `load` from now on. `PersistError` and `Registry` are
   not in 020's list, so `LeaveAborted` is outside the contract.
 
 ```rust
@@ -618,12 +619,16 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - A tag pinned by restore step 7 drops this session's changes to it, with a `warn!` at each save,
   and any preserved blob pins it (a guest always has its `WorldOwner` blobs preserved). Under 056
   one dangling equip guid in a guest's `player-core/avatars` would drop that session's roster
-  changes. Is that loss acceptable, should only some preserved parts pin, or should the restore
-  keep the unresolved guids for the tag's `save` to write back (a `SaveCx` addition every `link`
-  caller must use)?
+  changes, claims included: an avatar obtained while a guest is saved by the other avatar tags but
+  not by the pinned roster, so the next load finds it unclaimed and despawns it. Is that loss
+  acceptable, should only some preserved parts pin, or should the restore keep the unresolved
+  guids for the tag's `save` to write back (a `SaveCx` addition every `link` caller must use)?
 - A link that dangles again after the step 5 restart fails the restore (agent), so a `load` that
   claims only when a link resolves refuses the login. Should it instead restart again until no
   link dangles, or is the one restart plus the claim rule above right?
+- The `load` rerun rule and the claim rule tighten `PersistEntry` while `PLUGIN_API` stays 1. Does
+  a contract change before 022's facade and its `CHANGELOG.md` exist bump the number, or do 022's
+  first plugin API 1 entries describe the contract as it stands then?
 
 ## Progress
 
@@ -692,3 +697,8 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   questions). Each dropped link gets one `warn!` naming the tag that linked it. A `Leaving` hook
   that despawned the player is not `LeaveAborted`. 031 must match `LeaveAborted` and re-enter
   `player` through 041's scene entry path (not built: 030, 031, 041).
+- [11-16-2026] (14:37:48) Final critique verdicts. 030, 031, 033 and 041 do not name
+  `LeaveAborted` yet; this plan's scope is the ecs crate, so 031's missing error branch in
+  `leave_world` (keep the session, skip save-wait, re-enter through 041) is reported, not edited.
+  Guest pinning drops roster claims as well as changes; the open question now says so, and the
+  rule is unchanged until it is answered. `PLUGIN_API` staying 1 is now an open question.
