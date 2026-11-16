@@ -1,0 +1,20 @@
+syntax = "proto3";
+package open_shen.transport;
+
+enum GateState {
+  GATE_STATE_NONE = 0;
+  GATE_STATE_LIVE = 1;
+  GATE_STATE_DRAINING = 2;   // finishing sessions, no new clients
+}
+
+// G.dispatch.gate.heartbeat, gate -> every dispatch, fan-out.
+message GateHeartbeatNotify {
+  string host = 1;           // address the client dials; empty when domain is set
+  uint32 port = 2;           // UDP
+  string domain = 3;         // gateserver_domain_name; non-empty means use_gateserver_domain_name
+  uint32 online_sessions = 4;
+  uint32 max_sessions = 5;   // 0 = no limit
+  GateState state = 6;
+  reserved 7;
+  uint32 interval_ms = 8;    // the sender's own period, for expiry
+}

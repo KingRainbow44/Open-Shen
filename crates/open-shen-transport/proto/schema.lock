@@ -8,6 +8,19 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message GateHeartbeatNotify
+  field 1 host string implicit
+  field 2 port uint32 implicit
+  field 3 domain string implicit
+  field 4 online_sessions uint32 implicit
+  field 5 max_sessions uint32 implicit
+  field 6 state GateState implicit
+  reserved 7
+  field 8 interval_ms uint32 implicit
+enum GateState
+  value 0 GATE_STATE_NONE
+  value 1 GATE_STATE_LIVE
+  value 2 GATE_STATE_DRAINING
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST
