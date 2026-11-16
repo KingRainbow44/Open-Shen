@@ -16,8 +16,7 @@ pub struct KcpConfig {
     pub wait_snd_check_interval: Duration,
     /// Stricter than the official server, which follows a session to any source address.
     pub pin_peer_address: bool,
-    /// Caps sessions that have not sent a segment yet; `None`, as on the official server, admits
-    /// spoofed connects until `max_sessions`.
+    /// Caps sessions yet to send a segment; at the cap a real client's connect drops too.
     pub max_pending_sessions: Option<usize>,
 }
 
