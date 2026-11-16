@@ -216,6 +216,9 @@ impl PackDir {
 /// Largest decompressed entry; must stay above the pack's largest file, `TalkExcelConfigData`
 /// (90 MB in 7.2.0).
 pub(crate) const MAX_ENTRY_BYTES: u64 = 256 << 20;
+/// Cap on all declared sizes summed, since `read_scripts` holds every script at once
+/// (822 MB of entries in 7.2.0).
+pub(crate) const MAX_PACK_BYTES: u64 = 2 << 30;
 
 pub(crate) struct ZipPack {
     archive: Mutex<ZipArchive<File>>,
@@ -235,15 +238,22 @@ Rules:
    link entry (the pack tool never writes one, 018 fails a build on a link); two entries with one
    name, either reported by `has_duplicate_names` (the crate's name map would otherwise keep one
    silently) or two raw names that decode to one.
-3. **Size cap.** An entry whose declared size passes `MAX_ENTRY_BYTES` is refused before reading
-   (`Io` with `FileTooLarge`), and the read stops at `MAX_ENTRY_BYTES + 1` bytes, so an entry that under-declares cannot
-   exhaust memory either. The check is a plain function over a reader, declared size and cap, so
-   its test uses a small cap. The cap is a constant, not a config knob (agent).
+3. **Size caps.** An entry whose declared size passes `MAX_ENTRY_BYTES` is refused before reading
+   (`Io` with `FileTooLarge`), and the read stops one byte past the declared size, failing the
+   same way, so an entry that under-declares cannot exhaust memory either. The buffer grows with
+   the bytes read, never reserved from the declared size. At open, the declared sizes of every
+   entry are summed and a total past `MAX_PACK_BYTES` fails the open with `PackError::Zip`
+   naming `resources.path`, so `read_scripts`, which holds every script at once, and any other
+   sequence of reads stay under it whatever the entry count. The entry check is a plain function
+   over a reader, declared size and cap, so its test uses a small cap. Both caps are constants,
+   not config knobs (agent).
 4. **Layout.** `pack.toml` at the zip root, or every entry under one top-level folder `<name>/`
    that holds `pack.toml`. Anything else is `Io` with `NotFound` on `pack.toml`. Entry names are
    stored without that folder, so errors carry the same pack-relative paths as a directory pack.
 5. **Errors.** `PackError::Zip { path, message }`: `path` is `resources.path` for an archive that
-   does not parse and the pack-relative entry name otherwise. A missing entry is `Io` with
+   does not parse, holds a duplicate the crate collapsed or passes `MAX_PACK_BYTES`, and the
+   pack-relative entry name otherwise. An entry refused at open is named without the top-level
+   folder once the layout is found, and as stored when the zip has no pack layout. A missing entry is `Io` with
    `NotFound`, so `Presence::Optional` works unchanged.
 6. **Threads.** One `Mutex<ZipArchive<File>>` per `PackDir`: area threads queue for
    decompression, parsing stays parallel (agent). `ZipArchive::unsafe_new_with_metadata` would
@@ -261,7 +271,7 @@ Rules:
 
 ```rust
 // load.rs
-pub struct ResourcePack { /* manifest, scripts_root, path_hashes, an Option<...Tables> per Area */ }
+pub struct ResourcePack { /* manifest, path_hashes, an Option<...Tables> per Area */ }
 
 impl ResourcePack {
     /// Blocking; call from `spawn_blocking` in async code.
@@ -372,11 +382,13 @@ committed binary:
 
 - `the_minimal_fixture_pack_loads_every_area_from_a_zip` (pack at the root and under one folder)
 - `a_zip_without_a_manifest_at_its_root_or_in_one_folder_is_refused`
-- `a_zip_entry_name_leaving_the_pack_root_is_refused`
+- `a_zip_entry_name_leaving_the_pack_root_is_refused` (root and one-folder layouts)
 - `a_path_leaving_the_pack_root_is_refused_in_a_zip`
 - `a_zip_with_two_entries_of_one_name_is_refused`
-- `a_symbolic_link_entry_is_refused`
-- `an_entry_larger_than_the_cap_is_refused_whatever_size_it_declares`
+- `two_raw_names_that_decode_to_one_are_refused` (a CP437 name and its UTF-8 twin)
+- `a_symbolic_link_entry_is_refused` (root and one-folder layouts, pack-relative path)
+- `an_entry_past_the_cap_or_its_declared_size_is_refused`
+- `a_zip_whose_entries_declare_more_than_the_pack_cap_is_refused`
 - `a_corrupt_zip_is_an_error_naming_the_configured_path`
 - `read_dir_and_exists_see_the_same_files_in_a_zip`
 - `read_scripts_keys_each_lua_file_by_its_path_under_scripts` (directory and zip)
@@ -497,3 +509,14 @@ None.
   0.49 s and reads the same 44,504 scripts and bytes in 0.57 s. Gate passes. 030's wiring
   (`ScriptCache::preload(pack.scripts_root())`, `GameError::Scripts(LuaError)`) is stale and
   left to its owner, and so is 001's "reads a pack directory" line.
+- [11-16-2026] (14:06:23) Review fixes. A crafted zip could still pin memory: `read_scripts` holds
+  every script and only each entry was capped. Open now sums every declared size and refuses a
+  total past `MAX_PACK_BYTES` (2 GiB, agent); a read stops one byte past its entry's declared size
+  and no longer reserves a buffer from it. Entries refused at open are named without the
+  top-level folder. New tests `a_zip_whose_entries_declare_more_than_the_pack_cap_is_refused` and
+  `two_raw_names_that_decode_to_one_are_refused`, the cap test renamed to
+  `an_entry_past_the_cap_or_its_declared_size_is_refused`, and the name and link tests run under
+  a folder too; each new assertion was seen failing first. The `ResourcePack` sketch drops
+  `scripts_root`. `the_real_pack_loads_without_errors`, release build, warm cache, second of two
+  runs: the directory loads in 0.33 s and reads 44,504 scripts in 0.46 s; the zip loads in 0.51 s
+  and reads them in 0.69 s. Gate passes. 030 gets a progress note naming the removed APIs.
