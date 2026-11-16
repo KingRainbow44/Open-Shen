@@ -469,6 +469,7 @@ impl Codec<'_> {
     }
 
     /// `if guard { value }`, as one let chain when nothing would follow the id conversion.
+    // Each argument varies on its own per call site; a struct would only rename them.
     #[allow(clippy::too_many_arguments)]
     fn guarded(
         &self,
@@ -497,6 +498,7 @@ impl Codec<'_> {
     }
 
     /// Writes or measures one value with its tag (or without, inside a packed run).
+    // Each argument varies on its own per call site; a struct would only rename them.
     #[allow(clippy::too_many_arguments)]
     fn value_code(
         &self,
@@ -637,6 +639,7 @@ impl Codec<'_> {
         }
     }
 
+    // Each argument varies on its own per call site; a struct would only rename them.
     #[allow(clippy::too_many_arguments)]
     fn map_code(
         &self,
