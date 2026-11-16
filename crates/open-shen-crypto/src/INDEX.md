@@ -10,4 +10,6 @@ touch the OS.
 ---
 
 - `lib.rs`: Re-exports only.
+- `mt64.rs`: `Mt19937_64` (std::mt19937_64), the login seeds and `session_pad`, the big-endian
+  session pad.
 - `pad.rs`: `XorPad`, the 4096-byte XOR pad applied to every frame, offset reset per message.
