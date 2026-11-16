@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::config::ResourcesConfig;
@@ -12,10 +13,19 @@ pub struct PackDir {
 
 impl PackDir {
     pub fn open(config: &ResourcesConfig) -> Result<Self, PackError> {
-        if !config.path.is_dir() {
-            return Err(PackError::Missing(config.path.clone()));
-        }
         let root = config.path.clone();
+        let root_error = |source| PackError::Io {
+            path: root.display().to_string(),
+            source,
+        };
+        match fs::metadata(&root) {
+            Ok(metadata) if metadata.is_dir() => {}
+            Ok(_) => return Err(root_error(ErrorKind::NotADirectory.into())),
+            Err(source) if source.kind() == ErrorKind::NotFound => {
+                return Err(PackError::Missing(root));
+            }
+            Err(source) => return Err(root_error(source)),
+        }
         let text =
             fs::read_to_string(root.join(MANIFEST_PATH)).map_err(|source| PackError::Io {
                 path: MANIFEST_PATH.to_owned(),
