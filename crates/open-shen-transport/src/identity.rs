@@ -1,4 +1,4 @@
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Arc;
 
 use crate::subject::{SubjectError, is_word};
@@ -111,15 +111,22 @@ impl ServerId {
 
 /// Random per process start, so a restart under the same `ServerId` is told apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Incarnation(pub(crate) u64);
+pub struct Incarnation(NonZeroU64);
 
 impl Incarnation {
     pub fn random() -> Self {
-        Self(rand::random::<u64>().max(1))
+        Self(NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN))
+    }
+
+    pub const fn new(value: u64) -> Option<Self> {
+        match NonZeroU64::new(value) {
+            Some(value) => Some(Self(value)),
+            None => None,
+        }
     }
 
     pub const fn get(self) -> u64 {
-        self.0
+        self.0.get()
     }
 }
 
@@ -219,6 +226,15 @@ mod tests {
     fn server_id_zero_is_rejected() {
         assert_eq!(ServerId::new(0), None);
         assert_eq!(ServerId::new(7).map(ServerId::get), Some(7));
+    }
+
+    #[test]
+    fn incarnation_zero_is_rejected() {
+        assert_eq!(Incarnation::new(0), None);
+        assert_eq!(
+            Incarnation::new(u64::MAX).map(Incarnation::get),
+            Some(u64::MAX)
+        );
     }
 
     #[test]
