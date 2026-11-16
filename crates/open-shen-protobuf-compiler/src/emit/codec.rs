@@ -1,4 +1,4 @@
-use open_shen_protobuf::MaskStep;
+use open_shen_protobuf::{Mask, MaskStep, entity_id};
 
 use crate::correlate::Numbering;
 use crate::emit::{Paths, RT, Writer, scalar_type};
@@ -187,6 +187,22 @@ impl Codec<'_> {
         self.wire(id, index)?.mask
     }
 
+    /// The neutral id an absent masked entity id field reads as; None fails the decode.
+    fn unmasked_zero_id(&self, id: MessageId, index: usize) -> Option<Option<u32>> {
+        let field = &self.schema.message(id).fields[index];
+        let (mask, shift) = (self.masked_default(id, index)?, self.shift?);
+        if !field.entity_id {
+            return None;
+        }
+        // Leaked: `Mask` wants a static slice, and the build script exits right after.
+        let wire = Mask::new(mask.to_vec().leak()).decode(0) as u32;
+        Some(entity_id::from_wire(wire, shift))
+    }
+
+    fn absent_fails(&self, id: MessageId, index: usize) -> bool {
+        self.unmasked_zero_id(id, index) == Some(None)
+    }
+
     pub(crate) fn has_fresh(&self, id: MessageId) -> bool {
         let count = self.schema.message(id).fields.len();
         (0..count).any(|index| self.masked_default(id, index).is_some())
@@ -326,6 +342,12 @@ impl Codec<'_> {
             self.decode_arm(&mut arms, id, index);
         }
         let arms = arms.finish();
+        let must_appear: Vec<usize> = (0..message.fields.len())
+            .filter(|index| self.absent_fails(id, *index))
+            .collect();
+        for index in &must_appear {
+            w.line(format!("let mut present_{index} = false;"));
+        }
         w.open("while !r.is_empty() {");
         if arms.is_empty() {
             w.line("let tag = r.read_tag()?;");
@@ -337,6 +359,14 @@ impl Codec<'_> {
             w.close("}");
         }
         w.close("}");
+        for index in must_appear {
+            let number = self.wire(id, index).expect("masked fields are paired").number;
+            w.open(format!("if !present_{index} {{"));
+            w.line(format!(
+                "return Err({RT}::DecodeError::InvalidEntityId {{ field: {number} }});"
+            ));
+            w.close("}");
+        }
         w.line("Ok(())");
         w.close("}");
 
@@ -355,12 +385,11 @@ impl Codec<'_> {
             let FieldType::Scalar(scalar) = field.ty else {
                 unreachable!("masks are only accepted on integer fields");
             };
-            let real = narrow(scalar, &format!("{}.decode(0)", mask_expr(mask)));
-            let value = match (field.entity_id, self.shift) {
-                (true, Some(shift)) => {
-                    format!("{RT}::entity_id::from_wire({real}, {shift}).unwrap_or(0)")
-                }
-                _ => real,
+            let value = match self.unmasked_zero_id(id, index) {
+                Some(Some(neutral)) => format!("{neutral:#x}"),
+                // `merge_` fails the message when the field stays absent.
+                Some(None) => continue,
+                None => narrow(scalar, &format!("{}.decode(0)", mask_expr(mask))),
             };
             w.line(format!("{}: {value},", field.rust_name));
         }
@@ -854,6 +883,12 @@ impl Codec<'_> {
             (Label::Optional, _) => {
                 let read = self.read_transformed(&leaf, "r", wire, shift);
                 w.line(format!("{tag} => {access} = Some({read}),"));
+            }
+            (_, _) if self.absent_fails(id, index) => {
+                let read = self.read_transformed(&leaf, "r", wire, shift);
+                w.line(format!(
+                    "{tag} => {{ {access} = {read}; present_{index} = true; }}"
+                ));
             }
             (_, _) => {
                 let read = self.read_transformed(&leaf, "r", wire, shift);
