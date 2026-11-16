@@ -143,15 +143,17 @@ fn in_window(at: UnixMillis, now: UnixMillis) -> bool {
 }
 
 fn normalized(key: LimitKey) -> LimitKey {
-    let LimitKey::Address(address) = key else {
-        return key;
-    };
+    match key {
+        LimitKey::Address(address) => LimitKey::Address(per_host(address)),
+        account => account,
+    }
+}
+
+/// IPv4-mapped addresses as IPv4, IPv6 cut to its /64.
+pub(crate) fn per_host(address: IpAddr) -> IpAddr {
     match address.to_canonical() {
-        IpAddr::V6(v6) => {
-            let prefix = Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64));
-            LimitKey::Address(IpAddr::V6(prefix))
-        }
-        v4 => LimitKey::Address(v4),
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64))),
+        v4 => v4,
     }
 }
 

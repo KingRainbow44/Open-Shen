@@ -23,6 +23,7 @@ use tracing::{debug, info};
 use zeroize::Zeroizing;
 
 pub use authkey::{Authkey, AuthkeyOwner};
+pub(crate) use limiter::per_host;
 pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
@@ -397,7 +398,10 @@ impl Accounts {
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
         let row = self.get(AccountKey::Id(account)).await?;
-        if row.purge_after.is_some_and(|purge_after| purge_after <= now) {
+        if row
+            .purge_after
+            .is_some_and(|purge_after| purge_after <= now)
+        {
             return Err(AccountError::UnknownAccount);
         }
         self.store.reactivate_account(account).await?;

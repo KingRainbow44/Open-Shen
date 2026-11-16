@@ -10,8 +10,8 @@ and the registration page.
 ---
 
 - `src/accounts/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
-- `src/accounts/limiter.rs`: `LoginLimiter` and `LimitKey`, failed logins per account and per
-  address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`.
+- `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
+  per account and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
   - [ ] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name
@@ -47,7 +47,7 @@ and the registration page.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig`, `SdkHttpConfig`), `load_config` and
   its checks, `load_password_key`.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), `RegisterLimiter`
-  (5 per address per hour), `client_ip`.
+  (5 per address, IPv6 per /64, per hour), `client_ip`.
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
     on `/account/register` in a browser after the Turnstile widget passes, then log in with it
     from the client; the avatar spawns.

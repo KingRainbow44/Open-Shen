@@ -12,7 +12,9 @@ use open_shen_types::UnixMillis;
 use serde::Deserialize;
 use tracing::{debug, warn};
 
-use crate::accounts::{AccountError, Accounts, CreateAccount, NameError, NewAccountSource};
+use crate::accounts::{
+    AccountError, Accounts, CreateAccount, NameError, NewAccountSource, per_host,
+};
 use crate::http::turnstile::{Turnstile, TurnstileError};
 
 const PAGE: &str = include_str!("../../static/register.html");
@@ -46,7 +48,7 @@ pub struct Register {
 }
 
 impl RegisterLimiter {
-    /// At most 5 attempts per address per hour; prunes entries older than an hour.
+    /// At most 5 attempts per address (IPv6 per /64) per hour; prunes entries older than an hour.
     pub fn admit(&self, ip: IpAddr, now: UnixMillis) -> bool {
         let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
         recent.retain(|_, attempts| {
@@ -58,7 +60,7 @@ impl RegisterLimiter {
             }
             !attempts.is_empty()
         });
-        let attempts = recent.entry(ip).or_default();
+        let attempts = recent.entry(per_host(ip)).or_default();
         if attempts.len() >= ATTEMPTS_PER_WINDOW {
             return false;
         }
@@ -238,6 +240,16 @@ mod tests {
         let mut kept: Vec<_> = recent.keys().copied().collect();
         kept.sort();
         assert_eq!(kept, [ip("203.0.113.10"), ip("203.0.113.11")]);
+    }
+
+    #[test]
+    fn ipv6_addresses_in_one_slash_64_share_the_registration_limit() {
+        let limiter = RegisterLimiter::default();
+        for host in 1..=5 {
+            assert!(limiter.admit(ip(&format!("2001:db8::{host}")), UnixMillis(0)));
+        }
+        assert!(!limiter.admit(ip("2001:db8::ffff:6"), UnixMillis(0)));
+        assert!(limiter.admit(ip("2001:db8:0:1::1"), UnixMillis(0)));
     }
 
     #[test]
