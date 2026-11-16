@@ -415,6 +415,34 @@ async fn reactivating_a_purged_account_is_unknown_account() {
 }
 
 #[tokio::test]
+async fn reactivating_after_the_grace_is_unknown_account() {
+    let (accounts, store) = setup("delete_grace_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    accounts.delete(id, NOW).await.unwrap();
+    let result = accounts.reactivate(id, UnixMillis(NOW.0 + 60_000)).await;
+    assert!(matches!(result, Err(AccountError::UnknownAccount)));
+    let row = store.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(row.deleted_at, Some(NOW));
+}
+
+#[tokio::test]
+async fn deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing() {
+    let (accounts, _) = setup("delete_grace_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    let first = accounts.delete(id, NOW).await.unwrap();
+    let mut changes = accounts.changes();
+    let again = accounts
+        .delete(id, UnixMillis(NOW.0 + 30_000))
+        .await
+        .unwrap();
+    assert_eq!(
+        (again.deleted_at, again.purge_after),
+        (first.deleted_at, first.purge_after)
+    );
+    assert!(changes.try_recv().is_err());
+}
+
+#[tokio::test]
 async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;

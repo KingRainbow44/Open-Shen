@@ -366,13 +366,16 @@ impl Accounts {
         self.get(AccountKey::Id(account)).await
     }
 
-    /// Player data stays until the purge, so `reactivate` within the grace loses nothing.
+    /// Player data stays until the purge; a repeat delete keeps the first grace.
     pub async fn delete(
         &self,
         account: AccountId,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        self.get(AccountKey::Id(account)).await?;
+        let row = self.get(AccountKey::Id(account)).await?;
+        if row.deleted_at.is_some() {
+            return Ok(row);
+        }
         let purge_after = now.saturating_add(self.delete_grace);
         self.store
             .mark_account_deleted(account, now, purge_after)
@@ -383,12 +386,16 @@ impl Accounts {
         Ok(row)
     }
 
+    /// Past the grace the account is as good as purged, even before the sweep reaches it.
     pub async fn reactivate(
         &self,
         account: AccountId,
-        _now: UnixMillis,
+        now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        self.get(AccountKey::Id(account)).await?;
+        let row = self.get(AccountKey::Id(account)).await?;
+        if row.purge_after.is_some_and(|purge_after| purge_after <= now) {
+            return Err(AccountError::UnknownAccount);
+        }
         self.store.reactivate_account(account).await?;
         self.get(AccountKey::Id(account)).await
     }
