@@ -19,7 +19,7 @@ for Windows.
 - `redirect.rs`: `rewrite_url`, `host_is_redirected`, `is_blocked_dispatch_host`, `secure_flag`.
 - `scan.rs`: `resolve`, `ScanReport`; a signature resolves only when it matches exactly once.
 - `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.
-- `syscall.rs`: `protect_stub_head`, a system call stub rebuilt from its neighbour.
+- `syscall.rs`: `is_stub_head`, `protect_stub_head`, a system call stub rebuilt from its neighbour.
 - `win/dns.rs`: `getaddrinfo` detour; the two global dispatch hosts resolve to `0.0.0.0`.
 - `win/fetch.rs`: `GET /starlight/patchConfig` over WinHTTP, http then https, 3 s per WinHTTP
   phase; any failure falls back to the embedded keys.
@@ -38,8 +38,8 @@ for Windows.
   `PtrToStringAnsi`, and the throttled warning for a string that fails.
 - `win/log.rs`: Tracing to `open-shen-patch.log` beside the executable, plus a console on
   `console = "shown"`.
-- `win/memprotect.rs`: Rebuilds the head of the hooked `NtProtectVirtualMemory` from
-  `NtQuerySection`, or `NtPulseEvent` under Wine.
+- `win/memprotect.rs`: Rebuilds the head of a hooked `NtProtectVirtualMemory` from
+  `NtQuerySection`, on Windows and under Wine; an intact stub is left alone.
 - `win/mod.rs`: `DllMain`, the init thread (config, log, keys, memprotect, hooks) and the failure
   path: `MessageBoxW` naming the failed sites, then `ExitProcess(1)`.
   - [ ] **In-game:** deploy the DLL with no `config.toml` and no server running and start the
