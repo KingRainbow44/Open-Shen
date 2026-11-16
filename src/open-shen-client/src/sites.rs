@@ -112,6 +112,15 @@ mod tests {
     }
 
     #[test]
+    fn server_key_load_is_never_hooked_at_the_function_entry() {
+        let site = &SIGNATURES[position(Site::ServerKeyLoad)];
+        assert!(
+            site.candidates.is_empty() || site.offset != 0,
+            "ServerKeyLoad needs the mid-function offset read from the client"
+        );
+    }
+
+    #[test]
     fn required_sites_come_before_the_sites_that_use_them() {
         let allocator = position(Site::PtrToStringAnsi);
         assert_eq!(SIGNATURES[allocator].need, Need::Required);
