@@ -16,13 +16,14 @@
 
 ## Scope
 
-Builds `crates/open-shen-script`: the `ScriptLib` table that scene, group and gadget Lua calls,
-and the executors for gadget and ability Lua calls. 046 runs trigger conditions and actions on its
-`ScriptVm`; this crate installs `ScriptLib` in its `init_world` (registering into 046's
-`VmInstallers`) and executes only `GadgetLuaCall` and `AbilityLuaCall`. It is the logic crate
-allowed to see both sides (001, mechanism 7). Its bindings are split by provider crate into Cargo
-features, so a server can leave out a world, player or feature crate and keep scene scripts
-(022's finer features).
+Builds the core `crates/open-shen-script`: the `ScriptLib` table that scene, group and gadget Lua
+calls, and the executors for gadget and ability Lua calls; and one binding crate
+`crates/open-shen-script-<provider>` per provider crate beyond the core's dependencies (001). 046
+runs trigger conditions and actions on its `ScriptVm`; each script crate's `init_world` only
+pushes its installer into 046's `VmInstallers`, which 046's `ensure_vm` runs, and the core
+executes only `GadgetLuaCall` and `AbilityLuaCall`. The script crates are the logic crates
+allowed to see both sides (001, mechanism 7). Bindings are split per provider crate, so a server
+can leave out a world, player or feature crate and keep scene scripts (022's finer features).
 
 - The function catalogue: every name the official server, Grasscutter and AstaPS expose, with
   call counts from the 7.1-era scripts, a class, a provider crate and a milestone.
@@ -44,9 +45,12 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 
 ## Depends on
 
-- 022_SERVER_FACADE: turns `open-shen-script` on with `world-group`, and each script feature on
-  with the facade feature of the same name, which its test
-  `every_script_feature_is_turned_on_by_the_facade_feature_of_the_same_name` checks.
+- 022_SERVER_FACADE: turns the core `open-shen-script` on with `world-group`, and each binding
+  crate `open-shen-script-<provider>` on with the facade feature `script-<provider>`, which needs
+  both `world-group` and the provider; its test
+  `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` checks one such
+  feature per binding crate. `stock_plugins` registers each binding plugin after the core's and its
+  provider's.
 - 019_LUA: `Vm`, `Vm::install_global`, `Vm::condition`, `Vm::action`, `Vm::lua`, `ChunkKey`,
   `ContextFields`, `ScriptEvent` (ids are `Option<Uid>` and `Option<EntityId>`, 0 in Lua when
   `None`; entity ids are 003's version-neutral value), `host`, `LuaError`, `mlua` re-export, and
@@ -59,8 +63,16 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
   `CurrentCall { scene, group, group_id, uid, owner_uid, source_eid, target_eid, function }`
   (the running trigger call), `VmInstallers`, `raise` (events raised during a call are queued as
   `GroupDispatch` on the `SignalQueue`), `evaluate` (tests), and the `api.rs` functions.
-- 040_WORLD_SCENE_AOI: `set_eye_point(&mut World, Entity, Vec3) -> Result<Entity, SceneError>`,
-  `clear_eye_point(&mut World, Entity)`.
+- 040_WORLD_SCENE_AOI: `set_eye_point(world: &mut World, player: Entity, spec: EyePointSpec) ->
+  Result<Entity, SceneError>`, `clear_eye_point(world: &mut World, player: Entity, region: Entity)
+  -> bool`, `EyePointSpec { region: EyeRegion, big_region: ConfigId, stream: EyeStream,
+  fix_lod_level: i32 }`, `EyeRegion`, `EyeStream`; `set_group_vision_types`, `add_group_vision_types`,
+  `del_group_vision_types` and `GroupVisionTypes::own()`.
+- 041_WORLD_SCENE_ENTER: `move_avatar_by_point_array(&mut World, Entity, PointArrayMove) ->
+  Result<(), Retcode>` and `PointArrayMove`.
+- 044_WORLD_ABILITY_RUNTIME: `set_allow_use_skill(&mut World, Entity, bool) -> bool`.
+- 057_PLAYER_TEAM_PROGRESS: `set_point_hidden(world, player, scene, point, PointVisibility)` and
+  `lock_point(world, player, scene, point) -> bool` (player-core's `scene_progress`).
 - 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intents `GadgetLuaCall { gadget, function:
   Arc<str>, args: Vec<i64> }`, `AbilityLuaCall { entity, group_id, function: Arc<str>, param: i64
   }`, events `GadgetLuaReturned { gadget, function, value: i64 }`, `AbilityLuaReturned { entity,
@@ -77,59 +89,62 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 
 ## Design
 
-### Crate and features
+### Crates
 
-`open-shen-script` always depends on `open-shen-lua`, `open-shen-ecs`, the world crates up to
-`open-shen-world-group` (scene, combat, ability, group) and `open-shen-player-core`, which every
-build with group scripts has. It always holds the binding layer, the catalogue and stubs, the
-executors, `ExecuteGroupLua`, and the classes those crates provide: log, the stateless client
-notifies, group, region, challenge (046, 047), scene, player (the world-side player functions and
-`GetPlayerItemNum`) and entity.
+The core `open-shen-script` depends on `open-shen-lua`, `open-shen-ecs`, `open-shen-world-scene`,
+`open-shen-world-combat`, `open-shen-world-ability`, `open-shen-world-group` and
+`open-shen-player-core`, which every build with group scripts has (001). It has no Cargo
+features. It holds the binding layer, the catalogue and stubs, the executors, `ExecuteGroupLua`,
+and the classes those crates provide: log, the stateless client notifies, group, region,
+challenge (046, 047), scene, player (the world-side player functions and `GetPlayerItemNum`) and
+entity.
 
-Every other provider crate Lua reaches is an optional dependency behind one Cargo feature named
-like the provider, which is also the facade feature that turns it on (022):
+Every other provider crate Lua reaches has its own binding crate, which depends on the core and
+that provider only:
 
-| Feature | Provider | Modules |
+| Binding crate | Provider | Modules |
 |---|---|---|
-| `world-gadget` | `open-shen-world-gadget` (048, 049) | `fns/gadget.rs`, `fns/monster.rs` |
-| `world-dungeon` | `open-shen-world-dungeon` (050) | `fns/dungeon.rs`, tower functions included |
-| `world-play` | `open-shen-world-play` (051) | `fns/play.rs` |
-| `world-home` | `open-shen-world-home` (052) | `fns/home.rs` |
-| `player-quest` | `open-shen-player-quest` (058, 060) | `fns/quest.rs`, `ActiveGadgetItemGiving` |
-| `feature-exploration` | `open-shen-feature-exploration` (069) | `fns/exploration.rs`: blossom, hunting, aranara |
-| `feature-activity` | `open-shen-feature-activity` (062) | `fns/activity.rs`: the framework's schedule and open state functions |
-| `feature-widget` | `open-shen-feature-widget` (072) | `fns/widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
+| `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `monster.rs` |
+| `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
+| `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
+| `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
+| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` |
+| `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `exploration.rs`: blossom, hunting, aranara |
+| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
+| `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 
-```toml
-[features]
-world-gadget = ["dep:open-shen-world-gadget"]
-world-dungeon = ["dep:open-shen-world-dungeon"]
-world-play = ["dep:open-shen-world-play"]
-world-home = ["dep:open-shen-world-home"]
-player-quest = ["dep:open-shen-player-quest"]
-feature-exploration = ["dep:open-shen-feature-exploration"]
-feature-activity = ["dep:open-shen-feature-activity"]
-feature-widget = ["dep:open-shen-feature-widget"]
+022 compiles each in with the facade feature `script-<provider>`, which needs both `world-group`
+and the provider, so a binding crate is present exactly when both are. A binding crate's `PLUGIN`
+adds `open_shen_script::PLUGIN` and its provider's `PLUGIN` (020's `Registrar::add`), so it
+registers after both, and its `init_world` pushes its own installer onto `VmInstallers` after the
+core's, which created `ScriptLib`. The installer binds the crate's names through the core's
+public binding API:
+
+```rust
+// open-shen-script, the API every binding crate builds on
+pub use bind::{bind, FnClass, Ret};
+pub use cx::ScriptCx;
+pub use error::ScriptError;
+pub use frame::{current_frame, CallFrame};
+/// The `ScriptLib` global the core's installer created.
+pub fn script_lib(lua: &Lua) -> mlua::Result<Table>;
 ```
 
-Each gated module is `#[cfg(feature = "<name>")]`, and so is the call to its `install` in the one
-installer `init_world` pushes. Entity-class functions that read gadget or monster state
-(`GetGadgetIdByEntityId`, `GetMonsterIdByEntityId`, the gadget and monster HP functions) live in
-`fns/gadget.rs` and `fns/monster.rs` with their provider; the rest of the class is always bound.
-`PLUGIN` depends on world-group and player-core, plus each compiled-in provider's plugin under
-the same `cfg`, so it registers after all of them. Binding a name that is already bound fails the
-install naming it, since two modules claiming one function is a wiring bug. A `ScriptLib` name
-whose provider is compiled out binds the unimplemented stub below (logged once, the entry's
-fallback, 0 for status functions), exactly like a name nobody has bound, so a build without, say,
-homes still runs every scene script. A leaf feature Lua reaches beyond these three gets its own
-feature, named like its facade feature, when its first binding is written; until then its names
-are stubs.
+Entity-class functions that read gadget or monster state (`GetGadgetIdByEntityId`,
+`GetMonsterIdByEntityId`, the gadget and monster HP functions) live in
+`open-shen-script-world-gadget` with their provider; the rest of the class is in the core.
+Binding a name that is already bound fails the install naming it, since two crates claiming one
+function is a wiring bug. A `ScriptLib` name whose binding crate is compiled out binds the
+unimplemented stub below (logged once, the entry's fallback, 0 for status functions), exactly like
+a name nobody has bound, so a build without, say, homes still runs every scene script. A provider
+Lua reaches beyond these gets its own binding crate and facade feature (001, 022) when its first
+binding is written; until then its names are stubs.
 
 ### Module layout
 
 ```
 crates/open-shen-script/src/
-  lib.rs           PLUGIN, init_world (creates ScriptLib, pushes the installer)
+  lib.rs           PLUGIN, init_world (pushes the installer that creates ScriptLib), script_lib
   frame.rs         CallFrame, CallStack, FrameSource, current_frame()
   cx.rs            ScriptCx, frame helpers (group entity, scene, owner)
   bind.rs          bind(), Ret, Fallback, conversions, the throttled error log
@@ -138,10 +153,12 @@ crates/open-shen-script/src/
   unimplemented.rs the __index fallback that stubs every unbound name
   error.rs         ScriptError
   fns/log.rs fns/client.rs fns/group.rs fns/region.rs fns/challenge.rs fns/scene.rs
-  fns/player.rs fns/entity.rs        one file per class, always built
-  fns/gadget.rs fns/monster.rs fns/dungeon.rs fns/play.rs fns/home.rs fns/quest.rs
-  fns/exploration.rs fns/activity.rs fns/widget.rs   each behind its provider's feature
-tests/catalogue.rs  catalogue against the pack's scripts (pack-gated)
+  fns/player.rs fns/entity.rs        one file per class
+crates/open-shen-script/tests/catalogue.rs  catalogue against the pack's scripts (pack-gated)
+
+crates/open-shen-script-<provider>/src/
+  lib.rs           PLUGIN, init_world (pushes the installer that binds this crate's names)
+  <class>.rs       one file per class, as the table above names
 ```
 
 ### The catalogue
@@ -181,7 +198,7 @@ Classes, by what the function touches:
 | monster | 22 | 19 | 8,710 | 3.5% | world-gadget (049) | M2, tides M3 |
 | player | 47 | 40 | 8,195 | 3.3% | world-scene, world-ability (player entity state) | M2, M6 |
 | entity | 28 | 24 | 7,928 | 3.2% | world-gadget, world-combat, world-ability | M2, M3 |
-| scene | 44 | 36 | 7,081 | 2.9% | world-scene (039 to 041) | M2, tags M5 |
+| scene | 44 | 36 | 7,081 | 2.9% | world-scene (039 to 041), player-core (057, scene points) | M2, tags M5 |
 | region | 3 | 3 | 6,273 | 2.5% | world-group (046) | M2 |
 | quest | 6 | 3 | 4,279 | 1.7% | player-quest (058) | M5 |
 | activity | 109 | 62 | 3,609 | 1.5% | feature crates (062, 069, 072) | M8+ |
@@ -503,17 +520,17 @@ pub enum Fallback { Zero, MinusOne, False, EmptyTable, Nil }
 pub const CATALOGUE: &[CatalogueEntry];   // all 465 names, sorted by name
 ```
 
-- The `ScriptLib` table gets an `__index` metamethod, so no stub is installed up front and
-  install order between the `fns/` modules does not matter (the installer runs before 046 loads
-  the first chunk into the VM). Reading an unbound catalogue name
-  creates a stub, stores it in the table with `raw_set`, and logs `warn!` once per name per
-  process (`ScriptLib.{name} is not bound ({provider}); returning {value}`); the stub returns
-  the entry's fallback.
+- The `ScriptLib` table gets an `__index` metamethod, so no stub is installed up front and install
+  order between the `fns/` modules and binding crates does not matter (046's `ensure_vm` runs
+  every installer, in order, before the first chunk loads and again on every rebuild). Reading an unbound catalogue
+  name creates a stub, stores it in the table with `raw_set`, and logs `warn!` once per name per
+  process (`ScriptLib.{name} is not bound ({provider}); returning {value}`); the stub returns the
+  entry's fallback.
 - Status functions default to `Zero`: scripts treat 0 as success and carry on, which keeps a
   quest moving when the effect is cosmetic. Getters default to `MinusOne` or `False` as above.
 - A name not in the catalogue (a post-7.1 function) gets the same treatment with fallback 0, and
   its name is logged once.
-- A binding whose provider's feature is off, or a binding not written yet, is a stub this way.
+- A binding whose binding crate is compiled out, or a binding not written yet, is a stub this way.
 
 Post-3.4 names called by the 7.1-era scripts have no official source, so their behaviour is
 recovered from their call sites and marked `Recovered`: `CreateGroupVariable` (declares a group
@@ -573,44 +590,67 @@ Per class, how a binding reaches the state and why (001 section 5):
   home): direct calls into the world crate. Same side, synchronous answers.
 - **Player, world-side parts** (team entity values, avatar entity ids, transfers): direct calls
   into world-scene and world-ability, because this state lives on world components of the player
-  entity. Vision types and skill lock are stateful client state (below).
-- **Eye points**: `SetPlayerEyePoint(context, small_region, big_region)` and
-  `ClearPlayerEyePoint(context, region)` (the 7.1 call shapes) call 040's `set_eye_point(world,
-  player, pos)` and `clear_eye_point(world, player)` for the player of the frame's `uid`, `pos`
-  being the small region's position in the frame's group (046); 040 moves the load anchor and
-  recomputes the view. A missing player is `NoPlayer`, a missing region `NoEntity`.
+  entity.
+- **Eye points** (M6, official `SetPlayerEyePointImpl`): for the player of the frame's `uid`,
+  `SetPlayerEyePoint(context, small_region, big_region)`, `SetPlayerEyePointStream(context,
+  small_region, big_region, is_stream)` and `SetPlayerEyePointLOD(context, small_region,
+  big_region, lod)` build 040's `EyePointSpec { region, big_region, stream, fix_lod_level }` and
+  call `set_eye_point(world, player, spec)`. `SetPlayerEyePoint` is `EyeStream::Stream` with
+  `fix_lod_level` -1, `SetPlayerEyePointStream` passes its flag (`Stream` or `NoStream`) with -1,
+  and `SetPlayerEyePointLOD` is `Stream` with the given level. `region` is the `EyeRegion`
+  (`entity`, `id`, `config_id`, `group_id`, `pos`, `shape`, `size`) of the small region spawned in
+  the frame's group, found through 046's `member(.., MemberKind::Region, small_region)`;
+  `big_region` is the big region's config id as given, never looked up as an entity (official
+  `Group::createDummyRegion` builds a dummy; 046 tests the avatar against it).
+  `ClearPlayerEyePoint(context, region)` calls `clear_eye_point(world, player, region)` with that
+  region's entity. 040 moves the load anchor and recomputes the view. A missing player is
+  `NoPlayer`, a missing small region `NoEntity`.
+- **Group vision types** (M6): `SetPlayerGroupVisionType`, `AddPlayerGroupVisionType` and
+  `DelPlayerGroupVisionType` call 040's `set_group_vision_types`, `add_group_vision_types` and
+  `del_group_vision_types` for the player of the frame's `uid`; `GetPlayerGroupVisionType` reads
+  that player's `GroupVisionTypes::own()`.
+- **Skill lock** (M3, official `ScriptLib::SetIsAllowUseSkill`): `SetIsAllowUseSkill` calls 044's
+  `set_allow_use_skill(world, player, allowed)` for every player in the frame's scene, and logs
+  each player for whom it returns `false` (the value already matched).
+- **Scene points** (M5): `HideScenePoint`, `UnhideScenePoint` and `LockCurScenePoint` act on the
+  frame scene's owner player with the frame's scene id (official `Scene::getOwnPlayer`, then
+  `PlayerSceneComp::hidePoint`, `unhidePoint` and `lockPoint`): 057's `set_point_hidden(..,
+  PointVisibility::Hidden)`, `set_point_hidden(.., Shown)` and `lock_point`, which keep the
+  `SceneBin` hide, unhide and locked point lists.
+- **Point-array moves** (M5): `MoveAvatarByPointArray(uid, point_array_id, point_id_list,
+  param_table, client_params)` and `MoveAvatarByPointArrayWithTemplate(uid, point_array_id,
+  point_id_list, template_id, param_table)` call 041's `move_avatar_by_point_array(world, scene,
+  PointArrayMove { uid, point_array_id, points, speed, template_id, client_params })` on the
+  frame's scene, `speed` read from the param table. The template variant passes empty
+  `client_params`; the plain one passes `template_id` 0.
 - **Quest reads** (`GetQuestState`, `GetHostQuestState`, `GetQuestStateByUid`): direct reads
   through player-quest's API. The script needs the answer inside the call; an intent has no
   reply, and a fact cache would duplicate quest state for three functions.
 - **Quest writes** (`AddQuestProgress`, `NotifyQuestWorktopSelection`): direct calls into
   player-quest's API. This crate is the join point, and quest emits its own events, so routes
   stay the one path to watchers.
-- **Player-side reads of other players** (`GetPlayerItemNum`, always built; widget checks in
-  `fns/widget.rs` behind `feature-widget`): direct reads, `NoPlayer` when the player is not in this
+- **Player-side reads of other players** (`GetPlayerItemNum`, in the core; widget checks in
+  `open-shen-script-feature-widget`): direct reads, `NoPlayer` when the player is not in this
   world, as in a home whose owner is away.
 - **`MarkPlayerAction`, `MarkGroupLuaAction`**: log at `trace!` and return 0; the official use is
   telemetry only.
 - **Activity**: catalogue stubs (limited-time activities are stub-only), except a function 062's
-  framework (schedule, open state) needs, which `fns/activity.rs` binds behind `feature-activity`
-  as a direct call into 062. Features are optional in a compose-your-own server; absent means a
+  framework (schedule, open state) needs, which `open-shen-script-feature-activity` binds as a
+  direct call into 062. Features are optional in a compose-your-own server; absent means a
   stub.
 - **Stateless client notifies** (`ShowReminder*`, `BeginCameraSceneLook*`, `PlayCutScene*`,
   `ShowClientTutorial`, `ShowClientGuide`, `sendShowCommonTipsToClient`,
   `sendCloseCommonTipsToClient`): sent by this crate through `Outbox` (`fns/client.rs`) to the
   frame's scene players or the named uid; no world state changes.
-- **Stateful client state** (group vision types, skill lock, scene point hiding, avatar
-  point-array moves): stubs until their owners add an API; requested of 039 (scene point hiding,
-  M5), 040 (group vision types, M6), 041 (point-array moves, M5) and 044 (skill lock,
-  `SetIsAllowUseSkill`, M3).
 
-Which bindings a server has is which script features 022 turns on, all of them in the stock
-build.
+Which bindings a server has is which binding crates 022's `script-<provider>` features compile
+in; the stock build turns on all of them (`all-scripts`).
 
 Argument shapes, from the 7.1 call sites (examples; each binding's own shape is checked against
 its call sites when it is written):
 
 ```rust
-// fns/gadget.rs
+// open-shen-script-world-gadget: gadget.rs
 fn set_gadget_state_by_config_id(cx: &mut ScriptCx, (config_id, state): (ConfigId, i64))
     -> Result<i64, ScriptError>;                                     // 18,083 calls
 fn set_group_gadget_state_by_config_id(cx: &mut ScriptCx,
@@ -636,15 +676,15 @@ fn get_region_entity_count(cx: &mut ScriptCx, args: RegionCountArgs) -> Result<i
 fn kill_entity_by_config_id(cx: &mut ScriptCx, args: EntityArgs) -> Result<i64, ScriptError>;
 fn remove_entity_by_config_id(cx: &mut ScriptCx,
     (group, entity_type, config_id): (GroupId, i64, ConfigId)) -> Result<i64, ScriptError>;
-// fns/monster.rs
+// open-shen-script-world-gadget: monster.rs
 fn create_monster(cx: &mut ScriptCx, args: MonsterArgs) -> Result<i64, ScriptError>;
     // {config_id, delay_time}
 // fns/challenge.rs
 fn active_challenge(cx: &mut ScriptCx, (source, challenge_id, a, b, c, d):
     (u32, u32, i64, i64, i64, i64)) -> Result<i64, ScriptError>;
-// fns/quest.rs
+// open-shen-script-player-quest: quest.rs
 fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError>;
-// fns/dungeon.rs
+// open-shen-script-world-dungeon: dungeon.rs
 fn cause_dungeon_fail(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError>;
 // fns/log.rs
 fn print_context_log(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptError>;
@@ -672,15 +712,15 @@ cumulative share of 7.1 calls it covers.
 1. M2 scene content, 94.9%: log; group variables, suites, refresh, timers, time axes, flow
    suites, `ExecuteGroupLua`; region counts; gadget states, create, worktops, platforms; monster
    create and counts; entity kill and remove; reminders and camera looks (`fns/client.rs`),
-   scene uid list, server time; `MarkPlayerAction`; challenges. `SetIsAllowUseSkill` stays a stub
-   until 044 adds skill lock.
+   scene uid list, server time; `MarkPlayerAction`; challenges.
 2. M3 combat, 95.6%: server global values, HP, ability values, team values, monster tides,
-   authority.
+   authority; `SetIsAllowUseSkill` on 044's skill lock.
 3. M5 quests, 98.1%: the quest class, scene and level tags, cutscenes, weather areas, scene
-   points, transfers, seal battles, gallery stage A; `ActiveGadgetItemGiving`, though its class
+   points (057's hiding and locks), point-array moves (041), transfers, seal battles, gallery
+   stage A; `ActiveGadgetItemGiving`, though its class
    is activity, through 060's `giving::activate_gadget` with the player of the frame's `uid`.
-4. M6 co-op, 98.1%: `CheckIsInMpMode`, per-uid functions; eye points through 040's API, vision
-   types once 040 has them.
+4. M6 co-op, 98.1%: `CheckIsInMpMode`, per-uid functions; eye points and group vision types
+   through 040's API.
 5. M7 dungeons, 98.5%: the dungeon class, tower functions, gallery stage B.
 6. M8+: play, home, and blossom and hunting through 069. Activity-class functions stay
    catalogue stubs.
@@ -723,8 +763,8 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `unimplemented.rs`: `an_unbound_catalogue_function_returns_its_fallback`,
   `an_unknown_scriptlib_name_returns_zero`, `a_stub_logs_once_per_name`.
 - `lib.rs`: `binding_a_name_twice_fails_the_install_naming_it`,
-  `a_name_whose_feature_is_off_is_a_stub` (built without `world-home`: `StartHomeGallery` returns
-  0 and logs once).
+  `a_name_whose_binding_crate_is_absent_is_a_stub` (the core alone, without
+  `open-shen-script-world-home`: `StartHomeGallery` returns 0 and logs once).
 - `frame.rs`: `a_binding_inside_a_trigger_reads_current_call`,
   `a_pushed_frame_wins_over_current_call`.
 - `exec.rs` (driving 046's `evaluate` with `ScriptLib` installed):
@@ -741,15 +781,15 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   `every_binding_name_is_in_the_catalogue`.
 - `tests/catalogue.rs` (pack-gated): `every_function_the_pack_calls_is_in_the_catalogue`, which
   also prints the called names that are `Unrecovered` or not in the catalogue.
-- `fns/quest.rs`: `add_quest_progress_notifies_only_the_scene_owner`,
+- `open-shen-script-player-quest` `quest.rs`: `add_quest_progress_notifies_only_the_scene_owner`,
   `add_quest_progress_with_an_empty_key_returns_minus_one`.
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
-In-game checks, on the file entries in `crates/open-shen-script/INDEX.md` (they exercise 046 and
-048 too):
+In-game checks, on the file entries in the owning crate's `INDEX.md` (`crates/open-shen-script/`
+unless a binding crate is named; they exercise 046 and 048 too):
 
-- `fns/gadget.rs`:
+- `open-shen-script-world-gadget` `gadget.rs`:
   - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit
     and the chest appears when all are lit.
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
@@ -760,7 +800,7 @@ In-game checks, on the file entries in `crates/open-shen-script/INDEX.md` (they 
 - `fns/challenge.rs`:
   - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
     challenge UI counts kills and time, success spawns the reward chest.
-- `fns/quest.rs`:
+- `open-shen-script-player-quest` `quest.rs`:
   - [ ] **In-game:** a quest step completed by a group script's quest progress (a puzzle inside a
     quest); the quest advances as soon as the puzzle is solved.
   - [ ] **In-game:** in co-op, the guest solves a puzzle in the host's world that reports quest
@@ -794,25 +834,29 @@ In-game checks, on the file entries in `crates/open-shen-script/INDEX.md` (they 
   player-core; add to `crates/INDEX.md`.
 - [ ] `catalogue.rs` generated once from the counts above (all 465 names) with its tests.
 - [ ] `frame.rs`, `cx.rs`, `bind.rs` with the conversion and return tests.
-- [ ] `unimplemented.rs` with stub tests; `init_world` creates `ScriptLib`, pushes the installer
-  into 046's `VmInstallers` and runs it once; the double-binding and feature-off tests.
-- [ ] `Cargo.toml` script features with optional provider dependencies, named like 022's facade
-  features; `#[cfg]` on each gated `fns/` module and its `install` call.
+- [ ] `unimplemented.rs` with stub tests; `init_world` pushes the installer that creates
+  `ScriptLib` into 046's `VmInstallers`; `script_lib` and the public binding API; the
+  double-binding and absent-binding-crate tests.
+- [ ] One binding crate skeleton per provider as each is first needed: `Cargo.toml` depending on
+  `open-shen-script` and the provider only, `PLUGIN` adding both, `init_world` pushing its
+  installer; add each to `crates/INDEX.md` and the workspace members, matching 022's
+  `script-<provider>` feature.
 - [ ] `frame.rs` against 046's `CurrentCall`; trigger-call tests through 046's `evaluate`.
 - [ ] Nested `ExecuteGroupLua` on 019's `ENVS_REGISTRY`.
 - [ ] Stage 1 bindings, one class file per sitting: log, group, region, scene, challenge, entity;
-  `fns/gadget.rs` and `fns/monster.rs` behind `world-gadget`; record the in-game items.
-- [ ] Stages 2 to 5 with their milestones, each class behind the feature the table above names
-  (`player-quest` at M5, `world-dungeon` at M7); eye points on 040's API at M6; `GadgetLuaCall`
-  and `AbilityLuaCall` executors with 048 and 044.
-- [ ] Stage 6: `world-play`, `world-home`, `feature-exploration`, `feature-widget` and the
-  framework functions behind `feature-activity`; other activity functions stay stubs.
+  `gadget.rs` and `monster.rs` in `open-shen-script-world-gadget`; record the in-game items.
+- [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
+  (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
+  hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
+  on 040 at M6; `GadgetLuaCall` and `AbilityLuaCall` executors with 048 and 044.
+- [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
+  `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
+  stay stubs.
 - [ ] Bind the recovered post-3.4 names (`CreateGroupVariable`, `GetConfigIdByEntityId`,
   `GetTeamUidByEntityId`) with `Origin::Recovered`.
-- [ ] Ask 039, 040, 041 and 044 for the stateful client APIs listed under "Per-class bindings";
-  copy 040's eye-prop guard with the eye point bindings.
-- [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md`; full gate, once with every
-  script feature and once with none.
+- [ ] Copy 040's eye-prop guard with the eye point bindings.
+- [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
+  `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
 ## Open questions
 

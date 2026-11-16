@@ -71,7 +71,9 @@ below).
   process-wide `Arc` resource into every new world. The quest share configs (`QuestScripts`) are
   read once at startup by the game crate, since this crate may not depend on `open-shen-lua`.
 - 034_GAME_COMMANDS, 035_ADMIN: the `quest` command's `--force` flag and node, and the live
-  report as a console command and admin op (below).
+  report as a console command and admin op (below). 034 resolves a quest name, a main quest
+  title, through `QuestTables::subs_of`: `quest accept <name>` takes the first sub quest and
+  `quest finish <name>` lists them.
 
 ## Design
 
@@ -436,6 +438,11 @@ pub struct QuestTables {
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>, // first param, the official
                                                            // findAcceptCondQuestSet
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,          // accept STATE_EQUAL on this quest
+}
+
+impl QuestTables {
+    /// The main's sub quests from `by_main`, lowest `order` first; empty for an unknown main.
+    pub fn subs_of(&self, main: MainQuestId) -> &[QuestId];
 }
 
 pub struct MainQuestRow {

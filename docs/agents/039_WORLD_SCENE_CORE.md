@@ -74,8 +74,9 @@ meters from `ConfigClimate` (no plan yet; not needed before M5).
   Table<WorldAreaRow>, scene_tags: Table<SceneTagRow>, level_tags: Table<LevelTagRow>, weathers:
   Table<WeatherRow> }`, and the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` row of
   `ConstValueExcelConfigData` as `SpeedLimits` (below).
-- 008_PROTO_REPO: `open_shen_proto::ENTITY_INDEX_BITS`, the narrowest entity id shift of every
-  version in the manifest (21 today), which bounds allocated indexes.
+- 008_PROTO_REPO: `open_shen_proto::ENTITY_MAX_INDEX`, the largest index every manifest version
+  can carry, enabled or not, kept below the client mark (`0x1F_FFFF` today), which bounds allocated
+  indexes. Game crates enable no versions, so it covers the whole manifest.
 - 022_SERVER_FACADE: the `[game.world]` and `[game.world.speed_check]` config sections, inserted
   as the `WorldSceneConfig` resource.
 - 019_LUA: `SceneScript` fields `begin_pos`, `size`, `born_pos`, `born_rot`, `die_y`. This crate
@@ -303,15 +304,12 @@ never sees a wire id, so players on different client versions share one world. T
 allocation:
 
 ```rust
-/// The largest index every client version in the manifest can carry.
-pub const ENTITY_MAX_INDEX: u32 = (1 << open_shen_proto::ENTITY_INDEX_BITS) - 1;
-
 /// On every scene entity: that scene's counter (official `Scene::next_entity_index_`).
 #[derive(Component, Debug)]
 pub struct EntityIdAlloc { next: u32, max_index: u32 }   // next starts at 1
 
 impl EntityIdAlloc {
-    /// `max_index` is `ENTITY_MAX_INDEX` outside tests.
+    /// `max_index` is `open_shen_proto::ENTITY_MAX_INDEX` outside tests.
     pub fn new(max_index: u32) -> Self;
     /// Next free index for `category` in `scene`; skips indexes still in use after a rewind.
     pub fn allocate(&mut self, category: EntityCategory, scene: Entity, index: &EntityIndex)
@@ -341,10 +339,10 @@ Rules (official `Scene::genNewEntityId` unless marked):
 - One counter per scene, on the scene entity. A dungeon restarted in place (050) keeps its scene
   entity and so keeps counting; a scene spawned again starts at 1.
 - The counter increments and, past `max_index`, rewinds to 1 with a `warn!` naming the scene and
-  the owner. 3.4's `max_index` is `0xFFFFFE` (24-bit index); here it is `ENTITY_MAX_INDEX`.
-  `ENTITY_INDEX_BITS` is the smallest shift of every version in the manifest, enabled or not, and
-  no shift exceeds `NEUTRAL_SHIFT`, so every index stays below `1 << min(27, smallest enabled
-  shift)` (003) and fits every receiver's layout. After a rewind the
+  the owner. 3.4's `max_index` is `0xFFFFFE` (24-bit index); here it is
+  `open_shen_proto::ENTITY_MAX_INDEX` (008): the smallest `(1 << entity_index_bits) - 1` of every
+  manifest version, enabled or not, lowered below the client mark, so every index fits every
+  receiver's layout and a server id never looks client-allocated (003). After a rewind the
   counter skips indexes present in `EntityIndex` for this scene in any category, and a full scan
   finding nothing is `IdsExhausted` (agent: official reuses indexes blindly and can log the owner
   out on a rewind behind its `is_entity_id_circle_kick_out` switch; skipping keeps ids unique).
@@ -927,7 +925,6 @@ Unit tests:
   `despawning_a_scene_keeps_avatars_but_removes_monsters`, `spawned_entities_carry_their_kind`,
   `layout_contains_its_edges_and_ignores_height`, `players_in_scene_lists_only_that_scene_by_peer`.
 - `ids.rs`: `allocated_ids_carry_their_category`, `the_counter_wraps_to_one_after_the_max_index`,
-  `the_max_index_fits_the_narrowest_manifest_shift`,
   `two_scenes_count_their_ids_independently`,
   `a_wrapped_counter_skips_indexes_still_in_use`, `replacing_in_scene_moves_the_index_entry`,
   `a_client_id_already_in_use_is_refused`, `entity_by_id_ignores_entities_of_another_scene`.

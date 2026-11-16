@@ -147,11 +147,12 @@ row here in the same change; a number is never reused, and an applied file is ne
 | Number | File | Owning plan | Adds |
 |---|---|---|---|
 | 0001 | `0001_initial.sql` | 014 | every table below except `gacha_record` |
-| 0002 | `0002_accounts.sql` | 023 | `account.password_changed_at`, `account.country`, table `setting`, table `admin_audit` with index `admin_audit_at` |
+| 0002 | `0002_accounts.sql` | 023 | `account.password_changed_at`, `account.country` (024's GeoIP column) |
 | 0003 | `0003_multi_blob.sql` | 036 | `multi_blob` |
 | 0004 | `0004_offline_op_request.sql` | 029 | `offline_op.request_id` and its index |
 | 0005 | `0005_gacha_record.sql` | 063 (DDL here) | `gacha_record` with index `gacha_record_at` |
 | 0006 | `0006_offline_op_dead.sql` | 015 (DDL here) | `offline_op_dead` |
+| 0007 | `0007_sdk_settings_audit.sql` | 023 | `setting`, `admin_audit` with index `admin_audit_at` |
 
 ### Schema
 
@@ -454,7 +455,9 @@ impl Store {
         -> Result<OfflineOpSeq, DataError>;
     pub async fn offline_ops_after(&self, uid: Uid, after: OfflineOpSeq, limit: u32)
         -> Result<Vec<OfflineOpRow>, DataError>;
-    pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq) -> Result<u64, DataError>;
+    /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`.
+    pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq,
+        dead: &[(OfflineOpSeq, &str)], now: UnixMillis) -> Result<(u64, u64), DataError>;
     /// Insert guarded by `(uid, seq)`: a second park of the same op changes nothing.
     pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError>;
     /// Ordered by `(uid, seq)`, strictly after `after` (`(0, 0)` for the first page); `uid` set
@@ -479,7 +482,8 @@ every key, `save_multi_blob`, `delete_multi_blob`), and 029 `load_blocks_after`,
 `player_uid_exists` and the `request_id` form of `append_offline_op`. They follow the rules of this
 plan (one statement each, `now` passed in, the `data_version` guard).
 
-The settings and audit methods are 023's semantics on 023's `0002` tables:
+The settings and audit methods are 023's semantics on 023's `0007` tables, both in sdk's
+database (the runtime settings 025 reads, the audit rows 035 writes):
 `replace_account_permissions` is one `UPDATE account SET permissions = $to, updated_at = $now
 WHERE permissions = $from RETURNING *` (rule 1: one statement, no transaction; the MySQL backend
 selects the matching ids, then updates each guarded by `permissions = $from`). `put_setting` is
@@ -500,8 +504,10 @@ Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/p
 
 `gacha_record.seq` is per `(uid, gacha_type)`, taken like the offline op sequence below; each
 record is its own guarded insert. Wish records are kept forever: there is no trim operation and
-no retention, and only a player purge removes them. The page shows the last six months by default, which is 029 passing
-`since = now - 063's window` to `gacha_records`; the window is 063's config.
+no retention, and only a player purge removes them. The page shows the last six months by
+default: 024's page sends `since = now - window` on `R.dbgate.gacha.list` and 029 passes it to
+`gacha_records`. The window is 063's history window, configured by 024's
+`[sdk] gacha_history_days` (default 180, six months).
 
 `now` is passed in, never read inside the crate, so tests control time (agent).
 
@@ -551,6 +557,14 @@ violation retries up to 8 times. More than `MAX_PENDING_OFFLINE_OPS = 1000` rows
 `DataError::OfflineQueueFull` (the official queue has a `max_length` per op). How sequences are
 consumed, and when an op is parked in `offline_op_dead`, is 015. Parked rows do not count toward
 the limit, and their primary key is the op's original `(uid, seq)`.
+
+`trim_offline_ops` returns `(removed, parked)` and runs two statements in this order, each safe to
+rerun, so rule 1 holds: one insert per `dead` seq copying its live row into `offline_op_dead`
+(the given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or a random
+nonzero one), guarded by `(uid, seq)` like `park_offline_op`; then one `DELETE` of the live rows
+up to `upto`. A crash between them leaves the parked copies and the live rows, and the retried
+trim skips the seqs already parked. A dead seq with no live row is skipped. 029 validates the
+list (every seq at most `upto`, reasons at most 1024 bytes).
 
 ### Connections and pooling
 
@@ -654,6 +668,8 @@ Postgres half as not run).
 - `nickname_search_returns_matching_players_up_to_the_limit`
 - `offline_ops_are_returned_in_sequence_order_after_the_cursor`
 - `trim_removes_offline_ops_up_to_and_including_the_sequence_only`
+- `trim_parks_the_dead_seqs_before_deleting_the_live_range`
+- `a_retried_trim_parks_each_dead_seq_once`
 - `appending_past_the_pending_limit_returns_offline_queue_full`
 - `a_timed_account_ban_is_active_until_it_expires`
 - `a_permanent_ban_is_stored_as_i64_max`
@@ -716,7 +732,8 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 - [ ] SQLite: player, block, home saves with `SaveOutcome`.
 - [ ] SQLite: offline op queue and the dead-letter list.
 - [ ] SQLite: bans, soft delete and purge; wish history; block delete.
-- [ ] SQLite: 023's settings, audit and permission replace methods on its `0002` tables.
+- [ ] SQLite: 023's settings, audit and permission replace methods on its `0002` and `0007`
+  tables.
 - [ ] The feature split: `cargo check -p open-shen-data --no-default-features` passes.
 - [ ] Postgres: same operations; run the suite against a local Postgres.
 - [ ] `blob.rs` frame from 015 with its tests.

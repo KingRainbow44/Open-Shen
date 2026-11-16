@@ -49,16 +49,21 @@ entering a dungeon (`050_WORLD_DUNGEON`); the service framework, partitions, `Pu
   instance guard, `Partition`, `PartitionMap`, the region-wide services on partition 0,
   `BlobStore`, `BlobKind::GcgRoom`, `Pusher`, `Pushed`, `offline::append`, `ServerCalls`,
   `PlayerLocator::world_of` (assumed there).
-- `011_TRANSPORT_BROKER`: `Broker`, `Rpc`, `Topic`, `InstanceTopic`, `Incoming`, `Sender`,
-  `Context`, catalogue lines `R.multi.mp.status.*`, `R.multi.match.unit.*`,
-  `R.multi.gcg.duel.create`, `R.game.{id}.match.result`.
+- `011_TRANSPORT_BROKER`: `Broker`, `Rpc`, `Topic`, `InstanceTopic`, `PartitionRpc`,
+  `PartitionTopic`, `Broker::{route_part, topic_part}`, `Incoming`, `Sender`, `Context`, catalogue
+  lines `R.multi.mp.status.*`, `R.multi.match.unit.*`, `R.multi.gcg.duel.create`,
+  `R.game.{id}.match.result`.
 - `028_NODE`: `PlayerStatusNotify` on `R.node.player.status` (subscribed with the multi queue
   group, which S3 of 011 gives its own copy), `PlayerPresence`.
 - `010_INTERNAL_MESSAGES`: `GamePayload::{from_packet, to_packet}`.
 - `076_GCG_ENGINE`: `Duel`, `DuelSetup` (with `timers: Option<PhaseTimers>`), `SeatSetup`,
   `DeckList`, `Controller`, `Operation`, `Output`, `Pack`, `Outcome`, `EndReason`, `CardCatalog`,
-  `DeckId`, `ai::decide`, `SetupError`, `OpError`; a duel is deterministic for one seed, setup and operation list, and `DuelSetup` and
-  `Operation` encode to a store message, so a room can be rebuilt by replay.
+  `DeckId`, `ai::decide`, `SetupError`, `OpError`, `StoreError`; `Duel::apply(catalog, who, op,
+  now) -> Result<Vec<Pack>, OpError>` and `Duel::tick(catalog, now) -> Vec<(Controller,
+  Operation, Vec<Pack>)>`, which returns each default operation it ran so the host can log it. A
+  duel is deterministic for one seed, setup and operation list, and `DuelSetup::{to_bin,
+  from_bin}` and `Operation::{to_bin, from_bin}` convert to `open_shen.gcg_engine.DuelSetupBin`
+  and `OperationBin` (076's `proto/store.proto`), so a room can be rebuilt by replay.
 - `071_FEATURE_MATCH`: `MatchReply::{Agree, Refuse}`, which the game maps onto `confirm(uid,
   agree)` (`Agree` is `true`) when it builds `ConfirmMatchReq` (032).
 - `074_FEATURE_GCG`: the `GcgSettle` offline op kind and its message (defined there);
@@ -69,7 +74,8 @@ entering a dungeon (`050_WORLD_DUNGEON`); the service framework, partitions, `Pu
 - `071_FEATURE_MATCH`: `MatchState` and the intents `StartMatch`, `CancelMatch`, `ConfirmMatch`,
   `ReportMatchMember`, `SyncMatchUnit`.
 - `050_WORLD_DUNGEON`: the candidate team the matched players enter the domain through; the
-  dungeon row's `type` (`DUNGEON_CHESS` halves the player cap).
+  dungeon row's `type` (`DUNGEON_CHESS` halves the player cap) and its sub type
+  (`DungeonDef.sub_kind`, `DUNGEON_SUB_*`), the key of `MatchNewRuleExcelConfigData`.
 - `003_TYPES` (assumed): `Uid`, `UnixMillis`, `DungeonId`.
 - `open-shen-proto` base messages: `GCGMessagePackNotify`, `GCGAskDuelRsp`, `GCGOperationReq`,
   `GCGOperationRsp`, `GCGHeartBeatNotify`, `GCGSkillPreviewNotify`, `GCGBackToDuelRsp`.
@@ -297,8 +303,9 @@ Host and guest pools, each `tick` (official `MatchPoolBase::processMatchTeamVec`
    to 100 hosts of the pool: the host's world level is not above the guest's, its players plus
    offered guests plus slots are below `max_players`, and no blacklist holds either side
    (`MatchUnitBase::isPlayerInBlacklist`); among those the highest world level wins, then the
-   fewest possible players (`MatchPoolBase::computeBestMatchTeam`). A dungeon with an enabled
-   `MatchNewRuleExcelConfigData` row uses the dungeon pool's own rule instead
+   fewest possible players (`MatchPoolBase::computeBestMatchTeam`). A dungeon whose sub type
+   (`DUNGEON_SUB_*`) has an enabled `MatchNewRuleExcelConfigData` row (the 7.2 rows are keyed by
+   dungeon sub type, not by dungeon) uses the dungeon pool's own rule instead
    (`DungeonMatchPool::computeBestMatchTeam`): hosts are ranked by how many of their players are
    at or past `playerLevelBoundary`, by their wait against `timeBoundary`, then by player count,
    and a guest below the boundary does not fill a host's last slot when no player there is at or
@@ -397,6 +404,7 @@ pub struct Room {
     pub game_id: u32,                     // GCGGameExcelConfigData id
     pub custom_params: Vec<u32>,
     duel: Duel,
+    ops: Vec<(Controller, Operation)>,    // every applied operation in order, for RoomBin.ops
     seats: [Seat; 2],                     // index = Controller::index()
     server_seq: [u32; 2],                 // per viewer, +1 per pushed notify
     ai_due: Option<Instant>,
@@ -449,24 +457,29 @@ Room life:
    none, so no operation timer runs until the rule row's timer fields are named, 076).
 2. **Init** (`gcg.duel.init`, topic): each player's client finishes loading; when every player
    seat is `Ready`, `Duel::start` runs and the first packs go out. Not ready within the rule's
-   `initTimeOut` (`GCGRuleExcelConfigData`, read by `GCGGameMode::init`; 100 s for rule 1 in the
-   7.2 data): the duel ends with `EndReason::InitTimeout`.
+   `initTimeOut` (`GCGRuleExcelConfigData`, read by `GCGGameMode::init`; the obfuscated 7.2 field
+   `NHAGNPBLKNA`, matched by value, 100 s for rule 1): the duel ends with
+   `EndReason::InitTimeout`.
 3. **Operate** (`gcg.duel.operate`, topic): `GcgOperateNotify { duel_id, verify_code, uid,
    request }` where `request` is the client's `GCGOperationReq` as a `GamePayload`. A wrong
-   verify code or a uid not seated is dropped at `debug!`. The engine applies it; every resulting
-   pack is rendered per viewer by `wire.rs`.
+   verify code or a uid not seated is dropped at `debug!`. `Duel::apply` applies it; an accepted
+   operation is appended to the room's operation log, and every resulting pack is rendered per
+   viewer by `wire.rs`.
 4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
    `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
    game to the envelope sender, since a reconnect may land on another game server.
-5. **Tick**: operation timers (076 decides the default operation on timeout); an AI seat whose
-   turn it is acts when `ai_due` passes (the rule's monster think time, `GCGGameMode::init`, once
-   018's name map names the 7.2 field; 1 s from config until then);
-   `GCGHeartBeatNotify { server_seq }` to each ready player every 10 s (agent).
+5. **Tick**: `Room::tick` calls `Duel::tick`, which runs the default operation of each expired
+   timer (076 decides it) and returns every `(Controller, Operation, packs)` it ran; each pair is
+   appended to the operation log before its packs go out. An AI seat whose turn it is acts when
+   `ai_due` passes: `ai::decide` picks the operation, `Duel::apply` runs it, and it is logged the
+   same way. The think time is `gcg.ai_think_ms` (1 s): the 3.4 rule has five `ai_*_think_time`
+   lists (`GCGGameMode::init`) and no 7.2 rule row carries a matching list (018), so the field is
+   not located. `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
 6. **Disconnect**: a node offline status for a seated uid marks it `Disconnected`; the engine keeps
    running and timeouts play its default operations. Not back within the rule's
    `disconnectTimeOut` (`GCGGameMode::init` copies it into the duel's rule): the duel ends with
-   `EndReason::Disconnected`. The 7.2 rule 1 holds 120 s (its field is obfuscated in the dump and
-   matches AstaPS-Resource's `disconnectTimeOut` by value); a rule without the field uses
+   `EndReason::Disconnected`. The 7.2 rule 1 holds 120 s (the obfuscated field `EGFNJPBJFGM`,
+   matching AstaPS-Resource's `disconnectTimeOut` by value, 018); a rule without the field uses
    `gcg.reconnect_window_ms` (180 s). The in-game check below confirms the client's own
    countdown.
 7. **Finish**: after the game-over pack, for each player seat append the `GcgSettle` offline op
@@ -485,22 +498,25 @@ state:
 message RoomBin {               // store.proto, BlobKind::GcgRoom
   uint32 duel_id = 1; uint32 verify_code = 2; uint32 business_type = 3; uint32 game_id = 4;
   repeated uint32 custom_params = 5;
-  bytes setup = 6;              // 076's DuelSetup, store encoding
+  bytes setup = 6;              // open_shen.gcg_engine.DuelSetupBin, DuelSetup::to_bin
   uint64 seed = 7;
   repeated SeatBin seats = 8;   // player uid and game, or the AI deck
-  repeated OpBin ops = 9;       // every applied operation in order, timeout defaults and AI
-                                // moves included: controller, 076's encoding
+  repeated OpBin ops = 9;       // every applied operation in order: player operations,
+                                // Duel::tick defaults and ai::decide moves
   repeated uint32 server_seq = 10;
   uint64 started_at_ms = 11;
 }
 message SeatBin { uint32 uid = 1; uint32 game = 2; uint32 ai_deck = 3; }
-message OpBin { uint32 controller = 1; bytes op = 2; }
+message OpBin { uint32 controller = 1; bytes op = 2; }   // op: OperationBin, Operation::to_bin
 ```
 
 At start, each gcg partition loads its `GcgRoom` blobs (`load_all`), replays each with 076's
-engine, marks every player seat `Disconnected` from now (so each player has the full reconnect
-window), restarts timers from now, and serves again; a client returns through `back`. A snapshot
-that fails to replay is logged at `error!`, its players get a `GcgSettle` with
+engine (`DuelSetup::from_bin`, `Duel::new` with the seed, then `Duel::apply` for every logged
+operation in order after `Operation::from_bin`), marks every player seat `Disconnected` from now
+(so each player has the full reconnect window), restarts timers from now, and serves again; a
+client returns through `back`. A snapshot that fails to replay (a decode `StoreError`, a
+`SetupError`, or `apply` refusing a logged operation) is logged at `error!`, its players get a
+`GcgSettle` with
 `EndReason::Disconnected` for both sides (no winner, agent), and it is deleted. Snapshots carry no
 `GamePayload` (010: persisted messages never do).
 
@@ -541,8 +557,10 @@ Hidden information is decided by the engine's per-viewer view (076); `wire.rs` o
 `GCGOperationVehicle`, `Discover`, `DiscoverRefresh` and `ChangeCharacterIndex` are
 `WireError::Unsupported` until 076 implements them.
 
-Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition number,
-0 for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid` of the first player for a create):
+Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
+rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
+of the first player for a create). Every multi route is built with 011's `PartitionRpc` and
+`PartitionTopic` (`Broker::route_part` and `topic_part`, passing `Partition.0`):
 
 ```
   R.multi.{part}.mp.status.update     topic  Q  game -> multi   UpdateMpStatusNotify
@@ -584,7 +602,7 @@ gcg_team_confirm_ms = 60000
 [multi.gcg]
 shards = 4
 reconnect_window_ms = 180000    # only for a rule row without disconnectTimeOut
-ai_think_ms = 1000              # until the rule's think time field is named
+ai_think_ms = 1000              # the rule's think time is not located in 7.2 (018)
 heartbeat_ms = 10000
 linger_ms = 60000
 # [multi.gcg.operation_timers]  # none by default; 076's PhaseTimers fields, in ms
@@ -623,16 +641,21 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 
 ## Data
 
-- `DungeonExcelConfigData` `type` (`DUNGEON_CHESS` caps a match at 2): exists for 7.2.
-- `MatchNewRuleExcelConfigData` (`isEnable`, `playerLevelBoundary`, `timeBoundary` per dungeon):
-  exists for 7.2; field names to check against 018's name map.
+- `DungeonExcelConfigData` `type` (`DUNGEON_CHESS` caps a match at 2) and its sub type (the
+  `MatchNewRuleExcelConfigData` key): exist for 7.2.
+- `MatchNewRuleExcelConfigData`: exists for 7.2, rows keyed by dungeon sub type
+  (`BCMOHBGGMOD`, a `DUNGEON_SUB_*` string), not per dungeon. 018's candidates, still to confirm:
+  `IOIILDAEIBE` as `isEnable`, `AGHPDAGFGBD` as `playerLevelBoundary`, `LLMLEMBBHAE` as
+  `timeBoundary`.
 - `MpPlayMatchExcelConfigData` (`maxPlayers`): exists, every row a past activity.
 - `MatchExcelConfigData` (`confirmTime` named; player counts obfuscated, blocked on 018's name
   map), `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH`: general matching forms teams once
   the counts are named.
-- `GCGMatchExcelConfigData`: three rows, only `id` in the 7.2 dump; `GCGRuleExcelConfigData`
-  (`initTimeOut`, `disconnectTimeOut`, think time): three rows, fields obfuscated in 7.2, matched
-  to AstaPS-Resource's names by value for rule 1 until 018's name map names them.
+- `GCGMatchExcelConfigData`: three rows, only `id` in the 7.2 dump; `GCGRuleExcelConfigData`:
+  three rows, fields obfuscated in 7.2. 018's entries table names `NHAGNPBLKNA` as `initTimeOut`
+  and `EGFNJPBJFGM` as `disconnectTimeOut`, matched by value against AstaPS-Resource's rule 1.
+  The monster think time is not found by value (3.4 has five `ai_*_think_time` lists, and no 7.2
+  rule row carries a matching list), so `gcg.ai_think_ms` stands in.
 - `GCGGameExcelConfigData` (`cardGroupId`, `enemyCardGroupId`, `ruleId`), `GCGDeckExcelConfigData`
   and every table 076 lists: exist; the skill logic does not (076).
 
@@ -667,11 +690,13 @@ Unit tests:
 - `operator_receives_message_packs_before_the_operation_rsp`
 - `server_seq_increases_by_one_per_pack_notify_per_viewer`
 - `an_ai_seat_acts_once_its_think_time_passes`
+- `timer_defaults_and_ai_moves_are_logged_in_the_order_they_ran`
 - `a_disconnected_player_loses_after_the_rules_disconnect_timeout`
 - `a_rule_without_disconnect_timeout_uses_the_configured_window`
 - `init_waits_for_the_rules_init_timeout`
 - `duel_ids_of_a_partition_are_congruent_to_its_number`
 - `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
+- `a_snapshot_whose_logged_op_the_engine_refuses_settles_as_disconnected`
 - `room_bin_encoding_matches_the_golden_bytes`
 - `back_to_duel_rebinds_the_seat_to_the_new_game_server`
 - `pack_notify_encoding_matches_the_golden_bytes` (and one golden per `wire.rs` function)
@@ -746,9 +771,12 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 ## Tasks
 
-- [ ] Report to the lead: the catalogue lines for 011 in their partitioned form; for 076,
-  deterministic replay and the store encodings of `DuelSetup` and `Operation`; for 018, names
-  for `GCGRuleExcelConfigData` and `MatchNewRuleExcelConfigData` fields.
+- [ ] Report to the lead: the catalogue lines for 011 in their partitioned form; for 018, the
+  `GCGRuleExcelConfigData` think time field and confirmation of the `MatchNewRuleExcelConfigData`
+  candidates.
+- [ ] Confirm the `MatchNewRuleExcelConfigData` candidate fields (`IOIILDAEIBE`, `AGHPDAGFGBD`,
+  `LLMLEMBBHAE`) against the 7.2 client before the dungeon pool's rule reads them; locate the
+  monster think time in the 7.2 client and make it the default over `gcg.ai_think_ms`.
 - [ ] `multi.proto`: mp, match and gcg messages; golden tests for the ones carrying `GamePayload`.
 - [ ] `mp.rs`: directory tests with `todo!()`, implement, then the service loop with node status.
 - [ ] `matching/unit.rs` and `pool.rs`: host and guest, expiry, team and card game tests first;

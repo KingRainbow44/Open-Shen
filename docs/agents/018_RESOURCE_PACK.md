@@ -24,9 +24,10 @@ the textmap strings for the GCG system exclusively. Then, an agent can pick at e
 ## Scope
 
 The separate resource pack repository, `Open-Shen-Resources`, named to sit next to
-`Open-Shen-Protocol`: its layout, the pack format specification (format 1), version folders, name maps for obfuscated keys
-and hashed file names, the name index for commands (034), the `Server/` overlay format, the build
-tool that turns raw dumps into a pack, validation, the extraction of card-game text for card authors (076), and licensing and
+`Open-Shen-Protocol`: its layout, the pack format specification (format 1), version folders, name
+maps for obfuscated keys and hashed file names, the name index for commands (034), the scene point
+arrays (041), the `Server/` overlay format, the build tool that turns raw dumps into a pack,
+validation, the extraction of card-game text for card authors (076), and licensing and
 distribution.
 
 Left to other plans: the reader inside the server (`016_RESOURCES_READER`) and the typed tables
@@ -43,6 +44,7 @@ inside Open Shen except the format pin in 016.
 - `061_WATCHER`: `open_shen_player_watcher::handler` and `TriggerMode::Client`, which `validate`
   reads to know the client-mode trigger types.
 - `034_GAME_COMMANDS`: reads the name index through 017's `NameIndex`.
+- `041_WORLD_SCENE_ENTER`: reads the scene point arrays through 017's `ScenePointArrays`.
 - Raw sources, per version: animegamedata2 (7.2.0 `ExcelBinOutput`, `BinOutput`, `TextMap*.json`;
   no Lua), AstaPS-Resource (`Scripts/`, 7.1-era decompiled Lua; `Server/` seeds), and, optionally,
   a maintainer-supplied map data set, obtained into the workspace when the build stage is reached.
@@ -118,6 +120,7 @@ packs/<version>/
   pack.toml
   ExcelBinOutput/<Table>.json
   BinOutput/<Folder>/<file>.json
+  BinOutput/Scene/PointArray/scene<N>_point_array.json
   Index/PathHash.json
   Index/Names/<LANG>.json
   Scripts/{Common,Gadget,Quest,Scene}/...
@@ -283,12 +286,23 @@ when every step passes:
    `LevelEntity`, `Monster`, `Quest`, `Scene/Point`, `Scene/WorldArea` (039), `Talent`,
    `Widget`, `WidgetNew` (072)); `BinOutput/Talk` (57,643 files) and the other folders are left
    out. Rename hashed files from `names/paths.json`; apply `names/binout/<version>/`. Adding a
-   folder is a `format_minor` bump; the five folders after the first list are format 1.1.
+   folder is a `format_minor` bump; the five folders after the first list and
+   `Scene/PointArray` (step 5) are format 1.1.
 4. Build `Index/PathHash.json`, then `Index/Names/` from the excel root's `TextMap/` folder.
 5. Scripts: copy `Scripts/` with CRLF turned into LF (1,733 files in AstaPS-Resource have CR) and
    any BOM stripped; compile every file with Lua 5.4 (`mlua`, same flavour as 019). A file that
    does not compile is left out and listed (two group files in scene 20136 fail with malformed
    numbers). Common modules that are only a TODO stub are counted (189 of 395 in AstaPS-Resource).
+   Scene point arrays come out of the same dump: each `Scene/<N>/scene<N>_point_array.json`
+   (86 scenes, 1,550 arrays in AstaPS-Resource) is written to
+   `BinOutput/Scene/PointArray/scene<N>_point_array.json` under the JSON rules, shape unchanged:
+   an array of `{ pointArrayId, platformPointList: [{ pointId, position, rotation, velocity,
+   time, isReachEvent, rotAxis, rotSpeed, arriveRange }], configPointMap,
+   isMoveToRoutePointOnInit, isSimulateTempRouteByTime }`. These are the files the official
+   server reads per scene (`JsonConfigMgr::loadSceneRoute` parses a scene file whose name holds
+   `point_array` as `ConfigPointArrayList`; `findScenePointArray` looks arrays up by scene and
+   id). The 7.2 dump carries none (its `BinOutput/Scene/Point` holds points only), so they are
+   7.1-era like the scripts; `report.json` counts them (`pointArrays`).
 6. Overlay: start from `overlay/common/`, then for each table in `overlay/<version>/` replace rows
    with the same key and append new ones.
 7. Write `pack.toml` and `report.json`.
@@ -304,6 +318,7 @@ when every step passes:
   "danglingReferences": { "<Table>.<field>": 4 },
   "namesUnresolved": { "MONSTER": 1647 },
   "watcherIdClashes": [ { "id": 70001, "kinds": ["Achievement", "Activity"] } ],
+  "pointArrays": { "scenes": 86, "arrays": 1550 },
   "rowCounts": { "<Table>": 3518 }
 }
 ```
@@ -374,7 +389,7 @@ Initial tables:
 | `ReliquaryMainStatWeight` | `depotId` | community-documented rates (fan-made) | blocked: authored | 055, M4 |
 | `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json`, `GadgetSpawns.json` (fan-made) | seed available; read only behind 049's switch, off by default | 046, 049 |
-| `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; each banner row's `beginTime` and `endTime` are its calendar pack entry (036), which an operator entry replaces | 063 |
+| `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
 | `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
@@ -394,8 +409,9 @@ player level bounds `minLevel` and `maxLevel`, which the seed lacks and which de
 `countRange` is `"a"`, `"a;b"` or a decimal such as `"1.4"`, with the meaning 017's `drop::roll`
 gives it.
 
-Battle pass seasons have no overlay table: their windows exist only as operator entries in
-multi's calendar (064, 036), since no data carries a season window.
+Gacha banner windows and battle pass seasons have no overlay columns or table: their windows exist
+only as operator entries in multi's calendar (063, 064, 036), since no data carries them.
+`ActivitySchedule` is the only pack calendar source.
 
 `MaterialDelete` rows carry the 3.4 columns, `id`, `expireType`, `expireTimeParam` (three
 values), `returnItems` and `roundType`, plus `"source": "Recovered"`; 055 reads them into its
@@ -435,8 +451,8 @@ None.
 
 Produces every table 017 lists. Known gaps for 7.2, recorded in `report.json` and never filled by
 invention: no 7.2 Lua (7.1-era scripts used, with 189 stub common modules), obfuscated excel and
-binout keys without a map entry, monster rows resolving by neither hash nor convention, no gacha
-or schedule source.
+binout keys without a map entry, monster rows resolving by neither hash nor convention, scene
+point arrays only for the scenes the 7.1-era scripts have, no gacha or schedule source.
 
 ## Tests
 
@@ -453,6 +469,7 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `a_convention_match_is_indexed_only_when_the_hash_has_no_file`
 - `a_script_that_does_not_compile_is_excluded_and_reported`
 - `crlf_and_bom_are_normalised_in_scripts`
+- `scene_point_arrays_are_written_under_binout_with_keys_sorted`
 - `version_overlay_rows_replace_common_rows_with_the_same_key`
 - `a_failed_step_leaves_the_previous_output_untouched`
 - `validate_fails_on_a_pack_the_server_reader_rejects`
@@ -479,8 +496,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   keys), `BinOutput/Monster/` (606 hash-named files), `BinOutput/Scene/Point/`.
 - AstaPS-Resource: `README.md` (layout under `resources/`), `Server/` (drop seeds, monster
   mapping), `Scripts/` (decompiled Lua, CRLF files, stub common modules),
+  `Scripts/Scene/<N>/scene<N>_point_array.json` (the scene point arrays),
   `docs/runtime-7.2-update.md`, `docs/runtime-7.2-manifest.json` (a manifest and validation file
   per update, the idea `report.json` follows).
+- hk4e-sources: `hk4e_data/src/json_config_mgr.cpp` (`loadSceneRoute`: point array files per
+  scene; `findScenePointArray`, `findScenePointArrayConfig`).
 - Genshin-Reverse: `genshinre/assetindex.py` (path hash lookups in the client asset index),
   `docs/methods/binconfig-extraction-validation.md` (evidence standard for name map entries).
 - Grasscutter: `src/main/resources/defaults/data/` (hand-authored server data: banners, shop,
@@ -498,7 +518,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [ ] BinOutput step and `Index/PathHash.json`; tests first.
 - [ ] `Index/Names/` from both text map sets, the six kinds in the name index table; tests first
   (034 reads it through 017).
-- [ ] Scripts step with compile check; tests first.
+- [ ] Scripts step with compile check, and the scene point arrays written to
+  `BinOutput/Scene/PointArray/` (041 reads them through 017); tests first.
 - [ ] Overlay merge, including rule 6 directories; seed `VisionLevel`, `DropTable`,
   `DropSubTable`, `DropMaterial`, `MonsterDrop`, `GadgetDropTag`, `MonsterDropTag`,
   `QuestAccept` and `WorldSpawns` (Grasscutter's `Spawns.json` shape) with provenance in

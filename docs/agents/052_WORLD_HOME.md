@@ -96,7 +96,8 @@ crates/open-shen-world-home/src/
   fish.rs          HomeFish, ponds and scene point fish
   frames.rs        HomePictureFrames, HomeCustomFurniture
   visitors.rs      HomeRole, HomeAction, allowed(), admission(), kick()
-  shop.rs          HomeLimitedShop, DjinnSpot, refresh, the three limited shop crossings
+  shop.rs          HomeLimitedShop, DjinnSpot, HomeShopPools, refresh, the three limited shop
+                   crossings
   edit.rs          edit mode state machine
   galleries.rs     home gallery kinds and HomeGroupRecords
   persist.rs       the PersistEntry of every home tag
@@ -470,11 +471,50 @@ pub struct DjinnSpot { pub scene_id: SceneId, pub block: u32, pub index: u32 }
 
 /// Official checkRefreshTime; run on the home's timer and before every shop request.
 pub fn check_refresh(world: &mut World, now: UnixMillis);
+
+/// 030's preset copies `[game.daily] utc_offset_minutes` here; 054's `DailyRules` is player-side.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct HomeWeekClock { pub utc_offset_minutes: i16 }
+
+/// 030's preset builds this from `[game.home] limited_shop_pools`, for packs without the table.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct HomeShopPools { pub rows: Vec<HomeWorldLeastShopRow> }   // level, pool_id, count
+/// The pack's `HomeWorldLeastShopExcelConfigData` rows when it has any, else `fallback`.
+pub fn pool_rows<'a>(tables: &'a HomeTables, fallback: &'a HomeShopPools)
+    -> &'a [HomeWorldLeastShopRow];   // pure
+
+pub struct ShopTime { pub open: UnixMillis, pub close: UnixMillis, pub guest_open: UnixMillis }
+/// Official getShopTime; `params` is `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM`.
+pub fn shop_time(now: UnixMillis, utc_offset_minutes: i16, params: &[u32]) -> ShopTime;   // pure
+/// Official isOpen for `uid` (owner or visitor); `Err` is `HomeLimitedShopClose`.
+pub fn check_open(world: &World, uid: Uid, now: UnixMillis) -> Result<ShopTime, Retcode>;
+/// This period's goods id and bought count, all buyers.
+pub fn goods_list(world: &World) -> Vec<(u32, u32)>;
+
+pub struct BuyPlan {
+    pub goods: u32,
+    pub count: u32,
+    pub cost: Vec<(ItemId, u32)>,    // costItems * count, paid by the buyer
+    pub grant: Vec<(ItemId, u32)>,   // itemID * count, granted to the buyer
+}
+/// Official buyGoods' checks; the seam answers the `cond` quests from the buyer's player side.
+pub fn check_buy(
+    world: &World,
+    uid: Uid,
+    goods: u32,
+    count: u32,
+    now: UnixMillis,
+    quest_finished: &dyn Fn(u32) -> bool,
+) -> Result<BuyPlan, Retcode>;
+/// Adds `count` to the goods' bought count and sends the goods notify to the buyer.
+pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
 ```
 
 - Window and open: 075's rules (`HomeLimitedShopCommon::getShopTime`,
-  `HomeLimitedShopComp::isOpen`), with the owner opening at the open time and a visitor at the
-  guest open time; outside them a request answers `HomeLimitedShopClose`.
+  `HomeLimitedShopComp::isOpen`). `shop_time` computes open, close and guest open from the
+  `HomeWeekClock` offset (the region's daily reset offset, so the week starts with 054's) and
+  the constant; `check_open` lets the owner (`role`) in from the open time and a visitor from
+  the guest open time, until the close; outside them a request answers `HomeLimitedShopClose`.
 - Refresh (official `refreshShopGoods`): when the shop's open time has come and its week start is
   after `last_refresh`, clear `goods` and, for each pool and count of the home level
   (`HomeWorldExcelConfigMgr::findGoodsPoolInfo`, from `HomeWorldLeastShopExcelConfigData` rows
@@ -482,21 +522,27 @@ pub fn check_refresh(world: &mut World, now: UnixMillis);
   (`HomeWorldLimitShopExcelConfigData` `poolID`) by `weight` with 020's `WorldRng`, skipping the
   pool's `pool_record`; when the pool runs short, pick the rest from the whole pool except this
   roll's picks and clear the record, so goods repeat only after the pool is used up. Each pick
-  enters `pool_record`. `HomeWorldLeastShopExcelConfigData` is absent from the 7.2 dump; its rows
-  are recovered from the 7.2 client, else read from the `[home] limited_shop_pools` config
-  (default: AstaPS-Resource's `HomeWorldLeastShopExcelConfigData`), and the in-game check below
-  compares the goods count with the client's shop.
+  enters `pool_record`. The pool rows come from `pool_rows`. `HomeWorldLeastShopExcelConfigData`
+  is absent from the 7.2 dump; its rows are recovered from the 7.2 client into the pack (017's
+  `HomeWorldLeastShopRow { level, pool_id, count }` in `HomeTables`, marked recovered), and while
+  the pack has none the refresh reads the `HomeShopPools` resource, which 030's `WorldPreset`
+  builds from `game.home.limited_shop_pools` (030's `[game.home]`, default: AstaPS-Resource's
+  `HomeWorldLeastShopExcelConfigData`) into every home world. The in-game check below compares
+  the goods count with the client's shop.
 - Merchant spot (official `getWeekendDjinnInfo`, `checkDjinnInfo`,
   `HomeLimitedShopCommon::randomDjinnPos`): per module, one of the `weekend_djinn` positions of
   the module's unlocked blocks, rolled when the module has none or its stored spot no longer
   exists in the arrangement.
-- Requests, each a 032 crossing run in the home world for the sender, owner or visitor:
-  `HomeLimitedShopInfoReq` (times and spot), `HomeLimitedShopGoodsListReq` (this period's goods
-  and bought counts), `HomeLimitedShopBuyGoodsReq { goods, count }`: the goods are in `goods`,
-  `bought + count <= buyLimit` across every buyer of this home, the goods' `cond` holds, then the
-  seam pays `costItems * count` from the buyer (`check_cost`), grants `itemID * count`
-  (`check_grant`, a purchase), adds `count` to `goods`, sends the goods notify to the buyer and
-  reports watcher `HomeLimitedShopBuy` for the buyer (075's buy rule, official `buyGoods`).
+- Requests, each a 032 crossing run in the home world for the sender, owner or visitor, after
+  `check_refresh`: `HomeLimitedShopInfoReq` (`check_open`'s times and the module's spot),
+  `HomeLimitedShopGoodsListReq` (`check_open`, then `goods_list`), `HomeLimitedShopBuyGoodsReq {
+  goods, count }` (075's buy rule, official `buyGoods`): `check_buy` requires `check_open`, the
+  goods in `goods`, `bought + count <= buyLimit` across every buyer of this home and the goods'
+  `cond` for the buyer (every `HOMEWORLD_LIMIT_SHOP_COND_TYPE_QUEST_FINISH` quest answered by
+  `quest_finished`, which 032 answers with 058's `is_quest_finished`), and returns the
+  `BuyPlan`; the seam then runs `check_cost` on `plan.cost` and `check_grant` on `plan.grant` (a
+  purchase), applies `pay`, `apply_buy`, `grant`, and reports watcher `HomeLimitedShopBuy` for
+  the buyer.
 - After a refresh or a spot change, emit `HomeShopRefreshed { owner, refresh, djinn }`, which
   032 routes to 075's `shop::on_refreshed` for the owner's copy (`PlayerHomeLimitedShopBin`).
 
@@ -607,7 +653,8 @@ routes and 075's `AddHomeExp` intent (see "The home world");
 Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangementInfoReq`
 (`validate` with `ArrangementFacts`, `arrangement::apply`), `HomePlantSeedReq`,
 `HomeUpdateFishFarmingInfoReq`, `HomeChangeModuleReq` (module unlocked fact from `HomeUnlocks`),
-`HomeLimitedShopInfoReq`, `HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq` (`shop.rs`).
+`HomeLimitedShopInfoReq` and `HomeLimitedShopGoodsListReq` (`shop::check_open`, `goods_list`),
+`HomeLimitedShopBuyGoodsReq` (`shop::check_buy`, `apply_buy`).
 
 ## Packets
 
@@ -651,7 +698,7 @@ then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` c
 | `HomeworldLevelExcelConfigData` `exp`, `comfortPointLimit` | trust rank, module comfort cap | present |
 | `HomeworldLevelExcelConfigData` `MOJLHFEFMBB` | `deployNpcCount`, companions per module (validation step 9) | present, obfuscated; named through 018's map |
 | `HomeWorldLimitShopExcelConfigData` | limited shop goods (`poolID`, `weight`, `buyLimit`, `cond`, `costItems`) | present (65) |
-| `HomeWorldLeastShopExcelConfigData` | goods count per pool and home level | absent; recovered from the 7.2 client, else `[home] limited_shop_pools` |
+| `HomeWorldLeastShopExcelConfigData` | goods count per pool and home level | absent; recovered from the 7.2 client into the pack, else the `HomeShopPools` resource from `game.home.limited_shop_pools` |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` | merchant gadget, shop window | present |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
 | `ConfigHomeBlock` bounds | position check | not in the dump; recovered from the 7.2 client |
@@ -689,9 +736,12 @@ Unit tests:
   `the_owner_and_allowed_visitors_always_pass_capacity`,
   `an_entering_player_counts_once_toward_capacity`, `admission_refuses_entry_during_edit_mode`.
 - `shop.rs`: `the_shop_refreshes_once_per_period_after_the_open_time`,
+  `shop_time_puts_the_close_in_the_next_week`, `a_now_past_the_close_moves_the_window_a_week_on`,
   `a_roll_picks_the_pool_count_without_repeating_recorded_goods`,
   `a_short_pool_fills_from_the_whole_pool_and_clears_its_record`,
+  `pool_rows_reads_the_config_pools_only_when_the_pack_has_no_rows`,
   `buying_past_the_buy_limit_across_buyers_is_refused`,
+  `a_goods_quest_cond_not_finished_refuses_the_buy`,
   `a_visitor_cannot_buy_before_the_guest_open_time`,
   `the_merchant_spot_is_rerolled_when_its_position_is_gone`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
@@ -794,8 +844,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [ ] `edit.rs` and the seam transaction for arrangement updates with 075.
 - [ ] `spawn.rs` and `groups.rs`.
 - [ ] `visitors.rs` with 033's admission call (`allowed` from `AllowedGuests`).
-- [ ] `shop.rs`: tests, then refresh, spot and the three crossings; recover the pool counts
-  (`HomeWorldLeastShopExcelConfigData`) from the 7.2 client, else ship the config default.
+- [ ] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
+  recover the pool counts (`HomeWorldLeastShopExcelConfigData`) from the 7.2 client into the
+  pack, else ship the config default.
 - [ ] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.

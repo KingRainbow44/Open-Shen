@@ -482,7 +482,7 @@ notifies, then `CityReputationLevelupNotify` or `LevelupCityRsp`.
 | `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id) |
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
-| `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows |
+| `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingClue*` | hunting | present |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
 | `RoutineType`, `RoutineDetail` | routine | present (one type) |
@@ -592,8 +592,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Stage 3 rows; `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`,
   `fishing.rs`, pari search, built now on the 7.1-era group scripts; the pack validation report
   lists the groups these stages need whose scripts are missing.
-- [ ] Add `requestNum`, `requestAcceptNum` and the aranara `type` field to 018's name map (report
-  to 018's owner).
+- [ ] Add `requestNum` (`LBPGCPBMBBK`), `requestAcceptNum` (`OOHICIKJAHN`) and the aranara
+  `type` field to 018's name map (report to 018's owner); confirm the reputation pair's order
+  from the 7.2 client, since both read 3 on every row.
 - [ ] Recover the aranara items' watcher links from the 7.2 data and client; record how, report
   what cannot be recovered.
 - [ ] `persist.rs` per module as each lands; login notifies at the ranks under Packets (report

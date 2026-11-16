@@ -85,8 +85,8 @@ teams (050); the play team entity contents (051); home scenes (052).
 - 039_WORLD_SCENE_CORE also gives `SceneUnlockFacts` (burst rows 4 and 5) and `SpeedSamples`.
 - 053_SCRIPT_LIB: binds `MoveAvatarByPointArray` and `MoveAvatarByPointArrayWithTemplate` to
   `move_avatar_by_point_array` (M5), reading `speed` from the param table.
-- 017_RESOURCES_TABLES and 018_RESOURCE_PACK: a scene point array table (`ScenePointArrays`,
-  name assumed), once its 7.2 source is located.
+- 017_RESOURCES_TABLES and 018_RESOURCE_PACK: the scene point array table `ScenePointArrays`
+  (017), built by 018 from `BinOutput/Scene/PointArray`.
 - 043_WORLD_COMBAT_DAMAGE: the team's last die type and `isRevivableAfterAllDead`, passed to
   `revive_destination` as `TeamDeath` by 032's revive transaction.
 
@@ -650,8 +650,11 @@ pub fn move_avatar_by_point_array(world: &mut World, scene: Entity, mv: PointArr
 
 1. The player of `uid` is in `scene` and has a current avatar on the field; else `FAIL`, logged
    with uid and point array id (official `findPlayer`, `getCurAvatar`).
-2. The scene's point array `point_array_id` (official `JsonConfigMgr::findScenePointArray`) exists
-   and the selected points are neither empty nor past the official length cap; else `FAIL`.
+2. The scene's point array, 017's `ScenePointArrays::get(scene_id, point_array_id)` (official
+   `JsonConfigMgr::findScenePointArray`), exists, each selected id resolves through
+   `PointArray::point(id)` to a `PlatformPoint { point_id, position, rotation, velocity }`, and the
+   selected points are neither empty nor past the official length cap; else `FAIL`. An array id
+   the table lacks answers `FAIL`.
 3. The route runs from the avatar's position through the selected points at `speed` (official
    `PlatformRoute::initByPointArray`), as a base `Route`.
 4. `AvatarFollowRouteNotify { entity_id, route, client_params, start_scene_time_ms, template_id }`
@@ -730,9 +733,10 @@ team change:      SceneTeamUpdateNotify, [disappear (replace), appear (replace)]
 - Scene layouts (`born_pos`, `born_rot`) from the 7.1-era scene Lua through 039; scenes new in 7.2
   have none, so `Born` into them is refused (blocked on data).
 - The burst's world level and avatar data come from shared components, not tables.
-- Scene point arrays for point-array moves: no local source has them (the 7.2 point binout holds
-  points only); blocked on data until 018 locates and normalises them as a 017 table, and until
-  then `move_avatar_by_point_array` answers `FAIL` with a throttled `warn!`.
+- Scene point arrays for point-array moves: 017's `ScenePointArrays`, a `PointArray {
+  point_array_id, platform_point_list: Vec<PlatformPoint> }` per array, from 018's
+  `BinOutput/Scene/PointArray` (the 7.1-era set, 86 scenes; the 7.2 point binout holds points
+  only).
 - `BinOutput/CharacterMiscs/MoveByPointArray/ConfigAvatarMoveByPointArrayData.json` (present in
   7.2, 14 templates): client-side only, not loaded.
 
@@ -905,7 +909,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [ ] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
   cap and the start time (it reads the player's round trip time) from
   `internalMoveAvatarByPointArray`, and the route building from `PlatformRoute::initByPointArray`.
-  Ask 018 to locate the 7.2 scene point arrays; tell 053 the function (M5).
+  Tell 053 the function (M5).
 - [ ] Tell 031, 032 and 033 the final names (`LoginEnter`, `TransferDest`, `CrossWorldTransfer`,
   `begin_arrival`, `TransferFinished`, `is_entering`, `in_own_main_world`, `in_dungeon`) in their
   plans' progress logs: 031 maps `LoginKind` to `LoginEnter`, 033 subscribes to

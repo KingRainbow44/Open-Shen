@@ -68,8 +68,8 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
 
 ## Depends on
 
-- `011_TRANSPORT_BROKER`: `Broker::{request, publish}`, `Rpc`, `Rpc::to`, `Topic`, `Scope`,
-  `Region`, `ServerId`, `BrokerError`, `Context`. Catalogue rows this plan owns:
+- `011_TRANSPORT_BROKER`: `Broker::{request, publish}`, `Rpc`, `Rpc::to`, `PartitionRpc::to`,
+  `Topic`, `Scope`, `Region`, `ServerId`, `BrokerError`, `Context`. Catalogue rows this plan owns:
   `G.sdk.account.create`, `G.sdk.account.set_permissions`, `R.game.{id}.admin.command`,
   `R.game.server.announce`; it adds `R.game.{id}.admin.run` (addressed to one game that
   registered the command) and renames the announce message to `ServerAnnounce` (the client's
@@ -93,39 +93,44 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
   inside one plain node of the caller's set and shares no concrete node with any negated node of
   the caller's set; negated nodes of the granted set are always covered.
 - `028_NODE`: `LocatePlayersReq/Rsp`, `PlayerLocation`, `PlayerPresence`,
-  `KickPlayerReq/Rsp`, `OnlineCountReq/Rsp`, `ListServersReq/Rsp`, `ServerInfo`. Assumed
-  additions: `R.node.player.hold`, `HoldLoginsReq { uid, hold_ms }` to `HoldLoginsRsp { retcode }`,
-  refusing new logins of the uid until it expires (also asked by 029); and the per-server command
-  lists each game reports (`034_GAME_COMMANDS`), read through `R.node.command.servers`,
-  `CommandServersReq { name }` to `CommandServersRsp { repeated uint32 server_ids }`.
+  `KickPlayerReq/Rsp`, `OnlineCountReq/Rsp`, `ListServersReq/Rsp`, `ServerInfo`;
+  `R.node.player.hold`, `HoldLoginsReq { uid, hold_ms }` to `HoldLoginsRsp { retcode }` (`SUCC`,
+  or `ANOTHER_LOGIN` while the uid is online), refusing new logins of the uid until it expires
+  (at most 60 s; a second hold extends it); and the per-server command lists each game reports
+  (`034_GAME_COMMANDS`), read through `R.node.command.servers`, `CommandServersReq { name }` to
+  `CommandServersRsp { retcode, repeated uint32 server_ids }`, lowest id first.
 - `029_DBGATE`: `FindPlayerReq/Rsp`, `PlayerRowSummary`, `LoadPlayerReq/Rsp`,
   `LoadBlocksReq/Rsp`, `ImportPlayerReq/Rsp`, `SaveBlocksReq/Rsp`, `SaveResult`;
   `R.dbgate.block.delete`, `DeleteBlocksReq { uid, block_ids }` to
-  `DeleteBlocksRsp { retcode, removed }`, at most 1000 ids per request, refused while the uid is
-  not held offline; the dead-letter subjects `R.dbgate.offline_op.dead.list` and
+  `DeleteBlocksRsp { retcode, deleted }`, at most 1000 ids per request; dbgate takes the node hold
+  itself first and answers `ANOTHER_LOGIN` (with `deleted` 0) when the uid cannot be held
+  offline; the dead-letter subjects `R.dbgate.offline_op.dead.list` and
   `R.dbgate.offline_op.dead.delete` (015's messages);
   `BanUidReq { uid, until_ms, reason }` on `R.dbgate.player.ban`, `UidReq { uid }` on
   `R.dbgate.player.{unban,delete,reactivate}`, both answered with `UidStandingRsp`. dbgate purges
   deleted players itself after the grace.
 - `036_MULTI_SERVICES`: subjects of the form `R.multi.{part}.*`, where `{part}` is the partition
-  that owns the target uid (the `of_uid` helper 036 exposes from `open-shen-transport`) for a
-  per-uid call and 0 for a region-wide one. Per uid: `AddOfflineOpReq { uid, op, request_id }` on
-  `offline_op.add` (answered `{ retcode, seq, duplicate }`), `SendMailReq` on `mail.send` (uid,
-  title, content, sender, items, expiry, as 036 defines them). Partition 0: `SendGlobalMailReq`
-  (with `created_before_ms`, accounts created at or after it never receive the mail) on
-  `mail.global.send`, `RevokeGlobalMailReq` on `mail.global.revoke`, and the calendar's
-  `activity.calendar.set` and `activity.calendar.remove`, assumed `SetCalendarEntriesReq {
-  repeated CalendarEntryBin entries }` and `RemoveCalendarEntriesReq { repeated CalendarKeyBin
-  keys }` with `CalendarKeyBin { kind, id }`. `CalendarEntryBin` (kind, id, ref_id, window,
-  conditions, payload, origin) and `CalendarKind` (`Activity` 1, `GachaBanner` 2,
-  `BattlePassSeason` 3) are 036's.
+  that owns the target uid for a per-uid call and `PartitionMap::REGION` (0) for a region-wide one,
+  from `open_shen_transport::multi::PartitionMap::{from_servers, of_uid, REGION}`; the router reads
+  the map with `from_servers` over node's server list. Per uid: `AddOfflineOpReq { uid, op,
+  request_id }` on `offline_op.add` (answered `{ retcode, seq, duplicate }`), `SendMailReq` on
+  `mail.send` (uid, title, content, sender, items, expiry, as 036 defines them). Partition 0:
+  `SendGlobalMailReq` (with `created_before_ms`, accounts created at or after it never receive the
+  mail) on `mail.global.send`, `RevokeGlobalMailReq` on `mail.global.revoke`, and the calendar's
+  `activity.calendar.set` and `activity.calendar.remove` with `SetCalendarEntriesReq { repeated
+  CalendarEntryBin entries }` and `RemoveCalendarEntriesReq { repeated CalendarKeyBin keys }` (both
+  answered `{ retcode, revision }`), where `CalendarEntryBin { kind, id, ref_id, begin_ms, end_ms,
+  repeated EntryConditionBin conditions, bytes payload, origin }`, `EntryConditionBin { uint32
+  kind, repeated uint32 params }`, `CalendarKeyBin { kind, id }` and `CalendarKind` (`Activity` 1,
+  `GachaBanner` 2, `BattlePassSeason` 3).
 - `064_FEATURE_SHOP`: `grant_product(world, player, Product)`, run by 034's executor for
   `GrantProductOp`; purchases are granted by admin command only.
 - `015_SAVE_FORMAT`: `OfflineOp { grant_items, audit_result, charge_back }`, `GrantItems`,
   `AuditResult { kind, content, pass }` with `AuditKind` (054's op), `ChargeBack { currency,
   amount, reason }` (055's op), the dead-letter messages `ListDeadOfflineOpsReq/Rsp`,
-  `DeadOfflineOp`, `DeleteDeadOfflineOpReq/Rsp`, and the replay order. `ItemCount` comes from
-  010's shared internal package.
+  `DeadOfflineOp`, `DeleteDeadOfflineOpReq/Rsp`, and the replay order.
+- `010_INTERNAL_MESSAGES`: `ItemCount` from the common package `open_shen.common`
+  (`open_shen/common.proto`, crate `open-shen-common`).
 - `006_PROTOBUF_RUNTIME`: `Message::to_json` (unknown fields as base64), for showing a parked op.
 - `026_GATE_SESSION`: `R.gate.{id}.proto.remap`, `R.gate.{id}.proto.clear_remaps` and
   `R.gate.{id}.proto.load_schema` with `ProtoRemapReq/Rsp`, `ProtoClearRemapsReq/Rsp` and
@@ -133,9 +138,12 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
   `load_schema` on one gate.
 - `058_QUEST_CORE`: `report_live`, `render_text`, `render_json`, run by the game (034's
   executor) for `QuestReportOp`; `force` on a quest accept is 058's `Gate::Skip`.
-- `062_FEATURE_ACTIVITY`, `063_FEATURE_GACHA`, `064_FEATURE_SHOP`: what an entry's `ref_id`,
-  `conditions` and `payload` mean for their calendar kinds; on an `Activity` entry the
-  conditions are 062's `open_conds` (`ActivityCondItem` type code and params, all must hold).
+- `062_FEATURE_ACTIVITY`, `063_FEATURE_GACHA`, `064_FEATURE_SHOP`: what a calendar entry means
+  for their kinds: an `Activity` entry's schedule id, activity and conditions (062, every one must
+  hold), a `GachaBanner` entry's banner schedule id, `GachaBanner` row, conditions and
+  `BannerOverridesBin` payload (063), and a `BattlePassSeason` entry's season id and
+  `BattlePassScheduleExcelConfigData` row (064). Condition kinds are 017's `NewActivityCondType`
+  codes for both kinds that take them.
 - `034_GAME_COMMANDS`: executes `AdminCommandReq` and `RunCommandReq` on game servers.
 - `022_SERVER_FACADE`: `AdminConfig` under `[admin]`, `pub async fn run(config, broker,
   shutdown)`, `bootstrap::main` for both binaries' exit codes.
@@ -190,7 +198,7 @@ and prost stay in `open-shen-admin-api`.
 syntax = "proto3";
 package open_shen.transport;
 
-import "shared.proto";       // ItemCount, from 010's shared internal package
+import "open_shen/common.proto";   // ItemCount (010)
 import "offline_op.proto";   // AuditResult, ChargeBack (015)
 
 message CallerInfo {
@@ -201,7 +209,7 @@ message CallerInfo {
   }
 }
 
-message GrantItemsOp { repeated ItemCount items = 1; }
+message GrantItemsOp { repeated open_shen.common.ItemCount items = 1; }
 // scene_id 0: the current scene
 message TeleportOp { uint32 scene_id = 1; float x = 2; float y = 3; float z = 4; }
 enum SpawnKind { SPAWN_KIND_NONE = 0; SPAWN_KIND_MONSTER = 1; SPAWN_KIND_GADGET = 2; }
@@ -218,7 +226,7 @@ message OnlineCountOp {}
 message AnnounceOp { string text = 1; uint32 seconds = 2; }
 message SendMailOp {
   string title = 1; string content = 2; string sender = 3;
-  repeated ItemCount items = 4; uint32 expire_days = 5;
+  repeated open_shen.common.ItemCount items = 4; uint32 expire_days = 5;
 }
 message CustomOp { string name = 1; repeated string args = 2; }
 enum ProductKind { PRODUCT_KIND_NONE = 0; PRODUCT_KIND_MCOIN = 1; PRODUCT_KIND_CARD = 2; }
@@ -448,7 +456,9 @@ parses the line with its registry, checks the carried permissions, then calls `r
 
 Multi subjects take the `R.multi.{part}.*` form: `SendMail`, an offline `GrantItems`,
 `AuditResult`, `ChargeBack` and a dead-letter replay go to the partition that owns the target
-uid (036's `of_uid`); global mail and calendar entries go to partition 0. Global mail carries
+uid (`PartitionMap::of_uid`); global mail and calendar entries go to `PartitionMap::REGION`.
+The map comes from `PartitionMap::from_servers` over node's server list, and each route is
+011's `PartitionRpc::to(&scope, part.0)`. Global mail carries
 `created_before_ms`; the router sets it to the send time when the caller leaves it 0, so accounts
 created later never receive the mail (036's official filter).
 
@@ -458,14 +468,20 @@ back as this offline op, so an offline or moved player still gets it). The servi
 with `admin.player.audit` and calls `RunOp` with `audit_result`. `ChargeBack` takes a currency's
 item id and an amount and leaves `reason` 0; 055's handler takes it even past zero into debt.
 
-Calendar entries: `set_calendar_entries` sends one `SetCalendarEntriesReq` to partition 0 with
-every entry's `origin` set to operator, replacing an entry with the same kind and id. The kinds
-are 036's: `Activity` (id the schedule id, ref_id the activity id, conditions 062's `open_conds`),
-`GachaBanner` (id the banner schedule id, ref_id 063's banner row, payload 063's banner
-overrides or empty) and `BattlePassSeason` (id the battle pass schedule id, ref_id 064's battle
-pass schedule row). The router checks only `begin < end` and a known kind, as multi does;
-conditions and payloads are checked by the game crate that owns the kind.
-`remove_calendar_entries` removes by kind and id.
+Calendar entries: `set_calendar_entries` sends one `SetCalendarEntriesReq` to partition 0;
+multi sets each entry's `origin` to operator and replaces an entry with the same kind and id.
+The kinds are 036's `CalendarKind`:
+
+| Kind | `id` | `ref_id` | Conditions | Payload |
+|---|---|---|---|---|
+| `Activity` | activity schedule id | activity id | 062's | none |
+| `GachaBanner` | banner schedule id (`gacha_schedule_id`) | `GachaBanner` row | 063's | 063's `BannerOverridesBin`, or empty for the row's lists |
+| `BattlePassSeason` | season id | `BattlePassScheduleExcelConfigData` row | none | none |
+
+The router checks what multi checks, `begin < end` and a known kind, and passes conditions and
+payload through untouched; the game crate that owns the kind checks the rest when it applies the
+calendar, logging and skipping an entry it cannot use. `remove_calendar_entries` removes by kind
+and id.
 
 Dead-letter list (015's parked offline ops, served by dbgate):
 
@@ -491,10 +507,12 @@ protocol repository.
 Grant guard (`check_grant`): `set_permissions` and `replace_permissions` first require
 `held.covers(&new_set)` (for a bulk replace, the `to` set). A miss is `PermissionDenied` naming
 the first uncovered node, audited like any refusal. Denials in the new set never need cover,
-since they only take power away. A console caller holds what 034 gives the console.
+since they only take power away. A console caller holds what 034 gives the console. Besides the
+gRPC methods, 034's chat and stdin `permission` command (node `admin.account.permissions`) calls
+`set_permissions` and `replace_permissions`.
 
-Cross-region: when `region` names another region, every call uses `Rpc::to(Scope::Region(r))`
-(011); sdk calls are global already.
+Cross-region: when `region` names another region, every call uses `Rpc::to(Scope::Region(r))`,
+or `PartitionRpc::to` with that scope for multi (011); sdk calls are global already.
 
 Timeouts: the broker's 5 s per hop; `NoResponders` maps to `Unavailable(service)`, `Timeout` to
 `Timeout(service)`, `Remote { status: BadRequest }` to `BadArgument`, other remote failures to
@@ -533,7 +551,8 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 5. `block.load` pages for stored block versions, then `block.save` in groups of 16 with each
    block at `stored + 1` (1 when new).
 6. Blocks stored for the uid but absent from the export are removed with
-   `R.dbgate.block.delete { uid, block_ids }`, at most 1000 ids per request, so the import
+   `R.dbgate.block.delete { uid, block_ids }`, at most 1000 ids per request (dbgate renews the
+   hold itself; `ANOTHER_LOGIN` is `BadArgument("player must be offline")`), so the import
    replaces the whole player. A failure
    here is `Internal("import wrote the export but left <n> old blocks")` and the operator reruns
    the import, which is idempotent at this step.
@@ -572,7 +591,7 @@ pub fn required_nodes(caller: &Caller, op: &AdminOp, target: Option<Uid>) -> Vec
 | uid ban, unban | `admin.player.ban` |
 | player delete, reactivate | `admin.player.delete` |
 | global mail send, revoke | `admin.mail.global` |
-| calendar entry set, remove | `admin.activity.calendar` |
+| calendar entry set, remove (activity, gacha banner and battle pass kinds) | `admin.activity.calendar` |
 | protocol remap, clear remaps | `admin.proto.remap` |
 | protocol schema load | `admin.proto.schema` |
 | run a command line | `admin.run`, then the command's own nodes |
@@ -590,8 +609,10 @@ Every router method ends with one line and one row:
 info!(target: "audit", caller = %caller, op = name, region = %region, target = ?uid,
       outcome = %outcome);   // "ok", or the AdminError's display
 
-/// Sends `AppendAuditReq` to sdk; a failure logs `warn!` with the entry and never fails the op.
-pub async fn record(broker: &Broker, entry: AuditEntry);
+impl AdminRouter {
+    /// Sends `AppendAuditReq` to sdk; a failure logs `warn!` with the entry and never fails the op.
+    pub async fn audit(&self, entry: AuditEntry);
+}
 ```
 
 - The row goes to sdk's `admin_audit` table (023) over `G.sdk.audit.append`: one global table
@@ -601,7 +622,7 @@ pub async fn record(broker: &Broker, entry: AuditEntry);
   frontend's reply never precedes its row; the broker's 5 s timeout bounds the wait.
 - Refusals by a frontend's permission check, and commands a frontend runs without the router
   (034's local commands), are logged and written to the audit table the same way, by the
-  frontend through `record`, before it replies. Passwords and blobs never appear; `CreateAccount` records the
+  frontend through `AdminRouter::audit`, before it replies. Passwords and blobs never appear; `CreateAccount` records the
   username only, and a setting's value is not copied into `outcome`.
 - Reading is `list_audit` (`admin.audit.read`), newest first, filtered by time range, caller and
   target uid.
@@ -666,7 +687,7 @@ message GlobalMailReply { uint32 id = 1; }
 message RevokeGlobalMailRequest { string region = 1; uint32 id = 2; }
 enum CalendarKind { CALENDAR_KIND_UNSPECIFIED = 0; CALENDAR_KIND_ACTIVITY = 1;
   CALENDAR_KIND_GACHA_BANNER = 2; CALENDAR_KIND_BATTLE_PASS_SEASON = 3; }   // 036's codes
-message CalendarCondition { uint32 kind = 1; repeated uint32 params = 2; }
+message CalendarCondition { uint32 kind = 1; repeated uint32 params = 2; }   // NewActivityCondType
 message CalendarEntry { CalendarKind kind = 1; uint32 id = 2; uint32 ref_id = 3;
   uint64 begin_at_ms = 4; uint64 end_at_ms = 5; repeated CalendarCondition conditions = 6;
   bytes payload = 7; }
@@ -930,8 +951,10 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   mail global send <title> <content> [--item ID:COUNT]... [--begin T] [--end T]
                    [--created-before T]                           default: the send time
   mail global revoke <id>
-  activity calendar set (activity|banner|battle-pass) <id> <ref_id> <begin> <end>
-                        [--cond KIND:P,...]... [--payload FILE]
+  activity calendar set activity <schedule_id> <activity_id> <begin> <end> [--cond KIND:P,...]...
+  activity calendar set banner <schedule_id> <banner_id> <begin> <end> [--cond KIND:P,...]...
+                               [--payload FILE]
+  activity calendar set battle-pass <season_id> <schedule_row> <begin> <end>
   activity calendar remove (activity|banner|battle-pass) <id>
   offline-op dead list [--uid U] [--limit N]
   offline-op dead show <uid> <seq>
@@ -953,9 +976,11 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   PEM certificate such as the admin server's generated `cert.pem`. An `http://` endpoint whose
   host is not a loopback address is refused as a usage error (exit 2) before any connection, so
   the CLI never sends a token in clear across a network.
-- `--cond KIND:P,...` is one condition, a type code and its params (062's `ActivityCondItem`
-  codes on activity entries); every condition must hold. `--payload FILE` sends the file's bytes
-  as the entry's payload unchanged.
+- `--cond KIND:P,...` is one condition of an activity or banner entry, a `NewActivityCondType`
+  code and its params (062's and 063's kinds); every condition must hold.
+- `--payload FILE` is a banner entry's payload, the encoded bytes of 063's `BannerOverridesBin`
+  sent as is (`protoc --encode=open_shen.feature_gacha.BannerOverridesBin` writes it from text);
+  without it the payload is empty and the banner keeps its row's lists.
 - The password for `account create` is one line read from stdin (`printf '%s\n' "$PW" |
   open-shen-cli account create alice`), never an argument.
 - `--output text` prints one line per result (`uid  nickname  level  version`), op output lines
@@ -1020,6 +1045,7 @@ Unit tests:
   `global_mail_without_created_before_gets_the_send_time`,
   `calendar_set_carries_kind_id_ref_window_conditions_and_payload`,
   `a_calendar_entry_with_begin_after_end_is_bad_argument`,
+  `an_unspecified_calendar_kind_is_bad_argument`,
   `a_custom_op_goes_only_to_a_game_that_registered_it`,
   `a_custom_op_for_a_game_without_the_command_is_unknown_command_naming_the_game`,
   `audit_result_and_charge_back_are_appended_through_the_uids_partition`,
@@ -1037,6 +1063,7 @@ Unit tests:
   `clear_maintenance_puts_an_empty_value`,
   `replace_permissions_is_refused_when_the_caller_does_not_cover_the_new_set`,
   `every_op_appends_one_audit_row_with_its_outcome`,
+  `a_frontend_refusal_is_recorded_through_audit`,
   `an_audit_append_failure_does_not_fail_the_op`.
 - Import: `import_into_another_uid_is_refused`, `import_of_an_online_player_is_refused`,
   `import_after_the_save_changed_is_stale`, `imported_blocks_are_written_one_version_up`,
@@ -1107,8 +1134,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   while a player is in the world; the event appears in the events menu without a restart, and
   `activity calendar remove activity <schedule_id>` closes it. With `--cond` naming a player level
   above the player's, it stays closed.
-- [ ] **In-game:** `activity calendar set banner <schedule_id> <row> <now> <in a week>`; the wish
-  menu shows the banner without a restart.
+- [ ] **In-game:** `activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`;
+  the wish menu shows the banner without a restart.
 - [ ] **In-game:** make an offline op fail to apply (015's in-game check), then
   `offline-op dead list`, `offline-op dead show`, and `offline-op dead replay` after fixing the
   cause; the next login applies it and the list no longer shows it.

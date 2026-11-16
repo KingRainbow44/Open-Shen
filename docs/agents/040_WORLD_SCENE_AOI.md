@@ -67,7 +67,9 @@ eye point and a player's vision types (053); client gadgets that join their owne
   members of a group with a vision type before they are placed, and calls the region vision type
   functions for regions with a `vision_type_list`.
 - 053_SCRIPT_LIB: the eye point and group vision type bindings, which call the functions below
-  with `EyePointSpec` built from 046's regions.
+  with `EyePointSpec` built from 046's regions: the small region spawned in the frame's group, the
+  big region by config id in the same group.
+- 046_WORLD_GROUP: clears an eye point whose current avatar leaves its big region (below).
 - 041_WORLD_SCENE_ENTER: `OnField` for a player's background avatars.
 - 030_GAME_RUNTIME: the `/metrics` endpoint `AoiStats` is exported on.
 
@@ -356,8 +358,8 @@ pub struct EyeRegion {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EyePointSpec {
     pub region: EyeRegion,
-    /// The related big region (official `Group::createDummyRegion` when not spawned).
-    pub big_region: EyeRegion,
+    /// Config id of the related big region in `region.group_id`; never spawned (official dummy).
+    pub big_region: ConfigId,
     pub stream: EyeStream,
     pub fix_lod_level: i32,     // -1: none
 }
@@ -381,6 +383,10 @@ pub fn eye_point(world: &World, player: Entity) -> Option<&PlayerEyePoint>;
 `SetPlayerEyePointLOD(small, big, lod)` is `Stream` with that level (all three through official
 `SetPlayerEyePointImpl`), and `ClearPlayerEyePoint(region)` clears by the region's entity.
 
+- Both regions reach `set_eye_point` (official `SetPlayerEyePointImpl` passes the spawned small
+  region and a dummy built from the big region's config, `Group::createDummyRegion`). The eye sits
+  at the small region and the notify describes only it (official `createPlayerEyePoint`,
+  `notifyEyePointState`); the big region is the area the current avatar must stay in.
 - `set_eye_point` (official `PlayerViewMgr::setEyePoint`): an eye point from the same region
   already set changes nothing. Otherwise the earlier one is cleared, an `EyePoint` entity
   (`Visibility::Hidden`, `AuthorityRule::Owner`) spawns at the region's position, the player gets
@@ -392,6 +398,10 @@ pub fn eye_point(world: &World, player: Entity) -> Option<&PlayerEyePoint>;
 - `clear_eye_point` (official `clearEyePoint`): only when the current eye point's region is
   `region`; despawns the eye entity, sends the notify with `is_use_eye_point: false`, and returns
   eye and anchor to the current avatar. A scene change clears it without a notify.
+- The eye point is cleared, with the notify, once the player has no current avatar, the current
+  avatar is not in the scene, or the avatar stands outside the big region (official
+  `PlayerViewMgr::onTimer`, from `Scene::onTimer`). `update_sight` checks the first two for each
+  player with `PlayerEyePoint`; the big region test is 046's, since region shapes live there.
 - Official keeps a feature switch (`FeatureSwitchMgr::isEyePointAsEyeClosed`) that leaves the view
   on the avatar while the notify still goes out; Open Shen has the eye point always act as the
   eye, the switch's default.
@@ -590,7 +600,8 @@ Unit tests:
   `clearing_the_eye_point_returns_to_the_avatar`,
   `setting_the_same_region_again_changes_nothing`,
   `clearing_with_another_region_keeps_the_eye_point`,
-  `set_and_clear_send_the_eye_point_state_notify`, `a_scene_change_clears_the_eye_point`.
+  `set_and_clear_send_the_eye_point_state_notify`, `a_scene_change_clears_the_eye_point`,
+  `a_player_without_a_current_avatar_loses_the_eye_point_with_a_notify`.
 - `group_vision.rs`: `the_default_set_holds_one`, `add_and_del_change_only_the_own_set`,
   `the_final_set_unites_own_and_region_sets`, `leaving_a_region_drops_its_types`,
   `a_member_with_a_vision_type_is_seen_only_with_it`,
@@ -646,11 +657,12 @@ spawn command to have entities to see):
   `entitiesEnterPlayerSightRange`, `getViewingPlayers`), `gameserver/src/entity/entity.cpp`
   (`Entity::notifyLastMotionInfo`), `gameserver/src/entity/entity_sight_group.cpp`,
   `gameserver/src/scene/player_view_mgr.cpp` (`setEyePoint`, `clearEyePoint`,
-  `notifyEyePointState`, the eye-prop guard, `setGroupVisionTypeSet`, `addGroupVisionTypeSet`,
+  `notifyEyePointState`, `onTimer`, the eye-prop guard, `setGroupVisionTypeSet`, `addGroupVisionTypeSet`,
   `delGroupVisionTypeSet`, `resetGroupVisionTypeSet`, `calcFinalGroupVisionTypeSet`,
   `isContainGroupVisionType`), `gameserver/src/script/script_lib.cpp` (`SetPlayerEyePointImpl`
   and its three callers, `ClearPlayerEyePoint`, the four group vision type functions),
-  `gameserver/src/entity/entity_mgr.cpp` (`createPlayerEyePoint`),
+  `gameserver/src/entity/entity_mgr.cpp` (`createPlayerEyePoint`), `gameserver/src/group/group.cpp`
+  (`createDummyRegion`),
   `gameserver/src/scene/visitor.cpp`,
   `hk4e_data/src/hk4e_design_config.cpp` (`findGridWidth`, `findVisionRange`, six levels),
   `gameserver/src/scene/player_world_scene.cpp` (`initLoadGroup`).
@@ -676,10 +688,9 @@ spawn command to have entities to see):
 - [ ] `view.rs`: `diff_views` and `can_see` tests, then implementation.
 - [ ] `batch.rs`: `appear_extras` tests, then the push helpers and `ViewHooks`; switch 039's
   spawn and despawn to them.
-- [ ] `eye.rs`: tests, then eye points and `PlayerEyePointStateNotify`; copy the eye-prop guard
-  from `player_view_mgr.cpp`, and confirm in `createPlayerEyePoint` and `notifyEyePointState`
-  that the eye sits at the small region and the notify describes it (the big region is only
-  kept), else follow the source. Hand 053 the `EyePointSpec` shape (M6).
+- [ ] `eye.rs`: tests, then eye points, `PlayerEyePointStateNotify` and the `onTimer` clears;
+  copy the eye-prop guard from `player_view_mgr.cpp`. Hand 053 the `EyePointSpec` shape and 046
+  the big region check (M6).
 - [ ] `group_vision.rs`: tests, then the sets, the `can_see` filter and the recompute trigger;
   tell 046 about `GroupVisionType` and the region functions, and 053 about the four bindings (M6).
 - [ ] `system.rs`: world-level tests, then `update_sight`, `recompute_view`, `viewers_of`,

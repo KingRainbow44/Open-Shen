@@ -41,7 +41,9 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
 - `003_TYPES`: `GroupId`, `ConfigId`, `MonsterId`, `Uid`, `SceneId`.
 - `039_WORLD_SCENE_CORE`: `players_in_scene(&World, Entity) -> Vec<Uid>`, the scene's
   `PausableClock`. 041: `CurrentAvatar` and the player's `Entering` destination.
-- `050_WORLD_DUNGEON`: the scene's dungeon type (`DUNGEON_EFFIGY`, `DUNGEON_CHAR_AMUSEMENT`).
+- `050_WORLD_DUNGEON` inserts this crate's `SceneDungeonType` (below) on a dungeon scene at
+  `enter`. world-dungeon sits above world-group, so this crate defines the component and reads
+  nothing of 050.
 - `043_WORLD_COMBAT_DAMAGE` events: `AvatarDied { uid, avatar: Guid, die_type, scene: Entity,
   killer }` (both `DownLess` and `DieLess`: the server cannot tell a downed avatar from a dead
   one), `AvatarBeaten { uid, scene, avatar, attacker }`, `CreatureDamaged { target, attacker,
@@ -58,7 +60,8 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
 
 ```
 crates/open-shen-world-group/src/challenge/
-  mod.rs       ChallengeSlots, Challenge, ChallengeState, begin, finish, can_unload, api fns
+  mod.rs       ChallengeSlots, Challenge, ChallengeState, SceneDungeonType, begin, finish,
+               can_unload, api fns
   kind.rs      ChallengeType, CondKind, compose (type -> conditions with their params)
   cond.rs      Cond, CondRole, CondInput, Cond::apply (pure), Cond::progress
   timer.rs     challenge timers on the scene clock
@@ -230,6 +233,10 @@ pub struct ChallengeId(pub u32);      // DungeonChallengeConfigData id
 #[derive(Component, Default)]
 pub struct ChallengeSlots(BTreeMap<ChallengeIndex, Challenge>);
 
+/// On a dungeon scene: the dungeon row's `type` (`DUNGEON_EFFIGY`, ...); 050 inserts it at `enter`.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct SceneDungeonType(pub Arc<str>);
+
 pub struct Challenge {
     pub index: ChallengeIndex,
     pub id: ChallengeId,
@@ -334,8 +341,9 @@ when a player stops viewing every member of the group (a teleport, walking out o
 the scene or the world):
 
 - `remaining == 0`, the group's last viewer left: every challenge of the group finishes `Fail` with
-  `AllViewersLeft`, except in a dungeon of type `DUNGEON_EFFIGY` or `DUNGEON_CHAR_AMUSEMENT` when
-  the player is not transferring to another scene; there nothing finishes.
+  `AllViewersLeft`, except when the scene's `SceneDungeonType` is `DUNGEON_EFFIGY` or
+  `DUNGEON_CHAR_AMUSEMENT` and the player is not transferring to another scene; there nothing
+  finishes. A scene without `SceneDungeonType` (the open world) takes the first rule.
 - Otherwise each running child challenge whose row sets
   `isSettleWhenAllRelatedPlayerExitSightAsChild`, and for which `uid` is the last of its begin-time
   viewers still viewing the group, finishes `Fail`; every other challenge keeps running.

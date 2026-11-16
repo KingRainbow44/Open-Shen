@@ -50,11 +50,11 @@ with primogems, which the client does through the shop (`064_FEATURE_SHOP`).
   Entity, &[ItemCount], ActionReason) -> GrantReport`, `item::check_grant(&World, Entity,
   &[ItemCount]) -> Result<(), Retcode>` (bag room, `ITEM_EXCEED_LIMIT`), `ActionReason::GACHA`.
 - 056_PLAYER_AVATAR: `avatar::by_id`, `avatar::obtain(.., ActionReason::GACHA)` for an avatar not
-  yet owned, and for duplicates `avatar::duplicate_items(&ResourcePack, AvatarId, constellations:
-  u32) -> Vec<ItemCount>` (056's rule: the constellation item, or one Masterless Stella Fortuna,
-  item 104300, in its place for a five-star at six constellations or more) with
-  `avatar::talent_count(&World, Entity) -> u32`. An avatar id passed to `item::grant` is unknown
-  to 055, so avatars never go through `grant`.
+  yet owned, and for duplicates `avatar::duplicate_item(&ResourcePack, AvatarId, talents: u32)
+  -> Option<ItemCount>` (056's rule: the constellation item below six constellations, one
+  Masterless Stella Fortuna, item 104300, for a five-star at six or more, `None` for a four-star at
+  six or more) with `avatar::talent_count(&World, Entity) -> u32`. An avatar id passed to
+  `item::grant` is unknown to 055, so avatars never go through `grant`.
 - 036_MULTI_SERVICES: the calendar's `CalendarEntry` of kind `CalendarKind::GachaBanner` (`id`
   the banner schedule id, `ref_id` the `GachaBanner` row, `begin`, `end`, `conditions`, `payload`
   this crate's `BannerOverridesBin`), set by operators through `activity.calendar.set`, fetched
@@ -70,8 +70,13 @@ with primogems, which the client does through the shop (`064_FEATURE_SHOP`).
 - 029_DBGATE and 011: `R.dbgate.gacha.append` (`AppendGachaRecordsReq`) and
   `R.dbgate.gacha.list` (`ListGachaRecordsReq { uid, gacha_type, page, size, since_ms }`); 014 owns
   the `gacha_record` DDL as migration `0005_gacha_record.sql` and `gacha_records(.., since, ..)`.
-- 024_SDK_ENDPOINTS: the history page and the `[sdk] gacha_history_days` key that configures this
-  plan's history window.
+- 024_SDK_ENDPOINTS: the history page `GET /gacha/record` (endpoint 37) and the
+  `[sdk] gacha_history_days` key that configures this plan's history window.
+- 077_CLIENT: the `BrowserLoadUrl` rewrite that moves an absolute web view URL onto the client's
+  configured origin, which the seeded `recordUrl` relies on.
+- 007_PROTOBUF_COMPILER, 009_PROTO_V72: `open_shen_proto::client_codes(version) -> &'static
+  [ClientCode]` and `ClientCode { family, name, code }`, read with `"v72"` and family
+  `"gacha_type"` for the chronicled wish code.
 - 061_WATCHER: `player_watcher::report(&mut World, Entity, WatcherTriggerType, param: u32,
   delta: u32)` with `WatcherTriggerType::GachaNum` (`TRIGGER_GACHA_NUM`).
 
@@ -133,8 +138,10 @@ impl PityKey { pub fn of(gacha_type: GachaType) -> Self; }
 ```
 
 The 7.2 chronicled wish has no 3.4 type code; its code is recovered from the 7.2 client's gacha
-type enum by static analysis and recorded with the 7.2 version in the protocol repository (009),
-and its banners are refused at load until then.
+type enum by static analysis, written in Open-Shen-Protocol's `v72/client_codes.toml` with how it
+was read (009), and read from `open_shen_proto::client_codes("v72")`, family `"gacha_type"`,
+matched by the client enum member name. Its banners are refused at load while that file has no
+entry for it.
 
 ### Banners
 
@@ -348,9 +355,10 @@ handler:
    logs `error!` naming the banner; nothing was paid yet.
 3. Apply: `pay`; then for each pull in order: for an avatar, `avatar::by_id` decides. Not owned:
    `avatar::obtain`, and `is_gacha_item_new` is set. Owned: `item::grant` of
-   `avatar::duplicate_items(pack, id, talent_count)`, shown as the transfer items: the
-   constellation item, or for a five-star at six constellations or more one Masterless Stella
-   Fortuna (item 104300) instead (056's rule, from `CONST_VALUE_RARE_GROWTH_PARAM`). For a weapon,
+   `avatar::duplicate_item(pack, id, talent_count)`, shown as the transfer item: the
+   constellation item, for a five-star at six constellations or more one Masterless Stella
+   Fortuna (item 104300) instead, and for a four-star at six or more nothing, leaving only its
+   token items (056's rule, from `CONST_VALUE_RARE_GROWTH_PARAM`). For a weapon,
    `grant` of the weapon. Token items (starglitter, stardust) are this crate's: they come from
    `GachaTokenDrop` by rarity, kind and outcome and are granted in the same call. Each pull is
    checked after the previous one was granted, so two copies
@@ -393,13 +401,14 @@ The game executes it as one `R.dbgate.gacha.append` request (`AppendGachaRecords
 014's `gacha_record (uid, gacha_type, seq, schedule_id, item_id, at)` table (migration
 `0005_gacha_record.sql`), fire and forget with a `warn!` on failure: records are informational, the
 pulls are already in the save. Records are kept for ever; nothing trims them. The page behind
-`gacha_record_url` (sdk, 024) verifies the client's authkey with `G.sdk.authkey.verify` (023), which
-yields the uid and region, and asks that region's dbgate `R.dbgate.gacha.list`
-(`ListGachaRecordsReq { uid, gacha_type, page, size, since_ms }`, 029 clamps `size` to 20), with
-`since_ms` set to now minus this plan's history window: six months by default, as the official page
-shows, configured as 024's `[sdk] gacha_history_days` (default 180; 0 shows everything). The window
-only limits what the page lists; dbgate never deletes a record for its age, only the player purge
-does. Records are not part of the player save.
+`gacha_record_url` is `GET /gacha/record` on the sdk origin (024, endpoint 37); it reads the
+`authkey`, `gacha_type` and `page` the client appends, verifies the client's authkey with
+`G.sdk.authkey.verify` (023), which yields the uid and region, and asks that region's dbgate
+`R.dbgate.gacha.list` (`ListGachaRecordsReq { uid, gacha_type, page, size, since_ms }`, 029 clamps
+`size` to 20), with `since_ms` set to now minus this plan's history window: six months by default,
+as the official page shows, configured as 024's `[sdk] gacha_history_days` (default 180; 0 shows
+everything). The window only limits what the page lists; dbgate never deletes a record for its age,
+only the player purge does. Records are not part of the player save.
 
 ```rust
 #[derive(Clone, Debug)]
@@ -516,6 +525,13 @@ Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has n
 `radiance` is absent on every rule but the character event banners'; its values are seeded with
 the rest.
 
+`recordUrl` is seeded as `http://localhost:8080/gacha/record`, an absolute URL whose path is the
+sdk's history page (024, endpoint 37): the patched client's `BrowserLoadUrl` rewrite (077) moves
+any absolute URL onto its configured origin, so the web view opens `{base}/gacha/record` and
+appends `authkey`, `authkey_ver`, `sign_type`, `lang` and the banner's `gacha_type`. `probUrl` is
+seeded empty: 024 owns the details page behind `gacha_prob_url` and does not design it yet (its
+open question 1).
+
 The feature is blocked until the pack repository seeds these tables, and a banner opens only
 once an operator adds its calendar entry; until then `GetGachaInfoReq` answers an empty list and
 the wish menu shows no banner.
@@ -555,6 +571,7 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_wish_without_enough_fates_charges_nothing`,
   `two_copies_of_one_avatar_in_a_ten_pull_give_one_avatar_and_one_constellation_item`,
   `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`,
+  `a_four_star_duplicate_at_six_constellations_gives_only_token_items`,
   `a_radiance_pull_sets_make_win_50_50`,
   `a_wish_pushes_one_append_intent_with_items_in_pull_order`.
 - `history.rs`: `get_authkey_pushes_one_issue_intent`,

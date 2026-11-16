@@ -198,10 +198,14 @@ A lock covers every file of its `proto/` directory, so no file can sit outside o
 
 - `crates/open-shen-transport/proto/schema.lock`: `envelope.proto` (011), `tunnel.proto` (013),
   `payload.proto`, `offline_op.proto` (015) and every service file, among them `node.proto`
-  (028, with `Endpoint` and `ServerStatus`), `dbgate.proto` (029, with 015's dead-letter
-  messages), `sdk.proto` (023, with its `ReplacePermissions*`, `Setting*` and `Audit*` messages),
-  `dispatch.proto` (025, `GateHeartbeatNotify` with its `reserved 7`), `admin.proto` (035) and
-  `game.proto` (033).
+  (028, with `Endpoint`, `ServerStatus`, the `CommandTargetRule` enum, `CommandInfo`,
+  `RegisterServerReq.commands = 2`, `ListCommandsReq`/`Rsp`, `RegisteredCommand` and
+  `CommandServersReq`/`Rsp`), `dbgate.proto` (029, with 015's dead-letter messages, `DeadLetter`,
+  `TrimOfflineOpsReq.dead = 3`, `TrimOfflineOpsRsp.parked = 3` and `DeleteBlocksRsp.deleted`),
+  `gate.proto` (026, `FieldRemapEntry`, `ProtoRemapReq`/`Rsp`, `ProtoClearRemapsReq`/`Rsp` and
+  `ProtoLoadSchemaReq`/`Rsp`), `sdk.proto` (023, with its `ReplacePermissions*`, `Setting*` and
+  `Audit*` messages), `dispatch.proto` (025, `GateHeartbeatNotify` with its `reserved 7`),
+  `admin.proto` (035) and `game.proto` (033).
 - `crates/open-shen-common/proto/schema.lock`: `common.proto`.
 - Each logic crate's lock: its `save.proto`.
 - `src/open-shen-multi/proto/schema.lock`: `store.proto` (036 and 037), `MailboxBin.applied_op_seq`,
@@ -407,7 +411,7 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
   `open-shen-proto` dependency (no version features).
 - [ ] Write the `GamePayload` tests with `todo!()` bodies for `from_packet` and `to_packet`, watch
   them fail, implement; bless the transport lock.
-- [ ] Report to the lead that service plans (023, 025, 028, 029, 035, 036, 037) and every plan with
+- [ ] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
   a `save.proto` follow these rules, including the lock test, and that 001's crate table needs the
   `open-shen-common` row.
 - [ ] Full gate from `rust.md`.

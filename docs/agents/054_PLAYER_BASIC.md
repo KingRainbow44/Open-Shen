@@ -68,7 +68,10 @@ stamina, spring volume and climate (042_WORLD_COMBAT_PROPS); friends, show lists
   `SubmitAudit` intent below and sends the born nickname's `BornAudit` (the outbound HTTP calls to
   the operator's moderation service).
 - 015_SAVE_FORMAT offline ops: the `AuditResult` op (this plan's) carries a moderation verdict; it
-  is registered through 022's `GameBuilder::offline_op` and appended by 035's admin API.
+  is registered through 022's `GameBuilder::offline_op` and appended by 035's admin API (gRPC
+  `RunOp` with `audit_result`, node `admin.player.audit`).
+- 030_GAME_RUNTIME: the world preset inserts `AuditRules` and `DailyRules`, built from
+  `[game.audit]` and `[game.daily]` with this plan's defaults, before any plugin's `init_world`.
 - 039_WORLD_SCENE_CORE: owns the game clock, its lock and `ChangeGameTimeReq`; consumes
   `PauseChanged` through a 032 route.
 
@@ -260,15 +263,20 @@ Rules:
   `onMonthlyRefresh` and `onLoginMonthlyRefresh`), at the region's `DailyRules` offset.
 - `PlayerNicknameAuditDataNotify` and `PlayerSignatureAuditDataNotify` carry `ContentAuditInfo {
   is_open: enabled, content, submit_count, audit_state, submit_limit }`.
-- `[game.audit]` keys: `url` (unset by default, so the audit is off), `timeout_ms`, `language`,
-  `nickname_monthly_limit`, `signature_monthly_limit`, `auto_pass_hours`. The official values are
-  operator switches (`monthly_limit`, `auto_pass_hours`) with no default in the code; Open Shen's
-  defaults are 5, 5 and 72 (agent), all configurable.
+- `[game.audit]` keys: `url` (unset by default, so the audit is off), `timeout_ms` (5000),
+  `language` (empty), `nickname_monthly_limit`, `signature_monthly_limit`, `auto_pass_hours`.
+  `timeout_ms` and `language` take the official `Config::loadSystemConfig` defaults of the
+  `nickname_sign_audit` config: a `timeout` of 5 seconds and an empty `language`. The official
+  `monthly_limit` and `auto_pass_hours` are operator switches with no default in the code; Open
+  Shen's defaults are 5, 5 and 72 (agent), all configurable.
 
 The verdict reaches the player as the offline op `AuditResult { kind, content, pass }` (015),
-appended by 035's admin API, which the operator's moderation service or an operator calls. That
-is the official route (`PlayerOfflineMsgComp::procNicknameAuditResultOp`): the HTTP reply to the
-callout only acknowledges, so an offline or moved player still gets the verdict.
+appended by 035's admin API, which the operator's moderation service or an operator calls: gRPC
+`RunOp` with `audit_result` under node `admin.player.audit`, or the CLI's `player audit-result
+<uid> (nickname|signature) <content> (pass|fail)`. 035 appends it through
+`R.multi.{part}.offline_op.add` to the partition that owns the uid. That is the official route
+(`PlayerOfflineMsgComp::procNicknameAuditResultOp`): the HTTP reply to the callout only
+acknowledges, so an offline or moved player still gets the verdict.
 
 `SubmitAudit` is executed by the game (032) as an outbound HTTPS `POST` of JSON to
 `[game.audit] url` with `[game.audit] timeout_ms`, off the world task. The body mirrors the
@@ -803,8 +811,10 @@ fn build(r: &mut Registrar) {
 }
 ```
 
-`basic::register` adds `init_world` (inserts `CondTable`, `ResinRules`, `DailyRules`,
-`NameLimits`, `AuditRules` defaults; the game overwrites rules from config afterwards), the
+`basic::register` adds `init_world` (inserts `CondTable`, then each of `ResinRules`,
+`DailyRules`, `NameLimits` and `AuditRules` only when the world has none: 030's world preset
+inserts the config-backed ones before any `init_world` runs, so the defaults here fill only a
+world built without the preset, as in tests), the
 `AuditResult` offline op handler, the `BASIC` entry, the
 react system for prop notifies, hooks `Spawned` (rebuild shared components, emit
 `StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`recheck_all`, the level
@@ -982,8 +992,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [ ] **In-game:** at rank 60, grant 100 adventure exp; Mora rises by 1000 and the pickup popup
   lists it as converted.
 - [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile
-  shows the name under review, and after a passing `AuditResult` through the admin API the new
-  name shows without relog.
+  shows the name under review, and after `player audit-result <uid> nickname <name> pass` through
+  the admin API the new name shows without relog.
 - [ ] **In-game:** spend 20 original resin, wait eight minutes; the resin counter goes up by one
   and the timer under it restarts. Log out for sixteen minutes and back in; two more are added.
 - [ ] **In-game:** buy resin with primogems from the resin menu; 60 resin is added and the price
@@ -1004,6 +1014,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `checkSingleOpenStateCond`, `updateAllOpenStateOnLogin`, `setOpenStateByClient`, `genGuid`,
   `onDailyRefresh`, `setIsPaused`, `addPersistStaminaLimit`, `changeCurStamina`,
   `notifyAllData`), `gameserver/src/player/basic/profile_picture.cpp`,
+  `gameserver/src/config/config.cpp` (`loadSystemConfig`: the `nickname_sign_audit` `timeout`
+  and `language` defaults),
   `gameserver/src/player/item/auto_recover_item_proxy.cpp` (resin regen and purchases),
   `gameserver/src/player/player.cpp` (`notifyAllData`, `notifyPlayerData`,
   `asyncNicknameSignatureAuditRequest`, `onLoginOfflineMsgDone`, `setPlayerBornData`),

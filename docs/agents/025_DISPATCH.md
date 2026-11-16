@@ -53,9 +53,9 @@ settings table (`023_SDK_ACCOUNTS`) and the operator's maintenance command (`035
   `Region`, `ServerId`, `Incarnation`, `Delivery::Fanout`, catalogue line
   `G.dispatch.gate.heartbeat`. Dispatch registers for listing only and is never addressed by
   instance (011).
-- `028_NODE`: `Presence::start` and `Presence::stop`. Dispatch runs one `Presence` per configured
-  region (the keys of `dispatch.regions`), each against that region's node, with its
-  `Scope::Global` identity.
+- `028_NODE`: `Presence::start` (with an empty `commands` list) and `Presence::stop`. Dispatch
+  runs one `Presence` per configured region (the keys of `dispatch.regions`), each against that
+  region's node, with its `Scope::Global` identity.
 - `010_INTERNAL_MESSAGES`: rules for `proto/dispatch.proto` and its lock file entries.
 - `023_SDK_ACCOUNTS`: `ListSettingsReq/Rsp` on `G.sdk.setting.list`, `SettingChangedNotify` on
   `G.sdk.setting.changed`, the `maintenance/<region>` key family.
@@ -78,8 +78,9 @@ settings table (`023_SDK_ACCOUNTS`) and the operator's maintenance command (`035
   `RsaKeys::{load, has_key, seal_region, server_public}`, `SealedRegion`, `CryptoError`, the
   `keys_dir` layout; `RsaKeys::encrypt_to_server(&self, content: &[u8]) -> Result<Vec<u8>,
   CryptoError>` (the same chunked PKCS#1 v1.5 as `seal_region` under the server key's own public
-  half, no signature); and `RsaKeys::sign_server(&self, data: &[u8]) -> Vec<u8>` with
-  `verify_server`, the SHA256withRSA that `seal_region` already signs with, for the gate ticket.
+  half, no signature); and, for the gate ticket, `RsaKeys::sign_server(&self, data: &[u8]) ->
+  Vec<u8>` with the free function `verify_server(key: &rsa::PublicKey, data: &[u8], sig: &[u8])
+  -> bool`, the SHA256withRSA that `seal_region` already signs with.
 - `026_GATE_SESSION`: `gate.advertise_host`, `gate.advertise_port`, `gate.advertise_domain`,
   `gate.max_sessions`, and the region Ec2b from `Ec2b::for_region`. `027_GATE_ROUTING`: sends
   `GateHeartbeatNotify` as specified below.
@@ -514,7 +515,7 @@ impl GateTicket {
     /// `<body>:<sig>`, `sig` the unpadded base64url SHA256withRSA of `body` by the server key.
     pub fn encode_signed(&self, keys: &RsaKeys) -> String;
     /// Checks the signature against the server key's public half before reading the fields.
-    pub fn parse(text: &str, server: &RsaPublicKey) -> Result<Self, TicketError>;
+    pub fn parse(text: &str, server: &rsa::PublicKey) -> Result<Self, TicketError>;
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -600,7 +601,7 @@ pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig
 
 No other route; the fallback is 404. `start` returns `HttpService { router, background }` with
 the heartbeat loop, the expiry sweep, the maintenance reload and subscription, and one
-`Presence` per configured region in `background` (`022_SERVER_FACADE`).
+`Presence` per configured region (an empty `commands` list) in `background` (`022_SERVER_FACADE`).
 
 ```rust
 #[derive(Debug, thiserror::Error)]

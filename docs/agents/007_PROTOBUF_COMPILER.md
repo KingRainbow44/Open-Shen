@@ -672,7 +672,7 @@ pub struct EncodeDrops {
     pub entity_ids: u64,       // ids that do not fit this version's layout
 }
 
-/// One recovered client enum code; `family` is "activity_type" or "gacha_type" (009).
+/// A recovered client enum code; `family` is "activity_type", "activity_cond_type", "gacha_type".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClientCode { pub family: &'static str, pub name: &'static str, pub code: u32 }
 

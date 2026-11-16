@@ -73,22 +73,26 @@ guests (`050_WORLD_DUNGEON`).
   `TryEnterHomeReq` (reconcile in 011).
 - `039_WORLD_SCENE_CORE`: `set_mode(world, WorldMode::{Single, Multi})`, called here when the
   first guest arrives and after the last one leaves.
-- `041_WORLD_SCENE_ENTER`: `jump_in_place(world, player)`, the official `jumpInplace`: the player
-  re-enters its current scene at its current position and rotation with reason
-  `HostFromSingleToMp`, skipped while it is entering a scene.
+- `041_WORLD_SCENE_ENTER`: `jump_in_place(world, host) -> Result<Option<EnterToken>, Retcode>`,
+  the official `jumpInplace`: the player re-enters its current scene at its current position and
+  rotation with reason `HostFromSingleToMp`; `Ok(None)` means it was skipped because the player
+  is mid-entry, as official.
 - `054_PLAYER_BASIC`: `basic::prop(world, player, PlayerProp::MpSettingType)` (the client's
   `MpSettingType` value), `OpenStates::is_open`, `PlayerCard(OnlinePlayerInfo)`.
-- `052_WORLD_HOME`: `restore_home(world, registry, envelope)`, `HomeRoot`, `admission(world, uid)
-  -> Result<(), Retcode>` (capacity, edit mode, gallery; capacity as the official
-  `HomeWorld::canTryEnter`: the owner and already-allowed visitors always pass, anyone else needs
-  fewer than 4 players in every state when the owner is present or expected, else fewer than 3),
+- `052_WORLD_HOME`: `restore_home(world, registry, envelope)`, `HomeRoot`, `admission(world, uid,
+  allowed: &BTreeSet<Uid>) -> Result<(), Retcode>`, called with the uids in this home's
+  `AllowedGuests` (capacity, edit mode, gallery; capacity as the official
+  `HomeWorld::canTryEnter` and `getPlayerCountAllState`: the owner and uids in `allowed` always
+  pass, anyone else needs fewer than 4 distinct allowed, entering (041 `Entering`) and present
+  players when the owner is present, entering or allowed, else fewer than 3),
   events `HomeVisitorKicked { owner, uid }`
   and `HomeVisitorEntered`; 052 handles `HomeKickPlayerReq` and asks this plan to move the
   kicked visitor out. 052 lists `TryEnterHomeReq` as 033's, but 075 handles it; this plan follows
   075 (reconcile in 052).
-- `075_FEATURE_HOME`: intent `EnterHome { uid, owner, target: EnterTarget }` executed here; event
+- `075_FEATURE_HOME`: intent `EnterHome { uid, owner, target: EnterTarget }` executed here, which
+  sends every `TryEnterHomeRsp` once the intent is pushed; event
   `EnterHomeFailed { uid, owner, retcode }` raised here; 075 answers it with
-  `JoinHomeWorldFailNotify`. The home's friend option is in the home aggregate's copy (075).
+  `JoinHomeWorldFailNotify` only. The home's friend option is in the home aggregate's copy (075).
 - `071_FEATURE_MATCH` and `037_MULTI_MATCH_MP`: 071 (a leaf, which cannot name a game type)
   defines the intents `SetWorldMpMode { host }`, `PreApproveGuests { host, guests, until }` (one
   per agreed guest, `until = now + 360 s`, multi's slot for that guest) and `JoinHostWorld { uid,
@@ -361,9 +365,10 @@ On the host's world, the first guest's arrival does what the official `PlayerWor
 does when the player count passes one and the world is not yet in multiplayer mode: 039's
 `set_mode(world, WorldMode::Multi)`, then 041's `jump_in_place(world, host)`, which re-enters the
 host into its current scene in place with reason `HostFromSingleToMp` unless the host is
-mid-entry (`jumpInplace` runs only in enter state none or post). Every arrival raises
-`PlayerJoinedWorld { host, uid }`; a guest leaving raises `PlayerLeftWorld { host, uid }`, and
-the last one out calls `set_mode(world, WorldMode::Single)`.
+mid-entry (`jumpInplace` runs only in enter state none or post). `Ok(None)` is that skip and
+needs nothing more; an `Err` (the host has no scene) is logged at `warn!` and the join goes on.
+Every arrival raises `PlayerJoinedWorld { host, uid }`; a guest leaving raises
+`PlayerLeftWorld { host, uid }`, and the last one out calls `set_mode(world, WorldMode::Single)`.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
@@ -390,10 +395,11 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   `PlayerMatchComp::onHostUnitMatchSucc` does for a dungeon match: the host must be in its own
   big world (else `warn!` and nothing, the official "not in my player world" log); when the world
   is single, 039's `set_mode(world, WorldMode::Multi)` then 041's `jump_in_place(world, host)`
-  (`PlayerWorld::setIsInMpMode`, `PlayerSceneComp::jumpInplace`); a world already in multiplayer
-  is left as it is. The first matched guest's arrival then finds the world in multiplayer and does
-  not jump the host again. The matched host is not sent anywhere: the domain is entered through
-  050's candidate team, as for any co-op world.
+  (`PlayerWorld::setIsInMpMode`, `PlayerSceneComp::jumpInplace`), its result handled as on a
+  first arrival (Joining); a world already in multiplayer is left as it is. The first matched
+  guest's arrival then finds the world in multiplayer and does not jump the host again. The
+  matched host is not sent anywhere: the domain is entered through 050's candidate team, as for
+  any co-op world.
 - `PreApproveGuests` comes once per agreed guest, with `until = now + 360 s` (the slot multi
   holds for that guest, 037), and is executed on the host's world by `pre_approve`, which writes
   the `AllowedGuests` entry until `until` instead of `enter_ttl`; a refusal is logged at `warn!`
@@ -454,7 +460,8 @@ runs on the visitor's game (A):
 
 1. Checks on A: the visitor is not in co-op as a guest (a host entering its home dissolves
    through `leave_world`), not in a dungeon, not entering a scene; `owner == uid` or
-   `social::is_friend(uid, owner)`. A refusal raises `EnterHomeFailed { uid, owner, retcode }`.
+   `social::is_friend(uid, owner)`. A refusal sends `TryEnterHomeRsp { retcode, target_uid:
+   owner }` with `Outbox::send`, then raises `EnterHomeFailed { uid, owner, retcode }`.
 2. For the own home, send `TryEnterHomeRsp { retcode: 0, target_uid: owner }` with
    `Outbox::send` (intents carry no `HandlerCtx`) and go to step 5. For a friend's home,
    `runtime::defer` the async check; `TryEnterHomeRsp` waits for its verdict, as the official
@@ -471,7 +478,8 @@ runs on the visitor's game (A):
      `PlayerApplyEnterHomeNotify` and answers with `PlayerApplyEnterHomeResultReq`; the result
      comes back to C, which records the allowance and publishes the result to A. `NEED_CONFIRM`
      with the owner offline refuses with `RET_HOME_OWNER_OFFLINE`;
-   - an allowed visitor then passes 052's `admission(world, visitor)` (full, edit mode, gallery).
+   - an allowed visitor then passes 052's `admission(world, visitor, &allowed)`, `allowed` being
+     the uids in this home's `AllowedGuests` (full, edit mode, gallery).
    The verdict reaches A as `HomeEnterRsp`: A sends `TryEnterHomeRsp { retcode, target_uid:
    owner }`, retcode 0 when allowed or sent to the owner, else the refusal's retcode
    (`sendTryEnterHomeRsp`); an owner's later answer arrives as `PlayerApplyEnterHomeResultNotify`.
@@ -606,7 +614,8 @@ Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
 
 Orderings: on the host, the first guest's arrival sets multiplayer mode before the host's
 in-place re-entry starts; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
-friend's `TryEnterHomeRsp` after the home's verdict; the result notify
+friend's `TryEnterHomeRsp` after the home's verdict; on a refusal on the visitor's game,
+`TryEnterHomeRsp` before the `EnterHomeFailed` that 075 answers; the result notify
 before the transfer starts; `PlayerQuitFromMpNotify` before the source server's session transfer,
 so the client shows the reason before its loading screen; `BackMyWorldRsp` before
 `PlayerQuitFromMpNotify` (response first, then the leave runs deferred, after the flush).
@@ -650,6 +659,8 @@ Unit tests:
   `need_confirm_with_the_owner_offline_answers_home_owner_offline`,
   `an_offline_owner_without_a_saved_home_answers_has_no_home`,
   `a_friends_try_enter_home_rsp_waits_for_the_verdict`,
+  `a_refusal_on_the_visitors_game_sends_try_enter_home_rsp_then_raises_enter_home_failed`,
+  `admission_gets_the_homes_allowed_guests`,
   `a_home_claimed_elsewhere_is_entered_there`,
   `a_stopping_home_saves_before_releasing_its_claim`,
   `an_empty_home_stops_only_after_the_no_player_time`,

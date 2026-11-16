@@ -60,7 +60,7 @@ uid allocation, region (uid) bans and player delete (`029_DBGATE`); config loadi
 
 - `014_DATA_STORAGE`: `Store`, `NewAccount`, `AccountRow`, `TokenRow`, `TokenKind`, `DataError`,
   `create_account`, `account_by_id`, `account_by_username`, `account_by_email`, `update_account`,
-  `insert_token`, `token`, `delete_tokens`, `delete_expired_tokens`, and 014's ban and delete
+  `insert_token`, `token`, `delete_tokens`, `delete_expired_tokens`, `AuditFilter`, and 014's ban and delete
   additions: the `account` columns `banned_until` (NULL none, `BAN_PERMANENT` permanent),
   `ban_reason`, `deleted_at`, `purge_after` on `AccountRow`, and `set_account_ban`,
   `mark_account_deleted`, `reactivate_account`, `purge_due(now)`, every time a `UnixMillis`
@@ -78,8 +78,9 @@ uid allocation, region (uid) bans and player delete (`029_DBGATE`); config loadi
   `G.sdk.audit.append`, `G.sdk.audit.list`. sdk registers for listing only with the node of
   every region named in `sdk.regions` and is never addressed by instance (011); every rpc is a
   queue group.
-- `028_NODE`: `Presence::start` and `Presence::stop`; sdk runs one `Presence` per entry of
-  `sdk.regions`, each against that region's node, with its `Scope::Global` identity.
+- `028_NODE`: `Presence::start` (with an empty `commands` list) and `Presence::stop`; sdk runs
+  one `Presence` per entry of `sdk.regions`, each against that region's node, with its
+  `Scope::Global` identity.
 - `010_INTERNAL_MESSAGES`: naming and evolution rules for `proto/sdk.proto`, and the checked-in
   lock file of message, field number and type that its test compares the file against.
 - `022_SERVER_FACADE`: `ConfigDoc`, `load_config`, `run`, `start`, `HttpService`.
@@ -121,7 +122,7 @@ src/open-shen-sdk/
   src/accounts/authkey.rs   Authkey, issue and verify
   src/accounts/sweep.rs     expired token sweep, account purge, audit retention, limiter pruning
   src/settings.rs           Settings, SettingKey
-  src/audit.rs              Audit, AuditEntry, AuditFilter
+  src/audit.rs              Audit, AuditEntry
   src/broker.rs             serving G.sdk.*, AccountChangedNotify, SettingChangedNotify
   src/http/register.rs      GET and POST /account/register, RegisterLimiter
   src/http/turnstile.rs     Turnstile, TurnstileError
@@ -210,7 +211,7 @@ pub enum PasswordTransport { #[default] Rsa, RsaOrPlain }
 
 `regions` only decides where sdk registers for node's listing: sdk serves every region's
 players either way, since its subjects are global queue groups. `start` runs one `Presence` per
-entry (028); an empty list registers nowhere and logs one `warn!`, since the operator then sees no
+entry (028's `Presence::start`, passing an empty `commands` list); an empty `regions` list registers nowhere and logs one `warn!`, since the operator then sees no
 sdk in any region's server list.
 
 `auto_create` stays a boolean because the human named it as a switch. `load_config` fails when
@@ -508,9 +509,9 @@ when it reconnects (reconnect in-game check below).
 4. `info!("account {id} created by {source:?}")`.
 
 `set_permissions` updates the row and sends it on `changed` with `AccountChange::Permissions`,
-which `broker.rs` publishes. `replace_permissions` compares `to_db_string` forms, updates each
-matching row in one transaction (014's `replace_account_permissions(from, to, now)`, returning the
-changed rows) and sends one `Permissions` change per changed account. sdk applies no grant guard
+which `broker.rs` publishes. `replace_permissions` compares `to_db_string` forms in
+one statement, 014's `replace_account_permissions(from, to, now)` (`UPDATE ... WHERE permissions =
+$from RETURNING *`), and sends one `Permissions` change per returned row. sdk applies no grant guard
 itself: the caller's own set is checked by the admin router before either call (035).
 
 ### Bans and deletion (`standing.rs`)
@@ -800,7 +801,9 @@ impl Audit {
 ```
 
 The admin router writes one row per operation, chat and console commands included (035); sdk only
-stores them. `sweep.rs` deletes rows older than `audit_keep_days` every hour.
+stores them. `G.sdk.audit.list` maps `ListAuditReq` onto 014's `AuditFilter`: a 0 `since_ms`,
+`until_ms` or `target_uid` and an empty `caller` become `None`, and `limit` is clamped (0 becomes
+100, at most 1000) before `list` is called. `sweep.rs` deletes rows older than `audit_keep_days` every hour.
 
 ### Registration page (`http/register.rs`)
 

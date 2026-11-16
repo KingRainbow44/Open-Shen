@@ -60,7 +60,9 @@ cannot be recovered gets no handler and blocks every main quest that uses it
   lock_point, unlock_point, set_point_hidden, unlock_area, set_map_area, set_force,
   unlock_scene, lock_scene, is_point_unlocked}` with `PointVisibility`, `ForceState` and
   `MapAreaState`.
-- 030_GAME_RUNTIME: the bootstrap crate's metrics registry, exported on `/metrics`.
+- 030_GAME_RUNTIME: the bootstrap crate's metrics registry, exported on `/metrics`;
+  `ProcessResources::quest_exec_failures`, which `WorldPreset::insert` clones into every world.
+- 022_SERVER_FACADE: the metric naming rule (`open_shen_<server>_<what>`, `_total` on counters).
 - Events translated by 032 routes into `QuestTrigger` (names from the written plans): 039
   `GameHourPassed`, `SceneTagChanged`, `LevelTagChanged`; 041 `EnteredScene`, `LeftScene`,
   `TransPointUnlocked`; 043 `AllAvatarsDead`, `SkillCast`; 046 `GroupTriggerFired`,
@@ -236,20 +238,24 @@ intents in the same settle (accepted ruling: quest group actions run in the same
 Every failed exec is also counted for operators:
 
 ```rust
-/// Process-wide, shared by every world through 030's process resource; counts since start.
-#[derive(Debug, Default)]
-pub struct QuestExecFailures(Mutex<BTreeMap<(MainQuestId, QuestExecType), u64>>);
+/// One per process: 030's preset clones it into every world, all clones share the table.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct QuestExecFailures(Arc<Mutex<BTreeMap<(MainQuestId, QuestExecType), u64>>>);
 impl QuestExecFailures {
     pub fn record(&self, main: MainQuestId, kind: QuestExecType);
     pub fn snapshot(&self) -> BTreeMap<(MainQuestId, QuestExecType), u64>;
 }
 ```
 
-`run_execs` calls `record` beside its `warn!`, and increments the counter
-`open_shen_quest_exec_failures_total` labelled `exec` (the type name; quest ids stay out of the
-labels to bound their number) in the bootstrap crate's metrics registry (030), exported on
-`/metrics`. The per-quest table is read by 058's `report_live` (`quest-report --live`). A
-`std::sync::Mutex` is enough: it is taken once per failure, never across an await.
+`run_execs` reads the world's `QuestExecFailures` resource and calls `record` beside its `warn!`.
+030's `ProcessResources` holds the one value (022's `GameBuilder::build` creates it) and its
+`WorldPreset` clones it into every world, so every clone records into the same table. `run_execs`
+also increments the counter `open_shen_game_quest_exec_failures_total` (022's
+`open_shen_<server>_<what>` rule, the game server's name) labelled `exec` (the type name; quest
+ids stay out of the labels to bound their number) in the bootstrap crate's metrics registry
+(030), exported on `/metrics`. The per-quest table is read by 058's `report_live`
+(`quest-report --live`). A `std::sync::Mutex` is enough: it is taken once per failure, never
+across an await.
 
 ### Triggers
 
@@ -857,7 +863,8 @@ Unit tests, each in the file of the handler group:
   `quest_state_equal_completes_when_the_named_quest_finishes`.
 - `content/client.rs`: `only_plot_contents_take_client_progress`.
 - `exec.rs`: `a_failing_exec_logs_and_the_rest_still_run`, `execs_run_in_data_order`,
-  `a_failing_exec_is_counted_per_main_quest_and_type`.
+  `a_failing_exec_is_counted_per_main_quest_and_type`,
+  `clones_of_quest_exec_failures_record_into_one_table`.
 - Recovered entries: one test per recovered type against its recorded evidence (the param shape
   and comparison), in the file of its group; `every_post_3_4_entry_is_marked_recovered` and
   `no_3_4_entry_is_marked_recovered` in `cond.rs`.

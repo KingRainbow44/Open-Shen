@@ -75,7 +75,9 @@ deleted account or player is refused.
   from different protocol revisions share a tunnel), `game::{GetPlayerTokenReq,
   GetPlayerTokenRsp, PlayerLoginReq, PlayerLoginRsp, ServerDisconnectClientNotify,
   CombatInvocationsNotify, AbilityInvocationsNotify}` and the typed payload variants (007),
-  whose `Raw` entries are delivered only to receivers on the version they were decoded under.
+  whose `Raw` entries are delivered only to receivers on the version they were decoded under;
+  `Version::encode_drops(self) -> EncodeDrops { raw_entries, entity_ids }` (007), each version
+  crate's cumulative relaxed-atomic totals of what its encoders left out.
 - 023_SDK_ACCOUNTS: `VerifyTokenReq { account_id, combo_token }`,
   `VerifyTokenRsp { retcode, account: AccountInfo }` with `ACCOUNT_FREEZE` for a banned and
   `ACCOUNT_NOT_EXIST` for a deleted account; `AccountChangedNotify { account, change }`.
@@ -280,7 +282,9 @@ is `Raw` (an argument with no `payload` mapping in the base schema, 007) are cou
 they were decoded under. On the way out, 007's encoder for the receiver's version keeps a `Raw`
 entry for a receiver on that same version and leaves it out for a receiver on any other, which
 would misread those bytes; 026's `count_left_out` logs and counts each one left out, per version
-and argument.
+and argument. The encoder's own totals per receiver version, `raw_entries` and `entity_ids` (an
+entity id too wide for the receiver's layout, also left out), are read from
+`Version::encode_drops` (Reports).
 
 Game to client: the router hands the session `TunnelInput::Frame { kind, client_seq, body,
 flags }`; the session decodes with `Packet::decode_base(kind, &body)` and sends it with
@@ -390,6 +394,11 @@ cross-server" asks for.
   (025); the client secret it hands out is the region Ec2b that dispatch and every gate derive
   from the client-internal region id (004), so no key travels and a gate restart changes nothing.
   A publish failure is a throttled `warn!`; the next beat retries.
+- Encode drops: once a second, for each `Version::ALL`, read `version.encode_drops()` and set
+  `open_shen_gate_encode_drops_total` with `Counter::absolute`, `kind` `raw_entry` from
+  `raw_entries` and `entity_id` from `entity_ids`. When `entity_ids` rose since the last read, a
+  `warn!` names the version and the increase: server indexes stay at or below `ENTITY_MAX_INDEX`,
+  so it is an allocation bug or a client-allocated id forwarded to a narrower version (007).
 - Drain on shutdown: `KcpServer::set_accepting(No)` (005), state `Draining` in both reports and an
   immediate beat, every session closed `ServerShutdown` with `session_close` sent to its game,
   `go_away` on every tunnel, `Presence::stop`, then 026's 5 s wait.
@@ -419,6 +428,7 @@ rules and with bounded labels only; the entries left out for other-version recei
 | `open_shen_gate_logins_total` | counter | outcome | node outcomes and `PlayerLoginRsp` refusals |
 | `open_shen_gate_transfers_total` | counter | outcome | `routed`, `transfer_failed` |
 | `open_shen_gate_raw_invoke_entries_total` | counter | argument | `Raw` invoke entries forwarded; enum name, `unknown` for a value the base enum lacks |
+| `open_shen_gate_encode_drops_total` | counter | version, kind | `Version::encode_drops` totals, `raw_entry` or `entity_id`, set once a second |
 | `open_shen_gate_tunnel_lost_total` | counter | none | `Lost` events |
 
 ### Errors
@@ -579,7 +589,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [ ] `router.rs`: routing and fan-out tests, then the task.
 - [ ] `kick.rs` and the close table: tests, then code.
 - [ ] `transfer.rs`: retry and reuse tests on paused time, then the flow.
-- [ ] `report.rs`: presence, dispatch heartbeat and drain, tests first; the metrics above.
+- [ ] `report.rs`: presence, dispatch heartbeat and drain, tests first; the encode drop reader
+  and the metrics above.
 - [ ] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions

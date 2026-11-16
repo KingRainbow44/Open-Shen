@@ -59,8 +59,9 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
   certificate at start and the gate pins it through `tunnel.open`.
 - `014_DATA_STORAGE`: `[sdk.database]` and `[dbgate.database]` `url`, one SQLite file per role.
 - `022_SERVER_FACADE` and `030_GAME_RUNTIME`: every server's Prometheus `/metrics` endpoint, from
-  the bootstrap crate, under `[metrics]` (`enabled`, default true; `listen`, default
-  `0.0.0.0:9464`). The health check stays `--health` over the broker.
+  the bootstrap crate, under `[metrics]` (`enabled`, default true; `metrics.listen`, env
+  `OPEN_SHEN__METRICS__LISTEN`, default `0.0.0.0:9464`). The health check stays `--health` over
+  the broker.
 - `016_RESOURCES_READER`: `resources.path`.
 - `004_CRYPTO`: `crypto.keys_dir` (default `resources/keys`, 022) and its layout (`server.pem`,
   `client/<id>.pem`, `password.pem`); the committed community set lives there.
@@ -77,8 +78,9 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
   `admin-tls` volume, where the server generates its certificate on first start. `admin.tokens`
   with `token_env`; the CLI's `OPEN_SHEN_ADMIN_ENDPOINT`, `OPEN_SHEN_ADMIN_TOKEN` and
   `OPEN_SHEN_ADMIN_CA`. Its code generation uses `protox`, so the build stage needs no `protoc`.
-- `036_MULTI_SERVICES`: multi partitioned by uid; the partition settings of a second multi are
-  036's.
+- `036_MULTI_SERVICES`: multi partitioned by uid, `multi.partitions` and `multi.serve`
+  (`OPEN_SHEN__MULTI__PARTITIONS`, `OPEN_SHEN__MULTI__SERVE`); region-wide services run only on
+  the process serving partition 0.
 - Images, tags checked on Docker Hub 2026-11-16: `rust:1.100-slim-trixie` (build stage; the pinned
   nightly comes from `rust-toolchain.toml`), `debian:trixie-slim` (runtime), `nats:2.15-alpine`,
   `postgres:18-alpine`, `caddy:2.11-alpine`. The files use no `include`, so any Docker
@@ -226,7 +228,7 @@ Ports (agent where no plan fixed them):
 | 22102/udp | gate KCP; further gates take 22103 and up | yes |
 | 22301/tcp | game tunnel listener | no |
 | 22400/tcp | admin gRPC over TLS (035's port; `0.0.0.0:22400` inside the container) | `127.0.0.1` only |
-| 9464/tcp | each server's `/metrics` (022 `[metrics] listen`) | no; scraped on the compose network or published as the deployment needs |
+| 9464/tcp | each server's `/metrics` (022's `metrics.listen`, `OPEN_SHEN__METRICS__LISTEN`) | no; scraped on the compose network or published as the deployment needs |
 | 4222/tcp, 8222/tcp | NATS client, NATS monitoring | no |
 | 5432/tcp | Postgres | no |
 
@@ -516,8 +518,11 @@ volumes: { region-pg: {}, admin-tls: {} }
   own `ServerId` (`011_TRANSPORT_BROKER`) and every gate its own published UDP
   port, which replicas cannot give (agent).
 - One `node` per region (`028_NODE`). multi is partitioned by uid (`036_MULTI_SERVICES`): the
-  file ships one partition, and a second is a `multi-2` block with the next id and 036's
-  partition settings.
+  file ships one partition. A second is a `multi-2` block with the next `OPEN_SHEN__SERVER__ID`;
+  both multi services then set `OPEN_SHEN__MULTI__PARTITIONS: "2"`, `multi` sets
+  `OPEN_SHEN__MULTI__SERVE: "[0]"` and `multi-2` sets `OPEN_SHEN__MULTI__SERVE: "[1]"`. The
+  region-wide services run only on `multi`, the process serving partition 0, which keeps
+  `activity`, `blueprint`, `mp` and `match` in its `multi.services`.
 - `admin` and `cli` are both called by their bare names inside the region project; `cli` stays
   on the `region` network only, so `admin` always resolves to this region's admin server, and
   the certificate's `admin` name matches it.

@@ -66,12 +66,17 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
   ServerAnnounce, op_node}`, `AdminRouter::{set_permissions, replace_permissions}` with the
   caller's `held` set, `SetPermissionsReq` and `ReplacePermissionsReq` (023's, re-exported), the
   subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` (addressed to one game, no queue
-  group) and `R.game.server.announce`; the audit table, written through the router; `QuestOp`
-  carries `force`. Assumed addition: `AdminRouter::audit(&self, AuditEntry)`, the public form of
-  035's `record`, for the rows a frontend writes itself (below).
-- `028_NODE`: the game's registration carries `repeated CommandInfo commands` (below);
-  `R.node.commands.list` answers the region's merged table, and `R.node.command.servers { name }`
-  (035's router) the games that registered one name.
+  group) and `R.game.server.announce`; the audit table, written by the router methods and by
+  `open_shen_transport::admin::audit::record(&Broker, AuditEntry)` for the rows a frontend writes
+  itself (below); `QuestOp` carries `force`; `AdminOp::QuestReport(QuestReportOp { json,
+  main_id })`, which the router sends on `R.game.{id}.admin.command` with uid 0 (`main_id` 0 is
+  every main quest).
+- `028_NODE`: `node.proto`'s `CommandInfo { name, aliases, usage, node, CommandTargetRule target
+  }` (package `open_shen.transport`), passed in `Presence::start`'s `commands` argument and
+  carried in the game's `RegisterServerReq.commands`; `R.node.commands.list` (`ListCommandsReq {}`
+  to `ListCommandsRsp { repeated RegisteredCommand commands }`) answers the region's merged table
+  for `RemoteCommands`, and `R.node.command.servers { name }` (035's router) the games that
+  registered one name.
 - `031_GAME_LOGIN_SAVE`: `PlayerLocator::{get, world_of}`, `AccountPermissions`, `LoginService`,
   and a runtime `ClientLanguage` component holding the client's text language.
 - `030_GAME_RUNTIME`: `WorldHandle::run`, `RuntimeEnv`, 031's requested `runtime::defer` and
@@ -86,8 +91,10 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
   `command.*` grants every `command.` node, `command.give.others` included, and a negated node
   such as `-command.give.others` withholds what it matches from any grant. `023_SDK_ACCOUNTS`
   stores the sets.
-- `017_RESOURCES_TABLES` and `018_RESOURCE_PACK`: the `NameIndex` table the pack builds from the
-  7.2 text maps (below): `NameIndex::lookup(kind, lang, text) -> NameMatch`.
+- `017_RESOURCES_TABLES` and `018_RESOURCE_PACK`: `open_shen_resources::{NameIndex, NameKind,
+  NameMatch, Lang}` (017's `names.rs`), the index the pack builds from the 7.2 text maps (below):
+  `NameIndex::lookup(kind, lang, text) -> NameMatch`, which returns every fit, exact names before
+  prefixes, in id order, and `NameIndex::has(lang)`.
 - `042_WORLD_COMBAT_PROPS`: `heal(world, entity, HealAmount, HpReason) -> HpOutcome`,
   `HpReason::AddGm`, and the `GmInvincible` marker on the player entity, under which no avatar of
   that player loses HP.
@@ -103,7 +110,9 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
   `map_area::open_all(world, player) -> u32`; 017's scene table lists the scenes to unlock.
 - `058_QUEST_CORE`: `force_accept(world, player, QuestId, Gate)` and `force_finish(world,
   player, QuestId)`, both `-> Result<(), Retcode>`, with `Gate::{Honour, Skip}`;
-  `report_live(tables, plugins, failures) -> QuestReport` and its renderer.
+  `report_live(tables, plugins, failures) -> QuestReport`, `render_text` and `render_json`;
+  `QuestTables`. Assumed addition: `QuestTables::subs_of(MainQuestId) -> &[QuestId]`, the
+  private `by_main` list (sorted by `order`) made public, for quest names (below).
 - `064_FEATURE_SHOP`: `grant_product(world, player, Product) -> Result<GrantReport, Retcode>`,
   `Product::{Mcoin, Card}`.
 - `066_FEATURE_SOCIAL`: `contact::SERVER_CONTACT_UID` (uid 99), the `ContactProfile` resource
@@ -119,7 +128,7 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
 src/open-shen-game/src/console/
   mod.rs        PLUGIN, ConsoleHandle, CONSOLE_UID, CommandSpec, TargetRule, SpecKind, AccountCall
   registry.rs   CommandRegistry: lookup by name or alias, help text
-  remote.rs     RemoteCommands: the region's command table from node, CommandInfo
+  remote.rs     RemoteCommands: the region's command table from node, TargetRule conversion
   args.rs       tokenize, ArgReader, ArgError, name resolution through NameIndex
   frontend.rs   run_line: the shared path from text to AdminRouter for every frontend
   chat.rs       ContactMessage executor, replies through 066's contact::reply, the target memory
@@ -229,9 +238,12 @@ most 10 mail attachments.
 `Gate::Honour`; the flag adds `command.quest.force` to the required nodes, so a set can grant
 `command.quest` and withhold the bypass with `-command.quest.force`. `quest-report` renders 058's
 `report_live` over this process's tables and failure counters (one game's view, since each game
-counts its own failures); `--live` is required, the offline form being the game binary's
-subcommand (058). `prop` takes the `PROP_*` name with or without the prefix, in any case: the
-parser drops a leading `PROP_` and hands the rest to 054's `PlayerProp::from_name`.
+counts its own failures) with `render_text`, or `render_json` with `--json`, limited to one main
+quest with `--main`; `--live` is required, the offline form being the game binary's subcommand
+(058). The same function, `commands::quest_report(env, json, main_id) -> Vec<String>`, answers
+035's `AdminOp::QuestReport` arriving on `R.game.{id}.admin.command` (below). `prop` takes the
+`PROP_*` name with or without the prefix, in any case: the parser drops a leading `PROP_` and
+hands the rest to 054's `PlayerProp::from_name`.
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
@@ -252,6 +264,8 @@ impl<'a> ArgReader<'a> {
     /// A decimal id, or a name looked up in the pack's name index for `kind`.
     pub fn id(&mut self, what: &'static str, kind: NameKind, names: &Names<'_>)
         -> Result<u32, ArgError>;
+    /// A sub quest id, or a quest name taken to its main's first sub quest (finish refuses it).
+    pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError>;
     /// Removes `--<name>` wherever it stands; true when it was present.
     pub fn flag(&mut self, name: &'static str) -> bool;
     pub fn rest(&mut self) -> &'a [String];
@@ -276,6 +290,8 @@ pub enum ArgError {
     UnknownName { what: &'static str, name: String },
     #[error("{name} could be {}", .candidates.join(", "))]
     AmbiguousName { name: String, candidates: Vec<String> },
+    #[error("{name} is main quest {main}; finish one of its sub quests: {}", .subs.join(", "))]
+    MainQuestName { name: String, main: u32, subs: Vec<String> },
 }
 ```
 
@@ -285,22 +301,28 @@ The pack ships a compact name index built from the 7.2 text maps (018), so an ar
 not a number is looked up by name:
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NameKind { Item, Monster, Gadget, Avatar, Quest, Scene }
+use open_shen_resources::{Lang, NameIndex, NameKind, NameMatch};
 
-/// The pack's index for one language and the language the caller reads.
-pub struct Names<'a> { pub index: &'a NameIndex, pub lang: Lang }
-
-pub enum NameMatch { One(u32), Many(Vec<(u32, String)>), None }
+/// The pack's name index, the language the caller reads, and the quest tables for quest names.
+pub struct Names<'a> { pub index: &'a NameIndex, pub lang: Lang, pub quests: &'a QuestTables }
 ```
 
-- Matching ignores case and runs of whitespace; an exact name wins over a prefix. A prefix
-  that fits one entry is that entry. Several fits answer `AmbiguousName` with the first five as
-  `name (id)`; none answers `UnknownName`.
+- Matching is 017's `lookup`: case and runs of whitespace are ignored, and exact names come
+  before prefixes. `One` is that id. `Many` answers `AmbiguousName` with the first five of its
+  fits (id order) as `name (id)`; `None` answers `UnknownName`.
+- Gadget names are the untranslated `jsonName` (018), the same in every language. Scene names
+  are dungeon names under their `sceneId` plus each scene's untranslated `scriptData`. About half
+  the monsters have a name (those with a `describeId`); the rest take an id.
+- A quest name is a main quest title, so it resolves to a `MainQuestId`, while `quest accept` and
+  `quest finish` take a sub quest id. `quest accept <name>` accepts the main quest's first sub
+  quest (`QuestTables::subs_of(main)`, lowest `order`), which is how the main quest starts.
+  `quest finish <name>` answers `ArgError::MainQuestName`, listing the main's sub quest ids, since
+  only the caller knows which step to finish. A decimal argument stays a sub quest id.
 - Multi-word names are quoted (`give "Mystic Enhancement Ore" 10`).
-- The language is the caller's client language when the pack carries it (player callers, from the
-  `ClientLanguage` component 031 keeps from `PlayerLoginReq.language_type` and
-  `PlayerSetLanguageReq`), else `[game.console] language` (default `EN`).
+- The language is the caller's client language when the pack carries it (`NameIndex::has`;
+  player callers, from the `ClientLanguage` component 031 keeps from
+  `PlayerLoginReq.language_type` and `PlayerSetLanguageReq`), else `[game.console] language`
+  (default `EN`, parsed into a `Lang` at startup, an unknown name failing the config load).
   The stdin operator and token callers use the config language.
 - `give`, `spawn`, `quest` and `tp`'s scene take names; ids keep working unchanged.
 
@@ -346,9 +368,10 @@ pub fn required(spec: &CommandSpec, caller: &Caller, target: Option<Uid>) -> Vec
 - A refusal replies `no permission: <node>`.
 
 Audit: every chat, stdin and `RunCommand` line that reaches a decision leaves one row in 035's
-audit table, through the router. A routed op or account call is recorded by the router method
-itself. A permission refusal and a `Local` run are recorded by the frontend with
-`AdminRouter::audit` (caller, command name, target, outcome) before it replies. Builtins and parse
+audit table. A routed op or account call is recorded by the router method itself. A permission
+refusal and a `Local` run are recorded by the frontend with
+`open_shen_transport::admin::audit::record(&broker, entry)` (caller, command name, target,
+outcome), awaited before it replies; a failed append only logs `warn!` (035). Builtins and parse
 errors leave none.
 
 ### The shared path (`frontend.rs`)
@@ -391,9 +414,15 @@ Composed servers may differ, and a rolling upgrade mixes builds (008), so a cust
 only where it is registered:
 
 ```rust
-/// What a game reports to node for each of its custom specs (stock commands are on every game).
-pub struct CommandInfo { pub name: String, pub aliases: Vec<String>, pub usage: String,
-                         pub node: String, pub target: TargetRule }
+// node.proto's message (028); one per custom spec, stock commands are on every game.
+use open_shen_transport::proto::{CommandInfo, CommandTargetRule};
+
+/// `None` travels as `COMMAND_TARGET_RULE_SERVER`; `COMMAND_TARGET_RULE_NONE` (0) is unset (010).
+impl From<TargetRule> for CommandTargetRule { /* None -> SERVER, Player, Online */ }
+/// An unset or unknown rule is an error, and that row is skipped with `warn!`.
+impl TryFrom<CommandTargetRule> for TargetRule { /* .. */ }
+
+pub fn command_info(spec: &CommandSpec) -> CommandInfo;
 
 pub struct RemoteCommands { by_name: HashMap<String, (CommandInfo, BTreeSet<ServerId>)> }
 impl RemoteCommands {
@@ -402,9 +431,10 @@ impl RemoteCommands {
 }
 ```
 
-- At start the game registers its `CommandInfo` list with node (028, part of its registration),
-  and the console fetches `R.node.commands.list` into `RemoteCommands`, refreshed every 30 s and
-  once on a name it does not know (agent).
+- At start the game passes `command_info` of every `Custom` spec to `Presence::start`'s `commands`
+  argument (028), which sends them in its registration, and the console fetches
+  `R.node.commands.list` into `RemoteCommands`, refreshed every 30 s and once on a name it does not
+  know (agent).
 - `run_line` finds a name in the local registry first, then in `RemoteCommands`. A remote name
   parses into `AdminOp::Custom { name, args }` with the info's node and target rule, checked as
   any spec is.
@@ -457,6 +487,7 @@ Ordering per caller: 066 sends the echo of the player's own line and `PrivateCha
 pub struct ConsoleHandle {
     registry: Arc<CommandRegistry>,
     router: AdminRouter,
+    broker: Broker,             // node fetches and the frontend's own audit rows
     server: ServerId,
     env: RuntimeEnv,            // Local specs and the name index
     remote: Arc<RwLock<Arc<RemoteCommands>>>,   // std; refreshed from node every 30 s
@@ -479,13 +510,15 @@ specs pass `PermissionSet::all()` as `held`.
 
 | Subject | Delivery | Message | Behaviour |
 |---|---|---|---|
-| `R.game.{id}.admin.command` | direct | `AdminCommandReq { uid, caller, op }` | run `op` on the uid's world |
+| `R.game.{id}.admin.command` | direct | `AdminCommandReq { uid, caller, op }` | run `op` on the uid's world; `QuestReport` (uid 0) runs here |
 | `R.game.{id}.admin.run` | direct, no queue group | `RunCommandReq { caller, permissions, target_uid, line }` | `run_line` with the given permissions, then `AdminRouter::run`, the account call (`held` is the carried set) or the `Local` function here |
 | `R.game.server.announce` | topic, fan-out | `ServerAnnounce { text, seconds, config_id }` | `ServerAnnounceNotify` to every online player |
 
-`admin.command`: `locator.get(uid)`; absent is `AdminError::NotHere`, which makes the router
-locate again once (035). Present: `world.run(|cx| exec(cx.world, entity, &op))` and the outcome
-lines in `AdminCommandRsp`.
+`admin.command`: a `QuestReport` op needs no player (035 sends it with uid 0), so it is answered
+first: `commands::quest_report(env, json, main_id)` over this process's `RuntimeEnv`, the lines
+in `AdminCommandRsp.output`. Every other op: `locator.get(uid)`; absent is `AdminError::NotHere`,
+which makes the router locate again once (035). Present: `world.run(|cx| exec(cx.world, entity,
+&op))` and the outcome lines in `AdminCommandRsp`.
 
 ```rust
 /// Runs one online op; the caller already resolved `player` in this world.
@@ -519,7 +552,7 @@ changes nothing:
 | `Heal` | `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` per `team::active_avatars` entity | `healed 4 avatars` |
 | `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })` or `Card` | `granted product 2 to 100000001` |
 | `Custom { name, args }` | the registry's `CustomExec`; a name this game does not have is `AdminError::UnknownCommand` | its lines |
-| anything else | none | `WrongServer` |
+| anything else (`QuestReport` never reaches `exec`) | none | `WrongServer` |
 
 `prop` takes any `PlayerProp` name `PlayerProp::from_name` knows, the full table, not a short list.
 `GmInvincible` is a runtime marker on the player entity (not saved, so off after a relog); 042's
@@ -591,10 +624,14 @@ notifies in output order.
 
 ## Data
 
-`NameIndex` (pack, built by 018 from `TextMap<LANG>.json` and the item, monster, gadget,
-avatar, quest and scene tables; 7.2 has all of them, 15 languages). Item, monster, gadget, quest
-and prop ids are validated by the crate each op calls, and an unknown id comes back as a
-`Rejected` retcode the reply names.
+`NameIndex` (pack `Index/Names/<LANG>.json`, built by 018, loaded by 017; 15 languages). In the
+7.2 dump the names live in the `TextMap_Medium<LANG>` set. Coverage on 7.2 English (018's
+table): items through `nameTextMapHash` (nearly all), avatars all 169, monsters 1,871 of 3,518
+through `describeId`, gadgets only as untranslated `jsonName` (no gadget `nameTextMapHash`
+resolves), quests as main quest titles keyed by main quest id (2,661 of 4,543), scenes as dungeon
+names under their `sceneId` plus untranslated `scriptData`. An entry without a name is typed by
+id. Item, monster, gadget, quest and prop ids are validated by the crate each op calls, and an
+unknown id comes back as a `Rejected` retcode the reply names.
 
 ## Tests
 
@@ -624,9 +661,11 @@ Unit tests:
 - `args.rs` (names, over a small test index): `a_name_resolves_to_its_id`,
   `an_exact_name_beats_a_longer_prefix`, `an_ambiguous_prefix_lists_five_candidates`,
   `an_id_skips_the_name_lookup`, `a_quoted_multi_word_name_resolves`,
-  `a_flag_is_read_wherever_it_stands`.
+  `a_flag_is_read_wherever_it_stands`, `a_quest_name_accepts_the_first_sub_quest_of_its_main`,
+  `finishing_by_quest_name_lists_the_sub_quests`.
 - `remote.rs`: `a_custom_command_is_registered_only_on_the_servers_that_reported_it`,
-  `a_refresh_replaces_the_table`.
+  `a_refresh_replaces_the_table`, `target_rule_none_travels_as_server`,
+  `an_unset_target_rule_row_is_skipped`.
 - `chat.rs`: `long_output_is_split_into_500_character_messages`,
   `output_past_ten_messages_is_truncated`, `the_contact_profile_is_filled_from_config`,
   `a_contact_message_with_chat_off_is_ignored`.
@@ -638,7 +677,8 @@ Unit tests:
   `an_op_owned_by_another_server_is_wrong_server`.
 - `serve.rs` (in-process broker, paused time): `a_command_for_a_uid_not_here_is_not_here`,
   `run_command_checks_the_tokens_permissions`, `an_announcement_reaches_every_online_player_once`,
-  `a_custom_op_for_a_game_without_it_is_unknown_command`.
+  `a_custom_op_for_a_game_without_it_is_unknown_command`,
+  `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
 
 In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
@@ -700,10 +740,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: `CommandInfo` in the game's node registration and
-  `R.node.commands.list` for 028; the router's registered-on check before sending `Custom`,
-  `QuestOp.force`, a public `AdminRouter::audit` and audit rows for 035; the `NameIndex` table for
-  017 and 018.
+- [ ] Report to the lead: `QuestTables::subs_of` for 058.
 - [ ] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
   implement; then the name tests over a test index and `ArgReader::id`.
 - [ ] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build

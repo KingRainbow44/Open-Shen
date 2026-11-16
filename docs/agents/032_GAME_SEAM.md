@@ -85,10 +85,11 @@ side, which this plan only calls (the world, player and feature plans named per 
   `GroupMonstersCleared`, `GroupsReplaced`. 046 runs trigger bodies itself on its `ScriptVm`.
 - 047 world-group challenges: event `ChallengeFinished`.
 - 048 world-gadget: `interact::plan(&World, Entity, EntityId, InteractOp) -> Result<InteractPlan,
-  Retcode>` (`InteractCost`, `InteractReward`, `InteractEffect`), `interact::apply`,
-  `spawn_world_drops`, `spawn_at_avatar`, `set_state`, `respawn_weapon_gadget` (react system),
+  Retcode>` (`InteractCost`, `InteractReward` with `Drop { drop, count, owner_items: ItemLimit }`,
+  `InteractEffect`), `interact::apply`, `Chest { kind: ChestKind, .. }`,
+  `split_drops(pack, items) -> DropSplit { direct, world }`, `spawn_world_drops`, `spawn_at_avatar`, `set_state`, `respawn_weapon_gadget` (react system),
   events `ChestOpened`, `Gathered`, `GadgetStateChanged`, `GadgetDied`, `WorktopSelected`,
-  `GadgetInteracted`.
+  `GadgetInteracted`; `GadgetDied` carries the gadget's `drop_count` (asked of 048).
 - 049 world-gadget monsters: events `MonsterDied`, `MonsterHpDropped`, `MonsterCaptured`,
   `BossKilledByHate`.
 - 050 world-dungeon: `EnterPlan`, `check_enter`, `enter`, `quit(world, player, QuitReason)`,
@@ -99,7 +100,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   every successful `DungeonCandidateTeamInviteReq`).
 - 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery_id, uid, result }`.
 - 052 world-home and 075 feature-home: `HomeLevel { level, exp }`, `add_home_exp(world, exp,
-  reason) -> LevelChange`, the limited shop's check and apply (052 owns the stock), events
+  reason) -> LevelChange`, the limited shop's `shop::{check_refresh, check_open, goods_list,
+  check_buy, apply_buy, BuyPlan}` (052 owns the stock), events
   `HomeLevelChanged { owner, level, exp }`, `HomeShopRefreshed { owner, refresh, djinn }`,
   `HomeVisitorKicked`, `HomeArrangementChanged`, `HomeComfortChanged`, `HomeSummonFinished`
   (052); 075's `snapshot::{on_arrangement, on_comfort, on_level, ArrangementFacts}`,
@@ -109,16 +111,18 @@ side, which this plan only calls (the world, player and feature plans named per 
 - 054 to 057 player-core: `PlayerEvent { uid, kind: PlayerEventKind }`; shared intents
   `TransferPlayer { uid, dest: TransferDest, reason: TransferReason }` (054's own enums),
   `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, 054's
-  `SubmitAudit { uid, kind, content, auto_pass_at }` and its `[game.audit]` keys (`url`,
-  `timeout_ms`, `language`); `equip::{check_wear, wear, WearPlan}`, `item::{check_use, consume,
+  `SubmitAudit { uid, kind, content, auto_pass_at }`, `basic::audit::BornAudit { uid, nickname }`
+  and their `[game.audit]` keys (`url`, `timeout_ms`, `language`); `equip::{check_wear, wear, WearPlan}`, `item::{check_use, consume,
   check_cost(&World, Entity, &Cost, ActionReason), pay, grant(world, player, &items, ActionReason)
   -> GrantReport, check_grant, check_loose, grant_or_mail, grant_with_stack_limit, CostToken,
   ItemEffect, UsePlan}` (055's official bag checks, one per call site), `avatar::{check_upgrade,
   upgrade}`, `team::{check_setup, set_team, check_switch, switch_current, check_choose}`,
   `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{settle,
-  on_statue_claimed}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
+  on_statue_claimed, is_weekly_boss_chest(&WeeklyBossRules, Option<DungeonId>, SceneId, u32),
+  weekly_boss_cost(&World, Entity, &Cost) -> Cost, WeeklyBossRules}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
   `ForceChanged` (057), facts `WorldFacts`, `FieldAvatars`.
-- 058, 059 player-quest: `QuestFacts` (with `activity_conds`, `activity_open`,
+- 058, 059 player-quest: `is_quest_finished(&World, Entity, QuestId) -> bool` (058, for the
+  limited shop's goods condition), `QuestFacts` (with `activity_conds`, `activity_open`,
   `activity_ended`, `city_levels`, `reputation_requests`, `aranara_states`, `gcg_exp_overflow`,
   `game_minutes`) and `QuestStateChanged` (058), `QuestTrigger`,
   `trigger(&mut World, Entity, QuestTrigger)`, and 059's intents in `player_quest::intent`
@@ -140,7 +144,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   `on_group_signal(world, owner, GroupSignal)`, `explore::on_explore_event`, hunting, routine and
   blossom feeds, `aranara::set_state(world, player, id, state)`, events `CityLevelChanged`,
   `ReputationRequestChanged`, `AranaraStateChanged`; 071 `match_state::{on_member_joined,
-  on_member_left, on_team_started}`, `MatchFacts`, `on_match_reply`, `on_match_event`, intents
+  on_member_left, on_team_started}`, `MatchFacts`, `on_match_reply`, `on_match_event`,
+  `MatchPlayer` (with `name_card_id`, `signature`, `head_avatar_id`, `head_costume_id`), intents
   `StartMatch`, `CancelMatch`, `ConfirmMatch { reply: MatchReply }`, `ReportMatchMember { host,
   uid, joined }`, `SyncMatchUnit { uid, players }`, `StartMatchedPlay`, `RunDraftExec`, and 033's
   `SetWorldMpMode { host }`, `PreApproveGuests`, `JoinHostWorld`;
@@ -149,7 +154,11 @@ side, which this plan only calls (the world, player and feature plans named per 
   `GcgExpOverflowed { uid }`, `BusinessType`, `check_can_match(world, player, match_id, now)`,
   `duel::on_match_formed(world, uid, duel)`, `on_match_refused(progress, punish, match_id, now)`.
 - 036_MULTI_SERVICES: `ServerCalls`, through which the broker-backed executors run, addressing
-  each multi call with its `PartitionMap` (partition 0 for 037's `mp` and `match`).
+  each multi call with its `PartitionMap` (partition 0 for 037's `mp` and `match`); the calendar
+  glue, `ScheduleKind { Activity, GachaBanner, BattlePass }`. 037: `MatchPlayerInfo` (fields 6 to
+  9: `name_card_id`, `signature`, `head_avatar_id`, `head_costume_id`), `RemoveReason::{Refused,
+  ConfirmTimeout}`. 062 `feature_activity::apply_calendar`, 063
+  `feature_gacha::apply_banner_windows`, 064 `feature_shop::apply_battle_pass_windows`.
 - 030_GAME_RUNTIME: `RuntimeEnv::http`, the process `reqwest::Client` (`reqwest` 0.13.5, the
   workspace version 023 pins, rustls and `json`) for the audit callout; `WorldDirectory::get`
   for a home world, 031's `PlayerLocator::world_of` for an owner elsewhere.
@@ -181,7 +190,8 @@ src/open-shen-game/src/seam/
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
 ```
 
-Mechanism 3 (shared components) is 020's `seam.rs`; mechanism 7 (script) is `open-shen-script`.
+Mechanism 3 (shared components) is 020's `seam.rs`; mechanism 7 (script) is the script crates
+(`open-shen-script` and its binding crates, 053).
 Nothing here defines a component. `bridges.rs` exists only once a bridge does (mechanism 4).
 
 ### The seam plugin
@@ -264,8 +274,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
   uid in `uids`, each on that player's entity (official
   `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
-- `GadgetDied { scene, pos, gadget_id, group_id, config_id, killer, drop, owners }` (048):
-  `drops::roll_and_spawn` when `drop` is set, quest `DESTROY_GADGET`.
+- `GadgetDied { scene, pos, gadget_id, group_id, config_id, killer, drop, drop_count, owners }`
+  (048): `drops::roll_and_spawn` when `drop` is set, with the gadget's `drop_count` and the scene
+  owner's level, quest `DESTROY_GADGET`.
 - `ChestOpened { uid, gadget_id, chest_kind, group_id, config_id }` (048): quest `OpenChest`
   trigger, watcher, 069 blossom (`ChestKind::Blossom`) and `explore::on_explore_event`.
 - `Gathered { uid, gadget, gadget_id, group_id, config_id, item }` (048): quest content,
@@ -297,8 +308,10 @@ event that crosses and is not here is a defect, and a new one is added here with
   075 `snapshot::on_level(world, owner, level)`, through `PlayerLocator::world_of(owner)` and
   `WorldHandle::run` from a `defer` when the owner is in another world; an owner not online here
   is skipped at `debug!` (only the owner's own furniture make raises home exp).
-- `HomeShopRefreshed { owner, refresh, djinn }` (052): 075 `shop::on_refreshed(world, owner,
-  refresh, djinn)`, reaching the owner the same way.
+- `HomeShopRefreshed { owner, refresh, djinn: Vec<(u32, DjinnSpot)> }` (052): 075
+  `shop::on_refreshed(world, owner, refresh, djinn)`, each `(module_id, DjinnSpot { scene_id,
+  block, index })` copied into 075's `shop::DjinnSpot { module, scene, block, index }`, reaching
+  the owner the same way.
 - `HomeVisitorKicked` (052): 033's transfer out of the home.
 - `HomeArrangementChanged` (052): 075 `snapshot::on_arrangement(world, owner, ArrangementFacts)`,
   the facts copied out field by field (`placed_avatars`, `suites_with_avatar`,
@@ -335,20 +348,29 @@ pub(crate) fn kill_trigger(event: &MonsterDied) -> Option<QuestTrigger>;   // pu
 ```
 
 The drop route (`drops.rs`) rolls with 017 and spawns with 048. As the official
-`Entity::dropItemsForPlayers`, the drop is rolled once per owner, each with that owner's level:
+`Entity::dropItemsForPlayers`, the drop is rolled once per owner:
 
 ```rust
-/// Per owner: `drop::roll(&data.0, drop, count, level, &mut |n| rng.below(n))`, with `level`
-/// the owner's `PlayerLevel`, then `spawn_world_drops` at `pos` for that owner.
+/// Where a roll's player level comes from.
+pub(crate) enum DropLevel { EachOwner, SceneOwner }
+
+/// Per owner: `drop::roll(&data.0, drop, count, level, &mut |n| rng.below(n))`, then 048's
+/// `split_drops`, 055's `check_loose` for that owner, `grant` of the direct part and
+/// `spawn_world_drops` of the world part at `pos`.
 fn roll_and_spawn(world: &mut World, scene: Entity, pos: Vec3, drop: DropId, count: u32,
-    owners: &[Uid]);
+    level: DropLevel, owners: &[Uid]);
 ```
 
-`count` is the source's: a monster death with a `drop` passes 1, one resolved from its
-`drop_tag` passes the monster drop row's `dropCount` (the row for the tag and the monster's level,
-018's `Server/MonsterDropTag`), as the official `Monster::findDropIdCountByFallbackDropIdOrDropTag`
-returns them; an HP drop and a gadget death pass 1 (the official callers pass 1); a chest passes
-its `Chest.drop_count` (048).
+`level` is each owner's `PlayerLevel` for monster and HP drops, and the scene owner's for a
+gadget death (the official `Gadget::dropDie` takes `Scene::getOwnPlayer`). `count` is the
+source's: a monster death with a `drop` passes 1, one resolved from its `drop_tag` passes the
+monster drop row's `dropCount` (the row for the tag and the monster's level, 018's
+`Server/MonsterDropTag`), as the official `Monster::findDropIdCountByFallbackDropIdOrDropTag`
+returns them; an HP drop passes 1 (the official caller passes 1); a gadget death passes the
+event's `drop_count`, the gadget's (1 when the script gives none, 048). World drops are world
+pickups: a refused `check_loose` drops that owner's roll with the full-bag notice 055 sends
+(`is_drop`), and the other owners still get theirs. Chests and gathering roll in the interaction
+transaction instead (worked example below).
 
 ### Mechanism 2: intent executors (`intents.rs`)
 
@@ -424,6 +446,12 @@ Each item: intent, who pushes it, what the executor calls.
   `warn!` with the uid and kind (never the content) and counts
   `open_shen_game_audit_submit_failures_total{reason}` (`timeout`, `transport`, `status`); the
   text stays waiting until 054's auto pass.
+- `BornAudit { uid, nickname }` (054, returned by `basic::audit::born_audit` and sent by 031's
+  born handler, not pushed as an intent): from 031's `defer`, the same `POST` through
+  `RuntimeEnv::http` with the same body, `queue_key` `born_nickname` and no current nickname.
+  The result is the reply's `action` as `Option<u32>`, `None` on a timeout, a transport error, a
+  non-2xx status or a reply without `action`, counted on the same failure counter. 031 maps it
+  with `basic::audit::born_verdict` inside `WorldHandle::run`.
 - Broker-backed intents run through 036's `ServerCalls` from a `defer` (030), each multi call
   addressed with 036's `PartitionMap`: `SendMail`, `SendOverflowMail` (054, executed with 065),
   `StartMatch`, `CancelMatch`, `ConfirmMatch`, `ReportMatchMember` (`R.multi.0.match.unit.member`,
@@ -431,16 +459,26 @@ Each item: intent, who pushes it, what the executor calls.
   `CreateDuel`, `ForwardDuelInit`, `AskDuel`, `ForwardDuelOperation`, `GiveUpDuel` (074),
   `BlueprintCall` (075), the social and activity requests 066 and 062 name. Replies come back
   through `WorldHandle::run` (071's into `on_match_reply`). `StartMatch` fills each
-  `MatchPlayer.blacklist` from 066's `blacklist(world, player)` before the call; for a `Gcg`
+  `MatchPlayer`'s `nickname`, `level`, `world_level`, `name_card_id`, `signature`,
+  `head_avatar_id` and `head_costume_id` from 054's `PlayerCard` and its `blacklist` from 066's
+  `blacklist(world, player)` before the call, and the profile fields go into 037's
+  `MatchPlayerInfo` fields 6 to 9 (`name_card_id`, `signature`, `head_avatar_id`,
+  `head_costume_id`) as sent; for a `Gcg`
   target it first calls 074's `check_can_match(world, player, match_id, now)`, and a refusal
   answers `PlayerStartMatchRsp` with 074's retcode without calling multi. `ConfirmMatch` carries
   `reply: MatchReply`, which 037's `confirm(uid, agree)` takes as `Agree` = true; `CreateDuel`
   maps 074's `BusinessType` to the `u32` of `GCGGameBusinessType` that 037 stores.
 - Match pushes from multi (037, through 036's push subscriptions) re-enter the player's world:
   `MatchTeamFormed` for a card game match goes to 074's `duel::on_match_formed(world, uid,
-  duel)`; a card game confirm refusal or a `MATCH_CONFIRM_TIMEOUT` dismissal naming the player
-  goes to 074's `on_match_refused` with the `[game.gcg] match_punish_secs` fallback; every other
-  match push goes to 071's `on_match_event`. 066's `ContactMessage` is executed by 034,
+  duel)`; a `Removed` or `Dismissed` with reason `Refused` or `ConfirmTimeout` for this player in
+  a `Gcg` match goes to 074's `on_match_refused` with the `[game.gcg] match_punish_secs`
+  fallback; every other match push goes to 071's `on_match_event`.
+- The calendar push from multi (036 glue, `R.game.activity.changed`): after the refetch the
+  glue splits the entries by `ScheduleKind` and calls, on each world,
+  `feature_activity::apply_calendar` with the `Activity` entries,
+  `feature_gacha::apply_banner_windows` with the `GachaBanner` ones and
+  `feature_shop::apply_battle_pass_windows` with the `BattlePass` ones, each call `#[cfg]`-gated
+  on its feature. 066's `ContactMessage` is executed by 034,
   which owns the server contact.
 - `IssueAuthkey { uid, ctx, req }` (063): from a `defer` (030), `G.sdk.authkey.issue`
   (`IssueAuthkeyReq { account_id, uid, region }`, 023), then through `WorldHandle::run`
@@ -540,8 +578,8 @@ an event that already happened.
 
 ### Mechanism 7: script
 
-The core `open-shen-script` depends on world-group and the crates below it, and each other provider
-Lua reaches has its own binding crate `open-shen-script-<provider>` depending on the core and that
+The core `open-shen-script` depends on lua, ecs, world-scene, world-combat, world-ability,
+world-group and player-core, and each other provider Lua reaches has its own binding crate `open-shen-script-<provider>` depending on the core and that
 provider (053, compiled in by 022's `script-<provider>` feature), so a `ScriptLib` function is a
 direct call over `&mut World` on both sides, never a crossing. A function whose binding crate is
 compiled out is 053's unimplemented stub. The seam adds nothing for it. World-group runs trigger
@@ -702,13 +740,18 @@ wherever the owner is.
   (052's order): module, room, edit mode and owner card from 052, `level` and `exp` from 052's
   `HomeLevel { level, exp }`, and the limited shop part from 075's `LimitedShopInfo`.
 - The weekend merchant's stock and bought counts are home aggregate state (052), shared by owner
-  and visitors, so its requests run in the home world as crossings. `HomeLimitedShopInfoReq`
-  and `HomeLimitedShopGoodsListReq` read 052's window and stock. `HomeLimitedShopBuyGoodsReq`
-  is a transaction: check 052's buy rule (open for this buyer, goods in this period, `num +
-  count <= buyLimit` across every buyer of that home, the goods' condition), player-core
-  `check_cost` on `costItems * count` from the buyer and `check_grant` on `itemID * count`;
-  apply `pay`, 052's buy (bought count, goods notify to the buyer), `grant`, then watcher
-  `HomeLimitedShopBuy` reported for the buyer through 061's `report`; then the response.
+  and visitors, so its requests run in the home world as crossings, each after 052's
+  `shop::check_refresh(world, now)`. `HomeLimitedShopInfoReq` answers from
+  `shop::check_open(world, uid, now)` (the times) and the module's spot;
+  `HomeLimitedShopGoodsListReq` runs `check_open`, then `shop::goods_list(world)`.
+  `HomeLimitedShopBuyGoodsReq` is a transaction: check `shop::check_buy(world, uid, goods,
+  count, now, &quest_finished) -> BuyPlan`, where `quest_finished` is a closure over 058's
+  `is_quest_finished(world, buyer, quest)` for the buyer's player entity
+  (052's rule: open for this buyer, goods in this period, `bought + count <= buyLimit` across
+  every buyer of that home, the goods' condition), then player-core `check_cost(plan.cost)` from
+  the buyer and `check_grant(plan.grant)`; apply `pay`, `shop::apply_buy(world, uid, &plan)`
+  (bought count, goods notify to the buyer), `grant`, then watcher `HomeLimitedShopBuy`
+  reported for the buyer through 061's `report`; then the response.
 
 ### Worked example: equip
 
@@ -840,22 +883,29 @@ Free chests go through the same handler with `cost: None`.
    { uid, gadget, gadget_id, kind, op, cost: Option<InteractCost>, reward: InteractReward,
    effect: InteractEffect }` (exists, in range, state allows it); player-core
    `item::check_cost(world, player, &cost, ActionReason::GADGET_INTERACT) -> CostToken`, the
-   world-side `InteractCost { items }` turned into player-core's `Cost` here. Then the reward
-   becomes items: `InteractReward::Drop { drop, .. }` through `drop::roll(&data.0, drop,
-   chest.drop_count, level, &mut |n| rng.below(n))` with the player's `PlayerLevel`,
-   `Reward(id)` through `reward::items(&data.0, id)`, `Items` as is; the roll runs before
-   `transact`, since it only advances `WorldRng`. Last, player-core `item::check_loose(world,
-   player, &items, ActionReason::GADGET_INTERACT)`, 055's check for chests.
-   A domain statue or boss chest (`Gadget.kind == GadgetType::RewardStatue`, or `Chest { kind:
-   ChestKind::Boss }`) takes 050's path instead: `statue::plan(world, player, gadget, choice)`,
-   then its `base_cost` becomes the paid cost with player-core's weekly boss discount and
-   counters before `check_cost`, the plan's `drop` is rolled (doubled for `Condensed`) and
-   `check_loose` runs on the result; apply is `pay`, `statue::apply`, `grant` (050 "Statue and
+   world-side `InteractCost { items }` turned into player-core's `Cost` here. An open-world boss
+   chest (`Chest { kind: ChestKind::Boss }` outside a dungeon) asks 057
+   `is_weekly_boss_chest(rules, None, scene_id, group_id)` first, and when it holds the `Cost`
+   becomes `weekly_boss_cost(world, player, &cost)` before `check_cost`. Then the reward becomes
+   items: `InteractReward::Drop { drop, count, owner_items }` through `drop::roll(&data.0, drop,
+   count, level, &mut |n| rng.below(n))` with the plan's `count` (the gadget's `drop_count`, 1
+   when absent) and the interacting player's `PlayerLevel`, `Reward(id)` through
+   `reward::items(&data.0, id)`, `Items` as is; the roll runs before `transact`, since it only
+   advances `WorldRng`, and 048's `split_drops` divides it. Last, player-core
+   `item::check_loose(world, player, &items, ActionReason::GADGET_INTERACT)` on the whole batch,
+   055's check for world pickups (chests and gathering).
+   A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
+   or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`; the seam sets
+   `plan.kind = WeeklyBoss` when 057 `is_weekly_boss_chest(rules, Some(plan.dungeon_id),
+   scene_id, group_id)` holds and prices it with `weekly_boss_cost` on the plan's `base_cost`
+   before `check_cost`; the plan's `drop` is rolled (doubled for `Condensed`) and `check_loose`
+   runs on the result before `pay`; apply is `pay`, `statue::apply`, `grant` (050 "Statue and
    boss chest").
 2. Apply: player-core `pay(world, token)` (resin and item notifies); world-gadget
    `interact::apply(world, plan)` (`GadgetStateNotify` to the scene, emits `ChestOpened`);
-   player-core `item::grant(world, player, &items, ActionReason::GADGET_INTERACT)`
-   (`StoreItemChangeNotify`, `ItemAddHintNotify`).
+   player-core `item::grant(world, player, &split.direct, ActionReason::GADGET_INTERACT)`
+   (`StoreItemChangeNotify`, `ItemAddHintNotify`), then `spawn_world_drops` of `split.world` for
+   the player at the chest.
 3. Settle: `ChestOpened` reaches quest and watcher. Response.
 
 Order: cost notifies, `GadgetStateNotify`, grant notifies, quest and watcher updates,
@@ -869,7 +919,7 @@ Recorded into 022's process recorder, next to 030's and 031's:
 
 | Metric | Kind | Source |
 |---|---|---|
-| `open_shen_game_audit_submit_failures_total` | counter, label `reason` (`timeout`, `transport`, `status`) | the `SubmitAudit` executor |
+| `open_shen_game_audit_submit_failures_total` | counter, label `reason` (`timeout`, `transport`, `status`) | the `SubmitAudit` executor and the `BornAudit` send |
 
 ## Persistence
 
@@ -923,7 +973,9 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `world_joins_and_leaves_update_match_facts_before_the_member_calls`.
 - `drops.rs`: `a_drop_is_rolled_once_per_owner_with_that_owners_level`,
   `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
-  `an_hp_drop_and_a_gadget_death_roll_with_count_one`.
+  `an_hp_drop_rolls_with_count_one`,
+  `a_gadget_death_rolls_its_drop_count_at_the_scene_owner_level`,
+  `a_world_drop_refused_by_check_loose_spawns_nothing_for_that_owner`.
 - `scene.rs`: `map_dest_covers_every_player_core_destination`,
   `map_reason_covers_every_player_core_reason`, `revive_passes_the_team_death_from_combat`.
 - `intents.rs` mappings: `map_suite_keeps_the_candidate_list_of_a_random_refresh`,
@@ -942,7 +994,11 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_gcg_start_match_refused_by_check_can_match_never_calls_multi`,
   `a_card_game_match_team_formed_push_reaches_on_match_formed`,
   `add_home_exp_without_a_loaded_home_is_dropped`,
-  `a_failed_audit_post_is_counted_and_changes_nothing` (a local HTTP stub).
+  `a_failed_audit_post_is_counted_and_changes_nothing` (a local HTTP stub),
+  `a_born_audit_returns_the_reply_action_and_none_on_timeout` (a local HTTP stub),
+  `start_match_copies_the_player_card_profile_into_match_player`,
+  `a_gcg_confirm_timeout_removal_reaches_on_match_refused`,
+  `the_calendar_push_hands_each_schedule_kind_to_its_owner`.
 - `home.rs`: `home_basic_info_takes_level_and_exp_from_home_level`,
   `a_limited_shop_buy_past_the_buy_limit_is_refused_and_charges_nothing`,
   `a_limited_shop_buy_reports_the_watcher_for_the_buyer`.
@@ -950,6 +1006,8 @@ Unit tests in `src/open-shen-game/src/seam/`:
   packets: `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
   `a_rejected_chest_interaction_charges_nothing`,
   `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`,
+  `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost`,
+  `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying`,
   `wearing_equipment_updates_both_avatars_when_swapping`,
   `a_settled_dungeon_grants_rewards_once_per_player`.
 
@@ -1028,8 +1086,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
 - [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport, unlock and revive
   handlers; record their in-game items.
-- [ ] `drops.rs`: the drop route tests, then per-owner rolls with each owner's level and the
-  source's count, after 017's `drop::roll` and 048's `spawn_world_drops`.
+- [ ] `drops.rs`: the drop route tests, then per-owner rolls with the source's level and count,
+  `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
+  `spawn_world_drops`.
 - [ ] `avatar.rs`: team handlers, `AvatarDieAnimationEndReq`, `AvatarUpgradeReq` and the info
   hooks, after 056 and 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
@@ -1043,7 +1102,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   ability cook row.
 - [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
-- [ ] `SubmitAudit` executor over `RuntimeEnv::http`, with its failure counter, after 054.
+- [ ] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
+  counter, after 054; the calendar glue calls after 036, 062, 063 and 064.
 - [ ] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions

@@ -60,9 +60,10 @@ config loading and logging bootstrap (`022_SERVER_FACADE`).
 - `022_SERVER_FACADE`: `ConfigDoc`, `ConfigError`, `open_shen_bootstrap::main`, the
   `load_config` and `run(config, broker, shutdown)` shape; the bootstrap serves the hub for node
   when `broker.hub.serve` is set, and serves `/metrics` from the process recorder.
-- `010_INTERNAL_MESSAGES`: `node.proto` layout, the shared internal package that holds shapes
-  more than one service uses (`Endpoint`, `ServerStatus` here), and the checked-in lock file of
-  message, field number and type that a test compares.
+- `010_INTERNAL_MESSAGES`: `node.proto` layout (package `open_shen.transport`), the rule that a
+  shape only `open-shen-transport` schemas use stays in that crate rather than in
+  `open-shen-common` (`Endpoint`, `ServerStatus` here), and the checked-in lock file of message,
+  field number and type that a test compares.
 - `003_TYPES`: `Retcode` (`SUCC`, `ANOTHER_LOGIN`).
 - `034_GAME_COMMANDS`: the custom command list a game reports at registration; its
   `CommandInfo { name, aliases, usage, node, target }` maps one to one onto `node.proto`'s
@@ -436,9 +437,10 @@ stock commands are on every game and are not reported). Node keeps the list on t
 and drops it with the record when the game goes down.
 
 - `R.node.commands.list` (`ListCommandsReq {}`): the region's merged table, one row per name with
-  every live game that registered it, for 034's `RemoteCommands`. When two games report the same
-  name with different info (a rolling upgrade changed its usage), the row carries the info of the
-  lowest server id and node logs a throttled `warn!` naming both (agent).
+  every live game that registered it, for 034's `RemoteCommands`, which the console refreshes
+  from it every 30 s. When two games report the same name with different info (a rolling upgrade
+  changed its usage), the row carries the info of the lowest server id and node logs a throttled
+  `warn!` naming both (agent).
 - `R.node.command.servers` (`CommandServersReq { name }`): the live game servers that registered
   `name` as a name or an alias, lowest id first, for 035's router; an empty list means no game has
   it.
@@ -524,7 +526,7 @@ interval send a heartbeat with the latest `LoadReport`:
 
 It also subscribes to `R.node.started` (fan-out) and re-registers at once on a new incarnation.
 A global server (sdk, dispatch) runs one `Presence` per region it serves (dispatch: its configured
-regions; sdk: the region list in its config, 023), each against that region's node, with its
+regions; sdk: the config key `sdk.regions`, 023), each against that region's node, with its
 `Scope::Global` identity in the envelope (011). It registers for the listing only; nothing ever
 addresses it by instance, every global subject being served by its queue group.
 
@@ -532,15 +534,15 @@ addresses it by instance, every global subject being served by its queue group.
 
 The sender's identity always comes from the envelope, never from a body field.
 
-`Endpoint` and `ServerStatus` live in 010's shared internal package, since every presence client
-sends them; the rest is `node.proto`.
+Everything below is `node.proto`, package `open_shen.transport`. `Endpoint` and `ServerStatus`
+stay here too: only `open-shen-transport` schemas use them, and `open-shen-common` holds shapes
+several crates share (001, 010).
 
 ```proto
-// shared internal package (010)
+// node.proto
 message Endpoint { string name = 1; string address = 2; }
 enum ServerStatus { SERVER_STATUS_NONE = 0; SERVER_STATUS_LIVE = 1; SERVER_STATUS_DRAINING = 2; }
 
-// node.proto
 message ServerInfo {
   uint32 kind = 1; uint32 server_id = 2; fixed64 incarnation = 3;
   repeated Endpoint endpoints = 4; uint32 load = 5; uint32 max_load = 6; ServerStatus status = 7;
@@ -848,9 +850,9 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 
 - [ ] Create `src/open-shen-node` with `Cargo.toml`, `src/lib.rs` and `src/main.rs` in one change
   (an empty crate folder breaks the workspace), and an `INDEX.md` from the agent-index template.
-- [ ] `node.proto` per `010_INTERNAL_MESSAGES` (`Endpoint` and `ServerStatus` in the shared
-  package), its entries in 010's lock file, plus the `R.node.*` constants in the transport
-  catalogue.
+- [ ] `node.proto` per `010_INTERNAL_MESSAGES` (`Endpoint` and `ServerStatus` in it, package
+  `open_shen.transport`), its entries in the transport crate's lock file, plus the `R.node.*`
+  constants in the transport catalogue.
 - [ ] `epoch.rs`: tests first, then `EpochClock`.
 - [ ] `registry.rs` and `chooser.rs`: tests with `todo!()` bodies, watch them fail, implement;
   the command table and its two rpcs with them.
