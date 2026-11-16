@@ -1,11 +1,14 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use open_shen_data::{BlobKind, DatabaseConfig, SealedBlob};
 use open_shen_dbgate::{DbgateConfig, run};
 use open_shen_transport::catalogue::dbgate;
 use open_shen_transport::proto::{
-    AppendOfflineOpReq, FindPlayerRsp, GetPlayerUidReq, LoadPlayerReq, SavePlayerReq, SaveResult,
+    AppendOfflineOpReq, BlockData, FindPlayerRsp, GetPlayerUidReq, LoadBlocksReq, LoadPlayerReq,
+    SaveBlocksReq, SavePlayerReq, SaveResult,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, FailStatus, Identity, InProcessBus, Region, Rpc,
@@ -31,12 +34,13 @@ impl TempDb {
         )))
     }
 
-    fn config(&self) -> DbgateConfig {
+    fn config(&self, block_page: u32) -> DbgateConfig {
         DbgateConfig {
             database: DatabaseConfig {
                 url: format!("sqlite://{}", self.0.display()),
                 ..DatabaseConfig::default()
             },
+            block_page,
             ..DbgateConfig::default()
         }
     }
@@ -57,6 +61,7 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     Broker::in_process(bus, identity, &config)
 }
 
+/// Instance `id` pages `id` blocks at a time, so a block page names the instance that served it.
 fn start(
     bus: &InProcessBus,
     id: u32,
@@ -64,7 +69,7 @@ fn start(
     shutdown: &CancellationToken,
 ) -> JoinHandle<Result<(), open_shen_dbgate::DbgateError>> {
     let server = broker(bus, ServiceKind::Dbgate, id);
-    tokio::spawn(run(db.config(), server, shutdown.clone()))
+    tokio::spawn(run(db.config(id), server, shutdown.clone()))
 }
 
 async fn until_served(client: &Broker) {
@@ -79,6 +84,48 @@ async fn until_served(client: &Broker) {
             _ => return,
         }
     }
+}
+
+async fn save_blocks(client: &Broker, ids: impl IntoIterator<Item = u32>) {
+    let blob = SealedBlob::seal(BlobKind::Block, b"block").unwrap();
+    let blocks = ids.into_iter().map(|block_id| BlockData {
+        block_id,
+        data_version: 1,
+        blob: blob.as_bytes().to_vec(),
+        ..BlockData::default()
+    });
+    let req = SaveBlocksReq {
+        uid: 100_000_000,
+        blocks: blocks.collect(),
+        ..SaveBlocksReq::default()
+    };
+    let route = client.route(&dbgate::BLOCK_SAVE);
+    let reply = client
+        .request(&route, &req, &Context::default())
+        .await
+        .unwrap();
+    assert!(
+        reply
+            .results
+            .iter()
+            .all(|block| block.result == SaveResult::WRITTEN)
+    );
+}
+
+/// `block.load` is subscribed after `player.save`, so an instance paging it serves saves too.
+async fn until_both_instances_serve(client: &Broker) {
+    let route = client.route(&dbgate::BLOCK_LOAD);
+    let req = LoadBlocksReq {
+        uid: 100_000_000,
+        ..LoadBlocksReq::default()
+    };
+    let mut page_sizes = HashSet::new();
+    while page_sizes.len() < 2 {
+        let page = client.request(&route, &req, &Context::default()).await;
+        page_sizes.insert(page.unwrap().blocks.len());
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(page_sizes, HashSet::from([1, 2]));
 }
 
 fn save(version: u32) -> SavePlayerReq {
@@ -124,6 +171,11 @@ async fn two_dbgate_instances_split_requests_and_never_regress_a_save() {
     let client = broker(&bus, ServiceKind::Game, 1);
     until_served(&client).await;
     let second = start(&bus, 2, &db, &shutdown);
+    save_blocks(&client, [1, 2, 3]).await;
+    let both = until_both_instances_serve(&client);
+    tokio::time::timeout(Duration::from_secs(10), both)
+        .await
+        .expect("the second instance never served");
 
     let route = client.route(&dbgate::PLAYER_SAVE);
     let mut highest_written = 0;
