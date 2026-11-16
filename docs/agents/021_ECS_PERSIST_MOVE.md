@@ -139,6 +139,8 @@ pub enum MigrateError {
     Newer { tag: &'static str, stored: SchemaVersion, current: SchemaVersion },
     #[error("{tag}: schema {current:?} needs {expected} steps, has {found}")]
     StepCount { tag: &'static str, current: SchemaVersion, expected: usize, found: usize },
+    #[error("{tag}: step {expected:?} upgrades from {found:?}")]
+    StepOrder { tag: &'static str, expected: SchemaVersion, found: SchemaVersion },
     #[error("{tag}: schema version 0 is reserved")]
     ZeroVersion { tag: &'static str },
     #[error("{tag}: step from {from:?}: {source}")]
@@ -147,7 +149,7 @@ pub enum MigrateError {
 ```
 
 `steps` holds exactly `schema.0 - 1` entries, `from` = 1, 2, ... in order; `finish` checks it
-(`StepCount`, `ZeroVersion`). `check_tag` validates 015's grammar.
+(`StepCount`, `StepOrder`, `ZeroVersion`). `check_tag` validates 015's grammar.
 
 `Registrar::persist(entry)` (020) adds it. Rules (agent):
 
@@ -174,7 +176,7 @@ pub enum PersistRegistryError {
     #[error("{0} is not <crate>/<component> (015)")]
     BadTag(&'static str),
     #[error(transparent)]
-    Migrations(#[from] MigrateError),   // StepCount and ZeroVersion, checked at finish
+    Migrations(#[from] MigrateError),   // StepCount, StepOrder, ZeroVersion; checked at finish
 }
 ```
 
@@ -276,8 +278,9 @@ take a fresh tick when they run), so the next snapshot sees it.
 `needs_save` does steps 1 and 2 without encoding: `Dirty` as soon as any entry's `changed` is
 true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty` after a failed
 save, which empties the cache so every tag counts as missing. A stamp older than bevy's
-`MAX_CHANGE_AGE` is clamped, so a very long idle player is at worst encoded once more than needed;
-the comparison only ever errs towards saving.
+`MAX_CHANGE_AGE` is clamped, and so is `SaveCursor.last`, by `clamp_save_cursors` in the tick
+schedule (bevy clamps only its own ticks), so a very long idle player is at worst encoded once
+more than needed; the comparison only ever errs towards saving.
 
 Membership changes make every `changed_on_objects` entry dirty (agent): a despawned object leaves
 no tick behind, and obtaining or losing a weapon is rare enough that re-encoding the collection
@@ -521,3 +524,13 @@ None.
   names go in the prelude. Open: group and home roots cannot own objects until `spawn_object`
   accepts them (046, 052); removing a saved component from the root or an object leaves no tick,
   so it is not seen as a change.
+- [11-16-2026] (11:32:08) Review fixes. `finish` now checks that steps upgrade from 1, 2, ... in
+  order (`MigrateError::StepOrder`, a variant the design text lacked). `LoadCx::object` refuses a
+  guid whose owner is not the root's uid (`ForeignObject`). `SaveCursor.last` is clamped by
+  `clamp_save_cursors`, a `Phase::World` system `Registry::build_tick` adds; an observer on
+  `CheckChangeTicks` would be simpler but 020 bans observers. Still open, raised with the human:
+  references a load stored to an object step 5 then despawns (the tag's cached blob keeps the
+  guid and its next encode fails with `Unsaved`); removing a saved component is not seen as a
+  change; `restore_into` builds no objects (`spawn_object` takes only player roots), accepts any
+  scope and does not refuse a root restored before; a failed extract snapshot after `Leaving`
+  hooks have run.
