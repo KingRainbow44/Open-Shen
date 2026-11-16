@@ -25,7 +25,8 @@ pub struct LoadCx<'w> {
     /// Each object with the tag that mentioned it first.
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
-    linked: HashSet<Guid>,
+    /// Each linked object with the tag that linked it first.
+    linked: HashMap<Guid, &'static str>,
     /// Left unclaimed by the first pass, so `link` answers `None` on the restart.
     gone: HashSet<Guid>,
     /// Every link answered `None`, with the tag that asked.
@@ -75,7 +76,7 @@ impl LoadCx<'_> {
             return Ok(None);
         }
         let entity = self.object(guid)?;
-        self.linked.insert(guid);
+        self.linked.entry(guid).or_insert(self.tag);
         Ok(Some(entity))
     }
 }
@@ -150,8 +151,7 @@ struct Pass {
     unlinked: BTreeMap<&'static str, StoredBlob>,
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
-    linked: HashSet<Guid>,
-    gone: HashSet<Guid>,
+    linked: HashMap<Guid, &'static str>,
     dropped: Vec<(&'static str, Guid)>,
 }
 
@@ -164,8 +164,7 @@ impl Pass {
             .filter(|guid| !self.claimed.contains(guid))
             .copied()
             .collect();
-        let restart =
-            self.gone.is_empty() && unclaimed.iter().any(|guid| self.linked.contains(guid));
+        let restart = unclaimed.iter().any(|guid| self.linked.contains_key(guid));
         restart.then_some(unclaimed)
     }
 }
@@ -206,7 +205,7 @@ fn load_pass(
         tag: "",
         objects: HashMap::new(),
         claimed: HashSet::new(),
-        linked: HashSet::new(),
+        linked: HashMap::new(),
         gone,
         dropped: Vec::new(),
     };
@@ -225,7 +224,6 @@ fn load_pass(
         objects,
         claimed,
         linked,
-        gone,
         dropped,
         ..
     } = cx;
@@ -241,7 +239,6 @@ fn load_pass(
         objects,
         claimed,
         linked,
-        gone,
         dropped,
     })
 }
@@ -343,7 +340,21 @@ fn load_tags(
             cache.insert(entry.tag, current);
         }
     }
-    Ok(())
+    if cx.gone.is_empty() {
+        return Ok(());
+    }
+    // A load that claims only when a link resolves can leave a new object unclaimed on the restart.
+    match cx
+        .linked
+        .iter()
+        .find(|(guid, _)| !cx.claimed.contains(guid))
+    {
+        Some((_, tag)) => Err(PersistError::Part {
+            tag,
+            source: PartError::Invalid("links an object no tag claims after the restart"),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// The stored blob and the bytes `load` saw, migrated up to `entry.schema`.
@@ -514,6 +525,25 @@ mod tests {
             let outcome = snapshot(&mut world, &registry, player).unwrap();
             assert_eq!(outcome.envelope, saved, "{role:?}");
         }
+    }
+
+    #[test]
+    fn a_link_that_dangles_again_after_the_restart_fails_the_restore() {
+        let mut world = world();
+        let registry = registry(&[GIFT, LINKS]);
+        let before = entity_count(&mut world);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        let saved = envelope(&[("test/gift", 1, gift), ("test/links", 1, links_bytes(&[3]))]);
+        assert!(matches!(
+            restore(&mut world, &registry, &saved),
+            Err(PersistError::Part {
+                tag: "test/links",
+                source: PartError::Invalid(_)
+            })
+        ));
+        assert_eq!(entity_count(&mut world), before);
+        assert!(world.resource::<PlayerIndex>().is_empty());
     }
 
     #[test]

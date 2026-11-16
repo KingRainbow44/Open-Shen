@@ -64,6 +64,17 @@ pub const FAVOURITE: PersistEntry = PersistEntry {
     load: load_favourite,
 };
 
+/// A guid it links, then a guid it claims only when that link resolves; saves nothing.
+pub const GIFT: PersistEntry = PersistEntry {
+    tag: "test/gift",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_never,
+    save: save_nothing,
+    load: load_gift,
+};
+
 pub const LINKS: PersistEntry = links("test/links");
 /// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
 pub const LINKS_FIRST: PersistEntry = links("test/a-links");
@@ -200,6 +211,24 @@ fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if let Some(object) = cx.link(Guid(u64::from_le_bytes(guid)))? {
         let root = cx.root();
         cx.world().entity_mut(root).insert(Favourite(object));
+    }
+    Ok(())
+}
+
+fn changed_never(_: &DirtyCx) -> bool {
+    false
+}
+
+fn save_nothing(_: &SaveCx, _: &mut Vec<u8>) -> Result<(), PartError> {
+    Ok(())
+}
+
+fn load_gift(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let ([link, gift], []) = bytes.as_chunks::<8>() else {
+        return Err(PartError::Invalid("a gift is two guids"));
+    };
+    if cx.link(Guid(u64::from_le_bytes(*link)))?.is_some() {
+        cx.claim(Guid(u64::from_le_bytes(*gift)))?;
     }
     Ok(())
 }
