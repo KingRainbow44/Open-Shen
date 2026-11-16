@@ -1,0 +1,12 @@
+# open_shen.fixture; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message GrantItemsReq
+  field 1 uid uint32 implicit
+  field 2 items open_shen.common.ItemCount repeated
+  field 3 first open_shen.common.ItemCount implicit
+  field 4 by_slot map<uint32,open_shen.common.ItemCount> repeated
+message GrantItemsRsp
+  field 1 status ReplyStatus implicit
+  reserved 2
+enum ReplyStatus
+  value 0 REPLY_STATUS_NONE
+  value 1 REPLY_STATUS_OK

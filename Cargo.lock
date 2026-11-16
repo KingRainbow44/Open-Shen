@@ -438,6 +438,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-protobuf-fixtures-common"
+version = "0.1.0"
+dependencies = [
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+]
+
+[[package]]
+name = "open-shen-protobuf-fixtures-internal"
+version = "0.1.0"
+dependencies = [
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-protobuf-fixtures-common",
+]
+
+[[package]]
 name = "open-shen-protobuf-fixtures-v98"
 version = "0.1.0"
 dependencies = [

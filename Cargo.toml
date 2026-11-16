@@ -3,6 +3,8 @@ resolver = "3"
 members = [
     "crates/*",
     "crates/open-shen-protobuf-fixtures/base",
+    "crates/open-shen-protobuf-fixtures/common",
+    "crates/open-shen-protobuf-fixtures/internal",
     "crates/open-shen-protobuf-fixtures/v98",
     "crates/open-shen-protobuf-fixtures/v99",
     "src/*",

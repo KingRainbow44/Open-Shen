@@ -1,0 +1,7 @@
+syntax = "proto3";
+package open_shen.common;
+
+message ItemCount {
+  uint32 item = 1;
+  uint32 count = 2;
+}
