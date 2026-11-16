@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 argon2 = "0.6.0"
 base64 = "0.23"
+mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
 open-shen-types = { path = "crates/open-shen-types" }
 rand = "0.10.4"
 rsa = { version = "0.10.0", features = ["pkcs1v15"] }

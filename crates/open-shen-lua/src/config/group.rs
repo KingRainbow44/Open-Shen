@@ -1,0 +1,719 @@
+use std::collections::HashSet;
+
+use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, NpcId, Vec2, Vec3};
+use tracing::warn;
+
+use crate::error::LuaError;
+use crate::extract::TableReader;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupScript {
+    pub id: GroupId,
+    pub monsters: Vec<MonsterScript>,
+    pub npcs: Vec<NpcScript>,
+    pub gadgets: Vec<GadgetScript>,
+    pub regions: Vec<RegionScript>,
+    /// Gallery revive points among them.
+    pub points: Vec<PointScript>,
+    pub triggers: Vec<TriggerScript>,
+    pub variables: Vec<VariableScript>,
+    /// `suites[0]` is suite 1.
+    pub suites: Vec<SuiteScript>,
+    pub init_config: InitConfig,
+    /// Lua `garbages.gadgets`.
+    pub garbage_gadgets: Vec<GadgetScript>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonsterScript {
+    pub config_id: ConfigId,
+    pub monster_id: MonsterId,
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub level: u32,
+    pub area_id: Option<u32>,
+    pub drop_id: Option<u32>,
+    pub drop_tag: Option<String>,
+    pub pose_id: Option<u32>,
+    pub affix: Vec<u32>,
+    pub is_oneoff: bool, // Lua key `isOneoff`
+    pub persistent: bool,
+    pub disable_wander: bool,
+    pub is_elite: bool,
+    pub title_id: Option<u32>,
+    pub special_name_id: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GadgetScript {
+    pub config_id: ConfigId,
+    pub gadget_id: GadgetId,
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub level: u32,
+    pub state: Option<i64>,
+    pub area_id: Option<u32>,
+    pub drop_tag: Option<String>,
+    pub drop_id: Option<u32>,
+    pub chest_drop_id: Option<u32>,
+    pub drop_count: Option<u32>,
+    pub route_id: Option<u32>,
+    pub start_route: bool,
+    pub point_type: Option<u32>,
+    pub interact_id: Option<u32>,
+    pub owner: Option<ConfigId>,
+    pub explore: Option<Explore>,
+    pub is_oneoff: bool, // Lua key `isOneoff`
+    pub persistent: bool,
+    pub showcutscene: bool,
+    pub is_use_point_array: bool,
+    pub mark_flag: Option<u32>,
+    pub vision_level: Option<u32>,
+    pub is_enable_interact: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Explore {
+    pub name: String,
+    pub exp: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NpcScript {
+    pub config_id: ConfigId,
+    pub npc_id: NpcId,
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub area_id: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RegionScript {
+    pub config_id: ConfigId,
+    pub shape: i64,
+    pub pos: Vec3,
+    pub radius: Option<f32>,
+    pub size: Option<Vec3>,
+    pub height: Option<f32>,
+    pub point_array: Vec<Vec2>,
+    pub area_id: Option<u32>,
+    /// Group vision types inside the region.
+    pub vision_type_list: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointScript {
+    pub config_id: ConfigId,
+    pub pos: Vec3,
+    pub rot: Vec3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TriggerScript {
+    pub config_id: ConfigId,
+    pub name: String,
+    pub event: i64,
+    pub source: String,
+    pub condition: Option<String>, // "" is None
+    pub action: Option<String>,    // "" is None
+    /// Absent is 1; 0 means unlimited.
+    pub trigger_count: u32,
+    pub forbid_guest: bool,
+    pub tag: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VariableScript {
+    pub config_id: ConfigId,
+    pub name: String,
+    pub value: i64,
+    pub no_refresh: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SuiteScript {
+    pub monsters: Vec<ConfigId>,
+    pub gadgets: Vec<ConfigId>,
+    pub regions: Vec<ConfigId>,
+    pub npcs: Vec<ConfigId>,
+    pub triggers: Vec<String>,
+    pub rand_weight: u32,
+    pub ban_refresh: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InitConfig {
+    pub suite: u32,
+    pub end_suite: u32,
+    pub rand_suite: bool,
+}
+
+/// Reads the environment after the chunk and every `require` ran, so appended triggers count.
+pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScript, LuaError> {
+    let monsters = unique(id, "monster", read_list(root, "monsters", monster)?, |m| {
+        m.config_id
+    });
+    let npcs = unique(id, "npc", read_list(root, "npcs", npc)?, |n| n.config_id);
+    let gadgets = unique(id, "gadget", read_list(root, "gadgets", gadget)?, |g| {
+        g.config_id
+    });
+    let regions = unique(id, "region", read_list(root, "regions", region)?, |r| {
+        r.config_id
+    });
+    let points = unique(id, "point", read_list(root, "points", point)?, |p| {
+        p.config_id
+    });
+    let triggers = read_list(root, "triggers", trigger)?;
+    let variables = read_list(root, "variables", variable)?;
+    let garbage_gadgets = match root.child("garbages")? {
+        Some(garbages) => read_list(&garbages, "gadgets", gadget)?,
+        None => Vec::new(),
+    };
+    let init_config = match root.child("init_config")? {
+        Some(config) => InitConfig {
+            suite: config.opt("suite")?.unwrap_or_default(),
+            end_suite: config.opt("end_suite")?.unwrap_or_default(),
+            rand_suite: config.flag("rand_suite")?,
+        },
+        None => InitConfig::default(),
+    };
+
+    let defined = Defined {
+        group: id,
+        monsters: monsters.iter().map(|m| m.config_id).collect(),
+        gadgets: gadgets.iter().map(|g| g.config_id).collect(),
+        regions: regions.iter().map(|r| r.config_id).collect(),
+        npcs: npcs.iter().map(|n| n.config_id).collect(),
+        triggers: triggers.iter().map(|t| t.name.as_str()).collect(),
+    };
+    let mut suites = Vec::new();
+    for (index, reader) in root.list("suites")?.iter().enumerate() {
+        suites.push(suite(reader, index + 1, &defined)?);
+    }
+
+    Ok(GroupScript {
+        id,
+        monsters,
+        npcs,
+        gadgets,
+        regions,
+        points,
+        triggers,
+        variables,
+        suites,
+        init_config,
+        garbage_gadgets,
+    })
+}
+
+fn read_list<T>(
+    root: &TableReader,
+    key: &str,
+    read: fn(&TableReader) -> Result<T, LuaError>,
+) -> Result<Vec<T>, LuaError> {
+    root.list(key)?.iter().map(read).collect()
+}
+
+fn unique<T>(group: GroupId, kind: &str, items: Vec<T>, id: fn(&T) -> ConfigId) -> Vec<T> {
+    let mut seen = HashSet::new();
+    let mut kept = Vec::with_capacity(items.len());
+    for item in items {
+        let config_id = id(&item);
+        if seen.insert(config_id) {
+            kept.push(item);
+        } else {
+            warn!("group {group}: duplicate {kind} config id {config_id}, keeping the first");
+        }
+    }
+    kept
+}
+
+fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
+    Ok(MonsterScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        monster_id: reader.req::<u32>("monster_id")?.into(),
+        pos: reader.vec3("pos")?,
+        rot: reader.vec3_or_zero("rot")?,
+        level: reader.opt("level")?.unwrap_or_default(),
+        area_id: reader.opt("area_id")?,
+        drop_id: reader.opt("drop_id")?,
+        drop_tag: reader.opt("drop_tag")?,
+        pose_id: reader.opt("pose_id")?,
+        affix: reader.ids("affix")?,
+        is_oneoff: reader.flag("isOneoff")?,
+        persistent: reader.flag("persistent")?,
+        disable_wander: reader.flag("disable_wander")?,
+        is_elite: reader.flag("is_elite")?,
+        title_id: reader.opt("title_id")?,
+        special_name_id: reader.opt("special_name_id")?,
+    })
+}
+
+fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
+    let explore = match reader.child("explore")? {
+        Some(explore) => Some(Explore {
+            name: explore.req("name")?,
+            exp: explore.opt("exp")?.unwrap_or_default(),
+        }),
+        None => None,
+    };
+    Ok(GadgetScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        gadget_id: reader.req::<u32>("gadget_id")?.into(),
+        pos: reader.vec3("pos")?,
+        rot: reader.vec3_or_zero("rot")?,
+        level: reader.opt("level")?.unwrap_or_default(),
+        state: reader.opt("state")?,
+        area_id: reader.opt("area_id")?,
+        drop_tag: reader.opt("drop_tag")?,
+        drop_id: reader.opt("drop_id")?,
+        chest_drop_id: reader.opt("chest_drop_id")?,
+        drop_count: reader.opt("drop_count")?,
+        route_id: reader.opt("route_id")?,
+        start_route: reader.flag("start_route")?,
+        point_type: reader.opt("point_type")?,
+        interact_id: reader.opt("interact_id")?,
+        owner: reader.opt::<u32>("owner")?.map(ConfigId),
+        explore,
+        is_oneoff: reader.flag("isOneoff")?,
+        persistent: reader.flag("persistent")?,
+        showcutscene: reader.flag("showcutscene")?,
+        is_use_point_array: reader.flag("is_use_point_array")?,
+        mark_flag: reader.opt("mark_flag")?,
+        vision_level: reader.opt("vision_level")?,
+        is_enable_interact: reader.opt("is_enable_interact")?,
+    })
+}
+
+fn npc(reader: &TableReader) -> Result<NpcScript, LuaError> {
+    Ok(NpcScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        npc_id: reader.req::<u32>("npc_id")?.into(),
+        pos: reader.vec3("pos")?,
+        rot: reader.vec3_or_zero("rot")?,
+        area_id: reader.opt("area_id")?,
+    })
+}
+
+fn region(reader: &TableReader) -> Result<RegionScript, LuaError> {
+    let size = reader
+        .child("size")?
+        .map(|size| size.as_vec3())
+        .transpose()?;
+    let mut point_array = Vec::new();
+    for point in reader.list("point_array")? {
+        point_array.push(point.as_vec2("y")?);
+    }
+    Ok(RegionScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        shape: reader.opt("shape")?.unwrap_or_default(),
+        pos: reader.vec3("pos")?,
+        radius: reader.opt("radius")?,
+        size,
+        height: reader.opt("height")?,
+        point_array,
+        area_id: reader.opt("area_id")?,
+        vision_type_list: reader.ids("vision_type_list")?,
+    })
+}
+
+fn point(reader: &TableReader) -> Result<PointScript, LuaError> {
+    Ok(PointScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        pos: reader.vec3("pos")?,
+        rot: reader.vec3_or_zero("rot")?,
+    })
+}
+
+fn trigger(reader: &TableReader) -> Result<TriggerScript, LuaError> {
+    Ok(TriggerScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        name: reader.req("name")?,
+        event: reader.opt("event")?.unwrap_or_default(),
+        source: reader.opt("source")?.unwrap_or_default(),
+        condition: function_name(reader, "condition")?,
+        action: function_name(reader, "action")?,
+        trigger_count: reader.opt("trigger_count")?.unwrap_or(1),
+        forbid_guest: reader.flag("forbid_guest")?,
+        tag: reader.opt("tag")?,
+    })
+}
+
+fn function_name(reader: &TableReader, key: &str) -> Result<Option<String>, LuaError> {
+    Ok(reader.opt::<String>(key)?.filter(|name| !name.is_empty()))
+}
+
+fn variable(reader: &TableReader) -> Result<VariableScript, LuaError> {
+    Ok(VariableScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        name: reader.req("name")?,
+        value: reader.opt("value")?.unwrap_or_default(),
+        no_refresh: reader.flag("no_refresh")?,
+    })
+}
+
+/// What a suite may name; anything else is dropped from it with a warning.
+struct Defined<'a> {
+    group: GroupId,
+    monsters: HashSet<ConfigId>,
+    gadgets: HashSet<ConfigId>,
+    regions: HashSet<ConfigId>,
+    npcs: HashSet<ConfigId>,
+    triggers: HashSet<&'a str>,
+}
+
+impl Defined<'_> {
+    fn keep_ids(
+        &self,
+        suite: usize,
+        kind: &str,
+        ids: Vec<ConfigId>,
+        defined: &HashSet<ConfigId>,
+    ) -> Vec<ConfigId> {
+        let group = self.group;
+        let mut kept = Vec::with_capacity(ids.len());
+        for id in ids {
+            if defined.contains(&id) {
+                kept.push(id);
+            } else {
+                warn!("group {group}: suite {suite} names undefined {kind} {id}, dropped");
+            }
+        }
+        kept
+    }
+
+    fn keep_triggers(&self, suite: usize, names: Vec<String>) -> Vec<String> {
+        let group = self.group;
+        let mut kept = Vec::with_capacity(names.len());
+        for name in names {
+            if self.triggers.contains(name.as_str()) {
+                kept.push(name);
+            } else {
+                warn!("group {group}: suite {suite} names undefined trigger {name}, dropped");
+            }
+        }
+        kept
+    }
+}
+
+fn suite(reader: &TableReader, number: usize, defined: &Defined) -> Result<SuiteScript, LuaError> {
+    Ok(SuiteScript {
+        monsters: defined.keep_ids(
+            number,
+            "monster",
+            reader.ids("monsters")?,
+            &defined.monsters,
+        ),
+        gadgets: defined.keep_ids(number, "gadget", reader.ids("gadgets")?, &defined.gadgets),
+        regions: defined.keep_ids(number, "region", reader.ids("regions")?, &defined.regions),
+        npcs: defined.keep_ids(number, "npc", reader.ids("npcs")?, &defined.npcs),
+        triggers: defined.keep_triggers(number, reader.array("triggers")?),
+        rand_weight: reader.opt("rand_weight")?.unwrap_or_default(),
+        ban_refresh: reader.flag("ban_refresh")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::SceneId;
+
+    use super::*;
+    use crate::vm::test_vm;
+
+    const PATH: &str = "Scene/3/scene3_group133001004.lua";
+
+    fn load(source: &str) -> Result<std::sync::Arc<GroupScript>, LuaError> {
+        load_with(source, &[])
+    }
+
+    fn load_with(
+        source: &str,
+        common: &[(&str, &str)],
+    ) -> Result<std::sync::Arc<GroupScript>, LuaError> {
+        let mut sources = vec![(PATH, source)];
+        sources.extend_from_slice(common);
+        test_vm(&sources).load_group(SceneId(3), GroupId(133001004))
+    }
+
+    const FULL: &str = r#"
+local base_info = { group_id = 133001004 }
+monsters = {
+	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1 }
+}
+npcs = {
+	{ config_id = 4200, npc_id = 1500, pos = { x = 4, y = 5, z = 6 }, rot = { x = 0, y = 0, z = 0 }, area_id = 1 }
+}
+gadgets = {
+	{ config_id = 4001, gadget_id = 70710006, pos = { x = 1949.434, y = 208.261, z = -1524.373 }, rot = { x = 0.000, y = 258.824, z = 0.000 }, level = 1, persistent = true, area_id = 1 },
+	{ config_id = 4004, gadget_id = 70211131, pos = { x = 1943.072, y = 206.447, z = -1526.152 }, rot = { x = 0.000, y = 267.569, z = 0.000 }, level = 1, drop_tag = "解谜超级蒙德", state = GadgetState.ChestLocked, showcutscene = true, isOneoff = true, persistent = true, explore = { name = "chest", exp = 1 }, area_id = 1 }
+}
+regions = {
+	{ config_id = 4007, shape = RegionShape.SPHERE, radius = 10, pos = { x = 1988.595, y = 221.444, z = -1564.204 }, area_id = 1 }
+}
+triggers = {
+	{ config_id = 1004007, name = "ENTER_REGION_4007", event = EventType.EVENT_ENTER_REGION, source = "", condition = "condition_EVENT_ENTER_REGION_4007", action = "action_EVENT_ENTER_REGION_4007", trigger_count = 0 },
+	{ config_id = 1004008, name = "GADGET_STATE_CHANGE_4008", event = EventType.EVENT_GADGET_STATE_CHANGE, source = "", condition = "", action = "", tag = "chest" },
+	{ config_id = 1004009, name = "ANY_MONSTER_DIE_4009", event = EventType.EVENT_ANY_MONSTER_DIE, source = "4100", condition = "condition_EVENT_ANY_MONSTER_DIE_4009", action = "action_EVENT_ANY_MONSTER_DIE_4009", forbid_guest = true }
+}
+variables = {
+	{ config_id = 1, name = "destroyed", value = 0, no_refresh = true },
+	{ config_id = 2, name = "reached", value = 3, no_refresh = false }
+}
+init_config = {
+	suite = 1,
+	end_suite = 2,
+	rand_suite = false
+}
+suites = {
+	{
+		monsters = { 4100 },
+		gadgets = { 4001 },
+		regions = { 4007 },
+		triggers = { "ENTER_REGION_4007", "ANY_MONSTER_DIE_4009" },
+		rand_weight = 100,
+		ban_refresh = true
+	},
+	{
+		monsters = { },
+		gadgets = { 4001, 4004 },
+		regions = { },
+		triggers = { "GADGET_STATE_CHANGE_4008" },
+		npcs = { 4200 },
+		rand_weight = 100
+	}
+}
+garbages = {
+	gadgets = {
+		{ config_id = 4900, gadget_id = 70220005, pos = { x = 7, y = 8, z = 9 }, rot = { x = 0, y = 0, z = 0 }, level = 1 }
+	}
+}
+function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
+"#;
+
+    #[test]
+    fn group_extraction_reads_gadgets_triggers_variables_suites_and_init_config() {
+        let group = load(FULL).unwrap();
+        assert_eq!(group.id, GroupId(133001004));
+
+        let chest = &group.gadgets[1];
+        assert_eq!(chest.config_id, ConfigId(4004));
+        assert_eq!(chest.gadget_id, GadgetId(70211131));
+        assert_eq!(chest.pos, Vec3::new(1943.072, 206.447, -1526.152));
+        assert_eq!(chest.state, Some(101));
+        assert_eq!(chest.drop_tag.as_deref(), Some("解谜超级蒙德"));
+        assert!(chest.showcutscene && chest.is_oneoff && chest.persistent);
+        assert_eq!(
+            chest.explore,
+            Some(Explore {
+                name: "chest".into(),
+                exp: 1
+            })
+        );
+        assert_eq!(group.gadgets[0].state, None);
+        assert_eq!(group.npcs[0].npc_id, NpcId(1500));
+        assert_eq!(group.regions[0].shape, 1);
+        assert_eq!(group.regions[0].radius, Some(10.0));
+
+        let triggers: Vec<_> = group
+            .triggers
+            .iter()
+            .map(|t| (t.name.as_str(), t.event))
+            .collect();
+        assert_eq!(
+            triggers,
+            [
+                ("ENTER_REGION_4007", 4),
+                ("GADGET_STATE_CHANGE_4008", 7),
+                ("ANY_MONSTER_DIE_4009", 1)
+            ]
+        );
+        assert_eq!(group.triggers[2].source, "4100");
+        assert!(group.triggers[2].forbid_guest);
+        assert_eq!(group.triggers[1].tag.as_deref(), Some("chest"));
+
+        assert_eq!(group.variables[1].name, "reached");
+        assert_eq!(group.variables[1].value, 3);
+        assert!(group.variables[0].no_refresh);
+
+        assert_eq!(group.suites.len(), 2);
+        assert_eq!(group.suites[0].monsters, [ConfigId(4100)]);
+        assert_eq!(
+            group.suites[0].triggers,
+            ["ENTER_REGION_4007", "ANY_MONSTER_DIE_4009"]
+        );
+        assert!(group.suites[0].ban_refresh);
+        assert_eq!(group.suites[1].gadgets, [ConfigId(4001), ConfigId(4004)]);
+        assert_eq!(group.suites[1].npcs, [ConfigId(4200)]);
+        assert_eq!(group.suites[1].rand_weight, 100);
+        assert!(!group.suites[1].ban_refresh);
+
+        assert_eq!(
+            group.init_config,
+            InitConfig {
+                suite: 1,
+                end_suite: 2,
+                rand_suite: false
+            }
+        );
+        assert_eq!(group.garbage_gadgets[0].config_id, ConfigId(4900));
+    }
+
+    #[test]
+    fn group_extraction_reads_points_and_region_vision_type_lists() {
+        let group = load(
+            r#"
+regions = {
+	{ config_id = 213001, shape = RegionShape.CYLINDER, radius = 20, pos = { x = 2925.366, y = 269.874, z = -1281.414 }, height = 10.000, vision_type_list = { 1, 201340001 } },
+	{ config_id = 57001, shape = RegionShape.POLYGON, pos = { x = 2552.927, y = 356.346, z = -1736.421 }, height = 47.625, point_array = { { x = 2554.280, y = -1726.399 }, { x = 2562.313, y = -1731.105 } } },
+	{ config_id = 88001, shape = RegionShape.CUBIC, size = { x = 100.000, y = 50.000, z = 25.000 }, pos = { x = 378.991, y = 616.472, z = -1526.747 } }
+}
+points = {
+	{ config_id = 250002, pos = { x = 2515.704, y = 267.611, z = -1431.277 }, rot = { x = 0.000, y = 45.000, z = 0.000 } }
+}
+init_config = { suite = 1 }
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.regions[0].vision_type_list, [1, 201340001]);
+        assert_eq!(group.regions[0].height, Some(10.0));
+        assert_eq!(
+            group.regions[1].point_array,
+            [
+                Vec2::new(2554.28, -1726.399),
+                Vec2::new(2562.313, -1731.105)
+            ]
+        );
+        assert!(group.regions[1].vision_type_list.is_empty());
+        assert_eq!(group.regions[2].size, Some(Vec3::new(100.0, 50.0, 25.0)));
+        assert_eq!(group.regions[2].radius, None);
+        assert_eq!(
+            group.points,
+            [PointScript {
+                config_id: ConfigId(250002),
+                pos: Vec3::new(2515.704, 267.611, -1431.277),
+                rot: Vec3::new(0.0, 45.0, 0.0),
+            }]
+        );
+    }
+
+    #[test]
+    fn triggers_appended_by_a_required_module_are_extracted() {
+        let module = r#"
+local Appended_Trigger = {
+    { config_id = 90700001, name = "Appended_GROUP_LOAD", event = EventType.EVENT_ANY_MONSTER_DIE, source = "",
+      condition = "", action = "action_Appended", trigger_count = 0 },
+}
+
+function LF_Initialize_Appended()
+    for k, v in pairs(Appended_Trigger) do
+        table.insert(triggers, v)
+        table.insert(suites[init_config.suite].triggers, v.name)
+    end
+    return 0
+end
+
+function action_Appended(context, evt) return 0 end
+
+LF_Initialize_Appended()
+"#;
+        let group = load_with(
+            r#"
+triggers = {
+	{ config_id = 1004007, name = "ENTER_REGION_4007", event = EventType.EVENT_ENTER_REGION, source = "", condition = "", action = "" }
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "ENTER_REGION_4007" } } }
+require "V3_0/Appended"
+"#,
+            &[("Common/V3_0/Appended.lua", module)],
+        )
+        .unwrap();
+        let names: Vec<_> = group.triggers.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["ENTER_REGION_4007", "Appended_GROUP_LOAD"]);
+        assert_eq!(
+            group.suites[0].triggers,
+            ["ENTER_REGION_4007", "Appended_GROUP_LOAD"]
+        );
+        assert_eq!(group.triggers[1].action.as_deref(), Some("action_Appended"));
+    }
+
+    #[test]
+    fn a_suite_naming_an_undefined_trigger_drops_only_that_entry() {
+        let group = load(
+            r#"
+gadgets = { { config_id = 1, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } } }
+triggers = { { config_id = 10, name = "KNOWN", event = 1 } }
+suites = { { gadgets = { 1, 2 }, triggers = { "MISSING", "KNOWN" }, rand_weight = 100 } }
+init_config = { suite = 1 }
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.suites[0].triggers, ["KNOWN"]);
+        assert_eq!(group.suites[0].gadgets, [ConfigId(1)]);
+        assert_eq!(group.suites[0].rand_weight, 100);
+    }
+
+    #[test]
+    fn a_duplicate_config_id_keeps_the_first() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 1, gadget_id = 70210102, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.gadgets.len(), 1);
+        assert_eq!(group.gadgets[0].gadget_id, GadgetId(70210101));
+    }
+
+    #[test]
+    fn a_missing_gadget_id_fails_extraction_naming_path_and_field() {
+        let error = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 2, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .err()
+        .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: gadgets[2].gadget_id: missing"
+        );
+    }
+
+    #[test]
+    fn an_absent_trigger_count_reads_as_one() {
+        let group = load(FULL).unwrap();
+        assert_eq!(group.triggers[0].trigger_count, 0);
+        assert_eq!(group.triggers[1].trigger_count, 1);
+    }
+
+    #[test]
+    fn empty_condition_and_action_strings_read_as_none() {
+        let group = load(FULL).unwrap();
+        assert_eq!(group.triggers[1].condition, None);
+        assert_eq!(group.triggers[1].action, None);
+        assert_eq!(
+            group.triggers[0].condition.as_deref(),
+            Some("condition_EVENT_ENTER_REGION_4007")
+        );
+    }
+
+    #[test]
+    fn monster_extraction_reads_is_oneoff_from_its_camel_case_key() {
+        let group = load(FULL).unwrap();
+        let monster = &group.monsters[0];
+        assert!(monster.is_oneoff);
+        assert_eq!(monster.monster_id, MonsterId(21010101));
+        assert_eq!(monster.level, 20);
+        assert_eq!(monster.affix, [1001, 1002]);
+        assert_eq!(monster.pose_id, Some(9003));
+        assert_eq!(monster.rot, Vec3::new(0.0, 90.0, 0.0));
+        assert!(!monster.persistent);
+    }
+}
