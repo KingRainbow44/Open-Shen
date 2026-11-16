@@ -24,7 +24,7 @@ only loads bytecode from memory.
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, and per-environment
   `require` and `_G`.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
-  chunk environments, `condition` and `action` calls.
+  chunk environments, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.
   - [ ] **In-game:** walk into a region-triggered group (a seelie at the start of its route); the

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
-use mlua::{Function, HookTriggers, Lua, Table, Value, VmState};
+use mlua::{Function, HookTriggers, Lua, Table, Value, Variadic, VmState};
 use open_shen_types::{BlockId, GroupId, MainQuestId, SceneId};
 use serde::Deserialize;
 use tracing::warn;
@@ -221,7 +221,7 @@ impl Vm {
         context: &ContextFields,
         event: &ScriptEvent,
     ) -> Result<bool, LuaError> {
-        let value = self.call(key, function, host, context, event)?;
+        let value = self.call(key, function, host, context, Args::Event(event))?;
         Ok(!matches!(value, Value::Nil | Value::Boolean(false)))
     }
 
@@ -233,21 +233,21 @@ impl Vm {
         context: &ContextFields,
         event: &ScriptEvent,
     ) -> Result<i64, LuaError> {
-        match self.call(key, function, host, context, event)? {
-            Value::Nil => Ok(0),
-            Value::Integer(value) => Ok(value),
-            Value::Number(value) if value.fract() == 0.0 => Ok(value as i64),
-            other => {
-                let count = ODD_RETURNS.fetch_add(1, Ordering::Relaxed) + 1;
-                if count == 1 || count.is_power_of_two() {
-                    warn!(
-                        "{key:?}: {function} returned a {}, read as 0 ({count} so far)",
-                        other.type_name()
-                    );
-                }
-                Ok(0)
-            }
-        }
+        let value = self.call(key, function, host, context, Args::Event(event))?;
+        Ok(integer_return(key, function, value))
+    }
+
+    /// Calls `function(context, args...)`, the gadget controller shape; returns read as `action`'s.
+    pub fn call_with_args<C: 'static>(
+        &mut self,
+        key: &ChunkKey,
+        function: &str,
+        host: &mut C,
+        context: &ContextFields,
+        args: &[i64],
+    ) -> Result<i64, LuaError> {
+        let value = self.call(key, function, host, context, Args::Integers(args))?;
+        Ok(integer_return(key, function, value))
     }
 
     fn call<C: 'static>(
@@ -256,7 +256,7 @@ impl Vm {
         function: &str,
         host: &mut C,
         context: &ContextFields,
-        event: &ScriptEvent,
+        args: Args<'_>,
     ) -> Result<Value, LuaError> {
         let chunk = self
             .chunks
@@ -273,8 +273,12 @@ impl Vm {
         let result = lua.scope(|scope| {
             let host = scope.create_any_userdata_ref_mut(host)?;
             let context = context_table(lua, context, host)?;
-            let evt = event_table(lua, event)?;
-            body.call::<Value>((context, evt))
+            match args {
+                Args::Event(event) => body.call::<Value>((context, event_table(lua, event)?)),
+                Args::Integers(values) => {
+                    body.call::<Value>((context, Variadic::from_iter(values.iter().copied())))
+                }
+            }
         });
         result.map_err(|error| match classify(&error) {
             Failure::Budget => LuaError::Budget {
@@ -364,6 +368,29 @@ impl Vm {
 
     pub fn used_memory(&self) -> usize {
         self.lua.used_memory()
+    }
+}
+
+enum Args<'a> {
+    Event(&'a ScriptEvent),
+    Integers(&'a [i64]),
+}
+
+fn integer_return(key: &ChunkKey, function: &str, value: Value) -> i64 {
+    match value {
+        Value::Nil => 0,
+        Value::Integer(value) => value,
+        Value::Number(value) if value.fract() == 0.0 => value as i64,
+        other => {
+            let count = ODD_RETURNS.fetch_add(1, Ordering::Relaxed) + 1;
+            if count == 1 || count.is_power_of_two() {
+                warn!(
+                    "{key:?}: {function} returned a {}, read as 0 ({count} so far)",
+                    other.type_name()
+                );
+            }
+            0
+        }
     }
 }
 
@@ -601,6 +628,25 @@ end";
         vm.unload(&key);
         assert!(!vm.is_loaded(&key));
         assert_eq!(envs.get::<Value>(format!("{key:?}")).unwrap(), Value::Nil);
+    }
+
+    #[test]
+    fn a_call_with_args_passes_its_integers_after_the_context() {
+        let mut vm = test_vm(&[(
+            "Gadget/Lift.lua",
+            "function OnClientExecuteReq(context, param1, param2, param3)\n\
+                 return context.group_id * 1000 + param1 * 100 + param2 * 10 + param3\n\
+             end\n\
+             function OnTimer(context, now) return now end",
+        )]);
+        let key = ChunkKey::Gadget("Lift".into());
+        vm.load_chunk(key.clone(), "Gadget/Lift.lua").unwrap();
+        let three = vm.call_with_args(&key, "OnClientExecuteReq", &mut (), &context(), &[1, 2, 3]);
+        assert_eq!(three.unwrap(), 7123);
+        let one = vm.call_with_args(&key, "OnTimer", &mut (), &context(), &[42]);
+        assert_eq!(one.unwrap(), 42);
+        let missing = vm.call_with_args(&key, "OnBeHurt", &mut (), &context(), &[]);
+        assert!(matches!(missing, Err(LuaError::MissingFunction { .. })));
     }
 
     #[test]
