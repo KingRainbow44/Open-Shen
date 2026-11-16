@@ -99,12 +99,11 @@ const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_
 const REACTIVATE_PLAYER: &str = "UPDATE player_uid SET deleted_at = NULL, purge_after = NULL \
     WHERE uid = $1 AND purge_after IS NOT NULL RETURNING uid";
 const PLAYERS_DUE: &str = "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY uid";
-// The trim mark stays with the tombstone, so a later op on the uid never reuses a seq.
-const DELETE_PLAYER_DATA: [&str; 6] = [
+// Live ops go through MARK_TRIMMED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
+const DELETE_PLAYER_DATA: [&str; 5] = [
     "DELETE FROM player WHERE uid = $1",
     "DELETE FROM block WHERE uid = $1",
     "DELETE FROM home WHERE uid = $1",
-    "DELETE FROM offline_op WHERE uid = $1",
     "DELETE FROM offline_op_dead WHERE uid = $1",
     "DELETE FROM gacha_record WHERE uid = $1",
 ];
@@ -638,6 +637,13 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let uid: i64 = row.try_get(0)?;
+            for statement in [MARK_TRIMMED, TRIM_OFFLINE_OPS] {
+                sqlx::query(statement)
+                    .bind(uid)
+                    .bind(i64::MAX)
+                    .execute(&self.pool)
+                    .await?;
+            }
             for statement in DELETE_PLAYER_DATA {
                 sqlx::query(statement).bind(uid).execute(&self.pool).await?;
             }
