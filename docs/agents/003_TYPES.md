@@ -630,3 +630,7 @@ None.
   `Default` as their zero-code variant, which 017's `#[derive(Default)]` rows need. Beyond the
   strings listed above, 7.2 also uses `ITEM_TPS_WEAPON` (`TpsWeaponExcelConfigData`) and the
   element strings `Wood` and `Overdose` (`ElementStateExcelConfigData`); they read as `Unknown`.
+- [11-16-2026] (06:03:07) Review fixes: `known_retcodes_have_distinct_numbers` guards the
+  hand-kept list until the pin test lands; `#[must_use]` on `allows`, `covers`, `to_wire` and
+  `from_wire`. 7.2 also uses the element string `Frozen` (`ElementStateExcelConfigData`), which
+  maps to code 6.
