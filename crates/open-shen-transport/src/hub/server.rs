@@ -27,6 +27,8 @@ use crate::router::{
 use crate::subject::{QueueGroup, ReplyTo, Subject};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+/// EMFILE fails every accept at once; without a pause the loop spins a core.
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 /// Keeps an ERR frame inside the handshake limit whatever the client sent.
 const MAX_ERR_TEXT: usize = 256;
 /// A client pings every 10 s, so 30 s of nothing is a dead peer.
@@ -185,7 +187,10 @@ async fn accept_loop(listener: Listener, hub: Arc<Hub>, shutdown: CancellationTo
                     let connection = serve_connection(stream, peer, hub.clone(), shutdown.clone());
                     connections.spawn(connection);
                 }
-                Err(error) => warn_accept(&error),
+                Err(error) => {
+                    warn_accept(&error);
+                    tokio::time::sleep(ACCEPT_BACKOFF).await;
+                }
             },
         }
     }
