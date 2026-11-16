@@ -13,3 +13,5 @@ The crate's modules. Everything outside `win/` is pure and tested on Linux.
 - `keys.rs`: `PatchKeys`, the embedded keys, `parse_patch_config` for `/starlight/patchConfig`,
   `server_key_blob_from_pem`, `fingerprint`.
 - `lib.rs`: Module list only.
+- `pattern.rs`: `Pattern`, hex byte signatures with `?` wildcards, `find_all`.
+- `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.
