@@ -315,7 +315,7 @@ A pack of another format major is server startup behaviour, covered by
   sorted position.
 - [x] `config.rs`, `manifest.rs` with `PACK_FORMAT`; manifest tests first.
 - [x] `error.rs`; `json.rs` helpers; error-context tests against tiny inline fixtures.
-- [x] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
+- [ ] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
 - [ ] `load.rs`: `ResourcePack::load` with area threads and error collection; the collection and
   dangling-reference tests.
 - [ ] `the_real_pack_loads_without_errors`, run once against a pack built by 018.
@@ -337,3 +337,14 @@ None.
   `a_duplicate_row_key_reports_the_file_row_and_key` needs 017's `Table::from_rows`. The real
   pack test waits for a pack from 018. `read_dir` keys each file by its file name with the
   `.json` extension. `PackDir::manifest()` added so `ResourcePack` can take the manifest.
+- [11-16-2026] (06:31:47) Review fixes. `PackDir` refuses relative paths with a root, prefix or
+  `..` component (`Io`, `InvalidInput`) in `read`, `exists` and `read_dir`; `read_dir("")` reads
+  the pack root instead of the filesystem root. `open` reports a path that is a file or fails
+  with another I/O error as `Io`, keeping `Missing` for not-found only. `read_dir` reports a
+  `*.json` name that is not UTF-8 instead of skipping it. Manifest errors prefix the message
+  with the line and column. `PackDir::manifest()` stays `pub` until `load.rs` calls it, since
+  an unused `pub(crate)` fails the dead code lint. Fixture task unticked: the fixture holds only
+  the manifest until 017 adds tables. Still open, for the plan owner: whether `read_dir` takes
+  `Presence` (018's format 1.0 packs have no `Server/<Area>/<Kind>/` directories), whether
+  `LoadError` keeps its public field given its `Display` panics when empty, and where the in-game
+  item lives until `load.rs` exists.
