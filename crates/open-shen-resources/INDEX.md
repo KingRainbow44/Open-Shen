@@ -1,7 +1,7 @@
 # Index of `open-shen-resources/`
 
-The resource pack reader and typed tables: pack directory, `pack.toml` format pin, JSON reads with
-file-level errors, `Table` lookups and `ResourcePack`.
+The resource pack reader and typed tables: pack directory or zip, `pack.toml` format pin, JSON
+reads with file-level errors, `Table` lookups and `ResourcePack`.
 
 ## Notes
 
@@ -12,5 +12,5 @@ file-level errors, `Table` lookups and `ResourcePack`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 1 pack with a few rows per M1 table, scene 3's
   points, `Index/PathHash.json` and `Index/Names/EN.json`; no copied game data.
-- `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture and of broken copies,
-  and the ignored real pack test that needs `OPEN_SHEN_TEST_PACK`.
+- `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
+  of broken copies, and the ignored real pack test that needs `OPEN_SHEN_TEST_PACK`.

@@ -2,13 +2,29 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
+use crate::archive::ZipPack;
 use crate::config::ResourcesConfig;
 use crate::error::PackError;
 use crate::manifest::{MANIFEST_PATH, PackManifest};
 
+const SCRIPTS_DIR: &str = "Scripts";
+
+/// The pack named by `resources.path`: a directory, or a `.zip` holding one.
 pub struct PackDir {
     root: PathBuf,
+    source: PackSource,
     manifest: PackManifest,
+}
+
+enum PackSource {
+    Dir(PathBuf),
+    Zip(ZipPack),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Depth {
+    Top,
+    All,
 }
 
 impl PackDir {
@@ -18,23 +34,29 @@ impl PackDir {
             path: root.display().to_string(),
             source,
         };
-        match fs::metadata(&root) {
-            Ok(metadata) if metadata.is_dir() => {}
+        let source = match fs::metadata(&root) {
+            Ok(metadata) if metadata.is_dir() => PackSource::Dir(root.clone()),
+            Ok(_) if is_zip(&root) => PackSource::Zip(ZipPack::open(&root)?),
             Ok(_) => return Err(root_error(ErrorKind::NotADirectory.into())),
             Err(source) if source.kind() == ErrorKind::NotFound => {
                 return Err(PackError::Missing(root));
             }
             Err(source) => return Err(root_error(source)),
-        }
-        let text =
-            fs::read_to_string(root.join(MANIFEST_PATH)).map_err(|source| PackError::Io {
-                path: MANIFEST_PATH.to_owned(),
-                source,
-            })?;
+        };
+        let bytes = source.read(MANIFEST_PATH)?;
+        let text = String::from_utf8(bytes).map_err(|error| PackError::Io {
+            path: MANIFEST_PATH.to_owned(),
+            source: io::Error::new(ErrorKind::InvalidData, error),
+        })?;
         let manifest = PackManifest::parse(&text)?;
-        Ok(Self { root, manifest })
+        Ok(Self {
+            root,
+            source,
+            manifest,
+        })
     }
 
+    /// `resources.path` as configured: the pack directory or the zip file.
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -43,40 +65,150 @@ impl PackDir {
         &self.manifest
     }
 
-    /// Handed to `open-shen-lua`; this crate never reads the scripts.
-    pub fn scripts_root(&self) -> PathBuf {
-        self.root.join("Scripts")
+    pub fn exists(&self, relative: &str) -> bool {
+        confine(relative).is_ok_and(|relative| self.source.exists(&relative))
     }
 
-    pub fn exists(&self, relative: &str) -> bool {
-        self.path(relative).is_ok_and(|path| path.exists())
+    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`.
+    pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
+        let names = self.list(SCRIPTS_DIR, ".lua", Depth::All)?;
+        let mut scripts = Vec::with_capacity(names.len());
+        for name in names {
+            let source = self.read(&join(SCRIPTS_DIR, &name))?;
+            scripts.push((name, source));
+        }
+        Ok(scripts)
     }
 
     pub(crate) fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
-        fs::read(self.path(relative)?).map_err(|source| PackError::Io {
-            path: relative.to_owned(),
-            source,
-        })
+        self.source.read(&confine(relative)?)
     }
 
-    /// Refuses absolute paths and `..`, which `Path::join` would follow out of the pack.
-    pub(crate) fn path(&self, relative: &str) -> Result<PathBuf, PackError> {
-        let inside = Path::new(relative)
-            .components()
-            .all(|component| matches!(component, Component::Normal(_) | Component::CurDir));
-        if !inside {
-            return Err(PackError::Io {
-                path: relative.to_owned(),
-                source: io::Error::new(ErrorKind::InvalidInput, "path leaves the pack root"),
-            });
-        }
-        Ok(self.root.join(relative))
+    /// Files under `directory` ending in `extension`, as paths relative to it, unsorted.
+    pub(crate) fn list(
+        &self,
+        directory: &str,
+        extension: &str,
+        depth: Depth,
+    ) -> Result<Vec<String>, PackError> {
+        self.source.list(&confine(directory)?, extension, depth)
     }
+}
+
+impl PackSource {
+    fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
+        match self {
+            Self::Dir(root) => fs::read(root.join(relative)).map_err(|source| PackError::Io {
+                path: relative.to_owned(),
+                source,
+            }),
+            Self::Zip(zip) => zip.read(relative),
+        }
+    }
+
+    fn exists(&self, relative: &str) -> bool {
+        match self {
+            Self::Dir(root) => root.join(relative).exists(),
+            Self::Zip(zip) => zip.exists(relative),
+        }
+    }
+
+    fn list(
+        &self,
+        directory: &str,
+        extension: &str,
+        depth: Depth,
+    ) -> Result<Vec<String>, PackError> {
+        match self {
+            Self::Dir(root) => {
+                let mut names = Vec::new();
+                list_dir(root, directory, "", extension, depth, &mut names)?;
+                Ok(names)
+            }
+            Self::Zip(zip) => zip.list(directory, extension, depth),
+        }
+    }
+}
+
+/// `prefix` is the path of `directory` below the one `list` was asked for.
+fn list_dir(
+    root: &Path,
+    directory: &str,
+    prefix: &str,
+    extension: &str,
+    depth: Depth,
+    names: &mut Vec<String>,
+) -> Result<(), PackError> {
+    let io_error = |source| PackError::Io {
+        path: directory.to_owned(),
+        source,
+    };
+    for entry in fs::read_dir(root.join(directory)).map_err(io_error)? {
+        let path = entry.map_err(io_error)?.path();
+        let name = path.file_name().unwrap_or_default();
+        let is_dir = depth == Depth::All && path.is_dir();
+        if !is_dir && (!name.as_encoded_bytes().ends_with(extension.as_bytes()) || !path.is_file())
+        {
+            continue;
+        }
+        let Some(name) = name.to_str() else {
+            return Err(io_error(io::Error::new(
+                ErrorKind::InvalidFilename,
+                format!("{} is not UTF-8", name.display()),
+            )));
+        };
+        if is_dir {
+            let nested = format!("{prefix}{name}/");
+            list_dir(
+                root,
+                &join(directory, name),
+                &nested,
+                extension,
+                depth,
+                names,
+            )?;
+        } else {
+            names.push(format!("{prefix}{name}"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn join(directory: &str, name: &str) -> String {
+    if directory.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{directory}/{name}")
+    }
+}
+
+fn is_zip(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+}
+
+/// Refuses absolute paths and `..`, which `Path::join` would follow out of the pack.
+fn confine(relative: &str) -> Result<String, PackError> {
+    let mut parts = Vec::new();
+    for component in Path::new(relative).components() {
+        match component {
+            Component::Normal(part) => parts.push(part.to_str().unwrap_or_default()),
+            Component::CurDir => {}
+            _ => {
+                return Err(PackError::Io {
+                    path: relative.to_owned(),
+                    source: io::Error::new(ErrorKind::InvalidInput, "path leaves the pack root"),
+                });
+            }
+        }
+    }
+    Ok(parts.join("/"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::tests::{MANIFEST, TempPath, open_zip, zip_bytes};
 
     const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
 
@@ -85,6 +217,24 @@ mod tests {
             path: PathBuf::from(FIXTURE),
         })
         .unwrap()
+    }
+
+    fn dir_pack(temp: &TempPath, files: &[(&str, &[u8])]) -> PackDir {
+        for (relative, contents) in [("pack.toml", MANIFEST.as_bytes())].iter().chain(files) {
+            let path = temp.0.join(relative);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
+        }
+        PackDir::open(&ResourcesConfig {
+            path: temp.0.clone(),
+        })
+        .unwrap()
+    }
+
+    fn zip_pack(temp: &TempPath, files: &[(&str, &[u8])]) -> PackDir {
+        let mut all = vec![("pack.toml", MANIFEST.as_bytes())];
+        all.extend_from_slice(files);
+        open_zip(temp, &zip_bytes(&all)).unwrap()
     }
 
     #[test]
@@ -116,5 +266,73 @@ mod tests {
 
         assert!(pack.exists("./pack.toml"));
         assert!(!pack.read("pack.toml").unwrap().is_empty());
+    }
+
+    #[test]
+    fn read_scripts_keys_each_lua_file_by_its_path_under_scripts() {
+        let files: [(&str, &[u8]); 4] = [
+            ("Scripts/Common/Base.lua", b"base = 1"),
+            ("Scripts/Scene/3/scene3_group133001004.lua", b"group = 1"),
+            ("Scripts/Scene/3/scene3_point_array.json", b"[]"),
+            ("ExcelBinOutput/Stray.lua", b"stray = 1"),
+        ];
+        let dir = TempPath::new("scripts-dir");
+        let zip = TempPath::new("scripts.zip");
+
+        for pack in [dir_pack(&dir, &files), zip_pack(&zip, &files)] {
+            let mut scripts = pack.read_scripts().unwrap();
+            scripts.sort();
+
+            assert_eq!(
+                scripts,
+                [
+                    ("Common/Base.lua".to_owned(), b"base = 1".to_vec()),
+                    (
+                        "Scene/3/scene3_group133001004.lua".to_owned(),
+                        b"group = 1".to_vec()
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn read_scripts_without_a_scripts_folder_is_an_error_naming_it() {
+        let dir = TempPath::new("no-scripts-dir");
+        let zip = TempPath::new("no-scripts.zip");
+
+        for pack in [dir_pack(&dir, &[]), zip_pack(&zip, &[])] {
+            let error = pack.read_scripts().unwrap_err();
+
+            let PackError::Io { path, source } = &error else {
+                panic!("{error:?}");
+            };
+            assert_eq!(
+                (path.as_str(), source.kind()),
+                ("Scripts", ErrorKind::NotFound)
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_scripts_reports_a_file_name_that_is_not_utf8() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let temp = TempPath::new("scripts-utf8");
+        let pack = dir_pack(&temp, &[("Scripts/Gadget/a.lua", b"a = 1")]);
+        let name = OsStr::from_bytes(b"bad\xff.lua");
+        fs::write(temp.0.join("Scripts/Gadget").join(name), "x = 1").unwrap();
+
+        let error = pack.read_scripts().unwrap_err();
+
+        let PackError::Io { path, source } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(
+            (path.as_str(), source.kind()),
+            ("Scripts/Gadget", ErrorKind::InvalidFilename)
+        );
     }
 }

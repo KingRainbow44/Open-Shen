@@ -1,5 +1,4 @@
 use std::panic;
-use std::path::{Path, PathBuf};
 use std::thread::{self, ScopedJoinHandle};
 use std::time::Instant;
 
@@ -15,7 +14,6 @@ use crate::pack::PackDir;
 #[derive(Debug)]
 pub struct ResourcePack {
     client_version: String,
-    scripts_root: PathBuf,
     path_hashes: PathHashIndex,
     avatar: Option<AvatarTables>,
     weapon: Option<WeaponTables>,
@@ -29,11 +27,15 @@ type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
 impl ResourcePack {
     /// Blocking; call from `spawn_blocking` in async code.
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError> {
-        let started = Instant::now();
         let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
+        Self::load_from(&pack, areas)
+    }
+
+    /// [`Self::load`] over an open pack, so `read_scripts` needs no second open.
+    pub fn load_from(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError> {
+        let started = Instant::now();
         let wants = |area| areas.contains(&area);
         let (avatar, weapon, item, scene, names) = thread::scope(|scope| {
-            let pack = &pack;
             let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
@@ -51,7 +53,6 @@ impl ResourcePack {
         let mut errors = Vec::new();
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
-            scripts_root: pack.scripts_root(),
             path_hashes: PathHashIndex::default(),
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
@@ -82,7 +83,6 @@ impl ResourcePack {
     pub fn for_tests(client_version: &str) -> Self {
         Self {
             client_version: client_version.to_owned(),
-            scripts_root: PathBuf::new(),
             path_hashes: PathHashIndex::default(),
             avatar: None,
             weapon: None,
@@ -118,10 +118,6 @@ impl ResourcePack {
 
     pub fn client_version(&self) -> &str {
         &self.client_version
-    }
-
-    pub fn scripts_root(&self) -> &Path {
-        &self.scripts_root
     }
 
     /// Empty until `set_path_hashes`: `load` does not read `Index/PathHash.json` yet.

@@ -1,11 +1,10 @@
-use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::ErrorKind;
 
 use serde::de::DeserializeOwned;
 use tracing::warn;
 
 use crate::error::PackError;
-use crate::pack::PackDir;
+use crate::pack::{Depth, PackDir, join};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Presence {
@@ -41,18 +40,15 @@ pub fn read_dir<T: DeserializeOwned>(
     relative: &str,
 ) -> Result<Vec<(String, T)>, Vec<PackError>> {
     let directory = relative.trim_end_matches('/');
-    let mut names = json_file_names(pack, directory).map_err(|error| vec![error])?;
+    let mut names = pack
+        .list(directory, ".json", Depth::Top)
+        .map_err(|error| vec![error])?;
     names.sort();
 
     let mut files = Vec::with_capacity(names.len());
     let mut errors = Vec::new();
     for name in names {
-        let relative = if directory.is_empty() {
-            name.clone()
-        } else {
-            format!("{directory}/{name}")
-        };
-        match read_json(pack, &relative) {
+        match read_json(pack, &join(directory, &name)) {
             Ok(value) => files.push((name, value)),
             Err(error) => errors.push(error),
         }
@@ -62,29 +58,6 @@ pub fn read_dir<T: DeserializeOwned>(
     } else {
         Err(errors)
     }
-}
-
-fn json_file_names(pack: &PackDir, directory: &str) -> Result<Vec<String>, PackError> {
-    let io_error = |source| PackError::Io {
-        path: directory.to_owned(),
-        source,
-    };
-    let mut names = Vec::new();
-    for entry in fs::read_dir(pack.path(directory)?).map_err(io_error)? {
-        let path = entry.map_err(io_error)?.path();
-        let name = path.file_name().unwrap_or_default();
-        if !name.as_encoded_bytes().ends_with(b".json") || !path.is_file() {
-            continue;
-        }
-        let Some(name) = name.to_str() else {
-            return Err(io_error(io::Error::new(
-                ErrorKind::InvalidFilename,
-                format!("{} is not UTF-8", name.display()),
-            )));
-        };
-        names.push(name.to_owned());
-    }
-    Ok(names)
 }
 
 fn json_error(relative: &str, error: &serde_json::Error) -> PackError {
@@ -105,6 +78,7 @@ fn json_error(relative: &str, error: &serde_json::Error) -> PackError {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::path::PathBuf;
 
     use serde::Deserialize;
