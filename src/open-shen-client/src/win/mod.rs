@@ -32,7 +32,7 @@ pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c
     if reason != DLL_PROCESS_ATTACH {
         return TRUE;
     }
-    // Failing the load beats letting an unpatched client reach an official server.
+    // Without the init thread nothing gets patched, so the load is refused.
     BOOL::from(
         thread::Builder::new()
             .name("open-shen-patch".into())
