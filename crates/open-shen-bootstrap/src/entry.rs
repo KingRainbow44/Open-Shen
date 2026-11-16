@@ -107,14 +107,22 @@ where
             return Exit::Failed;
         }
     };
-    let hub = match serve_own_hub(kind, &common).await {
+    let signal = match ShutdownSignal::install() {
+        Ok(signal) => signal,
+        Err(error) => {
+            error!("signal handlers: {error}");
+            return Exit::Failed;
+        }
+    };
+    let shutdown = signal.token();
+    let hub = match serve_own_hub(kind, &common, shutdown.child_token()).await {
         Ok(hub) => hub,
         Err(error) => {
             error!("hub: {error}");
             return Exit::Failed;
         }
     };
-    let exit = serve(kind, &common, identity, config, exporter, run).await;
+    let exit = serve(kind, &common, identity, config, exporter, shutdown, run).await;
     if let Some(hub) = hub {
         hub.stop().await;
     }
@@ -160,10 +168,11 @@ fn log_config(doc: &ConfigDoc) {
 async fn serve_own_hub(
     kind: ServiceKind,
     common: &CommonConfig,
+    shutdown: CancellationToken,
 ) -> Result<Option<HubHandle>, HubError> {
     match &common.broker.backend {
         BackendConfig::Hub { hub } if kind == ServiceKind::Node && hub.serve => {
-            serve_hub(hub, CancellationToken::new()).await.map(Some)
+            serve_hub(hub, shutdown).await.map(Some)
         }
         _ => Ok(None),
     }
@@ -175,6 +184,7 @@ async fn serve<C, E, Fut>(
     identity: Identity,
     config: C,
     exporter: Option<ExporterFuture>,
+    shutdown: CancellationToken,
     run: impl FnOnce(C, Broker, CancellationToken) -> Fut,
 ) -> Exit
 where
@@ -188,15 +198,6 @@ where
             return Exit::Failed;
         }
     };
-    let signal = match ShutdownSignal::install() {
-        Ok(signal) => signal,
-        Err(error) => {
-            error!("signal handlers: {error}");
-            close(broker).await;
-            return Exit::Failed;
-        }
-    };
-    let shutdown = signal.token();
     let exporter = exporter.map(|exporter| tokio::spawn(serve_metrics(exporter, shutdown.clone())));
     let (label, id) = (kind.label(), common.server.id);
     info!("{label} {id} starting");
