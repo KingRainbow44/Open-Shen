@@ -18,7 +18,7 @@ pub struct KcpConfig {
     pub pin_peer_address: bool,
     /// Caps sessions yet to send a segment; at the cap a real client's connect drops too.
     pub max_pending_sessions: Option<usize>,
-    /// Rejects a datagram holding a push longer than `mtu`; the official server has no cap.
+    /// Skips and counts a push longer than `mtu`; the official server has no cap.
     pub cap_push_length: bool,
 }
 

@@ -380,6 +380,7 @@ impl KcpServer {
                 Rejection::OutsideWindow,
                 session.control.take_outside_window(),
             ),
+            (Rejection::BadLength, session.control.take_bad_length()),
         ];
         for (rejection, segments) in flagged {
             count_segments(&mut self.rejections, rejection, segments, from);
@@ -1053,6 +1054,35 @@ mod tests {
         header.encode(HeaderForm::Checked, b"far", &mut datagram);
         harness.deliver(10, A, &[datagram]);
         assert_eq!(harness.rejected(Rejection::OutsideWindow), 1);
+        let message = KcpEvent::Message {
+            conv,
+            message: b"hello".to_vec(),
+        };
+        assert_eq!(harness.events()[1..], [message]);
+    }
+
+    #[test]
+    fn push_longer_than_the_mtu_counts_as_bad_length_with_the_cap_on() {
+        let mut harness = Harness::with(KcpConfig {
+            cap_push_length: true,
+            ..KcpConfig::default()
+        });
+        let (conv, token) = harness.connect(A);
+        let mut client = client(conv.get(), token.get());
+        let header = SegmentHeader {
+            conv: conv.get(),
+            token: token.get(),
+            cmd: Command::Push,
+            frg: 0,
+            wnd: 256,
+            ts: 0,
+            sn: 1,
+            una: 0,
+        };
+        let mut datagram = sent(&mut client, b"hello").remove(0);
+        header.encode(HeaderForm::Checked, &[0; 1201], &mut datagram);
+        harness.deliver(10, A, &[datagram]);
+        assert_eq!(harness.rejected(Rejection::BadLength), 1);
         let message = KcpEvent::Message {
             conv,
             message: b"hello".to_vec(),
