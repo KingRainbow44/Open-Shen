@@ -139,7 +139,7 @@ const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) 
     WHERE home.data_version <= excluded.data_version RETURNING uid";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
 
-// One statement so racers can't overfill or slip under a trim mark; the seq key makes them retry.
+// One statement so racers can't overfill or slip under the trim mark; seq clashes retry.
 const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
     SELECT $1, CASE WHEN live > trimmed THEN live ELSE trimmed END + 1, $2, $3, $4 \
     FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \

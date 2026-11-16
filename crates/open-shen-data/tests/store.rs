@@ -147,7 +147,7 @@ impl TestDb {
         }
     }
 
-    /// Leaves the database as an older binary shipping migrations up to `last` would, plus `seed`.
+    /// The database an older binary leaves: migrations up to `last`, then `seed`.
     async fn migrate_up_to(&self, last: &str, seed: &'static str) {
         let dir = std::env::temp_dir().join(format!(
             "open-shen-data-migrations-{}-{}",
