@@ -608,15 +608,15 @@ mod tests {
         });
 
         let snapshot = snapshotter.snapshot().into_vec();
-        let count = |reason: &str| {
+        let count = |name: &str, reason: Option<&str>| {
             snapshot.iter().find_map(|(key, _, _, value)| {
                 let key = key.key();
                 let label = |name: &str, wanted: &str| {
                     key.labels()
                         .any(|label| label.key() == name && label.value() == wanted)
                 };
-                let wanted = key.name() == "broker_request_failures_total"
-                    && label("reason", reason)
+                let wanted = key.name() == name
+                    && reason.is_none_or(|reason| label("reason", reason))
                     && label("service", "game")
                     && label("operation", "test.echo");
                 match (wanted, value) {
@@ -626,8 +626,14 @@ mod tests {
             })
         };
         for reason in ["no_responders", "timeout", "remote", "too_large"] {
-            assert_eq!(count(reason), Some(1), "{reason}");
+            let failures = count("broker_request_failures_total", Some(reason));
+            assert_eq!(failures, Some(1), "{reason}");
         }
+        assert_eq!(
+            count("broker_sent_total", None),
+            Some(3),
+            "the oversized request was sent"
+        );
     }
 
     async fn fail_one_request_for_each_reason() {
