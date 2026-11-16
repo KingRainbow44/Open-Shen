@@ -3,6 +3,7 @@ mod limiter;
 mod name;
 mod password;
 mod standing;
+mod sweep;
 mod token;
 
 use std::net::IpAddr;
@@ -23,6 +24,7 @@ pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter};
 pub use name::{Email, NameError, Username};
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
 pub use standing::{BanUntil, Standing};
+pub use sweep::{SWEEP_EVERY, run_sweep};
 pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 
 use crate::config::{PasswordTransport, Registration, SdkConfig};

@@ -629,3 +629,49 @@ async fn migration_0007_adds_the_setting_and_audit_tables() {
     std::fs::remove_file(file).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[tokio::test]
+async fn the_purge_removes_accounts_past_the_grace_period() {
+    let (accounts, store) = setup("delete_grace_secs = 60").await;
+    let deleted = create(&accounts, "lumine").await;
+    let kept = create(&accounts, "aether").await;
+    accounts.delete(deleted, NOW).await.unwrap();
+    accounts.sweep(UnixMillis(NOW.0 + 59_999)).await.unwrap();
+    assert!(store.account_by_id(deleted).await.unwrap().is_some());
+    accounts.sweep(UnixMillis(NOW.0 + 60_000)).await.unwrap();
+    assert!(store.account_by_id(deleted).await.unwrap().is_none());
+    assert!(store.account_by_id(kept).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn the_sweep_deletes_only_expired_tokens() {
+    let (accounts, store) = setup("session_token_ttl_secs = 60").await;
+    let id = create(&accounts, "lumine").await;
+    let early = session(&accounts, "lumine").await;
+    let later = UnixMillis(NOW.0 + 30_000);
+    let late = accounts
+        .login_password("lumine", plain(PASSWORD), client(), later)
+        .await
+        .unwrap();
+    accounts.sweep(UnixMillis(NOW.0 + 60_000)).await.unwrap();
+    let swept = accounts.login_session(id, &early, NOW).await;
+    assert!(matches!(swept, Err(AccountError::TokenRejected)));
+    let late = late.session.secret.expose();
+    assert!(accounts.login_session(id, late, later).await.is_ok());
+    assert_eq!(token_count(&store).await, 1);
+}
+
+#[tokio::test]
+async fn the_sweep_prunes_the_login_limiter() {
+    let (accounts, _) = setup("login_failures_per_address = 1").await;
+    let unknown = accounts
+        .login_password("nobody", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(unknown, Err(AccountError::UnknownAccount)));
+    let window = open_shen_sdk::accounts::LOGIN_WINDOW;
+    accounts.sweep(NOW.saturating_add(window)).await.unwrap();
+    let after = accounts
+        .login_password("nobody", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(after, Err(AccountError::UnknownAccount)));
+}
