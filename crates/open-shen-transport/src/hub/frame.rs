@@ -10,6 +10,8 @@ pub(crate) const PROTOCOL_VERSION: u16 = 1;
 const LEN_PREFIX: usize = 4;
 /// Room for a frame's fields beside its payload: `max_payload_bytes + 1024` is the frame limit.
 pub(crate) const FRAME_OVERHEAD: usize = 1024;
+/// CHALLENGE, HELLO, HELLO_OK and a refusal fit; the payload limit applies once a peer is in.
+pub(crate) const HANDSHAKE_FRAME: u32 = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -263,6 +265,10 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
             buf: BytesMut::with_capacity(64 * 1024),
             max_frame,
         }
+    }
+
+    pub(crate) fn set_max_frame(&mut self, max_frame: u32) {
+        self.max_frame = max_frame;
     }
 
     /// Cancel-safe, since a partial frame stays buffered; `None` at a clean EOF.

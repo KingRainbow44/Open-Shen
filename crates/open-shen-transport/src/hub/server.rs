@@ -16,7 +16,9 @@ use tracing::{debug, info, warn};
 
 use crate::config::{HubAddress, HubConfig};
 use crate::hub::auth::{HELLO_LABEL, HubSecret, hub_proof, verify};
-use crate::hub::frame::{Frame, FrameReader, HubErrCode, PROTOCOL_VERSION, max_frame, write_frame};
+use crate::hub::frame::{
+    Frame, FrameReader, HANDSHAKE_FRAME, HubErrCode, PROTOCOL_VERSION, max_frame, write_frame,
+};
 use crate::hub::{FrameError, HubError};
 use crate::metrics::{self, BackendKind};
 use crate::router::{ConnId, Delivery, Router, RouterError};
@@ -205,12 +207,13 @@ pub(crate) async fn serve_connection<S>(
     S: AsyncRead + AsyncWrite + Unpin + Send,
 {
     let (reader, writer) = tokio::io::split(stream);
-    let mut reader = FrameReader::new(reader, max_frame(hub.max_payload));
+    let mut reader = FrameReader::new(reader, HANDSHAKE_FRAME);
     let mut writer = BufWriter::with_capacity(WRITE_BUFFER, writer);
     let Some((lease, deliveries, name)) = handshake(&mut reader, &mut writer, &peer, &hub).await
     else {
         return;
     };
+    reader.set_max_frame(max_frame(hub.max_payload));
     debug!("hub client {name} connected from {peer}");
     let closing = shutdown.child_token();
     let (control, control_rx) = mpsc::channel(CONTROL_CAPACITY);
@@ -621,6 +624,31 @@ mod tests {
         assert!(matches!(peer.read().await, Some(Frame::Challenge { .. })));
         assert_eq!(peer.read().await, None);
         assert!(started.elapsed() >= HELLO_TIMEOUT);
+    }
+
+    #[tokio::test]
+    async fn hello_over_the_handshake_frame_limit_is_refused() {
+        let hub = Hub::new(LIMIT, None);
+        let mut peer = connect(&hub, 64 * 1024);
+        assert!(matches!(peer.read().await, Some(Frame::Challenge { .. })));
+
+        let hello = Frame::Hello {
+            version: PROTOCOL_VERSION,
+            name: "n".repeat(1500),
+            inbox: inbox(1),
+            client_nonce: [5; 32],
+            proof: Bytes::new(),
+        };
+        peer.send(&hello).await;
+
+        assert!(matches!(
+            peer.read().await,
+            Some(Frame::Err {
+                code: HubErrCode::PayloadTooLarge,
+                ..
+            })
+        ));
+        assert_eq!(peer.read().await, None);
     }
 
     #[tokio::test]

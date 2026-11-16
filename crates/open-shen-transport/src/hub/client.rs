@@ -19,7 +19,9 @@ use crate::config::{BrokerConfig, HubAddress, HubConfig};
 use crate::error::{BackendError, BrokerError};
 use crate::hub::HubError;
 use crate::hub::auth::{HELLO_OK_LABEL, HubSecret, client_proof, verify};
-use crate::hub::frame::{Frame, FrameReader, PROTOCOL_VERSION, max_frame, write_frame};
+use crate::hub::frame::{
+    Frame, FrameReader, HANDSHAKE_FRAME, PROTOCOL_VERSION, max_frame, write_frame,
+};
 use crate::identity::Identity;
 use crate::metrics::{self, BackendKind};
 use crate::router::{Delivery, Sid};
@@ -324,7 +326,7 @@ impl Task {
     {
         let handshake = async {
             let (reader, writer) = tokio::io::split(dial().await?);
-            let mut reader = FrameReader::new(reader, max_frame(self.link.max_payload));
+            let mut reader = FrameReader::new(reader, HANDSHAKE_FRAME);
             let mut writer = BufWriter::with_capacity(WRITE_BUFFER, writer);
             let Some(Frame::Challenge { nonce: hub_nonce }) = reader.next().await? else {
                 return Err(io::Error::from(io::ErrorKind::InvalidData).into());
@@ -359,6 +361,7 @@ impl Task {
             }
             self.max_payload
                 .store(max_payload as usize, Ordering::Relaxed);
+            reader.set_max_frame(max_frame(max_payload as usize));
             Ok((reader, writer, hub_incarnation))
         };
         timeout(LIVENESS_TIMEOUT, handshake)
@@ -833,6 +836,32 @@ mod tests {
         timeout(Duration::from_secs(21), client.close())
             .await
             .expect("close hung on a hub that stopped reading");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn client_receives_payloads_up_to_the_hubs_limit_over_its_own() {
+        let hub = Hub::new(2 * LIMIT, None);
+        let test_hub = TestHub::up(hub.clone());
+        let sender = HubClient::start(test_hub.dialer(), link(None), 16);
+        let receiver = HubClient::start(test_hub.dialer(), link(None), 16);
+        assert!(sender.wait_connected(Duration::from_secs(5)).await);
+        assert!(receiver.wait_connected(Duration::from_secs(5)).await);
+        let (_, mut messages) = receiver
+            .subscribe(&subject("a"), &subject::Delivery::Fanout)
+            .await
+            .unwrap();
+        publish_until_delivered(&hub, "dev.game.a").await;
+        messages.recv().await.unwrap();
+
+        let size = LIMIT + LIMIT / 2;
+        sender
+            .publish(&subject("a"), Bytes::from(vec![0; size]))
+            .await
+            .unwrap();
+
+        let received = timeout(Duration::from_secs(5), messages.recv()).await;
+        let message = received.expect("the receiver dropped the message").unwrap();
+        assert_eq!(message.payload.len(), size);
     }
 
     #[tokio::test(start_paused = true)]
