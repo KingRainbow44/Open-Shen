@@ -4,17 +4,20 @@ use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use rsa::hazmat::rsa_decrypt_and_check;
 use rsa::pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::pkcs8::spki::DecodePublicKey;
 use rsa::sha2::Sha256;
 use rsa::traits::PublicKeyParts;
-use rsa::{PrivateKey, PublicKey};
+use rsa::{BoxedUint, PrivateKey, PublicKey};
 
 use crate::error::CryptoError;
 use crate::mt64::{ClientSeed, ServerSeed, SessionSeed};
 
 const PKCS1_OVERHEAD: usize = 11;
+/// The first index the PKCS#1 v1.5 separator may sit at: two header bytes, eight of padding.
+const MIN_PADDING_END: usize = 10;
 /// The official gate's limit on the decoded `client_rand_key`.
 const MAX_RAND_KEY_LEN: usize = 512;
 /// The patched client stores the server key in a fixed 2048-bit slot.
@@ -108,8 +111,7 @@ impl RsaKeys {
         if ciphertext.len() > MAX_RAND_KEY_LEN {
             return Err(CryptoError::RandKeyTooLong(ciphertext.len()));
         }
-        // rsa 0.10 rejects bad padding implicitly: a wrong-key seed comes back Ok, as junk.
-        let plain = self.server.pkcs1v15_decrypt(&ciphertext)?;
+        let plain = decrypt_explicit(&self.server, &ciphertext)?;
         let Some(client) = plain.first_chunk::<8>() else {
             return Err(CryptoError::SeedTooShort(plain.len()));
         };
@@ -165,6 +167,28 @@ impl PasswordKey {
     /// The half the patched client encrypts with.
     pub fn public(&self) -> PublicKey {
         self.0.to_public_key()
+    }
+}
+
+/// PKCS#1 v1.5 that fails on bad padding; rsa 0.10's own decrypt returns junk instead.
+fn decrypt_explicit(key: &PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>, rsa::Error> {
+    let len = key.size();
+    if ciphertext.len() != len {
+        return Err(rsa::Error::Decryption);
+    }
+    let c = BoxedUint::from_be_slice(ciphertext, key.n_bits_precision())
+        .map_err(|_| rsa::Error::Decryption)?;
+    let m = rsa_decrypt_and_check(key, Some(&mut rand::rng()), &c)?.to_be_bytes();
+    // `to_be_bytes` is limb-sized, so it can run longer than the modulus.
+    let em = &m[m.len() - len..];
+
+    // EM = 0x00 || 0x02 || PS (8+ nonzero bytes) || 0x00 || M
+    let separator = em.iter().skip(2).position(|&byte| byte == 0).map(|i| i + 2);
+    match separator {
+        Some(separator) if em[..2] == [0, 2] && separator >= MIN_PADDING_END => {
+            Ok(em[separator + 1..].to_vec())
+        }
+        _ => Err(rsa::Error::Decryption),
     }
 }
 
@@ -266,6 +290,7 @@ fn parse_der(der: &[u8]) -> Option<KeyFile> {
 mod tests {
     use std::path::PathBuf;
 
+    use rsa::hazmat::rsa_encrypt;
     use rsa::sha2::Digest;
 
     use super::*;
@@ -433,6 +458,90 @@ mod tests {
         let rand_key = encrypt_seed(&keys, &[1; 7]);
         let result = keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
         assert!(matches!(result, Err(CryptoError::SeedTooShort(7))));
+    }
+
+    /// Raw RSA over a hand-built `EM`, so the test picks the padding.
+    fn raw_rand_key(public: &PublicKey, em: &[u8]) -> String {
+        let m = BoxedUint::from_be_slice(em, public.n_bits_precision()).expect("em fits the key");
+        let c = rsa_encrypt(public, &m).expect("raw encrypt").to_be_bytes();
+        STANDARD.encode(&c[c.len() - public.size()..])
+    }
+
+    fn encoded_message(head: &[u8], padding_len: usize, message: &[u8]) -> Vec<u8> {
+        let mut em = head.to_vec();
+        em.extend(std::iter::repeat_n(0xAA, padding_len));
+        em.push(0);
+        em.extend(message);
+        em.resize(SERVER_LEN, 0x55);
+        em
+    }
+
+    #[test]
+    fn exchange_rejects_a_rand_key_encrypted_to_another_key() {
+        let keys = test_keys();
+        let em = encoded_message(&[0, 2], 8, &[1; 8]);
+        let rand_key = raw_rand_key(&private("client/2.pem").to_public_key(), &em);
+        let result = keys.exchange_seed(KeyId(2), &rand_key, ServerSeed(1));
+        assert!(matches!(
+            result,
+            Err(CryptoError::Rsa(rsa::Error::Decryption))
+        ));
+    }
+
+    #[test]
+    fn exchange_rejects_a_rand_key_shorter_than_the_server_key() {
+        let keys = test_keys();
+        let public = keys.server_public();
+        // Stripped of a leading zero and left-padded back, a ciphertext still decrypts.
+        let ciphertext = (0u64..)
+            .map(|n| {
+                let em = encoded_message(&[0, 2], 8, &n.to_be_bytes());
+                STANDARD
+                    .decode(raw_rand_key(&public, &em))
+                    .expect("own base64")
+            })
+            .find(|ciphertext| ciphertext[0] == 0)
+            .expect("some ciphertext starts with a zero byte");
+        let full = keys.exchange_seed(KeyId(2), &STANDARD.encode(&ciphertext), ServerSeed(1));
+        assert!(full.is_ok());
+
+        let short = STANDARD.encode(&ciphertext[1..]);
+        let result = keys.exchange_seed(KeyId(2), &short, ServerSeed(1));
+        assert!(matches!(
+            result,
+            Err(CryptoError::Rsa(rsa::Error::Decryption))
+        ));
+    }
+
+    #[test]
+    fn exchange_checks_the_pkcs1_padding_explicitly() {
+        let keys = test_keys();
+        let public = keys.server_public();
+        let client = 0x0102_0304_0506_0708u64;
+        let message_len = SERVER_LEN - 11;
+        let mut message = client.to_be_bytes().to_vec();
+        message.resize(message_len, 0x55);
+
+        let rand_key = raw_rand_key(&public, &encoded_message(&[0, 2], 8, &message));
+        let exchange = keys
+            .exchange_seed(KeyId(2), &rand_key, ServerSeed(9))
+            .expect("the minimum 8-byte padding decrypts");
+        assert!(exchange.session == SessionSeed::combine(ClientSeed(client), ServerSeed(9)));
+
+        let no_separator = [&[0u8, 2][..], &[0xAA; SERVER_LEN - 2]].concat();
+        let bad = [
+            ("nonzero first byte", encoded_message(&[1, 2], 8, &message)),
+            ("block type 1", encoded_message(&[0, 1], 8, &message)),
+            ("no separator", no_separator),
+            ("7-byte padding", encoded_message(&[0, 2], 7, &message)),
+        ];
+        for (name, em) in bad {
+            let result = keys.exchange_seed(KeyId(2), &raw_rand_key(&public, &em), ServerSeed(9));
+            assert!(
+                matches!(result, Err(CryptoError::Rsa(rsa::Error::Decryption))),
+                "{name}"
+            );
+        }
     }
 
     #[test]
