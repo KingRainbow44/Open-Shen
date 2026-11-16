@@ -1546,7 +1546,7 @@ fn a_stale_save_is_counted_in_db_saves_total() {
 }
 
 #[test]
-fn migration_ledger_numbers_match_the_files_on_disk() {
+fn every_migration_file_has_a_row_in_the_migration_ledger() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let plan = std::fs::read_to_string(root.join("../../docs/agents/014_DATA_STORAGE.md")).unwrap();
     let ledger: BTreeSet<String> = plan
