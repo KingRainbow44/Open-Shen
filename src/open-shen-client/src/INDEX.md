@@ -18,7 +18,7 @@ for Windows.
 - `pe.rs`: `PeHeaders` and `SectionHeader`, the AMD64 PE section table.
 - `proxy.rs`: `ASTROLABE_EXPORTS`, the 7.2 `Astrolabe.dll` export names, and `export_arg`, which
   `build.rs` uses to forward each one to `Astrolabe.dll.orig`.
-  - [ ] **In-game:** deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a listener on the
+  - [x] **In-game:** deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a listener on the
     origin; the client reaches its login screen, and the patch log shows `patched: 9 hooks` before
     the listener receives the first `GET /query_region_list`.
 - `redirect.rs`: `rewrite_url`, `host_is_redirected`, `is_blocked_dispatch_host`, `secure_flag`.
@@ -30,7 +30,7 @@ for Windows.
   WinHTTP phase; any failure falls back to the embedded keys.
   - [ ] **In-game:** run the servers with a `crypto.keys_dir` holding a freshly generated RSA-2048
     key set and the same unmodified DLL; the patch log names the fetched keys and login works.
-  - [ ] **In-game:** with `https = true` and a plain HTTP listener on the port, the listener
+  - [x] **In-game:** with `https = true` and a plain HTTP listener on the port, the listener
     receives no plain `GET /starlight/patchConfig` and the patch log names the embedded keys.
 - `win/hooks.rs`: `install`: resolves every site and export, `InstallError`, then one `Transaction`
   committed with every other thread suspended.
