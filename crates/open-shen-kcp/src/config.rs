@@ -1,0 +1,42 @@
+use std::time::Duration;
+
+/// Defaults: the 7.2 client's value where it has one, else official 3.4, else AstaPS.
+#[derive(Clone, Debug)]
+pub struct KcpConfig {
+    /// The 7.2 client's MTU once recovered; until then the official `KcpSession` 1200.
+    pub mtu: usize,
+    pub send_window: u16,
+    /// Also caps a message at `receive_window - 1` fragments.
+    pub receive_window: u16,
+    pub idle_timeout: Duration,
+    pub max_sessions: usize,
+    pub connects_per_second_per_ip: u32,
+    /// Checked against the length of `snd_buf` plus `snd_queue`.
+    pub wait_snd_max: usize,
+    pub wait_snd_check_interval: Duration,
+    /// Stricter than the official server, which follows a session to any source address.
+    pub pin_peer_address: bool,
+}
+
+impl Default for KcpConfig {
+    fn default() -> Self {
+        Self {
+            mtu: 1200,
+            send_window: 256,
+            receive_window: 256,
+            idle_timeout: Duration::from_secs(30),
+            max_sessions: 10_000,
+            connects_per_second_per_ip: 50,
+            wait_snd_max: 10_000,
+            wait_snd_check_interval: Duration::from_secs(1),
+            pin_peer_address: false,
+        }
+    }
+}
+
+pub(crate) const INTERVAL_MS: u32 = 10;
+pub(crate) const FAST_RESEND: u32 = 2;
+/// Transmits of one segment after which the link counts as dead (`KCP_DEADLINK`).
+pub(crate) const DEAD_LINK: u32 = 20;
+/// How long a dead link may wait for a late ack before the session closes.
+pub(crate) const DEAD_LINK_GRACE_MS: u32 = 1000;
