@@ -61,6 +61,8 @@ pub fn export_arg(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use rsa::sha2::{Digest, Sha256};
+
     use super::*;
 
     #[test]
@@ -71,20 +73,14 @@ mod tests {
         );
     }
 
+    // Export names of the 7.2 client's `Astrolabe.dll` (llvm-readobj), sorted, joined by `\n`.
+    const CLIENT_EXPORTS_SHA256: &str =
+        "bde669e0b850b3dc9c0186b67a0ea94b1892cf1f18d56424cdbc892a0decfb7f";
+
     #[test]
-    fn the_export_list_is_the_47_sorted_astrolabe_names_of_the_7_2_client() {
-        assert!(ASTROLABE_EXPORTS.is_sorted_by(|a, b| a < b));
-        assert!(ASTROLABE_EXPORTS.iter().all(|name| {
-            name.strip_prefix("Astrolabe_")
-                .is_some_and(|rest| !rest.is_empty())
-        }));
-        assert_eq!(
-            ASTROLABE_EXPORTS.first(),
-            Some(&"Astrolabe_AddDetectionThread")
-        );
-        assert_eq!(
-            ASTROLABE_EXPORTS.last(),
-            Some(&"Astrolabe_UploadFileByChunks")
-        );
+    fn the_export_list_matches_the_7_2_client_astrolabe_dll() {
+        let digest = Sha256::digest(ASTROLABE_EXPORTS.join("\n"));
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, CLIENT_EXPORTS_SHA256);
     }
 }
