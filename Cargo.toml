@@ -9,3 +9,7 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+open-shen-types = { path = "crates/open-shen-types" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
