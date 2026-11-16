@@ -5,6 +5,7 @@ mod common;
 mod doc;
 mod entry;
 mod env;
+mod logging;
 mod metrics;
 
 pub use args::{ArgsError, RunMode, ServerArgs, parse_args};
@@ -12,4 +13,5 @@ pub use common::{CryptoConfig, LogFormat, LoggingConfig};
 pub use doc::{ConfigDoc, ConfigError, ConfigSource};
 pub use entry::Exit;
 pub use env::{ENV_PREFIX, EnvError};
+pub use logging::{LoggingError, init_logging};
 pub use metrics::MetricsConfig;
