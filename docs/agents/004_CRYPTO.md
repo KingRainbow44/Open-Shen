@@ -41,10 +41,11 @@ the config section naming the key directory (022_SERVER_FACADE).
 - No workspace crate. 001 allows `open-shen-types`; nothing here needs it (agent).
 - External, versions and APIs read from the crate sources on 2026-11-16:
   - `rsa = { version = "0.10.0", features = ["pkcs1v15"] }` (default features kept: `std`,
-    `encoding`, `getrandom`). 0.10 renamed the key types to `rsa::PrivateKey` and
-    `rsa::PublicKey`; the methods used are `PublicKey::pkcs1v15_encrypt`,
-    `PrivateKey::pkcs1v15_decrypt`, `PrivateKey::pkcs1v15_sign::<Sha256>`,
-    `PublicKey::pkcs1v15_verify::<Sha256>`, `PrivateKey::to_public_key`. Decoding goes
+    `encoding`, `getrandom`); this crate adds `hazmat` for `rsa::hazmat::rsa_decrypt_and_check`.
+    0.10 renamed the key types to `rsa::PrivateKey` and `rsa::PublicKey`; the methods used are
+    `PublicKey::pkcs1v15_encrypt`, `PrivateKey::pkcs1v15_decrypt`,
+    `PrivateKey::pkcs1v15_sign::<Sha256>`, `PublicKey::pkcs1v15_verify::<Sha256>`,
+    `PrivateKey::to_public_key`. Decoding goes
     through the re-exported `rsa::pkcs8::DecodePrivateKey`, `rsa::pkcs8::spki::DecodePublicKey`,
     `rsa::pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey}`; `rsa::sha2::Sha256` is re-exported.
   - `argon2 = "0.6.0"` (default features): `Argon2::default()` is Argon2id v19 with
@@ -292,14 +293,30 @@ the region config (025).
 1. `public = clients[key]`, else `UnknownKeyId`; `server_key` is the loaded server key.
 2. Base64-decode `client_rand_key`; more than 512 decoded bytes is `RandKeyTooLong` (the
    official limit, `0x200`).
-3. `plain = server_key.pkcs1v15_decrypt(..)`; fewer than 8 bytes is `SeedTooShort`; the client seed
-   is the first 8 bytes, big-endian.
+3. `plain = decrypt_explicit(server_key, ..)`; fewer than 8 bytes is `SeedTooShort`; the client
+   seed is the first 8 bytes, big-endian.
 4. `wire = server.0.to_be_bytes()`; `server_rand_key = base64(public.pkcs1v15_encrypt(wire))`;
    `sign = base64(server_key.pkcs1v15_sign::<Sha256>(wire))`.
 5. `session = SessionSeed::combine(client, server)`.
 
 When `key_id` is 0 or unknown the gate takes the official fallback (human): `SessionSeed::plain`,
 the seed sent in `GetPlayerTokenRsp.secret_key_seed`, and 027 logs the login at `warn!`.
+
+`decrypt_explicit` is PKCS#1 v1.5 decryption that reports bad padding (human: "Detect bad padding
+and answer -1, as official"). `rsa` 0.10's `pkcs1v15_decrypt` uses implicit rejection: a
+ciphertext with bad padding, such as a `client_rand_key` encrypted to another key, returns `Ok`
+with synthetic plaintext. So the seed exchange checks the padding itself:
+
+1. A ciphertext that is not `server_key.size()` bytes is `Rsa(rsa::Error::Decryption)`.
+2. `m = rsa::hazmat::rsa_decrypt_and_check(server_key, .., c)`, blinded with `rand::rng()`, then
+   `EM` = `m` as `server_key.size()` big-endian bytes.
+3. `EM = 0x00 || 0x02 || PS || 0x00 || M` with `PS` at least 8 nonzero bytes, else
+   `Rsa(rsa::Error::Decryption)`; the plaintext is `M`.
+
+Any `CryptoError` from `exchange_seed` is the official -1 (027 step 4). The check is an explicit
+padding oracle, accepted for the same reason as the timing leak below. `PasswordKey::decrypt`
+keeps `pkcs1v15_decrypt`: a password encrypted to another key decrypts to junk, which then fails
+the UTF-8 check or the password hash.
 
 The `rsa` crate's PKCS#1 v1.5 decryption is not constant time (the Marvin timing attack). It is
 accepted (human): it decrypts `client_rand_key` with the server key, which with the community keys
@@ -482,6 +499,9 @@ Unit tests:
   `server_rand_key_decrypts_to_the_big_endian_server_seed`,
   `exchange_signature_covers_the_server_seed_bytes`, `exchange_with_an_unknown_key_id_fails`,
   `exchange_rejects_a_rand_key_over_512_bytes`, `exchange_rejects_a_seed_under_8_bytes`,
+  `exchange_rejects_a_rand_key_encrypted_to_another_key`,
+  `exchange_checks_the_pkcs1_padding_explicitly` (hand-built `EM`s through raw RSA: the minimum
+  8-byte `PS` decrypts; a nonzero first byte, block type 1, no separator and a 7-byte `PS` fail),
   `load_reads_pem_and_der_in_pkcs1_and_pkcs8`, `load_rejects_a_client_file_without_a_key_id`,
   `load_rejects_two_files_for_one_key_id`, `load_rejects_both_server_pem_and_der`,
   `load_without_a_server_key_fails`,
@@ -551,17 +571,7 @@ and `mt64.rs` (they run once 025, 026 and 027 exist):
   password key pin test.
 - [x] `password.rs`, tests first.
 - [x] Record the in-game checks in `INDEX.md`; run the full gate.
-
-## Open questions
-
-- `rsa` 0.10.0's `pkcs1v15_decrypt` uses implicit rejection: a `client_rand_key` or password
-  encrypted to another key returns `Ok` with synthetic plaintext, not `CryptoError::Rsa`, so
-  `exchange_seed` hands the gate a session seed the client does not share instead of the official
-  `-1`. The crate has no explicit-rejection call. Options: keep it (the client fails on the next
-  frame), or check the padding by hand behind the `hazmat` feature (an explicit padding oracle,
-  which matters once a deployment runs private keys). Not built until decided. 027 step 4 is
-  written against the explicit form (a `CryptoError` answers `Retcode::FAIL`); whichever option
-  is taken, 027 or this plan changes to match.
+- [ ] `exchange_seed`: explicit padding check through `decrypt_explicit`, tests first.
 
 ## Progress
 
