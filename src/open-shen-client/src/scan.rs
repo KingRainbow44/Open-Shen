@@ -30,12 +30,16 @@ pub struct ScanReport {
 
 const AMBIGUOUS_RVAS_SHOWN: usize = 4;
 
-/// The first candidate with exactly one match wins; a first match of several is never taken.
+/// The first candidate matching once wins: never the first of several, nor a site past the end.
 pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
     let mut ambiguous = None;
     for (candidate, text) in signature.candidates.iter().enumerate() {
         let pattern = Pattern::parse(text).expect("signatures are checked by a unit test");
-        let starts = pattern.find_all(view.bytes);
+        let starts: Vec<usize> = pattern
+            .find_all(view.bytes)
+            .into_iter()
+            .filter(|start| start + (signature.offset as usize) < view.bytes.len())
+            .collect();
         let rva = |start: usize| view.rva + start as u32 + signature.offset;
         match starts.as_slice() {
             [] => {}
@@ -140,7 +144,7 @@ mod tests {
             }
         );
         let one_cc_pair = SectionView {
-            bytes: &BYTES[..10],
+            bytes: &BYTES[..12],
             rva: 0x2000,
         };
         assert_eq!(
@@ -150,6 +154,15 @@ mod tests {
                 candidate: 0
             }
         );
+    }
+
+    #[test]
+    fn a_match_whose_site_falls_past_its_section_is_not_found() {
+        let site_past_the_end = SectionView {
+            bytes: &BYTES[..10],
+            rva: 0x2000,
+        };
+        assert_eq!(resolve(&site_past_the_end, &MID), Resolution::Missing);
     }
 
     #[test]
