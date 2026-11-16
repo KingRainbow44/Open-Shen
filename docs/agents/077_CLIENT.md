@@ -673,15 +673,15 @@ README-level description only.
 - [x] `config.rs` and `config.example.toml`: tests, then implementation.
 - [x] `pattern.rs` and `sites.rs`: tests, then implementation.
 - [x] `pe.rs` and `scan.rs`: tests on hand-built images, then implementation.
-- [ ] Derive every signature from the 7.2 client, cross-check the il2cpp ones against the metadata
+- [x] Derive every signature from the 7.2 client, cross-check the il2cpp ones against the metadata
   method table, and confirm the `ServerKeyLoad` registers and relocatable bytes; `examples/scan.rs`
   reports every site `ok`; record the report in `INDEX.md`.
 - [x] `redirect.rs` and `syscall.rs`: tests, then implementation.
-- [ ] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks` with the register stub, `dns`,
+- [x] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks` with the register stub, `dns`,
   `security`, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
   tick only what a screenshot showed.
-- [ ] Full gate plus the Windows clippy gate.
+- [x] Full gate plus the Windows clippy gate.
 
 ## Open questions
 
@@ -729,3 +729,18 @@ Raised by the review of the first build; the code keeps the plan's behaviour unt
   (`MiHoYo.SDK.SDKUtil.RSAEncrypt`) `0x199af3d0`, `MakeInitialUrl` `0x1a378620`, `BrowserLoadUrl` (`Browser.LoadURL(string, bool)`)
   `0x1a3983f0`, each `ok` in `scan`; call, jump and RIP-relative displacements are wildcards.
   `ServerKeyLoad` and `SignCheck` are still `MISSING` (open questions).
+- [11-16-2026] (08:07:28) The disassembly pass for the two `.text` sites. `ServerKeyLoad` is the
+  routine at `0x572eb0` that rebuilds a key's DER from a length-prefixed body (writes `30 82`, then
+  copies the rest), checks that DER's SHA-256 signature against a root key it assembles as an
+  obfuscated `RSA PUBLIC KEY` PEM, and then runs the requested RSA operation (`'d'`, `'e'`, `'f'`
+  or `'g'`, verify) with it. The site is `+0x2bf2` (`0x575aa2`), after the root check passed and
+  before the operation, so the root check still sees the client's own key: there `rdi` holds the
+  DER buffer from its header and `rbx` its length (270 for RSA-2048), and detour relocates a
+  4-byte and a 3-byte instruction with no branch into them. `SignCheck` is the `'g'` routine at
+  `0x78cb90`, `extern "C" fn(digest, digest_len, signature, signature_len, der, der_len) -> u32`,
+  1 meaning valid. Both, and the four il2cpp sites, are `ok` in `scan`. The key routine first
+  jumps elsewhere through a `.data` slot that nothing in the image writes; if something sets it at
+  run time the `ServerKeyLoad` site never runs, which the first in-game check shows (`SignCheck`
+  is hooked at its entry, before its own such slot). Built:
+  `cargo xwin build -p open-shen-client --release --target x86_64-pc-windows-msvc`, giving
+  `target/x86_64-pc-windows-msvc/release/openshen.dll`. In-game checks recorded, not run.
