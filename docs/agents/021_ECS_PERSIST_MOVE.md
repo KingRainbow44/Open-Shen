@@ -534,3 +534,9 @@ None.
   change; `restore_into` builds no objects (`spawn_object` takes only player roots), accepts any
   scope and does not refuse a root restored before; a failed extract snapshot after `Leaving`
   hooks have run.
+- [11-16-2026] (12:05:30) Critique verdicts. `PartError::Decode` names `DecodeError` through
+  `open_shen_proto`'s re-export, so `open-shen-ecs` depends only on what 001's crate table lists.
+  Kept `restore_into` as designed: 046 keeps members off `ChildOf`, 048 saves gadgets by config id
+  and 052 furniture by its own guid, so no planned group or home tag asks `LoadCx` for objects;
+  refusing `Player` and `WorldOwner` scopes or a second restore needs an error variant the design
+  lacks, so both stay open with the human.
