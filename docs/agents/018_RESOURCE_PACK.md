@@ -603,7 +603,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   watcher id report through `open-shen-player-watcher`; CI job.
 - [ ] Build `packs/7.2.0` and run 016's `the_real_pack_loads_without_errors` against it; attach
   it to a release.
-- [ ] `build --zip <file>` (step 8), documented in SPEC.md and the README; tests first. Build
+- [x] `build --zip <file>` (step 8), documented in SPEC.md and the README; tests first. Build
   `packs/7.2.0.zip` beside the directory pack.
 - [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
 - [ ] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
@@ -716,3 +716,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   placeholder rule wins over the `u32` one, and that `LevelDesign/` would trip the one-hash rule.
   SPEC.md states the placeholder precedence. No tool code changed; the convention stand-ins and
   the 1.2 format question stay open.
+- [11-16-2026] (13:50:12) `build --zip <file>` in `Open-Shen-Resources`: the staged pack is
+  zipped under one folder named like `--out`'s, sorted, Deflate, fixed 1980-01-01 times and mode
+  `0644`, into `<file>.partial`, renamed after the directory swap. SPEC.md describes the zip form
+  and what the reader refuses; the README shows the flag. 3 new tool tests (contents, byte
+  identical rebuild, failed build keeps the last zip), seen failing first; 52 in all, tool gate
+  passes. `packs/7.2.0.zip` (105 MB, 60,932 files) was built from the same inputs into a scratch
+  `--out`, whose files match `packs/7.2.0/` apart from `built_at`, and passes 016's
+  `the_real_pack_loads_without_errors`.

@@ -213,7 +213,8 @@ impl PackDir {
 }
 
 // archive.rs
-/// Largest decompressed entry; the largest 7.2.0 pack file is 90 MB (`TalkExcelConfigData`).
+/// Largest decompressed entry; must stay above the pack's largest file, `TalkExcelConfigData`
+/// (90 MB in 7.2.0).
 pub(crate) const MAX_ENTRY_BYTES: u64 = 256 << 20;
 
 pub(crate) struct ZipPack {
@@ -228,13 +229,14 @@ Rules:
    prefix or `..` component is `Io` with `InvalidInput`; `.` components are dropped. The
    directory source keeps following symbolic links, as today, since the operator owns the
    directory.
-2. **Entry validation**, at open, failing the open with `PackError::Zip` naming the entry: a name
+2. **Entry validation**, at open, failing the open with `PackError::Zip` naming the entry (the
+   archive, for duplicates the crate's name map already collapsed): a name
    that is empty, starts with `/`, holds a `\`, or has an empty, `.` or `..` component; a symbolic
    link entry (the pack tool never writes one, 018 fails a build on a link); two entries with one
    name, either reported by `has_duplicate_names` (the crate's name map would otherwise keep one
    silently) or two raw names that decode to one.
-3. **Size cap.** An entry whose declared size passes `MAX_ENTRY_BYTES` is refused before reading,
-   and the read stops at `MAX_ENTRY_BYTES + 1` bytes, so an entry that under-declares cannot
+3. **Size cap.** An entry whose declared size passes `MAX_ENTRY_BYTES` is refused before reading
+   (`Io` with `FileTooLarge`), and the read stops at `MAX_ENTRY_BYTES + 1` bytes, so an entry that under-declares cannot
    exhaust memory either. The check is a plain function over a reader, declared size and cap, so
    its test uses a small cap. The cap is a constant, not a config knob (agent).
 4. **Layout.** `pack.toml` at the zip root, or every entry under one top-level folder `<name>/`
@@ -371,6 +373,7 @@ committed binary:
 - `the_minimal_fixture_pack_loads_every_area_from_a_zip` (pack at the root and under one folder)
 - `a_zip_without_a_manifest_at_its_root_or_in_one_folder_is_refused`
 - `a_zip_entry_name_leaving_the_pack_root_is_refused`
+- `a_path_leaving_the_pack_root_is_refused_in_a_zip`
 - `a_zip_with_two_entries_of_one_name_is_refused`
 - `a_symbolic_link_entry_is_refused`
 - `an_entry_larger_than_the_cap_is_refused_whatever_size_it_declares`
@@ -414,17 +417,17 @@ A pack of another format major is server startup behaviour, covered by
 - [x] `tests/fixtures/pack-minimal/` with a manifest and one table per area as 017 adds them.
 - [x] `load.rs`: `ResourcePack::load` with area threads and error collection; the collection and
   dangling-reference tests.
-- [ ] `the_real_pack_loads_without_errors`, run once against a pack built by 018.
+- [x] `the_real_pack_loads_without_errors`, run once against a pack built by 018.
 - [x] Create `crates/open-shen-resources/INDEX.md` and `crates/open-shen-resources/src/INDEX.md`,
   the in-game item on the `load.rs` entry.
 - [x] Full gate.
-- [ ] Zip packs: `zip` in `[workspace.dependencies]`, `archive.rs`, `PackSource` and `list` in
+- [x] Zip packs: `zip` in `[workspace.dependencies]`, `archive.rs`, `PackSource` and `list` in
   `pack.rs`, `read_scripts`, `PackError::Zip`, `scripts_root()` removed; tests first.
-- [ ] 019's `ScriptCache::preload` over `read_scripts`' sources, its directory walk removed.
-- [ ] Run `the_real_pack_loads_without_errors` against the 7.2.0 directory and its zip, and
+- [x] 019's `ScriptCache::preload` over `read_scripts`' sources, its directory walk removed.
+- [x] Run `the_real_pack_loads_without_errors` against the 7.2.0 directory and its zip, and
   record both load times.
-- [ ] The zip in-game item on the `load.rs` entry.
-- [ ] Full gate.
+- [x] The zip in-game item on the `load.rs` entry.
+- [x] Full gate.
 
 ## Open questions
 
@@ -481,3 +484,16 @@ None.
 - [11-16-2026] (13:18:28) Review fix. `load` no longer reads `Index/PathHash.json`: 017 lists
   which loads need it as an open question, so the `path_hashes` slot stays empty until
   `set_path_hashes` and the load line counts area tables only. Gate passes.
+- [11-16-2026] (13:50:12) Zip packs (human: "Ensure that packs can be loaded from a ZIP file.").
+  `resources.path` names a directory or a `.zip`; `PackDir` reads through `PackSource`, so the
+  manifest, tables, binout, path index, name index and `read_scripts` work from either. The zip
+  side (`archive.rs`) refuses entry names leaving the root, symbolic link entries, duplicate
+  names and entries past `MAX_ENTRY_BYTES` (256 MiB, checked declared and streamed), and finds
+  the pack at the root or under one top-level folder. `ResourcePack::scripts_root()` is gone;
+  019's `preload` takes `read_scripts`' sources. Every new test was seen failing against
+  `todo!()` stubs first; the zips are built by the tests. `the_real_pack_loads_without_errors`,
+  release build, warm cache, second of two runs: the 7.2.0 directory loads in 0.37 s and reads
+  44,504 scripts (175.7 MB) in 0.46 s; its zip (105 MB, built by 018's `build --zip`) loads in
+  0.49 s and reads the same 44,504 scripts and bytes in 0.57 s. Gate passes. 030's wiring
+  (`ScriptCache::preload(pack.scripts_root())`, `GameError::Scripts(LuaError)`) is stale and
+  left to its owner, and so is 001's "reads a pack directory" line.
