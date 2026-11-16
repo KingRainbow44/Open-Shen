@@ -1912,6 +1912,20 @@ dependencies = [
 [[package]]
 name = "open-shen-dbgate"
 version = "0.1.0"
+dependencies = [
+ "metrics",
+ "open-shen-bootstrap",
+ "open-shen-data",
+ "open-shen-protobuf",
+ "open-shen-transport",
+ "open-shen-types",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
 
 [[package]]
 name = "open-shen-dispatch"

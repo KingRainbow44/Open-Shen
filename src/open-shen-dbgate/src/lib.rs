@@ -1,0 +1,60 @@
+//! Dbgate: the region's only door to player, block and home rows.
+
+mod config;
+mod convert;
+mod lanes;
+pub mod ops;
+mod paging;
+mod purge;
+mod service;
+
+use std::sync::Arc;
+
+use open_shen_data::{DataError, Store};
+use open_shen_transport::{Broker, BrokerError};
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info};
+
+pub use crate::config::{DbgateConfig, load_config};
+use crate::service::Shared;
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbgateError {
+    #[error("database: {0}")]
+    Data(#[from] DataError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+}
+
+/// Serves until `shutdown`, then unsubscribes, drains the lanes and closes the database.
+pub async fn run(
+    config: DbgateConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), DbgateError> {
+    let stop = shutdown.child_token();
+    let ping = broker.serve_ping(stop.clone()).await?;
+    let store = match Store::connect(&config.database).await {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            stop.cancel();
+            return Err(error.into());
+        }
+    };
+    info!(
+        "dbgate on {:?} with {} lanes",
+        store.backend(),
+        config.lanes
+    );
+    let purge = tokio::spawn(purge::run_purge(Arc::clone(&store), stop.clone()));
+    let shared = Shared::new(Arc::clone(&store), &config);
+    let served = service::serve(&broker, shared, stop.clone()).await;
+    stop.cancel();
+    for (task, finished) in [("purge", purge.await), ("ping", ping.await)] {
+        if let Err(error) = finished {
+            error!("dbgate {task} task failed: {error}");
+        }
+    }
+    store.close().await;
+    Ok(served?)
+}
