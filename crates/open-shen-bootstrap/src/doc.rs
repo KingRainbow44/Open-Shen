@@ -54,6 +54,7 @@ pub enum ConfigError {
     },
 }
 
+#[derive(Debug, PartialEq, Eq)]
 enum Location<'a> {
     Explicit(&'a Path),
     Default(&'a Path),
@@ -63,11 +64,7 @@ impl ConfigDoc {
     /// `--config`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`; only the last may be absent.
     pub fn load(explicit: Option<&Path>) -> Result<Self, ConfigError> {
         let from_env = std::env::var_os(CONFIG_PATH_VAR).map(PathBuf::from);
-        let location = match explicit.or(from_env.as_deref()) {
-            Some(path) => Location::Explicit(path),
-            None => Location::Default(Path::new(DEFAULT_PATH)),
-        };
-        Self::read(location, process_env())
+        Self::read(location(explicit, from_env.as_deref()), process_env())
     }
 
     /// Text and variables in memory, for tests; no source is recorded.
@@ -170,6 +167,13 @@ impl ConfigDoc {
     }
 }
 
+fn location<'a>(explicit: Option<&'a Path>, from_env: Option<&'a Path>) -> Location<'a> {
+    match explicit.or(from_env) {
+        Some(path) => Location::Explicit(path),
+        None => Location::Default(Path::new(DEFAULT_PATH)),
+    }
+}
+
 /// Through `Value` rather than text, so the error names the bad key.
 fn deserialize<T: DeserializeOwned>(path: &str, value: Value) -> Result<T, ConfigError> {
     value.try_into().map_err(|source| ConfigError::Section {
@@ -215,6 +219,19 @@ mod tests {
         let doc = ConfigDoc::read(location, no_env()).unwrap();
         assert_eq!(doc.source(), Some(&ConfigSource::DefaultFileMissing));
         assert!(!doc.has("server"));
+    }
+
+    #[test]
+    fn the_config_flag_wins_over_open_shen_config_which_wins_over_the_default() {
+        let flag = Path::new("flag.toml");
+        let from_env = Path::new("env.toml");
+        assert_eq!(
+            location(Some(flag), Some(from_env)),
+            Location::Explicit(flag)
+        );
+        assert_eq!(location(None, Some(from_env)), Location::Explicit(from_env));
+        let default = Location::Default(Path::new(DEFAULT_PATH));
+        assert_eq!(location(None, None), default);
     }
 
     #[test]
