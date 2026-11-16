@@ -10,3 +10,5 @@ cache, one `Vm` per world task, and extraction of script tables into Rust struct
 ---
 
 - `src/`: The crate source, indexed in `src/INDEX.md`.
+- `tests/pack.rs`: Ignored test that compiles every script under `$OPEN_SHEN_TEST_PACK/Scripts`
+  and loads every scene, block and group.
