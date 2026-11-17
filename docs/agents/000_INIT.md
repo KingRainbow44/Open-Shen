@@ -110,3 +110,4 @@ A plan's "Open questions" are for the human. Do not answer them by guessing; ask
 | `075_FEATURE_HOME.md` | `open-shen-feature-home` | The player's side of the home |
 | `076_GCG_ENGINE.md` | `open-shen-gcg-engine` | Card duel simulation and AI |
 | `077_CLIENT.md` | `src/open-shen-client`, `resources/keys/` | The client patch DLL and the committed key set |
+| `078_SHELVED_ITEMS.md` | nothing | Designs the human set aside, with what would bring each back |
