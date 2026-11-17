@@ -84,6 +84,13 @@ fn init(game_dir: &Path) {
 
     let keys = match fetch::fetch(&config) {
         Ok(keys) => keys,
+        Err(e) if config.require_fetched_keys => {
+            error!("{e}; `require_fetched_keys` is on, so the client stops");
+            exit_with_message(
+                &format!("The server's keys could not be fetched.\n\n{e}"),
+                &log_path,
+            );
+        }
         Err(e) => {
             warn!("{e}; using the embedded keys");
             embedded()
