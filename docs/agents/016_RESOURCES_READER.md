@@ -450,7 +450,7 @@ A pack of another format major is server startup behaviour, covered by
   record both load times.
 - [x] The zip in-game item on the `load.rs` entry.
 - [x] Full gate.
-- [ ] Format 2 (018, human answer): `PACK_FORMAT = 2`, the fixture's `pack.toml` and the manifest
+- [x] Format 2 (018, human answer): `PACK_FORMAT = 2`, the fixture's `pack.toml` and the manifest
   tests; run `the_real_pack_loads_without_errors` against the rebuilt directory and zip.
 
 ## Open questions
@@ -546,3 +546,11 @@ A pack of another format major is server startup behaviour, covered by
   Open questions added for 001's "pack directory" line and 019's dev-dependency. Release build,
   second of two runs: the directory loads in 0.38 s and reads 44,504 scripts in 0.51 s; the zip
   loads in 0.49 s and reads them in 0.60 s. Gate passes.
+- [11-17-2026] (16:13:46) Format 2 (018). `PACK_FORMAT = 2`, so a format 1 pack is refused; the manifest test
+  rejects formats 1 and 3, and the fixture is format 2 with no `convention` index entry. `load`
+  reads the path index only for an area that needs it (017). `the_real_pack_loads_without_errors`,
+  release build, on the rebuilt 7.2.0 pack: the directory loads in 0.44 s and reads 44,504
+  scripts in 2.76 s (cold cache, a heavily loaded machine); the zip loads in 0.52 s and reads them
+  in 0.65 s. Gate passes. 019's pack test fails with 1,174 group extraction errors on this pack
+  and, identically, on the format 1 pack it replaced; it reads only `Scripts/`, which format 2 did
+  not change.

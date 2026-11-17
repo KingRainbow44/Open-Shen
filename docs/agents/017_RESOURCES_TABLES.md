@@ -615,7 +615,7 @@ In-game checks:
 - [x] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
   `Table<PlayerLevelRow>` replaces it.
 - [x] M1 (human answers): pin that `Many` lists every fitting name with a test.
-- [ ] `Area::reads_path_hashes` and `load` reading `Index/PathHash.json` only for an area that
+- [x] `Area::reads_path_hashes` and `load` reading `Index/PathHash.json` only for an area that
   needs it (human answer), tests first.
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
@@ -683,3 +683,12 @@ In-game checks:
   `the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked`,
   `a_pack_without_the_path_hash_index_fails_the_load` and the real pack test's index assertion.
   `PathHashIndex::load` stays, crate-private and tested against the fixture. Gate passes.
+- [11-17-2026] (16:13:46) Human answer applied: `load` reads `Index/PathHash.json` on its own thread only when
+  a requested area's `Area::reads_path_hashes` is true (Avatar, Monster), and a missing or broken
+  file fails only those loads. New tests
+  `the_pack_load_reads_the_path_hash_index_only_for_an_area_that_needs_it` and
+  `a_missing_path_hash_index_fails_only_a_load_whose_areas_need_it`, both seen failing against a
+  `reads_path_hashes` that answered false; the fixture tests assert the index loads from the
+  directory and the zip, and the real pack test that Ayaka's `combatConfigHash` names
+  `BinOutput/Avatar/ConfigAvatar_Ayaka.json`. The convention text is gone with 018's format 2.
+  The open question is settled. Gate passes.

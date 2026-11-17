@@ -610,7 +610,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   it to a release.
 - [x] `build --zip <file>` (step 8), documented in SPEC.md and the README; tests first. Build
   `packs/7.2.0.zip` beside the directory pack.
-- [ ] Format 2 (human answer): copy the referenced `_unknown/` files to `BinOutput/_unknown/`,
+- [x] Format 2 (human answer): copy the referenced `_unknown/` files to `BinOutput/_unknown/`,
   drop the convention fallbacks, `FORMAT = 2`, SPEC.md and the README; tests first. Rebuild
   `packs/7.2.0` and its zip, and run 016's `the_real_pack_loads_without_errors` on both.
 - [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
@@ -721,3 +721,17 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-16-2026] (14:06:23) Review fixes in the pack repository: a failed directory swap now
   removes `<file>.partial` as a failed write does; SPEC.md lists the summed size cap and says an
   unsupported compression method fails on read, not at open. 52 tool tests, tool gate passes.
+- [11-17-2026] (16:13:46) Format 2 in `Open-Shen-Resources` (human: copy the referenced `_unknown/` files into
+  the pack under `BinOutput/_unknown/`, drop the convention fallbacks, raise the reader pin).
+  The build copies each `_unknown/` file a monster or avatar `combatConfigHash` names, when no
+  allow-listed file holds that hash, and indexes it `file_name`; the `convention` source, its
+  `monster_name*` and `avatar_icon_name` counts and the three convention tests are gone, and
+  `pack.toml` says `format = 2`, `format_minor = 0`. SPEC.md describes format 2. 3 new tool tests,
+  2 of them seen failing first (the third guards the copy against a hash an allow-listed file
+  holds, which could not fail before the copy existed); 52 in all, tool gate passes. The rebuilt
+  7.2.0 pack and zip differ from the format 1.2 build only by 23 `BinOutput/_unknown/` files,
+  `Index/PathHash.json` (1,078 `file_name` and 11,728 `path` entries), `pack.toml` and
+  `report.json`, whose `unresolvedHashes` is now empty: all 37 rows that had a stand-in or nothing
+  resolve to their own file. Both forms pass 016's `the_real_pack_loads_without_errors`. Open
+  questions on the `_unknown/` files and on making 1.2 a `format` bump are settled by the answer,
+  and the one on counting kinds per convention went with the conventions.
