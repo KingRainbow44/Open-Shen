@@ -70,7 +70,8 @@ async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen)
             config.turnstile.as_ref().unwrap().secret().unwrap(),
         )
     });
-    let address = serve(Register::new(accounts, turnstile, false).router()).await;
+    let register = Register::new(accounts, turnstile, config.http.clone());
+    let address = serve(register.router()).await;
     Harness {
         base: format!("http://{address}/account/register"),
         store,

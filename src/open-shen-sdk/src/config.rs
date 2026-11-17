@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
@@ -9,6 +10,8 @@ use open_shen_transport::Region;
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
 use zeroize::Zeroizing;
+
+use crate::http::client_ip::ProxyRange;
 
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 
@@ -60,9 +63,12 @@ pub struct TurnstileConfig {
 #[serde(deny_unknown_fields)]
 pub struct SdkHttpConfig {
     pub listen: SocketAddr,
-    /// Only behind a proxy that replaces `X-Forwarded-For` (Caddy does): its first hop is trusted.
+    /// Peers whose `CF-Connecting-IP` and `X-Forwarded-For` are believed; empty believes none.
     #[serde(default)]
-    pub trust_forwarded_for: bool,
+    pub trusted_proxies: Vec<ProxyRange>,
+    /// Hops the trusted proxies append to `X-Forwarded-For`; the client sits this far from the end.
+    #[serde(default = "defaults::trusted_proxy_count")]
+    pub trusted_proxy_count: NonZeroU32,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -207,6 +213,10 @@ mod defaults {
     pub(super) fn audit_keep_days() -> u32 {
         365
     }
+
+    pub(super) fn trusted_proxy_count() -> super::NonZeroU32 {
+        super::NonZeroU32::MIN
+    }
 }
 
 #[cfg(test)]
@@ -253,7 +263,8 @@ url = "sqlite::memory:"
         assert_eq!(config.delete_grace_secs, 604_800);
         assert_eq!(config.login_failures_per_account, 5);
         assert_eq!(config.login_failures_per_address, 20);
-        assert!(!config.http.trust_forwarded_for);
+        assert!(config.http.trusted_proxies.is_empty());
+        assert_eq!(config.http.trusted_proxy_count.get(), 1);
     }
 
     fn fixture_secret() -> String {
@@ -303,6 +314,21 @@ url = "sqlite::memory:"
         assert!(!error.to_string().contains("hunter2-secret"));
         let env = format!("{valid}\nsecret_env = \"PATH\"");
         assert!(matches!(load("", &env), Err(ConfigError::Section { .. })));
+    }
+
+    #[test]
+    fn trusted_proxies_load_as_addresses_or_ranges_with_a_nonzero_count() {
+        let http = "[sdk.http]\nlisten = \"127.0.0.1:8080\"\n";
+        let text = |keys: &str| BASE.replace(http, &format!("{http}{keys}\n"));
+        let doc = |keys: &str| ConfigDoc::from_parts(&text(keys), Vec::new()).unwrap();
+        let keys = "trusted_proxies = [\"10.0.0.2\", \"173.245.48.0/20\"]\ntrusted_proxy_count = 2";
+        let config = load_config(&doc(keys)).unwrap();
+        assert_eq!(config.http.trusted_proxies.len(), 2);
+        assert_eq!(config.http.trusted_proxy_count.get(), 2);
+        let zero = load_config(&doc("trusted_proxy_count = 0"));
+        assert!(matches!(zero, Err(ConfigError::Section { .. })));
+        let bad = load_config(&doc("trusted_proxies = [\"proxy.local\"]"));
+        assert!(matches!(bad, Err(ConfigError::Section { .. })));
     }
 
     #[test]

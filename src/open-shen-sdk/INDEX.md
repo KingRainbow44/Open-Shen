@@ -44,10 +44,12 @@ and the registration page.
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
 - `src/broker.rs`: `retcode`, the `G.sdk.*` reply retcode for an `AccountError`.
-- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig`, `SdkHttpConfig`), `load_config` and
-  its checks, `load_password_key`.
+- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `SdkHttpConfig`
+  and its trusted proxies), `load_config` and its checks, `load_password_key`.
+- `src/http/client_ip.rs`: `ProxyRange` and `client_ip`: `CF-Connecting-IP`, the counted
+  `X-Forwarded-For` hop, then the peer; headers only from a trusted proxy.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), `RegisterLimiter`
-  (5 per address, IPv6 per /64, per hour), `client_ip`.
+  (5 per address, IPv6 per /64, per hour).
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
     on `/account/register` in a browser after the Turnstile widget passes, then log in with it
     from the client; the avatar spawns.
