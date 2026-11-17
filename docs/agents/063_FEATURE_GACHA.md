@@ -529,8 +529,8 @@ the rest.
 sdk's history page (024, endpoint 37): the patched client's `BrowserLoadUrl` rewrite (077) moves
 any absolute URL onto its configured origin, so the web view opens `{base}/gacha/record` and
 appends `authkey`, `authkey_ver`, `sign_type`, `lang` and the banner's `gacha_type`. `probUrl` is
-seeded empty: 024 owns the details page behind `gacha_prob_url` and does not design it yet (its
-open question 1).
+seeded empty: 024 designs the details page behind `gacha_prob_url` (endpoint 38) and its open
+question 1 decides how the URL names the banner.
 
 The feature is blocked until the pack repository seeds these tables, and a banner opens only
 once an operator adds its calendar entry; until then `GetGachaInfoReq` answers an empty list and
