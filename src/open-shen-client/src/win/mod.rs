@@ -16,9 +16,15 @@ use std::sync::OnceLock;
 use std::{env, fs, panic, thread};
 
 use tracing::{error, info, warn};
-use windows_sys::Win32::Foundation::{HINSTANCE, TRUE};
+use windows_sys::Win32::Foundation::{CloseHandle, HINSTANCE, INVALID_HANDLE_VALUE, TRUE};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+};
 use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
-use windows_sys::Win32::System::Threading::ExitProcess;
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenThread, SuspendThread,
+    THREAD_SUSPEND_RESUME, TerminateProcess,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows_sys::core::BOOL;
 
@@ -129,9 +135,11 @@ fn fail(failures: &[InstallError], log_path: &Path) -> ! {
     exit_with_message(&message, log_path)
 }
 
+/// The game's threads are suspended first, so it never reaches a server unpatched meanwhile.
 fn exit_with_message(message: &str, log_path: &Path) -> ! {
     let text = wide(&format!("{message}\n\nLog: {}", log_path.display()));
     let caption = wide("Open Shen");
+    suspend_other_threads();
     // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call.
     unsafe {
         MessageBoxW(
@@ -141,8 +149,43 @@ fn exit_with_message(message: &str, log_path: &Path) -> ! {
             MB_OK | MB_ICONERROR,
         )
     };
-    // SAFETY: ends the process; nothing on this thread needs unwinding first.
-    unsafe { ExitProcess(1) }
+    // Not `ExitProcess`: its DLL detach code could wait on a lock a suspended thread holds.
+    // SAFETY: ends this process; nothing on this thread needs unwinding first.
+    unsafe { TerminateProcess(GetCurrentProcess(), 1) };
+    unreachable!("TerminateProcess on the own process does not return")
+}
+
+/// Best effort: a thread that cannot be opened or suspended keeps running.
+fn suspend_other_threads() {
+    // SAFETY: plain snapshot request; the handle is checked before use.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return;
+    }
+    // SAFETY: no arguments, cannot fail.
+    let (process, this_thread) = unsafe { (GetCurrentProcessId(), GetCurrentThreadId()) };
+    let mut entry = THREADENTRY32 {
+        dwSize: size_of::<THREADENTRY32>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `snapshot` is live and `entry.dwSize` is set.
+    let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
+    while more {
+        if entry.th32OwnerProcessID == process && entry.th32ThreadID != this_thread {
+            // SAFETY: a thread id from the snapshot; a null handle is checked.
+            let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
+            if !thread.is_null() {
+                // SAFETY: `thread` is a live handle opened with suspend access.
+                unsafe { SuspendThread(thread) };
+                // SAFETY: `thread` is live and owned here.
+                unsafe { CloseHandle(thread) };
+            }
+        }
+        // SAFETY: `snapshot` is live and `entry` was filled by the previous call.
+        more = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
+    }
+    // SAFETY: `snapshot` is live and owned here.
+    unsafe { CloseHandle(snapshot) };
 }
 
 /// NUL-terminated UTF-16 for the `W` APIs.
