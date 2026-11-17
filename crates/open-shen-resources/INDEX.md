@@ -10,7 +10,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 ---
 
 - `src/`: The crate source, indexed in `src/INDEX.md`.
-- `tests/fixtures/pack-minimal/`: Hand-written format 1 pack with a few rows per M1 table, scene 3's
+- `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, scene 3's
   points, `Index/PathHash.json` and `Index/Names/EN.json`; no copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, and the ignored real pack test that needs `OPEN_SHEN_TEST_PACK`.
