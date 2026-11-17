@@ -362,13 +362,19 @@ impl Accounts {
         Ok(())
     }
 
+    /// A passed `At` end is no ban: it runs `unban` and returns the unbanned row.
     pub async fn ban(
         &self,
         account: AccountId,
         until: BanUntil,
         reason: &str,
-        _now: UnixMillis,
+        now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        if let BanUntil::At(at) = until
+            && at <= now
+        {
+            return self.unban(account, now).await;
+        }
         self.get(AccountKey::Id(account)).await?;
         self.store
             .set_account_ban(account, Some(until.stored()), reason)
