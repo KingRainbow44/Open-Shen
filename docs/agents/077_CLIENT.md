@@ -235,6 +235,7 @@ address = "localhost"
 port = 8080
 https = false
 console = "hidden"          # "shown" opens a console window (agent)
+require_fetched_keys = false  # true: a failed key fetch is the failure path (human)
 redirected_domains = ["hoyoverse.com", "mihoyo.com", "yuanshen.com", "hoyolab.com"]
 ```
 
@@ -246,6 +247,7 @@ pub struct PatchConfig {
     pub port: u16,
     pub https: bool,
     pub console: Console,
+    pub require_fetched_keys: bool,
     pub redirected_domains: Vec<Domain>,
 }
 impl Default for PatchConfig { /* the values above */ }
@@ -292,14 +294,18 @@ pub enum ConfigError {
 ### Asking the server for its keys (`win/fetch.rs`)
 
 Before any hook is installed, the init thread requests `GET /starlight/patchConfig` from the
-configured address and port with the DLL's own WinHTTP session, with a 3 s timeout per WinHTTP
-phase (agent), over one scheme only (human): `https` when `https = true`, with no plain `http`
+configured address and port with the DLL's own WinHTTP session, within one overall 3 s deadline
+(human), over one scheme only (human): `https` when `https = true`, with no plain `http`
 attempt, and `http` only when `https` is off. A `200` whose body passes `parse_patch_config` gives
 `PatchKeys { source: Fetched, .. }` and replaces the embedded keys for this run. A 404, any other
 status, no response at all (connection refused, reset, timed out, a failed TLS handshake), or a
-body that does not parse (bad JSON, a `checkSignKey` that is not RSA-2048 with e = 65537) logs
-`warn!` with the reason and uses `embedded()`; none of these is fatal. The
-fetch runs before the WinHTTP hooks exist, so it is never redirected or flag-stripped.
+body that does not parse (bad JSON, a `checkSignKey` that is not RSA-2048 with e = 65537), or no
+answer by the deadline, is a failed fetch. With `require_fetched_keys` off (the default) it logs
+`warn!` with the reason and uses `embedded()`; with it on it is the failure path, so a deployment
+with its own keys is never moved onto the committed set (human). The request runs on its own
+thread; at the deadline the init thread stops waiting, and the abandoned request ends on WinHTTP's
+3 s per-phase timeouts (agent). The fetch runs before the WinHTTP hooks exist, so it is never
+redirected or flag-stripped.
 
 ### Patch points and how they are found
 
@@ -475,8 +481,8 @@ pub const BLOCKED_DISPATCH_HOSTS: [&str; 2] =
 - `rewrite_url`: `Keep` unless the URL starts with `http://` or `https://` (ASCII
   case-insensitive); `Keep` when the path contains `/query_cur_region` (its host comes from our
   own region list) or the URL already starts with `origin`; otherwise `origin` followed by
-  everything from the first `/` after the authority, path, query and fragment kept, or the bare
-  origin when there is none.
+  everything after the authority, path, query and fragment kept: `https://hoyoverse.com?lang=en`
+  gives `<origin>?lang=en`, and a URL with nothing after the authority the bare origin (human).
 - `host_is_redirected`: lowercase, drop one trailing dot, then equal to a domain or ending in
   `.` + domain. `evilhoyoverse.com` is not redirected.
 - `is_blocked_dispatch_host`: exact, case-insensitive match on the two hosts only.
@@ -484,8 +490,8 @@ pub const BLOCKED_DISPATCH_HOSTS: [&str; 2] =
 ### Windows side (`src/win/`)
 
 `DllMain` (`#[unsafe(no_mangle)] pub unsafe extern "system" fn`, edition 2024) does nothing on any
-reason but `DLL_PROCESS_ATTACH`, where it spawns the init thread and returns TRUE; no work runs
-under the loader lock (agent). The DLL checks no executable name: it patches whatever process
+reason but `DLL_PROCESS_ATTACH`, where it spawns the init thread and returns TRUE, also when the
+thread cannot start (human); no work runs under the loader lock (agent). The DLL checks no executable name: it patches whatever process
 loads it, and the repository holds no client executable names (human). Init, in order:
 
 1. Config: `PatchConfig::parse` of `config.toml` beside the executable, then `apply_args` with
@@ -493,15 +499,18 @@ loads it, and the repository holds no client executable names (human). Init, in 
 2. `log::init(console)`: tracing to `open-shen-patch.log` beside the executable (agent), truncated
    at each start, plus `AllocConsole` and stdout when `Console::Shown`. First line: crate version,
    the origin.
-3. Keys: `fetch` (above), then log the key source and `fingerprint(&keys.server)`; store the keys
-   in a `OnceLock<PatchKeys>` the hooks read.
+3. Keys: `fetch` (above); a failed fetch is the failure path when `require_fetched_keys` is on,
+   else `embedded()`. Log the key source and `fingerprint(&keys.server)`; store the keys in a
+   `OnceLock<PatchKeys>` the hooks read.
 4. `memprotect::restore()`: the client's protector hooks `NtProtectVirtualMemory`, which detour
    calls to make code writable. A head that still starts `4C 8B D1 B8` (`syscall::is_stub_head`)
    is intact and never rewritten. Otherwise rebuild its first 8 bytes from the neighbouring system
    call stub, `NtQuerySection` on Windows and under Wine alike (Wine numbers its system calls as
    Windows does), with `syscall::protect_stub_head`, which keeps the neighbour's bytes and
    decrements the system call number in byte 4, and gives `None` for a neighbour that does not
-   start `4C 8B D1 B8`.
+   start `4C 8B D1 B8`. The bytes are written with `WriteProcessMemory`, which itself goes
+   through `NtProtectVirtualMemory`; this stays as built (human), confirmed on Windows when it is
+   first tested there.
 5. Read `PeHeaders` at the module base; for each `Signature` in table order, view the section at
    `base + virtual_address` for `mapped_len` bytes, `resolve`, and log the `SiteReport`. Load
    `ws2_32.dll` and `winhttp.dll` and look up the four exports.
@@ -510,9 +519,12 @@ loads it, and the repository holds no client executable names (human). Init, in 
 8. `info!("patched: {n} hooks")`.
 
 Failure path (human): `error!` per failed site naming the site, its resolution and "this client
-build is not supported by the patch", then `MessageBoxW` listing the failed sites and the log path,
-then `ExitProcess(1)`. Nothing has been hooked at that point, since the transaction runs last. An
-Optional site that is not found logs `warn!` and is left out of the transaction.
+build is not supported by the patch", then every other thread of the process is suspended (human),
+then `MessageBoxW` listing the failed sites and the log path, then `TerminateProcess(1)`. Not
+`ExitProcess`, whose DLL detach code could wait on a lock a suspended thread holds (agent). The
+key fetch with `require_fetched_keys` and a panic in init take the same path with their own
+message. Nothing has been hooked at that point, since the transaction runs last. An Optional site
+that is not found logs `warn!` and is left out of the transaction.
 
 What each interception does:
 
@@ -617,7 +629,7 @@ Unit tests, all on Linux:
   `the_body_024_serves_for_the_committed_keys_parses_back_to_the_embedded_values`.
 - `config.rs`: `no_file_means_localhost_8080_over_http`, `an_unparsable_file_gives_the_defaults`,
   `the_example_config_equals_the_default`,
-  `unknown_config_keys_are_rejected`, `ps_addr_and_ps_port_override_the_file`,
+  `require_fetched_keys_is_off_unless_the_file_turns_it_on`, `unknown_config_keys_are_rejected`, `ps_addr_and_ps_port_override_the_file`,
   `a_ps_port_that_is_not_a_port_is_an_error`, `https_true_gives_an_https_origin_on_the_same_port`,
   `origin_url_omits_a_default_port`, `domains_must_be_lowercase_dns_names_with_a_dot`.
 - `pattern.rs`: `pattern_parses_hex_bytes_and_both_wildcard_spellings`,
@@ -637,6 +649,7 @@ Unit tests, all on Linux:
 - `redirect.rs`: `http_urls_keep_path_and_query_on_the_origin`,
   `query_cur_region_urls_are_left_alone`, `non_http_urls_are_left_alone`,
   `urls_already_on_the_origin_are_left_alone`, `a_url_without_a_path_becomes_the_bare_origin`,
+  `a_url_without_a_path_keeps_its_query_on_the_origin`,
   `subdomains_of_a_redirected_domain_are_redirected`, `a_lookalike_domain_is_not_redirected`,
   `host_matching_ignores_case_and_one_trailing_dot`,
   `only_the_two_global_dispatch_hosts_are_blocked`,
@@ -682,6 +695,15 @@ In-game checks, recorded on `src/open-shen-client/src/INDEX.md` under the file n
   `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
 - [x] **In-game:** (`win/fetch.rs`) with `https = true` and a plain HTTP listener on the port, the
   listener receives no plain `GET /starlight/patchConfig` and the patch log names the embedded keys.
+- [ ] **In-game:** (`win/fetch.rs`) with a listener that accepts the connection and never answers,
+  the patch log shows `no answer within 3s` about 3 s after its first line, then the embedded keys.
+- [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys = true` and no server running, the
+  message box names the failed key fetch, the game window does not advance behind it, and closing
+  it ends the process; the log names no installed hook.
+- [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys` left out and no server running, the
+  log names the embedded keys and the client starts as before.
+- [ ] **In-game:** (`win/memprotect.rs`) on native Windows, start the patched client; the log shows
+  `NtProtectVirtualMemory` left alone or rebuilt and `patched: 9 hooks`.
 
 ## References
 
@@ -731,38 +753,16 @@ README-level description only.
 - [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
   tick only what a screenshot showed.
 - [x] Full gate plus the Windows clippy gate.
+- [x] `require_fetched_keys` in `config.toml`, default off: test, then implementation; on, a failed
+  fetch is the failure path.
+- [x] `win/`: one overall 3 s fetch deadline; the failure path suspends the game's other threads;
+  `DllMain` returns TRUE when the init thread cannot start.
 
 ## Open questions
 
-Raised by the reviews of the first build and of the proxy; the code keeps the plan's behaviour
-until answered.
-
-- `ServerKeyLoad` is found by its function's first 80 bytes plus a fixed `+0x2bf2`, and its
-  registers (`rdi`, `rbx`) are named once for the whole table. A later build that keeps that
-  prologue but changes the body resolves `ok` and gets a jump written mid-instruction: a crash,
-  not the failure path. `offset` is also one value per `Signature`, so a candidate for such a
-  build cannot carry its own. Should each candidate carry its offset, registers and a pattern
-  for the site's own bytes (`41 8B 04 24 83 C0 9C` on 7.2) that must match before hooking?
-- WinHTTP has no per-request timeout: 3 s applies to each of resolve, connect, send and receive,
-  so one attempt can take about 12 s while the game runs unhooked. Is that acceptable, or how
-  should the 3 s be split?
-- `WriteProcessMemory` makes the stub writable through `NtProtectVirtualMemory`, the function the
-  protector hooked. Every user-mode route does, and a direct system call breaks under Wine. Settle
-  this after the first in-game run shows whether the repair succeeds?
-- The failure path's `MessageBoxW` blocks only the init thread, so the client keeps running
-  unhooked until the box is closed. Exit first, suspend the game's threads, or keep the order?
-- `DllMain` returns FALSE when the init thread cannot start, where this plan says TRUE. Which?
-- `rewrite_url` keeps a query or fragment that follows the authority directly
-  (`https://hoyoverse.com?lang=en` gives `<origin>?lang=en`), where the redirect rules say "the
-  bare origin". Keep it?
 - Native Windows is not checked: does its loader split `Astrolabe.dll.orig.<name>` at the last
   dot, as Wine does, and find `Astrolabe.dll.orig` beside the proxy in `Plugins/` through the
   default search order? If not, which name or load step should the original get?
-- Any fetch failure falls back to the embedded keys, whose private halves are committed under
-  `resources/keys/`. A deployment with its own `crypto.keys_dir` and `https = true` is moved onto
-  publicly known keys by anyone on the path who resets the connection or fails the TLS handshake,
-  with only a `warn!` in the patch log. The ledger makes the embedded fallback non-fatal; should a
-  `config.toml` setting make a failed fetch fatal for such a deployment?
 
 ## Progress
 
@@ -836,3 +836,10 @@ until answered.
 - [11-16-2026] (13:26:41) Cross-branch critique: a failed fetch moving a deployment with its own
   keys onto the committed community set is a new open question; the fallback stays as the ledger
   decided until answered.
+- [11-17-2026] (15:55:30) Answers applied on `feat/client-require-fetched-keys`:
+  `require_fetched_keys` (default off) makes a failed fetch the failure path; the fetch has one
+  overall 3 s deadline; the failure path suspends the game's other threads before the message box
+  and ends with `TerminateProcess`; `DllMain` always returns TRUE. Settled without code changes:
+  `rewrite_url` keeps a query after the authority, the `NtProtectVirtualMemory` repair stays as
+  built. The `ServerKeyLoad` per-candidate site guard is shelved (human) and not built. In-game
+  checks recorded, not run.
