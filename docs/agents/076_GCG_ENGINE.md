@@ -133,6 +133,13 @@ changes no rule state, no pack count and no message order, so a replay at the re
 reaches the same state and the same number of packs. An entry `apply` refuses during a replay
 fails the replay.
 
+A replay is only meaningful under the rules that logged it, so the catalog carries a rules
+fingerprint that 037 stores with each room; a room whose stored fingerprint differs from the
+running catalog's is not replayed but settled (human ruling; 037 settles it as it settles a
+replay failure). The fingerprint hashes the catalog's rows, its skill scripts and declared values
+in their `BTreeMap` order, and `RULES_REVISION`, a constant bumped whenever an engine change
+alters the outcome of some operation list.
+
 ### State
 
 ```rust
@@ -473,6 +480,8 @@ impl CardCatalog {
     /// True when every skill of the card resolves to a script or a synthesised generic skill.
     pub fn is_playable(&self, card: CardId) -> bool;
     pub fn unplayable(&self, deck: &DeckList) -> Vec<CardId>;
+    /// Stable across processes and builds while the rules are unchanged; never `DefaultHasher`.
+    pub fn fingerprint(&self) -> u64;
     #[cfg(any(test, feature = "test-catalog"))]
     pub fn for_tests() -> TestCatalog;          // builder with a handful of cards
 }
@@ -810,6 +819,8 @@ Unit tests:
 - `replaying_the_logged_operations_reaches_the_same_state_and_pack_count`, with the log holding
   timeout defaults and AI moves, and the replay run at a later `now`
 - `a_replay_entry_apply_refuses_fails_the_replay`
+- `the_fingerprint_is_stable_across_two_loads_of_the_same_tables`, against a golden value
+- `changing_a_row_a_script_or_the_rules_revision_changes_the_fingerprint`
 - `duel_setup_and_operation_store_bins_match_their_golden_bytes_and_round_trip`
 - `schema_matches_the_lock_file`
 - `ai_never_returns_an_operation_apply_rejects` (property test over seeded random duels)
@@ -868,6 +879,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 1: `damage.rs`, `reaction.rs` and `resolve.rs` with generic damage skills only.
 - [ ] Stage 1: `output.rs`, `view.rs` and redaction tests.
 - [ ] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
+- [ ] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
 - [ ] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
   the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
 - [ ] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
@@ -886,9 +898,4 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 ## Open questions
 
-1. Recommended: expose a rules fingerprint (`CardCatalog::fingerprint() -> u64`, a hash of the
-   catalog rows, the skill scripts and the engine's rules revision) that 037 stores in `RoomBin`,
-   so a multi restarted on a build with different rules replays a stored room only when the
-   fingerprint matches and otherwise settles it as an unreplayable snapshot. Without it, a rules
-   change can replay into a different but valid duel with no error. Alternative: replay anyway
-   and log the mismatch at `warn!`.
+None.
