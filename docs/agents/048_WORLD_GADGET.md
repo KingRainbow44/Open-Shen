@@ -301,8 +301,12 @@ pub enum InteractEffect {
 
 pub struct InteractApplied { pub drop_pos: Vec3, pub scene: Entity }
 
-/// The 7.2 client's interaction distance; 8 m until recovered from the client.
-pub const INTERACT_DISTANCE_M: f32 = 8.0;
+/// Interaction distance limits, read once from `ConstValues` (017).
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct InteractDistance { pub log_m: f32, pub reject_m: f32 }
+
+/// `reject_m` when `CONST_VALUE_DISTANCE_CHECK` is missing or unreadable.
+pub const INTERACT_REJECT_FALLBACK_M: f32 = 50.0;
 
 pub fn plan(world: &World, player: Entity, gadget_entity_id: EntityId, op: InteractOp)
     -> Result<InteractPlan, Retcode>;
@@ -313,9 +317,22 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
 
 1. The entity exists, is a gadget, and is visible to the player: else `Retcode::ENTITY_NOT_EXIST`.
 2. `Interactable::Enabled`: else `Retcode::GADGET_NOT_INTERACTIVE`.
-3. Distance from the player's current avatar to the gadget at most `INTERACT_DISTANCE_M`: else
-   `Retcode::DISTANCE_LONG`, logged with the distance. The bound is the client's own interaction
-   distance, recovered from the 7.2 client; 8 m until it is (human ruling).
+3. Distance from the player's current avatar to the gadget, skipped when the gadget's interact
+   type is `INTERACT_TYPE_PICK_ITEM` (1), as official 3.4 skips it. Above `reject_m`:
+   `Retcode::DISTANCE_LONG` (520), logged with the avatar position, distance and limit. Above
+   `log_m` only: logged with the distance and limit, the interaction goes on. This is the official
+   3.4 rule (hk4e-sources `onGadgetInteractReq`: hard reject above the default check distance,
+   log-only above the gadget interact check distance; human ruling, superseding the earlier 8 m
+   default).
+
+`InteractDistance` is read from `ConstValueExcelConfigData`: `log_m` from
+`CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` (5 in 7.2), `reject_m` from the first element of
+`CONST_VALUE_DISTANCE_CHECK` (7.2 value `[50, 900]`; which element official 3.4 reads as its
+default check distance is medium confidence, most likely the first, 50), falling back to
+`INTERACT_REJECT_FALLBACK_M`. Neither is the client's own interaction range: the 7.2 client offers
+interaction while the avatar is inside the gadget's intee trigger, radius 3.0 m by default and
+overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2 client), so a
+client-offered interaction is normally far inside both limits.
 4. The kind's own check: chest (below), gather (below), trifle owner, worktop has no interact.
 5. `GadgetInteractRow` when `interact_id` is set: `isGuestInteract` false refuses guests
    (`Retcode::MP_NOT_IN_MY_WORLD`); `isMpModeInteract` false refuses while the world is in co-op;
@@ -692,6 +709,9 @@ All present in animegamedata2 at 7.2 unless stated:
 - `GadgetInteractExcelConfigData` (370): `GadgetInteractRow { interact_id, action_list,
   cond_list, cost_items, is_mp_mode_interact, is_guest_interact }` (new, Gadget area).
 - `RefreshPolicyExcelConfigData` (20): gather respawn period (shared with 046).
+- `ConstValueExcelConfigData` through 017's `ConstValues`:
+  `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` (`[5]`) and `CONST_VALUE_DISTANCE_CHECK`
+  (`[50, 900]`) for `InteractDistance` (017 needs both rows listed).
 - `MaterialExcelConfigData`: `gadget_id` for drop appearance and `isSplitDrop` (017 M4 table,
   needed at M3); `autoEnterBag` is hidden in 7.2 (see world drops).
 - `BinOutput/Gadget` configs (704 hashed files) through 018's path index: HP presence, controller
@@ -716,8 +736,11 @@ Unit tests:
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
   `revert_to_script_restores_state_and_options`.
-- `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_out_of_range`,
-  `plan_accepts_a_gadget_at_the_interaction_distance`,
+- `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_beyond_the_reject_distance`,
+  `plan_accepts_a_gadget_at_the_reject_distance`,
+  `plan_accepts_a_gadget_between_the_log_and_reject_distances`,
+  `a_pick_item_gadget_skips_the_distance_check`,
+  `interact_distance_reads_both_const_rows`, `interact_distance_falls_back_to_50_without_the_row`,
   `plan_changes_nothing_in_the_world`, `a_start_op_plans_no_reward`,
   `an_unbuilt_interact_condition_refuses_the_interaction`.
 - `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
@@ -770,8 +793,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     the script reacts (both events raised).
 - `interact/`:
   - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
-    it, from several angles; the server never answers `DISTANCE_LONG` (the 8 m default against the
-    client's distance).
+    it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
+    line (the client's trigger radius against the 5 m log and 50 m reject limits).
 - `consts.rs`:
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered or fallback state values).
@@ -841,9 +864,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] `persist.rs` and `proto/save.proto`.
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03`, the
-  interaction distance, and the client-allocated entity id mark (handed to 009 for the v72
-  manifest's `client_entity_mark`); record how each was obtained.
+- [ ] `InteractDistance` from `ConstValues` with its fallback, and the distance check in
+  `interact/check.rs`, with their tests.
+- [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03` and the
+  client-allocated entity id mark (handed to 009 for the v72 manifest's `client_entity_mark`);
+  record how each was obtained.
+- [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
+  distance (`ConstValueExcelConfigMgr::getDefaultCheckDistance`, inlined in the 3.4 binary data);
+  until then the first.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
 - [ ] `INDEX.md` with the in-game items; full gate.
 
