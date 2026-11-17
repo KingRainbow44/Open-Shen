@@ -56,8 +56,9 @@ later milestones (each feature plan lists the commands it needs and fills them w
    `enum CmdId { NONE = 0; CMD_ID = N; }` on each command, real names where known, obfuscated
    names elsewhere, no masks), with `cmdids.json` (the command names), `defs.json` and
    `extra.proto`. It is correlated onto base by marker-stripped name exactly like v70 (008).
-   The single-file export beside them is not an input (human): a cmd id only it holds, such as
-   `ChangeAvatarReq`'s, stays unmapped and listed until it is recovered from the client (input 7).
+   The single-file export beside them is not an input (human): a cmd id only it holds stays
+   unmapped and listed until it is recovered from the client (input 7), as `ChangeAvatarReq`'s
+   4204 was.
 2. Ported `base/proto/`: curated names and shapes. Some 7.2 commands are missing.
 3. Ported `v70/proto/`: 7.0 numbers and cmd ids, and 27 masks. Numbers and cmd ids reshuffle every
    version, so only names and masks carry over.
@@ -108,7 +109,8 @@ scripts/v72/
   emit.ts       write v72/*.proto
   report.ts     print the gap summary
   overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
-                  client (runtime or static), with how it was obtained
+                  client (runtime or static), with how it was obtained: a field number, a
+                  cmd id, a 7.2 mask, or the dump message a base message is renamed to
   main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto
 ```
 
@@ -225,8 +227,11 @@ clients; v72 gets them from the tool. As in any base message, a moved field the 
 name takes its 7.2 number, and one 7.2 lacks or retypes is left out of v72. Inside a moved type,
 a rename with evidence keeps its shared number through `overrides.json`, so the 7.2 wire does
 not change for it: `CurVehicleInfo.enter_pos` 4 and `enter_rot` 6 (source AstaPS, which names
-them `_vehicle_pos` and `_vehicle_rot`). `SceneAvatarInfo.cand_skill_depot_id_list` is left out
-of v72 until open question 3 is answered.
+them `_vehicle_pos` and `_vehicle_rot`). Starlight's `cand_skill_depot_id_list` is the one wire
+field the 7.2 client names `unlocked_skill_depot_id_list` and treats as the set of depots the
+avatar has unlocked (`AvatarInfo` 36, `SceneAvatarInfo` 30, `AvatarSkillDepotChangeNotify` 4);
+base takes that name in all three, every version file with it, so the three pair by name and
+`AvatarInfo` stays shared.
 
 ### Base additions decided for M1
 
@@ -235,14 +240,23 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
 - The 63 dump commands whose message base held as a plain message (`LeaveSceneRsp`,
   `PlayerLogoutNotify`, ...) become base commands, stable command ids 1661 to 1723 in name order;
   v65, v66 and v70 have no cmd id for them.
-- `PlayerEnterSceneNotify` gains `create_player_uid` 17, `template_loading_id` 18 and
-  `dungeon_difficulty_type` 19, all `uint32`, in the order of the 7.2 fields (957, 2008 and 5,
-  named by AstaPS). v70 pairs its `template_loading_id` 673 and `dungeon_difficulty_type` 831,
-  unmasked. Starlight-Protocol also has v65's three (`_dungeon_difficulty_type` 1427,
-  `_template_loading_id` 395, `create_player_uid` 497) and v66's `create_player_uid` 983, and
-  v70's `create_player_uid` 1669, each with an inline mask; the port dropped all five when base
-  had no counterpart, and they stay out until open question 2 is answered. v72 leaves the three
-  out too, since 7.2 masks them ("Masks expected in v72").
+- `PlayerEnterSceneNotify` gains `create_player_uid` 17, `template_loading_id` 18,
+  `dungeon_difficulty_type` 19 and `extra_pos_scene_id` 20, all `uint32` (human: "Add all of
+  them now"). Their 7.2 numbers are 957, 2008, 941 and 46, recovered from the 7.2 client with
+  their masks ("Masks expected in v72"); AstaPS swaps 941 with `prev_scene_id`, which is 5.
+  Field 46 has no known real name: the client unmasks it as a scene id and reads it with the
+  `Vector` at 763, so it takes the guessed Open Shen name `extra_pos_scene_id`, marked
+  `guessed = true` in `names.toml` (human: "Create a guessed name for the extra name."). The
+  placeholders `unknown_5` to `unknown_8` (5003 to 5006) stood for exactly these four, in an
+  order nothing recovers; they are removed and the numbers reserved. v70 pairs its
+  `template_loading_id` 673 and `dungeon_difficulty_type` 831, masked with Starlight V70
+  `mask.json`'s `_`-keyed values as the 7.0 client reads them. Starlight-Protocol also has v65's
+  three (`_dungeon_difficulty_type` 1427, `_template_loading_id` 395, `create_player_uid` 497),
+  v66's `create_player_uid` 983 and v70's `create_player_uid` 1669, each with an inline mask, and
+  the masked field 46 under obfuscated names (v65 `DLIPFDELMII`, v66 `FCKJJGAHHLI`, v70
+  `BGICEPHCGEO` 904); the port dropped or left these, and they stay so until open question 1 is
+  answered. v66's `template_loading_id` 344 and `dungeon_difficulty_type` 1292 are written
+  unmasked, as Starlight V66 has them.
 
 ### Entity ids
 
@@ -292,13 +306,20 @@ Confirmed by AstaPS:
 - `SetUpAvatarTeamReq`: `team_id`.
 - `SetUpAvatarTeamRsp`: `team_id`, `cur_avatar_guid`, `retcode`.
 
+Recovered from the 7.2 client by static analysis, as `overrides.json` entries with their mask
+(server-side encode; the client's decode is the inverse):
+
+- `PlayerEnterSceneNotify` `create_player_uid` 957 `(value - 50775) ^ 38388`,
+  `template_loading_id` 2008 `(value - 3554) ^ 2221`, `dungeon_difficulty_type` 941
+  `(value ^ 60001) + 6461`, `extra_pos_scene_id` 46 `(value - 7304) ^ 7061`. Each equals Starlight
+  V70 `mask.json`'s value; v70 now carries the middle two, and the tool fails the run when a
+  carried mask and an override's disagree. `prev_scene_id` 5 and `world_type` 157 keep the
+  carried v70 masks, which the client's decode matches. `UNKNOWN_MASKS` in `masks.ts` still
+  leaves any of the four out of v72 should its mask go missing: a value the game sets never
+  reaches a 7.2 client unmasked, since the game cannot know the session's version.
+
 Validated only in-game:
 
-- `PlayerEnterSceneNotify`: `prev_scene_id`, `world_type`, `create_player_uid`,
-  `_dungeon_difficulty_type`, `_template_loading_id`, and one field still obfuscated in v70. The
-  last four have no v70 mask to carry (open question 2), so the tool leaves the three base
-  fields out of v72 (`UNKNOWN_MASKS` in `masks.ts`) until v70 carries their masks. A value the
-  game sets in them never reaches a 7.2 client, since the game cannot know the session's version.
 - `EnterSceneReadyReq`, `EnterSceneDoneReq`, `SceneInitFinishReq`, `PostEnterSceneReq`:
   `enter_scene_token`.
 - `SceneInitFinishRsp`, `PostEnterSceneRsp`: `enter_scene_token`, `retcode`.
@@ -337,14 +358,18 @@ them (it names `GetPlayerTokenReq.account_type` and `sub_channel_id`, for exampl
 - 105 messages with no 7.2 counterpart and 290 fields parked in 95 messages, including
   `AttackResult` (26 fields, M3 combat), `EvtBeingHealedNotify` heal amounts and seven
   `GadgetInteractReq` fields (M2).
-- `GetPlayerTokenReq.gate_ticket` is parked in AstaPS and still among the dump's obfuscated string
-  fields (v70 has it at 986). Until it is recovered, the signed dispatch ticket cannot be read on
-  v72 and detection uses the first-packet fallback. With only v72 enabled there is one candidate;
-  with `all-versions` v70's `GetPlayerTokenReq` is 25580 and v72's is 24604, so there is still no
-  ambiguity.
-- `GetPlayerTokenReq.account_type`, `sub_channel_id` and several `GetPlayerTokenRsp` fields
-  (`gm_uid`, `reg_platform`, `account_type`, `sub_channel_id`, `is_proficient_player`) are parked.
-  Login may work without them; the in-game check says.
+- The gate ticket, base `GetPlayerTokenReq.ticket` (v70 986), is 7.2 field 965, a string the dump
+  labels `ticket`; the client recovery agrees by elimination over the request's strings (human:
+  "gate ticket is field 965; verified at the first in-game login"). An unticked in-game check
+  confirms it from the first captured `GetPlayerTokenReq`. With only v72 enabled detection has one
+  candidate; with `all-versions` v70's `GetPlayerTokenReq` is 25580 and v72's is 24604, so there
+  is no ambiguity.
+- `GetPlayerTokenReq.account_type` is 15, recovered from the client: the dump's `account_type`
+  label on 793 is wrong, and 793 is `lang` (AstaPS). `account_ext` and `psn_region` are the
+  strings 1 and 5 in an order nothing recovers, so both stay out. Several `GetPlayerTokenRsp`
+  fields (`gm_uid`, `reg_platform`, `account_type`, `is_proficient_player`,
+  `is_login_white_list`, `is_watchdog_uid`) are unmapped. Login may work without them; the
+  in-game check says.
 
 A gap the dump and AstaPS cannot fill is recovered from the 7.2 client (input 7) when a feature
 needs it; until then the feature that needs it is blocked on it. A value is fixed by hand only
@@ -399,6 +424,8 @@ Tool tests (bun, in `scripts/v72/`):
 - `a_dump_command_paired_with_a_non_command_base_message_is_reported`
 - `an_override_fills_a_message_the_dump_lacks`
 - `the_generator_writes_only_to_a_folder_of_its_own`
+- `an_override_mask_fills_or_matches_the_carried_one`
+- `an_override_pairs_a_base_command_with_a_renamed_dump_command`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -414,12 +441,24 @@ tokens):
   fails on any shift but 27)
 - `v72_query_curr_region_http_rsp_uses_the_7_2_numbering` (existing `RegionInfo` fields at
   today's numbers)
+- `v72_avatar_skill_depot_change_notify_carries_the_unlocked_depots_at_4`
+- `v72_get_player_token_req_reads_lang_at_793_and_account_type_at_15`
+- `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`
+- `v72_change_avatar_req_takes_the_client_numbering`
+- `v72_player_enter_scene_notify_masks_the_prev_scene_id_at_5`, and one each for
+  `dungeon_difficulty_type` 941, `create_player_uid` 957, `template_loading_id` 2008 and
+  `extra_pos_scene_id` 46, each against the wire value the client's decode inverts
+
+`v70/tests/golden.rs` pins v70's masked `template_loading_id` and `dungeon_difficulty_type`.
 
 In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` entry:
 
 - [ ] **In-game:** log in fresh with the patched 7.2 client (077); login completes and the world
   loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it
   lists per command are all accounted for in this plan's gap notes.
+- [ ] **In-game:** log in with the 7.2 client and capture the first `GetPlayerTokenReq` the gate
+  receives; field 965 holds the dispatch ticket string, 15 a plausible `account_type` and 793 the
+  client language.
 - [ ] **In-game:** after login, watch the loading screen; it clears and the avatar spawns and can
   be controlled, which needs the masked enter-scene sequence (ready, init finish, done, post
   enter) to round-trip and the avatar's entity id to be read with the 27-bit shift.
@@ -432,6 +471,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
 - [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
   server log shows the same team id the client chose.
+- [ ] **In-game:** switch the active party member while standing, then while running; the new
+  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows which of the
+  unmapped bools 14 and 10 follows the movement, the one that is `is_move`.
 - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
   `PingRsp`.
 
@@ -469,6 +511,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [x] Set `default = ["v72"]` (008_PROTO_REPO).
 - [ ] Write the golden tests in `v72/tests/golden.rs`.
 - [x] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
+- [x] Apply the first static client recovery: the `PlayerEnterSceneNotify` numbers and masks,
+  `GetPlayerTokenReq.account_type`, the `unlocked_skill_depot_id_list` rename, the
+  `ClientSetGameTime` pair and `ChangeAvatarReq`'s cmd id and certain fields; mask v70's two
+  fields; replace the enter scene placeholders and regenerate.
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
   with its source, and regenerate.
@@ -487,37 +533,24 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 
 ## Open questions
 
-1. AstaPS gives `ClientSetGameTimeReq`/`Rsp` 792 and 3517, which the dump names
-   `SkipPlayerGameTimeReq`/`Rsp`; AstaPS lists `SkipPlayerGameTime*` as separate, with no 7.2
-   id. Same command renamed, or two? Not taken until answered.
-2. Starlight's V70 `mask.json` masks `create_player_uid`, `_dungeon_difficulty_type`,
-   `_template_loading_id` and `FCKJJGAHHLI` on `PlayerEnterSceneNotify`, but its V70 proto has
-   `template_loading_id` 673 and `dungeon_difficulty_type` 831 without the marker and unmasked,
-   and the port dropped the masked `create_player_uid` (1669) as having no base counterpart. Now
-   that base has all three, should the port's fix table keep v70's `create_player_uid` with its
-   mask, and do the two marked `mask.json` entries apply to 673 and 831? The same goes for the
-   port's other drops: v65's `_dungeon_difficulty_type` 1427, `_template_loading_id` 395 and
-   `create_player_uid` 497 and v66's `create_player_uid` 983, all masked inline. V65's inline
-   masks on the two marked fields equal V70 `mask.json`'s `_`-keyed values, and
-   `create_player_uid`'s mask is the same in all three, which points to yes. Until then v65 and
-   v66 lack the fields, v70 writes its two unmasked and v72 leaves all three out.
-3. `AvatarInfo.cand_skill_depot_id_list` (36) and `SceneAvatarInfo`'s (30) sit, in 7.2, where
-   the dump names `unlocked_skill_depot_id_list`, same shape (AstaPS has it with the `_`
-   marker). A rename? If so, `AvatarInfo` stays shared and the moved `SceneAvatarInfo`
-   takes 30 back by override. If not, `AvatarInfo` moves too. Until then `AvatarInfo` stays
-   shared and writes 36, and v72 leaves `SceneAvatarInfo`'s field out.
-4. Base `PlayerEnterSceneNotify` still holds Starlight's placeholders `unknown_5` to `unknown_8`
-   (5003 to 5006, `uint32`), most likely standing for v65's four non-base `uint32` fields, three
-   of which are now base fields 17 to 19. Should the three placeholders give way to them (a
-   removal leaves `reserved` lines in the lock), and which placeholder is which? Until then base
-   names those fields twice; no version pairs the placeholders.
-5. The shared check cannot compare shared types the dump has no counterpart for: 36 messages
+1. The port's other masked `PlayerEnterSceneNotify` drops: v70's `create_player_uid` 1669 (the
+   7.0 recovery reads it masked with `create_player_uid`'s value), v65's
+   `_dungeon_difficulty_type` 1427, `_template_loading_id` 395 and `create_player_uid` 497, v66's
+   `create_player_uid` 983, and field 46's counterpart in each (v65 `DLIPFDELMII` 1467, v66
+   `FCKJJGAHHLI` 1416, v70 `BGICEPHCGEO` 904), plus v66's unmasked `template_loading_id` 344 and
+   `dungeon_difficulty_type` 1292. Bring them back masked as `mask.json` gives them? Only v70's
+   673 and 831 were settled; no 6.5 or 6.6 binary was read. Until then those versions lack the
+   fields or write them as today.
+2. The shared check cannot compare shared types the dump has no counterpart for: 36 messages
    (`ClientMassiveEntity`, `ServerMassiveEntity`, `AbilityFloatValue`, `HashedString`, the
    `*MuipData` family, ...) and 48 enums. Of the compared enums, 7.2 lacks
    `ProtEntityType.PROT_ENTITY_TYPE_MASSIVE_ENTITY` (10) and 434 `Retcode` numbers the dump's
    `Retcode` does not list. Do the unpaired types stay shared until shown to differ, and does an
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
+3. 7.2 `ChangeAvatarReq` has two bools, 14 and 10, for base `is_move` and one field base lacks;
+   AstaPS parks both and the client recovery does not say which is which. Until the in-game check
+   shows it, v72 leaves `is_move` out.
 
 ## Progress
 
@@ -633,3 +666,28 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Shared `AvatarInfo` writing 36: rejected. Same number and shape under another name is a
     rename by the shared check, which the human's rule leaves shared; open question 3 states
     this interim, and moving it now would answer that question.
+- [11-17-2026] (16:20:12) First static client recovery applied. The human answered field 46
+  ("Create a guessed name for the extra name."), the placeholders ("Add all of them now") and the
+  ticket ("gate ticket is field 965; verified at the first in-game login"); open questions 1, 3
+  and 4 are settled and deleted, question 2 shrinks to the drops nobody read a binary for (now
+  1), question 5 is now 2, and `is_move` is new as 3.
+  - Tool: an override can carry a 7.2 mask, which must equal a mask carried from v70, and can
+    pair a base message with a dump message of another name; both tests seen failing first.
+  - Base: `unlocked_skill_depot_id_list` replaces `cand_skill_depot_id_list` (one wire field;
+    the lock keeps the numbers); `unknown_5` to `unknown_8` give way to `extra_pos_scene_id` 20,
+    5003 to 5006 reserved. Each blessed. `names.toml` holds its first entry, the guessed field.
+  - v70: `template_loading_id` 673 and `dungeon_difficulty_type` 831 masked, `v70/tests/golden.rs`
+    seen failing first.
+  - v72 overrides: `PlayerEnterSceneNotify` `prev_scene_id` 5, `dungeon_difficulty_type` 941 and
+    the four masks; `GetPlayerTokenReq` `account_type` 15 and `lang` 793; `ClientSetGameTimeReq`
+    and `Rsp` paired with the dump's `SkipPlayerGameTimeReq` and `Rsp` (792, 3517; AstaPS's 7.1
+    ids for a separate pair are stale, so there is none to remove); `ChangeAvatarReq` cmd id 4204
+    with `move_pos` 5, `skill_id` 6 and `guid` 7. Every new golden test was seen failing before
+    the regeneration that turned it green.
+  - Not mapped: `ChangeAvatarReq.is_move` (open question 3); `ClientSetGameTimeRsp` field 5,
+    `game_time_locked_quest_list`, which base lacks (no M1 plan needs it); `GetPlayerTokenReq`
+    strings 1 and 5 (`account_ext`, `psn_region`, order unknown).
+  - Gap summary: 1124 of 1723 base commands have a 7.2 cmd id; 1952 of 3479 base messages
+    present (the report counts dump pairs, so `ChangeAvatarReq` is not among them); 1196 base
+    fields absent; 911 dump types unpaired; 318 values from AstaPS; 11 commands base lacks; 1
+    fingerprint mismatch left.
