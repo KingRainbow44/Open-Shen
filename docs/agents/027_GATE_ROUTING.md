@@ -384,8 +384,9 @@ cross-server" asks for.
 
 ### Reports (`report.rs`)
 
-- Node: `Presence::start(broker, vec![Endpoint { name: "kcp", address }], vec![], load, 5 s)`, with
-  `address` the advertised host (or domain) and port, and
+- Node: `Presence::start(broker, region, vec![Endpoint { name: "kcp", address }], vec![], load,
+  5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` the
+  advertised host (or domain) and port, and
   `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
   through the `watch` channel whenever a session opens or closes. `PresenceEvent::Superseded`:
   `error!` and shut the gate down (028).

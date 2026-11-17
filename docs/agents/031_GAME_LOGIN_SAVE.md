@@ -86,7 +86,7 @@ walk; an account ban kicks online sessions.
   `SaveResult`, `ListOfflineOpsReq`, `TrimOfflineOpsReq`.
 - `028_NODE`: `LoginEpoch`, `R.node.login.commit`, `R.node.login.abort`,
   `R.node.player.status` (`PlayerStatusNotify`), `R.node.player.reannounce`,
-  `R.game.{id}.player.kick`, `Presence::start(broker, endpoints, commands, load,
+  `R.game.{id}.player.kick`, `Presence::start(broker, region, endpoints, commands, load,
   heartbeat_interval)`, `PresenceEvent::NodeRestarted`.
 - `023_SDK_ACCOUNTS`: `G.sdk.account.get` (`GetAccountReq`, `GetAccountRsp { account:
   AccountInfo }`, permissions as `PermissionSet::to_db_string`), and `G.sdk.account.changed`
@@ -723,10 +723,11 @@ the database answers gets the state they left, never the older row.
 
 ### Node bookkeeping
 
-The game registers with node through `Presence::start(broker, endpoints, commands, load,
-heartbeat_interval)` (028). `commands` is the `CommandInfo` of every `Custom` spec in the
-`CommandRegistry` (034), so node's region table lists the custom commands this build has; stock
-commands are on every game and are not sent.
+The game registers with node through `Presence::start(broker, region, endpoints, commands, load,
+heartbeat_interval)` (028), `region` being the game's own (`[server] region`, the broker's
+region). `commands` is the `CommandInfo` of every `Custom` spec in the `CommandRegistry` (034),
+so node's region table lists the custom commands this build has; stock commands are on every game
+and are not sent.
 
 | When | Message |
 |---|---|
