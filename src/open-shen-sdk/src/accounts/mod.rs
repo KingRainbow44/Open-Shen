@@ -573,6 +573,9 @@ impl Accounts {
             .delete_tokens(account, TokenKind::Session)
             .await?;
         self.store.delete_tokens(account, TokenKind::Combo).await?;
+        self.store
+            .delete_tokens(account, TokenKind::Authkey)
+            .await?;
         Ok(())
     }
 

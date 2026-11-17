@@ -363,6 +363,32 @@ async fn a_ban_whose_end_has_passed_is_an_unban() {
 }
 
 #[tokio::test]
+async fn banning_and_deleting_revoke_authkeys() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let region = Region::new("dev").unwrap();
+    let (before_ban, _) = accounts
+        .issue_authkey(id, Uid(100000001), &region, NOW)
+        .await
+        .unwrap();
+    accounts
+        .ban(id, BanUntil::Permanent, "", NOW)
+        .await
+        .unwrap();
+    accounts.unban(id, NOW).await.unwrap();
+    let result = accounts.verify_authkey(before_ban.expose(), NOW).await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+    let (before_delete, _) = accounts
+        .issue_authkey(id, Uid(100000001), &region, NOW)
+        .await
+        .unwrap();
+    accounts.delete(id, NOW).await.unwrap();
+    accounts.reactivate(id, NOW).await.unwrap();
+    let result = accounts.verify_authkey(before_delete.expose(), NOW).await;
+    assert!(matches!(result, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
 async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
     let (accounts, store) = setup("").await;
     let id = create(&accounts, "lumine").await;
