@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::config::{DEAD_LINK, FAST_RESEND, INTERVAL_MS, KcpConfig};
 use crate::error::{KcpError, Rejection};
-use crate::segment::{self, Command, HeaderForm, SegmentHeader};
+use crate::segment::{self, Command, Decoded, HeaderForm, SegmentHeader};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LinkState {
@@ -120,15 +120,14 @@ impl Control {
             Some(form) => form,
             None => segment::detect_form(datagram).ok_or(Rejection::FormUndecided)?,
         };
-        let mismatches = self.validate(datagram, form)?;
+        self.validate(datagram, form)?;
         self.form = Some(form);
-        self.check_code_mismatches += mismatches;
 
         let mut max_ack = None;
         let mut rest = datagram;
         while rest.len() >= form.header_len() {
             let (decoded, tail) = segment::decode(rest, form).expect("datagram validated above");
-            self.apply(decoded.header, decoded.data, &mut max_ack);
+            self.apply(decoded, &mut max_ack);
             rest = tail;
         }
         if let Some(sn) = max_ack {
@@ -308,9 +307,7 @@ impl Control {
         std::mem::take(&mut self.bad_length)
     }
 
-    /// Returns how many pushes carried a wrong check code; counted, not enforced yet.
-    fn validate(&self, datagram: &[u8], form: HeaderForm) -> Result<u64, Rejection> {
-        let mut mismatches = 0;
+    fn validate(&self, datagram: &[u8], form: HeaderForm) -> Result<(), Rejection> {
         let mut rest = datagram;
         loop {
             let (decoded, tail) = segment::decode(rest, form)?;
@@ -321,21 +318,20 @@ impl Control {
             if header.token != self.token {
                 return Err(Rejection::TokenMismatch);
             }
-            if header.cmd == Command::Push
-                && form == HeaderForm::Checked
-                && decoded.check != segment::check_code(decoded.data)
-            {
-                mismatches += 1;
-            }
             rest = tail;
             // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
             if rest.len() < form.header_len() {
-                return Ok(mismatches);
+                return Ok(());
             }
         }
     }
 
-    fn apply(&mut self, header: SegmentHeader, data: &[u8], max_ack: &mut Option<u32>) {
+    fn apply(&mut self, decoded: Decoded<'_>, max_ack: &mut Option<u32>) {
+        let Decoded {
+            header,
+            check,
+            data,
+        } = decoded;
         self.rmt_wnd = header.wnd;
         self.parse_una(header.una);
         match header.cmd {
@@ -359,6 +355,11 @@ impl Control {
                 let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
                 if diff(header.sn, window_end) >= 0 {
                     self.outside_window += 1;
+                    return;
+                }
+                // The 7.2 client skips a zero word and checks only pushes inside the window.
+                if check != 0 && check != segment::check_code(data) {
+                    self.check_code_mismatches += 1;
                     return;
                 }
                 self.acks.push((header.sn, header.ts));
@@ -853,13 +854,12 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_with_a_wrong_check_code_counts_under_both() {
+    fn push_longer_than_the_mtu_with_a_wrong_check_code_counts_only_as_bad_length() {
         let mut server = capped_at_one_hundred();
-        let mut datagram = push(0, &[2; 101]);
-        datagram[28] ^= 0xff;
+        let datagram = with_wrong_check(push(0, &[2; 101]));
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.take_bad_length(), 1);
-        assert_eq!(server.take_check_code_mismatches(), 1);
+        assert_eq!(server.take_check_code_mismatches(), 0);
     }
 
     #[test]
@@ -914,15 +914,55 @@ mod tests {
         assert_eq!((headers[0].cmd, headers[0].ts), (Command::Push, 100_000));
     }
 
-    #[test]
-    fn push_with_a_wrong_check_code_is_counted_and_still_delivered() {
-        let (mut client, mut server) = pair();
-        client.send(b"hello").unwrap();
-        let mut datagram = flushed(&mut client).remove(0);
+    fn with_wrong_check(mut datagram: Vec<u8>) -> Vec<u8> {
         datagram[28] ^= 0xff;
-        deliver(&mut server, &[datagram]);
+        datagram
+    }
+
+    #[test]
+    fn push_with_a_wrong_check_code_is_rejected_and_counted() {
+        let (_, mut server) = pair();
+        server.send(b"reply").unwrap();
+        flushed(&mut server);
+        let wrong = with_wrong_check(push_with(0, 7, 1, b"bad"));
+        let datagram = [push(1, b"next"), wrong].concat();
+        assert_eq!(server.input(&datagram), Ok(()));
+        assert_eq!(server.acks, [(1, 0)]);
         assert_eq!(server.take_check_code_mismatches(), 1);
         assert_eq!(server.take_check_code_mismatches(), 0);
+        assert_eq!(server.rmt_wnd, 7);
+        assert!(server.snd_buf.is_empty());
+        assert_eq!(server.rcv_buf.len(), 1);
+        assert_eq!(server.recv(), None);
+    }
+
+    #[test]
+    fn push_with_a_zero_check_word_is_accepted() {
+        let (_, mut server) = pair();
+        let mut datagram = push(0, b"hello");
+        datagram[28..32].fill(0);
+        assert_eq!(server.input(&datagram), Ok(()));
+        assert_eq!(server.take_check_code_mismatches(), 0);
         assert_eq!(received(&mut server), [b"hello".to_vec()]);
+    }
+
+    #[test]
+    fn push_outside_the_window_with_a_wrong_check_code_counts_only_as_outside_window() {
+        let (_, mut server) = pair();
+        assert_eq!(server.input(&with_wrong_check(push(256, b"far"))), Ok(()));
+        assert_eq!(server.take_outside_window(), 1);
+        assert_eq!(server.take_check_code_mismatches(), 0);
+    }
+
+    #[test]
+    fn ack_with_a_nonzero_check_word_is_applied() {
+        let (mut client, mut server) = pair();
+        client.send(b"hello").unwrap();
+        deliver(&mut server, &flushed(&mut client));
+        let mut acks = flushed(&mut server).remove(0);
+        acks[28..32].copy_from_slice(&[0xff; 4]);
+        assert_eq!(client.input(&acks), Ok(()));
+        assert_eq!(client.take_check_code_mismatches(), 0);
+        assert_eq!(client.wait_snd(), 0);
     }
 }

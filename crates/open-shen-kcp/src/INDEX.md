@@ -14,7 +14,9 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
   limit, `pin_peer_address`, `max_pending_sessions`, `cap_push_length`) and the fixed `nodelay`
   constants.
 - `control.rs`: `Control`, one session's ARQ state ported from Starlight's `Kcp`: message mode,
-  `nodelay`, no cwnd, atomic datagram validation, `LinkState` that clears on the late ack.
+  `nodelay`, no cwnd, push check words enforced as the 7.2 client does, late-ack `LinkState`.
+  - [ ] **In-game:** log in and play for ten minutes with check words enforced; the client stays
+    connected, and the `CheckCode` count in `KcpServer::rejections()` stays at 0.
   - [ ] **In-game:** with `cap_push_length` on, log in and play for ten minutes; no disconnect,
     and the `BadLength` count in `KcpServer::rejections()` stays at 0.
 - `error.rs`: `KcpError` for callers, `Rejection` for dropped inbound datagrams and
@@ -24,10 +26,6 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 - `lib.rs`: Re-exports only.
 - `segment.rs`: `SegmentHeader` codec in the `Plain` 28-byte and `Checked` 32-byte forms,
   `Command`, `check_code` (low word of xxh3_64) and `detect_form`.
-  - [ ] **In-game:** log in and walk for ten minutes; no disconnect, and the `CheckCode` count in
-    `KcpServer::rejections()` stays at 0 (confirms the xxh3 formula; enforcement waits on this).
-  - [ ] **In-game:** with enforcement on, log in and play for ten minutes; no disconnect and no
-    `CheckCode` rejection.
 - `server.rs`: `KcpServer`, the session table keyed by `Conv`: connects, limits, peer address
   moves, idle, dead link and wait-send closes, `close_after_flush`, events and transmits.
   - [ ] **In-game:** start the 7.2 client against the gate; the login screen proceeds past
