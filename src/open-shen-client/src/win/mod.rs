@@ -15,7 +15,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::{env, fs, panic, thread};
 
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use windows_sys::Win32::Foundation::{HINSTANCE, TRUE};
 use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows_sys::Win32::System::Threading::ExitProcess;
@@ -23,7 +23,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBo
 use windows_sys::core::BOOL;
 
 use crate::config::PatchConfig;
-use crate::keys::{PatchKeys, fingerprint};
+use crate::keys::{PatchKeys, embedded, fingerprint};
 
 use self::hooks::InstallError;
 
@@ -82,7 +82,13 @@ fn init(game_dir: &Path) {
         error!("command line: {e}; ignoring the rest of the overrides");
     }
 
-    let keys = fetch::fetch(&config);
+    let keys = match fetch::fetch(&config) {
+        Ok(keys) => keys,
+        Err(e) => {
+            warn!("{e}; using the embedded keys");
+            embedded()
+        }
+    };
     info!(
         "keys: {:?}, server key {}",
         keys.source,
