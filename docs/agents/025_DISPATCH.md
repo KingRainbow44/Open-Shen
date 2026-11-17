@@ -806,12 +806,15 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
    transport's row in 001, or keep transport crypto-free and have `encode_signed` and `parse`
    take the signing and verifying functions from the caller?
 4. The human answer on 023's client IP sets the order `CF-Connecting-IP` from a trusted proxy,
-   then the `X-Forwarded-For` hop per a trusted proxy count, then the peer. This plan has only
-   `trust_forwarded: bool` and still takes the first hop. Does dispatch follow the same order,
-   with which config keys (sdk's, shared?), and does one `client_ip` serve both servers? Until
-   then, behind a proxy that appends to `X-Forwarded-For` (nginx's `$proxy_add_x_forwarded_for`)
-   the first hop is the client's own text, so `X-Forwarded-For: 127.0.0.1` passes the example
-   `allow_ips` and skips a stop window; only a replacing proxy (038's Caddy) is safe.
+   then the `X-Forwarded-For` hop per a trusted proxy count, then the peer. sdk now resolves it
+   with `sdk.http.trusted_proxies` and `trusted_proxy_count` (023's `http/client_ip.rs`, trusting
+   nobody by default). This plan has only `trust_forwarded: bool`, still takes the first hop, and
+   believes it even when `serve_http` gives no peer. Does dispatch follow the same order with its
+   own `dispatch.http.trusted_proxies` and `trusted_proxy_count` (also gating `X-Forwarded-Proto`
+   and `-Host`), and does `client_ip` move to a crate both servers share? Until then, behind a
+   proxy that appends to `X-Forwarded-For` (nginx's `$proxy_add_x_forwarded_for`) the first hop
+   is the client's own text, so `X-Forwarded-For: 127.0.0.1` passes the example `allow_ips` and
+   skips a stop window; only a replacing proxy (038's Caddy) is safe.
 5. `choose` counts a pick against `max` through `pending`, and only the gate's next beat clears
    it, so `max - online` unauthenticated `GET /query_cur_region` calls per beat interval make a
    capped gate look full and real clients get "No gate available"; each call also costs two RSA
@@ -873,3 +876,6 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   exhaustion and the missing rate limit) and 6 (gate liveness reported to node and to dispatch)
   carry the rest; none is built, since each needs a design answer. Transport's crypto dependency
   stays as built, pending open question 3.
+- [11-17-2026] (16:13:09) Checked against the human answer on 011's global ping: `GET /healthz`
+  already answers 200 with an empty body, so nothing changed. Open question 4 now names sdk's
+  `trusted_proxies` keys; dispatch's client IP stays as built until it is answered.

@@ -124,6 +124,8 @@ src/open-shen-sdk/
   src/settings.rs           Settings, SettingKey
   src/audit.rs              Audit, AuditEntry
   src/broker.rs             serving G.sdk.*, AccountChangedNotify, SettingChangedNotify
+  src/http/mod.rs           health, the GET /healthz router
+  src/http/client_ip.rs     ProxyRange, client_ip
   src/http/register.rs      GET and POST /account/register, RegisterLimiter
   src/http/turnstile.rs     Turnstile, TurnstileError
   src/http/*                024
@@ -150,10 +152,11 @@ login_failures_per_address = 20   # per 15 minutes; IPv6 counted per /64
 audit_keep_days = 365             # 0 keeps audit rows forever
 [sdk.turnstile]                   # required when registration = "open"
 site_key = "0x4AAAAAAA..."
-secret_env = "TURNSTILE_SECRET"   # or secret = "..."; exactly one of the two
+secret_file = "/run/secrets/turnstile.secret"   # human: never inline, like 012's hub secret
 [sdk.http]
 listen = "0.0.0.0:8080"
-trust_forwarded_for = false       # true behind the Compose proxy
+trusted_proxies = []              # addresses or CIDR ranges; empty: the peer address is used
+trusted_proxy_count = 1           # X-Forwarded-For hops the trusted proxies append
 [sdk.database]                    # 014
 url = "sqlite://data/accounts.db"
 ```
@@ -196,8 +199,17 @@ pub struct SdkConfig {
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    pub secret: Option<String>,
-    pub secret_env: Option<String>,
+    pub secret_file: PathBuf,       // the file's text minus one trailing newline
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SdkHttpConfig {
+    pub listen: SocketAddr,
+    #[serde(default)]
+    pub trusted_proxies: Vec<ProxyRange>,       // an address or a CIDR range, from text
+    #[serde(default = "defaults::trusted_proxy_count")]
+    pub trusted_proxy_count: NonZeroU32,        // 1
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -219,9 +231,41 @@ a `regions` entry fails `Region::new`, is `global` or repeats, when
 `password_transport = "rsa"` and the password key in `crypto.keys_dir` (004's layout; the default
 `resources/keys` holds the committed community key) is missing or does not parse, when a
 `default_permissions` entry does not parse, when a TTL, the grace or a login limit is 0, when
-`registration = "open"` has no `[sdk.turnstile]`, or when the Turnstile section does not set
-exactly one of `secret` and `secret_env` (or the named variable is missing). Cloudflare's
+`registration = "open"` has no `[sdk.turnstile]`, when its `secret_file` is missing, unreadable or
+empty after one trailing `\n` and then one `\r` are trimmed (012's hub secret trim), when a `trusted_proxies` entry
+is neither an address nor a CIDR range, or when `trusted_proxy_count` is 0. Cloudflare's
 published test keys (always pass) serve development.
+
+### Client address (`http/client_ip.rs`)
+
+The address every limiter, Turnstile's `remoteip` and 024's GeoIP lookup use (human order):
+
+1. The socket peer, IPv4-mapped IPv6 read as IPv4. A peer outside `trusted_proxies` is the
+   client, and its `CF-Connecting-IP` and `X-Forwarded-For` are never read.
+2. From a trusted peer, exactly one `CF-Connecting-IP` that parses as an address.
+3. Else the `X-Forwarded-For` hop `trusted_proxy_count` places from the end, every header line
+   read as one comma list split as bytes: each trusted proxy appends the address it saw, so the
+   hops a client wrote itself sit to the left and are never decoded. The count assumes every
+   request crosses all the trusted proxies; one a client reaches directly lets it pick the hop.
+4. Else (no header, too few hops, a hop that is not an address) the peer.
+
+The default trusts nobody, so sdk served directly needs no proxy setting. Behind 038's Caddy,
+`trusted_proxies` lists Caddy's address or its network's CIDR. sdk believes any single
+`CF-Connecting-IP` a trusted peer sends, so Caddy without Cloudflare in front must strip it
+(`request_header -CF-Connecting-IP`), and Caddy behind Cloudflare must accept only Cloudflare's
+ranges. A trusted entry written IPv4-mapped (`::ffff:10.0.0.2`) never matches; write it as IPv4.
+
+```rust
+pub struct ProxyRange(IpNet);       // serde from "10.0.0.2" or "173.245.48.0/20"
+
+pub fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr;
+```
+
+### Health (`http/mod.rs`)
+
+`health()` is a router serving `GET /healthz`, 200 with an empty body, as dispatch does (025).
+sdk is a global kind, so it answers no broker ping (human answer on 011's global ping); `start`
+merges `health()` into 024's router.
 
 ### Account model
 
@@ -484,8 +528,8 @@ impl LoginLimiter {
 - Limits are `login_failures_per_account` (5) and `login_failures_per_address` (20) per 15
   minutes (agent). A sliding window: the refusal lasts until the oldest counted failure is 15
   minutes old.
-- The address is the one 024 resolves (peer, or the first `X-Forwarded-For` hop behind the
-  proxy). An IPv6 address is reduced to its /64, since one host commonly holds a whole /64.
+- The address is `client_ip`'s (above). An IPv6 address is reduced to its /64, since one host
+  commonly holds a whole /64.
 - The counters live in memory per sdk instance; several instances behind one proxy each count on
   their own, so the effective limit is the configured one times the instance count (agent).
 - Only password logins are limited. Session, combo and authkey checks compare 32 random
@@ -532,11 +576,14 @@ pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing;
 ```
 
 - `ban` writes `set_account_ban(account, Some(at), reason)` (`BanUntil::Permanent` as
-  `Some(BAN_PERMANENT)`, `At(t)` as `Some(t)`), deletes every session and combo
-  token of the account, and sends `AccountChange::Banned` on `changed`. `unban` clears the
+  `Some(BAN_PERMANENT)`, `At(t)` as `Some(t)`), deletes every session, combo and authkey
+  token of the account (human), and sends `AccountChange::Banned` on `changed`. `unban` clears the
   columns; nothing is published because no game needs to act.
-- `delete` writes `mark_account_deleted(account, now, now + delete_grace)`, deletes the tokens and
-  sends `AccountChange::Deleted`. The account's player data stays untouched until the purge.
+- A ban whose end has already passed (`At(t)` with `t <= now`) is no ban (human): `ban` does what
+  `unban` does, revokes nothing and sends nothing.
+- `delete` writes `mark_account_deleted(account, now, now + delete_grace)`, deletes the session,
+  combo and authkey tokens (human) and sends `AccountChange::Deleted`. The account's player data
+  stays untouched until the purge.
 - `reactivate` within the grace clears `deleted_at` and `purge_after`; after the purge the
   account is gone and the call is `UnknownAccount`. Only admin (035) reactivates (agent).
 - `sweep.rs` also runs `purge_due(now)` every hour, which removes accounts whose `purge_after`
@@ -558,6 +605,7 @@ pub struct AuthkeyOwner { pub account: AccountId, pub uid: Uid, pub region: Regi
 
 `issue_authkey` refuses a banned or deleted account, inserts `TokenRow { kind: Authkey,
 expires_at: now + authkey_ttl_secs }` and keeps older authkeys (several regions may hold one).
+A ban or a delete revokes them all, so none works again after `unban` or `reactivate`.
 `verify_authkey` parses region and uid out of the string, checks the hash and expiry, then the
 account's standing.
 
@@ -849,8 +897,7 @@ impl RegisterLimiter {
   Please try again."; it counts against the address limit like any other attempt.
 - No cookies and no session, so there is nothing for a cross-site request to ride on; no CSRF
   token is needed (agent).
-- The address is the peer address, or the first `X-Forwarded-For` hop when
-  `sdk.http.trust_forwarded_for = true` (the Compose proxy).
+- The address is `client_ip`'s (Client address, above).
 - Mismatched passwords and policy failures re-render the form with HTTP 400; success with 201.
 - The form posts the password in plain text, so production serves it over HTTPS at the proxy
   (`038_COMPOSE_DEPLOY`).
@@ -951,7 +998,11 @@ impl Store {
 ```
 
 `token_key` holds `TokenHash`, or the hash of the whole `Authkey` string. The ban and delete
-columns and their operations are 014's. Like every table, `setting` and `admin_audit` exist in
+columns and their operations are 014's. An email-shaped name names one account in the database
+too (human): 014's `0009_account_name.sql` makes every username and every email that differs from
+it a key of `account_name`, so two concurrent creates cannot both claim one; the insert that loses
+maps to `UsernameTaken` or `EmailTaken`. `create` still checks first, to skip Argon2 for a taken
+name. Like every table, `setting` and `admin_audit` exist in
 dbgate's databases too and stay empty there (014's one-schema rule).
 
 ## Events and intents
@@ -997,10 +1048,19 @@ Unit tests:
   `ipv6_addresses_in_one_slash_64_share_a_counter`, `prune_drops_keys_outside_the_window`.
 - `turnstile.rs`: `a_success_reply_passes`, `a_failure_reply_carries_the_error_codes`,
   `a_reply_that_is_not_json_is_unreachable`, `an_empty_or_oversized_token_is_missing`.
+- `client_ip.rs`: `proxy_ranges_take_an_address_or_a_cidr_range`,
+  `forwarding_headers_from_an_untrusted_peer_are_ignored`,
+  `cloudflare_connecting_ip_wins_from_a_trusted_proxy`,
+  `the_forwarded_hop_is_counted_from_the_right`, `forwarded_for_lines_are_read_as_one_list`,
+  `a_short_or_unparsable_forwarded_list_falls_back_to_the_peer`,
+  `a_non_utf8_hop_the_client_wrote_does_not_hide_the_counted_hop`,
+  `an_ipv4_mapped_peer_reads_as_ipv4`.
 - `settings.rs`: `setting_keys_accept_slash_separated_segments_only`,
   `a_value_that_is_not_json_or_over_16_kib_is_refused`.
 - `config.rs`: `open_registration_without_turnstile_fails_to_load`,
-  `turnstile_needs_exactly_one_of_secret_and_secret_env`.
+  `the_turnstile_secret_is_read_from_secret_file_without_its_newline`,
+  `a_missing_or_empty_turnstile_secret_file_fails_to_load`, `an_inline_turnstile_secret_is_refused`,
+  `trusted_proxies_load_as_addresses_or_ranges_with_a_nonzero_count`.
 
 Integration tests in `src/open-shen-sdk/tests/accounts.rs` on in-memory SQLite and the in-process
 broker:
@@ -1018,6 +1078,8 @@ broker:
 - `verify_token_with_an_expired_combo_answers_token_error`
 - `get_account_by_username_returns_the_same_account_as_by_id`
 - `a_banned_account_cannot_log_in_until_the_ban_expires`
+- `a_ban_whose_end_has_passed_is_an_unban`
+- `banning_and_deleting_revoke_authkeys`
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze`
 - `banning_an_online_account_publishes_account_changed_with_banned`
 - `a_deleted_account_is_refused_and_reactivation_restores_it`
@@ -1107,25 +1169,18 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [x] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
 - [x] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
 - [x] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
+- [x] `http/client_ip.rs` and the `trusted_proxies` keys, tests first; `register.rs` reads it.
+- [x] Turnstile `secret_file` in place of `secret` and `secret_env`, config tests first.
+- [x] A ban with a passed end is an unban; ban and delete revoke authkeys; integration tests
+  first.
+- [x] `health()` with `GET /healthz`.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
 
-- `ban` with `BanUntil::At(t)` where `t <= now` revokes the tokens and sends `Banned`, yet the
-  account reads `Active`. Refuse it (with which retcode), or treat it as an unban?
-- Should `delete` (and `ban`) also revoke authkeys? Today an authkey issued before a delete or a
-  ban works again after `reactivate` or `unban`, until it expires.
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
   `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
   bans through the store (a ban racing a combo issue). Keep that, or change the design?
-- `client_ip` takes the first `X-Forwarded-For` hop, as this plan, 024 and 025 say. That is safe
-  behind 038's Caddy, which replaces the header from an untrusted peer, but behind a proxy that
-  appends (nginx's `$proxy_add_x_forwarded_for`) a client picks its own address and slips both
-  limiters. Switch sdk and dispatch to the last hop, or keep the first and require a replacing
-  proxy?
-- The Turnstile secret may sit inline in TOML (`secret`) or in an environment variable, while
-  012's hub secret is file-only and never a config value. Keep the two conventions, or move
-  Turnstile to a `secret_file` like the hub?
 
 ## Progress
 
@@ -1187,3 +1242,23 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [11-16-2026] (12:29:01) From 011's agent, on the human's answer to the reply-error conflict:
   `CreateAccountRsp` gains `string reason = 3` and the failure mapping puts the `FAIL` text there,
   never in the envelope error. No sdk code built those replies yet, so no code changed.
+- [11-17-2026] (16:13:09) Human answers on the client IP, the Turnstile secret, the email-shaped
+  name rule, past bans and revocation, and 011's global ping. Built `http/client_ip.rs`
+  (`ProxyRange`, `client_ip`) with `sdk.http.trusted_proxies` and `trusted_proxy_count` in place
+  of `trust_forwarded_for`; `[sdk.turnstile] secret_file` in place of `secret` and `secret_env`;
+  `ban` with a passed end runs `unban`; ban and delete also revoke authkeys; `http::health()` with
+  `GET /healthz`. Every new test was seen failing on `todo!()` or on the old code first, except
+  `an_inline_turnstile_secret_is_refused`, which `deny_unknown_fields` passes as soon as the keys
+  leave the struct. The database unique key was already built by 014 (`0009_account_name.sql`),
+  so nothing changed for it. Deviation: the resolved address is IPv4 when the peer or the hop is
+  an IPv4-mapped IPv6 address, so sdk listening on `[::]` keeps IPv4 clients apart in the /64
+  limiters. Not built: `start` (still the `Presence` task), so `health()` is merged nowhere yet.
+  Gate passed.
+- [11-17-2026] (16:17:31) Review fixes. `X-Forwarded-For` hops are split as bytes and only the
+  counted one is decoded, so a non-UTF-8 hop a client wrote behind an appending proxy no longer
+  makes sdk fall back to the proxy's address (test seen failing first). The secret trim matches the hub's:
+  one `\n`, then one `\r`. `an_inline_turnstile_secret_is_refused` now carries a valid
+  `secret_file`, so it fails if `secret` returns, and checks the error never shows the secret.
+  `ProxyRange::contains` is `pub(crate)`; unused `Display` and equality derives dropped; `ban`
+  documents that a passed end unbans. The Client address section now says Caddy without
+  Cloudflare must strip `CF-Connecting-IP`, and names the counted model's limit. Gate passed.
