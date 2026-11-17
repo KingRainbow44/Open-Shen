@@ -22,7 +22,7 @@ ECS resource wrapper (`020_ECS_CORE`).
 
 ## Depends on
 
-- `018_RESOURCE_PACK`: the on-disk format this reader pins (format 1).
+- `018_RESOURCE_PACK`: the on-disk format this reader pins (format 2).
 - `017_RESOURCES_TABLES`: `Area`, the per-area table structs (`SceneTables`, `AvatarTables`, ...)
   and their `load` functions, which call the helpers defined here.
 - `022_SERVER_FACADE`: embeds `ResourcesConfig` as the `[resources]` config section.
@@ -94,7 +94,7 @@ No other knobs (agent). Thread count follows `std::thread::available_parallelism
 ```toml
 # pack.toml, written by the build tool (018)
 [pack]
-format = 1
+format = 2
 format_minor = 0
 client_version = "7.2.0"
 built_at = "2026-11-16T00:00:00Z"
@@ -103,7 +103,7 @@ builder = "open-shen-pack 0.1.0"
 
 ```rust
 /// Pack format major this reader understands; bump together with 018's spec.
-pub const PACK_FORMAT: u32 = 1;
+pub const PACK_FORMAT: u32 = 2;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct PackManifest {
@@ -115,7 +115,9 @@ pub struct PackManifest {
 }
 ```
 
-Rules: `format != PACK_FORMAT` refuses to start (`PackError::Format`). Any `format_minor` is
+Rules: `format != PACK_FORMAT` refuses to start (`PackError::Format`), so a format 2 reader
+refuses format 1 packs (018's format 2 dropped the path index's `convention` entries); an operator
+rebuilds or downloads a format 2 pack. Any `format_minor` is
 accepted, because a minor bump only adds files or fields (018's rule), and serde ignores unknown
 fields. `client_version` is logged at `info!` and exposed as `ResourcePack::client_version()`; it is
 not checked against the protocol versions the gate supports, since several client versions share
@@ -291,9 +293,9 @@ impl ResourcePack {
 
 1. `PackDir::open`: directory exists, `pack.toml` parses, format matches.
 2. One scoped thread per requested `Area` (`std::thread::scope`); each area loads its files in
-   order and builds its tables. Areas never read each other's tables during this step. `load`
-   does not read `Index/PathHash.json` into 017's `PathHashIndex` slot yet: which loads need it is
-   an open question of 017.
+   order and builds its tables. Areas never read each other's tables during this step. When a
+   requested area needs it (017's `Area::reads_path_hashes`), `Index/PathHash.json` loads into
+   017's `PathHashIndex` slot on one more thread; otherwise the slot stays empty.
 3. Join; concatenate errors; any error returns `LoadError`.
 4. Cross-area validation on the joined result: dangling references counted and logged.
 5. `info!("resources {client_version} loaded in {elapsed:?}: {tables} tables, {rows} rows")`.
@@ -310,7 +312,7 @@ Eager versus lazy (agent):
 | Excel tables the binary requests | startup | small after parsing; every feature needs random access |
 | BinOutput configs (avatar, gadget, monster, ability, level entity, scene points, quest) | startup | spawns and ability setup need them synchronously inside a world tick |
 | `Server/` overlay | startup | small |
-| `Index/PathHash.json` | startup | needed to resolve binout references |
+| `Index/PathHash.json` | startup, when a requested area needs it (017) | needed to resolve binout references |
 | Scene and block scripts (`sceneN.lua`, `sceneN_blockM.lua`) | game server startup, by 019 | 1,168 block files, 6 MB; AOI needs block rectangles before any player enters |
 | Group scripts (`sceneN_groupG.lua`) | read and compiled once at game server startup (019's `preload`); run per world task when a block's groups first load, by 019 and 046 | 37,421 files, 147 MB of source; world tasks never read the disk; holding every group's Lua state costs about 360 MB per VM (measured), so only active blocks are run |
 
@@ -448,6 +450,8 @@ A pack of another format major is server startup behaviour, covered by
   record both load times.
 - [x] The zip in-game item on the `load.rs` entry.
 - [x] Full gate.
+- [ ] Format 2 (018, human answer): `PACK_FORMAT = 2`, the fixture's `pack.toml` and the manifest
+  tests; run `the_real_pack_loads_without_errors` against the rebuilt directory and zip.
 
 ## Open questions
 

@@ -37,7 +37,7 @@ pack normalisation (`018_RESOURCE_PACK`).
   `open-shen-types`.
 - `020_ECS_CORE`: `GameData(pub Arc<ResourcePack>)`, the `bevy_ecs` `Resource` every world gets.
 - `019_LUA`: script config structs.
-- `018_RESOURCE_PACK`: the path index with its convention fallbacks, the name index files
+- `018_RESOURCE_PACK`: the path index (format 2: no convention fallbacks), the name index files
   (`Index/Names/<LANG>.json`), and the 7.2 binout rename table (`LevelEntity`,
   `ConfigGlobalCombat`) applied when the pack is built, and the scene point arrays it writes to
   `BinOutput/Scene/PointArray`.
@@ -222,19 +222,32 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   }
   ```
 
-  The index has its own `ResourcePack` slot, not an area. No M1 area reads it: scene points are
-  found by their `scene<N>_point.json` file names. Which `ResourcePack::load` calls read
-  `Index/PathHash.json` is an open question, so `load` does not read it yet and the slot starts
-  empty. `path_hashes()` returns it; `set_path_hashes` replaces it with one built by `from_rows`.
-  The crate-private `PathHashIndex::load` reads the file (required) and is tested against the
-  fixture pack.
+  The index has its own `ResourcePack` slot, not an area. `load` reads `Index/PathHash.json` into
+  it, on a thread of its own, only when a requested area resolves binout through it (human:
+  "path-hash index read only when a requested area needs it; missing file is an error only for
+  those areas"):
 
-  Measured on 7.2 data: of 3,518 monster rows, 1,277 resolve by `combatConfigHash` to a
-  hash-named file and 995 by `ConfigMonster_<monsterName>.json`; 018's index records both, and the
-  reader never guesses a name. The index's convention fallbacks, used only when the hash path
-  fails and counted in `report.json`, follow Starlight (kitkat-multiverse) on 7.0: an avatar's
-  config by the last `_` segment of its row's `iconName` (several avatar rows share one `name`),
-  a monster's as `<monsterName>_<id>` before `<monsterName>`. Two row rules live here: a monster's
+  ```rust
+  impl Area {
+      /// Resolves binout configs by `combatConfigHash`, so its load reads `Index/PathHash.json`.
+      pub(crate) const fn reads_path_hashes(self) -> bool {
+          matches!(self, Self::Avatar | Self::Monster)
+      }
+  }
+  ```
+
+  Avatar (its `BinOutput/Avatar` configs, M3) and Monster (`BinOutput/Monster`, M2) are the
+  areas whose entity configs this plan resolves by `combatConfigHash`; gadgets go by `jsonName`
+  and scene points by their `scene<N>_point.json` file names. A load whose areas all answer
+  false (`multi`'s `&[Area::Gcg, Area::Item]`, an empty list) leaves the slot empty and never
+  opens the file; a load with such an area fails on a missing or broken file, naming
+  `Index/PathHash.json`, with the area errors. `set_path_hashes` replaces the slot with an index
+  built by `from_rows`.
+
+  Every 7.2.0 monster and avatar `combatConfigHash` resolves through 018's format 2 index to the
+  config file of that hash: a named file hashed by its path, a hash-named file, or one copied
+  from the dump's `_unknown/`. The reader never guesses a name, and the pack carries no
+  convention stand-ins. Two row rules live here: a monster's
   weapon is the equip gadget whose `itemJsonName` is `Default_MonsterWeapon`, and an
   `EquipAffixExcelConfigData` row's level is `affixId - id * 10 + 1` (1 when `affixId < id * 10`).
 - **Obfuscated binout keys.** In 7.2 every key of the 66 `BinOutput/LevelEntity` files except
@@ -337,7 +350,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
-| 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, not read by `load` until the open question is answered |
+| 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, read when a requested area's `reads_path_hashes` is true |
 | 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
 | 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData`, `WorldAreaConfigData`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Npc, Scene |
@@ -522,8 +535,8 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `scene_point_arrays_are_found_by_scene_and_id_with_points_in_file_order`
 - `path_hash_index_resolves_a_hash_to_its_pack_path`
 - `path_hash_index_from_rows_rejects_a_duplicate_hash`
-- `the_pack_load_fills_the_path_hash_index_whatever_areas_are_asked`
-- `a_pack_without_the_path_hash_index_fails_the_load`
+- `the_pack_load_reads_the_path_hash_index_only_for_an_area_that_needs_it`
+- `a_missing_path_hash_index_fails_only_a_load_whose_areas_need_it`
 - `avatar_base_hp_at_level_90_promote_6_matches_the_7_2_value` (Ayaka, 12,858.2, tolerance 0.01)
 - `avatar_base_props_return_none_for_an_unknown_avatar`
 - `monster_base_props_scale_with_the_monster_curve`
@@ -602,15 +615,10 @@ In-game checks:
 - [x] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
   `Table<PlayerLevelRow>` replaces it.
 - [x] M1 (human answers): pin that `Many` lists every fitting name with a test.
+- [ ] `Area::reads_path_hashes` and `load` reading `Index/PathHash.json` only for an area that
+  needs it (human answer), tests first.
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
-
-## Open questions
-
-- Is `Index/PathHash.json` required on every `ResourcePack::load`, including `multi`'s
-  `&[Area::Gcg, Area::Item]` (022) and an empty area list, or only when an area that resolves
-  binout through it is requested? The human answer names a slot, not when it loads, so `load`
-  does not read it yet; the first area that resolves binout through it needs the answer.
 
 ## Progress
 
