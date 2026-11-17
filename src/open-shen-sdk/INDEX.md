@@ -48,6 +48,7 @@ and the registration page.
   and its trusted proxies), `load_config` and its checks, `load_password_key`.
 - `src/http/client_ip.rs`: `ProxyRange` and `client_ip`: `CF-Connecting-IP`, the counted
   `X-Forwarded-For` hop, then the peer; headers only from a trusted proxy.
+- `src/http/mod.rs`: `health`, the `GET /healthz` router.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), `RegisterLimiter`
   (5 per address, IPv6 per /64, per hour).
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
