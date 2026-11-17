@@ -60,5 +60,6 @@ and the registration page.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
+- `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.

@@ -1,7 +1,6 @@
 use std::collections::HashSet;
-use std::fmt;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
 use open_shen_crypto::PasswordKey;
@@ -49,12 +48,12 @@ pub struct SdkConfig {
     pub database: DatabaseConfig,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    pub secret: Option<String>,
-    pub secret_env: Option<String>,
+    /// The secret is the file's text minus one trailing newline, never a config value.
+    pub secret_file: PathBuf,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -82,30 +81,19 @@ pub enum PasswordTransport {
     RsaOrPlain,
 }
 
-/// Hand-written so `{config:?}` never prints the secret.
-impl fmt::Debug for TurnstileConfig {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TurnstileConfig")
-            .field("site_key", &self.site_key)
-            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
-            .field("secret_env", &self.secret_env)
-            .finish()
-    }
-}
-
 impl TurnstileConfig {
-    /// The error text names the variable, never a value.
+    /// The error text names the file, never its contents.
     pub fn secret(&self) -> Result<Zeroizing<String>, String> {
-        let secret = match (&self.secret, &self.secret_env) {
-            (Some(secret), None) => secret.clone(),
-            (None, Some(name)) => std::env::var(name)
-                .map_err(|_| format!("environment variable `{name}` is not set"))?,
-            _ => return Err("set exactly one of `secret` and `secret_env`".into()),
-        };
+        let path = self.secret_file.display();
+        let text = std::fs::read_to_string(&self.secret_file)
+            .map(Zeroizing::new)
+            .map_err(|error| format!("cannot read secret_file {path}: {error}"))?;
+        let secret = text.strip_suffix('\n').unwrap_or(&text);
+        let secret = secret.strip_suffix('\r').unwrap_or(secret);
         if secret.is_empty() {
-            return Err("the secret is empty".into());
+            return Err(format!("secret_file {path} is empty"));
         }
-        Ok(Zeroizing::new(secret))
+        Ok(Zeroizing::new(secret.to_owned()))
     }
 }
 
@@ -268,31 +256,53 @@ url = "sqlite::memory:"
         assert!(!config.http.trust_forwarded_for);
     }
 
+    fn fixture_secret() -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/turnstile.secret");
+        format!("{:?}", path.display().to_string())
+    }
+
+    fn turnstile(secret_file: &str) -> String {
+        format!("[sdk.turnstile]\nsite_key = \"k\"\nsecret_file = {secret_file}")
+    }
+
     #[test]
     fn open_registration_without_turnstile_fails_to_load() {
         let result = load(r#"registration = "open""#, "");
         assert_eq!(rejected_key(result), "turnstile");
-        let with = "[sdk.turnstile]\nsite_key = \"1x00000000000000000000AA\"\nsecret = \"s\"";
-        assert!(load(r#"registration = "open""#, with).is_ok());
+        let with = turnstile(&fixture_secret());
+        assert!(load(r#"registration = "open""#, &with).is_ok());
     }
 
     #[test]
-    fn turnstile_needs_exactly_one_of_secret_and_secret_env() {
-        let section = |keys: &str| format!("[sdk.turnstile]\nsite_key = \"k\"\n{keys}");
-        let both = section("secret = \"s\"\nsecret_env = \"PATH\"");
-        assert_eq!(rejected_key(load("", &both)), "turnstile");
-        assert_eq!(rejected_key(load("", &section(""))), "turnstile");
-        let unset = section("secret_env = \"OPEN_SHEN_TEST_UNSET_TURNSTILE_SECRET\"");
-        assert_eq!(rejected_key(load("", &unset)), "turnstile");
-        assert!(load("", &section("secret_env = \"PATH\"")).is_ok());
-        assert!(load("", &section("secret = \"s\"")).is_ok());
+    fn the_turnstile_secret_is_read_from_secret_file_without_its_newline() {
+        let config = load("", &turnstile(&fixture_secret())).unwrap();
+        let secret = config.turnstile.unwrap().secret().unwrap();
+        assert_eq!(secret.as_str(), "test-turnstile-secret");
     }
 
     #[test]
-    fn the_turnstile_secret_never_shows_in_debug_output() {
-        let section = "[sdk.turnstile]\nsite_key = \"k\"\nsecret = \"hunter2-secret\"";
-        let config = load("", section).unwrap();
-        assert!(!format!("{config:?}").contains("hunter2-secret"));
+    fn a_missing_or_empty_turnstile_secret_file_fails_to_load() {
+        let missing = turnstile(r#""does/not/exist.secret""#);
+        assert_eq!(rejected_key(load("", &missing)), "turnstile");
+        let empty = std::env::temp_dir().join(format!("open-shen-empty-{}", std::process::id()));
+        std::fs::write(&empty, "\n").unwrap();
+        let result = load(
+            "",
+            &turnstile(&format!("{:?}", empty.display().to_string())),
+        );
+        std::fs::remove_file(&empty).unwrap();
+        assert_eq!(rejected_key(result), "turnstile");
+    }
+
+    #[test]
+    fn an_inline_turnstile_secret_is_refused() {
+        let valid = turnstile(&fixture_secret());
+        let inline = format!("{valid}\nsecret = \"hunter2-secret\"");
+        let error = load("", &inline).unwrap_err();
+        assert!(matches!(error, ConfigError::Section { .. }));
+        assert!(!error.to_string().contains("hunter2-secret"));
+        let env = format!("{valid}\nsecret_env = \"PATH\"");
+        assert!(matches!(load("", &env), Err(ConfigError::Section { .. })));
     }
 
     #[test]
