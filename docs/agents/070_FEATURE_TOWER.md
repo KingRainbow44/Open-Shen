@@ -174,11 +174,9 @@ pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloor
      (`TOWER_PREV_FLOOR_NOT_FINISH`), and its total stars must reach the previous floor's own
      `unlockStarCount` (`TOWER_STAR_NOT_ENOUGH`); 6 on every 7.2 floor row.
 
-  The corridor-to-spire step (last entrance floor to the first schedule floor) follows AstaPS, the
-  rule the human expects: six stars, the last entrance floor's `unlockStarCount`, open floor 9,
-  with step 5's "every level passed" not required there. This differs from the official rule,
-  which also wants every level of floor 8 passed (six stars from two chambers then do not open
-  floor 9); the difference is flagged in open question 1 and settled by the in-game check.
+  Every step uses this rule, the corridor-to-spire step (last entrance floor to the first
+  schedule floor) included: floor 9 needs every level of floor 8 passed and its six stars, so six
+  stars from two chambers do not open it. No AstaPS special case (human ruling).
 - `is_finished_entrance_floor` (`TowerAllDataRsp.is_finished_entrance_floor` and the brief and
   record notifies): the highest floor index with a record is above the last entrance index, as
   the official `isFinishEntranceFloor`.
@@ -415,7 +413,7 @@ Unit tests:
   `a_floor_past_the_last_open_detail_is_not_open`,
   `a_floor_needs_every_level_of_the_previous_floor_passed`,
   `a_floor_needs_the_previous_floors_unlock_star_count`,
-  `six_stars_on_the_last_entrance_floor_open_the_first_schedule_floor`,
+  `six_stars_from_two_levels_of_the_last_entrance_floor_do_not_open_the_first_schedule_floor`,
   `the_entrance_is_finished_once_a_schedule_floor_has_a_record`.
 - `record.rs`: `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`,
   `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`.
@@ -442,7 +440,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game:** surrender inside a chamber; the failure screen shows and the chamber can be
   entered again.
 - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
-  record whether the client offers floor 9 (AstaPS's rule) or keeps it locked (the official rule).
+  floor 9 stays locked. Pass chamber 3; floor 9 opens.
 - [ ] **In-game:** enter a chamber whose level lists buffs; record whether the client shows a
   buff choice, and if it does, pick one and see it applied in the chamber.
 - [ ] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars
@@ -462,7 +460,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - Grasscutter: `src/main/java/emu/grasscutter/game/tower/TowerManager.java`,
   `game/tower/TowerSystem.java`, `game/tower/TowerScheduleConfig.java`.
 - AstaPS: `src/main/java/emu/grasscutter/game/tower/TowerManager.java` (resume rule, star claim
-  loop, `canEnterScheduleFloor`: six stars on the last entrance floor),
+  loop),
   `game/tower/TowerRewards.java` (reward group first), `game/tower/TowerSystem.java`
   (schedule rotation), `src/test/java/emu/grasscutter/game/tower/TowerScheduleWindowTest.java`.
 - Starlight-Protocol: `Starlight.Protocol.Base/cmd_tower.proto`, `retcode.proto`.
@@ -488,9 +486,4 @@ In-game checks, recorded in the crate's `INDEX.md`:
 
 ## Open questions
 
-1. Recommended: keep AstaPS's corridor-to-spire rule (six stars on floor 8 open floor 9) as the
-   human expected, since the official `checkFloorEnterable` differs: it also requires every
-   chamber of floor 8 passed, so six stars from chambers 1 and 2 alone open floor 9 under
-   AstaPS's rule and not under the official one. Which rule should that step use? The
-   alternative is the official rule for every step, AstaPS's dropped; the in-game check above
-   shows what the 7.2 client expects.
+None.
