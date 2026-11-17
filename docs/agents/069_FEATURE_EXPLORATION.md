@@ -28,6 +28,7 @@ systems. One module per system, built in stages:
 | 1 | `offering` | offering trees (sacred sakura style): levels from offerings, level rewards |
 | 2 | `explore` | area exploration points and percentages, read by reputation |
 | 2 | `reputation` | city reputation: level and exp, requests, parent quest and explore rewards |
+| 2 | `tribal` | tribal reputation (Natlan, post-3.4, recovered): level and exp per tribe, level, explore and parent quest rewards |
 | 2 | `hunting` | bounties: weekly offers, clue chase, reward |
 | 2 | `investigation` | handbook experience targets and enemy tracking |
 | 3 | `routine` | world routines opened by offerings (the snow mountain kind) |
@@ -57,7 +58,9 @@ minigame in the scene (048).
   `basic::is_open`, `open_state::{register_cond, recheck}` with `CondKind::{OfferingLevel,
   CityReputationLevel, TribalReputationFinishNum}` and `CondFn`, `WorldLevel`, `PlayerLevel`;
   `PlayerEventKind::{PointUnlocked, ForceChanged, ItemsObtained}` for exploration points.
-- 055_PLAYER_ITEM: `item::{Cost, check_cost, pay, grant}` with `ActionReason` and `GrantReport`.
+- 055_PLAYER_ITEM: `item::{Cost, check_cost, pay, grant}` with `ActionReason` and `GrantReport`;
+  the tribe exp items (`TribalReputation.virtualItemId`, 319 to 324 in 7.2, `ITEM_VIRTUAL`) emit
+  `ItemsObtained` only, as `HomeExp` and `GcgExp` do (reported to 055's owner).
 - 057_PLAYER_TEAM_PROGRESS: `scene_progress::is_area_unlocked(&World, Entity, SceneId, u32)`.
 - 058_QUEST_CORE: `player_quest::accept(&mut World, Entity, QuestId, AcceptSource::Reputation)`,
   `cancel_parent(&mut World, Entity, MainQuestId)`, `state(&World, Entity, QuestId) ->
@@ -81,8 +84,8 @@ crates/open-shen-feature-exploration/
   src/groups.rs         GroupRequest intents, GroupSignal, RegisteredGroups
   src/events.rs         the events this crate publishes
   src/conds.rs          the three CondKind evaluators
-  src/city.rs  src/blossom.rs  src/offering.rs  src/explore.rs  src/reputation.rs  src/hunting.rs
-  src/investigation.rs  src/routine.rs  src/region_search.rs  src/group_link.rs
+  src/city.rs  src/blossom.rs  src/offering.rs  src/explore.rs  src/reputation.rs  src/tribal.rs
+  src/hunting.rs  src/investigation.rs  src/routine.rs  src/region_search.rs  src/group_link.rs
   src/aranara.rs  src/fishing.rs
   src/persist.rs
 ```
@@ -210,6 +213,7 @@ pub struct AreaExplore(pub BTreeMap<u32, u32>);
 
 pub fn on_explore_event(world: &mut World, player: Entity, event: ExploreEvent);
 pub fn explore_percent(totals: &ExploreTotals, record: &AreaExplore, area: u32) -> u32;
+pub fn areas_explore_percent(world: &World, player: Entity, areas: &[u32]) -> u32;
 pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32;
 ```
 
@@ -219,8 +223,9 @@ pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32;
 kept in a set so a repeat adds nothing). `ExploreEvent` is built by 032 from `ChestOpened` and
 `GroupMonstersCleared`, and by this crate from 054's `PointUnlocked`, `ForceChanged` and
 `ItemsObtained`. `explore_percent` is `min(100, points * 100 / totalExp)` from
-`ExploreAreaTotalExpExcelConfigData`; `city_explore_percent` sums points and totals over the
-city's `areaIdVec` (agent). `GetAreaExplorePointReq` answers with the points of the asked areas.
+`ExploreAreaTotalExpExcelConfigData`; `areas_explore_percent` sums points and totals over the
+given areas, and `city_explore_percent` calls it with the city's `areaIdVec` (agent).
+`GetAreaExplorePointReq` answers with the points of the asked areas.
 
 ### `reputation` (stage 2)
 
@@ -260,6 +265,61 @@ pub struct RequestSlot { pub request_id: u32, pub quest: QuestId, pub reward_tak
 - `TakeCityReputationLevelRewardReq`, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`.
 - Quests without pack data cannot start (human ruling): such a request slot is skipped at refresh
   with a `warn!`, never offered.
+
+### `tribal` (stage 2), recovered
+
+Natlan's tribal reputation postdates 3.4, so no official server code exists for it. The rules
+below are recovered from the 7.2 data and marked as recovered; where a rule has an official 3.4
+counterpart (`CityReputation`'s level, explore and parent quest claims), the official value is read
+first and the 7.2 data only fills in the tribe tables (069#3).
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TribeId(pub u32);
+
+#[derive(Component, Debug, Default)]
+pub struct Tribes(pub BTreeMap<TribeId, TribeReputation>);
+pub struct TribeReputation {
+    pub level: u32, pub exp: u32,
+    pub level_rewards: BTreeSet<u32>, pub explore_rewards: BTreeSet<u32>,
+    pub parent_quest_rewards: BTreeSet<u32>,
+}
+
+pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32);
+/// Tribes of `city` at their last level row.
+pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
+```
+
+- Tribes (recovered): six `TribalReputation` rows in 7.2, all `cityId` 6. The tribe id is the
+  obfuscated `APMMIEAGIDA`, the one field every tribal table shares; its values 1 to 6 group the
+  level, explore, quest and entrance rows, and it enters 018's name map as `tribeId`. A tribe is
+  open when its `openState` is (`TribalReputationNotOpen` otherwise).
+- Exp (recovered): a tribe's exp is its `virtualItemId` (319 to 324). Every reward that pays tribe
+  exp grants that item, so the feed is 054's `ItemsObtained`: for each tribe exp item obtained,
+  `add_exp(tribe, count)`. Any later source (quests, the hunter and donation entrances) needs no
+  change here.
+- Levels (recovered): `TribalReputationLevel` rows per tribe run 0 to 4; the level-0 row has no
+  `level` field (the pack omits zero values) and the last has no `nextLevelExp` (500, 600, 700,
+  800 in 7.2). A tribe starts at level 0. `add_exp` levels up through `nextLevelExp` exactly as
+  city reputation does, sends the tribe level-up notify, and calls
+  `recheck(CondKind::TribalReputationFinishNum)` when the tribe reaches its last row. Exp past the
+  last row is dropped (agent).
+- Level rewards: claim per level, reached and not taken (`TribalReputationLevelNotReach`,
+  `TribalReputationLevelTaken`), grants the level row's `rewardId`.
+- Explore rewards: `explore::areas_explore_percent(world, player, &row.exploreAreaVec)` at or above
+  the `TribalReputationExplore.exploreProgress` (20, 40, 60) of the asked `exploreId`
+  (`TribalReputationExploreNotReach`, `TribalReputationTakenExploreReward`), grants `rewardId`.
+- Parent quest rewards: each `TribalReputationQuest.parentQuestId` of the tribe must be finished
+  (`quest::parent_state`; `TribalReputationParentQuestUnfinish`, `TribalReputationParentQuestTaken`),
+  grants `rewardId`. Rows have no id of their own, so the record is keyed by parent quest id.
+- Entrances: `TribalReputationEntrance` rows (hunter, donation, explore, quest per tribe) gate
+  their pages on `REPUTATION_ENTRANCE_COND_TRIBAL_REPUTATION_LEVEL`, which the 7.2 client reads
+  from the tribe level this module sends. The hunter (Natlan bounties, `HuntingV2*` tables) and
+  donation (`ReputationDonation` Natlan rows) systems behind two of them are not designed here
+  (open question 6).
+- Scope `Player`, as city reputation: it describes no groups the owner's world hosts (069#1).
+  No tribal rule uses a watcher; one turned up by recovery registers with its own `WatcherKind`
+  (069#2).
 
 ### `hunting` (stage 2)
 
@@ -387,9 +447,12 @@ pub struct AranaraStateChanged { pub uid: Uid, pub id: u32, pub state: u32 }
 
 032 writes 058's `QuestFacts.city_levels`, `reputation_requests` and `aranara_states` from these
 three. In `init_world` this crate registers `CondKind::OfferingLevel` (params: offering id,
-level) and `CondKind::CityReputationLevel` (city id, level), each a plain read of its component.
-`TribalReputationFinishNum` has no evaluator: tribal reputation is not designed (open question
-1), so 054's table marks it blocked and its states stay closed.
+level), `CondKind::CityReputationLevel` (city id, level) and
+`CondKind::TribalReputationFinishNum` (city id, count: `tribal::finish_num(city) >= count`), each
+a plain read of its component. The finish-num reading is recovered: 7.2's one use,
+`OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` with params 6 and 1 on open state 5016, reads as city 6
+and one tribe at its last level; what "finished" means is confirmed from the 7.2 client (open
+question 2). 054's table names 069 as its registrar.
 
 ### Errors
 
@@ -417,6 +480,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/offering` | `Player` | `PlayerOfferingCompBin` (39) |
 | `feature-exploration/explore` | `Player` | area explore points of `PlayerSceneCompBin` |
 | `feature-exploration/reputation` | `Player` | `PlayerReputationCompBin` (33) |
+| `feature-exploration/tribal` | `Player` | none (post-3.4); fields recovered from the 7.2 data |
 | `feature-exploration/hunting` | `Player` | `PlayerHuntingCompBin` (35) |
 | `feature-exploration/investigation` | `Player` | `PlayerInvestigationCompBin` (19) |
 | `feature-exploration/routine` | `WorldOwner` | `PlayerRoutineCompBin` (40) |
@@ -439,6 +503,7 @@ relog (`fail_at` is saved); its groups are registered again on spawn.
 | offering | hint answer from the world | routine opens (same crate), `recheck(OfferingLevel)` |
 | explore | `ChestOpened`, `GroupMonstersCleared`; `PointUnlocked`, `ForceChanged`, `ItemsObtained` (direct) | none |
 | reputation | `QuestStateChanged` (player-quest, direct) | `CityReputationLevelUp`, `ReputationRequestChanged`, `recheck(CityReputationLevel)` |
+| tribal | `ItemsObtained` (direct) | `recheck(TribalReputationFinishNum)` |
 | hunting | `GroupSignal`, `MonsterDied` | `GroupRequest` |
 | investigation | `QuestStateChanged`, `WatcherProgressed` (direct) | none |
 | routine | `MonsterDied`, `Gathered`, `GroupSignal` | `GroupRequest` |
@@ -467,12 +532,19 @@ routine; `ChestOpened` with `ChestKind::Blossom` to blossom; `ChestOpened` and
 `GetAreaExplorePointReq`. In the seam (world crossings): `GetInvestigationMonsterReq`,
 `OfferingPariSearchReq`, the fishing requests.
 
+Tribal packets are unnamed in the 7.2 schema; only their retcodes are (`TRIBAL_REPUTATION_*`,
+7115 to 7119, 7201, 7202, 7210). The messages the module needs are the tribe info and data notify,
+the level-up notify, and the three claim requests (level, explore, parent quest); their names, cmd
+ids and fields are recovered from the 7.2 client (open question 3) and land in `on_request` here.
+
 Login burst (031), owner's own world, each through `login_notify` at 100 times the official
 component's construction index: `PlayerInvestigationAllInfoNotify` (2200), `BlossomBriefInfoNotify`
 (2900), `CityReputationDataNotify` (3900), `PlayerOfferingDataNotify` (4400),
 `WorldAllRoutineTypeNotify` (4600), `RegionSearchNotify` (5200), `GroupLinkAllNotify` (5800),
-`PlayerFishingDataNotify` (5900), `AranaraCollectionDataNotify` (6700). A level up sends the item
-notifies, then `CityReputationLevelupNotify` or `LevelupCityRsp`.
+`PlayerFishingDataNotify` (5900), `AranaraCollectionDataNotify` (6700). The tribe data notify has
+no official component, so it goes right after `CityReputationDataNotify`, at 3901 (agent). A level
+up sends the item notifies, then `CityReputationLevelupNotify`, the tribe level-up notify or
+`LevelupCityRsp`.
 
 ## Data
 
@@ -490,7 +562,8 @@ notifies, then `CityReputationLevelupNotify` or `LevelupCityRsp`.
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishRod` | fishing | present |
-| tribal reputation (`TribalReputation*`) | none | not designed; `TribalReputationFinishNum` blocked |
+| `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (open question 4) |
+| `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6); not built until the field and its claim are recovered (open question 4) |
 | `ConstValueExcelConfigData` | reputation, hunting | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3) |
 | scene group scripts for the groups above | all | 7.1-era Lua (019), so 7.2-only groups are missing; stages 2 and 3 are built on them and the pack validation reports each group whose script is missing |
 
@@ -517,6 +590,12 @@ Unit tests per module:
   `explore_reward_needs_the_exploration_percent`,
   `accepting_a_request_emits_reputation_request_changed`,
   `the_city_reputation_level_cond_reads_the_city_level`.
+- `tribal.rs`: `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`,
+  `exp_past_the_last_level_is_dropped`, `a_level_reward_needs_the_level_and_pays_once`,
+  `an_explore_reward_needs_the_percent_of_the_tribe_areas`,
+  `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`,
+  `the_finish_num_cond_counts_tribes_at_their_last_level`,
+  `the_obfuscated_tribe_field_groups_the_tribe_rows`.
 - `hunting.rs`: `taking_an_offer_registers_the_clue_group`,
   `the_last_clue_reveals_the_final_group`, `the_bounty_fails_at_its_time_limit`,
   `a_finished_offer_pays_once`.
@@ -542,6 +621,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   claimed from the offering menu.
 - [ ] **In-game (stage 2):** accept a reputation request at the city's bulletin board; the quest
   starts; finishing it raises reputation exp.
+- [ ] **In-game (stage 2):** in Natlan, open an unlocked tribe's reputation page; its level and
+  exp show. Claim an explore reward once the tribe's area percent is met; the reward arrives once
+  and the tribe's exp rises.
 - [ ] **In-game (stage 2):** take a bounty; the clue marker appears; following clues reveals the
   bounty target; defeating it completes the bounty and its reward can be claimed.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
@@ -575,7 +657,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - Starlight-Protocol: `Starlight.Protocol.Base/cmd_blossom.proto`, `cmd_investigation.proto`,
   `cmd_hunting.proto`, `cmd_region_search.proto`, `cmd_offering.proto`, `cmd_reputation.proto`,
   `cmd_group_link.proto`, `cmd_aranara_collection.proto`, `cmd_fish.proto`, `cmd_routine.proto`,
-  `cmd_scene.proto` (`LevelupCityReq`).
+  `cmd_scene.proto` (`LevelupCityReq`), `retcode.proto` (the `TRIBAL_REPUTATION_*` retcodes).
 - animegamedata2: the `ExcelBinOutput` tables listed under Data.
 
 ## Tasks
@@ -589,12 +671,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] `offering.rs`: tests, then implementation (without pari search).
 - [ ] Stage 2 rows; `explore.rs`, `reputation.rs`, `hunting.rs`, `investigation.rs`, tests first
   each, built now on the 7.1-era group scripts.
+- [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
+  evaluator; its packets once open question 3 is recovered. Report to 018's owner (`tribeId` for
+  `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
 - [ ] Stage 3 rows; `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`,
   `fishing.rs`, pari search, built now on the 7.1-era group scripts; the pack validation report
   lists the groups these stages need whose scripts are missing.
 - [ ] Add `requestNum` (`LBPGCPBMBBK`), `requestAcceptNum` (`OOHICIKJAHN`) and the aranara
   `type` field to 018's name map (report to 018's owner); confirm the reputation pair's order
-  from the 7.2 client, since both read 3 on every row.
+  from the 7.2 client, since both read 3 on every row (open question 1).
 - [ ] Recover the aranara items' watcher links from the 7.2 data and client; record how, report
   what cannot be recovered.
 - [ ] `persist.rs` per module as each lands; login notifies at the ranks under Packets (report
@@ -602,7 +687,23 @@ In-game checks, recorded in the crate's `INDEX.md`:
 
 ## Open questions
 
-1. Recommended: design a `tribal` module now (Natlan tribal reputation, post-3.4), recovered from
-   the 7.2 client and data and marked as recovered, so `TribalReputationFinishNum` opens its
-   states. Should it be designed now? The alternative is leaving it undesigned, with the open
-   states it gates staying closed.
+Items 1 to 5 are recovery items: each is settled from the 7.2 client binary, not decided.
+
+1. Recovery: `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` are both 3 on every 7.2 row, so
+   value matching cannot say which is `requestNum` and which is `requestAcceptNum`. 018 records
+   `LBPGCPBMBBK` as `requestNum`; confirm the order from the 7.2 client's reader for the table.
+2. Recovery: what makes a tribe count for `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (params 6 and
+   1 in 7.2). The design reads it as tribes of city `param` at their last level, at least
+   `param2` of them; confirm the params' meaning and "finished" from the 7.2 client.
+3. Recovery: the tribal reputation messages (info, data notify, level-up notify, level, explore
+   and parent quest claims): names, cmd ids and fields, for the 7.2 schema (009's owner).
+4. Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
+   `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`) and the Natlan `ReputationCityTotalReward` rows'
+   `LLJPGFLHBBJ` with the request that claims them; each is built once recovered.
+5. Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair,
+   and which requests the 7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL` and
+   `CITY_REPUTATION_NOT_OPEN_TRIBAL`.
+6. Recommended: leave Natlan bounties (`HuntingV2*`) and donations (`ReputationDonation` Natlan
+   rows), the systems behind the tribal hunter and donation entrances, to a later plan; they pay
+   tribe exp through the tribe exp items, so `tribal` needs no change when they land. Should they
+   be designed in this plan instead?
