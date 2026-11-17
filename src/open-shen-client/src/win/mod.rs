@@ -45,13 +45,11 @@ pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c
     if reason != DLL_PROCESS_ATTACH {
         return TRUE;
     }
-    // Without the init thread nothing gets patched, so the load is refused.
-    BOOL::from(
-        thread::Builder::new()
-            .name("open-shen-patch".into())
-            .spawn(run)
-            .is_ok(),
-    )
+    // FALSE fails the game's `Astrolabe.dll` load; without the thread it runs unpatched.
+    let _ = thread::Builder::new()
+        .name("open-shen-patch".into())
+        .spawn(run);
+    TRUE
 }
 
 /// A panic in `init` would end only this thread and leave the game running unpatched.
