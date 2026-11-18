@@ -458,8 +458,8 @@ as it was.
    There is one restart only (human). A link that dangles again after it (a `load` that claims
    only when a link resolves) breaks the claim rule above: the object is despawned with a `warn!`
    naming the linking tag, even while a part is not loaded, and the plugin author fixes that
-   `load`. Objects a `load` parented under it are moved back under the root (`ChildOf(root)`)
-   before it is despawned, and then follow the rules above as any other object: kept when
+   `load`. Objects a `load` parented under it, directly or through non-object entities, are
+   moved back under the root (`ChildOf(root)`) before it is despawned, and then follow the rules above as any other object: kept when
    claimed, `Disabled` while their part is not loaded, and saved as usual (human). Each such
    linked object goes into `cursor.gone`, so `SaveCx::guid_of` still gives
    the guid the stale link holds and the save does not fail; the stale `Entity` stays in the
@@ -603,6 +603,7 @@ tag over entities outside the tree (`Crowd`):
   `a_link_that_dangles_again_is_gone_even_while_a_part_is_not_loaded`,
   `an_object_nested_under_a_gone_one_moves_back_under_the_root_and_saves`,
   `an_object_nested_under_a_gone_one_stays_disabled_under_the_root_while_a_part_is_not_loaded`,
+  `an_object_under_a_gone_ones_non_object_child_moves_back_under_the_root`,
   `a_migrated_tag_writes_its_unresolved_links_at_its_current_schema`,
   `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
   `restore_into_refuses_a_root_restored_before`,
@@ -801,3 +802,6 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   claimed child stays and a mentioned-only one is `Disabled` while a part is not loaded, both
   saved as usual. A child that is itself gone is still despawned. Open question removed; two
   tests replace the one that pinned the despawn.
+- [11-18-2026] (18:26:33) Review fixes, test first. Objects a `load` parented under a gone
+  object through non-object entities are found too and moved back under the root, and the
+  disabling warning is only logged for an object still spawned.
