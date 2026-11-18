@@ -30,7 +30,7 @@ use tracing::{Instrument, Span, debug, error, info, info_span, warn};
 use crate::config::DbgateConfig;
 use crate::convert::{self, InvalidRequest};
 use crate::lanes::{Job, LaneKey, Lanes, SupersedeTable};
-use crate::ops::{self, AppendOutcome, SaveResult, UidOutcome};
+use crate::ops::{self, AppendOutcome, SaveResult};
 
 const SUCC: i32 = Retcode::SUCC.0;
 
@@ -463,19 +463,11 @@ fn player_uid(
     let (store, first) = (Arc::clone(&shared.store), shared.first_uid);
     Ok(Planned::new(LaneKey::Account(account), async move {
         let outcome = ops::player_uid(&store, account, first, UnixMillis::now()).await?;
-        let (uid, created) = match outcome {
-            UidOutcome::Ready { uid, created } => (uid.0, created),
-            UidOutcome::Banned | UidOutcome::Deleted => (0, false),
-        };
-        if created {
-            info!("created uid {uid} for account {account}");
+        let reply = convert::uid_rsp(outcome);
+        if reply.created {
+            info!("created uid {} for account {account}", reply.uid);
         }
-        Ok(GetPlayerUidRsp {
-            retcode: outcome.retcode().0,
-            uid,
-            created,
-            ..GetPlayerUidRsp::default()
-        })
+        Ok(reply)
     }))
 }
 

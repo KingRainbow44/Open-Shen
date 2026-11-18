@@ -8,14 +8,14 @@ use open_shen_data::{
 };
 use open_shen_transport::proto::{
     self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
-    GachaRecordData, ImportPlayerReq, LoadPlayerRsp, OfflineOpData, ParkOfflineOpReq,
-    PlayerRowSummary, SaveBlocksReq, SaveHomeReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp,
-    find_player_req,
+    GachaRecordData, GetPlayerUidRsp, ImportPlayerReq, LoadPlayerRsp, OfflineOpData,
+    ParkOfflineOpReq, PlayerRowSummary, SaveBlocksReq, SaveHomeReq, SavePlayerReq,
+    TrimOfflineOpsReq, UidStandingRsp, find_player_req,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, Retcode, Uid, UnixMillis};
 
 use crate::ops::{
-    FindBy, FoundPlayer, ImportRequest, LoadedPlayer, NewOfflineOp, SaveResult, Trim,
+    FindBy, FoundPlayer, ImportRequest, LoadedPlayer, NewOfflineOp, SaveResult, Trim, UidOutcome,
 };
 
 /// 015's offline op limit, checked by the senders too.
@@ -246,6 +246,36 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
     }
 }
 
+/// The uid lookup reply; a ban carries its end and reason for the gate's `BLACK_UID`.
+pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
+    let retcode = outcome.retcode().0;
+    match outcome {
+        UidOutcome::Ready { uid, created } => GetPlayerUidRsp {
+            retcode,
+            uid: uid.0,
+            created,
+            ..GetPlayerUidRsp::default()
+        },
+        UidOutcome::Banned { until, reason } => GetPlayerUidRsp {
+            retcode,
+            banned_until_ms: banned_until_ms(until),
+            ban_reason: reason,
+            ..GetPlayerUidRsp::default()
+        },
+        UidOutcome::Deleted => GetPlayerUidRsp {
+            retcode,
+            ..GetPlayerUidRsp::default()
+        },
+    }
+}
+
+fn banned_until_ms(until: UnixMillis) -> u64 {
+    match until {
+        BAN_PERMANENT => u64::MAX,
+        until => until.0,
+    }
+}
+
 /// `ACCOUNT_NOT_EXIST` for no row or a refused reactivate; a permanent ban reads as `u64::MAX`.
 pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
     let Some(row) = row else {
@@ -254,14 +284,9 @@ pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
             ..UidStandingRsp::default()
         };
     };
-    let banned_until_ms = match row.banned_until {
-        None => 0,
-        Some(BAN_PERMANENT) => u64::MAX,
-        Some(until) => until.0,
-    };
     UidStandingRsp {
         retcode: Retcode::SUCC.0,
-        banned_until_ms,
+        banned_until_ms: row.banned_until.map_or(0, banned_until_ms),
         deleted_at_ms: row.deleted_at.map_or(0, |at| at.0),
         purge_after_ms: row.purge_after.map_or(0, |at| at.0),
         ..UidStandingRsp::default()
@@ -534,5 +559,29 @@ mod tests {
         assert_eq!(reply.retcode, Retcode::SUCC.0);
         assert_eq!(reply.banned_until_ms, u64::MAX);
         assert_eq!(standing(None).retcode, Retcode::ACCOUNT_NOT_EXIST.0);
+    }
+
+    #[test]
+    fn a_uid_ban_answers_black_uid_with_its_end_and_reason() {
+        let banned = |until| UidOutcome::Banned {
+            until,
+            reason: "spam".into(),
+        };
+        let timed = uid_rsp(banned(UnixMillis(5000)));
+        assert_eq!((timed.retcode, timed.uid), (Retcode::BLACK_UID.0, 0));
+        assert_eq!(
+            (timed.banned_until_ms, timed.ban_reason.as_str()),
+            (5000, "spam")
+        );
+        assert_eq!(uid_rsp(banned(BAN_PERMANENT)).banned_until_ms, u64::MAX);
+        let ready = uid_rsp(UidOutcome::Ready {
+            uid: Uid(7),
+            created: true,
+        });
+        assert_eq!((ready.retcode, ready.uid, ready.created), (0, 7, true));
+        assert_eq!((ready.banned_until_ms, ready.ban_reason.as_str()), (0, ""));
+        let deleted = uid_rsp(UidOutcome::Deleted);
+        assert_eq!(deleted.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
+        assert_eq!((deleted.uid, deleted.banned_until_ms), (0, 0));
     }
 }

@@ -28,18 +28,18 @@ pub enum SaveResult {
     Rejected,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UidOutcome {
     Ready { uid: Uid, created: bool },
-    Banned,
+    Banned { until: UnixMillis, reason: String },
     Deleted,
 }
 
 impl UidOutcome {
-    pub fn retcode(self) -> Retcode {
+    pub fn retcode(&self) -> Retcode {
         match self {
             Self::Ready { .. } => Retcode::SUCC,
-            Self::Banned => Retcode::BLACK_UID,
+            Self::Banned { .. } => Retcode::BLACK_UID,
             // No 7.2 retcode for a deleted player is known.
             Self::Deleted => Retcode::ACCOUNT_NOT_EXIST,
         }
@@ -116,8 +116,9 @@ pub async fn player_uid(
         let uid = store.allocate_uid(account, first, now).await?;
         return Ok(UidOutcome::Ready { uid, created: true });
     };
-    if row.banned_until.is_some_and(|until| until > now) {
-        return Ok(UidOutcome::Banned);
+    if let Some(until) = row.banned_until.filter(|until| *until > now) {
+        let reason = row.ban_reason.unwrap_or_default();
+        return Ok(UidOutcome::Banned { until, reason });
     }
     if row.deleted_at.is_some() {
         return Ok(UidOutcome::Deleted);
