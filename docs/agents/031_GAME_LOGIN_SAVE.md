@@ -63,7 +63,7 @@ walk; an account ban kicks online sessions.
     world (logout) or start async work (033) use it.
   - `WorldCx::players()` counts players present in `PlayerIndex`, not attached sessions, so a
     player held for reconnect keeps the world running and its timers firing.
-  - `Stopping` runs `save::leave_world` for every present player, attached or not.
+  - `Stopping` runs `save::leave_stopping_world` for every present player, attached or not.
   - The reader's `Opened` and `Closed` calls use the signatures under "Entry points" below.
 - `020_ECS_CORE` and `021_ECS_PERSIST_MOVE`: `Registry::{restore_player, snapshot_player,
   extract_player, run_player_hooks}`, `PlayerPhase`, `SaveEnvelope`, `WorldRole`, `needs_save`,
@@ -598,6 +598,28 @@ not a `LanguageType`, or 0, answers `PlayerSetLanguageRsp { retcode: FAIL }`; ot
    entry. A transfer that is not acknowledged within `transfer_timeout` (30 s) closes the session
    with `TransferFailed`; the entry stays until its save lands.
 
+A snapshot that fails after the `Leaving` hooks ran is `PersistError::LeaveAborted` (021), and the
+leave aborts (human): the session stays open, nothing is saved or put in save-wait, the
+directory entry stays, and the player re-enters its scene through 041's
+`begin_login_enter(world, player, LoginEnter { kind: Relogin })`, without the `Spawned` hooks or
+the burst. world-scene's `Leaving` hook released the player's peer and only its `Spawned` hook
+assigns one, so `assign_peer` runs first (agent). A failed re-entry is logged at `error!` and not
+retried. A player with no client to re-enter (`GraceExpired`, or `Disconnect` with a zero grace)
+is detached and held again for another reconnect grace, so the leave is retried then, once per
+grace for as long as it aborts; with a zero grace it stays present until a relogin rebinds it or
+the world stops (agent, open question 6). A hold armed this way while `LoginService::stop` waits
+delays that stop by a grace; the guard that refuses it belongs to `login/` and is not built. `ForeignWrite` ignores the abort and despawns, since it saves
+nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
+reason, since node or an admin may already have handed the uid to another game or barred it
+(agent, open question 5).
+A stopping world leaves through `leave_stopping_world` instead (human): an aborted extract is
+retried once. A leave of a stopping world that goes unsaved anyway (a second abort, or a
+`Leaving` hook that despawned the player) is logged at `error!` and reported lost
+(`SaveQueue::report_lost`, listed by `drained` and so by the shutdown flush until a later save of
+the player is acknowledged), and the leave goes on as for an unsaved one (session closed,
+directory entry removed, `SaveWait` behind a save still queued, else `Offline`), so the world
+stops.
+
 `PlayerLogoutReq` (`on_notify`): `runtime::defer(world, |cx| leave_world(cx, uid, Logout))`. No
 response; the official handler sends none.
 
@@ -708,7 +730,10 @@ most the present plus save-wait players' aggregates. The count of aggregates wai
 `leave_world(ForeignWrite)` for a present player or drops a save-wait entry, with an `error!`
 naming both versions; `Failed` logs `error!` with the uid and, for an online player, calls
 `persist::mark_dirty` (player) or 046's `mark_block_dirty` (block) so the state is retried at
-the next cadence instead of being forgotten.
+the next cadence instead of being forgotten. A save-wait entry whose save was refused stays
+(human): node keeps the player `SaveWait` on this game, a relogin here resumes from the entry,
+and `drained` lists the aggregate until a later save of it is acknowledged, so the shutdown flush
+reports it lost.
 
 ### Save cadence (`cadence.rs`)
 
@@ -802,11 +827,12 @@ On the process token (022):
 
 1. `TunnelListener::drain` (new tunnels refused, `GoAway` sent); presence reports `Draining`.
 2. New logins: attempts not yet committed are aborted with node abort and `ServerShutdown`.
-3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_world(Shutdown)` for each
-   present player, so every player lands in the save-wait cache.
+3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_stopping_world(Shutdown)` for
+   each present player, so every player lands in the save-wait cache or is reported lost.
 4. `SaveQueue::drained(now + save_drain_timeout)` (60 s, human), cutting save backoffs every
-   second so a dbgate back mid-drain still gets every save. Leftovers are logged at `error!` by
-   uid: that is progress lost, and the operator must know.
+   second so a dbgate back mid-drain still gets every save. Leftovers, refused saves and players
+   reported lost by a stopping world are logged at `error!` by uid: that is progress lost, and
+   the operator must know.
 5. Publish the remaining `Offline` statuses, close the broker.
 
 This is `logoutAllOnlinePlayerAndMoveToSaveWait` followed by the official shutdown save check.
@@ -1001,7 +1027,6 @@ Unit tests:
   `a_session_closed_before_commit_aborts_the_login_at_node`,
   `a_save_wait_hit_loads_without_asking_dbgate`, `block_pages_are_fetched_until_the_cursor_is_zero`,
   `a_future_part_version_refuses_the_login_and_writes_nothing`,
-  `a_blob_sealed_for_another_uid_refuses_the_login`,
   `a_banned_account_is_refused_before_the_commit`,
   `a_deleted_account_is_refused_before_the_commit`,
   `an_account_sdk_refuses_is_refused_before_the_commit`,
@@ -1039,7 +1064,16 @@ Unit tests:
 - `save/mod.rs`: `disconnect_saves_at_once_and_logs_out_after_the_hold`,
   `a_login_within_the_grace_rebinds_instead_of_loading`, `logout_closes_with_client_close`,
   `a_transfer_keeps_the_session_open_until_the_save_is_acked`,
-  `a_foreign_write_extracts_without_saving`, `the_host_leaves_after_its_guests`.
+  `a_foreign_write_extracts_without_saving`, `the_host_leaves_after_its_guests`,
+  `an_aborted_leave_keeps_the_session_and_reenters_the_scene`,
+  `an_aborted_leave_saves_nothing_and_keeps_the_player_online`,
+  `a_stopping_world_retries_an_aborted_leave_once`,
+  `a_stopping_world_reports_a_twice_aborted_leave_lost_and_stops`,
+  `a_stopping_world_reports_any_player_it_leaves_unsaved_lost`,
+  `a_held_player_whose_leave_aborts_is_held_for_another_grace`,
+  `a_kick_whose_leave_aborts_still_closes_with_its_reason`,
+  `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`.
+- `save/queue.rs`: `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`.
 - `save/offline.rs`: `a_pushed_op_right_after_the_cursor_applies_without_listing`,
   `a_pushed_op_past_a_gap_reports_the_gap`, `a_pushed_op_at_or_below_the_cursor_is_skipped`,
   `a_rejected_op_is_parked_before_the_cursor_passes_it`,
@@ -1168,19 +1202,23 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Open questions
 
-1. What happens to a save-wait player whose leave save dbgate refused (`SaveEvent::Failed`, a
-   `REJECTED` blob or one too large to seal)? Nothing acknowledges the entry, so node keeps the
-   player `SaveWait` on this game. Recommended: keep the entry, so a relogin here loads the state
-   the player left with and saves again from it, and report it at shutdown as lost (built).
-   Alternative: drop the entry with an `error!` and publish `Offline`, losing that progress at once
-   but letting any game load the older row.
-   Decided by the orchestrator, awaiting human confirmation: keep the entry and report it lost at
-   shutdown.
 2. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
    `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
    keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
    reserved fields with the plan's defaults.
+5. Should a kick honour an aborted leave? The answer on `LeaveAborted` covers the normal leave,
+   not kicks (node's `ServerRelogin`, a ban, a speed or full-world kick, a refused scene entry).
+   Recommended: the kick goes ahead unsaved with an `error!`, so a uid node handed to another
+   game or a banned account never stays online here (built, agent). Alternative: retry the extract
+   once and then go unsaved, as a stopping world does.
+6. Where does a player go whose leave aborts with no client and a zero reconnect grace? There is
+   no grace to hold it for. Recommended: detached and present until a relogin rebinds it or the
+   world stops, which retries the leave (built, agent). Alternative: go unsaved at once and be
+   reported lost, losing its progress while the server runs. With a grace, should the held retry
+   be bounded? Built: unbounded, one leave per grace while the snapshot keeps failing, each
+   rerunning the `Leaving` hooks and pinning the world. Recommended: hold again once, then go
+   unsaved with an `error!` and `report_lost`, as a stopping world's retry does.
 
 ## Progress
 
@@ -1381,7 +1419,32 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `account::client_retcode` and `LoginError::AccountClosed` answering through it; the fail-open
   path needed no change. In-game: the prompts for 21 and 12 are checked at the gate (027), since
   the game only refuses a ban committed between the token exchange and its login; none run.
+- [11-18-2026] (17:06:24) Human answers built (save and shutdown). An aborted leave
+  (`PersistError::LeaveAborted`) keeps the session, skips save-wait and re-enters the scene with
+  041's `begin_login_enter` (`Relogin`); a stopping world leaves through `leave_stopping_world`,
+  which retries the extract once and then reports the player lost (`SaveQueue::report_lost`) and
+  lets the world stop. A refused leave save keeps its save-wait entry (confirmed, already built;
+  test added). The envelope carries no uid (015's answer), so
+  `a_blob_sealed_for_another_uid_refuses_the_login` is dropped; no code existed only for it. Agent
+  picks: `ForeignWrite` ignores the abort and despawns, since it saves nothing; the reconnect hold
+  is cancelled only once the leave goes ahead, so a held player whose leave aborted keeps its hold;
+  a failed re-entry is logged and not retried. `a_failed_extract_waits_for_the_save_still_in_flight`
+  now fails its extract in a stopping world, and
+  `an_unsaved_leave_while_entering_from_save_wait_still_goes_offline` uses a `Leaving` hook that
+  despawns the player, since a running world's aborted leave no longer goes unsaved. Tests added as
+  listed under `save/mod.rs`. In-game check recorded unticked in `save/INDEX.md`; none run.
 - [11-18-2026] (17:21:19) Review fix: after a kick for a ban, the next login's prompt is sdk's at
   account login or the gate's `ACCOUNT_VEIRFY_ERROR`, since sdk's ban revokes the combo token; the
   gate's `BLACK_UID` comes only from a region ban, or an account ban whose token revoke has not
   run yet or failed (027).
+- [11-18-2026] (17:24:49) Review fixes on the abort branch: a re-entering player gets its peer
+  back (`assign_peer`) before `begin_login_enter`; a player with no client is held again instead
+  of re-entered; a kick leaves unsaved whatever the abort (open question 5), so
+  `an_unsaved_leave_while_entering_from_save_wait_still_goes_offline` is back to its `Login` hook;
+  a stopping world reports every unsaved leave lost, not only a twice-aborted one; a lost
+  aggregate is cleared once a save above the version it was reported at is acknowledged. Open
+  questions 5 and 6 are new. Tests added as listed under `save/mod.rs` and `save/queue.rs`.
+- [11-18-2026] (17:33:47) Third review: the abort text no longer claims a held player's leave
+  cannot loop; it is retried once per grace while it aborts, and open question 6 now asks whether
+  to bound that. A hold re-armed while `LoginService::stop` waits delays the stop by a grace; its
+  guard is in `login/`, outside this branch, and not built.

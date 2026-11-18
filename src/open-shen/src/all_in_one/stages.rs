@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use open_shen_transport::ServiceKind;
 use tokio::task::{Id, JoinError, JoinSet};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 
@@ -20,6 +21,14 @@ pub enum Stage {
     Services, // multi, admin
     World,    // game
     Edge,     // gate, sdk, dispatch
+}
+
+/// `[server] shutdown_timeout_ms` for every stage together; `World` always keeps `world_reserve`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShutdownBudget {
+    pub total: Duration,
+    /// The game's `save_drain_timeout_ms` and a margin, or zero when the process runs no game.
+    pub world_reserve: Duration,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -69,13 +78,19 @@ impl StageRunner {
     }
 
     /// Waits for `shutdown` or the first server to end, then tears down in descending order.
-    pub async fn wait(mut self, shutdown: CancellationToken, timeout: Duration) -> RunOutcome {
+    pub async fn wait(mut self, shutdown: CancellationToken, budget: ShutdownBudget) -> RunOutcome {
         let mut failure = tokio::select! {
             () = shutdown.cancelled() => None,
             failed = self.first_failure() => Some(failed),
         };
+        let deadline = Instant::now() + budget.total;
+        let world = self.slots.contains_key(&Stage::World);
         let mut overran = Vec::new();
         while let Some((stage, mut slot)) = self.slots.pop_last() {
+            let mut timeout = deadline.saturating_duration_since(Instant::now());
+            if world && stage > Stage::World {
+                timeout = timeout.saturating_sub(budget.world_reserve);
+            }
             info!("stopping the {stage:?} stage");
             slot.token.cancel();
             if tokio::time::timeout(timeout, slot.drain(&mut failure))
@@ -163,7 +178,10 @@ mod tests {
 
     use super::*;
 
-    const TIMEOUT: Duration = Duration::from_secs(90);
+    const BUDGET: ShutdownBudget = ShutdownBudget {
+        total: Duration::from_secs(90),
+        world_reserve: Duration::from_secs(60),
+    };
 
     type Stops = Arc<Mutex<Vec<ServiceKind>>>;
 
@@ -178,6 +196,25 @@ mod tests {
         move |token| {
             Box::pin(async move {
                 token.cancelled().await;
+                stops.lock().unwrap().push(kind);
+                Ok(())
+            })
+        }
+    }
+
+    /// Takes `took` to stop once its token is cancelled, then records its kind.
+    fn slow(
+        stops: &Stops,
+        kind: ServiceKind,
+        took: Duration,
+    ) -> impl FnOnce(
+        CancellationToken,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>> {
+        let stops = stops.clone();
+        move |token| {
+            Box::pin(async move {
+                token.cancelled().await;
+                sleep(took).await;
                 stops.lock().unwrap().push(kind);
                 Ok(())
             })
@@ -220,7 +257,7 @@ mod tests {
         let shutdown = CancellationToken::new();
         shutdown.cancel();
 
-        let outcome = runner.wait(shutdown, TIMEOUT).await;
+        let outcome = runner.wait(shutdown, BUDGET).await;
 
         assert_eq!(outcome, RunOutcome::Clean);
         let order = stopped(&stops);
@@ -258,7 +295,7 @@ mod tests {
             polite(&stops, ServiceKind::Gate),
         );
 
-        let outcome = runner.wait(CancellationToken::new(), TIMEOUT).await;
+        let outcome = runner.wait(CancellationToken::new(), BUDGET).await;
 
         let failed = RunOutcome::Failed {
             kind: ServiceKind::Game,
@@ -278,6 +315,11 @@ mod tests {
             ServiceKind::Node,
             polite(&stops, ServiceKind::Node),
         );
+        runner.spawn(
+            Stage::World,
+            ServiceKind::Game,
+            polite(&stops, ServiceKind::Game),
+        );
         runner.spawn(Stage::Edge, ServiceKind::Gate, |_| async {
             sleep(Duration::from_secs(3600)).await;
             Ok(())
@@ -285,10 +327,10 @@ mod tests {
         let shutdown = CancellationToken::new();
         shutdown.cancel();
 
-        let outcome = runner.wait(shutdown, TIMEOUT).await;
+        let outcome = runner.wait(shutdown, BUDGET).await;
 
         assert_eq!(outcome, RunOutcome::Overran(vec![ServiceKind::Gate]));
-        assert_eq!(stopped(&stops), [ServiceKind::Node]);
+        assert_eq!(stopped(&stops), [ServiceKind::Game, ServiceKind::Node]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -302,7 +344,7 @@ mod tests {
         );
         runner.spawn(Stage::Storage, ServiceKind::Dbgate, |_| async { Ok(()) });
 
-        let outcome = runner.wait(CancellationToken::new(), TIMEOUT).await;
+        let outcome = runner.wait(CancellationToken::new(), BUDGET).await;
 
         assert!(
             matches!(
@@ -315,5 +357,68 @@ mod tests {
             "{outcome:?}"
         );
         assert_eq!(stopped(&stops), [ServiceKind::Node]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stage_before_world_is_cut_short_to_leave_world_its_reserve() {
+        let stops = Stops::default();
+        let mut runner = StageRunner::new();
+        runner.spawn(
+            Stage::Registry,
+            ServiceKind::Node,
+            polite(&stops, ServiceKind::Node),
+        );
+        let drain = Duration::from_secs(59);
+        let game = slow(&stops, ServiceKind::Game, drain);
+        runner.spawn(Stage::World, ServiceKind::Game, game);
+        runner.spawn(Stage::Edge, ServiceKind::Gate, |_| async {
+            sleep(Duration::from_secs(3600)).await;
+            Ok(())
+        });
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let from = Instant::now();
+
+        let outcome = runner.wait(shutdown, BUDGET).await;
+
+        assert_eq!(outcome, RunOutcome::Overran(vec![ServiceKind::Gate]));
+        assert_eq!(stopped(&stops), [ServiceKind::Game, ServiceKind::Node]);
+        assert_eq!(from.elapsed(), Duration::from_secs(30) + drain);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stages_share_one_budget_so_later_stages_get_what_is_left() {
+        let stops = Stops::default();
+        let mut runner = StageRunner::new();
+        let gate = slow(&stops, ServiceKind::Gate, Duration::from_secs(10));
+        runner.spawn(Stage::Edge, ServiceKind::Gate, gate);
+        let game = slow(&stops, ServiceKind::Game, Duration::from_secs(70));
+        runner.spawn(Stage::World, ServiceKind::Game, game);
+        let dbgate = slow(&stops, ServiceKind::Dbgate, Duration::from_secs(20));
+        runner.spawn(Stage::Storage, ServiceKind::Dbgate, dbgate);
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let from = Instant::now();
+
+        let outcome = runner.wait(shutdown, BUDGET).await;
+
+        assert_eq!(outcome, RunOutcome::Overran(vec![ServiceKind::Dbgate]));
+        assert_eq!(stopped(&stops), [ServiceKind::Gate, ServiceKind::Game]);
+        assert_eq!(from.elapsed(), BUDGET.total);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_a_world_stage_the_edge_gets_the_whole_budget() {
+        let stops = Stops::default();
+        let mut runner = StageRunner::new();
+        let gate = slow(&stops, ServiceKind::Gate, Duration::from_secs(80));
+        runner.spawn(Stage::Edge, ServiceKind::Gate, gate);
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+
+        let outcome = runner.wait(shutdown, BUDGET).await;
+
+        assert_eq!(outcome, RunOutcome::Clean);
+        assert_eq!(stopped(&stops), [ServiceKind::Gate]);
     }
 }

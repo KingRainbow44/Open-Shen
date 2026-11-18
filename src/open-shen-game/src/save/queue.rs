@@ -79,6 +79,8 @@ struct Shared {
     drained: Notify,
     /// Aggregates whose last save was refused; an ack of a later one clears it.
     failed: Mutex<HashSet<AggregateKey>>,
+    /// Aggregates whose state was dropped unsaved, with the version saved before it.
+    lost: Mutex<HashMap<AggregateKey, DataVersion>>,
 }
 
 impl SaveQueue {
@@ -94,6 +96,7 @@ impl SaveQueue {
             wake: Notify::new(),
             drained: Notify::new(),
             failed: Mutex::default(),
+            lost: Mutex::default(),
         });
         let saver = Saver {
             shared: shared.clone(),
@@ -129,12 +132,17 @@ impl SaveQueue {
         then(states.get(&key).and_then(AggregateState::latest))
     }
 
+    /// Lists `key` in every later `drained` until a save of it above `saved` is acknowledged.
+    pub fn report_lost(&self, key: AggregateKey, saved: DataVersion) {
+        lock(&self.shared.lost).insert(key, saved);
+    }
+
     /// Aggregates queued, in flight or backing off.
     pub fn pending(&self) -> usize {
         self.shared.states().len()
     }
 
-    /// Waits until nothing is queued or `deadline`, then lists what is left or last refused.
+    /// Waits until nothing is queued or `deadline`, then lists what is left, refused or lost.
     pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>> {
         loop {
             let drained = self.shared.drained.notified();
@@ -146,9 +154,11 @@ impl SaveQueue {
             }
         }
         let mut left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
-        for key in lock(&self.shared.failed).iter() {
-            if !left.contains(key) {
-                left.push(*key);
+        let failed = lock(&self.shared.failed).clone();
+        let lost: Vec<AggregateKey> = lock(&self.shared.lost).keys().copied().collect();
+        for key in failed.into_iter().chain(lost) {
+            if !left.contains(&key) {
+                left.push(key);
             }
         }
         if left.is_empty() { Ok(()) } else { Err(left) }
@@ -242,7 +252,14 @@ impl Saver {
                 Settled::Failed(_) => {
                     failed.insert(key);
                 }
-                Settled::Acked(_) | Settled::Foreign { .. } => {
+                Settled::Acked(version) => {
+                    failed.remove(&key);
+                    let mut lost = lock(&self.shared.lost);
+                    if lost.get(&key).is_some_and(|&saved| version > saved) {
+                        lost.remove(&key);
+                    }
+                }
+                Settled::Foreign { .. } => {
                     failed.remove(&key);
                 }
                 Settled::Retry { .. } => {}
@@ -481,6 +498,24 @@ mod tests {
         answer(dbgate.next_save().await, SaveResult::WRITTEN, 4).await;
         assert!(matches!(events.recv().await, Some(SaveEvent::Acked { .. })));
         queue.drained(deadline).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        queue.report_lost(AggregateKey::Player(UID), DataVersion(3));
+        queue.submit(job(3));
+        answer(dbgate.next_save().await, SaveResult::WRITTEN, 3).await;
+        assert!(matches!(events.recv().await, Some(SaveEvent::Acked { .. })));
+        let left = queue.drained(Instant::now()).await.unwrap_err();
+        assert_eq!(left, [AggregateKey::Player(UID)]);
+        queue.submit(job(4));
+        answer(dbgate.next_save().await, SaveResult::WRITTEN, 4).await;
+        assert!(matches!(events.recv().await, Some(SaveEvent::Acked { .. })));
+        queue.drained(Instant::now()).await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

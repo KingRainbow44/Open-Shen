@@ -145,7 +145,7 @@ cannot be addressed by a path) (agent).
 [server]                      # this process
 region = "dev"                # required for regional kinds, ignored by sdk and dispatch
 id = 1                        # ServerId, unique per (scope, kind); default 1
-shutdown_timeout_ms = 90000   # all-in-one only, each shutdown stage, above 031's 60 s (human)
+shutdown_timeout_ms = 90000   # all-in-one only, every stage together, above 031's 60 s (human)
 
 [logging]
 level = "info"                # tracing EnvFilter directives; RUST_LOG wins when set
@@ -929,11 +929,17 @@ Behaviour (agent where not named by the human):
    (038). The folder of every sdk and dbgate SQLite file URL is created first, since SQLite
    creates a missing file but not its folder (agent). The file is read from the URL as sqlx reads
    it: `sqlite://` or `sqlite:`, the query cut, percent-decoded, nothing for an in-memory one.
-7. Shutdown, on signal or on any server failing: cancel `Edge`, await it up to
-   `shutdown_timeout_ms`, then `World` (players saved), `Services`, `Storage`, `Registry`. A stage
-   that overruns is aborted with `error!` and teardown continues. The limit is per stage (whether
-   it becomes one total budget is 038's open question 1); `0` is bad config, exit 2, since it
-   would abort every stage at once.
+7. Shutdown, on signal or on any server failing: cancel `Edge`, await it, then `World` (players
+   saved), `Services`, `Storage`, `Registry`. `shutdown_timeout_ms` is one budget for all of them,
+   counted from the first cancel (human, 038's open question 1): each stage gets what is left of
+   it, and a stage above `World` gets that less the game's `[game.login_save]
+   save_drain_timeout_ms` and a 10 s margin (`WORLD_STOP_MARGIN`, agent), so `Edge` can never eat
+   `World`'s save drain. The margin covers what the game does in `World` around the drain, whose
+   deadline starts only once its worlds have stopped: the leaves before it, the saver, login and
+   `presence.stop` (the remaining `Offline` statuses) after it. A stage that overruns its
+   share is aborted with `error!` and teardown continues; once the budget is spent the stages
+   left are aborted as they are cancelled. `0` is bad config, exit 2, since it would abort every
+   stage at once.
 8. Exit code: `Clean` when every server returned `Ok` after cancellation, else `Failed`.
 
 ```rust
@@ -959,7 +965,15 @@ impl StageRunner {
     ) where
         F: Future<Output = Result<(), BoxError>> + Send + 'static;
     /// Waits for `shutdown` or the first server to end, then tears down in descending order.
-    pub async fn wait(self, shutdown: CancellationToken, timeout: Duration) -> RunOutcome;
+    pub async fn wait(self, shutdown: CancellationToken, budget: ShutdownBudget) -> RunOutcome;
+}
+
+/// `[server] shutdown_timeout_ms` for every stage together; `World` always keeps `world_reserve`.
+#[derive(Clone, Copy, Debug)]
+pub struct ShutdownBudget {
+    pub total: Duration,
+    /// The game's `save_drain_timeout_ms` and a margin, or zero when the process runs no game.
+    pub world_reserve: Duration,
 }
 ```
 
@@ -1062,6 +1076,9 @@ Unit tests in `open-shen` (`stages.rs` on paused time):
 - `stages_stop_in_descending_order_whatever_the_spawn_order` (start order is `plan_servers`'s)
 - `a_server_that_fails_triggers_the_ordered_shutdown_of_the_rest`
 - `a_stage_that_overruns_its_timeout_is_aborted_and_teardown_continues`
+- `a_stage_before_world_is_cut_short_to_leave_world_its_reserve`
+- `stages_share_one_budget_so_later_stages_get_what_is_left`
+- `without_a_world_stage_the_edge_gets_the_whole_budget`
 - `a_server_that_returns_before_shutdown_is_reported_as_failed`
 - `plan_servers_starts_only_servers_whose_section_is_present`
 - `all_in_one_forces_the_in_process_broker_and_the_mem_tunnel` (`advertise` dropped too)
@@ -1176,8 +1193,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - Answered (human): `038_COMPOSE_DEPLOY`'s servers get `stop_grace_period: 100s`. A lone server
   ignores `[server] shutdown_timeout_ms`, so 038's `stop_grace_period_exceeds_the_shutdown_bounds`
   compares it against 031's 60 s `[game.login_save] save_drain_timeout_ms` and the all-in-one's
-  90 s stage limit. Written into 038, whose open question 1 asks whether step 7's per-stage limit
-  becomes one total budget, since an overrunning `Edge` leaves `World` about 10 s.
+  90 s stage limit. Written into 038, whose open question 1 asked whether step 7's per-stage limit
+  becomes one total budget, since an overrunning `Edge` leaves `World` about 10 s. Answered
+  (human): one total budget, with `World`'s save drain kept out of the stages above it (step 7).
 - Should the all-in-one wait 60 s for the `World` stage's ping, as built (assumed), or keep one
   5 s wait for every stage? The game answers only once its pack is loaded, which a slow disk or a
   larger pack can push past 5 s. Recommended: 60 s for `World`, 5 s elsewhere.
@@ -1294,3 +1312,17 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `open_shen_sdk::start` now returns every client route with its own 404 fallback and dispatch's
   router has none; `edge.rs` gained the end-to-end login test (shield login, granter login,
   region list and cur region over TCP with `auto_create` on).
+- [11-18-2026] (17:06:24) Human answer to 038's open question 1 built: `[server]
+  shutdown_timeout_ms` is one budget for every stage, counted from the first cancel; a stage above
+  `World` gets what is left less the game's `save_drain_timeout_ms` (`ShutdownBudget { total,
+  world_reserve }`, zero without a game), so `Edge` cannot eat `World`'s drain. Once the budget is
+  spent the stages left are aborted.
+  `a_stage_that_overruns_its_timeout_is_aborted_and_teardown_continues` now has a `World` stage,
+  since without one an overrunning `Edge` spends the whole budget. Tests added as listed, plus
+  `the_shutdown_budget_keeps_the_games_save_drain_for_world`. In-game check recorded unticked in
+  `src/open-shen/INDEX.md`; none run.
+- [11-18-2026] (17:24:49) Review fix: `world_reserve` is the game's `save_drain_timeout_ms` plus
+  `WORLD_STOP_MARGIN` (10 s), since the game's drain deadline starts after its worlds stop and
+  `presence.stop` runs after it, all inside `World`'s share;
+  `the_shutdown_budget_keeps_the_games_save_drain_for_world` expects 55 s for a 45 s drain. The
+  all-in-one in-game check now reads 20 s after `Edge`.
