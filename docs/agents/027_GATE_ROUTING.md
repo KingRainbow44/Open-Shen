@@ -54,8 +54,9 @@ a `[gate]` switch zeroes them (027#zero-transfer-fields).
   `SessionCore`, `SessionHandle` (`uid`, `account`, `version`, `peer()`, `game()`, `set_game`),
   `SessionTable` (with `load()`, the session count watch), `SessionInput`,
   `Outbound::{send, send_encoded, switch_to_session, close_after_flush, version, handle}`,
-  `OutboundKey`, `Flush`, `count_left_out`, `LimitsConfig::login_deadline_ms`, `GateConfig`, and
-  `run`'s drain hook between the session join and the udp stop.
+  `OutboundKey`, `Flush`, `count_left_out`, `LimitsConfig::{token_deadline_ms,
+  login_deadline_ms}`, `GateConfig`, and `run`'s drain hook between the session join and the udp
+  stop.
 - 013_TRANSPORT_TUNNEL: `TunnelConnector::{new, get}`, `TunnelTx::{send, close}`, `TunnelEvent`,
   `OutboundBatch::{frames, session_open, session_close}`, `OutFrame::encode`,
   `TunnelSessionOpen`, `TransferTarget`, `TunnelSessionTransfer`, `LostReason`, `TunnelError`,
@@ -204,18 +205,18 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    (`refuse::sdk_refusal`, human answer 031#ban-retcode). The official `converToProtoRetcode`
    maps every sdk failure to 12 but sdk's -108, which it answers 26 (`ANTI_ADDICT`) and this sdk
    never sends; 21 for a ban departs from it by the human answer, a code the client has text
-   for. sdk's own retcode is logged at `info!`, throttled. A failure reply from sdk itself
-   (broker `Remote`, any `FailStatus`) proves sdk was reached and is answered
-   `ACCOUNT_VEIRFY_ERROR` too, like the official sdk `FAIL`. The official gate answers `Retcode::TOKEN_PARAM_ERROR`
-   (35) only when a successful check's `is_guest` or `account_type` differs from the request
+   for. sdk's own retcode is logged at `info!`, throttled. A failure reply from sdk itself (broker
+   `Remote`, any `FailStatus`) proves sdk was reached and is answered `ACCOUNT_VEIRFY_ERROR` too,
+   like the official sdk `FAIL`. The official gate answers `Retcode::TOKEN_PARAM_ERROR` (35) only
+   when a successful check's `is_guest` or `account_type` differs from the request
    (`onAsynCheckCallback`); on an sdk HTTP error the token request goes on either way, and when
    `is_retry_when_http_error` is set the check is also retried in the background, which holds
-   nothing up. Here the check is never skipped (human answer 027#sdk-unreachable,
-   own-infrastructure security): when the broker cannot reach sdk (no responders, a timeout, a
-   transport error, anything but `Remote`) the request is sent again every
-   `SDK_RETRY_INTERVAL` (1 s, agent) until the token request's deadline, `[gate.limits]
-   token_deadline_ms` (026, 30 s) counted from the request's arrival (agent), and the client is
-   then answered `Retcode::FAIL`. Each broker failure logs through the sdk subject's throttle.
+   nothing up. Here the check is never skipped (human answer 027#sdk-unreachable, own-infrastructure
+   security): when the broker cannot reach sdk (no responders, a timeout, a transport error,
+   anything but `Remote`) the request is sent again every `SDK_RETRY_INTERVAL` (1 s, agent) until
+   the token request's deadline, `[gate.limits] token_deadline_ms` (026, 30 s) counted from the
+   request's arrival (agent), and the client is then answered `Retcode::FAIL`. Each broker failure
+   logs through the sdk subject's throttle.
    A `SUCC` whose `AccountInfo.account_id` is the requested account goes on; a `SUCC` naming
    another account or none is refused like any sdk refusal (agent).
 3. `R.dbgate.player.uid` with `GetPlayerUidReq { account_id: account.account_id }`. Dbgate's
@@ -897,3 +898,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   request's arrival, agent), then `FAIL`; `refuse::sdk_failure` returns `Some` only for sdk's own
   failure reply. `[gate] zero_fresh_transfer_fields` reaches `RoutingDeps` and zeroes the three
   transfer fields in `on_login_request`. Tests and in-game checks as listed above.
+- [11-18-2026] (17:03:43) Built as designed above on `feat/gate-ban-retcodes`. `RoutingDeps::new`
+  takes `token_deadline` and `zero_fresh_transfer_fields`; `verify_token` loops inside
+  `timeout_at` and `verified_account` reads sdk's answer; the deadline's `FAIL` logs `warn!`
+  through its own throttle. `TOKEN_PARAM_ERROR` is no longer answered anywhere by the gate.
+  `[gate] zero_fresh_transfer_fields` is in `resources/open-shen.example.toml`; 026's `[gate]`
+  config block does not list it yet. Tests as listed above, the two retry tests on paused time
+  through `Routing::next_step`; in-game checks recorded unticked in `src/open-shen-gate/INDEX.md`,
+  none run.

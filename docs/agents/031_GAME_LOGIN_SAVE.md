@@ -1377,3 +1377,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   a ban reads the same prompt here as at the gate (027). The fail-open path is unchanged: one
   `warn!` per unchecked login. Tests: `a_ban_answers_black_uid_and_a_delete_account_verify_error`;
   the driver's ban refusals assert `BLACK_UID` and its delete refusals `ACCOUNT_VEIRFY_ERROR`.
+- [11-18-2026] (17:03:43) Built as designed above on `feat/gate-ban-retcodes`:
+  `account::client_retcode` and `LoginError::AccountClosed` answering through it; the fail-open
+  path needed no change. In-game: the prompts for 21 and 12 are checked at the gate (027), since
+  the game only refuses a ban committed between the token exchange and its login; none run.
