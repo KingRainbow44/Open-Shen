@@ -2,9 +2,12 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use open_shen_bootstrap::ConfigDoc;
-use open_shen_sdk::{SdkConfig, load_config, run, start};
+use open_shen_sdk::{SdkConfig, SdkError, load_config, run, start};
 use open_shen_transport::catalogue::node;
-use open_shen_transport::proto::{RegisterServerReq, RegisterServerRsp, UnregisterServerNotify};
+use open_shen_transport::proto::{
+    HeartbeatResult, RegisterServerReq, RegisterServerRsp, ServerHeartbeatRsp,
+    UnregisterServerNotify,
+};
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope, ServerId,
     Service, ServiceKind, Subscription,
@@ -17,10 +20,14 @@ use tokio_util::sync::CancellationToken;
 const WAIT: Duration = Duration::from_secs(5);
 
 fn config(sdk: &str, listen: SocketAddr) -> SdkConfig {
+    config_with_broker(sdk, listen, "")
+}
+
+fn config_with_broker(sdk: &str, listen: SocketAddr, broker: &str) -> SdkConfig {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa_or_plain\"\n{sdk}\n\
          [sdk.http]\nlisten = \"{listen}\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
-         [broker]\nkind = \"in_process\"\n"
+         [broker]\nkind = \"in_process\"\n{broker}\n"
     );
     load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap()
 }
@@ -34,7 +41,7 @@ fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
 struct FakeNode {
     register: Service<RegisterServerReq, RegisterServerRsp>,
     unregister: Subscription<UnregisterServerNotify>,
-    _broker: Broker,
+    broker: Broker,
 }
 
 impl FakeNode {
@@ -47,7 +54,7 @@ impl FakeNode {
         Self {
             register: broker.serve(&register, group()).await.unwrap(),
             unregister: broker.subscribe(&unregister, group()).await.unwrap(),
-            _broker: broker,
+            broker,
         }
     }
 
@@ -139,4 +146,38 @@ async fn start_leaves_healthz_out_and_run_serves_it() {
     assert_eq!(healthz.await.unwrap(), 200);
     shutdown.cancel();
     running.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_superseded_sdk_cancels_shutdown_and_ends_once_the_rest_has_stopped() {
+    let bus = InProcessBus::new();
+    let mut dev = FakeNode::new(&bus, "dev").await;
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+    let route = dev.broker.route(&node::SERVER_HEARTBEAT);
+    let mut heartbeat = dev.broker.serve(&route, group).await.unwrap();
+    let shutdown = CancellationToken::new();
+    let address = free_address().await;
+    let config = config_with_broker(
+        r#"regions = ["dev"]"#,
+        address,
+        "heartbeat_interval_ms = 20",
+    );
+    let sdk = broker(&bus, Scope::Global, ServiceKind::Sdk);
+    let mut service = start(config, sdk, shutdown.clone()).await.unwrap();
+    dev.accept_register().await;
+    let request = timeout(WAIT, heartbeat.next()).await.unwrap().unwrap();
+    let superseded = ServerHeartbeatRsp {
+        retcode: Retcode::SUCC.0,
+        result: HeartbeatResult::SUPERSEDED,
+        ..ServerHeartbeatRsp::default()
+    };
+    request.reply(&superseded).await.unwrap();
+    let mut regions = Vec::new();
+    while let Some(joined) = timeout(WAIT, service.background.join_next()).await.unwrap() {
+        if let Err(SdkError::Superseded(region)) = joined.unwrap() {
+            regions.push(region);
+        }
+    }
+    assert_eq!(regions, ["dev"]);
+    assert!(shutdown.is_cancelled());
 }

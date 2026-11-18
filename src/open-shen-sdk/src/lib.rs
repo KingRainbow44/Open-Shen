@@ -96,9 +96,11 @@ pub async fn run(
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<(), SdkError> {
-    let mut service = start(config, broker, shutdown.clone()).await?;
+    // A child, so a fatal task stops this sdk and drains it without cancelling the caller.
+    let stopping = shutdown.child_token();
+    let mut service = start(config, broker, stopping.clone()).await?;
     service.router = service.router.merge(http::health());
-    serve_http(service, shutdown)
+    serve_http(service, stopping)
         .await
         .map_err(|error| match error {
             HttpServeError::Background(error) => error,
@@ -136,7 +138,7 @@ fn turnstile(config: &SdkConfig) -> Result<Option<Turnstile>, SdkError> {
     )))
 }
 
-/// Lists this sdk in `region`'s node until `shutdown`; superseded is an error, ending the server.
+/// Lists this sdk in `region`'s node until `shutdown`; superseded cancels it and ends with `Err`.
 async fn register_with_node(
     broker: Broker,
     region: Region,
@@ -168,6 +170,8 @@ async fn register_with_node(
             }
             Some(PresenceEvent::Superseded) => {
                 error!("another sdk registered with this id in region {name}, shutting down");
+                // `serve_http` drains the other tasks only once `shutdown` is cancelled.
+                shutdown.cancel();
                 presence.stop().await;
                 return Err(SdkError::Superseded(name.to_owned()));
             }
