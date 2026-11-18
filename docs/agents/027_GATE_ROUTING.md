@@ -86,7 +86,7 @@ deleted account or player is refused.
 - 025_DISPATCH: reads this gate's `kcp` endpoint, load and state from node's
   `R.node.server.list`; the gate sends dispatch nothing (`GateHeartbeatNotify` is retired, human
   answer 025#6). Dispatch derives the region's key itself with `Ec2b::for_region` (004).
-- 012_TRANSPORT_BACKENDS: `[broker] heartbeat_interval_ms`, the heartbeat period.
+- 012_TRANSPORT_BACKENDS: `[broker] heartbeat_interval_ms`, the node presence heartbeat period.
 - Assumed, not yet stated by their owners:
   - 030, 031, 033: the game forgets a session when it sends `SessionTransfer`, so a later
     `SessionOpen` for the same session id on the same tunnel is legal; a transfer login is
@@ -387,7 +387,8 @@ cross-server" asks for.
 ### Reports (`report.rs`)
 
 - Node: `Presence::start(broker, region, vec![Endpoint { name: "kcp", address }], vec![], load,
-  5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` 026's
+  heartbeat_interval)`, `heartbeat_interval` being `[broker] heartbeat_interval_ms` (5 s),
+  `region` the gate's own (`[server] region`, the broker's region), `address` 026's
   `gate.advertise_domain` when set, else `gate.advertise_host`, with `gate.advertise_port`, as
   `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch splits a bare one on its last `:`) or
   `name:port` (letters, digits, `-`, `.`, `_`), and `load` a
@@ -395,7 +396,10 @@ cross-server" asks for.
   through the `watch` channel whenever a session opens or closes. Dispatch sends an IP literal
   as `gateserver_ip` and anything else as `gateserver_domain_name`, by the address alone, not
   by which key held it (025).
-  `PresenceEvent::Superseded`: `error!` and shut the gate down (028).
+  `PresenceEvent::Superseded`: `error!` and shut the gate down (028). Node's `load_config` checks
+  `server_ttl_ms` only against node's own `[broker] heartbeat_interval_ms` (028), so in a split
+  deploy a gate or game configured with a slower heartbeat is not checked against node's TTL and
+  can be marked down between its heartbeats (open question 1).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
   every gate derive from the client-internal region id (004), so no key travels and a gate
@@ -601,7 +605,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 
 ## Open questions
 
-None.
+1. Should a gate or game check its own `[broker] heartbeat_interval_ms` against the region's node
+   `server_ttl_ms`? Node's check covers only its own copy of the key, so a split deploy can give
+   a gate or game a heartbeat slower than node's TTL allows. Recommended: every server checks its
+   heartbeat against the region's node TTL at startup. Alternative: document the constraint
+   only.
 
 ## Progress
 
@@ -616,3 +624,7 @@ None.
 - [11-17-2026] (22:01:52) The `kcp` address is now named by its keys, as 025 and 026 read them:
   `gate.advertise_domain` when set, else `gate.advertise_host`, with `gate.advertise_port`; the
   host or domain choice on the wire is dispatch's, by whether the address is an IP literal.
+- [11-17-2026] (22:21:47) Post-merge cleanup: the `[broker] heartbeat_interval_ms` dependency
+  dropped with the dispatch heartbeat is restored as the node presence period, and
+  `Presence::start` takes it in place of a fixed 5 s, since node checks its `server_ttl_ms`
+  against that key (012, 028). Node checks only its own copy of the key (open question 1).

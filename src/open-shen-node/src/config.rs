@@ -22,7 +22,7 @@ pub struct NodeConfig {
 impl Default for NodeConfig {
     fn default() -> Self {
         Self {
-            server_ttl_ms: 15_000,
+            server_ttl_ms: open_shen_transport::catalogue::node::DEFAULT_SERVER_TTL_MS,
             pending_login_ttl_ms: 60_000,
             recovery_window_ms: 10_000,
             probe_timeout_ms: 1_000,

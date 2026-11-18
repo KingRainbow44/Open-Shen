@@ -15,7 +15,7 @@ use crate::{DispatchError, Shared};
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Node's default `server_ttl_ms`: a gate node still lists may have died this long ago.
-const NODE_SERVER_TTL: Duration = Duration::from_secs(15);
+const NODE_SERVER_TTL: Duration = Duration::from_millis(node::DEFAULT_SERVER_TTL_MS);
 
 /// Takes the region's gates from its node every few seconds until `shutdown`.
 pub(crate) async fn poll(
@@ -87,18 +87,5 @@ impl Failures {
         if std::mem::take(&mut self.0) > 0 {
             info!("gate list: {what}");
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn node_server_ttl_matches_the_default_in_node_config() {
-        let node = include_str!("../../open-shen-node/src/config.rs");
-        let millis = NODE_SERVER_TTL.as_millis();
-        assert_eq!(millis, 15_000);
-        assert!(node.contains("server_ttl_ms: 15_000,"));
     }
 }

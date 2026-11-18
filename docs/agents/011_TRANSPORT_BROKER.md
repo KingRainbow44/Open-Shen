@@ -41,7 +41,7 @@ Left to other plans:
   Every internal message implements `Message`, which is what the typed helpers bound on.
 - `010_INTERNAL_MESSAGES`. Assumed: internal protos compiled by this crate's `build.rs` into a
   module `open_shen_transport::proto`, one file per service (`envelope.proto`, `node.proto`,
-  `tunnel.proto`, `sdk.proto`, `dispatch.proto`, `gate.proto`, `dbgate.proto`, `game.proto`,
+  `tunnel.proto`, `sdk.proto`, `gate.proto`, `dbgate.proto`, `game.proto`,
   `multi.proto`), plus 010's shared internal package for shapes several services use
   (`open-shen-common`, `open_shen/common.proto`), which this crate depends on. Field numbers of
   every internal message are pinned by 010's checked-in lock file and its test.
@@ -537,7 +537,7 @@ pub(crate) struct RawMessage {
 The 5 s default timeout is Starlight's value (agent, accepted). The payload cap is 10 MiB on every
 backend, raised from 8 MiB so a full `LoadPlayerRsp` at 029's largest `block_page` of 30 fits
 (human: raise the cap rather than lower the page; 029 has the arithmetic). The NATS server's
-`max_payload` must be raised to match in Compose; 038 still sets 8 MB and its owner changes it.
+`max_payload` is raised to match in Compose (038's `nats.conf` sets `10MB`).
 nats-server warns at startup when `max_payload` is above 8 MB; the human's choice accepts that.
 Hub and in-process use the same cap, so a save that fits one fits all. It is one cap for every
 route, not a per-route limit in the catalogue (agent): NATS enforces `max_payload` per server and the hub per connection, so a per-route limit
@@ -745,7 +745,7 @@ G.sdk.setting.put              rpc    Q    admin -> sdk           PutSettingReq 
 G.sdk.setting.changed          topic  F    sdk -> dispatch        SettingChangedNotify     023
 G.sdk.audit.append             rpc    Q    admin,game -> sdk      AppendAuditReq           023
 G.sdk.audit.list               rpc    Q    admin -> sdk           ListAuditReq             023
-G.dispatch.gate.heartbeat      topic  F    retired                GateHeartbeatNotify      025
+G.dispatch.gate.heartbeat      topic  F    retired                none (removed)           025
 
 R.node.server.register         rpc    Q    any -> node            RegisterServerReq        028
 R.node.server.heartbeat        rpc    Q    any -> node            ServerHeartbeatReq       028
@@ -1117,3 +1117,9 @@ None.
 - [11-17-2026] (21:33:46) From 025's fix round: `G.dispatch.gate.heartbeat` is marked retired
   (human answer 025#6: dispatch reads `R.node.server.list`). Its constant and message in
   `open-shen-transport` are left for the transport owner to remove.
+- [11-17-2026] (21:59:05) Post-merge cleanup: 038's `nats.conf` sets `max_payload: 10MB` and the
+  `open-shen-data` blob comment says 10 MiB, so nothing still names the old 8 MiB cap.
+- [11-17-2026] (22:04:32) Post-merge cleanup: `GateHeartbeatNotify`, `GateState`,
+  `proto/dispatch.proto` and `catalogue::dispatch::GATE_HEARTBEAT` are removed and the lock
+  reblessed; the subject table above keeps `G.dispatch.gate.heartbeat` as a retired line with no
+  message.

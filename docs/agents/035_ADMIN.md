@@ -79,9 +79,9 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
   `username`), `AccountInfo` (with `banned_until_ms`, `ban_reason`, `deleted_at_ms`), the
   retcodes; `BanAccountReq { account_id, until_ms, reason }` on `G.sdk.account.ban`,
   `AccountIdReq { account_id }` on `G.sdk.account.{unban,delete,reactivate}`, both answered with
-  `AccountRsp { retcode, account }`. sdk publishes `G.sdk.account.changed` after each, and the
-  gate (027) and the game (031) kick the account's sessions from it; the purge after the grace is
-  sdk's own. Also `ReplacePermissionsReq { from, to }` on `G.sdk.account.replace_permissions`,
+  `AccountRsp { retcode, account, reason }`. sdk publishes `G.sdk.account.changed` after each,
+  and the gate (027) and the game (031) kick the account's sessions from it; the purge after the
+  grace is sdk's own. Also `ReplacePermissionsReq { from, to }` on `G.sdk.account.replace_permissions`,
   `PutSettingReq` on `G.sdk.setting.put`, `AuditEntry` with `AppendAuditReq` on
   `G.sdk.audit.append` and `ListAuditReq/Rsp` on `G.sdk.audit.list`.
 - `025_DISPATCH`: `open_shen_transport::settings::{StopServerWindow, maintenance_key}`.
@@ -912,7 +912,9 @@ Status mapping (`status.rs`):
 | `NotHere`, `WrongServer`, `Internal` | `Internal` |
 
 sdk retcodes map in `convert.rs`: `ACCOUNT_NOT_EXIST` is `NotFound`; `FAIL` on create carries
-023's reason text as `BadArgument`. dbgate's `ACCOUNT_NOT_EXIST` for a uid is `NotFound`.
+023's reason text as `BadArgument`, and so does `FAIL` on ban, with `AccountRsp.reason` (023's
+`BanEndPassed`, an end already past), so both answer `InvalidArgument`. dbgate's
+`ACCOUNT_NOT_EXIST` for a uid is `NotFound`.
 
 ### CLI (`src/open-shen-cli`)
 
@@ -1088,6 +1090,7 @@ Unit tests:
 - `status.rs`: `every_admin_error_maps_to_its_grpc_code`.
 - `convert.rs`: `every_run_op_variant_converts_to_the_internal_op`,
   `an_op_without_a_variant_is_invalid_argument`,
+  `a_failed_ban_is_a_bad_argument_with_its_reason`,
   `an_exported_player_round_trips_through_the_api_export`.
 - `open-shen-admin/config`: `token_permissions_parse_from_the_string_form`.
 - `open-shen-cli/args.rs`: `the_cli_definition_is_consistent` (clap `debug_assert`),
@@ -1208,3 +1211,6 @@ None.
 - [11-17-2026] (19:35:45) Human answer applied: the grant guard also requires the caller to cover
   the target's current set (`from` for a bulk replace). Review fix: the prost rule names its one
   exception, a gate built with the off-by-default `runtime-schema` feature (007, 026).
+- [11-17-2026] (22:07:10) Post-merge cleanup, from 023's answer on a ban whose end has passed: ban's
+  `FAIL` carries 023's `BanEndPassed` text in `AccountRsp.reason`, and `convert.rs` maps it to
+  `BadArgument` (`InvalidArgument`) like create's `FAIL`; its test is listed above.

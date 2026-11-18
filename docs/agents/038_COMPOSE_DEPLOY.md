@@ -52,7 +52,7 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
 - `012_TRANSPORT_BACKENDS`: `[broker]` keys (`kind`, `nats.urls`, `nats.token`, `hub.address`,
   `hub.serve`, `hub.secret_file`: required in every process when the hub is on TCP, unused on a
   Unix socket), the NATS server version floor (2.2 for no-responders; this plan pins 2.15), the
-  8 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
+  10 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
   not encrypt the traffic.
 - `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. The tunnel runs TLS with a
   single-use token and needs no certificate file: each game process generates its own
@@ -107,7 +107,7 @@ resources/
   keys-override.yml           optional: mounts private keys at /keys and points keys_dir there
   registration-override.yml   optional: opens registration with the Turnstile secret file
   Caddyfile                   path routing and TLS for the HTTP origin
-  nats.conf                   max_payload 8MB, monitoring port, token auth
+  nats.conf                   max_payload 10MB, monitoring port, token auth
   region.env.example          per-region variables for region-compose.yml
   deploy.env.example          global variables for deploy-compose.yml
   INDEX.md                    entries for the above
@@ -200,14 +200,18 @@ healthcheck:
   retries: 3
   start_period: 30s
 restart: unless-stopped
-stop_grace_period: 40s      # above shutdown_timeout_ms (30 s), so saves finish
+stop_grace_period: 100s     # above the game's 60 s save drain and the all-in-one's 90 s stage
 ```
 
 sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so their check is
 `test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]`, port 8081 for dispatch.
 
 `docker compose stop` sends SIGTERM, which is the graceful shutdown of `022_SERVER_FACADE`; the
-grace period keeps Docker from killing a game server that is still saving players.
+grace period keeps Docker from killing a game server that is still saving players. A split game
+server is bounded by 031's `[game.login_save] save_drain_timeout_ms` (60 s); split servers ignore
+`[server] shutdown_timeout_ms`, which bounds each stage of the all-in-one only (90 s, 022). The
+all-in-one awaits `Edge` before `World`, so an `Edge` that overruns leaves `World` about 10 s
+before SIGKILL (open question 1).
 
 Hub secret: whenever a file serves the hub on TCP (`hub.address = "tcp:..."`), every server
 container gets the same secret file, since 012 requires it on TCP and a secret on one side only
@@ -260,7 +264,7 @@ services:
     environment:
       OPEN_SHEN__RESOURCES__PATH: /pack
       OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST:-127.0.0.1}
-    stop_grace_period: 40s
+    stop_grace_period: 100s
 volumes: { data: {} }
 ```
 
@@ -278,7 +282,7 @@ x-server: &server
   build: { context: .., dockerfile: resources/Dockerfile }
   image: open-shen:dev
   restart: unless-stopped
-  stop_grace_period: 40s
+  stop_grace_period: 100s
   volumes: &volumes
     - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
     - hub:/run/open-shen
@@ -396,7 +400,7 @@ networks:
 x-server: &server
   image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
   restart: unless-stopped
-  stop_grace_period: 40s
+  stop_grace_period: 100s
   networks: [open-shen]
   volumes:
     - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
@@ -472,7 +476,7 @@ volumes: { accounts-pg: {}, caddy-data: {} }
 ```
 port: 4222
 http_port: 8222
-max_payload: 8MB
+max_payload: 10MB
 authorization { token: $NATS_TOKEN }
 ```
 
@@ -515,7 +519,7 @@ networks:
 x-server: &server
   image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE}
   restart: unless-stopped
-  stop_grace_period: 40s
+  stop_grace_period: 100s
   networks: [open-shen, region]
   environment: &env
     OPEN_SHEN__BROKER__KIND: nats
@@ -749,8 +753,10 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `every_regional_server_health_check_runs_its_own_binary`
 - `sdk_and_dispatch_health_checks_probe_healthz` (curl on each one's listen port)
 - `the_caddyfile_strips_cf_connecting_ip`
-- `stop_grace_period_exceeds_the_default_shutdown_timeout`
-- `nats_max_payload_matches_the_broker_payload_limit` (8 MiB, `012_TRANSPORT_BACKENDS`)
+- `stop_grace_period_exceeds_the_shutdown_bounds` (above the split game's
+  `[game.login_save] save_drain_timeout_ms`, 60 s, and the all-in-one's
+  `[server] shutdown_timeout_ms`, 90 s)
+- `nats_max_payload_matches_the_broker_payload_limit` (10 MiB, `012_TRANSPORT_BACKENDS`)
 - `the_dockerignore_keeps_the_committed_keys_and_excludes_databases`
 - `compose_files_publish_the_default_admin_port` (035's `22400`)
 - `every_containerised_admin_sets_a_tls_dir` (035 refuses a non-loopback listen without one)
@@ -774,7 +780,7 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 - [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
   shows both, and a login to each reaches a gate of that region (gate logs).
 - [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1` while logged in; the
-  container stops within 40 s and the game log shows the players saved before exit.
+  container stops within 100 s and the game log shows the players saved before exit.
 - [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
   patched client pointed at `https://<domain>` logs in.
 - [ ] **In-game:** (`dev-compose.yml`) `docker compose run --rm cli account create tester` with a
@@ -816,7 +822,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 
 ## Open questions
 
-None.
+1. Should the all-in-one's `[server] shutdown_timeout_ms` be one total budget across its stages
+   (or the 100 s grace raised) so `World` always gets its 60 s save drain? Recommended: one total
+   budget, since saves must not be lost. Alternative: raise `stop_grace_period` above the sum of
+   the stages that run before `World` and its drain.
 
 ## Progress
 
@@ -842,3 +851,17 @@ None.
   `OPEN_SHEN__SDK__PACK_PATH`, the global stack names it as an operator step; the region note no
   longer says gates beat. The compose files in `resources/` gain the sdk mount once sdk reads
   `pack_path` (`deny_unknown_fields` would refuse it before).
+- [11-17-2026] (21:59:05) Post-merge cleanup: `nats.conf` sets `max_payload: 10MB` to match
+  the broker's 10 MiB default (011), and `nats_max_payload_matches_the_broker_payload_limit`
+  pins 10 MiB. The compose files in `resources/` are still empty, so no file changed with it.
+- [11-17-2026] (22:07:49) Post-merge cleanup, on the human's grace answer (022, 038): every server's
+  `stop_grace_period` is 100 s, above the 90 s `[server] shutdown_timeout_ms` default, which
+  `stop_grace_period_exceeds_the_default_shutdown_timeout` compares against. This settles the
+  14:36:40 note. `[game.login_save] shutdown_timeout_ms` is now `save_drain_timeout_ms` (031). sdk
+  does not read `[sdk] pack_path` yet, so the dev stack's sdk pack mount stays in the plan only.
+- [11-17-2026] (22:21:47) Post-merge cleanup, from review, correcting the 22:07:49 note: split
+  servers ignore `[server] shutdown_timeout_ms`, so the grace period's justification names the key
+  each process honours (split game: `save_drain_timeout_ms`; all-in-one:
+  `[server] shutdown_timeout_ms` per stage), the planned test is
+  `stop_grace_period_exceeds_the_shutdown_bounds`, and open question 1 asks whether the
+  all-in-one's limit becomes one total budget.

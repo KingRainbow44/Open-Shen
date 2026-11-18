@@ -57,8 +57,9 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
 - `077_CLIENT`: the patch config request and the JSON it parses (below).
 - `016_RESOURCES_READER` and `017_RESOURCES_TABLES`: `ResourcePack::load`, `ResourcesConfig`,
   `Area::{Names, Avatar, Weapon, Gacha}`, `NameIndex`, `NameKind`, `Lang`, `AvatarRow.quality_type`
-  and the `Server/Gacha*` overlay rows; 017 also needs `WeaponRow.rank_level` (`rankLevel`) and an
-  id-to-name lookup on `NameIndex` (`name(kind, lang, id) -> Option<&str>`).
+  and the `Server/Gacha*` overlay rows; 017 also needs an id-to-name lookup on `NameIndex`
+  (`name(kind, lang, id) -> Option<&str>`). `WeaponRow.rank_level` (`rankLevel`) this plan adds
+  to 017 itself, under 017's rule that each plan adds the rows it needs.
 - `022_SERVER_FACADE`: `HttpService`, `serve_http`, `start`, `run`.
 - `003_TYPES` (assumed): `AccountId`.
 - Crates, checked on crates.io 2026-11-16: `axum` 0.8.9 (default features: `json`, `query`,
@@ -567,7 +568,9 @@ pub(crate) fn page_lang(lang: &str) -> Lang;
 Names and rarity (human ruling): when `pack_path` is set, `start` loads
 `ResourcePack::load(&ResourcesConfig { path: pack_path }, &[Area::Names, Area::Avatar,
 Area::Weapon, Area::Gacha])` on `spawn_blocking` into `SdkState.pack: Option<Arc<ResourcePack>>`;
-a pack that does not load fails `start` like any other config error (agent). `item_label` takes
+a pack that does not load fails `start` like any other config error (agent). `Area::Avatar`
+reads the pack's path-hash index (`Index/PathHash.json`, 017: Avatar and Monster read it from M1,
+human), so sdk loads that index too and a pack without it fails `start`. `item_label` takes
 the name from 017's `NameIndex` (`NameKind::Avatar` for avatar ids, else `NameKind::Item`, in
 `page_lang(lang)`, then `En` when that language has no name) and the rarity from
 `AvatarRow.quality_type` (five for `QUALITY_ORANGE` and `QUALITY_ORANGE_SP`, four for
@@ -894,9 +897,10 @@ files:
 - [ ] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
 - [ ] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 029's
   `R.dbgate.gacha.list`).
-- [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after 017's
-  `WeaponRow.rank_level` and `NameIndex::name`); then `static/gacha_details.html` and the details
-  route.
+- [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
+- [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
+  `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
+  details route.
 - [ ] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
   update the table above from its result.
@@ -918,3 +922,9 @@ files:
   banner.
 - [11-17-2026] (21:33:46) From 025's fix round: the client address rule names bootstrap's
   `HttpConfig::client_ip`, where 023's helper moved.
+- [11-17-2026] (22:07:10) Post-merge cleanup: the `pack_path` load names the path-hash index that
+  `Area::Avatar` reads (017, human: Avatar and Monster read it from M1), so a pack without
+  `Index/PathHash.json` fails sdk's `start`.
+- [11-17-2026] (22:21:47) Post-merge cleanup: under 017's rule that each plan adds the rows it
+  needs, `WeaponRow.rank_level` is this plan's to add (its own task); only `NameIndex::name` is
+  still waited on from 017.

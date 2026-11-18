@@ -102,15 +102,6 @@ message GachaRecordData
   field 3 schedule_id uint32 implicit
   field 4 item_id uint32 implicit
   field 5 at_ms uint64 implicit
-message GateHeartbeatNotify
-  field 1 host string implicit
-  field 2 port uint32 implicit
-  field 3 domain string implicit
-  field 4 online_sessions uint32 implicit
-  field 5 max_sessions uint32 implicit
-  field 6 state GateState implicit
-  reserved 7
-  field 8 interval_ms uint32 implicit
 message GetPlayerUidReq
   field 1 account_id uint32 implicit
 message GetPlayerUidRsp
@@ -411,10 +402,6 @@ enum CommitOutcome
   value 1 COMMIT_OUTCOME_COMMITTED
   value 2 COMMIT_OUTCOME_SUPERSEDED
   value 3 COMMIT_OUTCOME_NOT_PENDING
-enum GateState
-  value 0 GATE_STATE_NONE
-  value 1 GATE_STATE_LIVE
-  value 2 GATE_STATE_DRAINING
 enum HeartbeatResult
   value 0 HEARTBEAT_RESULT_NONE
   value 1 HEARTBEAT_RESULT_KNOWN
