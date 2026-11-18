@@ -226,7 +226,7 @@ impl PlayerProp {
     pub const fn bounds(self) -> Option<(i64, i64)> {
         match self {
             Self::PlayerLevel => Some((1, 60)),
-            Self::WorldLevel | Self::WorldLevelLimit => Some((0, 8)),
+            Self::WorldLevel | Self::WorldLevelLimit => Some((0, 9)),
             Self::MpSettingType => Some((0, 2)),
             Self::Resin => Some((0, 2000)),
             // CONST_VALUE_FORGE_POINT_DAY_LIMIT in 7.2.
@@ -633,6 +633,19 @@ mod tests {
         assert_eq!(prop(world, player, PlayerProp::WorldLevel), 0);
         assert_eq!(prop(world, player, PlayerProp::LastChangeAvatarTime), -3);
         assert_eq!(world.get::<PlayerLevel>(player), Some(&PlayerLevel(60)));
+    }
+
+    #[test]
+    fn world_level_reaches_the_7_2_world_level_nine() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevel, 9);
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevelLimit, 12);
+
+        let world = &harness.world;
+        assert_eq!(prop(world, player, PlayerProp::WorldLevel), 9);
+        assert_eq!(prop(world, player, PlayerProp::WorldLevelLimit), 9);
+        assert_eq!(world.get::<WorldLevel>(player), Some(&WorldLevel(9)));
     }
 
     #[test]
