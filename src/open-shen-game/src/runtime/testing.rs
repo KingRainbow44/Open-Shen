@@ -20,6 +20,7 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
+use super::sessions::ReaderId;
 use super::{
     Route, RuntimeClock, RuntimeConfig, RuntimeEnv, SessionRef, SessionTable, WorldDirectory,
     WorldHandle, WorldKey, run_tunnel_reader,
@@ -112,6 +113,7 @@ pub(crate) struct Link {
 /// The gate end of one tunnel; `events` carries what the game sent.
 pub(crate) struct Gate {
     pub id: ServerId,
+    pub reader: ReaderId,
     pub tx: TunnelTx,
     pub events: mpsc::Receiver<(ServerId, TunnelEvent)>,
     _connector: TunnelConnector,
@@ -141,6 +143,7 @@ impl Link {
         let game_end = within(self.listener.accept()).await.unwrap();
         let gate = Gate {
             id: ServerId::new(id).unwrap(),
+            reader: ReaderId::for_tests(),
             tx,
             events,
             _connector: connector,
@@ -162,6 +165,7 @@ impl Gate {
         SessionRef {
             key: self.key(session),
             tunnel: game_end.tx.clone(),
+            reader: self.reader,
         }
     }
 

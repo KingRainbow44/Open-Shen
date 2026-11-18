@@ -21,6 +21,8 @@ use super::{InboundError, InboundPacket, RuntimeEnv, WorldCx, WorldHandle, World
 pub struct SessionRef {
     pub key: SessionKey,
     pub tunnel: TunnelTx,
+    /// Tells a replacement tunnel's sessions from the old one's, which share the gate id.
+    pub(crate) reader: ReaderId,
 }
 
 impl SessionRef {
@@ -45,10 +47,18 @@ pub enum Route {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ReaderId(u64);
 
+#[cfg(test)]
+impl ReaderId {
+    /// Above any id a test's `SessionTable` hands out.
+    pub(crate) fn for_tests() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1 << 32);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 struct Entry {
     route: Route,
     session: SessionRef,
-    reader: ReaderId,
 }
 
 /// Std lock, never held across an await.
@@ -111,12 +121,11 @@ impl SessionTable {
     }
 
     /// Returns the route of an entry the same key replaced.
-    fn open(&self, session: SessionRef, reader: ReaderId) -> Option<Route> {
+    fn open(&self, session: SessionRef) -> Option<Route> {
         let key = session.key;
         let entry = Entry {
             route: Route::Login,
             session,
-            reader,
         };
         self.write().insert(key, entry).map(|old| old.route)
     }
@@ -128,7 +137,7 @@ impl SessionTable {
     fn close_reader(&self, reader: ReaderId) -> Vec<(SessionKey, Route)> {
         let mut closed = Vec::new();
         self.write().retain(|key, entry| {
-            if entry.reader != reader {
+            if entry.session.reader != reader {
                 return true;
             }
             closed.push((*key, entry.route.clone()));
@@ -206,8 +215,9 @@ impl Reader {
                 let session = SessionRef {
                     key,
                     tunnel: self.tunnel.clone(),
+                    reader: self.id,
                 };
-                if let Some(stale) = self.env.sessions.open(session, self.id) {
+                if let Some(stale) = self.env.sessions.open(session) {
                     self.left(key, stale);
                 }
                 trace!("session {} opened", key.session.get());

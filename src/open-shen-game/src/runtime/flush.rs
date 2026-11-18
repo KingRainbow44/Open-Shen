@@ -7,10 +7,12 @@ use open_shen_types::Uid;
 use tracing::{debug, trace};
 
 use super::SessionRef;
+use super::sessions::ReaderId;
 
-/// One gate's share of a flush: each entry once, with the sessions on that gate it reaches.
+/// One tunnel's share of a flush: each entry once, with the sessions on that tunnel it reaches.
 pub(crate) struct GateBatch {
     pub gate: ServerId,
+    pub reader: ReaderId,
     pub tunnel: TunnelTx,
     pub entries: Vec<(OutFrame, Vec<SessionId>)>,
 }
@@ -40,7 +42,7 @@ pub(crate) fn resolve(attached: &HashMap<Uid, SessionRef>, to: &Recipient) -> Ve
     receivers
 }
 
-/// One batch per gate, entries in outbox order, so each receiver keeps push order.
+/// One batch per tunnel, entries in outbox order, so each receiver keeps push order.
 pub(crate) fn group(attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>) -> Vec<GateBatch> {
     let mut batches: Vec<GateBatch> = Vec::new();
     for entry in entries {
@@ -69,12 +71,15 @@ pub(crate) fn group(attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>)
 }
 
 fn batch_for(batches: &mut Vec<GateBatch>, session: &SessionRef) -> usize {
-    let gate = session.key.gate;
-    if let Some(index) = batches.iter().position(|batch| batch.gate == gate) {
+    if let Some(index) = batches
+        .iter()
+        .position(|batch| batch.reader == session.reader)
+    {
         return index;
     }
     batches.push(GateBatch {
-        gate,
+        gate: session.key.gate,
+        reader: session.reader,
         tunnel: session.tunnel.clone(),
         entries: Vec::new(),
     });
@@ -238,6 +243,33 @@ mod tests {
         assert_eq!(gates, [3, 2]);
         assert_eq!(batches[0].entries.len(), 2);
         assert_eq!(batches[1].entries.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_replacement_tunnel_from_the_same_gate_gets_its_own_batch() {
+        let mut link = Link::new().await;
+        let (old_gate, old_end) = link.gate(2).await;
+        let (mut new_gate, new_end) = link.gate(2).await;
+        new_gate.open(2);
+        let mut attached = HashMap::new();
+        attached.insert(Uid(1), old_gate.session_ref(1, &old_end));
+        attached.insert(Uid(2), new_gate.session_ref(2, &new_end));
+
+        let entries = vec![outbound(Recipient::Player(Uid(2)), time(7))];
+        let batches = group(&attached, entries);
+        assert_eq!(batches.len(), 1);
+        send(batches);
+        match new_gate.next().await {
+            TunnelEvent::Frame { session, body, .. } => {
+                assert_eq!(session, SessionId::new(2).unwrap());
+                let frame = OutFrame::encode(&time(7), ClientSeq::NONE);
+                assert_eq!(body, frame.body);
+            }
+            other => panic!("expected a frame, got {other:?}"),
+        }
+
+        let entries = vec![outbound(Recipient::World { except: None }, time(8))];
+        assert_eq!(group(&attached, entries).len(), 2);
     }
 
     #[tokio::test(start_paused = true)]
