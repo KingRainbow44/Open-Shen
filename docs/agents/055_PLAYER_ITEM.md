@@ -412,12 +412,20 @@ A react system `flush_store`, in `Phase::Player` and ordered after 054's prop fl
 
 `AvatarAddNotify` from a use-on-gain avatar is sent by 056 immediately, so it precedes all of
 these. The order is the official one as far as the call sites show (store change inside
-`addItemBatch`, the hint from `notifyDropHint` afterwards), to verify in-game. Equipment in
-`item_list` is built by `item_proto(world, entity) -> Item` (weapon: level, exp, promote,
-`affix_map` from `skillAffix * 10 + refinement`; reliquary: level, exp, main prop, append ids;
-`is_locked`). `notify_all` (031's burst, after 054) sends `StoreWeightLimitNotify`, then
-`PlayerStoreNotify { item_list, store_type: STORE_PACK, weight_limit }`, then
-`ItemCdGroupTimeNotify`.
+`addItemBatch`, the hint from `notifyDropHint` afterwards), to verify in-game. A new avatar's
+initial weapon is the exception: official `forceAddEquipByAddAvatar` stores it with
+`emplaceItem(.., is_notify)`, which sends its own `StoreItemChangeNotify` at once, before
+`addAvatar` sends `AvatarAddNotify`; `grant_equipment` does the same and adds no hint. Equipment
+in `item_list` is built by `item_proto(world, entity) -> Item` (weapon: level, exp, promote,
+`affix_map` mapping each non-zero `skillAffix` to the refinement, as official `Weapon::toClient`
+does; the `skillAffix * 10 + refinement` ids are the equip affix rows 056's props read;
+reliquary: level, exp, main prop, append ids; `is_locked`). `notify_all` (031's burst, after
+054) sends `StoreWeightLimitNotify { store_type, weight_limit, material_count_limit,
+weapon_count_limit, reliquary_count_limit, furniture_count_limit }` (the soft limits, official
+`notifyMaxWeight`), then `PlayerStoreNotify { item_list, store_type: STORE_PACK, weight_limit }`
+with the items in guid order (official `notifyAllItem`), then `ItemCdGroupTimeNotify`. Official
+`notifyAllData` then also sends `ClosedItemNotify` and `ReliquaryFilterStateNotify`; neither is
+planned yet.
 
 ### Weapon math (`weapon.rs`)
 
@@ -811,7 +819,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `a_worn_food_weapon_is_rejected`, `paying_removes_stacks_and_despawns_equipment`.
 - `notify.rs`: `one_settle_round_sends_one_store_change_with_every_item`,
   `store_change_precedes_delete_and_hint`, `auto_recover_grants_send_no_hint`,
-  `item_proto_affix_map_uses_skill_affix_times_ten_plus_refinement`.
+  `item_proto_affix_map_maps_each_skill_affix_to_the_refinement`.
 - `weapon.rs`: `one_mystic_ore_takes_a_five_star_weapon_from_level_1_to_7_with_50_exp`
   (7.2 golden), `three_mystic_ores_take_a_five_star_weapon_to_level_11_with_1675_exp`,
   `food_weapon_exp_is_base_plus_four_fifths_of_its_total_rounded_up`,
@@ -953,3 +961,24 @@ None.
   Data, plus `destroy_return_material_count`; 7.2 has no `initialLevel`. The material, reliquary,
   furniture and relic prop rows are not added yet: `ItemTables` cannot gain fields until
   world-scene's test pack builds it with `..ItemTables::default()`.
+- [11-18-2026] (13:04:56) M1 slice built test-first in `src/item/`, written into the design above:
+  `equipment.rs` (`Weapon`, `EquipLock`, `EquipInit::Weapon` with `NEW_WEAPON` at level 1,
+  promote 0, refinement 0, `ItemError`, the weapon spawn with a `next_guid` guid and the
+  `initialLockState` 1 lock, `EquipSummary` written at spawn and on `Spawned`), `grant.rs`
+  (`grant_equipment(world, player, item_id, init) -> GrantReport` with `obtained` and `unknown`;
+  no `reason` and no `lost` until something reads them), `notify.rs` (`item_proto` for weapons,
+  `notify_all` at burst rank 400 with `StoreWeightLimitNotify` then `PlayerStoreNotify`, and the
+  immediate `StoreItemChangeNotify` of a grant), `persist.rs` (`ITEMS` with `ItemCompBin.weapons`
+  only; field 1 is kept for the stacks; a weapon id the pack lacks is kept, gets no
+  `EquipSummary` and is never sent; a guid saved twice keeps the first). 056's `obtain` grants
+  and wears the initial weapon through `grant_equipment`. Corrections: the wire `affix_map` is
+  `skillAffix -> refinement`, and the initial weapon's store change precedes `AvatarAddNotify`
+  (both above). Not built: materials, currencies and debt, `classify`, `grant` and the bag
+  checks, `pay`, bag limits as checks (the burst reads the four soft limits straight from
+  `ConstValues`), artifacts, item use, cooldowns and `ItemCdGroupTimeNotify`, expiry, locking
+  and destroy handlers, conversions, weapon upgrade math, `StoreBatch` and `flush_store`,
+  `ItemHistory`, the `ItemsObtained` event, `ClosedItemNotify`, `ReliquaryFilterStateNotify`.
+  Open: official first create locks a relic with `initialLockState` 2 unless the player's
+  auto-unlock option is on; the weapon branch of `Equip::init` did not decompile, so weapons
+  with 2 (most four- and five-stars in 7.2) start unlocked here. In-game checks recorded unticked
+  in `src/item/INDEX.md`.

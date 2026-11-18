@@ -200,12 +200,17 @@ New avatar:
 1. Row from `AvatarExcelConfigData`; missing row is `Unknown` with a `warn!`.
 2. Spawn with `AvatarCore { level: 1, exp: 0, promote_level: 0, born: now }` (a card's
    `ITEM_USE_GAIN_AVATAR` params 2 and 3 can set level and constellations, as Grasscutter reads
-   them), `RosterKind::Formal`, the row's `skillDepotId` as current depot with every skill and the
-   energy skill at level 1 and the inherent proud skills whose `needAvatarPromoteLevel` is 0,
-   the default costume (`AvatarCostumeExcelConfigData.isDefault` for that avatar, else none), wing
+   them), `RosterKind::Formal`, the row's `skillDepotId` as current depot, opened as official
+   `checkOpenSkillDepot` does: the energy skill and each non-zero `skills` entry whose skill row
+   has a `proudSkillGroupId` at level 1 (sub skills get no level), and the inherent proud skills
+   whose `needAvatarPromoteLevel` the promote level reaches, each its group's level 1 row
+   (official `findProudSkillId`). The same opening runs on every `Spawned` (official avatar
+   init), adding what an old save lacks. Then the default costume (`AvatarCostumeExcelConfigData.isDefault` for that avatar, else none), wing
    140001, fetter level 1.
-3. The initial weapon (`initialWeapon`) through `grant_equipment` with reason `ADD_AVATAR`, worn
-   at once, even past the bag limit (the official `forceAddEquipByAddAvatar`).
+3. The initial weapon (`initialWeapon`) through `grant_equipment`, worn at once, even past the
+   bag limit (the official `forceAddEquipByAddAvatar`). Its `StoreItemChangeNotify` goes out at
+   once, before `AvatarAddNotify`, as official. No weapon fails the obtain (`Failed`), as official
+   `addFormalAvatar` does.
 4. Insert into `Roster`, write every shared component (`props::rebuild_all`), send
    `AvatarAddNotify { avatar, is_in_team: false }` from the react system in `Phase::Player`, so
    world-combat's `Added<Avatar>` init in `Phase::World` has run and `WorldAvatarView` can fill
@@ -642,7 +647,8 @@ Player-side rules in `avatar_info` (Starlight (kitkat-multiverse) `Avatar.cs`): 
 is `group * 100 + 1`; `core_proud_skill_level` is the smallest `talent id % 10` among the
 depot's locked talents minus one, or 6 when every talent is unlocked; `skill_map`'s
 `max_charge_count` is the skill row's `maxChargeNum` plus every `ModifySkillPoint` delta for
-that skill (the world fills only the cooldowns).
+that skill (the world fills only the cooldowns). Official `SkillComp::toClient` lists a skill in
+`skill_map` only while it has a cooldown left or a charge delta, so a born avatar's map is empty.
 
 `notify_all` (031, after 055) sends `AvatarDataNotify { avatar_list, owned_costume_list,
 owned_flycloak_list, temp_avatar_guid_list, avatar_team_map, cur_avatar_team_id,
@@ -765,7 +771,8 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
   `inherentProudSkillOpens`, `extraAbilities`, `leaderTalent`, `abilityGroup`), with
   `BinOutput/AbilityGroup` for its `targetAbilities`; the special proud skill list is
   obfuscated (`LHFOOPMJHBN`).
-- `AvatarSkillExcelConfigData` (`proudSkillGroupId`, `abilityName`, `costElemType`),
+- `AvatarSkillExcelConfigData` (`proudSkillGroupId`, `abilityName`, `costElemType`,
+  `costElemVal`, `maxChargeNum`),
   `ProudSkillExcelConfigData` (`proudSkillGroupId`, `level`, `breakLevel`, `costItems`,
   `coinCost`, `openConfig`, `addProps`, `paramList`), `AvatarTalentExcelConfigData`
   (`talentId`, `mainCostItemId`, `mainCostItemCount`, `prevTalent`, `openConfig`, `paramList`).
@@ -1036,3 +1043,21 @@ None.
   `base_props`, official `getMaxElemEnergy`) and `max_charge_num` (`skill_map.max_charge_count`);
   7.2 skill 10019 gives 80 and 1. The other 017 gaps the entry above lists (`qualityType`,
   `candSkillDepotIds`, the depot fields, `characterId` and `isDefault`) are in on the same branch.
+- [11-18-2026] (13:04:56) Skill levels and the initial weapon, built test-first with 055's M1
+  slice, written into the design above: `skill.rs` (`DepotState` with `skill_levels` and
+  `inherent_proud`, `ProudSkillId`, `open_depot` over the 017 depot, skill and proud skill
+  rows; no `talents` field until talents exist), `AvatarDepots.depots` per depot, opened on
+  obtain and on every `Spawned`; `avatar_info` sends `skill_level_map`,
+  `inherent_proud_skill_list` and `equip_guid_list` (by `EquipType`, relics then the weapon, as
+  official `EquipComp::toClient`), and `AvatarSceneInfo` carries the same plus `equip_id_list`
+  and `weapon` (item id, guid, level, promote, affix map; world-scene sets the entity id,
+  `gadget_id` stays 0 since 017's `WeaponRow` has no `gadgetId`); `props.rs` adds `max_energy`
+  (the energy skill's `costElemVal` under its element's max energy prop) to `Base` and writes
+  `PropSources::Equip` from the worn weapon's `weapon_base_props`; `AvatarBin` gains `depots` (8,
+  `DepotBin` 1, 2 and 4, 3 kept for talents) and `weapon_guid` (9), linked with `LinkSlot { owner:
+  avatar guid, index: 6 }`. Deviations: `AvatarEquip` is not built, as 020's `Equipment` holds
+  the entities and the save writes their guids through `SaveCx::guid_of`; the `SaveCx::unresolved`
+  write-back is not built, since `player-core/items` is the same crate and scope and always
+  loads with this tag. `proud_skill_extra_level_map`, `talent_id_list` and
+  `core_proud_skill_level` stay empty and 0, which is what a born avatar carries. Not built:
+  talents, constellations, `extra_levels`, `skill_map`, refinement affix props, relics.
