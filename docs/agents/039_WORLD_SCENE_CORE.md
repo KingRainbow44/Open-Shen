@@ -1060,3 +1060,14 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (02:58:35) 017's rows for this plan are in `open-shen-resources`; that change builds
+  none of this plan's code. `weathers` is keyed by `areaID`, not the `weatherAreaId` the Data
+  section lists: scripts' `SetWeatherAreaState` passes an `areaID` (all 61 ids in the 7.2 scripts,
+  five of them no `weatherAreaId`), 107 `weatherAreaId`s name 224 rows and 126 rows' two ids differ,
+  so a weather area is looked up by `areaID`. `WeatherRow.is_use_default` is read: official keeps
+  such a row on `defaultClimate` and forecasts the rest from `templateName`, which is not read. 7.2
+  scene tag 102 has `isDefaultValid` and a cond; official `isSceneTagValid` turns it on by default
+  without checking the cond, unlike the rule in `tags.rs` above.

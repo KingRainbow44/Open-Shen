@@ -4,10 +4,13 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, Lang, NameKind, NameMatch, PackDir, PackError, PathHash, ResourcePack, ResourcesConfig,
-    ScenePointKind,
+    Area, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash, ResourcePack,
+    ResourcesConfig, ScenePointKind, WorldAreaType,
 };
-use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
+use open_shen_types::{
+    AvatarId, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, PointId, RewardId, SceneId,
+    SceneType,
+};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -195,6 +198,69 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         NameMatch::One(10000901)
     );
     assert_eq!(resources.path_hashes().len(), 2);
+    assert_fixture_player_rows(resources);
+    assert_fixture_scene_rows(resources);
+}
+
+fn assert_fixture_scene_rows(resources: &ResourcePack) {
+    let scene = resources.scene();
+    let dungeon = scene.scenes.get(SceneId(1001)).unwrap();
+    assert_eq!(dungeon.scene_type, SceneType::Dungeon);
+    assert_eq!(dungeon.subtype, "SCENE_SUB_TYPE_PERSISTENT_DUNGEON");
+    let area = scene.world_areas.get(2201).unwrap();
+    assert_eq!(area.scene_id, SceneId(3));
+    assert_eq!(area.area_type, WorldAreaType::Level2);
+    assert_eq!((area.area_id1, area.area_id2), (4, 2));
+    assert_eq!(scene.scene_tags.get(101).unwrap().cond.len(), 1);
+    let default_with_cond = scene.scene_tags.get(102).unwrap();
+    assert!(default_with_cond.is_default_valid);
+    assert_eq!(default_with_cond.cond.len(), 1);
+    assert_eq!(default_with_cond.cond[0].param2, 1);
+    let level_tag = scene.level_tags.get(5).unwrap();
+    assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
+    assert_eq!(
+        scene.weathers.get(11).unwrap().gadget_id,
+        GadgetId(70990001)
+    );
+    assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
+}
+
+fn assert_fixture_player_rows(resources: &ResourcePack) {
+    let avatar = resources.avatar();
+    assert_eq!(
+        avatar.player_levels.get(2).unwrap().reward_id,
+        RewardId(200002)
+    );
+    assert_eq!(avatar.player_levels.get(2).unwrap().unlock_world_level, 1);
+    assert_eq!(avatar.player_levels.get(3).unwrap().expedition_limit_add, 1);
+    let opened = avatar.open_states.get(1).unwrap();
+    assert!(opened.default_state && opened.cond.is_empty());
+    let by_level = avatar.open_states.get(2).unwrap();
+    assert!(by_level.allow_client_open);
+    assert_eq!(by_level.cond.len(), 1);
+    assert_eq!(by_level.cond[0].cond_type, OpenStateCondType::PlayerLevel);
+    assert_eq!(
+        avatar.level_locks.get(0).unwrap().player_level_upper_limit,
+        2
+    );
+    assert_eq!(
+        avatar.level_locks.get(2).unwrap().unlock_main_quest_id,
+        MainQuestId(901)
+    );
+    assert_eq!(
+        avatar.profile_pictures.get(1).unwrap().unlock_param,
+        10000901
+    );
+    let overflow = avatar.overflow_transforms.get(ItemId(105)).unwrap();
+    assert_eq!(overflow.transform_base_count, 2);
+    assert_eq!(
+        overflow.transform_results,
+        [ItemCount {
+            item: ItemId(205),
+            count: 3
+        }]
+    );
+    assert!(avatar.hero_entities.contains(AvatarId(10000901)));
 }
 
 #[test]
@@ -358,4 +424,137 @@ fn the_real_pack_loads_without_errors() {
         Some("BinOutput/Quest/7022.json")
     );
     assert!(!scripts.is_empty());
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_player_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let avatar = resources.avatar();
+    assert_eq!(avatar.player_levels.len(), 60);
+    assert_eq!(
+        avatar.player_levels.get(59).unwrap().reward_id,
+        RewardId(200059)
+    );
+    assert_eq!(avatar.player_levels.get(1).unwrap().reward_id, RewardId(0));
+    let world_level_unlocks: Vec<(u32, u32)> = avatar
+        .player_levels
+        .iter()
+        .filter(|row| row.unlock_world_level != 0)
+        .map(|row| (row.level, row.unlock_world_level))
+        .collect();
+    assert_eq!(
+        world_level_unlocks,
+        [
+            (20, 1),
+            (25, 2),
+            (30, 3),
+            (35, 4),
+            (40, 5),
+            (45, 6),
+            (50, 7),
+            (55, 8),
+            (58, 9)
+        ]
+    );
+    let expedition_levels: Vec<u32> = avatar
+        .player_levels
+        .iter()
+        .filter(|row| row.expedition_limit_add == 1)
+        .map(|row| row.level)
+        .collect();
+    assert_eq!(expedition_levels, [26, 31, 36]);
+    assert_eq!(avatar.open_states.len(), 710);
+    let with_conds = avatar.open_states.iter().filter(|row| !row.cond.is_empty());
+    assert_eq!(with_conds.count(), 154);
+    assert!(avatar.open_states.get(3).unwrap().default_state);
+    let quest_gated = avatar.open_states.get(31).unwrap();
+    assert_eq!(quest_gated.cond.len(), 1);
+    assert_eq!(quest_gated.cond[0].cond_type, OpenStateCondType::Quest);
+    assert_eq!(quest_gated.cond[0].param, 2010001);
+    assert!(avatar.open_states.get(1).unwrap().allow_client_open);
+    assert_eq!(avatar.level_locks.len(), 10);
+    assert_eq!(
+        avatar.level_locks.get(0).unwrap().player_level_upper_limit,
+        20
+    );
+    let world_level_7 = avatar.level_locks.get(7).unwrap();
+    assert_eq!(world_level_7.player_level_upper_limit, 55);
+    assert_eq!(world_level_7.unlock_player_level, 50);
+    assert_eq!(world_level_7.unlock_main_quest_id, MainQuestId(25011));
+    assert_eq!(avatar.profile_pictures.len(), 191);
+    assert_eq!(
+        avatar.profile_pictures.get(11).unwrap().unlock_param,
+        200501
+    );
+    let overflow = avatar.overflow_transforms.get(ItemId(102)).unwrap();
+    assert_eq!(overflow.transform_base_count, 1);
+    assert_eq!(
+        overflow.transform_results,
+        [ItemCount {
+            item: ItemId(202),
+            count: 10
+        }]
+    );
+    let heroes: Vec<AvatarId> = avatar
+        .hero_entities
+        .iter()
+        .map(|row| row.avatar_id)
+        .collect();
+    assert_eq!(heroes, [AvatarId(10000005), AvatarId(10000007)]);
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_scene_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scene = resources.scene();
+    assert_eq!(scene.scenes.len(), 2431);
+    assert_eq!(
+        scene.scenes.get(SceneId(3)).unwrap().scene_type,
+        SceneType::World
+    );
+    let unknown = scene
+        .scenes
+        .iter()
+        .filter(|row| row.scene_type == SceneType::Unknown);
+    assert_eq!(unknown.count(), 37);
+    let with_subtype = scene.scenes.iter().filter(|row| !row.subtype.is_empty());
+    assert_eq!(with_subtype.count(), 36);
+    assert_eq!(scene.world_areas.len(), 597);
+    let mondstadt = scene.world_areas.get(1100).unwrap();
+    assert_eq!(mondstadt.scene_id, SceneId(3));
+    assert_eq!(mondstadt.area_type, WorldAreaType::Level1);
+    assert_eq!(mondstadt.area_id1, 1);
+    assert_eq!(scene.scene_tags.len(), 1236);
+    let with_conds = scene.scene_tags.iter().filter(|row| !row.cond.is_empty());
+    assert_eq!(with_conds.count(), 8);
+    assert_eq!(
+        scene.scene_tags.get(101).unwrap().cond[0].cond_type,
+        "SCENE_TAG_COND_TYPE_SPECIFIC_ACTIVITY_OPEN"
+    );
+    assert_eq!(scene.level_tags.len(), 352);
+    let level_tag = scene.level_tags.get(5).unwrap();
+    assert_eq!(level_tag.scene_id, SceneId(9));
+    assert_eq!(level_tag.add_scene_tag_id_list, [1021, 1026, 1082]);
+    assert_eq!(level_tag.load_dynamic_group_list, [GroupId(199004045)]);
+    assert_eq!(scene.weathers.len(), 1961);
+    let sunny = scene.weathers.get(1).unwrap();
+    assert_eq!(sunny.weather_area_id, 1);
+    assert_eq!(sunny.scene_id, SceneId(3));
+    assert_eq!(sunny.gadget_id, GadgetId(70020001));
+    assert_eq!(sunny.default_climate, "CLIMATE_SUNNY");
+    assert!(sunny.is_default_valid);
+    assert_eq!(sunny.priority, 100);
+    assert!(sunny.is_use_default);
+    let fixed = scene.weathers.iter().filter(|row| row.is_use_default);
+    assert_eq!(fixed.count(), 1276);
 }

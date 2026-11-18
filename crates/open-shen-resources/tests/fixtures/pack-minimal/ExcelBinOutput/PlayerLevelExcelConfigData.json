@@ -1,5 +1,5 @@
 [
   { "level": 1, "exp": 100 },
-  { "level": 2, "exp": 200 },
-  { "level": 3 }
+  { "level": 2, "exp": 200, "rewardId": 200002, "unlockWorldLevel": 1 },
+  { "level": 3, "rewardId": 200003, "expeditionLimitAdd": 1 }
 ]

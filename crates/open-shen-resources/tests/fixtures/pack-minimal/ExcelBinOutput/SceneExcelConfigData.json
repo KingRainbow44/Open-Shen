@@ -1,1 +1,8 @@
-[{ "id": 3, "type": "SCENE_WORLD" }, { "id": 1001, "type": "SCENE_DUNGEON" }]
+[
+  { "id": 3, "type": "SCENE_WORLD" },
+  {
+    "id": 1001,
+    "type": "SCENE_DUNGEON",
+    "subtype": "SCENE_SUB_TYPE_PERSISTENT_DUNGEON"
+  }
+]

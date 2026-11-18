@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use open_shen_types::{FightProp, SceneId, WeaponType};
+use open_shen_types::{FightProp, SceneId, SceneType, WeaponType};
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
@@ -11,8 +11,13 @@ use crate::excel::avatar::{
     AvatarSkillRow,
 };
 use crate::excel::item::ConstValues;
-use crate::excel::player::{OpenStateRow, PlayerLevelRow};
-use crate::excel::scene::SceneRow;
+use crate::excel::player::{
+    AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
+    PlayerLevelRow, ProfilePictureRow,
+};
+use crate::excel::scene::{
+    LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+};
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
@@ -78,12 +83,20 @@ const AVATAR_CURVE_EXCEL: &str = "ExcelBinOutput/AvatarCurveExcelConfigData.json
 const AVATAR_PROMOTE_EXCEL: &str = "ExcelBinOutput/AvatarPromoteExcelConfigData.json";
 const PLAYER_LEVEL_EXCEL: &str = "ExcelBinOutput/PlayerLevelExcelConfigData.json";
 const OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OpenStateConfigData.json";
+const PLAYER_LEVEL_LOCK_EXCEL: &str = "ExcelBinOutput/PlayerLevelLockExcelConfigData.json";
+const PROFILE_PICTURE_EXCEL: &str = "ExcelBinOutput/ProfilePictureExcelConfigData.json";
+const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelConfigData.json";
+const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
+const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
+const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
+const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
+const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 
 #[derive(Debug, Default)]
@@ -98,6 +111,13 @@ pub struct AvatarTables {
     pub player_levels: Table<PlayerLevelRow>,
     pub open_states: Table<OpenStateRow>,
     pub costumes: Table<AvatarCostumeRow>,
+    /// Keyed by world level, 0 included.
+    pub level_locks: Table<LevelLockRow>,
+    pub profile_pictures: Table<ProfilePictureRow>,
+    /// Keyed by the item whose overflow it converts.
+    pub overflow_transforms: Table<OverflowTransformRow>,
+    /// The two main character avatars a new player picks between.
+    pub hero_entities: Table<AvatarHeroEntityRow>,
 }
 
 #[derive(Debug, Default)]
@@ -118,6 +138,11 @@ pub struct ItemTables {
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
+    pub world_areas: Table<WorldAreaRow>,
+    pub scene_tags: Table<SceneTagRow>,
+    pub level_tags: Table<LevelTagRow>,
+    /// Keyed by `area_id`; one `weather_area_id` can name several rows.
+    pub weathers: Table<WeatherRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -184,6 +209,21 @@ const AVATAR_UNKNOWN: &[UnknownField<AvatarRow>] = &[
 const AVATAR_PROMOTE_UNKNOWN: &[UnknownField<AvatarPromoteRow>] =
     &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
 
+const OPEN_STATE_UNKNOWN: &[UnknownField<OpenStateRow>] = &[("cond.condType", |row| {
+    row.cond
+        .iter()
+        .filter(|cond| cond.cond_type == OpenStateCondType::Unknown)
+        .count()
+})];
+
+const SCENE_UNKNOWN: &[UnknownField<SceneRow>] = &[("type", |row| {
+    usize::from(row.scene_type == SceneType::Unknown)
+})];
+
+const WORLD_AREA_UNKNOWN: &[UnknownField<WorldAreaRow>] = &[("areaType", |row| {
+    usize::from(row.area_type == WorldAreaType::Unknown)
+})];
+
 const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
     row.weapon_prop
         .iter()
@@ -201,6 +241,8 @@ impl AvatarTables {
         warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN);
         let promotes: Vec<AvatarPromoteRow> = load.rows(AVATAR_PROMOTE_EXCEL);
         warn_unknown(AVATAR_PROMOTE_EXCEL, &promotes, AVATAR_PROMOTE_UNKNOWN);
+        let open_states: Vec<OpenStateRow> = load.rows(OPEN_STATE_EXCEL);
+        warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN);
         let tables = Self {
             avatars: load.table(AVATAR_EXCEL, avatars),
             skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
@@ -208,8 +250,12 @@ impl AvatarTables {
             curves: load.read_table(AVATAR_CURVE_EXCEL),
             promotes: MultiTable::from_rows(AVATAR_PROMOTE_EXCEL, promotes),
             player_levels: load.read_table(PLAYER_LEVEL_EXCEL),
-            open_states: load.read_table(OPEN_STATE_EXCEL),
+            open_states: load.table(OPEN_STATE_EXCEL, open_states),
             costumes: load.read_table(AVATAR_COSTUME_EXCEL),
+            level_locks: load.read_table(PLAYER_LEVEL_LOCK_EXCEL),
+            profile_pictures: load.read_table(PROFILE_PICTURE_EXCEL),
+            overflow_transforms: load.read_table(OVERFLOW_TRANSFORM_EXCEL),
+            hero_entities: load.read_table(AVATAR_HERO_ENTITY_EXCEL),
         };
         load.finish(tables)
     }
@@ -224,6 +270,10 @@ impl AvatarTables {
             self.player_levels.len(),
             self.open_states.len(),
             self.costumes.len(),
+            self.level_locks.len(),
+            self.profile_pictures.len(),
+            self.overflow_transforms.len(),
+            self.hero_entities.len(),
         ]
     }
 }
@@ -268,7 +318,15 @@ impl ItemTables {
 impl SceneTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
-        let scenes = load.read_table(SCENE_EXCEL);
+        let scene_rows: Vec<SceneRow> = load.rows(SCENE_EXCEL);
+        warn_unknown(SCENE_EXCEL, &scene_rows, SCENE_UNKNOWN);
+        let scenes = load.table(SCENE_EXCEL, scene_rows);
+        let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
+        warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
+        let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
+        let scene_tags = load.read_table(SCENE_TAG_EXCEL);
+        let level_tags = load.read_table(LEVEL_TAG_EXCEL);
+        let weathers = load.read_table(WEATHER_EXCEL);
         let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
@@ -293,12 +351,26 @@ impl SceneTables {
             warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
         }
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
-        load.finish(Self { scenes, points })
+        load.finish(Self {
+            scenes,
+            points,
+            world_areas,
+            scene_tags,
+            level_tags,
+            weathers,
+        })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         let points = self.points.values().map(|file| file.points.len()).sum();
-        vec![self.scenes.len(), points]
+        vec![
+            self.scenes.len(),
+            points,
+            self.world_areas.len(),
+            self.scene_tags.len(),
+            self.level_tags.len(),
+            self.weathers.len(),
+        ]
     }
 }
 
@@ -339,6 +411,28 @@ mod tests {
                 AVATAR_PROMOTE_UNKNOWN
             ),
             [("addProps.propType", 2)]
+        );
+        let open_states: Vec<OpenStateRow> = parse(
+            r#"[{"id": 1, "cond": [{"condType": "OPEN_STATE_COND_NEW"}, {},
+                                   {"condType": "OPEN_STATE_COND_QUEST"}]},
+                {"id": 2, "cond": [{"condType": "OPEN_STATE_COND_ALSO_NEW"}]}]"#,
+        );
+        assert_eq!(
+            warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN),
+            [("cond.condType", 2)]
+        );
+        let scenes: Vec<SceneRow> =
+            parse(r#"[{"id": 3, "type": "SCENE_WORLD"}, {"id": 7, "type": "SCENE_HALL_WORLD"}]"#);
+        assert_eq!(
+            warn_unknown(SCENE_EXCEL, &scenes, SCENE_UNKNOWN),
+            [("type", 1)]
+        );
+        let world_areas: Vec<WorldAreaRow> = parse(
+            r#"[{"id": 1, "areaType": "LEVEL_3"}, {"id": 2, "areaType": "LEVEL_1"}, {"id": 3}]"#,
+        );
+        assert_eq!(
+            warn_unknown(WORLD_AREA_EXCEL, &world_areas, WORLD_AREA_UNKNOWN),
+            [("areaType", 1)]
         );
         assert_eq!(
             warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN),

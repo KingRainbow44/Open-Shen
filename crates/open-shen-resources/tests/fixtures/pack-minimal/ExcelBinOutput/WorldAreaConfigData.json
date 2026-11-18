@@ -1,0 +1,4 @@
+[
+  { "id": 2200, "sceneID": 3, "areaType": "LEVEL_1", "areaID1": 4 },
+  { "id": 2201, "sceneID": 3, "areaType": "LEVEL_2", "areaID1": 4, "areaID2": 2 }
+]

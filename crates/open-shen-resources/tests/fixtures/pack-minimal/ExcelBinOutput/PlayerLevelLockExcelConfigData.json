@@ -1,0 +1,5 @@
+[
+  { "playerLevelUpperLimit": 2 },
+  { "playerLevelUpperLimit": 3, "unlockPlayerLevel": 2, "worldLevel": 1 },
+  { "playerLevelUpperLimit": 3, "unlockMainQuestId": 901, "worldLevel": 2 }
+]

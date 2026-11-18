@@ -14,4 +14,5 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   points, `Index/PathHash.json` with the two binout files it names, and `Index/Names/EN.json`; no
   copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
-  of broken copies, and the ignored real pack test that needs `OPEN_SHEN_TEST_PACK`.
+  of broken copies, and the ignored real pack tests (load, 7.2 player and scene row goldens) that
+  need `OPEN_SHEN_TEST_PACK`.
