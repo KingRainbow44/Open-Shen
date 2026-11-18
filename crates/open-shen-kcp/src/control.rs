@@ -55,7 +55,7 @@ pub(crate) struct Control {
     out: Vec<u8>,
     check_code_mismatches: u64,
     outside_window: u64,
-    bad_length: u64,
+    push_too_long: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -110,7 +110,7 @@ impl Control {
             out: Vec::new(),
             check_code_mismatches: 0,
             outside_window: 0,
-            bad_length: 0,
+            push_too_long: 0,
         }
     }
 
@@ -127,7 +127,7 @@ impl Control {
         let mut rest = datagram;
         while rest.len() >= form.header_len() {
             let (decoded, tail) = segment::decode(rest, form).expect("datagram validated above");
-            self.apply(decoded, &mut max_ack);
+            self.apply(decoded, form, &mut max_ack);
             rest = tail;
         }
         if let Some(sn) = max_ack {
@@ -303,8 +303,8 @@ impl Control {
         std::mem::take(&mut self.outside_window)
     }
 
-    pub fn take_bad_length(&mut self) -> u64 {
-        std::mem::take(&mut self.bad_length)
+    pub fn take_push_too_long(&mut self) -> u64 {
+        std::mem::take(&mut self.push_too_long)
     }
 
     fn validate(&self, datagram: &[u8], form: HeaderForm) -> Result<(), Rejection> {
@@ -326,7 +326,7 @@ impl Control {
         }
     }
 
-    fn apply(&mut self, decoded: Decoded<'_>, max_ack: &mut Option<u32>) {
+    fn apply(&mut self, decoded: Decoded<'_>, form: HeaderForm, max_ack: &mut Option<u32>) {
         let Decoded {
             header,
             check,
@@ -348,8 +348,10 @@ impl Control {
                 }
             }
             Command::Push => {
-                if self.cap_push_length && data.len() > self.mtu {
-                    self.bad_length += 1;
+                // The client's mss, not ours: a `Plain` client fills `mtu - 28` bytes.
+                let client_mss = self.mtu.saturating_sub(form.header_len());
+                if self.cap_push_length && data.len() > client_mss {
+                    self.push_too_long += 1;
                     return;
                 }
                 let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
@@ -776,6 +778,10 @@ mod tests {
     }
 
     fn push_with(sn: u32, wnd: u16, una: u32, data: &[u8]) -> Vec<u8> {
+        push_in(HeaderForm::Checked, sn, wnd, una, data)
+    }
+
+    fn push_in(form: HeaderForm, sn: u32, wnd: u16, una: u32, data: &[u8]) -> Vec<u8> {
         let header = SegmentHeader {
             conv: CONV,
             token: TOKEN,
@@ -787,7 +793,7 @@ mod tests {
             una,
         };
         let mut datagram = Vec::new();
-        header.encode(HeaderForm::Checked, data, &mut datagram);
+        header.encode(form, data, &mut datagram);
         datagram
     }
 
@@ -806,7 +812,7 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_is_accepted_with_the_cap_off() {
+    fn push_longer_than_the_mss_is_accepted_with_the_cap_off() {
         let config = KcpConfig {
             mtu: 100,
             ..KcpConfig::default()
@@ -817,7 +823,8 @@ mod tests {
         assert_eq!(server.rcv_nxt, 1);
     }
 
-    fn capped_at_one_hundred() -> Control {
+    /// An mss of 68.
+    fn capped_at_a_one_hundred_byte_mtu() -> Control {
         let config = KcpConfig {
             mtu: 100,
             cap_push_length: true,
@@ -829,36 +836,50 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_is_skipped_and_the_rest_of_the_datagram_applies() {
-        let mut server = capped_at_one_hundred();
+    fn push_longer_than_the_mss_is_skipped_and_its_wnd_and_una_still_apply() {
+        let mut server = capped_at_a_one_hundred_byte_mtu();
         server.send(b"reply").unwrap();
         flushed(&mut server);
-        let oversized = push_with(1, 7, 1, &[2; 101]);
-        let datagram = [push(0, &[1; 100]), push(2, b"ok"), oversized].concat();
+        let oversized = push_with(1, 7, 1, &[2; 69]);
+        let datagram = [push(0, &[1; 68]), push(2, b"ok"), oversized].concat();
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.acks, [(0, 0), (2, 0)]);
-        assert_eq!(server.take_bad_length(), 1);
-        assert_eq!(server.take_bad_length(), 0);
+        assert_eq!(server.take_push_too_long(), 1);
+        assert_eq!(server.take_push_too_long(), 0);
         assert_eq!(server.rmt_wnd, 7);
         assert!(server.snd_buf.is_empty());
         assert_eq!(server.rcv_buf.len(), 1);
-        assert_eq!(received(&mut server), [vec![1; 100]]);
+        assert_eq!(received(&mut server), [vec![1; 68]]);
     }
 
     #[test]
-    fn push_longer_than_the_mtu_and_outside_the_window_counts_only_as_bad_length() {
-        let mut server = capped_at_one_hundred();
-        assert_eq!(server.input(&push(256, &[2; 101])), Ok(()));
-        assert_eq!(server.take_bad_length(), 1);
+    fn plain_client_full_push_of_mtu_less_28_passes_the_cap() {
+        let mut server = capped_at_a_one_hundred_byte_mtu();
+        let datagram = [
+            push_in(HeaderForm::Plain, 0, 256, 0, &[1; 72]),
+            push_in(HeaderForm::Plain, 1, 256, 0, &[2; 73]),
+        ]
+        .concat();
+        assert_eq!(server.input(&datagram), Ok(()));
+        assert_eq!(server.form(), Some(HeaderForm::Plain));
+        assert_eq!(server.take_push_too_long(), 1);
+        assert_eq!(received(&mut server), [vec![1; 72]]);
+    }
+
+    #[test]
+    fn push_longer_than_the_mss_and_outside_the_window_counts_only_as_push_too_long() {
+        let mut server = capped_at_a_one_hundred_byte_mtu();
+        assert_eq!(server.input(&push(256, &[2; 69])), Ok(()));
+        assert_eq!(server.take_push_too_long(), 1);
         assert_eq!(server.take_outside_window(), 0);
     }
 
     #[test]
-    fn push_longer_than_the_mtu_with_a_wrong_check_code_counts_only_as_bad_length() {
-        let mut server = capped_at_one_hundred();
-        let datagram = with_wrong_check(push(0, &[2; 101]));
+    fn push_longer_than_the_mss_with_a_wrong_check_code_counts_only_as_push_too_long() {
+        let mut server = capped_at_a_one_hundred_byte_mtu();
+        let datagram = with_wrong_check(push(0, &[2; 69]));
         assert_eq!(server.input(&datagram), Ok(()));
-        assert_eq!(server.take_bad_length(), 1);
+        assert_eq!(server.take_push_too_long(), 1);
         assert_eq!(server.take_check_code_mismatches(), 0);
     }
 

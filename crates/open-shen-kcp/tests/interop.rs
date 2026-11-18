@@ -47,9 +47,13 @@ struct Link {
 
 impl Link {
     fn new(form: HeaderForm) -> Self {
+        Self::with_config(form, KcpConfig::default())
+    }
+
+    fn with_config(form: HeaderForm, config: KcpConfig) -> Self {
         let epoch = Instant::now();
         let rng = StdRng::seed_from_u64(11);
-        let mut server = KcpServer::new(KcpConfig::default(), epoch, rng);
+        let mut server = KcpServer::new(config, epoch, rng);
         let connect = Handshake::Connect {
             token: 0,
             data: CONNECT_DATA,
@@ -144,6 +148,27 @@ fn ys_kcp_checked_output_is_accepted_and_reassembled() {
         link.server.stats(link.conv).unwrap().form,
         Some(HeaderForm::Checked)
     );
+    assert!(
+        link.server
+            .rejections()
+            .iter()
+            .all(|&(_, count)| count == 0)
+    );
+}
+
+#[test]
+fn ys_kcp_plain_full_segments_pass_the_push_cap() {
+    let config = KcpConfig {
+        cap_push_length: true,
+        ..KcpConfig::default()
+    };
+    let mut link = Link::with_config(HeaderForm::Plain, config);
+    let messages = [message(5, 3000)];
+    link.client.send(&messages[0]).unwrap();
+    link.client.flush().unwrap();
+    let datagrams = link.wire.take();
+    link.deliver(10, &datagrams);
+    assert_eq!(link.server_messages(), messages);
     assert!(
         link.server
             .rejections()

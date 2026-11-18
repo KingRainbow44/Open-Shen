@@ -67,6 +67,7 @@ pub enum CloseCause {
     Idle,
     DeadLink, // dead for `DEAD_LINK_GRACE_MS` without the late ack arriving
     WaitSndMax,
+    Evicted, // a pending session closed for a new connect, `evict_oldest_pending` on
     Local(CloseReason),
 }
 
@@ -263,8 +264,9 @@ impl KcpServer {
 
     /// Unanswered when refused, so a scanner learns nothing.
     fn connect(&mut self, now: Instant, from: SocketAddr, token: u32, data: u32) {
+        let sessions_full = self.sessions.len() >= self.config.max_sessions;
         if self.accepting == Accepting::No
-            || self.sessions.len() >= self.config.max_sessions
+            || (sessions_full && self.oldest_evictable_pending().is_none())
             || !self.take_connect_budget(now, from.ip())
         {
             return;
@@ -275,12 +277,15 @@ impl KcpServer {
             self.queue_frame(from, Handshake::Establish { conv, token, data });
             return;
         }
-        if self
+        let pending_full = self
             .config
             .max_pending_sessions
-            .is_some_and(|max| self.pending.len() >= max)
-        {
-            return;
+            .is_some_and(|max| self.pending.len() >= max);
+        if sessions_full || pending_full {
+            let Some(oldest) = self.oldest_evictable_pending() else {
+                return;
+            };
+            self.remove(oldest, CloseCause::Evicted);
         }
         let conv = self.random_conv();
         let token = Token::new(token).unwrap_or_else(|| self.random_token());
@@ -299,6 +304,21 @@ impl KcpServer {
         debug_span!("session", conv = conv.get()).in_scope(|| debug!("connected from {from}"));
         self.events
             .push_back(KcpEvent::Connected { conv, peer: from });
+    }
+
+    /// None with `evict_oldest_pending` off; a lingering session keeps its own close reason.
+    fn oldest_evictable_pending(&self) -> Option<Conv> {
+        if !self.config.evict_oldest_pending {
+            return None;
+        }
+        // O(n) in the pending count; a pending session's `last_input` is its connect time.
+        let evictable = self
+            .pending
+            .values()
+            .filter(|&conv| self.sessions[conv].linger.is_none());
+        evictable
+            .min_by_key(|&conv| (self.sessions[conv].last_input, *conv))
+            .copied()
     }
 
     fn take_connect_budget(&mut self, now: Instant, ip: IpAddr) -> bool {
@@ -380,7 +400,7 @@ impl KcpServer {
                 Rejection::OutsideWindow,
                 session.control.take_outside_window(),
             ),
-            (Rejection::BadLength, session.control.take_bad_length()),
+            (Rejection::PushTooLong, session.control.take_push_too_long()),
         ];
         for (rejection, segments) in flagged {
             count_segments(&mut self.rejections, rejection, segments, from);
@@ -461,7 +481,7 @@ impl CloseCause {
     fn disconnect_reason(self) -> Option<CloseReason> {
         match self {
             Self::Peer { .. } => None,
-            Self::Idle | Self::DeadLink => Some(CloseReason::Timeout),
+            Self::Idle | Self::DeadLink | Self::Evicted => Some(CloseReason::Timeout),
             Self::WaitSndMax => Some(CloseReason::WaitSndMax),
             Self::Local(reason) => Some(reason),
         }
@@ -504,6 +524,7 @@ mod tests {
 
     const A: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 5000);
     const B: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 6000);
+    const C: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 3)), 7000);
 
     struct Harness {
         server: KcpServer,
@@ -1079,7 +1100,7 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_counts_as_bad_length_with_the_cap_on() {
+    fn push_longer_than_the_mss_counts_as_push_too_long_with_the_cap_on() {
         let mut harness = Harness::with(KcpConfig {
             cap_push_length: true,
             ..KcpConfig::default()
@@ -1097,9 +1118,10 @@ mod tests {
             una: 0,
         };
         let mut datagram = sent(&mut client, b"hello").remove(0);
-        header.encode(HeaderForm::Checked, &[0; 1201], &mut datagram);
+        header.encode(HeaderForm::Checked, &[0; 1169], &mut datagram);
         harness.deliver(10, A, &[datagram]);
-        assert_eq!(harness.rejected(Rejection::BadLength), 1);
+        assert_eq!(harness.rejected(Rejection::PushTooLong), 1);
+        assert_eq!(harness.rejected(Rejection::BadLength), 0);
         let message = KcpEvent::Message {
             conv,
             message: b"hello".to_vec(),
@@ -1135,5 +1157,129 @@ mod tests {
         harness.transmits();
         harness.connect(B);
         assert_eq!(harness.server.len(), 2);
+    }
+
+    #[test]
+    fn full_pending_table_evicts_the_oldest_pending_session_for_a_new_connect() {
+        let mut harness = Harness::with(KcpConfig {
+            max_pending_sessions: Some(2),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        harness.send_connect(0, A, 0, CONNECT_DATA);
+        harness.send_connect(10, B, 0, CONNECT_DATA);
+        harness.transmits();
+        harness.events();
+        let (oldest, newer) = (harness.server.pending[&A], harness.server.pending[&B]);
+        harness.send_connect(20, C, 0, CONNECT_DATA);
+        let transmits = harness.transmits();
+        assert_eq!(transmits[0].to, A);
+        let timeout = CloseReason::Timeout.code();
+        assert_eq!(disconnect_code(&transmits[..1]), Some(timeout));
+        assert_eq!(transmits[1].to, C);
+        let events = harness.events();
+        assert_eq!(events[0], closed(oldest, CloseCause::Evicted));
+        assert!(matches!(events[1], KcpEvent::Connected { peer: C, .. }));
+        assert!(harness.server.stats(newer).is_some());
+        assert_eq!(harness.server.len(), 2);
+    }
+
+    #[test]
+    fn eviction_skips_sessions_that_have_sent_a_segment() {
+        let mut harness = Harness::with(KcpConfig {
+            max_pending_sessions: Some(1),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        let (active, mut client) = harness.connected_client(A);
+        harness.deliver(10, A, &sent(&mut client, b"here"));
+        harness.send_connect(20, B, 0, CONNECT_DATA);
+        let pending = harness.server.pending[&B];
+        harness.send_connect(30, C, 0, CONNECT_DATA);
+        harness.transmits();
+        let closes: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter(|event| matches!(event, KcpEvent::Closed { .. }))
+            .collect();
+        assert_eq!(closes, [closed(pending, CloseCause::Evicted)]);
+        assert!(harness.server.stats(active).is_some());
+        assert_eq!(harness.server.len(), 2);
+    }
+
+    #[test]
+    fn eviction_never_lets_a_connect_past_a_zero_pending_cap() {
+        let mut harness = Harness::with(KcpConfig {
+            max_pending_sessions: Some(0),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        harness.send_connect(0, A, 0, CONNECT_DATA);
+        assert!(harness.transmits().is_empty());
+        assert!(harness.server.is_empty());
+    }
+
+    #[test]
+    fn eviction_frees_a_slot_in_a_full_session_table() {
+        let mut harness = Harness::with(KcpConfig {
+            max_sessions: 3,
+            max_pending_sessions: Some(2),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        let (active, mut client) = harness.connected_client(A);
+        harness.deliver(10, A, &sent(&mut client, b"here"));
+        harness.send_connect(20, B, 0, CONNECT_DATA);
+        harness.send_connect(30, C, 0, CONNECT_DATA);
+        let (oldest, newer) = (harness.server.pending[&B], harness.server.pending[&C]);
+        harness.transmits();
+        harness.events();
+        let fourth = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 4)), 8000);
+        harness.send_connect(40, fourth, 0, CONNECT_DATA);
+        let events = harness.events();
+        assert_eq!(events[0], closed(oldest, CloseCause::Evicted));
+        assert!(matches!(events[1], KcpEvent::Connected { peer, .. } if peer == fourth));
+        assert!(harness.server.stats(active).is_some());
+        assert!(harness.server.stats(newer).is_some());
+        assert_eq!(harness.server.len(), 3);
+    }
+
+    #[test]
+    fn full_session_table_of_established_sessions_still_drops_connects_with_eviction_on() {
+        let mut harness = Harness::with(KcpConfig {
+            max_sessions: 1,
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        let (active, mut client) = harness.connected_client(A);
+        harness.deliver(10, A, &sent(&mut client, b"here"));
+        harness.transmits();
+        harness.send_connect(20, B, 0, CONNECT_DATA);
+        assert!(harness.transmits().is_empty());
+        assert!(harness.server.stats(active).is_some());
+        assert_eq!(harness.server.len(), 1);
+    }
+
+    #[test]
+    fn eviction_skips_a_lingering_pending_session() {
+        let mut harness = Harness::with(KcpConfig {
+            max_pending_sessions: Some(1),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        let (lingering, _) = harness.connect(A);
+        let reason = CloseReason::ServerShutdown;
+        harness
+            .server
+            .close_after_flush(lingering, reason, harness.at(5000));
+        harness.events();
+        harness.send_connect(10, B, 0, CONNECT_DATA);
+        assert!(harness.transmits().is_empty());
+        assert!(harness.events().is_empty());
+        harness.update(20);
+        assert_eq!(
+            harness.events(),
+            [closed(lingering, CloseCause::Local(reason))]
+        );
     }
 }
