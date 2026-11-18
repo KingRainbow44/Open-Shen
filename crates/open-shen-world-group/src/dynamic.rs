@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, SceneId, Uid};
 
 use crate::error::GroupError;
-use crate::group::{GroupIndex, GroupKey};
+use crate::group::{Group, GroupIndex, GroupKey, GroupLife};
 use crate::load::{GroupReload, UnloadReason, reload_scene, unload_group};
 use open_shen_world_scene::scene::scene_entity;
 
@@ -41,10 +41,17 @@ pub fn register_dynamic_group(
     let Some(scene_entity) = scene_entity(world, scene) else {
         return Ok(());
     };
-    let loaded = world.resource::<GroupIndex>().get(GroupKey {
-        scene: scene_entity,
-        group,
-    });
+    let loaded = world
+        .resource::<GroupIndex>()
+        .get(GroupKey {
+            scene: scene_entity,
+            group,
+        })
+        .filter(|loaded| {
+            world
+                .get::<Group>(*loaded)
+                .is_some_and(|held| held.life == GroupLife::Active)
+        });
     match (loaded, suite) {
         (Some(loaded), Some(suite)) => {
             crate::suite::set_suite(world, loaded, suite, crate::suite::ChestRecords::Keep)?;

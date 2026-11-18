@@ -7,7 +7,7 @@ use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{ChunkKey, ScriptEvent};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
-use open_shen_types::{GroupId, Uid, UnixMillis, Vec2};
+use open_shen_types::{GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
@@ -485,6 +485,21 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     world.despawn(group);
     drop_unused_chunk(world, key.group);
     debug!("group {} of scene {scene_id} unloaded", key.group);
+    if wanted_again(world, key, scene_id) {
+        reload_scene(world, key.scene);
+    }
+}
+
+/// Checks made while it was unloading counted it as loaded, so nothing else reloads it.
+fn wanted_again(world: &World, key: GroupKey, scene_id: SceneId) -> bool {
+    let replaces = scene_groups(world, key.scene)
+        .is_some_and(|groups| groups.replaces.contains_key(&key.group));
+    let wanted = world
+        .resource::<GroupReload>()
+        .0
+        .get(&key.scene)
+        .is_some_and(|record| record.wanted.contains(&key.group));
+    replaces || wanted || world.resource::<DynamicGroups>().holds(scene_id, key.group)
 }
 
 fn drop_unused_chunk(world: &mut World, group: GroupId) {
@@ -812,6 +827,41 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
             (replaced[0].new, replaced[0].old.clone()),
             (GroupId(11), vec![GroupId(10)])
         );
+    }
+
+    #[test]
+    fn a_dynamic_group_unregistered_and_registered_at_once_stays_loaded() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, PLAIN)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        harness.settle();
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3));
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), Some(1)).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [3]);
+    }
+
+    #[test]
+    fn unregistering_a_replacing_group_brings_the_replaced_one_back() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [11]);
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11));
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [10]);
     }
 
     #[test]
