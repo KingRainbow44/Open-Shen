@@ -9,6 +9,7 @@ message AvatarBin
   field 7 depot_id uint32 implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
+  field 7 choose_avatar_guid fixed64 implicit
 message BasicCompBin
   field 1 profile ProfileBin implicit
   field 2 props map<uint32,int64> repeated

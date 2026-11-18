@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 
-use super::{AvatarCore, AvatarDepots};
+use super::{AvatarCore, AvatarDepots, ChooseAvatar};
 use crate::proto::{AvatarBin, AvatarCompBin};
 
 pub const AVATARS: PersistEntry = PersistEntry {
@@ -16,7 +16,9 @@ pub const AVATARS: PersistEntry = PersistEntry {
 };
 
 fn changed(cx: &DirtyCx) -> bool {
-    changed_on_objects::<AvatarCore>(cx) || changed_on_objects::<AvatarDepots>(cx)
+    changed_on_objects::<AvatarCore>(cx)
+        || changed_on_objects::<AvatarDepots>(cx)
+        || changed_on_root::<ChooseAvatar>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -24,8 +26,13 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .objects()
         .filter_map(|(guid, object)| avatar_to_bin(guid, object))
         .collect();
+    let choose = cx
+        .root()
+        .get::<ChooseAvatar>()
+        .map_or(0, |choose| choose.0.0);
     AvatarCompBin {
         avatars,
+        choose_avatar_guid: choose,
         ..Default::default()
     }
     .encode(out);
@@ -54,6 +61,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 current: SkillDepotId(avatar.depot_id),
             },
         ));
+    }
+    if bin.choose_avatar_guid != 0 {
+        let root = cx.root();
+        let choose = ChooseAvatar(Guid(bin.choose_avatar_guid));
+        cx.world().entity_mut(root).insert(choose);
     }
     Ok(())
 }
@@ -130,6 +142,8 @@ mod tests {
             born: NOW,
         };
         harness.world.entity_mut(aether).insert(core);
+        let choose = ChooseAvatar(Guid::new(UID, 1));
+        harness.world.entity_mut(player).insert(choose);
 
         let envelope = harness.snapshot();
         let restored = Harness::restored(&envelope, NOW, false);
@@ -149,6 +163,8 @@ mod tests {
             world.get::<ObjectGuid>(other),
             Some(&ObjectGuid(Guid::new(UID, 2)))
         );
+        let choose = world.get::<ChooseAvatar>(restored.player);
+        assert_eq!(choose, Some(&ChooseAvatar(Guid::new(UID, 1))));
     }
 
     #[test]

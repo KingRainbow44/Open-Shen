@@ -52,6 +52,8 @@ message ResinRecordBin {
 // The `player-core/avatars` part.
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
+  // 2 to 6 are kept for the wardrobe, trial gear and weapon skins.
+  fixed64 choose_avatar_guid = 7;
 }
 
 message AvatarBin {

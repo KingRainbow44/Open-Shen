@@ -32,6 +32,10 @@ pub struct AvatarDepots {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster(BTreeMap<AvatarId, Entity>);
 
+/// Player entity: the official `choose_avatar_guid`, set once at born and never moved.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChooseAvatar(pub Guid);
+
 pub fn by_id(world: &World, player: Entity, avatar_id: AvatarId) -> Option<Entity> {
     world.get::<Roster>(player)?.0.get(&avatar_id).copied()
 }
@@ -48,6 +52,10 @@ pub fn count(world: &World, player: Entity) -> usize {
     world
         .get::<Roster>(player)
         .map_or(0, |roster| roster.0.len())
+}
+
+pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
+    world.get::<ChooseAvatar>(player).map(|choose| choose.0)
 }
 
 pub(crate) fn register(registrar: &mut Registrar) {

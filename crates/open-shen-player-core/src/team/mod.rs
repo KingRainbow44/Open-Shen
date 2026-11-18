@@ -77,21 +77,17 @@ fn init_world(world: &mut World, _: &WorldInit) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ActionReasonType;
-
     use super::*;
-    use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
+    use crate::avatar::by_id;
+    use crate::basic::set_born_data;
     use crate::basic::testing::{AETHER, Harness};
 
     pub(super) fn born(harness: &mut Harness) -> Guid {
         let player = harness.player;
-        let reason = ActionReasonType::INIT_AVATAR;
-        let outcome = obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
-        let ObtainOutcome::Created { guid } = outcome else {
-            panic!("no avatar: {outcome:?}");
-        };
-        init_first_team(&mut harness.world, player, guid);
-        guid
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        harness.sent();
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        harness.world.get::<ObjectGuid>(aether).unwrap().0
     }
 
     #[test]

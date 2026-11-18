@@ -4,7 +4,7 @@ use open_shen_types::AvatarId;
 
 use super::audit::AuditKind;
 use super::profile::{self, NameLimits, check_nickname};
-use crate::avatar::{self, AddNotify, ObtainOutcome};
+use crate::avatar::{self, AddNotify, ChooseAvatar, ObtainOutcome};
 use crate::team;
 
 /// The official order: no avatar yet, the nickname checks, then one of the hero avatar ids.
@@ -40,6 +40,7 @@ pub fn set_born_data(
     let ObtainOutcome::Created { guid } = outcome else {
         return Err(Retcode::AVATAR_ID_ERROR);
     };
+    world.entity_mut(player).insert(ChooseAvatar(guid));
     team::init_first_team(world, player, guid);
     profile::set_text(world, player, AuditKind::Nickname, nickname.trim());
     Ok(())
@@ -99,6 +100,7 @@ mod tests {
         let teams = world.get::<Teams>(player).unwrap();
         assert_eq!(teams.presets[&TeamId::FIRST].avatars, [guid]);
         assert_eq!(world.get::<ActiveTeam>(player).unwrap().current, lumine);
+        assert_eq!(avatar::choose_avatar(world, player), Some(guid));
         assert_eq!(world.get::<Profile>(player).unwrap().nickname, "Lumine");
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert_eq!(kinds, [MessageKind::PlayerNicknameNotify]);

@@ -31,10 +31,7 @@ pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotif
         })
         .collect();
     out.cur_avatar_team_id = teams.current.0;
-    out.choose_avatar_guid = world
-        .get::<ActiveTeam>(player)
-        .and_then(|team| world.get::<ObjectGuid>(team.current))
-        .map_or(0, |guid| guid.0.0);
+    out.choose_avatar_guid = avatar::choose_avatar(world, player).map_or(0, |guid| guid.0);
 }
 
 fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {
@@ -248,6 +245,21 @@ mod tests {
         let data = avatar::avatar_data_notify(world, player);
         let first = &data.avatar_team_map[&TeamId::FIRST.0];
         assert_eq!(first.avatar_guid_list, [traveler_guid.0]);
+    }
+
+    #[test]
+    fn choose_avatar_guid_stays_the_born_avatar_after_a_switch() {
+        let mut harness = Harness::spawned();
+        let traveler_guid = born(&mut harness);
+        obtain_into_first_team(&mut harness, OTHER_AVATAR);
+        let player = harness.player;
+        let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        assert_eq!(
+            harness.world.get::<ActiveTeam>(player).unwrap().current,
+            other
+        );
+        let data = avatar::avatar_data_notify(&harness.world, player);
+        assert_eq!(data.choose_avatar_guid, traveler_guid.0);
     }
 
     #[test]
