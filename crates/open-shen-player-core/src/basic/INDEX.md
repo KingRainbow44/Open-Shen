@@ -27,9 +27,10 @@ daily reset, registration time, guids, the login burst and the save entry.
     adventure rank and world level.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `set`.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
-- `profile.rs`: `Profile`, `HeadImage`, `Birthday`, `NameLimits`, `ProfileError`,
-  `check_nickname`, `check_signature`, name card unlocks, the `PlayerCard` rebuild, and the
-  name, signature, name card, birthday and name card list handlers.
+- `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
+  signature checks, name cards, the `PlayerCard` rebuild and the profile handlers.
+  - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
+    worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop`,
