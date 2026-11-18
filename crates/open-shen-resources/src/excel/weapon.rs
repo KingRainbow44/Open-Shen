@@ -8,8 +8,20 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct WeaponRow {
     pub id: ItemId,
+    /// Star rarity, 1 to 5.
+    pub rank_level: u32,
+    pub weapon_base_exp: u32,
     pub weapon_promote_id: u32,
     pub weapon_prop: Vec<WeaponProp>,
+    /// 0 slots kept, as the dump has them.
+    pub skill_affix: Vec<u32>,
+    /// Mora per refinement step, indexed by the current refinement.
+    pub awaken_costs: Vec<u32>,
+    pub awaken_material: ItemId,
+    pub initial_lock_state: u32,
+    /// Pairs with `destroy_return_material_count` by position.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `{"propType": "FIGHT_PROP_BASE_ATTACK", "initValue": 23.245, "type": "GROW_CURVE_ATTACK_101"}`.

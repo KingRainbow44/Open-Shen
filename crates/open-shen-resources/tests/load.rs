@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash, ResourcePack,
-    ResourcesConfig, ScenePointKind, WorldAreaType,
+    Area, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType,
+    ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, PointId, RewardId, SceneId,
-    SceneType,
+    AvatarId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, PointId,
+    RewardId, SceneId, SceneType, SkillDepotId, SkillId,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -200,6 +200,86 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(resources.path_hashes().len(), 2);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
+    assert_fixture_avatar_rows(resources);
+    assert_fixture_weapon_rows(resources);
+}
+
+fn assert_fixture_avatar_rows(resources: &ResourcePack) {
+    let avatar = resources.avatar();
+    let traveller = avatar.avatars.get(AvatarId(10000901)).unwrap();
+    assert_eq!(traveller.quality_type, QualityType::Orange);
+    assert_eq!(traveller.cand_skill_depot_ids, [SkillDepotId(901)]);
+    assert_eq!(traveller.charge_efficiency, 1.0);
+    assert_eq!(traveller.avatar_promote_reward_level_list, [1, 3]);
+    assert_eq!(
+        traveller.avatar_promote_reward_id_list,
+        [RewardId(990011), RewardId(990013)]
+    );
+    let depot = avatar.skill_depots.get(SkillDepotId(901)).unwrap();
+    assert_eq!(
+        depot.skills,
+        [SkillId(90101), SkillId(90102), SkillId(0), SkillId(0)]
+    );
+    assert_eq!(depot.sub_skills, [SkillId(90103)]);
+    assert_eq!(depot.energy_skill, SkillId(90104));
+    assert_eq!(depot.talents, [9011, 9012, 0, 0, 0, 0]);
+    assert_eq!(depot.inherent_proud_skill_opens.len(), 1);
+    assert_eq!(
+        depot.inherent_proud_skill_opens[0].proud_skill_group_id,
+        9921
+    );
+    assert!(depot.extra_abilities.is_empty());
+    assert_eq!(depot.leader_talent, 9911);
+    assert_eq!(depot.skill_depot_ability_group, "Fixture_AbilityGroup");
+    let skill = avatar.skills.get(SkillId(90102)).unwrap();
+    assert_eq!(skill.proud_skill_group_id, 9902);
+    assert_eq!(skill.ability_name, "Fixture_ElementalArt");
+    assert_eq!(skill.max_charge_num, 2);
+    assert_eq!(skill.cost_elem_val, 0.0);
+    let burst = avatar.skills.get(SkillId(90104)).unwrap();
+    assert_eq!(burst.cost_elem_type, ElementType::Wind);
+    assert_eq!(burst.cost_elem_val, 60.0);
+    assert_eq!(burst.max_charge_num, 1);
+    assert_eq!(avatar.skills.get(SkillId(90101)).unwrap().max_charge_num, 0);
+    let costume = avatar.costumes.get(290101).unwrap();
+    assert_eq!(costume.character_id, AvatarId(10000901));
+    assert_eq!(costume.item_id, ItemId(349001));
+    assert!(!costume.is_default);
+    assert!(avatar.costumes.get(290100).unwrap().is_default);
+    let first = avatar.proud_skills.get(990201).unwrap();
+    assert!(first.cost_items.is_empty() && first.add_props.is_empty());
+    let second = avatar.proud_skills.get(990202).unwrap();
+    assert_eq!((second.proud_skill_group_id, second.level), (9902, 2));
+    assert_eq!(second.break_level, 1);
+    assert_eq!(second.coin_cost, 1500);
+    assert_eq!(
+        second.cost_items,
+        [ItemCount {
+            item: ItemId(104301),
+            count: 2
+        }]
+    );
+    assert_eq!(second.add_props[0].prop_type, FightProp::AttackPercent);
+    assert_eq!(second.open_config, "Fixture_SkillUpgrade");
+    assert_eq!(second.param_list, [1.25, 0.0]);
+    let talent = avatar.talents.get(9012).unwrap();
+    assert_eq!(talent.main_cost_item_id, ItemId(1901));
+    assert_eq!(talent.main_cost_item_count, 1);
+    assert_eq!(talent.prev_talent, 9011);
+    assert_eq!(talent.open_config, "Fixture_Constellation_2");
+    assert_eq!(avatar.talents.get(9011).unwrap().param_list, [0.5, 0.0]);
+}
+
+fn assert_fixture_weapon_rows(resources: &ResourcePack) {
+    let weapon = resources.weapon().weapons.get(ItemId(11901)).unwrap();
+    assert_eq!(weapon.rank_level, 4);
+    assert_eq!(weapon.weapon_base_exp, 700);
+    assert_eq!(weapon.skill_affix, [119011, 0]);
+    assert_eq!(weapon.awaken_costs, [100, 200, 300, 400]);
+    assert_eq!(weapon.awaken_material, ItemId(219001));
+    assert_eq!(weapon.initial_lock_state, 1);
+    assert_eq!(weapon.destroy_return_material, [ItemId(104011)]);
+    assert_eq!(weapon.destroy_return_material_count, [2]);
 }
 
 fn assert_fixture_scene_rows(resources: &ResourcePack) {
@@ -223,6 +303,29 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
         GadgetId(70990001)
     );
     assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
+    assert_eq!(scene.vision.len(), 2);
+    let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
+    assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
+}
+
+#[test]
+fn a_pack_without_the_vision_overlay_loads_it_empty() {
+    let pack = TempPack::new("no-vision", &[("Server/VisionLevel.json", None)]);
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().vision.is_empty());
+}
+
+#[test]
+fn a_vision_overlay_with_a_typo_fails_the_load() {
+    let typo = r#"[{"level": "VISION_LEVEL_NORMAL", "gridWidht": 25, "range": 75}]"#;
+    let pack = TempPack::new("vision-typo", &[("Server/VisionLevel.json", Some(typo))]);
+
+    let errors = pack.load_areas(&[Area::Scene]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(error_path(&errors[0]), "Server/VisionLevel.json");
 }
 
 fn assert_fixture_player_rows(resources: &ResourcePack) {
@@ -557,4 +660,190 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(sunny.is_use_default);
     let fixed = scene.weathers.iter().filter(|row| row.is_use_default);
     assert_eq!(fixed.count(), 1276);
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_avatar_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let avatar = resources.avatar();
+    let five_star = avatar.avatars.iter().filter(|row| {
+        matches!(
+            row.quality_type,
+            QualityType::Orange | QualityType::OrangeSp
+        )
+    });
+    assert_eq!(five_star.count(), 89);
+    let ayaka = avatar.avatars.get(AvatarId(10000002)).unwrap();
+    assert_eq!(ayaka.quality_type, QualityType::Orange);
+    assert_eq!(ayaka.charge_efficiency, 1.0);
+    assert_eq!(ayaka.avatar_promote_reward_level_list, [1, 3, 5]);
+    assert_eq!(
+        ayaka.avatar_promote_reward_id_list,
+        [RewardId(900021), RewardId(900023), RewardId(900025)]
+    );
+    let traveller = avatar.avatars.get(AvatarId(10000005)).unwrap();
+    assert_eq!(traveller.cand_skill_depot_ids.len(), 8);
+    assert_eq!(traveller.cand_skill_depot_ids[3], SkillDepotId(504));
+    assert_eq!(avatar.skill_depots.len(), 171);
+    let depot = avatar.skill_depots.get(SkillDepotId(201)).unwrap();
+    assert_eq!(
+        depot.skills,
+        [SkillId(10024), SkillId(10018), SkillId(10013), SkillId(0)]
+    );
+    assert_eq!(depot.sub_skills.len(), 7);
+    assert_eq!(depot.energy_skill, SkillId(10019));
+    assert_eq!(depot.talents, [21, 22, 23, 24, 25, 26]);
+    let opens: Vec<(u32, u32)> = depot
+        .inherent_proud_skill_opens
+        .iter()
+        .map(|open| (open.proud_skill_group_id, open.need_avatar_promote_level))
+        .collect();
+    assert_eq!(opens, [(221, 1), (222, 4), (223, 0)]);
+    assert_eq!(depot.leader_talent, 211);
+    let opens: usize = avatar
+        .skill_depots
+        .iter()
+        .map(|row| row.inherent_proud_skill_opens.len())
+        .sum();
+    assert_eq!(opens, 477);
+    assert!(
+        avatar
+            .skill_depots
+            .iter()
+            .all(|row| row.extra_abilities.is_empty())
+    );
+    assert_eq!(
+        avatar
+            .skill_depots
+            .get(SkillDepotId(504))
+            .unwrap()
+            .skill_depot_ability_group,
+        "Avatar_Player_AbilityGroup_Boy_Wind"
+    );
+    assert_eq!(
+        avatar.skill_depots.get(SkillDepotId(10501)).unwrap().skills,
+        [SkillId(30501), SkillId(30502), SkillId(0), SkillId(30506)]
+    );
+    assert_eq!(
+        avatar
+            .skills
+            .get(SkillId(10018))
+            .unwrap()
+            .proud_skill_group_id,
+        232
+    );
+    let burst = avatar.skills.get(SkillId(10019)).unwrap();
+    assert_eq!(burst.cost_elem_type, ElementType::Ice);
+    assert_eq!(burst.proud_skill_group_id, 239);
+    assert_eq!(burst.cost_elem_val, 80.0);
+    assert_eq!(burst.max_charge_num, 1);
+    let with_element = avatar
+        .skills
+        .iter()
+        .filter(|row| row.cost_elem_type != ElementType::None);
+    assert_eq!(with_element.count(), 158);
+    assert_eq!(avatar.costumes.len(), 164);
+    assert_eq!(
+        avatar.costumes.iter().filter(|row| row.is_default).count(),
+        134
+    );
+    let fruhling = avatar.costumes.get(200201).unwrap();
+    assert_eq!(fruhling.character_id, AvatarId(10000002));
+    assert_eq!(fruhling.item_id, ItemId(340010));
+    assert!(avatar.costumes.get(200200).unwrap().is_default);
+    assert_eq!(avatar.proud_skills.len(), 6371);
+    let upgrade = avatar.proud_skills.get(23202).unwrap();
+    assert_eq!((upgrade.proud_skill_group_id, upgrade.level), (232, 2));
+    assert_eq!(upgrade.break_level, 2);
+    assert_eq!(upgrade.coin_cost, 12500);
+    assert_eq!(
+        upgrade.cost_items,
+        [
+            ItemCount {
+                item: ItemId(104323),
+                count: 3
+            },
+            ItemCount {
+                item: ItemId(112044),
+                count: 6
+            }
+        ]
+    );
+    assert!(upgrade.add_props.is_empty());
+    assert_eq!(upgrade.open_config, "Ayaka_SkillUpgrade_2");
+    assert_eq!(upgrade.param_list[..2], [2.5714, 10.0]);
+    let passive = avatar.proud_skills.get(252201).unwrap();
+    assert_eq!(passive.add_props.len(), 1);
+    assert_eq!(passive.add_props[0].prop_type, FightProp::WaterAddHurt);
+    assert_eq!(passive.add_props[0].value, 0.2);
+    assert_eq!(avatar.talents.len(), 774);
+    let talent = avatar.talents.get(22).unwrap();
+    assert_eq!(talent.main_cost_item_id, ItemId(1102));
+    assert_eq!(talent.main_cost_item_count, 1);
+    assert_eq!(talent.prev_talent, 21);
+    assert_eq!(talent.open_config, "Ayaka_Constellation_2");
+    assert_eq!(
+        avatar.talents.get(21).unwrap().param_list[..3],
+        [0.5, 0.3, 0.1]
+    );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_weapon_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Weapon]).unwrap();
+
+    let weapons = &resources.weapon().weapons;
+    assert_eq!(weapons.iter().filter(|row| row.rank_level == 5).count(), 91);
+    let dull = weapons.get(ItemId(11101)).unwrap();
+    assert_eq!(dull.rank_level, 1);
+    assert_eq!(dull.weapon_base_exp, 600);
+    assert_eq!(dull.skill_affix, [0, 0]);
+    assert!(dull.awaken_costs.is_empty());
+    assert_eq!(dull.destroy_return_material, [ItemId(104011)]);
+    assert_eq!(dull.destroy_return_material_count, [1]);
+    let five_star = weapons.get(ItemId(11509)).unwrap();
+    assert_eq!(five_star.skill_affix, [111509, 0]);
+    assert_eq!(five_star.awaken_costs, [2000, 4000, 8000, 16000]);
+    assert_eq!(five_star.initial_lock_state, 1);
+    assert_eq!(
+        weapons.get(ItemId(11413)).unwrap().awaken_material,
+        ItemId(200103)
+    );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_vision_rows_match_the_seed() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let vision = &resources.scene().vision;
+    let seed = [
+        ("VISION_LEVEL_NORMAL", 20, 80),
+        ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+        ("VISION_LEVEL_REMOTE", 250, 1000),
+        ("VISION_LEVEL_SUPER", 1000, 4000),
+        ("VISION_LEVEL_NEARBY", 20, 40),
+        ("VISION_LEVEL_SUPER_NEARBY", 20, 20),
+    ];
+    assert_eq!(vision.len(), seed.len());
+    for (level, grid_width_m, range_m) in seed {
+        let row = vision.get(level).unwrap();
+        assert_eq!(
+            (row.grid_width_m, row.range_m),
+            (grid_width_m, range_m),
+            "{level}"
+        );
+    }
 }

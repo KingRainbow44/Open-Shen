@@ -1,0 +1,4 @@
+[
+  { "level": "VISION_LEVEL_NORMAL", "gridWidth": 25, "range": 75 },
+  { "level": "VISION_LEVEL_REMOTE", "gridWidth": 200, "range": 900 }
+]

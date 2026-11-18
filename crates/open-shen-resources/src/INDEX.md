@@ -18,11 +18,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
-- `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote and costume rows; `AddProp`,
-  `CurveInfo`, `PropGrowCurve`.
+- `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote, costume, proud skill and talent
+  rows; `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing) and
   `SpeedLimits`.
-- `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values.
+- `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
+  `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
@@ -54,4 +55,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   then prefix lookup; rows of an unknown kind are dropped.
 - `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
   `read_scripts`, file reads and listings that refuse paths leaving the pack root.
+- `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
+  level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
+  none.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.

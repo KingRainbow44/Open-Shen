@@ -949,3 +949,7 @@ None.
   `TribalReputation` rows' `virtualItemId`, as 069 treats them, instead of a fixed 319 to 324.
 - [11-17-2026] (23:53:49) Follow-up: `WeaponRow.rank_level` (`rankLevel`) is 024's to add to
   017; this plan only reads it.
+- [11-18-2026] (04:11:55) 017 agent: `WeaponRow` carries `rank_level` and every weapon field under
+  Data, plus `destroy_return_material_count`; 7.2 has no `initialLevel`. The material, reliquary,
+  furniture and relic prop rows are not added yet: `ItemTables` cannot gain fields until
+  world-scene's test pack builds it with `..ItemTables::default()`.

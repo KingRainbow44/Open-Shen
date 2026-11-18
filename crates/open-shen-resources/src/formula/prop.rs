@@ -195,6 +195,7 @@ mod tests {
                     ..WeaponProp::default()
                 },
             ],
+            ..WeaponRow::default()
         };
         let promote = WeaponPromoteRow {
             weapon_promote_id: 11501,

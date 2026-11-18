@@ -1,1 +1,5 @@
-[{ "id": 90101 }, { "id": 90102 }]
+[
+  { "id": 90101 },
+  { "id": 90102, "proudSkillGroupId": 9902, "abilityName": "Fixture_ElementalArt", "maxChargeNum": 2 },
+  { "id": 90104, "proudSkillGroupId": 9904, "costElemType": "Wind", "costElemVal": 60.0, "maxChargeNum": 1 }
+]

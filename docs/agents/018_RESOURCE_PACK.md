@@ -831,3 +831,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   rebuilt pack and zip differ from the last build only by those 4 renames (same bytes), their
   index entries (952 `file_name`, 30 `name_map`), `built_at` and `report.json`. Both forms pass
   016's `the_real_pack_loads_without_errors`.
+- [11-18-2026] (04:11:55) 017 agent, in `Open-Shen-Resources`: `VisionLevel` is seeded in
+  `overlay/common/` with the six `visionOptions` rows of Grasscutter's and AstaPS's
+  `ConfigContainer.java` (they agree), its provenance and licence notices in `overlay/README.md`.
+  Now that 017's `VisionRow` names its key, the build keys `VisionLevel` rows by `level` and every
+  other table by `id`, as SPEC.md rule 3 says; the open question on the `id` stand-in stays open for
+  the other tables. 2 tool tests (one replacing the `id`-only one), 63 in all; tool gate passes. The
+  7.2.0 pack and zip are rebuilt with `Server/VisionLevel.json`.

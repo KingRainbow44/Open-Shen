@@ -1,1 +1,13 @@
-[{ "id": 901 }]
+[
+  {
+    "id": 901,
+    "skills": [90101, 90102, 0, 0],
+    "subSkills": [90103],
+    "energySkill": 90104,
+    "talents": [9011, 9012, 0, 0, 0, 0],
+    "inherentProudSkillOpens": [{ "needAvatarPromoteLevel": 1, "proudSkillGroupId": 9921 }, {}, {}, {}, {}],
+    "extraAbilities": ["", "", ""],
+    "leaderTalent": 9911,
+    "skillDepotAbilityGroup": "Fixture_AbilityGroup"
+  }
+]

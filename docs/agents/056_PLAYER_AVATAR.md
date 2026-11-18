@@ -1004,6 +1004,10 @@ None.
   `AvatarCostumeRow` has no `characterId` or `isDefault`); `RosterKind`, `by_guid`,
   `AvatarFashion`, `Wardrobe`, `AvatarFetter`, `WorldAvatarView`, and everything M4 and later.
   In-game checks recorded unticked in `src/avatar/INDEX.md`.
+- [11-18-2026] (04:11:55) 017 agent: the avatar, depot, skill, costume, proud skill and talent rows
+  under Data are in `open-shen-resources` (`AvatarTables.proud_skills`, `.talents`). The ability
+  group is 7.2's `skillDepotAbilityGroup`, read as `skill_depot_ability_group`; depot id lists keep
+  their 0 slots, so match a requested skill or talent against non-zero entries only.
 - [11-18-2026] (04:29:15) Review fixes on the M1 slice, written into the design above. Built: avatars whose
   id the pack lacks are left out of `Roster`, so `by_id`, the new `by_guid`, `count`, the notifies
   and 057's teams skip them while the save keeps them; a repeated avatar id keeps the lower guid;
@@ -1027,3 +1031,8 @@ None.
   sources, `GrantedAbilities`, `GrantedTalents` and `WorldAvatarView`. 017 gaps this plan needs,
   besides the depot fields: `qualityType` and `candSkillDepotIds` on `AvatarExcelConfigData`, and
   `characterId` and `isDefault` on the costume rows.
+- [11-18-2026] (11:57:58) 017 agent: the Data section above omits two skill columns the design
+  reads, now in 017 as `AvatarSkillRow.cost_elem_val` (the energy skill's max energy for
+  `base_props`, official `getMaxElemEnergy`) and `max_charge_num` (`skill_map.max_charge_count`);
+  7.2 skill 10019 gives 80 and 1. The other 017 gaps the entry above lists (`qualityType`,
+  `candSkillDepotIds`, the depot fields, `characterId` and `isDefault`) are in on the same branch.

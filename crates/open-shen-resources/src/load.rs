@@ -282,6 +282,7 @@ mod tests {
                 [901, 902]
                     .map(|id| AvatarSkillDepotRow {
                         id: SkillDepotId(id),
+                        ..AvatarSkillDepotRow::default()
                     })
                     .into(),
             )
