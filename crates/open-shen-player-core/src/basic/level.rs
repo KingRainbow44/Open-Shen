@@ -1,4 +1,5 @@
 use open_shen_resources::{PlayerLevelRow, Table};
+use tracing::warn;
 
 /// One exp gain walked over the level table.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,7 +30,10 @@ pub fn apply_exp(
             break;
         }
         if !table.contains(level + 1) {
-            exp = u64::from(row.exp);
+            warn!(
+                "no player level {} in the table; exp stays at {level}",
+                level + 1
+            );
             break;
         }
         exp -= u64::from(row.exp);
@@ -128,6 +132,16 @@ mod tests {
             apply_exp(&table, 59, 40_000, u32::MAX, 60),
             step(60, 0, spilled, false)
         );
+    }
+
+    #[test]
+    fn a_gap_in_the_table_stops_the_walk_and_keeps_the_exp() {
+        let rows = [(1, 375), (2, 500), (3, 625), (5, 10_000), (6, 0)]
+            .into_iter()
+            .map(|(level, exp)| PlayerLevelRow { level, exp })
+            .collect();
+        let table = Table::from_rows("PlayerLevelExcelConfigData.json", rows).unwrap();
+        assert_eq!(apply_exp(&table, 3, 0, 700, 6), step(3, 700, 0, false));
     }
 
     #[test]
