@@ -325,14 +325,18 @@ pub struct RegisteredCommand<'a> { pub info: &'a CommandInfo, pub servers: Vec<S
     any other kind sending a non-empty list gets it ignored with a `warn!`.
   - New id for that kind: insert, `ServerUp`.
   - Same id and incarnation: refresh endpoints and `last_seen` (a retry), no change emitted.
-  - Same id, new incarnation: the old incarnation is treated as dead (a restart is far more
+  - Same id, higher incarnation: the old incarnation is treated as dead (a restart is far more
     likely than a duplicate id); emit `ServerDown { reason: Restarted }` for the old one, purging
     its players and homes, then `ServerUp` for the new one. Log `warn!` naming both
     incarnations, so a real duplicate id shows up as repeated restarts in the log.
-- `heartbeat(sender)`: unknown id gives `Unknown` (the sender re-registers); known id with an
-  older incarnation gives `Superseded` (the sender shuts itself down rather than leave two
-  processes fighting over one id, see presence); otherwise
-  record load and state, reset `optimistic`, `Known`.
+  - Same id, lower incarnation: the sender started before the registered process (011:
+    incarnations are time-ordered), so node keeps the registered entry, changes nothing and still
+    answers `SUCC`; the sender's first heartbeat gets `Superseded` and it stops (human). This is
+    the node restart case where an old process and its replacement both re-register.
+- `heartbeat(sender)`: unknown id gives `Unknown` (the sender re-registers); known id with a
+  lower incarnation than the registered one gives `Superseded` (the sender shuts itself down
+  rather than leave two processes fighting over one id, see presence); otherwise record load and
+  state, reset `optimistic`, `Known`.
 - `expire(now)`: servers whose `last_seen` is older than `server_ttl` (15 s) go down with
   `HeartbeatMissed`. Pending logins past their deadline are rolled back. `Recovering` whose
   `until` has passed becomes `Serving` with `RecoveryFinished`.
@@ -436,7 +440,8 @@ import path (029, 035): an `Online`, `SaveWait` or `Pending` entry refuses with
 and `SUCC`. A second hold extends it. `expire(now)` drops passed holds.
 
 Locating, for pushes and co-op applies: `R.node.player.locate` takes a list of uids and returns
-the entries it has. Node never forwards a push itself.
+the entries it has, a `Pending` one as `PLAYER_PRESENCE_PENDING` (human). Node never forwards a
+push itself.
 
 ### Command table
 
@@ -466,8 +471,9 @@ and drops it with the record when the game goes down.
    agent, accepted) and refuses logins with `Recovering`; the gate shows the client a retry. Every
    other operation works.
 2. It publishes `R.node.started`. Every presence client re-registers when it sees a new node
-   incarnation, either from that topic or from a heartbeat answered `Unknown`.
-3. Each game, on `PresenceEvent::NodeRestarted`, sends `ReannounceReq` with every player it holds
+   incarnation on that topic, or on any heartbeat answered `Unknown`.
+3. Each game, on `PresenceEvent::NodeRestarted` (a node restart, or node expiring this server
+   past `server_ttl`), sends `ReannounceReq` with every player it holds
    (Online and SaveWait, with epochs and gate sessions) and every home it hosts, in chunks of at
    most 1000 players.
 4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch. If an entry
@@ -475,7 +481,9 @@ and drops it with the record when the game goes down.
    loser's uids come back in `conflicting_players`; that game kicks them with
    `CloseReason::ServerRelogin`. When the announcer wins over another live game, that game is not
    the one replied to, so node publishes `KickPlayerNotify` with `ServerRelogin` to its
-   `R.game.{id}.player.kick` for each displaced uid (agent). Homes are resolved the same way.
+   `R.game.{id}.player.kick` for each displaced uid (agent). Homes are resolved the same way; a
+   home taken from another live game is announced to that game with `DropHomeNotify` on
+   `R.game.{id}.home.drop`, carrying the loser's own epoch, and the game unloads it (human).
 5. When the window ends node serves logins. A game that re-announces late still merges, with the
    same conflict rule.
 
@@ -486,8 +494,10 @@ they do.
 
 `R.node.server.unreachable` (`ServerUnreachableNotify { kind, server_id, incarnation }`) from a
 gate or game that just failed to reach a peer: a report naming a global identity is ignored at
-`debug!` (it has no instance subject to probe); otherwise, if that incarnation is registered and
-no probe is already running for it, spawn a probe that requests `R.<kind>.{id}.server.ping` with
+`debug!` (it has no instance subject to probe). Incarnation 0 means whichever incarnation node has
+registered for that id (human): a gate whose `tunnel.open` met `NoResponders` never learned it
+(013). Otherwise, if that incarnation is registered and no probe is already running for it, spawn
+a probe that requests `R.<kind>.{id}.server.ping` with
 `probe_timeout` (1 s). `NoResponders` or `Timeout` sends `ProbeFailed` back to the node task,
 which calls `mark_down(.., ProbeFailed)`. A reply ends the probe with no change. This removes a
 dead game from the map within about a second of the first gate noticing, instead of after the
@@ -531,8 +541,11 @@ Loop: register (retry every heartbeat interval until a reply), emit `Registered`
 interval send a heartbeat with the latest `LoadReport`:
 
 - `Known`: nothing.
-- `Unknown`: re-register; if the node incarnation in the reply differs from the last one, emit
-  `NodeRestarted`.
+- `Unknown`: re-register, and once node answers emit `NodeRestarted`, even when its incarnation
+  is unchanged (human): `Unknown` always means node dropped this server's players and homes,
+  after a restart or after expiring it past `server_ttl`, so a game must re-announce. The event
+  keeps its name rather than gaining a variant (agent), since both cases ask the game for the same
+  re-announce.
 - `Superseded`: emit `Superseded` and stop. The server logs `error!` and shuts down: a newer
   process owns its id.
 - `NoResponders` or `Timeout`: throttled `warn!`, keep going.
@@ -542,7 +555,11 @@ since a server that keeps the receiver but never reads it would otherwise stop t
 A stop during the first register still publishes the unregister, as a register whose reply timed
 out may have reached node.
 
-It also subscribes to `R.node.started` (fan-out) and re-registers at once on a new incarnation.
+It also subscribes to `R.node.started` (fan-out) and re-registers at once on a new incarnation;
+a notify naming the incarnation it already knows changes nothing.
+
+The loop's `select!` is `biased` with shutdown first (agent): unbiased, a stop racing a due tick
+could pick the tick again and again, each heartbeat waiting out the request timeout.
 A global server (sdk, dispatch) runs one `Presence` per region it serves (dispatch: its configured
 regions; sdk: the config key `sdk.regions`, 023), each against that region's node, with its
 `Scope::Global` identity in the envelope (011). It registers for the listing only; nothing ever
@@ -595,7 +612,10 @@ message ServerChangedNotify {
   ServerInfo server = 1; ServerChange change = 2; uint32 down_reason = 3;
 }
 message NodeStartedNotify { fixed64 node_incarnation = 1; }
-message ServerUnreachableNotify { uint32 kind = 1; uint32 server_id = 2; fixed64 incarnation = 3; }
+message ServerUnreachableNotify {
+  uint32 kind = 1; uint32 server_id = 2;
+  fixed64 incarnation = 3;             // 0: whichever incarnation node has registered for that id
+}
 message ListCommandsReq {}
 message RegisteredCommand { CommandInfo info = 1; repeated uint32 server_ids = 2; }
 message ListCommandsRsp { int32 retcode = 1; repeated RegisteredCommand commands = 2; }
@@ -624,7 +644,7 @@ message LoginAbortNotify { uint32 uid = 1; fixed64 login_epoch = 2; }
 
 enum PlayerPresence {
   PLAYER_PRESENCE_NONE = 0; PLAYER_PRESENCE_ONLINE = 1; PLAYER_PRESENCE_SAVE_WAIT = 2;
-  PLAYER_PRESENCE_OFFLINE = 3;
+  PLAYER_PRESENCE_OFFLINE = 3; PLAYER_PRESENCE_PENDING = 4;
 }
 message PlayerStatus {
   uint32 uid = 1; PlayerPresence presence = 2; fixed64 login_epoch = 3;
@@ -668,6 +688,7 @@ message ClaimHomeRsp {
   int32 retcode = 1; HomeClaimOutcome outcome = 2; uint32 game_id = 3; fixed64 home_epoch = 4;
 }
 message ReleaseHomeNotify { uint32 owner_uid = 1; fixed64 home_epoch = 2; }
+message DropHomeNotify { uint32 owner_uid = 1; fixed64 home_epoch = 2; }  // the losing game's epoch
 message LocateHomeReq { uint32 owner_uid = 1; }
 message LocateHomeRsp { int32 retcode = 1; bool hosted = 2; uint32 game_id = 3; }
 ```
@@ -777,6 +798,7 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `register_with_a_new_incarnation_purges_the_old_ones_players`,
   `heartbeat_from_an_unknown_server_asks_it_to_register`,
   `heartbeat_from_an_older_incarnation_is_superseded`,
+  `register_with_a_lower_incarnation_keeps_the_registered_one`,
   `server_silent_past_the_ttl_goes_down_and_its_players_are_purged`,
   `unregister_takes_a_server_down_at_once`,
   `a_global_server_goes_down_only_on_a_missed_heartbeat_or_unregister`,
@@ -818,14 +840,19 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `unreachable_report_with_no_ping_responder_takes_the_server_down`,
   `unreachable_report_for_a_live_server_changes_nothing`,
   `unreachable_report_for_a_global_server_starts_no_probe`,
+  `unreachable_report_with_incarnation_zero_probes_the_registered_server`,
   `node_started_is_published_on_startup`,
   `node_stops_with_an_error_when_its_broker_closes`,
   `reannounce_conflict_kicks_the_player_on_the_losing_game`,
+  `reannounce_conflict_drops_the_home_on_the_losing_game`,
+  `locate_reports_a_pending_login_as_pending`,
   `a_gate_cannot_commit_a_login_for_the_game_sharing_its_id`,
   `listing_an_unknown_kind_is_a_bad_request`.
 - `presence.rs` (in-process broker, paused time):
   `presence_registers_then_heartbeats_every_interval`,
   `unknown_heartbeat_reregisters_and_reports_a_node_restart`,
+  `unknown_heartbeat_from_the_same_node_still_reports_a_restart`,
+  `a_started_notify_from_the_same_node_reregisters_quietly`,
   `superseded_heartbeat_stops_presence_and_reports_it`,
   `node_started_topic_triggers_an_immediate_reregister`,
   `stop_publishes_unregister`, `a_global_server_runs_one_presence_per_region`,
@@ -899,27 +926,20 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   refreshed on the 1 s tick, since they walk every entry.
 - [x] Record the in-game checks in `src/open-shen-node/INDEX.md`.
 - [x] Run the full gate from `rust.md`.
+- [x] `DropHomeNotify`, `R.game.{id}.home.drop` (`game::HOME_DROP`) and
+  `PLAYER_PRESENCE_PENDING` in the transport crate, with their lock entries; time-ordered
+  `Incarnation::random` (011).
+- [x] `presence.rs`: `NodeRestarted` after every re-register that follows `Unknown`, tests first;
+  shutdown first in the loop's `select!`.
+- [ ] `registry.rs`: a register with a lower incarnation keeps the registered entry, tests first.
+- [ ] `service.rs`: an unreachable report with incarnation 0 probes the registered incarnation.
+- [ ] `store.rs` and `service.rs`: publish `DropHomeNotify` to the losing game of a re-announced
+  home.
+- [ ] `player.locate` reports `Pending` entries as `PLAYER_PRESENCE_PENDING`.
 
 ## Open questions
 
-1. A game that node expired (heartbeats late past `server_ttl`) but that is still alive gets
-   `Unknown`, re-registers with the same node incarnation, and emits no event, so it never
-   re-announces. Node has purged its players and homes, and a fresh login for one of them can be
-   chosen onto another game while the first still holds the player. Recommended: emit
-   `NodeRestarted` (or a new event) on every re-register after `Unknown`, since `Unknown` always
-   means node dropped this server's maps. Not built: the presence text says to emit only on a
-   new incarnation.
-2. Re-announce displaces a home from another game the same way it displaces a player, but there
-   is no message telling the losing game to unload a home. Recommended: a `R.game.{id}.home.drop`
-   topic. Not built; the losing game keeps hosting until it next claims or releases.
-3. `player.locate` omits `Pending` entries, since `PlayerPresence` has no pending value, while
-   kick treats an entry in any state as present. Report them with `PLAYER_PRESENCE_NONE`, add a
-   `PLAYER_PRESENCE_PENDING`, or keep omitting them?
-4. Incarnations are random, so "an older incarnation gives `Superseded`" cannot tell old from new:
-   after a node restart, an old process and its replacement with the same id both re-register,
-   and whichever registers last wins and supersedes the other. Should incarnations be
-   time-ordered (011) so node keeps the newer one?
-5. An announced epoch of `u64::MAX` pins the epoch clock there, so later logins share one epoch.
+1. An announced epoch of `u64::MAX` pins the epoch clock there, so later logins share one epoch.
    Should re-announce refuse epochs far above the clock, and how far is too far?
 
 ## Progress
@@ -931,3 +951,13 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 - [11-16-2026] (15:21:06) `Presence::start` takes a `region` after `broker`, since a global
   server's broker is scoped `global` and cannot name the region's node. Plans 027, 031 and 036
   show the five-argument form and need the region added by their owners.
+- [11-17-2026] (20:15:37) Transport side of the human answers to the old questions 2 to 4 and
+  the unreachable incarnation: `DropHomeNotify` on `R.game.{id}.home.drop`,
+  `PLAYER_PRESENCE_PENDING`, time-ordered incarnations (start milliseconds in the high 44 bits,
+  20 random bits below), and incarnation 0 on `ServerUnreachableNotify` documented. Node's side
+  of each is the four open tasks above.
+- [11-17-2026] (20:41:33) Human answer to the old question 1: `Presence` emits `NodeRestarted`
+  after every re-register that follows a heartbeat answered `Unknown`, whatever node's
+  incarnation, so a game node expired re-announces. The loop's `select!` now checks shutdown
+  first, which fixes `an_unread_event_channel_never_stops_heartbeats_or_stop` hanging in `stop`
+  when the select kept picking a due tick.

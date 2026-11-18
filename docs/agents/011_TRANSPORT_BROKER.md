@@ -119,12 +119,12 @@ impl ServiceKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ServerId(NonZeroU32);
 
-/// Random per process start, so a restart under the same `ServerId` is told apart.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// New per process start, so a restart under the same `ServerId` is told apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Incarnation(NonZeroU64);
 
 impl Incarnation {
-    pub fn random() -> Self;                      // rand, never 0
+    pub fn random() -> Self;                      // start ms << 20 | 20 random bits, never 0
     pub const fn new(value: u64) -> Option<Self>; // None for 0, like ServerId::new
     pub const fn get(self) -> u64;
 }
@@ -152,7 +152,14 @@ pub enum IdentityError {
 ```
 
 `Incarnation::new` builds one back from the wire, where 013, 025 and 028 carry it as `fixed64`; 0
-is never an incarnation (human).
+is never an incarnation (human). The one exception is `ServerUnreachableNotify`, where 0 stands for
+whichever incarnation node has registered (028); it is never turned into an `Incarnation`.
+
+Incarnations are time-ordered (human): the process start time in Unix milliseconds fills the high
+44 bits and 20 random bits fill the rest, so a later process has the higher incarnation and node
+keeps it (028). 44 bits of milliseconds last until the year 2527; 20 random bits keep two starts
+of one id in the same millisecond apart. A clock before 1970 gives start 0, and an all-zero value
+becomes 1. The name `random` stays, since node's tests already call it.
 
 `ServerId` comes from configuration (agent, accepted): stable, human-readable in logs, and set per
 replica through `OPEN_SHEN__SERVER__ID` in Compose. The official server also used static app ids.
@@ -523,9 +530,13 @@ pub(crate) struct RawMessage {
 }
 ```
 
-The 5 s default timeout is Starlight's value (agent, accepted). The payload cap is 8 MiB on every
-backend (agent, accepted): the NATS server's `max_payload` is raised to 8 MiB in Compose (038),
-and hub and in-process use the same, so a save that fits one fits all.
+The 5 s default timeout is Starlight's value (agent, accepted). The payload cap is 10 MiB on every
+backend, raised from 8 MiB so a full `LoadPlayerRsp` at 029's largest `block_page` of 30 fits
+(human: raise the cap rather than lower the page; 029 has the arithmetic). The NATS server's
+`max_payload` is raised to match in Compose (038), and hub and in-process use the same, so a save
+that fits one fits all. It is one cap for every route, not a per-route limit in the catalogue
+(agent): NATS enforces `max_payload` per server and the hub per connection, so a per-route limit
+could only be stricter than the backend's cap, never looser, and would still need this raise.
 
 `request` algorithm, in `broker.rs`:
 
@@ -757,6 +768,7 @@ R.gate.{id}.proto.remap        rpc    F    admin -> gate          ProtoRemapReq 
 R.gate.{id}.proto.clear_remaps rpc    F    admin -> gate          ProtoClearRemapsReq      026
 R.gate.{id}.proto.load_schema  rpc    F    admin -> gate          ProtoLoadSchemaReq       026
 R.game.{id}.tunnel.open        rpc    F    gate -> game           TunnelOpenReq            013
+R.game.{id}.home.drop          topic  F    node -> game           DropHomeNotify           028
 R.game.{id}.player.kick        topic  F    node -> game           KickPlayerNotify         028
 R.game.{id}.mp.apply           rpc    F    game -> game           MpApplyReq               033
 R.game.{id}.mp.apply_result    topic  F    game -> game           MpApplyResultNotify      033
@@ -1079,3 +1091,10 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   - The hub's incarnation is a bare `u64` with no zero check: rejected for this branch. It is 012's
     `HELLO_OK` field, a log label 012 specifies as `u64`, in files this branch does not touch;
     switching it to `Incarnation` is a 012 wire rule change, left for 012 or the merge.
+- [11-17-2026] (20:15:37) Human answers built: `Incarnation::random` is time-ordered (start
+  milliseconds above 20 random bits) and `Incarnation` is `Ord`; the payload cap default is
+  10 MiB for 029's `block_page = 30`; `R.game.{id}.home.drop` joins the catalogue (028). Plans
+  012, 015 and 038 and the `open-shen-data` blob comment still say 8 MiB; their owners update them.
+- [11-17-2026] (20:41:33) Presence (028) now emits `NodeRestarted` after every re-register that
+  follows a heartbeat answered `Unknown`, so a server node expired re-announces even under the
+  same node incarnation (human).

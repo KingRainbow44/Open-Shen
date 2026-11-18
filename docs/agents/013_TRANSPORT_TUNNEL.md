@@ -189,6 +189,7 @@ Game config (`022_SERVER_FACADE` loads it):
 [game.tunnel]
 listen = "tcp:0.0.0.0:22301"     # or "unix:/run/open-shen/game-1.sock", or "mem"
 advertise = "tcp:10.0.0.5:22301" # defaults to listen; required when listen is a wildcard
+max_handshakes = 64              # handshakes in flight before Hello; at least 1
 ```
 
 ```rust
@@ -196,6 +197,7 @@ advertise = "tcp:10.0.0.5:22301" # defaults to listen; required when listen is a
 pub struct TunnelListenConfig {
     pub listen: String,                 // parsed into TunnelEndpoint, "mem" for in-process
     pub advertise: Option<String>,
+    pub max_handshakes: usize,          // 64; 0 is refused at load
 }
 
 /// Gate side; defaults are the values named in this plan.
@@ -416,7 +418,11 @@ The gate side never sets it: KCP sends from gate to client are flushed per frame
 Game side:
 
 ```rust
-pub struct TunnelListener { accepted: mpsc::Receiver<Tunnel>, task: JoinHandle<()> }
+pub struct TunnelListener {
+    accepted: mpsc::Receiver<Tunnel>,
+    task: JoinHandle<()>,
+    endpoint: TunnelEndpoint,
+}
 
 impl TunnelListener {
     /// Binds the listen endpoint and serves `R.game.{own id}.tunnel.open`.
@@ -427,10 +433,23 @@ impl TunnelListener {
         shutdown: CancellationToken,
     ) -> Result<Self, TunnelError>;
     pub async fn accept(&mut self) -> Option<Tunnel>;
+    /// What `tunnel.open` hands gates, with the real port when `listen` asked for port 0.
+    pub fn endpoint(&self) -> &TunnelEndpoint;
     /// Answers tunnel.open with DRAINING and sends GoAway on every open tunnel.
     pub fn drain(&self);
 }
 ```
+
+`endpoint` is the advertised endpoint (human): `advertise` when set, else the bound address, so a
+`tcp:host:0` listen reports its real port and `mem` its `mem:<region>/<game id>` key. The game
+registers it with node as its `tunnel` endpoint (028).
+
+Handshakes before `Hello` are capped at `max_handshakes` (64) per listener (human). Past the cap
+the listener stops accepting, so further dialers wait in the listen backlog until one finishes,
+rather than being refused (agent): each slot is held at most `HELLO_TIMEOUT` (5 s), and a waiting
+gate still succeeds within its own `hello_timeout` once the flood clears. The cap counts from accept
+to the hand-off of the `Tunnel`, and applies to every endpoint kind, since `unix:` and `mem:`
+dialers are local and never come near it.
 
 Gate side:
 
@@ -466,7 +485,9 @@ delay: 250 ms, doubled per consecutive failure, capped at 5 s, reset on Open
 
 A gate whose `get` fails with `BrokerError::NoResponders` on `tunnel.open`, or whose open tunnel
 is lost without a `GoAway`, publishes `R.node.server.unreachable` for that game so node probes it
-(`028_NODE`).
+(`028_NODE`). On `NoResponders` the gate has no reply to learn the game's incarnation from, so it
+sends incarnation 0, which node reads as whichever incarnation it has registered for that id
+(human); a lost tunnel carries the incarnation its `tunnel.open` reply gave.
 
 ### Ordering
 
@@ -600,6 +621,8 @@ pub enum ProtocolError {
     DuplicateOpen(SessionId),
     #[error("{0:?} frame received from the wrong end")]
     WrongDirection(FrameType),
+    #[error("unknown close reason {0}")]
+    UnknownCloseReason(u32),           // a SessionClose naming no CloseReason this build has
     #[error("control body: {0}")]
     Body(#[from] DecodeError),
 }
@@ -666,7 +689,10 @@ Unit tests:
   `token_is_single_use`, `token_expires_after_ten_seconds`,
   `hello_with_another_gates_token_is_refused`, `protocol_version_mismatch_is_refused`,
   `newer_tunnel_from_the_same_gate_replaces_the_older_one`,
-  `draining_listener_refuses_new_tunnels_and_sends_go_away`.
+  `draining_listener_refuses_new_tunnels_and_sends_go_away`,
+  `max_handshakes_defaults_to_sixty_four_and_refuses_zero`,
+  `the_listener_reports_the_port_it_bound_for_port_zero`,
+  `a_dialer_past_the_handshake_cap_waits_for_a_free_slot`.
 - `connector.rs` (in-process broker, paused time):
   `concurrent_gets_share_one_negotiation`, `failed_negotiation_backs_off_and_doubles`,
   `backoff_resets_after_a_tunnel_opens`, `lost_tunnel_is_renegotiated_on_the_next_get`,
@@ -678,8 +704,8 @@ Unit tests:
   `a_gate_pinned_to_another_certificate_never_sends_its_token` (a TCP listener with a foreign
   identity sees the handshake fail before any frame).
 
-In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` under `connection.rs`
-and `connector.rs`:
+In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` under `connection.rs`,
+`connector.rs` and `listener.rs`:
 
 - [ ] **In-game:** with gate and game as separate processes (`listen = "tcp:..."`), log in fresh
   and walk for a minute; the avatar spawns and moves, and the gate log shows one TLS tunnel to the
@@ -694,6 +720,9 @@ and `connector.rs`:
   saved position.
 - [ ] **In-game:** while logged in, kill the gate process and restart it; log in again; the
   avatar spawns at the position it had when the gate died.
+- [ ] **In-game:** with gate and game as separate processes and `listen = "tcp:127.0.0.1:0"` with
+  no `advertise`, log in fresh; the avatar spawns, and node's server list shows the game's
+  `tunnel` endpoint with a port other than 0.
 
 ## References
 
@@ -736,6 +765,7 @@ and `connector.rs`:
   `PinnedVerifier` and the two configs.
 - [x] `endpoint.rs`: parse and dial for tcp (with TLS), unix and mem.
 - [x] `listener.rs`: token and replacement tests on the in-process broker, then the listener.
+- [x] `listener.rs`: `TunnelListener::endpoint` and the `max_handshakes` cap, tests first.
 - [ ] `connector.rs`: pool and backoff tests, then the connector. Built except the
   `R.node.server.unreachable` publish and its test, which wait for 028's topic and message.
 - [x] `tests/tunnel_end_to_end.rs` over all three endpoint kinds.
@@ -746,3 +776,11 @@ and `connector.rs`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (20:15:37) Built the human answers on the listener: `TunnelListener::endpoint`
+  reports the advertised endpoint, `[game.tunnel] max_handshakes` (default 64, 0 refused) caps the
+  handshakes before `Hello`, and the error list names `ProtocolError::UnknownCloseReason`.
+  `ServerUnreachableNotify` may carry incarnation 0 after `NoResponders`. The connector's
+  unreachable publish is still not built; it is a later gate job.

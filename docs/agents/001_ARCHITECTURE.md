@@ -225,7 +225,7 @@ reverse holds too. That rule is the point of the design: breaking it to save an 
 | `open-shen-protobuf-compiler` | Build-time generator: schema parsing, base to version correlation, code emission, schema lock files; the runtime `.proto` loader (feature `runtime`) | protobuf |
 | `open-shen-proto` | Submodule. The facade crate over `open-shen-proto-base` and one `open-shen-proto-vNN` crate per client version, all inside the submodule: base and per-version schemas, the manifest with each version's entity id layout (shift, index width, client mark), stable cmd ids, generated messages, `Version` | protobuf, compiler (build) |
 | `open-shen-common` | Internal proto shapes several crates share, package `open_shen.common`. `open-shen-transport` and logic crates with saves may depend on it | protobuf, types, compiler (build) |
-| `open-shen-transport` | Broker, three transports, request and reply, tunnel, internal message schemas | protobuf, types, proto, common |
+| `open-shen-transport` | Broker, three transports, request and reply, tunnel, internal message schemas | protobuf, types, proto, common, crypto (025's signed gate ticket) |
 | `open-shen-data` | Storage interface and backends, row models, migrations | types |
 | `open-shen-resources` | Resource pack reader, typed tables, formulas over tables | types |
 | `open-shen-lua` | `mlua` wrapper: VM lifecycle, script cache, table extraction helpers | types |
