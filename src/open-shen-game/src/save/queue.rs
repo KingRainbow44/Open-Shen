@@ -1,6 +1,6 @@
 //! The saver: one task sealing and sending every aggregate's saves to dbgate, never dropping one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -77,6 +77,8 @@ struct Shared {
     states: Mutex<HashMap<AggregateKey, AggregateState>>,
     wake: Notify,
     drained: Notify,
+    /// Aggregates whose last save was refused; an ack of a later one clears it.
+    failed: Mutex<HashSet<AggregateKey>>,
 }
 
 impl SaveQueue {
@@ -91,6 +93,7 @@ impl SaveQueue {
             states: Mutex::default(),
             wake: Notify::new(),
             drained: Notify::new(),
+            failed: Mutex::default(),
         });
         let saver = Saver {
             shared: shared.clone(),
@@ -125,25 +128,35 @@ impl SaveQueue {
         self.shared.states().len()
     }
 
-    /// Resolves once nothing is left, or lists what is left at `deadline`.
+    /// Waits until nothing is queued or `deadline`, then lists what is left or last refused.
     pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>> {
         loop {
             let drained = self.shared.drained.notified();
-            let left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
-            if left.is_empty() {
-                return Ok(());
+            if self.shared.states().is_empty() {
+                break;
             }
             if tokio::time::timeout_at(deadline, drained).await.is_err() {
-                return Err(left);
+                break;
             }
         }
+        let mut left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
+        for key in lock(&self.shared.failed).iter() {
+            if !left.contains(key) {
+                left.push(*key);
+            }
+        }
+        if left.is_empty() { Ok(()) } else { Err(left) }
     }
 }
 
 impl Shared {
     fn states(&self) -> MutexGuard<'_, HashMap<AggregateKey, AggregateState>> {
-        self.states.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.states)
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct Saver {
@@ -213,11 +226,21 @@ impl Saver {
 
     async fn settle(&mut self, key: AggregateKey, reply: Reply) {
         let settled = {
+            let mut failed = lock(&self.shared.failed);
             let mut states = self.shared.states();
             let state = states
                 .get_mut(&key)
                 .expect("a sent aggregate stays until settled");
             let settled = state.settle(reply, Instant::now(), self.backoff);
+            match settled {
+                Settled::Failed(_) => {
+                    failed.insert(key);
+                }
+                Settled::Acked(_) | Settled::Foreign { .. } => {
+                    failed.remove(&key);
+                }
+                Settled::Retry { .. } => {}
+            }
             if state.is_idle() {
                 states.remove(&key);
             }
@@ -429,6 +452,29 @@ mod tests {
             stored: DataVersion(8),
         };
         assert_eq!(events.recv().await, Some(foreign));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn drained_lists_an_aggregate_whose_last_save_was_refused() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        queue.submit(job(3));
+        answer(dbgate.next_save().await, SaveResult::REJECTED, 0).await;
+        assert!(matches!(
+            events.recv().await,
+            Some(SaveEvent::Failed { .. })
+        ));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        assert_eq!(
+            queue.drained(deadline).await.unwrap_err(),
+            [AggregateKey::Player(UID)]
+        );
+        queue.submit(job(4));
+        answer(dbgate.next_save().await, SaveResult::WRITTEN, 4).await;
+        assert!(matches!(events.recv().await, Some(SaveEvent::Acked { .. })));
+        queue.drained(deadline).await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
