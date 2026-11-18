@@ -1332,6 +1332,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-18-2026] (13:11:45) From 031 (`feat/game-seam-login`): `check_born_data`, `born_audit`, `born_verdict` and
   `set_born_data` now have their caller, `login/born.rs`; `notify_all` runs at rank 100 in the
   login burst and after born data.
+- [11-18-2026] (14:02:58) From 055 (`feat/player-core-grant`): the currency props now read 055's
+  item stacks, so `all_props` and `PlayerDataNotify` carry every prop; the debt props still read
+  0 until 055's `CurrencyDebt` exists. 055 queues a currency's old value with
+  `queue_currency_notify`, so its `PlayerPropNotify` rides this plan's batch. `raise_past_objects`
+  also counts stack guids. Still this plan's: `resin::on_changed`, which 055's resin grant and
+  pay would call, and `add_exp`, without which 055 loses adventure exp with a `warn!`.
 - [11-18-2026] (15:32:36) M1 slice of `open_state.rs`, `time.rs` and `level.rs` built, with 057's
   `team/facts.rs`, after review against official 3.4: `level_limits` is `calcWorldLevelLimit`, the
   world level rises only with its limit and keeps a lowering, the `Login` walk is silent and runs

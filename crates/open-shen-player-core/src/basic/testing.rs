@@ -21,7 +21,7 @@ use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::intent::SubmitAudit;
+use crate::intent::{SendOverflowMail, SubmitAudit};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -57,6 +57,9 @@ fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
         .is_some_and(|quests| quests.0.contains(&params[0]))
 }
 
+#[derive(Resource, Default)]
+struct Mailed(Vec<SendOverflowMail>);
+
 const EVENT_LOG: Plugin = Plugin {
     name: "test-event-log",
     api: 1,
@@ -70,6 +73,9 @@ const EVENT_LOG: Plugin = Plugin {
         });
         registrar.on_intent::<SubmitAudit>(|world, intent| {
             world.get_resource_or_init::<Submitted>().0.push(intent);
+        });
+        registrar.on_intent::<SendOverflowMail>(|world, intent| {
+            world.get_resource_or_init::<Mailed>().0.push(intent);
         });
     },
 };
@@ -502,6 +508,15 @@ impl Harness {
         self.settle();
         self.world
             .get_resource_mut::<Submitted>()
+            .map(|mut log| std::mem::take(&mut log.0))
+            .unwrap_or_default()
+    }
+
+    /// Settles, then takes every `SendOverflowMail` executed so far.
+    pub fn mailed(&mut self) -> Vec<SendOverflowMail> {
+        self.settle();
+        self.world
+            .get_resource_mut::<Mailed>()
             .map(|mut log| std::mem::take(&mut log.0))
             .unwrap_or_default()
     }

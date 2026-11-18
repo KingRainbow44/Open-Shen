@@ -36,7 +36,9 @@ message DepotBin
   field 2 skill_levels map<uint32,uint32> repeated
   field 4 inherent_proud uint32 repeated
 message ItemCompBin
+  field 1 stacks StackBin repeated
   field 2 weapons WeaponBin repeated
+  field 4 history uint32 repeated
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit
@@ -51,6 +53,10 @@ message ProfileBin
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit
+message StackBin
+  field 1 item_id uint32 implicit
+  field 2 guid fixed64 implicit
+  field 3 count uint32 implicit
 message TeamCompBin
   field 1 presets map<uint32,TeamPresetBin> repeated
   field 2 current uint32 implicit

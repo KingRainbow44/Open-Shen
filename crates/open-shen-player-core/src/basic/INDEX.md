@@ -22,7 +22,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
 - `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
-- `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects`.
+- `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
   silent `Login` walk.
@@ -49,16 +49,17 @@ daily reset, registration time, guids, born data, the login burst and the save e
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
-- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop`,
-  `all_props`, `is_open`, `add_stamina_limit`, the batched `PlayerPropNotify` react system and its
-  per-player flush.
+- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
+  props from the item stacks), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
+  the batched `PlayerPropNotify` react system and its per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
   skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level
-  lock, exp overflow and some open state rows, and quest evaluators fed by `finish_quest`.
+  lock, exp overflow and some open state rows, and quest evaluators fed by `finish_quest`; it logs
+  the `SubmitAudit` and `SendOverflowMail` intents.
 - `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook, `set_paused`,
   `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
   - [ ] **In-game:** open the paimon menu alone in your own world; the day clock and the world

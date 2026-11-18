@@ -1,10 +1,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{AvatarId, Guid, Uid};
+use open_shen_types::{AvatarId, Guid, ItemCount, Uid};
 use tracing::error;
 
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
+use crate::item::ObtainedItem;
 
 /// Every player-core module publishes this one event; subscribers match on `kind`.
 #[derive(Clone, Debug)]
@@ -47,6 +48,16 @@ pub enum PlayerEventKind {
     },
     StaminaLimitChanged {
         limit: StaminaValue,
+    },
+    /// Once per grant that obtained anything.
+    ItemsObtained {
+        items: Vec<ObtainedItem>,
+        reason: ActionReasonType,
+    },
+    /// Once per payment.
+    ItemsLost {
+        items: Vec<ItemCount>,
+        reason: ActionReasonType,
     },
     AvatarObtained {
         guid: Guid,

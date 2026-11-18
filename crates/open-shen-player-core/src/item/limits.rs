@@ -1,0 +1,97 @@
+use open_shen_ecs::prelude::*;
+use open_shen_resources::ConstValues;
+
+use super::equipment::Weapon;
+
+/// Soft limits gate the bag checks and the bag screen; past the hard limit a grant loses items.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    pub soft: u32,
+    pub hard: u32,
+}
+
+/// Material and furniture limits count kinds; weapon and artifact limits count pieces.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BagLimits {
+    pub weapons: Limit,
+    pub relics: Limit,
+    pub material_kinds: Limit,
+    pub furniture_kinds: Limit,
+    /// Sent for the bag screen only.
+    pub weight: u32,
+}
+
+/// The 7.2 values of the constants `from_consts` reads.
+impl Default for BagLimits {
+    fn default() -> Self {
+        let limit = |soft, hard| Limit { soft, hard };
+        Self {
+            weapons: limit(2000, 2400),
+            relics: limit(2700, 2900),
+            material_kinds: limit(2600, 3000),
+            furniture_kinds: limit(2600, 3000),
+            weight: 30_000,
+        }
+    }
+}
+
+const MATERIAL_LIMIT: &str = "CONST_VALUE_MATERIAL_ITEM_LIMIT";
+const WEAPON_LIMIT: &str = "CONST_VALUE_WEAPON_ITEM_LIMIT";
+const RELIQUARY_LIMIT: &str = "CONST_VALUE_RELIQUARY_ITEM_LIMIT";
+const FURNITURE_LIMIT: &str = "CONST_VALUE_FURNITURE_ITEM_LIMIT";
+const PACK_MAX_WEIGHT: &str = "CONST_VALUE_PACK_MAX_WEIGHT";
+
+impl BagLimits {
+    /// Value 0 of each limit constant is the soft limit and value 1 the hard one.
+    pub fn from_consts(consts: &ConstValues) -> Option<Self> {
+        let limit = |name| {
+            Some(Limit {
+                soft: consts.u32_at(name, 0)?,
+                hard: consts.u32_at(name, 1)?,
+            })
+        };
+        Some(Self {
+            weapons: limit(WEAPON_LIMIT)?,
+            relics: limit(RELIQUARY_LIMIT)?,
+            material_kinds: limit(MATERIAL_LIMIT)?,
+            furniture_kinds: limit(FURNITURE_LIMIT)?,
+            weight: consts.u32(PACK_MAX_WEIGHT)?,
+        })
+    }
+}
+
+pub(super) fn weapon_count(world: &World, player: Entity) -> u32 {
+    let weapons = world
+        .get::<Children>(player)
+        .into_iter()
+        .flat_map(|children| children.iter())
+        .filter(|child| world.get::<Weapon>(**child).is_some())
+        .count();
+    u32::try_from(weapons).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::basic::testing::Harness;
+
+    #[test]
+    fn the_soft_and_hard_limits_default_to_the_7_2_constants() {
+        let limit = |soft, hard| Limit { soft, hard };
+        let expected = BagLimits {
+            weapons: limit(2000, 2400),
+            relics: limit(2700, 2900),
+            material_kinds: limit(2600, 3000),
+            furniture_kinds: limit(2600, 3000),
+            weight: 30_000,
+        };
+        assert_eq!(BagLimits::default(), expected);
+
+        let harness = Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let consts = &data.item().const_values;
+        assert_eq!(BagLimits::from_consts(consts), Some(expected));
+        assert_eq!(*harness.world.resource::<BagLimits>(), expected);
+        assert_eq!(BagLimits::from_consts(&ConstValues::default()), None);
+    }
+}

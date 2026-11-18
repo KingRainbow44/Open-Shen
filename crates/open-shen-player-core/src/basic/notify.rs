@@ -74,6 +74,6 @@ mod tests {
         assert_eq!(data.server_time, NOW.0);
         assert!(data.is_first_login_today);
         assert_eq!(data.prop_map[&10013].val, 1);
-        assert!(!data.prop_map.contains_key(&10015));
+        assert_eq!(data.prop_map[&10015].val, 0);
     }
 }
