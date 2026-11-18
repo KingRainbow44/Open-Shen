@@ -1,5 +1,6 @@
 //! The `open-shen` binary: every server whose section is present, in one process.
 
+mod edge;
 mod stages;
 
 use std::future::poll_fn;
@@ -20,6 +21,7 @@ use open_shen_ecs::prelude::Registrar;
 use open_shen_game::{GameConfig, GameServer};
 use open_shen_gate::GateConfig;
 use open_shen_node::NodeConfig;
+use open_shen_sdk::SdkConfig;
 use open_shen_transport::{
     Broker, BrokerConfig, Identity, InProcessBus, Incarnation, Region, ServiceKind,
 };
@@ -28,6 +30,7 @@ use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, info_span, warn};
 
+use edge::serve_sdk_with_dispatch;
 pub use stages::{BoxError, RunOutcome, Stage, StageRunner};
 
 const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
@@ -48,11 +51,12 @@ pub struct PlannedServer {
 }
 
 /// What this build can start, in start order; each server's section is named after its kind.
-const STARTABLE: [PlannedServer; 5] = [
+const STARTABLE: [PlannedServer; 6] = [
     planned(ServiceKind::Node, Stage::Registry),
     planned(ServiceKind::Dbgate, Stage::Storage),
     planned(ServiceKind::Game, Stage::World),
     planned(ServiceKind::Gate, Stage::Edge),
+    planned(ServiceKind::Sdk, Stage::Edge),
     planned(ServiceKind::Dispatch, Stage::Edge),
 ];
 
@@ -74,7 +78,10 @@ enum ServerConfig {
     Dbgate(DbgateConfig),
     Game(Box<GameConfig>),
     Gate(GateConfig),
-    Dispatch(DispatchConfig),
+    Sdk(Box<SdkConfig>),
+    Dispatch(Box<DispatchConfig>),
+    /// Dispatch served on sdk's listener, under its own identity.
+    SdkWithDispatch(Box<SdkConfig>, Identity, Box<DispatchConfig>),
 }
 
 struct LoadedServer {
@@ -161,10 +168,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
         }
     };
     for server in &servers {
-        let ServerConfig::Dbgate(dbgate) = &server.config else {
-            continue;
-        };
-        let Some(folder) = sqlite_folder(&dbgate.database.url) else {
+        let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
             continue;
         };
         if let Err(error) = std::fs::create_dir_all(&folder) {
@@ -234,7 +238,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             detail: "0 would abort every stage at once".into(),
         });
     }
-    default_dbgate_database(doc, &region)?;
+    default_databases(doc, &region)?;
     let planned = plan_servers(doc);
     if planned.is_empty() {
         let sections: Vec<&str> = STARTABLE.iter().map(|server| server.kind.label()).collect();
@@ -248,6 +252,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             config: load(doc, kind)?,
         });
     }
+    merge_dispatch_into_sdk(&mut servers);
     Ok((common, servers))
 }
 
@@ -277,6 +282,33 @@ pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
     planned
 }
 
+/// Dispatch shares sdk's listener when both run: the patched client knows one origin.
+fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
+    let at = |kind| {
+        servers
+            .iter()
+            .position(|server| server.identity.kind == kind)
+    };
+    let (Some(sdk_at), Some(dispatch_at)) = (at(ServiceKind::Sdk), at(ServiceKind::Dispatch))
+    else {
+        return;
+    };
+    let dispatch = servers.remove(dispatch_at);
+    let sdk = servers.remove(sdk_at);
+    let (ServerConfig::Sdk(sdk_config), ServerConfig::Dispatch(dispatch_config)) =
+        (sdk.config, dispatch.config)
+    else {
+        unreachable!("found by their kinds");
+    };
+    let merged = ServerConfig::SdkWithDispatch(sdk_config, dispatch.identity, dispatch_config);
+    let server = LoadedServer {
+        stage: sdk.stage,
+        identity: sdk.identity,
+        config: merged,
+    };
+    servers.insert(sdk_at, server);
+}
+
 /// The in-process broker for everyone and the in-memory game tunnel, whatever the file says.
 fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
     let kind = doc.set("broker.kind", IN_PROCESS)?;
@@ -290,6 +322,18 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
              on its in-process broker"
         );
     }
+    if doc.has("sdk") && doc.has("dispatch") && doc.has("sdk.http.listen") {
+        let sdk: toml::Value = doc.section("sdk.http.listen")?;
+        if !doc.has("dispatch.http.listen") {
+            doc.set("dispatch.http.listen", sdk.clone())?;
+        }
+        let dispatch: toml::Value = doc.section("dispatch.http.listen")?;
+        if dispatch != sdk {
+            warn!(
+                "dispatch.http.listen is ignored: the all-in-one serves dispatch on sdk's listener"
+            );
+        }
+    }
     if doc.has("game") {
         let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
         let advertise = doc.remove("game.tunnel.advertise")?;
@@ -302,13 +346,27 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// `sqlite://data/region-<name>.db` when `[dbgate]` names no database.
-fn default_dbgate_database(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigError> {
+/// `sqlite://data/region-<name>.db` and `sqlite://data/accounts.db` when a file names none.
+fn default_databases(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigError> {
     if doc.has("dbgate") && !doc.has("dbgate.database.url") {
         let url = format!("sqlite://{DATA_DIR}/region-{}.db", region.as_str());
         doc.set("dbgate.database.url", url)?;
     }
+    if doc.has("sdk") && !doc.has("sdk.database.url") {
+        doc.set(
+            "sdk.database.url",
+            format!("sqlite://{DATA_DIR}/accounts.db"),
+        )?;
+    }
     Ok(())
+}
+
+fn database_url(config: &ServerConfig) -> Option<&str> {
+    match config {
+        ServerConfig::Dbgate(dbgate) => Some(&dbgate.database.url),
+        ServerConfig::Sdk(sdk) | ServerConfig::SdkWithDispatch(sdk, ..) => Some(&sdk.database.url),
+        _ => None,
+    }
 }
 
 /// SQLite creates a missing file but not its folder, so a fresh checkout would fail to start.
@@ -331,7 +389,10 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
         ServiceKind::Dbgate => ServerConfig::Dbgate(open_shen_dbgate::load_config(doc)?),
         ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
         ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
-        ServiceKind::Dispatch => ServerConfig::Dispatch(open_shen_dispatch::load_config(doc)?),
+        ServiceKind::Sdk => ServerConfig::Sdk(Box::new(open_shen_sdk::load_config(doc)?)),
+        ServiceKind::Dispatch => {
+            ServerConfig::Dispatch(Box::new(open_shen_dispatch::load_config(doc)?))
+        }
         other => unreachable!("{} is not startable", other.label()),
     })
 }
@@ -387,10 +448,23 @@ fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> 
     } = server;
     let (kind, id) = (identity.kind, identity.id.get());
     let broker = Broker::in_process(bus, identity.clone(), config);
+    let dispatch_broker = match &server {
+        ServerConfig::SdkWithDispatch(_, dispatch, _) => {
+            Some(Broker::in_process(bus, dispatch.clone(), config))
+        }
+        _ => None,
+    };
     let span = info_span!("server", kind = kind.label(), id);
     let run = move |token| -> ServerFuture {
         let run = async move {
-            let result = run(server, broker.clone(), token).await;
+            let result = match (server, dispatch_broker) {
+                (ServerConfig::SdkWithDispatch(sdk, _, dispatch), Some(dispatch_broker)) => {
+                    let sdk_broker = broker.clone();
+                    serve_sdk_with_dispatch(*sdk, sdk_broker, *dispatch, dispatch_broker, token)
+                        .await
+                }
+                (server, _) => run(server, broker.clone(), token).await,
+            };
             if let Err(error) = broker.close().await {
                 warn!("broker close: {error}");
             }
@@ -415,7 +489,9 @@ async fn run(
         ServerConfig::Dbgate(config) => open_shen_dbgate::run(config, broker, token).await?,
         ServerConfig::Game(config) => stock_game().run(*config, broker, token).await?,
         ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,
-        ServerConfig::Dispatch(config) => open_shen_dispatch::run(config, broker, token).await?,
+        ServerConfig::Sdk(config) => open_shen_sdk::run(*config, broker, token).await?,
+        ServerConfig::Dispatch(config) => open_shen_dispatch::run(*config, broker, token).await?,
+        ServerConfig::SdkWithDispatch(..) => unreachable!("`starting` serves it"),
     }
     Ok(())
 }
@@ -878,10 +954,23 @@ mod tests {
     }
 
     #[test]
+    fn sdk_without_a_database_gets_the_accounts_file() {
+        let region = Region::new("dev").unwrap();
+        let mut defaulted = doc("[sdk]\n");
+        default_databases(&mut defaulted, &region).unwrap();
+        let url: String = defaulted.section("sdk.database.url").unwrap();
+        assert_eq!(url, "sqlite://data/accounts.db");
+        let mut named = doc("[sdk.database]\nurl = \"sqlite::memory:\"\n");
+        default_databases(&mut named, &region).unwrap();
+        let url: String = named.section("sdk.database.url").unwrap();
+        assert_eq!(url, "sqlite::memory:");
+    }
+
+    #[test]
     fn dbgate_without_a_database_gets_its_regions_sqlite_file() {
         let region = Region::new("dev").unwrap();
         let mut defaulted = doc("[dbgate]\n");
-        default_dbgate_database(&mut defaulted, &region).unwrap();
+        default_databases(&mut defaulted, &region).unwrap();
         let database: toml::Table = defaulted.section("dbgate.database").unwrap();
         assert_eq!(
             database["url"].as_str(),
@@ -889,11 +978,11 @@ mod tests {
         );
 
         let mut named = doc("[dbgate.database]\nurl = \"sqlite::memory:\"\n");
-        default_dbgate_database(&mut named, &region).unwrap();
+        default_databases(&mut named, &region).unwrap();
         let database: toml::Table = named.section("dbgate.database").unwrap();
         assert_eq!(database["url"].as_str(), Some("sqlite::memory:"));
         let mut absent = doc("");
-        default_dbgate_database(&mut absent, &region).unwrap();
+        default_databases(&mut absent, &region).unwrap();
         assert!(!absent.has("dbgate"));
     }
 
@@ -946,7 +1035,27 @@ mod tests {
         let (_, servers) = configure(&mut example).unwrap();
         let started: Vec<ServiceKind> = servers.iter().map(|server| server.identity.kind).collect();
         let every: Vec<ServiceKind> = STARTABLE.iter().map(|server| server.kind).collect();
-        assert_eq!(started, every);
-        open_shen_sdk::load_config(&example).unwrap();
+        assert_eq!(started, every[..every.len() - 1], "dispatch rides on sdk");
+        let edge = &servers.last().unwrap().config;
+        assert!(matches!(edge, ServerConfig::SdkWithDispatch(..)));
+    }
+
+    #[test]
+    fn dispatch_takes_sdks_listener_when_both_run() {
+        let both = "[sdk.http]\nlisten = \"0.0.0.0:8080\"\n[dispatch]\n";
+        let mut merged = doc(both);
+        force_settings(&mut merged).unwrap();
+        let listen: String = merged.section("dispatch.http.listen").unwrap();
+        assert_eq!(listen, "0.0.0.0:8080");
+
+        let mut own = doc(
+            "[sdk.http]\nlisten = \"0.0.0.0:8080\"\n[dispatch.http]\nlisten = \"0.0.0.0:8081\"\n",
+        );
+        force_settings(&mut own).unwrap();
+        let listen: String = own.section("dispatch.http.listen").unwrap();
+        assert_eq!(listen, "0.0.0.0:8081");
+        let mut alone = doc("[dispatch]\n");
+        force_settings(&mut alone).unwrap();
+        assert!(!alone.has("dispatch.http"));
     }
 }

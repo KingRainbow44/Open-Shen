@@ -34,10 +34,8 @@ listen = "0.0.0.0:8080"
 [sdk.database]
 url = "sqlite://data/accounts.db"
 
+# Served on sdk's listener here; a lone dispatch needs its own `[dispatch.http] listen`.
 [dispatch]
-
-[dispatch.http]
-listen = "0.0.0.0:8081"
 
 [dispatch.regions.dev]
 title = "Open Shen"
