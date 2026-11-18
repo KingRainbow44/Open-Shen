@@ -1,4 +1,4 @@
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 
 use axum::http::HeaderMap;
@@ -66,7 +66,10 @@ fn forwarded_hop(headers: &HeaderMap, count: NonZeroU32) -> Option<IpAddr> {
     }
     let from_end = usize::try_from(count.get()).ok()?;
     let index = hops.len().checked_sub(from_end)?;
-    std::str::from_utf8(hops[index]).ok()?.trim().parse().ok()
+    let hop = std::str::from_utf8(hops[index]).ok()?.trim();
+    hop.parse()
+        .or_else(|_| hop.parse::<SocketAddr>().map(|addr| addr.ip()))
+        .ok()
 }
 
 #[cfg(test)]
@@ -162,6 +165,16 @@ mod tests {
         assert_eq!(one, ip("10.0.0.5"));
         let two = client_ip(peer, &appended, &http(&["10.0.0.0/8"], 2));
         assert_eq!(two, ip("198.51.100.2"));
+    }
+
+    #[test]
+    fn a_forwarded_hop_may_carry_a_port() {
+        let config = http(&["10.0.0.0/8"], 1);
+        let peer = ip("10.0.0.2");
+        let v4 = headers(&[("x-forwarded-for", "198.51.100.2:5555")]);
+        assert_eq!(client_ip(peer, &v4, &config), ip("198.51.100.2"));
+        let v6 = headers(&[("x-forwarded-for", "[2001:db8::1]:443")]);
+        assert_eq!(client_ip(peer, &v6, &config), ip("2001:db8::1"));
     }
 
     #[test]
