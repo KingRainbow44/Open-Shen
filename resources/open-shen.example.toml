@@ -30,6 +30,7 @@ auto_create = true
 [sdk.http]
 listen = "0.0.0.0:8080"
 
+# Relative to the working directory; the all-in-one container overrides both with /data paths.
 [sdk.database]
 url = "sqlite://data/accounts.db"
 
