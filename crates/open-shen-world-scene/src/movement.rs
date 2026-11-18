@@ -948,7 +948,15 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
             MotionState::RUN,
         );
-        advance(&mut harness, 1001);
+        advance(&mut harness, 1000);
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(1.5, 0.0, 0.0),
+            MotionState::RUN,
+        );
+        assert_eq!(last_valid(&harness), Vec3::ZERO);
+        advance(&mut harness, 1);
         harness.walk(
             harness.owner,
             avatar,
