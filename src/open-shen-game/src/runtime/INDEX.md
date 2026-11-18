@@ -13,11 +13,10 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
   test on the root `Cargo.toml`.
 - `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`),
-  `WorldDirectory` (`get_or_start`, a `TaskTracker` of world tasks), `RuntimeEnv`, `WorldError`,
-  `InboundError`.
+  `WorldDirectory` (`get_or_start`), `RuntimeEnv`, `WorldError`, `InboundError`.
 - `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
   pushed behind everything the request caused.
-- `flush.rs`: `resolve` (recipient to attached uids), `group` (one `GateBatch` per gate, entries
+- `flush.rs`: `resolve` (recipient to attached uids), `group` (one `GateBatch` per tunnel, entries
   in outbox order, one encode per entry), `send` (frame or fan-out per entry).
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
