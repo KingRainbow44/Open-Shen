@@ -26,8 +26,9 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
   silent `Login` walk.
-  - [ ] **In-game:** at adventure rank 19, gain enough exp to pass rank 20; the rank-up
-    banner shows rank 21 and the paimon menu shows world level 1 without a relog.
+  - [ ] **In-game:** once 055 grants item 102 through `add_exp`, at adventure rank 19 gain enough
+    exp to pass rank 20; the rank-up banner shows rank 21 and the paimon menu shows world level 1
+    without a relog.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states), `summary` and `ProfileSummary`.
 - `notify.rs`: `notify_all`, the basic login burst.
