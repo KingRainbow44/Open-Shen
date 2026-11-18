@@ -5,6 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::ENTITY_MAX_INDEX;
 use open_shen_types::{PeerId, SceneId, Uid, Vec2, Vec3};
 
+use crate::aoi::{SceneSight, Visibility, VisionTable};
 use crate::authority::Authority;
 use crate::enter::ScenePresence;
 use crate::error::SceneError;
@@ -75,6 +76,13 @@ pub fn get_or_spawn_scene_of_kind(
     }
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
+    let origin = world
+        .resource::<SceneLayouts>()
+        .0
+        .get(&scene_id)
+        .map(|layout| layout.begin)
+        .unwrap_or_default();
+    let sight = SceneSight::new(kind.sight(), origin, world.get_resource::<VisionTable>());
     let mut spawned = world.spawn((
         SceneRoot {
             id: scene_id,
@@ -83,6 +91,7 @@ pub fn get_or_spawn_scene_of_kind(
         },
         PausableClock::new(0, now),
         EntityIdAlloc::new(ENTITY_MAX_INDEX),
+        sight,
     ));
     match kind {
         SceneKind::BigWorld => spawned.insert(SceneBigWorld),
@@ -111,7 +120,9 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
         .collect();
     for (entity, avatar) in members {
         if avatar {
-            world.entity_mut(entity).remove::<(InScene, Authority)>();
+            world
+                .entity_mut(entity)
+                .remove::<(InScene, Authority, Visibility)>();
         } else {
             world.despawn(entity);
         }

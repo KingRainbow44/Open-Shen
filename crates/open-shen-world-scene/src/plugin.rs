@@ -1,10 +1,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeGameTimeReq, ChangeGameTimeRsp, CombatInvocationsNotify, CombatTypeArgument,
+    EntityMoveRoomNotify,
 };
 use open_shen_types::SceneId;
 use tracing::warn;
 
+use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
 use crate::authority::refresh_authority;
 use crate::config::WorldSceneConfig;
 use crate::events::WorldFullKick;
@@ -31,12 +33,17 @@ const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
 fn build(r: &mut Registrar) {
     r.init_world(init);
     r.tick(|schedule| {
-        schedule.add_systems(refresh_authority.in_set(Phase::World));
+        schedule.add_systems(
+            (update_sight, refresh_authority)
+                .chain()
+                .in_set(Phase::World),
+        );
     });
     r.react(|schedule| {
         schedule.add_systems(sync_avatar_look.in_set(Phase::World));
     });
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
+    r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::Leaving, on_leaving);
@@ -59,6 +66,11 @@ fn init(world: &mut World, init: &WorldInit) {
     world.init_resource::<EntityIndex>();
     world.init_resource::<Peers>();
     world.init_resource::<InfoHooks>();
+    world.init_resource::<ViewHooks>();
+    world.init_resource::<AoiStats>();
+    if world.get_resource::<VisionTable>().is_none() {
+        warn!("no vision table was preset, ranged entities are never seen in this world");
+    }
     world.init_resource::<SceneLayouts>();
     world.init_resource::<WorldSceneConfig>();
 

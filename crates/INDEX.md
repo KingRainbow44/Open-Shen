@@ -36,5 +36,5 @@ in `src/`.
   routes, `Broker` with hub and in-process backends.
 - `open-shen-types/`: Ids, values and enums every crate shares: id newtypes, entity id, math,
   retcodes, session values, permission sets.
-- `open-shen-world-scene/`: World state and scenes: entity ids, spawn and despawn, peers and
-  authority, combat invocation routing, movement, game time, scene save parts.
+- `open-shen-world-scene/`: World state and scenes: entity ids, spawn and despawn, sight and
+  views, peers and authority, combat invocation routing, movement, game time, scene save parts.

@@ -12,8 +12,11 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     ConstValueRow, ConstValues, ItemTables, ResourcePack, SceneRow, SceneTables, Table,
 };
-use open_shen_types::{AvatarId, ClientSeq, EntityCategory, Guid, SceneId, Uid, UnixMillis, Vec3};
+use open_shen_types::{
+    AvatarId, ClientSeq, EntityCategory, Guid, SceneId, SceneType, Uid, UnixMillis, Vec3,
+};
 
+use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
 use crate::authority::AuthorityRule;
 use crate::enter::ScenePresence;
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
@@ -27,12 +30,15 @@ use crate::scene::{SceneRoot, get_or_spawn_scene_of_kind};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+pub(crate) const ROOM: SceneId = SceneId(2001);
+
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 pub(crate) struct Harness {
     pub world: World,
     pub owner: Uid,
     registry: Arc<Registry>,
+    tick: Schedule,
     react: Schedule,
     unread: Vec<Outbound>,
 }
@@ -59,17 +65,20 @@ const RECORDER: Plugin = Plugin {
     },
 };
 
-// The scene rows gain fields on another branch; the updates keep these literals compiling.
-#[allow(clippy::needless_update)]
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let scenes = [SceneId(3), DUNGEON]
-        .map(|id| SceneRow {
-            id,
-            ..SceneRow::default()
-        })
-        .into_iter()
-        .collect();
+    let scenes = [
+        (SceneId(3), SceneType::World),
+        (DUNGEON, SceneType::Dungeon),
+        (ROOM, SceneType::Room),
+    ]
+    .map(|(id, scene_type)| SceneRow {
+        id,
+        scene_type,
+        ..SceneRow::default()
+    })
+    .into_iter()
+    .collect();
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         ..SceneTables::default()
@@ -93,7 +102,7 @@ fn registry() -> Arc<Registry> {
     Arc::new(registrar.finish().unwrap())
 }
 
-fn new_world(registry: &Arc<Registry>) -> (World, Schedule) {
+fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
     let init = WorldInit {
         owner: OWNER,
         kind: WorldKind::Big,
@@ -101,18 +110,19 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
-    let parts = registry.new_world(&init, &|_| {});
-    (parts.world, parts.react)
+    let parts = registry.new_world(&init, &|world| world.insert_resource(seed_table()));
+    (parts.world, parts.tick, parts.react)
 }
 
 /// A big world owned by `OWNER`, restored from an empty save.
 pub(crate) fn harness() -> Harness {
     let registry = registry();
-    let (world, react) = new_world(&registry);
+    let (world, tick, react) = new_world(&registry);
     let mut harness = Harness {
         world,
         owner: OWNER,
         registry,
+        tick,
         react,
         unread: Vec::new(),
     };
@@ -167,6 +177,7 @@ impl Harness {
         self.world.resource::<PlayerIndex>().get(uid).unwrap()
     }
 
+    /// Scene membership with an active view, as after `EnterSceneDoneReq`.
     pub fn join(&mut self, player: Entity, scene: Entity) {
         let root = *self.world.get::<SceneRoot>(scene).unwrap();
         self.world.entity_mut(player).insert(ScenePresence {
@@ -174,6 +185,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+        activate_view(&mut self.world, player, None);
     }
 
     /// The player's only and current avatar, on the field in `scene` at `pos`.
@@ -199,17 +211,22 @@ impl Harness {
             current: avatar,
         });
         place_player(&mut self.world, player, scene, pos, Vec3::ZERO);
-        self.spawn(
+        let avatar = self.spawn(
             Some(avatar),
             scene,
             EntityCategory::Avatar,
             pos,
+            Visibility::Always,
             AuthorityRule::Owner(uid),
-        )
+        );
+        activate_view(&mut self.world, player, None);
+        avatar
     }
 
+    /// Seen within the normal vision range.
     pub fn spawn_in(&mut self, scene: Entity, category: EntityCategory, pos: Vec3) -> Entity {
-        self.spawn(None, scene, category, pos, AuthorityRule::Host)
+        let range = Visibility::Range(VisionLevel::Normal);
+        self.spawn(None, scene, category, pos, range, AuthorityRule::Host)
     }
 
     fn spawn(
@@ -218,6 +235,7 @@ impl Harness {
         scene: Entity,
         category: EntityCategory,
         pos: Vec3,
+        visibility: Visibility,
         authority: AuthorityRule,
     ) -> Entity {
         let spec = SpawnSpec {
@@ -227,6 +245,7 @@ impl Harness {
                 pos,
                 rot: Vec3::ZERO,
             },
+            visibility,
             authority,
             id: SpawnId::Allocate,
         };
@@ -289,6 +308,16 @@ impl Harness {
             .collect()
     }
 
+    /// Drops everything pushed so far, read or not.
+    pub fn clear_sent(&mut self) {
+        self.world.resource_mut::<Outbox>().take();
+        self.unread.clear();
+    }
+
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+    }
+
     pub fn settle(&mut self) {
         let routes = self.registry.routes();
         settle(
@@ -313,7 +342,7 @@ impl Harness {
     }
 
     pub fn restore(&self, uid: Uid, envelope: &SaveEnvelope) -> Restored {
-        let (mut world, _) = new_world(&self.registry);
+        let (mut world, _, _) = new_world(&self.registry);
         let player = restore_player(
             &mut world,
             self.registry.persist(),
