@@ -220,6 +220,7 @@ together with the save-wait cache.
 Opened   --PlayerLoginReq--> Locked     (waits for the per-uid login lock)
 Opened   --other frame--> Opened        (dropped at debug!)
 Opened   --10 s, no PlayerLoginReq--> close LoginUnfinished, node abort
+Locked   --sdk: banned or deleted--> PlayerLoginRsp{retcode}, close ServerKick, node abort
 Locked   --uid online here--> Rebinding --entered--> InWorld
 Locked   --else--> Committing
 Committing --commit Ok--> Loading
@@ -267,10 +268,15 @@ driver commits first (agent): a superseded attempt stops before an expensive loa
 grants this server a login when the player is offline or held here, so the stored data is
 current.
 
+0. Under the uid lock, `G.sdk.account.get` (5 s; a failure or non-`SUCC` reply logs `warn!` and
+   the login goes on unchecked, with an empty permission set). An account whose
+   `banned_until_ms` is above now is refused `ACCOUNT_FREEZE`, one with `deleted_at_ms` set
+   `ACCOUNT_NOT_EXIST` (sdk's own retcodes), closed `ServerKick` and aborted at node (agent: the
+   official gameserver checks no standing here, since its bans stop at token exchange; this
+   closes the gap between the gate routing a login and the session opening here).
 1. `R.node.login.commit { uid, login_epoch }` (5 s, asked again on a timeout while the login
    timeout allows). `SUPERSEDED` or `NOT_PENDING` stops the attempt.
-2. In parallel (`tokio::join!`): `G.sdk.account.get` for the permissions (failure logs `warn!` and
-   continues with an empty permission set), and the player load:
+2. The player load (the permissions come from step 0):
    - `SaveWaitCache::get(uid)` hit: the entry's encoded envelope, blocks, versions and creation
      time. The entry stays in the cache until the login succeeds.
    - Else `R.dbgate.player.load`, then `R.dbgate.block.load` while `next_block_id != 0`.
@@ -897,7 +903,7 @@ Recorded through the `metrics` macros into 022's process recorder, next to 030's
 | Metric | Kind | Source |
 |---|---|---|
 | `open_shen_game_players` | gauge, label `state` (`online`, `held`, `save_wait`) | locator and save-wait cache |
-| `open_shen_game_logins_total` | counter, label `result` (`ok`, `rebind`, `superseded`, `db_fail`, `init_fail`, `timeout`, `closed`) | the driver |
+| `open_shen_game_logins_total` | counter, label `result` (`ok`, `rebind`, `superseded`, `db_fail`, `init_fail`, `timeout`, `closed`, `account_closed`) | the driver |
 | `open_shen_game_saves_total` | counter, labels `aggregate` (`player`, `blocks`, `home`) and `result` (`written`, `foreign`, `failed`, `retry`) | `SaveEvent`s and backoffs |
 | `open_shen_game_saves_pending` | gauge | aggregates queued or in flight |
 | `open_shen_game_ping_check_failures_total` | counter, label `check` (`ue_time`, `sec_channel`, `tick_time`) | `ping.rs`, only with `ping_checks` on |
@@ -978,9 +984,17 @@ Unit tests:
   `a_save_wait_hit_loads_without_asking_dbgate`, `block_pages_are_fetched_until_the_cursor_is_zero`,
   `a_future_part_version_refuses_the_login_and_writes_nothing`,
   `a_blob_sealed_for_another_uid_refuses_the_login`,
+  `a_banned_account_is_refused_with_account_freeze_before_the_commit`,
+  `a_deleted_account_is_refused_with_account_not_exist_before_the_commit`,
+  `a_login_goes_on_unchecked_when_sdk_does_not_answer`,
+  `no_login_request_within_ten_seconds_closes_the_session`.
+- `login/account.rs` (in-process broker, fake node and dbgate services):
+  `an_active_ban_is_refused_with_account_freeze`, `a_ban_that_ended_is_not_refused`,
+  `a_deleted_account_is_refused_with_account_not_exist`, `only_bans_and_deletes_close_an_account`,
   `an_account_ban_notify_kicks_every_online_uid_of_the_account`,
   `an_account_ban_notify_cancels_a_login_in_progress`,
-  `no_login_request_within_ten_seconds_closes_the_session`.
+  `an_account_ban_notify_makes_a_committed_login_leave_as_it_enters`,
+  `a_permissions_change_kicks_no_one`.
 - `login/mod.rs` re-announce (in-process broker, fake node, agent):
   `a_node_restart_reannounces_online_and_save_wait_players_with_home_claims`,
   `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`,
@@ -1038,6 +1052,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   again; progress from just before the kick is there.
 - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
   disconnected, and a login attempt shows the account frozen prompt.
+- [ ] **In-game:** ban the account through the admin CLI while its client shows the loading
+  screen after pressing enter; the client is disconnected and never enters the world.
 
 ## References
 
@@ -1225,3 +1241,30 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `login_frames_hold_the_gate_s_whole_parked_burst`. Open: a commit node never answers within the
   login timeout is aborted, but node may have committed it; that entry then stays `Online` here
   until the next login or a node restart's re-announce settles it.
+- [11-18-2026] (03:55:10) Design for the account ban slice (023 and 027's sdk wiring merged):
+  `login/account.rs` holds `fetch(broker, AccountId) -> Option<AccountInfo>` (`G.sdk.account.get`, 5
+  s; a broker error or a non-`SUCC` reply logs `warn!` and the login goes on, as the login steps
+  say), `refusal(&AccountInfo, now) -> Option<Retcode>` (`ACCOUNT_FREEZE` while `banned_until_ms` is
+  above now, `ACCOUNT_NOT_EXIST` once `deleted_at_ms` is set, sdk's own retcodes for the two),
+  `closed_account(&AccountChangedNotify) -> Option<AccountId>` (`BANNED` or `DELETED` only) and
+  `on_account_changed(env, notify)`, which kicks every attempt and present uid of the account
+  through the existing `node::kick` with `ServerKick`. The fetch runs under the uid lock just before
+  the commit instead of beside the load (agent): a rebind is checked too, and a refusal is aborted
+  at node, which then never commits a banned account's login. A refusal is
+  `LoginError::AccountClosed(retcode)`, answered with that retcode and closed with `ServerKick`.
+  Attempts carry their account. The presence task subscribes `G.sdk.account.changed` fan-out next to
+  the kick topic. `PERMISSIONS` changes are ignored: no permissions are cached here yet
+  (`OnlineEntry` has none and nothing reads `AccountPermissions`), so 034 adds that cache. The
+  official 3.4 gameserver checks no account standing at `PlayerLoginReq` (bans are refused at token
+  exchange), and its blacklist kick uses reason 5, `ServerKick`. Unit tests: `refusal` and
+  `closed_account` cases; driver tests through a stub sdk service for a banned, a deleted and an
+  unanswered account; the two notify tests named above plus `a_permissions_change_kicks_no_one`.
+  In-game: the ban check below.
+- [11-18-2026] (04:00:13) Account ban slice built as designed above, closing 027's two follow-ups
+  (the game refuses a banned or deleted account at login, and consumes `G.sdk.account.changed`).
+  A ban notify reaches an attempt before its commit as a cancel (node abort) and one after its
+  commit as a kick honoured when the player enters. Not built: the permission cache
+  (`OnlineEntry.permissions`, `AccountPermissions` and their refresh on `PERMISSIONS`), left to
+  whoever first reads them (034); a rebind refused for a ban leaves the old session, which only a
+  lost ban notify could have left online. Tests as listed under `login/driver.rs` and
+  `login/account.rs`; in-game checks recorded unticked in `login/INDEX.md`, none run.
