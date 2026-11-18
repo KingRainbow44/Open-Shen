@@ -290,6 +290,12 @@ message ReleaseHomeNotify {
   fixed64 home_epoch = 2;
 }
 
+// Node to the game a re-announce displaced the home from; the epoch is that game's own.
+message DropHomeNotify {
+  uint32 owner_uid = 1;
+  fixed64 home_epoch = 2;
+}
+
 message LocateHomeReq {
   uint32 owner_uid = 1;
 }

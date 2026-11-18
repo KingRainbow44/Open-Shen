@@ -73,6 +73,9 @@ message DeleteDeadOfflineOpReq
 message DeleteDeadOfflineOpRsp
   field 1 retcode int32 implicit
   field 2 deleted bool implicit
+message DropHomeNotify
+  field 1 owner_uid uint32 implicit
+  field 2 home_epoch fixed64 implicit
 message Endpoint
   field 1 name string implicit
   field 2 address string implicit
