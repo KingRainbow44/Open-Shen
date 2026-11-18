@@ -448,7 +448,8 @@ Each item: intent, who pushes it, what the executor calls.
 - `SubmitAudit { uid, kind, content, auto_pass_at }` (054): from a `defer`, an HTTP or HTTPS
   `POST` (official `is_ssl` allows either) of the JSON body 054 defines to `[game.audit] url`
   with `[game.audit] timeout_ms`, through `RuntimeEnv::http`, which follows no redirect, off the
-  world task on `RuntimeEnv::audits`, which shutdown waits out next to the save flush.
+  world task on `RuntimeEnv::audits`, which shutdown waits for next to the save flush, for at
+  most `save_drain_timeout_ms`.
   `load_config` refuses a url that does not parse or is not `http` or `https`, and
   `timeout_ms = 0`. The body (`audit.rs`) is the official `NicknameSignatureAuditData` printed
   with its proto field names: `queue_key` the official `hk4e_nickname` or `hk4e_signature`, `aid`
@@ -460,7 +461,7 @@ Each item: intent, who pushes it, what the executor calls.
   two aux rows through string constants not recovered). Nothing comes back into the world: the
   verdict arrives later as 015's `AuditResult` offline op. A timeout, a transport error or a
   non-2xx status (a redirect included) logs `warn!` with the uid, the kind and the transport
-  error's cause chain (never the content) and counts
+  error's cause chain (never the content, never the url, which may carry a token) and counts
   `open_shen_game_audit_submit_failures_total{reason}` (`timeout`, `transport`, `status`); there
   is no retry, as the official callback only logs, and the text stays waiting until 054's auto
   pass.
@@ -1019,8 +1020,10 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_rejected_other_text_is_not_sent_as_pending`,
   `an_audit_post_past_its_timeout_is_a_timeout_failure`,
   `an_unreachable_audit_service_is_a_transport_failure`, `a_born_audit_returns_the_reply_action`,
-  `a_born_audit_reply_without_an_action_is_none`, `a_born_audit_that_times_out_is_none` (in
-  `audit.rs`, a local HTTP stub), `the_nickname_body_carries_every_audit_data_field`,
+  `a_born_audit_reply_without_an_action_is_none`, `a_born_audit_that_times_out_is_none`,
+  `a_transport_failure_reason_leaves_out_the_url`,
+  `an_unreadable_reply_reason_leaves_out_the_url` (in `audit.rs`, a local HTTP stub),
+  `the_nickname_body_carries_every_audit_data_field`,
   `start_match_copies_the_player_card_profile_into_match_player`,
   `a_gcg_confirm_timeout_removal_reaches_on_match_refused`,
   `the_calendar_push_hands_each_schedule_kind_to_its_owner`.
@@ -1206,3 +1209,8 @@ None.
   `stock_registry`, and 022's `game` feature should pull world-scene and player-core.
   `a_route_for_a_player_outside_this_world_does_nothing` is written for the two kick routes. The
   `PauseChanged` in-game check now names 054's `PlayerSetPauseReq` as its prerequisite.
+- [11-18-2026] (12:20:45) Second review fixes on `feat/game-seam`: shutdown waits for the audit
+  `POST`s in flight for at most `save_drain_timeout_ms`, tested by
+  `the_audit_drain_gives_up_at_the_save_drain_deadline` in `lib.rs`; a logged transport or born
+  reply failure leaves out the url; the born timeout test bounds the elapsed time on both sides;
+  the `LeaveReason::Kick` doc names the world-scene kicks.

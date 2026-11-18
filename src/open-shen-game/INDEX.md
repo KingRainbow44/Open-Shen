@@ -21,8 +21,8 @@ The game server: world tasks, login and save, offline operations.
   `timeout_ms`).
 - `src/lib.rs`: `GameServer` (`run`: pack and scene layout load, the world preset, saver, tunnel
   listener, presence, accept loop, then the shutdown order: logins, worlds, save flush with the
-  audit `POST`s in flight, readers), `GameError` and `stock_registry`, the stock plugins with the
-  seam last.
+  audit `POST`s in flight up to the same deadline, readers), `GameError` and `stock_registry`,
+  the stock plugins with the seam last.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
