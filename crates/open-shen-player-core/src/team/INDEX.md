@@ -1,0 +1,19 @@
+# Index of `team/`
+
+The `player-core/teams` part: team presets and the active team written into the shared
+`ActiveTeam` for the world to place on the field.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`),
+  `write_active`, the `Spawned` cleanup of preset guids and the official team fallbacks.
+  - [ ] **In-game:** finish the born screen with a fresh account; the traveler stands on the field
+    and the party setup screen shows four teams with the traveler in team one.
+  - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected
+    with the traveler, and the traveler is on the field.
+- `mod.rs`: `register`, `TeamId`, `TeamPreset`, `Teams`, `TeamRules`, `init_first_team`.
+- `persist.rs`: `TEAMS`, the `player-core/teams` entry.
