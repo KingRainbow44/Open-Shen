@@ -726,7 +726,8 @@ are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This 
 
 Ids passed side by side in this crate are newtypes in `ids.rs`: `AreaId(pub u32)`,
 `WeatherAreaId(pub u32)`, `SceneTagId(pub u32)`, `LevelTagId(pub u32)`. Intent payloads from 059
-carry plain `u32`; 032's executors wrap them.
+carry plain `u32`; 032's executors wrap them. `WeatherAreaId` holds a weather row's `areaID`, not
+its `weatherAreaId`: official `findWeatherExcelConfig` and `SetWeatherAreaState` key by `areaID`.
 
 ### Weather (`weather.rs`)
 
@@ -925,8 +926,8 @@ notify the invocation packet caused (they are pushed last).
   obfuscated fields: blocked until 018 names them.
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values.
 - `BinOutput/Scene/WorldArea` (present): area polygons, read only with `area_polygon_check`.
-- `WeatherExcelConfigData` (present): `weatherAreaId`, `sceneID`, `gadgetID`, `defaultClimate`,
-  `isDefaultValid`, `priority`. Weather area shapes: no local source, blocked.
+- `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
+  `gadgetID`, `defaultClimate`, `isDefaultValid`, `priority`. Weather area shapes: no local source, blocked.
 
 ## Tests
 
