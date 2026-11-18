@@ -163,6 +163,9 @@ pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionCo
     let mut leaving = Vec::with_capacity(entities.len());
     let mut viewers = Vec::with_capacity(entities.len());
     for entity in entities {
+        if leaving.iter().any(|(listed, _)| listed == entity) {
+            continue;
+        }
         let Some(in_scene) = world.get::<InScene>(*entity) else {
             continue;
         };
@@ -324,6 +327,24 @@ mod tests {
         );
         assert!(matches!(again, Err(SceneError::IdTaken(id)) if id == client_id));
         assert_eq!(harness.world.resource::<EntityIndex>().len(), 1);
+    }
+
+    #[test]
+    fn an_entity_listed_twice_disappears_once() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        harness.join(owner, scene);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(monster).unwrap().id;
+        harness.sent::<SceneEntityAppearNotify>();
+
+        despawn_entities(&mut harness.world, &[monster, monster], meet());
+
+        let sent = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.entity_list, [id.raw()]);
+        assert!(harness.world.get_entity(monster).is_err());
     }
 
     #[test]
