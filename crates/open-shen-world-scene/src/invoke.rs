@@ -604,4 +604,28 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_hit_about_an_entity_reaches_others_from_any_sender() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let argument = CombatTypeArgument::EVT_BEING_HIT;
+        harness
+            .world
+            .resource_mut::<CombatInvokeRoutes>()
+            .add(argument, about_first_monster);
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry(argument, ForwardType::TO_ALL_EXCEPT_CUR)],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(Uid(20), msg);
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner]));
+    }
 }
