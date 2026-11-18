@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
 use open_shen_crypto::RsaKeys;
-use open_shen_transport::{Region, StopServerWindow};
+use open_shen_transport::{HotfixConfig, Region, StopServerWindow};
 use serde::Deserialize;
 
 use crate::version::{ClientVersion, is_major_minor};
@@ -47,52 +47,6 @@ pub struct RegionConfig {
     pub region_custom_config: String,
     /// A runtime `maintenance/<region>` setting replaces it.
     pub stop_server: Option<StopServerWindow>,
-}
-
-/// The resource and data version fields of `RegionInfo` for one exact client version.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct HotfixConfig {
-    pub version: String,
-    #[serde(default)]
-    pub area_type: String,
-    #[serde(default)]
-    pub game_biz: String,
-    #[serde(default)]
-    pub resource_url: String,
-    #[serde(default)]
-    pub resource_url_bak: String,
-    #[serde(default)]
-    pub next_resource_url: String,
-    #[serde(default)]
-    pub data_url: String,
-    #[serde(default)]
-    pub data_url_bak: String,
-    #[serde(default)]
-    pub client_data_version: u32,
-    #[serde(default)]
-    pub client_silence_data_version: u32,
-    #[serde(default)]
-    pub client_data_md5: String,
-    #[serde(default)]
-    pub client_silence_data_md5: String,
-    #[serde(default)]
-    pub client_version_suffix: String,
-    #[serde(default)]
-    pub client_silence_version_suffix: String,
-    pub res_version_config: Option<ResVersionConfigToml>,
-    pub next_res_version_config: Option<ResVersionConfigToml>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ResVersionConfigToml {
-    pub version: u32,
-    pub md5: String,
-    pub release_total_size: String,
-    pub version_suffix: String,
-    pub branch: String,
-    pub relogin: bool,
 }
 
 /// Reads `[dispatch]` and `[crypto]`; the keys are loaded here so a bad one fails startup.
