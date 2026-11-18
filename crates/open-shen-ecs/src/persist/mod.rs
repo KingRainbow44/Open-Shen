@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use open_shen_types::{Guid, Uid};
 
 pub use envelope::{PreservedComponents, SaveEnvelope, StoredBlob};
-pub use load::{LoadCx, WorldRole, restore_into, restore_player};
+pub use load::{LinkSlot, LoadCx, WorldRole, restore_into, restore_player};
 pub use migrate::{MigrateError, MigrationStep, SchemaVersion, migrate};
 pub use moving::extract_player;
 pub(crate) use moving::player_entity;

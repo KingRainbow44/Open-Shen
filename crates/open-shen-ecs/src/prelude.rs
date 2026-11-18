@@ -20,7 +20,7 @@ pub use crate::ids::{
 };
 pub use crate::outbox::{Outbound, Outbox, Recipient, send};
 pub use crate::persist::{
-    DirtyCx, LoadCx, MigrateError, MigrationStep, PartError, PersistEntry, PersistError,
+    DirtyCx, LinkSlot, LoadCx, MigrateError, MigrationStep, PartError, PersistEntry, PersistError,
     PersistRegistry, PersistRegistryError, PersistScope, PreservedComponents, SaveCursor, SaveCx,
     SaveEnvelope, SaveNeed, SaveOutcome, SchemaVersion, StoredBlob, WorldRole, changed_on_entities,
     changed_on_objects, changed_on_root,

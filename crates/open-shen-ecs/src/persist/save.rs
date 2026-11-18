@@ -7,8 +7,8 @@ use bevy_ecs::system::SystemChangeTick;
 use open_shen_types::Guid;
 
 use super::{
-    PartError, PersistEntry, PersistError, PersistRegistry, PersistScope, PreservedComponents,
-    SaveEnvelope, StoredBlob,
+    LinkSlot, PartError, PersistEntry, PersistError, PersistRegistry, PersistScope,
+    PreservedComponents, SaveEnvelope, StoredBlob,
 };
 use crate::prelude::*;
 
@@ -16,7 +16,7 @@ pub struct SaveCx<'w> {
     world: &'w World,
     root: Entity,
     objects: &'w [(Guid, Entity)],
-    unresolved: &'w [Guid],
+    unresolved: &'w [(LinkSlot, Guid)],
     gone: &'w HashMap<Entity, Guid>,
 }
 
@@ -52,8 +52,8 @@ impl<'w> SaveCx<'w> {
         }
     }
 
-    /// In `save`: guids this tag's `link` gave `None` while a part not loaded may own them.
-    pub fn unresolved(&self) -> &'w [Guid] {
+    /// By slot: guids this tag's `link` gave `None` while a part not loaded may own them.
+    pub fn unresolved(&self) -> &'w [(LinkSlot, Guid)] {
         self.unresolved
     }
 }
@@ -188,7 +188,7 @@ pub struct SaveCursor {
     pub(super) last: Tick,
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
     /// Links that gave `None` while a part not loaded may own the object; saves write them back.
-    pub(super) unresolved: BTreeMap<&'static str, Vec<Guid>>,
+    pub(super) unresolved: BTreeMap<&'static str, Vec<(LinkSlot, Guid)>>,
     /// Objects the restore despawned unclaimed, with their guids.
     pub(super) gone: HashMap<Entity, Guid>,
     /// Bevy never frees an archetype, so these still say which components were saved.

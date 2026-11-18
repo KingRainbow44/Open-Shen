@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use open_shen_types::{Guid, Uid};
 use tracing::warn;
@@ -10,6 +10,13 @@ use super::{
     SaveCursor, SaveEnvelope, StoredBlob, migrate,
 };
 use crate::prelude::*;
+
+/// Where a stored reference sits: the object holding it (`None` for the root), then a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LinkSlot {
+    pub owner: Option<Guid>,
+    pub index: u32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorldRole {
@@ -29,8 +36,8 @@ pub struct LoadCx<'w> {
     linked: HashMap<Guid, &'static str>,
     /// Left unclaimed by the first pass, so `link` answers `None` on the restart.
     gone: HashSet<Guid>,
-    /// Every link answered `None`, with the tag that asked.
-    dropped: Vec<(&'static str, Guid)>,
+    /// Every link answered `None`, with the tag and slot that asked.
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>,
 }
 
 impl LoadCx<'_> {
@@ -70,9 +77,9 @@ impl LoadCx<'_> {
     }
 
     /// A stored reference: `object`, or `None` after a restart for a guid no tag claimed.
-    pub fn link(&mut self, guid: Guid) -> Result<Option<Entity>, PartError> {
+    pub fn link(&mut self, at: LinkSlot, guid: Guid) -> Result<Option<Entity>, PartError> {
         if self.gone.contains(&guid) {
-            self.dropped.push((self.tag, guid));
+            self.dropped.insert((self.tag, at, guid));
             return Ok(None);
         }
         let entity = self.object(guid)?;
@@ -150,7 +157,7 @@ struct Pass {
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
     linked: HashMap<Guid, &'static str>,
-    dropped: Vec<(&'static str, Guid)>,
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>,
 }
 
 impl Pass {
@@ -205,7 +212,7 @@ fn load_pass(
         claimed: HashSet::new(),
         linked: HashMap::new(),
         gone,
-        dropped: Vec::new(),
+        dropped: BTreeSet::new(),
     };
     let mut cache = BTreeMap::new();
     let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
@@ -278,10 +285,10 @@ fn finish_root(
     // A part this session does not load may own the object, so its links must survive the save.
     let keep_links = !preserved.is_empty();
     let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for (tag, guid) in dropped {
+    for (tag, at, guid) in dropped {
         if keep_links {
             warn!("{tag} links object {guid}, which no loaded tag claims; keeping the guid");
-            unresolved.entry(tag).or_default().push(guid);
+            unresolved.entry(tag).or_default().push((at, guid));
         } else {
             warn!("{tag} links object {guid}, which no tag claims; dropping the link");
             cache.remove(tag);
@@ -494,11 +501,23 @@ mod tests {
 
             mark_dirty(&mut world, player);
             let outcome = snapshot(&mut world, &registry, player).unwrap();
-            let mut written_back = saved.clone();
-            let links = written_back.components.get_mut("test/links").unwrap();
-            links.data = links_bytes(&[2, 1, 7]).into();
-            assert_eq!(outcome.envelope, written_back, "{role:?}");
+            assert_eq!(outcome.envelope, saved, "{role:?}");
         }
+    }
+
+    #[test]
+    fn a_link_loaded_twice_from_one_slot_is_written_back_once() {
+        let mut world = world();
+        let registry = registry(&[BAG, LINKS_TWICE]);
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
+            ("test/links", 1, links_bytes(&[2, 7, 1])),
+            ("newer-crate/unknown", 3, b"opaque".to_vec()),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        mark_dirty(&mut world, player);
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(outcome.envelope, saved);
     }
 
     #[test]
@@ -558,7 +577,7 @@ mod tests {
         let outcome = snapshot(&mut world, &registry, player).unwrap();
         let links = &outcome.envelope.components["test/links"];
         assert_eq!(links.schema, SchemaVersion(2));
-        assert_eq!(&*links.data, links_bytes(&[2, 1, 7]));
+        assert_eq!(&*links.data, links_bytes(&[2, 7, 1]));
     }
 
     #[test]

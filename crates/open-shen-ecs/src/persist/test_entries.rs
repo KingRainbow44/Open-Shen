@@ -27,7 +27,7 @@ pub struct Links(pub Vec<Entity>);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Favourite(pub Entity);
 
-/// Entities kept outside the root's tree, like 046's group members.
+/// Entities kept outside the root's tree, as a group keeps its members.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Members(pub Vec<Entity>);
 
@@ -93,6 +93,11 @@ pub const CROWD: PersistEntry = PersistEntry {
 pub const LINKS: PersistEntry = links("test/links");
 /// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
 pub const LINKS_FIRST: PersistEntry = links("test/a-links");
+/// `LINKS` whose load runs twice, linking every guid twice from the same slot.
+pub const LINKS_TWICE: PersistEntry = PersistEntry {
+    load: load_links_twice,
+    ..LINKS
+};
 /// `LINKS` at schema 2, same bytes as version 1.
 pub const LINKS_V2: PersistEntry = PersistEntry {
     schema: SchemaVersion(2),
@@ -187,10 +192,16 @@ fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(links) = cx.root().get::<Links>() else {
         return Ok(());
     };
+    let mut guids = Vec::with_capacity(links.0.len());
     for entity in &links.0 {
-        out.extend_from_slice(&cx.guid_of(*entity)?.0.to_le_bytes());
+        guids.push(cx.guid_of(*entity)?);
     }
-    for guid in cx.unresolved() {
+    // Ascending slots, so each guid goes back to the position it was stored at.
+    for (at, guid) in cx.unresolved() {
+        let index = usize::try_from(at.index).map_or(guids.len(), |i| i.min(guids.len()));
+        guids.insert(index, *guid);
+    }
+    for guid in guids {
         out.extend_from_slice(&guid.0.to_le_bytes());
     }
     Ok(())
@@ -202,8 +213,9 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         return Err(PartError::Invalid("links are 8 bytes each"));
     }
     let mut links = Vec::new();
-    for guid in guids {
-        if let Some(linked) = cx.link(Guid(u64::from_le_bytes(*guid)))? {
+    for (index, guid) in (0..).zip(guids) {
+        let at = LinkSlot { owner: None, index };
+        if let Some(linked) = cx.link(at, Guid(u64::from_le_bytes(*guid)))? {
             links.push(linked);
         }
     }
@@ -212,10 +224,15 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+fn load_links_twice(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    load_links(cx, bytes)?;
+    load_links(cx, bytes)
+}
+
 fn save_favourite(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     if let Some(favourite) = cx.root().get::<Favourite>() {
         out.extend_from_slice(&cx.guid_of(favourite.0)?.0.to_le_bytes());
-    } else if let Some(guid) = cx.unresolved().first() {
+    } else if let Some((_, guid)) = cx.unresolved().first() {
         out.extend_from_slice(&guid.0.to_le_bytes());
     }
     Ok(())
@@ -228,12 +245,17 @@ fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let guid = bytes
         .try_into()
         .map_err(|_| PartError::Invalid("a favourite is 8 bytes"))?;
-    if let Some(object) = cx.link(Guid(u64::from_le_bytes(guid)))? {
+    if let Some(object) = cx.link(ROOT_SLOT, Guid(u64::from_le_bytes(guid)))? {
         let root = cx.root();
         cx.world().entity_mut(root).insert(Favourite(object));
     }
     Ok(())
 }
+
+const ROOT_SLOT: LinkSlot = LinkSlot {
+    owner: None,
+    index: 0,
+};
 
 fn changed_on_members(cx: &DirtyCx) -> bool {
     let members = cx.save_cx().root().get::<Members>();
@@ -270,7 +292,10 @@ fn load_gift(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let ([link, gift], []) = bytes.as_chunks::<8>() else {
         return Err(PartError::Invalid("a gift is two guids"));
     };
-    if cx.link(Guid(u64::from_le_bytes(*link)))?.is_some() {
+    if cx
+        .link(ROOT_SLOT, Guid(u64::from_le_bytes(*link)))?
+        .is_some()
+    {
         cx.claim(Guid(u64::from_le_bytes(*gift)))?;
     }
     Ok(())
