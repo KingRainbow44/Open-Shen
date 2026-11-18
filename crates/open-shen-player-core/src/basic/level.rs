@@ -6,7 +6,7 @@ pub struct ExpStep {
     pub level: u32,
     pub exp: u32,
     /// Exp past the game's max total exp, removed from `exp`.
-    pub spilled: u32,
+    pub spilled: u64,
     /// The player was already at the max total exp before this gain.
     pub was_at_max: bool,
 }
@@ -23,23 +23,23 @@ pub fn apply_exp(
     let max_total = total_exp(table, max_level);
     let was_at_max = total_exp(table, level) + u64::from(exp) >= max_total;
     let mut level = level;
-    let mut exp = exp.saturating_add(gain);
+    let mut exp = u64::from(exp) + u64::from(gain);
     while let Some(row) = table.get(level) {
-        if exp < row.exp || level >= max_level || level >= cap {
+        if exp < u64::from(row.exp) || level >= max_level || level >= cap {
             break;
         }
         if !table.contains(level + 1) {
-            exp = row.exp;
+            exp = u64::from(row.exp);
             break;
         }
-        exp -= row.exp;
+        exp -= u64::from(row.exp);
         level += 1;
     }
-    let over = (total_exp(table, level) + u64::from(exp)).saturating_sub(max_total);
-    let spilled = u32::try_from(over).unwrap_or(u32::MAX).min(exp);
+    let over = (total_exp(table, level) + exp).saturating_sub(max_total);
+    let spilled = over.min(exp);
     ExpStep {
         level,
-        exp: exp - spilled,
+        exp: u32::try_from(exp - spilled).unwrap_or(u32::MAX),
         spilled,
         was_at_max,
     }
@@ -76,7 +76,7 @@ mod tests {
         Table::from_rows("PlayerLevelExcelConfigData.json", rows).unwrap()
     }
 
-    fn step(level: u32, exp: u32, spilled: u32, was_at_max: bool) -> ExpStep {
+    fn step(level: u32, exp: u32, spilled: u64, was_at_max: bool) -> ExpStep {
         ExpStep {
             level,
             exp,
@@ -118,6 +118,16 @@ mod tests {
     fn exp_at_level_sixty_is_all_spilled() {
         let table = table();
         assert_eq!(apply_exp(&table, 60, 0, 100, 60), step(60, 0, 100, true));
+    }
+
+    #[test]
+    fn a_gain_near_u32_max_is_spilled_whole() {
+        let table = table();
+        let spilled = 40_000 + u64::from(u32::MAX) - 340_125;
+        assert_eq!(
+            apply_exp(&table, 59, 40_000, u32::MAX, 60),
+            step(60, 0, spilled, false)
+        );
     }
 
     #[test]
