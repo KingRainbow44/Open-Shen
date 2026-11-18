@@ -275,7 +275,7 @@ async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         info!("dbgate refused account {account}: {retcode:?}");
-        return Err(retcode);
+        return Err(refuse::uid_refusal(retcode));
     }
     match response.uid {
         0 => Err(Retcode::FAIL),
@@ -459,8 +459,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn banned_account_is_refused_with_account_verify_error() {
+    async fn banned_account_is_refused_with_black_uid() {
         let refused = sdk_refused(Retcode::ACCOUNT_FREEZE, 7).await;
+        assert_eq!(refused, Retcode::BLACK_UID);
+    }
+
+    #[tokio::test]
+    async fn deleted_account_is_refused_with_account_verify_error() {
+        let refused = sdk_refused(Retcode::ACCOUNT_NOT_EXIST, 7).await;
         assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
@@ -529,14 +535,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deleted_player_is_refused_with_account_not_exist() {
+    async fn deleted_player_is_refused_with_account_verify_error() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::ACCOUNT_NOT_EXIST).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
         let (retcode, _, _) = refusal(&mut harness).await;
-        assert_eq!(retcode, Retcode::ACCOUNT_NOT_EXIST);
+        assert_eq!(retcode, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
     #[tokio::test]

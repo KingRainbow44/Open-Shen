@@ -57,9 +57,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
-- `src/routing/refuse.rs`: sdk refusals and sdk's own failure replies to `ACCOUNT_VEIRFY_ERROR`,
-  an unreached sdk to `TOKEN_PARAM_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close
-  causes to the reason the game is told, metric labels.
+- `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals and failure replies to
+  `ACCOUNT_VEIRFY_ERROR`, dbgate's deleted player to `ACCOUNT_VEIRFY_ERROR`, an unreached sdk to
+  `TOKEN_PARAM_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
+  reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
@@ -82,7 +83,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
     login with its banned message, and a client reusing a still-valid combo token gets
-    `ACCOUNT_VEIRFY_ERROR` from the gate; both stay on the title screen.
+    `BLACK_UID` from the gate and shows its black-uid prompt; both stay on the title screen.
+  - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
+    token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
+    (record which) and stays on the title screen.
   - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
     black-uid prompt.
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
