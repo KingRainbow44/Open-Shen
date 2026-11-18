@@ -789,7 +789,9 @@ message ImportPlayerReply { uint32 data_version = 1; }
 ```
 
 The gRPC schema is a second copy of the operation shapes, because internal schemas are compiled
-by `open-shen-protobuf` and only this crate may use prost (human decision). `convert.rs` maps one
+by `open-shen-protobuf` and only this crate may use prost (human decision; the one exception is a
+gate built with its off-by-default `runtime-schema` feature, which links prost through protox, 007
+and 026). `convert.rs` maps one
 to the other; the enums use gRPC's `UNSPECIFIED` convention since outside tools read this API.
 
 `build.rs`:
@@ -1200,3 +1202,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answer applied: the grant guard also requires the caller to cover
+  the target's current set (`from` for a bulk replace). Review fix: the prost rule names its one
+  exception, a gate built with the off-by-default `runtime-schema` feature (007, 026).

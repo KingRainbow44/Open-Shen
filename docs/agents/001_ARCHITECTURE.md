@@ -118,7 +118,9 @@ plan does not spell a detail out, and section 6 builds its reference order on th
 - **(human)** `multi` partitions its player state by uid, and card duels are sharded by duel id
   with rooms snapshotted (036, 037).
 - **(human)** Broker payloads are protobuf with Open Shen's own schema, compiled by
-  `open-shen-protobuf`. prost appears only where tonic requires it, in `admin`.
+  `open-shen-protobuf`. prost appears only where tonic requires it, in `admin`. One exception
+  (human, 007's runtime schema answer): a gate built with its off-by-default `runtime-schema`
+  feature links prost through protox (007); a default gate links none.
 - **(human)** Client packets do not travel over the broker. The gate opens one multiplexed tunnel
   per game server, negotiated through a broker request, and forwards client messages on it.
 - **(agent)** There is no Redis. `node` holds live cross-server state in memory and the other
