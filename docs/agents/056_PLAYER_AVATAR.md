@@ -933,3 +933,9 @@ None.
   plan's owner.
 - [11-17-2026] (19:40:00) 009 agent: base renamed `cand_skill_depot_id_list` to the 7.2 client's
   `unlocked_skill_depot_id_list` (same wire field); the field list above now uses the new name.
+- [11-17-2026] (20:19:39) 021 agent: `link` now takes a `LinkSlot`; pass the avatar's guid as
+  `owner` and the equip slot as `index` (weapon 0, relics 1 to 5, say). A `link` that gives
+  `None` while a part not loaded this session may own the object keeps its guid, and `save`
+  writes it back into that avatar and slot from the new `SaveCx::unresolved` (slot and guid
+  pairs, ordered by slot) whenever the slot is empty; nothing is pinned, so roster changes made
+  as a guest save. A slot refilled, or an avatar removed, drops the guid.

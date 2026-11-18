@@ -10,16 +10,19 @@ restoring roots from an envelope and moving a player out of a world.
 ---
 
 - `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
-- `load.rs`: `LoadCx` (`object`, `claim`, `link`), `WorldRole`, `restore_player`,
+- `load.rs`: `LoadCx` (`object`, `claim`, `link`), `LinkSlot`, `WorldRole`, `restore_player`,
   `restore_into`; guid fix-up, a dangling link restarts the restore once on a fresh root (the
-  link dropped, or its tag's blob pinned while a part is not loaded; dangling again fails it),
-  unclaimed objects despawned, atomic restore.
+  link dropped, or its slot and guid kept for `SaveCx::unresolved` while a part is not loaded;
+  dangling again treats the object as gone), unclaimed objects despawned, atomic restore.
+  - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out,
+    then log in alone; the team change and the new avatar are both kept.
 - `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
 - `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
 - `moving.rs`: `extract_player`, snapshot then recursive despawn.
-- `save.rs`: `SaveCx`, `DirtyCx`, `changed_on_root`, `changed_on_objects`, `SaveCursor` (cache
-  and pinned blobs), `needs_save`, `snapshot`, `mark_dirty`, `clamp_save_cursors` (tick schedule
-  system).
+- `save.rs`: `SaveCx` (`unresolved`), `DirtyCx`, `changed_on_root`, `changed_on_objects`,
+  `changed_on_entities` (removals outside the root's tree), `SaveCursor` (cache, unresolved
+  links, outside lists), `needs_save`, `snapshot`, `mark_dirty`, `clamp_save_cursors` (tick
+  schedule system).
   - [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the
     save to finish, log in again; the avatar holds the new weapon and its ATK matches the
     character screen from before the logout.
@@ -27,5 +30,5 @@ restoring roots from an envelope and moving a player out of a world.
     weapon equipped; the guest avatar appears in the host world holding that weapon, and after
     returning home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
 - `tag.rs`: `PersistScope`, `check_tag` (015's `<crate>/<component>` grammar).
-- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `LINKS`, `FAVOURITE` and the scope
-  counters.
+- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `TINT`, `LINKS`, `FAVOURITE`, `GIFT`,
+  `CROWD` and the scope counters, with their components (`Item`, `Tint`, `Links`, `Members`).

@@ -1,13 +1,14 @@
-use std::collections::BTreeMap;
+use std::any::TypeId;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 
 use bevy_ecs::archetype::ArchetypeId;
 use bevy_ecs::system::SystemChangeTick;
 use open_shen_types::Guid;
-use tracing::warn;
 
 use super::{
-    PartError, PersistError, PersistRegistry, PersistScope, PreservedComponents, SaveEnvelope,
-    StoredBlob,
+    LinkSlot, PartError, PersistEntry, PersistError, PersistRegistry, PersistScope,
+    PreservedComponents, SaveEnvelope, StoredBlob,
 };
 use crate::prelude::*;
 
@@ -15,6 +16,8 @@ pub struct SaveCx<'w> {
     world: &'w World,
     root: Entity,
     objects: &'w [(Guid, Entity)],
+    unresolved: &'w [(LinkSlot, Guid)],
+    gone: &'w HashMap<Entity, Guid>,
 }
 
 impl<'w> SaveCx<'w> {
@@ -33,7 +36,11 @@ impl<'w> SaveCx<'w> {
             .map(|(guid, entity)| (*guid, self.world.entity(*entity)))
     }
 
+    /// Also the guid of a link that dangled again after the restart, so its save does not fail.
     pub fn guid_of(&self, entity: Entity) -> Result<Guid, PartError> {
+        if let Some(guid) = self.gone.get(&entity) {
+            return Ok(*guid);
+        }
         let guid = self
             .world
             .get::<ObjectGuid>(entity)
@@ -44,7 +51,17 @@ impl<'w> SaveCx<'w> {
             _ => Err(PartError::ForeignObject(guid)),
         }
     }
+
+    /// By slot: guids this tag's `link` gave `None` while a part not loaded may own them.
+    pub fn unresolved(&self) -> &'w [(LinkSlot, Guid)] {
+        self.unresolved
+    }
 }
+
+/// A `changed_on_entities` list: the entry's tag and the component asked about.
+type OutsideKey = (&'static str, TypeId);
+/// Each entity of a list with its archetype at the last snapshot, `None` if it was despawned.
+type OutsideLists = HashMap<OutsideKey, Vec<(Entity, Option<ArchetypeId>)>>;
 
 pub struct DirtyCx<'w> {
     save: SaveCx<'w>,
@@ -53,6 +70,9 @@ pub struct DirtyCx<'w> {
     membership_changed: bool,
     root_archetype: ArchetypeId,
     members: &'w [(Guid, ArchetypeId)],
+    outside: &'w OutsideLists,
+    tag: Cell<&'static str>,
+    asked: RefCell<HashMap<OutsideKey, Vec<Entity>>>,
 }
 
 impl<'w> DirtyCx<'w> {
@@ -72,13 +92,23 @@ impl<'w> DirtyCx<'w> {
                 world,
                 root,
                 objects,
+                unresolved: &[],
+                gone: &cursor.gone,
             },
             last: cursor.last,
             now,
             membership_changed,
             root_archetype: cursor.root_archetype,
             members: &cursor.members,
+            outside: &cursor.outside,
+            tag: Cell::new(""),
+            asked: RefCell::default(),
         }
+    }
+
+    fn entry_changed(&self, entry: &PersistEntry) -> bool {
+        self.tag.set(entry.tag);
+        (entry.changed)(self)
     }
 
     pub fn save_cx(&self) -> &SaveCx<'w> {
@@ -128,17 +158,42 @@ pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
             .any(|((_, object), (_, was))| cx.changed::<C>(object, *was))
 }
 
+/// `C` on `entities` (outside the tree) changed, or the list did; whole list, never skipped.
+pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> bool {
+    let key = (cx.tag.get(), TypeId::of::<C>());
+    cx.asked.borrow_mut().insert(key, entities.to_vec());
+    let Some(was) = cx.outside.get(&key) else {
+        return true;
+    };
+    if !was
+        .iter()
+        .map(|(entity, _)| *entity)
+        .eq(entities.iter().copied())
+    {
+        return true;
+    }
+    was.iter().any(
+        |(entity, archetype)| match cx.save.world.get_entity(*entity) {
+            Ok(entity) => archetype.is_none_or(|archetype| cx.changed::<C>(entity, archetype)),
+            Err(_) => archetype.is_some(),
+        },
+    )
+}
+
 /// Runtime only: scopes, last snapshot tick, blobs, and the root's and each object's archetype.
 #[derive(Component)]
 pub struct SaveCursor {
     pub(super) scopes: &'static [PersistScope],
     pub(super) last: Tick,
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
-    /// Stored blobs every save writes unchanged; `mark_dirty` keeps them.
-    pub(super) pinned: BTreeMap<&'static str, StoredBlob>,
+    /// Links that gave `None` while a part not loaded may own the object; saves write them back.
+    pub(super) unresolved: BTreeMap<&'static str, Vec<(LinkSlot, Guid)>>,
+    /// Linked objects the restore despawned unclaimed after its restart, with their guids.
+    pub(super) gone: HashMap<Entity, Guid>,
     /// Bevy never frees an archetype, so these still say which components were saved.
     pub(super) root_archetype: ArchetypeId,
     pub(super) members: Vec<(Guid, ArchetypeId)>,
+    pub(super) outside: OutsideLists,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,8 +218,7 @@ pub fn needs_save(world: &World, registry: &PersistRegistry, root: Entity) -> Sa
     let dirty = DirtyCx::new(world, root, &objects, cursor, world.read_change_tick());
     let stale = registry
         .in_scopes(cursor.scopes)
-        .filter(|entry| !cursor.pinned.contains_key(entry.tag))
-        .any(|entry| !cursor.cache.contains_key(entry.tag) || (entry.changed)(&dirty));
+        .any(|entry| !cursor.cache.contains_key(entry.tag) || dirty.entry_changed(entry));
     if stale {
         SaveNeed::Dirty
     } else {
@@ -192,30 +246,20 @@ pub fn snapshot(
     };
     let mut cache = BTreeMap::new();
     for entry in registry.in_scopes(cursor.scopes) {
-        if let Some(blob) = cursor.pinned.get(entry.tag) {
-            if (entry.changed)(&dirty) {
-                warn!(
-                    "{} keeps its stored blob, so its changes are not saved",
-                    entry.tag
-                );
-            }
-            outcome.reused += 1;
-            outcome
-                .envelope
-                .components
-                .insert(entry.tag.to_owned(), blob.clone());
-            continue;
-        }
-        let cached = cursor.cache.get(entry.tag);
-
-        let blob = match cached.filter(|_| !(entry.changed)(&dirty)) {
+        // Run even without a cache, so `changed_on_entities` records its lists.
+        let changed = dirty.entry_changed(entry);
+        let blob = match cursor.cache.get(entry.tag).filter(|_| !changed) {
             Some(blob) => {
                 outcome.reused += 1;
                 blob.clone()
             }
             None => {
+                let save = SaveCx {
+                    unresolved: cursor.unresolved.get(entry.tag).map_or(&[], Vec::as_slice),
+                    ..dirty.save
+                };
                 let mut data = Vec::new();
-                (entry.save)(&dirty.save, &mut data).map_err(|source| PersistError::Part {
+                (entry.save)(&save, &mut data).map_err(|source| PersistError::Part {
                     tag: entry.tag,
                     source,
                 })?;
@@ -238,19 +282,21 @@ pub fn snapshot(
 
     let members = archetypes_of(world_ref, &objects);
     let root_archetype = world_ref.entity(root).archetype().id();
+    let outside = record_outside(world_ref, &cursor.outside, dirty.asked.into_inner());
     let mut cursor = world
         .get_mut::<SaveCursor>(root)
         .expect("checked at the top of snapshot");
     cursor.cache = cache;
     cursor.root_archetype = root_archetype;
     cursor.members = members;
+    cursor.outside = outside;
     cursor.last = now;
     // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
     world.increment_change_tick();
     Ok(outcome)
 }
 
-/// After a save dbgate never acknowledged: drops the cache, so every unpinned tag is re-encoded.
+/// After a save dbgate never acknowledged: drops the cache, so every tag is re-encoded.
 pub fn mark_dirty(world: &mut World, root: Entity) {
     if let Some(mut cursor) = world.get_mut::<SaveCursor>(root) {
         cursor.cache.clear();
@@ -268,6 +314,26 @@ pub(crate) fn clamp_save_cursors(
             cursor.last = Tick::new(now.wrapping_sub(Tick::MAX.get()));
         }
     }
+}
+
+/// Lists asked this snapshot are re-read; one not asked keeps its record, pending removals too.
+fn record_outside(
+    world: &World,
+    old: &OutsideLists,
+    asked: HashMap<OutsideKey, Vec<Entity>>,
+) -> OutsideLists {
+    let mut recorded = old.clone();
+    for (key, entities) in asked {
+        let archetypes = entities
+            .into_iter()
+            .map(|entity| {
+                let archetype = world.get_entity(entity).ok().map(|e| e.archetype().id());
+                (entity, archetype)
+            })
+            .collect();
+        recorded.insert(key, archetypes);
+    }
+    recorded
 }
 
 pub(super) fn archetypes_of(world: &World, objects: &[(Guid, Entity)]) -> Vec<(Guid, ArchetypeId)> {
@@ -411,6 +477,65 @@ mod tests {
         assert_eq!((outcome.encoded, outcome.reused), (1, 2));
         assert_eq!(blob(&outcome.envelope, "test/bag"), bag_bytes(&[(1, 10)]));
         assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+    }
+
+    /// A group root with two outside members holding an `Item`, snapshotted once.
+    fn crowd() -> (World, PersistRegistry, Entity, [Entity; 2]) {
+        crowd_of(CROWD)
+    }
+
+    fn crowd_of(entry: PersistEntry) -> (World, PersistRegistry, Entity, [Entity; 2]) {
+        let mut world = world();
+        let registry = registry(&[entry]);
+        let group = world.spawn_empty().id();
+        let empty = SaveEnvelope::default();
+        restore_into(&mut world, &registry, group, PersistScope::Group, &empty).unwrap();
+        let members = [world.spawn(Item(1)).id(), world.spawn(Item(2)).id()];
+        world.entity_mut(group).insert(Members(members.to_vec()));
+        snapshot(&mut world, &registry, group).unwrap();
+        (world, registry, group, members)
+    }
+
+    #[test]
+    fn removing_a_component_from_an_outside_entity_makes_its_tag_dirty() {
+        let (mut world, registry, group, members) = crowd();
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Clean);
+        world.get_mut::<Item>(members[0]).unwrap().0 = 3;
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+        snapshot(&mut world, &registry, group).unwrap();
+
+        world.entity_mut(members[1]).remove::<Item>();
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+        let outcome = snapshot(&mut world, &registry, group).unwrap();
+        assert_eq!(blob(&outcome.envelope, "test/crowd"), level_bytes(1));
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Clean);
+    }
+
+    #[test]
+    fn an_outside_entity_leaving_the_list_makes_its_tag_dirty() {
+        let (mut world, registry, group, members) = crowd();
+        world.get_mut::<Members>(group).unwrap().0.pop();
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+        let outcome = snapshot(&mut world, &registry, group).unwrap();
+        assert_eq!(blob(&outcome.envelope, "test/crowd"), level_bytes(1));
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Clean);
+
+        world.despawn(members[0]);
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+    }
+
+    #[test]
+    fn a_list_not_asked_keeps_its_pending_removal() {
+        let (mut world, registry, group, members) = crowd_of(SHY_CROWD);
+        world.entity_mut(members[1]).remove::<Item>();
+        let hidden = world.entity_mut(group).take::<Members>().unwrap();
+        let skipped = snapshot(&mut world, &registry, group).unwrap();
+        assert_eq!(skipped.encoded, 0);
+
+        world.entity_mut(group).insert(hidden);
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+        let outcome = snapshot(&mut world, &registry, group).unwrap();
+        assert_eq!(blob(&outcome.envelope, "test/crowd"), level_bytes(1));
     }
 
     #[test]

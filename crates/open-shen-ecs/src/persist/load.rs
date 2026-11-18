@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use open_shen_types::{Guid, Uid};
 use tracing::warn;
@@ -10,6 +10,13 @@ use super::{
     SaveCursor, SaveEnvelope, StoredBlob, migrate,
 };
 use crate::prelude::*;
+
+/// Where a stored reference sits: the object holding it (`None` for the root), then a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LinkSlot {
+    pub owner: Option<Guid>,
+    pub index: u32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorldRole {
@@ -29,8 +36,8 @@ pub struct LoadCx<'w> {
     linked: HashMap<Guid, &'static str>,
     /// Left unclaimed by the first pass, so `link` answers `None` on the restart.
     gone: HashSet<Guid>,
-    /// Every link answered `None`, with the tag that asked.
-    dropped: Vec<(&'static str, Guid)>,
+    /// Every link answered `None`, with the tag and slot that asked.
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>,
 }
 
 impl LoadCx<'_> {
@@ -70,9 +77,9 @@ impl LoadCx<'_> {
     }
 
     /// A stored reference: `object`, or `None` after a restart for a guid no tag claimed.
-    pub fn link(&mut self, guid: Guid) -> Result<Option<Entity>, PartError> {
+    pub fn link(&mut self, at: LinkSlot, guid: Guid) -> Result<Option<Entity>, PartError> {
         if self.gone.contains(&guid) {
-            self.dropped.push((self.tag, guid));
+            self.dropped.insert((self.tag, at, guid));
             return Ok(None);
         }
         let entity = self.object(guid)?;
@@ -147,12 +154,10 @@ const GUEST_SCOPES: &[PersistScope] = &[PersistScope::Player];
 /// What one load of every tag left behind, before the cursor exists.
 struct Pass {
     cache: BTreeMap<&'static str, StoredBlob>,
-    /// Tags that dropped a link, each with the blob it loaded, at its current schema.
-    unlinked: BTreeMap<&'static str, StoredBlob>,
     objects: HashMap<Guid, (Entity, &'static str)>,
     claimed: HashSet<Guid>,
     linked: HashMap<Guid, &'static str>,
-    dropped: Vec<(&'static str, Guid)>,
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>,
 }
 
 impl Pass {
@@ -207,18 +212,10 @@ fn load_pass(
         claimed: HashSet::new(),
         linked: HashMap::new(),
         gone,
-        dropped: Vec::new(),
+        dropped: BTreeSet::new(),
     };
     let mut cache = BTreeMap::new();
-    let mut unlinked = BTreeMap::new();
-    let loaded = load_tags(
-        &mut cx,
-        registry,
-        scopes,
-        envelope,
-        &mut cache,
-        &mut unlinked,
-    );
+    let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
     let LoadCx {
         world,
         objects,
@@ -235,7 +232,6 @@ fn load_pass(
     }
     Ok(Pass {
         cache,
-        unlinked,
         objects,
         claimed,
         linked,
@@ -253,18 +249,28 @@ fn finish_root(
     pass: Pass,
 ) {
     let Pass {
-        cache,
-        unlinked,
+        mut cache,
         objects,
         claimed,
+        linked,
         dropped,
-        ..
     } = pass;
-    for (guid, (entity, tag)) in &objects {
-        if !claimed.contains(guid) {
-            warn!("{tag} mentions object {guid}, which no tag claims; despawning it");
-            world.despawn(*entity);
+    let mut gone = HashMap::new();
+    for (guid, (entity, tag)) in objects {
+        if claimed.contains(&guid) {
+            continue;
         }
+        // Only the restart's pass gets here with a linked object; there is no second restart.
+        match linked.get(&guid) {
+            Some(linker) => {
+                warn!(
+                    "{linker} links object {guid}, unclaimed after the restart; treating it as gone"
+                );
+                gone.insert(entity, guid);
+            }
+            None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
+        }
+        world.despawn(entity);
     }
 
     let preserved: BTreeMap<_, _> = envelope
@@ -280,18 +286,16 @@ fn finish_root(
 
     // A part this session does not load may own the object, so its links must survive the save.
     let keep_links = !preserved.is_empty();
-    for (tag, guid) in &dropped {
+    let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (tag, at, guid) in dropped {
         if keep_links {
-            warn!("{tag} links object {guid}, which no loaded tag claims; keeping its stored blob");
+            warn!("{tag} links object {guid}, which no loaded tag claims; keeping the guid");
+            unresolved.entry(tag).or_default().push((at, guid));
         } else {
             warn!("{tag} links object {guid}, which no tag claims; dropping the link");
+            cache.remove(tag);
         }
     }
-    let pinned = if keep_links {
-        unlinked
-    } else {
-        BTreeMap::new()
-    };
 
     if !preserved.is_empty() {
         world
@@ -307,55 +311,36 @@ fn finish_root(
         scopes,
         last,
         cache,
-        pinned,
+        unresolved,
+        gone,
         root_archetype,
         members,
+        outside: HashMap::new(),
     });
 }
 
-/// Caches only blobs that loaded as stored and dropped no link; the rest are re-encoded next save.
+/// Caches the blobs that loaded without migration; the rest are re-encoded next save.
 fn load_tags(
     cx: &mut LoadCx,
     registry: &PersistRegistry,
     scopes: &[PersistScope],
     envelope: &SaveEnvelope,
     cache: &mut BTreeMap<&'static str, StoredBlob>,
-    unlinked: &mut BTreeMap<&'static str, StoredBlob>,
 ) -> Result<(), PersistError> {
     for entry in registry.in_scopes(scopes) {
-        let dropped = cx.dropped.len();
-        let Some((stored, current)) = load_tag(cx, entry, envelope)? else {
-            continue;
-        };
-        if cx.dropped.len() > dropped {
-            unlinked.insert(entry.tag, current);
-        } else if current.schema == stored.schema {
-            cache.insert(entry.tag, current);
+        if let Some(blob) = load_tag(cx, entry, envelope)? {
+            cache.insert(entry.tag, blob);
         }
     }
-    if cx.gone.is_empty() {
-        return Ok(());
-    }
-    // A load that claims only when a link resolves can leave a new object unclaimed on the restart.
-    match cx
-        .linked
-        .iter()
-        .find(|(guid, _)| !cx.claimed.contains(guid))
-    {
-        Some((_, tag)) => Err(PersistError::Part {
-            tag,
-            source: PartError::Invalid("links an object no tag claims after the restart"),
-        }),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
-/// The stored blob and the blob `load` saw, migrated up to `entry.schema`.
-fn load_tag<'e>(
+/// The stored blob, when `load` saw it unmigrated.
+fn load_tag(
     cx: &mut LoadCx,
     entry: &PersistEntry,
-    envelope: &'e SaveEnvelope,
-) -> Result<Option<(&'e StoredBlob, StoredBlob)>, PersistError> {
+    envelope: &SaveEnvelope,
+) -> Result<Option<StoredBlob>, PersistError> {
     cx.tag = entry.tag;
     let part = |source| PersistError::Part {
         tag: entry.tag,
@@ -367,14 +352,7 @@ fn load_tag<'e>(
     };
     let bytes = migrate(entry, blob.schema, &blob.data)?;
     (entry.load)(cx, &bytes).map_err(part)?;
-    let current = match bytes {
-        Cow::Borrowed(_) => blob.clone(),
-        Cow::Owned(data) => StoredBlob {
-            schema: entry.schema,
-            data: data.into(),
-        },
-    };
-    Ok(Some((blob, current)))
+    Ok(matches!(bytes, Cow::Borrowed(_)).then(|| blob.clone()))
 }
 
 #[cfg(test)]
@@ -490,8 +468,18 @@ mod tests {
         );
     }
 
+    /// Bag holds 1 and 2, links go to 2, 7 and 1, and nothing loaded this session claims 7.
+    fn with_an_unloaded_part(extra: (&str, u16, Vec<u8>)) -> SaveEnvelope {
+        envelope(&[
+            ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
+            ("test/links", 1, links_bytes(&[2, 7, 1])),
+            ("test/realm", 1, level_bytes(8)),
+            extra,
+        ])
+    }
+
     #[test]
-    fn a_link_a_part_not_loaded_may_own_keeps_its_stored_blob() {
+    fn a_link_a_part_not_loaded_may_own_is_written_back_by_save() {
         let registry = registry(&[BAG, LINKS, REALM]);
         for (role, extra) in [
             (
@@ -501,13 +489,7 @@ mod tests {
             (WorldRole::Guest, ("test/realm", 1, level_bytes(8))),
         ] {
             let mut world = world();
-            let saved = envelope(&[
-                ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
-                ("test/links", 1, links_bytes(&[2, 7, 1])),
-                ("test/realm", 1, level_bytes(8)),
-                extra,
-            ]);
-
+            let saved = with_an_unloaded_part(extra);
             let player = restore_player(&mut world, &registry, UID, &saved, role).unwrap();
             let index = world.resource::<GuidIndex>();
             let expected = vec![index.get(guid(2)).unwrap(), index.get(guid(1)).unwrap()];
@@ -519,8 +501,6 @@ mod tests {
             );
             assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
 
-            world.get_mut::<Links>(player).unwrap().0.pop();
-            assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
             mark_dirty(&mut world, player);
             let outcome = snapshot(&mut world, &registry, player).unwrap();
             assert_eq!(outcome.envelope, saved, "{role:?}");
@@ -528,26 +508,77 @@ mod tests {
     }
 
     #[test]
-    fn a_link_that_dangles_again_after_the_restart_fails_the_restore() {
+    fn a_link_loaded_twice_from_one_slot_is_written_back_once() {
+        let mut world = world();
+        let registry = registry(&[BAG, LINKS_TWICE]);
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(1, 10), (2, 20)])),
+            ("test/links", 1, links_bytes(&[2, 7, 1])),
+            ("newer-crate/unknown", 3, b"opaque".to_vec()),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        mark_dirty(&mut world, player);
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(outcome.envelope, saved);
+    }
+
+    #[test]
+    fn an_object_only_attached_to_leaves_no_guid_for_a_stale_reference() {
+        let mut world = world();
+        let registry = registry(&[BAG, TINT]);
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(1, 10)])),
+            ("test/tint", 1, bag_bytes(&[(1, 3), (7, 4)])),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert!(world.resource::<GuidIndex>().get(guid(7)).is_none());
+        assert!(world.get::<SaveCursor>(player).unwrap().gone.is_empty());
+    }
+
+    #[test]
+    fn a_guest_with_an_unresolved_link_still_saves_its_changes() {
+        let mut world = world();
+        let registry = registry(&[BAG, LINKS, REALM]);
+        let saved = with_an_unloaded_part(("test/realm", 1, level_bytes(8)));
+        let guest = restore_player(&mut world, &registry, UID, &saved, WorldRole::Guest).unwrap();
+
+        world.get_mut::<Links>(guest).unwrap().0.pop();
+        let obtained = spawn_object(&mut world, guest, guid(3)).unwrap();
+        world.entity_mut(obtained).insert(Item(30));
+        assert_eq!(needs_save(&world, &registry, guest), SaveNeed::Dirty);
+
+        let outcome = snapshot(&mut world, &registry, guest).unwrap();
+        let components = &outcome.envelope.components;
+        assert_eq!(&*components["test/links"].data, links_bytes(&[2, 7]));
+        assert_eq!(
+            &*components["test/bag"].data,
+            bag_bytes(&[(1, 10), (2, 20), (3, 30)])
+        );
+        assert_eq!(&*components["test/realm"].data, level_bytes(8));
+    }
+
+    #[test]
+    fn a_link_that_dangles_again_after_the_restart_is_treated_as_gone() {
         let mut world = world();
         let registry = registry(&[GIFT, LINKS]);
         let before = entity_count(&mut world);
         let mut gift = links_bytes(&[7]);
         gift.extend(links_bytes(&[3]));
         let saved = envelope(&[("test/gift", 1, gift), ("test/links", 1, links_bytes(&[3]))]);
-        assert!(matches!(
-            restore(&mut world, &registry, &saved),
-            Err(PersistError::Part {
-                tag: "test/links",
-                source: PartError::Invalid(_)
-            })
-        ));
-        assert_eq!(entity_count(&mut world), before);
-        assert!(world.resource::<PlayerIndex>().is_empty());
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert_eq!(entity_count(&mut world), before + 1);
+        assert!(world.resource::<GuidIndex>().get(guid(3)).is_none());
+        assert_eq!(world.get::<Links>(player).unwrap().0.len(), 1);
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/links"].data,
+            links_bytes(&[3])
+        );
     }
 
     #[test]
-    fn a_pinned_migrated_tag_is_saved_at_its_current_schema() {
+    fn a_migrated_tag_writes_its_unresolved_links_at_its_current_schema() {
         let mut world = world();
         let registry = registry(&[BAG, LINKS_V2]);
         let saved = envelope(&[
@@ -556,7 +587,7 @@ mod tests {
             ("newer-crate/unknown", 3, b"opaque".to_vec()),
         ]);
         let player = restore(&mut world, &registry, &saved).unwrap();
-        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+        assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);
 
         let outcome = snapshot(&mut world, &registry, player).unwrap();
         let links = &outcome.envelope.components["test/links"];

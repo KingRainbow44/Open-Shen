@@ -57,8 +57,8 @@ crates/open-shen-ecs/src/persist/
   tag.rs        PersistScope, check_tag (015's grammar)
   migrate.rs    SchemaVersion, MigrationStep, migrate, MigrateError
   envelope.rs   SaveEnvelope, StoredBlob, PreservedComponents
-  save.rs       SaveCx, DirtyCx, SaveCursor, changed_on_root, changed_on_objects, needs_save,
-                snapshot, mark_dirty
+  save.rs       SaveCx, DirtyCx, SaveCursor, changed_on_root, changed_on_objects,
+                changed_on_entities, needs_save, snapshot, mark_dirty
   load.rs       LoadCx, WorldRole, restore_player, restore_into
   moving.rs     extract_player
 ```
@@ -161,17 +161,21 @@ pub enum MigrateError {
 - `load` stores a reference to another object only through `LoadCx::link`, never through
   `object` or `claim`, so a reference to an object no tag claims is dropped (step 5). `object`
   stays for a tag that only attaches components to an object another tag claims (042).
+- Every `link` caller names the `LinkSlot` the reference sits in (the guid of the object holding
+  it, `None` on the root, and an index of the tag's own, such as an equip slot), and its `save`
+  writes each guid `SaveCx::unresolved` gives back into that slot: links that gave `None` while a
+  part not loaded this session may own the object (step 7, human). A save that fills the slot
+  with a live reference, or no longer has its owner, leaves the guid out (agent).
 - Every `load` may run twice: when a link dangles, step 5 restarts the whole restore on a fresh
   root (human). A `load` therefore writes nothing outside the root and its objects, since the
-  restart throws away only the first root's tree, and claims the same objects whatever `link`
-  returns, since a link that dangles again after the restart fails the restore (agent).
+  restart throws away only the first root's tree, and should claim the same objects whatever
+  `link` returns; a link that dangles again after the restart is treated as gone (step 5).
 - `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
-  that 020 versions as `PLUGIN_API`; a breaking change to them bumps it. `link`, the step 5
-  restart, the pinned blobs of step 7 and removal tracking in `changed_on_*` change it. The number
-  stays 1 (agent): 022 writes the first `CHANGELOG.md` entries, under plugin API 1, at the
-  facade's first commit, which has not landed, and no plugin outside this crate's tests registers
-  an entry; see Open questions. The rerun rule above binds every `load` from now on. `PersistError` and `Registry` are
-  not in 020's list, so `LeaveAborted` is outside the contract.
+  that 020 versions as `PLUGIN_API`. The number stays 1 (human): 022's first plugin API entry, at
+  the facade's first commit, describes the contract as it stands then, `link`, the step 5
+  restart, `SaveCx::unresolved` and `changed_on_entities` included. Breaking changes after that
+  entry bump it. `PersistError` and `Registry` are not in 020's list, so `LeaveAborted` is outside
+  the contract.
 
 ```rust
 pub struct PersistRegistry { entries: Vec<PersistEntry>, by_tag: HashMap<&'static str, usize> }
@@ -225,12 +229,21 @@ filters, so `Disabled` objects are included. Objects are visited in ascending gu
 ### Saving and dirty tracking (`save.rs`)
 
 ```rust
-pub struct SaveCx<'w> { world: &'w World, root: Entity, objects: &'w [(Guid, Entity)] }
+pub struct SaveCx<'w> {
+    world: &'w World,
+    root: Entity,
+    objects: &'w [(Guid, Entity)],
+    unresolved: &'w [(LinkSlot, Guid)],   // this tag's, from cursor.unresolved
+    gone: &'w HashMap<Entity, Guid>,      // cursor.gone
+}
 impl<'w> SaveCx<'w> {
     pub fn world(&self) -> &'w World;
     pub fn root(&self) -> EntityRef<'w>;
     pub fn objects(&self) -> impl Iterator<Item = (Guid, EntityRef<'w>)> + '_;
+    /// Also the guid of a link that dangled again after the restart, so its save does not fail.
     pub fn guid_of(&self, entity: Entity) -> Result<Guid, PartError>;
+    /// By slot: guids this tag's `link` gave `None` while a part not loaded may own them.
+    pub fn unresolved(&self) -> &'w [(LinkSlot, Guid)];
 }
 
 pub struct DirtyCx<'w> {
@@ -240,6 +253,9 @@ pub struct DirtyCx<'w> {
     membership_changed: bool,
     root_archetype: ArchetypeId,          // cursor.root_archetype
     members: &'w [(Guid, ArchetypeId)],   // cursor.members
+    outside: &'w OutsideLists,            // cursor.outside
+    tag: Cell<&'static str>,              // the entry whose `changed` runs
+    asked: RefCell<HashMap<(&'static str, TypeId), Vec<Entity>>>,
 }
 impl<'w> DirtyCx<'w> {
     pub fn save_cx(&self) -> &SaveCx<'w>;
@@ -253,6 +269,11 @@ impl<'w> DirtyCx<'w> {
 pub fn changed_on_root<C: Component>(cx: &DirtyCx) -> bool;
 /// `C` on any object was added, changed or removed, or an object joined or left.
 pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool;
+/// `C` on `entities` (outside the tree) changed, or the list did; whole list, never skipped.
+pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> bool;
+
+/// Per tag and component, each entity asked about and its archetype at the last snapshot.
+type OutsideLists = HashMap<(&'static str, TypeId), Vec<(Entity, Option<ArchetypeId>)>>;
 
 /// Runtime only: scopes, last snapshot tick, blobs, and the root's and each object's archetype.
 #[derive(Component)]
@@ -260,10 +281,13 @@ pub struct SaveCursor {
     scopes: &'static [PersistScope],
     last: Tick,
     cache: BTreeMap<&'static str, StoredBlob>,
-    /// Stored blobs written unchanged by every save (restore step 7); `mark_dirty` keeps them.
-    pinned: BTreeMap<&'static str, StoredBlob>,
+    /// Restore step 7: per tag, each slot whose `link` gave `None` while a part was not loaded.
+    unresolved: BTreeMap<&'static str, Vec<(LinkSlot, Guid)>>,
+    /// Restore step 5: each linked object despawned after the restart, with its guid.
+    gone: HashMap<Entity, Guid>,
     root_archetype: ArchetypeId,
     members: Vec<(Guid, ArchetypeId)>,
+    outside: OutsideLists,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -288,13 +312,17 @@ pub fn mark_dirty(world: &mut World, root: Entity);
 
 1. `now = world.change_tick()`. Collect objects; `membership_changed` is true when their guids
    differ from the guids in `cursor.members`.
-2. For each entry of `cursor.scopes`, in tag order: a pinned tag writes its pinned blob, with a
-   `warn!` when `changed` is true (this session's changes to it are not saved); otherwise reuse
-   the cached blob if present and `changed` is false, else `save` into a new buffer at
-   `entry.schema`.
+2. For each entry of `cursor.scopes`, in tag order: run `changed` (always, so
+   `changed_on_entities` records its lists), reuse the cached blob if present and `changed` is
+   false, else `save` into a new buffer at `entry.schema`, with `SaveCx::unresolved` set to the
+   tag's slots and guids.
 3. Add every `PreservedComponents` blob unchanged.
 4. Replace `cursor.cache` with the registered blobs just written, `cursor.members` with each
-   object's guid and current archetype and `cursor.root_archetype` with the root's, then
+   object's guid and current archetype and `cursor.root_archetype` with the root's. Each list
+   `changed_on_entities` was asked this snapshot replaces its old one in `cursor.outside`, with
+   every entity's archetype re-read; a list not asked keeps its old record untouched (agent), so
+   a `changed` that returned `false` without asking loses no pending removal, and one skipped by
+   a true `||` term costs at most one extra encode next time. Then
    `world.increment_change_tick()` and `cursor.last = now`.
 
 Step 4 is what keeps the tick comparison exact. Verified against `Tick::is_newer_than` in 0.20.1:
@@ -302,9 +330,9 @@ a stamp counts as changed only when strictly newer than `last`. A change before 
 stamped at most `now` and is inside it; a change after it is stamped `now + 1` or later (systems
 take a fresh tick when they run), so the next snapshot sees it.
 
-`needs_save` does steps 1 and 2 without encoding: `Dirty` as soon as any unpinned entry's
-`changed` is true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty`
-after a failed save, which empties the cache so every unpinned tag counts as missing. A stamp
+`needs_save` does steps 1 and 2 without encoding: `Dirty` as soon as any entry's `changed` is
+true or a cached tag is missing. 031 calls it on its save timer, and `mark_dirty`
+after a failed save, which empties the cache so every tag counts as missing. A stamp
 older than bevy's `MAX_CHANGE_AGE` is clamped, and so is `SaveCursor.last`, by
 `clamp_save_cursors` in the tick schedule (bevy clamps only its own ticks), so a very long idle
 player is at worst encoded once more than needed; the comparison only ever errs towards saving.
@@ -313,10 +341,16 @@ A removed component leaves no tick, yet removing a saved component marks its tag
 The cursor keeps the `ArchetypeId` of the root and of each object at the last snapshot or restore;
 bevy never frees an archetype, so `changed_on_*::<C>` also reports `C` when that old archetype
 holds it and the entity now lacks it (agent). A component removed and added back between two
-snapshots carries a fresh added tick and is seen as changed. Only the two helpers see a removal:
-`DirtyCx` exposes no archetypes, and a hand-written `changed` that reads other entities through
-`last()` and `now()` (048's member gadgets) sees none until the explicit helper the human asked
-for exists; see Open questions.
+snapshots carries a fresh added tick and is seen as changed. `DirtyCx` exposes no archetypes, so
+a hand-written `changed` over entities outside the root's tree (048's member gadgets, through
+046's `GroupMembers`) calls `changed_on_entities` (human): it records the entities it is asked
+about under the running tag and `C`, and snapshot step 4 keeps their archetypes in
+`cursor.outside`. No `PersistEntry` function lists them and `PLUGIN_API` is unchanged (human). A
+list with no record yet (the first ask after a restore) counts as changed, and an entity that
+left the list is seen only because the caller passes the whole list in one call; a listed entity
+despawned since the snapshot counts as changed. A `changed` asks every list on every call, never
+behind `||`, `&&` or an early return: a skipped ask keeps the old record, so it is safe, but the
+next ask compares against an older snapshot and may encode once more than needed.
 
 Membership changes make every `changed_on_objects` entry dirty (agent): a despawned object leaves
 no tick behind, and obtaining or losing a weapon is rare enough that re-encoding the collection
@@ -342,7 +376,7 @@ pub struct LoadCx<'w> {
     claimed: HashSet<Guid>,
     linked: HashMap<Guid, &'static str>,             // with the tag that linked it first
     gone: HashSet<Guid>,                             // left unclaimed by the first pass
-    dropped: Vec<(&'static str, Guid)>,              // each link that gave `None`, with its tag
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>, // each link that gave `None`, deduplicated
 }
 impl LoadCx<'_> {
     pub fn uid(&self) -> Option<Uid>;
@@ -353,8 +387,12 @@ impl LoadCx<'_> {
     /// Same, and records that this tag defines the object; unclaimed objects are despawned.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError>;
     /// A stored reference: `object`, or `None` after a restart for a guid no tag claimed.
-    pub fn link(&mut self, guid: Guid) -> Result<Option<Entity>, PartError>;
+    pub fn link(&mut self, at: LinkSlot, guid: Guid) -> Result<Option<Entity>, PartError>;
 }
+
+/// Where a stored reference sits: the object holding it (`None` for the root), then a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LinkSlot { pub owner: Option<Guid>, pub index: u32 }
 
 pub fn restore_player(
     world: &mut World,
@@ -411,21 +449,27 @@ as it was.
    `object` mentioned them) are despawned with a `warn!` naming tag and guid (a world-combat state
    entry for an avatar the roster no longer has), and each dropped link gets a `warn!` naming the
    tag that linked it. Claims count only from the tags loaded for these scopes. A link that
-   dangles again after the restart (a `load` that claims only when a link resolves) fails the
-   restore under the linking tag, since a second restart is not in the answer (agent); see Open
-   questions. Only player roots hold objects, so `restore_into` never restarts.
+   dangles again after the restart (a `load` that claims only when a link resolves) is treated as
+   gone: the object is despawned with a `warn!` naming the linking tag, and there is no second
+   restart (human). Each such linked object goes into `cursor.gone`, so `SaveCx::guid_of` still
+   gives the guid the stale link holds and the save does not fail; the stale `Entity` stays in
+   the linking tag's component (see Open questions). An object only `object` mentioned is not in
+   `gone`, so a reference to it still fails its save with `Unsaved` (agent). Only player roots
+   hold objects, so `restore_into` never restarts.
 6. On any error, despawn the root (its objects go with it) and return the error with its tag.
-7. Insert `SaveCursor { scopes, members, cache, pinned, root_archetype }` (scopes from `role`). A
-   tag whose `link` gave `None` stays out of the cache, so the next save re-encodes it without the
-   reference, unless a part of the envelope is not loaded this session (a `WorldOwner` blob while
-   a guest, a tag this build does not register): that part may own the object, so the tag's
-   stored blob goes into `pinned` and every save writes it unchanged, never cleared (human). Any
-   preserved blob counts, since which part owns a guid is unknown until that part loads (agent).
-   A pinned blob is the one `load` saw, migrated up to `entry.schema`, so a migrated tag is still
-   written at its current schema. No planned `WorldOwner` tag claims objects. The cache holds the
-   other blobs that loaded without migration, byte for byte; then `increment_change_tick` and set
-   `last`. An unchanged fresh load is `Clean`; a migrated tag is re-encoded by the next save, as
-   015 requires.
+7. Insert `SaveCursor { scopes, members, cache, unresolved, gone, root_archetype, outside }`
+   (scopes from `role`, `outside` empty). A tag whose `link` gave `None` stays out of the cache,
+   so the next save re-encodes it without the reference, unless a part of the envelope is not
+   loaded this session (a `WorldOwner` blob while a guest, a tag this build does not register):
+   that part may own the object, so each `(LinkSlot, guid)` goes into `unresolved` under the
+   tag, once however often `link` asked, ordered by slot; every save of the tag writes them back
+   into their slots through `SaveCx::unresolved` (human). Nothing is pinned: the tag saves this
+   session's changes like any other, roster claims included. Any preserved blob counts, since
+   which part owns a guid is unknown until that part loads (agent). The cache holds the blobs
+   that loaded without migration, byte for byte; then `increment_change_tick` and set `last`. An
+   unchanged fresh load is `Clean`, unless an entry calls `changed_on_entities`: its lists have
+   no record until the first snapshot, so that entry counts as changed once. A migrated tag is
+   re-encoded by the next save, as 015 requires.
 
 First login is `restore_player` with an empty envelope: every entry loads its defaults, then 031
 runs the `FirstLogin` hooks.
@@ -513,7 +557,8 @@ None.
 ## Tests
 
 Unit tests use small test entries defined in the test module: a root tag (`Level`), a collection
-tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Links`):
+tag that claims objects (`Bag`), a tag that refers to objects by guid (`Links`), and a group
+tag over entities outside the tree (`Crowd`):
 
 - `mod.rs`: `registering_a_tag_twice_fails_finish`, `finish_reports_a_step_count_mismatch`,
   `finish_rejects_a_tag_outside_the_grammar`, `entries_in_scope_come_in_tag_byte_order`.
@@ -530,13 +575,19 @@ tag that claims objects (`Bag`), and a tag that refers to objects by guid (`Link
   `a_group_root_restored_with_restore_into_snapshots_only_group_tags`,
   `a_home_root_needs_no_save_right_after_restore`, `snapshot_of_a_root_without_a_cursor_fails`,
   `removing_a_saved_root_component_makes_the_player_dirty`,
-  `removing_a_saved_object_component_makes_collection_tags_dirty`.
+  `removing_a_saved_object_component_makes_collection_tags_dirty`,
+  `removing_a_component_from_an_outside_entity_makes_its_tag_dirty`,
+  `an_outside_entity_leaving_the_list_makes_its_tag_dirty`,
+  `a_list_not_asked_keeps_its_pending_removal`.
 - `load.rs`: `entity_references_are_remapped_whichever_tag_loads_first`,
   `objects_nobody_claims_are_despawned`, `a_link_to_an_object_nobody_claims_is_cleared_at_load`,
   `a_dangling_link_restarts_the_restore_on_a_fresh_root`,
-  `a_link_a_part_not_loaded_may_own_keeps_its_stored_blob`,
-  `a_link_that_dangles_again_after_the_restart_fails_the_restore`,
-  `a_pinned_migrated_tag_is_saved_at_its_current_schema`,
+  `a_link_a_part_not_loaded_may_own_is_written_back_by_save`,
+  `a_link_loaded_twice_from_one_slot_is_written_back_once`,
+  `an_object_only_attached_to_leaves_no_guid_for_a_stale_reference`,
+  `a_guest_with_an_unresolved_link_still_saves_its_changes`,
+  `a_link_that_dangles_again_after_the_restart_is_treated_as_gone`,
+  `a_migrated_tag_writes_its_unresolved_links_at_its_current_schema`,
   `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
   `restore_into_refuses_a_root_restored_before`,
   `restoring_a_uid_already_online_fails`, `a_migrated_tag_is_reencoded_at_the_first_save`,
@@ -598,37 +649,45 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] Human answers, tests first: a failed extract snapshot keeps the player.
 - [x] Human answers, tests first: a dangling link restarts the restore once on a fresh root.
 - [x] Human answers, tests first: a tag that linked an object a part not loaded this session may
-  own keeps its stored blob in `SaveCursor.pinned`.
+  own keeps its stored blob in `SaveCursor.pinned` (since replaced: no pinning, below).
 - [x] Human answers, tests first: a failed extract snapshot after the `Leaving` hooks is
   `PersistError::LeaveAborted`, the hook point for 030's re-entry through 041's scene entry.
 - [x] Human answers: 056's design resolves equip references with `LoadCx::link`.
-- [ ] The explicit removal helper for a hand-written `changed` outside the root's tree, once the
-  open question below is answered.
+- [x] Human answers, tests first: `changed_on_entities`, the removal helper for a hand-written
+  `changed` outside the root's tree, recording the entities it is asked about.
+- [x] Human answers, tests first: no pinning; `SaveCx::unresolved` writes a link a part not
+  loaded may own back, and the tag saves its changes.
+- [x] Human answers, tests first: a link dangling again after the restart is treated as gone.
+- [x] Review fixes, tests first: `LinkSlot` on `link` and `SaveCx::unresolved`, one entry per
+  slot and guid; `cursor.gone` only for links; an unasked outside list keeps its record.
+- [ ] The open questions below, once answered.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
   tag is planned in the owning crate only if a save stalls its world task.
 
 ## Open questions
 
-- A hand-written `changed` over entities outside the root's tree (048's member gadgets, through
-  046's `GroupMembers`) reports removals through an explicit helper (human). How does the cursor
-  learn those entities and their archetypes at restore and snapshot: a `PersistEntry` function
-  that lists them (a new field, so a `PLUGIN_API` bump), or the helper recording the entities it
-  was asked about (no contract change, but an entity that left the list is seen only if the helper
-  is told the whole list in one call)?
-- A tag pinned by restore step 7 drops this session's changes to it, with a `warn!` at each save,
-  and any preserved blob pins it (a guest always has its `WorldOwner` blobs preserved). Under 056
-  one dangling equip guid in a guest's `player-core/avatars` would drop that session's roster
-  changes, claims included: an avatar obtained while a guest is saved by the other avatar tags but
-  not by the pinned roster, so the next load finds it unclaimed and despawns it. Is that loss
-  acceptable, should only some preserved parts pin, or should the restore keep the unresolved
-  guids for the tag's `save` to write back (a `SaveCx` addition every `link` caller must use)?
-- A link that dangles again after the step 5 restart fails the restore (agent), so a `load` that
-  claims only when a link resolves refuses the login. Should it instead restart again until no
-  link dangles, or is the one restart plus the claim rule above right?
-- The `load` rerun rule and the claim rule tighten `PersistEntry` while `PLUGIN_API` stays 1. Does
-  a contract change before 022's facade and its `CHANGELOG.md` exist bump the number, or do 022's
-  first plugin API 1 entries describe the contract as it stands then?
+- A link that dangles again after the restart (a `load` that claims only when a link resolves)
+  is despawned and logged, but its `link` already answered `Some` during the restart, so the
+  linking tag's component keeps a dead `Entity`: gameplay `world.entity(link)` would panic,
+  `guid_of` names it through `cursor.gone`, the guid is saved again, and every later login
+  restarts the same way. `link` cannot answer `None` for it without loading a third time, since
+  the second pass only learns the guid is unclaimed after its last tag. Allow a second restart
+  (loads may then run three times, and a longer claim chain can still dangle), fail the restore
+  as before, or keep this and treat such a `load` as breaking the claim rule (the `warn!` names
+  it)?
+- Data a `Player` tag attaches with `object` to an object only a part not loaded claims (an
+  unregistered tag, or a `WorldOwner` tag while a guest) is despawned with the unclaimed object,
+  and the tag's next re-encode drops it (probe: a guest's tint record for guid 7, claimed by a
+  `WorldOwner` bag, was missing once a new tinted object re-encoded the tint tag). That breaks
+  the human's "nothing lost".
+  `SaveCx::unresolved` cannot carry it, since the record is the tag's own bytes. Keep such
+  objects alive, `Disabled`, while a part is not loaded, so the tag saves them as usual, or let
+  `load` hand back the raw record for write-back (a new `LoadCx` and `SaveCx` method)?
+- A guest cannot clear an unresolved reference: the save writes the guid back whenever it leaves
+  the slot empty, and it cannot tell a slot the guest emptied from one that never resolved. A
+  slot refilled with a live reference, or whose owner is gone, drops the guid (agent). Is that
+  enough, or should clearing an unresolved slot be expressible (a `SaveCx` method to drop one)?
 
 ## Progress
 
@@ -702,3 +761,20 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   `leave_world` (keep the session, skip save-wait, re-enter through 041) is reported, not edited.
   Guest pinning drops roster claims as well as changes; the open question now says so, and the
   rule is unchanged until it is answered. `PLUGIN_API` staying 1 is now an open question.
+- [11-17-2026] (20:19:39) Human answers built. No pinning: a tag whose `link` gave `None`
+  while a part is not loaded keeps the guids in `SaveCursor.unresolved`, and its `save` writes
+  them back through the new `SaveCx::unresolved`, so a guest's roster changes and claims still
+  save. A link that dangles again after the restart is treated as gone and logged, one restart
+  only; its object goes into `SaveCursor.gone`, so `SaveCx::guid_of` still names it and the save
+  does not fail. `changed_on_entities` reports removals on entities outside the root's tree,
+  keyed by tag and component in `SaveCursor.outside`; snapshot now runs every `changed`.
+  `PLUGIN_API` stays 1; 022's first plugin API entry describes the contract as it stands. 056,
+  048 and 022 got progress lines; the snapshot timing still waits on 055.
+- [11-17-2026] (21:21:32) Review fixes built. `link` takes a `LinkSlot` (owning object's guid
+  and an index), so `SaveCx::unresolved` gives slot and guid pairs, one per pair, and a save puts
+  each guid back where it was. `SaveCursor.gone` now holds only links that dangle again, so a
+  stale `object` reference fails with `Unsaved` again. An outside list `changed` did not ask
+  keeps its record, so a skipped ask loses no pending removal. Three open questions added: a
+  link dangling again still leaves a dead `Entity` (a fix needs a third load), data attached
+  with `object` to an object a part not loaded claims is lost, and a guest cannot clear an
+  unresolved slot. 022, 048 and 056's progress lines updated; gate passed.

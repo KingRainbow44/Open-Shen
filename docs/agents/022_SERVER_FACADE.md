@@ -1174,3 +1174,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `serve_http` now serves with connect info, so a `ConnectInfo<SocketAddr>` handler (sdk's
   registration) no longer answers 500; `handlers_see_the_peer_address` was seen failing first.
   The all-in-one rule now names which `/healthz` it serves (dispatch's). Gate passed.
+- [11-17-2026] (20:19:39) 021 agent: `PLUGIN_API` stays 1 (human); the first plugin API 1
+  entries describe 021's contract as it stands at the facade's first commit, `LoadCx::link` with
+  its `LinkSlot`, the restore restart, `SaveCx::unresolved` and `changed_on_entities` included.
