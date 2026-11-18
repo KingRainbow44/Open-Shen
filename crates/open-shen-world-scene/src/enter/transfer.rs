@@ -169,7 +169,7 @@ pub fn begin_login_enter(
     begin_entry(world, player, &TransferDest::Resume, reason, origin)
 }
 
-/// 033's arrival in this world after a cross-world move.
+/// The arrival in this world after a cross-world move, called by the game.
 pub fn begin_arrival(
     world: &mut World,
     player: Entity,

@@ -152,7 +152,7 @@ impl Sample {
     }
 }
 
-/// 041 calls this on every scene entry and transfer: location, last valid and samples restart.
+/// Every scene entry and transfer calls this: location, last valid and samples restart.
 pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3, rot: Vec3) {
     let location = PlayerLocation {
         pos,

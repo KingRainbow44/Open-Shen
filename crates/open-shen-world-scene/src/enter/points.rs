@@ -50,7 +50,7 @@ pub fn check_point_reach(
     Ok(())
 }
 
-/// 032's `UnlockTransPointReq` transaction calls this after its own checks.
+/// The game's `UnlockTransPointReq` transaction calls this once its own checks pass.
 pub fn announce_point_unlock(
     world: &mut World,
     player: Entity,
