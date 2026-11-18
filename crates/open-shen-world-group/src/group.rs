@@ -106,6 +106,7 @@ pub struct FromGroup {
     pub group: Entity,
     pub group_id: GroupId,
     pub config_id: ConfigId,
+    pub kind: MemberKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -129,13 +130,6 @@ impl GroupMembers {
             .iter()
             .filter(move |((member_kind, _), _)| *member_kind == kind)
             .map(|((_, config), entity)| (*config, *entity))
-    }
-
-    pub(crate) fn kind_of(&self, member: Entity) -> Option<(MemberKind, ConfigId)> {
-        self.0
-            .iter()
-            .find(|(_, entity)| **entity == member)
-            .map(|(key, _)| *key)
     }
 }
 

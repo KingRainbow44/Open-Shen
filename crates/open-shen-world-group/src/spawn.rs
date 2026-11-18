@@ -110,6 +110,7 @@ pub fn spawn_member(
             group,
             group_id,
             config_id,
+            kind,
         })
         .id();
     let spec = SpawnSpec {
@@ -147,11 +148,9 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     let Some(from) = world.get::<FromGroup>(member).copied() else {
         return;
     };
-    let kind = world
-        .get::<GroupMembers>(from.group)
-        .and_then(|members| members.kind_of(member));
-    if let Some(key) = kind
-        && let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
+    let key = (from.kind, from.config_id);
+    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
+        && members.0.get(&key) == Some(&member)
     {
         members.0.remove(&key);
     }

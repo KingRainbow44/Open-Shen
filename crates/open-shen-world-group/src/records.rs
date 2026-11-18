@@ -46,11 +46,8 @@ pub enum DeathKind {
     Removed,
 }
 
-/// Called by world-gadget once a member died; updates records, tides and the cleared event.
-pub fn on_member_died(world: &mut World, member: Entity, kind: DeathKind) {
-    let Some(from) = world.get::<FromGroup>(member).copied() else {
-        return;
-    };
+/// Takes `FromGroup` by value, so it may run after the member's despawn.
+pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death: DeathKind) {
     let group = from.group;
     let Some(group_ref) = world.get::<Group>(group) else {
         return;
@@ -61,44 +58,37 @@ pub fn on_member_died(world: &mut World, member: Entity, kind: DeathKind) {
         .entry
         .replaceable
         .map_or(0, |replaceable| replaceable.version);
-    let key = world
-        .get::<GroupMembers>(group)
-        .and_then(|members| members.kind_of(member));
-    if let Some(key) = key
-        && let Some(mut members) = world.get_mut::<GroupMembers>(group)
+    let key = (from.kind, from.config_id);
+    if let Some(mut members) = world.get_mut::<GroupMembers>(group)
+        && members.0.get(&key) == Some(&member)
     {
         members.0.remove(&key);
     }
-    let member_kind = key.map(|(kind, _)| kind);
-    if kind == DeathKind::Killed {
-        let oneoff = match member_kind {
-            Some(MemberKind::Monster) => script
+    if death == DeathKind::Killed {
+        let oneoff = match from.kind {
+            MemberKind::Monster => script
                 .monsters
                 .iter()
                 .find(|monster| monster.config_id == from.config_id)
                 .map(|monster| monster.is_oneoff),
-            Some(MemberKind::Gadget) => script
+            MemberKind::Gadget => script
                 .gadgets
                 .iter()
                 .find(|gadget| gadget.config_id == from.config_id)
                 .map(|gadget| gadget.is_oneoff),
             _ => None,
         };
-        if let (Some(member_kind), Some(oneoff)) = (member_kind, oneoff)
+        if let Some(oneoff) = oneoff
             && let Some(mut records) = world.get_mut::<GroupRecords>(group)
         {
-            records.dead.insert((member_kind, from.config_id));
+            records.dead.insert(key);
             if oneoff {
-                records
-                    .oneoff_dead
-                    .insert((member_kind, from.config_id), version);
+                records.oneoff_dead.insert(key, version);
             }
         }
     }
     on_tide_member_died(world, group, member);
-    if kind == DeathKind::Killed
-        && member_kind == Some(MemberKind::Monster)
-        && group_cleared(world, group)
+    if death == DeathKind::Killed && from.kind == MemberKind::Monster && group_cleared(world, group)
     {
         let uid = None;
         let cleared = GroupMonstersCleared {
@@ -122,4 +112,38 @@ pub fn group_cleared(world: &World, group: Entity) -> bool {
             .any(|tide| tide.state != TideState::Finished)
     });
     !monsters && !tides
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::suite::{add_extra_suite, kill_extra_suite};
+    use crate::testing::{Harness, Setup};
+
+    const GROUP: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+init_config = { suite = 1 }
+suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_monster_killed_by_kill_extra_suite_is_recorded_and_clears_the_group() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        assert!(!group_cleared(&harness.world, group));
+        kill_extra_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+        assert!(group_cleared(&harness.world, group));
+        assert_eq!(harness.events::<GroupMonstersCleared>().len(), 1);
+    }
 }

@@ -34,7 +34,7 @@ use crate::event::{
     GroupEvent, GroupMonstersCleared, GroupTarget, GroupTriggerFired, GroupsReplaced,
     PlayerEnteredRegion, raise,
 };
-use crate::group::{GroupIndex, GroupKey, GroupOrigin};
+use crate::group::{FromGroup, GroupIndex, GroupKey, GroupOrigin};
 use crate::load::{GroupLoadConfig, load_group};
 use crate::records::{DeathKind, on_member_died};
 use crate::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -138,10 +138,17 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     Ok(spawned)
 }
 
+/// Kills report the death after the despawn, the order a real death pipeline uses.
 fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     let line = format!("remove {mode:?} {entity}");
     world.resource_mut::<Log>().0.push(line);
+    let from = world.get::<FromGroup>(entity).copied();
     open_shen_world_scene::entity::despawn_entities(world, &[entity], MISS);
+    if let Some(from) = from
+        && mode == RemoveMode::Kill
+    {
+        on_member_died(world, entity, from, DeathKind::Killed);
+    }
 }
 
 /// Lua probes: `Record(context, tag)` logs `"<group> <tag>"`, `SetVar` writes a variable.
@@ -462,8 +469,9 @@ impl Harness {
     }
 
     pub fn kill(&mut self, member: Entity) {
-        on_member_died(&mut self.world, member, DeathKind::Killed);
+        let from = *self.world.get::<FromGroup>(member).unwrap();
         open_shen_world_scene::entity::despawn_entities(&mut self.world, &[member], MISS);
+        on_member_died(&mut self.world, member, from, DeathKind::Killed);
         self.settle();
     }
 
