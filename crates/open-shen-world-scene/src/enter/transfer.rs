@@ -155,11 +155,16 @@ fn begin_entry(
     }
 }
 
+/// A relogin replaces an unfinished entry, as official `beginEnterScene` only warns about it.
 pub fn begin_login_enter(
     world: &mut World,
     player: Entity,
     login: LoginEnter,
 ) -> Result<EnterToken, Retcode> {
+    if login.kind == LoginEnterKind::Relogin && is_entering(world, player) {
+        debug!("{player} logs in again with the last entry not finished, replaced");
+        world.entity_mut(player).remove::<Entering>();
+    }
     let origin = Origin::Login(login.kind);
     let reason = TransferReason::Login;
     begin_entry(
@@ -468,6 +473,40 @@ mod tests {
             begin_login_enter(&mut harness.world, owner, login),
             Err(Retcode::IN_TRANSFER)
         );
+    }
+
+    #[test]
+    fn a_relogin_mid_entry_replaces_the_old_entry_and_finishes() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let dungeon = TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        begin_transfer(
+            &mut harness.world,
+            owner,
+            dungeon,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        let old = harness.world.get::<Entering>(owner).unwrap().token;
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+            first_enter: FirstEnter::No,
+        };
+
+        let token = begin_login_enter(&mut harness.world, owner, relogin).unwrap();
+
+        let entering = *harness.world.get::<Entering>(owner).unwrap();
+        assert_ne!(token, old);
+        assert_eq!(entering.token, token);
+        assert_eq!(entering.origin, Origin::Login(LoginEnterKind::Relogin));
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
+        let presence = harness.world.get::<ScenePresence>(owner).unwrap();
+        assert_eq!(presence.scene_id, SceneId(3));
     }
 
     #[test]
