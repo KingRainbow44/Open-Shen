@@ -1,6 +1,7 @@
-//! Where world and player crates meet: event routes and intent executors.
+//! Where world and player crates meet: event routes, intent executors and info hooks.
 
 pub mod audit;
+mod avatar;
 mod intents;
 mod routes;
 
@@ -18,6 +19,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     routes::register(r);
     intents::register(r);
+    avatar::register(r);
 }
 
 #[cfg(test)]
