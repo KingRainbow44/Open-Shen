@@ -49,11 +49,11 @@ fn out(client_seq: ClientSeq) -> OutFrame {
     }
 }
 
-async fn start_listener(
+async fn try_start_listener(
     bus: &InProcessBus,
     listen: &str,
     advertise: Option<String>,
-) -> TunnelListener {
+) -> Result<TunnelListener, TunnelError> {
     let game = broker(bus, ServiceKind::Game, GAME.get());
     let config = TunnelListenConfig {
         listen: listen.to_owned(),
@@ -61,9 +61,15 @@ async fn start_listener(
         max_handshakes: DEFAULT_MAX_HANDSHAKES,
     };
     let identity = TunnelIdentity::generate().unwrap();
-    TunnelListener::start(&game, &config, identity, CancellationToken::new())
-        .await
-        .unwrap()
+    TunnelListener::start(&game, &config, identity, CancellationToken::new()).await
+}
+
+async fn start_listener(
+    bus: &InProcessBus,
+    listen: &str,
+    advertise: Option<String>,
+) -> TunnelListener {
+    try_start_listener(bus, listen, advertise).await.unwrap()
 }
 
 async fn next<T>(receiver: impl Future<Output = Option<T>>) -> T {
@@ -71,13 +77,13 @@ async fn next<T>(receiver: impl Future<Output = Option<T>>) -> T {
 }
 
 async fn messages_flow_both_ways(listen: &str) {
-    messages_flow_both_ways_advertised(listen, None).await;
+    let bus = InProcessBus::new();
+    let listener = start_listener(&bus, listen, None).await;
+    messages_flow_through(&bus, listener).await;
 }
 
-async fn messages_flow_both_ways_advertised(listen: &str, advertise: Option<String>) {
-    let bus = InProcessBus::new();
-    let mut listener = start_listener(&bus, listen, advertise).await;
-    let gate = broker(&bus, ServiceKind::Gate, 2);
+async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener) {
+    let gate = broker(bus, ServiceKind::Gate, 2);
     let (connector, mut gate_events) = TunnelConnector::new(gate, TunnelDialConfig::default());
     let tx = connector.get(GAME).await.unwrap();
 
@@ -163,14 +169,21 @@ async fn session_messages_flow_both_ways_over_a_tcp_loopback_endpoint() {
 
 #[tokio::test]
 async fn session_messages_flow_both_ways_over_a_tcp_endpoint_advertised_by_host_name() {
-    // Free a port to listen on, since an advertised name has to carry the real one.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let advertise = Some(format!("tcp:localhost:{port}"));
-    messages_flow_both_ways_advertised(&format!("tcp:127.0.0.1:{port}"), advertise).await;
+    let bus = InProcessBus::new();
+    // The advertised name needs a real port, and a parallel test can take a freed one first.
+    let listener = loop {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let advertise = Some(format!("tcp:localhost:{port}"));
+        match try_start_listener(&bus, &format!("tcp:127.0.0.1:{port}"), advertise).await {
+            Err(TunnelError::Io(error)) if error.kind() == std::io::ErrorKind::AddrInUse => {}
+            listener => break listener.unwrap(),
+        }
+    };
+    messages_flow_through(&bus, listener).await;
 }
 
 #[cfg(unix)]
