@@ -25,18 +25,19 @@ the `Broker` handle and its hub and in-process backends.
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
-  `dispatch::GATE_HEARTBEAT`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject,
-  `server::PING`.
+  `dispatch::GATE_HEARTBEAT`, `game::HOME_DROP`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`,
+  every `node::*` subject, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
-  forms) and their defaults.
+  forms) and their defaults; the 10 MiB payload cap.
 - `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
   `Context`, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
 - `src/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
-  `ServerId`, `Incarnation`, `Identity` and `IdentityError`.
+  `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
+  `IdentityError`.
 - `src/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one binary.
   - [ ] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
 - `src/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`, `FailStatus`;

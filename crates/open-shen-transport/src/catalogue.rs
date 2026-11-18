@@ -69,9 +69,12 @@ pub mod dispatch {
 
 pub mod game {
     use crate::identity::ServiceKind;
-    use crate::proto::{KickPlayerNotify, TunnelOpenReq, TunnelOpenRsp};
+    use crate::proto::{DropHomeNotify, KickPlayerNotify, TunnelOpenReq, TunnelOpenRsp};
     use crate::typed::{InstanceRpc, InstanceTopic};
 
+    /// `R.game.{id}.home.drop`, from node when a re-announce gave the home to another game.
+    pub const HOME_DROP: InstanceTopic<DropHomeNotify> =
+        InstanceTopic::new(ServiceKind::Game, "home.drop");
     pub const PLAYER_KICK: InstanceTopic<KickPlayerNotify> =
         InstanceTopic::new(ServiceKind::Game, "player.kick");
     /// `R.game.{id}.tunnel.open`, asked by a gate before it dials that game.
@@ -155,6 +158,7 @@ mod tests {
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
             .collect();
         subjects.push(dispatch::GATE_HEARTBEAT.to(&dev).unwrap().subject);
+        subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
         subjects.extend(node_subjects(&dev));

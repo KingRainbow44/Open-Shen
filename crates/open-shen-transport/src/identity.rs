@@ -1,9 +1,12 @@
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::subject::{SubjectError, is_word};
 
 const MAX_REGION_LEN: usize = 32;
+/// The 44 bits above hold start milliseconds, which run out in the year 2527.
+const INCARNATION_RANDOM_BITS: u32 = 20;
 
 /// Lowercase token naming a region; `global` is reserved for sdk and dispatch.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -109,13 +112,22 @@ impl ServerId {
     }
 }
 
-/// Random per process start, so a restart under the same `ServerId` is told apart.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// New per process start, so a restart under the same `ServerId` is told apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Incarnation(NonZeroU64);
 
 impl Incarnation {
+    /// Start time in milliseconds above 20 random bits, so a later process compares higher.
     pub fn random() -> Self {
-        Self(NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN))
+        let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
+        let start_ms = since_epoch.map_or(0, |since| since.as_millis() as u64);
+        Self::from_parts(start_ms, rand::random())
+    }
+
+    fn from_parts(start_ms: u64, random: u32) -> Self {
+        let random = u64::from(random) & ((1 << INCARNATION_RANDOM_BITS) - 1);
+        let value = start_ms << INCARNATION_RANDOM_BITS | random;
+        Self(NonZeroU64::new(value).unwrap_or(NonZeroU64::MIN))
     }
 
     pub const fn new(value: u64) -> Option<Self> {
@@ -235,6 +247,27 @@ mod tests {
             Incarnation::new(u64::MAX).map(Incarnation::get),
             Some(u64::MAX)
         );
+    }
+
+    #[test]
+    fn a_later_start_has_the_higher_incarnation_whatever_its_random_bits() {
+        let start_ms = 1_763_300_000_000;
+        let earlier = Incarnation::from_parts(start_ms, u32::MAX);
+        let later = Incarnation::from_parts(start_ms + 1, 0);
+        assert!(later > earlier);
+    }
+
+    #[test]
+    fn the_start_time_sits_above_twenty_random_bits() {
+        let year_2500_ms = 16_725_225_600_000;
+        let incarnation = Incarnation::from_parts(year_2500_ms, 0xabc_dead);
+        assert_eq!(incarnation.get() >> 20, year_2500_ms);
+        assert_eq!(incarnation.get() & 0xf_ffff, 0xc_dead);
+    }
+
+    #[test]
+    fn an_incarnation_is_never_zero_even_on_a_clock_before_1970() {
+        assert_eq!(Incarnation::from_parts(0, 0).get(), 1);
     }
 
     #[test]

@@ -58,7 +58,8 @@ reactivation, then a purge.
 
 - `011_TRANSPORT_BROKER`: `Broker`, `Rpc`, `Route`, `Delivery`, `QueueGroup`, `Service`,
   `Request`, `Responder`, `FailStatus`, `Context`, `BrokerError`, catalogue module `dbgate`.
-- `012_TRANSPORT_BACKENDS`: `BrokerConfig`, the 8 MiB payload cap (reconciled value).
+- `012_TRANSPORT_BACKENDS`: `BrokerConfig`, the payload cap, 10 MiB since 011 raised it for
+  `block_page = 30`.
 - `014_DATA_STORAGE`: `Store` and every method named below, `DatabaseConfig`, `DataVersion`,
   `SaveOutcome`, `PlayerWrite`, `PlayerSummary`, `BlockWrite`, `HomeWrite`, `OfflineOpSeq`,
   `OfflineOpRow`, `DataError`; its ban and delete additions: the `player_uid` columns
@@ -493,9 +494,12 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   several round trips at login, so the number of pages each login took is logged at `debug!` and
   counted (`open_shen_dbgate_login_block_pages`) to tune `block_page` from real saves.
   `next_block_id` is the last id returned
-  when exactly `block_page` came back, else 0. Since a sealed block is at most 256 KiB (015) and a
-  player blob at most 896 KiB, a reply stays under 5 MiB, inside the 8 MiB cap with room for the
-  envelope (agent). This replaces the official `is_login_rsp_split` and
+  when exactly `block_page` came back, else 0. A sealed block is at most 256 KiB (015) and a
+  player blob at most 896 KiB, so a full reply at the default 16 stays under 5 MiB. At the largest
+  page, 30, the blobs come to 8576 KiB; with every other field at its widest and the envelope (at
+  most 4098 bytes) the payload is about 8.38 MiB, over the old 8 MiB cap.
+  The human kept 30 and raised the cap: 011's default is now 10 MiB, which leaves about 1.6 MiB,
+  six more maximum blocks, of margin. This replaces the official `is_login_rsp_split` and
   `PlayerLoginBlockInfoNotify`, which pushed blocks in a second message.
 - **Saves.** Superseded check first, then `SealedBlob::verify` on `spawn_blocking` (a 1 MB
   decompress must not stall the lane's runtime thread), then the store's conditional write.
@@ -838,6 +842,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   presence, drain and the metrics.
 - [x] `load_config` and the three-line `main.rs` (022).
 - [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
+- [ ] `paging.rs`: the cap test builds a full page of `MAX_BLOCK_PAGE` (30) blocks instead of
+  16, so it pins the 10 MiB default from this side too. Dbgate passes nothing new: the default
+  `max_payload_bytes` carries the raise.
 
 ## Open questions
 
@@ -862,3 +869,7 @@ None.
   `BadRequest`, a sender kind its row in the operations table does not name, as node and dispatch
   already do; `main` is merged in, so the branch carries the purge order by `purge_after` and the
   trim mark raised to `upto`, and its own store tests use the request id append.
+- [11-17-2026] (20:15:37) Human answer on `block_page`: keep 30 and raise the message cap. The
+  transport default `max_payload_bytes` is now 10 MiB, pinned by
+  `the_default_payload_cap_fits_a_full_player_load_at_the_largest_block_page` in the transport
+  crate; the matching change to this crate's cap test is the open `paging.rs` task.

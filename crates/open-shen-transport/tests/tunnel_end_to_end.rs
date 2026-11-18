@@ -7,8 +7,9 @@ use bytes::Bytes;
 use open_shen_proto::MessageKind;
 use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{
-    ClientSeq, CloseReason, OutFrame, OutboundBatch, SessionId, TunnelConnector, TunnelDialConfig,
-    TunnelError, TunnelEvent, TunnelIdentity, TunnelListenConfig, TunnelListener,
+    ClientSeq, CloseReason, DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId,
+    TunnelConnector, TunnelDialConfig, TunnelError, TunnelEvent, TunnelIdentity,
+    TunnelListenConfig, TunnelListener,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -57,6 +58,7 @@ async fn start_listener(
     let config = TunnelListenConfig {
         listen: listen.to_owned(),
         advertise,
+        max_handshakes: DEFAULT_MAX_HANDSHAKES,
     };
     let identity = TunnelIdentity::generate().unwrap();
     TunnelListener::start(&game, &config, identity, CancellationToken::new())

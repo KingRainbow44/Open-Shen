@@ -17,7 +17,7 @@ use crate::identity::{Incarnation, Region, Scope};
 use crate::incoming::{Incoming, Subscription};
 use crate::proto::{
     CommandInfo, Endpoint, HeartbeatResult, NodeStartedNotify, RegisterServerReq,
-    ServerHeartbeatReq, ServerStatus, UnregisterServerNotify,
+    ServerHeartbeatReq, ServerHeartbeatRsp, ServerStatus, UnregisterServerNotify,
 };
 use crate::subject::Delivery;
 
@@ -65,7 +65,7 @@ pub enum PresenceEvent {
     Registered {
         node: Incarnation,
     },
-    /// A game re-announces its players and homes on this.
+    /// Node restarted or expired this server; a game re-announces its players and homes on this.
     NodeRestarted {
         node: Incarnation,
     },
@@ -152,24 +152,45 @@ impl Client {
         self.emit(PresenceEvent::Registered { node });
         let mut ticker = tokio::time::interval_at(Instant::now() + self.interval, self.interval);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        // Set by `Unknown` until a register reply or a `Known` heartbeat shows node has us again.
+        let mut forgotten = false;
         loop {
             tokio::select! {
+                // The tick goes last: when heartbeats time out it is due on every pass.
+                biased;
                 () = shutdown.cancelled() => break,
-                _ = ticker.tick() => match self.heartbeat().await {
-                    Some(HeartbeatResult::UNKNOWN) => self.reregister(&mut node).await,
-                    Some(HeartbeatResult::SUPERSEDED) => {
-                        self.emit(PresenceEvent::Superseded);
-                        return;
-                    }
-                    _ => {}
-                },
                 notify = next_started(&mut started) => match notify {
                     Some(notify) if notify.message.node_incarnation != node.get() => {
-                        self.reregister(&mut node).await;
+                        if let Some(answered) = self.register().await {
+                            forgotten |= answered != node;
+                            self.confirm(&mut node, answered, &mut forgotten);
+                        }
                     }
                     Some(_) => {}
                     None => started = None,
                 },
+                _ = ticker.tick() => {
+                    let Some(reply) = self.heartbeat().await else {
+                        continue;
+                    };
+                    match reply.result {
+                        HeartbeatResult::UNKNOWN => {
+                            forgotten = true;
+                            if let Some(answered) = self.register().await {
+                                self.confirm(&mut node, answered, &mut forgotten);
+                            }
+                        }
+                        HeartbeatResult::SUPERSEDED => {
+                            self.emit(PresenceEvent::Superseded);
+                            return;
+                        }
+                        HeartbeatResult::KNOWN if forgotten => {
+                            let answered = Incarnation::new(reply.node_incarnation).unwrap_or(node);
+                            self.confirm(&mut node, answered, &mut forgotten);
+                        }
+                        _ => {}
+                    }
+                }
             }
         }
         self.unregister().await;
@@ -219,17 +240,15 @@ impl Client {
         node
     }
 
-    async fn reregister(&self, node: &mut Incarnation) {
-        let Some(answered) = self.register().await else {
-            return;
-        };
-        if answered != *node {
-            *node = answered;
+    /// `Unknown` means node dropped our players and homes, restarted or not, so always report it.
+    fn confirm(&self, node: &mut Incarnation, answered: Incarnation, forgotten: &mut bool) {
+        *node = answered;
+        if std::mem::take(forgotten) {
             self.emit(PresenceEvent::NodeRestarted { node: answered });
         }
     }
 
-    async fn heartbeat(&self) -> Option<HeartbeatResult> {
+    async fn heartbeat(&self) -> Option<ServerHeartbeatRsp> {
         let report = *self.load.borrow();
         let request = ServerHeartbeatReq {
             load: report.load.current,
@@ -245,7 +264,7 @@ impl Client {
             .request(&route, &request, &Context::default())
             .await
         {
-            Ok(reply) => Some(reply.result),
+            Ok(reply) => Some(reply),
             Err(error) => {
                 warn_failure(&self.scope, "heartbeat", &error);
                 None
@@ -304,7 +323,7 @@ mod tests {
     use crate::identity::{Identity, ServerId, ServiceKind};
     use crate::in_process::InProcessBus;
     use crate::incoming::Service;
-    use crate::proto::{RegisterServerRsp, ServerHeartbeatRsp};
+    use crate::proto::RegisterServerRsp;
     use crate::subject::QueueGroup;
     use crate::{BrokerConfig, Sender};
 
@@ -474,7 +493,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn unknown_heartbeat_from_the_same_node_reregisters_quietly() {
+    async fn unknown_heartbeat_from_the_same_node_still_reports_a_restart() {
         let bus = InProcessBus::new();
         let mut node = FakeNode::new(&bus, "dev").await;
         let mut started = start(&game(&bus), "dev");
@@ -485,7 +504,86 @@ mod tests {
         node.accept_register(11).await;
         node.answer_heartbeat(HeartbeatResult::KNOWN, 11).await;
 
+        assert_eq!(
+            started.events.try_recv(),
+            Ok(PresenceEvent::NodeRestarted {
+                node: incarnation(11)
+            })
+        );
+        started.presence.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_started_notify_from_the_current_node_is_ignored() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+
+        let notify = NodeStartedNotify {
+            node_incarnation: 11,
+            ..NodeStartedNotify::default()
+        };
+        let topic = node.broker.topic(&node::STARTED);
+        node.broker
+            .publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+        let register = timeout(INTERVAL / 2, node.register.next()).await;
+
+        assert!(register.is_err(), "the current node's notify re-registered");
         assert!(started.events.try_recv().is_err());
+        started.presence.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_known_heartbeat_after_a_lost_register_reply_reports_the_restart() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+
+        node.answer_heartbeat(HeartbeatResult::UNKNOWN, 22).await;
+        let unanswered = node.register.next().await.unwrap();
+        drop(unanswered);
+        node.answer_heartbeat(HeartbeatResult::KNOWN, 22).await;
+        let event = timeout(INTERVAL, started.events.recv()).await;
+
+        assert_eq!(
+            event,
+            Ok(Some(PresenceEvent::NodeRestarted {
+                node: incarnation(22)
+            }))
+        );
+        started.presence.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_started_notify_is_heard_while_every_heartbeat_times_out() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+        let _unanswered = node.heartbeat.next().await.unwrap();
+
+        let notify = NodeStartedNotify {
+            node_incarnation: 22,
+            ..NodeStartedNotify::default()
+        };
+        let topic = node.broker.topic(&node::STARTED);
+        node.broker
+            .publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+        let register = timeout(INTERVAL * 4, node.register.next()).await;
+
+        assert!(
+            register.is_ok(),
+            "the started notify starved behind the ticks"
+        );
         started.presence.stop().await;
     }
 

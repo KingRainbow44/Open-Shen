@@ -70,7 +70,7 @@ token = "..."                                   # optional, exclusive with crede
 address = "unix:/run/open-shen/hub.sock"       # or "tcp:127.0.0.1:4223"
 serve = false                                   # true on the node that hosts the hub
 secret_file = "/run/secrets/hub.secret"         # required for tcp, optional for unix
-max_payload_bytes = 8388608
+max_payload_bytes = 10485760
 ```
 
 ```rust
@@ -360,7 +360,7 @@ pub(crate) struct InProcessClient {
 }
 
 impl InProcessBus {
-    pub fn new() -> Self;       // max payload 8 MiB, same as the hub default
+    pub fn new() -> Self;       // max payload 10 MiB, same as the hub default
 }
 ```
 
@@ -825,3 +825,5 @@ None.
     sets `error` only with a non-OK status and `request` returns only the body, so carrying it on
     an OK reply changes both plans' contract; left as an open question for whoever owns 011 and
     023. The server and client tests written after their code stay as recorded above.
+- [11-17-2026] (21:24:45) From 011: the broker payload cap is 10 MiB (human, for 029's
+  `block_page` of 30); the figures above that meant the 8 MiB cap now say 10 MiB.

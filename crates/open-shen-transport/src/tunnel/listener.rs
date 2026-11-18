@@ -4,8 +4,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use metrics::counter;
 use open_shen_types::Retcode;
-use tokio::sync::mpsc;
+use serde::{Deserialize, Deserializer};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
@@ -29,19 +31,44 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// EMFILE fails every accept at once; without a pause the loop spins a core.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const ACCEPTED_CAPACITY: usize = 16;
+pub const DEFAULT_MAX_HANDSHAKES: usize = 64;
 
 /// `[game.tunnel]`; `listen = "mem"` serves the all-in-one binary's in-process tunnels.
-#[derive(Clone, Debug, serde::Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct TunnelListenConfig {
     pub listen: String,
     /// Defaults to the bound listen address; required when that is a wildcard.
+    #[serde(default, deserialize_with = "advertise")]
     pub advertise: Option<String>,
+    /// Dialers past this many are closed at once, so the gate retries instead of queueing.
+    #[serde(
+        default = "default_max_handshakes",
+        deserialize_with = "crate::config::nonzero"
+    )]
+    pub max_handshakes: usize,
+}
+
+fn default_max_handshakes() -> usize {
+    DEFAULT_MAX_HANDSHAKES
+}
+
+/// Port 0 would send every gate to a port nobody listens on.
+fn advertise<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    match text.parse::<TunnelEndpoint>() {
+        Ok(TunnelEndpoint::Tcp(address)) if address.port() == 0 => Err(serde::de::Error::custom(
+            "advertise needs a real port, not 0",
+        )),
+        Ok(_) => Ok(Some(text)),
+        Err(error) => Err(serde::de::Error::custom(error)),
+    }
 }
 
 pub struct TunnelListener {
     accepted: mpsc::Receiver<Tunnel>,
     task: JoinHandle<()>,
     shared: Arc<Shared>,
+    endpoint: TunnelEndpoint,
 }
 
 impl TunnelListener {
@@ -90,17 +117,24 @@ impl TunnelListener {
             offer,
             shared.clone(),
             tunnels,
+            config.max_handshakes,
             shutdown,
         ));
         Ok(Self {
             accepted,
             task,
             shared,
+            endpoint: advertise,
         })
     }
 
     pub async fn accept(&mut self) -> Option<Tunnel> {
         self.accepted.recv().await
+    }
+
+    /// What `tunnel.open` hands gates, with the real port when `listen` asked for port 0.
+    pub fn endpoint(&self) -> &TunnelEndpoint {
+        &self.endpoint
     }
 
     /// Answers tunnel.open with DRAINING and sends GoAway on every open tunnel.
@@ -206,9 +240,11 @@ async fn serve(
     offer: Offer,
     shared: Arc<Shared>,
     tunnels: mpsc::Sender<Tunnel>,
+    max_handshakes: usize,
     shutdown: CancellationToken,
 ) {
     let mut handshakes = JoinSet::new();
+    let slots = Arc::new(Semaphore::new(max_handshakes));
     loop {
         tokio::select! {
             () = shutdown.cancelled() => return,
@@ -217,9 +253,16 @@ async fn serve(
                 answer(request, &offer, &shared).await;
             }
             accepted = bound.accept() => match accepted {
-                Ok(accepted) => {
-                    handshakes.spawn(handshake(accepted, shared.clone(), tunnels.clone()));
-                }
+                Ok(accepted) => match slots.clone().try_acquire_owned() {
+                    Ok(slot) => {
+                        let shared = shared.clone();
+                        handshakes.spawn(handshake(accepted, slot, shared, tunnels.clone()));
+                    }
+                    Err(_) => {
+                        counter!("tunnel_handshakes_refused_total").increment(1);
+                        debug!("tunnel dialer closed: {max_handshakes} handshakes in flight");
+                    }
+                },
                 Err(error) => {
                     warn!("tunnel accept failed: {error}");
                     tokio::time::sleep(ACCEPT_BACKOFF).await;
@@ -283,7 +326,12 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
     }
 }
 
-async fn handshake(accepted: Accepted, shared: Arc<Shared>, tunnels: mpsc::Sender<Tunnel>) {
+async fn handshake(
+    accepted: Accepted,
+    slot: OwnedSemaphorePermit,
+    shared: Arc<Shared>,
+    tunnels: mpsc::Sender<Tunnel>,
+) {
     let greeted = timeout(HELLO_TIMEOUT, async {
         let mut handshake = Handshake::new(accepted.finish().await?, Role::Game);
         let Some(Frame::Hello(hello)) = handshake.read().await? else {
@@ -300,6 +348,7 @@ async fn handshake(accepted: Accepted, shared: Arc<Shared>, tunnels: mpsc::Sende
         Ok::<_, TunnelError>(Some((handshake, peer)))
     })
     .await;
+    drop(slot);
     let (handshake, peer) = match greeted {
         Ok(Ok(Some(greeted))) => greeted,
         Ok(Ok(None)) => {
@@ -346,6 +395,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: None,
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
@@ -379,13 +429,102 @@ mod tests {
             gate_incarnation: gate.incarnation.get(),
             ..TunnelHello::default()
         };
-        handshake.write(&Frame::Hello(hello)).await.unwrap();
+        if handshake.write(&Frame::Hello(hello)).await.is_err() {
+            return (handshake, None);
+        }
         let answer = handshake.read().await.ok().flatten();
         (handshake, answer)
     }
 
     fn is_hello_ok(frame: &Option<Frame>) -> bool {
         matches!(frame, Some(Frame::HelloOk(ok)) if ok.max_frame == MAX_FRAME)
+    }
+
+    #[test]
+    fn max_handshakes_defaults_to_sixty_four_and_refuses_zero() {
+        let config: TunnelListenConfig = toml::from_str("listen = \"mem\"").unwrap();
+        assert_eq!(config.max_handshakes, 64);
+        let zero = toml::from_str::<TunnelListenConfig>("listen = \"mem\"\nmax_handshakes = 0");
+        assert!(zero.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_listener_reports_the_port_it_bound_for_port_zero() {
+        let bus = InProcessBus::new();
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let config = TunnelListenConfig {
+            listen: "tcp:127.0.0.1:0".to_owned(),
+            advertise: None,
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
+        };
+        let identity = TunnelIdentity::generate().unwrap();
+        let listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
+            .await
+            .unwrap();
+        let TunnelEndpoint::Tcp(address) = listener.endpoint() else {
+            panic!("expected a tcp endpoint, got {}", listener.endpoint());
+        };
+        assert_ne!(address.port(), 0);
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        assert_eq!(reply.endpoint, listener.endpoint().to_string());
+    }
+
+    #[test]
+    fn an_advertise_on_port_zero_is_refused_at_load() {
+        let zero = "listen = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:10.0.0.5:0\"";
+        assert!(toml::from_str::<TunnelListenConfig>(zero).is_err());
+        let real = "listen = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:10.0.0.5:22301\"";
+        let config: TunnelListenConfig = toml::from_str(real).unwrap();
+        assert_eq!(config.advertise.as_deref(), Some("tcp:10.0.0.5:22301"));
+    }
+
+    async fn capped_listener(bus: &InProcessBus) -> TunnelListener {
+        let game = broker(bus, ServiceKind::Game, 1);
+        let config = TunnelListenConfig {
+            listen: "mem".to_owned(),
+            advertise: None,
+            max_handshakes: 1,
+        };
+        let identity = TunnelIdentity::generate().unwrap();
+        TunnelListener::start(&game, &config, identity, CancellationToken::new())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dialer_past_the_handshake_cap_is_closed_at_once() {
+        let bus = InProcessBus::new();
+        let _listener = capped_listener(&bus).await;
+        let endpoint: TunnelEndpoint = "mem:dev/1".parse().unwrap();
+        let _silent = endpoint.dial(Some(&bus), None).await.unwrap();
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        let started = Instant::now();
+        let (_refused, answer) = hello(&bus, &reply, gate.identity()).await;
+        assert_eq!(answer, None);
+        assert!(started.elapsed() < HELLO_TIMEOUT);
+
+        tokio::time::advance(HELLO_TIMEOUT).await;
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        let (_stream, answer) = hello(&bus, &reply, gate.identity()).await;
+        assert!(is_hello_ok(&answer));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_finished_handshake_frees_its_slot_before_the_game_takes_the_tunnel() {
+        let bus = InProcessBus::new();
+        let _listener = capped_listener(&bus).await;
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let mut streams = Vec::new();
+
+        for dialed in 0..ACCEPTED_CAPACITY + 2 {
+            let reply = open(&gate, PROTOCOL_VERSION).await;
+            let (stream, answer) = hello(&bus, &reply, gate.identity()).await;
+            assert!(is_hello_ok(&answer), "dialer {dialed} was refused");
+            streams.push(stream);
+        }
     }
 
     #[tokio::test]
@@ -395,6 +534,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: Some("tcp:10.0.0.5:22301".to_owned()),
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
         let started =

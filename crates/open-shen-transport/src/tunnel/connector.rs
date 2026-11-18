@@ -286,7 +286,9 @@ mod tests {
     use crate::in_process::InProcessBus;
     use crate::proto::TunnelOpenRsp;
     use crate::subject::Delivery;
-    use crate::tunnel::{LostReason, TunnelIdentity, TunnelListenConfig, TunnelListener};
+    use crate::tunnel::{
+        DEFAULT_MAX_HANDSHAKES, LostReason, TunnelIdentity, TunnelListenConfig, TunnelListener,
+    };
 
     const GAME: ServerId = ServerId::new(1).unwrap();
 
@@ -302,6 +304,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: None,
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
         TunnelListener::start(&game, &config, identity, CancellationToken::new())

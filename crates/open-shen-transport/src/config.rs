@@ -6,7 +6,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer};
 
 /// Same on every backend, so a save that fits one fits all.
-pub(crate) const DEFAULT_MAX_PAYLOAD: usize = 8 * 1024 * 1024;
+pub(crate) const DEFAULT_MAX_PAYLOAD: usize = 10 * 1024 * 1024;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct BrokerConfig {
@@ -101,7 +101,7 @@ impl fmt::Display for HubAddress {
 }
 
 /// Zero would reach `mpsc::channel`, which panics on it at the first subscribe.
-fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
+pub(crate) fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
     let value = usize::deserialize(deserializer)?;
     if value == 0 {
         return Err(serde::de::Error::custom("must be at least 1"));
@@ -262,6 +262,6 @@ mod tests {
         };
         assert!(!hub.serve);
         assert_eq!(hub.secret_file, None);
-        assert_eq!(hub.max_payload_bytes, 8_388_608);
+        assert_eq!(hub.max_payload_bytes, 10_485_760);
     }
 }

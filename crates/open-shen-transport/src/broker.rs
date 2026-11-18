@@ -393,6 +393,7 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
+    use crate::config::DEFAULT_MAX_PAYLOAD;
     use crate::identity::{Region, ServiceKind};
     use crate::in_process::InProcessBus;
     use crate::incoming::Request;
@@ -421,7 +422,7 @@ mod tests {
     }
 
     fn huge() -> Envelope {
-        let error = "x".repeat(8 * 1024 * 1024);
+        let error = "x".repeat(DEFAULT_MAX_PAYLOAD);
         Envelope {
             error,
             ..Envelope::default()
@@ -568,7 +569,7 @@ mod tests {
         assert!(matches!(
             refused,
             Err(BrokerError::PayloadTooLarge {
-                limit: 8_388_608,
+                limit: DEFAULT_MAX_PAYLOAD,
                 ..
             })
         ));
