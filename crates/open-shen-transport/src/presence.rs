@@ -65,7 +65,7 @@ pub enum PresenceEvent {
     Registered {
         node: Incarnation,
     },
-    /// A game re-announces its players and homes on this.
+    /// Node restarted or expired this server; a game re-announces its players and homes on this.
     NodeRestarted {
         node: Incarnation,
     },
@@ -158,7 +158,7 @@ impl Client {
                 biased;
                 () = shutdown.cancelled() => break,
                 _ = ticker.tick() => match self.heartbeat().await {
-                    Some(HeartbeatResult::UNKNOWN) => self.reregister(&mut node).await,
+                    Some(HeartbeatResult::UNKNOWN) => self.forgotten(&mut node).await,
                     Some(HeartbeatResult::SUPERSEDED) => {
                         self.emit(PresenceEvent::Superseded);
                         return;
@@ -219,6 +219,15 @@ impl Client {
             return None;
         }
         node
+    }
+
+    /// `Unknown` means node dropped our players and homes, restarted or not, so always report it.
+    async fn forgotten(&self, node: &mut Incarnation) {
+        let Some(answered) = self.register().await else {
+            return;
+        };
+        *node = answered;
+        self.emit(PresenceEvent::NodeRestarted { node: answered });
     }
 
     async fn reregister(&self, node: &mut Incarnation) {
@@ -476,7 +485,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn unknown_heartbeat_from_the_same_node_reregisters_quietly() {
+    async fn unknown_heartbeat_from_the_same_node_still_reports_a_restart() {
         let bus = InProcessBus::new();
         let mut node = FakeNode::new(&bus, "dev").await;
         let mut started = start(&game(&bus), "dev");
@@ -485,6 +494,34 @@ mod tests {
 
         node.answer_heartbeat(HeartbeatResult::UNKNOWN, 11).await;
         node.accept_register(11).await;
+        node.answer_heartbeat(HeartbeatResult::KNOWN, 11).await;
+
+        assert_eq!(
+            started.events.try_recv(),
+            Ok(PresenceEvent::NodeRestarted {
+                node: incarnation(11)
+            })
+        );
+        started.presence.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_started_notify_from_the_same_node_reregisters_quietly() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+
+        let notify = NodeStartedNotify {
+            node_incarnation: 11,
+            ..NodeStartedNotify::default()
+        };
+        let topic = node.broker.topic(&node::STARTED);
+        node.broker
+            .publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
         node.answer_heartbeat(HeartbeatResult::KNOWN, 11).await;
 
         assert!(started.events.try_recv().is_err());
