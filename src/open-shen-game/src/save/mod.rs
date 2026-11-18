@@ -71,26 +71,33 @@ pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     }
     close_session(cx, uid, reason);
     let online = login.locator.remove_from(uid, cx.id());
-    let envelope = match (extracted, reason) {
+    let key = AggregateKey::Player(uid);
+    let (version, envelope) = match (extracted, reason) {
         (Ok(_), LeaveReason::ForeignWrite) | (Err(_), LeaveReason::ForeignWrite) => {
             return published_offline(cx, uid, online);
         }
-        (Ok(envelope), _) => Arc::new(envelope),
+        (Ok(envelope), _) => {
+            let (version, envelope) = (DataVersion(versions.player.0 + 1), Arc::new(envelope));
+            cx.env().saves.submit(SaveJob {
+                key,
+                version,
+                envelope: envelope.clone(),
+                summary: ProfileSummary::default(),
+            });
+            (version, envelope)
+        }
         (Err(error), _) => {
             error!(
                 "player {} left unsaved, its progress since the last save is lost: {error}",
                 uid.0
             );
-            return published_offline(cx, uid, online);
+            // Until an earlier save still queued lands, no other game may load the player.
+            let Some(pending) = cx.env().saves.latest(key) else {
+                return published_offline(cx, uid, online);
+            };
+            (pending.version, pending.envelope)
         }
     };
-    let version = DataVersion(versions.player.0 + 1);
-    cx.env().saves.submit(SaveJob {
-        key: AggregateKey::Player(uid),
-        version,
-        envelope: envelope.clone(),
-        summary: ProfileSummary::default(),
-    });
     info!("player {} left: {reason:?}", uid.0);
     let Some(online) = online else {
         return;
@@ -180,6 +187,9 @@ pub(crate) fn on_logout(world: &mut World, ctx: &HandlerCtx, _: PlayerLogoutReq)
 mod tests {
     use std::time::Duration;
 
+    use open_shen_ecs::prelude::{
+        PartError, PersistEntry, PersistScope, Registrar, SchemaVersion, changed_on_root,
+    };
     use open_shen_transport::Request;
     use open_shen_transport::proto::{SavePlayerReq, SavePlayerRsp, SaveResult};
     use open_shen_transport::tunnel::OutboundBatch;
@@ -187,7 +197,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, login_registry};
+    use crate::runtime::testing::{Harness, LEVEL, login_registry};
 
     const UID: u32 = 10001;
 
@@ -295,6 +305,50 @@ mod tests {
         assert!(gone);
         let save = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_save());
         assert!(save.await.is_err(), "nothing was saved");
+    }
+
+    /// Present on a player whose next snapshot fails.
+    #[derive(Component)]
+    struct Unsavable;
+
+    const UNSAVABLE: PersistEntry = PersistEntry {
+        tag: "game/test-unsavable",
+        scope: PersistScope::Player,
+        schema: SchemaVersion(1),
+        steps: &[],
+        changed: changed_on_root::<Unsavable>,
+        save: |cx, _| match cx.root().get::<Unsavable>() {
+            Some(_) => Err(PartError::Invalid("unsavable")),
+            None => Ok(()),
+        },
+        load: |_, _| Ok(()),
+    };
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_extract_waits_for_the_save_still_in_flight() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.persist(LEVEL);
+        registrar.persist(UNSAVABLE);
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
+        harness.log_in_new(7, UID).await;
+        let world = harness.world(UID);
+        world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
+        let in_flight = harness.dbgate.next_save().await;
+        let break_it = |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            cx.world.entity_mut(player).insert(Unsavable);
+        };
+        world.run(break_it).await.unwrap();
+        harness
+            .gate
+            .send_packet(7, PlayerLogoutReq::default().into(), 2);
+        let save_wait = harness.node.next_status().await;
+        assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
+        assert_eq!(written(in_flight).await, 1);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
     }
 
     #[tokio::test(start_paused = true)]

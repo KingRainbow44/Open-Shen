@@ -118,6 +118,11 @@ impl AggregateState {
         }
     }
 
+    /// The newest job not yet acknowledged: the queued one, else the one in flight.
+    pub(crate) fn latest(&self) -> Option<&SaveJob> {
+        self.queued.as_ref().or(self.current.as_ref())
+    }
+
     pub(crate) fn is_idle(&self) -> bool {
         self.current.is_none()
     }
