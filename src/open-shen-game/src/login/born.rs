@@ -1,0 +1,297 @@
+//! The born screen: `SetPlayerBornDataReq`, its nickname audit, then the delayed scene entry.
+
+use open_shen_ecs::prelude::{Component, HandlerCtx, Outbox, PlayerIndex, RegistryRef, World};
+use open_shen_player_core::avatar;
+use open_shen_player_core::basic::audit::{self, BornAudit};
+use open_shen_player_core::basic::born::{check_born_data, set_born_data};
+use open_shen_proto::game::{Retcode, SetPlayerBornDataReq, SetPlayerBornDataRsp};
+use open_shen_types::AvatarId;
+use open_shen_world_scene::enter::LoginEnterKind;
+use tracing::debug;
+
+use super::enter::{burst_and_enter, refuse_entry};
+use crate::runtime::defer;
+use crate::save::save_now;
+use crate::seam::audit::{AuditCallout, born_action};
+
+/// Runtime only: a player with no avatar, between `DoSetPlayerBornDataNotify` and its born data.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AwaitingBornData;
+
+/// What the handler checked, carried across the audit's round trip.
+struct BornRequest {
+    ctx: HandlerCtx,
+    avatar_id: AvatarId,
+    nickname: String,
+}
+
+/// A notify, not a request: the audit may answer after the handler has returned.
+pub(crate) fn on_set_born_data(world: &mut World, ctx: &HandlerCtx, req: SetPlayerBornDataReq) {
+    let player = ctx.player;
+    if world.get::<AwaitingBornData>(player).is_none() && avatar::count(world, player) == 0 {
+        return answer(world, ctx, Retcode::FAIL);
+    }
+    let born = BornRequest {
+        ctx: *ctx,
+        avatar_id: AvatarId(req.avatar_id),
+        nickname: req.nick_name,
+    };
+    if let Err(retcode) = check_born_data(world, player, born.avatar_id, &born.nickname) {
+        return answer(world, ctx, retcode);
+    }
+    match audit::born_audit(world, player, &born.nickname) {
+        Some(audit) => audit_then_finish(world, born, audit),
+        None => finish(world, born, Ok(())),
+    }
+}
+
+/// The `POST` runs off the world task; its verdict comes back through `WorldHandle::run`.
+fn audit_then_finish(world: &mut World, born: BornRequest, audit: BornAudit) {
+    let callout = world
+        .get_resource::<AuditCallout>()
+        .cloned()
+        .unwrap_or_default();
+    defer(world, move |cx| {
+        let uid = born.ctx.uid;
+        let env = cx.env();
+        let (Some(online), Some(here)) = (env.login.locator.get(uid), env.directory.get(cx.key()))
+        else {
+            debug!("born audit for {uid}, who went offline, dropped");
+            return;
+        };
+        let region = env.broker.scope().as_str().to_owned();
+        let http = env.http.clone();
+        env.audits.spawn(async move {
+            let action = born_action(&http, &callout, &audit, online.account, &region).await;
+            let verdict = audit::born_verdict(action);
+            if here
+                .run(move |cx| finish(cx.world, born, verdict))
+                .await
+                .is_err()
+            {
+                debug!("born audit for {uid} answered after its world stopped");
+            }
+        });
+    });
+}
+
+/// The player may have left while the audit ran; `set_born_data` runs the checks again.
+fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
+    let uid = born.ctx.uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        debug!("born data of {uid}, who left this world, dropped");
+        return;
+    };
+    let ctx = HandlerCtx { player, ..born.ctx };
+    let set = verdict.and_then(|()| set_born_data(world, player, born.avatar_id, &born.nickname));
+    if let Err(retcode) = set {
+        return answer(world, &ctx, retcode);
+    }
+    world.entity_mut(player).remove::<AwaitingBornData>();
+    defer(world, move |cx| save_now(cx, uid));
+    let registry = world.resource::<RegistryRef>().0.clone();
+    if let Err(retcode) = burst_and_enter(world, &registry, player, LoginEnterKind::Fresh) {
+        refuse_entry(world, uid, retcode);
+        return answer(world, &ctx, Retcode(retcode.0));
+    }
+    answer(world, &ctx, Retcode::SUCC);
+}
+
+fn answer(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
+    let rsp = SetPlayerBornDataRsp {
+        retcode: retcode.0,
+        ..SetPlayerBornDataRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::time::Duration;
+
+    use open_shen_proto::{MessageKind, Packet};
+    use open_shen_types::Uid;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    use tokio::sync::oneshot;
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::testing::{Harness, fixture_pack, scene_three_preset};
+
+    pub(crate) const UID: u32 = 10001;
+    /// The fixture pack's one hero entity.
+    const HERO: u32 = 10000901;
+
+    pub(crate) async fn stock_harness(extra: &str) -> Harness {
+        let registry = crate::stock_registry().unwrap();
+        let login_save = LoginSaveConfig::default();
+        let preset = scene_three_preset(extra);
+        Harness::with_world(registry, login_save, fixture_pack(), preset).await
+    }
+
+    /// A new player's login on session 7, up to its response.
+    pub(crate) async fn to_the_born_screen(harness: &mut Harness) -> Vec<MessageKind> {
+        harness.start_login(7, UID);
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        let (kinds, _, _) = harness
+            .gate
+            .kinds_until(7, MessageKind::PlayerLoginRsp)
+            .await;
+        kinds
+    }
+
+    /// Sends the born data at `seq`; what came back, up to the response's retcode and seq.
+    pub(crate) async fn set_born(
+        harness: &mut Harness,
+        avatar_id: u32,
+        seq: u32,
+    ) -> (Vec<MessageKind>, i32, u32) {
+        let req = SetPlayerBornDataReq {
+            avatar_id,
+            nick_name: "Traveler".to_owned(),
+            ..SetPlayerBornDataReq::default()
+        };
+        harness.gate.send_packet(7, req.into(), seq);
+        let last = MessageKind::SetPlayerBornDataRsp;
+        let (kinds, rsp, seq) = harness.gate.kinds_until(7, last).await;
+        let Packet::SetPlayerBornDataRsp(rsp) = rsp else {
+            unreachable!("kinds_until stops at the response");
+        };
+        (kinds, rsp.retcode, seq)
+    }
+
+    pub(crate) async fn born_in(harness: &mut Harness) {
+        to_the_born_screen(harness).await;
+        let (_, retcode, _) = set_born(harness, HERO, 2).await;
+        assert_eq!(retcode, Retcode::SUCC.0);
+    }
+
+    async fn avatars(harness: &Harness) -> usize {
+        harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                avatar::count(cx.world, player)
+            })
+            .await
+            .unwrap()
+    }
+
+    fn position(kinds: &[MessageKind], kind: MessageKind) -> usize {
+        kinds
+            .iter()
+            .position(|sent| *sent == kind)
+            .unwrap_or_else(|| panic!("no {kind:?} in {kinds:?}"))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn born_data_sends_the_burst_and_the_scene_entry_before_its_response() {
+        let mut harness = stock_harness("").await;
+        to_the_born_screen(&mut harness).await;
+        let (kinds, retcode, seq) = set_born(&mut harness, HERO, 2).await;
+        assert_eq!((retcode, seq), (Retcode::SUCC.0, 2));
+        let order = [
+            MessageKind::PlayerNicknameNotify,
+            MessageKind::PlayerDataNotify,
+            MessageKind::AvatarDataNotify,
+            MessageKind::PlayerEnterSceneNotify,
+            MessageKind::SetPlayerBornDataRsp,
+        ];
+        let at: Vec<usize> = order.iter().map(|kind| position(&kinds, *kind)).collect();
+        assert!(at.is_sorted(), "{kinds:?}");
+        assert_eq!(avatars(&harness).await, 1);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn born_data_with_a_non_traveler_avatar_is_refused() {
+        let mut harness = stock_harness("").await;
+        to_the_born_screen(&mut harness).await;
+        let (kinds, retcode, _) = set_born(&mut harness, 10000002, 2).await;
+        assert_eq!(retcode, Retcode::AVATAR_ID_ERROR.0);
+        assert_eq!(kinds, [MessageKind::SetPlayerBornDataRsp]);
+        assert_eq!(avatars(&harness).await, 0);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn born_data_twice_is_refused_the_second_time() {
+        let mut harness = stock_harness("").await;
+        born_in(&mut harness).await;
+        let (kinds, retcode, seq) = set_born(&mut harness, HERO, 3).await;
+        assert_eq!((retcode, seq), (Retcode::REPEAT_SET_PLAYER_BORN_DATA.0, 3));
+        assert_eq!(kinds, [MessageKind::SetPlayerBornDataRsp]);
+        assert_eq!(avatars(&harness).await, 1);
+        harness.shutdown().await;
+    }
+
+    /// Answers one audit `POST` with `action` once `release` fires; `received` fires on the read.
+    async fn held_audit(action: u32) -> (String, oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/audit", listener.local_addr().unwrap());
+        let (received_tx, received) = oneshot::channel();
+        let (release, release_rx) = oneshot::channel::<()>();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0; 4096];
+            let _ = socket.read(&mut buffer).await;
+            let _ = received_tx.send(());
+            let _ = release_rx.await;
+            let body = format!("{{\"action\":{action}}}");
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
+                 connection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        });
+        (url, received, release)
+    }
+
+    fn audit_section(url: &str) -> String {
+        format!("[audit]\nurl = \"{url}\"\n")
+    }
+
+    // Real time: a paused clock would run the audit timeout out while the socket waits.
+    #[tokio::test]
+    async fn an_audited_nickname_is_answered_after_the_audit_returns() {
+        let (url, received, release) = held_audit(0).await;
+        let mut harness = stock_harness(&audit_section(&url)).await;
+        to_the_born_screen(&mut harness).await;
+        let req = SetPlayerBornDataReq {
+            avatar_id: HERO,
+            nick_name: "Traveler".to_owned(),
+            ..SetPlayerBornDataReq::default()
+        };
+        harness.gate.send_packet(7, req.into(), 2);
+        received.await.unwrap();
+        let last = MessageKind::SetPlayerBornDataRsp;
+        let early = harness.gate.kinds_until(7, last);
+        let early = tokio::time::timeout(Duration::from_millis(200), early);
+        assert!(early.await.is_err(), "no response while the audit runs");
+        release.send(()).unwrap();
+        let (kinds, rsp, seq) = harness.gate.kinds_until(7, last).await;
+        let Packet::SetPlayerBornDataRsp(rsp) = rsp else {
+            unreachable!("kinds_until stops at the response");
+        };
+        assert_eq!((rsp.retcode, seq), (Retcode::SUCC.0, 2));
+        assert!(kinds.contains(&MessageKind::PlayerEnterSceneNotify));
+        assert_eq!(avatars(&harness).await, 1);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_refused_audit_answers_its_retcode_and_grants_no_avatar() {
+        let (url, _received, release) = held_audit(2).await;
+        release.send(()).unwrap();
+        let mut harness = stock_harness(&audit_section(&url)).await;
+        to_the_born_screen(&mut harness).await;
+        let (kinds, retcode, _) = set_born(&mut harness, HERO, 2).await;
+        assert_eq!(retcode, Retcode::NICKNAME_WORD_ILLEGAL.0);
+        assert_eq!(kinds, [MessageKind::SetPlayerBornDataRsp]);
+        assert_eq!(avatars(&harness).await, 0);
+        harness.shutdown().await;
+    }
+}

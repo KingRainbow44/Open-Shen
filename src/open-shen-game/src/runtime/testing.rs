@@ -1,5 +1,6 @@
 //! Test environments and in-process gate tunnels for the runtime's tests.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,9 +8,9 @@ use open_shen_ecs::prelude::{
     Component, PersistEntry, PersistScope, Registrar, Registry, SchemaVersion, WorldKind,
     changed_on_root, spawn_player,
 };
-use open_shen_proto::Packet;
 use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
-use open_shen_resources::{ItemTables, ResourcePack, SceneTables};
+use open_shen_proto::{MessageKind, Packet};
+use open_shen_resources::{Area, ItemTables, PackDir, ResourcePack, ResourcesConfig, SceneTables};
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
@@ -26,7 +27,8 @@ use open_shen_transport::{
     Broker, BrokerConfig, Context, Delivery, Identity, InProcessBus, QueueGroup, Region, Request,
     Scope, ServerId, Service, ServiceKind, Subscription,
 };
-use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{ClientSeq, CloseReason, Retcode, SceneId, Uid, UnixMillis, Vec2, Vec3};
+use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -38,8 +40,9 @@ use super::{
     Route, RuntimeClock, RuntimeConfig, RuntimeEnv, SessionRef, SessionTable, WorldDirectory,
     WorldHandle, WorldKey, run_tunnel_reader,
 };
-use crate::config::LoginSaveConfig;
+use crate::config::{GameSections, LoginSaveConfig};
 use crate::login::LoginService;
+use crate::preset::WorldPreset;
 use crate::save::queue::{SaveEvent, SaveQueue};
 
 pub(crate) const GAME: ServerId = ServerId::new(1).unwrap();
@@ -91,6 +94,32 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_item(ItemTables::default());
     pack.set_scene(SceneTables::default());
     pack
+}
+
+/// open-shen-resources' `pack-minimal`: hero `10000901` and scene 3 among its rows.
+pub(crate) fn fixture_pack() -> ResourcePack {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+    );
+    let config = ResourcesConfig { path: path.into() };
+    let pack = PackDir::open(&config).unwrap();
+    ResourcePack::load_from(&pack, &Area::ALL).unwrap()
+}
+
+/// `[game]` from `extra` with scene 3 laid out, born position included.
+pub(crate) fn scene_three_preset(extra: &str) -> WorldPreset {
+    let game: GameSections =
+        toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap();
+    let layout = SceneLayout {
+        begin: Vec2::new(-8704.0, -6656.0),
+        size: Vec2::new(16384.0, 16384.0),
+        born_pos: Vec3::new(2747.6, 194.6, -1719.0),
+        born_rot: Vec3::new(0.0, 307.0, 0.0),
+        die_y: -1100.0,
+    };
+    let layouts = SceneLayouts(Arc::new(HashMap::from([(SceneId(3), layout)])));
+    WorldPreset::without_vision(&game, layouts)
 }
 
 /// A reader that closes its tunnel on `env.shutdown`, as the worlds stop.
@@ -351,10 +380,22 @@ pub(crate) struct Harness {
 
 impl Harness {
     pub(crate) async fn new(registry: Registry, login_save: LoginSaveConfig) -> Self {
+        Self::with_world(registry, login_save, test_pack(), WorldPreset::default()).await
+    }
+
+    /// `new` with the worlds built over `data` and `preset`.
+    pub(crate) async fn with_world(
+        registry: Registry,
+        login_save: LoginSaveConfig,
+        data: ResourcePack,
+        preset: WorldPreset,
+    ) -> Self {
         let (bus, broker) = game_broker();
         let node = Node::serve(&bus).await;
         let dbgate = Dbgate::serve(&bus).await;
-        let (env, events) = env_on(registry, RuntimeConfig::default(), broker, login_save);
+        let (mut env, events) = env_on(registry, RuntimeConfig::default(), broker, login_save);
+        env.data = Arc::new(data);
+        env.preset = Arc::new(preset);
         env.login
             .spawn(crate::login::run_save_events(env.clone(), events));
         let mut link = Link::new().await;
@@ -559,6 +600,29 @@ impl Gate {
                 && closed == session
             {
                 return reason;
+            }
+        }
+    }
+
+    /// What reached `session` up to and including the first `last`, which is returned too.
+    pub(crate) async fn kinds_until(
+        &mut self,
+        session: u32,
+        last: MessageKind,
+    ) -> (Vec<MessageKind>, Packet, u32) {
+        let mut kinds = Vec::new();
+        loop {
+            match self.next_sent().await {
+                Sent::Packet(to, packet, seq) if to == session => {
+                    kinds.push(packet.kind());
+                    if packet.kind() == last {
+                        return (kinds, packet, seq);
+                    }
+                }
+                Sent::Closed(closed, reason) if closed == session => {
+                    panic!("session {session} closed with {reason:?} before {last:?}")
+                }
+                _ => {}
             }
         }
     }

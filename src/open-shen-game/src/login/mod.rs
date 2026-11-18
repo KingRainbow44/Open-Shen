@@ -1,6 +1,7 @@
 //! Login: the per-session driver, the online directory, node bookkeeping, kicks and ping.
 
 mod account;
+pub mod born;
 pub mod burst;
 mod driver;
 mod enter;
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use metrics::{Unit, describe_counter, describe_gauge, gauge};
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, Registrar};
 use open_shen_proto::Packet;
-use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq};
+use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
 use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
 use open_shen_types::{AccountId, Uid, UnixMillis};
@@ -39,7 +40,7 @@ use crate::save::wait::SaveWaitCache;
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
 
-/// The game binary's own handlers: ping, language and logout.
+/// The game binary's own handlers: ping, language, logout and, with player-core, the born screen.
 pub fn plugin() -> Plugin {
     Plugin {
         name: "game-login",
@@ -52,6 +53,9 @@ fn register(registrar: &mut Registrar) {
     registrar.on_request::<PingReq, _>(ping::on_ping);
     registrar.on_request::<PlayerSetLanguageReq, _>(language::on_set_language);
     registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);
+    if registrar.has(open_shen_player_core::PLUGIN.name) {
+        registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
+    }
 }
 
 /// Node's epoch for one login of a uid; node ignores a status or abort at any other epoch.

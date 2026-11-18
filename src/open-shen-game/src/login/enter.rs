@@ -4,18 +4,23 @@ use std::sync::Arc;
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, SaveEnvelope, WallClock,
-    WorldRole,
+    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, Recipient, Registry,
+    SaveEnvelope, WallClock, World, WorldRole,
 };
-use open_shen_proto::game::{LanguageType, PlayerLoginReq, PlayerLoginRsp};
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid, UnixMillis};
-use tracing::debug;
+use open_shen_player_core::avatar;
+use open_shen_proto::game::{
+    DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
+};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
+use tracing::{debug, warn};
 
+use super::born::AwaitingBornData;
 use super::driver::LoginError;
 use super::language::{ClientLanguage, PlayerCreatedAt};
 use super::ping::LastPing;
 use super::{LoginEpoch, OnlineEntry, lock};
-use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle};
+use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
 use crate::save::{LeaveReason, SaveVersions, leave_world};
 
@@ -97,8 +102,8 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(),
     if !attach(cx, &input, online) {
         return Ok(());
     }
-    cx.registry.run_login_burst(cx.world, player);
-    let rsp = login_rsp(0, input.is_new, false, input.versions.player);
+    let retcode = enter_or_await_born(cx, input.uid, player, LoginEnterKind::Fresh);
+    let rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
     respond(cx, &input, player, rsp);
     Ok(())
 }
@@ -139,7 +144,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     }
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
-    cx.registry.run_login_burst(cx.world, player);
+    let retcode = enter_or_await_born(cx, input.uid, player, LoginEnterKind::Relogin);
     let version = cx
         .world
         .get::<SaveVersions>(player)
@@ -149,9 +154,61 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         cx,
         &input,
         player,
-        login_rsp(0, false, is_relogin, version.player),
+        login_rsp(retcode.0, false, is_relogin, version.player),
     );
     Ok(())
+}
+
+/// A player with no avatar gets the born screen instead; the burst and entry wait for its answer.
+fn enter_or_await_born(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    player: Entity,
+    kind: LoginEnterKind,
+) -> Retcode {
+    let with_player_core = cx
+        .registry
+        .plugins()
+        .contains(&open_shen_player_core::PLUGIN.name);
+    if with_player_core && avatar::count(cx.world, player) == 0 {
+        cx.world.entity_mut(player).insert(AwaitingBornData);
+        let notify = DoSetPlayerBornDataNotify::default();
+        cx.world
+            .resource_mut::<Outbox>()
+            .send(Recipient::Player(uid), notify);
+        return Retcode::SUCC;
+    }
+    match burst_and_enter(cx.world, cx.registry, player, kind) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => {
+            refuse_entry(cx.world, uid, retcode);
+            retcode
+        }
+    }
+}
+
+/// The burst, then `PlayerEnterSceneNotify`; only the burst in a registry without world-scene.
+pub(crate) fn burst_and_enter(
+    world: &mut World,
+    registry: &Registry,
+    player: Entity,
+    kind: LoginEnterKind,
+) -> Result<(), Retcode> {
+    registry.run_login_burst(world, player);
+    if !registry
+        .plugins()
+        .contains(&open_shen_world_scene::PLUGIN.name)
+    {
+        return Ok(());
+    }
+    begin_login_enter(world, player, LoginEnter { kind }).map(drop)
+}
+
+/// The kick waits for the flush, so the client reads the refusal before its session closes.
+pub(crate) fn refuse_entry(world: &mut World, uid: Uid, retcode: Retcode) {
+    warn!("{uid} could not enter its scene ({retcode:?}), kicked");
+    let reason = LeaveReason::Kick(CloseReason::ServerKick);
+    defer(world, move |cx| leave_world(cx, uid, reason));
 }
 
 /// False when a kick came after the commit, or the session closed while the player entered.
@@ -212,14 +269,15 @@ mod tests {
 
     use open_shen_data::{BlobKind, SealedBlob};
     use open_shen_ecs::prelude::{PlayerUid, Recipient, Registrar, Registry, World};
-    use open_shen_proto::Packet;
     use open_shen_proto::game::PingRsp;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_protobuf::Message;
     use open_shen_transport::proto::PlayerPresence;
     use open_shen_types::Retcode;
 
     use super::*;
     use crate::config::LoginSaveConfig;
+    use crate::login::born::tests as born;
     use crate::login::burst::{RANK_AVATAR, RANK_BASIC};
     use crate::proto::{PartData, PlayerData};
     use crate::runtime::testing::{Harness, LEVEL, Sent, big, login_registry};
@@ -258,6 +316,41 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_player_without_avatars_gets_only_the_born_notify_and_the_response() {
+        let mut harness = born::stock_harness("").await;
+        let kinds = born::to_the_born_screen(&mut harness).await;
+        let expected = [
+            MessageKind::DoSetPlayerBornDataNotify,
+            MessageKind::PlayerLoginRsp,
+        ];
+        assert_eq!(kinds, expected);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn player_enter_scene_follows_the_burst() {
+        let mut harness = born::stock_harness("").await;
+        born::born_in(&mut harness).await;
+        harness.start_login(8, born::UID);
+        harness.node.commit().await;
+        let last = MessageKind::PlayerLoginRsp;
+        let (kinds, rsp, _) = harness.gate.kinds_until(8, last).await;
+        let Packet::PlayerLoginRsp(rsp) = rsp else {
+            unreachable!("kinds_until stops at the response");
+        };
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let enter = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerEnterSceneNotify)
+            .expect("the relogin enters the scene");
+        assert_eq!(enter, kinds.len() - 2, "{kinds:?}");
+        for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
+            assert!(kinds[..enter].contains(&burst), "{kinds:?}");
+        }
+        harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]

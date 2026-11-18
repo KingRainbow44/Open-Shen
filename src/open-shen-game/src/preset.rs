@@ -32,9 +32,17 @@ pub struct WorldPreset {
 impl WorldPreset {
     pub fn new(game: &GameSections, layouts: SceneLayouts, vision: VisionTable) -> Self {
         Self {
+            vision: Some(vision),
+            ..Self::without_vision(game, layouts)
+        }
+    }
+
+    /// Tests use it directly: no test pack carries a full vision overlay.
+    pub(crate) fn without_vision(game: &GameSections, layouts: SceneLayouts) -> Self {
+        Self {
             scene: world_scene_config(&game.world),
             layouts,
-            vision: Some(vision),
+            vision: None,
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
             callout: AuditCallout::from_section(&game.audit),
