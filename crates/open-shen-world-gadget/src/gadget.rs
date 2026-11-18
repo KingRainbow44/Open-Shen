@@ -512,10 +512,18 @@ mod tests {
             "{{ config_id = 1, gadget_id = {HALF_REMOTE}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 1 }}"
         ));
-        let (harness, _, gadget) = loaded(&source);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let config = GroupLoadConfig {
+            half_remote_level: VisionLevel::Remote,
+            ..GroupLoadConfig::default()
+        };
+        harness.world.insert_resource(config);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gadget = harness.gadget(group, 1).unwrap();
         assert_eq!(
             harness.world.get::<Visibility>(gadget),
-            Some(&Visibility::Range(VisionLevel::Normal))
+            Some(&Visibility::Range(VisionLevel::Remote))
         );
     }
 
