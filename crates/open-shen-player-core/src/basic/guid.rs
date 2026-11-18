@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::Guid;
-use tracing::error;
+use tracing::{error, warn};
 
 /// The last sequence handed out; the next guid takes the one after it.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,6 +20,33 @@ pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid> {
     };
     seq.0 = next;
     Some(Guid::new(uid, next))
+}
+
+/// On `Spawned`: a saved seq below a loaded object's would hand that guid out again.
+pub(crate) fn raise_past_objects(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let highest = world
+        .get::<Children>(player)
+        .into_iter()
+        .flat_map(|children| children.iter())
+        .filter_map(|child| world.get::<ObjectGuid>(*child))
+        .filter(|guid| guid.0.owner() == uid)
+        .map(|guid| guid.0.seq())
+        .max();
+    let Some(highest) = highest else {
+        return;
+    };
+    let mut entity = world.entity_mut(player);
+    let mut seq = entity.entry::<GuidSeq>().or_default().into_mut();
+    if seq.0 < highest {
+        warn!(
+            "player {uid} saved guid seq {} below object seq {highest}",
+            seq.0
+        );
+        seq.0 = highest;
+    }
 }
 
 #[cfg(test)]

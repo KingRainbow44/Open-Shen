@@ -142,14 +142,17 @@ pub struct AvatarEquip { pub weapon: Option<Guid>, pub relics: [Option<Guid>; 5]
 Shared components the module writes (020): `Avatar { avatar_id }`, `AvatarSceneInfo`,
 `Equipment`, `EquippedBy` on items, `PropSources` (`Base`, `Equip`, `Talent`, `Extra`),
 `GrantedAbilities` (`SkillDepot`, `Talent`, `EquipAffix`, `Trial`), `GrantedTalents`.
-On the player entity: `Wardrobe` (owned costumes, wings and trace effects), `WeaponSkins`, and
-the runtime `Roster` index
-(`AvatarId -> Entity`, formal avatars only), read through:
+On the player entity: `Wardrobe` (owned costumes, wings and trace effects), `WeaponSkins`,
+`ChooseAvatar(Guid)` (the official `choose_avatar_guid`: the born avatar, set once by 054's
+`set_born_data` and never moved, as official `setChooseAvatarGuid` is called only from
+`setBornAvatar`), and the runtime `Roster` index (`AvatarId -> Entity`, formal avatars whose id
+the pack knows), read through:
 
 ```rust
 pub fn by_id(world: &World, player: Entity, avatar_id: AvatarId) -> Option<Entity>;
-/// Formal and trial avatars of this player, through 020's `GuidIndex`.
+/// Formal and trial avatars of this player, through 020's `GuidIndex`; `None` for hidden ones.
 pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity>;
+pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid>;
 pub fn count(world: &World, player: Entity) -> usize;   // formal avatars
 pub fn is_trial(world: &World, avatar: Entity) -> bool;
 /// The unlocked inherent proud skills of the current depot.
@@ -182,7 +185,9 @@ the wire unchanged; the relic array of 020's `Equipment` is indexed by `relic_in
 
 ```rust
 pub fn obtain(world: &mut World, player: Entity, avatar_id: AvatarId, card: Option<ItemId>,
-    reason: ActionReason) -> ObtainOutcome;
+    reason: ActionReason, notify: AddNotify) -> ObtainOutcome;
+/// The official `addFormalAvatar` `is_notify`: the born avatar reaches the client in the burst.
+pub enum AddNotify { Send, Skip }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ObtainOutcome { Created { guid: Guid }, Converted { items: Vec<ItemCount> }, Unknown }
@@ -259,6 +264,8 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32, pub leftov
   `AVATAR_PROMOTE_REWARD`.
 - Every change of level, exp or promote sends `AvatarPropNotify { avatar_guid, prop_map }` with
   `PROP_LEVEL` 4001, `PROP_EXP` 1001, `PROP_BREAK_LEVEL` 1002 (the avatar prop ids).
+  `AvatarInfo.prop_map` also carries `PROP_SATIATION_VAL` 1003 and `PROP_SATIATION_PENALTY_TIME`
+  1004 as hundredths (official `Avatar::getAvatarPropMap`), 0 until world-combat's satiation.
 
 Levels 95 to 100 (7.2 only, recovered from the data and AstaPS's working 7.2 handler):
 
@@ -544,8 +551,12 @@ Pure functions, tested with 7.2 rows:
 
 ```rust
 /// Base HP, ATK, DEF from 017's `avatar_base_props`, the row's `critical`, `criticalHurt`,
-/// `chargeEfficiency`, and the promote row's other `addProps`.
-pub fn base_props(pack: &ResourcePack, avatar: AvatarId, level: u32, promote: u32) -> PropMap;
+/// `chargeEfficiency` (official `getLevelProp`: 0 counts as 1), the max energy of the energy
+/// skill's element, and the promote row's other non-zero `addProps`.
+pub fn base_props(avatars: &AvatarTables, avatar: AvatarId, level: u32, promote: u32)
+    -> Option<PropMap>;
+/// Every source summed, then official `refreshCalProp`'s `MAX_HP`, `CUR_ATTACK`, `CUR_DEFENSE`.
+pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32>;
 /// Weapon base and sub stat, refinement affix props, artifact main stat by level, sub stats,
 /// and active set bonuses.
 pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary])
@@ -574,6 +585,12 @@ pub fn rebuild_talent(world: &mut World, avatar: Entity);
   this order.
 - Writes go through 020's `PropSources::set` and `GrantedAbilities::set`, so an unchanged rebuild
   trips no change detection. Totals are world-combat's (`recalc_fight_props`).
+- Until world-combat fills `fight_prop_map` and `life_state` through `WorldAvatarView`,
+  `avatar_info` sends `fight_prop_map(sources)` with `CUR_HP` equal to `MAX_HP` (official
+  `setCurHpFull` at create; nothing tracks damage yet) and `life_state` `LIFE_ALIVE` (1), as
+  official `addFormalAvatar` creates every avatar alive. The formulas are official
+  `FightPropComp::calcMaxHp` (`(BASE_HP * max(0, 1 + HP_PERCENT) + HP) * max(0, 1 +
+  HP_MP_PERCENT)`), `calcCurAttack` (the same shape) and `calcCurDefense` (no MP percent).
 
 ### Trial avatars (`trial.rs`)
 
@@ -605,7 +622,7 @@ pub struct WorldAvatarView {
     pub fill_info: Option<fn(&World, Entity, &mut AvatarInfo)>,
     pub entity_id: Option<fn(&World, Entity) -> Option<EntityId>>,
 }
-pub fn avatar_info(world: &World, avatar: Entity) -> AvatarInfo;
+pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo>;   // None: not an avatar
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify;
 pub fn notify_all(world: &mut World, player: Entity);
 ```
@@ -640,7 +657,7 @@ sends
 Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
 `changed_on_objects` for `AvatarCore`, `RosterKind`, `AvatarDepots`, `AvatarEquip`,
 `AvatarFashion`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
-`changed_on_root::<Wardrobe>` and `WeaponSkins`. It claims every avatar entity (formal, trial and
+`changed_on_root::<Wardrobe>`, `WeaponSkins` and `ChooseAvatar`. It claims every avatar entity (formal, trial and
 mirror) and every `TrialEquip` entity;
 equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of this tag and
 `player-core/items` loads first (021's fix-up).
@@ -653,6 +670,7 @@ message AvatarCompBin {
   repeated TrialGearBin trial_gear = 4;         // trial and mirror gear
   repeated uint32 trace_effects = 5;
   repeated WeaponSkinBin weapon_skins = 6;
+  fixed64 choose_avatar_guid = 7;               // ChooseAvatar, 0 before born
 }
 message WeaponSkinBin { uint32 skin_id = 1; fixed64 expire_ms = 2; repeated fixed64 worn_by = 3; }
 message MirrorBin { uint32 kind = 1; fixed64 source_guid = 2; }
@@ -683,7 +701,13 @@ The official `AvatarBin` holds both halves; here world-combat saves HP, energy, 
 satiation and buffs under its own tag keyed by the same guid (032 crossing 2). `Spawned` rebuilds
 `Roster`, `Avatar`, `Equipment`, `EquippedBy`, `AvatarSceneInfo`, `PropSources`,
 `GrantedAbilities`, `GrantedTalents`, and expedition timers. A save naming an avatar id the pack no
-longer has keeps the avatar unchanged and hides it from notifies (agent, as 055 does for items).
+longer has keeps the avatar unchanged and hides it from everything the client sees: it is not in
+`Roster`, so `by_id`, `by_guid`, `count`, the notifies, the head image check and 057's active team
+all skip it (agent, as 055 does for items). Two avatars with the same id keep the lower guid in
+`Roster` and the other hidden, with a `warn!`. An avatar or depot id of 0 refuses the load
+(`PartError::Invalid`), as official `PlayerAvatarComp::init` fails the login on an avatar that
+does not init. `Spawned` also raises 054's `GuidSeq` past the highest loaded object seq, so a
+stale seq never hands out a guid in use.
 New fields get their lines in the crate's lock file (007, 010).
 
 ## Events and intents
@@ -772,7 +796,14 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
 
 Unit tests, in the file they cover:
 
-- `obtain.rs`: `a_new_avatar_has_level_one_its_depot_and_its_initial_weapon_worn`,
+- `mod.rs`: `a_repeated_avatar_id_keeps_the_lower_guid`,
+  `by_guid_finds_only_this_player_s_shown_avatars`,
+  `the_burst_rank_matches_the_game_s_avatar_rank`.
+- `obtain.rs`: `a_new_avatar_has_level_one_its_depot_and_its_initial_weapon_worn` (written without
+  the weapon as `a_new_avatar_has_level_one_and_its_depot`), `a_skipped_add_notify_sends_nothing`,
+  `a_duplicate_leaves_the_roster_as_it_was` (until duplicates convert),
+  `an_exhausted_guid_sequence_fails_without_an_avatar`,
+  `a_save_with_a_stale_guid_seq_still_obtains_a_fresh_guid`, `rosters_of_two_players_do_not_mix`,
   `a_duplicate_card_becomes_the_constellation_material`,
   `a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna`,
   `a_four_star_duplicate_at_six_constellations_gives_no_transfer_item`,
@@ -797,7 +828,10 @@ Unit tests, in the file they cover:
   `a_skill_needs_the_break_level_of_its_row`, `talents_unlock_only_after_their_previous_one`,
   `the_third_constellation_adds_three_levels_to_its_skill_group`,
   `extra_level_index_9_targets_the_energy_skill`.
-- `info.rs`: `modify_skill_point_raises_max_charge_count`,
+- `info.rs`: `avatar_info_carries_the_level_props_and_the_starting_glider`,
+  `the_burst_sends_one_avatar_data_notify_with_the_roster`,
+  `an_avatar_missing_from_the_pack_is_kept_and_hidden`,
+  `modify_skill_point_raises_max_charge_count`,
   `core_proud_level_is_six_with_every_constellation`.
 - `depot.rs`: `an_area_element_picks_the_matching_traveler_depot`,
   `each_traveler_depot_keeps_its_own_skill_levels`, `switching_to_the_same_depot_is_refused`.
@@ -811,6 +845,7 @@ Unit tests, in the file they cover:
   `a_bow_cannot_go_on_a_sword_user`, `a_weapon_cannot_be_taken_off`,
   `wear_updates_equipment_equipped_by_and_the_equip_prop_source`.
 - `props.rs`: `ayaka_level_90_promote_6_base_hp_is_12858` (017's golden, through `base_props`),
+  `totals_apply_the_percent_and_flat_props_with_hp_full`,
   `a_four_piece_set_activates_both_set_affixes`, `a_two_piece_set_activates_only_the_first`,
   `main_stat_value_is_the_level_row_entry_of_its_prop_type`,
   `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`,
@@ -818,10 +853,17 @@ Unit tests, in the file they cover:
 - `trial.rs`: `a_trial_avatar_does_not_replace_the_formal_one_of_the_same_id`,
   `removing_a_trial_avatar_despawns_its_trial_gear`, `trial_gear_cannot_be_worn_by_others`.
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
+  `the_roster_round_trips_and_is_rebuilt_on_spawn`,
+  `an_avatar_or_depot_id_of_zero_refuses_the_load`,
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
 
 In-game checks, recorded on each file in `crates/open-shen-player-core/src/avatar/INDEX.md`:
+
+- [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
+  sword on the field and in the weapon screen (needs 055's `grant_equipment` for `initialWeapon`).
+- [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
+  traveler's level 1 base HP, ATK and DEF.
 
 - [ ] **In-game:** obtain an avatar through a command; it appears in the character list at level
   1 holding its starting weapon. Obtain it again; a constellation item appears in the bag.
@@ -942,7 +984,50 @@ None.
 - [11-17-2026] (22:14:11) Correction to the 021 entry above: its `index` example (weapon 0) is
   not this plan's numbering. Pass the `EquipSlot` value as `index`: relics 1 to 5 (`Bracer` 1 to
   `Dress` 5) and weapon 6, the client's `EquipType`.
+- [11-18-2026] (03:50:37) M1 slice "roster only" built test-first, inside the crate only:
+  `avatar/mod.rs` (`AvatarCore`, `AvatarDepots` with `current` only, `Roster`, `by_id`, `count`,
+  the `Spawned` rebuild of `Roster` and `AvatarSceneInfo`), `obtain.rs` (`obtain`,
+  `ObtainOutcome`, `AddNotify`), `info.rs` (`avatar_info`, `avatar_data_notify`, `notify_all` at
+  burst rank 500, the player-owned `AvatarSceneInfo` fields), `persist.rs` (`AVATARS`, with
+  `AvatarBin` fields 1 to 7 only), and `PlayerEventKind::AvatarObtained`. Deviations, written into
+  the design above: `obtain` takes the official `is_notify` as `AddNotify` (official
+  `setBornAvatar` adds the born avatar without `AvatarAddNotify`); `avatar_info` returns `Option`.
+  Interim, until the parts below exist: `obtain` has no `card` parameter yet and sends
+  `AvatarAddNotify` itself (no `WorldAvatarView`, so no react system is needed yet); the glider
+  140001 (worn and the only owned one) and fetter level 1 are constants in `info.rs`. Not built,
+  and why: the initial weapon and `AvatarEquip` (055's `grant_equipment`, `Weapon` and items tag;
+  until then `equip_guid_list` and `SceneAvatarInfo.weapon` stay empty, which the 7.2 client may
+  refuse, see the in-game checks); duplicates (055's grant, and no talent rows for the
+  constellation item): a duplicate is left unchanged and answers `Converted` with no items;
+  skill levels, talents and inherent proud skills (017's `AvatarSkillDepotRow` has only `id`, no
+  `skills`, `energySkill`, `talents` or `inherentProudSkillOpens`); the default costume (017's
+  `AvatarCostumeRow` has no `characterId` or `isDefault`); `RosterKind`, `by_guid`,
+  `AvatarFashion`, `Wardrobe`, `AvatarFetter`, `WorldAvatarView`, and everything M4 and later.
+  In-game checks recorded unticked in `src/avatar/INDEX.md`.
 - [11-18-2026] (04:11:55) 017 agent: the avatar, depot, skill, costume, proud skill and talent rows
   under Data are in `open-shen-resources` (`AvatarTables.proud_skills`, `.talents`). The ability
   group is 7.2's `skillDepotAbilityGroup`, read as `skill_depot_ability_group`; depot id lists keep
   their 0 slots, so match a requested skill or talent against non-zero entries only.
+- [11-18-2026] (04:29:15) Review fixes on the M1 slice, written into the design above. Built: avatars whose
+  id the pack lacks are left out of `Roster`, so `by_id`, the new `by_guid`, `count`, the notifies
+  and 057's teams skip them while the save keeps them; a repeated avatar id keeps the lower guid;
+  an avatar or depot id of 0 refuses the load; `Spawned` raises `GuidSeq` past the loaded objects;
+  `ObtainOutcome::Failed` (no guid left, or the guid taken) is told apart from `Unknown` (no row),
+  and born data answers 115 for both as official `setPlayerBornData` does; `ChooseAvatar`, saved
+  as `AvatarCompBin.choose_avatar_guid` (field 7), is the born avatar and fills
+  `choose_avatar_guid`; `props.rs` writes `PropSources::Base` on obtain and on `Spawned`
+  (`base_props`, official `getLevelProp` and `getPromoteProp`), and `avatar_info` sends
+  `fight_prop_map` (official totals, HP full) and `life_state` 1 until world-combat fills them;
+  `prop_map` carries the satiation props 1003 and 1004 as 0; the burst rank 500 is pinned to the
+  game's `RANK_AVATAR` by a test that reads the game's burst table. Not built, and why: the initial
+  weapon (official `addFormalAvatar` fails without `setInitWeapon`; waits on 055's
+  `grant_equipment`, `Weapon` and the items tag, then `AvatarEquip`, `Equipment`,
+  `equip_guid_list`, `SceneAvatarInfo.weapon` and the `Equip` prop source; in-game check recorded);
+  `skill_level_map`, `skill_map`, talents, inherent proud skills, the max energy prop and the
+  `SkillDepot` ability source (017's `AvatarSkillDepotRow` has only `id`; the depot fields are
+  being added to 017 on another branch, after which `AvatarDepots` grows `DepotState` and
+  `base_props` adds the energy skill's max energy); `chargeEfficiency` is not read by 017, so the
+  official default 1 is sent, which every 7.2 row holds; the `Equip`, `Talent` and `Extra` prop
+  sources, `GrantedAbilities`, `GrantedTalents` and `WorldAvatarView`. 017 gaps this plan needs,
+  besides the depot fields: `qualityType` and `candSkillDepotIds` on `AvatarExcelConfigData`, and
+  `characterId` and `isDefault` on the costume rows.

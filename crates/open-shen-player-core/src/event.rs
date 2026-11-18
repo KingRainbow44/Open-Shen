@@ -1,5 +1,6 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::Uid;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_types::{AvatarId, Guid, Uid};
 use tracing::error;
 
 use crate::basic::open_state::OpenStateId;
@@ -46,6 +47,11 @@ pub enum PlayerEventKind {
     },
     StaminaLimitChanged {
         limit: StaminaValue,
+    },
+    AvatarObtained {
+        guid: Guid,
+        avatar_id: AvatarId,
+        reason: ActionReasonType,
     },
 }
 
