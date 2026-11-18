@@ -8,13 +8,14 @@ use crate::enter::dest::{
     CrossWorldDest, Destination, OwnWorld, Resolved, TransferDest, TransferReason, enter_type,
     resolve,
 };
+use crate::enter::membership::despawn_if_unused;
 use crate::enter::notify::player_enter_scene_notify;
 use crate::enter::state::{EnterState, EnterToken};
 use crate::entity::VisionContext;
 use crate::events::CrossWorldTransfer;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
-use crate::scene::get_or_spawn_scene_of_kind;
+use crate::scene::{get_or_spawn_scene_of_kind, scene_entity};
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -143,6 +144,17 @@ fn begin_entry(
     if is_entering(world, player) {
         return Err(Retcode::IN_TRANSFER);
     }
+    start_here(world, player, dest, reason, origin)
+}
+
+/// Overwrites `Entering` only once the new entry starts, so a refusal changes nothing.
+fn start_here(
+    world: &mut World,
+    player: Entity,
+    dest: &TransferDest,
+    reason: TransferReason,
+    origin: Origin,
+) -> Result<EnterToken, Retcode> {
     match resolve(world, player, dest)? {
         Resolved::Here(dest) => start(world, player, dest, reason, origin),
         Resolved::OtherWorld(cross) => {
@@ -158,15 +170,21 @@ pub fn begin_login_enter(
     player: Entity,
     login: LoginEnter,
 ) -> Result<EnterToken, Retcode> {
-    if login.kind == LoginEnterKind::Relogin && is_entering(world, player) {
-        debug!("{player} logs in again with the last entry not finished, replaced");
-        world
-            .entity_mut(player)
-            .remove::<(Entering, LeavingWorld)>();
-    }
     let origin = Origin::Login(login.kind);
     let reason = TransferReason::Login;
-    begin_entry(world, player, &TransferDest::Resume, reason, origin)
+    if login.kind == LoginEnterKind::Fresh || !is_entering(world, player) {
+        return begin_entry(world, player, &TransferDest::Resume, reason, origin);
+    }
+    let heading = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
+    let token = start_here(world, player, &TransferDest::Resume, reason, origin)?;
+    debug!("{player} logs in again with the last entry not finished, replaced");
+    world.entity_mut(player).remove::<LeavingWorld>();
+    if let Some(scene) = heading.and_then(|scene_id| scene_entity(world, scene_id)) {
+        despawn_if_unused(world, scene);
+    }
+    Ok(token)
 }
 
 /// The arrival in this world after a cross-world move, called by the game.
@@ -497,10 +515,45 @@ mod tests {
         assert_ne!(token, old);
         assert_eq!(entering.token, token);
         assert_eq!(entering.origin, Origin::Login(LoginEnterKind::Relogin));
+        assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
         harness.ready_and_init(harness.owner);
         harness.done_and_post(harness.owner);
         let presence = harness.world.get::<ScenePresence>(owner).unwrap();
         assert_eq!(presence.scene_id, SceneId(3));
+        assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
+    }
+
+    #[test]
+    fn a_refused_relogin_keeps_the_old_entry() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        let dungeon = TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        begin_transfer(
+            &mut harness.world,
+            guest,
+            dungeon,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        let old = *harness.world.get::<Entering>(guest).unwrap();
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+
+        assert_eq!(
+            begin_login_enter(&mut harness.world, guest, relogin),
+            Err(Retcode::FAIL)
+        );
+
+        assert_eq!(harness.world.get::<Entering>(guest), Some(&old));
+        assert!(scene_entity(&harness.world, testing::DUNGEON).is_some());
     }
 
     #[test]

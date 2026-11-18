@@ -276,7 +276,7 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
 }
 
 /// A `WhileOccupied` scene goes once nobody is in it or on the way in.
-fn despawn_if_unused(world: &mut World, scene: Entity) {
+pub(crate) fn despawn_if_unused(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
