@@ -48,6 +48,16 @@ impl SaveWaitCache {
         entries.remove(&uid)
     }
 
+    /// Moves the entry to `epoch`; false with no entry, which an ack may just have completed.
+    pub fn set_epoch(&self, uid: Uid, epoch: NonZeroU64) -> bool {
+        let mut entries = self.entries();
+        let Some(entry) = entries.get_mut(&uid) else {
+            return false;
+        };
+        entry.epoch = epoch;
+        true
+    }
+
     pub fn remove(&self, uid: Uid) -> Option<SaveWaitEntry> {
         self.entries().remove(&uid)
     }
@@ -120,6 +130,17 @@ mod tests {
         assert_eq!(cache.get(UID).unwrap().version, DataVersion(5));
         assert!(cache.remove_version(UID, DataVersion(5)).is_some());
         assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn set_epoch_moves_an_entry_and_never_creates_one() {
+        let cache = SaveWaitCache::default();
+        let epoch = NonZeroU64::new(9).unwrap();
+        assert!(!cache.set_epoch(UID, epoch));
+        assert!(cache.is_empty());
+        cache.insert(UID, entry(3));
+        assert!(cache.set_epoch(UID, epoch));
+        assert_eq!(cache.get(UID).unwrap().epoch, epoch);
     }
 
     #[test]

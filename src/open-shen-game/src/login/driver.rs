@@ -314,13 +314,10 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
     if env.login.locator.get(uid).is_some() {
         return;
     }
-    let presence = match env.login.waits.get(uid) {
-        Some(mut waiting) => {
-            waiting.epoch = opened.epoch;
-            env.login.waits.insert(uid, waiting);
-            PlayerPresence::SAVE_WAIT
-        }
-        None => PlayerPresence::OFFLINE,
+    let presence = if env.login.waits.set_epoch(uid, opened.epoch) {
+        PlayerPresence::SAVE_WAIT
+    } else {
+        PlayerPresence::OFFLINE
     };
     publish_status(env, status(uid, presence, opened.epoch, None));
 }
