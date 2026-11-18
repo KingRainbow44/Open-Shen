@@ -36,7 +36,8 @@ the `Broker` handle and its hub and in-process backends.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
 - `src/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
-  `ServerId`, `Incarnation`, `Identity` and `IdentityError`.
+  `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
+  `IdentityError`.
 - `src/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one binary.
   - [ ] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
 - `src/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`, `FailStatus`;
