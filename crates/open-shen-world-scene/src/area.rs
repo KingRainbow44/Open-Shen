@@ -92,17 +92,30 @@ pub(crate) fn on_enter_world_area(
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return refuse(Retcode::FAIL);
     };
-    let data = &world.resource::<GameData>().0;
-    let area = match resolve_area(&data.scene().world_areas, req.area_type, req.area_id) {
-        Ok(Some(area)) => area,
-        Ok(None) => return echo(&req),
-        Err(retcode) => {
-            debug!(
-                "{} entered unknown area {} of type {}",
-                ctx.uid, req.area_id, req.area_type
-            );
-            return refuse(retcode);
-        }
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.scene().world_areas;
+    let unknown = || {
+        debug!(
+            "{} entered unknown area {} of type {}",
+            ctx.uid, req.area_id, req.area_type
+        );
+        refuse(Retcode::FAIL)
+    };
+    let Ok(levels) = area_levels(rows, req.area_type, req.area_id) else {
+        return unknown();
+    };
+    let Some((level1, level2)) = levels else {
+        return echo(&req);
+    };
+    // Official clears the area before the level 1 lookup, so a failed lookup leaves none.
+    world.entity_mut(ctx.player).remove::<CurrentArea>();
+    let Some(row) = find_area(rows, WorldAreaType::Level1, level1) else {
+        return unknown();
+    };
+    let area = CurrentArea {
+        scene: row.scene_id,
+        level1: AreaId(level1),
+        level2: AreaId(level2),
     };
     if world.resource::<WorldSceneConfig>().area_polygon_check && area.scene != presence.scene_id {
         return refuse(Retcode::AREA_NOT_IN_SCENE);
@@ -127,26 +140,20 @@ fn echo(req: &EnterWorldAreaReq) -> EnterWorldAreaRsp {
     }
 }
 
-/// `None` for an area type official ignores; `FAIL` for an area with no row.
-fn resolve_area(
+/// `None` for an area type official ignores, `Err` for a level 2 id with no row.
+fn area_levels(
     rows: &Table<WorldAreaRow>,
     area_type: u32,
     area_id: u32,
-) -> Result<Option<CurrentArea>, Retcode> {
-    let (level1, level2) = match area_type {
-        AREA_TYPE_LEVEL1 => (area_id, 0),
+) -> Result<Option<(u32, u32)>, ()> {
+    match area_type {
+        AREA_TYPE_LEVEL1 => Ok(Some((area_id, 0))),
         AREA_TYPE_LEVEL2 => {
-            let row = find_area(rows, WorldAreaType::Level2, area_id).ok_or(Retcode::FAIL)?;
-            (row.area_id1, area_id)
+            let row = find_area(rows, WorldAreaType::Level2, area_id).ok_or(())?;
+            Ok(Some((row.area_id1, area_id)))
         }
-        _ => return Ok(None),
-    };
-    let row = find_area(rows, WorldAreaType::Level1, level1).ok_or(Retcode::FAIL)?;
-    Ok(Some(CurrentArea {
-        scene: row.scene_id,
-        level1: AreaId(level1),
-        level2: AreaId(level2),
-    }))
+        _ => Ok(None),
+    }
 }
 
 /// Level 1 rows are keyed by `areaID1`, level 2 rows by `areaID2` (official config maps).
@@ -333,6 +340,21 @@ mod tests {
         assert!(harness.world.get::<CurrentArea>(owner).is_none());
         harness.settle();
         assert!(harness.events::<WorldAreaEntered>().is_empty());
+    }
+
+    #[test]
+    fn an_unknown_level_one_area_clears_the_current_area() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA);
+
+        let rsp = enter(&mut harness, AREA_TYPE_LEVEL2, testing::AREA);
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(harness.world.get::<CurrentArea>(owner).is_some());
+
+        let rsp = enter(&mut harness, AREA_TYPE_LEVEL1, testing::SUB_AREA);
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(harness.world.get::<CurrentArea>(owner).is_none());
     }
 
     #[test]
