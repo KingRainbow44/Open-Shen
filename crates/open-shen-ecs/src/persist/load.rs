@@ -109,6 +109,7 @@ pub fn restore_player(
     };
     let (mut player, mut pass) =
         load_player(world, registry, uid, scopes, envelope, HashSet::new())?;
+    // One restart only: a link still dangling after it breaks the claim rule; fix that load.
     if let Some(gone) = pass.dangling() {
         world.despawn(player);
         (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
@@ -277,7 +278,8 @@ fn finish_root(
         match linked.get(&guid) {
             Some(linker) => {
                 warn!(
-                    "{linker} links object {guid}, unclaimed after the restart; treating it as gone"
+                    "{linker} links object {guid}, unclaimed after the restart, breaking the \
+                     claim rule; treating it as gone"
                 );
                 gone.insert(entity, guid);
             }
