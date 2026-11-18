@@ -134,7 +134,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     }
 }
 
-/// The `Leaving` hooks ran but nothing was taken out; a failed entry is not retried, so no loop.
+/// The `Leaving` hooks ran but nothing was taken out; re-entered, or held again with no client.
 fn reenter(
     cx: &mut WorldCx<'_>,
     uid: Uid,
