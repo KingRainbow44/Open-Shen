@@ -4,7 +4,8 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     EnterWorldAreaReq, EnterWorldAreaRsp, GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq,
-    GetScenePointRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify, SceneForceUnlockNotify,
+    GetScenePointRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify, SceneForceLockNotify,
+    SceneForceUnlockNotify,
 };
 use open_shen_resources::{Table, WorldAreaRow, WorldAreaType};
 use open_shen_types::{Retcode, SceneId, SceneType, Uid};
@@ -234,42 +235,35 @@ pub(crate) fn resend_unlock_facts(
         let list = world_scene_info_list(world);
         send(world, Recipient::World { except: None }, list);
     }
+    // Official quest locks and unlocks notify the owner per scene, whichever scene it is in.
     let me = Recipient::Player(owner);
-    for (force_id_list, is_add) in [
-        (force_difference(&forces, &shown.0), true),
-        (force_difference(&shown.0, &forces), false),
-    ] {
-        if force_id_list.is_empty() {
-            continue;
+    let none = BTreeSet::new();
+    let scenes: BTreeSet<SceneId> = forces.keys().chain(shown.0.keys()).copied().collect();
+    for scene_id in scenes {
+        let now = forces.get(&scene_id).unwrap_or(&none);
+        let before = shown.0.get(&scene_id).unwrap_or(&none);
+        let added: Vec<u32> = now.difference(before).copied().collect();
+        if !added.is_empty() {
+            let notify = SceneForceUnlockNotify {
+                force_id_list: added,
+                is_add: true,
+                ..SceneForceUnlockNotify::default()
+            };
+            send(world, me.clone(), notify);
         }
-        let notify = SceneForceUnlockNotify {
-            force_id_list,
-            is_add,
-            ..SceneForceUnlockNotify::default()
-        };
-        send(world, me.clone(), notify);
+        let removed: Vec<u32> = before.difference(now).copied().collect();
+        if !removed.is_empty() {
+            let notify = SceneForceLockNotify {
+                force_id_list: removed,
+                ..SceneForceLockNotify::default()
+            };
+            send(world, me.clone(), notify);
+        }
     }
 }
 
 type FactsQuery = (Entity, &'static PlayerUid, &'static SceneUnlockFacts);
 type FactsFilter = Changed<SceneUnlockFacts>;
-
-/// Forces in `of` and not in `minus`, every scene together.
-fn force_difference(
-    of: &BTreeMap<SceneId, BTreeSet<u32>>,
-    minus: &BTreeMap<SceneId, BTreeSet<u32>>,
-) -> Vec<u32> {
-    let mut forces = Vec::new();
-    for (scene_id, scene_forces) in of {
-        let before = minus.get(scene_id);
-        forces.extend(
-            scene_forces
-                .iter()
-                .filter(|force| !before.is_some_and(|before| before.contains(force))),
-        );
-    }
-    forces
-}
 
 #[cfg(test)]
 mod tests {
@@ -411,19 +405,29 @@ mod tests {
         let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
         facts.unlocked_scenes.insert(testing::LOCKED_WORLD);
         facts.forces.insert(SceneId(3), [5, 6].into());
+        facts.forces.insert(testing::LOCKED_WORLD, [7].into());
         harness.settle();
 
         let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
         assert_eq!(lists.len(), 1);
         assert_eq!(lists[0].0, Recipient::World { except: None });
         assert!(lists[0].1.info_list.iter().all(|info| !info.is_locked));
-        let forces: Vec<(Recipient, Vec<u32>, bool)> = harness
+        let unlocks: Vec<(Recipient, Vec<u32>, bool)> = harness
             .sent::<SceneForceUnlockNotify>()
             .into_iter()
             .map(|(to, notify)| (to, notify.force_id_list, notify.is_add))
             .collect();
         let me = Recipient::Player(harness.owner);
-        assert_eq!(forces, [(me.clone(), vec![6], true), (me, vec![4], false)]);
+        assert_eq!(
+            unlocks,
+            [(me.clone(), vec![6], true), (me.clone(), vec![7], true)]
+        );
+        let locks: Vec<(Recipient, Vec<u32>)> = harness
+            .sent::<SceneForceLockNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, notify.force_id_list))
+            .collect();
+        assert_eq!(locks, [(me, vec![4])]);
     }
 
     #[test]

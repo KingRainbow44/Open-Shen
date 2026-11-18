@@ -49,6 +49,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     server log shows no unanswered `EnterWorldAreaReq`.
   - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging
     (`GetScenePointRsp` and `GetSceneAreaRsp` answered, listing nothing yet).
+  - [ ] **In-game:** with an unlocked airflow force of the current scene relocked through the scene
+    unlock fact, that airflow disappears at once while the scene's other airflows stay
+    (`SceneForceLockNotify`).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
   with one `EntityAuthorityChangeNotify` per scene.
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
