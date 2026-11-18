@@ -97,16 +97,25 @@ pub async fn run(
     // A thread: a blocked read stalls exit. Run in the background on a tty, SIGTTIN stops the gate.
     std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
-    serve(shared, accepted, udp, stop_udp, shutdown).await
+    serve(
+        shared,
+        accepted,
+        udp,
+        stop_udp,
+        shutdown,
+        std::future::ready(()),
+    )
+    .await
 }
 
-/// Until `shutdown`, spawns a task per session; then lets them close for up to 5 s over a live KCP.
+/// Until `shutdown`, spawns a task per session; then drains them, runs `before_stop`, stops udp.
 async fn serve(
     shared: Arc<GateShared>,
     mut accepted: mpsc::UnboundedReceiver<NewSession>,
     mut udp: JoinHandle<()>,
     stop_udp: CancellationToken,
     shutdown: CancellationToken,
+    before_stop: impl Future<Output = ()>,
 ) -> Result<(), GateError> {
     let mut sessions = JoinSet::new();
     let spawn = |sessions: &mut JoinSet<()>, session: NewSession| {
@@ -142,6 +151,9 @@ async fn serve(
             sessions.len()
         );
     }
+    if timeout_at(deadline, before_stop).await.is_err() {
+        warn!("drain work still running after 5 s, abandoned");
+    }
     stop_udp.cancel();
     udp.await.map_err(GateError::UdpTask)
 }
@@ -170,7 +182,14 @@ mod tests {
         let (_sender, accepted) = mpsc::unbounded_channel();
         let udp = tokio::spawn(async { panic!("socket bug") });
         let stop = CancellationToken::new();
-        let serving = serve(shared, accepted, udp, stop, CancellationToken::new());
+        let serving = serve(
+            shared,
+            accepted,
+            udp,
+            stop,
+            CancellationToken::new(),
+            std::future::ready(()),
+        );
         let result = timeout(Duration::from_secs(60), serving).await;
         assert!(matches!(result, Ok(Err(GateError::UdpTask(_)))));
     }
@@ -199,7 +218,14 @@ mod tests {
             }
         });
         let shutdown = CancellationToken::new();
-        let serving = tokio::spawn(serve(shared.clone(), accepted, udp, stop, shutdown.clone()));
+        let serving = tokio::spawn(serve(
+            shared.clone(),
+            accepted,
+            udp,
+            stop,
+            shutdown.clone(),
+            std::future::ready(()),
+        ));
         tokio::task::yield_now().await;
         shutdown.cancel();
         serving.await.unwrap().unwrap();
@@ -224,7 +250,53 @@ mod tests {
         });
         let shutdown = CancellationToken::new();
         shutdown.cancel();
-        let result = serve(shared, accepted, udp, stop, shutdown).await;
+        let result = serve(
+            shared,
+            accepted,
+            udp,
+            stop,
+            shutdown,
+            std::future::ready(()),
+        )
+        .await;
         assert!(matches!(result, Err(GateError::UdpTask(_))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_drain_hook_runs_after_the_sessions_and_before_the_udp_stop() {
+        let (shared, _commands) = shared(LimitsConfig::default());
+        let (sender, accepted) = mpsc::unbounded_channel();
+        let table = Arc::new(SessionTable::default());
+        let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
+        let (inbox, receiver) = mpsc::channel(8);
+        let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
+        sender
+            .send(NewSession {
+                handle,
+                inbox: receiver,
+            })
+            .unwrap();
+        let (hook_sender, mut hook_ran) = oneshot::channel();
+        let hook = {
+            let table = table.clone();
+            async move {
+                let _ = hook_sender.send(table.is_empty());
+            }
+        };
+        let stop = CancellationToken::new();
+        let (seen_sender, seen) = oneshot::channel();
+        let udp = tokio::spawn({
+            let stop = stop.clone();
+            async move {
+                stop.cancelled().await;
+                let _ = seen_sender.send(hook_ran.try_recv());
+            }
+        });
+        let shutdown = CancellationToken::new();
+        let serving = tokio::spawn(serve(shared, accepted, udp, stop, shutdown.clone(), hook));
+        tokio::task::yield_now().await;
+        shutdown.cancel();
+        serving.await.unwrap().unwrap();
+        assert_eq!(seen.await.unwrap(), Ok(true));
     }
 }
