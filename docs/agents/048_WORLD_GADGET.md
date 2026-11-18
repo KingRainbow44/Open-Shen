@@ -229,7 +229,8 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 
 The group builder (`MemberBuilders::spawn`, registered in `init_world`) turns a `GadgetScript`
 into a `GadgetSpawn`: `state` from the script (absent is `Default`), `interact` from
-`is_enable_interact` (absent is enabled; gather rows with `initDisableInteract` start disabled),
+`is_enable_interact` (019 reads absent as true; a gather row with `initDisableInteract` starts
+disabled either way, as official `GatherComp::initByConfig` runs after the script flag),
 inserts 040's `GroupVisionType(spec.vision_type)` before step 3 when it is non-zero. Over the
 script start it takes the group's saved part (persist below), so the part reaches only the
 first spawn after load, then a chest recorded in `opened_chests` (`ChestOpened`, disabled), all
