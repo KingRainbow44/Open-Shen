@@ -23,26 +23,31 @@ the combat invocation router, movement and its speed check, game time and the tw
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches.
 - `src/error.rs`: `SceneError` and its retcodes, pinned against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`.
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
+  `WorldFullKick`.
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id`, `AreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks`, `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
-- `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `recipients`,
-  `forward_rule`, `plan_forwards`.
+- `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
+  (the authority table), `recipients`, `forward_rule`, `plan_forwards`.
 - `src/kind.rs`: `SceneKind`, `SceneLifetime`, the scene kind markers.
 - `src/lib.rs`: Module list and `PLUGIN`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast.
-- `src/movement.rs`: Entity move and sync transform handlers, bounds check, drag-back, the
-  official speed check (`MoveType`, `speed_step`, `SpeedSamples`, `over_limit`).
+- `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
+  bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
+  `SpeedSamples`, `over_limit`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
     rubber-banding, and after a relog the avatar stands where it stopped.
   - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
     client with no jumps.
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, sprint, swim, glide and
     dash a Waverider for two minutes; no drag-back happens and the log shows no over-limit line.
+  - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
+    limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
+    is accepted with no second snap.
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries.
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
