@@ -59,8 +59,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
 - `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals, failure and unreadable
-  replies to `ACCOUNT_VEIRFY_ERROR`, which broker errors are retried, dbgate's deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to
-  `PlayerLoginRsp` retcodes, KCP close causes to the reason the game is told, metric labels.
+  replies to `ACCOUNT_VEIRFY_ERROR`, which broker errors are retried, dbgate's deleted player to
+  `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
+  reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
@@ -74,16 +75,16 @@ detection, the per-version decode and encode, limits and the operator protocol c
     within 20 s, and a new login lands on another running game server.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
   session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` once
-  the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
-  repeats answered from the cached response.
+  the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain
+  seed, the response, the key switch, repeats answered from the cached response.
   - [x] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
     database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-    login with its banned message, and a client reusing a still-valid combo token gets
-    `BLACK_UID` from the gate and shows its black-uid prompt; both stay on the title screen.
+    login with its banned message, and a client reusing its pre-ban combo token gets
+    `ACCOUNT_VEIRFY_ERROR` from the gate, since the ban revoked it; both stay on the title screen.
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.

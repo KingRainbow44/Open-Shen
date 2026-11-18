@@ -609,9 +609,9 @@ present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotif
 (023's in-game check); not built, since nothing here holds permissions yet (034). With `BANNED`
 or `DELETED` every login attempt of that account is cancelled and its session closed, and every
 present uid of the account gets `world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent:
-003 has no ban close reason, and the client's prompt comes from the next login's refusal, sdk's at
-account login or the gate's `BLACK_UID`). Sessions not yet in a game are the gate's to
-close (027).
+003 has no ban close reason, and the client's prompt comes from the next login's refusal: sdk's at
+account login, or the gate's `ACCOUNT_VEIRFY_ERROR` for the combo token the ban revoked).
+Sessions not yet in a game are the gate's to close (027).
 
 ```rust
 /// What 034's chat commands check; runtime only, set at enter and on AccountChangedNotify.
@@ -1381,3 +1381,6 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `account::client_retcode` and `LoginError::AccountClosed` answering through it; the fail-open
   path needed no change. In-game: the prompts for 21 and 12 are checked at the gate (027), since
   the game only refuses a ban committed between the token exchange and its login; none run.
+- [11-18-2026] (17:21:19) Review fix: after a kick for a ban, the next login's prompt is sdk's at
+  account login or the gate's `ACCOUNT_VEIRFY_ERROR`, since sdk's ban revokes the combo token; the
+  gate's `BLACK_UID` comes only from a region ban or a ban racing the token check (027).

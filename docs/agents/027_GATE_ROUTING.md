@@ -44,7 +44,8 @@ gate ticket; the gate belongs to a region; an account ban is refused at sdk and 
 sessions, a region (uid) ban is refused at token exchange with the black-uid retcode, and a
 deleted account or player is refused. Human answers: a banned account or uid is answered
 `BLACK_UID` (21) and a deleted one `ACCOUNT_VEIRFY_ERROR` (12), codes the client has text for
-(031#ban-retcode); an unreachable sdk is retried until the token request's deadline, then
+(031#ban-retcode; an sdk ban revokes the account's tokens, so the gate answers it 12, token
+step 2); an unreachable sdk is retried until the token request's deadline, then
 answered `FAIL` (027#sdk-unreachable); the client's transfer fields pass on a fresh login unless
 a `[gate]` switch zeroes them (027#zero-transfer-fields).
 
@@ -205,18 +206,26 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    (`refuse::sdk_refusal`, human answer 031#ban-retcode). The official `converToProtoRetcode`
    maps every sdk failure to 12 but sdk's -108, which it answers 26 (`ANTI_ADDICT`) and this sdk
    never sends; 21 for a ban departs from it by the human answer, a code the client has text
-   for. sdk's own retcode is logged at `info!`, throttled. A failure reply from sdk itself (broker
-   `Remote`, any `FailStatus`) proves sdk was reached and is answered `ACCOUNT_VEIRFY_ERROR` too,
-   like the official sdk `FAIL`. The official gate answers `Retcode::TOKEN_PARAM_ERROR` (35) only
-   when a successful check's `is_guest` or `account_type` differs from the request
-   (`onAsynCheckCallback`); on an sdk HTTP error the token request goes on either way, and when
-   `is_retry_when_http_error` is set the check is also retried in the background, which holds
-   nothing up. Here the check is never skipped (human answer 027#sdk-unreachable, own-infrastructure
-   security): when the broker cannot reach sdk (no responders, a timeout, a transport error,
-   anything but `Remote`) the request is sent again every `SDK_RETRY_INTERVAL` (1 s, agent) until
-   the token request's deadline, `[gate.limits] token_deadline_ms` (026, 30 s) counted from the
-   request's arrival (agent), and the client is then answered `Retcode::FAIL`. Each broker failure
-   logs through the sdk subject's throttle.
+   for. sdk's `Accounts::ban` and `delete` revoke every combo token of the account (023), so a
+   token issued before them comes back `TOKEN_ERROR` and is answered 12; `ACCOUNT_FREEZE`, and so
+   21, reaches the gate only for a ban committed between the combo issue and this check, and a
+   region ban (step 3) is the gate's usual 21. sdk's own retcode is logged at `info!`, throttled.
+   A failure reply from sdk itself (broker `Remote`, any `FailStatus`) or one the gate cannot read
+   (`Decode`, `Envelope`) proves sdk was reached and is answered `ACCOUNT_VEIRFY_ERROR` too, like
+   the official sdk `FAIL`; a local broker fault every retry would repeat (`PayloadTooLarge`,
+   `Subject`, `InProcessNeedsBus`) is answered `FAIL` at once (agent). The official gate answers
+   `Retcode::TOKEN_PARAM_ERROR` (35) only when a successful check's `is_guest` or `account_type`
+   differs from the request (`onAsynCheckCallback`); on an sdk HTTP error the token request goes
+   on either way, and when `is_retry_when_http_error` is set the check is also retried in the
+   background, which holds nothing up. Here the check is never skipped (human answer
+   027#sdk-unreachable, own-infrastructure security): when the broker cannot reach sdk
+   (`NoResponders`, `Timeout`, `Closed`, `Connect`, `Backend`) the request is sent again every
+   `SDK_RETRY_INTERVAL` (1 s, agent) until the token request's deadline, `[gate.limits]
+   token_deadline_ms` (026, 30 s) counted from the request's arrival (agent), and the client is
+   then answered `Retcode::FAIL`. The window also ends one `SDK_RETRY_INTERVAL` before
+   `[gate.kcp] idle_timeout_ms` (`token::sdk_retry_window`), since a client waiting on sdk sends
+   nothing and KCP's idle close would otherwise end it first. Each broker failure logs through
+   the sdk subject's throttle.
    A `SUCC` whose `AccountInfo.account_id` is the requested account goes on; a `SUCC` naming
    another account or none is refused like any sdk refusal (agent).
 3. `R.dbgate.player.uid` with `GetPlayerUidReq { account_id: account.account_id }`. Dbgate's
@@ -502,14 +511,16 @@ cross-server" asks for.
 - Node down: logins fail with `FAIL` (no responders); routed sessions keep working, since
   forwarding never touches node.
 - sdk down: token requests wait, asking sdk again every second, and are answered `FAIL` at the
-  token request's deadline; sdk up but failing its check: `ACCOUNT_VEIRFY_ERROR`, or `BLACK_UID`
-  for a banned account; dbgate down: token requests fail with `FAIL`; routed sessions are
+  token request's deadline or a second before KCP's idle close; sdk up but failing its check:
+  `ACCOUNT_VEIRFY_ERROR`, a banned account's revoked token included, or `BLACK_UID` for a ban
+  racing the check; dbgate down: token requests fail with `FAIL`; routed sessions are
   unaffected.
 
 ### Config
 
 One key on 026's `[gate]` (`GateConfig`), read into `RoutingDeps` with
-`[gate.limits] token_deadline_ms` (the sdk retry window) and `login_deadline_ms`:
+`[gate.limits] token_deadline_ms` and `[gate.kcp] idle_timeout_ms` (together the sdk retry
+window) and `login_deadline_ms`:
 
 ```toml
 [gate]
@@ -572,7 +583,7 @@ Unit tests:
 - `refuse.rs`: `node_refusals_map_to_the_official_retcodes`,
   `a_banned_account_is_black_uid_and_other_sdk_refusals_account_verify_error`,
   `a_deleted_player_is_account_verify_error_and_other_uid_refusals_are_copied`,
-  `only_an_sdk_failure_reply_is_a_refusal`,
+  `only_an_unreached_sdk_is_asked_again`,
   `client_disconnect_codes_map_to_close_reasons`, `unknown_client_code_maps_to_client_close`.
 - `token.rs` (in-process broker, stub sdk and dbgate services, test keys from 004):
   `valid_token_gets_a_response_with_the_uid_and_switches_to_the_session_pad`,
@@ -580,7 +591,8 @@ Unit tests:
   `banned_account_is_refused_with_black_uid`,
   `deleted_account_is_refused_with_account_verify_error`,
   `a_verified_answer_for_another_account_is_refused`,
-  `unreachable_sdk_is_refused_with_fail_at_the_token_deadline` (paused time),
+  `unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends` (paused time),
+  `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`,
   `an_sdk_reached_before_the_deadline_is_asked_again_and_verifies` (paused time),
   `an_sdk_failure_is_refused_with_account_verify_error`,
   `an_account_ban_reaches_a_session_while_sdk_verifies_its_token`,
@@ -670,17 +682,17 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick prompt
   and the gate log shows `ServerDisconnectClientNotify` before the close.
 - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-  login with its banned message, and a client reusing a still-valid combo token gets
-  `BLACK_UID` from the gate and shows its black-uid prompt; both stay on the title screen.
+  login with its banned message, and a client reusing its pre-ban combo token gets
+  `ACCOUNT_VEIRFY_ERROR` from the gate, since the ban revoked it; both stay on the title screen.
 - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
   token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
   (record which) and stays on the title screen.
 - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
   black-uid prompt.
 - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the
-  title screen, the gate log shows the sdk request failing about once a second, and after 30 s
-  the client shows its prompt for `FAIL` (record which); with sdk started again within the 30 s,
-  the login goes through.
+  title screen, the gate log shows the sdk request failing about once a second, and after about
+  29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk
+  started again within that time, the login goes through.
 - [ ] **In-game:** (needs 035's admin CLI) stop node and log in; within the 30 s login deadline
   of the client's login `FAIL` prompt, ban the account through the admin CLI. The gate log shows
   the session closing with `ServerKick`, not `LoginUnfinished`, and the client shows a
@@ -906,3 +918,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   config block does not list it yet. Tests as listed above, the two retry tests on paused time
   through `Routing::next_step`; in-game checks recorded unticked in `src/open-shen-gate/INDEX.md`,
   none run.
+- [11-18-2026] (17:21:19) Review fixes on `feat/gate-ban-retcodes`. The sdk retry window is
+  `token::sdk_retry_window`: `token_deadline_ms`, cut to one `SDK_RETRY_INTERVAL` before
+  `[gate.kcp] idle_timeout_ms`, so `FAIL` goes out before KCP's idle close ends a silent client
+  (`RoutingDeps::sdk_retry_window`). `refuse::sdk_failure` retries only the broker errors that
+  never reached sdk; an unreadable reply is 12 and a local broker fault `FAIL` at once. An account
+  ban revokes the combo token, so the gate answers it 12; the in-game ban check says so, and 21
+  from the gate stays the region ban's. Tests: `only_an_unreached_sdk_is_asked_again`,
+  `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`; no in-game check run.
