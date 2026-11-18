@@ -1,7 +1,29 @@
 # open_shen.transport; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AccountChangedNotify
+  field 1 account AccountInfo implicit
+  field 2 change AccountChange implicit
+message AccountIdReq
+  field 1 account_id uint32 implicit
+message AccountInfo
+  field 1 account_id uint32 implicit
+  field 2 username string implicit
+  reserved 3
+  field 4 permissions string implicit
+  field 5 created_at_ms uint64 implicit
+  field 6 banned_until_ms uint64 implicit
+  field 7 ban_reason string implicit
+  field 8 deleted_at_ms uint64 implicit
+message AccountRsp
+  field 1 retcode int32 implicit
+  field 2 account AccountInfo implicit
+  field 3 reason string implicit
 message AnnouncedHomeBody
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
+message AppendAuditReq
+  field 1 entry AuditEntry implicit
+message AppendAuditRsp
+  field 1 retcode int32 implicit
 message AppendGachaRecordsReq
   field 1 uid uint32 implicit
   field 2 gacha_type uint32 implicit
@@ -19,6 +41,18 @@ message AppendOfflineOpRsp
   field 1 retcode int32 implicit
   field 2 seq uint64 implicit
   field 3 result AppendResult implicit
+message AuditEntry
+  field 1 id uint64 implicit
+  field 2 at_ms uint64 implicit
+  field 3 caller string implicit
+  field 4 op string implicit
+  field 5 region string implicit
+  field 6 target_uid uint32 implicit
+  field 7 outcome string implicit
+message BanAccountReq
+  field 1 account_id uint32 implicit
+  field 2 until_ms uint64 implicit
+  field 3 reason string implicit
 message BanUidReq
   field 1 uid uint32 implicit
   field 2 until_ms uint64 implicit
@@ -49,6 +83,15 @@ message CommandServersReq
 message CommandServersRsp
   field 1 retcode int32 implicit
   field 2 server_ids uint32 repeated
+message CreateAccountReq
+  field 1 username string implicit
+  field 2 email string implicit
+  field 3 password string implicit
+  field 4 permissions string implicit
+message CreateAccountRsp
+  field 1 retcode int32 implicit
+  field 2 account AccountInfo implicit
+  field 3 reason string implicit
 message DeadLetter
   field 1 seq uint64 implicit
   field 2 reason string implicit
@@ -102,6 +145,12 @@ message GachaRecordData
   field 3 schedule_id uint32 implicit
   field 4 item_id uint32 implicit
   field 5 at_ms uint64 implicit
+message GetAccountReq
+  field 1 account_id uint32 implicit oneof key
+  field 2 username string implicit oneof key
+message GetAccountRsp
+  field 1 retcode int32 implicit
+  field 2 account AccountInfo implicit
 message GetPlayerUidReq
   field 1 account_id uint32 implicit
 message GetPlayerUidRsp
@@ -123,6 +172,14 @@ message ImportPlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message IssueAuthkeyReq
+  field 1 account_id uint32 implicit
+  field 2 uid uint32 implicit
+  field 3 region string implicit
+message IssueAuthkeyRsp
+  field 1 retcode int32 implicit
+  field 2 authkey string implicit
+  field 3 expires_at_ms uint64 implicit
 message KickPlayerNotify
   field 1 uid uint32 implicit
   field 2 reason uint32 implicit
@@ -132,6 +189,15 @@ message KickPlayerReq
 message KickPlayerRsp
   field 1 retcode int32 implicit
   field 2 outcome KickOutcome implicit
+message ListAuditReq
+  field 1 since_ms uint64 implicit
+  field 2 until_ms uint64 implicit
+  field 3 caller string implicit
+  field 4 target_uid uint32 implicit
+  field 5 limit uint32 implicit
+message ListAuditRsp
+  field 1 retcode int32 implicit
+  field 2 entries AuditEntry repeated
 message ListCommandsReq
 message ListCommandsRsp
   field 1 retcode int32 implicit
@@ -167,6 +233,11 @@ message ListServersReq
 message ListServersRsp
   field 1 retcode int32 implicit
   field 2 servers ServerInfo repeated
+message ListSettingsReq
+  field 1 prefix string implicit
+message ListSettingsRsp
+  field 1 retcode int32 implicit
+  field 2 settings Setting repeated
 message LoadBlocksReq
   field 1 uid uint32 implicit
   field 2 after_block_id uint32 implicit
@@ -273,6 +344,12 @@ message PlayerStatus
   field 5 session_id uint32 implicit
 message PlayerStatusNotify
   field 1 players PlayerStatus repeated
+message PutSettingReq
+  field 1 key string implicit
+  field 2 value_json string implicit
+  field 3 updated_by string implicit
+message PutSettingRsp
+  field 1 retcode int32 implicit
 message ReannounceReq
   field 1 players PlayerStatus repeated
   field 2 homes AnnouncedHomeBody repeated
@@ -292,6 +369,12 @@ message RegisteredCommand
 message ReleaseHomeNotify
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
+message ReplacePermissionsReq
+  field 1 from string implicit
+  field 2 to string implicit
+message ReplacePermissionsRsp
+  field 1 retcode int32 implicit
+  field 2 changed uint32 implicit
 message SaveBlocksReq
   field 1 uid uint32 implicit
   field 2 blocks BlockData repeated
@@ -340,6 +423,19 @@ message ServerUnreachableNotify
   field 1 kind uint32 implicit
   field 2 server_id uint32 implicit
   field 3 incarnation fixed64 implicit
+message SetPermissionsReq
+  field 1 account_id uint32 implicit
+  field 2 permissions string implicit
+message SetPermissionsRsp
+  field 1 retcode int32 implicit
+  field 2 account AccountInfo implicit
+message Setting
+  field 1 key string implicit
+  field 2 value_json string implicit
+  field 3 updated_at_ms uint64 implicit
+  field 4 updated_by string implicit
+message SettingChangedNotify
+  field 1 setting Setting implicit
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target
   field 2 home_owner_uid uint32 implicit oneof target
@@ -386,6 +482,24 @@ message UidStandingRsp
   field 3 deleted_at_ms uint64 implicit
   field 4 purge_after_ms uint64 implicit
 message UnregisterServerNotify
+message VerifyAuthkeyReq
+  field 1 authkey string implicit
+message VerifyAuthkeyRsp
+  field 1 retcode int32 implicit
+  field 2 account_id uint32 implicit
+  field 3 uid uint32 implicit
+  field 4 region string implicit
+message VerifyTokenReq
+  field 1 account_id uint32 implicit
+  field 2 combo_token string implicit
+message VerifyTokenRsp
+  field 1 retcode int32 implicit
+  field 2 account AccountInfo implicit
+enum AccountChange
+  value 0 ACCOUNT_CHANGE_NONE
+  value 1 ACCOUNT_CHANGE_PERMISSIONS
+  value 2 ACCOUNT_CHANGE_BANNED
+  value 3 ACCOUNT_CHANGE_DELETED
 enum AppendResult
   value 0 APPEND_RESULT_NONE
   value 1 APPEND_RESULT_APPENDED
