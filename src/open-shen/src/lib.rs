@@ -95,4 +95,14 @@ mod tests {
             assert!(all_scripts.contains(&feature), "all-scripts: {feature}");
         }
     }
+
+    #[test]
+    fn changelog_names_the_current_plugin_api() {
+        let changelog = include_str!("../CHANGELOG.md");
+        let current = format!("(plugin API {})", open_shen_ecs::prelude::PLUGIN_API);
+        assert!(
+            changelog.contains(&current),
+            "CHANGELOG.md has no {current} line"
+        );
+    }
 }
