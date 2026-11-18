@@ -104,7 +104,8 @@ walk; an account ban kicks online sessions.
 - `041_WORLD_SCENE_ENTER`: `enter::begin_login_enter(world, player, LoginEnter { kind:
   LoginEnterKind, first_enter: FirstEnter })`, `enter::begin_arrival(world, player, Arrival)`.
 - `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`, the home
-  worlds' `HomeClaim`s for the re-announce and the unload of the homes it loses.
+  worlds' `HomeClaim`s for the re-announce and the unload of the homes it loses (blocked on 033's
+  open questions 1 and 2).
 - `064_FEATURE_SHOP`: `BattlePassAllDataNotify` at rank 3000.
 - 056 `avatar::count(world, player) -> usize`; intent `player_core::intent::RequestSave { uid }`.
 - `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
@@ -744,10 +745,11 @@ Status updates publish immediately, one `PlayerStatus` each; batching per second
 login bursts show it matters (agent).
 
 The `ReannounceRsp` is acted on as 028 says: each uid in `conflicting_uids` is kicked here with
-`CloseReason::ServerRelogin`, and `conflicting_homes` goes to 033, which unloads those home
-worlds, as it does for a `DropHomeNotify` on `R.game.{id}.home.drop`. An entry is listed either
-because another game won it or because node refused its epoch, more than 2^32 above node's clock
-(028, human); this plan treats both alike.
+`CloseReason::ServerRelogin`, and `conflicting_homes` goes to 033, which matches each to its home
+world as it does a `DropHomeNotify` on `R.game.{id}.home.drop`. 033's unload of those worlds is
+blocked on its open questions 1 and 2 (the save and the occupants), so until then the hand-off
+only picks the home. An entry is listed either because another game won it or because node
+refused its epoch, more than 2^32 above node's clock (028, human); this plan treats both alike.
 
 ### Shutdown flush (`shutdown.rs`)
 
@@ -1107,3 +1109,5 @@ None.
 - [11-17-2026] (22:14:11) Review fixes: the re-announce has its tests and a task. Node now also
   lists an entry whose epoch it refused (more than 2^32 above its clock) as a conflict, which this
   plan handles like a lost one.
+- [11-17-2026] (23:53:49) Follow-up: `conflicting_homes` goes to 033, whose unload of those homes
+  is blocked on its open questions 1 and 2, so the hand-off only picks the home for now.
