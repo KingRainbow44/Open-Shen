@@ -473,6 +473,7 @@ player unless marked:
 | 2 | `WorldPlayerInfoNotify` | every world player, peer order (`players.rs`) |
 | 3 | `WorldDataNotify` | prop 1 world level, prop 2 multiplayer flag (Grasscutter) |
 | 4 | `PlayerWorldSceneInfoListNotify` | big world only: each big-world scene by id, tags, `is_locked` |
+| 4a | `LevelTagDataNotify` | big world only: the owner's active level tags, ascending (official `notifyWorldAndOwnerData`) |
 | 5 | `SceneForceUnlockNotify` | forces from the owner's `SceneUnlockFacts`, `is_add = true` |
 | 6 | `HostPlayerNotify` | owner uid, host peer |
 | 7 | `SceneDataNotify` | active scene tags, empty level config names |
@@ -1046,5 +1047,8 @@ None.
   the weapon's `entity_id` from `OnField.weapon_id`, so no world-scene change.
 - [11-18-2026] (15:55:00) From 039 (`feat/world-scene-area-weather`): the `SceneAreaWeatherNotify`
   at `EnterSceneDoneReq` is now 039's `weather_notify`, the player's weather area once a script or
-  quest sets one, and still empty before that. The burst has no `LevelTagDataNotify`, so a relog
-  shows default level tags until the next change; adding the row is this plan's call.
+  quest sets one, and still empty before that.
+- [11-18-2026] (18:30:00) From 039's review fixes (`feat/world-scene-area-weather`): row 4a,
+  `LevelTagDataNotify` with the owner's active level tags, is built after the scene list, where
+  official `notifyWorldAndOwnerData` sends it. Open for this plan: row 5 sets `is_add = true`,
+  while official `notifyAllUnlockedForce` leaves it false for the full list.

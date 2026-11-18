@@ -353,7 +353,8 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCo
   intent is needed. `is_point_unlocked` is false for a point in `locked_points`.
 - `lock_scene` and `unlock_scene` emit `SceneLocked` and `SceneUnlocked`; `set_force` emits
   `ForceChanged { scene_id, force_id, state }`. 032 copies them into 039's scene unlock fact,
-  and 039 sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
+  and 039 sends `PlayerWorldSceneInfoListNotify`, `SceneForceUnlockNotify` and
+  `SceneForceLockNotify`.
 - `GetScenePointReq { scene_id, belong_uid }` and `GetSceneAreaReq` answer from the records of
   `belong_uid` when that player is in this world, else from the requester. In co-op the client
   asks for the host's points on the host's map, so a guest sees and teleports to the host's
@@ -737,3 +738,5 @@ None.
   `scene_progress/` is not built. Once it is, the lists come from its records of `belong_uid`
   (official `getAllUnlockedPoint`, `getAllUnlockedArea`), through a fact or a seam function, and
   the Packets section's "Handled here" for these two moves to world-scene.
+- [11-18-2026] (18:30:00) From 039's review fixes: a force removed from the scene unlock fact now
+  goes out as `SceneForceLockNotify`, as official `lockForce`, not as an unlock notify.

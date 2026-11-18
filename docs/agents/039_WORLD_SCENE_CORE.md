@@ -773,23 +773,26 @@ pub struct SceneUnlockFacts { pub unlocked_scenes: BTreeSet<SceneId>,
 The client reports area entry; the answer follows official `PlayerSceneComp::enterArea`. No
 `ScenePresence`: `FAIL`. `area_type` 1 takes `area_id` as the level 1 area; `area_type` 2 looks
 `area_id` up among the `LEVEL_2` rows' `areaID2` (none: `FAIL`) and takes that row's `areaID1` as
-level 1; any other `area_type` answers success and records nothing. The level 1 area must be a
-`LEVEL_1` row's `areaID1` (none: `FAIL`). Official also needs the level 1 area in a city
+level 1; any other `area_type` answers success and records nothing. Then, as official,
+`CurrentArea` is cleared before the level 1 lookup, so a failed lookup leaves the player with no
+area. The level 1 area must be a `LEVEL_1` row's `areaID1` (none: `FAIL`). Official also needs the level 1 area in a city
 (`findAreaCityId`, `CityConfigData`), which no 017 row carries yet, so that check is not made.
 Then `CurrentArea` is recorded, `WorldAreaEntered` emitted and the request echoed. Official never
 checks the row's scene. With `[game.world] area_polygon_check = true` (off by default; stricter
 than official) the row must be of the player's current scene, else `AREA_NOT_IN_SCENE`; the
 polygon half of that check (the current avatar inside the area's shape from
-`BinOutput/Scene/WorldArea`) waits for those files in the pack.
+`BinOutput/Scene/WorldArea`, present in the 7.2 pack) waits for a 017 loader of those files.
 Area and force unlocks and scene locks
 are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This crate reads
 `SceneUnlockFacts` for `is_locked` in `PlayerWorldSceneInfoListNotify` and for
 `SceneForceUnlockNotify`, both sent in 041's burst and again by a react system on
 `Changed<SceneUnlockFacts>` of the owner, while the owner has a `ScenePresence` (before that the
 burst carries both): the scene list to every world player in a big world (official
-`broadcastPlayerWorldSceneInfoListNotify`), and to the owner one `SceneForceUnlockNotify` with
-`is_add` for forces added and one without for forces removed since the last change
-(`ShownForces`, runtime only, on the owner).
+`broadcastPlayerWorldSceneInfoListNotify`), and to the owner, per scene whose forces moved since
+the last change, `SceneForceUnlockNotify` with `is_add` for forces added and `SceneForceLockNotify`
+for forces removed (official quest `unlockForce` and `lockForce`; an unlock without `is_add` is
+the full list sent on entry, so removals never use it). Official sends these to the player
+whichever scene it stands in. `ShownForces`, runtime only, on the owner, holds the last state.
 
 `GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
 owns the records: `belong_uid` must be the sender or a player in this world (official: any online
@@ -816,8 +819,8 @@ pub struct ClimateType(pub u32);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WeatherLock { #[default] Free, Locked }
 
-pub fn set_weather_area(world: &mut World, player: Entity, area: WeatherAreaId,
-    climate: ClimateType);
+/// Official `SetWeatherAreaState(area, open_weather)`: opens or closes a weather area.
+pub fn set_weather_area(world: &mut World, player: Entity, area: WeatherAreaId, open: bool);
 /// Quest exec `LockWeather`; while locked, `set_weather_area` changes nothing.
 pub fn lock_weather(world: &mut World, lock: WeatherLock);
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify;
@@ -828,13 +831,16 @@ blocked: its executor logs and does nothing.
 
 The weather area by position is blocked on data: no local source has the weather area shapes.
 Until then a player's weather is what scripts and quests set (official `SetWeatherAreaState`,
-quest weather exec): area 0 clears it, an area with no `WeatherExcelConfigData` row is ignored,
-and `CLIMATE_NONE` resolves to the row's `defaultClimate` (7.2's `CLIMATE_VOLCANO_OUTSIDE` has no
-recovered code and stays `CLIMATE_NONE`). `PlayerWeather` is inserted on the first set, not at
+quest weather exec), one area per player. Official takes an open flag, not a climate (059's
+`SetWeatherArea` state, 0 or 1). Opening sets the area with its row's `defaultClimate` (7.2's
+`CLIMATE_VOLCANO_OUTSIDE` has no recovered code and stays `CLIMATE_NONE`); an area with no
+`WeatherExcelConfigData` row is ignored. Closing clears the player's weather only when the closed
+area is the current one. Area 0 clears it either way. A climate override, if a caller ever has
+one, is a separate function. `PlayerWeather` is inserted on the first set, not at
 spawn; a player without one is sent the empty notify. The notify follows official
 `WeatherArea::toClient`: `weather_area_id` is the row's `areaID`, `climate_type` the climate, and
 no `weather_gadget_id`, which official never sets. A row of another scene than the player's is
-sent as area 0, sunny (AstaPS's rule). Sent at `EnterSceneDoneReq` (041, official
+sent as the empty notify, as official sends a player with no weather area in its scene. Sent at `EnterSceneDoneReq` (041, official
 `notifyCurrentWeather`) and on each change while the player has a `ScenePresence`.
 
 ### Time (`time.rs`)
@@ -912,8 +918,7 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
   `SceneDataNotify`, and the world one `PlayerWorldSceneInfoListNotify` (big worlds only).
 - `change_level_tag` refuses an already active tag (`LevelTagActive`, official
   `changeToTargetLevelTag`), then makes `tag` the active level tag of its scene: any other active level tag of
-  that scene is removed (agent: `LevelTagGroupsExcelConfigData` would say which tags exclude each
-  other, but its fields are still obfuscated in 7.2), each removed tag's `removeSceneTagIdList` is
+  that scene is removed (agent, a known divergence: see Open questions), each removed tag's `removeSceneTagIdList` is
   undone and the new tag's `addSceneTagIdList` and `removeSceneTagIdList` applied as scene tag
   ops, `LevelTagDataNotify` with every active level tag, ascending, goes to world players (official
   `broadcastLevelTagData`), and `LevelTagChanged { scene_id, removed,
@@ -993,7 +998,7 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 
 Functions executed for intents owned elsewhere (mechanism 2, executors in 032): `SetSceneTag` to
 `set_scene_tag` (059's `Add`, `Del`, `Reload` map to `TagOp`), `ChangeLevelTag` to
-`change_level_tag`, `SetWeatherArea` to `set_weather_area`, `LockWeather` to `lock_weather`,
+`change_level_tag`, `SetWeatherArea` to `set_weather_area` (`state != 0` is `open`), `LockWeather` to `lock_weather`,
 `SetClimateArea` (blocked, above), `LockGameTime` to `lock_game_time`, and
 `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` to the quest range functions. Consumed
 through a 032 route: 054's `PauseChanged` to `set_paused`. Cached fact (mechanism 6):
@@ -1011,7 +1016,7 @@ Sent: `SceneEntityAppearNotify`, `SceneEntityDisappearNotify` (from spawn and de
 and viewer, 040), `EntityAuthorityChangeNotify`, `ForceDragAvatarNotify`,
 `WorldPlayerLocationNotify`, `ScenePlayerLocationNotify`, `SceneAreaWeatherNotify`,
 `PlayerGameTimeNotify`, `SceneTimeNotify`, `SceneDataNotify`, `PlayerWorldSceneInfoListNotify`,
-`SceneForceUnlockNotify`, `LevelTagDataNotify`, `AvatarChangeCostumeNotify`,
+`SceneForceUnlockNotify`, `SceneForceLockNotify`, `LevelTagDataNotify`, `AvatarChangeCostumeNotify`,
 `AvatarChangeTraceEffectNotify`.
 
 Orderings: an entity's appear notify precedes any later packet about it pushed in the same input,
@@ -1104,6 +1109,7 @@ Unit tests:
   `a_forced_position_moves_only_monsters_but_is_always_forwarded`.
 - `area.rs`: `a_level_two_area_records_its_level_one_parent`,
   `unknown_areas_fail_and_other_area_types_are_echoed`,
+  `an_unknown_level_one_area_clears_the_current_area`,
   `an_area_of_another_scene_is_refused_only_with_the_check_on`,
   `scene_info_list_reads_is_locked_from_the_unlock_facts`,
   `an_unlock_fact_change_resends_the_scene_list_and_the_force_changes`,
@@ -1112,8 +1118,8 @@ Unit tests:
   `a_belong_uid_outside_the_world_fails`.
 - `weather.rs`: `a_locked_weather_ignores_set_weather_area`,
   `climate_names_map_to_the_official_codes`,
-  `setting_a_weather_area_resolves_the_default_climate_and_notifies`,
-  `a_weather_area_of_another_scene_is_sent_as_sunny_area_zero`.
+  `opening_a_weather_area_takes_its_default_climate_and_notifies`,
+  `closing_clears_only_the_current_weather_area`, `a_weather_area_of_another_scene_is_sent_empty`.
 - `time.rs`: `game_time_advances_one_minute_per_second`, `a_locked_game_time_does_not_advance`,
   `a_guest_pause_does_not_pause_the_world`, `set_game_time_never_moves_backwards`,
   `the_hour_timer_fires_at_each_game_hour`,
@@ -1214,6 +1220,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [ ] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
   `ConstValueExcelConfigMgr` (`move_speed_limits_`), else against the enforcement in-game check.
 - [x] `location.rs`, `area.rs`, `weather.rs`, `time.rs`, `tags.rs`: tests, then each.
+- [ ] The polygon half of `area_polygon_check`, once 017 loads `BinOutput/Scene/WorldArea`.
 - [x] `persist.rs` with `proto/save.proto` importing `open_shen/common.proto`, and
   `proto/schema.lock`: lock, round-trip and dirty tests, then the entries.
 - [x] Report to 032 (the `SceneUnlockFacts` writer from 057's events, the tag op, weather lock and
@@ -1223,7 +1230,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Open questions
 
-None.
+- `change_level_tag` removes every other active level tag of the scene and undoes each removed
+  tag's `removeSceneTagIdList`. Official `changeToTargetLevelTag` removes only the active tag of
+  the target's series (`getLevelTagSeriesGroupPair`) and applies the target's lists with no undo.
+  The 7.2 `LevelTagGroupsExcelConfigData` has obfuscated keys but readable ids and member lists.
+  Recommended: once 017 loads it, limit the removal to the target's series and drop the undo.
 
 ## Progress
 
@@ -1340,10 +1351,19 @@ None.
   (official refuses an active level tag), the react system resending the scene list and the force
   changes on the owner's `Changed<SceneUnlockFacts>`, and `GetScenePointReq` and
   `GetSceneAreaReq` answered empty (057's records are not built). Not built: the polygon half of
-  `area_polygon_check` (no `BinOutput/Scene/WorldArea` in the pack) and official's city check on
+  `area_polygon_check` (no 017 loader for `BinOutput/Scene/WorldArea`) and official's city check on
   area entry (no `CityConfigData` row); `SceneEntitiesMovesReq` and `SceneEntityMoveReq`, which
   official 3.4 defines but never handles; a code for 7.2's `CLIMATE_VOLCANO_OUTSIDE`. Report to
   032: executors `set_scene_tag`, `change_level_tag`, `set_weather_area` (wrapping 059's plain
   ids), and the `SceneUnlockFacts` writer, whose changes are now resent. Report to 041:
   `LevelTagDataNotify` is not in the scene burst, so a relog shows default level tags until the
   next change.
+- [11-18-2026] (18:30:00) Review fixes on `feat/world-scene-area-weather`: removed forces go out
+  as `SceneForceLockNotify` and each scene's force changes as their own notifies; `set_weather_area`
+  takes official's open flag instead of a climate, closing clears only the current area, and a
+  row of another scene sends the empty notify; a failed level 1 lookup on area entry clears
+  `CurrentArea` as official does; `SceneDataNotify` from tag changes goes to the scene's players
+  by uid, since the game drops `Recipient::Scene`; 041's burst now carries `LevelTagDataNotify`.
+  Corrected: the earlier entry's "each rule checked against official" did not hold for
+  `change_level_tag`, which clears every level tag of the scene where official clears one series
+  (now under Open questions); the polygon check waits for a 017 loader, not for the files.
