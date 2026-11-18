@@ -196,6 +196,7 @@ mod tests {
 
     use super::*;
     use crate::config::LimitsConfig;
+    use crate::metrics::testing::Counters;
     use crate::session::DriverCmd;
     use crate::session::cipher::InboundKey;
     use crate::session::testing::{core, region_pad, shared};
@@ -373,7 +374,13 @@ mod tests {
         ]);
         let left_out = left_out_arguments(&packet, Version::V72);
         assert_eq!(left_out, ["EVT_BEING_HIT", "unknown"]);
-        count_left_out(&packet, Version::V72);
+        let counters = Counters::default();
+        metrics::with_local_recorder(&counters, || count_left_out(&packet, Version::V72));
+        let count = |argument| {
+            let labels = [("version", Version::V72.name()), ("argument", argument)];
+            counters.get(RAW_INVOKE_DROPPED, &labels)
+        };
+        assert_eq!((count("EVT_BEING_HIT"), count("unknown")), (1, 1));
     }
 
     #[test]

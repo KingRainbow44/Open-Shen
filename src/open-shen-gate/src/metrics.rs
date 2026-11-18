@@ -134,3 +134,52 @@ impl Peaks {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicU64;
+
+    use metrics::{
+        Counter, Gauge, Histogram, Key, KeyName, Label, Metadata, Recorder, SharedString, Unit,
+    };
+
+    use super::*;
+
+    /// Each counter by name and labels, for `metrics::with_local_recorder`.
+    #[derive(Default)]
+    pub struct Counters(Mutex<HashMap<Key, Arc<AtomicU64>>>);
+
+    impl Counters {
+        /// `labels` in the order the `counter!` call names them.
+        pub fn get(&self, name: &'static str, labels: &[(&'static str, &'static str)]) -> u64 {
+            let labels: Vec<Label> = labels.iter().map(Label::from).collect();
+            let key = Key::from_parts(name, labels);
+            let counters = self.0.lock().unwrap();
+            counters
+                .get(&key)
+                .map_or(0, |count| count.load(Ordering::Relaxed))
+        }
+    }
+
+    impl Recorder for Counters {
+        fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
+            let mut counters = self.0.lock().unwrap();
+            Counter::from_arc(counters.entry(key.clone()).or_default().clone())
+        }
+
+        fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+            Gauge::noop()
+        }
+
+        fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+            Histogram::noop()
+        }
+    }
+}
