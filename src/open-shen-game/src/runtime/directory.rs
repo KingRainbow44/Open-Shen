@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use open_shen_ecs::prelude::{Registry, WorldKind};
@@ -32,6 +32,8 @@ pub struct WorldHandle {
     key: WorldKey,
     id: WorldTaskId,
     tx: mpsc::Sender<WorldInput>,
+    /// Set by `shutdown`, so the directory stops handing the world out before it has stopped.
+    stopping: Arc<AtomicBool>,
 }
 
 /// What every world task needs from the process.
@@ -106,9 +108,14 @@ impl WorldHandle {
         answer.await.unwrap_or(Err(WorldError::Gone(key)))
     }
 
-    /// Asks the world to stop; a world that already stopped is left alone.
+    /// Asks the world to stop; `get_or_start` starts a fresh one for the key from now on.
     pub async fn shutdown(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
         let _ = self.tx.send(WorldInput::Shutdown).await;
+    }
+
+    fn is_live(&self) -> bool {
+        !self.is_stopped() && !self.stopping.load(Ordering::Relaxed)
     }
 }
 
@@ -130,7 +137,7 @@ impl WorldDirectory {
         Self::default()
     }
 
-    /// Returns the live task for `key`, or spawns one; a stopped handle is replaced.
+    /// Returns the live task for `key`, or spawns one; a stopped or stopping handle is replaced.
     pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
         let mut worlds = self.worlds();
         if let Some(handle) = hand_out(&mut worlds, key) {
@@ -138,7 +145,13 @@ impl WorldDirectory {
         }
         let id = WorldTaskId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel(env.config.inbox_capacity);
-        let handle = WorldHandle { key, id, tx };
+        let stopping = Arc::new(AtomicBool::new(false));
+        let handle = WorldHandle {
+            key,
+            id,
+            tx,
+            stopping,
+        };
         let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
         let task = task::supervise(key, id, rx, env.clone());
         self.tasks.spawn(task.instrument(span));
@@ -206,7 +219,7 @@ impl WorldDirectory {
 fn hand_out(worlds: &mut HashMap<WorldKey, Listed>, key: WorldKey) -> Option<WorldHandle> {
     let listed = worlds
         .get_mut(&key)
-        .filter(|listed| !listed.handle.is_stopped())?;
+        .filter(|listed| listed.handle.is_live())?;
     listed.handed_out = Instant::now();
     Some(listed.handle.clone())
 }
@@ -284,6 +297,17 @@ mod tests {
         let world = env.directory.get_or_start(big(1), &env);
         assert!(matches!(world.run(|_| ()).await, Err(WorldError::Gone(_))));
         assert!(env.directory.get(big(1)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn get_or_start_starts_a_fresh_world_once_shutdown_is_requested() {
+        let env = env(empty_registry());
+        let first = env.directory.get_or_start(big(1), &env);
+        first.shutdown().await;
+        let second = env.directory.get_or_start(big(1), &env);
+        assert_ne!(first.id(), second.id());
+        assert_eq!(second.run(|cx| cx.key()).await.unwrap(), big(1));
+        assert_eq!(env.directory.get(big(1)).unwrap().id(), second.id());
     }
 
     #[tokio::test(start_paused = true)]
