@@ -47,6 +47,10 @@ pub fn grant(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> GrantReport {
+    if world.get::<PlayerUid>(player).is_none() {
+        error!("dropped a grant for {player}, which is not a player entity");
+        return GrantReport::default();
+    }
     let data = world.resource::<GameData>().0.clone();
     let mut report = GrantReport::default();
     let (lines, past_u32) = merge(items);
@@ -487,6 +491,14 @@ mod tests {
 
         let again = give(&mut harness, &[(MORA, 1)]);
         assert!(!again.obtained[0].new);
+    }
+
+    #[test]
+    fn a_grant_to_a_despawned_player_reports_nothing() {
+        let mut harness = Harness::spawned();
+        harness.world.despawn(harness.player);
+        let report = give(&mut harness, &[(INVOKATION_EXP, 30), (MORA, 10)]);
+        assert_eq!(report, GrantReport::default());
     }
 
     #[test]
