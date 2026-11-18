@@ -532,10 +532,11 @@ publishes `DropHomeNotify { owner_uid, home_epoch }` on `R.game.{id}.home.drop` 
 game's re-announce wins it, and this game's own re-announce reply lists it in
 `conflicting_homes`. `CoopService` subscribes to the topic and 031 hands it the reply's list.
 Either way, a home world whose `HomeClaim` names that owner (and, for the notify, that epoch) is
-stopped at once rather than after the no-player time; a notify naming another epoch or a home not
-hosted here is ignored at `debug!`. The stop sends no `R.node.home.release`, since node's entry
-now names the winning game. Whether the stop still saves the home, and where players inside it
-go, are open question 1.
+unloaded at once rather than after the no-player time; a notify naming another epoch or a home
+not hosted here is ignored at `debug!`. The unload sends no `R.node.home.release`, since node's
+entry now names the winning game. Whether it still saves the home is open question 1 and where
+players inside it go is open question 2; until both are answered the unload is not built, only
+the matching that picks the home.
 
 Leaving a home: `BackMyWorldReq` in a home world or a waypoint teleport to a big-world scene is
 `PlayerQuitFromHomeNotify { QUIT_REASON_BACK_TO_MY_WORLD }` then `leave_world(Transfer(own))`.
@@ -684,9 +685,10 @@ Unit tests:
   `an_empty_home_stops_only_after_the_no_player_time`,
   `a_cross_world_transfer_into_the_own_home_takes_the_home_path`,
   `a_cross_world_transfer_into_a_strangers_world_is_refused`,
-  `a_dropped_home_with_this_epoch_stops_without_a_release`,
   `a_home_drop_naming_another_epoch_is_ignored`,
-  `a_home_lost_in_the_reannounce_reply_stops`,
+  `a_dropped_home_with_this_epoch_is_unloaded_without_a_release` and
+  `a_home_lost_in_the_reannounce_reply_is_unloaded` (both blocked by open questions 1 and 2;
+  their save and occupant asserts follow the answers),
   `need_confirm_with_a_pending_owner_answers_home_owner_offline`.
 - `matchjoin.rs`: `pre_approved_guests_are_admitted_without_an_apply`,
   `pre_approval_past_the_free_slots_is_refused`, `a_pre_approval_lasts_until_its_until`,
@@ -810,7 +812,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `home.rs`: home tests, then `start_home`, `HomeEnterReq` serve, the stop and release path,
   home leave, the `EnterHome` executor and `HomeVisitorKicked` route (052 and 075 first).
 - [ ] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
-  from 031, tests first; the stop's save and occupants once open question 1 is answered.
+  from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
+- [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [ ] Multi co-op directory publishes once 037 defines the fields.
@@ -818,19 +821,22 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 
 ## Open questions
 
-1. A home dropped by node (`DropHomeNotify`, or `conflicting_homes` in this game's re-announce
-   reply) is now hosted by another game, which loaded it from dbgate. Does the losing game still
-   submit its save before stopping, so dbgate's data version check keeps whichever save lands
-   first, or stop without one and lose the changes since its last save? And do players inside go
-   to their own worlds as kicked visitors do (`leave_world(uid, Transfer(own))`), or get kicked
-   with `CloseReason::ServerRelogin` as node's displaced players are? Recommended: no save, since
-   the winner's copy is the one node vouches for, and kicked-visitor moves, which keep each
-   player's session. Until answered, neither part is built.
+1. Does a game that loses a home to node (`DropHomeNotify`, or `conflicting_homes` in its
+   re-announce reply) submit the home's save before unloading it? Recommended: no save; the
+   winning game loaded the home from dbgate and its copy is the one node vouches for, so the
+   changes since the loser's last save are lost. Alternative: submit the save first, and dbgate's
+   data version check keeps whichever save lands first.
+2. Where do players inside a dropped home go? Recommended: to their own worlds as kicked visitors
+   do (`leave_world(uid, Transfer(own))`), which keeps each player's session. Alternative: kick
+   them with `CloseReason::ServerRelogin`, as node's displaced players are.
 
 ## Progress
 
-- [11-17-2026] (22:01:52) 028 knock-on (028#Q2, 028#Q3, human): a home node drops from this game
-  (`DropHomeNotify` on `R.game.{id}.home.drop`, or `conflicting_homes` in the re-announce reply)
-  stops at once without a release; its save and occupants are open question 1. A host or home
+- [11-17-2026] (22:01:52) 028 knock-on (the 028 answers on home drop and pending presence,
+  human): a home node drops from this game (`DropHomeNotify` on `R.game.{id}.home.drop`, or
+  `conflicting_homes` in the re-announce reply) stops at once without a release; its save and occupants are open question 1. A host or home
   owner `locate` reports as `PLAYER_PRESENCE_PENDING` is treated as absent or offline, as before
   node reported pending entries.
+- [11-17-2026] (22:14:11) Review fix: the dropped home's save and its occupants are now open
+  questions 1 and 2; the unload and its two tests are blocked by them, and only the matching
+  that picks the home is a buildable task.
