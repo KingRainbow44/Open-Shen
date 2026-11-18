@@ -900,18 +900,20 @@ Behaviour (agent where not named by the human):
    The planned servers are exactly those whose section is in the file (human); the example file
    lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate and
    game; multi and admin once they have a library). A file naming none of them is bad config,
-   exit 2, rather than a process that waits for a signal with nothing running. One recorder serves the whole process with
-   `process = "all-in-one"`, and every server's metric names already carry the server.
+   exit 2, rather than a process that waits for a signal with nothing running. One recorder
+   serves the whole process with `process = "all-in-one"`, and every server's metric names
+   already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
    `InProcessBus` (`broker.kind = "in_process"`; `[broker.hub]` and `[broker.nats]` are dropped,
    the tunables such as `request_timeout_ms` kept), `game.tunnel.listen = "mem"` with
    `game.tunnel.advertise` dropped (the listener refuses an advertised kind other than its own),
    and dispatch's own `http.listen` is unused because its router is merged into sdk's listener;
-   when the file gives dispatch none, it is set to sdk's so dispatch's `load_config` passes. The merge takes both
-   `start` routers, so dispatch's `GET /healthz` is the one served there; sdk mounts its own
-   `health()` only in its `run` (023), since axum panics on a route mounted twice. Database defaults
-   (014), used when the file gives no URL: sdk opens `sqlite://data/accounts.db` and each region's
-   dbgate `sqlite://data/region-<name>.db`, `<name>` being the region.
+   when the file gives dispatch none, it is set to sdk's so dispatch's `load_config` passes. The
+   merge takes both `start` routers, so dispatch's `GET /healthz` is the one served there; sdk
+   mounts its own `health()` only in its `run` (023), since axum panics on a route mounted twice.
+   Database defaults (014), used when the file gives no URL: sdk opens
+   `sqlite://data/accounts.db` and each region's dbgate `sqlite://data/region-<name>.db`,
+   `<name>` being the region.
 3. `[server] region` is required. Every server uses `[server] id`; ids are unique per kind, so
    one process can give every kind id 1.
 4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
