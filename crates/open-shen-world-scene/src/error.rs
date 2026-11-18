@@ -1,6 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityId, Retcode, SceneId, SceneType, Uid};
 
+use crate::ids::{LevelTagId, SceneTagId};
+
 #[derive(Debug, thiserror::Error)]
 pub enum SceneError {
     #[error("scene {0} is not in the resource pack")]
@@ -25,6 +27,12 @@ pub enum SceneError {
     GameTimeOutOfRange { game_time: u32, extra_days: u32 },
     #[error("{0} does not own the scene it is in")]
     NotSceneOwner(Uid),
+    #[error("tag {tag:?} does not belong to scene {scene}")]
+    ForeignTag { scene: SceneId, tag: SceneTagId },
+    #[error("level tag {tag:?} does not belong to scene {scene}")]
+    ForeignLevelTag { scene: SceneId, tag: LevelTagId },
+    #[error("level tag {0:?} is already active")]
+    LevelTagActive(LevelTagId),
 }
 
 impl SceneError {

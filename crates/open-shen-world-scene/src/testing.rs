@@ -11,12 +11,13 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    ConstValueRow, ConstValues, ItemTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
+    ConstValueRow, ConstValues, ItemTables, LevelTagRow, ResourcePack, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table, WeatherRow, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, EntityCategory, Guid, PointId, SceneId, SceneType, Uid, UnixMillis, Vec2,
-    Vec3,
+    AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
 };
 
 use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
@@ -33,10 +34,11 @@ use crate::enter::{
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
     AvatarSwitched, CrossWorldTransfer, EnteredScene, GameHourPassed, GameTimeChanged,
-    LeftQuestSceneRange, LeftScene, SceneEnterDone, SceneInitFinished, SceneTeamChanged, SpeedKick,
-    TransPointUnlocked, TransferFinished, WorldFullKick,
+    LeftQuestSceneRange, LeftScene, LevelTagChanged, SceneEnterDone, SceneInitFinished,
+    SceneTagChanged, SceneTeamChanged, SpeedKick, TransPointUnlocked, TransferFinished,
+    WorldAreaEntered, WorldFullKick,
 };
-use crate::ids::{InScene, SceneTagId};
+use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
 use crate::movement::place_player;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
@@ -52,6 +54,18 @@ pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
 pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
 pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
 pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
+pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
+/// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
+pub(crate) const NIGHT: LevelTagId = LevelTagId(1);
+/// Removes `COND_TAG`.
+pub(crate) const DAY: LevelTagId = LevelTagId(2);
+/// Scene 3's level 1 area and its level 2 child.
+pub(crate) const AREA: u32 = 1;
+pub(crate) const SUB_AREA: u32 = 5;
+pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
+/// Scene 3, raining by default; `LOCKED_WORLD_WEATHER` is scene 5's.
+pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
+pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
 
 /// Scene 3's layout in tests: a 2 km square around the origin.
 pub(crate) fn layout() -> SceneLayout {
@@ -102,6 +116,9 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<TransPointUnlocked>);
         r.on_event(record::<AvatarSwitched>);
         r.on_event(record::<SceneTeamChanged>);
+        r.on_event(record::<WorldAreaEntered>);
+        r.on_event(record::<SceneTagChanged>);
+        r.on_event(record::<LevelTagChanged>);
     },
 };
 
@@ -160,12 +177,50 @@ fn pack() -> ResourcePack {
             "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN",
         ),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
-        tag(201, LOCKED_WORLD, true, ""),
+        tag(LOCKED_WORLD_TAG.0, LOCKED_WORLD, true, ""),
+    ];
+    let area = |id, scene_id, area_type, area_id1, area_id2| WorldAreaRow {
+        id,
+        scene_id,
+        area_type,
+        area_id1,
+        area_id2,
+    };
+    let areas = vec![
+        area(1, SceneId(3), WorldAreaType::Level1, AREA, 0),
+        area(2, SceneId(3), WorldAreaType::Level2, AREA, SUB_AREA),
+        area(3, LOCKED_WORLD, WorldAreaType::Level1, LOCKED_WORLD_AREA, 0),
+    ];
+    let level_tag = |id: LevelTagId, add: &[SceneTagId], remove: &[SceneTagId]| LevelTagRow {
+        id: id.0,
+        scene_id: SceneId(3),
+        add_scene_tag_id_list: add.iter().map(|tag| tag.0).collect(),
+        remove_scene_tag_id_list: remove.iter().map(|tag| tag.0).collect(),
+        load_dynamic_group_list: vec![GroupId(133_003_001)],
+    };
+    let level_tags = vec![
+        level_tag(NIGHT, &[OPTIONAL_TAG], &[DEFAULT_TAG]),
+        level_tag(DAY, &[], &[COND_TAG]),
+    ];
+    let weather = |area: WeatherAreaId, scene_id, default_climate: &str| WeatherRow {
+        area_id: area.0,
+        weather_area_id: area.0 + 100,
+        scene_id,
+        gadget_id: GadgetId(70_020_001),
+        default_climate: default_climate.to_owned(),
+        ..WeatherRow::default()
+    };
+    let weathers = vec![
+        weather(RAINY, SceneId(3), "CLIMATE_RAIN"),
+        weather(LOCKED_WORLD_WEATHER, LOCKED_WORLD, "CLIMATE_SNOW"),
     ];
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(SceneId(3), points)].into(),
+        world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
+        level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),
+        weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
         ..SceneTables::default()
     });
     let speed = ConstValueRow {
