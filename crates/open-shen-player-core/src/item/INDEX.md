@@ -17,12 +17,16 @@ paying, bag limits, the store notifies and the items save part.
   `StoreItemChangeNotify` goes out at once.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
-  - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one grant (a chest or a command); the Mora
-    counter rises by 1000, the blade appears in the weapon tab, and the pickup popup lists both.
-  - [ ] **In-game:** with the weapon bag at its soft limit, open a chest that drops a weapon;
-    nothing from the chest is picked up.
-  - [ ] **In-game:** fill the weapon bag to the soft limit, then claim a quest reward with a weapon
-    and Mora; nothing reaches the bag and the whole reward arrives by mail.
+  - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
+    rises by 1000, the blade appears in the weapon tab, and the pickup popup lists both.
+  - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora
+    and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and
+    weapon reach the bag. A chest that also drops a material is refused (`FAIL`) whatever the
+    weapon count until 017's material rows land, so it proves nothing here.
+  - [ ] **In-game:** fill the weapon bag to the soft limit, then claim a quest reward of only a
+    weapon and Mora; nothing reaches the bag and the whole reward arrives by mail. With weapon
+    room, the same reward reaches the bag. A reward holding a material is mailed until 017's
+    material rows land, so it proves nothing here.
   - [ ] **In-game:** finish the born screen with a fresh account, then obtain a second Dull Blade;
     the pickup popup does not mark it as new.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
