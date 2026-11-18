@@ -716,11 +716,11 @@ spawn command to have entities to see):
   the big region check (M6).
 - [ ] `group_vision.rs`: tests, then the sets, the `can_see` filter and the recompute trigger;
   tell 046 about `GroupVisionType` and the region functions, and 053 about the four bindings (M6).
-- [ ] `system.rs`: world-level tests, then `update_sight`, `recompute_view`, `viewers_of`,
+- [x] `system.rs`: world-level tests, then `update_sight`, `recompute_view`, `viewers_of`,
   `activate_view`, `reset_view`, `AoiStats` and its metrics. All but the metrics export (030).
 - [x] `anchor.rs` with its two tests in `system.rs`; tell 046 the component and ordering.
 - [x] `EntityMoveRoomNotify` handler with its authority test.
-- [ ] Record the in-game items in `INDEX.md`; full gate.
+- [x] Record the in-game items in `INDEX.md`; full gate.
 
 ## Open questions
 

@@ -914,7 +914,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `begin_arrival`, `TransferFinished`, `is_entering`, `in_own_main_world`, `in_dungeon`) in their
   plans' progress logs: 031 maps `LoginKind` to `LoginEnter`, 033 subscribes to
   `CrossWorldTransfer` and calls `begin_arrival`.
-- [ ] Record the in-game items in `INDEX.md`; full gate. M1 needs every task except co-op
+- [x] Record the in-game items in `INDEX.md`; full gate. M1 needs every task except co-op
   resizing and revive.
 
 ## Open questions
