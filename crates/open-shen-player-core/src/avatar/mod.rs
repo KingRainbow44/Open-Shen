@@ -15,6 +15,9 @@ pub use info::{avatar_data_notify, avatar_info, notify_all};
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
 pub use persist::AVATARS;
 
+/// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
+const BURST_RANK: LoginRank = LoginRank(500);
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarCore {
     pub level: u32,
@@ -62,7 +65,7 @@ pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
-    registrar.login_notify(LoginRank(500), notify_all);
+    registrar.login_notify(BURST_RANK, notify_all);
 }
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
@@ -112,6 +115,13 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{AETHER, Harness, NOW, OTHER_AVATAR, UID};
+
+    #[test]
+    fn the_burst_rank_matches_the_game_s_avatar_rank() {
+        let burst = include_str!("../../../../src/open-shen-game/src/login/burst.rs");
+        assert!(burst.contains("pub const RANK_AVATAR: LoginRank = LoginRank(500);"));
+        assert_eq!(BURST_RANK, LoginRank(500));
+    }
 
     #[test]
     fn a_repeated_avatar_id_keeps_the_lower_guid() {
