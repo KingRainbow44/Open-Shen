@@ -977,7 +977,8 @@ mod tests {
     #[test]
     fn a_currency_past_its_cap_refuses_without_the_exceed_notify() {
         let mut harness = Harness::spawned();
-        give(&mut harness, &[(MORA, u32::MAX)]);
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(MORA, u32::MAX), (DULL_BLADE, 1)]);
         harness.settle();
         harness.sent();
         let batch = items(&[(MORA, 1), (DULL_BLADE, 1)]);
@@ -985,6 +986,19 @@ mod tests {
             strict(&mut harness, &batch),
             Err(Retcode::SCOIN_EXCEED_LIMIT)
         );
+        assert!(exceed_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn an_unclassified_id_fails_before_a_full_weapon_store_sends_the_exceed_notify() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let batch = items(&[(DULL_BLADE, 1), (UNCLASSIFIED, 1)]);
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::FAIL));
         assert!(exceed_notifies(&mut harness).is_empty());
     }
 
