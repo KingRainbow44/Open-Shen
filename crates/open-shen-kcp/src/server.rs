@@ -1027,7 +1027,11 @@ mod tests {
         assert_eq!(harness.rejected(Rejection::CheckCode), 1);
         assert!(segments(&harness.transmits()).is_empty());
         assert_eq!(harness.events().len(), 1);
-        harness.deliver(20, A, &datagrams);
+        let mut resent = Vec::new();
+        client.update(200, &mut |datagram| resent.push(datagram.to_vec()));
+        assert_eq!(resent[0][28..], datagrams[0][28..]);
+        assert_ne!(resent, datagrams);
+        harness.deliver(200, A, &resent);
         let message = KcpEvent::Message {
             conv,
             message: b"hello".to_vec(),
