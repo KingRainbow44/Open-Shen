@@ -94,7 +94,7 @@ pub async fn run(
         driver,
         peaks: Peaks::default(),
     });
-    // A thread, not a task: a blocked stdin read would hold up the runtime's exit.
+    // A thread: a blocked read stalls exit. Run in the background on a tty, SIGTTIN stops the gate.
     std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
     serve(shared, accepted, udp, stop_udp, shutdown).await
