@@ -62,6 +62,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .map(|proud| proud.0)
             .collect(),
         equip_guid_list: worn(world, avatar)
+            .filter(|item| world.get::<EquipSummary>(*item).is_some())
             .filter_map(|item| world.get::<ObjectGuid>(item))
             .map(|guid| guid.0.0)
             .collect(),
@@ -173,11 +174,12 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use open_shen_protobuf::Message;
-    use open_shen_types::{AvatarId, FightProp, Guid};
+    use open_shen_types::{AvatarId, FightProp, Guid, ItemId};
 
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
     use crate::basic::testing::{DULL_BLADE, Harness, NOW, OTHER_AVATAR, TRAVELER_HP, UID};
+    use crate::item::Weapon;
     use crate::proto::AvatarCompBin;
 
     fn obtain_other(harness: &mut Harness) -> Entity {
@@ -281,6 +283,28 @@ mod tests {
         assert_eq!(energy, 60.0);
         let attack = info.fight_prop_map[&FightProp::CurAttack.code()];
         assert!((attack - (17.808 + 23.245)).abs() < 1e-4, "{attack}");
+    }
+
+    #[test]
+    fn a_worn_weapon_missing_from_the_pack_is_left_out_of_both_avatar_protos() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let weapon = harness.world.get::<Equipment>(avatar).unwrap().weapon;
+        let weapon = weapon.unwrap();
+        let mut unknown = *harness.world.get::<Weapon>(weapon).unwrap();
+        unknown.item_id = ItemId(42);
+        harness.world.entity_mut(weapon).insert(unknown);
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        let avatar = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        assert!(world.get::<Equipment>(avatar).unwrap().weapon.is_some());
+        let info = avatar_info(world, avatar).unwrap();
+        assert!(info.equip_guid_list.is_empty());
+        let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.weapon, None);
+        assert!(scene.equip_id_list.is_empty());
     }
 
     #[test]
