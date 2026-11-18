@@ -683,8 +683,8 @@ pub enum DbgateError {
 
 `run`:
 
-1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30 (human: 30 stays,
-   another job raises the transport payload limit for the load route), `first_uid > 0`,
+1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30 (human: 30 stays;
+   011 raised the broker's one payload cap, every route's, to 10 MiB), `first_uid > 0`,
    `delete_grace_secs > 0`; `ConfigError::Invalid`).
 2. `Store::connect` (migrates; an unknown newer migration stops the process, 014).
 3. Start `Lanes` and the purge task, then `serve` every subject above with the dbgate queue group,
@@ -744,7 +744,7 @@ Unit tests:
 - `lanes.rs` supersede: `an_older_queued_save_is_superseded_by_a_newer_one`,
   `the_newest_save_is_never_superseded`, `finishing_an_old_version_keeps_the_newer_entry`.
 - `paging.rs`: `a_full_page_points_at_its_last_block`, `a_short_page_ends_the_paging`,
-  `a_page_of_sixteen_maximum_blocks_fits_under_the_broker_cap`.
+  `a_page_of_the_largest_block_page_fits_under_the_broker_cap` (`MAX_BLOCK_PAGE`, 30).
 
 Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 
@@ -856,12 +856,12 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   presence, drain and the metrics.
 - [x] `load_config` and the three-line `main.rs` (022).
 - [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
-- [ ] `paging.rs`: the cap test builds a full page of `MAX_BLOCK_PAGE` (30) blocks instead of
+- [x] `paging.rs`: the cap test builds a full page of `MAX_BLOCK_PAGE` (30) blocks instead of
   16, so it pins the 10 MiB default from this side too. Dbgate passes nothing new: the default
   `max_payload_bytes` carries the raise.
 - [x] Human answers: a refused reactivate answers `ACCOUNT_NOT_EXIST`; a trim past the last
   issued seq is refused (its `FAIL` retcode is the agent's choice, open question 1); `block_page`
-  keeps 30 while the load route's payload limit is raised elsewhere.
+  keeps 30 and 011 raises the broker's payload cap to 10 MiB.
 
 ## Open questions
 
@@ -911,3 +911,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   10 s instead of retrying forever. The checklist marks the trim's `FAIL` as the agent's choice,
   and the 14:39:52 questions on `ops` visibility and the `lanes` ceiling are open questions 2
   and 3. No new in-game checks.
+- [11-17-2026] (22:02:06) Post-merge cleanup: the transport fit test named at
+  20:15:37 is gone (011 dropped its `open-shen-data` dev-dependency); `paging.rs`'s
+  `a_page_of_the_largest_block_page_fits_under_the_broker_cap` now pins a full page of
+  `MAX_BLOCK_PAGE` (30) blocks under the 10 MiB default, and fails against the old 8 MiB. The
+  "load route" wording now says the raise is the broker's one cap for every route. No new
+  in-game checks.
