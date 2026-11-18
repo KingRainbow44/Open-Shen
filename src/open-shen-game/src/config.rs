@@ -5,6 +5,7 @@ use open_shen_lua::VmLimits;
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::tunnel::TunnelListenConfig;
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 use crate::runtime::RuntimeConfig;
 
@@ -381,12 +382,22 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     let at_least_one = [
         ("inbox_capacity", runtime.inbox_capacity as u64),
         ("idle_unload_ms", runtime.idle_unload_ms),
+        ("home_idle_unload_ms", runtime.home_idle_unload_ms),
         ("panic_limit", u64::from(runtime.panic_limit)),
+        ("panic_window_ms", runtime.panic_window_ms),
         ("max_signals", u64::from(runtime.max_signals)),
         ("max_rounds", u64::from(runtime.max_rounds)),
     ];
     if let Some((key, _)) = at_least_one.into_iter().find(|&(_, value)| value == 0) {
         return Err(invalid_runtime(key, "must be at least 1".into()));
+    }
+    if runtime.inbox_capacity > Semaphore::MAX_PERMITS {
+        let detail = format!(
+            "{} is above {}",
+            runtime.inbox_capacity,
+            Semaphore::MAX_PERMITS
+        );
+        return Err(invalid_runtime("inbox_capacity", detail));
     }
     let resources = doc.section("resources")?;
     Ok(GameConfig { game, resources })
@@ -475,8 +486,32 @@ mod tests {
     }
 
     #[test]
+    fn an_inbox_capacity_above_the_channel_limit_is_a_config_error() {
+        let text = format!("[game.runtime]\ninbox_capacity = {}\n", i64::MAX);
+        let error = load(&text).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ConfigError::Invalid {
+                    key: "inbox_capacity",
+                    ..
+                }
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_zero_unload_delay_panic_limit_or_settle_limit_is_a_config_error() {
-        for key in ["idle_unload_ms", "panic_limit", "max_signals", "max_rounds"] {
+        let keys = [
+            "idle_unload_ms",
+            "home_idle_unload_ms",
+            "panic_limit",
+            "panic_window_ms",
+            "max_signals",
+            "max_rounds",
+        ];
+        for key in keys {
             let error = load(&format!("[game.runtime]\n{key} = 0\n")).unwrap_err();
             assert!(
                 matches!(error, ConfigError::Invalid { key: found, .. } if found == key),
