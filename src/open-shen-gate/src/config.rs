@@ -192,6 +192,19 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
     if config.kcp.mtu <= MAX_KCP_HEADER {
         return Err(("kcp", format!("mtu must be over {MAX_KCP_HEADER}")));
     }
+    // KCP keeps one slot of the window free, so 1 leaves no room for a message.
+    if config.kcp.receive_window < 2 {
+        return Err(("kcp", "receive_window must be at least 2".into()));
+    }
+    if config.limits.window_ms == 0 {
+        return Err(("limits", "window_ms of 0 turns the rate limit off".into()));
+    }
+    if config.limits.packets_per_window == 0 {
+        return Err((
+            "limits",
+            "packets_per_window of 0 closes every session".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -351,6 +364,16 @@ mod tests {
         assert!(load("advertise_domain = \"gate example\"").is_err());
         assert!(load("advertise_domain = \"\"").is_err());
         assert!(load("advertise_domain = \"gate-1.example_org\"").is_ok());
+    }
+
+    #[test]
+    fn limits_that_switch_the_rate_or_the_window_off_are_refused() {
+        assert!(load("[gate.limits]\nwindow_ms = 0").is_err());
+        assert!(load("[gate.limits]\npackets_per_window = 0").is_err());
+        assert!(load("[gate.kcp]\nreceive_window = 0").is_err());
+        assert!(load("[gate.kcp]\nreceive_window = 1").is_err());
+        assert!(load("[gate.kcp]\nreceive_window = 2").is_ok());
+        assert!(load("[gate.limits]\nwindow_ms = 1\npackets_per_window = 1").is_ok());
     }
 
     #[test]
