@@ -10,6 +10,7 @@ pub mod ping;
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use metrics::{Unit, describe_counter, describe_gauge, gauge};
@@ -156,7 +157,9 @@ pub struct LoginService {
     pub waits: SaveWaitCache,
     attempts: Mutex<HashMap<SessionKey, Attempt>>,
     uid_locks: Mutex<HashMap<Uid, Arc<tokio::sync::Mutex<()>>>>,
-    holds: Mutex<HashMap<Uid, AbortHandle>>,
+    /// Each hold's id, so a grace expiry already queued on the world ends only its own hold.
+    holds: Mutex<HashMap<Uid, (u64, AbortHandle)>>,
+    next_hold: AtomicU64,
     tasks: TaskTracker,
     stopping: CancellationToken,
 }
@@ -170,6 +173,7 @@ impl LoginService {
             attempts: Mutex::default(),
             uid_locks: Mutex::default(),
             holds: Mutex::default(),
+            next_hold: AtomicU64::new(0),
             tasks: TaskTracker::new(),
             stopping: CancellationToken::new(),
         }
@@ -196,7 +200,7 @@ impl LoginService {
             lock(&attempt.reason).get_or_insert(CloseReason::ServerShutdown);
             attempt.closed.cancel();
         }
-        for (_, hold) in lock(&self.holds).drain() {
+        for (_, (_, hold)) in lock(&self.holds).drain() {
             hold.abort();
         }
         self.tasks.close();
@@ -234,24 +238,38 @@ impl LoginService {
     }
 
     /// Logs the player out of `world` once the reconnect grace passes, unless a login rebinds.
-    pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) {
+    pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) -> u64 {
         let grace = self.config.reconnect_grace();
+        let id = self.next_hold.fetch_add(1, Ordering::Relaxed);
         let handle = self.tasks.spawn(async move {
             tokio::time::sleep(grace).await;
             let leave = move |cx: &mut crate::runtime::WorldCx<'_>| {
-                crate::save::leave_world(cx, uid, crate::save::LeaveReason::GraceExpired);
+                if cx.env().login.end_hold(uid, id) {
+                    crate::save::leave_world(cx, uid, crate::save::LeaveReason::GraceExpired);
+                }
             };
             if let Err(error) = world.run(leave).await {
                 debug!("logging out held player {} failed: {error}", uid.0);
             }
         });
-        if let Some(old) = lock(&self.holds).insert(uid, handle.abort_handle()) {
+        if let Some((_, old)) = lock(&self.holds).insert(uid, (id, handle.abort_handle())) {
             old.abort();
         }
+        id
+    }
+
+    /// True when hold `id` was still the uid's; it is over either way.
+    fn end_hold(&self, uid: Uid, id: u64) -> bool {
+        let mut holds = lock(&self.holds);
+        if holds.get(&uid).is_none_or(|&(held, _)| held != id) {
+            return false;
+        }
+        holds.remove(&uid);
+        true
     }
 
     pub(crate) fn cancel_hold(&self, uid: Uid) {
-        if let Some(hold) = lock(&self.holds).remove(&uid) {
+        if let Some((_, hold)) = lock(&self.holds).remove(&uid) {
             hold.abort();
         }
     }
@@ -409,6 +427,18 @@ mod tests {
                 .is_some()
         );
         assert!(env.login.locator.is_empty());
+        env.shutdown.cancel();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_the_latest_hold_of_a_uid_can_end_it() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let stale = env.login.hold(Uid(10001), world.clone());
+        let current = env.login.hold(Uid(10001), world);
+        assert!(!env.login.end_hold(Uid(10001), stale));
+        assert!(env.login.end_hold(Uid(10001), current));
+        assert!(!env.login.end_hold(Uid(10001), current));
         env.shutdown.cancel();
     }
 }
