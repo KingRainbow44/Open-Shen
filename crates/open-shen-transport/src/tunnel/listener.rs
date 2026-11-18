@@ -314,7 +314,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
 
 async fn handshake(
     accepted: Accepted,
-    _slot: OwnedSemaphorePermit,
+    slot: OwnedSemaphorePermit,
     shared: Arc<Shared>,
     tunnels: mpsc::Sender<Tunnel>,
 ) {
@@ -334,6 +334,7 @@ async fn handshake(
         Ok::<_, TunnelError>(Some((handshake, peer)))
     })
     .await;
+    drop(slot);
     let (handshake, peer) = match greeted {
         Ok(Ok(Some(greeted))) => greeted,
         Ok(Ok(None)) => {
@@ -486,6 +487,21 @@ mod tests {
         let reply = open(&gate, PROTOCOL_VERSION).await;
         let (_stream, answer) = hello(&bus, &reply, gate.identity()).await;
         assert!(is_hello_ok(&answer));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_finished_handshake_frees_its_slot_before_the_game_takes_the_tunnel() {
+        let bus = InProcessBus::new();
+        let _listener = capped_listener(&bus).await;
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let mut streams = Vec::new();
+
+        for dialed in 0..ACCEPTED_CAPACITY + 2 {
+            let reply = open(&gate, PROTOCOL_VERSION).await;
+            let (stream, answer) = hello(&bus, &reply, gate.identity()).await;
+            assert!(is_hello_ok(&answer), "dialer {dialed} was refused");
+            streams.push(stream);
+        }
     }
 
     #[tokio::test]
