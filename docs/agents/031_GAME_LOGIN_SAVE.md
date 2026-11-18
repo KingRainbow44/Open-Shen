@@ -402,6 +402,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 5900 | Fishing | `PlayerFishingDataNotify` | 069 |
 | 6700 | AranaraCollection | `AranaraCollectionDataNotify` | 069 |
 | 6800 | GCG | `GCGBasicDataNotify` and the rest of 074's list, then `GCGGameBriefDataNotify` if a duel is active | 074 |
+| 6900 | none (post-3.4) | the tribe data notify, once recovered | 069 |
 
 Constants for these ranks live in `burst.rs` as `pub const RANK_*: LoginRank`. Milestone 1 needs
 only ranks 100, 400, 500 and 600. Messages the 7.2 client expects that the base schema lacks
