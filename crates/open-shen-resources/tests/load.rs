@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, Lang, NameKind, NameMatch, PackDir, PackError, PathHash, ResourcePack, ResourcesConfig,
-    ScenePointKind,
+    Area, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash, ResourcePack,
+    ResourcesConfig, ScenePointKind,
 };
-use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
+use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, RewardId, SceneId};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -195,6 +195,42 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         NameMatch::One(10000901)
     );
     assert_eq!(resources.path_hashes().len(), 2);
+    assert_fixture_player_rows(resources);
+}
+
+fn assert_fixture_player_rows(resources: &ResourcePack) {
+    let avatar = resources.avatar();
+    assert_eq!(
+        avatar.player_levels.get(2).unwrap().reward_id,
+        RewardId(200002)
+    );
+    let opened = avatar.open_states.get(1).unwrap();
+    assert!(opened.default_state && opened.cond.is_empty());
+    let by_level = avatar.open_states.get(2).unwrap();
+    assert!(by_level.allow_client_open);
+    assert_eq!(by_level.cond.len(), 1);
+    assert_eq!(by_level.cond[0].cond_type, OpenStateCondType::PlayerLevel);
+    assert_eq!(
+        avatar.level_locks.get(0).unwrap().player_level_upper_limit,
+        2
+    );
+    assert_eq!(
+        avatar.level_locks.get(2).unwrap().unlock_main_quest_id,
+        MainQuestId(901)
+    );
+    assert_eq!(
+        avatar.profile_pictures.get(1).unwrap().unlock_param,
+        10000901
+    );
+    let overflow = avatar.overflow_transforms.get(ItemId(102)).unwrap();
+    assert_eq!(
+        overflow.transform_results,
+        [ItemCount {
+            item: ItemId(202),
+            count: 10
+        }]
+    );
+    assert!(avatar.hero_entities.contains(AvatarId(10000901)));
 }
 
 #[test]
@@ -358,4 +394,59 @@ fn the_real_pack_loads_without_errors() {
         Some("BinOutput/Quest/7022.json")
     );
     assert!(!scripts.is_empty());
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_player_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let avatar = resources.avatar();
+    assert_eq!(avatar.player_levels.len(), 60);
+    assert_eq!(
+        avatar.player_levels.get(59).unwrap().reward_id,
+        RewardId(200059)
+    );
+    assert_eq!(avatar.player_levels.get(1).unwrap().reward_id, RewardId(0));
+    assert_eq!(avatar.open_states.len(), 710);
+    let with_conds = avatar.open_states.iter().filter(|row| !row.cond.is_empty());
+    assert_eq!(with_conds.count(), 154);
+    assert!(avatar.open_states.get(3).unwrap().default_state);
+    let quest_gated = avatar.open_states.get(31).unwrap();
+    assert_eq!(quest_gated.cond.len(), 1);
+    assert_eq!(quest_gated.cond[0].cond_type, OpenStateCondType::Quest);
+    assert_eq!(quest_gated.cond[0].param, 2010001);
+    assert!(avatar.open_states.get(1).unwrap().allow_client_open);
+    assert_eq!(avatar.level_locks.len(), 10);
+    assert_eq!(
+        avatar.level_locks.get(0).unwrap().player_level_upper_limit,
+        20
+    );
+    let world_level_7 = avatar.level_locks.get(7).unwrap();
+    assert_eq!(world_level_7.player_level_upper_limit, 55);
+    assert_eq!(world_level_7.unlock_player_level, 50);
+    assert_eq!(world_level_7.unlock_main_quest_id, MainQuestId(25011));
+    assert_eq!(avatar.profile_pictures.len(), 191);
+    assert_eq!(
+        avatar.profile_pictures.get(11).unwrap().unlock_param,
+        200501
+    );
+    let overflow = avatar.overflow_transforms.get(ItemId(102)).unwrap();
+    assert_eq!(overflow.transform_base_count, 1);
+    assert_eq!(
+        overflow.transform_results,
+        [ItemCount {
+            item: ItemId(202),
+            count: 10
+        }]
+    );
+    let heroes: Vec<AvatarId> = avatar
+        .hero_entities
+        .iter()
+        .map(|row| row.avatar_id)
+        .collect();
+    assert_eq!(heroes, [AvatarId(10000005), AvatarId(10000007)]);
 }

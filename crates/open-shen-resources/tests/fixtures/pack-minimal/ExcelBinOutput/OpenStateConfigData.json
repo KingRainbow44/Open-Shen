@@ -1,1 +1,8 @@
-[{ "id": 1, "defaultState": true }, { "id": 2 }]
+[
+  { "id": 1, "defaultState": true, "cond": [{}, {}] },
+  {
+    "id": 2,
+    "allowClientOpen": true,
+    "cond": [{ "condType": "OPEN_STATE_COND_PLAYER_LEVEL", "param": 2 }, {}]
+  }
+]

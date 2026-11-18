@@ -11,7 +11,10 @@ use crate::excel::avatar::{
     AvatarSkillRow,
 };
 use crate::excel::item::ConstValues;
-use crate::excel::player::{OpenStateRow, PlayerLevelRow};
+use crate::excel::player::{
+    AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
+    PlayerLevelRow, ProfilePictureRow,
+};
 use crate::excel::scene::SceneRow;
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -78,6 +81,10 @@ const AVATAR_CURVE_EXCEL: &str = "ExcelBinOutput/AvatarCurveExcelConfigData.json
 const AVATAR_PROMOTE_EXCEL: &str = "ExcelBinOutput/AvatarPromoteExcelConfigData.json";
 const PLAYER_LEVEL_EXCEL: &str = "ExcelBinOutput/PlayerLevelExcelConfigData.json";
 const OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OpenStateConfigData.json";
+const PLAYER_LEVEL_LOCK_EXCEL: &str = "ExcelBinOutput/PlayerLevelLockExcelConfigData.json";
+const PROFILE_PICTURE_EXCEL: &str = "ExcelBinOutput/ProfilePictureExcelConfigData.json";
+const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelConfigData.json";
+const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
@@ -98,6 +105,13 @@ pub struct AvatarTables {
     pub player_levels: Table<PlayerLevelRow>,
     pub open_states: Table<OpenStateRow>,
     pub costumes: Table<AvatarCostumeRow>,
+    /// Keyed by world level, 0 included.
+    pub level_locks: Table<LevelLockRow>,
+    pub profile_pictures: Table<ProfilePictureRow>,
+    /// Keyed by the item whose overflow it converts.
+    pub overflow_transforms: Table<OverflowTransformRow>,
+    /// The two main character avatars a new player picks between.
+    pub hero_entities: Table<AvatarHeroEntityRow>,
 }
 
 #[derive(Debug, Default)]
@@ -184,6 +198,13 @@ const AVATAR_UNKNOWN: &[UnknownField<AvatarRow>] = &[
 const AVATAR_PROMOTE_UNKNOWN: &[UnknownField<AvatarPromoteRow>] =
     &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
 
+const OPEN_STATE_UNKNOWN: &[UnknownField<OpenStateRow>] = &[("cond.condType", |row| {
+    row.cond
+        .iter()
+        .filter(|cond| cond.cond_type == OpenStateCondType::Unknown)
+        .count()
+})];
+
 const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
     row.weapon_prop
         .iter()
@@ -201,6 +222,8 @@ impl AvatarTables {
         warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN);
         let promotes: Vec<AvatarPromoteRow> = load.rows(AVATAR_PROMOTE_EXCEL);
         warn_unknown(AVATAR_PROMOTE_EXCEL, &promotes, AVATAR_PROMOTE_UNKNOWN);
+        let open_states: Vec<OpenStateRow> = load.rows(OPEN_STATE_EXCEL);
+        warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN);
         let tables = Self {
             avatars: load.table(AVATAR_EXCEL, avatars),
             skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
@@ -208,8 +231,12 @@ impl AvatarTables {
             curves: load.read_table(AVATAR_CURVE_EXCEL),
             promotes: MultiTable::from_rows(AVATAR_PROMOTE_EXCEL, promotes),
             player_levels: load.read_table(PLAYER_LEVEL_EXCEL),
-            open_states: load.read_table(OPEN_STATE_EXCEL),
+            open_states: load.table(OPEN_STATE_EXCEL, open_states),
             costumes: load.read_table(AVATAR_COSTUME_EXCEL),
+            level_locks: load.read_table(PLAYER_LEVEL_LOCK_EXCEL),
+            profile_pictures: load.read_table(PROFILE_PICTURE_EXCEL),
+            overflow_transforms: load.read_table(OVERFLOW_TRANSFORM_EXCEL),
+            hero_entities: load.read_table(AVATAR_HERO_ENTITY_EXCEL),
         };
         load.finish(tables)
     }
@@ -224,6 +251,10 @@ impl AvatarTables {
             self.player_levels.len(),
             self.open_states.len(),
             self.costumes.len(),
+            self.level_locks.len(),
+            self.profile_pictures.len(),
+            self.overflow_transforms.len(),
+            self.hero_entities.len(),
         ]
     }
 }
@@ -339,6 +370,15 @@ mod tests {
                 AVATAR_PROMOTE_UNKNOWN
             ),
             [("addProps.propType", 2)]
+        );
+        let open_states: Vec<OpenStateRow> = parse(
+            r#"[{"id": 1, "cond": [{"condType": "OPEN_STATE_COND_NEW"}, {},
+                                   {"condType": "OPEN_STATE_COND_QUEST"}]},
+                {"id": 2, "cond": [{"condType": "OPEN_STATE_COND_ALSO_NEW"}]}]"#,
+        );
+        assert_eq!(
+            warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN),
+            [("cond.condType", 2)]
         );
         assert_eq!(
             warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN),
