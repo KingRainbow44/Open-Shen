@@ -13,8 +13,9 @@ restoring roots from an envelope and moving a player out of a world.
 - `load.rs`: `LoadCx` (`object`, `claim`, `link`), `LinkSlot`, `WorldRole`, `restore_player`,
   `restore_into`; guid fix-up, a dangling link restarts the restore once on a fresh root (the
   link dropped, or its slot and guid kept for `SaveCx::unresolved` while a part is not loaded;
-  dangling again breaks the claim rule and treats the object as gone), unclaimed objects
-  despawned, or kept `Disabled` while a part is not loaded, atomic restore.
+  dangling again breaks the claim rule and treats the object as gone, objects nested under it
+  moved back under the root), unclaimed objects despawned, or kept `Disabled` while a part is not
+  loaded, atomic restore.
   - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out,
     then log in alone; the team change and the new avatar are both kept.
 - `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
