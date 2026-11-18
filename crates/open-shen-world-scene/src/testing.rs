@@ -18,7 +18,9 @@ use open_shen_types::{AvatarId, ClientSeq, EntityCategory, Guid, SceneId, Uid, U
 use crate::authority::AuthorityRule;
 use crate::enter::ScenePresence;
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
-use crate::events::{GameHourPassed, GameTimeChanged, LeftQuestSceneRange, SpeedKick};
+use crate::events::{
+    GameHourPassed, GameTimeChanged, LeftQuestSceneRange, SpeedKick, WorldFullKick,
+};
 use crate::ids::InScene;
 use crate::kind::SceneKind;
 use crate::location::PlayerLocation;
@@ -54,6 +56,7 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<GameHourPassed>);
         r.on_event(record::<LeftQuestSceneRange>);
         r.on_event(record::<SpeedKick>);
+        r.on_event(record::<WorldFullKick>);
     },
 };
 

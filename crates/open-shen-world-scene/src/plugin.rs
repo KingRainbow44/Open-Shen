@@ -7,6 +7,7 @@ use tracing::warn;
 
 use crate::authority::refresh_authority;
 use crate::config::WorldSceneConfig;
+use crate::events::WorldFullKick;
 use crate::ids::EntityIndex;
 use crate::info::{InfoHooks, sync_avatar_look};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
@@ -93,6 +94,9 @@ fn init(world: &mut World, init: &WorldInit) {
 fn on_spawned(world: &mut World, player: Entity) {
     if let Err(error) = assign_peer(world, player) {
         warn!("no peer for {player}: {error}");
+        if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+            emit(world, WorldFullKick { uid });
+        }
     }
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {

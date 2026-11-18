@@ -75,6 +75,7 @@ fn peer_slot(peer: PeerId) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::WorldFullKick;
     use crate::testing;
 
     #[test]
@@ -102,6 +103,19 @@ mod tests {
             Err(SceneError::WorldFull)
         ));
         assert!(harness.world.get::<Peer>(fifth).is_none());
+    }
+
+    #[test]
+    fn a_fifth_player_spawned_into_the_world_is_kicked() {
+        let mut harness = testing::harness();
+        for uid in [20, 30, 40, 50] {
+            harness.add_player(Uid(uid));
+        }
+        harness.settle();
+        assert_eq!(
+            harness.events::<WorldFullKick>(),
+            [WorldFullKick { uid: Uid(50) }]
+        );
     }
 
     #[test]

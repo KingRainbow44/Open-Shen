@@ -32,3 +32,11 @@ pub struct SpeedKick {
 }
 
 impl Event for SpeedKick {}
+
+/// A player spawned into a world whose four peers are taken; the game kicks the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldFullKick {
+    pub uid: Uid,
+}
+
+impl Event for WorldFullKick {}
