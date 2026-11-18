@@ -393,7 +393,8 @@ cross-server" asks for.
   `name:port` (letters, digits, `-`, `.`, `_`), and `load` a
   `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
   through the `watch` channel whenever a session opens or closes. Dispatch sends an IP literal
-  as `gateserver_ip` and a name as `gateserver_domain_name`, whichever key held it (025).
+  as `gateserver_ip` and anything else as `gateserver_domain_name`, by the address alone, not
+  by which key held it (025).
   `PresenceEvent::Superseded`: `error!` and shut the gate down (028).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
