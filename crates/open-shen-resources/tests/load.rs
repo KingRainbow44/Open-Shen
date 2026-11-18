@@ -665,6 +665,36 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
 
 #[test]
 #[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_gadget_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Gadget]).unwrap();
+
+    let gadget = resources.gadget();
+    assert_eq!(gadget.gadgets.len(), 31682);
+    assert_eq!(
+        gadget.gadgets.get(GadgetId(70210101)).unwrap().gadget_type,
+        "Chest"
+    );
+    let half_remote = gadget
+        .gadgets
+        .iter()
+        .filter(|row| row.vision_level == "VISION_LEVEL_HALF_REMOTE");
+    assert_eq!(half_remote.count(), 64);
+    assert_eq!(gadget.gathers.len(), 763);
+    let flower = gadget.gathers.get(1001).unwrap();
+    assert_eq!(flower.gadget_id, GadgetId(70520001));
+    assert!(flower.init_disable_interact);
+    assert_eq!(gadget.interacts.len(), 370);
+    assert_eq!(
+        gadget.interacts.get(1).unwrap().action_list[0].param,
+        [201, 0]
+    );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
     let config = ResourcesConfig { path: pack.into() };

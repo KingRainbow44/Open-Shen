@@ -10,6 +10,7 @@ use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
+use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::ConstValues;
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
@@ -94,6 +95,9 @@ const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.js
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
+const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
+const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
+const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
@@ -138,6 +142,13 @@ pub struct WeaponTables {
 #[derive(Debug, Default)]
 pub struct ItemTables {
     pub const_values: ConstValues,
+}
+
+#[derive(Debug, Default)]
+pub struct GadgetTables {
+    pub gadgets: Table<GadgetRow>,
+    pub gathers: Table<GatherRow>,
+    pub interacts: Table<GadgetInteractRow>,
 }
 
 #[derive(Debug, Default)]
@@ -337,6 +348,22 @@ impl ItemTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.const_values.len()]
+    }
+}
+
+impl GadgetTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            gadgets: load.read_table(GADGET_EXCEL),
+            gathers: load.read_table(GATHER_EXCEL),
+            interacts: load.read_table(GADGET_INTERACT_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.gadgets.len(), self.gathers.len(), self.interacts.len()]
     }
 }
 
