@@ -405,6 +405,15 @@ impl Gate {
         }
     }
 
+    /// `session` as a restarted gate's new tunnel opens it: the same key under another reader.
+    pub(crate) fn reused_session(&self, session: u32) -> SessionRef {
+        SessionRef {
+            key: self.key(session),
+            tunnel: self.tx.clone(),
+            reader: ReaderId::for_tests(),
+        }
+    }
+
     /// Opens `session` for `uid` with login epoch `epoch`, as a gate routing a login here.
     pub(crate) fn open_login(&self, session: u32, uid: u32, epoch: u64) {
         let open = TunnelSessionOpen {

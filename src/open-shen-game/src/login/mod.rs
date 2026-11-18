@@ -177,7 +177,8 @@ pub struct LoginService {
     pub config: LoginSaveConfig,
     pub locator: PlayerLocator,
     pub waits: SaveWaitCache,
-    attempts: Mutex<HashMap<SessionKey, Attempt>>,
+    /// Per session, not per key: a restarted gate reuses keys while a committed attempt loads.
+    attempts: Mutex<Vec<Attempt>>,
     uid_locks: Mutex<HashMap<Uid, Arc<tokio::sync::Mutex<()>>>>,
     /// Each hold's id, so a grace expiry already queued on the world ends only its own hold.
     holds: Mutex<HashMap<Uid, (u64, AbortHandle)>>,
@@ -218,7 +219,7 @@ impl LoginService {
     /// Refuses new logins, cancels those not yet committed and waits for every driver and hold.
     pub async fn stop(&self) {
         self.stopping.cancel();
-        for attempt in lock(&self.attempts).values() {
+        for attempt in lock(&self.attempts).iter() {
             lock(&attempt.reason).get_or_insert(CloseReason::ServerShutdown);
             attempt.closed.cancel();
         }
@@ -244,21 +245,15 @@ impl LoginService {
     /// Committed logins whose player is not in a world yet, as uid, epoch and session.
     pub(crate) fn committed_attempts(&self) -> Vec<(Uid, LoginEpoch, SessionRef)> {
         lock(&self.attempts)
-            .values()
+            .iter()
             .filter(|attempt| attempt.committed.load(Ordering::Relaxed))
             .map(|attempt| (attempt.uid, attempt.epoch, attempt.session.clone()))
             .collect()
     }
 
-    /// Only while the entry is still `session`'s; a newer session under the key keeps its own.
+    /// Only `session`'s; a newer session under the key keeps its own.
     fn forget_attempt(&self, session: &SessionRef) {
-        let mut attempts = lock(&self.attempts);
-        if attempts
-            .get(&session.key)
-            .is_some_and(|attempt| attempt.session.same_session(session))
-        {
-            attempts.remove(&session.key);
-        }
+        lock(&self.attempts).retain(|attempt| !attempt.session.same_session(session));
     }
 
     /// One login lock per uid, so two attempts for one player run one after the other.
@@ -309,7 +304,7 @@ impl LoginService {
     pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
         let attempts = lock(&self.attempts);
         let mut cancelled = false;
-        for attempt in attempts.values().filter(|attempt| attempt.uid == uid) {
+        for attempt in attempts.iter().filter(|attempt| attempt.uid == uid) {
             lock(&attempt.kick).get_or_insert(reason);
             lock(&attempt.reason).get_or_insert(reason);
             attempt.closed.cancel();
@@ -368,9 +363,14 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         kick: attempt.kick.clone(),
         committed: attempt.committed.clone(),
     };
-    if let Some(stale) = lock(&env.login.attempts).insert(attempt.session.key, attempt) {
+    let mut attempts = lock(&env.login.attempts);
+    for stale in attempts
+        .iter()
+        .filter(|stale| stale.session.key == attempt.session.key)
+    {
         stale.closed.cancel();
     }
+    attempts.push(attempt);
     let span = info_span!("login", uid = opened.uid.0);
     env.login.spawn(driver::drive(driven).instrument(span));
 }
@@ -378,7 +378,11 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
 /// Called for frames of a session whose route is `Login`; never awaits.
 pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet: Packet) {
     let attempts = lock(&env.login.attempts);
-    let Some(attempt) = attempts.get(&key) else {
+    let Some(attempt) = attempts
+        .iter()
+        .rev()
+        .find(|attempt| attempt.session.key == key)
+    else {
         return;
     };
     if attempt.frames.try_send((client_seq, packet)).is_err() {
@@ -392,8 +396,9 @@ pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet
 /// Called when a session whose route is `Login` closes; only the attempt `session` opened.
 pub fn on_session_closed(env: &RuntimeEnv, session: &SessionRef, reason: CloseReason) {
     let attempts = lock(&env.login.attempts);
-    if let Some(attempt) = attempts.get(&session.key)
-        && attempt.session.same_session(session)
+    if let Some(attempt) = attempts
+        .iter()
+        .find(|attempt| attempt.session.same_session(session))
     {
         lock(&attempt.reason).get_or_insert(reason);
         attempt.closed.cancel();
@@ -430,7 +435,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::testing::{big, empty_registry, env};
+    use crate::runtime::testing::{Harness, big, empty_registry, env, login_registry};
 
     #[tokio::test(start_paused = true)]
     async fn a_leaving_world_removes_only_its_own_locator_entry() {
@@ -474,5 +479,33 @@ mod tests {
         assert!(env.login.end_hold(Uid(10001), current));
         assert!(!env.login.end_hold(Uid(10001), current));
         env.shutdown.cancel();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_committed_attempt_stays_kickable_when_a_restarted_gate_reuses_its_key() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let _load = harness.dbgate.next_load().await;
+        let open = TunnelSessionOpen {
+            uid: 10002,
+            account_id: 10002,
+            login_epoch: 8,
+            ..TunnelSessionOpen::default()
+        };
+        on_session_open(&harness.env, harness.gate.reused_session(7), open);
+        let committed = harness.env.login.committed_attempts();
+        let committed: Vec<_> = committed
+            .iter()
+            .map(|(uid, epoch, _)| (*uid, epoch.get()))
+            .collect();
+        assert_eq!(committed, [(Uid(10001), 7)]);
+        assert_eq!(harness.env.login.load(), 2);
+        assert!(
+            harness
+                .env
+                .login
+                .cancel_attempts(Uid(10001), CloseReason::ServerKick)
+        );
     }
 }
