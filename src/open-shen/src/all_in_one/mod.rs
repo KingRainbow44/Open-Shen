@@ -447,14 +447,264 @@ async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identi
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::BackendConfig;
+    use std::sync::Mutex;
+
+    use open_shen_transport::{BackendConfig, Scope, ServerId};
 
     use super::*;
 
     const EXAMPLE: &str = include_str!("../../../../resources/open-shen.example.toml");
 
+    type Started = Arc<Mutex<Vec<(ServiceKind, Instant)>>>;
+
+    #[derive(Clone, Copy)]
+    enum Fake {
+        AnswersAfter(Duration),
+        Silent,
+    }
+
     fn doc(text: &str) -> ConfigDoc {
         ConfigDoc::from_parts(text, Vec::new()).unwrap()
+    }
+
+    fn in_process() -> BrokerConfig {
+        toml::from_str("kind = \"in_process\"").unwrap()
+    }
+
+    fn identity(kind: ServiceKind) -> Identity {
+        let scope = match kind.is_global() {
+            true => Scope::Global,
+            false => Scope::Region(Region::new("dev").unwrap()),
+        };
+        Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap()
+    }
+
+    /// Records when it starts, then pings, stays silent or fails as told.
+    fn fake(
+        bus: &InProcessBus,
+        started: &Started,
+        stage: Stage,
+        kind: ServiceKind,
+        fake: Fake,
+    ) -> Starting {
+        let identity = identity(kind);
+        let broker = Broker::in_process(bus, identity.clone(), &in_process());
+        let started = started.clone();
+        let run = move |token: CancellationToken| -> ServerFuture {
+            Box::pin(async move {
+                started.lock().unwrap().push((kind, Instant::now()));
+                match fake {
+                    Fake::AnswersAfter(delay) => {
+                        sleep(delay).await;
+                        let ping = broker.serve_ping(token.clone()).await?;
+                        token.cancelled().await;
+                        ping.await?;
+                    }
+                    Fake::Silent => token.cancelled().await,
+                }
+                Ok(())
+            })
+        };
+        Starting {
+            stage,
+            identity,
+            run: Box::new(run),
+        }
+    }
+
+    /// Every start since `from`, as offsets, in start order.
+    fn starts(started: &Started, from: Instant) -> Vec<(ServiceKind, Duration)> {
+        let started = started.lock().unwrap();
+        started
+            .iter()
+            .map(|(kind, at)| (*kind, *at - from))
+            .collect()
+    }
+
+    async fn stop(runner: StageRunner) {
+        let stopped = CancellationToken::new();
+        stopped.cancel();
+        runner.wait(stopped, Duration::from_secs(1)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stages_start_in_order_each_once_the_last_answers_its_ping() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Registry,
+                ServiceKind::Node,
+                Fake::AnswersAfter(Duration::from_secs(1)),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::Storage,
+                ServiceKind::Dbgate,
+                Fake::AnswersAfter(Duration::from_secs(2)),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::Edge,
+                ServiceKind::Gate,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert!(ready);
+        let starts = starts(&started, from);
+        let kinds: Vec<ServiceKind> = starts.iter().map(|(kind, _)| *kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                ServiceKind::Node,
+                ServiceKind::Dbgate,
+                ServiceKind::Game,
+                ServiceKind::Gate
+            ]
+        );
+        assert!(starts[1].1 >= Duration::from_secs(1), "{starts:?}");
+        assert!(starts[2].1 >= Duration::from_secs(3), "{starts:?}");
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_silent_past_the_deadline_stops_the_start() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Registry,
+                ServiceKind::Node,
+                Fake::Silent,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert!(!ready);
+        assert!(from.elapsed() >= READY_TIMEOUT);
+        assert_eq!(
+            starts(&started, from),
+            [(ServiceKind::Node, Duration::ZERO)]
+        );
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_shutdown_during_the_start_starts_no_later_stage() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Registry,
+                ServiceKind::Node,
+                Fake::Silent,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from, shutdown) =
+            (StageRunner::new(), Instant::now(), CancellationToken::new());
+        let signal = shutdown.clone();
+        tokio::spawn(async move {
+            sleep(Duration::from_secs(1)).await;
+            signal.cancel();
+        });
+
+        let ready = start_stages(&mut runner, &bus, &in_process(), servers, &shutdown).await;
+
+        assert!(ready);
+        assert!(from.elapsed() < READY_TIMEOUT);
+        assert_eq!(
+            starts(&started, from),
+            [(ServiceKind::Node, Duration::ZERO)]
+        );
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_global_server_counts_as_ready_without_a_ping() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Storage,
+                ServiceKind::Sdk,
+                Fake::Silent,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert!(ready);
+        let starts = starts(&started, from);
+        assert_eq!(
+            starts,
+            [
+                (ServiceKind::Sdk, Duration::ZERO),
+                (ServiceKind::Game, Duration::ZERO)
+            ]
+        );
+        stop(runner).await;
     }
 
     fn kinds(doc: &ConfigDoc) -> Vec<ServiceKind> {
