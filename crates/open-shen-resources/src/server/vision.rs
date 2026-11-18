@@ -41,6 +41,10 @@ impl VisionRows {
         self.by_level.get(level)
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &VisionRow> {
+        self.by_level.values()
+    }
+
     pub fn len(&self) -> usize {
         self.by_level.len()
     }
@@ -72,6 +76,18 @@ mod tests {
         let remote = rows.get("VISION_LEVEL_REMOTE").unwrap();
         assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
         assert_eq!(rows.get("VISION_LEVEL_SUPER"), None);
+    }
+
+    #[test]
+    fn vision_rows_iterate_every_level_including_unknown_names() {
+        let rows = rows(
+            r#"[{"level": "VISION_LEVEL_REMOTE", "gridWidth": 200, "range": 900},
+                {"level": "VISION_LEVEL_NORMLA", "gridWidth": 25, "range": 75}]"#,
+        )
+        .unwrap();
+
+        let levels: Vec<&str> = rows.iter().map(|row| row.level.as_str()).collect();
+        assert_eq!(levels, ["VISION_LEVEL_NORMLA", "VISION_LEVEL_REMOTE"]);
     }
 
     #[test]

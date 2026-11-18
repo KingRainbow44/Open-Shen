@@ -56,5 +56,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
   `read_scripts`, file reads and listings that refuse paths leaving the pack root.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
-  level name, read into `SceneTables::vision`; empty when the pack has none.
+  level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
+  none.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
