@@ -84,7 +84,7 @@ impl DownReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnnouncedPlayer {
     pub uid: Uid,
-    /// `Online` or `SaveWait`; `Offline` is skipped.
+    /// `Online` or `SaveWait`; `Offline` only moves the epoch clock.
     pub state: ReportedState,
     pub epoch: LoginEpoch,
     pub gate: Option<(ServerId, u32)>,
@@ -190,12 +190,13 @@ impl NodeStore {
         let limit = self.epochs.lead_limit();
         let (mut refused_players, mut refused_homes) = (0, 0);
         for player in players {
+            let observed = self.epochs.observe(player.epoch.get(), limit);
             let state = match player.state {
                 ReportedState::Online => PlayerState::Online,
                 ReportedState::SaveWait => PlayerState::SaveWait,
                 ReportedState::Offline => continue,
             };
-            if !self.epochs.observe(player.epoch.get(), limit) {
+            if !observed {
                 outcome.conflicting_players.push(player.uid);
                 refused_players += 1;
                 continue;
@@ -553,6 +554,31 @@ mod tests {
 
         assert_eq!(refused([0, 1]), (vec![Uid(8)], true));
         assert_eq!(refused([1, 0]), (vec![Uid(8)], true));
+    }
+
+    #[test]
+    fn reannounce_observes_offline_epochs_under_the_cap_and_nothing_else() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let far = store.epochs.lead_limit() + 10;
+        let offline = |uid, epoch| AnnouncedPlayer {
+            uid: Uid(uid),
+            state: ReportedState::Offline,
+            epoch: LoginEpoch::new(epoch).unwrap(),
+            gate: None,
+        };
+
+        let outcome = store.reannounce(
+            &sender(&game),
+            &[offline(7, 5_000_000), offline(8, far)],
+            &[],
+        );
+
+        assert_eq!(outcome, ReannounceOutcome::default());
+        assert!(store.locate(Uid(7)).is_none());
+        let next = store.epochs.issue();
+        assert!(next > 5_000_000 && next < far, "{next}");
     }
 
     #[test]
