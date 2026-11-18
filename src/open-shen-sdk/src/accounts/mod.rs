@@ -381,10 +381,11 @@ impl Accounts {
         self.store
             .set_account_ban(account, Some(until.stored()), reason)
             .await?;
-        self.revoke_tokens(account).await?;
+        // The ban is written, so games must still kick even when revoking failed.
+        let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
         self.notify(&row, AccountChange::Banned);
-        Ok(row)
+        revoked.map(|()| row)
     }
 
     /// Publishes nothing: no game has to act on an unban.
@@ -412,10 +413,10 @@ impl Accounts {
         self.store
             .mark_account_deleted(account, now, purge_after)
             .await?;
-        self.revoke_tokens(account).await?;
+        let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
         self.notify(&row, AccountChange::Deleted);
-        Ok(row)
+        revoked.map(|()| row)
     }
 
     /// Past the grace the account is as good as purged, even before the sweep reaches it.
