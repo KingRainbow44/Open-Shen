@@ -36,6 +36,10 @@ use self::hooks::InstallError;
 /// Set once in `init` before any hook exists; the hooks read it.
 static KEYS: OnceLock<PatchKeys> = OnceLock::new();
 
+const SUSPEND_PASSES: usize = 8;
+/// Room for every thread id, so the list does not grow once threads are suspended.
+const THREAD_ID_CAPACITY: usize = 1024;
+
 /// The client calls this as it loads the DLL in place of its own `Astrolabe.dll`.
 ///
 /// # Safety
@@ -137,7 +141,9 @@ fn fail(failures: &[InstallError], log_path: &Path) -> ! {
 fn exit_with_message(message: &str, log_path: &Path) -> ! {
     let text = wide(&format!("{message}\n\nLog: {}", log_path.display()));
     let caption = wide("Open Shen");
-    suspend_other_threads();
+    // SAFETY: no arguments, cannot fail.
+    let this_thread = unsafe { GetCurrentThreadId() };
+    suspend_other_threads([this_thread]);
     // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call.
     unsafe {
         MessageBoxW(
@@ -154,14 +160,28 @@ fn exit_with_message(message: &str, log_path: &Path) -> ! {
 }
 
 /// Best effort: a thread that cannot be opened or suspended keeps running.
-fn suspend_other_threads() {
+fn suspend_other_threads(spared: impl IntoIterator<Item = u32>) {
+    let mut seen = Vec::with_capacity(THREAD_ID_CAPACITY);
+    seen.extend(spared);
+    // A thread not yet suspended can start another after the snapshot, so look again.
+    for _ in 0..SUSPEND_PASSES {
+        let before = seen.len();
+        suspend_unseen(&mut seen);
+        if seen.len() == before {
+            return;
+        }
+    }
+}
+
+/// Suspends every thread of this process missing from `seen`, and adds it there.
+fn suspend_unseen(seen: &mut Vec<u32>) {
     // SAFETY: plain snapshot request; the handle is checked before use.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
         return;
     }
     // SAFETY: no arguments, cannot fail.
-    let (process, this_thread) = unsafe { (GetCurrentProcessId(), GetCurrentThreadId()) };
+    let process = unsafe { GetCurrentProcessId() };
     let mut entry = THREADENTRY32 {
         dwSize: size_of::<THREADENTRY32>() as u32,
         ..Default::default()
@@ -169,7 +189,8 @@ fn suspend_other_threads() {
     // SAFETY: `snapshot` is live and `entry.dwSize` is set.
     let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
     while more {
-        if entry.th32OwnerProcessID == process && entry.th32ThreadID != this_thread {
+        if entry.th32OwnerProcessID == process && !seen.contains(&entry.th32ThreadID) {
+            seen.push(entry.th32ThreadID);
             // SAFETY: a thread id from the snapshot; a null handle is checked.
             let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
             if !thread.is_null() {
