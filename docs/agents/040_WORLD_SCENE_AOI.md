@@ -745,3 +745,7 @@ None.
   `rect_diff` (no caller), the `/metrics` export of `AoiStats` (030). Deviations: `LoadAnchor`
   drops `cells`, which nothing reads; a view with no current avatar in its scene sees only
   `Always` entities; relocation runs in idle scenes too.
+- [11-18-2026] (12:13:57) Review fixes on `feat/world-scene-enter`: a sight group's members are
+  re-checked when their owner's visibility changes or it spawns or despawns; an entity leaving its
+  scene forgets its room; a switch in a room scene puts the new avatar in the old one's room; the
+  eye comes from the placed `CurrentAvatar`, not `ActiveTeam.current`.

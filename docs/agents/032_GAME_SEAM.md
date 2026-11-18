@@ -1130,3 +1130,7 @@ None.
 - [11-18-2026] (04:02:58) From 039 (world-scene time): `time::set_game_time` now returns `()` and
   does nothing while the game time is locked; `force_set_game_time` ignores the lock (official
   `setGameTime` and `forceSetGameTime`).
+- [11-18-2026] (12:13:57) From 041 (world-scene enter): any login needs `SceneLayouts`, not only
+  the bounds check: a fresh account resumes at scene 3's born point, and without that scene's
+  layout `begin_login_enter` answers `NOT_FOUND_CONFIG`. `begin_transfer` now spawns the
+  destination scene and can answer its scene error's retcode.

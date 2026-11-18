@@ -1239,3 +1239,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   avatar, which left `REPEAT_SET_PLAYER_BORN_DATA` unreachable; such a player reaches step 2, whose
   first check answers 116 as official `onSetPlayerBornDataReq` does, and step 2 lists the checks
   in that official order.
+- [11-18-2026] (12:13:57) From 041 (world-scene enter): `LoginEnter` is now `{ kind }` only;
+  `FirstEnter` is gone, since `is_first_login_enter_scene` follows official `!old_token` (the
+  first entry since the player was loaded). A `LoginEnterKind::Relogin` replaces an unfinished
+  entry instead of answering `IN_TRANSFER`, so a rebind mid-loading starts a new handshake.

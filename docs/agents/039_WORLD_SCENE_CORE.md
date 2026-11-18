@@ -104,7 +104,8 @@ crates/open-shen-world-scene/
   src/events.rs       every event this crate emits (039, 040, 041)
   src/kind.rs         SceneKind, kind markers, SceneLifetime
   src/world.rs        WorldState, WorldMode, OwnedWorld, OwnedScene, WorldRoot
-  src/scene.rs        SceneRoot, SceneIndex, SceneLayout(s), get_or_spawn_scene, players_in_scene
+  src/scene.rs        SceneRoot, SceneStamp, SceneIndex, SceneLayout(s), get_or_spawn_scene,
+                      players_in_scene
   src/ids.rs          EntityIdAlloc, InScene, EntityIndex, entity_by_id, AreaId, WeatherAreaId,
                       SceneTagId, LevelTagId
   src/entity.rs       Transform, Motion, BornPos, ConfigRef, PlayerOwned, EntityKind, SpawnSpec,
@@ -115,7 +116,7 @@ crates/open-shen-world-scene/
   src/invoke.rs       CombatInvokeRoutes, InvokeCtx, InvokeVerdict, on_combat_invocations
   src/movement.rs     on_entity_move, on_sync_transform, on_force_set_pos, place_player, drag-back
   src/location.rs     PlayerLocation, SavedPresence, QuestSceneRanges, location broadcast timer
-  src/area.rs         CurrentArea, EnterWorldAreaReq, SceneUnlockFacts
+  src/area.rs         CurrentArea, EnterWorldAreaReq, SceneUnlockFacts, world_scene_info_list
   src/weather.rs      PlayerWeather, set_weather_area, lock_weather, weather notify
   src/time.rs         scene clocks, GameClock, ChangeGameTimeReq, game-hour timer
   src/tags.rs         active_scene_tags, set_scene_tag, change_level_tag
@@ -804,7 +805,7 @@ The weather area by position is blocked on data: no local source has the weather
 Until then a player's weather is what scripts and quests set (official `SetWeatherAreaState`,
 quest weather exec), with `CLIMATE_NONE` resolved to the row's `defaultClimate` and
 `weather_gadget_id` from `gadgetID`. A row of another scene is sent as area 0, sunny (AstaPS's
-rule). Sent at scene init (041) and on change.
+rule). Sent at `EnterSceneDoneReq` (041, official `notifyCurrentWeather`) and on change.
 
 ### Time (`time.rs`)
 
@@ -1262,3 +1263,10 @@ None.
   lock, and `ChangeGameTimeRsp.cur_game_time` echoes the requested `game_time`.
   `SceneError::GameTimeLocked` is gone. Report to 032: `set_game_time` now returns `()` and does
   nothing while locked, and the new `force_set_game_time` ignores the lock.
+- [11-18-2026] (12:13:57) Built on `feat/world-scene-enter` for 041's burst: `active_scene_tags`
+  (plain defaults plus the owner's ops) and `world_scene_info_list` (official
+  `fillPlayerWorldSceneInfoListNotify`: every `SCENE_WORLD` row, locked unless the main scene or in
+  `SceneUnlockFacts.unlocked_scenes`), and `SceneStamp` on every scene (official begin time and
+  transaction, one per instance). Still 039's and not built: `set_scene_tag`, `change_level_tag`,
+  `PlayerWeather` and `set_weather_area` (041 sends an empty `SceneAreaWeatherNotify` at done
+  until then), and the react system that resends the scene list on `Changed<SceneUnlockFacts>`.

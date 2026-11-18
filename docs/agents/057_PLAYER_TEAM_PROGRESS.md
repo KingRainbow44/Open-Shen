@@ -723,3 +723,6 @@ None.
   showing no avatar); `init_first_team` refuses to write over a team. `TeamRules` is not read from
   `[game.player.teams]` yet; its doc no longer says so. In-game: no new check, since the fallbacks
   need a hand-edited save.
+- [11-18-2026] (12:13:57) From 041 (world-scene enter): the counter notifies arrive after the
+  burst's last row (14, `SyncScenePlayTeamEntityNotify`) as `SceneInitFinished` subscribers, not
+  between burst items 10 and 11 as the counter section says.

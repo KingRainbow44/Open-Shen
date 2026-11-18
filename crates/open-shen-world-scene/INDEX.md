@@ -40,7 +40,10 @@ and its speed check, game time and the two save parts.
 - `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see`.
 - `src/aoi/vision.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
   `ActiveParentQuests`, `AoiError`.
-- `src/area.rs`: `CurrentArea` and the `SceneUnlockFacts` cached fact.
+- `src/area.rs`: `CurrentArea`, the `SceneUnlockFacts` cached fact, `world_scene_info_list`
+  (`PlayerWorldSceneInfoListNotify`).
+  - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
+    not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
   with one `EntityAuthorityChangeNotify` per scene.
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
@@ -48,7 +51,7 @@ and its speed check, game time and the two save parts.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
-    character; the team counter shows on the party bar (the two counter notifies after row 15).
+    character; the team counter shows on the party bar (the two counter notifies after row 14).
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position,
   `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
@@ -68,21 +71,25 @@ and its speed check, game time and the two save parts.
   - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate
     of the old avatar stays behind (ids kept, short burst).
+  - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
+    afterwards (the empty `SceneAreaWeatherNotify` at done).
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene`, `leave_scene`, `leave_world`, weapon
   id reservation.
   - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
     the guest's avatar vanishes.
 - `src/enter/mod.rs`: Enter module list and re-exports.
-- `src/enter/notify.rs`: `PlayerEnterSceneNotify` and the scene transaction string.
+- `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
 - `src/enter/points.rs`: `check_point_reach`, `announce_point_unlock`.
   - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
     waypoint is usable from the map at once.
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
-- `src/enter/transfer.rs`: `Entering`, `begin_transfer`, `begin_login_enter`, `begin_arrival`,
-  `jump_in_place`, the transfer guards, `set_return_location`.
+- `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer`, `begin_login_enter`,
+  `begin_arrival`, `jump_in_place`, the transfer guards, `set_return_location`.
   - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards
     (`jump_in_place`).
+  - [ ] **In-game:** close the client during a waypoint's loading screen and log in again; the
+    loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches.
 - `src/error.rs`: `SceneError` and its retcodes, pinned against the protocol's numbers.
@@ -117,9 +124,9 @@ and its speed check, game time and the two save parts.
   `ScenePlayerInfoNotify`, `HostPlayerNotify`.
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
-- `src/scene.rs`: `SceneRoot`, `SceneIndex`, `SceneLayout(s)`, `get_or_spawn_scene_of_kind`,
-  `despawn_scene`, `players_in_scene`.
-- `src/tags.rs`: `TagOp`, `SceneTagOp`, `apply_tag_ops`, `record_tag_op`.
+- `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
+  `SceneLayout(s)`, `get_or_spawn_scene_of_kind`, `despawn_scene`, `players_in_scene`.
+- `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `allowed_avatars`, `field_avatars`,
   `sync_scene_team` (switches and member changes).
@@ -130,8 +137,8 @@ and its speed check, game time and the two save parts.
     replace pair).
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
-- `src/team/notify.rs`: `SceneTeamUpdateNotify`, `PlayerEnterSceneInfoNotify`,
-  `SyncTeamEntityNotify` builders.
+- `src/team/notify.rs`: `SceneTeamUpdateNotify`, `PlayerEnterSceneInfoNotify`, and the
+  per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time` and
   `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync.
