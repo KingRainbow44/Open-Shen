@@ -515,6 +515,11 @@ mod tests {
         };
         let target = TransferTarget::default();
         let phases = [
+            Phase::AwaitToken,
+            Phase::Verifying {
+                request: Box::default(),
+                client_seq: ClientSeq(1),
+            },
             Phase::AwaitLogin,
             Phase::LoggingIn,
             Phase::Opening {
