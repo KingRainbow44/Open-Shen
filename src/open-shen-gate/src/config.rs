@@ -216,6 +216,15 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
             "token_deadline_ms of 0 closes every session".into(),
         ));
     }
+    if Duration::from_millis(config.kcp.idle_timeout_ms)
+        <= crate::routing::token::SDK_RETRY_INTERVAL
+    {
+        return Err((
+            "kcp",
+            "idle_timeout_ms of 1000 or less leaves no sdk retry window, refusing every login"
+                .into(),
+        ));
+    }
     if config.limits.max_head_bytes == 0 {
         return Err((
             "limits",
@@ -423,6 +432,8 @@ mod tests {
     #[test]
     fn zero_deadlines_head_limits_bad_frame_counts_and_send_windows_are_refused() {
         assert!(load("[gate.limits]\ntoken_deadline_ms = 0").is_err());
+        assert!(load("[gate.kcp]\nidle_timeout_ms = 1000").is_err());
+        assert!(load("[gate.kcp]\nidle_timeout_ms = 1001").is_ok());
         assert!(load("[gate.limits]\nmax_head_bytes = 0").is_err());
         assert!(load("[gate.limits]\nbad_frames_before_close = 0").is_err());
         assert!(load("[gate.kcp]\nsend_window = 0").is_err());
