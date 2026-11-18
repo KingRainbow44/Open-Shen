@@ -311,7 +311,8 @@ suite!(
         parked_ops_do_not_count_toward_the_pending_limit,
         purging_a_player_removes_its_dead_offline_ops,
         an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue,
-        a_trim_past_the_queue_raises_the_trim_mark_to_upto,
+        a_trim_past_the_last_issued_seq_is_refused_and_changes_nothing,
+        a_retried_trim_at_the_last_issued_seq_is_accepted_after_the_queue_empties,
         a_repeat_delete_keeps_the_first_grace,
         an_email_shaped_name_names_only_one_account,
         renaming_an_account_onto_another_accounts_email_is_refused,
@@ -1389,19 +1390,59 @@ async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &T
     assert_eq!(trimmed, (1, 1));
 }
 
-async fn a_trim_past_the_queue_raises_the_trim_mark_to_upto(db: &TestDb) {
+async fn a_trim_past_the_last_issued_seq_is_refused_and_changes_nothing(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 2).await;
-    let trimmed = store
-        .trim_offline_ops(FIRST_UID, OfflineOpSeq(5), &[], UnixMillis(5))
+    for upto in [3, u64::MAX] {
+        let refused = store
+            .trim_offline_ops(
+                FIRST_UID,
+                OfflineOpSeq(upto),
+                &[(OfflineOpSeq(1), "rejected")],
+                UnixMillis(5),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                DataError::TrimPastIssued { uid, upto: OfflineOpSeq(refused_upto), issued }
+                    if uid == FIRST_UID && refused_upto == upto && issued == OfflineOpSeq(2)
+            ),
+            "{refused}"
+        );
+    }
+    let live = store
+        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
         .unwrap();
-    assert_eq!(trimmed, (2, 0));
+    assert_eq!(seqs(&live), [1, 2]);
+    let parked = store
+        .dead_offline_ops(None, (Uid(0), OfflineOpSeq(0)), 10)
+        .await
+        .unwrap();
+    assert!(parked.is_empty());
     let next = store
         .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(6))
         .await
         .unwrap();
-    assert_eq!(next, (OfflineOpSeq(6), true));
+    assert_eq!(next, (OfflineOpSeq(3), true));
+}
+
+async fn a_retried_trim_at_the_last_issued_seq_is_accepted_after_the_queue_empties(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 2).await;
+    for expected in [(2, 0), (0, 0)] {
+        let trimmed = store
+            .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(5))
+            .await
+            .unwrap();
+        assert_eq!(trimmed, expected);
+    }
+    let past = store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(3), &[], UnixMillis(6))
+        .await;
+    assert!(matches!(past, Err(DataError::TrimPastIssued { .. })));
 }
 
 async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {

@@ -2,7 +2,7 @@ use open_shen_types::{AccountId, Uid};
 
 #[cfg(any(feature = "sqlite", feature = "postgres"))]
 use crate::Backend;
-use crate::BlobError;
+use crate::{BlobError, OfflineOpSeq};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
@@ -27,6 +27,12 @@ pub enum DataError {
     UidRangeExhausted(Uid),
     #[error("offline op queue for uid {0} is full")]
     OfflineQueueFull(Uid),
+    #[error("trim of uid {uid} up to seq {} passes its last issued seq {}", upto.0, issued.0)]
+    TrimPastIssued {
+        uid: Uid,
+        upto: OfflineOpSeq,
+        issued: OfflineOpSeq,
+    },
     #[error("{table} row {key}: column {column} holds {detail}")]
     Corrupt {
         table: &'static str,

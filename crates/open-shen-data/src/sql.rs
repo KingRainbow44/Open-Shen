@@ -152,6 +152,10 @@ const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op \
     FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
     COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
     FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
+const LAST_ISSUED_OFFLINE_OP: &str = "SELECT CASE WHEN live > trimmed THEN live ELSE trimmed END \
+    AS issued FROM (SELECT COALESCE(MAX(seq), 0) AS live, \
+    COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
+    FROM offline_op WHERE uid = $1) AS queue";
 const OFFLINE_OP_BY_REQUEST: &str = "SELECT seq FROM offline_op WHERE uid = $1 AND request_id = $2";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
@@ -952,6 +956,10 @@ where
         dead: &[(OfflineOpSeq, &str)],
         now: UnixMillis,
     ) -> Result<(u64, u64), DataError> {
+        let issued = self.last_issued_offline_op(uid).await?;
+        if upto > issued {
+            return Err(DataError::TrimPastIssued { uid, upto, issued });
+        }
         let mut parked = 0;
         for &(seq, reason) in dead {
             let row = sqlx::query(PARK_LIVE_OFFLINE_OP)
@@ -975,6 +983,17 @@ where
             .fetch_all(&self.pool)
             .await?;
         Ok((removed.len() as u64, parked))
+    }
+
+    /// Issued seqs only grow, so a trim checked against this stays valid without a lock.
+    async fn last_issued_offline_op(&self, uid: Uid) -> Result<OfflineOpSeq, DataError> {
+        let row = sqlx::query(LAST_ISSUED_OFFLINE_OP)
+            .bind(i64::from(uid.0))
+            .fetch_one(&self.pool)
+            .await?;
+        Columns::new(&row, "offline_op", uid)
+            .u64("issued")
+            .map(OfflineOpSeq)
     }
 
     pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError> {
