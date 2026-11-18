@@ -54,6 +54,10 @@ pub enum SameScene {
     No,
 }
 
+/// A transfer out of this world is under way; the game removes it if that move fails.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct LeavingWorld;
+
 /// The token of the player's last transfer, kept so the next one differs; runtime only.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct LastEnterToken(pub EnterToken);
@@ -155,7 +159,9 @@ pub fn begin_login_enter(
 ) -> Result<EnterToken, Retcode> {
     if login.kind == LoginEnterKind::Relogin && is_entering(world, player) {
         debug!("{player} logs in again with the last entry not finished, replaced");
-        world.entity_mut(player).remove::<Entering>();
+        world
+            .entity_mut(player)
+            .remove::<(Entering, LeavingWorld)>();
     }
     let origin = Origin::Login(login.kind);
     let reason = TransferReason::Login;
@@ -207,8 +213,9 @@ pub fn can_change_equip(world: &World, avatar: Entity) -> Result<(), Retcode> {
     can_transfer(world, player)
 }
 
+/// `Entering` or `LeavingWorld`.
 pub fn is_entering(world: &World, player: Entity) -> bool {
-    world.get::<Entering>(player).is_some()
+    world.get::<Entering>(player).is_some() || world.get::<LeavingWorld>(player).is_some()
 }
 
 /// In a big-world scene of the world this player owns.
@@ -293,6 +300,7 @@ fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: 
         "{uid} leaves for the {:?} world of {}",
         dest.kind, dest.owner
     );
+    world.entity_mut(player).insert(LeavingWorld);
     emit(world, CrossWorldTransfer { uid, dest, reason });
 }
 
@@ -358,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cross_world_destination_emits_cross_world_transfer_and_inserts_nothing() {
+    fn a_cross_world_destination_emits_once_and_holds_off_another_transfer() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         harness.clear_sent();
@@ -380,13 +388,19 @@ mod tests {
                 dest: CrossWorldDest {
                     kind: WorldKind::Home,
                     owner: harness.owner,
-                    dest: home,
+                    dest: home.clone(),
                 },
                 reason: TransferReason::EnterHome,
             }]
         );
-        assert!(!is_entering(&harness.world, owner));
+        assert!(harness.world.get::<Entering>(owner).is_none());
         assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+        assert_eq!(
+            begin_transfer(&mut harness.world, owner, home, TransferReason::EnterHome),
+            Err(Retcode::IN_TRANSFER)
+        );
+        harness.settle();
+        assert_eq!(harness.events::<CrossWorldTransfer>().len(), 1);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::aoi::{LoadAnchor, Visibility, reset_view, set_anchor};
 use crate::area::CurrentArea;
 use crate::authority::{AuthorityRule, refresh_authority};
 use crate::enter::dest::{Destination, OwnWorld, scene_kind};
-use crate::enter::transfer::{Entering, Origin, SameScene, own_world};
+use crate::enter::transfer::{Entering, LeavingWorld, Origin, SameScene, own_world};
 use crate::entity::{
     PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
@@ -282,7 +282,9 @@ pub fn leave_world(world: &mut World, player: Entity) {
         param: 0,
     };
     leave_scene(world, player, remove);
-    world.entity_mut(player).remove::<Entering>();
+    world
+        .entity_mut(player)
+        .remove::<(Entering, LeavingWorld)>();
     release_peer(world, player);
     let others = world.resource::<PlayerIndex>().len() > 1;
     if others {
