@@ -187,7 +187,7 @@ fn walk(
     let mut outcome = ExpOutcome {
         old_level,
         new_level: old_level,
-        absorbed: gain,
+        absorbed: 0,
         converted: Vec::new(),
     };
     let mut gain = gain;

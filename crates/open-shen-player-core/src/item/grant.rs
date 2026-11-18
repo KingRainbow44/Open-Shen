@@ -416,8 +416,11 @@ fn warn_unknown(item: ItemId) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{ItemAddHintNotify, StoreItemChangeNotify, StoreType};
+    use open_shen_resources::{AvatarTables, ResourcePack};
 
     use super::*;
     use crate::basic::guid::GuidSeq;
@@ -734,6 +737,18 @@ mod tests {
         assert_eq!(report.obtained, obtained);
         assert!(report.lost.is_empty());
         assert_eq!(count(&harness.world, player, MORA), 1_005);
+        assert_eq!(prop(&harness.world, player, PlayerProp::PlayerExp), 0);
+    }
+
+    #[test]
+    fn adventure_exp_on_a_level_the_table_lacks_is_not_reported_obtained() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut bare = ResourcePack::for_tests("7.2.0");
+        bare.set_avatar(AvatarTables::default());
+        harness.world.insert_resource(GameData(Arc::new(bare)));
+        let report = give(&mut harness, &[(ADVENTURE_EXP, 100)]);
+        assert!(report.obtained.is_empty());
         assert_eq!(prop(&harness.world, player, PlayerProp::PlayerExp), 0);
     }
 
