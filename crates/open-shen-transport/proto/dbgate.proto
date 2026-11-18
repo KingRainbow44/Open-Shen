@@ -126,7 +126,7 @@ message BanUidReq {
 }
 message UidReq { uint32 uid = 1; } // unban, delete, reactivate
 message UidStandingRsp {
-  int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST when the uid has no row
+  int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST for no row or a refused reactivate
   uint64 banned_until_ms = 2;      // 0: not banned, u64::MAX: permanent
   uint64 deleted_at_ms = 3;        // 0: not deleted
   uint64 purge_after_ms = 4;
