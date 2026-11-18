@@ -118,7 +118,7 @@ pub(crate) enum Step {
     Verified(Result<AccountId, Retcode>),
     UidFound(Result<Uid, Retcode>),
     LoginAnswered(Result<LoginBeginRsp, BrokerError>),
-    /// `None`: refused, or the deadline passed between retries.
+    /// `None`: refused for good or the broker failed; only the session deadline ends retries.
     TransferAnswered(Option<Grant>),
     TunnelReady(Result<TunnelTx, TunnelError>),
 }
