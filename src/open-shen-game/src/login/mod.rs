@@ -40,7 +40,7 @@ use crate::save::wait::SaveWaitCache;
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
 
-/// The game binary's own handlers: ping, language, logout and, with player-core, the born screen.
+/// The game binary's own handlers: ping, language, logout and the born screen.
 pub fn plugin() -> Plugin {
     Plugin {
         name: "game-login",
@@ -53,9 +53,8 @@ fn register(registrar: &mut Registrar) {
     registrar.on_request::<PingReq, _>(ping::on_ping);
     registrar.on_request::<PlayerSetLanguageReq, _>(language::on_set_language);
     registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);
-    if registrar.has(open_shen_player_core::PLUGIN.name) {
-        registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
-    }
+    // Whatever the plugin order: without player-core it answers FAIL, as no born screen was sent.
+    registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
 }
 
 /// Node's epoch for one login of a uid; node ignores a status or abort at any other epoch.
@@ -494,6 +493,16 @@ mod tests {
         );
         assert!(env.login.locator.is_empty());
         env.shutdown.cancel();
+    }
+
+    #[test]
+    fn the_born_handler_is_registered_whatever_the_plugin_order() {
+        let mut registrar = Registrar::new();
+        registrar.add(plugin());
+        registrar.add(crate::seam::PLUGIN);
+        let registry = registrar.finish().unwrap();
+        let kind = open_shen_proto::MessageKind::SetPlayerBornDataReq;
+        assert!(registry.handler(kind).is_some());
     }
 
     /// The gate sends `PlayerLoginReq` first, then the at most 64 frames it parked.
