@@ -8,7 +8,8 @@ use open_shen_ecs::prelude::World;
 use open_shen_lua::{SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_types::SceneId;
+use open_shen_resources::{SceneMetaScript, VisionRows};
+use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tracing::warn;
@@ -21,16 +22,19 @@ use crate::seam::audit::AuditCallout;
 pub struct WorldPreset {
     scene: WorldSceneConfig,
     layouts: SceneLayouts,
+    /// `None` only in tests; a server refuses to start without one.
+    vision: Option<VisionTable>,
     audit: AuditRules,
     daily: DailyRules,
     callout: AuditCallout,
 }
 
 impl WorldPreset {
-    pub fn new(game: &GameSections, layouts: SceneLayouts) -> Self {
+    pub fn new(game: &GameSections, layouts: SceneLayouts, vision: VisionTable) -> Self {
         Self {
             scene: world_scene_config(&game.world),
             layouts,
+            vision: Some(vision),
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
             callout: AuditCallout::from_section(&game.audit),
@@ -41,6 +45,9 @@ impl WorldPreset {
     pub fn insert(&self, world: &mut World) {
         world.insert_resource(self.scene);
         world.insert_resource(self.layouts.clone());
+        if let Some(vision) = self.vision {
+            world.insert_resource(vision);
+        }
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
         world.insert_resource(self.callout.clone());
@@ -75,16 +82,37 @@ fn daily_rules(section: DailySection) -> DailyRules {
     }
 }
 
-/// Every `Scene/<id>/scene<id>.lua` in `scripts`; a scene whose script fails has no bounds.
-pub fn scene_layouts(scripts: Vec<(String, Vec<u8>)>, limits: VmLimits) -> SceneLayouts {
-    let (mut ids, mut metas) = (Vec::new(), Vec::new());
-    for (path, source) in scripts {
-        if let Some(id) = scene_meta_id(&path) {
-            ids.push(id);
-            metas.push((path, source));
-        }
+#[derive(Debug, thiserror::Error)]
+pub enum VisionError {
+    #[error("vision overlay row names unknown level {0:?}")]
+    UnknownLevel(String),
+    #[error("vision overlay: {0}")]
+    Table(#[from] AoiError),
+}
+
+/// Every overlay row by its level name; a misspelt name is refused, not left to go missing.
+pub fn vision_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
+    let mut specs = Vec::with_capacity(rows.len());
+    for row in rows.iter() {
+        let level = VisionLevel::from_name(&row.level)
+            .ok_or_else(|| VisionError::UnknownLevel(row.level.clone()))?;
+        let spec = VisionSpec {
+            grid_width_m: row.grid_width_m,
+            range_m: row.range_m,
+        };
+        specs.push((level, spec));
     }
-    let cache = ScriptCache::preload(metas);
+    Ok(VisionTable::from_rows(&specs)?)
+}
+
+/// A scene whose meta script fails has no bounds.
+pub fn scene_layouts(scripts: Vec<SceneMetaScript>, limits: VmLimits) -> SceneLayouts {
+    let ids: Vec<_> = scripts.iter().map(|script| script.scene).collect();
+    let cache = ScriptCache::preload(
+        scripts
+            .into_iter()
+            .map(|script| (script.path, script.source)),
+    );
     let mut vm = match Vm::new(cache, &SandboxSpec::default(), limits) {
         Ok(vm) => vm,
         Err(error) => {
@@ -112,18 +140,11 @@ fn layout(script: &SceneScript) -> SceneLayout {
     }
 }
 
-/// `Scene/3/scene3.lua`, never a block or group script of the scene.
-fn scene_meta_id(path: &str) -> Option<SceneId> {
-    let (folder, file) = path.strip_prefix("Scene/")?.split_once('/')?;
-    let id: u32 = folder.parse().ok()?;
-    let named = file.strip_prefix("scene")?.strip_suffix(".lua")?;
-    (named == folder).then_some(SceneId(id))
-}
-
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::Resource;
-    use open_shen_types::{Vec2, Vec3};
+    use open_shen_resources::VisionRow;
+    use open_shen_types::{SceneId, Vec2, Vec3};
 
     use super::*;
 
@@ -142,6 +163,33 @@ mod tests {
         toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap()
     }
 
+    /// The six seed rows 040 lists, as the pack tool writes them.
+    fn seed_rows() -> Vec<VisionRow> {
+        let seed = [
+            ("VISION_LEVEL_NORMAL", 20, 80),
+            ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+            ("VISION_LEVEL_REMOTE", 250, 1000),
+            ("VISION_LEVEL_SUPER", 1000, 4000),
+            ("VISION_LEVEL_NEARBY", 20, 40),
+            ("VISION_LEVEL_SUPER_NEARBY", 20, 20),
+        ];
+        seed.into_iter()
+            .map(|(level, grid_width_m, range_m)| VisionRow {
+                level: level.to_owned(),
+                grid_width_m,
+                range_m,
+            })
+            .collect()
+    }
+
+    fn overlay(rows: Vec<VisionRow>) -> VisionRows {
+        VisionRows::from_rows("Server/VisionLevel.json", rows).unwrap()
+    }
+
+    fn seed_table() -> VisionTable {
+        vision_table(&overlay(seed_rows())).unwrap()
+    }
+
     fn resource<R: Resource + Clone>(preset: &WorldPreset) -> R {
         let mut world = World::new();
         preset.insert(&mut world);
@@ -155,7 +203,7 @@ mod tests {
              [audit]\nurl = \"http://audit\"\nnickname_monthly_limit = 2\nauto_pass_hours = 1\n\
              [daily]\nutc_offset_minutes = 480\n",
         );
-        let preset = WorldPreset::new(&game, SceneLayouts::default());
+        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table());
 
         let scene = resource::<WorldSceneConfig>(&preset);
         assert!(scene.area_polygon_check);
@@ -171,27 +219,43 @@ mod tests {
         assert_eq!(audit.auto_pass, Duration::from_secs(3600));
         let daily = resource::<DailyRules>(&preset);
         assert_eq!((daily.reset_hour, daily.utc_offset_minutes), (4, 480));
+        assert_eq!(resource::<VisionTable>(&preset), seed_table());
+    }
+
+    #[test]
+    fn the_vision_table_takes_each_overlay_row_by_its_level_name() {
+        let table = seed_table();
+        let remote = VisionSpec {
+            grid_width_m: 250,
+            range_m: 1000,
+        };
+        assert_eq!(table.get(VisionLevel::Remote), remote);
+        assert_eq!(table.get(VisionLevel::SuperNearby).range_m, 20);
+    }
+
+    #[test]
+    fn an_unknown_vision_level_name_refuses_the_table() {
+        let mut rows = seed_rows();
+        rows.push(VisionRow {
+            level: "VISION_LEVEL_NORMALL".to_owned(),
+            grid_width_m: 20,
+            range_m: 80,
+        });
+        let error = vision_table(&overlay(rows)).unwrap_err();
+        assert!(matches!(error, VisionError::UnknownLevel(name) if name == "VISION_LEVEL_NORMALL"));
+    }
+
+    #[test]
+    fn an_empty_vision_overlay_refuses_the_table() {
+        let error = vision_table(&VisionRows::default()).unwrap_err();
+        assert!(matches!(error, VisionError::Table(AoiError::MissingVision(_))));
     }
 
     #[test]
     fn the_audit_is_off_without_a_url() {
-        let preset = WorldPreset::new(&sections(""), SceneLayouts::default());
+        let preset = WorldPreset::new(&sections(""), SceneLayouts::default(), seed_table());
         assert!(!resource::<AuditRules>(&preset).enabled);
         assert!(resource::<AuditCallout>(&preset).url.is_none());
-    }
-
-    #[test]
-    fn scene_meta_ids_come_only_from_a_scene_folders_own_meta_script() {
-        assert_eq!(scene_meta_id("Scene/3/scene3.lua"), Some(SceneId(3)));
-        assert_eq!(
-            scene_meta_id("Scene/20011/scene20011.lua"),
-            Some(SceneId(20011))
-        );
-        assert_eq!(scene_meta_id("Scene/3/scene3_block3001.lua"), None);
-        assert_eq!(scene_meta_id("Scene/3/scene4.lua"), None);
-        assert_eq!(scene_meta_id("Scene/3/scene3_group133001004.lua"), None);
-        assert_eq!(scene_meta_id("Scene/groups_replacement.lua"), None);
-        assert_eq!(scene_meta_id("Gadget/scene3.lua"), None);
     }
 
     #[test]
@@ -202,15 +266,14 @@ mod tests {
             (7, b"while true do end"),
             (8, b"blocks = {}\nblock_rects = {}\n"),
         ];
-        let mut scripts = vec![
-            ("Scene/3/scene3.lua".to_owned(), SCENE_3.as_bytes().to_vec()),
-            (
-                "Scene/3/scene3_block3001.lua".to_owned(),
-                b"groups = ".to_vec(),
-            ),
-        ];
+        let meta = |id: u32, source: &[u8]| SceneMetaScript {
+            scene: SceneId(id),
+            path: format!("Scene/{id}/scene{id}.lua"),
+            source: source.to_vec(),
+        };
+        let mut scripts = vec![meta(3, SCENE_3.as_bytes())];
         for (id, source) in broken {
-            scripts.push((format!("Scene/{id}/scene{id}.lua"), source.to_vec()));
+            scripts.push(meta(id, source));
         }
         let limits = VmLimits {
             instructions_per_call: 100_000,
