@@ -17,13 +17,15 @@ generic `main` every server binary calls.
   proxy.
 - `src/common.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
   `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
-- `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`), `ConfigSource`,
-  `ConfigError`.
-- `src/entry.rs`: `main`, the generic server entry point, its `Exit` codes and `classify`, which
-  fails a server that stops before shutdown.
+- `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`, `set`),
+  `ConfigSource`, `ConfigError`.
+- `src/entry.rs`: `main`, the generic server entry point, its `Exit` codes, `classify`, which
+  fails a server that stops before shutdown, and `log_config`.
 - `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
   - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in;
     the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
+- `src/health.rs`: `ping`, one `server.ping` to a server's own subject, and the `--health` probe
+  (exit 0 on an answer within 2 s, else 1).
 - `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch
   share; handlers see the peer through `ConnectInfo<SocketAddr>`.
 - `src/lib.rs`: Re-exports only.

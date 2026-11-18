@@ -152,7 +152,8 @@ fn standalone_broker(common: &CommonConfig) -> Result<(), ConfigError> {
     }
 }
 
-fn log_config(doc: &ConfigDoc) {
+/// The config source and the keys the environment set, never their values.
+pub fn log_config(doc: &ConfigDoc) {
     match doc.source() {
         ConfigSource::File(path) => info!("config from {}", path.display()),
         ConfigSource::DefaultFileMissing => info!("no config file, environment only"),
