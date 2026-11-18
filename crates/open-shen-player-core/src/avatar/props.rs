@@ -1,4 +1,6 @@
-//! The avatar's `PropSources::Base`.
+//! The avatar's `PropSources::Base` and the fight prop totals `AvatarInfo` carries.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{AvatarTables, avatar_base_props};
@@ -48,6 +50,30 @@ pub fn base_props(
         }
     }
     Some(PropMap(props))
+}
+
+/// Every source summed, then the official totals, with HP full.
+pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
+    let mut map = BTreeMap::new();
+    for (_, props) in sources.iter() {
+        for (prop, value) in &props.0 {
+            *map.entry(prop.code()).or_insert(0.0) += value;
+        }
+    }
+    let get = |prop: FightProp| map.get(&prop.code()).copied().unwrap_or(0.0);
+    let percent = |prop: FightProp| (1.0 + get(prop)).max(0.0);
+    let max_hp = (get(FightProp::BaseHp) * percent(FightProp::HpPercent) + get(FightProp::Hp))
+        * percent(FightProp::HpMpPercent);
+    let attack = (get(FightProp::BaseAttack) * percent(FightProp::AttackPercent)
+        + get(FightProp::Attack))
+        * percent(FightProp::AttackMpPercent);
+    let defense =
+        get(FightProp::BaseDefense) * percent(FightProp::DefensePercent) + get(FightProp::Defense);
+    map.insert(FightProp::MaxHp.code(), max_hp);
+    map.insert(FightProp::CurHp.code(), max_hp);
+    map.insert(FightProp::CurAttack.code(), attack);
+    map.insert(FightProp::CurDefense.code(), defense);
+    map
 }
 
 /// `PropSources` is not saved, so this also runs on `Spawned`.
@@ -144,5 +170,33 @@ mod tests {
         assert_eq!(value(&props, FightProp::Critical), 0.05);
         assert_eq!(value(&props, FightProp::ChargeEfficiency), 1.0);
         assert_eq!(base_props(&ayaka(), AvatarId(10_000_002), 90, 5), None);
+    }
+
+    #[test]
+    fn totals_apply_the_percent_and_flat_props_with_hp_full() {
+        let mut world = World::new();
+        let avatar = world.spawn(PropSources::default()).id();
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = vec![
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::BaseAttack, 100.0),
+            (FightProp::BaseDefense, 50.0),
+        ];
+        PropSources::set(&mut sources, PropSource::Base, PropMap(base));
+        let equip = vec![
+            (FightProp::HpPercent, 0.5),
+            (FightProp::Hp, 100.0),
+            (FightProp::AttackPercent, 0.25),
+            (FightProp::Defense, 10.0),
+        ];
+        PropSources::set(&mut sources, PropSource::Equip, PropMap(equip));
+
+        let map = fight_prop_map(world.get::<PropSources>(avatar).unwrap());
+        assert_eq!(map[&FightProp::MaxHp.code()], 1600.0);
+        assert_eq!(map[&FightProp::CurHp.code()], 1600.0);
+        assert_eq!(map[&FightProp::CurAttack.code()], 125.0);
+        assert_eq!(map[&FightProp::CurDefense.code()], 60.0);
+        assert_eq!(map[&FightProp::BaseHp.code()], 1000.0);
+        assert_eq!(map[&FightProp::HpPercent.code()], 0.5);
     }
 }

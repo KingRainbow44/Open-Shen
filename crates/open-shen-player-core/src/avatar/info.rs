@@ -3,8 +3,9 @@ use open_shen_proto::game::{
     AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarType, PropValue, SceneAvatarInfo,
     prop_value,
 };
+use open_shen_types::LifeState;
 
-use super::{AvatarCore, AvatarDepots, Roster};
+use super::{AvatarCore, AvatarDepots, Roster, props};
 use crate::team;
 
 /// The avatar `PropType` numbers of `AvatarInfo.prop_map`.
@@ -38,6 +39,11 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .into_iter()
             .map(|(prop, value)| (prop as u32, avatar_prop(prop, value)))
             .collect(),
+        life_state: LifeState::Alive.code(),
+        fight_prop_map: world
+            .get::<PropSources>(avatar)
+            .map(props::fight_prop_map)
+            .unwrap_or_default(),
         skill_depot_id: world
             .get::<AvatarDepots>(avatar)
             .map_or(0, |depots| depots.current.0),
@@ -118,11 +124,11 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use open_shen_protobuf::Message;
-    use open_shen_types::AvatarId;
+    use open_shen_types::{AvatarId, FightProp};
 
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
-    use crate::basic::testing::{Harness, NOW, OTHER_AVATAR};
+    use crate::basic::testing::{Harness, NOW, OTHER_AVATAR, TRAVELER_HP};
     use crate::proto::AvatarCompBin;
 
     fn obtain_other(harness: &mut Harness) -> Entity {
@@ -152,6 +158,10 @@ mod tests {
             .map(|(id, value)| (*id, value.r#type, value.val))
             .collect();
         assert_eq!(props, [(1001, 1001, 0), (1002, 1002, 0), (4001, 4001, 1)]);
+        assert_eq!(info.life_state, 1);
+        let max_hp = info.fight_prop_map[&FightProp::MaxHp.code()];
+        assert_eq!(max_hp, TRAVELER_HP);
+        assert_eq!(info.fight_prop_map[&FightProp::CurHp.code()], max_hp);
         assert_eq!(info.avatar_type, 1);
         assert_eq!(info.wearing_flycloak_id, 140_001);
         assert_eq!(u64::from(info.born_time), NOW.0 / 1000);
