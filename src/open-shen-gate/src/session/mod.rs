@@ -152,7 +152,6 @@ impl SessionTask {
                 }
                 Ending::Transport(cause) => debug!("closed by KCP: {cause:?}"),
                 Ending::Gone => debug!("closed by KCP with a full inbox"),
-                Ending::Shutdown => debug!("gate shutting down"),
             }
         }
         .instrument(span)
@@ -167,7 +166,7 @@ impl SessionTask {
             let undetected = self.core.handle.version.get().is_none();
             tokio::select! {
                 biased;
-                () = shutdown.cancelled() => return Ending::Shutdown,
+                () = shutdown.cancelled() => return Ending::Close(CloseReason::ServerShutdown),
                 () = &mut token_deadline, if undetected => {
                     warn!("no GetPlayerTokenReq before the deadline");
                     return Ending::Close(CloseReason::LoginUnfinished);
@@ -217,7 +216,6 @@ enum Ending {
     Transport(CloseCause),
     /// KCP closed the conv but the inbox was too full to carry the cause.
     Gone,
-    Shutdown,
 }
 
 #[cfg(test)]
@@ -266,16 +264,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn shutdown_ends_the_session_without_a_close_of_its_own() {
+    async fn shutdown_closes_the_session_with_server_shutdown() {
         let (shared, mut commands) = shared(LimitsConfig::default());
         let core = core(&shared);
-        let id = core.handle.id;
+        let (id, conv) = (core.handle.id, core.handle.conv);
         let (_inbox, receiver) = mpsc::channel(8);
         let shutdown = CancellationToken::new();
         let task = tokio::spawn(SessionTask::new(core, receiver).run(shutdown.clone()));
         shutdown.cancel();
         task.await.unwrap();
-        assert!(commands.try_recv().is_err());
+        let Ok(DriverCmd::Close {
+            conv: closed,
+            reason,
+        }) = commands.try_recv()
+        else {
+            panic!("no close");
+        };
+        assert_eq!((closed, reason), (conv, CloseReason::ServerShutdown));
         assert!(shared.table.get(id).is_none());
     }
 }

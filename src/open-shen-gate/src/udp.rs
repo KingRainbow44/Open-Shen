@@ -59,17 +59,22 @@ impl UdpDriver {
         }
     }
 
-    /// On `shutdown`, refuses connects and closes every session with `ServerShutdown`.
-    pub async fn run(mut self, shutdown: CancellationToken) {
+    /// On `draining`, refuses connects; on `stop`, closes every session with `ServerShutdown`.
+    pub async fn run(mut self, draining: CancellationToken, stop: CancellationToken) {
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut report = interval(REJECTIONS_INTERVAL);
         report.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut accepting = true;
         loop {
             // Unbiased: a datagram flood must not starve the update tick or the session commands.
             tokio::select! {
-                () = shutdown.cancelled() => break,
+                () = stop.cancelled() => break,
+                () = draining.cancelled(), if accepting => {
+                    self.kcp.set_accepting(Accepting::No);
+                    accepting = false;
+                }
                 received = self.socket.recv_from(&mut buffer) => match received {
                     Ok((len, from)) => {
                         self.kcp.handle_datagram(Instant::now(), from, &buffer[..len]);
@@ -251,7 +256,8 @@ mod tests {
         address: SocketAddr,
         accepted: mpsc::UnboundedReceiver<NewSession>,
         commands: mpsc::Sender<DriverCmd>,
-        shutdown: CancellationToken,
+        draining: CancellationToken,
+        stop: CancellationToken,
         task: JoinHandle<()>,
         table: Arc<SessionTable>,
     }
@@ -269,13 +275,14 @@ mod tests {
             let (sender, accepted) = mpsc::unbounded_channel();
             let table = Arc::new(SessionTable::default());
             let driver = UdpDriver::new(socket, kcp, table.clone(), receiver, sender);
-            let shutdown = CancellationToken::new();
-            let task = tokio::spawn(driver.run(shutdown.clone()));
+            let (draining, stop) = (CancellationToken::new(), CancellationToken::new());
+            let task = tokio::spawn(driver.run(draining.clone(), stop.clone()));
             Self {
                 address,
                 accepted,
                 commands,
-                shutdown,
+                draining,
+                stop,
                 task,
                 table,
             }
@@ -411,7 +418,7 @@ mod tests {
             };
             assert_eq!(received, message(index));
         }
-        gate.shutdown.cancel();
+        gate.stop.cancel();
         gate.task.await.unwrap();
     }
 
@@ -531,15 +538,38 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn shutdown_closes_every_session_with_server_shutdown() {
+    async fn stopping_closes_every_session_with_server_shutdown() {
         let mut gate = Gate::start().await;
         let _client = Client::connect(gate.address).await;
         let mut session = gate.next_session().await;
-        gate.shutdown.cancel();
+        gate.stop.cancel();
         let SessionInput::Transport(cause) = next_input(&mut session).await else {
             panic!("not a transport close");
         };
         assert_eq!(cause, CloseCause::Local(CloseReason::ServerShutdown));
         timeout(WAIT, gate.task).await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn draining_refuses_connects_and_keeps_sessions_open() {
+        let mut gate = Gate::start().await;
+        let mut client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+        gate.draining.cancel();
+        client.send(b"still here").await;
+        let SessionInput::Client(received) = next_input(&mut session).await else {
+            panic!("not a client message");
+        };
+        assert_eq!(received, b"still here");
+        let late = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let connect = Handshake::Connect {
+            token: 0,
+            data: CONNECT_DATA,
+        };
+        late.send_to(&connect.encode(), gate.address).await.unwrap();
+        let mut buffer = [0; RECV_BUFFER];
+        let reply = timeout(Duration::from_millis(300), late.recv_from(&mut buffer)).await;
+        assert!(reply.is_err());
+        assert!(!gate.task.is_finished());
     }
 }

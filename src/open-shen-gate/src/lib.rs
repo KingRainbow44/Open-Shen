@@ -58,7 +58,7 @@ pub enum GateError {
     UdpTask(#[source] JoinError),
 }
 
-/// Serves client sessions until `shutdown`, then closes them all and waits up to 5 s.
+/// Serves client sessions until `shutdown`, then closes each with `ServerShutdown` within 5 s.
 pub async fn run(
     config: GateConfig,
     broker: Broker,
@@ -90,7 +90,8 @@ pub async fn run(
         rand::make_rng(),
     );
     let udp = UdpDriver::new(socket, kcp, table.clone(), commands, accepted_sender);
-    let udp = tokio::spawn(udp.run(shutdown.clone()));
+    let stop_udp = CancellationToken::new();
+    let udp = tokio::spawn(udp.run(shutdown.clone(), stop_udp.clone()));
     let shared = Arc::new(GateShared {
         max_message_bytes: max_message_bytes(&config.kcp),
         limits: config.limits,
@@ -105,14 +106,15 @@ pub async fn run(
     // A thread, not a task: a blocked stdin read would hold up the runtime's exit.
     std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
-    serve(shared, accepted, udp, shutdown).await
+    serve(shared, accepted, udp, stop_udp, shutdown).await
 }
 
-/// Spawns a task per accepted session until `shutdown`, then waits up to 5 s for them to end.
+/// Until `shutdown`, spawns a task per session; then lets them close for up to 5 s over a live KCP.
 async fn serve(
     shared: Arc<GateShared>,
     mut accepted: mpsc::UnboundedReceiver<NewSession>,
     mut udp: JoinHandle<()>,
+    stop_udp: CancellationToken,
     shutdown: CancellationToken,
 ) -> Result<(), GateError> {
     let mut sessions = JoinSet::new();
@@ -121,7 +123,7 @@ async fn serve(
             biased;
             () = shutdown.cancelled() => break,
             ended = &mut udp => {
-                let error = ended.expect_err("the udp task runs until shutdown");
+                let error = ended.expect_err("the udp task runs until `stop_udp`");
                 return Err(GateError::UdpTask(error));
             }
             Some(session) = accepted.recv() => {
@@ -130,9 +132,6 @@ async fn serve(
             }
             Some(ended) = sessions.join_next(), if !sessions.is_empty() => session_ended(ended),
         }
-    }
-    if let Err(panic) = udp.await {
-        error!("udp task ended abnormally: {panic}");
     }
     let drained = timeout(SESSION_DRAIN, async {
         while let Some(ended) = sessions.join_next().await {
@@ -146,6 +145,10 @@ async fn serve(
             sessions.len()
         );
     }
+    stop_udp.cancel();
+    if let Err(panic) = udp.await {
+        error!("udp task ended abnormally: {panic}");
+    }
     Ok(())
 }
 
@@ -158,7 +161,12 @@ fn session_ended(ended: Result<(), JoinError>) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_kcp::Conv;
+    use open_shen_types::CloseReason;
+    use tokio::sync::oneshot;
+
     use super::*;
+    use crate::session::DriverCmd;
     use crate::session::testing::shared;
 
     #[tokio::test(start_paused = true)]
@@ -166,8 +174,43 @@ mod tests {
         let (shared, _commands) = shared(LimitsConfig::default());
         let (_sender, accepted) = mpsc::unbounded_channel();
         let udp = tokio::spawn(async { panic!("socket bug") });
-        let serving = serve(shared, accepted, udp, CancellationToken::new());
+        let stop = CancellationToken::new();
+        let serving = serve(shared, accepted, udp, stop, CancellationToken::new());
         let result = timeout(Duration::from_secs(60), serving).await;
         assert!(matches!(result, Ok(Err(GateError::UdpTask(_)))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_closes_each_session_before_the_udp_task_stops() {
+        let (shared, mut commands) = shared(LimitsConfig::default());
+        let (sender, accepted) = mpsc::unbounded_channel();
+        let (inbox, receiver) = mpsc::channel(8);
+        let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
+        let handle = shared.table.insert(Conv::new(5).unwrap(), peer, inbox);
+        sender
+            .send(NewSession {
+                handle,
+                inbox: receiver,
+            })
+            .unwrap();
+        let stop = CancellationToken::new();
+        let (seen_sender, seen) = oneshot::channel();
+        let udp = tokio::spawn({
+            let stop = stop.clone();
+            async move {
+                stop.cancelled().await;
+                let _ = seen_sender.send(commands.try_recv().ok());
+            }
+        });
+        let shutdown = CancellationToken::new();
+        let serving = tokio::spawn(serve(shared.clone(), accepted, udp, stop, shutdown.clone()));
+        tokio::task::yield_now().await;
+        shutdown.cancel();
+        serving.await.unwrap().unwrap();
+        let Some(DriverCmd::Close { conv, reason }) = seen.await.unwrap() else {
+            panic!("the udp task stopped before the session closed");
+        };
+        assert_eq!((conv.get(), reason), (5, CloseReason::ServerShutdown));
+        assert!(shared.table.is_empty());
     }
 }
