@@ -270,9 +270,12 @@ impl PlayerProps {
     }
 }
 
-/// Runtime only: each prop set this round with its value from before the round.
+/// Runtime only: pre-round values, then the reasons sent after the round's `PlayerPropNotify`.
 #[derive(Component, Default)]
-pub(crate) struct PendingPropNotify(BTreeMap<PlayerProp, i64>);
+pub(crate) struct PendingPropNotify {
+    before: BTreeMap<PlayerProp, i64>,
+    reasons: Vec<PlayerPropChangeReasonNotify>,
+}
 
 /// From `CONST_VALUE_STAMINA_LIMIT`, `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]` and
 /// `CONST_VALUE_DIVE_STAMINA_LIMIT`, in hundredths.
@@ -337,7 +340,7 @@ pub fn set_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64)
     let mut entity = world.entity_mut(player);
     let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
     for (prop, old, _) in &changes {
-        pending.0.entry(*prop).or_insert(*old);
+        pending.before.entry(*prop).or_insert(*old);
     }
     for (prop, old, new) in changes {
         after_change(world, player, prop, old, new);
@@ -414,25 +417,25 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
 pub fn add_stamina_limit(world: &mut World, player: Entity, add: StaminaValue) {
     let max = i64::from(world.resource::<StaminaRules>().max.0);
     let old = prop(world, player, PlayerProp::MaxStamina);
-    let new = old.saturating_add(i64::from(add.0)).min(max);
+    let wanted = old.saturating_add(i64::from(add.0)).min(max);
+    if wanted <= old {
+        return;
+    }
+    set_prop(world, player, PlayerProp::MaxStamina, wanted);
+    let new = prop(world, player, PlayerProp::MaxStamina);
     if new <= old {
         return;
     }
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    if let Some(uid) = uid {
-        send(
-            world,
-            Recipient::Player(uid),
-            PlayerPropChangeReasonNotify {
-                old_value: old as f32,
-                cur_value: new as f32,
-                prop_type: PlayerProp::MaxStamina.id(),
-                reason: PropChangeReason::CITY_LEVELUP,
-                ..Default::default()
-            },
-        );
-    }
-    set_prop(world, player, PlayerProp::MaxStamina, new);
+    let reason = PlayerPropChangeReasonNotify {
+        old_value: old as f32,
+        cur_value: new as f32,
+        prop_type: PlayerProp::MaxStamina.id(),
+        reason: PropChangeReason::CITY_LEVELUP,
+        ..Default::default()
+    };
+    let mut entity = world.entity_mut(player);
+    let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
+    pending.reasons.push(reason);
 }
 
 pub(crate) fn prop_value(prop: PlayerProp, value: i64) -> PropValue {
@@ -453,11 +456,11 @@ pub(crate) fn send_prop_notifies(world: &mut World) {
     let mut pending = world.query::<(Entity, &PlayerUid, &mut PendingPropNotify)>();
     let mut batches = Vec::new();
     for (player, uid, mut notify) in pending.iter_mut(world) {
-        if !notify.0.is_empty() {
-            batches.push((player, uid.0, std::mem::take(&mut notify.0)));
+        if !notify.before.is_empty() || !notify.reasons.is_empty() {
+            batches.push((player, uid.0, std::mem::take(&mut *notify)));
         }
     }
-    for (player, uid, before) in batches {
+    for (player, uid, PendingPropNotify { before, reasons }) in batches {
         let prop_map: BTreeMap<u32, PropValue> = before
             .into_iter()
             .filter_map(|(prop_id, old)| {
@@ -474,6 +477,9 @@ pub(crate) fn send_prop_notifies(world: &mut World) {
                     ..Default::default()
                 },
             );
+        }
+        for reason in reasons {
+            send(world, Recipient::Player(uid), reason);
         }
     }
 }
@@ -749,19 +755,46 @@ mod tests {
         assert_eq!(prop(&harness.world, player, PlayerProp::MaxStamina), 24_000);
         harness.settle();
 
-        let reasons: Vec<_> = harness
-            .sent()
-            .into_iter()
-            .filter(|packet| packet.kind() == MessageKind::PlayerPropChangeReasonNotify)
-            .map(|packet| PlayerPropChangeReasonNotify::try_from(packet).unwrap())
-            .map(|notify| (notify.old_value, notify.cur_value, notify.reason))
-            .collect();
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(Packet::kind).collect();
         assert_eq!(
-            reasons,
+            kinds,
+            [
+                MessageKind::PlayerPropNotify,
+                MessageKind::PlayerPropChangeReasonNotify,
+                MessageKind::PlayerPropChangeReasonNotify,
+            ]
+        );
+        assert_eq!(
+            reasons(sent),
             [
                 (10_000.0, 20_000.0, PropChangeReason::CITY_LEVELUP),
                 (20_000.0, 24_000.0, PropChangeReason::CITY_LEVELUP),
             ]
         );
+    }
+
+    #[test]
+    fn the_stamina_reason_reports_the_clamped_limit() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.world.resource_mut::<StaminaRules>().max = StaminaValue(30_000);
+        add_stamina_limit(&mut harness.world, player, StaminaValue(20_000));
+        harness.settle();
+
+        assert_eq!(prop(&harness.world, player, PlayerProp::MaxStamina), 24_000);
+        assert_eq!(
+            reasons(harness.sent()),
+            [(10_000.0, 24_000.0, PropChangeReason::CITY_LEVELUP)]
+        );
+    }
+
+    fn reasons(packets: Vec<Packet>) -> Vec<(f32, f32, PropChangeReason)> {
+        packets
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::PlayerPropChangeReasonNotify)
+            .map(|packet| PlayerPropChangeReasonNotify::try_from(packet).unwrap())
+            .map(|notify| (notify.old_value, notify.cur_value, notify.reason))
+            .collect()
     }
 }
