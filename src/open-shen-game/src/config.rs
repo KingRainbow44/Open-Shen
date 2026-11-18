@@ -6,7 +6,7 @@ use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_lua::VmLimits;
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::tunnel::TunnelListenConfig;
-use open_shen_transport::{BrokerConfig, HotfixConfig};
+use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
@@ -503,10 +503,16 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
 }
 
 fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
-    match doc.section("dispatch.hotfix") {
-        Err(ConfigError::MissingSection(_)) => Ok(Vec::new()),
-        read => read,
-    }
+    let hotfix = match doc.section("dispatch.hotfix") {
+        Err(ConfigError::MissingSection(_)) => Vec::new(),
+        read => read?,
+    };
+    check_hotfix(&hotfix).map_err(|detail| ConfigError::Invalid {
+        path: "dispatch".into(),
+        key: "hotfix",
+        detail,
+    })?;
+    Ok(hotfix)
 }
 
 /// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
@@ -595,6 +601,13 @@ mod tests {
         assert_eq!(hotfix[0].res_version_config.as_ref().unwrap().version, 6);
         let typo = load("[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\nclient_md5 = \"\"\n");
         assert!(typo.is_err());
+    }
+
+    #[test]
+    fn the_game_refuses_an_empty_or_duplicate_hotfix_version() {
+        assert!(load("[[dispatch.hotfix]]\nversion = \"\"\n").is_err());
+        let entry = "[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\n";
+        assert!(load(&entry.repeat(2)).is_err());
     }
 
     #[test]
