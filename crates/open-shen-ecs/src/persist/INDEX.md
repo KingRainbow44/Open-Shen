@@ -13,7 +13,8 @@ restoring roots from an envelope and moving a player out of a world.
 - `load.rs`: `LoadCx` (`object`, `claim`, `link`), `LinkSlot`, `WorldRole`, `restore_player`,
   `restore_into`; guid fix-up, a dangling link restarts the restore once on a fresh root (the
   link dropped, or its slot and guid kept for `SaveCx::unresolved` while a part is not loaded;
-  dangling again treats the object as gone), unclaimed objects despawned, atomic restore.
+  dangling again breaks the claim rule and treats the object as gone), unclaimed objects
+  despawned, or kept `Disabled` while a part is not loaded, atomic restore.
   - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out,
     then log in alone; the team change and the new avatar are both kept.
 - `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
@@ -30,5 +31,6 @@ restoring roots from an envelope and moving a player out of a world.
     weapon equipped; the guest avatar appears in the host world holding that weapon, and after
     returning home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
 - `tag.rs`: `PersistScope`, `check_tag` (015's `<crate>/<component>` grammar).
-- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `TINT`, `LINKS`, `FAVOURITE`, `GIFT`,
-  `CROWD` and the scope counters, with their components (`Item`, `Tint`, `Links`, `Members`).
+- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `REALM_BAG`, `TINT`, `LINKS`, `FAVOURITE`,
+  `GIFT`, `NEST`, `CROWD` and the scope counters, with their components (`Item`, `Tint`,
+  `Links`, `Members`).

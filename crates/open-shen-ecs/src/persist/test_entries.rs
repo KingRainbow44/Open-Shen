@@ -61,6 +61,13 @@ pub const BAG: PersistEntry = PersistEntry {
     load: load_bag,
 };
 
+/// `BAG` under `WorldOwner`, so a guest leaves its claims undecoded.
+pub const REALM_BAG: PersistEntry = PersistEntry {
+    tag: "test/realm-bag",
+    scope: PersistScope::WorldOwner,
+    ..BAG
+};
+
 /// One guid `u64` little-endian, or nothing.
 pub const FAVOURITE: PersistEntry = PersistEntry {
     tag: "test/favourite",
@@ -92,6 +99,17 @@ pub const GIFT: PersistEntry = PersistEntry {
     changed: changed_never,
     save: save_nothing,
     load: load_gift,
+};
+
+/// Guid pairs, child then parent: mentions both with `object` and parents the child.
+pub const NEST: PersistEntry = PersistEntry {
+    tag: "test/nest",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_never,
+    save: save_nothing,
+    load: load_nest,
 };
 
 /// How many `Members` hold an `Item`, 4 bytes little-endian; loads nothing.
@@ -347,6 +365,21 @@ fn load_gift(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         .is_some()
     {
         cx.claim(Guid(u64::from_le_bytes(*gift)))?;
+    }
+    Ok(())
+}
+
+fn load_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let (guids, []) = bytes.as_chunks::<8>() else {
+        return Err(PartError::Invalid("guids are 8 bytes each"));
+    };
+    let (pairs, []) = guids.as_chunks::<2>() else {
+        return Err(PartError::Invalid("a nest is guid pairs"));
+    };
+    for [child, parent] in pairs {
+        let child = cx.object(Guid(u64::from_le_bytes(*child)))?;
+        let parent = cx.object(Guid(u64::from_le_bytes(*parent)))?;
+        cx.world().entity_mut(child).insert(ChildOf(parent));
     }
     Ok(())
 }

@@ -168,8 +168,10 @@ pub enum MigrateError {
   with a live reference, or no longer has its owner, leaves the guid out (agent).
 - Every `load` may run twice: when a link dangles, step 5 restarts the whole restore on a fresh
   root (human). A `load` therefore writes nothing outside the root and its objects, since the
-  restart throws away only the first root's tree, and should claim the same objects whatever
-  `link` returns; a link that dangles again after the restart is treated as gone (step 5).
+  restart throws away only the first root's tree, and must claim the same objects whatever
+  `link` returns. A link that still dangles after the one restart breaks this rule: it is
+  treated as gone, the `warn!` names the linking tag, and the plugin author fixes that `load`
+  (step 5, human).
 - `PersistEntry` and the `SaveCx`, `DirtyCx` and `LoadCx` methods are part of the plugin contract
   that 020 versions as `PLUGIN_API`. The number stays 1 (human): 022's first plugin API entry, at
   the facade's first commit, describes the contract as it stands then, `link`, the step 5
@@ -384,7 +386,7 @@ impl LoadCx<'_> {
     pub fn world(&mut self) -> &mut World;
     /// The entity for `guid` under this root, spawned on first mention by any tag.
     pub fn object(&mut self, guid: Guid) -> Result<Entity, PartError>;
-    /// Same, and records that this tag defines the object; unclaimed objects are despawned.
+    /// Same, and records that this tag defines the object; unclaimed ones are dropped or disabled.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError>;
     /// A stored reference: `object`, or `None` after a restart for a guid no tag claimed.
     pub fn link(&mut self, at: LinkSlot, guid: Guid) -> Result<Option<Entity>, PartError>;
@@ -448,14 +450,21 @@ as it was.
    unclaimed. No `load` ever sees what an earlier run wrote. Then objects nobody claims (only
    `object` mentioned them) are despawned with a `warn!` naming tag and guid (a world-combat state
    entry for an avatar the roster no longer has), and each dropped link gets a `warn!` naming the
-   tag that linked it. Claims count only from the tags loaded for these scopes. A link that
-   dangles again after the restart (a `load` that claims only when a link resolves) is treated as
-   gone: the object is despawned with a `warn!` naming the linking tag, and there is no second
-   restart (human). Each such linked object goes into `cursor.gone`, so `SaveCx::guid_of` still
-   gives the guid the stale link holds and the save does not fail; the stale `Entity` stays in
-   the linking tag's component (see Open questions). An object only `object` mentioned is not in
-   `gone`, so a reference to it still fails its save with `Unsaved` (agent). Only player roots
-   hold objects, so `restore_into` never restarts.
+   tag that linked it. Claims count only from the tags loaded for these scopes. While a part of
+   the envelope is not loaded this session (any preserved blob, as in step 7), that part may claim
+   such an object: it stays spawned under the root but `Disabled`, with a `warn!` naming tag and
+   guid, so the tag that attached to it saves it as usual and nothing is lost (human). Once the
+   claiming part loads (the player back in its own world), the object loads whole and enabled.
+   There is one restart only (human). A link that dangles again after it (a `load` that claims
+   only when a link resolves) breaks the claim rule above: the object is despawned with a `warn!`
+   naming the linking tag, even while a part is not loaded, and the plugin author fixes that
+   `load`. Objects a `load` parented under it go with it, `Disabled` or not (agent; see Open
+   questions). Each such linked object goes into `cursor.gone`, so `SaveCx::guid_of` still gives
+   the guid the stale link holds and the save does not fail; the stale `Entity` stays in the
+   linking tag's component, and every later login restarts and warns the same way until the
+   `load` is fixed. An object only `object` mentioned is not in `gone`, so a reference to one
+   that was despawned still fails its save with `Unsaved` (agent). Only player roots hold
+   objects, so `restore_into` never restarts.
 6. On any error, despawn the root (its objects go with it) and return the error with its tag.
 7. Insert `SaveCursor { scopes, members, cache, unresolved, gone, root_archetype, outside }`
    (scopes from `role`, `outside` empty). A tag whose `link` gave `None` stays out of the cache,
@@ -585,8 +594,12 @@ tag over entities outside the tree (`Crowd`):
   `a_link_a_part_not_loaded_may_own_is_written_back_by_save`,
   `a_link_loaded_twice_from_one_slot_is_written_back_once`,
   `an_object_only_attached_to_leaves_no_guid_for_a_stale_reference`,
+  `an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data`,
+  `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`,
   `a_guest_with_an_unresolved_link_still_saves_its_changes`,
   `a_link_that_dangles_again_after_the_restart_is_treated_as_gone`,
+  `a_link_that_dangles_again_is_gone_even_while_a_part_is_not_loaded`,
+  `an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded`,
   `a_migrated_tag_writes_its_unresolved_links_at_its_current_schema`,
   `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
   `restore_into_refuses_a_root_restored_before`,
@@ -660,6 +673,8 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] Human answers, tests first: a link dangling again after the restart is treated as gone.
 - [x] Review fixes, tests first: `LinkSlot` on `link` and `SaveCx::unresolved`, one entry per
   slot and guid; `cursor.gone` only for links; an unasked outside list keeps its record.
+- [x] Human answers, tests first: an object a part not loaded may claim stays spawned but
+  `Disabled`; a link still dangling after the one restart breaks the claim rule and is warned.
 - [ ] The open questions below, once answered.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
@@ -667,27 +682,15 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 
 ## Open questions
 
-- A link that dangles again after the restart (a `load` that claims only when a link resolves)
-  is despawned and logged, but its `link` already answered `Some` during the restart, so the
-  linking tag's component keeps a dead `Entity`: gameplay `world.entity(link)` would panic,
-  `guid_of` names it through `cursor.gone`, the guid is saved again, and every later login
-  restarts the same way. `link` cannot answer `None` for it without loading a third time, since
-  the second pass only learns the guid is unclaimed after its last tag. Allow a second restart
-  (loads may then run three times, and a longer claim chain can still dangle), fail the restore
-  as before, or keep this and treat such a `load` as breaking the claim rule (the `warn!` names
-  it)?
-- Data a `Player` tag attaches with `object` to an object only a part not loaded claims (an
-  unregistered tag, or a `WorldOwner` tag while a guest) is despawned with the unclaimed object,
-  and the tag's next re-encode drops it (probe: a guest's tint record for guid 7, claimed by a
-  `WorldOwner` bag, was missing once a new tinted object re-encoded the tint tag). That breaks
-  the human's "nothing lost".
-  `SaveCx::unresolved` cannot carry it, since the record is the tag's own bytes. Keep such
-  objects alive, `Disabled`, while a part is not loaded, so the tag saves them as usual, or let
-  `load` hand back the raw record for write-back (a new `LoadCx` and `SaveCx` method)?
 - A guest cannot clear an unresolved reference: the save writes the guid back whenever it leaves
   the slot empty, and it cannot tell a slot the guest emptied from one that never resolved. A
   slot refilled with a live reference, or whose owner is gone, drops the guid (agent). Is that
   enough, or should clearing an unresolved slot be expressible (a `SaveCx` method to drop one)?
+- Objects a `load` parented under a link that dangles again are despawned with it, and are not
+  in `cursor.gone` (agent). While a part is not loaded, a mentioned-only child is lost, against
+  "nothing is lost"; a claimed child is lost whatever is loaded. Should `finish_root` instead
+  move each child that is not gone back under the root (`ChildOf(root)`, `Disabled` while a part
+  is not loaded) before despawning the gone object?
 
 ## Progress
 
@@ -780,3 +783,16 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   unresolved slot. 022, 048 and 056's progress lines updated; gate passed.
 - [11-18-2026] (01:38:15) Noted for 031: `persist::mark_dirty` exists in `open-shen-ecs` with its tests; 031's save
   events call it to re-dirty a player whose save dbgate refused.
+- [11-18-2026] (16:56:43) Human answers built. An object only `object` mentioned, while a part of
+  the envelope is not loaded, stays spawned under the root but `Disabled`, so the tag that
+  attached to it saves it as usual and it loads whole once its claiming part loads. One restart
+  only: a link still dangling after it breaks the claim rule, its `warn!` names the linking tag
+  and the plugin author fixes the load; no behaviour change, the existing test pins it. Both
+  open questions removed.
+- [11-18-2026] (17:14:02) Review fixes. Disabling an unclaimed object skips one a gone sibling's
+  despawn already took with its `Children`, so the restore no longer panics on `HashMap` order.
+  A test pins that a link dangling again is despawned, not kept `Disabled`, while a part is not
+  loaded.
+- [11-18-2026] (17:12:47) Review fixes. Despawning the objects a `load` parented under a link that
+  dangles again is marked as an agent pick, and whether to move them back under the root instead
+  is an open question; no behaviour change.

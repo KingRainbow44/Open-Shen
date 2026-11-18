@@ -69,7 +69,7 @@ impl LoadCx<'_> {
         Ok(entity)
     }
 
-    /// Same, and records that this tag defines the object; unclaimed objects are despawned.
+    /// Same, and records that this tag defines the object; unclaimed ones are dropped or disabled.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError> {
         let entity = self.object(guid)?;
         self.claimed.insert(guid);
@@ -109,6 +109,7 @@ pub fn restore_player(
     };
     let (mut player, mut pass) =
         load_player(world, registry, uid, scopes, envelope, HashSet::new())?;
+    // One restart only: a link still dangling after it breaks the claim rule; fix that load.
     if let Some(gone) = pass.dangling() {
         world.despawn(player);
         (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
@@ -239,7 +240,7 @@ fn load_pass(
     })
 }
 
-/// Drops unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
+/// Drops or disables unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
 fn finish_root(
     world: &mut World,
     registry: &PersistRegistry,
@@ -255,24 +256,6 @@ fn finish_root(
         linked,
         dropped,
     } = pass;
-    let mut gone = HashMap::new();
-    for (guid, (entity, tag)) in objects {
-        if claimed.contains(&guid) {
-            continue;
-        }
-        // Only the restart's pass gets here with a linked object; there is no second restart.
-        match linked.get(&guid) {
-            Some(linker) => {
-                warn!(
-                    "{linker} links object {guid}, unclaimed after the restart; treating it as gone"
-                );
-                gone.insert(entity, guid);
-            }
-            None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
-        }
-        world.despawn(entity);
-    }
-
     let preserved: BTreeMap<_, _> = envelope
         .components
         .iter()
@@ -283,12 +266,39 @@ fn finish_root(
         })
         .map(|(tag, blob)| (tag.clone(), blob.clone()))
         .collect();
+    // A part this session does not load may own the object, so it and its links survive the save.
+    let part_not_loaded = !preserved.is_empty();
 
-    // A part this session does not load may own the object, so its links must survive the save.
-    let keep_links = !preserved.is_empty();
+    let mut gone = HashMap::new();
+    for (guid, (entity, tag)) in objects {
+        if claimed.contains(&guid) {
+            continue;
+        }
+        // Only the restart's pass gets here with a linked object; there is no second restart.
+        match linked.get(&guid) {
+            Some(linker) => {
+                warn!(
+                    "{linker} links object {guid}, unclaimed after the restart, breaking the \
+                     claim rule; treating it as gone"
+                );
+                gone.insert(entity, guid);
+            }
+            None if part_not_loaded => {
+                warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
+                // A gone sibling's despawn may already have taken it with its `Children`.
+                if let Ok(mut object) = world.get_entity_mut(entity) {
+                    object.insert(Disabled);
+                }
+                continue;
+            }
+            None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
+        }
+        world.despawn(entity);
+    }
+
     let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for (tag, at, guid) in dropped {
-        if keep_links {
+        if part_not_loaded {
             warn!("{tag} links object {guid}, which no loaded tag claims; keeping the guid");
             unresolved.entry(tag).or_default().push((at, guid));
         } else {
@@ -536,6 +546,58 @@ mod tests {
     }
 
     #[test]
+    fn an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data() {
+        let registry = registry(&[REALM_BAG, TINT]);
+        let tint = ("test/tint", 1, bag_bytes(&[(7, 4)]));
+        for (role, saved) in [
+            (
+                WorldRole::Guest,
+                envelope(&[("test/realm-bag", 1, bag_bytes(&[(7, 70)])), tint.clone()]),
+            ),
+            (
+                WorldRole::Owner,
+                envelope(&[
+                    ("newer-crate/unknown", 1, bag_bytes(&[(7, 70)])),
+                    ("test/realm-bag", 1, Vec::new()),
+                    tint.clone(),
+                ]),
+            ),
+        ] {
+            let mut world = world();
+            let player = restore_player(&mut world, &registry, UID, &saved, role).unwrap();
+            let kept = world.resource::<GuidIndex>().get(guid(7)).unwrap();
+            assert!(world.get::<Disabled>(kept).is_some(), "{role:?}");
+            assert_eq!(world.get::<Tint>(kept), Some(&Tint(4)), "{role:?}");
+            assert_eq!(world.get::<ChildOf>(kept).unwrap().parent(), player);
+            assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+
+            mark_dirty(&mut world, player);
+            let outcome = snapshot(&mut world, &registry, player).unwrap();
+            assert_eq!(outcome.envelope, saved, "{role:?}");
+        }
+    }
+
+    #[test]
+    fn a_guest_disabled_object_is_whole_again_once_its_owner_part_loads() {
+        let registry = registry(&[REALM_BAG, TINT]);
+        let saved = envelope(&[
+            ("test/realm-bag", 1, bag_bytes(&[(7, 70)])),
+            ("test/tint", 1, bag_bytes(&[(7, 4)])),
+        ]);
+        let mut world = world();
+        let guest = restore_player(&mut world, &registry, UID, &saved, WorldRole::Guest).unwrap();
+        mark_dirty(&mut world, guest);
+        let moved = snapshot(&mut world, &registry, guest).unwrap().envelope;
+
+        let mut home = test_entries::world();
+        restore_player(&mut home, &registry, UID, &moved, WorldRole::Owner).unwrap();
+        let object = home.resource::<GuidIndex>().get(guid(7)).unwrap();
+        assert!(home.get::<Disabled>(object).is_none());
+        assert_eq!(home.get::<Item>(object), Some(&Item(70)));
+        assert_eq!(home.get::<Tint>(object), Some(&Tint(4)));
+    }
+
+    #[test]
     fn a_guest_with_an_unresolved_link_still_saves_its_changes() {
         let mut world = world();
         let registry = registry(&[BAG, LINKS, REALM]);
@@ -575,6 +637,46 @@ mod tests {
             &*outcome.envelope.components["test/links"].data,
             links_bytes(&[3])
         );
+    }
+
+    #[test]
+    fn a_link_that_dangles_again_is_gone_even_while_a_part_is_not_loaded() {
+        let mut world = world();
+        let registry = registry(&[GIFT, LINKS]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        let saved = envelope(&[
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+            ("newer-crate/unknown", 1, b"opaque".to_vec()),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert!(world.resource::<GuidIndex>().get(guid(3)).is_none());
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/links"].data,
+            links_bytes(&[3])
+        );
+    }
+
+    #[test]
+    fn an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded() {
+        let mut world = world();
+        let registry = registry(&[GIFT, LINKS, NEST]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        // Thirty children, so a random finish order almost always reaches one after 3.
+        let nest: Vec<u8> = (10..40).flat_map(|seq| links_bytes(&[seq, 3])).collect();
+        let saved = envelope(&[
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+            ("test/nest", 1, nest),
+            ("newer-crate/unknown", 1, b"opaque".to_vec()),
+        ]);
+        restore(&mut world, &registry, &saved).unwrap();
+        let index = world.resource::<GuidIndex>();
+        assert!((3..40).all(|seq| index.get(guid(seq)).is_none()));
     }
 
     #[test]
