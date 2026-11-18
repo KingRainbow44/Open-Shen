@@ -16,7 +16,7 @@ pub(super) enum EdgeError {
     Dispatch(#[from] DispatchError),
 }
 
-/// Dispatch's routes on sdk's listener, its `/healthz` the one served; `dispatch` is closed after.
+/// Dispatch's routes on sdk's listener, its `/healthz` the one served; closes `dispatch_broker`.
 pub(super) async fn serve_sdk_with_dispatch(
     sdk: SdkConfig,
     sdk_broker: Broker,
