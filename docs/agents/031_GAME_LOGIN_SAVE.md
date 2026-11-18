@@ -1477,3 +1477,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   too. Tests added: `a_hold_armed_once_stop_began_does_not_delay_it`,
   `a_disconnect_after_login_stops_arms_no_hold_and_the_world_stop_saves_it`,
   `a_relogin_and_fresh_hold_give_a_held_again_player_another_hold`.
+- [11-18-2026] (18:03:34) Review fix on the stopping hold guard: `LoginService::hold` checked
+  `stopping` before taking the holds lock, so a hold racing `stop` could pass the check and insert
+  after the drain. It now checks and inserts under the one lock `stop` drains with. No test added,
+  the interleaving cannot be forced deterministically.
