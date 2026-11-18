@@ -9,6 +9,7 @@ pub mod save;
 pub mod seam;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::{Registrar, Registry, RegistryError};
 use open_shen_lua::VmLimits;
@@ -135,8 +136,8 @@ impl GameServer {
         env.login.stop().await;
         worlds.cancel();
         env.directory.wait().await;
-        env.audits.close();
-        let (flushed, ()) = tokio::join!(save::shutdown::flush(&env), env.audits.wait());
+        let audits = drain_audits(&env.audits, env.login.config.save_drain_timeout());
+        let (flushed, ()) = tokio::join!(save::shutdown::flush(&env), audits);
         if let Err(left) = flushed {
             error!("{} saves were still unacknowledged at shutdown", left.len());
         }
@@ -167,6 +168,17 @@ pub fn stock_registry() -> Result<Registry, RegistryError> {
     registrar.finish()
 }
 
+/// Bounded by the save drain, so an audit service that never answers can't hold up shutdown.
+async fn drain_audits(audits: &TaskTracker, within: Duration) {
+    audits.close();
+    if tokio::time::timeout(within, audits.wait()).await.is_err() {
+        warn!(
+            "{} audit POSTs still in flight at shutdown, dropped",
+            audits.len()
+        );
+    }
+}
+
 fn log_reader_exit(finished: Result<(), JoinError>) {
     if let Err(error) = finished {
         error!("tunnel reader failed: {error}");
@@ -190,4 +202,18 @@ async fn load_pack(
         Ok((Arc::new(data), layouts))
     })
     .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn the_audit_drain_gives_up_at_the_save_drain_deadline() {
+        let audits = TaskTracker::new();
+        audits.spawn(std::future::pending::<()>());
+        let started = tokio::time::Instant::now();
+        drain_audits(&audits, Duration::from_secs(60)).await;
+        assert_eq!(started.elapsed(), Duration::from_secs(60));
+    }
 }

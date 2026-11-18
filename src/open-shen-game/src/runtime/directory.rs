@@ -57,7 +57,7 @@ pub struct RuntimeEnv {
     /// Inserted into every new world before any plugin's `init_world`.
     pub preset: Arc<WorldPreset>,
     pub http: reqwest::Client,
-    /// Audit `POST`s in flight; shutdown waits them out, each bounded by `[game.audit] timeout_ms`.
+    /// Audit `POST`s in flight; shutdown waits for them up to `save_drain_timeout_ms`.
     pub audits: TaskTracker,
     pub shutdown: CancellationToken,
 }
