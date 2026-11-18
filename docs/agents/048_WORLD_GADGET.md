@@ -306,7 +306,20 @@ pub struct InteractApplied { pub drop_pos: Vec3, pub scene: Entity }
 
 /// Interaction distance limits, read once from `ConstValues` (017).
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
-pub struct InteractDistance { pub log_m: f32, pub reject_m: f32 }
+pub struct InteractDistance { pub log_m: f32, pub reject_m: f32, pub reject_log_every: Duration }
+
+/// `[game.world.interact_log]`, the log-only branch's throttle; official values are not in 3.4.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct InteractLogLimit { pub interval: Duration, pub limit: u32, pub min_count: u32 }
+
+/// Runtime only, per player: the two official beyond-distance log aggregates.
+#[derive(Component, Debug, Default)]
+pub struct InteractLogRecord { pub beyond_reject: Option<DistanceLog>,
+                               pub beyond_log: Option<DistanceLog>,
+                               pub last_reject_flush: Option<UnixMillis>,
+                               pub window_start: UnixMillis, pub window_count: u32 }
+pub struct DistanceLog { pub min_m: f32, pub max_m: f32, pub check_m: f32, pub count: u32,
+                         pub first_at: UnixMillis }
 
 /// `reject_m` when `CONST_VALUE_DISTANCE_CHECK` is missing or unreadable.
 pub const INTERACT_REJECT_FALLBACK_M: f32 = 50.0;
@@ -322,17 +335,29 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
 2. `Interactable::Enabled`: else `Retcode::GADGET_NOT_INTERACTIVE`.
 3. Distance from the player's current avatar to the gadget, skipped when the gadget's interact
    type is `INTERACT_TYPE_PICK_ITEM` (1), as official 3.4 skips it. Above `reject_m`:
-   `Retcode::DISTANCE_LONG` (520), logged with the avatar position, distance and limit. Above
-   `log_m` only: logged with the distance and limit, the interaction goes on. This is the official
-   3.4 rule (hk4e-sources `onGadgetInteractReq`: hard reject above the default check distance,
-   log-only above the gadget interact check distance; human ruling, superseding the earlier 8 m
-   default).
+   `Retcode::DISTANCE_LONG` (520), logged each time with the avatar position, distance and limit.
+   Above `log_m` only: the interaction goes on. This is the official 3.4 rule (hk4e-sources
+   `onGadgetInteractReq`: hard reject above the default check distance, log-only above the gadget
+   interact check distance; human ruling, superseding the earlier 8 m default).
+   Both branches also feed a throttled aggregate, as official: the handler folds the distance into
+   the player's `InteractLogRecord` (`plan` stays read-only), keeping min, max, count, the check
+   distance and the first time, and writes it as one `warn!` when it flushes. The reject aggregate
+   (official `tryRecordGadgetInteractBeyondDistanceLog`) flushes on the first record after login,
+   then at most once per `reject_log_every`, and on disconnect. The log-only aggregate (official
+   `tryRecordGadgetInteractBeyondCheckDistanceLog` with
+   `SecurityUtils::checkAndUpdateAntiCheatLogCountRecord`) flushes at most `limit` times per
+   `interval` window, only once it holds `min_count` records, and on disconnect. Official reads
+   that throttle from its server security config, whose values are not in hk4e-sources, so
+   `InteractLogLimit` defaults to `interval` 60 s, `limit` 1, `min_count` 1 (agent).
 
 `InteractDistance` is read from `ConstValueExcelConfigData`: `log_m` from
 `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` (5 in 7.2), `reject_m` from the first element of
-`CONST_VALUE_DISTANCE_CHECK` (7.2 value `[50, 900]`; which element official 3.4 reads as its
-default check distance is medium confidence, most likely the first, 50), falling back to
-`INTERACT_REJECT_FALLBACK_M`. Neither is the client's own interaction range: the 7.2 client offers
+`CONST_VALUE_DISTANCE_CHECK` (7.2 value `[50, 900]`) falling back to
+`INTERACT_REJECT_FALLBACK_M`, and `reject_log_every` from its second element in seconds, falling
+back to 900 s. Official 3.4 reads both from that row (`getDefaultCheckDistance`,
+`getCheckDistanceAnticheatLogInterval`), but its loader is not in the decompiled source, so the
+order is read from the magnitudes (agent): 50 is a distance in metres, 900 an interval in
+seconds. Neither is the client's own interaction range: the 7.2 client offers
 interaction while the avatar is inside the gadget's intee trigger, radius 3.0 m by default and
 overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2 client), so a
 client-offered interaction is normally far inside both limits.
@@ -463,8 +488,10 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
 - `set_options` adds (official `SetWorktopOptionsByGroupId` appends) and `del_option` removes;
   each sends `WorktopOptionNotify { gadget_entity_id, option_list }` to viewers when the set
   changed.
-- `SelectWorktopOptionReq`: the gadget must be visible, a worktop, and hold the option, else
-  `Retcode::WORKTOP_OPTION_NOT_EXIST`; a guest needs `guest_can_operate`. Then raise
+- `SelectWorktopOptionReq`: the gadget must be visible; then, as official 3.4
+  `onSelectWorktopOptionReq`, the current avatar must be within `InteractDistance::reject_m` of
+  it, else `Retcode::DISTANCE_LONG` (520, nothing logged); then it must be a worktop and hold the
+  option, else `Retcode::WORKTOP_OPTION_NOT_EXIST`; a guest needs `guest_can_operate`. Then raise
   `SELECT_OPTION { param1: config_id, param2: option, uid }` and emit `WorktopSelected`. The
   response comes after the triggers' notifies (`on_request`).
 
@@ -744,6 +771,8 @@ Unit tests:
   `plan_accepts_a_gadget_between_the_log_and_reject_distances`,
   `a_pick_item_gadget_skips_the_distance_check`,
   `interact_distance_reads_both_const_rows`, `interact_distance_falls_back_to_50_without_the_row`,
+  `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
+  `the_beyond_log_aggregate_flushes_only_within_its_window_limit`,
   `plan_changes_nothing_in_the_world`, `a_start_op_plans_no_reward`,
   `an_unbuilt_interact_condition_refuses_the_interaction`.
 - `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
@@ -762,6 +791,7 @@ Unit tests:
   `a_gather_point_respawns_after_its_refresh_period`.
 - `worktop.rs`: `set_options_appends_and_notifies_once`,
   `selecting_a_missing_option_returns_worktop_option_not_exist`,
+  `selecting_beyond_the_reject_distance_returns_distance_long`,
   `selecting_an_option_raises_select_option_with_config_and_option`.
 - `client.rs`: `a_client_gadget_outside_the_scene_bounds_is_dropped`,
   `a_client_gadget_keeps_the_clients_entity_id`, `a_taken_client_entity_id_is_dropped`,
@@ -867,14 +897,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] `persist.rs` and `proto/save.proto`.
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] `InteractDistance` from `ConstValues` with its fallback, and the distance check in
-  `interact/check.rs`, with their tests.
+- [ ] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
+  `[game.world.interact_log]` (report the section to 030's owner), the distance check in
+  `interact/check.rs` and `InteractLogRecord`, with their tests.
 - [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03` and the
   client-allocated entity id mark (handed to 009 for the v72 manifest's `client_entity_mark`);
   record how each was obtained.
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
-  distance (`ConstValueExcelConfigMgr::getDefaultCheckDistance`, inlined in the 3.4 binary data);
-  until then the first.
+  distance and which as its log interval (`getDefaultCheckDistance`,
+  `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
+  and the second.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
 - [ ] `INDEX.md` with the in-game items; full gate.
 
