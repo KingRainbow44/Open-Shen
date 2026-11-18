@@ -65,7 +65,7 @@ executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
   SaveEnvelope)` pairs to `BlockData` with `encode_block` (`decode_block` on load); 1 tag string
   per part.
 - `003_TYPES`: `SceneId`, `BlockId`, `GroupId`, `ConfigId`, `Uid`, `EntityId`, `Vec2`, `Vec3`,
-  `UnixMillis`, `Retcode`; this plan adds `ENTITY_NOT_EXIST` to 003's retcode list.
+  `UnixMillis`, `Retcode`.
 - `039_WORLD_SCENE_CORE`: `SceneRoot { id, kind, owner }` on a scene entity, `InScene { scene,
   id }` and `Transform` on scene entities, `WorldState.owner`, `players_in_scene(&World, Entity)
   -> Vec<Uid>`, `spawn_entities` and `despawn_entities` with 039's `SpawnSpec`, `SpawnId`,
@@ -220,13 +220,13 @@ pub enum GroupLife { Active, Unloading }
 pub enum Handling { Running, Muted }   // Muted drops events raised during a suite clean
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GroupOrigin { Block, Dynamic, Pattern { pattern_id: u32 }, Overlay }
+/// Pattern and Overlay arrive with their stages (M5, 049), so M2 builds only these two.
+pub enum GroupOrigin { Block, Dynamic }
 
 #[derive(Resource, Default)]
 pub struct GroupIndex(HashMap<GroupKey, Entity>);   // kept by on_insert/on_discard hooks
-/// Pattern groups by scene and generated id: a namespace of their own, as official.
-#[derive(Resource, Default)]
-pub struct PatternGroupIndex(HashMap<GroupKey, Entity>);
+/// Pattern groups by scene and generated id (M5): a namespace of their own, as official.
+/// `PatternGroupIndex(HashMap<GroupKey, Entity>)` is not built in M2.
 
 /// Players viewing at least one member (official `Group::getViewingPlayerUids`).
 #[derive(Component, Default)]
@@ -262,14 +262,16 @@ view; when a count drops to zero the uid leaves `GroupViewers` and
 
 ```rust
 #[derive(Resource)]
-pub struct SceneScripts(HashMap<SceneId, Arc<SceneGroups>>);   // filled at scene creation
+pub struct SceneScripts(pub Arc<HashMap<SceneId, Arc<SceneGroups>>>);   // from load_scene_scripts
 
 pub struct SceneGroups {
     pub scene: SceneScript,
     pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
     pub load_mesh: GroupLoadMesh,
-    pub replaced_by: HashMap<GroupId, Vec<GroupId>>,   // from groups_replacement.lua
+    pub replaces: HashMap<GroupId, Vec<GroupId>>,      // from groups_replacement.lua
+    pub replaced_by: HashMap<GroupId, Vec<GroupId>>,   // the same edges, reversed
 }
+// Both directions are kept: a reload asks "is this one replaced", a load "whom do I replace".
 
 /// Official `static_group_load_mesh_vec`: levels Normal to Super, each cell lists the groups
 /// to load while a player's eye is in it.
@@ -359,10 +361,12 @@ pub fn update_group_loading(world: &mut World);
 pub struct GroupReload(HashMap<Entity, SceneReload>);
 #[derive(Default)]
 pub struct SceneReload { pub last_pos: BTreeMap<Uid, Vec2>, pub requested: bool,
-                         pub wanted: BTreeSet<GroupId> }
+                         pub wanted: BTreeSet<GroupId>,
+                         pub unload_at: BTreeMap<GroupId, UnixMillis> }   // deadlines
 
+/// No `SceneClosed` (agent: nothing in M2 unloads groups for a closing scene).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnloadReason { OutOfRange, Replaced, Unregistered, SceneClosed, Dead }
+pub enum UnloadReason { OutOfRange, Replaced, Unregistered, Dead }
 ```
 
 Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq`, so groups load before
@@ -399,15 +403,21 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 
 1. An entry exists in `SceneGroups.entries`.
 2. Not in the scene's dead set (`SetGroupDead`, kept by `SCENE_GROUPS`).
-3. Not replaced by an active replacing group (`dynamic.rs`).
-4. `dynamic_load` groups only when `DynamicGroups` holds them.
-5. `life_cycle` game-hour window contains the scene's game hour; `weathers`, when set, contains
-   the current weather (039 supplies both).
+3. A `dynamic_load` group is valid exactly while `DynamicGroups` holds it, and the rules below are
+   skipped (official `isGroupValid` returns there).
+4. A `life_cycle` window contains the scene's game hour, `from <= hour < to` with no wrap
+   (official).
+5. `weathers`, when set, contains the current weather. 039 supplies no weather yet, so a group
+   with `weathers` does not load until it does (agent: the wrong weather's content would show).
 6. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
+   040 has no `GroupVisionTypes` yet, so a non-zero type never passes until it does.
 7. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
    (agent: loading them would show event content with no event running).
+
+Replacement is not a validity rule (official `isGroupValid` never reads it): the reload drops a
+valid group from `wanted` while a group replacing it is valid or loaded (`dynamic.rs`).
 
 With 049's `[game.world] world_spawns` switch on, a block whose script is missing from the pack
 takes its groups from 018's `Server/WorldSpawns` instead: each entry is a script-less group
@@ -420,9 +430,11 @@ stays empty.
 
 1. Spawn the group entity with its components; insert into `GroupIndex`.
 2. Restore the saved envelope from `BlockStore` with `restore_into(.., PersistScope::Group, ..)`.
-3. Refresh policy: if `entry.refresh_id` names a policy whose period elapsed since
-   `records.last_refresh`, or the stored suite is 0, pick the suite by `refresh_suite_index` and
-   clean the records (`GroupRecords::clean_for_refresh`); else keep the stored suite.
+3. Suite pick: a dynamic group takes its registered suite as `target`; one-off records older
+   than the entry's replaceable version expire; when the stored suite is 0 or a target is set,
+   pick by `refresh_suite_index` and clear `dead`; else keep the stored suite. The `refresh_id`
+   policy waits for 017's `RefreshPolicyExcelConfigData` table (Tasks), so M2 never refreshes
+   on load by period.
 4. Initialise variables missing from the store with their script values.
 5. Create the suite (`suite::create`, below), which spawns members and raises their create events.
 6. `raise(GROUP_LOAD)`; send `GroupSuiteNotify { group_map: {id: suite} }` to the scene's players
@@ -482,8 +494,10 @@ pub struct TriggerTable {
 pub struct TriggerSlot {
     pub script: Arc<TriggerScript>,
     pub suites: BTreeSet<u32>,     // suites that hold it; empty means removed
-    pub count: u32,                // persisted in GroupRecords by config id
+    pub count: u32,                // the live count; saved through GroupRecords
 }
+// The count lives in the slot; `GroupRecords.trigger_counts` is only the save bridge, read when
+// a trigger is added and written when the group is snapshotted.
 
 pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -> bool;
 pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<u32, GroupError>;
@@ -499,8 +513,9 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
 
 1. Collect: for each name in `by_event[kind]` in order, skip when the slot is gone, when
    `trigger_count > 0 && count >= trigger_count`, when `forbid_guest` and `evt.uid` is a player not
-   in their own world, or when the source does not match. Then run `condition` when present (Lua
-   error or non-boolean is false, logged throttled). Matching names go into a list.
+   in their own world, or when the source does not match. Then run `condition` when present (a
+   Lua error is false, logged throttled; the result is Lua truthiness, so `0` is true, as 019's
+   `Vm::condition` and the official luabind call both read it). Matching names go into a list.
 2. Fire: for each collected name, skip if the slot was removed by an earlier action. Run `action`
    when present. On success (or no action, agent): `count += 1`, call
    `challenge::on_trigger_fired(world, group, &slot, kind)` (047), emit `GroupTriggerFired`. A Lua
@@ -627,8 +642,9 @@ takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by th
 2. Handle `GROUP_WILL_REFRESH` (deferred when called from Lua, below); `handling = Muted`.
 3. Clean: every gadget whose config id is in suite `n` stays and is reset to its script state by
    048's builder hook `revert`; every other member is removed without die events; triggers of the
-   old main and extra suites go; `extra` is emptied; records clean per `chest` (dead lists and
-   gadget parts cleared, one-off records kept; chest records kept with `Keep`).
+   old main and extra suites go; `extra` is emptied; monster tides are cleared (agent: their
+   members were just removed); records clean per `chest` (dead lists and gadget parts cleared,
+   one-off records kept; chest records kept with `Keep`).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
@@ -658,7 +674,10 @@ them through builders it registers (agent: the dependency points up and suite or
 synchronous, because `GROUP_REFRESH` scripts set states on gadgets the refresh just created).
 
 ```rust
+/// `entity` is pre-spawned with `FromGroup` so a builder spawns onto it and the
+/// `ViewHooks` see `FromGroup` on the first appear.
 pub struct SpawnSpec<'a> {
+    pub entity: Entity,
     pub scene: Entity, pub group: Entity, pub group_id: GroupId, pub config_id: ConfigId,
     pub level: u32, pub source: SpawnSource<'a>,
     /// The block entry's `vision_type`; 0 when absent.
@@ -667,6 +686,7 @@ pub struct SpawnSpec<'a> {
 pub enum SpawnSource<'a> {
     Monster(&'a MonsterScript), Gadget(&'a GadgetScript), Npc(&'a NpcScript),
     TideMonster { script: &'a MonsterScript, tide: u32 },
+    Region(&'a RegionScript),   // built here, never passed to a builder
 }
 
 #[derive(Resource, Clone, Copy)]
@@ -679,7 +699,9 @@ pub struct MemberBuilders {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveMode { Silent, Kill }
 
-pub fn spawn_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupError>;
+/// Takes the parts, not a `SpawnSpec`, since it allocates the entity the spec names.
+pub fn spawn_member(world: &mut World, scene: Entity, group: Entity, group_id: GroupId,
+    level: u32, vision_type: u32, source: SpawnSource) -> Result<Entity, GroupError>;
 pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode);
 ```
 
@@ -937,6 +959,8 @@ pub enum GroupError {
     Spawn { group: GroupId, config: ConfigId, #[source] source: SpawnError },
     #[error("{0:?} is not a group entity")]
     NotAGroup(Entity),
+    // M2 also has `Vm(LuaError)`, `NoScriptInputs`, `NoSuchConfig { group, config }` and
+    // `Timer(#[from] TimerError)`; the two pattern errors arrive with M5.
     #[error("scene {0:?} has 9999 live pattern groups")]
     PatternIdsExhausted(Entity),
     #[error("parent quest {0} already owns a pattern group in this scene")]
@@ -959,8 +983,9 @@ calls, `start_tide`, `pause_tide`, `resume_tide`, `register_dynamic_group`,
 `find_group(world, scene, GroupId) -> Option<Entity>`, `member(world, group, MemberKind,
 ConfigId) -> Option<Entity>`, `spawn_by_config(world, group, MemberKind, ConfigId) ->
 Result<Entity, GroupError>`, `remove_by_config(world, group, MemberKind, ConfigId, RemoveMode) ->
-bool`, `notify_lua(world, scene, GroupTarget, ScriptEvent)` (032 `NotifyGroupLua` and
-`EVENT_LUA_NOTIFY`), `group_cleared(world, group) -> bool` (no living monster and no running
+bool`, `notify_lua(world, GroupTarget, ScriptEvent)` (032 `NotifyGroupLua` and
+`EVENT_LUA_NOTIFY`; no scene argument, since `GroupTarget` already names it; the event type is
+`evt.event_type`), `group_cleared(world, group) -> bool` (no living monster and no running
 tide; 047 and 050), `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, and for 053 the
 `CurrentCall` and `VmInstallers` resources.
 
@@ -984,7 +1009,7 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  repeated MemberRef persistent_extra = 12;   // persistent members created outside suites
+  reserved 12;   // persistent_extra: members created outside suites, not built in M2
 }
 message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
 message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
@@ -1029,11 +1054,11 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   change, after the members' `SceneEntityAppearNotify` (040) in the same batch (agent; official
   `notifyClientSuite` runs after `createSuite`). `GroupUnloadNotify { group_list }` after the
   members' disappear notifies.
-- Handled: `ExecuteGroupTriggerReq { source_name, source_entity_id, target_entity_id, param1..3 }`
-  -> `ExecuteGroupTriggerRsp { retcode }`, registered with `on_request`. Resolves the group of
-  `source_entity_id` (must carry `FromGroup` and be visible to the sender, else
-  `Retcode::ENTITY_NOT_EXIST`), raises `CLIENT_EXECUTE` with those fields and `uid`. The response
-  follows any notify the triggers send.
+- Handled: `ExecuteGroupTriggerReq { source_name, source_entity_id, target_entity_id, param1..3 }`,
+  registered with `on_notify` and answered with nothing, since the 7.2 dump has no
+  `ExecuteGroupTriggerRsp`. Resolves the group of `source_entity_id` (must carry `FromGroup` and
+  be visible to the sender, else logged at `debug!`), raises `CLIENT_EXECUTE` with those fields
+  and `uid`. `Retcode::ENTITY_NOT_EXIST` is therefore not needed.
 - Handled: `ClientScriptEventNotify { event_type, source_entity_id, target_entity_id, param_list }`
   when `event_type` is `AVATAR_NEAR_PLATFORM`; forwarded to 048 (platforms), which raises it.
 
@@ -1204,18 +1229,19 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton `crates/open-shen-world-group` (Cargo.toml, `src/lib.rs`, `PLUGIN`), added
+- [x] Crate skeleton `crates/open-shen-world-group` (Cargo.toml, `src/lib.rs`, `PLUGIN`), added
   to the workspace and `crates/INDEX.md`; `error.rs`.
-- [ ] `consts.rs`: code-table tests red, then `EventType` and the constant tables.
-- [ ] `group.rs`: `Group`, `GroupIndex` and `PatternGroupIndex` hooks, `FromGroup`,
-  `GroupMembers`, `GroupViewers` through 040's `ViewHooks`.
-- [ ] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
-- [ ] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget and rebuild tests, then
+- [x] `consts.rs`: code-table tests red, then `EventType` and the constant tables.
+- [x] `group.rs`: `Group`, `GroupIndex` hook, `FromGroup`, `GroupMembers`, `GroupViewers`
+  through 040's `ViewHooks`.
+- [ ] `PatternGroupIndex` and its hooks, with the pattern groups (M5).
+- [x] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
+- [x] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget and rebuild tests, then
   `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`, `dispatch`.
-- [ ] `spawn.rs` and `records.rs` with a test builder.
-- [ ] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
-- [ ] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
-- [ ] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
+- [x] `spawn.rs` and `records.rs` with a test builder.
+- [x] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
+- [x] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
+- [x] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
   `GroupLoadMesh`, `GroupReload`, `load_around_anchors`, `update_group_loading` and the
   `SceneEnterDone` subscriber.
 - [x] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, and
@@ -1225,16 +1251,21 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
   lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
   in-game, and retire `half_remote_level` once 040 carries the level.
-- [ ] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
+- [x] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
   `GroupSeeds`.
-- [ ] `dynamic.rs`: dynamic, daily task and replacement tests; pattern groups and their id
-  counter with M5.
+- [x] `dynamic.rs`: dynamic, daily task and replacement tests.
+- [ ] Pattern groups and their id counter (M5).
 - [ ] `ability.rs`: the `ServerLuaTriggerEvent` executor.
 - [ ] Tell 032 that `PlayerEnteredRegion` is world-group's and that executors call
   `snapshot_groups` and `load_instance_groups`; tell 053 about `CurrentCall` and `VmInstallers`
   (push one installer, run nothing); tell 030 to insert `ScriptInputs`.
-- [ ] Packet handlers `ExecuteGroupTriggerReq`, `ClientScriptEventNotify`.
-- [ ] Integration tests against the fixture pack; `INDEX.md` with the in-game items; full gate.
+- [x] Packet handler `ExecuteGroupTriggerReq`.
+- [ ] Packet handler `ClientScriptEventNotify` (needs 048's platforms).
+- [x] `INDEX.md` with the in-game items; full gate.
+- [ ] Integration tests against the fixture pack (`tests/groups.rs`; need 048's builders and
+  031's block rows).
+- [ ] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
+- [ ] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
 
 ## Open questions
 
@@ -1252,3 +1283,4 @@ None.
   positional list).
 - [11-17-2026] (22:14:11) Review fix: `MonsterRow.vision_level` is this plan's to add under 017's
   rule and `WorldSpawnRow` is 049's; the asks to 019 and 040 are answered and ticked.
+- [11-18-2026] (14:33:51) M2 built in `crates/open-shen-world-group`: groups, suites, triggers, the event queue and Lua call convention, variables, timers, tides, regions, loading and persistence. Left for other stages: `ability.rs` (045 executors), challenges (047), `ClientScriptEventNotify` (048), pattern and overlay groups, the refresh policy, region vision types and the eye point (040), and the integration tests.
