@@ -22,6 +22,8 @@ pub struct GateConfig {
     pub max_sessions: usize,
     pub log_packets: bool,
     pub strict_seed_exchange: bool,
+    /// Stricter than official: a fresh login's own transfer and home target fields are zeroed.
+    pub zero_fresh_transfer_fields: bool,
     pub kcp: KcpSection,
     pub limits: LimitsConfig,
     /// From `[crypto]`, set by `load_config`.
@@ -72,6 +74,7 @@ impl Default for GateConfig {
             max_sessions: 10_000,
             log_packets: false,
             strict_seed_exchange: false,
+            zero_fresh_transfer_fields: false,
             kcp: KcpSection::default(),
             limits: LimitsConfig::default(),
             keys_dir: PathBuf::new(),
@@ -318,6 +321,14 @@ mod tests {
     #[test]
     fn strict_seed_exchange_is_off_by_default() {
         assert!(!GateConfig::default().strict_seed_exchange);
+    }
+
+    #[test]
+    fn zero_fresh_transfer_fields_is_off_by_default_and_loads() {
+        assert!(!GateConfig::default().zero_fresh_transfer_fields);
+        assert!(!load("").unwrap().zero_fresh_transfer_fields);
+        let on = load("zero_fresh_transfer_fields = true").unwrap();
+        assert!(on.zero_fresh_transfer_fields);
     }
 
     #[test]

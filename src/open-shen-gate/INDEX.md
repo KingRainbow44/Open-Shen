@@ -9,10 +9,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
 
 ---
 
-- `src/config.rs`: `[gate]` (`GateConfig`), `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`),
-  `[gate.limits]` (`LimitsConfig`), `max_message_bytes`, `kcp_endpoint` (the advertised `kcp`
-  address, port 0 refused) and `load_config` with its checks; `heartbeat_interval` from
-  `[broker] heartbeat_interval_ms`.
+- `src/config.rs`: `[gate]` (`GateConfig`, `zero_fresh_transfer_fields` off by default),
+  `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`), `[gate.limits]` (`LimitsConfig`),
+  `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
+  `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
   down watcher, sdk account change watcher, load report, encode drop reader and node presence,
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
@@ -45,9 +45,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
     shows a disconnect; if the client drops the connection at its `FAIL` prompt, record that
     instead.
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
-  overwritten (the client's transfer fields still pass, open question 2), node's `login.begin`,
-  the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer address, the
-  login, then parked packets), `LoginAbortNotify` and the unreachable report on a failed tunnel.
+  overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
+  `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer
+  address, the login, then parked packets), `LoginAbortNotify` and the unreachable report on a
+  failed tunnel.
   - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
     `FAIL` and the client shows a prompt (record which), and logging in again after starting the
     game server works.

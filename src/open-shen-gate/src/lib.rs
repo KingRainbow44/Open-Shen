@@ -138,6 +138,7 @@ async fn listen_and_serve(
         seed_rules,
         token_deadline,
         login_deadline,
+        config.zero_fresh_transfer_fields,
     ));
     let changes = broker
         .subscribe(&broker.topic(&node::SERVER_CHANGED), Delivery::Fanout)

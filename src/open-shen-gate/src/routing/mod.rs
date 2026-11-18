@@ -39,6 +39,7 @@ pub(crate) struct RoutingDeps {
     /// How long a token request waits for an unreached sdk before it is answered `FAIL`.
     pub token_deadline: Duration,
     pub login_deadline: Duration,
+    pub zero_fresh_transfer_fields: bool,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
 
@@ -59,6 +60,7 @@ impl RoutingDeps {
         seed_rules: SeedRules,
         token_deadline: Duration,
         login_deadline: Duration,
+        zero_fresh_transfer_fields: bool,
     ) -> Self {
         Self {
             broker,
@@ -67,6 +69,7 @@ impl RoutingDeps {
             seed_rules,
             token_deadline,
             login_deadline,
+            zero_fresh_transfer_fields,
             tunnels: Mutex::default(),
         }
     }
@@ -442,6 +445,7 @@ pub(crate) mod testing {
             SeedRules::Official,
             Duration::from_millis(30_000),
             Duration::from_millis(30_000),
+            false,
         );
         (Arc::new(deps), events)
     }
