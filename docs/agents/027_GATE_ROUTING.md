@@ -609,19 +609,19 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 
 ## Tasks
 
-- [ ] Add `TOKEN_PARAM_ERROR = 35` to 003's `Retcode` list.
-- [ ] Fill 013's `TunnelSessionOpen.account_id` from the parsed `AccountId`.
-- [ ] `refuse.rs`: mapping tests, then the tables.
-- [ ] `mod.rs`: `Routing` and `Phase` with `todo!()` handlers; the session task (026) compiles
+- [x] Add `TOKEN_PARAM_ERROR = 35` to 003's `Retcode` list.
+- [x] Fill 013's `TunnelSessionOpen.account_id` from the parsed `AccountId`.
+- [x] `refuse.rs`: mapping tests, then the tables.
+- [x] `mod.rs`: `Routing` and `Phase` with `todo!()` handlers; the session task (026) compiles
   against them.
 - [ ] `token.rs`: tests on the in-process broker with stub services, then the flow.
-- [ ] `login.rs`: tests with a stub node and the in-process tunnel, then the flow and parking.
-- [ ] `router.rs`: routing and fan-out tests, then the task.
+- [x] `login.rs`: tests with a stub node and the in-process tunnel, then the flow and parking.
+- [x] `router.rs`: routing and fan-out tests, then the task.
 - [ ] `kick.rs` and the close table: tests, then code.
-- [ ] `transfer.rs`: retry and reuse tests on paused time, then the flow.
-- [ ] `report.rs`: presence and drain, tests first; the encode drop reader
+- [x] `transfer.rs`: retry and reuse tests on paused time, then the flow.
+- [x] `report.rs`: presence and drain, tests first; the encode drop reader
   and the metrics above.
-- [ ] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
+- [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions
 
@@ -662,3 +662,29 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   under `OutboundKey::Current` from the `IssuedKeys` cached in `AwaitLogin`. `on_closed` is
   async and awaited before the lease drop, the load report reads `SessionTable::load()`, and the
   drain's `go_away` and `Presence::stop` run in 026's drain hook instead of `set_accepting`.
+- [11-18-2026] (01:03:26) M1 slice built on `feat/gate-routing`: `routing/` with `refuse.rs`,
+  `mod.rs`, `token.rs`, `login.rs`, `forward.rs`, `router.rs`, `kick.rs`, `transfer.rs` and
+  `report.rs`; `run` wires the connector, router, node down watcher, load report, encode drop
+  reader and presence, `serve` gives each session its `Routing`, and the item-level dead code
+  expectations 026 left for routing are gone. `TOKEN_PARAM_ERROR = 35` was already in `Retcode`
+  and `TunnelSessionOpen.account_id` already in 013's message, so the gate fills it and nothing
+  outside the gate changed. Agent picks while building: `Verifying` holds the request,
+  `LoggingIn` is node being asked, `Rejected` holds nothing (KCP's close after flush owns the
+  10 s), `Routed` holds only the tunnel (the game is on the handle); the success response is
+  cached whole instead of `IssuedKeys`; handlers return `Option<CloseReason>` and the session
+  task polls `next_step` and `deadline`; a full inbox ending (`Gone`) tells the game
+  `WaitSndMax`; `RoutingDeps` remembers each `TunnelTx` it got from the connector, since 013
+  hands out no list, for the drain's `GoAway`, node's down close and the lost tunnel's
+  incarnation; a `PlayerLoginReq` once routed is answered `REPEAT_LOGIN`; a refused
+  `GetPlayerTokenRsp` carries no `msg`. Unreachable reports (013/028 answer): `tunnel.open`
+  meeting `NoResponders` publishes incarnation 0, a tunnel lost other than `PeerClosed` or
+  `LocalClose` publishes the incarnation its `TunnelTx` carries. Not built: the sdk token check
+  (no `proto/sdk.proto`, `G.sdk.token.verify` or `G.sdk.account.changed` exists, 023), so every
+  token is refused with `TOKEN_PARAM_ERROR` and the account ban subscriber,
+  `banned_account_is_refused_with_account_verify_error`,
+  `sdk_refusals_map_to_account_verify_error`, the two account ban tests and
+  `a_permissions_change_closes_nothing` wait for it; nor open question 1's heartbeat check.
+  Test changes:
+  `fanout_is_encoded_once_per_distinct_version` checks the version grouping, since the gate
+  builds only v72; the raw invoke tests use an argument no schema maps; 026's token deadline
+  tests now allow the refusal's close after flush. In-game checks recorded, none run.
