@@ -599,10 +599,11 @@ directory entry stays, and the player re-enters its scene through 041's
 `begin_login_enter(world, player, LoginEnter { kind: Relogin })`, without the `Spawned` hooks or
 the burst. world-scene's `Leaving` hook released the player's peer and only its `Spawned` hook
 assigns one, so `assign_peer` runs first (agent). A failed re-entry is logged at `error!` and not
-retried, so an abort cannot loop. A player with no client to re-enter (`GraceExpired`, or
-`Disconnect` with a zero grace) is detached and held again for another reconnect grace, so the
-leave is retried then; with a zero grace it stays present until a relogin rebinds it or the world
-stops (agent, open question 6). `ForeignWrite` ignores the abort and despawns, since it saves
+retried. A player with no client to re-enter (`GraceExpired`, or `Disconnect` with a zero grace)
+is detached and held again for another reconnect grace, so the leave is retried then, once per
+grace for as long as it aborts; with a zero grace it stays present until a relogin rebinds it or
+the world stops (agent, open question 6). A hold armed this way while `LoginService::stop` waits
+delays that stop by a grace; the guard that refuses it belongs to `login/` and is not built. `ForeignWrite` ignores the abort and despawns, since it saves
 nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
 reason, since node or an admin may already have handed the uid to another game or barred it
 (agent, open question 5).
@@ -1218,7 +1219,10 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 6. Where does a player go whose leave aborts with no client and a zero reconnect grace? There is
    no grace to hold it for. Recommended: detached and present until a relogin rebinds it or the
    world stops, which retries the leave (built, agent). Alternative: go unsaved at once and be
-   reported lost, losing its progress while the server runs.
+   reported lost, losing its progress while the server runs. With a grace, should the held retry
+   be bounded? Built: unbounded, one leave per grace while the snapshot keeps failing, each
+   rerunning the `Leaving` hooks and pinning the world. Recommended: hold again once, then go
+   unsaved with an `error!` and `report_lost`, as a stopping world's retry does.
 
 ## Progress
 
@@ -1429,3 +1433,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   a stopping world reports every unsaved leave lost, not only a twice-aborted one; a lost
   aggregate is cleared once a save above the version it was reported at is acknowledged. Open
   questions 5 and 6 are new. Tests added as listed under `save/mod.rs` and `save/queue.rs`.
+- [11-18-2026] (17:33:47) Third review: the abort text no longer claims a held player's leave
+  cannot loop; it is retried once per grace while it aborts, and open question 6 now asks whether
+  to bound that. A hold re-armed while `LoginService::stop` waits delays the stop by a grace; its
+  guard is in `login/`, outside this branch, and not built.
