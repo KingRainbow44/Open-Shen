@@ -104,21 +104,26 @@ upsert syntax still differs per backend.
    retry. No operation needs a multi-row transaction, except the player purge (human): each uid's
    purge runs in one transaction on a backend that has them (SQLite and Postgres both do), and
    its statements stay one table each and safe to rerun, so a backend without transactions runs
-   them in the same order and a rerun still finishes. Block saves report an outcome per block
+   them in the same order and a rerun still finishes. That keeps crash safety only: without a
+   transaction, a reactivate between the deletes and the `purge_after` clear again leaves an
+   active uid with no data. Block saves report an outcome per block
    instead of being atomic, as the official `SaveBlockDataRsp.block_succ_save_map` does. The
    `account_name` triggers (0009) write inside the account statement, so it stays one statement.
 2. Timestamps are `INTEGER`/`BIGINT` columns holding Unix milliseconds (`UnixMillis` in the Rust
    API), ids are `i64` columns holding `u32` values, blobs are raw bytes. No database-specific
    types (no `TIMESTAMPTZ`, no JSON columns, no arrays).
-3. No query joins or aggregates beyond `MAX` and `COUNT` on one table. The one exception is the
-   offline op append, which also reads its uid's `offline_op_trimmed` row by key.
+3. No query joins or aggregates beyond `MAX` and `COUNT` on one table. The two exceptions are the
+   offline op append and the trim's last issued seq read (`LAST_ISSUED_OFFLINE_OP`), which both
+   also read their uid's `offline_op_trimmed` row by key.
 4. Secondary indexes only on the columns listed below.
 
 MongoDB mapping, for when it is added: one collection per table, `_id` = primary key; the
 conditional save is `update_one({_id: uid, data_version: {$lte: v}}, {$set: ...}, upsert)`, where a
 duplicate-key error on the upsert means the stored version is newer (stale); uid allocation and
 offline op sequence use the same unique-key retry. `account_name` becomes a unique multikey index
-on a `names` array in the account document.
+on a `names` array in the account document. MongoDB has multi-document transactions only on a
+replica set or sharded cluster; the player purge uses one there, and on a standalone server runs
+its statements in order with the race rule 1 names.
 
 ### Module layout
 
@@ -544,6 +549,7 @@ Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/p
   guarded by `purge_after <= now`, and commits only when that clear matched. A reactivate that
   got there first makes the clear miss, so the transaction rolls back and the active uid keeps its
   data; a crash rolls back too, leaving `purge_after` set and the data whole for the next run.
+  A uid whose purge fails is logged and skipped, so the uids after it still purge (agent).
   Both take the due rows oldest `purge_after` first, ties by id or uid, and return them in that
   order (human). A purged player keeps its `player_uid` row with
   `deleted_at` set and `purge_after` cleared, a permanent tombstone (human): its login stays
@@ -625,8 +631,9 @@ given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or 
 one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
 `offline_op_trimmed.seq` to `upto` itself (human), guarded so it never lowers; then one `DELETE` of
 the live rows up to `upto` and never past the mark, so an append that reads the raised mark lands
-above `upto` and keeps its row and its seq (open question 1 covers one that does not). A crash between them leaves the parked
-copies, the mark and the live rows, and the retried trim skips the seqs already parked. Before
+above `upto` and keeps its row and its seq (open question 1 covers one that does not). A crash
+between them leaves the parked copies, the mark and the live rows, and the retried trim skips the
+seqs already parked. Before
 any of them, one read takes the uid's last issued seq, the larger of its live `MAX(seq)` and its
 trim mark, the same pair the append reads (rule 3); an `upto` above it is
 `DataError::TrimPastIssued` and the trim writes nothing (human). Issued seqs only grow, so the
@@ -779,8 +786,8 @@ Postgres half as not run).
   append, against the purge, where the cap at the mark is the only guard; SQLite on a temporary
   file, and Postgres)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
-- `a_purge_that_fails_midway_leaves_the_player_whole_for_the_rerun` (a trigger fails the last
-  delete; SQLite on a temporary file, and Postgres)
+- `a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest` (a trigger fails the
+  last delete of the older uid; SQLite on a temporary file, and Postgres)
 - `a_purge_that_cannot_clear_purge_after_keeps_the_players_data` (a trigger stands in for a
   reactivate between the deletes and the clear; SQLite on a temporary file, and Postgres)
 - `a_repeat_delete_keeps_the_first_grace`
@@ -857,12 +864,16 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 
 ## Open questions
 
-1. On Postgres an append is one `INSERT ... SELECT` that reads the trim mark without a lock. One
-   whose snapshot predates a trim's mark upsert, from a second dbgate (lanes order one instance
-   only), still takes the live top plus one. When `upto` is past the queue that seq is below
-   `upto`: the trim's `DELETE` removes it unapplied, or it lands below the game's cursor. Close it
-   by locking the mark row in the append (a second statement, against rule 1), or leave it, since
-   only a cursor past the queue meets it? Not built until answered.
+1. On Postgres an append is one `INSERT ... SELECT` that reads the trim mark without a lock. The
+   trim bound closes the case this question first named: `upto` is at most the last issued seq,
+   so an append that misses only the trim's mark still takes a seq above `upto`. One case stays
+   open. An append on a second dbgate (lanes order one instance only) whose snapshot predates
+   both another append and a trim that removes it takes the old live top plus one, a seq already
+   issued and gone, and the unique key no longer catches it. That seq is at most `upto`: the
+   trim's `DELETE` removes it unapplied, or it lands below the game's cursor. Close it by locking
+   the mark row in the append (a second statement, against rule 1), or leave it, since the window
+   is one statement wide and another instance's append and trim must both commit inside it? Not
+   built until answered.
 
 ## Progress
 
@@ -924,3 +935,11 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   `a_trim_past_the_queue_raises_the_trim_mark_to_upto` is gone. The four new tests were seen
   failing first on SQLite and Postgres 17. The Postgres append race stays open question 1 (was
   3). No new in-game checks.
+- [11-17-2026] (21:02:58) Review fixes. A uid whose purge fails is logged and skipped, so the
+  uids after it still purge; the reworked test was seen failing first on SQLite and Postgres 17.
+  The purge fixture now holds a `block`, `home` and `offline_op_dead` row too, and both purge
+  transaction tests check every table; on Postgres they were seen failing with those deletes
+  moved out of the transaction. Rule 3 names the trim's last issued read as its second exception,
+  rule 1 and the MongoDB mapping say a backend without transactions keeps crash safety only, and
+  open question 1 is restated for the append race the trim bound leaves open. No new in-game
+  checks.
