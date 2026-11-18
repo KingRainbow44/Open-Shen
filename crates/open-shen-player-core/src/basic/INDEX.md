@@ -47,5 +47,6 @@ daily reset, registration time, guids, born data, the login burst and the save e
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
-  pack with made-up avatar rows for the two travelers and one other avatar.
+  pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
+  skill and proud skill rows, three 7.2 weapons and the store limit constants.
 - `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook.

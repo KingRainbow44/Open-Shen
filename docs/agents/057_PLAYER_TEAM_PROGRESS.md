@@ -272,8 +272,8 @@ pub fn notify_counters(world: &mut World, player: Entity);
 
 `notify_counters` sends `TeamMoonPhaseChangeNotify { moon_phase_type, moon_phase_level }`, then
 `TeamHexenzirkelChangeNotify` with the hexenzirkel level, for the player's active team. It runs
-from 032's route of 041's `SceneInitFinished` (so both land between burst items 10 and 11, as
-041 orders them) and on every `ActiveTeamChanged`. `moon_phase_type` is
+from 032's route of 041's `SceneInitFinished` (so both arrive after burst row 14, as 041 orders
+them) and on every `ActiveTeamChanged`. `moon_phase_type` is
 `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (10000, AstaPS). The ability global values these
 levels drive are world-ability's, not set here.
 

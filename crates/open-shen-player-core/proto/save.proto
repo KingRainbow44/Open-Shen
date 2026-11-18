@@ -64,6 +64,33 @@ message AvatarBin {
   uint32 promote_level = 5;
   fixed64 born_ms = 6;
   uint32 depot_id = 7;
+  repeated DepotBin depots = 8;
+  // 0 when the avatar wears no weapon.
+  fixed64 weapon_guid = 9;
+}
+
+message DepotBin {
+  uint32 depot_id = 1;
+  map<uint32, uint32> skill_levels = 2;
+  // 3 is kept for the unlocked talents.
+  repeated uint32 inherent_proud = 4;
+}
+
+// The `player-core/items` part.
+message ItemCompBin {
+  // 1 is kept for the material stacks.
+  repeated WeaponBin weapons = 2;
+}
+
+message WeaponBin {
+  fixed64 guid = 1;
+  uint32 item_id = 2;
+  uint32 level = 3;
+  uint32 exp = 4;
+  uint32 promote_level = 5;
+  // 0 to 4, shown as rank 1 to 5.
+  uint32 refinement = 6;
+  bool locked = 7;
 }
 
 // The `player-core/teams` part.

@@ -7,6 +7,8 @@ message AvatarBin
   field 5 promote_level uint32 implicit
   field 6 born_ms fixed64 implicit
   field 7 depot_id uint32 implicit
+  field 8 depots DepotBin repeated
+  field 9 weapon_guid fixed64 implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 7 choose_avatar_guid fixed64 implicit
@@ -29,6 +31,12 @@ message ContentAuditBin
   field 2 submit_time_ms fixed64 implicit
   field 3 submit_count uint32 implicit
   field 4 state uint32 implicit
+message DepotBin
+  field 1 depot_id uint32 implicit
+  field 2 skill_levels map<uint32,uint32> repeated
+  field 4 inherent_proud uint32 repeated
+message ItemCompBin
+  field 2 weapons WeaponBin repeated
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit
@@ -49,3 +57,11 @@ message TeamCompBin
 message TeamPresetBin
   field 1 avatars fixed64 repeated
   field 3 last_current fixed64 implicit
+message WeaponBin
+  field 1 guid fixed64 implicit
+  field 2 item_id uint32 implicit
+  field 3 level uint32 implicit
+  field 4 exp uint32 implicit
+  field 5 promote_level uint32 implicit
+  field 6 refinement uint32 implicit
+  field 7 locked bool implicit

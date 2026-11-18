@@ -1,13 +1,14 @@
-//! The avatar's `PropSources::Base` and the fight prop totals `AvatarInfo` carries.
+//! The avatar's `PropSources::Base` and `Equip`, and the fight prop totals `AvatarInfo` carries.
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{AvatarTables, avatar_base_props};
-use open_shen_types::{AvatarId, FightProp};
+use open_shen_resources::{AvatarTables, avatar_base_props, weapon_base_props};
+use open_shen_types::{AvatarId, ElementType, FightProp, SkillDepotId};
 use tracing::warn;
 
-use super::AvatarCore;
+use super::{AvatarCore, AvatarDepots};
+use crate::item::Weapon;
 
 /// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
 const CHARGE_EFFICIENCY: f32 = 1.0;
@@ -52,6 +53,26 @@ pub fn base_props(
     Some(PropMap(props))
 }
 
+/// Official `getMaxElemEnergy`: the energy skill's `costElemVal` under its element's max prop.
+pub fn max_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<(FightProp, f32)> {
+    let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
+    let skill = tables.skills.get(energy_skill)?;
+    Some((max_energy_prop(skill.cost_elem_type)?, skill.cost_elem_val))
+}
+
+fn max_energy_prop(element: ElementType) -> Option<FightProp> {
+    match element {
+        ElementType::Fire => Some(FightProp::MaxFireEnergy),
+        ElementType::Electric => Some(FightProp::MaxElecEnergy),
+        ElementType::Water => Some(FightProp::MaxWaterEnergy),
+        ElementType::Grass => Some(FightProp::MaxGrassEnergy),
+        ElementType::Wind => Some(FightProp::MaxWindEnergy),
+        ElementType::Ice => Some(FightProp::MaxIceEnergy),
+        ElementType::Rock => Some(FightProp::MaxRockEnergy),
+        _ => None,
+    }
+}
+
 /// Every source summed, then the official totals, with HP full.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     let mut map = BTreeMap::new();
@@ -85,24 +106,55 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
         return;
     };
     let data = world.resource::<GameData>().0.clone();
-    let Some(props) = base_props(data.avatar(), avatar_id, core.level, core.promote_level) else {
+    let Some(mut props) = base_props(data.avatar(), avatar_id, core.level, core.promote_level)
+    else {
         warn!(
             "avatar {} has no base props at level {} promote {}",
             avatar_id.0, core.level, core.promote_level
         );
         return;
     };
+    let depot = world
+        .get::<AvatarDepots>(avatar)
+        .map(|depots| depots.current);
+    if let Some(energy) = depot.and_then(|depot| max_energy(data.avatar(), depot)) {
+        props.0.push(energy);
+    }
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Base, props);
 }
 
+/// The worn weapon's curved base and sub stat; refinement affix props are not added yet.
+pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
+    let weapon = world
+        .get::<Equipment>(avatar)
+        .and_then(|equipment| equipment.weapon)
+        .and_then(|weapon| world.get::<Weapon>(weapon))
+        .copied();
+    let data = world.resource::<GameData>().0.clone();
+    let props = weapon
+        .and_then(|weapon| {
+            weapon_base_props(
+                data.weapon(),
+                weapon.item_id,
+                weapon.level,
+                weapon.promote_level,
+            )
+        })
+        .unwrap_or_default();
+    let mut entity = world.entity_mut(avatar);
+    let mut sources = entity.entry::<PropSources>().or_default().into_mut();
+    PropSources::set(&mut sources, PropSource::Equip, PropMap(props));
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        AddProp, AvatarCurveRow, AvatarPromoteRow, AvatarRow, CurveInfo, MultiTable, PropGrowCurve,
-        Table,
+        AddProp, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
+        CurveInfo, MultiTable, PropGrowCurve, Table,
     };
+    use open_shen_types::SkillId;
 
     use super::*;
 
@@ -198,5 +250,32 @@ mod tests {
         assert_eq!(map[&FightProp::CurDefense.code()], 60.0);
         assert_eq!(map[&FightProp::BaseHp.code()], 1000.0);
         assert_eq!(map[&FightProp::HpPercent.code()], 0.5);
+    }
+
+    #[test]
+    fn max_energy_is_the_energy_skill_cost_under_its_element() {
+        let ayaka = AvatarSkillDepotRow {
+            id: SkillDepotId(201),
+            energy_skill: SkillId(10019),
+            ..AvatarSkillDepotRow::default()
+        };
+        let traveler = AvatarSkillDepotRow {
+            id: SkillDepotId(501),
+            ..AvatarSkillDepotRow::default()
+        };
+        let burst = AvatarSkillRow {
+            id: SkillId(10019),
+            cost_elem_type: ElementType::Ice,
+            cost_elem_val: 80.0,
+            ..AvatarSkillRow::default()
+        };
+        let tables = AvatarTables {
+            skill_depots: Table::from_rows("depots", vec![ayaka, traveler]).unwrap(),
+            skills: Table::from_rows("skills", vec![burst]).unwrap(),
+            ..AvatarTables::default()
+        };
+        let energy = max_energy(&tables, SkillDepotId(201));
+        assert_eq!(energy, Some((FightProp::MaxIceEnergy, 80.0)));
+        assert_eq!(max_energy(&tables, SkillDepotId(501)), None);
     }
 }
