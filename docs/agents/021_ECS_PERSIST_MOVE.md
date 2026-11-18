@@ -458,8 +458,10 @@ as it was.
    There is one restart only (human). A link that dangles again after it (a `load` that claims
    only when a link resolves) breaks the claim rule above: the object is despawned with a `warn!`
    naming the linking tag, even while a part is not loaded, and the plugin author fixes that
-   `load`. Objects a `load` parented under it go with it, `Disabled` or not (agent; see Open
-   questions). Each such linked object goes into `cursor.gone`, so `SaveCx::guid_of` still gives
+   `load`. Objects a `load` parented under it are moved back under the root (`ChildOf(root)`)
+   before it is despawned, and then follow the rules above as any other object: kept when
+   claimed, `Disabled` while their part is not loaded, and saved as usual (human). Each such
+   linked object goes into `cursor.gone`, so `SaveCx::guid_of` still gives
    the guid the stale link holds and the save does not fail; the stale `Entity` stays in the
    linking tag's component, and every later login restarts and warns the same way until the
    `load` is fixed. An object only `object` mentioned is not in `gone`, so a reference to one
@@ -599,7 +601,8 @@ tag over entities outside the tree (`Crowd`):
   `a_guest_with_an_unresolved_link_still_saves_its_changes`,
   `a_link_that_dangles_again_after_the_restart_is_treated_as_gone`,
   `a_link_that_dangles_again_is_gone_even_while_a_part_is_not_loaded`,
-  `an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded`,
+  `an_object_nested_under_a_gone_one_moves_back_under_the_root_and_saves`,
+  `an_object_nested_under_a_gone_one_stays_disabled_under_the_root_while_a_part_is_not_loaded`,
   `a_migrated_tag_writes_its_unresolved_links_at_its_current_schema`,
   `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
   `restore_into_refuses_a_root_restored_before`,
@@ -675,6 +678,8 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   slot and guid; `cursor.gone` only for links; an unasked outside list keeps its record.
 - [x] Human answers, tests first: an object a part not loaded may claim stays spawned but
   `Disabled`; a link still dangling after the one restart breaks the claim rule and is warned.
+- [x] Human answers, tests first: objects a `load` parented under a link that dangles again move
+  back under the root instead of being despawned with it.
 - [ ] The open questions below, once answered.
 - [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
@@ -686,11 +691,6 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   the slot empty, and it cannot tell a slot the guest emptied from one that never resolved. A
   slot refilled with a live reference, or whose owner is gone, drops the guid (agent). Is that
   enough, or should clearing an unresolved slot be expressible (a `SaveCx` method to drop one)?
-- Objects a `load` parented under a link that dangles again are despawned with it, and are not
-  in `cursor.gone` (agent). While a part is not loaded, a mentioned-only child is lost, against
-  "nothing is lost"; a claimed child is lost whatever is loaded. Should `finish_root` instead
-  move each child that is not gone back under the root (`ChildOf(root)`, `Disabled` while a part
-  is not loaded) before despawning the gone object?
 
 ## Progress
 
@@ -796,3 +796,8 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [11-18-2026] (17:12:47) Review fixes. Despawning the objects a `load` parented under a link that
   dangles again is marked as an agent pick, and whether to move them back under the root instead
   is an open question; no behaviour change.
+- [11-18-2026] (18:10:26) Human answer built. Objects a `load` parented under a link that dangles
+  again are moved back under the root (`ChildOf(root)`) before the gone object is despawned, so a
+  claimed child stays and a mentioned-only one is `Disabled` while a part is not loaded, both
+  saved as usual. A child that is itself gone is still despawned. Open question removed; two
+  tests replace the one that pinned the despawn.
