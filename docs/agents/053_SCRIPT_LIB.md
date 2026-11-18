@@ -497,10 +497,10 @@ Conventions, matching the official functions' observed returns (agent where unob
   increasing points, so a fractional point returns -1 with a warning instead of being truncated,
   and equal points return -1, until 046 takes milliseconds.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
-  and a gadget without HP never is, so chests, operators and markers stay. 046's `remove_member`
-  has no kill-if-alive mode, so the policy path kills every gadget of the group with
-  `RemoveMode::Kill` until 046 and 048 add one (for example `RemoveMode::KillIfAlive`). The list
-  path keeps `Kill`: official removes a listed HP-less gadget too, with a vision die.
+  and a gadget without HP never is, so chests, operators and markers stay. The policy path
+  removes monsters and gadgets with 046's `RemoveMode::KillIfAlive`, which 048 answers by leaving
+  every gadget (none has HP before 042). The list path keeps `Kill`: official removes a listed
+  HP-less gadget too, with a vision die.
 - `ShowReminder` and `ShowReminderRadius` read the reminder id as a Lua integer and wrap it to
   `u32`, as official's `unsigned int` cast does: generated scripts pass ids above `i32::MAX` as
   negative numbers.
@@ -898,7 +898,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   a 046 call ending every axis of a group.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
-- [ ] Switch the policy path of `KillGroupEntity` to a kill-if-alive remove mode once 046 and 048
+- [x] Switch the policy path of `KillGroupEntity` to a kill-if-alive remove mode once 046 and 048
   have one; the list path stays `Kill`.
 - [ ] Register `open_shen_script::PLUGIN` in the game's stock plugins after world-group's (022,
   030); until then no `ScriptLib` exists in the game and no in-game check can run.
@@ -937,3 +937,5 @@ None.
   the `ShowReminderRadius` scene rule is tested; the `KillGroupEntity` policy path is recorded as
   killing HP-less gadgets, which official leaves; the in-game checks name the `dynamic_load`
   blocker, and a non-dynamic group covers `ShowReminder`.
+- [11-18-2026] (18:21:04) Follow-ups: the `KillGroupEntity` policy path removes with 046's new
+  `RemoveMode::KillIfAlive`, so HP-less gadgets stay as official; the list path keeps `Kill`.

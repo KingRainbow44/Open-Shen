@@ -681,11 +681,12 @@ takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by th
 1. `n` must index `script.suites` (`GroupError::NoSuchSuite`). A current suite with `ban_refresh`
    refuses a `Next` refresh (`refresh` returns the current index, nothing changes).
 2. Handle `GROUP_WILL_REFRESH` (deferred when called from Lua, below); `handling = Muted`.
-3. Clean: every gadget whose config id is in suite `n` stays and is reset to its script state by
-   048's builder hook `revert`; every other member is removed without die events; triggers of the
-   old main and extra suites go; `extra` is emptied; monster tides are cleared (agent: their
-   members were just removed); records clean per `chest` (dead lists and gadget parts cleared,
-   one-off records kept; chest records kept with `Keep`).
+3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
+   kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
+   `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
+   script state by 048's builder hook `revert`; every other member is removed without die events;
+   triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
+   (agent: their members were just removed).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
@@ -735,10 +736,12 @@ pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
     pub revert: fn(&mut World, Entity, &GadgetScript),
     pub remove: fn(&mut World, Entity, RemoveMode),
+    /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
+    pub alive: fn(&World, Entity) -> bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RemoveMode { Silent, Kill }
+pub enum RemoveMode { Silent, Kill, KillIfAlive }
 
 /// Takes the parts, not a `SpawnSpec`, since it allocates the entity the spec names.
 pub fn spawn_member(world: &mut World, scene: Entity, group: Entity, group_id: GroupId,
@@ -753,7 +756,9 @@ builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`). `le
 level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
 builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
 set holds it ever see the member (official `Group` passes its `vision_type` into every entity's
-create param as `group_vision_type`).
+create param as `group_vision_type`). `RemoveMode::KillIfAlive` (053's `KillGroupEntity` policy
+path, official's `LIFE_ALIVE` lambdas) is `Kill` for a member the builders' `alive` accepts and
+does nothing to any other, which stays in `GroupMembers`; a region never lives.
 
 ### Deaths and records (`records.rs`)
 
@@ -1367,6 +1372,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   with a retcode through `on_request`, as official.
 - [ ] Ask 039 for a scene despawn hook, so a despawned scene's groups drop at once instead of on
   the next unload pass.
+- [x] Suite `clean` runs `clean_for_refresh` before its member loop, tested by 048's
+  `a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again`.
+- [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
 
 ## Open questions
 
@@ -1396,3 +1404,7 @@ None.
   on the drop (`Group.scene_kind` records the store at load); home groups are runtime only
   unless 052 attached seeds, as official home `saveGroupToBin` saves nothing; the `ensure_vm`
   signature and vm tasks wording match the code.
+- [11-18-2026] (18:21:04) Follow-ups from 048 and 053: suite `clean` cleans the records before
+  its reverts, so a kept chest under `ChestRecords::Clear` closes again instead of staying opened;
+  `RemoveMode::KillIfAlive` kills a member only when the builders' new `alive` hook says it lives
+  (053's `KillGroupEntity` policy path), and leaves anything else, regions included, in its group.
