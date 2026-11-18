@@ -346,7 +346,7 @@ async fn a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
     let token = session(&accounts, "lumine").await;
-    let mut changes = accounts.changes();
+    let mut changes = accounts.changes().unwrap();
     let refused = accounts.ban(id, BanUntil::At(NOW), "cheating", NOW).await;
     assert!(matches!(refused, Err(AccountError::BanEndPassed)));
     assert!(changes.try_recv().is_err());
@@ -430,7 +430,7 @@ async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
 async fn banning_an_account_sends_account_changed_with_banned() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
-    let mut changes = accounts.changes();
+    let mut changes = accounts.changes().unwrap();
     accounts
         .ban(id, BanUntil::Permanent, "cheating", NOW)
         .await
@@ -446,7 +446,7 @@ async fn banning_an_account_sends_account_changed_with_banned() {
 async fn a_deleted_account_is_refused_and_reactivation_restores_it() {
     let (accounts, _) = setup("delete_grace_secs = 60").await;
     let id = create(&accounts, "lumine").await;
-    let mut changes = accounts.changes();
+    let mut changes = accounts.changes().unwrap();
     let deleted = accounts.delete(id, NOW).await.unwrap();
     assert_eq!(deleted.purge_after, Some(UnixMillis(NOW.0 + 60_000)));
     assert_eq!(changes.try_recv().unwrap().1, AccountChange::Deleted);
@@ -492,7 +492,7 @@ async fn deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing() {
     let (accounts, _) = setup("delete_grace_secs = 60").await;
     let id = create(&accounts, "lumine").await;
     let first = accounts.delete(id, NOW).await.unwrap();
-    let mut changes = accounts.changes();
+    let mut changes = accounts.changes().unwrap();
     let again = accounts
         .delete(id, UnixMillis(NOW.0 + 30_000))
         .await
@@ -561,7 +561,7 @@ async fn a_banned_account_is_refused_an_authkey() {
 async fn setting_permissions_sends_account_changed() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
-    let mut changes = accounts.changes();
+    let mut changes = accounts.changes().unwrap();
     let set = PermissionSet::parse("command.*,-command.ban").unwrap();
     let row = accounts
         .set_permissions(id, set.clone(), NOW)
@@ -586,7 +586,7 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         .set_permissions(other, custom.clone(), NOW)
         .await
         .unwrap();
-    let mut changes = accounts.changes();
+    let mut changes = accounts.changes().unwrap();
     let from = PermissionSet::parse("player.*").unwrap();
     let to = PermissionSet::parse("player.*,command.help").unwrap();
     assert_eq!(
@@ -601,6 +601,17 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
     assert_eq!(changed, vec![first, second]);
     let untouched = accounts.get(AccountKey::Id(other)).await.unwrap();
     assert_eq!(untouched.permissions, custom);
+}
+
+#[tokio::test]
+async fn a_second_changes_call_gets_none_and_leaves_the_first_receiver_fed() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let mut changes = accounts.changes().unwrap();
+    assert!(accounts.changes().is_none());
+    let set = PermissionSet::parse("command.*").unwrap();
+    accounts.set_permissions(id, set, NOW).await.unwrap();
+    assert_eq!(changes.try_recv().unwrap().0.id, id);
 }
 
 #[tokio::test]

@@ -84,6 +84,7 @@ pub async fn serve(
 ) -> Result<impl Future<Output = Result<(), ListenerEnded>> + Send + 'static, BrokerError> {
     // Taken before any rpc is served, so no change goes unpublished.
     let changes = services.accounts.changes();
+    let changes = changes.expect("serve is handed an `Accounts` whose changes nobody took");
     let publisher = Publisher::new(broker, services.accounts.clone());
     let shared = Arc::new(Shared {
         sdk: services,
@@ -726,7 +727,7 @@ mod tests {
             permissions: PermissionSet::empty(),
         };
         let id = store.create_account(&new, UnixMillis(5)).await.unwrap().id;
-        let changes = accounts.changes();
+        let changes = accounts.changes().unwrap();
         let set = |text| PermissionSet::parse(text).unwrap();
         let changed = accounts.set_permissions(id, set("player.*"), UnixMillis(6));
         changed.await.unwrap();

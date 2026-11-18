@@ -168,11 +168,15 @@ impl Accounts {
         self.registration_open
     }
 
-    /// The changes `G.sdk.account.changed` carries; a later call takes them from this receiver.
-    pub fn changes(&self) -> mpsc::UnboundedReceiver<(AccountRow, AccountChange)> {
+    /// The changes `G.sdk.account.changed` carries; only the first call gets them.
+    pub fn changes(&self) -> Option<mpsc::UnboundedReceiver<(AccountRow, AccountChange)>> {
+        let mut changed = self.changed.lock().expect("no panic holds the change lock");
+        if changed.is_some() {
+            return None;
+        }
         let (sender, receiver) = mpsc::unbounded_channel();
-        *self.changed.lock().expect("no panic holds the change lock") = Some(sender);
-        receiver
+        *changed = Some(sender);
+        Some(receiver)
     }
 
     pub async fn login_password(
