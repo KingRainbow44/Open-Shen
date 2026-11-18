@@ -859,9 +859,18 @@ lacks hundreds of fields and per-field warnings would bury real ones (agent).
 - Output is written with `std::fmt::Write`, no `syn`, `quote` or `prettyplease`: about 11 000 base
   fields at roughly ten lines per field per codec is over 200 000 lines for base plus one version,
   and formatting that on every build buys nothing for an `include!` (agent).
-- No generics or trait objects in codecs; every call is a direct call to a named function.
+- No generics or trait objects in codecs; every call is a direct call to a named function, the
+  remap gate helpers below excepted.
+- No closure per field or per command: `to_dynamic` builds lists and maps with loops and optional
+  values with a `match`, and version `decode` matches each `merge_` result instead of `map_err`.
+  Each closure is its own body and generic instance, and they added up to seconds.
+- A version's remap gates are three generic helpers per crate (`remap_len`, `remap_encode`,
+  `remap_merge`), so each `len_`, `encode_` and `merge_` opens with one call, not the inline path.
+- A descriptor field with no oneof, mask, entity id or payload is built by a generated `const fn`,
+  which the static's const evaluation handles faster than the full struct literal.
 - Budget (agent): a clean debug build of the base crate plus `open-shen-proto-v72` under 60 s on
-  the development machine; a task measures it and records the figure.
+  the development machine; a task measures it and records the figure. Met by trimming the
+  generated code (human: "Optimise codegen now", over raising the budget).
 
 ## Persistence
 
@@ -1078,11 +1087,6 @@ Numbering is kept so the references above and in the progress notes stay valid.
    its bytes: re-encode it in the decoding numbering and decode that, or start an empty payload
    of the new argument, as the decoders do now? Recommended: the empty payload, since no client
    splits a payload-bearing message.
-4. The build time budget. With 008's 55 payload mappings, a clean debug build of base and
-   `open-shen-proto-v72` took 58.7 s to 82 s, mostly over the 60 s budget, and the same build
-   without the annotations was no faster. Raise the budget, or cut the build (fewer generated
-   lines per field, or a release-mode build script)? Recommended: raise it to 90 s until a build
-   on an idle machine says otherwise, since the spread between runs is wider than the overrun.
 
 ## Progress
 
@@ -1180,3 +1184,24 @@ Numbering is kept so the references above and in the progress notes stay valid.
 - [11-17-2026] (15:56:34) Open questions 1 settled by the human: runtime schema loading reuses
   protox behind the gate's off-by-default `runtime-schema` feature. `runtime.rs`,
   `install_schema` and `Version::load_schema` are unblocked.
+- [11-17-2026] (23:15:33) Open questions 4 settled by the human ("Optimise codegen now") and
+  closed: the budget is met. Profiled with rustc's self-profile on instruction counts, which other
+  agents' load does not skew. No single item dominated; per-body overhead did. Cut: the per-field
+  closures in `to_dynamic` (loops and `match` instead), the per-command `map_err` closure in
+  version `decode`, the inline remap gates (now `remap_len`, `remap_encode`, `remap_merge` once
+  per version crate) and the full literal of every plain descriptor field (a generated `const fn`).
+  The generated code behaves the same; every existing test passes unchanged. Outside LLVM, the
+  base crate went from 239.9 to 224.2 billion instructions; the `open-shen-proto-v72` frontend
+  went from 81.4 to 55.6 billion.
+- Build time: a clean debug build of `open-shen-proto-base` and `open-shen-proto-v72` with
+  `cargo build -j8` in a fresh target directory took 48.2 s, 48.5 s and 50.8 s (one-minute load
+  10.9, 5.8 and 4.3 at the start), against 54.8 s, 54.6 s and 55.0 s for the previous compiler in
+  the same session (load 3.2, 2.5 and 2.5). The base frontend is 30 s of that and the critical
+  path; v72 starts when its metadata lands and takes 11.5 s. Under the 60 s budget, by about 10 s.
+- Tried and dropped, no or little gain on instruction counts: `TryFrom<Packet>` through one
+  `Box<dyn Any>` match (each impl still pays for `Packet`'s 1723 variants in borrowck),
+  `from_dynamic` as one `match` over the field index, `?` replaced with explicit matches in
+  `merge_` (under 2%), and descriptor field arrays split into one static per message. Left as they
+  are: the derives (`Clone`, `Debug`, `PartialEq`, `Default`), about 31 of base's 224 billion, and
+  the codecs, about 50; rustc's frontend runs the base crate on one thread while the other build
+  jobs wait on its metadata.
