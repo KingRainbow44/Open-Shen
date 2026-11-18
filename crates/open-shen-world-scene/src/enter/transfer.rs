@@ -14,6 +14,7 @@ use crate::entity::VisionContext;
 use crate::events::CrossWorldTransfer;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
+use crate::scene::get_or_spawn_scene_of_kind;
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -127,7 +128,7 @@ pub fn begin_transfer(
         pos,
         same_scene,
     };
-    let token = start(world, player, dest, reason, origin);
+    let token = start(world, player, dest, reason, origin)?;
     Ok(TransferStart::Started(token))
 }
 
@@ -143,7 +144,7 @@ fn begin_entry(
         return Err(Retcode::IN_TRANSFER);
     }
     match resolve(world, player, dest)? {
-        Resolved::Here(dest) => Ok(start(world, player, dest, reason, origin)),
+        Resolved::Here(dest) => start(world, player, dest, reason, origin),
         Resolved::OtherWorld(cross) => {
             debug!("{player} cannot enter {:?} from this world", cross.dest);
             Err(Retcode::FAIL)
@@ -260,14 +261,18 @@ pub(crate) fn own_world(world: &World, player: Entity) -> OwnWorld {
     }
 }
 
-/// Inserts `Entering` and pushes `PlayerEnterSceneNotify` with a fresh token.
+/// Spawns the destination as official does before the notify, which names its begin time.
 fn start(
     world: &mut World,
     player: Entity,
     dest: Destination,
     reason: TransferReason,
     origin: Origin,
-) -> EnterToken {
+) -> Result<EnterToken, Retcode> {
+    get_or_spawn_scene_of_kind(world, dest.scene_id, dest.kind).map_err(|error| {
+        debug!("{player} cannot start into {}: {error}", dest.scene_id);
+        error.retcode()
+    })?;
     let previous = world.get::<LastEnterToken>(player).map(|last| last.0);
     let token = EnterToken::generate(&mut world.resource_mut::<WorldRng>(), previous);
     let entering = Entering {
@@ -289,7 +294,7 @@ fn start(
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
-    token
+    Ok(token)
 }
 
 fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: TransferReason) {
@@ -307,7 +312,7 @@ fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: 
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::PlayerEnterSceneNotify;
-    use open_shen_types::{PointId, Uid};
+    use open_shen_types::{PointId, Uid, UnixMillis};
 
     use super::*;
     use crate::testing;
@@ -575,6 +580,23 @@ mod tests {
         let saved = harness.world.get::<SavedPresence>(owner).unwrap();
         assert!(!saved.resume_at_prev);
         assert_eq!(saved.cur_scene, Some(SceneId(3)));
+    }
+
+    #[test]
+    fn entries_into_one_scene_share_its_begin_time_and_transaction() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let first = harness.sent::<PlayerEnterSceneNotify>().remove(0).1;
+        let later = UnixMillis(first.scene_begin_time + 60_000);
+        harness.world.resource_mut::<WallClock>().set(later);
+        harness.add_player(Uid(20));
+        harness.clear_sent();
+
+        harness.arrive_until_init(Uid(20));
+
+        let second = harness.sent::<PlayerEnterSceneNotify>().remove(0).1;
+        assert_eq!(second.scene_begin_time, first.scene_begin_time);
+        assert_eq!(second.scene_transaction, first.scene_transaction);
     }
 
     #[test]
