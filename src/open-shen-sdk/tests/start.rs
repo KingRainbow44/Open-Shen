@@ -3,14 +3,14 @@ use std::time::Duration;
 
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_sdk::{SdkConfig, SdkError, load_config, run, start};
-use open_shen_transport::catalogue::node;
+use open_shen_transport::catalogue::{node, sdk};
 use open_shen_transport::proto::{
     HeartbeatResult, RegisterServerReq, RegisterServerRsp, ServerHeartbeatRsp,
-    UnregisterServerNotify,
+    UnregisterServerNotify, VerifyTokenReq,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope, ServerId,
-    Service, ServiceKind, Subscription,
+    Broker, BrokerConfig, Context, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
+    ServerId, Service, ServiceKind, Subscription,
 };
 use open_shen_types::Retcode;
 use tokio::net::TcpListener;
@@ -149,7 +149,7 @@ async fn start_leaves_healthz_out_and_run_serves_it() {
 }
 
 #[tokio::test]
-async fn a_superseded_sdk_cancels_shutdown_and_ends_once_the_rest_has_stopped() {
+async fn a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdown_alone() {
     let bus = InProcessBus::new();
     let mut dev = FakeNode::new(&bus, "dev").await;
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
@@ -172,12 +172,14 @@ async fn a_superseded_sdk_cancels_shutdown_and_ends_once_the_rest_has_stopped() 
         ..ServerHeartbeatRsp::default()
     };
     request.reply(&superseded).await.unwrap();
-    let mut regions = Vec::new();
-    while let Some(joined) = timeout(WAIT, service.background.join_next()).await.unwrap() {
-        if let Err(SdkError::Superseded(region)) = joined.unwrap() {
-            regions.push(region);
-        }
-    }
-    assert_eq!(regions, ["dev"]);
-    assert!(shutdown.is_cancelled());
+    let first = timeout(WAIT, service.background.join_next()).await.unwrap();
+    let first = first.unwrap().unwrap();
+    assert!(matches!(first, Err(SdkError::Superseded(region)) if region == "dev"));
+    assert!(!shutdown.is_cancelled());
+    let region = Scope::Region(Region::new("dev").unwrap());
+    let gate = broker(&bus, region, ServiceKind::Gate);
+    let route = gate.route(&sdk::TOKEN_VERIFY);
+    let verify = VerifyTokenReq::default();
+    let asked = timeout(WAIT, gate.request(&route, &verify, &Context::default())).await;
+    assert!(asked.unwrap().is_err(), "a listener still answered");
 }

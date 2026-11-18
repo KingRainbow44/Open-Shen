@@ -47,12 +47,13 @@ pub enum SdkError {
     Http(Box<HttpServeError<SdkError>>),
 }
 
-/// The router without `/healthz`, dispatch's in the all-in-one; a fatal task cancels `shutdown`.
+/// The router without `/healthz`, dispatch's in the all-in-one; a fatal task stops sdk alone.
 pub async fn start(
     config: SdkConfig,
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<HttpService<SdkError>, SdkError> {
+    let stopping = shutdown.child_token();
     let key = password_key(&config)?;
     let turnstile = turnstile(&config)?;
     let store = Arc::new(Store::connect(&config.database).await?);
@@ -61,12 +62,12 @@ pub async fn start(
         settings: Settings::new(store.clone()),
         audit: Audit::new(store, config.audit_keep_days),
     };
-    let served = broker::serve(&broker, services.clone(), shutdown.clone()).await?;
-    let mut background = JoinSet::new();
-    background.spawn(async move { Ok(served.await?) });
+    let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
+    let mut tasks = JoinSet::new();
+    tasks.spawn(async move { Ok(served.await?) });
     let (accounts, audit) = (services.accounts.clone(), services.audit);
-    let sweeping = shutdown.clone();
-    background.spawn(async move {
+    let sweeping = stopping.clone();
+    tasks.spawn(async move {
         run_sweep(accounts, audit, sweeping).await;
         Ok(())
     });
@@ -76,13 +77,15 @@ pub async fn start(
     for region in &config.regions {
         let region = Region::new(region).expect("sdk.regions checked by load_config");
         let interval = config.heartbeat_interval;
-        background.spawn(register_with_node(
+        tasks.spawn(register_with_node(
             broker.clone(),
             region,
             interval,
-            shutdown.clone(),
+            stopping.clone(),
         ));
     }
+    let mut background = JoinSet::new();
+    background.spawn(join_all(tasks, stopping));
     let register = Register::new(services.accounts, turnstile, config.http.clone());
     Ok(HttpService {
         listen: config.http.listen,
@@ -96,16 +99,33 @@ pub async fn run(
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<(), SdkError> {
-    // A child, so a fatal task stops this sdk and drains it without cancelling the caller.
-    let stopping = shutdown.child_token();
-    let mut service = start(config, broker, stopping.clone()).await?;
+    let mut service = start(config, broker, shutdown.clone()).await?;
     service.router = service.router.merge(http::health());
-    serve_http(service, stopping)
+    serve_http(service, shutdown)
         .await
         .map_err(|error| match error {
             HttpServeError::Background(error) => error,
             other => SdkError::Http(Box::new(other)),
         })
+}
+
+/// Ends once every task has, so a failure surfaces only after the rest has stopped and drained.
+async fn join_all(
+    mut tasks: JoinSet<Result<(), SdkError>>,
+    stopping: CancellationToken,
+) -> Result<(), SdkError> {
+    let mut first = Ok(());
+    while let Some(joined) = tasks.join_next().await {
+        // Nothing aborts these tasks, so a join error is a panic.
+        let ended = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        if let Err(error) = ended {
+            stopping.cancel();
+            if first.is_ok() {
+                first = Err(error);
+            }
+        }
+    }
+    first
 }
 
 /// Required under the rsa transport; under `rsa_or_plain` a missing key only refuses RSA logins.
@@ -138,7 +158,7 @@ fn turnstile(config: &SdkConfig) -> Result<Option<Turnstile>, SdkError> {
     )))
 }
 
-/// Lists this sdk in `region`'s node until `shutdown`; superseded cancels it and ends with `Err`.
+/// Lists this sdk in `region`'s node until `shutdown`; superseded ends it with `Err`.
 async fn register_with_node(
     broker: Broker,
     region: Region,
@@ -170,8 +190,6 @@ async fn register_with_node(
             }
             Some(PresenceEvent::Superseded) => {
                 error!("another sdk registered with this id in region {name}, shutting down");
-                // `serve_http` drains the other tasks only once `shutdown` is cancelled.
-                shutdown.cancel();
                 presence.stop().await;
                 return Err(SdkError::Superseded(name.to_owned()));
             }
