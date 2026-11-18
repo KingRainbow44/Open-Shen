@@ -33,13 +33,9 @@ fn submit_audit(world: &mut World, intent: SubmitAudit) {
         };
         request.account = online.account;
         request.region = env.broker.scope().as_str().to_owned();
-        let (http, stop) = (env.http.clone(), env.shutdown.clone());
-        tokio::spawn(async move {
-            tokio::select! {
-                () = stop.cancelled() => {}
-                () = audit::submit(&http, &callout, &request) => {}
-            }
-        });
+        let http = env.http.clone();
+        env.audits
+            .spawn(async move { audit::submit(&http, &callout, &request).await });
     });
 }
 

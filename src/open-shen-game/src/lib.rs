@@ -18,6 +18,7 @@ use open_shen_transport::{Broker, BrokerError};
 use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::{Instrument, error, info, info_span};
 
 pub use config::{GameConfig, GameSections, load_config};
@@ -96,6 +97,7 @@ impl GameServer {
             saves,
             preset,
             http: seam::audit::http_client()?,
+            audits: TaskTracker::new(),
             shutdown: worlds.clone(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
@@ -133,7 +135,9 @@ impl GameServer {
         env.login.stop().await;
         worlds.cancel();
         env.directory.wait().await;
-        if let Err(left) = save::shutdown::flush(&env).await {
+        env.audits.close();
+        let (flushed, ()) = tokio::join!(save::shutdown::flush(&env), env.audits.wait());
+        if let Err(left) = flushed {
             error!("{} saves were still unacknowledged at shutdown", left.len());
         }
         saver_stop.cancel();

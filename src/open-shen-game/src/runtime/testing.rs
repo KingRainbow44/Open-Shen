@@ -29,6 +29,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use super::sessions::ReaderId;
 use super::{
@@ -76,6 +77,7 @@ pub(crate) fn env_on(
         saves,
         preset: Arc::default(),
         http: crate::seam::audit::http_client().unwrap(),
+        audits: TaskTracker::new(),
         shutdown: CancellationToken::new(),
     };
     (env, events)
