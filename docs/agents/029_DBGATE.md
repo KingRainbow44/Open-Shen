@@ -282,7 +282,7 @@ message BanUidReq {
 }
 message UidReq { uint32 uid = 1; } // unban, delete, reactivate
 message UidStandingRsp {
-  int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST when the uid has no row
+  int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST: no row, or reactivate refused
   uint64 banned_until_ms = 2;      // 0: not banned, u64::MAX: permanent
   uint64 deleted_at_ms = 3;        // 0: not deleted
   uint64 purge_after_ms = 4;
@@ -307,7 +307,8 @@ message ListGachaRecordsRsp {
 ```
 
 `retcode` is `Retcode::SUCC` on every handled request except the uid lookup, which answers
-`BLACK_UID` for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player; elsewhere the
+`BLACK_UID` for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player, a refused
+reactivate (`ACCOUNT_NOT_EXIST`) and a trim past the last issued seq (`FAIL`); elsewhere the
 typed result carries the outcome. A
 failure that is not an outcome uses the broker: a body that fails validation is answered with
 `FailStatus::BadRequest`, a `DataError` with `FailStatus::Internal`, a full lane with
@@ -470,9 +471,13 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
 - **Bans and deletion.** `ban` writes `set_uid_ban(uid, Some(until), reason)`, `unban` clears it.
   `delete` writes `mark_player_deleted(uid, now, now + delete_grace)` (`delete_grace_secs`
   converted to milliseconds here, the only place); `reactivate` within the
-  grace clears it. All four answer `UidStandingRsp`. An online player is kicked by the caller
+  grace clears it. All four answer `UidStandingRsp`. A reactivate of a deleted player past its
+  grace, purged or not, is refused with `ACCOUNT_NOT_EXIST` and no standing, as 035 expects
+  (human); one of a player that is not deleted answers `SUCC` with its standing, so a retried
+  reactivate is not refused (agent). An online player is kicked by the caller
   through node (035) after the write, so the next login meets the refusal. `purge.rs` runs
-  `purge_due_players(now)` every hour on every instance (deletes are idempotent): it removes the
+  `purge_due_players(now)` every hour on every instance (deletes are idempotent): in one
+  transaction per uid, rolled back when a reactivate got there first (014, human), it removes the
   player's `player`, `block`, `home`, `offline_op`, `offline_op_dead` and `gacha_record` rows and
   clears only `purge_after`, keeping the `player_uid` row with `deleted_at` set as a permanent
   tombstone (014, human): the account's next login is still `ACCOUNT_NOT_EXIST`, neither
@@ -519,8 +524,10 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   `(uid, seq)` like a park; then one upsert raising the uid's `offline_op_trimmed` mark to `upto`
   itself, never lowering it; then one `DELETE` of the live rows up to `upto`. A crash between them
   leaves the parked copies, the mark and the live rows, and the retried trim skips the seqs
-  already parked. The next append lands above the mark, so an `upto_seq` past the queue pushes
-  the uid's sequence ahead for good; nothing bounds it yet (014 open question 2).
+  already parked. Before any step the store refuses an `upto_seq` above the uid's last issued seq
+  with `DataError::TrimPastIssued` (014, human), answered `TrimOfflineOpsRsp { retcode: FAIL }`
+  with nothing removed or parked and logged at `warn!`; no retcode in the set names an unissued
+  seq, so it is the generic `FAIL` (open question 1).
   A dead seq with no live row is skipped. It answers the rows removed and parked. The game parks
   through `park` first and sends `dead` empty (015), so its trims park nothing.
 - **Block delete.** Refused unless the uid is held offline: dbgate first sends
@@ -586,7 +593,7 @@ impl Store {
 impl Store {
     pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError>;
     /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`; returns
-    /// (removed, parked).
+    /// (removed, parked), or `TrimPastIssued` for an `upto` above the last issued seq.
     pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq,
         dead: &[(OfflineOpSeq, &str)], now: UnixMillis) -> Result<(u64, u64), DataError>;
     /// A second park of the same `(uid, seq)` changes nothing.
@@ -618,6 +625,7 @@ id store 0 and are never deduplicated.
 | append with a request id | `DUPLICATE`, original seq | unique `(uid, request_id)` |
 | append without one | a second row | nothing; 036 decides whether to send an id |
 | trim | removes and parks 0 the second time | delete by range; dead rows guarded by `(uid, seq)` |
+| reactivate | `SUCC` with the standing again | a player no longer deleted is not refused |
 | block delete | deletes 0 the second time | delete by id; the hold is only extended |
 | park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
 | dead delete | `deleted = false` the second time | delete by key |
@@ -671,7 +679,8 @@ pub enum DbgateError {
 
 `run`:
 
-1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30, `first_uid > 0`,
+1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30 (human: 30 stays,
+   another job raises the transport payload limit for the load route), `first_uid > 0`,
    `delete_grace_secs > 0`; `ConfigError::Invalid`).
 2. `Store::connect` (migrates; an unknown newer migration stops the process, 014).
 3. Start `Lanes` and the purge task, then `serve` every subject above with the dbgate queue group,
@@ -754,6 +763,8 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `a_banned_uid_is_answered_black_uid`
 - `an_expired_ban_no_longer_refuses`
 - `a_deleted_player_is_answered_account_not_exist_until_reactivated`
+- `a_reactivate_once_the_grace_has_ended_is_refused_and_leaves_the_player_deleted`
+- `reactivating_a_player_that_is_not_deleted_answers_its_standing`
 - `a_deleted_player_is_purged_after_the_grace_and_keeps_its_uid`
 - `gacha_records_list_newest_first_in_pages`
 - `gacha_records_are_kept_and_listed_from_since`
@@ -776,6 +787,7 @@ Service tests in `tests/service.rs`, in-process broker, paused time:
 - `shutdown_unsubscribes_before_draining`
 - `block_delete_for_an_online_uid_is_refused_with_another_login` (stub node)
 - `block_delete_takes_the_hold_before_deleting` (stub node)
+- `a_trim_past_the_last_issued_seq_is_answered_fail`
 
 In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `service.rs`:
 
@@ -838,10 +850,15 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   presence, drain and the metrics.
 - [x] `load_config` and the three-line `main.rs` (022).
 - [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
+- [x] Human answers: a refused reactivate answers `ACCOUNT_NOT_EXIST`; a trim past the last
+  issued seq answers `FAIL`; `block_page` keeps 30 while the load route's payload limit is raised
+  elsewhere.
 
 ## Open questions
 
-None.
+1. No retcode in the set means "a seq that was never issued", so a trim refused with
+   `TrimPastIssued` answers the generic `FAIL`. Keep `FAIL`, answer it with
+   `FailStatus::BadRequest` like other refused bodies, or add a retcode? Built as `FAIL`.
 
 ## Progress
 
@@ -862,3 +879,10 @@ None.
   `BadRequest`, a sender kind its row in the operations table does not name, as node and dispatch
   already do; `main` is merged in, so the branch carries the purge order by `purge_after` and the
   trim mark raised to `upto`, and its own store tests use the request id append.
+- [11-17-2026] (20:15:49) Human answers applied. A refused reactivate (past the grace, or purged)
+  answers `ACCOUNT_NOT_EXIST` as 035 expects, where it answered `SUCC` with the delete columns. A
+  trim whose `upto_seq` passes the uid's last issued seq is refused by the store
+  (`TrimPastIssued`, 014) and answered `FAIL`, the generic code, since no retcode names it (open
+  question 1). The purge runs each uid in one transaction (014). `block_page` keeps 30; another
+  job raises the transport payload limit for the load route. The changed tests were seen failing
+  first. No new in-game checks.
