@@ -525,6 +525,17 @@ mod tests {
     }
 
     #[test]
+    fn the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap() {
+        let harness = Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let locks = &data.avatar().level_locks;
+        let finished = |quest: MainQuestId| quest == MainQuestId(25015);
+        assert_eq!(level_limits(locks, 58, &finished), limits(60, 8));
+        assert_eq!(level_limits(locks, 59, &finished), limits(60, 8));
+        assert_eq!(level_limits(locks, 60, &finished), limits(60, 9));
+    }
+
+    #[test]
     fn overflow_converts_whole_base_counts_only() {
         let row = OverflowTransformRow {
             transform_id: PLAYER_EXP_ITEM,
