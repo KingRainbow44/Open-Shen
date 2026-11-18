@@ -102,6 +102,8 @@ pub struct ReannounceOutcome {
     pub conflicting_homes: Vec<Uid>,
     /// Players the announcer won from another game, which must be kicked there.
     pub displaced_players: Vec<(ServerId, Uid)>,
+    /// Homes the announcer won from another game, with that game's own epoch, to drop there.
+    pub displaced_homes: Vec<(ServerId, Uid, HomeEpoch)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -226,12 +228,16 @@ impl NodeStore {
                 .map(|entry| (entry.game, entry.epoch));
             if let Some((holder, epoch)) = existing
                 && self.servers.is_game(holder)
-                && keeps_existing(holder, epoch, game.id, home.epoch)
             {
-                if holder != game.id {
-                    outcome.conflicting_homes.push(home.owner);
+                if keeps_existing(holder, epoch, game.id, home.epoch) {
+                    if holder != game.id {
+                        outcome.conflicting_homes.push(home.owner);
+                    }
+                    continue;
                 }
-                continue;
+                if holder != game.id {
+                    outcome.displaced_homes.push((holder, home.owner, epoch));
+                }
             }
             let entry = HomeEntry {
                 game: game.id,
@@ -478,6 +484,8 @@ mod tests {
         assert_eq!(outcome.conflicting_players, [Uid(8)]);
         assert_eq!(outcome.displaced_players, [(sid(1), Uid(7))]);
         assert_eq!(outcome.conflicting_homes, [Uid(8)]);
+        let dropped = (sid(1), Uid(7), HomeEpoch::new(10).unwrap());
+        assert_eq!(outcome.displaced_homes, [dropped]);
         assert_eq!(store.locate(Uid(7)).unwrap().game, sid(2));
         assert_eq!(store.locate(Uid(8)).unwrap().game, sid(1));
         assert_eq!(store.home_locate(Uid(7)), Some(sid(2)));

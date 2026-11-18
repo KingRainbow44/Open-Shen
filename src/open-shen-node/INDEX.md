@@ -34,7 +34,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
     again at once; the avatar spawns on the other game server at the last saved position, with no
     wait for the 15 s heartbeat TTL.
 - `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the
-  select loop over every `node.*` subject, liveness probes, kick publishing and the replies.
+  select loop over every `node.*` subject, liveness probes, kick and `DropHomeNotify` publishing
+  and the replies.
 - `src/store.rs`: `NodeStore`, `StoreConfig`, `Mode`, `StoreChange`, `DownReason`, re-announce and
   `online_count`; `testing` helpers for the other modules' tests.
   - [ ] **In-game:** while logged in and walking, restart node; keep walking for 30 s without a

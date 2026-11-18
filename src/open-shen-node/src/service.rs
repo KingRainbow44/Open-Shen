@@ -5,15 +5,15 @@ use open_shen_common::proto::PingReq;
 use open_shen_transport::catalogue::{game, node, server};
 use open_shen_transport::proto::{
     ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, CommitOutcome,
-    HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome, KickPlayerNotify,
-    KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp, ListServersReq, ListServersRsp,
-    LocateHomeReq, LocateHomeRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify,
-    LoginBeginReq, LoginBeginRsp, LoginCommitReq, LoginCommitRsp, LoginOutcome, NodeStartedNotify,
-    OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerPresence, PlayerStatus,
-    PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
-    RegisteredCommand as CommandRow, ReleaseHomeNotify, ServerChange, ServerChangedNotify,
-    ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerUnreachableNotify,
-    UnregisterServerNotify, login_begin_req, online_count_rsp,
+    DropHomeNotify, HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome,
+    KickPlayerNotify, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
+    ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp, LocatePlayersReq,
+    LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp, LoginCommitReq,
+    LoginCommitRsp, LoginOutcome, NodeStartedNotify, OnlineCountReq, OnlineCountRsp,
+    PlayerLocation, PlayerPresence, PlayerStatus, PlayerStatusNotify, ReannounceReq, ReannounceRsp,
+    RegisterServerReq, RegisterServerRsp, RegisteredCommand as CommandRow, ReleaseHomeNotify,
+    ServerChange, ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
@@ -532,6 +532,14 @@ impl Node {
                 );
             }
         }
+        for (holder, owner, epoch) in outcome.displaced_homes {
+            if let Err(error) = self.send_home_drop(holder, owner, epoch).await {
+                warn!(
+                    "drop of displaced home {owner} not sent to game {}: {error}",
+                    holder.get()
+                );
+            }
+        }
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
         let reply = ReannounceRsp {
             retcode: Retcode::SUCC.0,
@@ -606,6 +614,22 @@ impl Node {
             ..KickPlayerNotify::default()
         };
         let context = Context::for_player(uid);
+        self.broker.publish(&topic, &notify, &context).await
+    }
+
+    async fn send_home_drop(
+        &self,
+        game: ServerId,
+        owner: Uid,
+        epoch: HomeEpoch,
+    ) -> Result<(), BrokerError> {
+        let topic = self.broker.topic_to(&game::HOME_DROP, game);
+        let notify = DropHomeNotify {
+            owner_uid: owner.0,
+            home_epoch: epoch.get(),
+            ..DropHomeNotify::default()
+        };
+        let context = Context::for_player(owner);
         self.broker.publish(&topic, &notify, &context).await
     }
 
@@ -842,8 +866,9 @@ mod tests {
 
     use open_shen_transport::catalogue::{game, node};
     use open_shen_transport::proto::{
-        KickOutcome, KickPlayerReq, ListServersReq, LoginBeginReq, LoginOutcome, NodeStartedNotify,
-        RegisterServerReq, ServerChange, ServerUnreachableNotify, login_begin_req,
+        AnnouncedHomeBody, KickOutcome, KickPlayerReq, ListServersReq, LoginBeginReq, LoginOutcome,
+        NodeStartedNotify, RegisterServerReq, ServerChange, ServerUnreachableNotify,
+        login_begin_req,
     };
     use open_shen_transport::{
         Context, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -1106,6 +1131,51 @@ mod tests {
             (notify.uid, notify.reason),
             (7, CloseReason::ServerRelogin.code())
         );
+        node.stop().await;
+    }
+
+    async fn reannounce_home(game_server: &Broker, owner: u32, epoch: u64) {
+        let home = AnnouncedHomeBody {
+            owner_uid: owner,
+            home_epoch: epoch,
+            ..AnnouncedHomeBody::default()
+        };
+        let request = ReannounceReq {
+            homes: vec![home],
+            ..ReannounceReq::default()
+        };
+        let route = game_server.route(&node::PLAYER_REANNOUNCE);
+        game_server
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reannounce_conflict_drops_the_home_on_the_losing_game() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (first, second) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Game, 2),
+        );
+        register(&first).await;
+        register(&second).await;
+        let drop_topic = first.topic_to(&game::HOME_DROP, ServerId::new(1).unwrap());
+        let mut drops = first
+            .subscribe(&drop_topic, Delivery::Fanout)
+            .await
+            .unwrap();
+        reannounce_home(&first, 7, 10).await;
+
+        reannounce_home(&second, 7, 20).await;
+        let notify = tokio::time::timeout(WAIT, drops.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        assert_eq!((notify.owner_uid, notify.home_epoch), (7, 10));
         node.stop().await;
     }
 
