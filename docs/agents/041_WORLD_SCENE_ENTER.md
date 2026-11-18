@@ -1044,3 +1044,7 @@ None.
 - [11-18-2026] (13:45:52) From 055 (`feat/resources-weapon-gadget`): `AvatarSceneInfo.weapon` now carries
   `gadget_id` and empty `ability_info` and `renderer_changed_info`; world-scene still sets only
   the weapon's `entity_id` from `OnField.weapon_id`, so no world-scene change.
+- [11-18-2026] (15:55:00) From 039 (`feat/world-scene-area-weather`): the `SceneAreaWeatherNotify`
+  at `EnterSceneDoneReq` is now 039's `weather_notify`, the player's weather area once a script or
+  quest sets one, and still empty before that. The burst has no `LevelTagDataNotify`, so a relog
+  shows default level tags until the next change; adding the row is this plan's call.

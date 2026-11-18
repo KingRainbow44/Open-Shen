@@ -730,3 +730,10 @@ None.
   the scene entry, so `ActiveTeam` is set before `EnterSceneReadyReq`. The seam's `FieldAvatars`
   and `SceneUnlockFacts` writers wait for this plan's `FieldAvatars`, `SceneLocked`,
   `SceneUnlocked` and `ForceChanged`.
+- [11-18-2026] (15:55:00) From 039 (`feat/world-scene-area-weather`): `GetScenePointReq` and
+  `GetSceneAreaReq` are answered in world-scene's `area.rs` (official `SceneHandler`), not here:
+  `belong_uid` the sender or a player in the world (0 means the sender only for the area request,
+  as official), else `FAIL`; both answers echo `scene_id` and list nothing, since
+  `scene_progress/` is not built. Once it is, the lists come from its records of `belong_uid`
+  (official `getAllUnlockedPoint`, `getAllUnlockedArea`), through a fact or a seam function, and
+  the Packets section's "Handled here" for these two moves to world-scene.
