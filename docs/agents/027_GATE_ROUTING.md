@@ -44,10 +44,11 @@ gate ticket; the gate belongs to a region; an account ban is refused at sdk and 
 sessions, a region (uid) ban is refused at token exchange with the black-uid retcode, and a
 deleted account or player is refused. Human answers: a banned account or uid is answered
 `BLACK_UID` (21) and a deleted one `ACCOUNT_VEIRFY_ERROR` (12), codes the client has text for
-(031#ban-retcode; an sdk ban revokes the account's tokens, so the gate answers it 12, token
-step 2); an unreachable sdk is retried until the token request's deadline, then
-answered `FAIL` (027#sdk-unreachable); the client's transfer fields pass on a fresh login unless
-a `[gate]` switch zeroes them (027#zero-transfer-fields).
+(031#ban-retcode; sdk answers a banned account's revoked token `ACCOUNT_FREEZE`, so the gate
+answers it 21, token step 2, assumed, recommended, 027#account-ban-21); an unreachable sdk is
+retried until the token request's deadline, then answered `FAIL` (027#sdk-unreachable); the
+client's transfer fields pass on a fresh login unless a `[gate]` switch zeroes them
+(027#zero-transfer-fields).
 
 ## Depends on
 
@@ -206,10 +207,11 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    (`refuse::sdk_refusal`, human answer 031#ban-retcode). The official `converToProtoRetcode`
    maps every sdk failure to 12 but sdk's -108, which it answers 26 (`ANTI_ADDICT`) and this sdk
    never sends; 21 for a ban departs from it by the human answer, a code the client has text
-   for. sdk's `Accounts::ban` and `delete` revoke every combo token of the account (023), so a
-   token issued before them comes back `TOKEN_ERROR` and is answered 12; `ACCOUNT_FREEZE`, and so
-   21, reaches the gate only when sdk's ban has written the row but not yet revoked the tokens,
-   or its revoke failed; a region ban (step 3) is the gate's usual 21. sdk's own retcode is
+   for. sdk's `Accounts::ban` and `delete` revoke every combo token of the account (023), and
+   sdk answers a revoked, missing or expired token with the account's standing: `ACCOUNT_FREEZE`
+   for a banned account, answered 21, and `ACCOUNT_NOT_EXIST` for a deleted one, answered 12
+   (assumed, recommended, 027#account-ban-21; the gate's mapping is unchanged). An active
+   account's bad token stays `TOKEN_ERROR`, answered 12. sdk's own retcode is
    logged at `info!`, throttled. A failure reply from sdk itself (broker `Remote`, any
    `FailStatus`) or one the gate cannot read (`Decode`, `Envelope`) proves sdk was reached and is
    answered `ACCOUNT_VEIRFY_ERROR` too, like the official sdk `FAIL`; a local broker fault every
@@ -513,9 +515,8 @@ cross-server" asks for.
   forwarding never touches node.
 - sdk down: token requests wait, asking sdk again every second, and are answered `FAIL` at the
   token request's deadline or a second before KCP's idle close; sdk up but failing its check:
-  `ACCOUNT_VEIRFY_ERROR`, a banned account's revoked token included, or `BLACK_UID` for a ban
-  racing the check; dbgate down: token requests fail with `FAIL`; routed sessions are
-  unaffected.
+  `ACCOUNT_VEIRFY_ERROR`, or `BLACK_UID` for a banned account, its revoked token included;
+  dbgate down: token requests fail with `FAIL`; routed sessions are unaffected.
 
 ### Config
 
@@ -684,8 +685,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick prompt
   and the gate log shows `ServerDisconnectClientNotify` before the close.
 - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-  login with its banned message, and a client reusing its pre-ban combo token gets
-  `ACCOUNT_VEIRFY_ERROR` from the gate, since the ban revoked it; both stay on the title screen.
+  login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
+  from the gate and shows the black-uid prompt; both stay on the title screen.
 - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
   token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
   (record which) and stays on the title screen.
@@ -933,3 +934,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   every login with sdk up. Token step 2 now says 21 reaches the gate from an account ban only
   between sdk's ban write and its token revoke, or after a failed revoke. Test: the idle timeout
   cases in `zero_deadlines_head_limits_bad_frame_counts_and_send_windows_are_refused`.
+- [11-18-2026] (17:42:21) Assumed, recommended, 027#account-ban-21: sdk's `verify_combo` answers
+  a malformed, missing or expired combo with the account's standing, `ACCOUNT_FREEZE` for a ban
+  and `ACCOUNT_NOT_EXIST` for a delete, so a banned account's revoked token reaches the gate as
+  21 through the unchanged `refuse::sdk_refusal`. Built in sdk on `feat/sdk-ban-standing`; no
+  gate code or test changed. The ban in-game check now expects `BLACK_UID`, unticked.
