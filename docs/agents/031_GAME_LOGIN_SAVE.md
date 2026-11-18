@@ -157,11 +157,11 @@ The names 030 assumes, with the parameters they turned out to need:
 ```rust
 // login/mod.rs
 /// Called by the tunnel reader on `Opened`; never awaits.
-pub fn on_session_open(login: &Arc<LoginService>, session: SessionRef, open: TunnelSessionOpen);
+pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen);
 /// Called for frames of a session whose route is `Login`; never awaits.
-pub fn on_frame(login: &Arc<LoginService>, key: SessionKey, client_seq: ClientSeq, packet: Packet);
+pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet: Packet);
 /// Called on `Closed` (and `Lost`) for a session whose route is `Login`.
-pub fn on_session_closed(login: &Arc<LoginService>, key: SessionKey, reason: CloseReason);
+pub fn on_session_closed(env: &RuntimeEnv, session: &SessionRef, reason: CloseReason);
 
 // save/mod.rs
 /// Takes the player out of this world for `reason`; see "Leaving".
@@ -169,7 +169,10 @@ pub fn leave_world(cx: &mut WorldCx, uid: Uid, reason: LeaveReason);
 ```
 
 `SessionRef` instead of a bare `SessionKey` in `on_session_open` (the reader holds the
-`TunnelTx`), and `on_session_closed` is new; both are reconciliation items for 030.
+`TunnelTx`), and `on_session_closed` is new; both are reconciliation items for 030. The env, not
+the `LoginService`, is passed (agent): the service lives in `RuntimeEnv` and the driver needs the
+directory, sessions and broker beside it. `on_session_closed` takes the closed `SessionRef`, so a
+stale attempt under a reused key is told apart.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1066,16 +1069,16 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] 020 additions: `LoginRank`, `Registrar::login_notify`, `Registry::run_login_burst`,
   `Outbox::truncate`, each with its test; 021's
   `persist::mark_dirty` with its test. Note them in those plans' progress sections.
-- [ ] 030 changes: `RuntimeEnv` fields, `WorldCx::env`, `runtime::defer`, present-player counting
+- [x] 030 changes: `RuntimeEnv` fields, `WorldCx::env`, `runtime::defer`, present-player counting
   and `Stopping` coverage, the reader's entry-point signatures; tests first.
-- [ ] `save/state.rs`: state machine tests red, then `AggregateState`.
-- [ ] `save/wait.rs`: tests, then `SaveWaitCache`.
-- [ ] `save/queue.rs`: saver task over the in-process broker with a fake dbgate service.
-- [ ] `login/burst.rs` rank constants and the burst order tests.
+- [x] `save/state.rs`: state machine tests red, then `AggregateState`.
+- [x] `save/wait.rs`: tests, then `SaveWaitCache`.
+- [x] `save/queue.rs`: saver task over the in-process broker with a fake dbgate service.
+- [x] `login/burst.rs` rank constants and the burst order tests.
 - [ ] `login/enter.rs`: the ordering tests with test plugins, then `enter_world` and `rebind`.
-- [ ] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
+- [x] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
   driver, `on_session_open`, `on_frame`, `on_session_closed`.
-- [ ] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
+- [x] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
 - [ ] `save/cadence.rs` and `RequestSave`; `login/account.rs` and kicks.
 - [ ] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
   `HomeClaim`s as `AnnouncedHomeBody`s and the `ReannounceRsp` handling (kicks,
@@ -1085,7 +1088,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   the three ping checks behind `ping_checks`; port the security channel check from the official
   `SecurityUtils::verifySecurityChannelReportOnPingReq` (hk4e-sources
   `hk4e_common/src/security_utils.cpp`).
-- [ ] `login/language.rs`: tests, then `ClientLanguage`, `PlayerCreatedAt` and the
+- [x] `login/language.rs`: tests, then `ClientLanguage`, `PlayerCreatedAt` and the
   `PlayerSetLanguageReq` handler.
 - [ ] `save/offline.rs`: the offline op driver tests (park, relay, 60 s retry), then the driver.
 - [ ] Run the new-account in-game check. If the 7.2 client cuts its intro short or reconnects,
@@ -1093,8 +1096,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   false-then-true `PlayerSetPauseReq` cycles, as AstaPS's `BornIntroGate`), agree with 054 how
   `login/born.rs` observes those cycles, and update this plan's born section.
 - [ ] Metrics in the table above.
-- [ ] `save/shutdown.rs`: tests, then wire it into `GameServer::run`.
-- [ ] Create both `INDEX.md` files with the in-game items; run the full gate.
+- [x] `save/shutdown.rs`: tests, then wire it into `GameServer::run`.
+- [x] Create both `INDEX.md` files with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -1115,3 +1118,29 @@ None.
 - [11-17-2026] (23:53:49) Follow-up: `conflicting_homes` goes to 033, whose unload of those homes
   is blocked on its open questions 1 and 2, so the hand-off only picks the home for now. 033's
   `HomeClaim` (a game struct, not 028's enum) is sent as 028's `AnnouncedHomeBody`.
+- [11-18-2026] (01:03:05) M1 slice built in `src/open-shen-game` on the merged 030 runtime:
+  `[game.login_save]` with `save_drain_timeout_ms` (human), and the presence heartbeat read from
+  `[broker] heartbeat_interval_ms`; `save/state.rs`, `save/wait.rs`, `save/queue.rs` for the player
+  aggregate; `login/` (driver, load, enter and rebind, node bookkeeping, ping, language, burst
+  ranks) and `save/` (`leave_world`, `save_now`, the hold, cadence, shutdown flush); the game's own
+  `plugin` registered by `main.rs`; `GameServer::run` starts the saver and presence and shuts down
+  logins, worlds, the save drain, then the readers. 015's `save/envelope.rs` player functions were
+  built here too, since the login cannot open a blob without them (agent pick).
+  Deviations (agent): the driver commits before a rebind as well, since node only marks the new
+  epoch online on a commit; cancellation and the login timeout apply only until the commit, after
+  which the attempt runs to its end and a session that closed meanwhile is held like any
+  disconnect; the save-wait entry holds the `SaveEnvelope`, not its bytes; a refused login after
+  the commit publishes `SaveWait` (moving the entry to the new epoch) or `Offline`; a transfer
+  session is refused with `TransferFailed` until 033. The 020 additions and 021's `mark_dirty` were
+  already in `open-shen-ecs`; noting them in 020 and 021 is left to those plans.
+  Not built, waiting on code not on this branch: blocks (046), homes, `HomeClaim`s,
+  `conflicting_homes`, transfers and `coop::dissolve` (033); scene entry after the burst (041);
+  born data and the avatar count (054, 056, 032); `RequestSave` (054's intent); the promoted
+  columns (054's `basic::summary`, sent empty); offline ops at login, their driver and
+  `TrimOfflineOps` (015's cursor and kinds, 022's handler table, 036); `account.rs` (023 has no
+  `G.sdk.account` routes yet); the ping checks (the gate does not forward the packet head's
+  `sent_ms`, and the security channel and tick time rules are not ported); the keys of those
+  slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`, `ping_timescale_limit`).
+  The tests named for those parts are not written; `a_blob_sealed_for_another_uid_refuses_the_login`
+  cannot be, since the envelope carries no uid (015). In-game checks recorded unticked in
+  `login/INDEX.md` and `save/INDEX.md`; none run.

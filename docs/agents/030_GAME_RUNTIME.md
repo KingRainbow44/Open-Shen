@@ -78,9 +78,9 @@ tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and proc
 - The plans that own a `[game.*]` section's fields and defaults, each listed on its
   `GameConfig` field below.
 - 031_GAME_LOGIN_SAVE: `LoginService`, `SaveQueue`, `LoginSaveConfig`,
-  `login::on_session_open(&Arc<LoginService>, SessionRef, TunnelSessionOpen)`,
-  `login::on_frame(&Arc<LoginService>, SessionKey, ClientSeq, Packet)` for sessions not yet in a
-  world, `login::on_session_closed(&Arc<LoginService>, SessionKey, CloseReason)`,
+  `login::on_session_open(&RuntimeEnv, SessionRef, TunnelSessionOpen)`,
+  `login::on_frame(&RuntimeEnv, SessionKey, ClientSeq, Packet)` for sessions not yet in a
+  world, `login::on_session_closed(&RuntimeEnv, &SessionRef, CloseReason)`,
   `save::leave_world(&mut WorldCx, uid, LeaveReason)` which extracts and queues the save.
 - 034_GAME_COMMANDS: `CommandRegistry`, `ConsoleConfig`, `ConsoleHandle`; 036_MULTI_SERVICES:
   `ServerCalls` (lives in `src/multi/`).
@@ -438,7 +438,8 @@ await. Big worlds are keyed by their
 host, homes by their owner; dungeons, domains and tower floors are scenes inside the host's world
 and have no key of their own. The task removes its own entry on exit, only if the entry still
 carries its `WorldTaskId`. The M1 `RuntimeEnv` holds `registry`, `data`, `config`, `clock`,
-`directory`, `sessions` and `shutdown`; each other field arrives with the plan that owns it.
+`directory`, `sessions`, 031's `broker`, `login` and `saves`, and `shutdown`; each other field
+arrives with the plan that owns it.
 
 ### Sessions and inbound routing
 
@@ -486,11 +487,11 @@ The game's `TunnelListener::accept` loop (lib.rs) spawns one reader per tunnel a
 `JoinHandle`. Keys are `SessionKey { gate: tunnel.peer's server id, session }`. For each event:
 
 - `Opened { session, open }`: insert `Route::Login`, call 031's
-  `login::on_session_open(&env.login, SessionRef { key, tunnel }, open)`.
+  `login::on_session_open(&env, SessionRef { key, tunnel }, open)`.
 - `Frame`: its kind is one this build knows (013 dropped any other). By route. `InWorld` goes
   to `world.try_packet` undecoded; the world task decodes with
   `Packet::decode_base`, so one reader never decodes for every world (013). `Login` is decoded here
-  and goes to 031's `login::on_frame(&env.login, key, client_seq, packet)`. `Transferring` is
+  and goes to 031's `login::on_frame(&env, key, client_seq, packet)`. `Transferring` is
   dropped at `debug!` (033 re-points the session when the transfer finishes). No route: throttled
   `debug!` (O5 in 013: a close can cross in flight).
 - `try_packet` returning `Full`: close the session with `CloseReason::ServerKick` through
@@ -498,16 +499,14 @@ The game's `TunnelListener::accept` loop (lib.rs) spawns one reader per tunnel a
   dropped message would desync the client; holding the reader would stall every session on the
   gate. `Gone`: drop; the logout path cleans the route.
 - `Closed`: remove the route; for `Login`, call 031's
-  `login::on_session_closed(&env.login, key, reason)`; for `InWorld`, ask the world to run 031's
-  `save::leave_world(cx, uid, LeaveReason::Disconnect)`.
+  `login::on_session_closed(&env, &session, reason)`; for `InWorld`, ask the world to run 031's
+  `save::leave_world(cx, uid, LeaveReason::Disconnect(reason))`.
 - `Lost(_)`: every session whose key names this gate is handled as `Closed` (013, "When an end
   dies"). `GoAway`: nothing; the gate closes its sessions itself.
 
-M1, before 031 (agent): `Opened` inserts `Route::Login` and stops there, and a `Login` frame is
-dropped at `debug!`; 031 adds its three calls. The leave path is a `WorldHandle::run` that
-detaches the uid, only while the world still holds that same session (key and reader) for it (a
-newer session of the player stays), spawned on a `JoinSet` the reader owns so the reader never
-awaits it; 031 swaps the body for `save::leave_world`. An entry belongs to the reader that
+The leave path is a `WorldHandle::run` of 031's `save::leave_world`, only while the world still
+holds that same session (key and reader) for the uid (a newer session of the player stays),
+spawned on a `JoinSet` the reader owns so the reader never awaits it (agent). An entry belongs to the reader that
 opened it: `Frame`, `Closed` and `Lost` act only on this reader's entries, so a replacement
 tunnel from the same gate keeps its own sessions. An `Opened` for a key still in the table, from
 any reader, treats the stale entry as closed first. `WorldCx::kick` and the full-inbox kick go
@@ -595,8 +594,9 @@ Running | Sleeping --Shutdown input, process shutdown, or panic limit--> Stoppin
 Stopping: run save::leave_world for every present uid, attached or not, wait for 031's hand-off
 ```
 
-Until 031 lands, `Stopping` kicks every attached session (`ServerShutdown` on process shutdown,
-`ServerKick` otherwise) and removes the directory entry (agent). It closes the inbox first, so
+`Stopping` runs 031's `save::leave_world` for every present player (`LeaveReason::Shutdown` on
+process shutdown, `Kick(ServerKick)` otherwise), kicks any session a failed leave left attached,
+and removes the directory entry (agent). It closes the inbox first, so
 `get_or_start` sees the handle as stopped and starts a fresh task instead of handing it out; a
 call that still lands in the closed inbox answers `WorldError::Gone` (agent).
 
@@ -1034,3 +1034,10 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   the full-inbox test runs on paused time. Kept by the plan: the ping starts before the pack load
   (022 rule 1), `RuntimeClock` reads the Unix time once and then follows the monotonic clock, and
   `Gone` drops a frame without a kick.
+- [11-18-2026] (01:03:05) From 031's M1 slice: the login entry points take `&RuntimeEnv` (the
+  login service lives in it, so it cannot hold the env itself) and `on_session_closed` takes the
+  closed `SessionRef`, so a stale attempt under a reused key is told apart. The reader decodes
+  `Login` frames and hands them to the driver, closed `InWorld` sessions run `leave_world` with the
+  close reason, and a stopping world leaves its players instead of kicking them. `RuntimeEnv`
+  gained `broker`, `login` and `saves`. Open question 2 is unchanged: 031's plan bounds only the
+  save drain with `save_drain_timeout_ms`, not the world wait.
