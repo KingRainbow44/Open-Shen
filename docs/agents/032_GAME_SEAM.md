@@ -1252,3 +1252,10 @@ None.
   every new account `NOT_FOUND_CONFIG` and kicked it, and official `LuaConfigMgr::loadAllScript`
   fails the start when `loadAllSceneScript` fails. A scene other than 3 whose meta script fails
   still only loses its bounds.
+- [11-18-2026] (13:37:46) Second login review fix on `feat/game-seam-login`: any scene meta script
+  that fails to build a layout now refuses the start (`SceneScriptError::Broken` naming each scene,
+  `GameError::SceneScripts`, test `any_broken_scene_meta_script_refuses_the_start_naming_each`), as
+  official `loadAllSceneScript` returns -1 after a config error in any scene it iterates. This
+  replaces the 13:29:18 rule that only scene 3 refused; all 2340 meta scripts of the 7.2 pack
+  build. Official also iterates every `SceneExcelConfigData` scene and fails on a missing script
+  file; here only a missing scene 3 refuses.
