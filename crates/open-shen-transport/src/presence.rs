@@ -154,6 +154,8 @@ impl Client {
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                // Shutdown first: a due tick could keep winning, a request timeout each time.
+                biased;
                 () = shutdown.cancelled() => break,
                 _ = ticker.tick() => match self.heartbeat().await {
                     Some(HeartbeatResult::UNKNOWN) => self.reregister(&mut node).await,
