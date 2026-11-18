@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    PropValue, SceneDataNotify, SceneForceUnlockNotify, ServerTimeNotify,
+    LevelTagDataNotify, PropValue, SceneDataNotify, SceneForceUnlockNotify, ServerTimeNotify,
     SyncScenePlayTeamEntityNotify, WorldDataNotify, prop_value,
 };
 
@@ -13,7 +13,7 @@ use crate::scene::players_in_scene;
 use crate::tags::active_scene_tags;
 use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
 use crate::time::{game_time_notify, scene_time_notify};
-use crate::world::{WorldMode, WorldState};
+use crate::world::{WorldMode, WorldState, owned_world};
 
 /// `WorldDataNotify` prop keys (Grasscutter): world level, then the multiplayer flag.
 const WORLD_PROP_LEVEL: u32 = 1;
@@ -111,6 +111,13 @@ fn world_rows(
     // Official sends the visitor's own list in a home too; that needs its big world's unlocks.
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
         rows.push(world_scene_info_list(world).into());
+        let level_tags = LevelTagDataNotify {
+            level_tag_id_list: owned_world(world)
+                .map(|owned| owned.level_tags.iter().map(|tag| tag.0).collect())
+                .unwrap_or_default(),
+            ..LevelTagDataNotify::default()
+        };
+        rows.push(level_tags.into());
     }
     rows.extend([forces.into(), host_player(world).into(), scene_data.into()]);
     if let Some(scene_time) = scene_time_notify(world, presence.scene) {
@@ -163,6 +170,7 @@ mod tests {
                 WorldPlayerInfoNotify::KIND,
                 WorldDataNotify::KIND,
                 PlayerWorldSceneInfoListNotify::KIND,
+                LevelTagDataNotify::KIND,
                 SceneForceUnlockNotify::KIND,
                 HostPlayerNotify::KIND,
                 SceneDataNotify::KIND,
@@ -176,7 +184,28 @@ mod tests {
             ]
         );
         assert_eq!(burst[0].0, Recipient::Player(harness.owner));
-        assert_eq!(burst[11].0, Recipient::World { except: None });
+        assert_eq!(burst[12].0, Recipient::World { except: None });
+    }
+
+    #[test]
+    fn level_tag_data_carries_the_owners_active_level_tags() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        let mut owned = crate::world::owned_world_mut(&mut harness.world).unwrap();
+        owned.level_tags.extend([testing::NIGHT, testing::DAY]);
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let tags: Vec<Vec<u32>> = burst
+            .iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::LevelTagDataNotify(notify) => Some(notify.level_tag_id_list.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut expected = vec![testing::NIGHT.0, testing::DAY.0];
+        expected.sort();
+        assert_eq!(tags, [expected]);
     }
 
     #[test]

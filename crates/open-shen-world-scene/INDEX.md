@@ -58,6 +58,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
+  - [ ] **In-game:** change the scene 3 level tag by an admin command, then relog; the scene
+    loads with the changed level tag's look, not the default (`LevelTagDataNotify` in the burst).
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position,
