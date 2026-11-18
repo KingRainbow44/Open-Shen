@@ -77,6 +77,7 @@ pub struct LevelLockRow {
     pub unlock_main_quest_id: MainQuestId,
 }
 
+/// The unlock type (obfuscated `FBFBNKHLFAO`) is unread, so `unlock_param` alone says nothing.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProfilePictureRow {
