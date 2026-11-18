@@ -13,7 +13,7 @@ use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info};
+use tracing::{Instrument, error, info, info_span};
 
 pub use config::{GameConfig, GameSections, load_config};
 
@@ -89,7 +89,9 @@ impl GameServer {
                 () = stop.cancelled() => break,
                 tunnel = listener.accept() => match tunnel {
                     Some(tunnel) => {
-                        readers.spawn(run_tunnel_reader(tunnel, env.clone(), readers_stop.clone()));
+                        let span = info_span!("tunnel", gate = tunnel.peer.id.get());
+                        let reader = run_tunnel_reader(tunnel, env.clone(), readers_stop.clone());
+                        readers.spawn(reader.instrument(span));
                     }
                     None => break,
                 },
