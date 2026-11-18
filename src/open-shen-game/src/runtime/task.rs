@@ -1,0 +1,776 @@
+use std::any::Any;
+use std::collections::HashMap;
+use std::future::poll_fn;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::pin;
+use std::sync::atomic::AtomicU32;
+use std::task::Poll;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::{
+    Mut, Outbox, PlayerIndex, SettleReport, SignalQueue, WallClock, WorldInit, WorldParts,
+    advance_clocks, fire_due, next_deadline, settle,
+};
+use open_shen_transport::tunnel::CloseReason;
+use open_shen_types::Uid;
+use tokio::sync::mpsc;
+use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, sleep_until};
+use tracing::{debug, debug_span, error, field, info, trace_span, warn};
+
+use super::flush;
+use super::guard::{PanicWindow, kicks_on_panic, panic_message};
+use super::input::{Deferred, WorldCall};
+use super::stats::{self, throttle};
+use super::{
+    InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldInput, WorldKey, WorldStats, WorldTaskId,
+};
+
+const SUMMARY_EVERY: Duration = Duration::from_secs(60);
+
+pub(super) struct WorldTask {
+    pub(super) key: WorldKey,
+    pub(super) id: WorldTaskId,
+    pub(super) parts: WorldParts,
+    pub(super) sessions: HashMap<Uid, SessionRef>,
+    pub(super) stats: WorldStats,
+    pub(super) env: RuntimeEnv,
+    rx: mpsc::Receiver<WorldInput>,
+    state: TaskState,
+    stop_reason: CloseReason,
+    panics: PanicWindow,
+    last_summary: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TaskState {
+    Running,
+    Sleeping { since: Instant },
+    Stopping,
+}
+
+impl WorldTask {
+    fn new(
+        key: WorldKey,
+        id: WorldTaskId,
+        rx: mpsc::Receiver<WorldInput>,
+        env: RuntimeEnv,
+    ) -> Self {
+        let init = WorldInit {
+            owner: key.owner,
+            kind: key.kind,
+            seed: rand::random(),
+            data: env.data.clone(),
+            now: env.clock.now(),
+        };
+        let parts = env.registry.new_world(&init, &|_| {});
+        let config = &env.config;
+        let panics = PanicWindow::new(config.panic_limit, config.panic_window());
+        let now = Instant::now();
+        Self {
+            key,
+            id,
+            parts,
+            sessions: HashMap::new(),
+            stats: WorldStats::default(),
+            rx,
+            state: TaskState::Sleeping { since: now },
+            stop_reason: CloseReason::ServerKick,
+            panics,
+            last_summary: now,
+            env,
+        }
+    }
+
+    pub(super) fn cx(&mut self) -> WorldCx<'_> {
+        WorldCx {
+            world: &mut self.parts.world,
+            registry: &self.env.registry,
+            sessions: &mut self.sessions,
+            stats: &self.stats,
+            key: self.key,
+            env: &self.env,
+        }
+    }
+
+    async fn run(mut self) {
+        info!("world started");
+        let period = self.env.config.tick_period();
+        let mut tick = interval_at(Instant::now() + period, period);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let shutdown = self.env.shutdown.clone();
+        loop {
+            self.follow_players(&mut tick);
+            let running = self.state == TaskState::Running;
+            let deadline = self.timer_deadline().filter(|_| running);
+            let idle_until = match self.state {
+                TaskState::Sleeping { since } => {
+                    Some(since + self.env.config.idle_unload(self.key.kind))
+                }
+                _ => None,
+            };
+            // Timers and ticks first, so a packet flood cannot starve them.
+            tokio::select! {
+                biased;
+                () = shutdown.cancelled() => {
+                    self.stop_reason = CloseReason::ServerShutdown;
+                    // Closed first, so the last moves and leaves run and nothing more arrives.
+                    self.rx.close();
+                    self.run_queued();
+                    break;
+                }
+                () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
+                    self.on_timers();
+                }
+                _ = tick.tick(), if running => {
+                    self.on_tick();
+                    // An overrun tick is due again at once, so the inbox gets its turn here.
+                    if !self.run_queued() {
+                        break;
+                    }
+                }
+                () = sleep_until(idle_until.unwrap_or_else(Instant::now)), if idle_until.is_some() => {
+                    if !self.on_idle() {
+                        break;
+                    }
+                }
+                input = self.rx.recv() => if !self.on_input(input) {
+                    break;
+                },
+            }
+            if self.state == TaskState::Stopping {
+                break;
+            }
+        }
+        self.stop();
+        info!("world stopped");
+    }
+
+    /// False when the input asks the world to stop.
+    fn on_input(&mut self, input: Option<WorldInput>) -> bool {
+        match input {
+            Some(WorldInput::Packet(packet)) => self.on_packet(packet),
+            Some(WorldInput::Run(call)) => self.on_call(call),
+            Some(WorldInput::Shutdown) | None => return false,
+        }
+        true
+    }
+
+    /// Only what is queued now, so a flood refilling the inbox cannot starve the next tick.
+    fn run_queued(&mut self) -> bool {
+        for _ in 0..self.rx.len() {
+            if self.state == TaskState::Stopping {
+                break;
+            }
+            let Ok(input) = self.rx.try_recv() else {
+                break;
+            };
+            if !self.on_input(Some(input)) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn follow_players(&mut self, tick: &mut Interval) {
+        let present = !self.parts.world.resource::<PlayerIndex>().is_empty();
+        match (self.state, present) {
+            (TaskState::Sleeping { .. }, true) => {
+                self.state = TaskState::Running;
+                tick.reset();
+            }
+            (TaskState::Running, false) => {
+                self.state = TaskState::Sleeping {
+                    since: Instant::now(),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn timer_deadline(&self) -> Option<Instant> {
+        let at = next_deadline(&self.parts.world)?;
+        Some(self.env.clock.instant_at(at))
+    }
+
+    fn begin_wake(&mut self) {
+        let now = self.env.clock.now();
+        self.parts.world.resource_mut::<WallClock>().set(now);
+        advance_clocks(&mut self.parts.world);
+    }
+
+    fn on_packet(&mut self, packet: InboundPacket) {
+        static SLOW: AtomicU32 = AtomicU32::new(0);
+        let (uid, kind, received) = (packet.uid, packet.kind, packet.received);
+        let _span = debug_span!("input", uid = uid.0, kind = kind.name()).entered();
+        self.begin_wake();
+        self.stats.input();
+        let panicked = self
+            .guarded("packet", |task| task.dispatch(packet))
+            .is_none();
+        self.flush();
+        if panicked && kicks_on_panic(kind) {
+            self.cx().kick(uid, CloseReason::ServerKick);
+        }
+        let elapsed = received.elapsed();
+        stats::input_seconds(elapsed);
+        if elapsed > self.env.config.slow_input() {
+            self.stats.slow_input();
+            if let Some(count) = throttle(&SLOW) {
+                warn!(
+                    "{} took {elapsed:?} to handle ({count} slow so far)",
+                    kind.name()
+                );
+            }
+        }
+        self.drain_deferred();
+    }
+
+    fn on_call(&mut self, call: WorldCall) {
+        let _span = debug_span!("call").entered();
+        self.begin_wake();
+        self.guarded("call", |task| {
+            call(&mut task.cx());
+            task.settle();
+        });
+        self.flush();
+        self.drain_deferred();
+    }
+
+    fn on_timers(&mut self) {
+        let span = debug_span!("timers", count = field::Empty).entered();
+        self.begin_wake();
+        if let Some(fired) = self.guarded("timers", Self::fire_timers) {
+            span.record("count", fired);
+        }
+        self.flush();
+        self.drain_deferred();
+    }
+
+    fn on_tick(&mut self) {
+        let _span = debug_span!("tick").entered();
+        self.begin_wake();
+        self.stats.tick();
+        self.guarded("tick", |task| {
+            task.fire_timers();
+            task.parts.tick.run(&mut task.parts.world);
+            task.settle();
+        });
+        self.flush();
+        self.drain_deferred();
+        if self.last_summary.elapsed() >= SUMMARY_EVERY {
+            self.last_summary = Instant::now();
+            debug!("world stats: {:?}", self.stats);
+        }
+    }
+
+    fn fire_timers(&mut self) -> u32 {
+        let Self {
+            parts, env, stats, ..
+        } = self;
+        let WorldParts { world, react, .. } = parts;
+        let routes = env.registry.routes();
+        let limits = env.config.settle_limits();
+        let fired = fire_due(world, &mut |world| {
+            record_settle(stats, settle(world, routes, react, limits));
+        });
+        stats.timers_fired(fired);
+        fired
+    }
+
+    pub(super) fn settle(&mut self) {
+        let limits = self.env.config.settle_limits();
+        let routes = self.env.registry.routes();
+        let report = settle(&mut self.parts.world, routes, &mut self.parts.react, limits);
+        record_settle(&mut self.stats, report);
+    }
+
+    /// Runs `body`, or recovers from its panic and counts it toward the limit.
+    fn guarded<T>(&mut self, wake: &str, body: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let deferred = self.deferred().map_or(0, |mut calls| calls.len());
+        let payload = match catch_unwind(AssertUnwindSafe(|| body(self))) {
+            Ok(value) => return Some(value),
+            Err(payload) => payload,
+        };
+        self.recover(wake, &*payload, deferred);
+        None
+    }
+
+    /// Drops the signals and the deferred calls the panicking body left, keeping older calls.
+    fn recover(&mut self, wake: &str, payload: &(dyn Any + Send), deferred: usize) {
+        error!("panic in {wake}: {}", panic_message(payload));
+        self.stats.panic();
+        self.parts.world.resource_mut::<SignalQueue>().clear();
+        if let Some(mut calls) = self.deferred() {
+            calls.truncate(deferred);
+        }
+        // bevy keeps a system's completed bit when it unwinds, so a reused schedule skips it.
+        self.parts.tick = self.env.registry.build_tick();
+        self.parts.react = self.env.registry.build_react();
+        if self.panics.record(Instant::now()) {
+            error!("too many panics, stopping the world");
+            self.state = TaskState::Stopping;
+        }
+    }
+
+    pub(super) fn flush(&mut self) {
+        let entries = self.parts.world.resource_mut::<Outbox>().take();
+        if entries.is_empty() {
+            return;
+        }
+        let batches = flush::group(&self.sessions, entries);
+        let receivers: usize = batches
+            .iter()
+            .flat_map(|batch| &batch.entries)
+            .map(|(_, sessions)| sessions.len())
+            .sum();
+        let span = trace_span!("flush", receivers, frames = field::Empty).entered();
+        let frames = flush::send(batches);
+        span.record("frames", frames);
+        self.stats.frames_sent(frames);
+    }
+
+    fn drain_deferred(&mut self) {
+        while self.state != TaskState::Stopping
+            && let Some(call) = self.next_deferred()
+        {
+            self.guarded("deferred", |task| {
+                call(&mut task.cx());
+                task.settle();
+            });
+            self.flush();
+        }
+    }
+
+    fn next_deferred(&mut self) -> Option<WorldCall> {
+        self.deferred()?.pop()
+    }
+
+    fn deferred(&mut self) -> Option<Mut<'_, Deferred>> {
+        self.parts.world.get_resource_mut::<Deferred>()
+    }
+
+    /// False when the world stops; a queued input runs first, a later hand-out restarts the wait.
+    fn on_idle(&mut self) -> bool {
+        let TaskState::Sleeping { since } = self.state else {
+            return true;
+        };
+        let directory = self.env.directory.clone();
+        let (mut queued, mut later) = (None, None);
+        let unlisted = directory.unlist_if(self.key, self.id, |handed_out| {
+            later = handed_out.filter(|&at| at > since);
+            if later.is_some() {
+                return false;
+            }
+            queued = self.rx.try_recv().ok();
+            if queued.is_none() {
+                self.rx.close();
+            }
+            queued.is_none()
+        });
+        if let Some(since) = later {
+            self.state = TaskState::Sleeping { since };
+            return true;
+        }
+        !unlisted && self.on_input(queued)
+    }
+
+    fn stop(&mut self) {
+        // Closed first, so `get_or_start` stops handing out this handle.
+        self.rx.close();
+        let attached: Vec<Uid> = self.sessions.keys().copied().collect();
+        let reason = self.stop_reason;
+        for uid in attached {
+            self.cx().kick(uid, reason);
+        }
+        self.env.directory.remove(self.key, self.id);
+    }
+}
+
+fn record_settle(stats: &mut WorldStats, report: SettleReport) {
+    stats.signals(report.signals);
+    if let Some(trip) = report.tripped {
+        stats.guard_trip();
+        error!("settle guard tripped: {trip:?}");
+    }
+}
+
+/// Builds the world and runs it; a panic in either, outside every wake guard, is cleaned up here.
+pub(super) async fn supervise(
+    key: WorldKey,
+    id: WorldTaskId,
+    rx: mpsc::Receiver<WorldInput>,
+    env: RuntimeEnv,
+) {
+    stats::world_started(key.kind);
+    let task_env = env.clone();
+    let mut run = pin!(async move { WorldTask::new(key, id, rx, task_env).run().await });
+    let finished = poll_fn(
+        |cx| match catch_unwind(AssertUnwindSafe(|| run.as_mut().poll(cx))) {
+            Ok(Poll::Pending) => Poll::Pending,
+            Ok(Poll::Ready(())) => Poll::Ready(Ok(())),
+            Err(payload) => Poll::Ready(Err(payload)),
+        },
+    )
+    .await;
+    if let Err(payload) = finished {
+        error!(
+            "world task died outside its guard: {}",
+            panic_message(&*payload)
+        );
+        env.directory.remove(key, id);
+        env.sessions.kick_world(id, CloseReason::ServerKick);
+    }
+    stats::world_stopped(key.kind);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use open_shen_ecs::prelude::{
+        Clock, Event, Fired, Registrar, Registry, Repeat, Resource, TimerSpec, World, WorldKind,
+        emit, schedule, spawn_player,
+    };
+    use open_shen_types::UnixMillis;
+    use tokio::sync::oneshot;
+
+    use super::*;
+    use crate::runtime::testing::{big, empty_registry, env, env_with, until, within};
+    use crate::runtime::{RuntimeConfig, WorldHandle, defer};
+
+    #[derive(Resource, Default)]
+    struct Fires(Vec<UnixMillis>);
+
+    #[derive(Debug)]
+    struct Ping;
+
+    impl Event for Ping {}
+
+    fn fired(world: &mut World, _: Fired) {
+        let now = world.resource::<WallClock>().now();
+        world.resource_mut::<Fires>().0.push(now);
+    }
+
+    fn pong(world: &mut World, _: &Ping) {
+        emit(world, Ping);
+    }
+
+    fn registry() -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|world, _| {
+            world.init_resource::<Fires>();
+        });
+        registrar.on_event(pong);
+        registrar.finish().unwrap()
+    }
+
+    async fn add_player(world: &WorldHandle, uid: u32) {
+        world
+            .run(move |cx| {
+                spawn_player(cx.world, Uid(uid)).unwrap();
+            })
+            .await
+            .unwrap();
+    }
+
+    /// A wall timer `delay` from now, owned by a fresh entity; returns when it is due.
+    async fn add_timer(world: &WorldHandle, delay: Duration) -> UnixMillis {
+        world
+            .run(move |cx| {
+                let owner = cx.world.spawn_empty().id();
+                let spec = TimerSpec {
+                    clock: Clock::Wall,
+                    delay,
+                    repeat: Repeat::Once,
+                    owner,
+                    callback: fired,
+                    payload: 0,
+                };
+                schedule(cx.world, spec).unwrap();
+                cx.world.resource::<WallClock>().now().saturating_add(delay)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn ticks(world: &WorldHandle) -> u64 {
+        world.run(|cx| cx.stats().ticks).await.unwrap()
+    }
+
+    async fn fires(world: &WorldHandle) -> Vec<UnixMillis> {
+        world
+            .run(|cx| cx.world.resource::<Fires>().0.clone())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_with_players_ticks_ten_times_per_second() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_millis(1_050)).await;
+        assert_eq!(ticks(&world).await, 10);
+    }
+
+    fn overrun() {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+
+    // Real time on several workers: the tick blocks its worker for longer than its period.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_tick_that_overruns_its_period_still_lets_inputs_through() {
+        let mut registrar = Registrar::new();
+        registrar.tick(|schedule| {
+            schedule.add_systems(overrun);
+        });
+        let config = RuntimeConfig {
+            tick_hz: 50,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(registrar.finish().unwrap(), config);
+        // Keeps the timer driver current, so an overdue tick is ready the moment it is polled.
+        let driver = tokio::spawn(async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        });
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        for _ in 0..3 {
+            assert_eq!(within(world.run(|cx| cx.key())).await.unwrap(), big(1));
+        }
+        driver.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_without_players_neither_ticks_nor_fires_timers() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let due = add_timer(&world, Duration::from_millis(500)).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(ticks(&world).await, 0);
+        assert!(fires(&world).await.is_empty());
+
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        let fired = fires(&world).await;
+        assert_eq!(
+            fired.len(),
+            1,
+            "a due timer fires once on the first wake after"
+        );
+        assert!(fired[0] > due);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_due_timer_fires_between_ticks_at_its_deadline() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        let due = add_timer(&world, Duration::from_millis(150)).await;
+        tokio::time::sleep(Duration::from_millis(160)).await;
+        assert_eq!(fires(&world).await, [due]);
+        assert_eq!(ticks(&world).await, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_empty_world_stops_after_the_unload_delay() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        tokio::time::sleep(Duration::from_millis(29_900)).await;
+        assert!(!world.is_stopped());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(world.is_stopped());
+        assert!(env.directory.get(big(1)).is_none());
+    }
+
+    // Called directly: no paused schedule has the deadline and a queued call ready in one poll.
+    #[tokio::test(start_paused = true)]
+    async fn a_call_queued_at_the_unload_deadline_is_answered() {
+        let env = env(empty_registry());
+        let listed = env.directory.get_or_start(big(1), &env);
+        let (tx, rx) = mpsc::channel(1);
+        let mut task = WorldTask::new(big(1), listed.id(), rx, env.clone());
+        let (reply, answer) = oneshot::channel();
+        let call: WorldCall = Box::new(move |cx| reply.send(cx.key()).unwrap());
+        assert!(tx.try_send(WorldInput::Run(call)).is_ok());
+
+        assert!(task.on_idle());
+        assert_eq!(answer.await.unwrap(), big(1));
+        assert!(!task.on_idle());
+        assert!(tx.is_closed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_handed_out_before_its_unload_deadline_takes_the_call() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        tokio::time::sleep(Duration::from_millis(29_990)).await;
+        let again = env.directory.get_or_start(big(1), &env);
+        assert_eq!(again.id(), world.id());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(again.run(|cx| cx.key()).await.unwrap(), big(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn inputs_queued_before_process_shutdown_run_before_the_world_stops() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let mut answer = pin!(world.run(|cx| cx.key()));
+        poll_fn(|cx| {
+            assert!(answer.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        env.shutdown.cancel();
+        assert_eq!(within(answer).await.unwrap(), big(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls() {
+        let config = RuntimeConfig {
+            panic_limit: 1,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(empty_registry(), config);
+        let world = env.directory.get_or_start(big(1), &env);
+        let ran = Arc::new(Mutex::new(false));
+        let flag = ran.clone();
+        world
+            .run(move |cx| {
+                defer(cx.world, |_| panic!("deferred"));
+                defer(cx.world, move |_| *flag.lock().unwrap() = true);
+            })
+            .await
+            .unwrap();
+        until(|| world.is_stopped()).await;
+        assert!(!*ran.lock().unwrap());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_empty_home_world_runs_until_600_seconds_without_a_player() {
+        let env = env(empty_registry());
+        let home = WorldKey {
+            kind: WorldKind::Home,
+            owner: Uid(1),
+        };
+        let world = env.directory.get_or_start(home, &env);
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(1)).unwrap();
+                cx.world.despawn(player);
+            })
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(599_900)).await;
+        assert!(!world.is_stopped());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(world.is_stopped());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn attaching_a_player_wakes_a_sleeping_world() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        assert_eq!(ticks(&world).await, 0);
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        assert_eq!(ticks(&world).await, 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_player_held_for_reconnect_keeps_the_world_running() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert!(!world.is_stopped());
+        let attached = world.run(|cx| cx.is_attached(Uid(1))).await.unwrap();
+        assert!(!attached);
+        assert!(ticks(&world).await >= 599);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_guard_trip_is_counted_and_the_world_keeps_running() {
+        let config = RuntimeConfig {
+            max_signals: 5,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(registry(), config);
+        let world = env.directory.get_or_start(big(1), &env);
+        world.run(|cx| emit(cx.world, Ping)).await.unwrap();
+        let stats = world.run(|cx| cx.stats().clone()).await.unwrap();
+        assert_eq!(stats.guard_trips, 1);
+        assert_eq!(stats.signals, 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_closure_deferred_by_a_panicking_call_never_runs() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let ran = Arc::new(Mutex::new(false));
+        let flag = ran.clone();
+        let panicked = world
+            .run(move |cx| {
+                defer(cx.world, move |_| *flag.lock().unwrap() = true);
+                panic!("call");
+            })
+            .await;
+        assert!(panicked.is_err());
+        world.run(|_| ()).await.unwrap();
+        assert!(!*ran.lock().unwrap());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_deferred_closure_runs_after_the_flush_in_push_order() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let log = order.clone();
+        world
+            .run(move |cx| {
+                let (first, second) = (log.clone(), log.clone());
+                defer(cx.world, move |cx| {
+                    let flushed = cx.world.resource::<Outbox>().is_empty();
+                    first.lock().unwrap().push(("first", flushed));
+                    let third = first.clone();
+                    defer(cx.world, move |_| {
+                        third.lock().unwrap().push(("third", true))
+                    });
+                });
+                defer(cx.world, move |_| {
+                    second.lock().unwrap().push(("second", true))
+                });
+                let notify = open_shen_proto::game::ServerTimeNotify::default();
+                open_shen_ecs::prelude::send(
+                    cx.world,
+                    open_shen_ecs::prelude::Recipient::Player(Uid(1)),
+                    notify,
+                );
+                log.lock().unwrap().push(("call", true));
+            })
+            .await
+            .unwrap();
+        within(async {
+            while order.lock().unwrap().len() < 4 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        let order = order.lock().unwrap().clone();
+        assert_eq!(
+            order,
+            [
+                ("call", true),
+                ("first", true),
+                ("second", true),
+                ("third", true)
+            ]
+        );
+    }
+}

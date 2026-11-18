@@ -1,0 +1,36 @@
+# Index of `runtime/`
+
+The game's world runtime: one tokio task per world, the tunnel reader that routes client
+packets to it, dispatch, settle and the flush back to the gates.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `clock.rs`: `RuntimeClock`, monotonic unix millis that follow paused tokio time; `instant_at`.
+- `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
+  test on the root `Cargo.toml`.
+- `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`),
+  `WorldDirectory` (`get_or_start`), `RuntimeEnv`, `WorldError`, `InboundError`.
+- `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
+  pushed behind everything the request caused.
+- `flush.rs`: `resolve` (recipient to attached uids), `group` (one `GateBatch` per tunnel, entries
+  in outbox order, one encode per entry), `send` (frame or fan-out per entry).
+- `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
+  session.
+- `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),
+  `defer` and the `Deferred` queue.
+- `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`), `SessionRef`,
+  `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick.
+- `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, their descriptions and `throttle`.
+- `task.rs`: `WorldTask`: the select loop, running and sleeping, idle unload, tick and timer
+  wakes, the panic guard and schedule rebuild, deferred calls, `supervise`.
+  - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
+    rubber-banding, and the ping display stays steady.
+  - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
+    screen clears and the avatar lands on the chosen waypoint every time.
+  - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it
+    stood, with the same team and HP.
+- `testing.rs`: Test-only: `RuntimeEnv` builders and in-process gate tunnels (`Link`, `Gate`).

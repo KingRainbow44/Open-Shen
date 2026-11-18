@@ -1,0 +1,318 @@
+use std::collections::HashMap;
+
+use open_shen_ecs::prelude::{Outbound, Recipient};
+use open_shen_transport::ServerId;
+use open_shen_transport::tunnel::{ClientSeq, OutFrame, OutboundBatch, SessionId, TunnelTx};
+use open_shen_types::Uid;
+use tracing::{debug, trace};
+
+use super::SessionRef;
+use super::sessions::ReaderId;
+
+/// One tunnel's share of a flush: each entry once, with the sessions on that tunnel it reaches.
+pub(crate) struct GateBatch {
+    pub gate: ServerId,
+    pub reader: ReaderId,
+    pub tunnel: TunnelTx,
+    pub entries: Vec<(OutFrame, Vec<SessionId>)>,
+}
+
+/// Attached receivers of `to`, deduplicated, in the order the recipient names them.
+pub(crate) fn resolve(attached: &HashMap<Uid, SessionRef>, to: &Recipient) -> Vec<Uid> {
+    let (named, except): (Vec<Uid>, Option<Uid>) = match to {
+        Recipient::Player(uid) => (vec![*uid], None),
+        Recipient::Players(uids) => (uids.clone(), None),
+        Recipient::World { except } => (attached.keys().copied().collect(), *except),
+        Recipient::Scene { .. } => {
+            debug!("no scene membership yet, dropping {to:?}");
+            return Vec::new();
+        }
+    };
+    let mut receivers = Vec::with_capacity(named.len());
+    for uid in named {
+        if Some(uid) == except || receivers.contains(&uid) {
+            continue;
+        }
+        if !attached.contains_key(&uid) {
+            trace!("dropping an entry for detached player {}", uid.0);
+            continue;
+        }
+        receivers.push(uid);
+    }
+    receivers
+}
+
+/// One batch per tunnel, entries in outbox order, so each receiver keeps push order.
+pub(crate) fn group(attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>) -> Vec<GateBatch> {
+    let mut batches: Vec<GateBatch> = Vec::new();
+    for entry in entries {
+        let receivers = resolve(attached, &entry.to);
+        if receivers.is_empty() {
+            continue;
+        }
+        let client_seq = entry.client_seq.unwrap_or(ClientSeq::NONE);
+        let frame = OutFrame::encode(&entry.packet, client_seq);
+        let mut touched: Vec<usize> = Vec::new();
+        for uid in receivers {
+            let session = &attached[&uid];
+            let index = batch_for(&mut batches, session);
+            if !touched.contains(&index) {
+                touched.push(index);
+                batches[index].entries.push((frame.clone(), Vec::new()));
+            }
+            let (_, sessions) = batches[index]
+                .entries
+                .last_mut()
+                .expect("pushed for this entry above");
+            sessions.push(session.key.session);
+        }
+    }
+    batches
+}
+
+fn batch_for(batches: &mut Vec<GateBatch>, session: &SessionRef) -> usize {
+    if let Some(index) = batches
+        .iter()
+        .position(|batch| batch.reader == session.reader)
+    {
+        return index;
+    }
+    batches.push(GateBatch {
+        gate: session.key.gate,
+        reader: session.reader,
+        tunnel: session.tunnel.clone(),
+        entries: Vec::new(),
+    });
+    batches.len() - 1
+}
+
+/// Sends each batch in one go and returns the number of frames sent.
+pub(crate) fn send(batches: Vec<GateBatch>) -> u64 {
+    let mut sent = 0;
+    for gate_batch in batches {
+        let mut batch = OutboundBatch::default();
+        for (frame, sessions) in &gate_batch.entries {
+            match sessions.as_slice() {
+                [session] => batch.frames(*session, std::slice::from_ref(frame)),
+                // A fan-out frame has no client_seq; only single-receiver responses carry one.
+                _ => batch.fanout(sessions, frame),
+            }
+        }
+        let frames = gate_batch.entries.len() as u64;
+        // A stalled or lost tunnel is cleaned up by its reader's `Lost` event.
+        match gate_batch.tunnel.send(batch) {
+            Ok(()) => sent += frames,
+            Err(error) => debug!("flush to gate {} failed: {error}", gate_batch.gate.get()),
+        }
+    }
+    sent
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::Entity;
+    use open_shen_proto::game::{PingRsp, ServerTimeNotify};
+    use open_shen_proto::{MessageKind, Packet};
+    use open_shen_transport::tunnel::{Tunnel, TunnelEvent};
+
+    use super::*;
+    use crate::runtime::testing::{Gate, Link};
+
+    fn time(server_time: u64) -> Packet {
+        ServerTimeNotify {
+            server_time,
+            ..Default::default()
+        }
+        .into()
+    }
+
+    fn outbound(to: Recipient, packet: Packet) -> Outbound {
+        Outbound {
+            to,
+            packet,
+            client_seq: None,
+        }
+    }
+
+    fn server_time(frame: &OutFrame) -> u64 {
+        let packet = Packet::decode_base(frame.kind, &frame.body).unwrap();
+        ServerTimeNotify::try_from(packet).unwrap().server_time
+    }
+
+    struct Fixture {
+        gates: Vec<(Gate, Tunnel)>,
+        attached: HashMap<Uid, SessionRef>,
+        _link: Link,
+    }
+
+    /// Players 1 and 2 on gate 2 (sessions 1 and 2), player 3 on gate 3 (session 1).
+    async fn fixture() -> Fixture {
+        let mut link = Link::new().await;
+        let gates = vec![link.gate(2).await, link.gate(3).await];
+        let mut attached = HashMap::new();
+        let places = [(1, 0, 1), (2, 0, 2), (3, 1, 1)];
+        for (uid, gate, session) in places {
+            let (gate, game_end) = &gates[gate];
+            attached.insert(Uid(uid), gate.session_ref(session, game_end));
+        }
+        Fixture {
+            gates,
+            attached,
+            _link: link,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn entries_for_one_receiver_keep_push_order() {
+        let fixture = fixture().await;
+        let entries = vec![
+            outbound(Recipient::Player(Uid(1)), time(1)),
+            outbound(Recipient::World { except: None }, time(2)),
+            outbound(Recipient::Players(vec![Uid(1), Uid(2)]), time(3)),
+        ];
+        let batches = group(&fixture.attached, entries);
+        let gate_two = batches.iter().find(|batch| batch.gate.get() == 2).unwrap();
+        let reaching_one: Vec<u64> = gate_two
+            .entries
+            .iter()
+            .filter(|(_, sessions)| sessions.contains(&SessionId::new(1).unwrap()))
+            .map(|(frame, _)| server_time(frame))
+            .collect();
+        assert_eq!(reaching_one, [1, 2, 3]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_recipient_reaches_every_attached_player_once() {
+        let fixture = fixture().await;
+        let mut everyone = resolve(&fixture.attached, &Recipient::World { except: None });
+        everyone.sort();
+        assert_eq!(everyone, [Uid(1), Uid(2), Uid(3)]);
+
+        let to = Recipient::World {
+            except: Some(Uid(2)),
+        };
+        let mut others = resolve(&fixture.attached, &to);
+        others.sort();
+        assert_eq!(others, [Uid(1), Uid(3)]);
+
+        let twice = Recipient::Players(vec![Uid(3), Uid(1), Uid(3)]);
+        assert_eq!(resolve(&fixture.attached, &twice), [Uid(3), Uid(1)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_entry_for_a_detached_player_is_dropped() {
+        let fixture = fixture().await;
+        let to = Recipient::Players(vec![Uid(9), Uid(1)]);
+        assert_eq!(resolve(&fixture.attached, &to), [Uid(1)]);
+        let entries = vec![outbound(Recipient::Player(Uid(9)), time(1))];
+        assert!(group(&fixture.attached, entries).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_scene_recipient_reaches_nobody_until_scenes_exist() {
+        let fixture = fixture().await;
+        let to = Recipient::Scene {
+            scene: Entity::PLACEHOLDER,
+            except: None,
+        };
+        assert!(resolve(&fixture.attached, &to).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_entry_is_encoded_once_for_all_receivers() {
+        let fixture = fixture().await;
+        let entries = vec![outbound(Recipient::World { except: None }, time(5))];
+        let batches = group(&fixture.attached, entries);
+        assert_eq!(batches.len(), 2);
+        let bodies: Vec<_> = batches
+            .iter()
+            .map(|batch| batch.entries[0].0.body.as_ptr())
+            .collect();
+        assert_eq!(bodies[0], bodies[1]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn receivers_on_two_gates_get_one_batch_per_tunnel() {
+        let fixture = fixture().await;
+        let entries = vec![
+            outbound(Recipient::Player(Uid(3)), time(1)),
+            outbound(Recipient::Player(Uid(1)), time(2)),
+            outbound(Recipient::Player(Uid(3)), time(3)),
+        ];
+        let batches = group(&fixture.attached, entries);
+        let gates: Vec<u32> = batches.iter().map(|batch| batch.gate.get()).collect();
+        assert_eq!(gates, [3, 2]);
+        assert_eq!(batches[0].entries.len(), 2);
+        assert_eq!(batches[1].entries.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_replacement_tunnel_from_the_same_gate_gets_its_own_batch() {
+        let mut link = Link::new().await;
+        let (old_gate, old_end) = link.gate(2).await;
+        let (mut new_gate, new_end) = link.gate(2).await;
+        new_gate.open(2);
+        let mut attached = HashMap::new();
+        attached.insert(Uid(1), old_gate.session_ref(1, &old_end));
+        attached.insert(Uid(2), new_gate.session_ref(2, &new_end));
+
+        let entries = vec![outbound(Recipient::Player(Uid(2)), time(7))];
+        let batches = group(&attached, entries);
+        assert_eq!(batches.len(), 1);
+        send(batches);
+        match new_gate.next().await {
+            TunnelEvent::Frame { session, body, .. } => {
+                assert_eq!(session, SessionId::new(2).unwrap());
+                let frame = OutFrame::encode(&time(7), ClientSeq::NONE);
+                assert_eq!(body, frame.body);
+            }
+            other => panic!("expected a frame, got {other:?}"),
+        }
+
+        let entries = vec![outbound(Recipient::World { except: None }, time(8))];
+        assert_eq!(group(&attached, entries).len(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_entry_for_several_receivers_on_one_gate_becomes_one_fanout_frame() {
+        let mut fixture = fixture().await;
+        let response = Outbound {
+            to: Recipient::Player(Uid(1)),
+            packet: PingRsp::default().into(),
+            client_seq: Some(ClientSeq(9)),
+        };
+        let entries = vec![
+            outbound(Recipient::Players(vec![Uid(1), Uid(2)]), time(1)),
+            response,
+        ];
+        let (gate, _) = &mut fixture.gates[0];
+        gate.open(1);
+        gate.open(2);
+        let batches = group(&fixture.attached, entries);
+        assert_eq!(send(batches), 2);
+
+        match gate.next().await {
+            TunnelEvent::Fanout { sessions, kind, .. } => {
+                let one = SessionId::new(1).unwrap();
+                let two = SessionId::new(2).unwrap();
+                assert_eq!(&*sessions, [one, two]);
+                assert_eq!(kind, MessageKind::ServerTimeNotify);
+            }
+            other => panic!("expected a fan-out, got {other:?}"),
+        }
+        match gate.next().await {
+            TunnelEvent::Frame {
+                session,
+                kind,
+                client_seq,
+                flags,
+                ..
+            } => {
+                assert_eq!(session, SessionId::new(1).unwrap());
+                assert_eq!((kind, client_seq), (MessageKind::PingRsp, ClientSeq(9)));
+                assert!(flags.is_batch_end());
+            }
+            other => panic!("expected a frame, got {other:?}"),
+        }
+    }
+}

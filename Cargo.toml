@@ -25,7 +25,9 @@ open-shen-bootstrap = { path = "crates/open-shen-bootstrap" }
 open-shen-common = { path = "crates/open-shen-common" }
 open-shen-crypto = { path = "crates/open-shen-crypto" }
 open-shen-data = { path = "crates/open-shen-data", default-features = false }
+open-shen-ecs = { path = "crates/open-shen-ecs" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
+open-shen-lua = { path = "crates/open-shen-lua" }
 open-shen-proto = { path = "crates/open-shen-proto", default-features = false }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
 open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
