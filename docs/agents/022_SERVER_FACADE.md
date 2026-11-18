@@ -933,7 +933,10 @@ Behaviour (agent where not named by the human):
    saved), `Services`, `Storage`, `Registry`. `shutdown_timeout_ms` is one budget for all of them,
    counted from the first cancel (human, 038's open question 1): each stage gets what is left of
    it, and a stage above `World` gets that less the game's `[game.login_save]
-   save_drain_timeout_ms`, so `Edge` can never eat `World`'s save drain. A stage that overruns its
+   save_drain_timeout_ms` and a 10 s margin (`WORLD_STOP_MARGIN`, agent), so `Edge` can never eat
+   `World`'s save drain. The margin covers what the game does in `World` around the drain, whose
+   deadline starts only once its worlds have stopped: the leaves before it, the saver, login and
+   `presence.stop` (the remaining `Offline` statuses) after it. A stage that overruns its
    share is aborted with `error!` and teardown continues; once the budget is spent the stages
    left are aborted as they are cancelled. `0` is bad config, exit 2, since it would abort every
    stage at once.
@@ -969,7 +972,7 @@ impl StageRunner {
 #[derive(Clone, Copy, Debug)]
 pub struct ShutdownBudget {
     pub total: Duration,
-    /// The game's `save_drain_timeout_ms`, or zero when the process runs no game.
+    /// The game's `save_drain_timeout_ms` and a margin, or zero when the process runs no game.
     pub world_reserve: Duration,
 }
 ```
@@ -1318,3 +1321,8 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   since without one an overrunning `Edge` spends the whole budget. Tests added as listed, plus
   `the_shutdown_budget_keeps_the_games_save_drain_for_world`. In-game check recorded unticked in
   `src/open-shen/INDEX.md`; none run.
+- [11-18-2026] (17:24:49) Review fix: `world_reserve` is the game's `save_drain_timeout_ms` plus
+  `WORLD_STOP_MARGIN` (10 s), since the game's drain deadline starts after its worlds stop and
+  `presence.stop` runs after it, all inside `World`'s share;
+  `the_shutdown_budget_keeps_the_games_save_drain_for_world` expects 55 s for a 45 s drain. The
+  all-in-one in-game check now reads 20 s after `Edge`.

@@ -19,7 +19,7 @@ the all-in-one `open-shen` binary.
   game on its `stock_registry`.
 - `src/all_in_one/stages.rs`: `Stage`, `StageRunner`, `ShutdownBudget` and `RunOutcome`: stages
   stop from `Edge` to `Registry` within one `[server] shutdown_timeout_ms`, the game's save drain
-  kept from the stages before `World`.
+  and a margin kept from the stages before `World`.
 - `src/bin/open-shen.rs`: The `open-shen` binary, `all_in_one::main`.
   - [ ] **In-game:** with no Docker, run `cargo run -p open-shen --bin open-shen -- --config
     resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080`
@@ -28,7 +28,7 @@ the all-in-one `open-shen` binary.
     stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`,
     the process exits 0, and after a restart the avatar spawns where it stood.
   - [ ] **In-game:** in the all-in-one, open a chest and press Ctrl-C at once; the log shows
-    `World` stopping no later than 30 s after `Edge` and no player named lost; after a restart
+    `World` stopping no later than 20 s after `Edge` and no player named lost; after a restart
     the chest is opened and its rewards are in the bag.
   - [x] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
     game's online player gauge reads 1 and its input counter rises between two fetches while the

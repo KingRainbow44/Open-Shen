@@ -13,8 +13,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   passed, then the ping timeout.
 - `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
-  `enter_save_wait`, the reconnect hold, the aborted leave's scene re-entry and its retry in a
-  stopping world, the `PlayerLogoutReq` handler.
+  `enter_save_wait`, the reconnect hold, the aborted leave (peer back and scene re-entry, held
+  again with no client, a kick goes ahead unsaved) and its retry in a stopping world, the
+  `PlayerLogoutReq` handler.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
     shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it
     stood.
@@ -31,7 +32,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
-  sending `player.save`, `report_lost` for state dropped unsaved.
+  sending `player.save`, `report_lost` for state dropped unsaved until a later save lands.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left, refused or lost.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log

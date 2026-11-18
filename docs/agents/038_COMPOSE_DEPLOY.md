@@ -243,8 +243,9 @@ sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so
 grace period keeps Docker from killing a game server that is still saving players. A split game
 server is bounded by 031's `[game.login_save] save_drain_timeout_ms` (60 s); split servers ignore
 `[server] shutdown_timeout_ms`, which bounds the all-in-one's whole teardown only (90 s, 022). That
-is one budget across its stages (human): `Edge` gets it less `World`'s save drain, so an `Edge`
-that overruns still leaves `World` its 60 s before SIGKILL.
+is one budget across its stages (human): `Edge` gets it less `World`'s save drain and a 10 s
+margin, so an `Edge` that overruns still leaves `World` its 60 s drain and the steps around it
+before SIGKILL.
 
 Hub secret: whenever a file serves the hub on TCP (`hub.address = "tcp:..."`), every server
 container gets the same secret file, since 012 requires it on TCP and a secret on one side only
@@ -953,3 +954,6 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [11-18-2026] (17:06:24) Open question 1 answered (human): one total shutdown budget, built in
   022's `StageRunner`; `World` keeps the game's save drain from it, so the 100 s grace still covers
   the all-in-one's 90 s and the split game's 60 s.
+- [11-18-2026] (17:24:49) From 022's review fixes: `World`'s reserve is the game's save drain plus a 10 s
+  margin for the world stops before it and the `Offline` publishes after it, so an overrunning
+  `Edge` gets 20 s of the 90 s default.
