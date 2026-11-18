@@ -45,7 +45,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
     which); start node, wait out its recovery window, and logging in works.
 - `src/routing/mod.rs`: `Routing` (one per session: `Phase`, the one `Step` in flight, the login
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
-  (broker, connector, keys, the tunnels handed out), `TunnelInput`, `Grant`; test harness.
+  (broker, connector, keys, every tunnel handed out per game until its `Lost`), `TunnelInput`,
+  `Grant`; test harness.
 - `src/routing/refuse.rs`: Node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
   reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load

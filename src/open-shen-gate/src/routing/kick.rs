@@ -83,7 +83,14 @@ pub(crate) async fn watch_node_downs(
             warn!("node's server change feed ended; games node declares down stay routed");
             return;
         };
-        let Some(game) = downed_game(&change.message) else {
+        let Some((game, incarnation)) = downed_game(&change.message) else {
+            continue;
+        };
+        let Some(tunnels) = deps.forget_down(game, incarnation) else {
+            debug!(
+                "node declared incarnation {incarnation} of game {} down, not the one we reach",
+                game.get()
+            );
             continue;
         };
         warn!(
@@ -91,18 +98,20 @@ pub(crate) async fn watch_node_downs(
             game.get()
         );
         close_game_sessions(&table, &driver, game);
-        if let Some(tunnel) = deps.tunnels().remove(&game) {
+        for tunnel in tunnels {
             tunnel.close();
         }
     }
 }
 
-fn downed_game(change: &ServerChangedNotify) -> Option<ServerId> {
+/// The game and the incarnation node declared down.
+fn downed_game(change: &ServerChangedNotify) -> Option<(ServerId, u64)> {
     let server = change.server.as_ref()?;
     let is_game = server.kind == ServiceKind::Game as u32;
-    (is_game && change.change == ServerChange::DOWN)
-        .then(|| ServerId::new(server.server_id))
-        .flatten()
+    if !is_game || change.change != ServerChange::DOWN {
+        return None;
+    }
+    Some((ServerId::new(server.server_id)?, server.incarnation))
 }
 
 #[cfg(test)]
@@ -113,7 +122,9 @@ mod tests {
     use open_shen_proto::Version;
     use open_shen_transport::catalogue::node;
     use open_shen_transport::proto::ServerInfo;
-    use open_shen_transport::{Delivery, InProcessBus};
+    use open_shen_transport::tunnel::{TunnelListener, TunnelTx};
+    use open_shen_transport::{Broker, Delivery, InProcessBus};
+    use tokio::task::JoinHandle;
 
     use super::*;
     use crate::routing::testing::{GAME, Harness, OTHER_GAME, Sent, broker, deps, game_listener};
@@ -152,15 +163,24 @@ mod tests {
         assert_eq!(kicked(&mut unrouted), None);
     }
 
-    #[tokio::test]
-    async fn a_down_notice_from_node_closes_the_games_sessions_and_tunnel() {
-        let bus = InProcessBus::new();
-        let (deps, _events) = deps(&bus);
-        let _listener = game_listener(&bus, GAME).await;
+    struct Watched {
+        tunnel: TunnelTx,
+        on_game: mpsc::Receiver<SessionInput>,
+        node: Broker,
+        stop: CancellationToken,
+        watcher: JoinHandle<()>,
+        _session: SessionLease,
+        _listener: TunnelListener,
+    }
+
+    /// A watcher over node's changes, with one session routed on `GAME`'s remembered tunnel.
+    async fn watched(bus: &InProcessBus) -> Watched {
+        let (deps, _events) = deps(bus);
+        let listener = game_listener(bus, GAME).await;
         let tunnel = deps.tunnel(GAME).await.unwrap();
         let table = Arc::new(SessionTable::default());
         let (driver, _commands) = mpsc::channel(4);
-        let (_on_game, mut on_game) = session(&table, Some(GAME));
+        let (session, on_game) = session(&table, Some(GAME));
         let route = deps.broker.topic(&node::SERVER_CHANGED);
         let changes = deps
             .broker
@@ -175,44 +195,69 @@ mod tests {
             driver,
             stop.clone(),
         ));
-        let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
-        let down = |kind: ServiceKind, change| ServerChangedNotify {
+        Watched {
+            tunnel,
+            on_game,
+            node: broker(bus, ServiceKind::Node, ServerId::new(9).unwrap()),
+            stop,
+            watcher,
+            _session: session,
+            _listener: listener,
+        }
+    }
+
+    async fn publish(node: &Broker, kind: ServiceKind, change: ServerChange, incarnation: u64) {
+        let notify = ServerChangedNotify {
             server: Some(ServerInfo {
                 kind: kind as u32,
                 server_id: GAME.get(),
+                incarnation,
                 ..ServerInfo::default()
             }),
             change,
             ..ServerChangedNotify::default()
         };
-        let context = Default::default();
-        node.publish(&route, &down(ServiceKind::Game, ServerChange::UP), &context)
+        let route = node.topic(&node::SERVER_CHANGED);
+        node.publish(&route, &notify, &Default::default())
             .await
             .unwrap();
-        node.publish(
-            &route,
-            &down(ServiceKind::Gate, ServerChange::DOWN),
-            &context,
-        )
-        .await
-        .unwrap();
-        node.publish(
-            &route,
-            &down(ServiceKind::Game, ServerChange::DOWN),
-            &context,
-        )
-        .await
-        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_down_notice_from_node_closes_the_games_sessions_and_tunnel() {
+        let bus = InProcessBus::new();
+        let mut watched = watched(&bus).await;
+        let incarnation = watched.tunnel.peer().incarnation.get();
+        let node = &watched.node;
+        publish(node, ServiceKind::Game, ServerChange::UP, incarnation).await;
+        publish(node, ServiceKind::Gate, ServerChange::DOWN, incarnation).await;
+        publish(node, ServiceKind::Game, ServerChange::DOWN, incarnation).await;
         let wait = Duration::from_secs(5);
-        let kick = tokio::time::timeout(wait, on_game.recv()).await.unwrap();
+        let kick = tokio::time::timeout(wait, watched.on_game.recv())
+            .await
+            .unwrap();
         assert!(matches!(
             kick,
             Some(SessionInput::Kick(CloseReason::ServerShutdown))
         ));
-        assert!(on_game.try_recv().is_err());
-        assert!(tunnel.is_closed());
-        stop.cancel();
-        watcher.await.unwrap();
+        assert!(watched.on_game.try_recv().is_err());
+        assert!(watched.tunnel.is_closed());
+        watched.stop.cancel();
+        watched.watcher.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_down_for_another_incarnation_closes_nothing() {
+        let bus = InProcessBus::new();
+        let mut watched = watched(&bus).await;
+        let older = watched.tunnel.peer().incarnation.get() - 1;
+        publish(&watched.node, ServiceKind::Game, ServerChange::DOWN, older).await;
+        let wait = Duration::from_secs(5);
+        let kick = tokio::time::timeout(wait, watched.on_game.recv()).await;
+        assert!(kick.is_err(), "a stale DOWN kicked the session");
+        assert!(!watched.tunnel.is_closed());
+        watched.stop.cancel();
+        watched.watcher.await.unwrap();
     }
 
     #[tokio::test]

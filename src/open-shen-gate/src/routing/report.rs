@@ -63,8 +63,7 @@ pub(crate) async fn watch_presence(
 
 /// The drain hook: `GoAway` on every tunnel, then the presence unregisters.
 pub(crate) async fn drain(deps: Arc<RoutingDeps>, presence: Presence) {
-    let tunnels: Vec<_> = deps.tunnels().values().cloned().collect();
-    for tunnel in tunnels {
+    for tunnel in deps.open_tunnels() {
         if let Err(error) = tunnel.go_away() {
             debug!("go away not sent: {error}");
         }

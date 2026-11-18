@@ -37,8 +37,8 @@ pub(crate) struct RoutingDeps {
     pub keys: RsaKeys,
     pub seed_rules: SeedRules,
     pub login_deadline: Duration,
-    /// The connector keeps its own pool but hands out no list of `TunnelTx`.
-    tunnels: Mutex<HashMap<ServerId, TunnelTx>>,
+    /// Every tunnel handed out per game, the current one last: `Lost` names no tunnel.
+    tunnels: Mutex<HashMap<ServerId, Vec<TunnelTx>>>,
 }
 
 impl RoutingDeps {
@@ -62,11 +62,51 @@ impl RoutingDeps {
     /// The connector's tunnel to `game`, remembered for the drain, node's down notice and reports.
     pub async fn tunnel(&self, game: ServerId) -> Result<TunnelTx, TunnelError> {
         let tunnel = self.connector.get(game).await?;
-        self.tunnels().insert(game, tunnel.clone());
+        let mut tunnels = self.tunnels();
+        let held = tunnels.entry(game).or_default();
+        // The connector hands out another tunnel only once the one before it is closed.
+        if held.last().is_none_or(TunnelTx::is_closed) {
+            held.push(tunnel.clone());
+        }
         Ok(tunnel)
     }
 
-    pub fn tunnels(&self) -> MutexGuard<'_, HashMap<ServerId, TunnelTx>> {
+    /// The current tunnel to each game, for the drain's `GoAway`.
+    pub fn open_tunnels(&self) -> Vec<TunnelTx> {
+        let tunnels = self.tunnels();
+        let current = tunnels.values().filter_map(|held| held.last());
+        current
+            .filter(|tunnel| !tunnel.is_closed())
+            .cloned()
+            .collect()
+    }
+
+    /// Forgets the closed tunnels to `game`: a `Lost` for it belongs to one of them.
+    pub fn forget_closed(&self, game: ServerId) -> Vec<TunnelTx> {
+        let mut tunnels = self.tunnels();
+        let Some(held) = tunnels.get_mut(&game) else {
+            return Vec::new();
+        };
+        let (closed, open) = held.drain(..).partition(TunnelTx::is_closed);
+        *held = open;
+        if held.is_empty() {
+            tunnels.remove(&game);
+        }
+        closed
+    }
+
+    /// Forgets every tunnel to `game`, unless node's DOWN names another incarnation (0: any).
+    pub fn forget_down(&self, game: ServerId, incarnation: u64) -> Option<Vec<TunnelTx>> {
+        let mut tunnels = self.tunnels();
+        let current = tunnels.get(&game).and_then(|held| held.last());
+        let current = current.map(|tunnel| tunnel.peer().incarnation.get());
+        if incarnation != 0 && current.is_some_and(|current| current != incarnation) {
+            return None;
+        }
+        Some(tunnels.remove(&game).unwrap_or_default())
+    }
+
+    fn tunnels(&self) -> MutexGuard<'_, HashMap<ServerId, Vec<TunnelTx>>> {
         self.tunnels.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -203,6 +243,12 @@ impl Routing {
             }
             TunnelInput::Transfer(transfer) => return self.on_transfer(transfer, out),
             TunnelInput::Lost => {
+                if let Phase::Routed { tunnel } = &self.phase
+                    && !tunnel.is_closed()
+                {
+                    debug!("Lost for a tunnel this session no longer uses, ignored");
+                    return None;
+                }
                 self.phase = Phase::Closed;
                 return Some(CloseReason::ServerShutdown);
             }
