@@ -4,3 +4,23 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+metrics = { workspace = true }
+open-shen-bootstrap = { workspace = true }
+open-shen-crypto = { workspace = true }
+open-shen-kcp = { workspace = true }
+open-shen-proto = { workspace = true, features = ["v72"] }
+open-shen-transport = { workspace = true }
+open-shen-types = { workspace = true }
+rand = { workspace = true }
+rsa = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+ys-kcp = { workspace = true }

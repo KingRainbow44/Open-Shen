@@ -545,9 +545,8 @@ pub enum TicketError {
   treated as absent, with a throttled warn, and detection falls back to the first-packet cmd id;
   it never refuses the session by itself. Account binding is not its job; the combo token does
   that (`023_SDK_ACCOUNTS`).
-- The 7.2 gap: `GetPlayerTokenReq.gate_ticket` is parked in v72 (`009_PROTO_V72`), so a 7.2 gate
-  cannot read it yet and detection falls back to the first-packet cmd id. Dispatch issues the
-  ticket anyway; it takes effect the moment 009 maps the field.
+- 7.2: `GetPlayerTokenReq.ticket` is field 965 in v72 (`009_PROTO_V72`), so a 7.2 gate reads the
+  ticket and detects the version by it; a client that sends none still falls back to the cmd id.
 
 ### The 7.2 data gaps
 
@@ -729,7 +728,7 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log
   in again until a login lands on it; the first packet decrypts there with no dispatch restart.
 - [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the
-  version taken from it (once `009_PROTO_V72` maps `gate_ticket`); with a ticket altered in
+  version taken from it (v72 maps `ticket` as field 965); with a ticket altered in
   flight, the gate logs the signature failure and falls back to the cmd id.
 - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (built-in 7.2 revisions only), log in; the
   client does not start a resource download and enters the world. If it does, record which fields
@@ -941,3 +940,6 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   `catalogue::node::DEFAULT_SERVER_TTL_MS` for the 15 s in place of the removed test.
 - [11-17-2026] (23:54:50) Correction to the 22:04:32 entry: 027 names the heartbeat period again, as
   its node presence period `[broker] heartbeat_interval_ms` (027's 22:21:47 entry).
+- [11-18-2026] (00:02:24) From 026's review fixes: the token request field is `ticket` (v72 965),
+  so the "7.2 gap" note under the ticket and the ticket in-game check no longer say a 7.2 gate
+  cannot read it; the same check in `src/open-shen-dispatch/INDEX.md` follows.

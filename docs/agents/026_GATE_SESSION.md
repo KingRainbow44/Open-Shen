@@ -65,8 +65,8 @@ tunnel per game server tagged with the session id.
   `MessageKind`, `ProtoError`, `detect`, `TicketReading`, `DetectError`, `CmdId`,
   `game::{PacketHead, GetPlayerTokenReq, PingReq, UnionCmdNotify, UnionCmd,
   CombatInvocationsNotify, AbilityInvocationsNotify}` with the payload variants' `argument()` and
-  `deliverable_to(origin)`, `LoadReport` and `LoadError` (007), the `gate_ticket` field named in
-  008 and 009.
+  `deliverable_to(origin)`, `LoadReport` and `LoadError` (007), the `ticket` field named in
+  008 and 009 (v72 965, v70 986).
 - 006_PROTOBUF_RUNTIME: `Message::decode`, `Message::encode`, `DecodeError` (including
   `InvalidEntityId`), `FieldRemap`, `RemapError`, and the JSON inspector (unknown fields as base64)
   behind `Packet::to_json`.
@@ -82,8 +82,11 @@ tunnel per game server tagged with the session id.
 - 025_DISPATCH: `GateTicket::parse(text, &server_public)` and `TicketError`
   (`open-shen-transport/src/ticket.rs`, text `os1:<client_version>:<region>:<sig>`, `sig` by the
   server key), which checks the signature against the server key's public half before reading
-  the fields; the advertise keys `gate.advertise_host`,
-  `gate.advertise_port`, `gate.advertise_domain`, `gate.max_sessions` are the ones 025 reads.
+  the fields; the advertise keys `gate.advertise_host`, `gate.advertise_port`,
+  `gate.advertise_domain`, `gate.max_sessions` are the ones 025 reads. The port follows the rule
+  of 013's `TunnelListener::endpoint()`: an unset `advertise_port` is the bound port and an
+  `advertise_port` of 0 is refused at load. A wildcard `advertise_host` is refused too, but an
+  unset one is `127.0.0.1`, not the bound address as for a tunnel (Open questions).
   Dispatch reads the gate from node's list (`GateHeartbeatNotify` is retired, 025#6) and derives
   the same region Ec2b itself (004).
 - 022_SERVER_FACADE: `ConfigDoc`, `ConfigError`, `open_shen_bootstrap::main(ServiceKind::Gate,
@@ -138,14 +141,18 @@ UdpSocket <-> udp task (KcpServer, conv -> session inbox)
 - The udp task owns the socket and the `KcpServer`. It `select!`s over `recv_from` (64 KiB
   buffer), the `DriverCmd` channel and a 10 ms `interval` calling `KcpServer::update`; after each
   it drains `poll_event` and `poll_transmit` (sends with `try_send_to`; a `WouldBlock` drops the
-  datagram, which KCP retransmits). It never awaits anything else.
-- One session task per client, spawned on `KcpEvent::Connected`, with an inbox
-  `mpsc::channel::<SessionInput>(1024)`. Everything a client sends is handled in this one task,
-  in KCP order (K1), so per-session order holds end to end. This replaces Starlight's
-  `Task.Run` per datagram in `GateServerService.OnReceive`, which lost it.
+  datagram: KCP resends a segment, never a disconnect frame, whose client then idles out). It
+  never awaits anything else until the drain (Process entry).
+- One session task per client: on `KcpEvent::Connected` the udp task creates the inbox
+  `mpsc::channel::<SessionInput>(1024)`, inserts the session in the table and hands
+  `NewSession { handle, inbox }` to `run` over an unbounded channel (KCP's session cap bounds
+  it); `run` spawns the session task into its `JoinSet`. Everything a client sends is handled
+  in this one task, in KCP order (K1), so per-session order holds end to end. This replaces
+  Starlight's `Task.Run` per datagram in `GateServerService.OnReceive`, which lost it.
 - The udp task delivers with `try_send`. A full inbox means the session task is stuck; the udp task
   closes that conv with `CloseReason::ServerKick` (agent) instead of waiting, so one slow session
-  never delays the socket.
+  never delays the socket. On every `KcpEvent::Closed` it also cancels the handle's `gone` token,
+  so a session whose inbox had no room for `Transport(cause)` still ends once it has drained.
 - Session tasks send `DriverCmd`s on one shared `mpsc::channel(8192)` with an awaited `send`: a
   session waiting there blocks only itself.
 - The tunnel router (027) delivers to session inboxes with `try_send` and treats a full inbox as
@@ -184,6 +191,7 @@ pub struct SessionHandle {
     pub uid: OnceLock<Uid>,               // set once by 027 after the token check
     pub account: OnceLock<AccountId>,     // set once by 027 after sdk verified the token
     game: AtomicU32,                      // read and written only through the accessors below
+    pub(crate) gone: CancellationToken,   // cancelled by the udp task when KCP closes the conv
 }
 
 impl SessionHandle {
@@ -196,14 +204,24 @@ impl SessionHandle {
 }
 
 impl SessionTable {
-    pub fn insert(&self, conv: Conv, peer: SocketAddr, inbox: mpsc::Sender<SessionInput>)
-        -> Arc<SessionHandle>;
+    pub(crate) fn insert(self: &Arc<Self>, conv: Conv, peer: SocketAddr,
+        inbox: mpsc::Sender<SessionInput>) -> SessionLease;
     pub fn get(&self, id: SessionId) -> Option<Arc<SessionHandle>>;
-    pub fn remove(&self, id: SessionId);
     pub fn len(&self) -> usize;
+    /// The live session count, changed on every insert and lease drop, for 027's load report.
+    pub fn load(&self) -> watch::Receiver<usize>;
     pub fn snapshot(&self) -> Vec<Arc<SessionHandle>>;
 }
+
+/// Derefs to the `Arc<SessionHandle>`; dropping it removes the entry and moves the gauge.
+pub(crate) struct SessionLease { table: Arc<SessionTable>, handle: Arc<SessionHandle> }
 ```
+
+The entry is a lease (rust.md's RAII rule): `NewSession` carries it to the session task, whose
+`SessionCore` holds it, so a session task that panics, or a `NewSession` nobody spawned, still
+leaves the table and the `open_shen_gate_sessions` gauge. There is no public `remove`. The load
+watch is sent under the table's write lock, so its values never arrive out of order; the gauge
+moves after the lock drops.
 
 `SessionId` is a counter from 1 per gate incarnation, skipping 0 and ids still in the table on wrap
 (agent). It is not the conv: the conv is a random anti-spoofing value the client sees, the session
@@ -221,8 +239,8 @@ line that names the peer read `peer()`.
 ```toml
 [gate]
 listen = "0.0.0.0:22102"          # UDP bind
-advertise_host = "127.0.0.1"      # what dispatch hands clients (027 reports it)
-advertise_port = 22102
+advertise_host = "127.0.0.1"      # what dispatch hands clients (027 reports it); not a wildcard
+# advertise_port = 22102          # unset: the bound port; 0 is refused at load
 # advertise_domain = "gate.example.org"   # set: replaces the host, as 025 reads it
 max_sessions = 10000
 log_packets = false               # true: debug! every decoded message both ways, as JSON
@@ -240,7 +258,7 @@ pin_peer_address = false          # true refuses a datagram from a new address (
 cap_push_length = false           # true caps a push at the session's mss: mtu - 32 Checked,
                                   # mtu - 28 Plain (005)
 # max_pending_sessions = 1000     # unset (official); set caps sessions not yet past their
-                                  # first segment (005)
+                                  # first segment (005), example below
 evict_oldest_pending = false      # true: at a session cap, a connect evicts the oldest pending
                                   # session (005)
 
@@ -259,19 +277,31 @@ login_deadline_ms = 30000         # GetPlayerTokenRsp -> PlayerLoginReq
 #[serde(default, deny_unknown_fields)]
 pub struct GateConfig {
     pub listen: SocketAddr,
-    pub advertise_host: String,
-    pub advertise_port: u16,
+    pub advertise_host: IpAddr,
+    pub advertise_port: Option<u16>,     // 0 refused at load
     pub advertise_domain: Option<String>,
     pub max_sessions: usize,
     pub log_packets: bool,
     pub strict_seed_exchange: bool,
     pub kcp: KcpSection,
     pub limits: LimitsConfig,
+    #[serde(skip)]
+    pub keys_dir: PathBuf,               // `[crypto] keys_dir`, set by `load_config`
+}
+
+impl GateConfig {
+    /// Node's `kcp` endpoint: `ip:port`, `[v6]:port` or `name:port`, the bound port when unset.
+    pub fn kcp_endpoint(&self, bound: SocketAddr) -> String;
 }
 
 /// 005's ceiling for one KCP message: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
 pub fn max_message_bytes(kcp: &KcpSection) -> usize;
 ```
+
+`load_config` also refuses `receive_window` under 2 (no room for a message), a `send_window` of
+0 (no segment ever sent), `window_ms` of 0 (the rate limit off), `packets_per_window` or
+`token_deadline_ms` of 0 (every session closed), `max_head_bytes` of 0 (every client frame
+dropped) and `bad_frames_before_close` of 0.
 
 `Default` gives the values in the TOML above, so an empty `[gate]` section is valid (022);
 `LimitsConfig` and `KcpSection` take the same attributes. `KcpSection` holds one field per
@@ -280,6 +310,18 @@ pub fn max_message_bytes(kcp: &KcpSection) -> usize;
 `strict_seed_exchange`, `pin_peer_address`, `cap_push_length`, `max_pending_sessions` and
 `evict_oldest_pending` are stricter than official, so they are off or unset by default (001
 principle 3).
+
+Example of the spoofed-connect guard (005): with `max_sessions = 10000`,
+
+```toml
+[gate.kcp]
+max_pending_sessions = 1000       # at most 1000 sessions that have sent no segment yet
+evict_oldest_pending = true       # the 1001st connect evicts the oldest of them
+```
+
+keeps a flood of spoofed connects to 1000 half-open sessions, so it never fills the 10 000 a real
+client needs a slot in; without `evict_oldest_pending` the 1001st connect, a real client's
+included, is dropped until a pending session sends its first segment or idles out.
 
 `[crypto] keys_dir` (004) and `[server] region` (022) are read too; the region name is the
 client-internal region id, and `Ec2b::for_region(server.region)` is the region's key. No Ec2b key
@@ -326,7 +368,7 @@ pub(crate) enum FrameError {
     #[error("tail magic {0:#06x}")]
     TailMagic(u16),
     #[error("lengths declare {declared} bytes, message has {actual}")]
-    Length { declared: usize, actual: usize },
+    Length { declared: u64, actual: usize },   // u64: 12 + h + b wraps a 32-bit usize
     #[error("head of {0} bytes over the limit")]
     HeadTooLarge(u16),
 }
@@ -357,24 +399,33 @@ impl Cipher {
     pub fn open<'a>(&mut self, message: &'a mut [u8], limits: &LimitsConfig)
         -> Result<Frame<'a>, FrameError>;
     pub fn seal(&self, frame: &mut [u8], key: OutboundKey);
-    /// Stages the session pad; nothing changes direction until a frame opens under it.
+    /// Outbound `Current` moves at once, inbound on the first frame that opens under the pad.
     pub fn switch_to_session(&mut self, pad: XorPad);
 }
 ```
 
 - Before the switch every frame, both ways, uses the region pad.
-- 027 sends `GetPlayerTokenRsp` sealed with the region pad, then calls
-  `switch_to_session(session_pad(seed))`, which only stages the pad (`InboundKey::Staged`).
-  Until the first inbound frame opens under the staged pad, every frame both ways uses the region
-  pad (outbound `Current` is still the region pad), and inbound tries the region pad first and
-  the staged pad when the head magic fails. The client keeps both directions on the region pad
-  until it has processed `GetPlayerTokenRsp`, so a reply under the new pad before then (a
-  `PingRsp` to an earlier ping, `Flush::Now`) would be unreadable to it.
-- The first frame that opens under the staged pad makes it the pad for both directions
-  (`InboundKey::Session`, outbound `Current` = session), and the region pad is never tried again.
+- 027 sends `GetPlayerTokenRsp` with `OutboundKey::Region`, then calls
+  `switch_to_session(session_pad(seed))`. From then on outbound `Current` is the session pad:
+  KCP delivers in order, so every frame queued after the response reaches the client after it,
+  when the client has already switched. This is the official order: `onGetPlayerTokenRsp` sets
+  the session key before the response goes out, and `PlayerSession::sendPacket` seals the token
+  response alone with the first-packet key and every later frame with the session key
+  (hk4e-sources). `OutboundKey::Region` stays the region pad.
+- Inbound is staged (`InboundKey::Staged`): the client's frames sent before it processed the
+  response are still under the region pad. Inbound parses the whole frame under the region pad
+  first and, only when that parse fails, under the staged pad; the head magic alone is not
+  enough, since two pads share their first two bytes once in 65 536 seeds, and a session frame
+  read under the region pad would then fail and never move the key.
+- The first frame that parses under the staged pad makes it the inbound pad
+  (`InboundKey::Session`), and the region pad is never tried again. A frame that fails to parse
+  never moves the inbound key, and `switch_to_session` once a session pad is set changes nothing
+  (a repeated token response cannot bring the region pad back or swap the pad under frames
+  already sealed).
   A frame that opens under neither is a `FrameError` as before (agent, following Starlight
   (kitkat-multiverse); AstaPS tries both keys on every frame for the whole session, which hides
-  real key bugs).
+  real key bugs). Starlight (kitkat-multiverse) also holds its outbound key until the client's
+  first frame under the new pad; the official order above wins (001 principle 1).
 
 ### Inbound pipeline (`inbound.rs`)
 
@@ -385,7 +436,7 @@ calls routing itself, so it is tested without a routing layer:
 pub(crate) enum InboundAction {
     Forward(Packet, ClientSeq),          // the session task hands it to routing.on_client_packet
     Close(CloseReason),
-    Drop,
+    Drop(DropReason),                    // the `frames_dropped_total` label
 }
 
 pub(crate) fn process_inbound(core: &mut SessionCore, message: Vec<u8>, now: Instant)
@@ -426,11 +477,12 @@ The first frame of a session, under the region pad:
 
 1. `candidates = Version::first_packet_candidates(cmd_id)`; empty means the client did not open
    with `GetPlayerTokenReq`: close with `CloseReason::LoginUnfinished` (the official gate's answer
-   to any other first command, reason 8). Pings before the token are dropped (no version to decode
-   them with; 008 lists only `GetPlayerTokenReq` as a first packet).
+   to any other first command, reason 8). A `PingReq` before the token is such a first command
+   and closes the session the same way (no version to decode it with; 008 lists only
+   `GetPlayerTokenReq` as a first packet).
 2. For each candidate, `candidate.decode(cmd_id, body)`; keep those that decode to
    `Packet::GetPlayerTokenReq`.
-3. For each survivor, read `gate_ticket` (`os1:<client_version>:<region>:<sig>`): empty means
+3. For each survivor, read `ticket` (`os1:<client_version>:<region>:<sig>`): empty means
    `TicketReading.ticket = None`; otherwise `GateTicket::parse(text, &server_public)` (025) and
    `Version::from_client_version(&ticket.client_version)`. Any `TicketError` (a signature that
    does not verify included) and a ticket for another region give `ticket = None` with a
@@ -439,7 +491,9 @@ The first frame of a session, under the region pad:
 4. `detect(cmd_id, &readings)`; `Err` closes with `LoginUnfinished` and a `warn!` naming the peer
    and the `DetectError`.
 5. `handle.version.set(version)`; the session span gains `version`; the decoded
-   `GetPlayerTokenReq` goes to 027 as in step 9.
+   `GetPlayerTokenReq` goes to 027 as in step 9. `detect_version` returns
+   `Detected { version, by: DetectedBy::{Ticket, CmdId}, packet }`, and the `info!` naming the
+   version names `by` too, which the first in-game check reads.
 
 The ticket is signed by dispatch with the server key (025) and the gate verifies it with the key's
 public half from `crypto.keys_dir`, so a ticket the gate reads was issued by this deployment. A
@@ -450,7 +504,10 @@ client that strips or forges it still only falls back to the cmd id.
 `UnionCmdNotify { cmd_list: [UnionCmd { message_id, body }] }`, where `message_id` is a cmd id in
 the client's version and `body` is in that version's numbering (008 leaves the split to the gate):
 
-- More than `max_union_entries` entries: drop the whole union, `warn!`.
+- More than `max_union_entries` entries: drop the whole union, throttled `warn!`. The count is
+  read after the union decodes: counting `cmd_list` on the wire first would need the raw protobuf
+  reader and each version's field number in the gate, and the decode is bounded by the message
+  ceiling anyway.
 - Each entry: `version.decode(CmdId(message_id), &body)`, then step 9 with the outer `ClientSeq`.
   A failing entry is dropped with throttled `debug!`; the rest still go, in list order.
 - An entry that is itself a `UnionCmdNotify`, a `GetPlayerTokenReq` or a `PingReq` is dropped
@@ -469,16 +526,31 @@ RTT for 027 comes from `SessionStats::srtt`.
 ### Outbound (`outbound.rs`)
 
 ```rust
-pub(crate) struct Outbound<'s> { session: &'s SessionCore }
+pub(crate) struct Outbound<'s> { session: &'s mut SessionCore }
 
 impl Outbound<'_> {
-    /// Encodes a base packet for this session's version and queues it on KCP.
-    pub async fn send(&self, packet: &Packet, client_seq: ClientSeq, flush: Flush, key: OutboundKey)
-        -> Result<(), SessionError>;
+    /// Encodes a base packet for this session's version and queues it on the session.
+    pub fn send(&mut self, packet: &Packet, client_seq: ClientSeq, flush: Flush,
+        key: OutboundKey) -> Result<(), SessionError>;
     /// Queues a body another task already encoded for this session's version (fan-out, 027).
-    pub async fn send_encoded(
-        &self, cmd_id: CmdId, body: &[u8], client_seq: ClientSeq, flush: Flush,
+    pub fn send_encoded(
+        &mut self, cmd_id: CmdId, body: &[u8], client_seq: ClientSeq, flush: Flush,
     ) -> Result<(), SessionError>;
+    /// 027's token step 6; frames queued before it go out under the region pad, later ones
+    /// under the session pad.
+    pub fn switch_to_session(&mut self, pad: XorPad);
+    /// `DriverCmd::CloseAfterFlush`, queued behind the frames before it (027's refusals, kicks);
+    /// only the first call counts, and a later immediate close keeps its reason.
+    pub fn close_after_flush(&mut self, reason: CloseReason, deadline: Instant);
+    /// `None` until detection; 027 asks `version.cmd_id(kind)` whether the client has a message.
+    pub fn version(&self) -> Option<Version>;
+    /// uid, account, `peer()` and `set_game` for 027's handlers.
+    pub fn handle(&self) -> &SessionHandle;
+}
+
+impl SessionCore {
+    /// Sends the queued `DriverCmd`s in order with the awaited send; `DriverGone` ends the task.
+    pub async fn flush_queued(&mut self) -> Result<(), SessionError>;
 }
 
 /// Counts and logs the invoke entries `version`'s encoder will leave out of `packet`.
@@ -499,15 +571,19 @@ pub(crate) fn count_left_out(packet: &Packet, version: Version);
    `packet.to_json()` as inbound (`send_encoded` logs the cmd id and length only, having no
    `Packet`); then
    `write_frame`,
-   `cipher.seal(frame, key)`, `DriverCmd::Send { conv, message, flush }`.
+   `cipher.seal(frame, key)`, `DriverCmd::Send { conv, message, flush }` pushed on the session's
+   queue. 027's handlers are sync and get `&mut Outbound`; the session task calls
+   `flush_queued` after every `select!` arm, so the awaited send on the driver channel still
+   blocks only this session and the frames keep the order the handler wrote them in.
 4. Frames arriving from the tunnel with `flags.is_batch_end()` use `Flush::Now`, the rest
    `NextTick`; the 10 ms update flushes them anyway.
 5. Track the largest encoded body per `MessageKind`; a new maximum logs at `debug!`, so 013's
    8 MiB frame cap can be checked against it.
 
 The udp task maps `KcpError::MessageTooLarge` from `KcpServer::send` to an `error!` naming the
-conv, the message kind and the size, and closes that session with `CloseReason::ServerKick`: a
-silently dropped notify leaves the client waiting forever (see Compressed and chunked frames).
+conv and the size (the frame is sealed by then, so the kind is the session's `log_packets` line),
+and closes that session with `CloseReason::ServerKick`: a silently dropped notify leaves the
+client waiting forever (see Compressed and chunked frames).
 
 ### Mixed versions and builds
 
@@ -555,27 +631,37 @@ enables `open-shen-proto/runtime-schema` (008), the only crate path to 007's `ru
 
 ```rust
 pub(crate) enum ProtoCommand {
-    /// `Version::remap`; each entry is base message name, field name, new wire number.
-    Remap { version: Version, entries: Vec<(String, String, u32)> },
+    /// `Version::remap`.
+    Remap { version: Version, entries: Vec<RemapEntry> },
     /// `Version::clear_remaps`; also drops a loaded schema (007).
     ClearRemaps { version: Version },
     /// `Version::load_schema`; `dir` is a path on the gate's host.
     LoadSchema { version: Version, dir: PathBuf },
 }
 
+/// A base message name, one of its field names and the wire number it moves to.
+pub(crate) struct RemapEntry { pub message: String, pub field: String, pub number: u32 }
+
 /// Applies the command; `Ok` carries the load report's warnings, empty for the other two.
 pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, ProtoOpError>;
+
+/// One stdin line in one of the three forms below.
+pub(crate) fn parse_line(line: &str) -> Result<ProtoCommand, ProtoOpError>;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ProtoOpError {
     #[error("no enabled version {0:?}")]
     UnknownVersion(String),
+    #[error("field number {0} is outside 1 to 2^29 - 1")]
+    FieldNumber(u32),                    // 0 would drop the field, above 2^29 - 1 breaks the tag
     #[error("remap: {0}")]
     Remap(#[from] RemapError),
     #[error("schema: {0}")]
     Load(#[from] LoadError),
     #[error("runtime schema loading is not built into this gate (feature runtime-schema)")]
     NotBuilt,
+    #[error("usage:\n{USAGE}")]
+    Usage,                               // a stdin line in none of the three forms
 }
 ```
 
@@ -601,7 +687,11 @@ outcome:
   that node lists, so all gates read the same numbering.
 - Stdin, one command per line: `proto remap <version> <Message>.<field>=<number> ...`,
   `proto clear <version>`, `proto load <version> <dir>`. Anything else prints the three forms.
-  End of input (Compose gives no stdin) ends the reader quietly.
+  End of input (Compose gives no stdin) ends the reader quietly. The reader is a plain thread,
+  not a task: a tokio stdin read blocked on a terminal would hold up the runtime's exit. A gate
+  started in the background of an interactive shell (`open-shen-gate &`) is stopped by SIGTTIN on
+  that read; start it with `< /dev/null` there (agent: no `libc` dependency to check for a
+  foreground terminal).
 
 A remap or a loaded schema lives in the process and is gone after a restart; what it proves
 belongs in the protocol repository (009's overrides).
@@ -637,7 +727,7 @@ under 022's rules (`open_shen_gate_*`). Labels are bounded: no session id, uid, 
 | `open_shen_gate_frames_dropped_total` | counter | reason | `too_large`, `frame`, `head`, `compressed`, `chunked`, `unknown_cmd`, `decode` (`InvalidEntityId` included), `not_in_version`, `union` |
 | `open_shen_gate_raw_invoke_dropped_total` | counter | version, argument | `Raw` invoke entries left out for a receiver on another version; `argument` is the enum name, `unknown` for a value the base enum lacks |
 | `open_shen_gate_kcp_rejections_total` | counter | reason | 005's 11 `Rejection` kinds (`check_code` and `push_too_long` among them), set from `KcpServer::rejections()` once a second with `Counter::absolute` |
-| `open_shen_gate_session_closes_total` | counter | reason | closes by `CloseReason`, plus `evicted` for 005's `CloseCause::Evicted` (027) |
+| `open_shen_gate_session_closes_total` | counter | reason | every `KcpEvent::Closed`: a local close by its `CloseReason` in snake case (`server_kick`), the client's own as `peer`, and `idle`, `dead_link`, `wait_snd_max`, `evicted` for 005's other causes |
 | `open_shen_gate_peak_frames_per_window` | gauge | none | highest per-session count in one `window_ms`, for tuning the rate limit |
 | `open_shen_gate_largest_body_bytes` | gauge | none | largest encoded outbound body |
 
@@ -656,11 +746,24 @@ impl SessionTask {
 ```
 
 The loop `select!`s, biased in this order: `shutdown`; the routing layer's in-flight future
-(broker requests during login, 027); the token deadline; `inbox.recv()`. Client input is handled
-to completion before the next is read, except that 027 may park non-login packets while a login
-request is in flight (027 describes the buffer). On `Transport(cause)` or any close the task tells
-027 (`routing.on_closed(reason)`), removes its table entry and ends. The task owns nothing another
-task must release, so ending is always clean.
+(broker requests during login, 027); `inbox.recv()`; the token deadline (only while no version is
+detected), so an input that is ready wins over a deadline that is too; the handle's `gone`
+token. Client input is handled to completion before the next is read, except that 027 may park
+non-login packets while a login request is in flight (027 describes the buffer). Every arm,
+whichever fired, is followed by `flush_queued`, so what a handler queued through `Outbound`
+always reaches the driver, ahead of the close that may follow.
+
+The first close wins: once `close_after_flush` is queued, a later close (a gate limit, a kick,
+`shutdown`) sends no `DriverCmd::Close`, and the session ends with KCP still flushing towards
+that first reason. `shutdown` is a close like any other, with `CloseReason::ServerShutdown`:
+the task sends `DriverCmd::Close` and then awaits `on_closed` (027's `routing.on_closed(reason)`
+once wired), so the game gets its `session_close` and node its `LoginAbortNotify` while KCP is
+still running and within the 5 s drain. On `Transport(cause)` or any close the task awaits
+`on_closed` and ends; dropping its `SessionLease` removes the table entry, so ending is always
+clean, a panic included.
+
+The session span carries `id`, `conv`, `version` (recorded by detection) and `uid` (declared
+empty, recorded by 027's token step 6).
 
 ### Process entry
 
@@ -678,10 +781,18 @@ fails at start (022).
    `derive_pad()`, the same key every gate of the region and dispatch derive. No Ec2b is
    generated per process and none goes into a heartbeat.
 2. Bind the UDP socket; `info!` the address.
-3. Start the tunnel connector, router, presence and dispatch reports (027), the protocol
-   operations service on the broker and the stdin reader.
-4. Run the udp task until `shutdown`; then the drain in 027 (stop accepting, close every session
-   with `ServerShutdown`, `GoAway`), wait up to 5 s for session tasks, return.
+3. Start the tunnel connector, router and presence (027), the protocol operations service on
+   the broker and the stdin reader.
+4. Run until `shutdown` or the udp task dies (`GateError::UdpTask`, so a gate never keeps running
+   deaf). On `shutdown` the 5 s drain starts: the udp task stops accepting connects but keeps
+   the socket and KCP running; sessions accepted just before are spawned too; every session task
+   closes itself with `ServerShutdown` (above) and awaits `on_closed`; `run` waits for them until
+   the drain deadline. Then it awaits the drain hook, 027's `go_away` on every tunnel, within the
+   same deadline, and only then stops the udp task. The udp task applies every command still
+   queued, keeps KCP running until no session is left (a `close_after_flush` finishing with its
+   own reason) or the deadline, closes whatever is left with `ServerShutdown`, and waits out a
+   full socket buffer for those disconnect frames until the deadline. A udp task that dies
+   during the drain still ends `run` with `GateError::UdpTask`.
 
 ```rust
 #[derive(Debug, thiserror::Error)]
@@ -694,6 +805,8 @@ pub enum GateError {
     Crypto(#[from] CryptoError),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("udp task died: {0}")]
+    UdpTask(#[source] JoinError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -732,13 +845,19 @@ Unit tests:
 
 - `frame.rs`: `frame_golden_bytes_parse_and_write`, `parse_rejects_a_bad_head_magic`,
   `parse_rejects_a_bad_tail_magic`, `parse_rejects_trailing_bytes`,
-  `parse_rejects_a_head_over_the_limit`, `parse_rejects_a_message_under_twelve_bytes`.
+  `parse_rejects_a_head_over_the_limit`, `parse_rejects_a_message_under_twelve_bytes`,
+  `parse_rejects_a_frame_shorter_than_its_lengths`,
+  `the_largest_body_length_is_a_length_error_not_an_overflow`.
 - `cipher.rs`: `frames_before_the_switch_use_the_region_pad`,
-  `outbound_stays_on_the_region_pad_until_a_session_frame_arrives`,
+  `outbound_moves_to_the_session_pad_at_the_switch`,
+  `a_second_switch_before_the_move_keeps_the_first_pad`,
   `inbound_tries_the_staged_pad_when_the_region_pad_fails`,
-  `first_session_frame_moves_both_directions`,
+  `the_first_session_frame_moves_inbound_to_the_session_pad`,
   `the_region_pad_is_never_tried_after_the_move`,
-  `frame_that_opens_under_neither_key_is_a_frame_error`.
+  `frame_that_opens_under_neither_key_is_a_frame_error`,
+  `a_session_frame_whose_magic_also_reads_under_the_region_pad_still_opens`,
+  `a_malformed_frame_under_the_staged_pad_does_not_move_the_keys`,
+  `a_second_switch_after_the_move_changes_nothing`.
 - `detect.rs` (synthetic schemas from 007's fixtures, or v72 with a hand-built body):
   `first_frame_that_is_not_a_token_request_closes_with_login_unfinished`,
   `ticket_naming_the_decoded_version_selects_it`, `missing_ticket_falls_back_to_the_cmd_id`,
@@ -752,9 +871,29 @@ Unit tests:
   `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
   `strict_seed_exchange_is_off_by_default`, `cap_push_length_is_off_by_default`,
   `max_pending_sessions_is_unset_by_default`, `evict_oldest_pending_is_off_by_default`,
-  `kcp_section_maps_every_key_onto_kcp_config`.
+  `kcp_section_maps_every_key_onto_kcp_config`,
+  `limits_that_switch_the_rate_or_the_window_off_are_refused`,
+  `zero_deadlines_head_limits_bad_frame_counts_and_send_windows_are_refused`.
+- `udp.rs` also: `stopping_closes_every_session_with_server_shutdown`,
+  `draining_refuses_connects_and_keeps_sessions_open`,
+  `a_session_close_racing_a_datagram_keeps_its_own_reason`,
+  `stopping_applies_every_queued_command_first`,
+  `a_lingering_close_ends_with_its_own_reason_while_draining`,
+  `close_labels_are_snake_case_and_bounded`; `session/mod.rs`:
+  `a_session_without_a_token_request_closes_at_the_deadline`,
+  `a_detected_session_outlives_the_token_deadline`,
+  `a_token_request_ready_with_the_deadline_is_handled_first`,
+  `a_kick_closes_the_session_with_its_reason`,
+  `a_kick_after_a_queued_close_after_flush_keeps_the_first_reason`,
+  `frames_queued_before_shutdown_reach_the_driver_before_the_close`,
+  `shutdown_closes_the_session_with_server_shutdown`; `lib.rs`:
+  `a_dying_udp_task_ends_run_with_an_error`,
+  `shutdown_closes_each_session_before_the_udp_task_stops`,
+  `a_udp_panic_during_the_drain_ends_run_with_an_error`,
+  `the_drain_hook_runs_after_the_sessions_and_before_the_udp_stop`.
 - `table.rs` also: `a_session_without_a_routed_game_reports_none`,
-  `set_peer_replaces_the_address_peer_reports`.
+  `set_peer_replaces_the_address_peer_reports`, `a_lease_dropped_by_a_panic_removes_its_session`,
+  `the_load_watch_follows_inserts_and_lease_drops`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
   `oversized_message_is_dropped_and_the_session_stays`,
   `rate_over_the_window_closes_with_packet_freq_too_high`,
@@ -766,12 +905,18 @@ Unit tests:
 - `outbound.rs`: `packet_missing_from_the_receivers_version_is_dropped`,
   `head_carries_the_client_seq_and_sent_ms`, `batch_end_flushes_now`,
   `raw_entry_from_another_version_is_counted_per_argument`,
-  `raw_entry_from_the_same_version_is_not_counted`.
+  `raw_entry_from_the_same_version_is_not_counted`,
+  `queued_commands_reach_the_driver_in_order_only_on_flush`,
+  `a_frame_queued_before_the_switch_stays_on_the_region_pad`,
+  `a_frame_queued_after_the_switch_goes_out_under_the_session_pad`,
+  `a_flush_after_the_udp_task_is_gone_reports_it`.
 - `proto_ops.rs` (v72, test-only schema directory):
   `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`,
   `load_schema_returns_the_report_warnings` (feature `runtime-schema`),
   `load_schema_without_the_runtime_schema_feature_is_refused`, `an_unknown_version_name_is_refused`,
-  `stdin_line_parses_into_a_remap_command`, `a_malformed_stdin_line_prints_the_usage`.
+  `stdin_line_parses_into_a_remap_command`, `a_malformed_stdin_line_prints_the_usage`,
+  `a_remap_to_a_number_protobuf_cannot_carry_is_refused`,
+  `read_commands_applies_each_line_until_the_end_of_input`.
 - `limits.rs`: `rate_window_slides`, `rate_window_resets_after_idle`.
 - `table.rs`: `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`.
 - `udp.rs` (loopback socket, real KCP from 005, scripted client):
@@ -782,10 +927,11 @@ Unit tests:
   `a_client_moving_to_a_new_address_updates_the_session_peer`.
 
 In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.rs`,
-`session/detect.rs`, `session/inbound.rs` and `udp.rs` (they need 027 and the M1 game plans):
+`session/detect.rs`, `session/inbound.rs`, `udp.rs` and `proto_ops.rs` (they need 027 and the M1
+game plans; the remap check runs through stdin until the broker service exists):
 
 - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the version detected as
-  `V72` (by ticket once 009 recovers `gate_ticket`, by cmd id before), the key switch on the
+  `V72` (by ticket, by cmd id while the client sends none), the inbound key switch on the
   client's first session-pad frame, and the avatar spawns.
 - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded
   message appears both ways with its direction, union entries marked, in the order the client
@@ -803,12 +949,14 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.
 - [ ] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq`
   after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the
   session stays up.
+- [ ] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server shutdown
+  disconnect at once, not a timeout after the idle limit (recorded under `lib.rs`).
 - [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under the
   region Ec2b dispatch handed out, with no Ec2b in any heartbeat.
 - [ ] **In-game:** while logged in, remap one field of a message the client sends often through
-  the admin CLI to a wrong number, then clear the remaps; the gate logs both commands, the
-  message decodes wrongly while the remap is in place and correctly again after the clear, and
-  the session stays up.
+  the admin CLI (or the gate's stdin) to a wrong number, then clear the remaps; the gate logs
+  both commands, the message decodes wrongly while the remap is in place and correctly again
+  after the clear, and the session stays up.
 
 ## References
 
@@ -839,35 +987,49 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.
 
 ## Tasks
 
-- [ ] Create `src/open-shen-gate` with `Cargo.toml`, `src/lib.rs`, `src/main.rs` and `INDEX.md`
+- [x] Create `src/open-shen-gate` with `Cargo.toml`, `src/lib.rs`, `src/main.rs` and `INDEX.md`
   in one change (an empty crate folder breaks the workspace).
-- [ ] `config.rs` with defaults and validation.
-- [ ] `[gate.kcp] cap_push_length` (default `false`), `max_pending_sessions` (default unset) and
+- [x] `config.rs` with defaults and validation.
+- [x] `[gate.kcp] cap_push_length` (default `false`), `max_pending_sessions` (default unset) and
   `evict_oldest_pending` (default `false`) in `KcpSection`, passed to 005's `KcpConfig`, and
   `[gate] strict_seed_exchange` (default `false`, official seed rules):
   `cap_push_length_is_off_by_default`, `max_pending_sessions_is_unset_by_default`,
   `evict_oldest_pending_is_off_by_default`, `strict_seed_exchange_is_off_by_default` and
   `kcp_section_maps_every_key_onto_kcp_config` first, then the fields.
-- [ ] `session/frame.rs`: golden and rejection tests, then the codec.
-- [ ] `session/cipher.rs`: key state tests, then `Cipher`.
-- [ ] `session/limits.rs`, `table.rs`: tests, then code.
-- [ ] `session/detect.rs`: detection tests over hand-built frames, then the code.
-- [ ] `session/inbound.rs` and `session/outbound.rs`: pipeline tests on `process_inbound`'s
+- [x] `session/frame.rs`: golden and rejection tests, then the codec.
+- [x] `session/cipher.rs`: key state tests, then `Cipher`.
+- [x] `session/limits.rs`, `table.rs`: tests, then code.
+- [x] `session/detect.rs`: detection tests over hand-built frames, then the code.
+- [x] `session/inbound.rs` and `session/outbound.rs`: pipeline tests on `process_inbound`'s
   returned actions, then the code; the hand-off to `Routing` stays untested wiring.
-- [ ] `udp.rs` and the session task loop: ordering and isolation tests on loopback, then the code.
-- [ ] `proto_ops.rs`: command tests, then `run_proto_command`, the broker service and the stdin
-  reader; `gate.proto` with the three rpcs; the off-by-default `runtime-schema` feature.
-- [ ] `lib.rs` `run` and `main.rs`, wired to 027's pieces; the metrics in the table above.
+- [x] `udp.rs` and the session task loop: ordering and isolation tests on loopback, then the code.
+- [x] `proto_ops.rs`: command tests, then `run_proto_command` and the stdin reader.
+- [ ] The broker service for `proto_ops.rs`: `gate.proto` with the three rpcs and their catalogue
+  entries in `open-shen-transport`, then the service on `R.gate.{id}.proto.*`.
+- [ ] The off-by-default `runtime-schema` feature and `load_schema_returns_the_report_warnings`:
+  needs `open-shen-proto/runtime-schema`, `Version::load_schema` and 007's `runtime` loader,
+  none of which exists yet.
+- [x] `lib.rs` `run` and `main.rs` with this plan's own pieces (keys, region pad, socket, udp
+  task, session tasks, the 5 s drain) and the metrics in the table above.
+- [ ] `run` wired to 027's pieces (tunnel connector, router, presence, drain), and the session
+  task's `hand_off` to `Routing`.
 - [ ] Recover from the 7.2 client, by runtime inspection and static analysis, the 7.x chunking rule
   (`chunk_id`, `total_chunks_count`, reassembly and the size that triggers it) and whether the
   client compresses its own frames; record how each was obtained under Compressed and chunked
   frames, then implement chunk reassembly and outbound chunking with golden tests from captured
-  frames. Report compression to the lead if the client uses it, since no decoder exists.
-- [ ] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
+  frames. Report compression to the lead if the client uses it, since no decoder exists. M1
+  ships without it (Compressed and chunked frames).
+- [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions
 
-None.
+1. Should an unset `advertise_host` follow the bound address and refuse a wildcard, as 013's
+   `TunnelListener::endpoint()` does for `advertise`, instead of defaulting to `127.0.0.1`?
+   Recommendation: keep `127.0.0.1`. With the default `listen = "0.0.0.0:22102"` the tunnel
+   rule refuses an empty `[gate]` section, which 022 requires to be valid, and a local gate
+   works with no config. Alternative: `advertise_host: Option<IpAddr>`, unset meaning the bound
+   address, a wildcard bind with no `advertise_host` refused at load; one rule for every
+   advertised address, at the price of a required key whenever the gate binds a wildcard.
 
 ## Progress
 
@@ -885,3 +1047,42 @@ None.
 - [11-17-2026] (21:33:46) From 025's fix round: the 025 dependency no longer names
   `GateHeartbeatNotify`, which is retired (human answer 025#6); dispatch reads gates from node's
   list.
+- [11-17-2026] (22:24:06) M1 slice built on `feat/gate-session`: config, frame codec, keys, rate
+  window, session table, detection, inbound pipeline, outbound encoders, udp task, session task
+  loop, stdin protocol commands, `run` with this plan's own pieces, `main.rs`, the index and its
+  in-game checks. The v70 ticket field is now `ticket` (986), so v70 maps onto base like v72
+  does. Advertise keys follow `TunnelListener::endpoint()`. Agent picks while building: the udp
+  task hands `NewSession` to `run` rather than spawning, so its loopback tests read the inbox;
+  `SessionHandle.gone` ends a session whose inbox could not carry its close; detection reports
+  `DetectedBy`; drops carry their `DropReason`; a `PingReq` as the first frame closes with
+  `LoginUnfinished` (first-command rule); `ambiguous_candidates_without_a_ticket_close` feeds two
+  copies of v72 to the candidate reader, since no two enabled versions share a first cmd id;
+  `invalid_entity_id_is_dropped_as_decode` checks the error mapping, since v72's 27-bit shift can
+  never fail it. Not built: chunking and compression recovery (M1 ships without), the broker
+  service and `gate.proto` (open-shen-transport), the `runtime-schema` feature (no
+  `open-shen-proto/runtime-schema` yet), and 027's wiring and `Routing` hand-off, which the
+  session task leaves at `hand_off`. The session and metrics modules carry a
+  `cfg_attr(not(test), expect(dead_code))` until 027 calls the encoders, key switch and kicks.
+- [11-18-2026] (00:02:24) Review fixes on `feat/gate-session`: the staged pad is picked by a full
+  frame parse and the keys move only after one, never back; a dying udp task ends `run` with
+  `GateError::UdpTask`; table entries are `SessionLease`s, so a panicking session leaves the
+  table; shutdown closes each session with `ServerShutdown` while the udp task keeps KCP running
+  through the 5 s drain; a session's own close wins over a racing datagram; config refuses
+  `receive_window` under 2 and a zero `window_ms` or `packets_per_window`; remaps to field number
+  0 or past 2^29 - 1 are refused; frame lengths are summed in `u64`; flood-prone warnings are
+  throttled and a connect logs at `debug!`. For 027: `Outbound` borrows the session mutably,
+  queues frames and `close_after_flush` synchronously and exposes `switch_to_session`; the
+  session task sends the queue after each input. Ping-first closes and the pad rule are written
+  into the design. Not changed: a too-large message keeps the official order (no rate hit, no bad
+  frame count), the union entry cap stays after the decode, the stdin reader stays a plain thread
+  with its SIGTTIN note; the `advertise_host` default is open question 1.
+- [11-18-2026] (00:27:52) Second review fixes on `feat/gate-session`: outbound `Current` moves to
+  the session pad at `switch_to_session`, as the official gate seals everything after the token
+  response with the new key, while inbound stays staged; config refuses a zero send window,
+  token deadline, head limit or bad frame count; the session loop flushes after every arm,
+  reads a ready inbox item before the token deadline and keeps the first close; the udp task
+  applies queued commands on stop, runs KCP until no session is left or the 5 s deadline and
+  waits out a full socket buffer for the last disconnects; a udp task dying in the drain ends
+  `run` with an error; flood-prone close warnings are throttled. Seams for 027: the `uid` span
+  field, `SessionTable::load`, an awaited `on_closed`, the drain hook before the udp stop, and
+  `Outbound::{version, handle}`.

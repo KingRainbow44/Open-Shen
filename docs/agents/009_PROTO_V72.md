@@ -707,3 +707,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [11-17-2026] (22:01:52) 069 knock-on: the "Base gaps" step lists the tribal reputation
   messages 069 needs at M8 and later, unnamed in the 7.2 schema and recovered from the client.
 - [11-17-2026] (22:14:11) Review fix: the tribal message list now uses 069's own wording.
+- [11-18-2026] (00:03:46) Correction to the 11-16 entry, which stays as written: base now has the
+  token request field as `GetPlayerTokenReq.ticket` (v72 965, v70 986), so `gate_ticket` there
+  names what was absent at the time. The Starlight-Protocol reference above keeps its own name,
+  `gate_ticket = 986`.

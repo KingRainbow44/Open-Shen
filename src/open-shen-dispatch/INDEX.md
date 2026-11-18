@@ -18,8 +18,8 @@ region answer with its signed gate ticket.
     region title, choosing it reaches the door screen, and the gate log shows the first packet
     decrypted with the region's derived Ec2b.
   - [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the
-    version taken from it (once v72 maps `gate_ticket`); with a ticket altered in flight, the gate
-    logs the signature failure and falls back to the cmd id.
+    version taken from it (v72 maps `ticket` as field 965); with a ticket altered in flight, the
+    gate logs the signature failure and falls back to the cmd id.
   - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (built-in 7.2 revisions only), log in; the
     client does not start a resource download and enters the world. If it does, record which
     fields it asked for.
