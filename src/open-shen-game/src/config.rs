@@ -384,6 +384,7 @@ pub struct LoginSaveConfig {
     /// The official `time_wait_reconnect`.
     pub reconnect_grace_ms: u64,
     pub ping_timeout_ms: u64,
+    /// The official `Player::onTimer` period.
     pub check_interval_ms: u64,
     /// The official `timer_save_time_interval`.
     pub save_interval_ms: u64,
@@ -399,7 +400,7 @@ impl Default for LoginSaveConfig {
             login_req_timeout_ms: 10_000,
             reconnect_grace_ms: 120_000,
             ping_timeout_ms: 120_000,
-            check_interval_ms: 10_000,
+            check_interval_ms: 1_000,
             save_interval_ms: 60_000,
             retry_base_ms: 1_000,
             retry_cap_ms: 60_000,
@@ -713,6 +714,7 @@ mod tests {
         let login_save = config.game.login_save;
         assert_eq!(login_save.reconnect_grace(), Duration::from_secs(120));
         assert_eq!(login_save.ping_timeout(), Duration::from_secs(120));
+        assert_eq!(login_save.check_interval(), Duration::from_secs(1));
         assert_eq!(login_save.save_interval(), Duration::from_secs(60));
         assert_eq!(login_save.save_drain_timeout(), Duration::from_secs(60));
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
