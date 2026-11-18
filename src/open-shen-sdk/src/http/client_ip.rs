@@ -34,7 +34,7 @@ impl TryFrom<String> for ProxyRange {
     }
 }
 
-/// `CF-Connecting-IP`, the counted `X-Forwarded-For` hop, then the peer; headers only if trusted.
+/// A trusted peer's `CF-Connecting-IP` if switched on, else its counted hop, else the peer.
 pub fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr {
     let peer = peer.to_canonical();
     if !http
@@ -44,7 +44,9 @@ pub fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpA
     {
         return peer;
     }
-    cloudflare(headers)
+    http.trust_cf_connecting_ip
+        .then(|| cloudflare(headers))
+        .flatten()
         .or_else(|| forwarded_hop(headers, http.trusted_proxy_count))
         .map_or(peer, |ip| ip.to_canonical())
 }
@@ -90,6 +92,14 @@ mod tests {
                 .map(|text| ProxyRange::try_from(text.to_string()).unwrap())
                 .collect(),
             trusted_proxy_count: NonZeroU32::new(count).unwrap(),
+            trust_cf_connecting_ip: false,
+        }
+    }
+
+    fn behind_cloudflare(proxies: &[&str]) -> SdkHttpConfig {
+        SdkHttpConfig {
+            trust_cf_connecting_ip: true,
+            ..http(proxies, 1)
         }
     }
 
@@ -125,6 +135,23 @@ mod tests {
         let peer = ip("203.0.113.9");
         assert_eq!(client_ip(peer, &spoofed, &http(&[], 1)), peer);
         assert_eq!(client_ip(peer, &spoofed, &http(&["10.0.0.0/8"], 1)), peer);
+        let cloudflare = behind_cloudflare(&["10.0.0.0/8"]);
+        assert_eq!(client_ip(peer, &spoofed, &cloudflare), peer);
+    }
+
+    #[test]
+    fn cloudflare_connecting_ip_is_ignored_unless_switched_on() {
+        let both = headers(&[
+            ("cf-connecting-ip", "198.51.100.1"),
+            ("x-forwarded-for", "198.51.100.2"),
+        ]);
+        let config = http(&["10.0.0.0/8"], 1);
+        assert_eq!(
+            client_ip(ip("10.0.0.2"), &both, &config),
+            ip("198.51.100.2")
+        );
+        let alone = headers(&[("cf-connecting-ip", "198.51.100.1")]);
+        assert_eq!(client_ip(ip("10.0.0.2"), &alone, &config), ip("10.0.0.2"));
     }
 
     #[test]
@@ -133,7 +160,7 @@ mod tests {
             ("cf-connecting-ip", "198.51.100.1"),
             ("x-forwarded-for", "198.51.100.2"),
         ]);
-        let config = http(&["10.0.0.0/8"], 1);
+        let config = behind_cloudflare(&["10.0.0.0/8"]);
         assert_eq!(
             client_ip(ip("10.0.0.2"), &both, &config),
             ip("198.51.100.1")

@@ -63,12 +63,15 @@ pub struct TurnstileConfig {
 #[serde(deny_unknown_fields)]
 pub struct SdkHttpConfig {
     pub listen: SocketAddr,
-    /// Peers whose `CF-Connecting-IP` and `X-Forwarded-For` are believed; empty believes none.
+    /// Peers whose forwarding headers are believed; empty believes none.
     #[serde(default)]
     pub trusted_proxies: Vec<ProxyRange>,
     /// Hops the trusted proxies append to `X-Forwarded-For`; the client sits this far from the end.
     #[serde(default = "defaults::trusted_proxy_count")]
     pub trusted_proxy_count: NonZeroU32,
+    /// Only with Cloudflare really in front: anyone else reaching a trusted proxy can forge it.
+    #[serde(default)]
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -265,6 +268,7 @@ url = "sqlite::memory:"
         assert_eq!(config.login_failures_per_address, 20);
         assert!(config.http.trusted_proxies.is_empty());
         assert_eq!(config.http.trusted_proxy_count.get(), 1);
+        assert!(!config.http.trust_cf_connecting_ip);
     }
 
     fn fixture_secret() -> String {
@@ -325,6 +329,8 @@ url = "sqlite::memory:"
         let config = load_config(&doc(keys)).unwrap();
         assert_eq!(config.http.trusted_proxies.len(), 2);
         assert_eq!(config.http.trusted_proxy_count.get(), 2);
+        let cloudflare = load_config(&doc("trust_cf_connecting_ip = true")).unwrap();
+        assert!(cloudflare.http.trust_cf_connecting_ip);
         let zero = load_config(&doc("trusted_proxy_count = 0"));
         assert!(matches!(zero, Err(ConfigError::Section { .. })));
         let bad = load_config(&doc("trusted_proxies = [\"proxy.local\"]"));
