@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use bevy_ecs::lifecycle::HookContext;
@@ -15,22 +15,33 @@ use crate::error::SceneError;
 pub struct EntityIdAlloc {
     next: u32,
     max_index: u32,
+    reserved: HashSet<u32>,
 }
 
 impl EntityIdAlloc {
     /// `max_index` is `open_shen_proto::ENTITY_MAX_INDEX` outside tests.
     pub fn new(max_index: u32) -> Self {
-        Self { next: 1, max_index }
+        Self {
+            next: 1,
+            max_index,
+            reserved: HashSet::new(),
+        }
     }
 
-    /// Next index free in `scene` in every category; rewinds to 1 past `max_index`.
+    /// Next index free in `scene` in every category, held until spawned as `SpawnId::Reserved`.
     pub fn allocate(
         &mut self,
         category: EntityCategory,
         scene: Entity,
         index: &EntityIndex,
     ) -> Result<EntityId, SceneError> {
-        self.allocate_unless(category, scene, |taken| index.holds_index(scene, taken))
+        let id = self.allocate_unless(category, scene, |taken| index.holds_index(scene, taken))?;
+        self.reserved.insert(id.index());
+        Ok(id)
+    }
+
+    pub(crate) fn release(&mut self, index: u32) {
+        self.reserved.remove(&index);
     }
 
     pub(crate) fn allocate_unless(
@@ -50,7 +61,7 @@ impl EntityIdAlloc {
             } else {
                 self.next = index + 1;
             }
-            if !taken(index) {
+            if !taken(index) && !self.reserved.contains(&index) {
                 return Ok(EntityId::new(category, index)
                     .expect("indexes stay in 1..=max_index, below the neutral layout's limit"));
             }
@@ -188,10 +199,11 @@ mod tests {
         let index = world.resource::<EntityIndex>();
         let indexes: Vec<u32> = (0..5)
             .map(|_| {
-                alloc
+                let id = alloc
                     .allocate(EntityCategory::Gadget, scene, index)
-                    .unwrap()
-                    .index()
+                    .unwrap();
+                alloc.release(id.index());
+                id.index()
             })
             .collect();
         assert_eq!(indexes, [1, 2, 3, 1, 2]);
@@ -229,6 +241,7 @@ mod tests {
         let index = world.resource::<EntityIndex>();
 
         let third = alloc.allocate(EntityCategory::Npc, scene, index).unwrap();
+        alloc.release(third.index());
         let wrapped = alloc.allocate(EntityCategory::Npc, scene, index).unwrap();
         assert_eq!((third.index(), wrapped.index()), (3, 3));
         let mut full = EntityIdAlloc::new(2);
@@ -236,6 +249,24 @@ mod tests {
             full.allocate(EntityCategory::Npc, scene, index),
             Err(SceneError::IdsExhausted)
         ));
+    }
+
+    #[test]
+    fn a_reserved_index_is_skipped_until_released() {
+        let mut world = world();
+        let scene = world.spawn_empty().id();
+        let mut alloc = EntityIdAlloc::new(2);
+        let index = world.resource::<EntityIndex>();
+
+        let reserved = alloc.allocate(EntityCategory::Weapon, scene, index).unwrap();
+        alloc.allocate(EntityCategory::Weapon, scene, index).unwrap();
+        assert!(matches!(
+            alloc.allocate(EntityCategory::Weapon, scene, index),
+            Err(SceneError::IdsExhausted)
+        ));
+        alloc.release(reserved.index());
+        let again = alloc.allocate(EntityCategory::Weapon, scene, index).unwrap();
+        assert_eq!(again, reserved);
     }
 
     #[test]

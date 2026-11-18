@@ -160,6 +160,12 @@ fn allocate_ids(
                 {
                     return Err(SceneError::InvalidId(id));
                 }
+                if let SpawnId::Reserved(_) = spec.id {
+                    allocs
+                        .entry(scene)
+                        .or_insert_with(|| scene_alloc.clone())
+                        .release(id.index());
+                }
                 id
             }
         };
