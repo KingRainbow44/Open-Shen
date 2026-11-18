@@ -248,7 +248,7 @@ impl SessionTask {
         }
     }
 
-    /// Where routing awaits its close work (027) before the lease drops; nothing does yet.
+    /// Where routing awaits its close work before the lease drops; nothing does yet.
     async fn on_closed(&mut self, _ending: &Ending) {}
 
     fn on_client(&mut self, message: Vec<u8>, undetected: bool) -> Option<CloseReason> {
