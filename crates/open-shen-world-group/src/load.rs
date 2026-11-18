@@ -578,7 +578,7 @@ pub(crate) fn store_group(
     Ok(())
 }
 
-/// Repeating wall timer every `pass_every`: deadlines for unwanted groups, then due unloads.
+/// Every `pass_every`: deadlines for unwanted groups, dynamic ones too (official), then unloads.
 pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
     drop_orphans(world);
     let config = *world.resource::<GroupLoadConfig>();
@@ -587,9 +587,7 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
-            .filter(|(_, group)| {
-                group.origin == GroupOrigin::Block && group.life == GroupLife::Active
-            })
+            .filter(|(_, group)| group.life == GroupLife::Active)
             .map(|(entity, group)| (group.key, entity, group.entry.force_unload_nodelay))
             .collect()
     };
@@ -936,6 +934,23 @@ function action_ping(context, evt) Record(context, "ping") end
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert_eq!(loaded(&harness, scene), [1]);
+    }
+
+    #[test]
+    fn a_registered_dynamic_group_unloads_out_of_range_after_the_delay() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, PLAIN)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [3]);
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(secs(12));
+        assert!(loaded(&harness, scene).is_empty());
     }
 
     #[test]
