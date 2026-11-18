@@ -43,6 +43,8 @@ pub enum GameError {
     Tunnel(#[from] TunnelError),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("http client: {0}")]
+    Http(#[from] reqwest::Error),
 }
 
 impl GameServer {
@@ -93,7 +95,7 @@ impl GameServer {
             login: Arc::new(LoginService::new(login_save)),
             saves,
             preset,
-            http: reqwest::Client::new(),
+            http: seam::audit::http_client()?,
             shutdown: worlds.clone(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));

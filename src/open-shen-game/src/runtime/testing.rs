@@ -75,7 +75,7 @@ pub(crate) fn env_on(
         login: Arc::new(LoginService::new(login_save)),
         saves,
         preset: Arc::default(),
-        http: reqwest::Client::new(),
+        http: crate::seam::audit::http_client().unwrap(),
         shutdown: CancellationToken::new(),
     };
     (env, events)

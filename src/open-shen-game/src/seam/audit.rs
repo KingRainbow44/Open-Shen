@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::Resource;
 use open_shen_player_core::basic::audit::{AuditKind, BornAudit};
 use open_shen_types::{AccountId, Uid, UnixMillis};
 use reqwest::Client;
+use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
@@ -177,6 +178,11 @@ fn body(request: &AuditRequest) -> AuditBody<'_> {
         ],
         aid,
     }
+}
+
+/// Follows no redirect, so an audit `POST` never lands anywhere but `[game.audit] url`.
+pub(crate) fn http_client() -> reqwest::Result<Client> {
+    Client::builder().redirect(Policy::none()).build()
 }
 
 /// Posts a submitted text; nothing comes back into the world, the verdict is an offline op.
@@ -399,6 +405,22 @@ mod tests {
     async fn a_non_2xx_audit_reply_is_a_status_failure() {
         let url = stub(Some(json_reply("500 Oops", "{}"))).await;
         assert_eq!(posted(&url).await.err(), Some(PostFailure::Status(500)));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_reply_is_a_status_failure_and_not_followed() {
+        let reply = "HTTP/1.1 307 Temporary Redirect\r\nlocation: http://127.0.0.1:1/\r\n\
+                     content-length: 0\r\nconnection: close\r\n\r\n";
+        let url = stub(Some(reply.to_owned())).await;
+        let timeout = Duration::from_secs(5);
+        let posted = post(
+            &http_client().unwrap(),
+            &url,
+            timeout,
+            &request(Queue::Nickname),
+        )
+        .await;
+        assert_eq!(posted.err(), Some(PostFailure::Status(307)));
     }
 
     #[tokio::test(start_paused = true)]
