@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::{EntityId, Retcode, SceneId, SceneType};
+use open_shen_types::{EntityId, Retcode, SceneId, SceneType, Uid};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SceneError {
@@ -23,6 +23,10 @@ pub enum SceneError {
     NotInScene(Entity),
     #[error("game time is locked")]
     GameTimeLocked,
+    #[error("game time {game_time} plus {extra_days} days is out of range")]
+    GameTimeOutOfRange { game_time: u32, extra_days: u32 },
+    #[error("{0} does not own the scene it is in")]
+    NotSceneOwner(Uid),
 }
 
 impl SceneError {

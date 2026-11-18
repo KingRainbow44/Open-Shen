@@ -32,7 +32,7 @@ pub fn game_minutes(world: &World) -> u64 {
     game_clock(world).now_ms() / GAME_MS_PER_MINUTE
 }
 
-/// Forward to `minute_of_day`, plus `extra_days`, never backwards (AstaPS `changeTime`).
+/// Forward to `minute_of_day`, plus `extra_days`, never backwards (official `forceSetGameTime`).
 pub fn set_game_time(
     world: &mut World,
     minute_of_day: u32,
@@ -44,10 +44,20 @@ pub fn set_game_time(
     advance_clocks(world);
     let day = u64::from(MINUTES_PER_DAY);
     let current = game_minutes(world);
-    let target = u64::from(minute_of_day % MINUTES_PER_DAY);
-    let forward = (target + day - current % day) % day;
-    let minutes = current + forward + u64::from(extra_days) * day;
-    let game_ms = (minutes * GAME_MS_PER_MINUTE).max(game_clock(world).now_ms());
+    let requested = u64::from(minute_of_day);
+    let base = if current > requested {
+        let (current_of_day, mut target) = (current % day, requested % day);
+        if target < current_of_day {
+            target += day;
+        }
+        current + target - current_of_day
+    } else {
+        requested
+    };
+    let minutes = base.saturating_add(u64::from(extra_days).saturating_mul(day));
+    let game_ms = minutes
+        .saturating_mul(GAME_MS_PER_MINUTE)
+        .max(game_clock(world).now_ms());
     set_game_clock(world, game_ms);
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
@@ -108,14 +118,29 @@ fn set_running(clock: &mut Mut<PausableClock>, running: bool, now: UnixMillis) {
     }
 }
 
+/// Official `PlayerBasicComp` bound on `ChangeGameTimeReq.extra_days`.
+const MAX_EXTRA_DAYS: u32 = 2;
+
+/// Official `checkAndUpdateSetGameTimeCd`, which only logs a request inside it.
+const SET_GAME_TIME_COOLDOWN_MS: u64 = 1000;
+
+/// Wall ms of the player's last accepted `ChangeGameTimeReq`; runtime only.
+#[derive(Component, Clone, Copy, Debug, Default)]
+struct LastGameTimeSet(u64);
+
 pub(crate) fn on_change_game_time(
     world: &mut World,
-    _: &HandlerCtx,
+    ctx: &HandlerCtx,
     req: ChangeGameTimeReq,
 ) -> ChangeGameTimeRsp {
-    let retcode = match set_game_time(world, req.game_time, req.extra_days) {
+    let changed = check_change_game_time(world, ctx, &req)
+        .and_then(|()| set_game_time(world, req.game_time, req.extra_days));
+    let retcode = match changed {
         Ok(()) => Retcode::SUCC,
-        Err(error) => error.retcode(),
+        Err(error) => {
+            debug!("game time change from {} refused: {error}", ctx.uid);
+            error.retcode()
+        }
     };
     let minute_of_day = game_minutes(world) % u64::from(MINUTES_PER_DAY);
     ChangeGameTimeRsp {
@@ -124,6 +149,38 @@ pub(crate) fn on_change_game_time(
         extra_days: req.extra_days,
         ..ChangeGameTimeRsp::default()
     }
+}
+
+/// Official order: range, cooldown, then the sender must own its current scene.
+fn check_change_game_time(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &ChangeGameTimeReq,
+) -> Result<(), SceneError> {
+    if req.game_time > MINUTES_PER_DAY || req.extra_days > MAX_EXTRA_DAYS {
+        return Err(SceneError::GameTimeOutOfRange {
+            game_time: req.game_time,
+            extra_days: req.extra_days,
+        });
+    }
+    let now_ms = world.resource::<WallClock>().now().0;
+    let last = world
+        .get::<LastGameTimeSet>(ctx.player)
+        .copied()
+        .unwrap_or_default();
+    if now_ms <= last.0 + SET_GAME_TIME_COOLDOWN_MS {
+        debug!("{} changes the game time again within a second", ctx.uid);
+    } else {
+        world.entity_mut(ctx.player).insert(LastGameTimeSet(now_ms));
+    }
+    let scene_owner = world
+        .get::<ScenePresence>(ctx.player)
+        .and_then(|presence| world.get::<SceneRoot>(presence.scene))
+        .map(|root| root.owner);
+    if scene_owner != Some(ctx.uid) {
+        return Err(SceneError::NotSceneOwner(ctx.uid));
+    }
+    Ok(())
 }
 
 /// Wall timer: `PlayerGameTimeNotify` to every player (AstaPS cadence).
@@ -340,10 +397,59 @@ mod tests {
     fn each_game_hour_writes_the_clock_into_the_owned_world() {
         let mut harness = testing::harness();
         advance(&mut harness.world, 59_000);
-        assert_eq!(crate::world::owned_world(&harness.world).unwrap().game_ms, 0);
+        assert_eq!(
+            crate::world::owned_world(&harness.world).unwrap().game_ms,
+            0
+        );
         advance(&mut harness.world, 1_000);
         let owned = crate::world::owned_world(&harness.world).unwrap();
         assert_eq!(owned.game_ms, GAME_HOUR_MS);
+    }
+
+    fn change(harness: &mut testing::Harness, uid: Uid, game_time: u32, extra_days: u32) -> i32 {
+        let ctx = HandlerCtx {
+            uid,
+            player: harness.player(uid),
+            client_seq: open_shen_types::ClientSeq(1),
+        };
+        let req = ChangeGameTimeReq {
+            game_time,
+            extra_days,
+            ..ChangeGameTimeReq::default()
+        };
+        on_change_game_time(&mut harness.world, &ctx, req).retcode
+    }
+
+    #[test]
+    fn only_the_scene_owner_may_change_the_time_within_two_extra_days() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        let guest = harness.add_player(Uid(20));
+        let start = game_minutes(&harness.world);
+
+        assert_eq!(
+            change(&mut harness, testing::OWNER, 600, 0),
+            Retcode::FAIL.0
+        );
+        harness.join(owner, scene);
+        harness.join(guest, scene);
+        assert_eq!(change(&mut harness, Uid(20), 600, 0), Retcode::FAIL.0);
+        assert_eq!(
+            change(&mut harness, testing::OWNER, 600, 3),
+            Retcode::FAIL.0
+        );
+        assert_eq!(
+            change(&mut harness, testing::OWNER, 1441, 0),
+            Retcode::FAIL.0
+        );
+        assert_eq!(game_minutes(&harness.world), start);
+
+        assert_eq!(
+            change(&mut harness, testing::OWNER, 1440, 2),
+            Retcode::SUCC.0
+        );
+        assert_eq!(game_minutes(&harness.world), 3 * 1440);
     }
 
     #[test]
