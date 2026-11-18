@@ -4,10 +4,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarTables, CurveInfo,
-    MultiTable, PropGrowCurve, ResourcePack, Table,
+    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarTables, ConstValueRow,
+    ConstValues, CurveInfo, ItemTables, MultiTable, PropGrowCurve, ResourcePack, Table,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, ClientSeq, FightProp, SkillDepotId, Uid, UnixMillis};
+use open_shen_types::{AvatarId, ClientSeq, FightProp, ItemId, SkillDepotId, Uid, UnixMillis};
 
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
@@ -24,6 +25,10 @@ pub(crate) const LUMINE: AvatarId = AvatarId(10_000_007);
 pub(crate) const OTHER_AVATAR: AvatarId = AvatarId(10_000_901);
 /// The 7.2 traveler's `hpBase`, which every test avatar shares.
 pub(crate) const TRAVELER_HP: f32 = 911.791;
+/// The 7.2 Dull Blade, every test avatar's `initialWeapon`.
+pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
+/// The 7.2 Aquila Favonia: one skill affix, starts locked.
+pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 
 #[derive(Resource, Default)]
 struct EventLog(Vec<PlayerEventKind>);
@@ -52,6 +57,37 @@ const EVENT_LOG: Plugin = Plugin {
 // Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
 fn test_pack() -> ResourcePack {
+    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
+        avatar_id,
+        ..Default::default()
+    };
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(AvatarTables {
+        avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
+        hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
+        curves: Table::from_rows(
+            "curves",
+            vec![curve_row(&["GROW_CURVE_HP_S4", "GROW_CURVE_ATTACK_S4"])],
+        )
+        .unwrap(),
+        promotes: MultiTable::from_rows(
+            "promotes",
+            vec![AvatarPromoteRow {
+                avatar_promote_id: 12,
+                ..Default::default()
+            }],
+        ),
+        ..Default::default()
+    });
+    pack.set_weapon(weapon_tables());
+    pack.set_item(ItemTables {
+        const_values: const_values(),
+        ..Default::default()
+    });
+    pack
+}
+
+fn avatar_rows() -> Vec<AvatarRow> {
     let grow = |prop_type, grow_curve: &str| PropGrowCurve {
         prop_type,
         grow_curve: grow_curve.to_owned(),
@@ -72,36 +108,82 @@ fn test_pack() -> ResourcePack {
         avatar_promote_id: 12,
         ..Default::default()
     };
-    let curve = |grow_curve: &str| CurveInfo {
-        grow_curve: grow_curve.to_owned(),
-        value: 1.0,
-    };
-    let level_one = AvatarCurveRow {
-        level: 1,
-        curve_infos: vec![curve("GROW_CURVE_HP_S4"), curve("GROW_CURVE_ATTACK_S4")],
-    };
-    let promote_zero = AvatarPromoteRow {
-        avatar_promote_id: 12,
-        ..Default::default()
-    };
-    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
-        avatar_id,
-        ..Default::default()
-    };
-    let avatars = vec![
+    vec![
         avatar(AETHER, 9001),
         avatar(LUMINE, 9002),
         avatar(OTHER_AVATAR, 9003),
-    ];
-    let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables {
-        avatars: Table::from_rows("avatars", avatars).unwrap(),
-        hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
-        curves: Table::from_rows("curves", vec![level_one]).unwrap(),
-        promotes: MultiTable::from_rows("promotes", vec![promote_zero]),
+    ]
+}
+
+fn curve_row(curves: &[&str]) -> AvatarCurveRow {
+    AvatarCurveRow {
+        level: 1,
+        curve_infos: curves
+            .iter()
+            .map(|grow_curve| CurveInfo {
+                grow_curve: (*grow_curve).to_owned(),
+                value: 1.0,
+            })
+            .collect(),
+    }
+}
+
+/// 7.2's Dull Blade and Aquila Favonia at level 1.
+fn weapon_tables() -> WeaponTables {
+    let attack = |init_value, grow_curve: &str| WeaponProp {
+        prop_type: FightProp::BaseAttack,
+        init_value,
+        grow_curve: grow_curve.to_owned(),
+    };
+    let dull_blade = WeaponRow {
+        id: DULL_BLADE,
+        rank_level: 1,
+        weapon_promote_id: 11101,
+        weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
+        skill_affix: vec![0, 0],
         ..Default::default()
-    });
-    pack
+    };
+    let aquila = WeaponRow {
+        id: AQUILA_FAVONIA,
+        rank_level: 5,
+        weapon_promote_id: 11501,
+        weapon_prop: vec![attack(47.537, "GROW_CURVE_ATTACK_302")],
+        skill_affix: vec![111_501, 0],
+        initial_lock_state: 1,
+        ..Default::default()
+    };
+    let promote = |weapon_promote_id| WeaponPromoteRow {
+        weapon_promote_id,
+        ..Default::default()
+    };
+    WeaponTables {
+        weapons: Table::from_rows("weapons", vec![dull_blade, aquila]).unwrap(),
+        curves: Table::from_rows(
+            "weapon curves",
+            vec![curve_row(&[
+                "GROW_CURVE_ATTACK_101",
+                "GROW_CURVE_ATTACK_302",
+            ])],
+        )
+        .unwrap(),
+        promotes: MultiTable::from_rows("weapon promotes", vec![promote(11101), promote(11501)]),
+    }
+}
+
+/// The 7.2 store limits.
+fn const_values() -> ConstValues {
+    let row = |name: &str, values: &[&str]| ConstValueRow {
+        name: name.to_owned(),
+        value: values.iter().map(|value| (*value).to_owned()).collect(),
+    };
+    let rows = vec![
+        row("CONST_VALUE_MATERIAL_ITEM_LIMIT", &["2600", "3000", "2400"]),
+        row("CONST_VALUE_WEAPON_ITEM_LIMIT", &["2000", "2400"]),
+        row("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
+        row("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
+        row("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+    ];
+    ConstValues::from_rows("consts", rows).unwrap()
 }
 
 /// A world with player-core's plugin, its rules at their 7.2 defaults, and one player.

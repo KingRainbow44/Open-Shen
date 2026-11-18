@@ -4,6 +4,7 @@ pub mod avatar;
 pub mod basic;
 pub mod event;
 pub mod intent;
+pub mod item;
 pub mod proto;
 pub mod team;
 
@@ -17,6 +18,7 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(registrar: &mut Registrar) {
     basic::register(registrar);
+    item::register(registrar);
     avatar::register(registrar);
     team::register(registrar);
 }
