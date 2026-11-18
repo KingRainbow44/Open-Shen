@@ -127,7 +127,7 @@ impl Control {
         let mut rest = datagram;
         while rest.len() >= form.header_len() {
             let (decoded, tail) = segment::decode(rest, form).expect("datagram validated above");
-            self.apply(decoded, &mut max_ack);
+            self.apply(decoded, form, &mut max_ack);
             rest = tail;
         }
         if let Some(sn) = max_ack {
@@ -326,7 +326,7 @@ impl Control {
         }
     }
 
-    fn apply(&mut self, decoded: Decoded<'_>, max_ack: &mut Option<u32>) {
+    fn apply(&mut self, decoded: Decoded<'_>, form: HeaderForm, max_ack: &mut Option<u32>) {
         let Decoded {
             header,
             check,
@@ -348,7 +348,9 @@ impl Control {
                 }
             }
             Command::Push => {
-                if self.cap_push_length && data.len() > self.mss {
+                // The client's mss, not ours: a `Plain` client fills `mtu - 28` bytes.
+                let client_mss = self.mtu.saturating_sub(form.header_len());
+                if self.cap_push_length && data.len() > client_mss {
                     self.push_too_long += 1;
                     return;
                 }
@@ -776,6 +778,10 @@ mod tests {
     }
 
     fn push_with(sn: u32, wnd: u16, una: u32, data: &[u8]) -> Vec<u8> {
+        push_in(HeaderForm::Checked, sn, wnd, una, data)
+    }
+
+    fn push_in(form: HeaderForm, sn: u32, wnd: u16, una: u32, data: &[u8]) -> Vec<u8> {
         let header = SegmentHeader {
             conv: CONV,
             token: TOKEN,
@@ -787,7 +793,7 @@ mod tests {
             una,
         };
         let mut datagram = Vec::new();
-        header.encode(HeaderForm::Checked, data, &mut datagram);
+        header.encode(form, data, &mut datagram);
         datagram
     }
 
@@ -844,6 +850,20 @@ mod tests {
         assert!(server.snd_buf.is_empty());
         assert_eq!(server.rcv_buf.len(), 1);
         assert_eq!(received(&mut server), [vec![1; 68]]);
+    }
+
+    #[test]
+    fn plain_client_full_push_of_mtu_less_28_passes_the_cap() {
+        let mut server = capped_at_a_one_hundred_byte_mtu();
+        let datagram = [
+            push_in(HeaderForm::Plain, 0, 256, 0, &[1; 72]),
+            push_in(HeaderForm::Plain, 1, 256, 0, &[2; 73]),
+        ]
+        .concat();
+        assert_eq!(server.input(&datagram), Ok(()));
+        assert_eq!(server.form(), Some(HeaderForm::Plain));
+        assert_eq!(server.take_push_too_long(), 1);
+        assert_eq!(received(&mut server), [vec![1; 72]]);
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub struct KcpConfig {
     pub max_pending_sessions: Option<usize>,
     /// At `max_pending_sessions`, closes the oldest pending session instead of the new connect.
     pub evict_oldest_pending: bool,
-    /// Skips and counts a push longer than the mss, `mtu - 32`; the official server has no cap.
+    /// Skips and counts a push over the client's mss (`mtu` less its header); official has no cap.
     pub cap_push_length: bool,
 }
 
