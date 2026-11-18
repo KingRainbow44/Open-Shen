@@ -359,7 +359,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 |---|---|---|---|
 | 1 | `AvatarExcelConfigData`, `AvatarSkillDepotExcelConfigData`, `AvatarSkillExcelConfigData`, `AvatarCurveExcelConfigData`, `AvatarPromoteExcelConfigData` | excel | Avatar |
 | 1 | `WeaponExcelConfigData`, `WeaponCurveExcelConfigData`, `WeaponPromoteExcelConfigData` | excel | Weapon |
-| 1 | `PlayerLevelExcelConfigData`, `OpenStateConfigData`, `AvatarFlycloakExcelConfigData`, `AvatarCostumeExcelConfigData` | excel | Avatar |
+| 1 | `PlayerLevelExcelConfigData`, `OpenStateConfigData`, `AvatarFlycloakExcelConfigData`, `AvatarCostumeExcelConfigData`, `PlayerLevelLockExcelConfigData`, `ProfilePictureExcelConfigData`, `OverflowTransformExcelConfigData`, `AvatarHeroEntityExcelConfigData` (054) | excel | Avatar |
 | 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
@@ -423,6 +423,15 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `is_settle_when_all_related_player_exit_sight_as_child`, the 3.4 name, false until 018's map
   locates the 7.2 key (047).
 - `PlayerLevelExcelConfigData`: `expedition_limit_add` (054, read by 056's expedition slots).
+- 054's player rows in `excel/player.rs`: `PlayerLevelRow.reward_id`; `OpenStateRow`
+  `default_state`, `allow_client_open` and `cond` of `OpenStateCond { cond_type, param, param2 }`,
+  `cond_type` an `OpenStateCondType` enum with `Unknown`, padding entries (no `condType`) dropped
+  as the official `rewriteConfig` does; `LevelLockRow` (`PlayerLevelLockExcelConfigData`) keyed by
+  `world_level` with key 0 valid, the official map key, holding `player_level_upper_limit`,
+  `unlock_player_level` and `unlock_main_quest_id`; `ProfilePictureRow` `id`, `unlock_param`;
+  `OverflowTransformRow` keyed by `transform_id` (an `ItemId`) with `transform_base_count` (018's
+  `LMHOIAPIKIF`) and `transform_results` as `ItemCount`s, empty entries dropped as the official
+  loader does; `AvatarHeroEntityRow` `avatar_id`.
 - `AvatarRow`: `quality_type` (`qualityType`, a `QualityType` enum with `Unknown` in
   `excel/avatar.rs`; `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star) (056).
 - `AvatarExtraLevelExcelConfigData` (2 rows): `costItems`, and `fromLevel` and `toLevel` through
@@ -738,3 +747,12 @@ In-game checks:
   test is dropped; 049 joins the `VisionLevel::from_name` users. `name` no longer relies on file
   order. The `Server/WorldSpawns` open question is withdrawn: 018 and 049 already read the file
   only behind the switch, so it gets `Area::WorldSpawns` (agent); the seed is about 25 MB.
+- [11-18-2026] (02:43:40) 054's player rows added to the `Avatar` area: `PlayerLevelRow.reward_id`,
+  `OpenStateRow` `default_state`, `allow_client_open` and `cond` (padding entries dropped,
+  `cond.condType` counted by rule 5), `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`
+  and `AvatarHeroEntityRow`, with fixture rows and `the_real_pack_player_rows_match_the_7_2_data`
+  (passes against the 7.2.0 directory and zip). The row names follow 054 (`LevelLockRow`,
+  `OverflowTransformRow`). The pack already carried every table and 018's `transformBaseCount`
+  rename, so the pack is unchanged. Not read: `transformType` and `transformItemLimitType` (no
+  054 step reads them), and the obfuscated `FBFBNKHLFAO` (picture unlock type), `GEMAPGHIKKG`,
+  `BAGMALDCNHD`, `KEOKMMKAPGD` and `PJMEJBDLCNL`. Gate passes.
