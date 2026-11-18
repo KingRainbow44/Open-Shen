@@ -835,9 +835,11 @@ quest weather exec), one area per player. Official takes an open flag, not a cli
 `SetWeatherArea` state, 0 or 1). Opening sets the area with its row's `defaultClimate` (7.2's
 `CLIMATE_VOLCANO_OUTSIDE` has no recovered code and stays `CLIMATE_NONE`); an area with no
 `WeatherExcelConfigData` row is ignored. Closing clears the player's weather only when the closed
-area is the current one. Area 0 clears it either way. A climate override, if a caller ever has
-one, is a separate function. `PlayerWeather` is inserted on the first set, not at
-spawn; a player without one is sent the empty notify. The notify follows official
+area is the current one. Area 0 clears it either way. 045's `ChangeEnviroWeather` cannot use
+`set_weather_area`: official `changeEnviroWeatherHander` opens nothing, it sets
+`abilityClimateType` and `transDuration` on the action's area (else the player's current one) and
+notifies. That needs a climate setter on the player's weather area, not built yet. `PlayerWeather`
+is inserted on the first set, not at spawn; a player without one is sent the empty notify. The notify follows official
 `WeatherArea::toClient`: `weather_area_id` is the row's `areaID`, `climate_type` the climate, and
 no `weather_gadget_id`, which official never sets. A row of another scene than the player's is
 sent as the empty notify, as official sends a player with no weather area in its scene. Sent at `EnterSceneDoneReq` (041, official
@@ -1367,3 +1369,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   Corrected: the earlier entry's "each rule checked against official" did not hold for
   `change_level_tag`, which clears every level tag of the scene where official clears one series
   (now under Open questions); the polygon check waits for a 017 loader, not for the files.
+- [11-18-2026] (19:30:00) Weather text names 045's `ChangeEnviroWeather` as the caller that
+  needs a climate setter (official `changeEnviroWeatherHander` sets the area's ability climate and
+  transition time); the setter is not built, and 045 is told not to map the action to
+  `set_weather_area`.
