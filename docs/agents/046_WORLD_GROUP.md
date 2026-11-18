@@ -51,8 +51,9 @@ executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
   monster key is `isOneoff`. Replacement table `Scene/groups_replacement.lua` extracted by
   `Vm::load_replacements` as `Vec<(GroupId, Vec<GroupId>)>`.
 - `017_RESOURCES_TABLES`: `ResourcePack`, `GadgetRow.vision_level` (048) and
-  `MonsterRow.vision_level` (requested of 017 (agent); 7.2 `visionLevel`, absent means Normal),
-  for the load mesh.
+  `MonsterRow.vision_level` (this plan adds it under 017's rule; 7.2 `visionLevel` as a name
+  string, absent meaning Normal, mapped with 040's `VisionLevel::from_name`), for the load mesh;
+  `WorldSpawnRow` (049) for overlay groups.
 - `020_ECS_CORE`: `Plugin`, `Registrar`, `Phase`, `Event`, `emit`, `SignalQueue`, `Outbox`,
   `Recipient`, `Timers`, `TimerSpec`, `Clock::Game`, `Fired`, `WorldRng`, `WallClock`,
   `GameData`, `WorldOwner`, `PlayerIndex`, and 020's `RegistryRef(pub Arc<Registry>)` (requested
@@ -1217,9 +1218,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [ ] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
   `GroupLoadMesh`, `GroupReload`, `load_around_anchors`, `update_group_loading` and the
   `SceneEnterDone` subscriber.
-- [ ] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, 017
-  for `MonsterRow.vision_level` and `WorldSpawnRow`, and 040 to rewrite `LoadAnchor.pos` on every
-  eye position change (Loading and unloading).
+- [x] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, and
+  040 to rewrite `LoadAnchor.pos` on every eye position change (Loading and unloading): 019
+  reads `vision_level` and tasks the reload flag, 040 moves the anchor on every eye move.
+- [ ] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
 - [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
   lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
   in-game, and retire `half_remote_level` once 040 carries the level.
@@ -1248,3 +1250,5 @@ None.
 - [11-17-2026] (22:14:11) Review fix: the data note says 7.1-era data never sets
   `is_trigger_reload_group` (its one assignment is required by no script and indexes a
   positional list).
+- [11-17-2026] (22:14:11) Review fix: `MonsterRow.vision_level` is this plan's to add under 017's
+  rule and `WorldSpawnRow` is 049's; the asks to 019 and 040 are answered and ticked.
