@@ -19,7 +19,9 @@ use crate::location::{PlayerLocation, SavedPresence};
 use crate::movement::place_player;
 use crate::peer::release_peer;
 use crate::players::{scene_player_info, world_player_info};
-use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene_of_kind, players_in_scene};
+use crate::scene::{
+    SceneRoot, despawn_scene, get_or_spawn_scene_of_kind, players_in_scene, scene_entity,
+};
 use crate::team::entities::{ensure_mp_level, spawn_team_entity};
 use crate::team::notify::sync_team_entity;
 use crate::team::{CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, world_host};
@@ -240,12 +242,27 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
             scene_id: presence.scene_id,
         },
     );
-    let lifetime = world
-        .get::<SceneRoot>(presence.scene)
-        .map(|root| root.kind.lifetime());
-    if remaining.is_empty() && lifetime == Some(SceneLifetime::WhileOccupied) {
-        despawn_scene(world, presence.scene);
+    despawn_if_unused(world, presence.scene);
+}
+
+/// A `WhileOccupied` scene goes once nobody is in it or on the way in.
+fn despawn_if_unused(world: &mut World, scene: Entity) {
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
+        return;
+    };
+    if root.kind.lifetime() != SceneLifetime::WhileOccupied
+        || !players_in_scene(world, scene).is_empty()
+    {
+        return;
     }
+    let mut entering = world.query::<&Entering>();
+    if entering
+        .iter(world)
+        .any(|entering| entering.dest.scene_id == root.id)
+    {
+        return;
+    }
+    despawn_scene(world, scene);
 }
 
 /// Drops the field markers and frees the weapon id reserved with the avatar.
@@ -282,9 +299,15 @@ pub fn leave_world(world: &mut World, player: Entity) {
         param: 0,
     };
     leave_scene(world, player, remove);
+    let heading = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
     world
         .entity_mut(player)
         .remove::<(Entering, LeavingWorld)>();
+    if let Some(scene) = heading.and_then(|scene_id| scene_entity(world, scene_id)) {
+        despawn_if_unused(world, scene);
+    }
     release_peer(world, player);
     let others = world.resource::<PlayerIndex>().len() > 1;
     if others {
@@ -418,6 +441,34 @@ mod tests {
         harness.transfer(owner, back, TransferReason::DungeonQuit);
 
         assert!(harness.world.get_entity(dungeon_scene).is_err());
+        assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
+    }
+
+    #[test]
+    fn a_dungeon_stays_while_a_player_is_on_the_way_in() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
+        crate::enter::begin_transfer(
+            &mut harness.world,
+            guest,
+            dungeon(),
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        let back = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+
+        harness.transfer(owner, back, TransferReason::DungeonQuit);
+
+        assert!(scene_entity(&harness.world, testing::DUNGEON).is_some());
+        leave_world(&mut harness.world, guest);
         assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
     }
 
