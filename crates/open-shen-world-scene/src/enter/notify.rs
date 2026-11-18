@@ -40,8 +40,9 @@ pub(crate) fn player_enter_scene_notify(
         enter_scene_token: entering.token.0,
         scene_begin_time: stamp.begin.0,
         scene_transaction: stamp.transaction,
-        // Official `!old_token`: no entry yet since the player was loaded.
-        is_first_login_enter_scene: world.get::<LastEnterToken>(player).is_none(),
+        // Official `!old_token`; an arrival's entity is new here, its player is not.
+        is_first_login_enter_scene: matches!(entering.origin, Origin::Login(_))
+            && world.get::<LastEnterToken>(player).is_none(),
         dungeon_id: dest.dungeon.map_or(0, |dungeon| dungeon.0),
         scene_tag_id_list: active_scene_tags(world, dest.scene_id)
             .into_iter()

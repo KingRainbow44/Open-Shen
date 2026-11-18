@@ -536,6 +536,20 @@ mod tests {
     }
 
     #[test]
+    fn an_arrival_is_not_a_first_login_enter() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        harness.add_player(Uid(20));
+        harness.clear_sent();
+
+        harness.arrive_until_init(Uid(20));
+
+        let sent = harness.sent::<PlayerEnterSceneNotify>();
+        assert_eq!(sent[0].0, Recipient::Player(Uid(20)));
+        assert!(!sent[0].1.is_first_login_enter_scene);
+    }
+
+    #[test]
     fn set_return_location_is_where_resume_from_a_dungeon_goes() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
