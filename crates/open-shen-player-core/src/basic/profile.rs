@@ -328,11 +328,19 @@ pub(crate) fn register(registrar: &mut Registrar) {
 fn on_set_name(world: &mut World, ctx: &HandlerCtx, req: SetPlayerNameReq) -> SetPlayerNameRsp {
     let now = world.resource::<WallClock>().now();
     let result = audit::submit(world, ctx.player, AuditKind::Nickname, &req.nick_name, now);
+    let nick_name = match result {
+        Ok(()) => current(world, ctx.player).nickname,
+        Err(_) => String::new(),
+    };
     SetPlayerNameRsp {
-        nick_name: req.nick_name,
+        nick_name,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
         ..Default::default()
     }
+}
+
+fn current(world: &World, player: Entity) -> Profile {
+    world.get::<Profile>(player).cloned().unwrap_or_default()
 }
 
 fn on_set_signature(
@@ -342,8 +350,13 @@ fn on_set_signature(
 ) -> SetPlayerSignatureRsp {
     let now = world.resource::<WallClock>().now();
     let result = audit::submit(world, ctx.player, AuditKind::Signature, &req.signature, now);
+    // Official: a refused text answers empty, an audit refusal still the current signature.
+    let signature = match result {
+        Err(Retcode::NICKNAME_UTF8_ERROR | Retcode::NICKNAME_TOO_LONG) => String::new(),
+        _ => current(world, ctx.player).signature,
+    };
     SetPlayerSignatureRsp {
-        signature: req.signature,
+        signature,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
         ..Default::default()
     }
@@ -420,6 +433,7 @@ mod tests {
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::basic::audit::AuditRules;
     use crate::basic::testing::Harness;
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
@@ -546,6 +560,57 @@ mod tests {
         assert_eq!(second.retcode, Retcode::BIRTHDAY_CANNOT_BE_SET_TWICE.0);
         let profile = harness.world.get::<Profile>(harness.player).unwrap();
         assert_eq!(profile.birthday, Birthday::new(9, 28).ok());
+    }
+
+    fn set_name(harness: &mut Harness, name: &str) -> SetPlayerNameRsp {
+        let ctx = harness.ctx();
+        let req = SetPlayerNameReq {
+            nick_name: name.to_owned(),
+            ..Default::default()
+        };
+        on_set_name(&mut harness.world, &ctx, req)
+    }
+
+    fn set_signature(harness: &mut Harness, signature: &str) -> SetPlayerSignatureRsp {
+        let ctx = harness.ctx();
+        let req = SetPlayerSignatureReq {
+            signature: signature.to_owned(),
+            ..Default::default()
+        };
+        on_set_signature(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn the_name_reply_carries_the_current_nickname_only_on_success() {
+        let mut harness = Harness::spawned();
+        let refused = set_name(&mut harness, " \t");
+        assert_eq!(refused.retcode, Retcode::NICKNAME_IS_EMPTY.0);
+        assert_eq!(refused.nick_name, "");
+
+        let set = set_name(&mut harness, " Lumine ");
+        assert_eq!(set.retcode, Retcode::SUCC.0);
+        assert_eq!(set.nick_name, "Lumine");
+
+        harness.world.resource_mut::<AuditRules>().enabled = true;
+        let waiting = set_name(&mut harness, "Paimon");
+        assert_eq!(waiting.retcode, Retcode::SUCC.0);
+        assert_eq!(waiting.nick_name, "Lumine");
+    }
+
+    #[test]
+    fn the_signature_reply_carries_the_current_signature_unless_the_text_is_refused() {
+        let mut harness = Harness::spawned();
+        let set = set_signature(&mut harness, " Hi ");
+        assert_eq!(set.signature, "Hi");
+
+        let refused = set_signature(&mut harness, "Hi\u{1}");
+        assert_eq!(refused.retcode, Retcode::NICKNAME_UTF8_ERROR.0);
+        assert_eq!(refused.signature, "");
+
+        harness.world.resource_mut::<AuditRules>().enabled = true;
+        let unchanged = set_signature(&mut harness, "Hi");
+        assert_eq!(unchanged.retcode, Retcode::SIGNATURE_NOT_CHANGED.0);
+        assert_eq!(unchanged.signature, "Hi");
     }
 
     #[test]
