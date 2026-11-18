@@ -124,7 +124,7 @@ impl NodeStore {
         let mut changes = Vec::new();
         if let Some(record) = self.servers.records.get_mut(&key) {
             match identity.incarnation.cmp(&record.identity.incarnation) {
-                // Started before the registered process; its first heartbeat is `Superseded`.
+                // An older process; its first heartbeat gets `Superseded`.
                 CmpOrdering::Less => return changes,
                 CmpOrdering::Equal => {
                     record.endpoints = endpoints;
@@ -169,7 +169,7 @@ impl NodeStore {
         };
         match sender.incarnation.cmp(&record.identity.incarnation) {
             CmpOrdering::Less => return HeartbeatOutcome::Superseded,
-            // The newer process re-registers; its load on the old record would hide the restart.
+            // The newer process re-registers; its load here would hide the restart.
             CmpOrdering::Greater => return HeartbeatOutcome::Unknown,
             CmpOrdering::Equal => {}
         }

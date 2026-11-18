@@ -105,7 +105,7 @@ pub struct ReannounceOutcome {
     pub conflicting_homes: Vec<Uid>,
     /// Players the announcer won from another game, which must be kicked there.
     pub displaced_players: Vec<(ServerId, Uid)>,
-    /// Homes the announcer won from another game, with that game's own epoch, to drop there.
+    /// Homes won from another game, with that game's epoch, to drop there.
     pub displaced_homes: Vec<(ServerId, Uid, HomeEpoch)>,
 }
 
@@ -378,7 +378,7 @@ pub(crate) mod testing {
         Identity::new(scope, kind, sid(id)).unwrap()
     }
 
-    /// One incarnation up: two `Incarnation::random()` in one millisecond order randomly.
+    /// One incarnation up; two `Incarnation::random()` in one ms order randomly.
     pub(crate) fn restarted(identity: &Identity) -> Identity {
         let incarnation = Incarnation::new(identity.incarnation.get() + 1).unwrap();
         Identity {

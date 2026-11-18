@@ -34,7 +34,7 @@ impl HomeEpoch {
     }
 }
 
-/// A re-announced epoch further above the clock is refused, or one could pin it at `u64::MAX`.
+/// Caps a re-announced epoch's lead, or one entry could pin the clock at `u64::MAX`.
 const MAX_OBSERVED_LEAD: u64 = 1 << 32;
 
 pub struct EpochClock {
@@ -49,7 +49,7 @@ impl EpochClock {
         }
     }
 
-    /// Sticks at `u64::MAX` instead of wrapping; re-announces can still walk the clock up there.
+    /// Sticks at `u64::MAX` instead of wrapping.
     pub fn issue(&mut self) -> u64 {
         let epoch = self.next;
         self.next = self.next.saturating_add(1);
