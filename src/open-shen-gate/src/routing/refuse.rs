@@ -21,12 +21,9 @@ pub(crate) fn uid_refusal(dbgate: Retcode) -> Retcode {
     }
 }
 
-/// sdk's own failure reply is a refusal; an unreached sdk keeps open question 4's placeholder.
-pub(crate) fn sdk_failure(error: &BrokerError) -> Retcode {
-    match error {
-        BrokerError::Remote { .. } => Retcode::ACCOUNT_VEIRFY_ERROR,
-        _ => Retcode::TOKEN_PARAM_ERROR,
-    }
+/// Only sdk's own failure reply refuses; `None` means sdk was not reached and is asked again.
+pub(crate) fn sdk_failure(error: &BrokerError) -> Option<Retcode> {
+    matches!(error, BrokerError::Remote { .. }).then_some(Retcode::ACCOUNT_VEIRFY_ERROR)
 }
 
 /// The `PlayerLoginRsp` retcode for a node outcome other than `GRANTED`.
@@ -69,6 +66,10 @@ pub(crate) fn retcode_label(retcode: Retcode) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use open_shen_transport::{FailStatus, Subject};
+
     use super::*;
 
     #[test]
@@ -110,6 +111,28 @@ mod tests {
         ];
         for (refusal, answered) in refusals {
             assert_eq!(uid_refusal(refusal), answered, "{refusal:?}");
+        }
+    }
+
+    #[test]
+    fn only_an_sdk_failure_reply_is_a_refusal() {
+        let subject = || Subject::parse("global.sdk.token.verify").unwrap();
+        let remote = BrokerError::Remote {
+            subject: subject(),
+            status: FailStatus::Internal,
+            error: "internal error".into(),
+        };
+        assert_eq!(sdk_failure(&remote), Some(Retcode::ACCOUNT_VEIRFY_ERROR));
+        let unreached = [
+            BrokerError::NoResponders { subject: subject() },
+            BrokerError::Timeout {
+                subject: subject(),
+                timeout: Duration::from_secs(5),
+            },
+            BrokerError::Closed,
+        ];
+        for error in unreached {
+            assert_eq!(sdk_failure(&error), None, "{error}");
         }
     }
 

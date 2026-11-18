@@ -7,7 +7,7 @@ use open_shen_crypto::{KeyId, ServerSeed, SessionSeed, session_pad};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp};
 use open_shen_transport::catalogue::{dbgate, sdk};
-use open_shen_transport::proto::{GetPlayerUidReq, VerifyTokenReq};
+use open_shen_transport::proto::{GetPlayerUidReq, VerifyTokenReq, VerifyTokenRsp};
 use open_shen_transport::{BrokerError, Context};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid};
 use tokio::time::Instant;
@@ -26,6 +26,8 @@ pub(crate) const CLIENT_VERSION_RANDOM_KEY: &str = "c25-314dd05b0b5f";
 pub(crate) const COUNTRY_CODE: &str = "US";
 /// How long a refused client has to ack the refusal before KCP drops it.
 pub(crate) const REFUSAL_GRACE: Duration = Duration::from_secs(10);
+/// The pause before sdk is asked again; no responders fails at once.
+pub(crate) const SDK_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_ACCOUNT_UID: usize = 64;
 const MAX_ACCOUNT_TOKEN: usize = 512;
 const MAX_CLIENT_RAND_KEY: usize = 1024;
@@ -219,14 +221,14 @@ fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
     }
 }
 
-/// sdk's combo token check: the account it verified, or the retcode the client is answered.
+/// sdk's combo token check, asked again while sdk is unreached, `FAIL` at the token deadline.
 async fn verify_token(
     deps: &RoutingDeps,
     account: AccountId,
     token: &str,
 ) -> Result<AccountId, Retcode> {
     static FAILED: Throttle = Throttle::new();
-    static REFUSED: Throttle = Throttle::new();
+    static GAVE_UP: Throttle = Throttle::new();
     let request = VerifyTokenReq {
         account_id: account.0,
         combo_token: token.into(),
@@ -234,13 +236,33 @@ async fn verify_token(
     };
     let route = deps.broker.route(&sdk::TOKEN_VERIFY);
     let context = Context::new_trace();
-    let response = match deps.broker.request(&route, &request, &context).await {
-        Ok(response) => response,
-        Err(error) => {
-            broker_failed(&FAILED, &error);
-            return Err(refuse::sdk_failure(&error));
+    let until_reached = async {
+        loop {
+            match deps.broker.request(&route, &request, &context).await {
+                Ok(response) => return verified_account(response, account),
+                Err(error) => {
+                    broker_failed(&FAILED, &error);
+                    if let Some(refused) = refuse::sdk_failure(&error) {
+                        return Err(refused);
+                    }
+                }
+            }
+            tokio::time::sleep(SDK_RETRY_INTERVAL).await;
         }
     };
+    let deadline = Instant::now() + deps.token_deadline;
+    let verified = tokio::time::timeout_at(deadline, until_reached).await;
+    verified.unwrap_or_else(|_| {
+        if let Some(count) = GAVE_UP.hit() {
+            warn!("sdk unreached for account {account} until the token deadline ({count} so far)");
+        }
+        Err(Retcode::FAIL)
+    })
+}
+
+/// The account sdk verified, or the retcode the client is answered.
+fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<AccountId, Retcode> {
+    static REFUSED: Throttle = Throttle::new();
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         if let Some(count) = REFUSED.hit() {
@@ -476,18 +498,46 @@ mod tests {
         assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
-    #[tokio::test]
-    async fn unreachable_sdk_is_refused_with_token_param_error() {
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_sdk_is_refused_with_fail_at_the_token_deadline() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
+        let asked = Instant::now();
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
-        assert_eq!(harness.step().await, None);
-        let (retcode, reason, _) = refusal(&mut harness).await;
-        assert_eq!(
-            (retcode, reason),
-            (Retcode::TOKEN_PARAM_ERROR, CloseReason::ServerKick)
+        let step = harness.routing.next_step().await;
+        let waited = asked.elapsed();
+        assert!(
+            waited >= deps.token_deadline && waited < deps.token_deadline + SDK_RETRY_INTERVAL,
+            "{waited:?}"
         );
+        assert_eq!(harness.step_with(step), None);
+        let (retcode, reason, _) = refusal(&mut harness).await;
+        assert_eq!((retcode, reason), (Retcode::FAIL, CloseReason::ServerKick));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_sdk_reached_before_the_deadline_is_asked_again_and_verifies() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let late = bus.clone();
+        let late_sdk = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            sdk(&late, Retcode::SUCC, 7).await.await
+        });
+        let mut harness = Harness::new(&deps);
+        let asked = Instant::now();
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        let step = harness.routing.next_step().await;
+        assert!(asked.elapsed() >= Duration::from_secs(3));
+        assert!(asked.elapsed() < deps.token_deadline);
+        assert_eq!(harness.step_with(step), None);
+        let step = harness.routing.next_step().await;
+        assert_eq!(harness.step_with(step), None);
+        let (response, _) = only_response(harness.packets().await);
+        assert_eq!((response.retcode, response.uid), (0, UID));
+        late_sdk.abort();
     }
 
     #[tokio::test]

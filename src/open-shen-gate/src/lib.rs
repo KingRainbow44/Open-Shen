@@ -129,12 +129,14 @@ async fn listen_and_serve(
     } else {
         SeedRules::Official
     };
+    let token_deadline = Duration::from_millis(config.limits.token_deadline_ms);
     let login_deadline = Duration::from_millis(config.limits.login_deadline_ms);
     let deps = Arc::new(RoutingDeps::new(
         broker.clone(),
         connector,
         keys,
         seed_rules,
+        token_deadline,
         login_deadline,
     ));
     let changes = broker

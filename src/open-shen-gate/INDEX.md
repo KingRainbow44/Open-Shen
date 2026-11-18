@@ -58,9 +58,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
 - `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals and failure replies to
-  `ACCOUNT_VEIRFY_ERROR`, dbgate's deleted player to `ACCOUNT_VEIRFY_ERROR`, an unreached sdk to
-  `TOKEN_PARAM_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
-  reason the game is told, metric labels.
+  `ACCOUNT_VEIRFY_ERROR`, dbgate's deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to
+  `PlayerLoginRsp` retcodes, KCP close causes to the reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
@@ -73,8 +72,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
     within 20 s, and a new login lands on another running game server.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
-  session, sdk's `G.sdk.token.verify` (an unreachable sdk answered `TOKEN_PARAM_ERROR`, open
-  question 4), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
+  session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` at the
+  token deadline), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
   repeats answered from the cached response.
   - [x] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
@@ -89,6 +88,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
     (record which) and stays on the title screen.
   - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
     black-uid prompt.
+  - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on
+    the title screen, the gate log shows the sdk request failing about once a second, and after
+    30 s the client shows its prompt for `FAIL` (record which); with sdk started again within
+    the 30 s, the login goes through.
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
