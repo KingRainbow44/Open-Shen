@@ -35,8 +35,10 @@ holds the DER buffer and `rbx` its length. A `RawDetour` to a hand-written regis
 relocating a 4-byte and a 3-byte instruction, and `on_server_key` swaps in our 268-byte key body.
 
 The site is located by `resolve`: the routine's first 80 bytes are the pattern, and the fixed
-`Signature.offset` (`0x2bf2`) is added to the match. `offset` and the two registers are one value
-per `Signature`, shared by every candidate pattern in it.
+`Signature.offset` (`0x2bf2`) is added to the match. `offset` is one value per `Signature`, shared
+by every candidate pattern in it, and the two registers are not in the table at all: they are the
+module-level constants `SERVER_KEY_BUFFER` (`Gpr::Rdi`) and `SERVER_KEY_LEN` (`Gpr::Rbx`) in
+`sites.rs`, named once for every candidate.
 
 The guard would have made each candidate carry its own offset, its own registers and a second
 pattern for the site's own bytes (`41 8B 04 24 83 C0 9C` in the 7.2 client). `resolve` would accept
@@ -54,9 +56,12 @@ because it cannot carry an offset or registers of its own. The existing test
 
 ### Why it was shelved
 
-The patch targets the 7.2 client only, where `scan` reports the site `ok` with the expected
-relocatable instructions, so the risk exists only for a client build nobody is patching yet. The
-human chose no guard over carrying the extra per-candidate fields and second pattern now.
+The human's answer, in full: "No guard. Keep this 'shelved', so maybe a document/file explaining
+this so we can come back to it later." No other reason was given.
+
+Context (agent, not the human's reasoning): the patch targets the 7.2 client only, where `scan`
+reports the site `ok` with the expected relocatable instructions, so the risk exists only for a
+client build nobody is patching yet.
 
 ### What brings it back
 
@@ -66,6 +71,9 @@ human chose no guard over carrying the extra per-candidate fields and second pat
   the site differ from the 7.2 ones (a 4-byte and a 3-byte instruction).
 - A crash at the server key site in any in-game run, rather than the patch's failure box.
 
-When revived: move `offset` and the register names from `Signature` onto each candidate, add the
-site byte pattern to each `ServerKeyLoad` candidate, make `resolve` require it at `start + offset`,
-and add a `resolve` test where the prologue matches but the site bytes do not (expected `Missing`).
+When revived: move `offset` from `Signature` onto each candidate, replace the module-level
+`SERVER_KEY_BUFFER` and `SERVER_KEY_LEN` constants with register fields on each `ServerKeyLoad`
+candidate (and have `on_server_key` in `win/security.rs` read them from the resolved candidate),
+add the site byte pattern to each `ServerKeyLoad` candidate, make `resolve` require it at
+`start + offset`, and add a `resolve` test where the prologue matches but the site bytes do not
+(expected `Missing`).
