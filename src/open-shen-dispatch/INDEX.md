@@ -1,7 +1,7 @@
 # Index of `open-shen-dispatch/`
 
-The dispatch server: region list, gate liveness and choice from heartbeats, the sealed cur region
-answer with its signed gate ticket.
+The dispatch server: region list, gate choice from each region's node list, the sealed cur
+region answer with its signed gate ticket.
 
 ## Notes
 
@@ -33,14 +33,14 @@ answer with its signed gate ticket.
     dialog.
   - [ ] **In-game:** configure two regions with a gate each; the region list shows both and each
     login reaches the gate of the region chosen.
-- `src/gates.rs`: `GateTable` (`observe`, `expire`, `choose`), `GateEntry`, `GateAddress`,
-  `Observe`, `Chosen`: least loaded live gate, pending picks, three missed beats expire.
+- `src/gate_list.rs`: `poll`, one `R.node.server.list` request per configured region every 5 s
+  into the gate table; a failed list clears the region.
+- `src/gates.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
+  `Chosen`: node's gates by their `kcp` endpoint, least loaded live gate, pending picks for order.
   - [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log
     in again until a login lands on it; the first packet decrypts there with no dispatch restart.
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
     (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
-- `src/heartbeat.rs`: The `G.dispatch.gate.heartbeat` loop into the gate table and the 5 s
-  expiry sweep.
 - `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
   `hotfix_for`.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
@@ -60,8 +60,9 @@ answer with its signed gate ticket.
     `showexception` changes the exception popup); if not, send the field empty, record that here,
     and confirm login still works.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
-- `tests/dispatch.rs`: A gate beating on the in-process broker is served, then expires (paused
-  time); the region list, security file and health routes through the router.
+- `tests/dispatch.rs`: A fake node on the in-process broker lists a gate, which is served until
+  node stops listing it (paused time); trusted proxy addresses, the cur region limit, and the
+  region list, security file and health routes through the router.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
 - `tests/fixtures/region_list.b64`: The pinned base64 region list of

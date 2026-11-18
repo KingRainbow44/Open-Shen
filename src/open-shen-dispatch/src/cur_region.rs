@@ -37,8 +37,6 @@ pub struct Ask<'q> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
-    /// Monotonic, for gate liveness.
-    pub gate_ms: u64,
     /// Wall clock, for stop windows.
     pub unix_secs: i64,
 }
@@ -107,7 +105,7 @@ pub fn decide<'a>(
             window: window.clone(),
         };
     }
-    let Some(gate) = table.choose(region, now.gate_ms, pick) else {
+    let Some(gate) = table.choose(region, pick) else {
         return Decision::NoGate { proto };
     };
     Decision::Serve {
@@ -260,14 +258,12 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use open_shen_crypto::Ec2b;
-    use open_shen_transport::proto::{GateHeartbeatNotify, GateState};
-    use open_shen_transport::{Incarnation, ServerId};
+    use open_shen_transport::proto::{Endpoint, ServerInfo, ServerStatus};
 
     use super::*;
     use crate::testing::{DEV, state};
 
     const NOW: Now = Now {
-        gate_ms: 1_000,
         unix_secs: 1_763_300_500,
     };
     const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 9));
@@ -283,20 +279,27 @@ mod tests {
         }
     }
 
-    fn gates(hosts: &[&str]) -> GateTable {
-        let mut table = GateTable::default();
-        let dev = Region::new("dev").unwrap();
-        for (index, host) in (1..).zip(hosts) {
-            let beat = GateHeartbeatNotify {
-                host: (*host).into(),
-                port: 22101,
-                state: GateState::LIVE,
-                interval_ms: 5_000,
-                ..GateHeartbeatNotify::default()
-            };
-            let id = ServerId::new(index).unwrap();
-            table.observe(&dev, id, Incarnation::new(9).unwrap(), &beat, 0);
+    fn listed(id: u32, address: &str) -> ServerInfo {
+        let kcp = Endpoint {
+            name: "kcp".into(),
+            address: address.into(),
+            ..Endpoint::default()
+        };
+        ServerInfo {
+            server_id: id,
+            endpoints: vec![kcp],
+            status: ServerStatus::LIVE,
+            ..ServerInfo::default()
         }
+    }
+
+    fn gates(hosts: &[&str]) -> GateTable {
+        let servers: Vec<_> = (1..)
+            .zip(hosts)
+            .map(|(id, host)| listed(id, &format!("{host}:22101")))
+            .collect();
+        let mut table = GateTable::default();
+        table.replace(&Region::new("dev").unwrap(), &servers);
         table
     }
 
@@ -353,7 +356,6 @@ mod tests {
         assert!(decide_with("dev", Some("OSRELWin7.2.0"), NOW).starts_with("Stopped"));
         let after = Now {
             unix_secs: 1_763_310_000,
-            ..NOW
         };
         assert!(decide_with("dev", Some("OSRELWin7.2.0"), after).starts_with("NoGate"));
         let mut table = gates(&["10.0.0.1"]);
@@ -486,20 +488,9 @@ mod tests {
     fn a_domain_gate_is_sent_by_name() {
         let state = state("", DEV);
         let mut table = GateTable::default();
-        let beat = GateHeartbeatNotify {
-            domain: "gate.example.org".into(),
-            port: 22102,
-            state: GateState::LIVE,
-            interval_ms: 5_000,
-            ..GateHeartbeatNotify::default()
-        };
-        let dev = Region::new("dev").unwrap();
-        table.observe(
-            &dev,
-            ServerId::new(1).unwrap(),
-            Incarnation::new(1).unwrap(),
-            &beat,
-            0,
+        table.replace(
+            &Region::new("dev").unwrap(),
+            &[listed(1, "gate.example.org:22102")],
         );
         let info = answer(&state, &mut table, &query("OSRELWin7.2.0"))
             .region_info

@@ -56,7 +56,7 @@ async fn cur_region(
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let client_ip = shared.state.config.http.client_ip(peer.ip(), &headers);
     if let Some(limiter) = &shared.cur_region_limiter
-        && !limiter.admit(client_ip, shared.now().gate_ms)
+        && !limiter.admit(client_ip, shared.uptime_ms())
     {
         debug!("query_cur_region from {client_ip} over the limit");
         return StatusCode::TOO_MANY_REQUESTS.into_response();

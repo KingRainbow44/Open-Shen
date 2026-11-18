@@ -2,8 +2,8 @@
 
 pub mod config;
 pub mod cur_region;
+mod gate_list;
 pub mod gates;
-mod heartbeat;
 pub mod hotfix;
 mod http;
 pub mod maintenance;
@@ -19,8 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_http};
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
-use open_shen_transport::catalogue::dispatch::GATE_HEARTBEAT;
-use open_shen_transport::{Broker, BrokerError, Delivery, Region};
+use open_shen_transport::{Broker, BrokerError, Region};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -38,8 +37,6 @@ pub enum DispatchError {
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
     Proto(#[from] ProtoError),
-    #[error("heartbeat subscription ended")]
-    HeartbeatsEnded,
     #[error("http: {0}")]
     Http(Box<HttpServeError<DispatchError>>),
 }
@@ -75,7 +72,7 @@ impl DispatchState {
     }
 }
 
-/// What the handlers and the heartbeat tasks share; neither lock is held across an await.
+/// What the handlers and the gate list tasks share; neither lock is held across an await.
 pub(crate) struct Shared {
     state: DispatchState,
     gates: Mutex<GateTable>,
@@ -98,17 +95,18 @@ impl Shared {
         }
     }
 
-    /// Gate times on tokio's clock, so paused tests can expire gates.
     fn now(&self) -> Now {
         let unix_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| {
                 i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
             });
-        Now {
-            gate_ms: u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            unix_secs,
-        }
+        Now { unix_secs }
+    }
+
+    /// On tokio's clock, so paused tests can age the limiter.
+    fn uptime_ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
     fn gates(&self) -> MutexGuard<'_, GateTable> {
@@ -122,7 +120,7 @@ impl Shared {
     }
 }
 
-/// The router, with the heartbeat loop and the expiry sweep as its background tasks.
+/// The router, with one gate list poll per configured region as its background tasks.
 pub async fn start(
     config: DispatchConfig,
     broker: Broker,
@@ -130,15 +128,15 @@ pub async fn start(
 ) -> Result<HttpService<DispatchError>, DispatchError> {
     let listen = config.http.listen;
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
-    let route = broker.topic(&GATE_HEARTBEAT);
-    let subscription = broker.subscribe(&route, Delivery::Fanout).await?;
     let mut background = JoinSet::new();
-    background.spawn(heartbeat::heartbeats(
-        subscription,
-        shared.clone(),
-        shutdown.clone(),
-    ));
-    background.spawn(heartbeat::sweep(shared.clone(), shutdown));
+    for region in shared.state.regions.keys() {
+        background.spawn(gate_list::poll(
+            broker.clone(),
+            region.clone(),
+            shared.clone(),
+            shutdown.clone(),
+        ));
+    }
     Ok(HttpService {
         listen,
         router: http::router(shared),
