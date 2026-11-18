@@ -155,7 +155,11 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_panicking_handler_does_not_stop_the_world() {
-        let env = env(registry());
+        let config = RuntimeConfig {
+            panic_limit: 2,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
         let reader = spawn_reader(game_end, &env);
@@ -168,6 +172,7 @@ mod tests {
             }
         })
         .await;
+        assert_eq!(world.run(|cx| cx.stats().panics).await.unwrap(), 1);
         assert_eq!(world.run(|cx| cx.key()).await.unwrap(), big(10001));
         env.shutdown.cancel();
         within(reader).await.unwrap();

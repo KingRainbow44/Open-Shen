@@ -214,23 +214,19 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_unhandled_kind_is_dropped_without_a_response() {
         let env = env(registry());
-        let world = env.directory.get_or_start(big(1), &env);
-        world
-            .run(|cx| {
-                spawn_player(cx.world, Uid(1)).unwrap();
-            })
-            .await
-            .unwrap();
-        let mut body = Vec::new();
-        Packet::from(PlayerTimeNotify::default()).encode_base(&mut body);
-        world
-            .try_packet(inbound(1, MessageKind::PlayerTimeNotify, body))
-            .unwrap();
-        let (inputs, handled_count) = world
-            .run(|cx| (cx.stats().inputs, cx.world.resource::<Handled>().0))
-            .await
-            .unwrap();
-        assert_eq!((inputs, handled_count), (1, 0));
+        let mut link = Link::new().await;
+        let (mut gate, game_end) = link.gate(2).await;
+        let reader = spawn_reader(game_end, &env);
+        let world = in_world(&env, &gate, 7, 10001).await;
+
+        let unhandled = OutFrame::encode(&PlayerTimeNotify::default().into(), ClientSeq(1));
+        gate.send(7, &[unhandled, request(2)]);
+        let first = kind_and_seq(gate.next().await);
+        assert_eq!(first, (MessageKind::ServerTimeNotify, ClientSeq::NONE));
+        let inputs = world.run(|cx| cx.stats().inputs).await.unwrap();
+        assert_eq!(inputs, 2);
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

@@ -442,8 +442,10 @@ mod tests {
 
     #[test]
     fn a_missing_tunnel_section_is_a_config_error() {
-        let doc = ConfigDoc::from_parts("[resources]\npath = \"pack\"\n", []).unwrap();
-        assert!(load_config(&doc).is_err());
+        let text = "[game.runtime]\ntick_hz = 10\n[resources]\npath = \"pack\"\n";
+        let doc = ConfigDoc::from_parts(text, []).unwrap();
+        let error = load_config(&doc).unwrap_err();
+        assert!(error.to_string().contains("tunnel"), "{error}");
     }
 
     #[test]
