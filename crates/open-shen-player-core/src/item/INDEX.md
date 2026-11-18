@@ -23,6 +23,8 @@ paying, bag limits, the store notifies and the items save part.
     nothing from the chest is picked up.
   - [ ] **In-game:** fill the weapon bag to the soft limit, then claim a quest reward with a weapon
     and Mora; nothing reaches the bag and the whole reward arrives by mail.
+  - [ ] **In-game:** finish the born screen with a fresh account, then obtain a second Dull Blade;
+    the pickup popup does not mark it as new.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults.
 - `mod.rs`: `register`, the burst rank, `ItemClass`, `AppliedVirtual`, `classify`, the
@@ -38,4 +40,4 @@ paying, bag limits, the store notifies and the items save part.
   - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
     Mora count.
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, and `Currency` with its item ids,
-  props and not-enough retcodes.
+  props, and not-enough and exceed-limit retcodes.

@@ -265,9 +265,11 @@ pub fn grant(world: &mut World, player: Entity, items: &[ItemCount], reason: Act
 /// One piece of equipment with chosen stats (trials, admin, quest rewards with fixed props).
 pub fn grant_equipment(world: &mut World, player: Entity, item_id: ItemId, init: EquipInit,
     reason: ActionReason) -> GrantReport;
-/// Strict: `ITEM_EXCEED_LIMIT` when anything would pass a soft limit or a stack limit.
+/// Strict: an exceed code when anything would pass a soft limit, stack limit or cap; else `FAIL`
+/// for an id with no item row, Genesis or home exp.
 pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode>;
-/// Loose: `ITEM_EXCEED_LIMIT` only when a store the batch needs is already at its soft limit.
+/// Loose: `ITEM_EXCEED_LIMIT` only when a store the batch needs is already at its soft limit;
+/// `FAIL` for an id with no item row.
 pub fn check_loose(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode>;
 /// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
 pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
@@ -275,7 +277,8 @@ pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
 /// Clips each material and furniture to its `stackLimit` first; the excess is dropped.
 pub fn grant_with_stack_limit(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantReport;
-/// The count of `item` that still fits under its soft limit, stack limit or currency cap.
+/// The count of `item` that still fits under its soft limit, stack limit or currency cap; 0 for an
+/// id `check_grant` refuses.
 pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32;
 
 #[derive(Debug, Default, PartialEq)]
@@ -308,7 +311,9 @@ check at the call site; 032's transactions run the check before the pay step.
 
 `grant`, per call:
 
-1. Merge equal ids, keeping first-appearance order; drop zero counts.
+1. Merge equal ids, keeping first-appearance order; drop zero counts. A sum past the `u32` range
+   is split off and lost (`check_grant` refuses it, `check_cost` fails it, mail carries it whole).
+   A target entity with no `PlayerUid` gets nothing and an `error!`.
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
 3. A material with `useOnGain` is not stored: its core use ops run `count` times (gain avatar,
    costume, flycloak, weapon skin, trace effect, name card, profile picture, talent material; see
@@ -325,9 +330,12 @@ check at the call site; 032's transactions run the check before the pay step.
    exp from its own sources, never through `grant`.
 5. `Currency`: repays debt first, then adds; Resin is capped at `ResinRules.hard_max` and calls
    `resin::on_changed`; any other currency refuses only a `u32` overflow (official
-   `checkAddScoin`, `SCOIN_EXCEED_LIMIT` and the like), which is reported as lost. Genesis (203)
-   is lost with a `warn!`, as official `addVirtualItem` refuses Mcoin; recharge (064) adds it
-   another way.
+   `checkAddScoin`, `SCOIN_EXCEED_LIMIT` and the like), which is reported as lost. Legendary Key
+   (107) has its own official limit too (`checkAddLegendaryKey` against
+   `ConstValueExcelConfigMgr::getLegendaryKeyLimit`), whose 7.2 value is not recovered (open
+   question), so it is capped at the `u32` range until then. Genesis (203) is lost with a
+   `warn!`, as official `addVirtualItem` refuses Mcoin, and `check_grant` refuses it first, so a
+   reward holding it is mailed; recharge (064) adds it another way.
 6. `Material`, `Furniture`: added whole; a count past `stackLimit` is kept and logged, as the
    official `Material::addCount` does. A new kind past the hard kind limit is lost.
 7. `Weapon`, `Reliquary`: one entity per count (`EquipInit` defaults: level 1, promote 0,
@@ -336,12 +344,21 @@ check at the call site; 032's transactions run the check before the pay step.
    once; note any expiring material's batch (expire below).
 
 `check_grant` is all or nothing over the batch: a material past `stackLimit`, a new material or
-furniture kind past its soft kind limit, equipment past its soft count, or a currency past its
-cap (Resin's `hard_max`, the `u32` range for the rest) refuses the whole batch.
+furniture kind past its soft kind limit or equipment past its soft count refuses the whole batch
+with `ITEM_EXCEED_LIMIT`; a currency past its cap (Resin's `hard_max`, the `u32` range for the
+rest) refuses it with the currency's own code, as official `checkAddVirtualItem` passes it up
+(`Currency::exceed_limit`: `HCOIN_EXCEED_LIMIT` 626, `SCOIN_EXCEED_LIMIT` 627,
+`MCOIN_EXCEED_LIMIT` 656, `HOME_COIN_EXCEED_LIMIT` 9724, `RESIN_EXCEED_LIMIT` 661,
+`LEGENDARY_KEY_EXCEED_LIMIT` 8002, and the 7.2 `GCG_COIN_EXCEED_LIMIT` 12101 for the card game
+coin, which 3.4 lacks). An id with no item row, Genesis (203) and home exp (121) are `FAIL`, as
+official `checkAddItemBatch` ("findItemConfig failed") and `checkAddVirtualItem` answer -1; until
+017's material, furniture and reliquary rows exist, those items classify as unknown, so a batch
+holding one is refused (a reward is mailed) rather than paid for and lost.
 `check_loose` refuses only when a needed store is already at its soft limit before the grant (a
 new material kind with material kinds at the limit, any weapon with weapons at the limit, and so
 on) or a material is already at its `stackLimit`; anything less is granted whole, even past the
-soft limit. Both refusals send `CheckAddItemExceedLimitNotify { exceeded_item_list,
+soft limit. It fails an id with no item row (official `checkFrontLooseAddItemBatch` answers -1)
+and passes every virtual item, Genesis included. Both refusals send `CheckAddItemExceedLimitNotify { exceeded_item_list,
 exceeded_item_type_list, is_drop, msg_type, reason }` when the reason shows it, with `is_drop`
 true only for `check_loose`; materials with `useOnGain` are never listed. Not built: the checks
 take `&World` and the plan's `ActionReason` lacks the official per-call show flag and message
@@ -380,7 +397,10 @@ pub fn pay(world: &mut World, token: CostToken);
   worn is `EQUIP_HAS_BEEN_WEARED`; the same guid twice is `ITEM_INVALID_USE_COUNT`.
 - `pay` subtracts and despawns. Nothing runs between check and pay in one world task (032), so a
   shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
-- Emits `ItemsLost { items, reason }` once and records removals in `StoreBatch`.
+- A sum past the `u32` range is `FAIL`.
+- Emits `ItemsLost { items, reason }` once with what was actually taken (a shortfall lists the
+  count held, a missing stack nothing, and nothing taken sends no event), and records removals in
+  `StoreBatch`.
 
 ### Bag limits (`limits.rs`)
 
@@ -424,7 +444,9 @@ these. The order is the official one as far as the call sites show (store change
 `addItemBatch`, the hint from `notifyDropHint` afterwards), to verify in-game. A new avatar's
 initial weapon is the exception: official `forceAddEquipByAddAvatar` stores it with
 `emplaceItem(.., is_notify)`, which sends its own `StoreItemChangeNotify` at once, before
-`addAvatar` sends `AvatarAddNotify`; `grant_equipment` does the same and adds no hint. Equipment
+`addAvatar` sends `AvatarAddNotify`; `grant_equipment` does the same and adds no hint, but still
+records the id in `ItemHistory`, as official `triggerItemAddEvent(.., is_show_hint = 0, ..)`
+inserts into `history_item_set_`. Equipment
 in `item_list` is built by `item_proto(world, entity) -> Item` (weapon: level, exp, promote,
 `affix_map` mapping each non-zero `skillAffix` to the refinement, as official `Weapon::toClient`
 does; the `skillAffix * 10 + refinement` ids are the equip affix rows 056's props read;
@@ -968,6 +990,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   send, or take a show option with the message type and queue the notify through `StoreBatch`
   (the checks then take `&mut World`)?
 
+- Legendary Key limit: official `checkAddLegendaryKey` refuses with `LEGENDARY_KEY_EXCEED_LIMIT`
+  past `ConstValueExcelConfigMgr::getLegendaryKeyLimit()`, but the 7.2 client's const values hold
+  no such constant. Which value is it (a `[game.player.bag]` setting, an overlay entry)? Until
+  answered, Legendary Key is capped at the `u32` range only.
+
 ## Progress
 
 - [11-17-2026] (22:01:52) 069 knock-on: the tribe exp items 319 to 324 are
@@ -1026,3 +1053,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `add_exp` and 056's avatar exp exist; resin grants and payments skip `resin::on_changed`,
   which 054 has not built. The initial weapon's store change still precedes `AvatarAddNotify`.
   In-game checks recorded unticked in `src/item/INDEX.md`.
+- [11-18-2026] (15:07:39) Review fixes, official 3.4, written into the design above: `check_grant`
+  fails an unclassified id, Genesis and home exp, and `check_loose` an unclassified id (`FAIL`),
+  so `grant_or_mail` mails them and `room_for` answers 0; this replaces the earlier pick that let
+  Genesis pass. A currency past its cap answers `Currency::exceed_limit` instead of
+  `ITEM_EXCEED_LIMIT`. `merge` splits a sum past `u32` off: lost by `grant`, refused by the checks,
+  mailed whole. `ItemsLost` lists what `pay` took. `grant` returns nothing for an entity with no
+  `PlayerUid`. `grant_equipment` records the initial weapon in `ItemHistory`. Not built: the
+  Legendary Key limit, whose 7.2 value is not recovered (open question).
