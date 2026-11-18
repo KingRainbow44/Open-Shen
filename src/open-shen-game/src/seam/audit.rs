@@ -120,11 +120,11 @@ impl Queue {
         }
     }
 
-    /// Official 3.4 prefixes these with `hk4e_`; ours go to the operator's own service.
+    /// Official 3.4's keys; the born nickname has no official queue.
     fn key(self) -> &'static str {
         match self {
-            Self::Nickname => "nickname",
-            Self::Signature => "signature",
+            Self::Nickname => "hk4e_nickname",
+            Self::Signature => "hk4e_signature",
             Self::BornNickname => "born_nickname",
         }
     }
@@ -349,7 +349,7 @@ mod tests {
             "lang": "en",
             "region": "dev",
             "uid": 10001,
-            "queue_key": "nickname",
+            "queue_key": "hk4e_nickname",
             "audit_field_list": [
                 { "name": "nickname", "segment_list": [
                     { "type": "text", "content": "Lumine", "auto_pass_time": 1_795_003_200u32 }
@@ -377,7 +377,7 @@ mod tests {
     #[test]
     fn a_signature_body_names_the_nickname_as_the_other_field() {
         let json = serde_json::to_value(body(&request(Queue::Signature))).unwrap();
-        assert_eq!(json["queue_key"], "signature");
+        assert_eq!(json["queue_key"], "hk4e_signature");
         assert_eq!(json["audit_field_list"][0]["name"], "signature");
         assert_eq!(json["audit_field_list"][3]["name"], "nickname");
     }
