@@ -125,8 +125,9 @@ src/open-shen-sdk/
   src/audit.rs              Audit, AuditEntry
   src/broker.rs             serving G.sdk.*, AccountChangedNotify, SettingChangedNotify
   src/http/mod.rs           health, the GET /healthz router
-  src/http/client_ip.rs     ProxyRange, client_ip
-  src/http/register.rs      GET and POST /account/register, RegisterLimiter
+  src/http/register.rs      GET and POST /account/register, 5 per address an hour
+crates/open-shen-bootstrap/src/client_ip.rs   HttpConfig, ProxyRange, client_ip (shared with 025)
+crates/open-shen-bootstrap/src/limiter.rs     AddressLimiter, per_host (shared with 025)
   src/http/turnstile.rs     Turnstile, TurnstileError
   src/http/*                024
 crates/open-shen-transport/proto/sdk.proto
@@ -192,7 +193,7 @@ pub struct SdkConfig {
     pub audit_keep_days: u32,
     pub turnstile: Option<TurnstileConfig>,
     // 024's keys: country, geoip, static_dir, announcements, gacha_history_days
-    pub http: SdkHttpConfig,
+    pub http: HttpConfig,                       // bootstrap's, the same `[*.http]` dispatch reads
     pub database: DatabaseConfig,
 }
 
@@ -203,13 +204,14 @@ pub struct TurnstileConfig {
     pub secret_file: PathBuf,       // the file's text minus one trailing `\n`, then one `\r`
 }
 
+// open-shen-bootstrap/src/client_ip.rs, feature `http`: sdk and dispatch (025) share it.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SdkHttpConfig {
+pub struct HttpConfig {
     pub listen: SocketAddr,
     #[serde(default)]
     pub trusted_proxies: Vec<ProxyRange>,       // an address or a CIDR range, from text
-    #[serde(default = "defaults::trusted_proxy_count")]
+    #[serde(default = "one")]
     pub trusted_proxy_count: NonZeroU32,        // 1
     #[serde(default)]
     pub trust_cf_connecting_ip: bool,
@@ -239,7 +241,7 @@ empty after one trailing `\n` and then one `\r` are trimmed (012's hub secret tr
 is neither an address nor a CIDR range, or when `trusted_proxy_count` is 0. Cloudflare's
 published test keys (always pass) serve development.
 
-### Client address (`http/client_ip.rs`)
+### Client address (`open-shen-bootstrap/src/client_ip.rs`)
 
 The address every limiter, Turnstile's `remoteip` and 024's GeoIP lookup use (human order):
 
@@ -265,7 +267,18 @@ on. A trusted entry written IPv4-mapped (`::ffff:10.0.0.2`) never matches; write
 ```rust
 pub struct ProxyRange(IpNet);       // serde from "10.0.0.2" or "173.245.48.0/20"
 
-pub(crate) fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr;
+impl HttpConfig {
+    pub fn client_ip(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr;
+    /// The peer is in `trusted_proxies`; dispatch reads `X-Forwarded-Proto` and `-Host` only then.
+    pub fn trusts(&self, peer: IpAddr) -> bool;
+}
+```
+
+The helper lives in `open-shen-bootstrap` beside `serve_http` (human: one helper and one config
+shape for sdk and dispatch), behind its `http` feature, which adds `ipnet`. 001 lists bootstrap
+as depending on transport only, and no new workspace crate is needed for it.
+
+```rust
 ```
 
 ### Health (`http/mod.rs`)
@@ -895,12 +908,19 @@ pub struct RegisterForm {
     pub turnstile: String,
 }
 
-pub struct RegisterLimiter { recent: Mutex<HashMap<IpAddr, VecDeque<UnixMillis>>> } // std lock
-
-impl RegisterLimiter {
-    /// At most 5 attempts per address per hour (agent); prunes entries older than an hour.
-    pub fn admit(&self, ip: IpAddr, now: UnixMillis) -> bool;
+// open-shen-bootstrap/src/limiter.rs, shared with 025's `GET /query_cur_region` limit.
+pub struct AddressLimiter {
+    limit: usize,
+    window_ms: u64,
+    recent: Mutex<HashMap<IpAddr, VecDeque<u64>>>,   // std lock
 }
+
+impl AddressLimiter {
+    pub fn new(limit: NonZeroU32, window: Duration) -> Self;
+    /// Counts the attempt when admitted, IPv6 per /64; prunes entries older than the window.
+    pub fn admit(&self, ip: IpAddr, now_ms: u64) -> bool;
+}
+// Register holds AddressLimiter::new(5, one hour) (agent) and passes `UnixMillis::now().0`.
 ```
 
 - With `registration = "closed"` both routes answer 404, so a closed server shows nothing.
@@ -1059,16 +1079,19 @@ Unit tests:
   `token_parse_rejects_anything_but_32_alphanumerics`,
   `the_stored_hash_is_the_lowercase_hex_sha256_of_the_secret`.
 - Permission matching tests belong to `003_TYPES`.
-- `register.rs`: `the_limiter_admits_five_attempts_per_address_per_hour`,
-  `the_limiter_forgets_attempts_older_than_an_hour`,
-  `the_message_placeholder_is_html_escaped`, `the_site_key_placeholder_is_html_escaped`.
+- `register.rs`: `the_message_placeholder_is_html_escaped`,
+  `the_site_key_placeholder_is_html_escaped`.
+- `limiter.rs` in `open-shen-bootstrap`: `the_limiter_admits_its_limit_per_address_per_window`,
+  `the_limiter_forgets_attempts_older_than_the_window`,
+  `ipv6_addresses_in_one_slash_64_share_the_limit`.
 - `limiter.rs`: `an_address_is_refused_after_its_failure_limit_until_the_window_passes`,
   `an_account_is_refused_after_five_failures_in_fifteen_minutes`,
   `a_successful_login_clears_the_account_failures`,
   `ipv6_addresses_in_one_slash_64_share_a_counter`, `prune_drops_keys_outside_the_window`.
 - `turnstile.rs`: `a_success_reply_passes`, `a_failure_reply_carries_the_error_codes`,
   `a_reply_that_is_not_json_is_unreachable`, `an_empty_or_oversized_token_is_missing`.
-- `client_ip.rs`: `proxy_ranges_take_an_address_or_a_cidr_range`,
+- `client_ip.rs` (in `open-shen-bootstrap`): `proxy_ranges_take_an_address_or_a_cidr_range`,
+  `only_a_peer_inside_a_trusted_range_is_a_proxy`,
   `forwarding_headers_from_an_untrusted_peer_are_ignored`,
   `cloudflare_connecting_ip_wins_from_a_trusted_proxy`,
   `the_forwarded_hop_is_counted_from_the_right`, `forwarded_for_lines_are_read_as_one_list`,
@@ -1200,6 +1223,8 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   `pub(crate)`.
 - [x] Token inserts re-check standing; ban and delete send their change even when revoking fails;
   race test first.
+- [x] `client_ip` and the `[sdk.http]` struct moved to `open-shen-bootstrap` as `HttpConfig`,
+  the registration limiter as `AddressLimiter` (025's question 4).
 - [ ] `run` merges `health()`; `start` leaves it out (with `start`).
 - [ ] Full gate from `rust.md`.
 
@@ -1302,3 +1327,11 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   trim. 035 still has to map ban's `FAIL` to `InvalidArgument` and read `AccountRsp.reason`. Not
   ticked: the plan's full gate task, which stays open until the broker tasks land (progress of
   11-16-2026). Gate passed on this branch.
+- [11-17-2026] (20:37:31) From 025's branch, on the human's answer to 025's question 4: one client
+  address helper and one config shape for sdk and dispatch. `http/client_ip.rs` moved to
+  `open-shen-bootstrap/src/client_ip.rs`, where `serve_http` lives; `SdkHttpConfig` became
+  bootstrap's `HttpConfig` (same keys, still `[sdk.http]`), gaining `trusts` for dispatch's
+  forwarded origin. `RegisterLimiter` and `per_host` moved to `open-shen-bootstrap/src/limiter.rs`
+  as `AddressLimiter` (limit and window given, time as `now_ms`), which dispatch reuses; the
+  login limiter now takes `per_host` from there. No behaviour change in sdk; its tests moved with
+  the code.
