@@ -41,3 +41,5 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
   - [ ] **In-game:** while logged in, block the client's UDP traffic for 40 s (firewall rule) and
     restore it; the gate closes the session as `Idle` after 30 s and the client reports a
     disconnect.
+  - [ ] **In-game:** with `evict_oldest_pending` on and `max_pending_sessions` at a small value,
+    flood the gate with spoofed connects and log in; the client still gets in and stays connected.
