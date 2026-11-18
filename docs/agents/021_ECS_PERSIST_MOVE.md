@@ -459,9 +459,10 @@ as it was.
    only when a link resolves) breaks the claim rule above: the object is despawned with a `warn!`
    naming the linking tag, even while a part is not loaded, and the plugin author fixes that
    `load`. Objects a `load` parented under it, directly or through non-object entities, are
-   moved back under the root (`ChildOf(root)`) before it is despawned, and then follow the rules above as any other object: kept when
-   claimed, `Disabled` while their part is not loaded, and saved as usual (human). Each such
-   linked object goes into `cursor.gone`, so `SaveCx::guid_of` still gives
+   moved back under the root (`ChildOf(root)`) before it is despawned, and then follow the rules
+   above as any other object: kept when claimed, `Disabled` while their part is not loaded, and
+   saved as usual (human). Each such linked object goes into `cursor.gone`, so
+   `SaveCx::guid_of` still gives
    the guid the stale link holds and the save does not fail; the stale `Entity` stays in the
    linking tag's component, and every later login restarts and warns the same way until the
    `load` is fixed. An object only `object` mentioned is not in `gone`, so a reference to one

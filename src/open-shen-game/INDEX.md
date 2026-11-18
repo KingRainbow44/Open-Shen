@@ -37,8 +37,8 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and
     monsters ahead appear as they come in range (the vision table is preset).
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts
-    with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still
-    shows trees, chests and monsters as they come in range.
+    with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise
+    still shows trees, chests and monsters as they come in range.
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
     the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
     back while it swims inside.
