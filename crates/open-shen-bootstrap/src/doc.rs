@@ -173,6 +173,33 @@ impl ConfigDoc {
             .any(|key| within(path, key) || within(key, path))
     }
 
+    /// Replaces the value at the dotted `path`, creating missing tables; returns the old value.
+    pub fn set(
+        &mut self,
+        path: &str,
+        value: impl Into<Value>,
+    ) -> Result<Option<Value>, ConfigError> {
+        let segments: Vec<&str> = path.split('.').collect();
+        let (last, parents) = segments
+            .split_last()
+            .expect("split always yields a segment");
+        let mut table = &mut self.root;
+        for (depth, segment) in parents.iter().enumerate() {
+            let child = table
+                .entry(*segment)
+                .or_insert_with(|| Value::Table(Table::new()));
+            let Value::Table(child) = child else {
+                let at = segments[..=depth].join(".");
+                return Err(ConfigError::Section {
+                    path: path.into(),
+                    source: toml::de::Error::custom(format!("`{at}` is a value, not a table")),
+                });
+            };
+            table = child;
+        }
+        Ok(table.insert((*last).to_owned(), value.into()))
+    }
+
     /// A value where a table belongs is an error, so a malformed parent can't pass as absent.
     fn lookup(&self, path: &str) -> Result<Option<&Value>, ConfigError> {
         let segments: Vec<&str> = path.split('.').collect();
@@ -336,6 +363,31 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("unknown field `max_splits`"), "{error}");
+    }
+
+    #[test]
+    fn set_replaces_a_value_and_creates_missing_tables() {
+        let mut doc =
+            ConfigDoc::from_parts("[game.tunnel]\nlisten = \"tcp:0.0.0.0:1\"\n", no_env()).unwrap();
+        let old = doc.set("game.tunnel.listen", "mem").unwrap();
+        assert_eq!(old, Some(Value::from("tcp:0.0.0.0:1")));
+        assert_eq!(
+            doc.set("dbgate.database.url", "sqlite::memory:").unwrap(),
+            None
+        );
+        assert!(doc.has("dbgate.database.url"));
+        let tunnel: Table = doc.section("game.tunnel").unwrap();
+        assert_eq!(tunnel.get("listen"), Some(&Value::from("mem")));
+    }
+
+    #[test]
+    fn set_through_a_value_is_a_section_error() {
+        let mut doc = ConfigDoc::from_parts("[game]\ntunnel = 5\n", no_env()).unwrap();
+        let error = doc.set("game.tunnel.listen", "mem").unwrap_err();
+        assert!(
+            matches!(&error, ConfigError::Section { path, .. } if path == "game.tunnel.listen"),
+            "{error}"
+        );
     }
 
     #[test]
