@@ -21,8 +21,6 @@ pub enum SceneError {
     WorldFull,
     #[error("{0} is not a player entity in a scene")]
     NotInScene(Entity),
-    #[error("game time is locked")]
-    GameTimeLocked,
     #[error("game time {game_time} plus {extra_days} days is out of range")]
     GameTimeOutOfRange { game_time: u32, extra_days: u32 },
     #[error("{0} does not own the scene it is in")]

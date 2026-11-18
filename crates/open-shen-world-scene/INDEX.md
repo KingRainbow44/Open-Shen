@@ -133,8 +133,8 @@ and its speed check, game time and the two save parts.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify`, `PlayerEnterSceneInfoNotify`,
   `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
-- `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
-  `ChangeGameTimeReq`, the hour timer and the 10 s time sync.
+- `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time` and
+  `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync.
   - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
 - `src/weather.rs`: `WeatherLock` and `lock_weather`.
