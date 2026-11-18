@@ -190,8 +190,10 @@ pub struct GameSections {
     pub mail: MailSection,               // [game.mail] -> MailSettings, 065, added later
 }
 
-/// Reads `[game]` (needs `[game.tunnel]`) and `[resources]`; checks `tick_hz` in 1..=60 and a
-/// non-zero `inbox_capacity`, `idle_unload_ms`, `panic_limit`, `max_signals` and `max_rounds`.
+/// Reads `[game]` (needs `[game.tunnel]`) and `[resources]`; checks `tick_hz` in 1..=60, an
+/// `inbox_capacity` in 1..=`Semaphore::MAX_PERMITS` (above it `mpsc::channel` panics) and a
+/// non-zero `idle_unload_ms`, `home_idle_unload_ms`, `panic_limit`, `panic_window_ms`,
+/// `max_signals` and `max_rounds`.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError>;
 ```
 
@@ -325,7 +327,8 @@ Every server exposes `/metrics` through the bootstrap crate (human, this plan's 
 Prometheus recorder before `run`. Until 022's `GameBuilder` exists, its `run` builds
 `GameServer::new` over an empty `Registrar`.
 
-`run`: `broker.serve_ping`; on `spawn_blocking`, `PackDir::open(&config.resources)` once (a
+`run`: `broker.serve_ping` (first, by 022 rule 1: the ping answers while the pack loads, and a
+failing load ends `run` with its error, which stops the ping); on `spawn_blocking`, `PackDir::open(&config.resources)` once (a
 directory or a `.zip`, 016) and `ResourcePack::load_from(&pack, &Area::ALL)`, then
 `open_shen_lua::ScriptCache::preload(pack.read_scripts()?)` on a second `spawn_blocking` (019;
 one cache per process, shared by every world task); build the `WorldPreset` and `RuntimeEnv`
@@ -362,7 +365,8 @@ impl WorldHandle {
     pub fn id(&self) -> WorldTaskId;
     pub fn is_stopped(&self) -> bool;
     pub fn try_packet(&self, packet: InboundPacket) -> Result<(), InboundError>;
-    /// Sends `WorldInput::Shutdown`; a world that already stopped is left alone.
+    /// Marks the world stopping, so `get_or_start` starts a fresh one, then sends
+    /// `WorldInput::Shutdown`; a world that already stopped is left alone.
     pub async fn shutdown(&self);
     /// Runs `f` on the world task, then settles and flushes like any other input.
     pub async fn run<T: Send + 'static>(
@@ -378,7 +382,8 @@ pub struct WorldDirectory {
 }
 
 impl WorldDirectory {
-    /// Returns the live task for `key`, or spawns one; a closed handle is replaced.
+    /// Returns the live task for `key`, or spawns one; a closed or stopping handle is replaced.
+    /// Handing a world out restarts its idle window.
     pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle;
     pub fn get(&self, key: WorldKey) -> Option<WorldHandle>;
     pub fn len(&self) -> usize;
@@ -557,7 +562,8 @@ pub fn defer(world: &mut World, f: impl FnOnce(&mut WorldCx) + Send + 'static);
 ```
 
 `defer` pushes onto a `Deferred` world resource that the task drains, in push order, after each
-flush; a deferred closure that defers again runs in the same drain. Handlers use it to leave the
+flush; a deferred closure that defers again runs in the same drain, and the drain stops once the
+world is `Stopping` (a deferred call reaching the panic limit). Handlers use it to leave the
 world (logout, 031) or to start async work, which the closure spawns through its owner (036's
 `ServerCalls`, 033's transfer driver) and which comes back with `WorldHandle::run`.
 
@@ -594,6 +600,14 @@ Until 031 lands, `Stopping` kicks every attached session (`ServerShutdown` on pr
 `get_or_start` sees the handle as stopped and starts a fresh task instead of handing it out; a
 call that still lands in the closed inbox answers `WorldError::Gone` (agent).
 
+The idle unload decides and unlists under the directory lock, the lock `get_or_start` and `get`
+hand worlds out under, and each hand-out stamps the entry. A world handed out after its idle
+window began restarts the window from that stamp instead of stopping, so a caller that got the
+handle a moment before the deadline still lands its call (agent). Only a caller that holds a
+handle for a whole idle window before sending can still get `Gone`. `WorldHandle::shutdown`
+marks the handle stopping before it queues `Shutdown`, so from then on `get_or_start` starts a
+fresh world for the key while the old one finishes (agent).
+
 `Sleeping` runs no tick schedule and fires no timers; only inputs wake it. A world with no players
 has nobody to send to and no player clock to advance, so nothing is lost; wall timers that came due
 fire on the first wake after, once each (020 repeat rule). Leaving a `Big` world empty normally
@@ -604,14 +618,17 @@ running; every other kind waits `idle_unload_ms`.
 
 The loop, one `tokio::select!` with `biased;` in this order:
 
-1. `env.shutdown.cancelled()`, then `Stopping`.
+1. `env.shutdown.cancelled()`: close the inbox, run what is already queued (bounded by the inbox
+   capacity) so the last moves, logouts and leaves land before the kicks and 031's save, then
+   `Stopping` (agent).
 2. `sleep_until(next timer deadline)`, if `Running` and a deadline exists: timer wake.
 3. `tick.tick()`, if `Running`: tick wake. `interval(1 s / tick_hz)` with
    `MissedTickBehavior::Delay`, so a slow tick shifts the next one instead of bursting. After the
    tick, the inputs queued at that moment run, at most that many: a tick that overran its period
    is due again at once and would otherwise win every turn and starve the inbox (agent).
 4. `sleep_until(since + idle_unload(key.kind))`, if `Sleeping`: `Stopping`, unless an input is
-   already queued; that input runs and the deadline comes round again (agent).
+   already queued or the world was handed out since `since`; a queued input runs, a hand-out
+   moves `since` to it, and the deadline comes round again (agent).
 5. `rx.recv()`: input wake; `None` means every handle dropped, then `Stopping`.
 
 Timers and ticks come before inputs so a packet flood cannot starve them; inputs cannot starve
@@ -835,6 +852,9 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_guard_trip_is_counted_and_the_world_keeps_running`,
   `a_tick_that_overruns_its_period_still_lets_inputs_through`,
   `a_call_queued_at_the_unload_deadline_is_answered`,
+  `a_world_handed_out_before_its_unload_deadline_takes_the_call`,
+  `inputs_queued_before_process_shutdown_run_before_the_world_stops`,
+  `a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls`,
   `a_closure_deferred_by_a_panicking_call_never_runs`.
 - `runtime/guard.rs`: `a_panicking_handler_does_not_stop_the_world`,
   `signals_left_by_a_panic_are_cleared`, `the_tick_schedule_runs_every_system_after_a_panic`,
@@ -856,7 +876,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_stopped_world_is_replaced_by_a_fresh_task`,
   `a_new_world_holds_the_registry_and_the_pack`,
   `a_stopping_task_does_not_remove_its_successor_entry`, `a_call_on_a_stopped_world_is_gone`,
-  `a_world_whose_init_panics_stops_without_failing_the_caller`.
+  `a_world_whose_init_panics_stops_without_failing_the_caller`,
+  `get_or_start_starts_a_fresh_world_once_shutdown_is_requested`.
 - `runtime/config.rs`: `no_profile_sets_panic_abort` (reads the root `Cargo.toml`),
   `an_empty_runtime_section_loads_the_defaults`, `an_unknown_runtime_key_is_rejected`.
 - `config.rs`: `a_game_table_with_only_the_tunnel_loads_every_section_default`,
@@ -868,6 +889,7 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `half_remote_level_reads_a_vision_level_script_name`,
   `the_home_pools_default_to_astaps_resource_rows`, `a_bag_override_replaces_only_its_own_store`,
   `a_zero_unload_delay_panic_limit_or_settle_limit_is_a_config_error`,
+  `an_inbox_capacity_above_the_channel_limit_is_a_config_error`,
   `the_coop_section_defaults_to_the_official_windows`,
   `the_team_section_defaults_to_four_presets_of_twenty_teams`,
   `the_sections_of_unbuilt_owners_load_only_while_empty`.
@@ -884,9 +906,10 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
 
 The in-process tunnel pair is a game `TunnelListener` on `listen = "mem"` and a gate
 `TunnelConnector` on one `InProcessBus` (`runtime/testing.rs`); two `Link`s give two tunnels
-from the same gate id without the listener replacing the first. The full-inbox test runs on real
-time over four workers, since the world it blocks holds one of them, and so does the overrun
-tick test, whose tick blocks its worker past the period.
+from the same gate id without the listener replacing the first. The full-inbox test routes its
+session to a test-only handle whose inbox nobody reads, so it fills on paused time. The overrun
+tick test alone runs on real time over four workers: its tick has to block its worker past the
+period, and paused time cannot pass inside a synchronous system.
 
 In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime/INDEX.md`:
 
@@ -1003,3 +1026,11 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   the full-inbox kick hits the session whose frame found it full, and `Gone` drops the frame
   without a kick. A listener ending on its own needs no error: the bootstrap already exits
   non-zero when `run` returns `Ok` before shutdown. Open questions 2 to 5 added.
+- [11-18-2026] (00:04:47) Second review fixes: the idle unload decides and unlists under the
+  directory lock, and a hand-out restarts the idle window; `WorldHandle::shutdown` marks the world
+  stopping so `get_or_start` starts a fresh one; process shutdown runs the inputs already queued
+  before the kicks; the deferred drain stops once the world is `Stopping`; `home_idle_unload_ms`
+  and `panic_window_ms` of 0 and an `inbox_capacity` above `Semaphore::MAX_PERMITS` are refused;
+  the full-inbox test runs on paused time. Kept by the plan: the ping starts before the pack load
+  (022 rule 1), `RuntimeClock` reads the Unix time once and then follows the monotonic clock, and
+  `Gone` drops a frame without a kick.
