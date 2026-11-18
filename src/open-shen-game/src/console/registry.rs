@@ -41,10 +41,12 @@ impl CommandRegistry {
         Some(&self.specs[*index])
     }
 
+    /// By name only, in any case: an alias here may be another game's name for its own command.
     pub fn custom(&self, name: &str) -> Option<CustomExec> {
-        match self.get(name)?.kind {
-            SpecKind::Custom(exec) => Some(exec),
-            SpecKind::Builtin(_) => None,
+        let spec = self.get(name)?;
+        match spec.kind {
+            SpecKind::Custom(exec) if spec.name == name.to_ascii_lowercase() => Some(exec),
+            _ => None,
         }
     }
 
@@ -211,9 +213,12 @@ mod tests {
     }
 
     #[test]
-    fn a_custom_command_runs_its_registered_function_by_any_name() {
+    fn a_custom_command_runs_by_its_name_in_any_case_but_never_by_alias() {
         let registry = CommandRegistry::new(vec![
-            custom("rain", TargetRule::Online),
+            CommandSpec {
+                aliases: &["drizzle"],
+                ..custom("rain", TargetRule::Online)
+            },
             spec("give", &[], "command.give"),
         ])
         .unwrap();
@@ -226,6 +231,7 @@ mod tests {
             exec(&mut world, player, &[]),
             Ok(vec!["raining".to_owned()])
         );
+        assert!(registry.custom("drizzle").is_none());
         assert!(registry.custom("give").is_none());
         assert!(registry.custom("snow").is_none());
     }
