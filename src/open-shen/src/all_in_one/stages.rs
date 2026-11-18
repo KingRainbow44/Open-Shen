@@ -27,7 +27,7 @@ pub enum Stage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShutdownBudget {
     pub total: Duration,
-    /// The game's `save_drain_timeout_ms`, or zero when the process runs no game.
+    /// The game's `save_drain_timeout_ms` and a margin, or zero when the process runs no game.
     pub world_reserve: Duration,
 }
 

@@ -39,6 +39,8 @@ const READY_TIMEOUT: Duration = Duration::from_secs(5);
 /// The game answers its ping only once its pack is loaded.
 const WORLD_READY_TIMEOUT: Duration = Duration::from_secs(60);
 const PING_RETRY: Duration = Duration::from_millis(100);
+/// Room in `World` for the game's world stops before its save drain and `presence.stop` after.
+const WORLD_STOP_MARGIN: Duration = Duration::from_secs(10);
 /// Relative to the working directory, as every role's default SQLite file is.
 const DATA_DIR: &str = "data";
 const MEM_TUNNEL: &str = "mem";
@@ -262,7 +264,9 @@ fn shutdown_budget(common: &CommonConfig, servers: &[LoadedServer]) -> ShutdownB
     let world_reserve = servers
         .iter()
         .find_map(|server| match &server.config {
-            ServerConfig::Game(game) => Some(game.game.login_save.save_drain_timeout()),
+            ServerConfig::Game(game) => {
+                Some(game.game.login_save.save_drain_timeout() + WORLD_STOP_MARGIN)
+            }
             _ => None,
         })
         .unwrap_or_default();
@@ -1148,7 +1152,7 @@ mod tests {
         let (common, servers) = configure(&mut example).unwrap();
         let budget = ShutdownBudget {
             total: Duration::from_secs(90),
-            world_reserve: Duration::from_secs(45),
+            world_reserve: Duration::from_secs(55),
         };
         assert_eq!(shutdown_budget(&common, &servers), budget);
 
