@@ -103,6 +103,8 @@ pub struct Sample {
 pub struct SpeedSamples {
     pub wall: Sample,
     pub scene: Sample,
+    /// A move in another scene starts fresh samples (official `Scene::playerEnter`).
+    pub taken_in: Option<Entity>,
 }
 
 /// Pure: the planar speed in metres per second when it is over the fastest type's limit.
@@ -344,7 +346,11 @@ fn check_speed(
     let mut samples = world
         .get::<SpeedSamples>(ctx.player)
         .copied()
-        .unwrap_or_default();
+        .filter(|samples| samples.taken_in == Some(ctx.scene))
+        .unwrap_or(SpeedSamples {
+            taken_in: Some(ctx.scene),
+            ..SpeedSamples::default()
+        });
     let move_type = match speed_step(state) {
         SpeedStep::Reset => {
             world.entity_mut(ctx.player).remove::<SpeedSamples>();
@@ -704,6 +710,24 @@ mod tests {
             .world
             .entity_mut(avatar)
             .insert(Transform { pos: far, rot });
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_move_in_another_scene_starts_fresh_samples() {
+        let mut harness = enforcing();
+        let (avatar, far) = fast_owner(&mut harness);
+        let player = harness.player(harness.owner);
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let id = EntityId::new(EntityCategory::Avatar, 1).unwrap();
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(InScene { scene: dungeon, id });
+        harness.join(player, dungeon);
+
         harness.walk(harness.owner, avatar, far, MotionState::RUN);
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
         assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
