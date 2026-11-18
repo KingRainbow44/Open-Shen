@@ -6,6 +6,7 @@ use open_shen_types::ItemId;
 use tracing::warn;
 
 use crate::basic::guid::next_guid;
+use crate::basic::props::{PlayerProp, prop};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Weapon {
@@ -52,8 +53,9 @@ pub enum ItemError {
     Id(#[from] IdError),
 }
 
-/// The `initialLockState` that locks a weapon when it is created.
+// `initialLockState` values of official `Equip::init`.
 const LOCKED_AT_CREATE: u32 = 1;
+const LOCKED_UNLESS_AUTO_UNLOCK: u32 = 2;
 
 pub(super) fn spawn_equipment(
     world: &mut World,
@@ -81,7 +83,14 @@ pub(super) fn spawn_equipment(
         promote_level,
         refinement,
     };
-    let lock = if row.initial_lock_state == LOCKED_AT_CREATE {
+    let locked = match row.initial_lock_state {
+        LOCKED_AT_CREATE => true,
+        LOCKED_UNLESS_AUTO_UNLOCK => {
+            prop(world, player, PlayerProp::IsAutoUnlockSpecificEquip) == 0
+        }
+        _ => false,
+    };
+    let lock = if locked {
         EquipLock::Locked
     } else {
         EquipLock::Unlocked
@@ -138,7 +147,8 @@ pub(super) fn write_summaries(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, UID};
+    use crate::basic::props::set_prop;
+    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, FAVONIUS_SWORD, Harness, UID};
     use open_shen_types::Guid;
 
     #[test]
@@ -178,6 +188,19 @@ mod tests {
         let entity = spawn_equipment(&mut harness.world, player, AQUILA_FAVONIA, init).unwrap();
         let lock = harness.world.get::<EquipLock>(entity);
         assert_eq!(lock, Some(&EquipLock::Locked));
+    }
+
+    #[test]
+    fn a_lock_state_two_weapon_starts_locked_unless_the_player_auto_unlocks() {
+        for (auto_unlock, lock) in [(0, EquipLock::Locked), (1, EquipLock::Unlocked)] {
+            let mut harness = Harness::spawned();
+            let player = harness.player;
+            let prop = PlayerProp::IsAutoUnlockSpecificEquip;
+            set_prop(&mut harness.world, player, prop, auto_unlock);
+            let init = EquipInit::NEW_WEAPON;
+            let entity = spawn_equipment(&mut harness.world, player, FAVONIUS_SWORD, init).unwrap();
+            assert_eq!(harness.world.get::<EquipLock>(entity), Some(&lock));
+        }
     }
 
     #[test]

@@ -34,6 +34,8 @@ pub(crate) const TRAVELER_HP: f32 = 911.791;
 pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 /// The 7.2 Aquila Favonia: one skill affix, starts locked.
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
+/// The 7.2 Favonius Sword: `initialLockState` 2.
+pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
 
 #[derive(Resource, Default)]
 struct EventLog(Vec<PlayerEventKind>);
@@ -199,7 +201,7 @@ fn curve_row(curves: &[&str]) -> AvatarCurveRow {
     }
 }
 
-/// 7.2's Dull Blade and Aquila Favonia at level 1.
+/// 7.2's Dull Blade, Aquila Favonia and Favonius Sword at level 1.
 fn weapon_tables() -> WeaponTables {
     let attack = |init_value, grow_curve: &str| WeaponProp {
         prop_type: FightProp::BaseAttack,
@@ -223,12 +225,20 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 1,
         ..Default::default()
     };
+    let favonius = WeaponRow {
+        id: FAVONIUS_SWORD,
+        rank_level: 4,
+        weapon_promote_id: 11401,
+        skill_affix: vec![111_401, 0],
+        initial_lock_state: 2,
+        ..Default::default()
+    };
     let promote = |weapon_promote_id| WeaponPromoteRow {
         weapon_promote_id,
         ..Default::default()
     };
     WeaponTables {
-        weapons: Table::from_rows("weapons", vec![dull_blade, aquila]).unwrap(),
+        weapons: Table::from_rows("weapons", vec![dull_blade, aquila, favonius]).unwrap(),
         curves: Table::from_rows(
             "weapon curves",
             vec![curve_row(&[
@@ -237,7 +247,10 @@ fn weapon_tables() -> WeaponTables {
             ])],
         )
         .unwrap(),
-        promotes: MultiTable::from_rows("weapon promotes", vec![promote(11101), promote(11501)]),
+        promotes: MultiTable::from_rows(
+            "weapon promotes",
+            vec![promote(11101), promote(11401), promote(11501)],
+        ),
     }
 }
 
