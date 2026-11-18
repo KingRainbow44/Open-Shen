@@ -97,7 +97,9 @@ The core `open-shen-script` depends on `open-shen-lua`, `open-shen-ecs`, `open-s
 features. It holds the binding layer, the catalogue and stubs, the executors, `ExecuteGroupLua`,
 and the classes those crates provide: log, the stateless client notifies, group, region,
 challenge (046, 047), scene, player (the world-side player functions and `GetPlayerItemNum`) and
-entity.
+entity. A dependency is added with the first binding that calls it: stage 1 needs `open-shen-lua`,
+`open-shen-ecs`, `open-shen-proto`, `open-shen-types`, `open-shen-world-scene` and
+`open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
 Every other provider crate Lua reaches has its own binding crate, which depends on the core and
 that provider only:
@@ -122,10 +124,11 @@ public binding API:
 
 ```rust
 // open-shen-script, the API every binding crate builds on
-pub use bind::{bind, FnClass, Ret};
+pub use bind::{bind, Ret};
 pub use cx::ScriptCx;
 pub use error::ScriptError;
-pub use frame::{current_frame, CallFrame};
+pub use frame::{current_frame, CallFrame, CallStack, FrameSource};
+pub mod catalogue;   // CATALOGUE, entry, FnClass, Origin, Milestone, Fallback
 /// The `ScriptLib` global the core's installer created.
 pub fn script_lib(lua: &Lua) -> mlua::Result<Table>;
 ```
@@ -133,8 +136,9 @@ pub fn script_lib(lua: &Lua) -> mlua::Result<Table>;
 Entity-class functions that read gadget or monster state (`GetGadgetIdByEntityId`,
 `GetMonsterIdByEntityId`, the gadget and monster HP functions) live in
 `open-shen-script-world-gadget` with their provider; the rest of the class is in the core.
-Binding a name that is already bound fails the install naming it, since two crates claiming one
-function is a wiring bug. A `ScriptLib` name whose binding crate is compiled out binds the
+Binding a name that is already bound, or a name `CATALOGUE` lacks, fails the install naming it,
+since two crates claiming one function, or a binding the catalogue does not know, is a wiring bug;
+the catalogue already holds each name's class, so `bind` takes none. A `ScriptLib` name whose binding crate is compiled out binds the
 unimplemented stub below (logged once, the entry's fallback, 0 for status functions), exactly like
 a name nobody has bound, so a build without, say, homes still runs every scene script. A provider
 Lua reaches beyond these gets its own binding crate and facade feature (001, 022) when its first
@@ -181,6 +185,10 @@ Sources, extracted for this plan:
   98.05 percent of calls and Grasscutter's 155 cover 97.85 percent; the top 100 below cover 98.81
   percent.
 
+`registerLib` also binds `ScriptLib::GetPotionDungeonAffixParams` under a Lua name the
+decompile keeps in a data symbol; it is not catalogued (no 7.1-era script calls it) and stubs as
+an unknown name.
+
 Each catalogue entry records its origin: `Official` (in `registerLib`), `Reference` (Grasscutter
 or AstaPS only, the six names above), and for the five post-3.4 names `Recovered` or
 `Unrecovered` (below).
@@ -207,7 +215,7 @@ Classes, by what the function touches:
 | play | 79 | 36 | 842 | 0.3% | world-play (051) | M5 seal and stage A, M8+ |
 | home | 2 | 1 | 5 | 0.0% | world-home (052) | M8 |
 
-Inside activity, the blossom functions (8 names, 2,293 calls: `RefreshBlossomDropRewardByGroupId`,
+Inside activity, the blossom functions (7 names, 2,293 calls: `RefreshBlossomDropRewardByGroupId`,
 `SetBlossomScheduleStateByGroupId`, ...) and `RefreshHuntingClueGroup` (516) drive open-world
 content, not events; their provider is 069_FEATURE_EXPLORATION (`blossom`, `hunting`).
 
@@ -419,7 +427,7 @@ pub struct CallFrame {
     pub function: String,
 }
 #[derive(Clone, Debug)]
-pub enum FrameSource { Trigger, Gadget(Entity), Ability(Entity), Nested }
+pub enum FrameSource { Trigger, Nested }   // Gadget(Entity), Ability(Entity) with the executors
 
 /// Frames this crate pushes; trigger calls live in 046's `CurrentCall`.
 #[derive(Resource, Default)]
@@ -441,7 +449,7 @@ its own executors), the world is lent to Lua through 019's scoped `host`, and th
 pub struct ScriptCx<'w> { pub world: &'w mut World, pub frame: CallFrame }
 
 /// Registers `f` as ScriptLib.<name>; the first Lua argument is always `context`.
-pub fn bind<A, R>(lua: &Lua, lib: &Table, name: &'static str, class: FnClass,
+pub fn bind<A, R>(lua: &Lua, lib: &Table, name: &'static str,
     f: fn(&mut ScriptCx, A) -> Result<R, ScriptError>) -> mlua::Result<()>
 where A: FromLuaMulti + 'static, R: Ret + IntoLuaMulti + 'static;
 
@@ -471,8 +479,9 @@ synchronous nesting is `ExecuteGroupLua` (below).
 Conventions, matching the official functions' observed returns (agent where unobserved):
 
 - Status functions (setters, spawners, killers) return `0` on success and `-1` on failure.
-- Value getters return the value, `-1` when the subject is missing (official
-  `GetGroupVariableValueByGroup` returns -1 when the group or variable is absent).
+- Value getters return the value, `-1` when the subject is missing, unless the official function
+  returns something else: official `GetGroupVariableValueByGroup` returns 0 for a missing group
+  or variable (-1 only without a scene), so those bindings return `Ok(0)` themselves.
 - Boolean checks return `false` on failure; list getters an empty table; position getters
   `{x=0, y=0, z=0}`.
 - A failure never raises a Lua error, so one missing entity does not stop the rest of a trigger.
@@ -486,6 +495,13 @@ pub enum ScriptError {
     NoGroup(GroupId),
     #[error("no entity with config id {config_id} in group {group_id}")]
     NoEntity { group_id: GroupId, config_id: ConfigId },
+    #[error("group {group_id} has no function {function}")]
+    NoFunction { group_id: GroupId, function: String },   // ExecuteGroupLua
+    #[error("nested call: {0}")]
+    Nested(String),
+    #[error(transparent)]
+    Group(#[from] GroupError),
+    // Added with their first binding:
     #[error("no player {0} in this world")]
     NoPlayer(Uid),
     #[error("refused by {provider}: {code:?}")]
@@ -516,7 +532,7 @@ pub struct CatalogueEntry {
     pub fallback: Fallback,        // what the stub returns
 }
 pub enum Origin { Official, Reference, Recovered, Unrecovered }
-pub enum Fallback { Zero, MinusOne, False, EmptyTable, Nil }
+pub enum Fallback { Zero, MinusOne, False, EmptyTable, EmptyString, ZeroVector, Nil }
 pub const CATALOGUE: &[CatalogueEntry];   // all 465 names, sorted by name
 ```
 
@@ -528,6 +544,10 @@ pub const CATALOGUE: &[CatalogueEntry];   // all 465 names, sorted by name
   entry's fallback.
 - Status functions default to `Zero`: scripts treat 0 as success and carry on, which keeps a
   quest moving when the effect is cosmetic. Getters default to `MinusOne` or `False` as above.
+  The fallback follows the official return type: `bool` is `False`, a vector or set
+  `EmptyTable`, `std::string` `EmptyString`, `Vector3` `ZeroVector`, `void` `Nil`; any other
+  return is `MinusOne` for a `Get`, `Check` or `Is` name and `Zero` for the rest. A table
+  fallback is a fresh table on every call.
 - A name not in the catalogue (a post-7.1 function) gets the same treatment with fallback 0, and
   its name is logged once.
 - A binding whose binding crate is compiled out, or a binding not written yet, is a stub this way.
@@ -572,8 +592,11 @@ prev_context, param1, param2, param3)`.
    push a `CallFrame { group_id: target, source: Nested, .. }`, leave `host`.
 2. Without the world borrowed: find `func_name` in 019's `ENVS_REGISTRY` under
    `Group(target)`; missing logs and returns -1.
-3. Build the new `context` table: the caller's fields with `group_id = target`, and the caller's
-   hidden host value copied, which stays valid because the outer `Lua::scope` is still open.
+3. Build the new `context` table as official builds a fresh `ScriptContext`: the caller's `uid`,
+   `owner_uid` and hidden host value (valid because the outer `Lua::scope` is still open),
+   `group_id = target`, source and target entity ids 0. More than three params, or a param that
+   is not an unsigned integer, returns -1 (official `getTableValueAsVector<unsigned int>`).
+   `ExecuteActiveGroupLua` also needs the target group `Active` (official `getActiveGroup`).
 4. Call `f(new_context, context, params...)` through `Function::call`. The instruction budget is
    the outer call's (agent); a Lua error is caught, logged, and returns -1.
 5. Inside `host` again: pop the frame. Return the target's integer result (non-integer is 0).
@@ -830,21 +853,31 @@ unless a binding crate is named; they exercise 046 and 048 too):
 
 ## Tasks
 
-- [ ] Core crate skeleton, `PLUGIN` depending on the world crates up to world-group and
+- [x] Core crate skeleton, `PLUGIN` depending on the world crates up to world-group and
   player-core; add to `crates/INDEX.md`.
-- [ ] `catalogue.rs` generated once from the counts above (all 465 names) with its tests.
-- [ ] `frame.rs`, `cx.rs`, `bind.rs` with the conversion and return tests.
-- [ ] `unimplemented.rs` with stub tests; `init_world` pushes the installer that creates
+- [x] `catalogue.rs` generated once from the counts above (all 465 names) with its tests.
+- [x] `frame.rs`, `cx.rs`, `bind.rs` with the conversion and return tests.
+- [x] `unimplemented.rs` with stub tests; `init_world` pushes the installer that creates
   `ScriptLib` into 046's `VmInstallers`; `script_lib` and the public binding API; the
   double-binding and absent-binding-crate tests.
 - [ ] One binding crate skeleton per provider as each is first needed: `Cargo.toml` depending on
   `open-shen-script` and the provider only, `PLUGIN` adding both, `init_world` pushing its
   installer; add each to `crates/INDEX.md` and the workspace members, matching 022's
   `script-<provider>` feature.
-- [ ] `frame.rs` against 046's `CurrentCall`; trigger-call tests through 046's `evaluate`.
-- [ ] Nested `ExecuteGroupLua` on 019's `ENVS_REGISTRY`.
+- [x] `frame.rs` against 046's `CurrentCall`; trigger-call tests through 046's `evaluate`.
+- [x] Nested `ExecuteGroupLua` on 019's `ENVS_REGISTRY`.
 - [ ] Stage 1 bindings, one class file per sitting: log, group, region, scene, challenge, entity;
   `gadget.rs` and `monster.rs` in `open-shen-script-world-gadget`; record the in-game items.
+- [x] Stage 1 core bindings whose provider is on main: log, group variables (own and by group),
+  extra suites, `GoToGroupSuite`, `RefreshGroup`, group timers, time axes, `GetContextGroupId`,
+  `ExecuteActiveGroupLua`, `ShowReminder`, `GetSceneUidList`, `GetServerTime`,
+  `MarkPlayerAction`, `MarkGroupLuaAction`, `KillEntityByConfigId`, `RemoveEntityByConfigId`.
+- [ ] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`): needs a
+  public reader of 046's `RegionMembers`.
+- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
+  a 046 call ending every axis of a group.
+- [ ] Stage 1 `KillGroupEntity`, `BeginCameraSceneLook` and `ShowReminderRadius` (delayed sends,
+  `look_configid`), `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
   hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
@@ -861,3 +894,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (17:34:05) Stage 1 core built in `crates/open-shen-script`: catalogue
+  (465 names, fallbacks from the official return types), `ScriptLib` with its `__index` stubs,
+  `bind` and `bind_function`, `CallFrame` over `CurrentCall`, the nested `ExecuteGroupLua`, and
+  the stage 1 bindings whose provider is on main. No binding crate yet: none of their providers
+  is on main. Left: region (046 reader), challenge (047), flow suites, `KillGroupEntity`, camera
+  looks, `gadget.rs` and `monster.rs` (048, 049), stages 2 to 6, the recovered names, and
+  registering `open_shen_script::PLUGIN` in the game's stock plugins (022, 030).
