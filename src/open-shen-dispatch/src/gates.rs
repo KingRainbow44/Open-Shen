@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, HashMap};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr};
 
 use open_shen_transport::proto::ServerInfo;
 use open_shen_transport::{Region, ServerId, ServerState};
 
-/// The endpoint a gate registers with node for clients to dial, `host:port` or `domain:port`.
+/// The endpoint clients dial: `ip:port`, `[v6]:port` (bare v6 tolerated) or `name:port`.
 const KCP_ENDPOINT: &str = "kcp";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,25 +107,30 @@ fn entry(server: &ServerInfo) -> Result<(ServerId, GateEntry), &'static str> {
 
 /// An IP literal is dialled as one; anything else is sent as `gateserver_domain_name`.
 fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
-    if let Ok(socket) = endpoint.parse::<SocketAddr>() {
-        return match socket.port() {
-            0 => Err("port 0"),
-            port => Ok(GateAddress::Ip {
-                host: socket.ip().to_string(),
-                port,
-            }),
-        };
-    }
-    let (name, port) = endpoint.rsplit_once(':').ok_or("no port")?;
+    let (host, port) = endpoint.rsplit_once(':').ok_or("no port")?;
     let port = port.parse::<u16>().map_err(|_| "bad port")?;
     if port == 0 {
         return Err("port 0");
     }
-    if name.is_empty() || name.contains([':', '[', ']']) {
+    if let Some(bracketed) = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+    {
+        let ip = bracketed.parse::<Ipv6Addr>().map_err(|_| "bad host")?;
+        let host = ip.to_string();
+        return Ok(GateAddress::Ip { host, port });
+    }
+    // Bare IPv6 splits on the last ':', so `2001:db8::1:8080` is port 8080, never an address.
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        let host = ip.to_string();
+        return Ok(GateAddress::Ip { host, port });
+    }
+    let usable = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_');
+    if host.is_empty() || !host.bytes().all(usable) {
         return Err("bad host");
     }
     Ok(GateAddress::Domain {
-        name: name.to_owned(),
+        name: host.to_owned(),
         port,
     })
 }
@@ -203,16 +208,32 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_ipv6_kcp_address_takes_its_port_after_the_last_colon() {
+        let mut bare = table_of("2001:db8::1:22101");
+        assert_eq!(
+            bare.choose(&dev(), first).unwrap().address,
+            ip("2001:db8::1")
+        );
+        let mut hex_port = table_of("2001:db8::1:8080");
+        let address = hex_port.choose(&dev(), first).unwrap().address;
+        let host = "2001:db8::1".to_owned();
+        assert_eq!(address, GateAddress::Ip { host, port: 8080 });
+    }
+
+    #[test]
     fn a_gate_without_a_usable_kcp_endpoint_is_skipped() {
         let mut nameless = gate(4, "10.0.0.4:22101", 0, 0);
         nameless.endpoints[0].name = "tunnel".into();
         let servers = [
             gate(1, "10.0.0.1", 0, 0),
             gate(2, "10.0.0.2:0", 0, 0),
-            gate(3, "2001:db8::1:22101", 0, 0),
+            gate(3, "[gate.example.org]:22101", 0, 0),
             nameless,
             gate(5, ":22101", 0, 0),
             gate(0, "10.0.0.6:22101", 0, 0),
+            gate(7, "gate example.org:22101", 0, 0),
+            gate(8, "gate.example.org/x:22101", 0, 0),
+            gate(9, "[10.0.0.9]:22101", 0, 0),
         ];
         let mut table = GateTable::default();
         let skipped: Vec<_> = table
@@ -220,7 +241,7 @@ mod tests {
             .into_iter()
             .map(|(id, _)| id)
             .collect();
-        assert_eq!(skipped, [1, 2, 3, 4, 5, 0]);
+        assert_eq!(skipped, [1, 2, 3, 4, 5, 0, 7, 8, 9]);
         assert_eq!(chosen_server(&mut table), None);
     }
 
