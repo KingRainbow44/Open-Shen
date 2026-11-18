@@ -10,9 +10,11 @@ fn main() -> ExitCode {
         ServiceKind::Game,
         load_config,
         |config, broker, shutdown| {
-            let registry = Registrar::new()
+            let mut registrar = Registrar::new();
+            registrar.add(open_shen_game::login::plugin());
+            let registry = registrar
                 .finish()
-                .expect("a registrar with no plugins has nothing to conflict");
+                .expect("the game's own plugin registers each handler once");
             GameServer::new(Arc::new(registry)).run(config, broker, shutdown)
         },
     )

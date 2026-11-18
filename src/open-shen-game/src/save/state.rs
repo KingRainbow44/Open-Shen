@@ -115,7 +115,6 @@ impl AggregateState {
         self.current.is_none()
     }
 
-    /// When a backing-off job may go again.
     pub(crate) fn retry_at(&self) -> Option<Instant> {
         self.retry_at
     }

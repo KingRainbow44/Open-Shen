@@ -32,7 +32,7 @@ pub enum AggregateKey {
     Player(Uid),
 }
 
-/// The row's promoted columns; 054's profile fills them.
+/// The row's promoted columns; left empty until a profile component exists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileSummary {
     pub nickname: String,

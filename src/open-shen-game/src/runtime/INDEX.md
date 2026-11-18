@@ -23,14 +23,17 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),
   `defer` and the `Deferred` queue.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`), `SessionRef`,
-  `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick.
+  `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
+  `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, their descriptions and `throttle`.
 - `task.rs`: `WorldTask`: the select loop, running and sleeping, idle unload, tick and timer
-  wakes, the panic guard and schedule rebuild, deferred calls, `supervise`.
+  wakes, the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world
+  leaves every present player through `leave_world`.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
     screen clears and the avatar lands on the chosen waypoint every time.
   - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it
     stood, with the same team and HP.
-- `testing.rs`: Test-only: `RuntimeEnv` builders and in-process gate tunnels (`Link`, `Gate`).
+- `testing.rs`: Test-only: `RuntimeEnv` builders, in-process gate tunnels (`Link`, `Gate`), fake
+  `Dbgate` and `Node` services, the login `Harness` and the `LEVEL` saved test component.

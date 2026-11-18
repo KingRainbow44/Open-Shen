@@ -1,0 +1,493 @@
+//! One login attempt per session: the request, the commit at node, the load, the world.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use metrics::counter;
+use open_shen_ecs::prelude::{PersistError, WorldKind};
+use open_shen_proto::Packet;
+use open_shen_proto::game::PlayerLoginReq;
+use open_shen_transport::catalogue::node;
+use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
+use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
+use open_shen_transport::{BrokerError, Context};
+use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use tokio::sync::mpsc;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, info, warn};
+
+use super::enter::{LoginInput, enter_world, login_rsp, rebind};
+use super::load::load;
+use super::node::{publish_abort, publish_status, status};
+use super::{Opened, lock};
+use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
+use crate::save::SaveVersions;
+use crate::save::envelope::EnvelopeError;
+use open_shen_node::LoginEpoch;
+
+/// Node's commit answer bounds the wait; a slower node has already lost the pending login.
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Debug, thiserror::Error)]
+pub enum LoginError {
+    #[error("login superseded by epoch {0}")]
+    Superseded(u64),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("dbgate refused the load with retcode {0}")]
+    LoadRefused(i32),
+    #[error("save: {0}")]
+    Decode(#[from] EnvelopeError),
+    #[error("the save decode task failed")]
+    DecodeTask,
+    #[error("restore: {0}")]
+    Restore(#[from] PersistError),
+    #[error("world: {0}")]
+    World(#[from] WorldError),
+    #[error("the player left before the rebind")]
+    NotHere,
+    #[error("session closed: {0:?}")]
+    Closed(CloseReason),
+    #[error("login timed out")]
+    Timeout,
+}
+
+impl LoginError {
+    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore; `None` only closes.
+    pub fn retcode(&self) -> Option<Retcode> {
+        match self {
+            Self::Broker(_) | Self::LoadRefused(_) => Some(Retcode::LOGIN_DB_FAIL),
+            Self::Decode(_) | Self::DecodeTask | Self::Restore(_) | Self::World(_) => {
+                Some(Retcode::LOGIN_INIT_FAIL)
+            }
+            Self::Superseded(_) | Self::NotHere | Self::Closed(_) | Self::Timeout => None,
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Superseded(_) => "superseded",
+            Self::Broker(_) | Self::LoadRefused(_) => "db_fail",
+            Self::Decode(_) | Self::DecodeTask | Self::Restore(_) | Self::World(_) => "init_fail",
+            Self::NotHere | Self::Closed(_) => "closed",
+            Self::Timeout => "timeout",
+        }
+    }
+}
+
+pub(crate) struct Attempt {
+    pub env: RuntimeEnv,
+    pub session: SessionRef,
+    pub opened: Opened,
+    pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
+    pub closed: CancellationToken,
+    pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entered {
+    Loaded,
+    Rebound,
+}
+
+/// Where an attempt failed: before its commit node still holds a pending login to abort.
+struct Failure {
+    error: LoginError,
+    committed: bool,
+    req_seq: Option<ClientSeq>,
+}
+
+pub(crate) async fn drive(attempt: Attempt) {
+    let (env, session, opened) = (attempt.env.clone(), attempt.session.clone(), attempt.opened);
+    let result = run(attempt).await;
+    env.login.forget_attempt(&session);
+    let label = match &result {
+        Ok(Entered::Loaded) => "ok",
+        Ok(Entered::Rebound) => "rebind",
+        Err(failure) => failure.error.label(),
+    };
+    counter!("open_shen_game_logins_total", "result" => label).increment(1);
+    match result {
+        Ok(entered) => info!("player {} logged in ({entered:?})", opened.uid.0),
+        Err(failure) => fail(&env, &session, opened, failure),
+    }
+}
+
+async fn run(attempt: Attempt) -> Result<Entered, Failure> {
+    let Attempt {
+        env,
+        session,
+        opened,
+        mut frames,
+        closed,
+        reason,
+    } = attempt;
+    let uid = opened.uid;
+    let config = env.login.config;
+    let deadline = Instant::now() + config.login_timeout();
+    let uncommitted = |error| Failure {
+        error,
+        committed: false,
+        req_seq: None,
+    };
+    let request = Box::pin(wait_for_request(&mut frames, config.login_req_timeout()));
+    let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
+        .await
+        .map_err(uncommitted)?;
+    let uid_lock = env.login.uid_lock(uid);
+    let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
+    let _locked = before_commit(locked, &closed, &reason, deadline)
+        .await
+        .map_err(uncommitted)?;
+    let committing = Box::pin(commit(&env, uid, opened.epoch));
+    before_commit(committing, &closed, &reason, deadline)
+        .await
+        .map_err(|error| Failure {
+            req_seq: Some(req_seq),
+            ..uncommitted(error)
+        })?;
+
+    let committed = |error| Failure {
+        error,
+        committed: true,
+        req_seq: Some(req_seq),
+    };
+    let input = |world: WorldHandle| LoginInput {
+        uid,
+        session: session.clone(),
+        world,
+        epoch: opened.epoch,
+        account: opened.account,
+        created_at: UnixMillis(0),
+        req_seq,
+        req: req.clone(),
+        is_new: false,
+        envelope: Arc::default(),
+        versions: SaveVersions::default(),
+    };
+    if let Some(online) = env.login.locator.get(uid) {
+        let rebinding = LoginInput {
+            created_at: online.created_at,
+            ..input(online.world.clone())
+        };
+        match online.world.run(move |cx| rebind(cx, rebinding)).await {
+            Ok(Ok(())) => return Ok(Entered::Rebound),
+            Ok(Err(LoginError::NotHere)) | Err(WorldError::Gone(_)) => {
+                debug!("player {} left before the rebind, loading instead", uid.0);
+            }
+            Ok(Err(error)) => return Err(committed(error)),
+            Err(error) => return Err(committed(error.into())),
+        }
+    }
+    let loaded = load(&env.broker, &env.login.waits, uid)
+        .await
+        .map_err(committed)?;
+    // Sent at once: a handle held across a whole idle window can find its world gone.
+    let world = env.directory.get_or_start(big(uid), &env);
+    let entering = LoginInput {
+        created_at: loaded.created_at,
+        is_new: loaded.is_new,
+        envelope: loaded.envelope,
+        versions: SaveVersions {
+            player: loaded.version,
+        },
+        ..input(world.clone())
+    };
+    match world.run(move |cx| enter_world(cx, entering)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(committed(error)),
+        Err(error) => return Err(committed(error.into())),
+    }
+    if loaded.from_wait {
+        env.login.waits.remove(uid);
+    }
+    Ok(Entered::Loaded)
+}
+
+fn big(uid: Uid) -> WorldKey {
+    WorldKey {
+        kind: WorldKind::Big,
+        owner: uid,
+    }
+}
+
+type Step<'a, T> = std::pin::Pin<Box<dyn Future<Output = Result<T, LoginError>> + Send + 'a>>;
+
+/// Until the commit, a closed session or the login timeout ends the attempt.
+async fn before_commit<T>(
+    step: Step<'_, T>,
+    closed: &CancellationToken,
+    reason: &std::sync::Mutex<Option<CloseReason>>,
+    deadline: Instant,
+) -> Result<T, LoginError> {
+    tokio::select! {
+        biased;
+        () = closed.cancelled() => {
+            let reason = (*lock(reason)).unwrap_or(CloseReason::ClientClose);
+            Err(LoginError::Closed(reason))
+        }
+        () = tokio::time::sleep_until(deadline) => Err(LoginError::Timeout),
+        result = step => result,
+    }
+}
+
+async fn wait_for_request(
+    frames: &mut mpsc::Receiver<(ClientSeq, Packet)>,
+    timeout: Duration,
+) -> Result<(ClientSeq, PlayerLoginReq), LoginError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let next = tokio::time::timeout_at(deadline, frames.recv()).await;
+        let Ok(Some((seq, packet))) = next else {
+            return Err(LoginError::Timeout);
+        };
+        match PlayerLoginReq::try_from(packet) {
+            Ok(req) => return Ok((seq, req)),
+            Err(other) => debug!("{} before PlayerLoginReq, dropped", other.kind().name()),
+        }
+    }
+}
+
+async fn commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(), LoginError> {
+    let request = LoginCommitReq {
+        uid: uid.0,
+        login_epoch: epoch.get(),
+        ..LoginCommitReq::default()
+    };
+    let route = env.broker.route(&node::LOGIN_COMMIT);
+    let context = Context::for_player(uid);
+    let rsp = env
+        .broker
+        .request_with_timeout(&route, &request, &context, COMMIT_TIMEOUT)
+        .await?;
+    match rsp.outcome {
+        CommitOutcome::COMMITTED => Ok(()),
+        _ => Err(LoginError::Superseded(rsp.current_epoch)),
+    }
+}
+
+/// Answers and closes the session, then tells node: an abort before the commit, a status after.
+fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure) {
+    let Failure {
+        error,
+        committed,
+        req_seq,
+    } = failure;
+    let uid = opened.uid;
+    let close = match &error {
+        LoginError::Closed(reason) => *reason,
+        LoginError::Timeout => CloseReason::LoginUnfinished,
+        LoginError::Superseded(_) => CloseReason::ServerRelogin,
+        _ => CloseReason::ServerKick,
+    };
+    if let (Some(retcode), Some(seq)) = (error.retcode(), req_seq) {
+        let rsp: Packet = login_rsp(retcode.0, false, false).into();
+        let mut batch = OutboundBatch::default();
+        batch.frames(session.key.session, &[OutFrame::encode(&rsp, seq)]);
+        if let Err(error) = session.tunnel.send(batch) {
+            debug!("login failure response not sent: {error}");
+        }
+    }
+    env.sessions.kick_session(session, close);
+    match error {
+        LoginError::Closed(_) | LoginError::Timeout | LoginError::NotHere => {
+            debug!("login of {} ended: {error}", uid.0)
+        }
+        LoginError::Superseded(_) => info!("login of {} ended: {error}", uid.0),
+        _ => warn!("login of {} failed: {error}", uid.0),
+    }
+    if !committed {
+        if !matches!(error, LoginError::Superseded(_)) {
+            publish_abort(env, uid, opened.epoch);
+        }
+        return;
+    }
+    if env.login.locator.get(uid).is_some() {
+        return;
+    }
+    let presence = match env.login.waits.get(uid) {
+        Some(mut waiting) => {
+            waiting.epoch = opened.epoch;
+            env.login.waits.insert(uid, waiting);
+            PlayerPresence::SAVE_WAIT
+        }
+        None => PlayerPresence::OFFLINE,
+    };
+    publish_status(env, status(uid, presence, opened.epoch, None));
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_data::SealedBlob;
+    use open_shen_transport::proto::LoginCommitRsp;
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::proto::PlayerData;
+    use crate::runtime::Route;
+    use crate::runtime::testing::{Harness, Sent, login_registry};
+    use crate::save::wait::SaveWaitEntry;
+
+    async fn harness() -> Harness {
+        Harness::new(login_registry(), LoginSaveConfig::default()).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_player_logs_in_and_gets_the_login_response_last() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        assert_eq!(harness.node.commit().await, 10001);
+        assert_eq!(harness.answer_load(None, 0).await, 10001);
+        let (rsp, seq) = harness.gate.login_rsp(7).await;
+        assert_eq!((rsp.retcode, rsp.is_new_player, seq), (0, true, 1));
+        let route = harness.env.sessions.route(harness.gate.key(7));
+        assert!(matches!(
+            route,
+            Some(Route::InWorld {
+                uid: Uid(10001),
+                ..
+            })
+        ));
+        assert!(harness.env.login.locator.get(Uid(10001)).is_some());
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_superseded_commit_stops_before_loading() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        let commit = harness.node.next_commit().await;
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::SUPERSEDED,
+            current_epoch: 99,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&reply).await.unwrap();
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
+        let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
+        assert!(load.await.is_err(), "nothing was loaded");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_closed_before_commit_aborts_the_login_at_node() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        let _commit = harness.node.next_commit().await;
+        let mut batch = OutboundBatch::default();
+        batch.session_close(harness.gate.key(7).session, CloseReason::ClientClose);
+        harness.gate.tx.send(batch).unwrap();
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_login_request_within_ten_seconds_closes_the_session() {
+        let mut harness = harness().await;
+        harness.gate.open_login(7, 10001, 7);
+        tokio::time::sleep(Duration::from_secs(9)).await;
+        assert!(harness.env.sessions.route(harness.gate.key(7)).is_some());
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(harness.gate.closed(7).await, CloseReason::LoginUnfinished);
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_save_wait_hit_loads_without_asking_dbgate() {
+        let mut harness = harness().await;
+        let entry = SaveWaitEntry {
+            epoch: open_shen_node::LoginEpoch::new(3).unwrap(),
+            version: open_shen_data::DataVersion(4),
+            envelope: Arc::default(),
+            account: open_shen_types::AccountId(10001),
+            created_at: open_shen_types::UnixMillis(42),
+        };
+        harness.env.login.waits.insert(Uid(10001), entry);
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert!(!rsp.is_new_player);
+        assert!(harness.env.login.waits.get(Uid(10001)).is_none());
+        let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
+        assert!(load.await.is_err(), "dbgate was not asked");
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_future_envelope_format_refuses_the_login_and_writes_nothing() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let newer = PlayerData {
+            format: 2,
+            ..PlayerData::default()
+        };
+        let blob = SealedBlob::seal(
+            open_shen_data::BlobKind::Player,
+            &open_shen_protobuf::Message::encode_to_vec(&newer),
+        )
+        .unwrap();
+        harness.answer_load(Some(blob.as_bytes().to_vec()), 5).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, Retcode::LOGIN_INIT_FAIL.0);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        let offline = harness.node.next_status().await;
+        assert_eq!(
+            (offline.uid, offline.presence),
+            (10001, PlayerPresence::OFFLINE)
+        );
+        let save = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_save());
+        assert!(save.await.is_err(), "nothing was saved");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relogin_rebinds_and_closes_the_old_session_with_relogin() {
+        let mut harness = harness().await;
+        harness.log_in_new(7, 10001).await;
+        harness.start_login(8, 10001);
+        harness.node.commit().await;
+        let mut closed_old = false;
+        loop {
+            match harness.gate.next_sent().await {
+                Sent::Closed(7, reason) => {
+                    assert_eq!(reason, CloseReason::ServerRelogin);
+                    closed_old = true;
+                }
+                Sent::Packet(8, Packet::PlayerLoginRsp(rsp), _) => {
+                    assert!(!rsp.is_new_player);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            closed_old,
+            "the old session closes before the new one's response"
+        );
+        let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
+        assert!(load.await.is_err(), "a rebind loads nothing");
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_attempts_for_one_uid_run_one_after_the_other() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        harness.start_login(8, 10001);
+        let first = harness.node.next_commit().await;
+        let second = tokio::time::timeout(Duration::from_secs(1), harness.node.next_commit());
+        assert!(second.await.is_err(), "the second waits for the first");
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: first.message.login_epoch,
+            ..LoginCommitRsp::default()
+        };
+        first.reply(&reply).await.unwrap();
+        harness.answer_load(None, 0).await;
+        harness.gate.login_rsp(7).await;
+        harness.node.commit().await;
+        harness.gate.login_rsp(8).await;
+        harness.shutdown().await;
+    }
+}

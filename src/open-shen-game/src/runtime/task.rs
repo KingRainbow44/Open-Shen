@@ -24,6 +24,7 @@ use super::stats::{self, throttle};
 use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldInput, WorldKey, WorldStats, WorldTaskId,
 };
+use crate::save::{self, LeaveReason};
 
 const SUMMARY_EVERY: Duration = Duration::from_secs(60);
 
@@ -377,11 +378,29 @@ impl WorldTask {
     fn stop(&mut self) {
         // Closed first, so `get_or_start` stops handing out this handle.
         self.rx.close();
-        let attached: Vec<Uid> = self.sessions.keys().copied().collect();
-        let reason = self.stop_reason;
-        for uid in attached {
-            self.cx().kick(uid, reason);
+        let reason = match self.stop_reason {
+            CloseReason::ServerShutdown => LeaveReason::Shutdown,
+            other => LeaveReason::Kick(other),
+        };
+        let present: Vec<Uid> = self
+            .parts
+            .world
+            .resource::<PlayerIndex>()
+            .iter()
+            .map(|(uid, _)| uid)
+            .collect();
+        for uid in present {
+            self.guarded("stop", |task| {
+                save::leave_world(&mut task.cx(), uid, reason);
+                task.settle();
+            });
         }
+        let (attached, kick): (Vec<Uid>, _) =
+            (self.sessions.keys().copied().collect(), self.stop_reason);
+        for uid in attached {
+            self.cx().kick(uid, kick);
+        }
+        self.flush();
         self.env.directory.remove(self.key, self.id);
     }
 }

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 use crate::runtime::RuntimeConfig;
+use crate::save::Backoff;
 
 const TICK_HZ_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 
@@ -389,10 +390,6 @@ pub struct LoginSaveConfig {
     pub retry_base_ms: u64,
     pub retry_cap_ms: u64,
     pub save_drain_timeout_ms: u64,
-    /// The official ping anti-cheat checks; they only log.
-    pub ping_checks: bool,
-    /// The official `unity_engine_timescale_limit`.
-    pub ping_timescale_limit: f32,
 }
 
 impl Default for LoginSaveConfig {
@@ -407,8 +404,6 @@ impl Default for LoginSaveConfig {
             retry_base_ms: 1_000,
             retry_cap_ms: 60_000,
             save_drain_timeout_ms: 60_000,
-            ping_checks: false,
-            ping_timescale_limit: 2.0,
         }
     }
 }
@@ -436,6 +431,13 @@ impl LoginSaveConfig {
 
     pub fn save_interval(&self) -> Duration {
         Duration::from_millis(self.save_interval_ms)
+    }
+
+    pub fn backoff(&self) -> Backoff {
+        Backoff {
+            base: Duration::from_millis(self.retry_base_ms),
+            cap: Duration::from_millis(self.retry_cap_ms),
+        }
     }
 
     pub fn save_drain_timeout(&self) -> Duration {
@@ -713,8 +715,6 @@ mod tests {
         assert_eq!(login_save.ping_timeout(), Duration::from_secs(120));
         assert_eq!(login_save.save_interval(), Duration::from_secs(60));
         assert_eq!(login_save.save_drain_timeout(), Duration::from_secs(60));
-        assert!(!login_save.ping_checks);
-        assert_eq!(login_save.ping_timescale_limit, 2.0);
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
     }
 

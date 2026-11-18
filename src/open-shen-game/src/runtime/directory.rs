@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use open_shen_ecs::prelude::{Registry, WorldKind};
 use open_shen_resources::ResourcePack;
+use open_shen_transport::Broker;
 use open_shen_types::Uid;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
@@ -16,6 +17,8 @@ use tracing::{Instrument, info_span};
 use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
 use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
+use crate::login::LoginService;
+use crate::save::queue::SaveQueue;
 
 /// Big worlds are keyed by their host, homes by their owner; dungeons are scenes of the host's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -45,6 +48,9 @@ pub struct RuntimeEnv {
     pub clock: RuntimeClock,
     pub directory: Arc<WorldDirectory>,
     pub sessions: Arc<SessionTable>,
+    pub broker: Broker,
+    pub login: Arc<LoginService>,
+    pub saves: SaveQueue,
     pub shutdown: CancellationToken,
 }
 
