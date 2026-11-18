@@ -233,7 +233,7 @@ healthcheck:
   retries: 3
   start_period: 30s
 restart: unless-stopped
-stop_grace_period: 100s     # above the game's 60 s save drain and the all-in-one's 90 s stage
+stop_grace_period: 100s     # above the game's 60 s save drain and the all-in-one's 90 s budget
 ```
 
 sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so their check is
@@ -242,9 +242,9 @@ sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so
 `docker compose stop` sends SIGTERM, which is the graceful shutdown of `022_SERVER_FACADE`; the
 grace period keeps Docker from killing a game server that is still saving players. A split game
 server is bounded by 031's `[game.login_save] save_drain_timeout_ms` (60 s); split servers ignore
-`[server] shutdown_timeout_ms`, which bounds each stage of the all-in-one only (90 s, 022). The
-all-in-one awaits `Edge` before `World`, so an `Edge` that overruns leaves `World` about 10 s
-before SIGKILL (open question 1).
+`[server] shutdown_timeout_ms`, which bounds the all-in-one's whole teardown only (90 s, 022). That
+is one budget across its stages (human): `Edge` gets it less `World`'s save drain, so an `Edge`
+that overruns still leaves `World` its 60 s before SIGKILL.
 
 Hub secret: whenever a file serves the hub on TCP (`hub.address = "tcp:..."`), every server
 container gets the same secret file, since 012 requires it on TCP and a secret on one side only
@@ -872,10 +872,6 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 
 ## Open questions
 
-1. Should the all-in-one's `[server] shutdown_timeout_ms` be one total budget across its stages
-   (or the 100 s grace raised) so `World` always gets its 60 s save drain? Recommended: one total
-   budget, since saves must not be lost. Alternative: raise `stop_grace_period` above the sum of
-   the stages that run before `World` and its drain.
 2. `region-compose.yml` advertises the game's tunnel as `tcp:${REGION}-game-1:22301`, but
    `TunnelEndpoint` takes an IP and port, not a host name. Should the region network pin a subnet
    and give each game a fixed address, should `013_TRANSPORT_TUNNEL` resolve a name in
@@ -954,3 +950,6 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   `OPEN_SHEN_PACK` once, so the later `ps`, `restart` and `run` commands parse the file too, and
   the cli check passes `-f`; the M1 note on the dev stack's untrusted proxy names sdk's
   `login_failures_per_address` next to dispatch's per-address limit.
+- [11-18-2026] (17:06:24) Open question 1 answered (human): one total shutdown budget, built in
+  022's `StageRunner`; `World` keeps the game's save drain from it, so the 100 s grace still covers
+  the all-in-one's 90 s and the split game's 60 s.

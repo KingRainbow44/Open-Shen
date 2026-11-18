@@ -619,12 +619,7 @@ In-game checks:
 
 ## Open questions
 
-1. Should the player envelope carry its uid, so `open_player` refuses a blob sealed for another
-   player? 031 lists `a_blob_sealed_for_another_uid_refuses_the_login`, which this plan's
-   envelope (no uid, the uid only the row key) cannot fail. Recommended: keep the envelope
-   without a uid and drop that test from 031, since dbgate loads by the row key and only a
-   broken import could mix rows up. Alternative: add `uid` to `PlayerData`, written by
-   `encode_player` and checked by `decode_player`, which changes the golden bytes.
+None.
 
 ## Progress
 
@@ -669,3 +664,5 @@ In-game checks:
   `envelope_format_steps_run_before_the_snapshot_is_returned`,
   `block_and_home_envelopes_round_trip`, `no_registered_tag_appears_in_retired_tags`). Open
   question 1 is new.
+- [11-18-2026] (17:06:24) Open question 1 answered (human): the envelope carries no uid; 031 drops
+  `a_blob_sealed_for_another_uid_refuses_the_login`.
