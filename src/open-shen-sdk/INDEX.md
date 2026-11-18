@@ -40,14 +40,16 @@ and the registration page.
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
-  `run_sweep` task (at start, then hourly).
+  `run_sweep` task (accounts and the audit retention, at start, then hourly).
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
-- `src/broker.rs`: `retcode`, the `G.sdk.*` reply retcode for an `AccountError`.
+- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit), the
+  `G.sdk.account.changed` and `G.sdk.setting.changed` publishes, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
-  as bootstrap's `HttpConfig`), `load_config` and its checks, `load_password_key`.
+  as bootstrap's `HttpConfig`), `load_config` and its checks (it also takes `[crypto] keys_dir`
+  and `[broker] heartbeat_interval_ms`), `load_password_key`.
 - `src/http/mod.rs`: `health`, the `GET /healthz` router.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
   (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
@@ -55,15 +57,18 @@ and the registration page.
     on `/account/register` in a browser after the Turnstile widget passes, then log in with it
     from the client; the avatar spawns.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
-- `src/lib.rs`: Modules and the `SdkConfig` and `load_config` re-exports.
-- `src/main.rs`: The binary entry point, an empty `main`.
+- `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
+  `sdk.regions` entry, the registration router) and `run` (`start` plus `health()`).
+- `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
   placeholders; Turnstile's widget is its only script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.
+- `tests/broker.rs`: Every `G.sdk.*` rpc and both change topics on the in-process broker.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
+- `tests/start.rs`: `start` registering with each region's node, `/healthz` only under `run`.
