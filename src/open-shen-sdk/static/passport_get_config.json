@@ -1,0 +1,16 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "ip": {
+      "country_code": "{{country_code}}",
+      "language": "en-us",
+      "area_code": ""
+    },
+    "area_wl": [],
+    "realname_wl": [],
+    "guardian_age_limit": "0",
+    "disable_mmt": false,
+    "show_birthday": "false"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "interval": 300,
+    "banned": false,
+    "msg": ""
+  }
+}

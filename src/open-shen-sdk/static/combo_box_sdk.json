@@ -1,0 +1,42 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "vals": {
+      "kcp_enable": "false",
+      "kibana_pc_config": "{\"enable\":0,\"level\":\"Info\",\"modules\":[\"download\"]}",
+      "webview_rendermethod_config": "{\"useLegacy\":true}",
+      "enable_web_dpi": "true",
+      "account_list_page_enable": "true",
+      "new_forgotpwd_page_enable": "false",
+      "webview_apm_config": "{\"crash_capture_enable\":false}",
+      "pay_payco_centered_host": "bill.payco.com",
+      "payment_cn_config": "{\"h5_cashier_enable\":0,\"h5_cashier_timeout\":3}",
+      "enable_telemetry_data_upload": "false",
+      "telemetry_config": "{\"dataupload_enable\":false}",
+      "enable_apm_sdk": "false",
+      "enable_telemetry_h5log": "false",
+      "email_bind_remind": "false",
+      "email_bind_remind_interval": "7",
+      "enable_attribution": "false",
+      "disable_email_bind_skip": "false",
+      "new_register_page_enable": "true",
+      "h5log_config": "{\"enable\":false,\"level\":\"Info\"}",
+      "appsflyer_config": "{\"enable\":false}",
+      "enable_register_autologin": "true",
+      "enable_user_center_v2": "false",
+      "enable_twitter_v2": "false",
+      "modify_real_name_other_verify": "false",
+      "disable_try_verify": "false",
+      "login_flow_notification": "{\"enable\":false}",
+      "network_report_config": "{\"enable\":0,\"status_codes\":[200],\"url_paths\":[]}",
+      "enable_bind_google_sdk_order": "false",
+      "email_register_hide": "true",
+      "httpdns_enable": "false",
+      "httpdns_cache_expire_time": "60",
+      "http_keep_alive_time": "60",
+      "list_price_tierv2_enable": "false",
+      "h5log_filter_config": "{\"function\":{\"event_name\":[]}}"
+    }
+  }
+}

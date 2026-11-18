@@ -10,6 +10,10 @@ use open_shen_types::PermissionSet;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
+use crate::http::announce::{Announcements, AnnouncementsConfig};
+use crate::http::geoip::{GeoIpConfig, is_country_code};
+use crate::http::stubs::StubSet;
+
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 
 #[derive(Clone, Debug, Deserialize)]
@@ -44,6 +48,15 @@ pub struct SdkConfig {
     pub audit_keep_days: u32,
     /// Required when `registration = "open"`.
     pub turnstile: Option<TurnstileConfig>,
+    /// The last fallback for every country a response names.
+    #[serde(default = "defaults::country")]
+    pub country: String,
+    #[serde(default)]
+    pub geoip: GeoIpConfig,
+    /// Stub body overrides and announcement files; unset serves the compiled-in bodies only.
+    pub static_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub announcements: AnnouncementsConfig,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     /// From `[crypto]`, set by `load_config`.
@@ -173,6 +186,14 @@ fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     if let Some((key, _)) = nonzero.into_iter().find(|&(_, value)| value == 0) {
         return Err((key, "must be above 0".into()));
     }
+    if !is_country_code(&config.country) {
+        return Err(("country", "must be two uppercase letters".into()));
+    }
+    let static_dir = config.static_dir.as_deref();
+    StubSet::load(static_dir, config.registration)
+        .map_err(|error| ("static_dir", error.to_string()))?;
+    Announcements::load(&config.announcements, static_dir)
+        .map_err(|error| ("announcements", error.to_string()))?;
     match (&config.turnstile, config.registration) {
         (None, Registration::Open) => Err((
             "turnstile",
@@ -187,6 +208,10 @@ fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
 }
 
 mod defaults {
+    pub(super) fn country() -> String {
+        "US".into()
+    }
+
     pub(super) fn session_ttl() -> u64 {
         30 * 24 * 60 * 60
     }
@@ -384,6 +409,23 @@ kind = "in_process"
             assert_eq!(rejected_key(load(&format!("{key} = 0"), "")), key);
         }
         assert!(load("audit_keep_days = 0", "").is_ok());
+    }
+
+    #[test]
+    fn a_country_that_is_not_two_uppercase_letters_fails_to_load() {
+        assert_eq!(load("", "").unwrap().country, "US");
+        assert_eq!(load(r#"country = "DE""#, "").unwrap().country, "DE");
+        assert_eq!(rejected_key(load(r#"country = "de""#, "")), "country");
+        assert_eq!(rejected_key(load(r#"country = "USA""#, "")), "country");
+    }
+
+    #[test]
+    fn a_missing_static_dir_or_a_broken_announcement_fails_to_load() {
+        let missing = r#"static_dir = "does/not/exist""#;
+        assert_eq!(rejected_key(load(missing, "")), "static_dir");
+        let entry = "[[sdk.announcements.entry]]\nid = 1\nkind = \"system\"\ntitle = \"t\"\n\
+                     start = 5\nend = 5";
+        assert_eq!(rejected_key(load("", entry)), "announcements");
     }
 
     #[test]

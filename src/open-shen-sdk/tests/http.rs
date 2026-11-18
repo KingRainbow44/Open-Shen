@@ -1,0 +1,528 @@
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::connect_info::MockConnectInfo;
+use axum::http::{Request, StatusCode};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use open_shen_bootstrap::ConfigDoc;
+use open_shen_crypto::PasswordKey;
+use open_shen_data::{BAN_PERMANENT, Store};
+use open_shen_sdk::accounts::{Accounts, BanUntil, CreateAccount, NewAccountSource};
+use open_shen_sdk::config::load_password_key;
+use open_shen_sdk::http::{SdkState, router};
+use open_shen_sdk::load_config;
+use open_shen_types::{AccountId, UnixMillis};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const PASSWORD: &str = "hunter2 hunter2";
+const DEVICE: &str = "0123456789abcdef-device";
+const PASSPORT_LOGIN: &str = "/hk4e_global/account/ma-passport/api/appLoginByPassword";
+const VERIFY_STOKEN: &str = "/hk4e_global/account/ma-passport/token/verifySToken";
+const SHIELD_LOGIN: &str = "/hk4e_global/mdk/shield/api/login";
+const SHIELD_VERIFY: &str = "/hk4e_global/mdk/shield/api/verify";
+const GRANTER_LOGIN: &str = "/hk4e_global/combo/granter/login/v2/login";
+
+struct Harness {
+    router: Router,
+    accounts: Accounts,
+    store: Arc<Store>,
+    key: PasswordKey,
+}
+
+fn keys_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys")
+}
+
+/// The fixture password key under the rsa transport; `sdk` lands in `[sdk]`.
+async fn harness(sdk: &str) -> Harness {
+    let text = format!(
+        "[sdk]\npassword_transport = \"rsa\"\n{sdk}\n\
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+         [broker]\nkind = \"in_process\"\n[crypto]\nkeys_dir = {:?}\n",
+        keys_dir().display().to_string()
+    );
+    let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+    let store = Arc::new(Store::connect(&config.database).await.unwrap());
+    let key = Arc::new(load_password_key(&keys_dir()).unwrap());
+    let accounts = Accounts::new(store.clone(), &config, Some(key.clone()));
+    let client = reqwest::Client::new();
+    let state = SdkState::load(Arc::new(config), accounts.clone(), Some(&key), client).unwrap();
+    let peer: SocketAddr = "127.0.0.1:40000".parse().unwrap();
+    Harness {
+        router: router(state).layer(MockConnectInfo(peer)),
+        accounts,
+        store,
+        key: load_password_key(&keys_dir()).unwrap(),
+    }
+}
+
+impl Harness {
+    async fn create(&self, username: &str) -> AccountId {
+        let email = format!("{username}@example.com");
+        let new = CreateAccount {
+            username,
+            email: Some(&email),
+            password: PASSWORD,
+            permissions: None,
+        };
+        let created = self
+            .accounts
+            .create(new, NewAccountSource::Admin, UnixMillis::now());
+        created.await.unwrap().id
+    }
+
+    fn encrypt(&self, text: &str) -> String {
+        let ciphertext = self.key.public().pkcs1v15_encrypt(text.as_bytes()).unwrap();
+        STANDARD.encode(ciphertext)
+    }
+
+    async fn send(&self, request: Request<Body>) -> (StatusCode, Vec<u8>) {
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, body.to_vec())
+    }
+
+    async fn get(&self, uri: &str) -> (StatusCode, Vec<u8>) {
+        self.send(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+    }
+
+    async fn post_raw(&self, uri: &str, body: Vec<u8>, device: bool) -> (StatusCode, Vec<u8>) {
+        let mut request = Request::post(uri).header("content-type", "application/json");
+        if device {
+            request = request.header("x-rpc-device_id", DEVICE);
+        }
+        self.send(request.body(Body::from(body)).unwrap()).await
+    }
+
+    /// Asserts HTTP 200, as every refusal is a retcode.
+    async fn post(&self, uri: &str, body: Value) -> Value {
+        let (status, body) = self
+            .post_raw(uri, body.to_string().into_bytes(), true)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    async fn passport_login(&self, account: &str, password: &str) -> Value {
+        let body = json!({ "account": self.encrypt(account), "password": self.encrypt(password) });
+        self.post(PASSPORT_LOGIN, body).await
+    }
+
+    async fn shield_login(&self, account: &str, password: &str) -> Value {
+        let body =
+            json!({ "account": account, "password": self.encrypt(password), "is_crypto": true });
+        self.post(SHIELD_LOGIN, body).await
+    }
+
+    async fn granter_login(&self, uid: &str, token: &str) -> Value {
+        let data = json!({ "uid": uid, "token": token, "guest": false }).to_string();
+        let body =
+            json!({ "app_id": 4, "channel_id": 1, "data": data, "device": DEVICE, "sign": "x" });
+        self.post(GRANTER_LOGIN, body).await
+    }
+}
+
+fn retcode(answer: &Value) -> i64 {
+    answer["retcode"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn an_unknown_path_answers_404_with_an_empty_body() {
+    let harness = harness("").await;
+    let (status, body) = harness.get("/hk4e_global/mdk/guest/guest/v2/login").await;
+    assert_eq!((status, body.len()), (StatusCode::NOT_FOUND, 0));
+}
+
+#[tokio::test]
+async fn every_stub_answers_json_under_each_prefix() {
+    let harness = harness("").await;
+    for path in [
+        "/hk4e_global/combo/granter/api/getConfig",
+        "/combo/granter/api/getConfig",
+        "/hk4e_global/combo/box/api/config/sdk/combo",
+        "/hk4e_global/mdk/shield/api/loadConfig",
+        "/hk4e_global/account/ma-passport/api/getSwitchStatus",
+        "/device-fp/api/getExtList",
+        "/perf/config/verify",
+        "/common/hk4e_global/announcement/api/getAlertAnn",
+    ] {
+        let (status, body) = harness.get(path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert!(body.is_object(), "{path}");
+    }
+    let compare =
+        json!({ "app_id": 4, "channel_id": 1, "language": "en", "major": 7, "minimum": 0 });
+    let answer = harness
+        .post(
+            "/hk4e_global/combo/granter/api/compareProtocolVersion",
+            compare,
+        )
+        .await;
+    assert_eq!(
+        answer["data"],
+        json!({ "modified": false, "protocol": null })
+    );
+    let (status, body) = harness
+        .post_raw("/sdk/dataUpload", b"[1,2,3]".to_vec(), false)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({ "code": 0 })
+    );
+}
+
+#[tokio::test]
+async fn granter_get_config_answers_booleans_where_the_client_parses_them() {
+    let harness = harness("").await;
+    let (_, body) = harness
+        .get("/hk4e_global/combo/granter/api/getConfig?app_id=4&channel_id=1&client_type=3")
+        .await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(retcode(&body), 0);
+    for flag in [
+        "protocol",
+        "qr_enabled",
+        "disable_ysdk_guard",
+        "enable_announce_pic_popup",
+    ] {
+        assert!(body["data"][flag].is_boolean(), "{flag}");
+    }
+    let (_, body) = harness
+        .get("/hk4e_global/combo/box/api/config/sdk/combo?biz_key=hk4e_global&client_type=3")
+        .await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    let vals = body["data"]["vals"].as_object().unwrap();
+    assert!(vals.values().all(Value::is_string));
+    assert_eq!(vals["enable_telemetry_data_upload"], "false");
+}
+
+#[tokio::test]
+async fn get_config_fills_the_country_code_per_request() {
+    let harness = harness(r#"country = "DE""#).await;
+    let answer = harness
+        .post("/hk4e_global/account/ma-passport/api/getConfig", json!({}))
+        .await;
+    assert_eq!(answer["data"]["ip"]["country_code"], "DE");
+}
+
+#[tokio::test]
+async fn a_login_body_over_1_mib_is_rejected_before_the_handler() {
+    let harness = harness("").await;
+    let body = vec![b' '; 1024 * 1024 + 1];
+    let (status, _) = harness.post_raw(SHIELD_LOGIN, body, true).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn a_body_that_is_not_json_answers_the_groups_parameter_error() {
+    let harness = harness("").await;
+    for (path, code) in [
+        (SHIELD_LOGIN, -103),
+        (PASSPORT_LOGIN, -3001),
+        (GRANTER_LOGIN, -103),
+    ] {
+        let (status, body) = harness.post_raw(path, b"not json".to_vec(), true).await;
+        assert_eq!(status, StatusCode::OK);
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(retcode(&body), code, "{path}");
+        assert!(body["data"].is_null());
+    }
+}
+
+#[tokio::test]
+async fn passport_login_with_encrypted_credentials_returns_a_session_token() {
+    let harness = harness("auto_create = true").await;
+    let answer = harness.passport_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let data = &answer["data"];
+    assert_eq!(data["token"]["token_type"], 1);
+    assert_eq!(data["token"]["token"].as_str().unwrap().len(), 32);
+    assert_eq!(data["user_info"]["aid"], data["user_info"]["mid"]);
+    assert_eq!(data["user_info"]["account_name"], "traveler");
+    assert_eq!(data["user_info"]["country"], "US");
+    assert_eq!(data["ext_user_info"]["birth"], "0");
+    assert!(data.get("tokens").is_none());
+}
+
+#[tokio::test]
+async fn passport_login_with_a_wrong_password_answers_3208() {
+    let harness = harness("").await;
+    harness.create("traveler").await;
+    let answer = harness.passport_login("traveler", "not the password").await;
+    assert_eq!(retcode(&answer), -3208);
+}
+
+#[tokio::test]
+async fn passport_login_with_undecryptable_fields_answers_minus_10() {
+    let harness = harness("").await;
+    harness.create("traveler").await;
+    let body = json!({ "account": "traveler", "password": "bm90IHJzYQ==" });
+    let answer = harness.post(PASSPORT_LOGIN, body).await;
+    assert_eq!(retcode(&answer), -10);
+}
+
+#[tokio::test]
+async fn passport_login_for_a_deleted_account_answers_3203() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    harness
+        .accounts
+        .delete(id, UnixMillis::now())
+        .await
+        .unwrap();
+    let answer = harness.passport_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -3203);
+}
+
+#[tokio::test]
+async fn passport_login_without_a_device_header_answers_parameter_error() {
+    let harness = harness("").await;
+    harness.create("traveler").await;
+    let body =
+        json!({ "account": harness.encrypt("traveler"), "password": harness.encrypt(PASSWORD) });
+    let (_, body) = harness
+        .post_raw(PASSPORT_LOGIN, body.to_string().into_bytes(), false)
+        .await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(retcode(&body), -3001);
+}
+
+#[tokio::test]
+async fn verify_stoken_answers_both_token_and_tokens() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let login = harness.passport_login("traveler", PASSWORD).await;
+    let stoken = login["data"]["token"]["token"].as_str().unwrap();
+    let answer = harness
+        .post(
+            VERIFY_STOKEN,
+            json!({ "mid": id.0.to_string(), "stoken": stoken }),
+        )
+        .await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    assert_eq!(answer["data"]["token"]["token"], stoken);
+    assert_eq!(answer["data"]["tokens"][0]["token"], stoken);
+    assert_eq!(answer["data"]["user_info"]["aid"], id.0.to_string());
+}
+
+#[tokio::test]
+async fn verify_stoken_with_an_unknown_token_answers_relogin_required() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let body = json!({ "mid": id.0.to_string(), "stoken": "A".repeat(32) });
+    assert_eq!(retcode(&harness.post(VERIFY_STOKEN, body).await), -101);
+}
+
+#[tokio::test]
+async fn verify_stoken_with_a_mid_that_is_not_an_account_id_resolves_by_the_token() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let login = harness.passport_login("traveler", PASSWORD).await;
+    let stoken = login["data"]["token"]["token"].as_str().unwrap();
+    let body = json!({ "mid": "18w9wecbdl_hy", "stoken": stoken });
+    let answer = harness.post(VERIFY_STOKEN, body).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    assert_eq!(answer["data"]["user_info"]["aid"], id.0.to_string());
+}
+
+#[tokio::test]
+async fn shield_login_sends_both_id_and_uid() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let answer = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let account = &answer["data"]["account"];
+    assert_eq!(account["uid"], id.0.to_string());
+    assert_eq!(account["id"], id.0.to_string());
+    assert_eq!(account["name"], "traveler");
+    assert_eq!(account["email"], "t******************m");
+    assert_eq!(account["token"].as_str().unwrap().len(), 32);
+    assert_eq!(answer["data"]["realname_operation"], "None");
+}
+
+#[tokio::test]
+async fn shield_login_without_a_device_header_answers_network_at_risk() {
+    let harness = harness("").await;
+    harness.create("traveler").await;
+    let body =
+        json!({ "account": "traveler", "password": harness.encrypt(PASSWORD), "is_crypto": true });
+    let (_, body) = harness
+        .post_raw(SHIELD_LOGIN, body.to_string().into_bytes(), false)
+        .await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(retcode(&body), -115);
+}
+
+#[tokio::test]
+async fn shield_verify_accepts_a_live_session_token() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let login = harness.shield_login("traveler", PASSWORD).await;
+    let token = login["data"]["account"]["token"].as_str().unwrap();
+    let body = json!({ "uid": id.0.to_string(), "token": token });
+    let answer = harness.post(SHIELD_VERIFY, body).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    assert_eq!(answer["data"]["account"]["token"], token);
+    let stale = json!({ "uid": id.0.to_string(), "token": "B".repeat(32) });
+    assert_eq!(retcode(&harness.post(SHIELD_VERIFY, stale).await), -3201);
+}
+
+#[tokio::test]
+async fn a_throttled_login_answers_with_the_retry_message() {
+    let harness = harness("login_failures_per_account = 2").await;
+    harness.create("traveler").await;
+    for _ in 0..2 {
+        let answer = harness.shield_login("traveler", "not the password").await;
+        assert_eq!(retcode(&answer), -216);
+    }
+    let answer = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -111);
+    assert_eq!(
+        answer["message"],
+        "Too many failed logins. Try again in 15 minutes."
+    );
+    let answer = harness.passport_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -1);
+}
+
+#[tokio::test]
+async fn shield_login_for_a_banned_account_answers_minus_201() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let now = UnixMillis::now();
+    harness
+        .accounts
+        .ban(id, BanUntil::Permanent, "cheating", now)
+        .await
+        .unwrap();
+    let answer = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -201);
+    assert_eq!(
+        answer["message"],
+        "This account is banned forever: cheating"
+    );
+}
+
+#[tokio::test]
+async fn granter_login_returns_a_combo_token_for_a_matching_session() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let login = harness.shield_login("traveler", PASSWORD).await;
+    let token = login["data"]["account"]["token"].as_str().unwrap();
+    let answer = harness.granter_login(&id.0.to_string(), token).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let data = &answer["data"];
+    assert_eq!(data["open_id"], id.0.to_string());
+    assert_eq!(data["combo_id"], "0");
+    assert_eq!(data["account_type"], 1);
+    assert_eq!(data["heartbeat"], false);
+    assert!(data["fatigue_remind"].is_null());
+    assert_eq!(data["combo_token"].as_str().unwrap().len(), 32);
+    let inner: Value = serde_json::from_str(data["data"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        inner,
+        json!({ "guest": false, "country_code": "US", "is_new_register": false })
+    );
+}
+
+#[tokio::test]
+async fn granter_login_with_a_session_of_another_account_answers_3201() {
+    let harness = harness("").await;
+    harness.create("traveler").await;
+    let other = harness.create("paimon").await;
+    let login = harness.shield_login("traveler", PASSWORD).await;
+    let token = login["data"]["account"]["token"].as_str().unwrap();
+    let answer = harness.granter_login(&other.0.to_string(), token).await;
+    assert_eq!(retcode(&answer), -3201);
+}
+
+#[tokio::test]
+async fn granter_login_with_data_that_is_not_json_answers_parameter_error() {
+    let harness = harness("").await;
+    let body = json!({ "app_id": 4, "channel_id": 1, "data": "{nope", "device": DEVICE });
+    assert_eq!(retcode(&harness.post(GRANTER_LOGIN, body).await), -103);
+    let answer = harness.granter_login("not a number", "x").await;
+    assert_eq!(retcode(&answer), -103);
+}
+
+#[tokio::test]
+async fn granter_login_for_a_guest_answers_fail() {
+    let harness = harness("").await;
+    let data = json!({ "uid": "1", "token": "", "guest": true }).to_string();
+    let body = json!({ "app_id": 4, "channel_id": 1, "data": data, "device": DEVICE });
+    assert_eq!(retcode(&harness.post(GRANTER_LOGIN, body).await), -1);
+}
+
+#[tokio::test]
+async fn granter_login_for_a_banned_account_answers_minus_201_with_the_reason() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let login = harness.shield_login("traveler", PASSWORD).await;
+    let token = login["data"]["account"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Straight to the store: `Accounts::ban` revokes the session the combo login presents.
+    harness
+        .store
+        .set_account_ban(id, Some(BAN_PERMANENT), "botting")
+        .await
+        .unwrap();
+    let answer = harness.granter_login(&id.0.to_string(), &token).await;
+    assert_eq!(retcode(&answer), -201);
+    assert_eq!(answer["message"], "This account is banned forever: botting");
+}
+
+#[tokio::test]
+async fn the_patch_config_route_answers_404_without_a_server_key() {
+    let harness = harness("").await;
+    let (status, _) = harness.get("/starlight/patchConfig").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn server_time_and_mi18n_versions_answer() {
+    let harness = harness("").await;
+    let (status, body) = harness.get("/_ts").await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert!(body["milliTs"].as_str().unwrap().parse::<u64>().is_ok());
+    let (status, body) = harness
+        .get("/admin/mi18n/plat_oversea/m2020030410/m2020030410-version.json")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({ "version": 1 })
+    );
+    let (status, _) = harness
+        .get("/admin/mi18n/plat_oversea/m2020030410/m2020030410-en-us.json")
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn an_empty_board_answers_without_entries() {
+    let harness = harness("").await;
+    let (status, body) = harness
+        .get("/common/hk4e_global/announcement/api/getAnnList?lang=en-us")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["data"]["total"], 0);
+    let (status, _) = harness
+        .get("/common/hk4e_global/announcement/api/getAnnContent")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness.get("/announcement/assets/a.png").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

@@ -25,6 +25,7 @@ use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
 use crate::http::register::Register;
 use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
+use crate::http::{SdkState, StateError};
 use crate::settings::Settings;
 
 pub use config::{SdkConfig, load_config};
@@ -41,13 +42,15 @@ pub enum SdkError {
     PasswordKey(String),
     #[error("turnstile: {0}")]
     Turnstile(String),
+    #[error("{0}")]
+    State(#[from] StateError),
     #[error("another sdk registered with this id in region {0}")]
     Superseded(String),
     #[error("http: {0}")]
     Http(Box<HttpServeError<SdkError>>),
 }
 
-/// The router without `/healthz`, dispatch's in the all-in-one; a fatal task stops sdk alone.
+/// Every client route but `/healthz`, dispatch's in the all-in-one; a fatal task stops sdk alone.
 pub async fn start(
     config: SdkConfig,
     broker: Broker,
@@ -55,13 +58,17 @@ pub async fn start(
 ) -> Result<HttpService<SdkError>, SdkError> {
     let stopping = shutdown.child_token();
     let key = password_key(&config)?;
-    let turnstile = turnstile(&config)?;
+    let client = reqwest::Client::new();
+    let turnstile = turnstile(&config, client.clone())?;
     let store = Arc::new(Store::connect(&config.database).await?);
     let services = Sdk {
-        accounts: Accounts::new(store.clone(), &config, key),
+        accounts: Accounts::new(store.clone(), &config, key.clone()),
         settings: Settings::new(store.clone()),
         audit: Audit::new(store, config.audit_keep_days),
     };
+    let accounts = services.accounts.clone();
+    let shared = Arc::new(config.clone());
+    let state = SdkState::load(shared, accounts, key.as_deref(), client)?;
     let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
     let mut tasks = JoinSet::new();
     tasks.spawn(async move { Ok(served.await?) });
@@ -89,7 +96,7 @@ pub async fn start(
     let register = Register::new(services.accounts, turnstile, config.http.clone());
     Ok(HttpService {
         listen: config.http.listen,
-        router: register.router(),
+        router: register.router().merge(http::router(state)),
         background,
     })
 }
@@ -143,12 +150,11 @@ fn password_key(config: &SdkConfig) -> Result<Option<Arc<PasswordKey>>, SdkError
     }
 }
 
-fn turnstile(config: &SdkConfig) -> Result<Option<Turnstile>, SdkError> {
+fn turnstile(config: &SdkConfig, client: reqwest::Client) -> Result<Option<Turnstile>, SdkError> {
     let Some(turnstile) = &config.turnstile else {
         return Ok(None);
     };
     let secret = turnstile.secret().map_err(SdkError::Turnstile)?;
-    let client = reqwest::Client::new();
     let site_key = &turnstile.site_key;
     Ok(Some(Turnstile::new(
         client,

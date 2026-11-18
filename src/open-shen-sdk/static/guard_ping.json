@@ -1,0 +1,9 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "stop": false,
+    "msg": "",
+    "interval": 80
+  }
+}

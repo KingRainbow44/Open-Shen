@@ -171,6 +171,19 @@ impl Accounts {
         self.registration_open
     }
 
+    /// Whether the patched client encrypts ma-passport fields, which carry no `is_crypto` flag.
+    pub(crate) fn has_password_key(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// `login_password` reveals the password itself; this is for the other encrypted fields.
+    pub(crate) fn reveal(
+        &self,
+        sent: ClientPassword<'_>,
+    ) -> Result<Zeroizing<String>, AccountError> {
+        Ok(password::reveal(sent, self.key.as_deref(), self.transport)?)
+    }
+
     /// The changes `G.sdk.account.changed` carries; only the first call gets them.
     pub fn changes(&self) -> Option<mpsc::UnboundedReceiver<(AccountRow, AccountChange)>> {
         let mut changed = self.changed.lock().expect("no panic holds the change lock");
