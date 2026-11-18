@@ -85,14 +85,15 @@ detection, the per-version decode and encode, limits and the operator protocol c
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
     login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
-    from the gate and shows the black-uid prompt with the ban's end date and reason; both stay on
-    the title screen. Ban it permanently and record what the prompt shows for the `u32::MAX` end
-    (2106-02-07 UTC).
+    from the gate and shows the black-uid prompt with no end date or reason, since the ban
+    revoked that token; both stay on the title screen. Record what the prompt shows for an end
+    time of 0.
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.
   - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client
-    shows the black-uid prompt with the ban's end date and reason.
+    shows the black-uid prompt with the ban's end date and reason. Ban it permanently and record
+    what the prompt shows for the capped end (2038-01-19 UTC).
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on
     the title screen, the gate log shows the sdk request failing about once a second, and after
     about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with

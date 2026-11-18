@@ -1123,8 +1123,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [ ] **In-game:** `account ban <id> --reason test` while the player is in the world; the client
   shows the disconnect prompt, and logging in again shows the ban message. `account unban <id>`;
   login works again.
-- [ ] **In-game:** `player ban <uid>` while the player is in the world; the client is kicked, and
-  logging in again stops at the black-uid prompt after the account login.
+- [ ] **In-game:** `player ban <uid> --reason test` while the player is in the world; the client
+  is kicked, and logging in again stops at the black-uid prompt after the account login, which
+  shows the ban's end date and reason.
 - [ ] **In-game:** `account delete <id>`; the login is refused as an unknown account;
   `account reactivate <id>` inside the grace; the same login reaches the world with its save.
 - [ ] **In-game:** `player recharge <uid> mcoin <config_id>` with the player online; Genesis
