@@ -339,7 +339,10 @@ suite!(
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
     ],
-    postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
+    postgres_only: [
+        concurrent_connects_to_a_fresh_database_all_migrate_it,
+        an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
+    ],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -1476,7 +1479,7 @@ const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS 
     LANGUAGE plpgsql AS $$ BEGIN \
     INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
     VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); RETURN NULL; END $$; \
-    CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
+    CREATE TRIGGER append_on_mark AFTER INSERT OR UPDATE ON offline_op_trimmed \
     FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
 
 /// Stands in for an append that commits between a purge's mark and its delete.
@@ -1488,6 +1491,87 @@ async fn append_on_mark(db: &TestDb) {
         #[cfg(not(feature = "postgres"))]
         Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
     }
+}
+
+/// Holds a kind 99 append after it picked its seq, until the test frees advisory lock (7, 1).
+#[cfg(feature = "postgres")]
+const STALL_APPEND: &str = "CREATE FUNCTION stall_append() RETURNS trigger \
+    LANGUAGE plpgsql AS $$ BEGIN IF NEW.kind = 99 THEN \
+    PERFORM pg_advisory_lock(7, 1); PERFORM pg_advisory_unlock(7, 1); END IF; \
+    RETURN NEW; END $$; \
+    CREATE TRIGGER stall_append BEFORE INSERT ON offline_op \
+    FOR EACH ROW EXECUTE FUNCTION stall_append()";
+#[cfg(feature = "postgres")]
+const STALLED_PID: &str = "SELECT pid FROM pg_locks WHERE locktype = 'advisory' \
+    AND NOT granted AND classid = 7 AND objid = 1 AND objsubid = 2";
+#[cfg(feature = "postgres")]
+const BLOCKED_BY: &str =
+    "SELECT COUNT(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))";
+
+#[cfg(feature = "postgres")]
+async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &TestDb) {
+    use sqlx::Connection;
+
+    let store = Arc::new(db.store().await);
+    let earlier = Uid(FIRST_UID.0 + 1);
+    append_ops(&store, FIRST_UID, 1).await;
+    append_ops(&store, earlier, 2).await;
+    let trim = store.trim_offline_ops(earlier, OfflineOpSeq(1), &[], UnixMillis(1));
+    trim.await.unwrap();
+    db.run(STALL_APPEND).await;
+    let mut gate = sqlx::PgConnection::connect(&db.url).await.unwrap();
+    // With no trim mark row yet, then with the one an earlier trim left.
+    for uid in [FIRST_UID, earlier] {
+        let (stalled, raced) = race_an_append_and_its_trim(&store, &mut gate, uid).await;
+        assert_ne!(stalled, raced, "uid {uid:?}");
+    }
+}
+
+/// The stalled append's seq, then the racer's, which the trim removed if the racer won.
+#[cfg(feature = "postgres")]
+async fn race_an_append_and_its_trim(
+    store: &Arc<Store>,
+    gate: &mut sqlx::PgConnection,
+    uid: Uid,
+) -> (OfflineOpSeq, OfflineOpSeq) {
+    let lock = sqlx::query("SELECT pg_advisory_lock(7, 1)");
+    lock.execute(&mut *gate).await.unwrap();
+    let append = |kind| {
+        let store = Arc::clone(store);
+        tokio::spawn(async move {
+            let appended = store.append_offline_op(uid, None, kind, b"", UnixMillis(2));
+            appended.await.unwrap().0
+        })
+    };
+    let stalled = append(99);
+    let stalled_pid: i32 = loop {
+        let pid = sqlx::query_scalar(STALLED_PID).fetch_optional(&mut *gate);
+        if let Some(pid) = pid.await.unwrap() {
+            break pid;
+        }
+        tokio::task::yield_now().await;
+    };
+    let racer = append(1);
+    loop {
+        let blocked = sqlx::query_scalar::<_, i64>(BLOCKED_BY).bind(stalled_pid);
+        if racer.is_finished() || blocked.fetch_one(&mut *gate).await.unwrap() > 0 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    let unlock = sqlx::query("SELECT pg_advisory_unlock(7, 1)");
+    // Unlocked, the racer commits under the stalled append's snapshot and is trimmed away.
+    let raced = if racer.is_finished() {
+        let raced = racer.await.unwrap();
+        let trim = store.trim_offline_ops(uid, raced, &[], UnixMillis(3));
+        trim.await.unwrap();
+        unlock.execute(&mut *gate).await.unwrap();
+        raced
+    } else {
+        unlock.execute(&mut *gate).await.unwrap();
+        racer.await.unwrap()
+    };
+    (stalled.await.unwrap(), raced)
 }
 
 async fn a_purge_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
