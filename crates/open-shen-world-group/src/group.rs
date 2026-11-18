@@ -54,6 +54,11 @@ impl GroupIndex {
         self.0.get(&key).copied()
     }
 
+    /// Every scene's copy of a group runs one Lua chunk, keyed by group id alone.
+    pub(crate) fn any_with_id(&self, group: GroupId) -> bool {
+        self.0.keys().any(|key| key.group == group)
+    }
+
     /// Loaded groups of `scene`, ascending by group id.
     pub fn of_scene(&self, scene: Entity) -> Vec<(GroupId, Entity)> {
         let mut groups: Vec<_> = self

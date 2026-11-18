@@ -479,14 +479,44 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         };
         send(world, Recipient::Players(viewers), notify);
     }
-    if let Some(mut vm) = world.get_resource_mut::<ScriptVm>() {
-        vm.0.unload(&ChunkKey::Group(key.group));
-    }
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&key.scene) {
         record.unload_at.remove(&key.group);
     }
     world.despawn(group);
+    drop_unused_chunk(world, key.group);
     debug!("group {} of scene {scene_id} unloaded", key.group);
+}
+
+fn drop_unused_chunk(world: &mut World, group: GroupId) {
+    if world.resource::<GroupIndex>().any_with_id(group) {
+        return;
+    }
+    if let Some(mut vm) = world.get_resource_mut::<ScriptVm>() {
+        vm.0.unload(&ChunkKey::Group(group));
+    }
+}
+
+/// Groups of a despawned scene go without Lua, save or notify: their scene and members are gone.
+fn drop_orphans(world: &mut World) {
+    let orphans: Vec<(Entity, GroupId)> = {
+        let mut query = world.query::<(Entity, &Group)>();
+        query
+            .iter(world)
+            .filter(|(_, group)| world.get::<SceneRoot>(group.key.scene).is_none())
+            .map(|(entity, group)| (entity, group.key.group))
+            .collect()
+    };
+    for (group, group_id) in orphans {
+        cancel_group_timers(world, group);
+        world.despawn(group);
+        drop_unused_chunk(world, group_id);
+        debug!("group {group_id} dropped with its despawned scene");
+    }
+    world.resource_scope(|world, mut reloads: Mut<GroupReload>| {
+        reloads
+            .0
+            .retain(|scene, _| world.get::<SceneRoot>(*scene).is_some());
+    });
 }
 
 /// Official `saveGroupToBin`: dungeon and home scenes keep their own bins, the rest blocks.
@@ -535,6 +565,7 @@ pub(crate) fn store_group(
 
 /// Repeating wall timer every `pass_every`: deadlines for unwanted groups, then due unloads.
 pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
+    drop_orphans(world);
     let config = *world.resource::<GroupLoadConfig>();
     let now = world.resource::<WallClock>().now();
     let loaded: Vec<(GroupKey, Entity, bool)> = {
@@ -637,6 +668,7 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 mod tests {
     use open_shen_types::Vec3;
     use open_shen_world_scene::events::SceneEnterDone;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::dynamic::{register_dynamic_group, unregister_dynamic_group};
@@ -796,6 +828,31 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
         let sent = harness.sent::<GroupUnloadNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.group_list, [1]);
+    }
+
+    #[test]
+    fn a_despawned_scene_drops_its_groups_without_touching_a_live_copy() {
+        const PING: &str = r#"
+triggers = {
+    { config_id = 1, name = "ping", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_ping", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "ping" }, rand_weight = 100 } }
+function action_ping(context, evt) Record(context, "ping") end
+"#;
+        let (mut harness, _) = harness(&[(7, NEAR, PING)], &[], GroupLoadConfig::default());
+        let old = harness.dungeon();
+        let orphan = harness.load(old, 7);
+        despawn_scene(&mut harness.world, old);
+        let new = harness.dungeon();
+        let group = harness.load(new, 7);
+        harness.enter(OWNER, new, NEAR);
+        harness.tick();
+        harness.advance(secs(12));
+        assert!(harness.world.get_entity(orphan).is_err());
+        harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        assert_eq!(harness.log(), ["7 ping"]);
+        assert!(!harness.world.resource::<GroupReload>().0.contains_key(&old));
     }
 
     #[test]
