@@ -1,0 +1,16 @@
+# Index of `.github/`
+
+GitHub configuration: issue and pull request templates and the Actions workflows.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `ISSUE_TEMPLATE/`: Bug and feature issue forms, and the contact links shown in place of a blank
+  issue.
+- `pull_request_template.md`: The PR body every pull request fills in (`commits.md`).
+- `workflows/ci.yml`: `cargo fmt`, `clippy` and `test` on every push and pull request, plus
+  `docker compose config -q` on `src/docker-compose.yml` and `resources/dev-compose.yml`.
+- `workflows/image.yml`: Builds `resources/Dockerfile` and pushes it to ghcr.io on `v*.*.*` tags.

@@ -1,0 +1,42 @@
+name: ci
+
+on:
+    push:
+        branches: ["**"]
+    pull_request:
+
+permissions:
+    contents: read
+
+jobs:
+    rust:
+        runs-on: ubuntu-latest
+        env:
+            CARGO_TERM_COLOR: always
+            # Keeps target/ within the runner's disk and the Actions cache limit.
+            CARGO_PROFILE_DEV_DEBUG: line-tables-only
+        steps:
+            # v7.0.1
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  submodules: recursive
+                  # A token that reads the protocol repository, needed only while it is private.
+                  token: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
+            # rustup's auto-install of the toolchain pin is deprecated; install it explicitly.
+            - run: rustup toolchain install
+            # v2.9.3
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+            - run: cargo fmt --all --check
+            - run: cargo clippy --workspace --all-targets -- -D warnings
+            - run: cargo test --workspace
+
+    compose:
+        runs-on: ubuntu-latest
+        env:
+            # Only interpolated; config never opens the path.
+            OPEN_SHEN_PACK: /nonexistent/pack
+        steps:
+            # v7.0.1
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - run: docker compose -f src/docker-compose.yml config -q
+            - run: docker compose -f resources/dev-compose.yml config -q

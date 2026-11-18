@@ -30,6 +30,8 @@ Builds the container side of Open Shen:
   pack mount, the committed keys in the image and an optional private key mount; health checks;
   the reverse proxy; the admin server's TLS volume and the one-off CLI service;
 - the CI job that publishes the image to GitHub Container Registry on every version tag;
+- the CI gate workflow running fmt, clippy, tests and `docker compose config -q` on every push and
+  pull request;
 - the outlines of `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, today title-only stubs.
 
 Human decisions this plan follows, in the ledger's words: each server runs separately, Docker
@@ -99,7 +101,8 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
 `002_ROADMAP` puts the dev compose and the published image in M1, the deployment and region
 files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
 `open-shen.compose.toml`, `Caddyfile`, `dev-compose.yml`, `src/docker-compose.yml`,
-`.github/workflows/image.yml`, and the tests below that read one of those files.
+`.github/workflows/image.yml`, `.github/workflows/ci.yml`, and the tests below that read one of
+those files.
 
 - Waits for M6: `deploy-compose.yml`, `region-compose.yml`, `nats.conf` (transport has no NATS
   backend yet), `keys-override.yml`, `registration-override.yml`, both env examples, and
@@ -123,8 +126,9 @@ files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
 - The game's health check has `start_period: 60s`: its ping answers only once the pack is loaded.
 - The dockerignore also drops `data/` and `pack/`, the example config's SQLite and pack folders,
   so a pack inside the checkout never enters the build context.
-- The `docker compose config -q` step waits for a CI workflow to put it in; the repository has
-  none besides `image.yml`, which runs on tags only.
+- The `docker compose config -q` step lives in `.github/workflows/ci.yml` (CI gate below) and
+  checks `src/docker-compose.yml` and `resources/dev-compose.yml`; `deploy-compose.yml` is still
+  empty, which Compose refuses, so it joins the step with the M6 files.
 
 ### Files
 
@@ -145,6 +149,7 @@ resources/
   deploy.env.example          global variables for deploy-compose.yml
   INDEX.md                    entries for the above
 src/docker-compose.yml        the all-in-one binary in one container, built from source
+.github/workflows/ci.yml      fmt, clippy, tests and `docker compose config -q` on push and PR
 .github/workflows/image.yml   builds resources/Dockerfile and pushes it to ghcr.io on version tags
 ```
 
@@ -694,6 +699,32 @@ jobs:
 - `linux/amd64` only (agent): the dev hosts and the 7.2 client's platform are x86-64, and an
   arm64 build under emulation would multiply the build time.
 
+### CI gate (`.github/workflows/ci.yml`)
+
+Runs on every branch push and every pull request (human, the recommended option), with
+`permissions: contents: read` and two jobs:
+
+- `rust`: `actions/checkout` with `submodules: recursive` and the same
+  `secrets.PROTOCOL_REPO_TOKEN || github.token` token as `image.yml`, `rustup toolchain install`
+  (no argument, so it installs what `rust-toolchain.toml` pins), `Swatinem/rust-cache`, then
+  `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
+  `cargo test --workspace`, the gate `rust.md` gives.
+- `compose`: a plain checkout, then `docker compose -f <file> config -q` on
+  `src/docker-compose.yml` and `resources/dev-compose.yml`, with `OPEN_SHEN_PACK` set to a dummy
+  path; `config` only interpolates it. The M6 files join the list once they have content.
+
+- Each action is pinned by commit SHA with its version in a comment above the `uses`, as in
+  `image.yml`: checkout v7.0.1, rust-cache v2.9.3.
+- `CARGO_PROFILE_DEV_DEBUG=line-tables-only` keeps `target/` within the runner's disk and the
+  Actions cache limit (agent).
+- The submodule URL in `.gitmodules` is relative (`../Open-Shen-Protocol.git`), so on GitHub it
+  resolves to `Open-Shen-Protocol` under the same owner. That repository must exist there, and
+  while it is private the `PROTOCOL_REPO_TOKEN` secret must be able to read it. Pull requests
+  from forks get no secrets, so their `rust` job cannot fetch a private submodule.
+- The GitHub protocol repository must also hold every commit a pushed open-shen commit pins:
+  push its `main` there, and mirror each protocol push there before pushing the pointer bump.
+  Otherwise the `rust` checkout fails on an unknown ref even with a working token.
+
 ### Topology
 
 ```
@@ -714,8 +745,9 @@ one region (dev or deploy)            several regions (deploy)
 
 `docs/wiki/DEV_SETUP.md` (contributors):
 
-1. Prerequisites: rustup (the pinned nightly installs itself from `rust-toolchain.toml`), git with
-   submodules (`git clone --recurse-submodules`), Docker with Compose 2 (optional), bun (only for
+1. Prerequisites: rustup (`rustup toolchain install` installs the nightly `rust-toolchain.toml`
+   pins; rustup's auto-install on first use is deprecated), git with submodules
+   (`git clone --recurse-submodules`), Docker with Compose 2 (optional), bun (only for
    the protocol scripts of `008_PROTO_REPO`).
 2. Building and the CI gate: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets
    -- -D warnings`, `cargo test --workspace`; the optional `OPEN_SHEN_TEST_NATS_URL` and
@@ -809,8 +841,9 @@ in the workspace, the tests read each compose service as the lines under its nam
 service writes its own health check `test:` line; only the timings merge from the `x-health`
 anchor (agent).
 
-CI step (a task below, not a Rust test): `docker compose -f <file> config -q` for every compose
-file, with dummy values for the required variables, so a YAML or interpolation error fails CI.
+CI step (a task below, not a Rust test, in `ci.yml`): `docker compose -f <file> config -q` for
+every compose file that has content, with dummy values for the required variables, so a YAML or
+interpolation error fails CI.
 
 In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDEX.md` for
 `src/docker-compose.yml`):
@@ -861,8 +894,9 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
-- [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`.
-- [ ] Add the `docker compose config -q` step to CI.
+- [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
+  `compose` job in `ci.yml` with the dummy variables and overrides it needs.
+- [x] Add the `docker compose config -q` step to CI.
 - [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
   push.
 - [ ] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
@@ -954,3 +988,16 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   `OPEN_SHEN_PACK` once, so the later `ps`, `restart` and `run` commands parse the file too, and
   the cli check passes `-f`; the M1 note on the dev stack's untrusted proxy names sdk's
   `login_failures_per_address` next to dispatch's per-address limit.
+- [11-18-2026] (16:55:30) CI gate built: `.github/workflows/ci.yml` runs fmt, clippy and tests
+  and `docker compose config -q` on `src/docker-compose.yml` and `resources/dev-compose.yml`,
+  checkout and rust-cache pinned by commit SHA; `.github/INDEX.md` lists it. Not run on GitHub
+  yet: the workflow's first run, and whether `PROTOCOL_REPO_TOKEN` reaches the protocol
+  repository, wait for the branch to be pushed. Both compose commands pass locally with the dummy
+  `OPEN_SHEN_PACK`; `deploy-compose.yml` is empty and joins the step in M6.
+- [11-18-2026] (17:05:27) CI review fixes: the CI gate notes that the GitHub protocol repository
+  must hold every pinned submodule commit, the M6 compose task covers adding its files to the
+  `compose` job, the Scope and M1 slice name `ci.yml`, and the toolchain step's comment and the
+  DEV_SETUP outline say rustup's auto-install is deprecated, not gone. Workflow still not run on
+  GitHub.
+- [11-18-2026] (17:07:57) Corrected the review-fix progress line's time to when it was
+  written.
