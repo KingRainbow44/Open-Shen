@@ -345,5 +345,17 @@ fn the_real_pack_loads_without_errors() {
             .path(PathHash(15_882_421_641_119_660_365)),
         Some("BinOutput/Avatar/ConfigAvatar_Ayaka.json")
     );
+    assert_eq!(
+        resources
+            .path_hashes()
+            .path(PathHash(14_486_177_466_284_261_522)),
+        Some("BinOutput/_unknown/14486177466284261522.json")
+    );
+    assert_eq!(
+        resources
+            .path_hashes()
+            .path(PathHash(16_475_856_077_945_900_244)),
+        Some("BinOutput/Quest/7022.json")
+    );
     assert!(!scripts.is_empty());
 }
