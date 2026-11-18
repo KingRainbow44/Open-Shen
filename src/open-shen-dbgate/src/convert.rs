@@ -246,7 +246,7 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
     }
 }
 
-/// `ACCOUNT_NOT_EXIST` when the uid has no row; a permanent ban reads as `u64::MAX`.
+/// `ACCOUNT_NOT_EXIST` for no row or a refused reactivate; a permanent ban reads as `u64::MAX`.
 pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
     let Some(row) = row else {
         return UidStandingRsp {
