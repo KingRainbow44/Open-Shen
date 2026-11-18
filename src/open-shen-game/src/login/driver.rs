@@ -334,9 +334,9 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::ping::LastPing;
-    use crate::proto::PlayerData;
+    use crate::proto::{PartData, PlayerData};
     use crate::runtime::Route;
-    use crate::runtime::testing::{Harness, Sent, login_registry, until};
+    use crate::runtime::testing::{Harness, LEVEL, Sent, login_registry, until};
     use crate::save::wait::SaveWaitEntry;
 
     async fn harness() -> Harness {
@@ -537,6 +537,36 @@ mod tests {
             (offline.uid, offline.presence),
             (10001, PlayerPresence::OFFLINE)
         );
+        let save = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_save());
+        assert!(save.await.is_err(), "nothing was saved");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_future_part_version_refuses_the_login_and_writes_nothing() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let newer = PlayerData {
+            format: 1,
+            parts: vec![PartData {
+                tag: LEVEL.tag.to_owned(),
+                version: u32::from(LEVEL.schema.0) + 1,
+                bytes: 9u32.to_le_bytes().to_vec(),
+                ..PartData::default()
+            }],
+            ..PlayerData::default()
+        };
+        let blob = SealedBlob::seal(
+            open_shen_data::BlobKind::Player,
+            &open_shen_protobuf::Message::encode_to_vec(&newer),
+        )
+        .unwrap();
+        harness.answer_load(Some(blob.as_bytes().to_vec()), 5).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, Retcode::LOGIN_INIT_FAIL.0);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
         let save = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_save());
         assert!(save.await.is_err(), "nothing was saved");
     }
