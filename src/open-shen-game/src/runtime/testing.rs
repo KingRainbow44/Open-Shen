@@ -16,12 +16,13 @@ use open_shen_transport::{
 };
 use open_shen_types::{Uid, UnixMillis};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 use super::{
     Route, RuntimeClock, RuntimeConfig, RuntimeEnv, SessionRef, SessionTable, WorldDirectory,
-    WorldHandle, WorldKey,
+    WorldHandle, WorldKey, run_tunnel_reader,
 };
 
 pub(crate) const GAME: ServerId = ServerId::new(1).unwrap();
@@ -42,6 +43,11 @@ pub(crate) fn env_with(registry: Registry, config: RuntimeConfig) -> RuntimeEnv 
         sessions: Arc::new(SessionTable::new()),
         shutdown: CancellationToken::new(),
     }
+}
+
+/// A reader that closes its tunnel on `env.shutdown`, as the worlds stop.
+pub(crate) fn spawn_reader(tunnel: Tunnel, env: &RuntimeEnv) -> JoinHandle<()> {
+    tokio::spawn(run_tunnel_reader(tunnel, env.clone(), env.shutdown.clone()))
 }
 
 pub(crate) fn empty_registry() -> Registry {

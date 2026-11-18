@@ -73,8 +73,8 @@ mod tests {
     use tokio::time::Instant;
 
     use super::*;
-    use crate::runtime::testing::{Link, big, env, in_world, within};
-    use crate::runtime::{WorldHandle, run_tunnel_reader};
+    use crate::runtime::WorldHandle;
+    use crate::runtime::testing::{Link, big, env, in_world, spawn_reader, within};
 
     #[derive(Debug)]
     struct Pinged(Uid);
@@ -155,7 +155,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (mut gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         in_world(&env, &gate, 7, 10001).await;
 
         gate.send(7, &[request(5)]);
@@ -181,7 +181,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (mut gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         in_world(&env, &gate, 7, 10001).await;
 
         gate.send(7, &[request(42)]);

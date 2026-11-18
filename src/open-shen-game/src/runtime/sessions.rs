@@ -11,6 +11,7 @@ use open_shen_transport::tunnel::{
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, trace, warn};
 
 use super::stats::{DropReason, count_dropped, throttle};
@@ -149,8 +150,8 @@ impl SessionTable {
     }
 }
 
-/// One per accepted tunnel; ends with the tunnel or the process.
-pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv) {
+/// One per accepted tunnel; ends with the tunnel, which `stop` closes once its queue is written.
+pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: CancellationToken) {
     let Tunnel { peer, tx, mut rx } = tunnel;
     let mut reader = Reader {
         id: env.sessions.next_reader(),
@@ -159,10 +160,14 @@ pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv) {
         leaves: JoinSet::new(),
         env,
     };
-    let shutdown = reader.env.shutdown.clone();
+    let mut closing = false;
     loop {
         tokio::select! {
-            () = shutdown.cancelled() => break,
+            // Dropping `rx` would cut the writer off mid-queue, so keep reading until `Lost`.
+            () = stop.cancelled(), if !closing => {
+                reader.tunnel.close();
+                closing = true;
+            }
             Some(left) = reader.leaves.join_next() => {
                 if let Err(error) = left {
                     debug!("leave call failed: {error}");
@@ -301,7 +306,7 @@ mod tests {
 
     use super::*;
     use crate::runtime::RuntimeConfig;
-    use crate::runtime::testing::{Link, env, env_with, in_world, until, within};
+    use crate::runtime::testing::{Link, env, env_with, in_world, spawn_reader, until, within};
 
     #[derive(Resource, Default)]
     struct Seen(Vec<(Uid, u32)>);
@@ -338,7 +343,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
         gate.send(7, &[ping(1), ping(2), ping(3)]);
@@ -364,7 +369,7 @@ mod tests {
         let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (mut gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
         let (release, blocked) = std::sync::mpsc::channel::<()>();
@@ -402,7 +407,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
         let transferring = Route::Transferring { uid: Uid(10001) };
         assert!(env.sessions.set_route(gate.key(7), transferring));
@@ -420,7 +425,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
         let mut batch = OutboundBatch::default();
@@ -448,8 +453,8 @@ mod tests {
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
         let (other_gate, other_end) = link.gate(3).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
-        let other_reader = tokio::spawn(run_tunnel_reader(other_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
+        let other_reader = spawn_reader(other_end, &env);
         in_world(&env, &gate, 7, 10001).await;
         in_world(&env, &gate, 8, 10002).await;
         in_world(&env, &other_gate, 7, 10003).await;
@@ -464,13 +469,37 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_reader_outlives_the_worlds_until_its_own_token() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (mut gate, game_end) = link.gate(2).await;
+        let stop = CancellationToken::new();
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone(), stop.clone()));
+        in_world(&env, &gate, 7, 10001).await;
+
+        env.shutdown.cancel();
+        within(env.directory.wait()).await;
+        match gate.next().await {
+            TunnelEvent::Closed { session, reason } => {
+                assert_eq!(session, gate.key(7).session);
+                assert_eq!(reason, CloseReason::ServerShutdown);
+            }
+            other => panic!("expected Closed, got {other:?}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!reader.is_finished());
+        stop.cancel();
+        within(reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn the_same_session_id_on_two_gates_routes_to_two_players() {
         let env = env(registry());
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
         let (other_gate, other_end) = link.gate(3).await;
-        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
-        let other_reader = tokio::spawn(run_tunnel_reader(other_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
+        let other_reader = spawn_reader(other_end, &env);
         let first = in_world(&env, &gate, 7, 10001).await;
         let second = in_world(&env, &other_gate, 7, 10002).await;
 

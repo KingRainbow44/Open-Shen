@@ -67,6 +67,9 @@ impl GameServer {
         stop: CancellationToken,
     ) -> Result<(), GameError> {
         let data = load_pack(config.resources).await?;
+        // Not children of `stop`: the listener drains first, then the worlds, then the readers.
+        let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
+        let _worlds_guard = worlds.clone().drop_guard();
         let env = RuntimeEnv {
             registry: self.registry,
             data,
@@ -74,7 +77,7 @@ impl GameServer {
             clock: RuntimeClock::new(),
             directory: Arc::new(WorldDirectory::new()),
             sessions: Arc::new(SessionTable::new()),
-            shutdown: stop.clone(),
+            shutdown: worlds.clone(),
         };
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
@@ -86,17 +89,17 @@ impl GameServer {
                 () = stop.cancelled() => break,
                 tunnel = listener.accept() => match tunnel {
                     Some(tunnel) => {
-                        readers.spawn(run_tunnel_reader(tunnel, env.clone()));
+                        readers.spawn(run_tunnel_reader(tunnel, env.clone(), readers_stop.clone()));
                     }
                     None => break,
                 },
                 Some(finished) = readers.join_next() => log_reader_exit(finished),
             }
         }
-        // The listener can end on its own; the worlds only stop on the token.
-        stop.cancel();
         listener.drain();
+        worlds.cancel();
         env.directory.wait().await;
+        readers_stop.cancel();
         while let Some(finished) = readers.join_next().await {
             log_reader_exit(finished);
         }

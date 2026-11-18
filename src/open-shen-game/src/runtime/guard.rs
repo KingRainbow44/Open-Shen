@@ -69,7 +69,7 @@ mod tests {
     use open_shen_types::{ClientSeq, Uid};
 
     use super::*;
-    use crate::runtime::testing::{Link, big, env, env_with, in_world, within};
+    use crate::runtime::testing::{Link, big, env, env_with, in_world, spawn_reader, within};
     use crate::runtime::{RuntimeConfig, WorldError};
 
     #[test]
@@ -158,7 +158,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(crate::runtime::run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
         gate.send(7, &[frame(PingReq::default(), 1)]);
@@ -261,7 +261,7 @@ mod tests {
         let env = env(registry());
         let mut link = Link::new().await;
         let (mut gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(crate::runtime::run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
         gate.send(7, &[frame(EnterSceneReadyReq::default(), 1)]);
@@ -288,7 +288,7 @@ mod tests {
         let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
-        let reader = tokio::spawn(crate::runtime::run_tunnel_reader(game_end, env.clone()));
+        let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
         gate.send(7, &[frame(PingReq::default(), 1)]);
