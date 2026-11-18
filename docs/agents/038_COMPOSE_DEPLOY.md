@@ -994,8 +994,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   yet: the workflow's first run, and whether `PROTOCOL_REPO_TOKEN` reaches the protocol
   repository, wait for the branch to be pushed. Both compose commands pass locally with the dummy
   `OPEN_SHEN_PACK`; `deploy-compose.yml` is empty and joins the step in M6.
-- [11-18-2026] (17:40:00) CI review fixes: the CI gate notes that the GitHub protocol repository
+- [11-18-2026] (17:05:27) CI review fixes: the CI gate notes that the GitHub protocol repository
   must hold every pinned submodule commit, the M6 compose task covers adding its files to the
   `compose` job, the Scope and M1 slice name `ci.yml`, and the toolchain step's comment and the
   DEV_SETUP outline say rustup's auto-install is deprecated, not gone. Workflow still not run on
   GitHub.
+- [11-18-2026] (17:07:57) Corrected the review-fix progress line's time to when it was
+  written.
