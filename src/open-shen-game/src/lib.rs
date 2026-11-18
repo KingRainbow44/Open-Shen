@@ -19,7 +19,7 @@ use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, error, info, info_span};
+use tracing::{Instrument, error, info, info_span, warn};
 
 pub use config::{GameConfig, GameSections, load_config};
 
@@ -180,7 +180,13 @@ async fn load_pack(
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &Area::ALL)?;
-        let layouts = preset::scene_layouts(pack.read_scripts()?, limits);
+        let layouts = match pack.read_scripts() {
+            Ok(scripts) => preset::scene_layouts(scripts, limits),
+            Err(error) => {
+                warn!("no scene has bounds, the pack's scripts are unreadable: {error}");
+                SceneLayouts::default()
+            }
+        };
         Ok((Arc::new(data), layouts))
     })
     .await?
