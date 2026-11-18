@@ -605,13 +605,16 @@ directory entry stays, and the player re-enters its scene through 041's
 the burst. world-scene's `Leaving` hook released the player's peer and only its `Spawned` hook
 assigns one, so `assign_peer` runs first (agent). A failed re-entry is logged at `error!` and not
 retried. A player with no client to re-enter (`GraceExpired`, or `Disconnect` with a zero grace)
-is detached and held again for another reconnect grace, so the leave is retried then, once per
-grace for as long as it aborts; with a zero grace it stays present until a relogin rebinds it or
-the world stops (agent, open question 3). A hold armed this way while `LoginService::stop` waits
-delays that stop by a grace; the guard that refuses it belongs to `login/` and is not built. `ForeignWrite` ignores the abort and despawns, since it saves
-nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
-reason, since node or an admin may already have handed the uid to another game or barred it
-(agent, open question 2).
+is detached and held again for another reconnect grace, so the leave is retried then; with a zero
+grace it stays present until a relogin rebinds it or the world stops (agent, open question 3).
+The held retry is bounded (assumed, recommended, open question 3): a player held again carries
+`HeldAgain`, and when its next grace expiry aborts too it goes unsaved like a stopping world's
+second abort, logged at `error!` and reported lost (`SaveQueue::report_lost`), the leave going on
+as for an unsaved one. A fresh reconnect hold clears `HeldAgain`. A hold armed this way while
+`LoginService::stop` waits delays that stop by at most one grace, so no guard in `login/` is
+needed. `ForeignWrite` ignores the abort and despawns, since it saves nothing (agent). A kick
+ignores it too and leaves unsaved, its session closed with the kick's reason, since node or an
+admin may already have handed the uid to another game or barred it (agent, open question 2).
 A stopping world leaves through `leave_stopping_world` instead (human): an aborted extract is
 retried once. A leave of a stopping world that goes unsaved anyway (a second abort, or a
 `Leaving` hook that despawned the player) is logged at `error!` and reported lost
@@ -1071,6 +1074,7 @@ Unit tests:
   `a_stopping_world_reports_a_twice_aborted_leave_lost_and_stops`,
   `a_stopping_world_reports_any_player_it_leaves_unsaved_lost`,
   `a_held_player_whose_leave_aborts_is_held_for_another_grace`,
+  `a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost`,
   `a_kick_whose_leave_aborts_still_closes_with_its_reason`,
   `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`.
 - `save/queue.rs`: `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`.
@@ -1216,9 +1220,10 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
    no grace to hold it for. Recommended: detached and present until a relogin rebinds it or the
    world stops, which retries the leave (built, agent). Alternative: go unsaved at once and be
    reported lost, losing its progress while the server runs. With a grace, should the held retry
-   be bounded? Built: unbounded, one leave per grace while the snapshot keeps failing, each
-   rerunning the `Leaving` hooks and pinning the world. Recommended: hold again once, then go
-   unsaved with an `error!` and `report_lost`, as a stopping world's retry does.
+   be bounded? Assumed, recommended (built): hold again once, then go unsaved with an `error!`
+   and `report_lost`, as a stopping world's retry does. Alternative: unbounded, one leave per
+   grace while the snapshot keeps failing, each rerunning the `Leaving` hooks and pinning the
+   world.
 
 ## Progress
 
@@ -1450,3 +1455,10 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   guard is in `login/`, outside this branch, and not built.
 - [11-18-2026] (17:43:05) Open questions renumbered from 1: the old 2, 5 and 6 are now 1, 2 and
   3; the dated lines above keep the numbers they were written with.
+- [11-18-2026] (17:43:05) Open question 3's held retry bound taken as recommended (assumed, the
+  human deferred it) and built in `save/mod.rs`: a player held again after an aborted grace
+  expiry carries `HeldAgain`, and its next aborted grace expiry goes unsaved, logged at `error!`
+  and reported lost; a fresh reconnect hold clears it. This bounds a `LoginService::stop` delayed
+  by a re-armed hold to one grace, so the `login/` guard is not needed. Test added:
+  `a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost`. In-game: none
+  added, a failing snapshot cannot be forced from the client.
