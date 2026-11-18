@@ -111,6 +111,13 @@ impl AggregateState {
         settled
     }
 
+    /// A backoff still running ends now; the shutdown drain has no time to wait it out.
+    pub(crate) fn retry_now(&mut self, now: Instant) {
+        if self.retry_at.is_some() {
+            self.retry_at = Some(now);
+        }
+    }
+
     pub(crate) fn is_idle(&self) -> bool {
         self.current.is_none()
     }
@@ -280,6 +287,19 @@ mod tests {
         };
         state.submit(job(2));
         assert_eq!(sent(&mut state, at), Some(2));
+    }
+
+    #[test]
+    fn retry_now_cuts_a_running_backoff() {
+        let (mut state, now) = (AggregateState::default(), Instant::now());
+        state.submit(job(1));
+        sent(&mut state, now);
+        assert!(matches!(
+            state.settle(Reply::Transient, now, BACKOFF),
+            Settled::Retry { .. }
+        ));
+        state.retry_now(now);
+        assert_eq!(sent(&mut state, now), Some(1));
     }
 
     #[test]

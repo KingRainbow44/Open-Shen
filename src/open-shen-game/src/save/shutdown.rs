@@ -9,6 +9,7 @@ use crate::runtime::RuntimeEnv;
 /// Every world has already moved its players to save-wait; anything left after the drain is lost.
 pub async fn flush(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
     let deadline = Instant::now() + env.login.config.save_drain_timeout();
+    env.saves.retry_now();
     let pending = env.saves.pending();
     if pending > 0 {
         info!("waiting for {pending} saves before shutting down");
@@ -27,6 +28,9 @@ pub async fn flush(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use open_shen_transport::FailStatus;
     use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
     use open_shen_types::{Retcode, Uid};
 
@@ -65,6 +69,36 @@ mod tests {
             request.reply(&reply).await.unwrap();
         }
         within(flush(&harness.env)).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_drain_resends_a_backing_off_save_at_once() {
+        let config = LoginSaveConfig {
+            retry_base_ms: 30_000,
+            ..LoginSaveConfig::default()
+        };
+        let mut harness = Harness::new(login_registry(), config).await;
+        harness.log_in_new(7, 10001).await;
+        harness.env.shutdown.cancel();
+        within(harness.env.directory.wait()).await;
+        let first = harness.dbgate.next_save().await;
+        first
+            .fail(FailStatus::Unavailable, "database down")
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let answer = async {
+            let request = harness.dbgate.next_save().await;
+            let reply = SavePlayerRsp {
+                retcode: Retcode::SUCC.0,
+                result: SaveResult::WRITTEN,
+                stored_data_version: request.message.data_version,
+                ..SavePlayerRsp::default()
+            };
+            request.reply(&reply).await.unwrap();
+        };
+        let (flushed, ()) = tokio::join!(flush(&harness.env), answer);
+        flushed.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

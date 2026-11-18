@@ -110,6 +110,15 @@ impl SaveQueue {
         self.shared.wake.notify_one();
     }
 
+    /// Ends every running backoff, so the saver sends those jobs again at once.
+    pub fn retry_now(&self) {
+        let now = Instant::now();
+        for state in self.shared.states().values_mut() {
+            state.retry_now(now);
+        }
+        self.shared.wake.notify_one();
+    }
+
     /// Aggregates queued, in flight or backing off.
     pub fn pending(&self) -> usize {
         self.shared.states().len()
