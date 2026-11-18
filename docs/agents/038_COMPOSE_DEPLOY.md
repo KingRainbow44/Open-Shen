@@ -650,7 +650,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@<sha>            # with: { submodules: recursive }
+      - uses: actions/checkout@<sha>            # with: submodules recursive, token below
       - uses: docker/setup-buildx-action@<sha>
       - uses: docker/login-action@<sha>         # ghcr.io, github.actor, secrets.GITHUB_TOKEN
       - id: meta
@@ -676,8 +676,10 @@ jobs:
 - Each action is pinned by commit SHA, looked up when the file is written; `<sha>` above is a
   placeholder, not a version.
 - `submodules: recursive` checks out `crates/open-shen-proto`, which the build needs (Image
-  section). If the protocol repository is private, the checkout step gets a token that can read
-  it, stored as a repository secret.
+  section). `GITHUB_TOKEN` reads only this repository, so while the protocol repository is
+  private the checkout takes `token: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}`: a
+  repository secret `PROTOCOL_REPO_TOKEN` that can read both, or the default token once it is
+  public.
 - `GITHUB_TOKEN` with `packages: write` is enough for the repository's own package; the package's
   visibility (public or private) is set once on GitHub after the first push.
 - `linux/amd64` only (agent): the dev hosts and the 7.2 client's platform are x86-64, and an
