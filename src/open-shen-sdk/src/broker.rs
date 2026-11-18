@@ -256,7 +256,7 @@ async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply
     {
         Ok(row) => Ok(CreateAccountRsp {
             retcode: SUCC,
-            account: Some(account_info(&row)),
+            account: Some(account_info(&row, UnixMillis::now())),
             ..CreateAccountRsp::default()
         }),
         Err(error) => Ok(CreateAccountRsp {
@@ -500,7 +500,7 @@ async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAud
 /// `SUCC` with the account, or the refusal's retcode without one.
 fn account_reply(result: Result<AccountRow, AccountError>) -> Reply<(i32, Option<AccountInfo>)> {
     match result {
-        Ok(row) => Ok((SUCC, Some(account_info(&row)))),
+        Ok(row) => Ok((SUCC, Some(account_info(&row, UnixMillis::now())))),
         Err(error) => Ok((refusal(&error)?, None)),
     }
 }
@@ -540,7 +540,7 @@ async fn publish_account_changes(
             Err(RecvError::Closed) => return,
         };
         let notify = AccountChangedNotify {
-            account: Some(account_info(&row)),
+            account: Some(account_info(&row, UnixMillis::now())),
             change: match change {
                 AccountChange::Permissions => proto::AccountChange::PERMISSIONS,
                 AccountChange::Banned => proto::AccountChange::BANNED,
@@ -554,11 +554,15 @@ async fn publish_account_changes(
     }
 }
 
-fn account_info(row: &AccountRow) -> AccountInfo {
+fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
     let banned_until_ms = match row.banned_until {
-        None => 0,
         Some(BAN_PERMANENT) => u64::MAX,
-        Some(at) => at.0,
+        Some(at) if at > now => at.0,
+        _ => 0,
+    };
+    let ban_reason = match banned_until_ms {
+        0 => String::new(),
+        _ => row.ban_reason.clone().unwrap_or_default(),
     };
     AccountInfo {
         account_id: row.id.0,
@@ -566,7 +570,7 @@ fn account_info(row: &AccountRow) -> AccountInfo {
         permissions: row.permissions.to_db_string(),
         created_at_ms: row.created_at.0,
         banned_until_ms,
-        ban_reason: row.ban_reason.clone().unwrap_or_default(),
+        ban_reason,
         deleted_at_ms: row.deleted_at.map_or(0, |at| at.0),
         ..AccountInfo::default()
     }
@@ -599,14 +603,24 @@ mod tests {
 
     #[test]
     fn account_info_sends_no_ban_as_0_and_a_permanent_one_as_u64_max() {
-        let open = account_info(&row(None));
+        let now = UnixMillis(500);
+        let open = account_info(&row(None), now);
         assert_eq!((open.banned_until_ms, open.ban_reason.as_str()), (0, ""));
         assert_eq!(open.permissions, row(None).permissions.to_db_string());
         assert_eq!((open.account_id, open.created_at_ms), (7, 5));
-        let timed = account_info(&row(Some(UnixMillis(1_000))));
+        let timed = account_info(&row(Some(UnixMillis(1_000))), now);
         assert_eq!(timed.banned_until_ms, 1_000);
-        let permanent = account_info(&row(Some(BAN_PERMANENT)));
+        let permanent = account_info(&row(Some(BAN_PERMANENT)), now);
         assert_eq!(permanent.banned_until_ms, u64::MAX);
         assert_eq!(permanent.ban_reason, "cheating");
+    }
+
+    #[test]
+    fn account_info_sends_an_expired_ban_as_not_banned() {
+        let expired = account_info(&row(Some(UnixMillis(1_000))), UnixMillis(1_000));
+        assert_eq!(
+            (expired.banned_until_ms, expired.ban_reason.as_str()),
+            (0, "")
+        );
     }
 }
