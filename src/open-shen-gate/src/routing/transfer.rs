@@ -90,10 +90,13 @@ fn transfer_intent(uid: Uid, target: &TransferTarget) -> login_begin_req::Intent
     }
 }
 
-/// The cached login, sent again as the official gate does, flagged and aimed at the target.
+/// The cached login, sent again as the official gate does, aimed only at the gate's target.
 pub(super) fn replayed_login(login: &PlayerLoginReq, target: &TransferTarget) -> OutFrame {
     let mut replay = login.clone();
     replay.is_transfer = true;
+    replay.target_uid = 0;
+    replay.target_home_owner_uid = 0;
+    replay.target_home_param = 0;
     match target.target {
         Some(transfer_target::Target::PlayerUid(host)) => replay.target_uid = host,
         Some(transfer_target::Target::HomeOwnerUid(owner)) => replay.target_home_owner_uid = owner,
@@ -202,8 +205,17 @@ mod tests {
         harness: &mut Harness,
         listener: &mut TunnelListener,
     ) -> Tunnel {
+        routed_with(bus, harness, listener, login("combo")).await
+    }
+
+    async fn routed_with(
+        bus: &InProcessBus,
+        harness: &mut Harness,
+        listener: &mut TunnelListener,
+        login: Packet,
+    ) -> Tunnel {
         after_token(harness);
-        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.client(login, ClientSeq(3)), None);
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
         let mut game = listener.accept().await.unwrap();
@@ -271,23 +283,27 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn replayed_login_carries_is_transfer_and_the_home_owner() {
+    /// The client's login with every transfer field set, as a forged one would have them.
+    fn forged_login() -> Packet {
+        let Packet::PlayerLoginReq(mut forged) = login("combo") else {
+            unreachable!();
+        };
+        forged.is_transfer = true;
+        forged.target_home_owner_uid = 555;
+        forged.target_home_param = 9;
+        Packet::PlayerLoginReq(forged)
+    }
+
+    /// Transfers a session routed on `GAME` with a forged login to `transfer`, on `GAME` again.
+    async fn replay_for(transfer: TunnelSessionTransfer) -> (Box<PlayerLoginReq>, Requests) {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let (requests, _node) = node(&bus, |_| (LoginOutcome::GRANTED, GAME)).await;
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
-        let mut game = routed(&bus, &mut harness, &mut listener).await;
-        let home = TunnelSessionTransfer {
-            target: Some(TransferTarget {
-                target: Some(transfer_target::Target::HomeOwnerUid(HOST)),
-                ..TransferTarget::default()
-            }),
-            ..TunnelSessionTransfer::default()
-        };
-        game_transfers(&game, harness.handle().id, &home);
-        assert_eq!(harness.tunnel(TunnelInput::Transfer(home)), None);
+        let mut game = routed_with(&bus, &mut harness, &mut listener, forged_login()).await;
+        game_transfers(&game, harness.handle().id, &transfer);
+        assert_eq!(harness.tunnel(TunnelInput::Transfer(transfer)), None);
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
         assert!(matches!(
@@ -295,8 +311,38 @@ mod tests {
             TunnelEvent::Opened { .. }
         ));
         let (_, replay) = replayed_login(&mut game).await;
+        (replay, requests)
+    }
+
+    #[tokio::test]
+    async fn replayed_login_carries_is_transfer_and_the_target() {
+        let (replay, _) = replay_for(to_player(HOST)).await;
         assert!(replay.is_transfer);
-        assert_eq!((replay.target_uid, replay.target_home_owner_uid), (0, HOST));
+        let targets = (
+            replay.target_uid,
+            replay.target_home_owner_uid,
+            replay.target_home_param,
+        );
+        assert_eq!(targets, (HOST, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn a_home_transfer_replays_the_login_with_only_the_owner() {
+        let home = TunnelSessionTransfer {
+            target: Some(TransferTarget {
+                target: Some(transfer_target::Target::HomeOwnerUid(HOST)),
+                ..TransferTarget::default()
+            }),
+            ..TunnelSessionTransfer::default()
+        };
+        let (replay, requests) = replay_for(home).await;
+        assert!(replay.is_transfer);
+        let targets = (
+            replay.target_uid,
+            replay.target_home_owner_uid,
+            replay.target_home_param,
+        );
+        assert_eq!(targets, (0, HOST, 0));
         let intent = requests.lock().unwrap()[1].intent.clone();
         assert_eq!(intent, Some(login_begin_req::Intent::TransferToHome(HOST)));
     }

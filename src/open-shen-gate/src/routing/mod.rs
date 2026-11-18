@@ -460,9 +460,13 @@ pub(crate) mod testing {
     pub fn after_token(harness: &mut Harness) {
         harness.handle().uid.set(Uid(UID)).unwrap();
         harness.handle().account.set(AccountId(7)).unwrap();
+        let response = GetPlayerTokenRsp {
+            account_uid: "7".into(),
+            ..GetPlayerTokenRsp::default()
+        };
         harness.routing.issued = Some(Issued {
             token: "combo".into(),
-            response: Box::default(),
+            response: Box::new(response),
         });
         harness.routing.phase = Phase::AwaitLogin;
         harness.routing.deadline = Some(Instant::now() + Duration::from_secs(30));

@@ -32,7 +32,7 @@ pub(crate) const MAX_PARKED: usize = 64;
 impl Routing {
     pub(super) fn on_login_request(
         &mut self,
-        request: Box<PlayerLoginReq>,
+        mut request: Box<PlayerLoginReq>,
         client_seq: ClientSeq,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
@@ -48,15 +48,17 @@ impl Routing {
                 return None;
             }
         }
-        let token_fits = self
+        let Some(issued) = self
             .issued
             .as_ref()
-            .is_some_and(|issued| issued.token == request.token);
-        if !token_fits || request.target_uid != 0 {
+            .filter(|issued| issued.token == request.token && request.target_uid == 0)
+        else {
             count_login("token_mismatch");
             send_login_refusal(out, Retcode::FAIL, client_seq);
             return None;
-        }
+        };
+        request.gm_uid = 0;
+        request.account_uid.clone_from(&issued.response.account_uid);
         let deps = self.deps.clone();
         let uid = logged_in_uid(out.handle());
         let session = out.handle().id;
@@ -748,6 +750,38 @@ mod tests {
         tunnel.close();
         assert_eq!(harness.step_with(step), Some(CloseReason::ServerShutdown));
         assert_eq!(harness.handle().game(), None);
+    }
+
+    #[tokio::test]
+    async fn fresh_login_carries_the_gates_gm_uid_and_account_uid() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let Packet::PlayerLoginReq(mut forged) = login("combo") else {
+            unreachable!();
+        };
+        forged.gm_uid = 1;
+        forged.account_uid = "8".into();
+        assert_eq!(
+            harness.client(Packet::PlayerLoginReq(forged), ClientSeq(3)),
+            None
+        );
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
+        let mut game = listener.accept().await.unwrap();
+        let _opened = next_event(&mut game).await;
+        let TunnelEvent::Frame { kind, body, .. } = next_event(&mut game).await else {
+            panic!("expected the login frame");
+        };
+        let Packet::PlayerLoginReq(forwarded) = Packet::decode_base(kind, &body).unwrap() else {
+            unreachable!();
+        };
+        assert_eq!((forwarded.gm_uid, forwarded.account_uid.as_str()), (0, "7"));
+        let cached = &harness.routing.login.as_ref().unwrap().request;
+        assert_eq!((cached.gm_uid, cached.account_uid.as_str()), (0, "7"));
     }
 
     #[tokio::test]
