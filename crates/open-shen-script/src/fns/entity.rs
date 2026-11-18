@@ -73,7 +73,7 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// A policy kills HP-less gadgets too (official skips non-`LIFE_ALIVE`); no policy reads the lists.
+/// A policy kills only living creatures, as official; without one the lists die regardless.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
@@ -91,7 +91,7 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
             None => Vec::new(),
         };
         for (kind, member) in members {
-            remove_member(cx.world, member, kill_mode(kind));
+            remove_member(cx.world, member, kill_mode(kind, RemoveMode::KillIfAlive));
         }
         return Ok(0);
     }
@@ -102,18 +102,19 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     ] {
         let config_ids: Option<Vec<u32>> = params.get(name).map_err(|error| bad(name, &error))?;
         for config_id in config_ids.unwrap_or_default() {
-            remove_by_config(cx.world, group, kind, ConfigId(config_id), kill_mode(kind));
+            let mode = kill_mode(kind, RemoveMode::Kill);
+            remove_by_config(cx.world, group, kind, ConfigId(config_id), mode);
         }
     }
     Ok(0)
 }
 
-/// Kills monsters and gadgets, removes an NPC from sight; 046 has no kill-if-alive mode yet.
-fn kill_mode(kind: MemberKind) -> RemoveMode {
+/// `kill` for monsters and gadgets; an NPC only leaves sight.
+fn kill_mode(kind: MemberKind, kill: RemoveMode) -> RemoveMode {
     if kind == MemberKind::Npc {
         RemoveMode::Silent
     } else {
-        RemoveMode::Kill
+        kill
     }
 }
 
@@ -201,23 +202,15 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         assert_eq!(log, ["remove Silent 2", "7 0", "7 -1", "7 -1"]);
     }
 
-    // Pins today's divergence: official leaves the HP-less gadgets 1 and 2 alone.
     #[test]
-    fn kill_group_entity_kills_creatures_and_removes_npcs_by_policy() {
+    fn kill_group_entity_kills_living_creatures_and_removes_npcs_by_policy() {
         let log = run(
             "Record(context, ScriptLib.KillGroupEntity(context, { group_id = 7, kill_policy = GroupKillPolicy.GROUP_KILL_GADGET }))\n\
              Record(context, ScriptLib.KillGroupEntity(context, { kill_policy = GroupKillPolicy.GROUP_KILL_ALL }))",
         );
         assert_eq!(
             log,
-            [
-                "remove Kill 1",
-                "remove Kill 2",
-                "7 0",
-                "remove Kill 3",
-                "remove Silent 4",
-                "7 0"
-            ]
+            ["7 0", "remove KillIfAlive 3", "remove Silent 4", "7 0"]
         );
     }
 
