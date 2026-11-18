@@ -391,7 +391,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unreachable_sdk_is_refused_with_token_param_error() {
+    async fn the_sdk_stub_refuses_every_token_with_token_param_error() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
