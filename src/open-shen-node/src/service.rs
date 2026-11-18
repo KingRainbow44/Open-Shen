@@ -45,6 +45,8 @@ pub enum NodeError {
     AnotherNode(String),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("system clock is before 1970, so login epochs cannot be seeded")]
+    ClockBeforeEpoch,
 }
 
 /// Serves `node.*` until `shutdown`, failing once the broker closes; refuses a second node.
@@ -63,7 +65,7 @@ pub async fn run(
         incarnation,
         config.store(),
         Instant::now(),
-        wall_micros(),
+        wall_micros(SystemTime::now())?,
     );
     let mut subjects = Subjects::serve(&broker).await?;
     let mut node = Node {
@@ -91,11 +93,12 @@ async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeEr
     }
 }
 
-fn wall_micros() -> u64 {
-    let since_epoch = SystemTime::now()
+/// Fails before 1970: a clock seeded at 1 refuses every epoch the last node issued.
+fn wall_micros(now: SystemTime) -> Result<u64, NodeError> {
+    let since_epoch = now
         .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    u64::try_from(since_epoch.as_micros()).unwrap_or(u64::MAX)
+        .map_err(|_| NodeError::ClockBeforeEpoch)?;
+    Ok(u64::try_from(since_epoch.as_micros()).unwrap_or(u64::MAX))
 }
 
 type ProbeKey = (ServiceKind, ServerId, Incarnation);
@@ -994,6 +997,18 @@ mod tests {
             .await
             .unwrap()
             .outcome
+    }
+
+    #[test]
+    fn a_wall_clock_before_1970_is_a_startup_error() {
+        let before = UNIX_EPOCH - Duration::from_secs(1);
+        let after = UNIX_EPOCH + Duration::from_secs(2);
+
+        assert!(matches!(
+            wall_micros(before),
+            Err(NodeError::ClockBeforeEpoch)
+        ));
+        assert_eq!(wall_micros(after).unwrap(), 2_000_000);
     }
 
     #[tokio::test(start_paused = true)]
