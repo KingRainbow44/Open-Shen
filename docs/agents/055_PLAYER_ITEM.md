@@ -298,6 +298,8 @@ pub struct ObtainedItem {
     pub count: u32,
     pub guid: Option<Guid>,
     pub new: bool,
+    /// Official `AddItemResult.is_by_overflow_transform`.
+    pub by_overflow_transform: bool,
 }
 ```
 
@@ -320,7 +322,12 @@ check at the call site; 032's transactions run the check before the pay step.
    item use). Ops only a leaf understands emit `UseOpOnGain { item_id, op, params, count }` and
    nothing is stored (066 and 074 assume a standalone event of that name; here it is a
    `PlayerEventKind` variant).
-4. `Applied`: `AdventureExp` calls `basic::add_exp`; `AvatarExp` and `FetterExp` give the full
+4. `Applied`: `AdventureExp` calls `basic::add_exp` with the grant's reason, as official
+   `addVirtualItem` case 102 calls `PlayerBasicComp::addExp`. Its `ExpOutcome.converted` is
+   added inside the same grant with `OVERFLOW_TRANSFORM`, so a transform result never transforms
+   again, and marked `by_overflow_transform` (official `internalCheckAndModifyOverflowedExp`
+   runs a nested `addItemBatch` that sends no hint of its own); then item 102 is reported with
+   `ExpOutcome.absorbed`, or not at all when every point spilled. `AvatarExp` and `FetterExp` give the full
    amount to each avatar of the active team (`team::active_avatars`), fetter exp doubled by
    `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` when `WorldFacts.players > 1`; `GcgExp` emits
    `ItemsObtained` only (074 applies it, as the official `addVirtualItem` case 146 calls
@@ -437,7 +444,10 @@ A react system `flush_store`, in `Phase::Player` and ordered after 054's prop fl
 4. `ItemAddHintNotify { item_list, overflow_transformed_item_list, reason }`, one per grant, for
    every reason but `AUTO_RECOVER` and `BUY_RESIN`: official `addItemBatch` always hints through
    `triggerItemAddEvent`, while regen and purchases call `addResin` directly. `is_new` comes from
-   `ItemHistory`, the official `history_item_set_`.
+   `ItemHistory`, the official `history_item_set_`. A `by_overflow_transform` item goes to
+   `overflow_transformed_item_list` with `is_new` false, and its count is also added to the
+   `item_list` entry of the same id, or appended there with `is_new` false (official
+   `triggerItemAddEvent`).
 5. `CheckAddItemExceedLimitNotify` when a check refused.
 
 `AvatarAddNotify` from a use-on-gain avatar is sent by 056 immediately, so it precedes all of
@@ -842,7 +852,9 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`,
   `the_soft_and_hard_limits_default_to_the_7_2_constants`,
   `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
-  `adventure_exp_goes_to_the_player_level`, `avatar_exp_goes_to_every_active_team_avatar`,
+  `adventure_exp_goes_to_the_player_level`,
+  `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`,
+  `avatar_exp_goes_to_every_active_team_avatar`,
   `invokation_exp_is_reported_as_obtained_and_not_stored`,
   `tribe_exp_is_reported_as_obtained_and_not_stored`,
   `resin_is_capped_at_the_hard_max`, `room_for_returns_the_count_left_under_the_item_cap`.
@@ -851,6 +863,8 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `a_worn_food_weapon_is_rejected`, `paying_removes_stacks_and_despawns_equipment`.
 - `notify.rs`: `one_settle_round_sends_one_store_change_with_every_item`,
   `store_change_precedes_delete_and_hint`, `auto_recover_grants_send_no_hint`,
+  `an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list`,
+  `a_transformed_item_alone_is_appended_to_the_item_list_as_not_new`,
   `item_proto_affix_map_maps_each_skill_affix_to_the_refinement`.
 - `weapon.rs`: `one_mystic_ore_takes_a_five_star_weapon_from_level_1_to_7_with_50_exp`
   (7.2 golden), `three_mystic_ores_take_a_five_star_weapon_to_level_11_with_1675_exp`,
@@ -972,6 +986,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `grant_with_stack_limit`, `room_for`; hand each calling plan its check.
   - [x] M2: `BagLimits`, `classify`, `grant`, `check_grant`, `check_loose`, `grant_or_mail` and
     `room_for` for currencies, applied exp and weapons.
+  - [x] Adventure exp through 054's `add_exp`, with its overflow transform granted and hinted.
+  - [ ] Resin grants and payments call 054's `resin::on_changed` (not built in 054 yet).
 - [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
   `delete_info` in `item_proto`.
 - [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
@@ -1072,3 +1088,16 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   with `ITEM_EXCEED_LIMIT`, so `grant_or_mail` mails it whole instead of losing the excess. The
   grant in-game checks name a drop of only Mora and a weapon, with a control step, since a
   material is refused until 017's rows land.
+- [11-18-2026] (17:14:33) Wiring slice (`feat/player-core-item-wiring`), written into the design
+  above: `grant` sends adventure exp (102) to 054's `add_exp` with the grant's reason, adds the
+  returned `ExpOutcome.converted` in the same grant with `OVERFLOW_TRANSFORM` and
+  `ObtainedItem.by_overflow_transform`, and reports 102 with the exp kept, none when all of it
+  spilled, as official `tryLevelUp`; the hint lists transform results in
+  `overflow_transformed_item_list` and folds them into `item_list`. Avatar and fetter exp are
+  still lost with a `warn!` until 056's avatar exp exists. Weapon `initialLockState` 2 (answered:
+  follow the relic rule) needed no change: official `Equip::init` reads
+  `PlayerBasicComp::getIsAutoUnlockSpecificEquip`, the saved basic flag sent as prop 10044, for
+  relics and weapons alike, and `spawn_equipment` already reads that prop. Not built: the
+  `resin::on_changed` call from resin grants and payments, since 054 has no `on_changed` yet;
+  `SetIsAutoUnlockSpecificEquipReq`, which sets the flag, has no handler. In-game check recorded
+  unticked in `src/item/INDEX.md`.
