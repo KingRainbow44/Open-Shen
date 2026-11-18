@@ -104,7 +104,7 @@ walk; an account ban kicks online sessions.
 - `041_WORLD_SCENE_ENTER`: `enter::begin_login_enter(world, player, LoginEnter { kind:
   LoginEnterKind, first_enter: FirstEnter })`, `enter::begin_arrival(world, player, Arrival)`.
 - `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`, the home
-  worlds' `HomeClaim`s for the re-announce and the stop of the homes it loses.
+  worlds' `HomeClaim`s for the re-announce and the unload of the homes it loses.
 - `064_FEATURE_SHOP`: `BattlePassAllDataNotify` at rank 3000.
 - 056 `avatar::count(world, player) -> usize`; intent `player_core::intent::RequestSave { uid }`.
 - `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
@@ -743,9 +743,11 @@ and are not sent.
 Status updates publish immediately, one `PlayerStatus` each; batching per second is left until
 login bursts show it matters (agent).
 
-The `ReannounceRsp` is acted on as 028 says: each uid in `conflicting_uids` lost to another
-game and is kicked here with `CloseReason::ServerRelogin`, and `conflicting_homes` goes to 033,
-which stops those home worlds, as it does for a `DropHomeNotify` on `R.game.{id}.home.drop`.
+The `ReannounceRsp` is acted on as 028 says: each uid in `conflicting_uids` is kicked here with
+`CloseReason::ServerRelogin`, and `conflicting_homes` goes to 033, which unloads those home
+worlds, as it does for a `DropHomeNotify` on `R.game.{id}.home.drop`. An entry is listed either
+because another game won it or because node refused its epoch, more than 2^32 above node's clock
+(028, human); this plan treats both alike.
 
 ### Shutdown flush (`shutdown.rs`)
 
@@ -953,6 +955,10 @@ Unit tests:
   `an_account_ban_notify_kicks_every_online_uid_of_the_account`,
   `an_account_ban_notify_cancels_a_login_in_progress`,
   `no_login_request_within_ten_seconds_closes_the_session`.
+- `login/mod.rs` re-announce (in-process broker, fake node, agent):
+  `a_node_restart_reannounces_online_and_save_wait_players_with_home_claims`,
+  `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`,
+  `conflicting_homes_in_the_reannounce_reply_go_to_coop`.
 - `save/state.rs`: `a_second_submit_waits_for_the_first_ack`,
   `a_newer_queued_job_replaces_an_older_one`,
   `queued_block_maps_merge_keeping_the_newer_version_per_block`,
@@ -1069,6 +1075,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   driver, `on_session_open`, `on_frame`, `on_session_closed`.
 - [ ] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
 - [ ] `save/cadence.rs` and `RequestSave`; `login/account.rs` and kicks.
+- [ ] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
+  `HomeClaim`s and the `ReannounceRsp` handling (kicks, `conflicting_homes` to 033).
 - [ ] `login/born.rs`: born and audit tests, then the handler.
 - [ ] `login/ping.rs`: ping tests, then the handler, the timeout check on the cadence timer and
   the three ping checks behind `ping_checks`; port the security channel check from the official
@@ -1091,7 +1099,11 @@ None.
 
 ## Progress
 
-- [11-17-2026] (22:01:52) 028 knock-on (028#Q2): the re-announce carries 033's home claims, and
-  its reply's `conflicting_uids` are kicked with `ServerRelogin` and its `conflicting_homes` go to
-  033, which also takes node's `DropHomeNotify`. This plan makes no `player.locate` call, so
-  `PLAYER_PRESENCE_PENDING` (028#Q3) changes nothing here.
+- [11-17-2026] (22:01:52) 028 knock-on (the 028 answer on home drop): the re-announce carries
+  033's home claims, and its reply's `conflicting_uids` are kicked with `ServerRelogin` and its
+  `conflicting_homes` go to 033, which also takes node's `DropHomeNotify`. This plan makes no
+  `player.locate` call, so `PLAYER_PRESENCE_PENDING` (the 028 answer on pending presence) changes
+  nothing here.
+- [11-17-2026] (22:14:11) Review fixes: the re-announce has its tests and a task. Node now also
+  lists an entry whose epoch it refused (more than 2^32 above its clock) as a conflict, which this
+  plan handles like a lost one.
