@@ -211,7 +211,10 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(area.scene_id, SceneId(3));
     assert_eq!(area.area_type, WorldAreaType::Level2);
     assert_eq!(scene.scene_tags.get(101).unwrap().cond.len(), 1);
-    assert!(scene.scene_tags.get(102).unwrap().cond.is_empty());
+    let default_with_cond = scene.scene_tags.get(102).unwrap();
+    assert!(default_with_cond.is_default_valid);
+    assert_eq!(default_with_cond.cond.len(), 1);
+    assert_eq!(default_with_cond.cond[0].param2, 1);
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
     assert_eq!(scene.weathers.get(1).unwrap().gadget_id, GadgetId(70020001));
