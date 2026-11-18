@@ -34,6 +34,9 @@ impl HomeEpoch {
     }
 }
 
+/// A re-announced epoch further above the clock is refused, or one could pin it at `u64::MAX`.
+const MAX_OBSERVED_LEAD: u64 = 1 << 32;
+
 pub struct EpochClock {
     next: u64,
 }
@@ -53,9 +56,14 @@ impl EpochClock {
         epoch
     }
 
-    /// Called with every re-announced epoch so new ones stay above them.
-    pub fn observe(&mut self, seen: u64) {
+    /// Keeps new epochs above `seen`; false, changing nothing, when it is over 2^32 past the clock.
+    #[must_use]
+    pub fn observe(&mut self, seen: u64) -> bool {
+        if seen > self.next.saturating_add(MAX_OBSERVED_LEAD) {
+            return false;
+        }
         self.next = self.next.max(seen.saturating_add(1));
+        true
     }
 
     pub(crate) fn next_login(&mut self) -> LoginEpoch {
@@ -85,9 +93,9 @@ mod tests {
     #[test]
     fn epochs_stay_above_every_observed_epoch() {
         let mut clock = EpochClock::new(1_000);
-        clock.observe(5_000);
+        assert!(clock.observe(5_000));
         assert!(clock.issue() > 5_000);
-        clock.observe(10);
+        assert!(clock.observe(10));
         let after_low = clock.issue();
         assert!(after_low > 5_001, "{after_low}");
     }
@@ -102,12 +110,26 @@ mod tests {
 
     #[test]
     fn an_observed_maximum_epoch_never_overflows_the_clock() {
-        let mut clock = EpochClock::new(1_000);
-        clock.observe(u64::MAX - 1);
+        let mut clock = EpochClock::new(u64::MAX - 10);
+        assert!(clock.observe(u64::MAX - 1));
 
         let issued = [clock.next_login().get(), clock.next_login().get()];
 
         assert_eq!(issued, [u64::MAX, u64::MAX]);
+    }
+
+    #[test]
+    fn an_epoch_more_than_2_pow_32_above_the_clock_is_refused() {
+        let mut clock = EpochClock::new(1_000);
+
+        let refused = clock.observe(1_000 + (1 << 32) + 1);
+        let unchanged = clock.issue();
+        let accepted = clock.observe(1_001 + (1 << 32));
+
+        assert!(!refused);
+        assert_eq!(unchanged, 1_000);
+        assert!(accepted);
+        assert_eq!(clock.issue(), 1_002 + (1 << 32));
     }
 
     #[test]
