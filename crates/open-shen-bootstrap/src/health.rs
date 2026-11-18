@@ -29,21 +29,28 @@ pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit {
     let probed = tokio::time::timeout(PROBE_TIMEOUT, async {
         let broker = Broker::connect(&common.broker, identity).await?;
         let pinged = ping(&broker, &target, PROBE_TIMEOUT).await;
-        broker.close().await?;
-        pinged
+        Ok::<_, BrokerError>((broker, pinged))
     })
     .await;
-    match probed {
-        Ok(Ok(())) => {
+    let pinged = match probed {
+        Ok(Ok((broker, pinged))) => {
+            // Outside the 2 s bound: a slow close must not fail a server that answered.
+            _ = tokio::time::timeout(PROBE_TIMEOUT, broker.close()).await;
+            pinged
+        }
+        Ok(Err(error)) => Err(error),
+        Err(_) => {
+            eprintln!("{label} {id} did not answer its ping within 2 s");
+            return Exit::Failed;
+        }
+    };
+    match pinged {
+        Ok(()) => {
             eprintln!("{label} {id} answered its ping");
             Exit::Clean
         }
-        Ok(Err(error)) => {
+        Err(error) => {
             eprintln!("{label} {id} did not answer its ping: {error}");
-            Exit::Failed
-        }
-        Err(_) => {
-            eprintln!("{label} {id} did not answer its ping within 2 s");
             Exit::Failed
         }
     }
