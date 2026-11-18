@@ -10,8 +10,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_crypto::PasswordKey;
-use open_shen_data::{BAN_PERMANENT, Store};
-use open_shen_sdk::accounts::{Accounts, BanUntil, CreateAccount, NewAccountSource};
+use open_shen_data::{BAN_PERMANENT, Store, TokenKind, TokenRow};
+use open_shen_sdk::accounts::{Accounts, BanUntil, CreateAccount, NewAccountSource, TokenSecret};
 use open_shen_sdk::config::load_password_key;
 use open_shen_sdk::http::{SdkState, router};
 use open_shen_sdk::load_config;
@@ -332,6 +332,24 @@ async fn verify_stoken_with_an_unknown_token_answers_relogin_required() {
 }
 
 #[tokio::test]
+async fn verify_stoken_with_an_expired_token_answers_relogin_required() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let secret = TokenSecret::generate();
+    let past = UnixMillis(UnixMillis::now().0 - 1000);
+    let token = TokenRow {
+        token_key: secret.hash().as_str().to_owned(),
+        account_id: id,
+        kind: TokenKind::Session,
+        created_at: UnixMillis(past.0 - 1000),
+        expires_at: past,
+    };
+    harness.store.insert_token(&token).await.unwrap();
+    let body = json!({ "mid": id.0.to_string(), "stoken": secret.expose() });
+    assert_eq!(retcode(&harness.post(VERIFY_STOKEN, body).await), -101);
+}
+
+#[tokio::test]
 async fn verify_stoken_with_a_mid_that_is_not_an_account_id_resolves_by_the_token() {
     let harness = harness("").await;
     let id = harness.create("traveler").await;
@@ -356,6 +374,16 @@ async fn shield_login_sends_both_id_and_uid() {
     assert_eq!(account["email"], "t******************m");
     assert_eq!(account["token"].as_str().unwrap().len(), 32);
     assert_eq!(answer["data"]["realname_operation"], "None");
+}
+
+#[tokio::test]
+async fn a_login_stores_the_resolved_country() {
+    let harness = harness("country = \"DE\"").await;
+    let id = harness.create("traveler").await;
+    let answer = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let row = harness.store.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(row.country, "DE");
 }
 
 #[tokio::test]

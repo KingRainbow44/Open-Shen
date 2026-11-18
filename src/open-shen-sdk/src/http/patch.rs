@@ -69,6 +69,18 @@ mod tests {
         LJKIJ9dMCNdnAlkXTlMg86QQAhHZN83vP4swj5ILcrGNKl3YAZ49fvzo7nheuTt0/40f0HkHdNa1dUHECBs=\
         </Modulus></RSAKeyValue>";
 
+    /// From `openssl pkey -pubout` on `resources/keys/server.der`; a swapped committed key fails.
+    const SERVER_PEM: &str = "-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxbbx2m1feHyrQ7jP+8mt
+DF/pyYLrJWKWAdEv3wZrOtjOZzeLGPzsmkcgncgoRhX4dT+1itSMR9j9m0/OwsH2
+UoF6U32LxCOQWQD1AMgIZjAkJeJvFTrtn8fMQ1701CkbaLTVIjRMlTw8kNXvNA/A
+9UatoiDmi4TFG6mrxTKZpIcTInvPEpkK2A7Qsp1E4skFK8jmysy7uRhMaYHtPTsB
+vxP0zn3lhKB3W+HTqpneewXWHjCDfL7Nbby91jbz5EKPZXWLuhXIvR1Cu4tiruor
+wXJxmXaP1HQZonytECNU/UOzP6GNLdq0eFDE4b04Wjp396551G99YiFP2nqHVJ5O
+MQIDAQAB
+-----END PUBLIC KEY-----
+";
+
     fn committed() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/keys")
     }
@@ -106,6 +118,13 @@ mod tests {
         assert!(pem.ends_with("-----END PUBLIC KEY-----\n"));
         assert!(pem.lines().all(|line| line.len() <= 64));
         assert_eq!(PublicKey::from_public_key_pem(pem).unwrap(), server_key());
+    }
+
+    #[test]
+    fn check_sign_key_matches_the_committed_server_key() {
+        let body = patch_config_body(&server_key(), None);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body["checkSignKey"], SERVER_PEM);
     }
 
     #[test]
