@@ -120,6 +120,19 @@ impl Currency {
         }
     }
 
+    /// Official `checkAddVirtualItem` passes each currency's own code up, not `ITEM_EXCEED_LIMIT`.
+    pub const fn exceed_limit(self) -> Retcode {
+        match self {
+            Self::Primogem => Retcode::HCOIN_EXCEED_LIMIT,
+            Self::Mora => Retcode::SCOIN_EXCEED_LIMIT,
+            Self::Genesis => Retcode::MCOIN_EXCEED_LIMIT,
+            Self::RealmCurrency => Retcode::HOME_COIN_EXCEED_LIMIT,
+            Self::Resin => Retcode::RESIN_EXCEED_LIMIT,
+            Self::LegendaryKey => Retcode::LEGENDARY_KEY_EXCEED_LIMIT,
+            Self::GcgCoin => Retcode::GCG_COIN_EXCEED_LIMIT,
+        }
+    }
+
     pub fn from_item(id: ItemId) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -180,6 +193,24 @@ mod tests {
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 3)), None);
         let ids: Vec<_> = stacks.iter().map(|(id, _)| id).collect();
         assert_eq!(ids, [ItemId(201), ItemId(202)]);
+    }
+
+    #[test]
+    fn each_currency_past_its_cap_answers_the_official_retcode() {
+        let codes: Vec<_> = Currency::ALL
+            .into_iter()
+            .map(|currency| (currency, currency.exceed_limit().0))
+            .collect();
+        let golden = [
+            (Currency::Primogem, 626),
+            (Currency::Mora, 627),
+            (Currency::Genesis, 656),
+            (Currency::RealmCurrency, 9724),
+            (Currency::Resin, 661),
+            (Currency::LegendaryKey, 8002),
+            (Currency::GcgCoin, 12101),
+        ];
+        assert_eq!(codes, golden);
     }
 
     #[test]

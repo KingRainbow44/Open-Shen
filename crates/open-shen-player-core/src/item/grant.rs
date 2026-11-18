@@ -108,7 +108,7 @@ pub fn grant_equipment(
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 
-/// Strict, all or nothing: `ITEM_EXCEED_LIMIT` past a soft limit or a cap, `FAIL` for a refused id.
+/// Strict, all or nothing: an exceed code past a soft limit or a cap, `FAIL` for a refused id.
 pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut weapons = 0u32;
@@ -118,7 +118,7 @@ pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result
             Some(ItemClass::Currency(currency))
                 if count > currency_room(world, player, currency) =>
             {
-                return Err(Retcode::ITEM_EXCEED_LIMIT);
+                return Err(currency.exceed_limit());
             }
             Some(ItemClass::Weapon) => weapons = weapons.saturating_add(count),
             Some(_) => {}
@@ -563,10 +563,23 @@ mod tests {
             check_grant(world, player, &over),
             Err(Retcode::ITEM_EXCEED_LIMIT)
         );
+    }
+
+    #[test]
+    fn check_grant_answers_the_currency_s_own_code_past_its_cap() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(MORA, u32::MAX - 5)]);
+        let player = harness.player;
+        let world = &harness.world;
+        let too_much_mora = items(&[(MORA, 6)]);
+        assert_eq!(
+            check_grant(world, player, &too_much_mora),
+            Err(Retcode::SCOIN_EXCEED_LIMIT)
+        );
         let too_much_resin = items(&[(RESIN, ResinRules::default().hard_max + 1)]);
         assert_eq!(
             check_grant(world, player, &too_much_resin),
-            Err(Retcode::ITEM_EXCEED_LIMIT)
+            Err(Retcode::RESIN_EXCEED_LIMIT)
         );
     }
 
