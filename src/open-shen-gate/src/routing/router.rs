@@ -160,17 +160,17 @@ impl Router {
                 self.deliver(&handle, TunnelInput::Lost);
             }
         }
-        let lost = self.deps.forget_closed(game);
+        let Some(tunnel) = self.deps.forget_lost(game) else {
+            return;
+        };
         if matches!(reason, LostReason::PeerClosed | LostReason::LocalClose) {
             return;
         }
-        for tunnel in lost {
-            let incarnation = tunnel.peer().incarnation.get();
-            let broker = self.deps.broker.clone();
-            self.reports.spawn(async move {
-                report_unreachable(&broker, game, incarnation).await;
-            });
-        }
+        let incarnation = tunnel.peer().incarnation.get();
+        let broker = self.deps.broker.clone();
+        self.reports.spawn(async move {
+            report_unreachable(&broker, game, incarnation).await;
+        });
     }
 
     /// A full inbox closes the session: it cannot keep up with its game.
@@ -247,14 +247,16 @@ mod tests {
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument};
     use open_shen_transport::proto::TunnelSessionTransfer;
-    use open_shen_transport::tunnel::TunnelTx;
-    use open_shen_transport::{Delivery, InProcessBus, QueueGroup};
+    use open_shen_transport::tunnel::{TunnelListener, TunnelTx};
+    use open_shen_transport::{Delivery, InProcessBus, QueueGroup, Subscription};
     use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::metrics::RAW_INVOKE_DROPPED;
     use crate::metrics::testing::Counters;
-    use crate::routing::testing::{GAME, Harness, OTHER_GAME, broker, deps, game_listener};
+    use crate::routing::testing::{
+        GAME, Harness, OTHER_GAME, broker, deps, game_listener, game_listener_at,
+    };
     use crate::routing::{Phase, RoutingDeps};
     use crate::table::SessionLease;
 
@@ -485,7 +487,7 @@ mod tests {
         } = report.message;
         assert_eq!((kind, server_id), (ServiceKind::Game as u32, GAME.get()));
         assert_eq!(reported, incarnation);
-        assert!(setup.router.deps.tunnels().is_empty());
+        assert!(setup.router.deps.tunnels()[&GAME].tunnels.is_empty());
     }
 
     /// A closed tunnel to `GAME` and the open one the connector redialed before its `Lost`.
@@ -516,28 +518,83 @@ mod tests {
         );
     }
 
+    async fn unreachable_reports(bus: &InProcessBus) -> Subscription<ServerUnreachableNotify> {
+        let node = broker(bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let route = node.topic(&node::SERVER_UNREACHABLE);
+        node.subscribe(&route, delivery).await.unwrap()
+    }
+
+    async fn next_report(reports: &mut Subscription<ServerUnreachableNotify>) -> Option<u64> {
+        let wait = Duration::from_secs(5);
+        let report = tokio::time::timeout(wait, reports.next()).await.ok()?;
+        Some(report.unwrap().message.incarnation)
+    }
+
+    /// A closed tunnel to `GAME`, then the open one to the restarted game behind the listener.
+    async fn restarted(
+        bus: &InProcessBus,
+        deps: &RoutingDeps,
+    ) -> (TunnelTx, TunnelTx, TunnelListener) {
+        let first = game_listener(bus, GAME).await;
+        let old = deps.tunnel(GAME).await.unwrap();
+        old.close();
+        drop(first);
+        let second = game_listener_at(bus, GAME, 42).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let new = deps.tunnel(GAME).await.unwrap();
+        assert_ne!(old.peer().incarnation, new.peer().incarnation);
+        (old, new, second)
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_late_lost_reports_only_the_closed_tunnel() {
         let bus = InProcessBus::new();
         let mut setup = setup(&bus);
-        let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
-        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
-        let route = node.topic(&node::SERVER_UNREACHABLE);
-        let mut reports = node.subscribe(&route, delivery).await.unwrap();
-        let _listener = game_listener(&bus, GAME).await;
-        let (old, _new) = redialed(&setup.router.deps).await;
+        let mut reports = unreachable_reports(&bus).await;
+        let (old, new, _listener) = restarted(&bus, &setup.router.deps).await;
         setup.router.handle(GAME, TunnelEvent::Lost(LostReason::Io));
-        let wait = Duration::from_secs(5);
-        let report = tokio::time::timeout(wait, reports.next())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(report.message.incarnation, old.peer().incarnation.get());
+        let old_incarnation = old.peer().incarnation.get();
+        assert_eq!(next_report(&mut reports).await, Some(old_incarnation));
+        assert_eq!(next_report(&mut reports).await, None);
         let tunnels = setup.router.deps.tunnels();
-        let [current] = &tunnels[&GAME][..] else {
+        let [current] = &tunnels[&GAME].tunnels[..] else {
             panic!("expected only the redialed tunnel left");
         };
-        assert!(!current.is_closed());
+        assert_eq!(current.peer().incarnation, new.peer().incarnation);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn each_lost_reports_only_its_own_tunnel() {
+        let bus = InProcessBus::new();
+        let mut setup = setup(&bus);
+        let mut reports = unreachable_reports(&bus).await;
+        let (_old, new, _listener) = restarted(&bus, &setup.router.deps).await;
+        new.close();
+        setup
+            .router
+            .handle(GAME, TunnelEvent::Lost(LostReason::PeerClosed));
+        setup.router.handle(GAME, TunnelEvent::Lost(LostReason::Io));
+        let new_incarnation = new.peer().incarnation.get();
+        assert_eq!(next_report(&mut reports).await, Some(new_incarnation));
+        assert_eq!(next_report(&mut reports).await, None);
+        assert!(setup.router.deps.tunnels()[&GAME].tunnels.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tunnel_is_remembered_once_and_never_after_it_closed() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _listener = game_listener(&bus, GAME).await;
+        let tunnel = deps.tunnel(GAME).await.unwrap();
+        deps.remember(GAME, &tunnel);
+        assert_eq!(deps.tunnels()[&GAME].tunnels.len(), 1);
+        tunnel.close();
+        deps.remember(GAME, &tunnel);
+        assert_eq!(deps.tunnels()[&GAME].tunnels.len(), 1);
+        assert!(deps.forget_lost(GAME).is_some());
+        deps.remember(GAME, &tunnel);
+        assert!(deps.tunnels()[&GAME].tunnels.is_empty());
     }
 
     #[tokio::test]
