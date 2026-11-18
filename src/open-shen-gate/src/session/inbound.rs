@@ -120,7 +120,11 @@ fn detect_first(
             deliver(core, version, detected.packet, client_seq, now, actions)
         }
         Err(error) => {
-            warn!("first packet from {} refused: {error}", core.handle.peer());
+            static REFUSED: Throttle = Throttle::new();
+            if let Some(count) = REFUSED.hit() {
+                let peer = core.handle.peer();
+                warn!("first packet from {peer} refused ({count} so far): {error}");
+            }
             Err(CloseReason::LoginUnfinished)
         }
     }
@@ -154,9 +158,12 @@ fn split(
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     static ENTRY: Throttle = Throttle::new();
+    static OVERSIZED: Throttle = Throttle::new();
     let entries = union.cmd_list.len();
     if entries > core.shared.limits.max_union_entries {
-        warn!("union of {entries} entries dropped");
+        if let Some(count) = OVERSIZED.hit() {
+            warn!("union of {entries} entries dropped ({count} so far)");
+        }
         actions.push(dropped(DropReason::Union));
         return Ok(());
     }

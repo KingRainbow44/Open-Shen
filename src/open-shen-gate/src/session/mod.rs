@@ -27,6 +27,7 @@ use crate::session::cipher::Cipher;
 use crate::session::inbound::{InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
 use crate::table::{SessionLease, SessionTable};
+use crate::throttle::Throttle;
 
 pub(crate) enum SessionInput {
     /// One KCP message, still XORed.
@@ -168,7 +169,10 @@ impl SessionTask {
                 biased;
                 () = shutdown.cancelled() => return Ending::Close(CloseReason::ServerShutdown),
                 () = &mut token_deadline, if undetected => {
-                    warn!("no GetPlayerTokenReq before the deadline");
+                    static NO_TOKEN: Throttle = Throttle::new();
+                    if let Some(count) = NO_TOKEN.hit() {
+                        warn!("no GetPlayerTokenReq before the deadline ({count} so far)");
+                    }
                     return Ending::Close(CloseReason::LoginUnfinished);
                 }
                 input = self.inbox.recv() => match input {

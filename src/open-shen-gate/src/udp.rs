@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::{MissedTickBehavior, interval};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, warn};
 
 use crate::metrics::{self as gate_metrics, KCP_REJECTIONS, SESSION_CLOSES};
 use crate::session::{DriverCmd, Flush, SessionInput};
@@ -153,7 +153,8 @@ impl UdpDriver {
     fn connected(&mut self, conv: Conv, peer: SocketAddr) {
         let (inbox, receiver) = mpsc::channel(INBOX_CAPACITY);
         let handle = self.table.insert(conv, peer, inbox);
-        info!("session {} connected from {peer}", handle.id.get());
+        // A spoofed connect flood lands here; detection logs the real clients at info.
+        debug!("session {} connected from {peer}", handle.id.get());
         self.convs.insert(conv, Arc::clone(&handle));
         let session = NewSession {
             handle,
