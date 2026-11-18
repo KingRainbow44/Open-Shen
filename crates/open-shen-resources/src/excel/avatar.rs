@@ -1,6 +1,10 @@
-use open_shen_types::{AvatarId, FightProp, ItemId, SkillDepotId, SkillId, WeaponType};
-use serde::Deserialize;
+use open_shen_types::{
+    AvatarId, ElementType, FightProp, ItemCount, ItemId, RewardId, SkillDepotId, SkillId,
+    WeaponType,
+};
+use serde::{Deserialize, Deserializer};
 
+use crate::excel::item_counts;
 use crate::index::PathHash;
 use crate::table::Row;
 
@@ -8,7 +12,9 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarRow {
     pub id: AvatarId,
+    pub quality_type: QualityType,
     pub skill_depot_id: SkillDepotId,
+    pub cand_skill_depot_ids: Vec<SkillDepotId>,
     pub weapon_type: WeaponType,
     pub initial_weapon: ItemId,
     pub hp_base: f32,
@@ -16,9 +22,35 @@ pub struct AvatarRow {
     pub defense_base: f32,
     pub critical: f32,
     pub critical_hurt: f32,
+    pub charge_efficiency: f32,
     pub prop_grow_curves: Vec<PropGrowCurve>,
     pub avatar_promote_id: u32,
+    /// Promote levels whose rewards are `avatar_promote_reward_id_list`, by position.
+    pub avatar_promote_reward_level_list: Vec<u32>,
+    pub avatar_promote_reward_id_list: Vec<RewardId>,
     pub combat_config_hash: PathHash,
+}
+
+/// `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum QualityType {
+    #[default]
+    #[serde(rename = "QUALITY_NONE")]
+    None,
+    #[serde(rename = "QUALITY_WHITE")]
+    White,
+    #[serde(rename = "QUALITY_GREEN")]
+    Green,
+    #[serde(rename = "QUALITY_BLUE")]
+    Blue,
+    #[serde(rename = "QUALITY_PURPLE")]
+    Purple,
+    #[serde(rename = "QUALITY_ORANGE")]
+    Orange,
+    #[serde(rename = "QUALITY_ORANGE_SP")]
+    OrangeSp,
+    #[serde(other)]
+    Unknown,
 }
 
 /// `{"type": "FIGHT_PROP_BASE_HP", "growCurve": "GROW_CURVE_HP_S5"}`.
@@ -30,16 +62,53 @@ pub struct PropGrowCurve {
     pub grow_curve: String,
 }
 
+/// Id lists keep the dump's 0 slots: a slot's position is its meaning.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarSkillDepotRow {
     pub id: SkillDepotId,
+    pub skills: Vec<SkillId>,
+    pub sub_skills: Vec<SkillId>,
+    pub energy_skill: SkillId,
+    pub talents: Vec<u32>,
+    #[serde(deserialize_with = "proud_skill_opens")]
+    pub inherent_proud_skill_opens: Vec<InherentProudSkillOpen>,
+    #[serde(deserialize_with = "non_empty_names")]
+    pub extra_abilities: Vec<String>,
+    pub leader_talent: u32,
+    pub skill_depot_ability_group: String,
+}
+
+/// `{"proudSkillGroupId": 222, "needAvatarPromoteLevel": 4}`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InherentProudSkillOpen {
+    pub proud_skill_group_id: u32,
+    pub need_avatar_promote_level: u32,
+}
+
+/// The dump pads `inherentProudSkillOpens` to five entries with `{}`; those are dropped here.
+fn proud_skill_opens<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<InherentProudSkillOpen>, D::Error> {
+    let mut opens = Vec::<InherentProudSkillOpen>::deserialize(deserializer)?;
+    opens.retain(|open| open.proud_skill_group_id != 0);
+    Ok(opens)
+}
+
+fn non_empty_names<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    let mut names = Vec::<String>::deserialize(deserializer)?;
+    names.retain(|name| !name.is_empty());
+    Ok(names)
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarSkillRow {
     pub id: SkillId,
+    pub proud_skill_group_id: u32,
+    pub ability_name: String,
+    pub cost_elem_type: ElementType,
 }
 
 /// One level of every grow curve.
@@ -88,6 +157,44 @@ pub struct AddProp {
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarCostumeRow {
     pub skin_id: u32,
+    pub character_id: AvatarId,
+    pub item_id: ItemId,
+    pub is_default: bool,
+}
+
+/// One level of a proud skill group; the official map is keyed by `proudSkillId`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProudSkillRow {
+    pub proud_skill_id: u32,
+    pub proud_skill_group_id: u32,
+    pub level: u32,
+    pub break_level: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub cost_items: Vec<ItemCount>,
+    pub coin_cost: u32,
+    pub open_config: String,
+    #[serde(deserialize_with = "add_props")]
+    pub add_props: Vec<AddProp>,
+    pub param_list: Vec<f32>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarTalentRow {
+    pub talent_id: u32,
+    pub main_cost_item_id: ItemId,
+    pub main_cost_item_count: u32,
+    pub prev_talent: u32,
+    pub open_config: String,
+    pub param_list: Vec<f32>,
+}
+
+/// An `addProps` column with its `{}` padding dropped.
+fn add_props<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<AddProp>, D::Error> {
+    let mut props = Vec::<AddProp>::deserialize(deserializer)?;
+    props.retain(|prop| prop.prop_type != FightProp::None);
+    Ok(props)
 }
 
 impl Row for AvatarRow {
@@ -132,6 +239,20 @@ impl Row for AvatarCostumeRow {
     }
 }
 
+impl Row for ProudSkillRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.proud_skill_id
+    }
+}
+
+impl Row for AvatarTalentRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.talent_id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,11 +285,65 @@ mod tests {
     fn an_unknown_enum_string_deserializes_to_unknown() {
         let row: AvatarRow = serde_json::from_str(
             r#"{"id": 1, "weaponType": "WEAPON_FROM_A_LATER_CLIENT",
+                "qualityType": "QUALITY_RAINBOW",
                 "propGrowCurves": [{"type": "FIGHT_PROP_NEW", "growCurve": "GROW_CURVE_HP_S5"}]}"#,
         )
         .unwrap();
+        let skill: AvatarSkillRow =
+            serde_json::from_str(r#"{"id": 1, "costElemType": "Plasma"}"#).unwrap();
 
         assert_eq!(row.weapon_type, WeaponType::Unknown);
+        assert_eq!(row.quality_type, QualityType::Unknown);
         assert_eq!(row.prop_grow_curves[0].prop_type, FightProp::Unknown);
+        assert_eq!(skill.cost_elem_type, ElementType::Unknown);
+    }
+
+    #[test]
+    fn a_skill_depot_keeps_its_zero_skill_slots_and_drops_padding() {
+        let row: AvatarSkillDepotRow = serde_json::from_str(
+            r#"{"id": 9901, "skills": [990101, 0, 0, 990104], "energySkill": 990105,
+                "talents": [0, 0, 0, 0, 0, 0], "extraAbilities": ["", "Fixture_Ability", ""],
+                "inherentProudSkillOpens": [{"needAvatarPromoteLevel": 1, "proudSkillGroupId": 9921},
+                                            {"proudSkillGroupId": 9923}, {}, {}, {}],
+                "LHFOOPMJHBN": [{}, {}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            row.skills,
+            [SkillId(990101), SkillId(0), SkillId(0), SkillId(990104)]
+        );
+        assert_eq!(row.talents, [0; 6]);
+        assert!(row.sub_skills.is_empty());
+        assert_eq!(row.extra_abilities, ["Fixture_Ability"]);
+        let opens: Vec<(u32, u32)> = row
+            .inherent_proud_skill_opens
+            .iter()
+            .map(|open| (open.proud_skill_group_id, open.need_avatar_promote_level))
+            .collect();
+        assert_eq!(opens, [(9921, 1), (9923, 0)]);
+        assert_eq!(row.leader_talent, 0);
+    }
+
+    #[test]
+    fn a_proud_skill_drops_its_padding_costs_and_props() {
+        let row: ProudSkillRow = serde_json::from_str(
+            r#"{"proudSkillId": 99202, "proudSkillGroupId": 992, "level": 2, "breakLevel": 1,
+                "coinCost": 1000, "costItems": [{"id": 104301, "count": 2}, {}, {}, {}],
+                "addProps": [{"propType": "FIGHT_PROP_ATTACK_PERCENT", "value": 0.1}, {}],
+                "paramList": [1.5, 0.0], "openConfig": "Fixture_SkillUpgrade"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            row.cost_items,
+            [ItemCount {
+                item: ItemId(104301),
+                count: 2
+            }]
+        );
+        assert_eq!(row.add_props.len(), 1);
+        assert_eq!(row.add_props[0].prop_type, FightProp::AttackPercent);
+        assert_eq!(row.param_list, [1.5, 0.0]);
     }
 }

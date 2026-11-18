@@ -21,7 +21,8 @@ pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, CurveInfo, PropGrowCurve,
+    AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen, PropGrowCurve,
+    ProudSkillRow, QualityType,
 };
 pub use excel::item::{ConstValueRow, ConstValues, SpeedLimits};
 pub use excel::player::{

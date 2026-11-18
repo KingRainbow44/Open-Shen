@@ -1,0 +1,22 @@
+[
+  {
+    "proudSkillId": 990201,
+    "proudSkillGroupId": 9902,
+    "level": 1,
+    "costItems": [{}, {}, {}, {}],
+    "addProps": [{}, {}],
+    "paramList": [1.0, 0.0],
+    "openConfig": "Fixture_SkillUpgrade"
+  },
+  {
+    "proudSkillId": 990202,
+    "proudSkillGroupId": 9902,
+    "level": 2,
+    "breakLevel": 1,
+    "coinCost": 1500,
+    "costItems": [{ "id": 104301, "count": 2 }, {}, {}, {}],
+    "addProps": [{ "propType": "FIGHT_PROP_ATTACK_PERCENT", "value": 0.1 }, {}],
+    "paramList": [1.25, 0.0],
+    "openConfig": "Fixture_SkillUpgrade"
+  }
+]

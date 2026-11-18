@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use open_shen_types::{FightProp, SceneId, SceneType, WeaponType};
+use open_shen_types::{ElementType, FightProp, SceneId, SceneType, WeaponType};
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
@@ -8,7 +8,7 @@ use crate::binout::scene_point::{ScenePointKind, ScenePoints, scene_of_file};
 use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow,
+    AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
 use crate::excel::item::ConstValues;
 use crate::excel::player::{
@@ -88,6 +88,8 @@ const PROFILE_PICTURE_EXCEL: &str = "ExcelBinOutput/ProfilePictureExcelConfigDat
 const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelConfigData.json";
 const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
+const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
+const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
@@ -118,6 +120,8 @@ pub struct AvatarTables {
     pub overflow_transforms: Table<OverflowTransformRow>,
     /// The two main character avatars a new player picks between.
     pub hero_entities: Table<AvatarHeroEntityRow>,
+    pub proud_skills: Table<ProudSkillRow>,
+    pub talents: Table<AvatarTalentRow>,
 }
 
 #[derive(Debug, Default)]
@@ -195,6 +199,9 @@ fn unknown_add_props(props: &[AddProp]) -> usize {
 }
 
 const AVATAR_UNKNOWN: &[UnknownField<AvatarRow>] = &[
+    ("qualityType", |row| {
+        usize::from(row.quality_type == QualityType::Unknown)
+    }),
     ("weaponType", |row| {
         usize::from(row.weapon_type == WeaponType::Unknown)
     }),
@@ -207,6 +214,13 @@ const AVATAR_UNKNOWN: &[UnknownField<AvatarRow>] = &[
 ];
 
 const AVATAR_PROMOTE_UNKNOWN: &[UnknownField<AvatarPromoteRow>] =
+    &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
+
+const AVATAR_SKILL_UNKNOWN: &[UnknownField<AvatarSkillRow>] = &[("costElemType", |row| {
+    usize::from(row.cost_elem_type == ElementType::Unknown)
+})];
+
+const PROUD_SKILL_UNKNOWN: &[UnknownField<ProudSkillRow>] =
     &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
 
 const OPEN_STATE_UNKNOWN: &[UnknownField<OpenStateRow>] = &[("cond.condType", |row| {
@@ -243,10 +257,14 @@ impl AvatarTables {
         warn_unknown(AVATAR_PROMOTE_EXCEL, &promotes, AVATAR_PROMOTE_UNKNOWN);
         let open_states: Vec<OpenStateRow> = load.rows(OPEN_STATE_EXCEL);
         warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN);
+        let skills: Vec<AvatarSkillRow> = load.rows(AVATAR_SKILL_EXCEL);
+        warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN);
+        let proud_skills: Vec<ProudSkillRow> = load.rows(PROUD_SKILL_EXCEL);
+        warn_unknown(PROUD_SKILL_EXCEL, &proud_skills, PROUD_SKILL_UNKNOWN);
         let tables = Self {
             avatars: load.table(AVATAR_EXCEL, avatars),
             skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
-            skills: load.read_table(AVATAR_SKILL_EXCEL),
+            skills: load.table(AVATAR_SKILL_EXCEL, skills),
             curves: load.read_table(AVATAR_CURVE_EXCEL),
             promotes: MultiTable::from_rows(AVATAR_PROMOTE_EXCEL, promotes),
             player_levels: load.read_table(PLAYER_LEVEL_EXCEL),
@@ -256,6 +274,8 @@ impl AvatarTables {
             profile_pictures: load.read_table(PROFILE_PICTURE_EXCEL),
             overflow_transforms: load.read_table(OVERFLOW_TRANSFORM_EXCEL),
             hero_entities: load.read_table(AVATAR_HERO_ENTITY_EXCEL),
+            proud_skills: load.table(PROUD_SKILL_EXCEL, proud_skills),
+            talents: load.read_table(AVATAR_TALENT_EXCEL),
         };
         load.finish(tables)
     }
@@ -274,6 +294,8 @@ impl AvatarTables {
             self.profile_pictures.len(),
             self.overflow_transforms.len(),
             self.hero_entities.len(),
+            self.proud_skills.len(),
+            self.talents.len(),
         ]
     }
 }
@@ -388,7 +410,8 @@ mod tests {
             r#"[
                 {"id": 1, "weaponType": "WEAPON_FROM_A_LATER_CLIENT",
                  "propGrowCurves": [{"type": "FIGHT_PROP_NEW", "growCurve": "GROW_CURVE_HP_S5"}]},
-                {"id": 2, "weaponType": "WEAPON_BOW"},
+                {"id": 2, "weaponType": "WEAPON_BOW", "qualityType": "QUALITY_PURPLE"},
+                {"id": 4, "qualityType": "QUALITY_RAINBOW", "weaponType": "WEAPON_BOW"},
                 {"id": 3, "weaponType": "WEAPON_ALSO_NEW"}
             ]"#,
         );
@@ -401,7 +424,26 @@ mod tests {
 
         assert_eq!(
             warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN),
-            [("weaponType", 2), ("propGrowCurves.type", 1)]
+            [
+                ("qualityType", 1),
+                ("weaponType", 2),
+                ("propGrowCurves.type", 1)
+            ]
+        );
+        let skills: Vec<AvatarSkillRow> = parse(
+            r#"[{"id": 1, "costElemType": "Ice"}, {"id": 2}, {"id": 3, "costElemType": "Plasma"}]"#,
+        );
+        assert_eq!(
+            warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN),
+            [("costElemType", 1)]
+        );
+        let proud_skills: Vec<ProudSkillRow> = parse(
+            r#"[{"proudSkillId": 1, "addProps": [{"propType": "FIGHT_PROP_NEW"}, {}]},
+                {"proudSkillId": 2, "addProps": [{"propType": "FIGHT_PROP_HP"}, {}]}]"#,
+        );
+        assert_eq!(
+            warn_unknown(PROUD_SKILL_EXCEL, &proud_skills, PROUD_SKILL_UNKNOWN),
+            [("addProps.propType", 1)]
         );
         assert!(warn_unknown(AVATAR_EXCEL, &avatars[1..2], AVATAR_UNKNOWN).is_empty());
         assert_eq!(

@@ -18,8 +18,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
-- `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote and costume rows; `AddProp`,
-  `CurveInfo`, `PropGrowCurve`.
+- `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote, costume, proud skill and talent
+  rows; `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing) and
   `SpeedLimits`.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
