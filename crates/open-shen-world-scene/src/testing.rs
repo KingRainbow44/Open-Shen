@@ -154,9 +154,13 @@ impl Harness {
     /// Spawns the player and runs the `Spawned` hooks, which give it a peer.
     pub fn add_player(&mut self, uid: Uid) -> Entity {
         let player = spawn_player(&mut self.world, uid).unwrap();
+        self.run_spawned(player);
+        player
+    }
+
+    pub fn run_spawned(&mut self, player: Entity) {
         self.registry
             .run_player_hooks(&mut self.world, PlayerPhase::Spawned, player);
-        player
     }
 
     pub fn player(&self, uid: Uid) -> Entity {

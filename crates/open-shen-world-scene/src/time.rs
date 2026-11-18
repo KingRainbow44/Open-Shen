@@ -473,6 +473,22 @@ mod tests {
     }
 
     #[test]
+    fn the_owners_spawn_restores_the_saved_game_clock_and_lock() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        let saved = crate::world::OwnedWorld {
+            game_ms: 90_000,
+            game_lock: TimeLock::Locked,
+            ..crate::world::OwnedWorld::default()
+        };
+        harness.world.entity_mut(owner).insert(saved);
+        harness.run_spawned(owner);
+        assert_eq!(game_minutes(&harness.world), 90);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), 90);
+    }
+
+    #[test]
     fn the_hour_timer_fires_at_each_game_hour() {
         let mut harness = testing::harness();
         advance(&mut harness.world, 59_000);
