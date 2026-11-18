@@ -328,12 +328,26 @@ async fn verify_token(shared: Arc<Shared>, request: VerifyTokenReq) -> Reply<Ver
     let account = AccountId(request.account_id);
     let accounts = &shared.sdk.accounts;
     let verified = accounts.verify_combo(account, &request.combo_token, UnixMillis::now());
-    let (retcode, account) = account_reply(verified.await)?;
+    let verified = verified.await;
+    let (banned_until_ms, ban_reason) = match &verified {
+        Err(AccountError::Banned { until, reason }) => (ban_until_ms(*until), reason.clone()),
+        _ => (0, String::new()),
+    };
+    let (retcode, account) = account_reply(verified)?;
     Ok(VerifyTokenRsp {
         retcode,
         account,
+        banned_until_ms,
+        ban_reason,
         ..VerifyTokenRsp::default()
     })
+}
+
+fn ban_until_ms(until: BanUntil) -> u64 {
+    match until {
+        BanUntil::Permanent => u64::MAX,
+        BanUntil::At(at) => at.0,
+    }
 }
 
 async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAccountRsp> {
