@@ -124,6 +124,7 @@ impl SessionTable {
         });
         sessions.by_id.insert(id, handle.clone());
         self.load.send_replace(sessions.by_id.len());
+        drop(sessions);
         gate_metrics::session_opened();
         SessionLease {
             table: self.clone(),
