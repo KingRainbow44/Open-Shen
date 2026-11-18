@@ -120,7 +120,7 @@ fn password_key(config: &SdkConfig) -> Result<Option<Arc<PasswordKey>>, SdkError
         (Ok(key), _) => Ok(Some(Arc::new(key))),
         (Err(detail), PasswordTransport::Rsa) => Err(SdkError::PasswordKey(detail)),
         (Err(detail), PasswordTransport::RsaOrPlain) => {
-            info!("plain passwords only, no password key: {detail}");
+            warn!("plain passwords only, no password key: {detail}");
             Ok(None)
         }
     }
