@@ -79,6 +79,15 @@ kick = false
 [game.world.drop]
 max_split_count = 10
 
+[game.world.gather]
+respawn_after_ms = 172800000
+check_every_ms = 60000
+
+[game.world.interact_log]
+interval_ms = 60000
+limit = 1
+min_count = 1
+
 [game.combat]
 check_hit_sender = false
 recompute_damage = false
