@@ -2,16 +2,20 @@
 
 pub mod config;
 pub mod login;
+pub mod preset;
 pub mod proto;
 pub mod runtime;
 pub mod save;
+pub mod seam;
 
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::Registry;
+use open_shen_lua::VmLimits;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
+use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, info_span};
@@ -19,6 +23,7 @@ use tracing::{Instrument, error, info, info_span};
 pub use config::{GameConfig, GameSections, load_config};
 
 use login::LoginService;
+use preset::WorldPreset;
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::queue::SaveQueue;
 
@@ -54,6 +59,7 @@ impl GameServer {
     ) -> Result<(), GameError> {
         runtime::describe_metrics();
         login::describe_metrics();
+        seam::audit::describe_metrics();
         let stop = shutdown.child_token();
         let ping = broker.serve_ping(stop.clone()).await?;
         let served = self.serve(config, &broker, stop.clone()).await;
@@ -70,13 +76,14 @@ impl GameServer {
         broker: &Broker,
         stop: CancellationToken,
     ) -> Result<(), GameError> {
-        let data = load_pack(config.resources).await?;
+        let (data, layouts) = load_pack(config.resources, config.game.lua).await?;
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
         let saver_stop = CancellationToken::new();
         let _worlds_guard = worlds.clone().drop_guard();
         let _saver_guard = saver_stop.clone().drop_guard();
         let login_save = config.game.login_save;
+        let preset = Arc::new(WorldPreset::new(&config.game, layouts));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
@@ -89,6 +96,8 @@ impl GameServer {
             broker: broker.clone(),
             login: Arc::new(LoginService::new(login_save)),
             saves,
+            preset,
+            http: reqwest::Client::new(),
             shutdown: worlds.clone(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
@@ -145,11 +154,15 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
     }
 }
 
-async fn load_pack(resources: ResourcesConfig) -> Result<Arc<ResourcePack>, GameError> {
-    let loaded = tokio::task::spawn_blocking(move || -> Result<ResourcePack, GameError> {
+async fn load_pack(
+    resources: ResourcesConfig,
+    limits: VmLimits,
+) -> Result<(Arc<ResourcePack>, SceneLayouts), GameError> {
+    tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
-        Ok(ResourcePack::load_from(&pack, &Area::ALL)?)
+        let data = ResourcePack::load_from(&pack, &Area::ALL)?;
+        let layouts = preset::scene_layouts(pack.read_scripts()?, limits);
+        Ok((Arc::new(data), layouts))
     })
-    .await?;
-    Ok(Arc::new(loaded?))
+    .await?
 }

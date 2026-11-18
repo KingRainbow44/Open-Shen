@@ -63,7 +63,9 @@ impl WorldTask {
             data: env.data.clone(),
             now: env.clock.now(),
         };
-        let parts = env.registry.new_world(&init, &|_| {});
+        let parts = env
+            .registry
+            .new_world(&init, &|world| env.preset.insert(world));
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
         let now = Instant::now();

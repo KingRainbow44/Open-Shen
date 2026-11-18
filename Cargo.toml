@@ -28,6 +28,7 @@ open-shen-data = { path = "crates/open-shen-data", default-features = false }
 open-shen-ecs = { path = "crates/open-shen-ecs" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-lua = { path = "crates/open-shen-lua" }
+open-shen-player-core = { path = "crates/open-shen-player-core" }
 open-shen-proto = { path = "crates/open-shen-proto", default-features = false }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
 open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
@@ -37,6 +38,7 @@ open-shen-protobuf-fixtures-v99 = { path = "crates/open-shen-protobuf-fixtures/v
 open-shen-resources = { path = "crates/open-shen-resources" }
 open-shen-transport = { path = "crates/open-shen-transport" }
 open-shen-types = { path = "crates/open-shen-types" }
+open-shen-world-scene = { path = "crates/open-shen-world-scene" }
 protox = "0.10.0"
 rand = "0.10.4"
 rand_core = "0.10.1"

@@ -18,6 +18,7 @@ use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
 use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
 use crate::login::LoginService;
+use crate::preset::WorldPreset;
 use crate::save::queue::SaveQueue;
 
 /// Big worlds are keyed by their host, homes by their owner; dungeons are scenes of the host's.
@@ -53,6 +54,9 @@ pub struct RuntimeEnv {
     pub broker: Broker,
     pub login: Arc<LoginService>,
     pub saves: SaveQueue,
+    /// Inserted into every new world before any plugin's `init_world`.
+    pub preset: Arc<WorldPreset>,
+    pub http: reqwest::Client,
     pub shutdown: CancellationToken,
 }
 

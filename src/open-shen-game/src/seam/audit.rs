@@ -1,0 +1,451 @@
+//! The moderation callout: audited nicknames and signatures as JSON `POST`s.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use metrics::{counter, describe_counter};
+use open_shen_ecs::prelude::Resource;
+use open_shen_player_core::basic::audit::{AuditKind, BornAudit};
+use open_shen_types::{AccountId, Uid, UnixMillis};
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use tracing::{debug, warn};
+
+use crate::config::AuditSection;
+
+/// `[game.audit]`'s callout half; player-core's `AuditRules` is the other.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct AuditCallout {
+    /// `None` is the audit off.
+    pub url: Option<Arc<str>>,
+    pub timeout: Duration,
+    pub language: Arc<str>,
+}
+
+impl AuditCallout {
+    pub(crate) fn from_section(section: &AuditSection) -> Self {
+        Self {
+            url: section.url.as_deref().map(Arc::from),
+            timeout: Duration::from_millis(section.timeout_ms),
+            language: Arc::from(section.language.as_str()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Queue {
+    Nickname,
+    Signature,
+    BornNickname,
+}
+
+/// One audited text with the profile around it, as official `asyncNicknameSignatureAuditRequest`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AuditRequest {
+    pub queue: Queue,
+    pub uid: Uid,
+    pub account: AccountId,
+    pub region: String,
+    pub language: Arc<str>,
+    pub content: String,
+    /// `None` for the born nickname, which never auto passes.
+    pub auto_pass_at: Option<UnixMillis>,
+    pub nickname: String,
+    pub signature: String,
+    /// The other kind's text still under review.
+    pub other_pending: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PostFailure {
+    Timeout,
+    Transport,
+    Status(u16),
+}
+
+impl PostFailure {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Timeout => "timeout",
+            Self::Transport => "transport",
+            Self::Status(_) => "status",
+        }
+    }
+}
+
+/// Official `NicknameSignatureAuditData`, printed with its proto field names.
+#[derive(Debug, Serialize)]
+struct AuditBody<'a> {
+    aid: String,
+    entity_id: String,
+    lang: &'a str,
+    region: &'a str,
+    uid: u32,
+    queue_key: &'static str,
+    audit_field_list: Vec<AuditField<'a>>,
+    aux_field_list: Vec<AuxField>,
+}
+
+#[derive(Debug, Serialize)]
+struct AuditField<'a> {
+    name: &'static str,
+    segment_list: [Segment<'a>; 1],
+}
+
+#[derive(Debug, Serialize)]
+struct Segment<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    content: &'a str,
+    /// Unix seconds; 0 on every field but the audited one.
+    auto_pass_time: u32,
+}
+
+#[derive(Debug, Serialize)]
+struct AuxField {
+    name: &'static str,
+    value: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct BornReply {
+    action: Option<u32>,
+}
+
+impl Queue {
+    pub(crate) fn of(kind: AuditKind) -> Self {
+        match kind {
+            AuditKind::Nickname => Self::Nickname,
+            AuditKind::Signature => Self::Signature,
+        }
+    }
+
+    /// Official 3.4 prefixes these with `hk4e_`; ours go to the operator's own service.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Nickname => "nickname",
+            Self::Signature => "signature",
+            Self::BornNickname => "born_nickname",
+        }
+    }
+
+    /// The audited field's name, then the other kind's.
+    fn fields(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Nickname | Self::BornNickname => ("nickname", "signature"),
+            Self::Signature => ("signature", "nickname"),
+        }
+    }
+}
+
+fn body(request: &AuditRequest) -> AuditBody<'_> {
+    let (audited, other) = request.queue.fields();
+    let auto_pass_time = request
+        .auto_pass_at
+        .map_or(0, |at| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX));
+    let text = |name, content, auto_pass_time| AuditField {
+        name,
+        segment_list: [Segment {
+            kind: "text",
+            content,
+            auto_pass_time,
+        }],
+    };
+    let uid = request.uid.0.to_string();
+    let aid = request.account.0.to_string();
+    let aux = |name, value: &str| AuxField {
+        name,
+        value: value.to_owned(),
+    };
+    AuditBody {
+        entity_id: format!("{}_{uid}", request.region),
+        lang: &request.language,
+        region: &request.region,
+        uid: request.uid.0,
+        queue_key: request.queue.key(),
+        audit_field_list: vec![
+            text(audited, &request.content, auto_pass_time),
+            text("source_nickname", &request.nickname, 0),
+            text("source_signature", &request.signature, 0),
+            text(other, &request.other_pending, 0),
+        ],
+        aux_field_list: vec![
+            aux("uid", &uid),
+            aux("aid", &aid),
+            aux("region", &request.region),
+            aux("lang", &request.language),
+        ],
+        aid,
+    }
+}
+
+/// Posts a submitted text; nothing comes back into the world, the verdict is an offline op.
+pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &AuditRequest) {
+    let Some(url) = &callout.url else {
+        debug!("audit for {} with the audit off, not sent", request.uid);
+        return;
+    };
+    if let Err(failure) = post(http, url, callout.timeout, request).await {
+        counted(failure, request);
+    }
+}
+
+/// The born nickname's word filter action; `None` on any failure, which passes as unchecked.
+pub async fn born_action(
+    http: &Client,
+    callout: &AuditCallout,
+    born: &BornAudit,
+    account: AccountId,
+    region: &str,
+) -> Option<u32> {
+    let url = callout.url.as_deref()?;
+    let request = AuditRequest {
+        queue: Queue::BornNickname,
+        uid: born.uid,
+        account,
+        region: region.to_owned(),
+        language: callout.language.clone(),
+        content: born.nickname.clone(),
+        auto_pass_at: None,
+        nickname: String::new(),
+        signature: String::new(),
+        other_pending: String::new(),
+    };
+    let response = match post(http, url, callout.timeout, &request).await {
+        Ok(response) => response,
+        Err(failure) => {
+            counted(failure, &request);
+            return None;
+        }
+    };
+    match response.json::<BornReply>().await {
+        Ok(reply) => reply.action,
+        Err(error) => {
+            debug!("born audit reply for {} unreadable: {error}", born.uid);
+            None
+        }
+    }
+}
+
+async fn post(
+    http: &Client,
+    url: &str,
+    timeout: Duration,
+    request: &AuditRequest,
+) -> Result<reqwest::Response, PostFailure> {
+    let sent = http
+        .post(url)
+        .timeout(timeout)
+        .json(&body(request))
+        .send()
+        .await;
+    let response = sent.map_err(|error| {
+        if error.is_timeout() {
+            PostFailure::Timeout
+        } else {
+            PostFailure::Transport
+        }
+    })?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(PostFailure::Status(status.as_u16()));
+    }
+    Ok(response)
+}
+
+/// Never logs the text: it is what the moderation service is there to judge.
+fn counted(failure: PostFailure, request: &AuditRequest) {
+    warn!(
+        "{:?} audit callout for {} failed: {failure:?}",
+        request.queue, request.uid
+    );
+    counter!("open_shen_game_audit_submit_failures_total", "reason" => failure.label())
+        .increment(1);
+}
+
+pub(crate) fn describe_metrics() {
+    describe_counter!(
+        "open_shen_game_audit_submit_failures_total",
+        "Audit callouts that timed out, failed in transport or got a non-2xx status."
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    fn request(queue: Queue) -> AuditRequest {
+        AuditRequest {
+            queue,
+            uid: Uid(10001),
+            account: AccountId(7),
+            region: "dev".to_owned(),
+            language: "en".into(),
+            content: "Lumine".to_owned(),
+            auto_pass_at: Some(UnixMillis(1_795_003_200_000)),
+            nickname: "Traveler".to_owned(),
+            signature: "hi".to_owned(),
+            other_pending: "hello".to_owned(),
+        }
+    }
+
+    fn callout(url: &str, timeout_ms: u64) -> AuditCallout {
+        AuditCallout {
+            url: Some(url.into()),
+            timeout: Duration::from_millis(timeout_ms),
+            language: "en".into(),
+        }
+    }
+
+    /// Answers one request with `reply`, or holds it open forever with `None`.
+    async fn stub(reply: Option<String>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/audit", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0; 4096];
+            let _ = socket.read(&mut buffer).await;
+            match reply {
+                Some(reply) => socket.write_all(reply.as_bytes()).await.unwrap(),
+                None => std::future::pending().await,
+            }
+        });
+        url
+    }
+
+    fn json_reply(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
+             connection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    async fn posted(url: &str) -> Result<reqwest::Response, PostFailure> {
+        let timeout = Duration::from_secs(5);
+        post(&Client::new(), url, timeout, &request(Queue::Nickname)).await
+    }
+
+    async fn born_from(url: &str) -> Option<u32> {
+        born_action(
+            &Client::new(),
+            &callout(url, 5000),
+            &born(),
+            AccountId(7),
+            "dev",
+        )
+        .await
+    }
+
+    #[test]
+    fn the_nickname_body_carries_every_audit_data_field() {
+        let json = serde_json::to_value(body(&request(Queue::Nickname))).unwrap();
+        let expected = serde_json::json!({
+            "aid": "7",
+            "entity_id": "dev_10001",
+            "lang": "en",
+            "region": "dev",
+            "uid": 10001,
+            "queue_key": "nickname",
+            "audit_field_list": [
+                { "name": "nickname", "segment_list": [
+                    { "type": "text", "content": "Lumine", "auto_pass_time": 1_795_003_200u32 }
+                ] },
+                { "name": "source_nickname", "segment_list": [
+                    { "type": "text", "content": "Traveler", "auto_pass_time": 0 }
+                ] },
+                { "name": "source_signature", "segment_list": [
+                    { "type": "text", "content": "hi", "auto_pass_time": 0 }
+                ] },
+                { "name": "signature", "segment_list": [
+                    { "type": "text", "content": "hello", "auto_pass_time": 0 }
+                ] }
+            ],
+            "aux_field_list": [
+                { "name": "uid", "value": "10001" },
+                { "name": "aid", "value": "7" },
+                { "name": "region", "value": "dev" },
+                { "name": "lang", "value": "en" }
+            ]
+        });
+        assert_eq!(json, expected);
+    }
+
+    #[test]
+    fn a_signature_body_names_the_nickname_as_the_other_field() {
+        let json = serde_json::to_value(body(&request(Queue::Signature))).unwrap();
+        assert_eq!(json["queue_key"], "signature");
+        assert_eq!(json["audit_field_list"][0]["name"], "signature");
+        assert_eq!(json["audit_field_list"][3]["name"], "nickname");
+    }
+
+    #[test]
+    fn a_born_body_has_no_auto_pass_time() {
+        let mut born = request(Queue::BornNickname);
+        born.auto_pass_at = None;
+        let json = serde_json::to_value(body(&born)).unwrap();
+        assert_eq!(json["queue_key"], "born_nickname");
+        assert_eq!(json["audit_field_list"][0]["name"], "nickname");
+        assert_eq!(
+            json["audit_field_list"][0]["segment_list"][0]["auto_pass_time"],
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_non_2xx_audit_reply_is_a_status_failure() {
+        let url = stub(Some(json_reply("500 Oops", "{}"))).await;
+        assert_eq!(posted(&url).await.err(), Some(PostFailure::Status(500)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_audit_post_past_its_timeout_is_a_timeout_failure() {
+        let url = stub(None).await;
+        assert_eq!(posted(&url).await.err(), Some(PostFailure::Timeout));
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_audit_service_is_a_transport_failure() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/audit", listener.local_addr().unwrap());
+        drop(listener);
+        assert_eq!(posted(&url).await.err(), Some(PostFailure::Transport));
+    }
+
+    fn born() -> BornAudit {
+        BornAudit {
+            uid: Uid(10001),
+            nickname: "Lumine".to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_born_audit_returns_the_reply_action() {
+        let reply = json_reply("200 OK", "{\"action\":2}");
+        let url = stub(Some(reply)).await;
+        assert_eq!(born_from(&url).await, Some(2));
+    }
+
+    #[tokio::test]
+    async fn a_born_audit_reply_without_an_action_is_none() {
+        let reply = json_reply("200 OK", "{}");
+        let url = stub(Some(reply)).await;
+        assert_eq!(born_from(&url).await, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_born_audit_that_times_out_is_none() {
+        let url = stub(None).await;
+        assert_eq!(born_from(&url).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_born_audit_with_the_audit_off_sends_nothing() {
+        let off = AuditCallout::default();
+        let action = born_action(&Client::new(), &off, &born(), AccountId(7), "dev").await;
+        assert_eq!(action, None);
+    }
+}

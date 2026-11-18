@@ -13,12 +13,15 @@ open-shen-bootstrap = { workspace = true }
 open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-lua = { workspace = true }
+open-shen-player-core = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
+open-shen-world-scene = { workspace = true }
 rand = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
@@ -30,5 +33,14 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt",
+    "sync",
+    "test-util",
+    "time",
+] }
 toml = { workspace = true }

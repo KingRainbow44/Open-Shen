@@ -9,7 +9,7 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
-use open_shen_resources::ResourcePack;
+use open_shen_resources::{ItemTables, ResourcePack, SceneTables};
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::proto::{
     CommitOutcome, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
@@ -66,7 +66,7 @@ pub(crate) fn env_on(
     );
     let env = RuntimeEnv {
         registry: Arc::new(registry),
-        data: Arc::new(ResourcePack::for_tests("7.2.0")),
+        data: Arc::new(test_pack()),
         config,
         clock: RuntimeClock::starting_at(UnixMillis(1_000_000)),
         directory: Arc::new(WorldDirectory::new()),
@@ -74,9 +74,19 @@ pub(crate) fn env_on(
         broker,
         login: Arc::new(LoginService::new(login_save)),
         saves,
+        preset: Arc::default(),
+        http: reqwest::Client::new(),
         shutdown: CancellationToken::new(),
     };
     (env, events)
+}
+
+/// Empty item and scene tables, enough for the logic plugins' `init_world`.
+pub(crate) fn test_pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_item(ItemTables::default());
+    pack.set_scene(SceneTables::default());
+    pack
 }
 
 /// A reader that closes its tunnel on `env.shutdown`, as the worlds stop.
