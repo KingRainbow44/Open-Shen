@@ -258,14 +258,20 @@ mod tests {
         let mut alloc = EntityIdAlloc::new(2);
         let index = world.resource::<EntityIndex>();
 
-        let reserved = alloc.allocate(EntityCategory::Weapon, scene, index).unwrap();
-        alloc.allocate(EntityCategory::Weapon, scene, index).unwrap();
+        let reserved = alloc
+            .allocate(EntityCategory::Weapon, scene, index)
+            .unwrap();
+        alloc
+            .allocate(EntityCategory::Weapon, scene, index)
+            .unwrap();
         assert!(matches!(
             alloc.allocate(EntityCategory::Weapon, scene, index),
             Err(SceneError::IdsExhausted)
         ));
         alloc.release(reserved.index());
-        let again = alloc.allocate(EntityCategory::Weapon, scene, index).unwrap();
+        let again = alloc
+            .allocate(EntityCategory::Weapon, scene, index)
+            .unwrap();
         assert_eq!(again, reserved);
     }
 

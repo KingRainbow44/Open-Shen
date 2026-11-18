@@ -143,9 +143,7 @@ fn allocate_ids(
         };
         let id = match spec.id {
             SpawnId::Allocate => {
-                let alloc = allocs
-                    .entry(scene)
-                    .or_insert_with(|| scene_alloc.clone());
+                let alloc = allocs.entry(scene).or_insert_with(|| scene_alloc.clone());
                 alloc.allocate_unless(spec.category, scene, |taken| {
                     index.holds_index(scene, taken) || batch.contains(&(scene, taken))
                 })?
@@ -389,8 +387,14 @@ mod tests {
 
         let batches = [
             vec![
-                (None, spec(scene, EntityCategory::Monster, SpawnId::Allocate)),
-                (Some(gone), spec(scene, EntityCategory::Gadget, SpawnId::Allocate)),
+                (
+                    None,
+                    spec(scene, EntityCategory::Monster, SpawnId::Allocate),
+                ),
+                (
+                    Some(gone),
+                    spec(scene, EntityCategory::Gadget, SpawnId::Allocate),
+                ),
             ],
             vec![(
                 None,
