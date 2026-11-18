@@ -16,7 +16,12 @@ and info hooks, and the moderation callout.
     the profile page; the logger receives one `POST` with `queue_key` `hk4e_nickname` and the new
     name, and the profile shows the name as under review.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
-  multiplayer only.
+  multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair and player-core's
+  `fight_prop_map` totals.
+  - [ ] **In-game:** finish the born screen with a fresh account; the field avatar's HP bar is
+    full, and with the 7.2 client the gate log shows no decode error on `SceneEntityAppearNotify`.
+  - [ ] **In-game:** in co-op, the guest joins; the host sees the guest's avatar alive with a full
+    HP bar and its level on the party bar, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
