@@ -18,7 +18,7 @@ pub struct KcpConfig {
     pub pin_peer_address: bool,
     /// Caps sessions yet to send a segment; at the cap a real client's connect drops too.
     pub max_pending_sessions: Option<usize>,
-    /// At `max_pending_sessions`, closes the oldest pending session instead of the new connect.
+    /// At either session cap, closes the oldest non-lingering pending session for the connect.
     pub evict_oldest_pending: bool,
     /// Skips and counts a push over the client's mss (`mtu` less its header); official has no cap.
     pub cap_push_length: bool,
