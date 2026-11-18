@@ -388,9 +388,41 @@ fallback if the 7.2 client stalls on a burst-less born screen.
 This is the official order: `Player::login` calls `initAndBeginEnterScene`, which calls
 `notifyAllData` and then joins the scene, and `PlayerLoginRsp` is sent after `login` returns.
 `PlayerLoginRsp` fields set: `retcode`, `is_new_player`, `is_relogin`, `is_transfer`,
-`target_uid`, `target_home_owner_uid`, `player_data_version`; the version and resource fields
-come from the region's version config (025, through 022's config) and are left default until that
-plan defines them.
+`target_uid`, `target_home_owner_uid`, `player_data_version`, and on success the version and
+resource fields below.
+
+### Version and resource fields (`login/hotfix.rs`)
+
+Human: "Build it: shared config home." 025's `HotfixConfig`, `ResVersionConfigToml` and
+`hotfix_for` live in `open-shen-transport`, so the game reads them without linking dispatch.
+
+- Source: 025's `[[dispatch.hotfix]]` entries from the shared file (022), read by the game's
+  `load_config` (absent: none) and held by `LoginService.hotfix`.
+- Which entry: official `fillLoginRsp` picks by `PlayerLoginReq.platform_type`; 025 keys by the
+  exact client version text, which only the gate ticket carries. The gate keeps the verified
+  ticket's text and sends it as `TunnelSessionOpen.client_version` (013, 027);
+  `on_session_open` takes `hotfix_for(&open.client_version, &login.hotfix)` into the attempt and
+  its `LoginInput`. No ticket (cmd id detection) or no entry: every field stays empty, as
+  dispatch sends it, which the 7.2 client accepts (in-game 11-18-2026, on dispatch).
+- Only on success: official `fillLoginRsp` sets retcode 0 and runs only on the success path, so
+  `with_versions` leaves a non-zero retcode's response, from the driver or the world, untouched.
+- Fields, as official `fillLoginRsp`: `client_data_version`, `client_md5` (025's
+  `client_data_md5`), `client_silence_data_version`, `client_silence_md5`
+  (`client_silence_data_md5`), `client_version_suffix`, `client_silence_version_suffix`,
+  `res_version_config` and `next_res_version_config` when set, `game_biz`, and the entry's
+  `next_resource_url` as is, set only when `next_res_version_config` is set with a non-empty
+  `branch`.
+- Deviation (agent): official builds `next_resource_url` from the region's base URL, a `/` and
+  the next branch. 025 stores the client-facing URL dispatch sends, not a base URL, so the game
+  repeats 025's value and both servers send one operator value.
+- Left default: the ability hash fields, `sc_info` and `is_sc_open` (no security channel),
+  `is_audit`, `register_cps`, `total_tick_time`, `is_enable_client_hash_debug`.
+- Tests (`login/hotfix.rs`): `a_hotfix_entry_fills_every_version_field_of_a_successful_login`,
+  `the_response_fields_win_over_the_hotfix_fields`,
+  `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`,
+  `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`. The pick at session
+  open is wiring and goes to the in-game check.
+- In-game (`login/INDEX.md`): with a `[[dispatch.hotfix]]` entry, login still enters the world.
 
 After the run returns, the driver removes the save-wait entry, if any, and finishes. On `Err`,
 the world already rolled back (`restore_player` is atomic, 021); the driver sends the failure
@@ -1481,3 +1513,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `stopping` before taking the holds lock, so a hold racing `stop` could pass the check and insert
   after the drain. It now checks and inserts under the one lock `stop` drains with. No test added,
   the interleaving cannot be forced deterministically.
+- [11-18-2026] (18:20:37) Version and resource fields built (human: "Build it: shared config
+  home."): 025's hotfix shapes moved to `open-shen-transport`, the gate passes the ticket's client
+  version in `TunnelSessionOpen.client_version`, the game reads `[[dispatch.hotfix]]`, picks the
+  session's entry at `on_session_open` and fills `PlayerLoginRsp` on success through
+  `with_versions`. Agent pick: `next_resource_url` is 025's value as is, sent only beside a next
+  res version with a branch. Tests added as listed in the section; game config test
+  `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`. In-game check recorded
+  unticked in `login/INDEX.md`; not run.

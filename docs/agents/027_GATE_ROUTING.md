@@ -63,7 +63,7 @@ client's transfer fields pass on a fresh login unless a `[gate]` switch zeroes t
   `OutboundBatch::{frames, session_open, session_close}`, `OutFrame::encode`,
   `TunnelSessionOpen`, `TransferTarget`, `TunnelSessionTransfer`, `LostReason`, `TunnelError`,
   `SessionId`, `FrameFlags`. `TunnelSessionOpen` is 013's `{ uid = 1, account_id = 2,
-  login_epoch = 3, client_ip = 4, transfer = 5 }`; `TunnelEvent::Frame` and `Fanout` carry
+  login_epoch = 3, client_ip = 4, transfer = 5, client_version = 6 }`; `TunnelEvent::Frame` and `Fanout` carry
   `flags`; `TunnelError::Refused(TunnelOpenRefusal)` when the game refuses the tunnel. Every
   `tcp:` tunnel runs inside TLS with its single-use token (013); routing never sees either.
 - 005_KCP: `KcpServer::close_after_flush(conv, reason, deadline)`, reached through 026's
@@ -315,8 +315,9 @@ node's arbitration needs the uid to pick one.
    with game id 0 or a non-zero retcode is refused with `FAIL`, aborted at node with its epoch and
    counted as `malformed_grant`.
 5. Build one batch: `session_open(session, &TunnelSessionOpen { uid, account_id, login_epoch,
-   client_ip, transfer: None })`, `account_id` from `handle.account`, the `AccountId` parsed in
-   the token flow, then `frames(session, [login, parked...])` in order,
+   client_ip, transfer: None, client_version })`, `account_id` from `handle.account`, the
+   `AccountId` parsed in the token flow, `client_version` from `handle.client_version`, the text
+   of the ticket detection verified (empty without one, 031), then `frames(session, [login, parked...])` in order,
    then `tunnel.send(batch)`, phase `Routed`. A failed `get` or `send` puts `set_game(None)` back.
 
 `client_ip` is the 4 or 16 address bytes of `handle.peer()` when the batch is built, the
@@ -951,3 +952,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   in-game checks here, in 023 and in both INDEX.md files now record what the prompt shows.
 - [11-18-2026] (17:54:24) Review fix on `feat/sdk-ban-standing`: the ban end time question is
   renumbered to open question 5, since 4 already names the unreachable sdk answer above.
+- [11-18-2026] (18:20:37) From 031: detection keeps the verified ticket's client version text in
+  `SessionHandle.client_version`, and every `TunnelSessionOpen` carries it as `client_version`.
+  Tests added: `a_verified_ticket_hands_over_its_client_version_text`,
+  `session_open_carries_the_tickets_client_version`.
