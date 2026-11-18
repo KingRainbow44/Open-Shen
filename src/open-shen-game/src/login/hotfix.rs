@@ -7,17 +7,14 @@ pub(super) fn with_versions(rsp: PlayerLoginRsp, hotfix: Option<&HotfixConfig>) 
     let Some(hotfix) = hotfix.filter(|_| rsp.retcode == Retcode::SUCC.0) else {
         return rsp;
     };
-    let next_resource_url = match &hotfix.next_res_version_config {
-        Some(next) if !next.branch.is_empty() => {
-            let base = &hotfix.resource_url;
-            let slash = if base.is_empty() || base.ends_with('/') {
-                ""
-            } else {
-                "/"
-            };
-            format!("{base}{slash}{}", next.branch)
-        }
-        _ => String::new(),
+    let has_next_branch = hotfix
+        .next_res_version_config
+        .as_ref()
+        .is_some_and(|next| !next.branch.is_empty());
+    let next_resource_url = if has_next_branch {
+        hotfix.next_resource_url.clone()
+    } else {
+        String::new()
     };
     PlayerLoginRsp {
         game_biz: hotfix.game_biz.clone(),
@@ -135,33 +132,33 @@ mod tests {
     }
 
     #[test]
-    fn next_resource_url_is_built_from_the_resource_url_and_the_next_branch() {
-        let next = |branch: &str| {
-            Some(ResVersionConfigToml {
+    fn next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch() {
+        let url = "https://cdn.example.org/next";
+        let without = HotfixConfig {
+            next_resource_url: url.into(),
+            ..entry()
+        };
+        let rsp = with_versions(succeeded(), Some(&without));
+        assert!(rsp.next_resource_url.is_empty() && rsp.next_res_version_config.is_none());
+        let no_branch = HotfixConfig {
+            next_res_version_config: Some(ResVersionConfigToml {
                 version: 8,
-                branch: branch.into(),
                 ..ResVersionConfigToml::default()
-            })
+            }),
+            ..without.clone()
         };
-        let url = |resource_url: &str, next_res_version_config| {
-            let hotfix = HotfixConfig {
-                resource_url: resource_url.into(),
-                next_resource_url: "https://operator.example.org/next".into(),
-                next_res_version_config,
-                ..entry()
-            };
-            with_versions(succeeded(), Some(&hotfix)).next_resource_url
+        let rsp = with_versions(succeeded(), Some(&no_branch));
+        assert!(rsp.next_resource_url.is_empty());
+        assert_eq!(rsp.next_res_version_config.unwrap().version, 8);
+        let with = HotfixConfig {
+            next_res_version_config: Some(ResVersionConfigToml {
+                version: 8,
+                branch: "next".into(),
+                ..ResVersionConfigToml::default()
+            }),
+            ..without
         };
-        assert_eq!(
-            url("https://cdn/x", next("rel_7.3")),
-            "https://cdn/x/rel_7.3"
-        );
-        assert_eq!(
-            url("https://cdn/x/", next("rel_7.3")),
-            "https://cdn/x/rel_7.3"
-        );
-        assert_eq!(url("", next("rel_7.3")), "rel_7.3");
-        assert_eq!(url("https://cdn/x", next("")), "");
-        assert_eq!(url("https://cdn/x", None), "");
+        let rsp = with_versions(succeeded(), Some(&with));
+        assert_eq!(rsp.next_resource_url, url);
     }
 }
