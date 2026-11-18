@@ -44,6 +44,7 @@ open-shen-resources = { path = "crates/open-shen-resources" }
 open-shen-sdk = { path = "src/open-shen-sdk" }
 open-shen-transport = { path = "crates/open-shen-transport" }
 open-shen-types = { path = "crates/open-shen-types" }
+open-shen-world-gadget = { path = "crates/open-shen-world-gadget" }
 open-shen-world-group = { path = "crates/open-shen-world-group" }
 open-shen-world-scene = { path = "crates/open-shen-world-scene" }
 percent-encoding = "2.3.2"

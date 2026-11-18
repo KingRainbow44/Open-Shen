@@ -1,0 +1,448 @@
+//! The check and act halves of 032's `GadgetInteractReq` transaction.
+
+mod check;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{InterOpType, InteractType, Retcode};
+use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemCount, Uid, Vec3};
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::world::{WorldMode, WorldState};
+use tracing::debug;
+
+pub use check::{
+    DistanceLog, INTERACT_REJECT_FALLBACK_M, InteractDistance, InteractLogLimit, InteractLogRecord,
+    flush_logs, record_distance,
+};
+pub(crate) use check::{visible as visible_gadget, within_reach};
+
+use crate::chest::{self, Chest};
+use crate::gadget::{Gadget, Interactable};
+use crate::gather::{self, Gather};
+use crate::state::set_state;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InteractOp {
+    Start,
+    Finish,
+}
+
+impl InteractOp {
+    pub fn from_proto(op: InterOpType) -> Self {
+        if op == InterOpType::START {
+            Self::Start
+        } else {
+            Self::Finish
+        }
+    }
+}
+
+/// `GadgetInteractRsp.interact_type`; `None` for a gadget only its interact row drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InteractKind {
+    None,
+    Gather,
+    OpenChest,
+}
+
+impl InteractKind {
+    pub const fn code(self) -> InteractType {
+        match self {
+            Self::None => InteractType::NONE,
+            Self::Gather => InteractType::GATHER,
+            Self::OpenChest => InteractType::OPEN_CHEST,
+        }
+    }
+}
+
+/// Paid by the seam through player-core's `check_cost` and `pay`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InteractCost {
+    pub items: Vec<ItemCount>,
+}
+
+/// Which of player-core's output limits the grant counts against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemLimit {
+    None,
+    Chest,
+    Gather,
+}
+
+/// Rolled and granted by the seam after `apply`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InteractReward {
+    None,
+    Drop {
+        drop: DropId,
+        count: u32,
+        owner_items: ItemLimit,
+    },
+    Items {
+        items: Vec<ItemCount>,
+        limit: ItemLimit,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum InteractEffect {
+    /// A `Start` op, or a pure acknowledgement.
+    None,
+    SetState(u32),
+    OpenChest,
+    Gather,
+}
+
+#[derive(Debug)]
+pub struct InteractPlan {
+    pub uid: Uid,
+    pub gadget: Entity,
+    pub gadget_id: GadgetId,
+    pub kind: InteractKind,
+    pub op: InteractOp,
+    pub cost: Option<InteractCost>,
+    pub reward: InteractReward,
+    pub effect: InteractEffect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InteractApplied {
+    pub drop_pos: Vec3,
+    pub scene: Entity,
+}
+
+/// Quest content `INTERACT_GADGET`; ids are 0 outside any group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GadgetInteracted {
+    pub uid: Uid,
+    pub gadget_id: GadgetId,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    pub kind: InteractKind,
+}
+
+impl Event for GadgetInteracted {}
+
+const STATE_ACTION: &str = "INTERACT_ACTION_STATE";
+
+/// Read-only (032's transaction rule); the first failed check answers.
+pub fn plan(
+    world: &World,
+    player: Entity,
+    gadget_entity_id: EntityId,
+    op: InteractOp,
+) -> Result<InteractPlan, Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let gadget =
+        visible_gadget(world, player, gadget_entity_id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    let held = world
+        .get::<Gadget>(gadget)
+        .ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    if !world
+        .get::<Interactable>(gadget)
+        .is_some_and(|interact| interact.is_enabled())
+    {
+        return Err(Retcode::GADGET_NOT_INTERACTIVE);
+    }
+    within_reach(world, player, gadget)?;
+    let mut plan = InteractPlan {
+        uid,
+        gadget,
+        gadget_id: held.gadget_id,
+        kind: kind_of(world, gadget),
+        op,
+        cost: None,
+        reward: InteractReward::None,
+        effect: InteractEffect::None,
+    };
+    if let Some(chest) = world.get::<Chest>(gadget) {
+        chest::check(world, uid, gadget)?;
+        plan.reward = chest::reward(chest);
+        plan.effect = InteractEffect::OpenChest;
+    } else if let Some(gather) = world.get::<Gather>(gadget) {
+        gather::check(world, uid, gadget)?;
+        let items = vec![ItemCount {
+            item: gather.item,
+            count: 1,
+        }];
+        plan.reward = InteractReward::Items {
+            items,
+            limit: ItemLimit::Gather,
+        };
+        plan.effect = InteractEffect::Gather;
+    } else if held.interact_id.is_none() {
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
+    if let Some(interact_id) = held.interact_id {
+        interact_row(world, uid, interact_id, &mut plan)?;
+    }
+    if op == InteractOp::Start {
+        plan.cost = None;
+        plan.reward = InteractReward::None;
+        plan.effect = InteractEffect::None;
+    }
+    Ok(plan)
+}
+
+/// Official `GadgetInteractComp::interactCheck` past the cost, which the seam checks.
+fn interact_row(
+    world: &World,
+    uid: Uid,
+    interact_id: u32,
+    plan: &mut InteractPlan,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .gadget()
+        .interacts
+        .get(interact_id)
+        .ok_or(Retcode::FAIL)?;
+    let in_coop = world.resource::<WorldState>().mode == WorldMode::Multi;
+    if !row.is_mp_mode_interact && in_coop {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+    if !row.is_guest_interact && is_guest(world, uid) {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    // No interact condition is evaluated yet; refusing beats granting what official may not.
+    if !row.cond_list.is_empty() {
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
+    if !row.cost_items.is_empty() {
+        let items = row.cost_items.clone();
+        plan.cost = Some(InteractCost { items });
+    }
+    let state = row
+        .action_list
+        .iter()
+        .find(|action| action.action_type == STATE_ACTION)
+        .and_then(|action| u32::try_from(*action.param.first()?).ok());
+    if let (Some(state), InteractEffect::None) = (state, &plan.effect) {
+        plan.effect = InteractEffect::SetState(state);
+    }
+    Ok(())
+}
+
+/// Writes the effect and never fails; the seam rolls and grants the reward after it.
+pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
+    let gadget = plan.gadget;
+    let applied = InteractApplied {
+        drop_pos: world
+            .get::<Transform>(gadget)
+            .map_or(Vec3::ZERO, |transform| transform.pos),
+        scene: world
+            .get::<InScene>(gadget)
+            .map_or(Entity::PLACEHOLDER, |in_scene| in_scene.scene),
+    };
+    let from = world.get::<FromGroup>(gadget).copied();
+    match plan.effect {
+        InteractEffect::None => {}
+        InteractEffect::SetState(state) => {
+            if let Err(error) = set_state(world, gadget, state) {
+                debug!("interact state on {gadget}: {error}");
+            }
+        }
+        InteractEffect::OpenChest => chest::open(world, gadget, plan.uid),
+        InteractEffect::Gather => gather::gather(world, gadget, plan.uid),
+    }
+    if plan.op == InteractOp::Finish {
+        let interacted = GadgetInteracted {
+            uid: plan.uid,
+            gadget_id: plan.gadget_id,
+            group_id: from.map_or(GroupId(0), |from| from.group_id),
+            config_id: from.map_or(ConfigId(0), |from| from.config_id),
+            kind: plan.kind,
+        };
+        emit(world, interacted);
+    }
+    applied
+}
+
+pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
+    if world.get::<Chest>(gadget).is_some() {
+        InteractKind::OpenChest
+    } else if world.get::<Gather>(gadget).is_some() {
+        InteractKind::Gather
+    } else {
+        InteractKind::None
+    }
+}
+
+pub(crate) fn is_guest(world: &World, uid: Uid) -> bool {
+    uid != world.resource::<WorldOwner>().uid
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_world_scene::ids::InScene;
+
+    use super::*;
+    use crate::consts::GadgetState;
+    use crate::state::gadget_state;
+    use crate::testing::{CHEST, GEAR, Harness, OWNER, PLAIN};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn source() -> String {
+        format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 2, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, interact_id = 1 }},\n\
+               {{ config_id = 3, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, interact_id = 2 }},\n\
+               {{ config_id = 4, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 5, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, is_enable_interact = false }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5 }}, rand_weight = 100 }} }}\n"
+        )
+    }
+
+    struct Fixture {
+        harness: Harness,
+        group: Entity,
+        avatar: Entity,
+    }
+
+    fn fixture() -> Fixture {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        Fixture {
+            harness,
+            group,
+            avatar,
+        }
+    }
+
+    impl Fixture {
+        fn plan(&self, config: u32, op: InteractOp) -> Result<InteractPlan, Retcode> {
+            let gadget = self.harness.gadget(self.group, config).unwrap();
+            let player = self.harness.player(OWNER);
+            plan(
+                &self.harness.world,
+                player,
+                self.harness.entity_id(gadget),
+                op,
+            )
+        }
+
+        fn stand(&mut self, z: f32) {
+            self.harness.walk(self.avatar, Vec3::new(150.0, 0.0, z));
+        }
+    }
+
+    #[test]
+    fn plan_refuses_a_disabled_gadget() {
+        let fixture = fixture();
+        let refused = fixture.plan(5, InteractOp::Finish).unwrap_err();
+        assert_eq!(refused, Retcode::GADGET_NOT_INTERACTIVE);
+    }
+
+    #[test]
+    fn plan_refuses_a_gadget_beyond_the_reject_distance() {
+        let mut fixture = fixture();
+        fixture.stand(200.5);
+        assert_eq!(
+            fixture.plan(4, InteractOp::Finish).unwrap_err(),
+            Retcode::DISTANCE_LONG
+        );
+    }
+
+    #[test]
+    fn plan_accepts_a_gadget_at_the_reject_distance() {
+        let mut fixture = fixture();
+        fixture.stand(200.0);
+        assert!(fixture.plan(4, InteractOp::Finish).is_ok());
+    }
+
+    #[test]
+    fn plan_accepts_a_gadget_between_the_log_and_reject_distances() {
+        let mut fixture = fixture();
+        fixture.stand(170.0);
+        assert!(fixture.plan(4, InteractOp::Finish).is_ok());
+    }
+
+    #[test]
+    fn an_unseen_gadget_does_not_exist_for_the_player() {
+        let mut fixture = fixture();
+        fixture.stand(1900.0);
+        assert_eq!(
+            fixture.plan(4, InteractOp::Finish).unwrap_err(),
+            Retcode::ENTITY_NOT_EXIST
+        );
+    }
+
+    #[test]
+    fn a_start_op_plans_no_reward() {
+        let fixture = fixture();
+        let planned = fixture.plan(4, InteractOp::Start).unwrap();
+        assert_eq!(planned.effect, InteractEffect::None);
+        assert_eq!(planned.reward, InteractReward::None);
+        assert_eq!(planned.kind, InteractKind::OpenChest);
+    }
+
+    #[test]
+    fn an_unbuilt_interact_condition_refuses_the_interaction() {
+        let fixture = fixture();
+        let refused = fixture.plan(3, InteractOp::Finish).unwrap_err();
+        assert_eq!(refused, Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
+
+    #[test]
+    fn a_gadget_without_an_interaction_refuses_it() {
+        let fixture = fixture();
+        let refused = fixture.plan(1, InteractOp::Finish).unwrap_err();
+        assert_eq!(refused, Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
+
+    #[test]
+    fn an_interact_row_state_action_sets_the_state() {
+        let mut fixture = fixture();
+        let planned = fixture.plan(2, InteractOp::Finish).unwrap();
+        assert_eq!(
+            planned.effect,
+            InteractEffect::SetState(GadgetState::GEAR_START)
+        );
+        assert_eq!(planned.kind, InteractKind::None);
+        let gear = planned.gadget;
+        let applied = apply(&mut fixture.harness.world, planned);
+        fixture.harness.settle();
+        assert_eq!(
+            gadget_state(&fixture.harness.world, gear),
+            Some(GadgetState::GEAR_START)
+        );
+        assert_eq!(applied.drop_pos, AT);
+        let interacted = fixture.harness.events::<GadgetInteracted>();
+        assert_eq!(interacted.len(), 1);
+        assert_eq!(interacted[0].config_id, ConfigId(2));
+    }
+
+    #[test]
+    fn a_reject_is_folded_into_the_players_log_record() {
+        let mut fixture = fixture();
+        fixture.stand(260.0);
+        let chest = fixture.harness.gadget(fixture.group, 4).unwrap();
+        let id = fixture.harness.world.get::<InScene>(chest).unwrap().id;
+        let player = fixture.harness.player(OWNER);
+        record_distance(&mut fixture.harness.world, player, id);
+        record_distance(&mut fixture.harness.world, player, id);
+        let mut record = fixture
+            .harness
+            .world
+            .get_mut::<InteractLogRecord>(player)
+            .unwrap();
+        let [reject, beyond] = record.take_all();
+        assert_eq!(
+            reject.map(|log| log.count),
+            Some(1),
+            "the first flushed, the second held"
+        );
+        assert!(beyond.is_none());
+    }
+}

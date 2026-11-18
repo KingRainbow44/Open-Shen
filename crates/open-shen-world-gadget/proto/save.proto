@@ -1,0 +1,21 @@
+syntax = "proto3";
+package open_shen.world_gadget;
+
+// Save parts of this crate; field numbers are the save format and never change.
+
+// Tag `world-gadget/gadgets`, scope Group, on every group root: by config id.
+message GroupGadgetsCompBin {
+  map<uint32, GadgetPartBin> gadgets = 1;
+}
+
+message GadgetPartBin {
+  uint32 state = 1;
+  bool interact_disabled = 2;
+  // Official `GroupGadgetBin` field numbers are kept from 101.
+  WorktopPartBin worktop = 101;
+}
+
+message WorktopPartBin {
+  // Ascending.
+  repeated uint32 options = 1;
+}

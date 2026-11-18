@@ -1,0 +1,267 @@
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{GadgetScript, ScriptEvent};
+use open_shen_proto::game::GadgetStateNotify;
+use open_shen_types::{ConfigId, GadgetId, GroupId};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_scene::aoi::viewers_of;
+use open_shen_world_scene::ids::InScene;
+use tracing::debug;
+
+use crate::error::GadgetError;
+use crate::gadget::{Gadget, GadgetStateComp, Interactable, script_start};
+use crate::worktop::{Worktop, reset_options};
+
+/// Quest content `GADGET_STATE_CHANGE`; ids are 0 for a gadget outside any group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GadgetStateChanged {
+    pub gadget_id: GadgetId,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    pub old: u32,
+    pub new: u32,
+}
+
+impl Event for GadgetStateChanged {}
+
+pub fn gadget_state(world: &World, gadget: Entity) -> Option<u32> {
+    world.get::<GadgetStateComp>(gadget).map(|state| state.0)
+}
+
+/// The current state is a no-op: official `tryTriggerStateChangeEvent` fires on change only.
+pub fn set_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError> {
+    let (Some(gadget_id), Some(old)) = (
+        world.get::<Gadget>(gadget).map(|held| held.gadget_id),
+        gadget_state(world, gadget),
+    ) else {
+        return Err(GadgetError::NotAGadget(gadget));
+    };
+    if old == state {
+        return Ok(());
+    }
+    if let Some(mut held) = world.get_mut::<GadgetStateComp>(gadget) {
+        held.0 = state;
+    }
+    notify_state(world, gadget);
+    let from = world.get::<FromGroup>(gadget).copied();
+    if let Some(from) = from {
+        let evt = ScriptEvent {
+            param1: state.into(),
+            param2: from.config_id.0.into(),
+            param3: old.into(),
+            source_eid: world.get::<InScene>(gadget).map(|in_scene| in_scene.id),
+            ..ScriptEvent::default()
+        };
+        let target = GroupTarget::Group(from.group);
+        raise(
+            world,
+            GroupEvent::new(EventType::GadgetStateChange, target, evt),
+        );
+    }
+    let changed = GadgetStateChanged {
+        gadget_id,
+        group_id: from.map_or(GroupId(0), |from| from.group_id),
+        config_id: from.map_or(ConfigId(0), |from| from.config_id),
+        old,
+        new: state,
+    };
+    emit(world, changed);
+    Ok(())
+}
+
+pub fn set_interactable(
+    world: &mut World,
+    gadget: Entity,
+    value: Interactable,
+) -> Result<(), GadgetError> {
+    let Some(held) = world.get::<Interactable>(gadget).copied() else {
+        return Err(GadgetError::NotAGadget(gadget));
+    };
+    if held != value {
+        write_interactable(world, gadget, value);
+        notify_state(world, gadget);
+    }
+    Ok(())
+}
+
+/// Writes the flag without a notify, for a state change about to carry it.
+pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Interactable) {
+    if let Some(mut held) = world.get_mut::<Interactable>(gadget) {
+        held.set_if_neq(value);
+    }
+}
+
+/// 046's `revert` builder for suite refreshes: script state, interactability and options.
+pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) {
+    let (state, interact) = script_start(world, script);
+    let interact_changed = world
+        .get::<Interactable>(gadget)
+        .is_some_and(|held| *held != interact);
+    write_interactable(world, gadget, interact);
+    let state_changed = gadget_state(world, gadget).is_some_and(|held| held != state);
+    if state_changed {
+        if let Err(error) = set_state(world, gadget, state) {
+            debug!("revert of {gadget}: {error}");
+        }
+    } else if interact_changed {
+        notify_state(world, gadget);
+    }
+    if world.get::<Worktop>(gadget).is_some() {
+        reset_options(world, gadget, BTreeSet::new());
+    }
+}
+
+pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
+    let (Some(state), Some(interact), Some(in_scene)) = (
+        world.get::<GadgetStateComp>(gadget).copied(),
+        world.get::<Interactable>(gadget).copied(),
+        world.get::<InScene>(gadget).copied(),
+    ) else {
+        return;
+    };
+    let viewers = viewers_of(world, gadget);
+    if viewers.is_empty() {
+        return;
+    }
+    let notify = GadgetStateNotify {
+        gadget_entity_id: in_scene.id.raw(),
+        gadget_state: state.0,
+        is_enable_interact: interact.is_enabled(),
+        ..GadgetStateNotify::default()
+    };
+    send(world, Recipient::Players(viewers), notify);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::consts::GadgetState;
+    use crate::testing::{GEAR, Harness, OWNER, WORKTOP};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn source() -> String {
+        format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, state = GadgetState.GearStop }},\n\
+               {{ config_id = 2, gadget_id = {WORKTOP}, pos = {{ x = 151, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
+             }}\n\
+             triggers = {{ {{ config_id = 11, name = \"changed\", \
+               event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
+               action = \"action_changed\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2 }}, triggers = {{ \"changed\" }}, rand_weight = 100 }} }}\n\
+             function action_changed(context, evt) \
+               Record(context, evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.param3) end\n"
+        )
+    }
+
+    fn harness() -> (Harness, Entity) {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        harness.sent::<GadgetStateNotify>();
+        harness.log();
+        (harness, group)
+    }
+
+    #[test]
+    fn setting_the_current_state_sends_nothing() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_STOP).unwrap();
+        harness.settle();
+        assert!(harness.sent::<GadgetStateNotify>().is_empty());
+        assert!(harness.log().is_empty());
+        assert!(harness.events::<GadgetStateChanged>().is_empty());
+    }
+
+    #[test]
+    fn a_state_change_raises_gadget_state_change_with_new_state_and_config_id() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        harness.settle();
+        let sent = harness.sent::<GadgetStateNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(sent[0].1.gadget_state, GadgetState::GEAR_START);
+        assert!(sent[0].1.is_enable_interact);
+        assert_eq!(harness.log(), ["7 201 1 202"]);
+        let changed = GadgetStateChanged {
+            gadget_id: GEAR,
+            group_id: GroupId(7),
+            config_id: ConfigId(1),
+            old: GadgetState::GEAR_STOP,
+            new: GadgetState::GEAR_START,
+        };
+        assert_eq!(harness.events::<GadgetStateChanged>(), [changed]);
+    }
+
+    #[test]
+    fn set_interactable_sends_the_unchanged_state() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
+        let sent = harness.sent::<GadgetStateNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.gadget_state, GadgetState::GEAR_STOP);
+        assert!(!sent[0].1.is_enable_interact);
+    }
+
+    #[test]
+    fn revert_to_script_restores_state_and_options() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let worktop = harness.gadget(group, 2).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
+        crate::worktop::set_options(&mut harness.world, worktop, &[5]).unwrap();
+        let held = harness
+            .world
+            .get::<open_shen_world_group::group::Group>(group);
+        let script = held.unwrap().script.clone();
+        for config in [1, 2] {
+            let gadget = harness.gadget(group, config).unwrap();
+            let entry = script
+                .gadgets
+                .iter()
+                .find(|g| g.config_id.0 == config)
+                .unwrap();
+            revert_to_script(&mut harness.world, gadget, entry);
+        }
+        assert_eq!(
+            gadget_state(&harness.world, gear),
+            Some(GadgetState::GEAR_STOP)
+        );
+        assert_eq!(
+            harness.world.get::<Interactable>(gear),
+            Some(&Interactable::Enabled)
+        );
+        assert!(
+            harness
+                .world
+                .get::<Worktop>(worktop)
+                .unwrap()
+                .options
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_state_change_on_a_missing_entity_is_an_error() {
+        let (mut harness, _) = harness();
+        let stray = harness.world.spawn_empty().id();
+        let error = set_state(&mut harness.world, stray, 1).unwrap_err();
+        assert!(matches!(error, GadgetError::NotAGadget(_)));
+    }
+}
