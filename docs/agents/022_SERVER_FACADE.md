@@ -100,7 +100,8 @@ Left to other plans: each server's own config fields (its plan), `BrokerConfig`
 001 puts the config and logging bootstrap in `src/open-shen`, but the facade depends on every
 server library for the all-in-one binary, and each server's `main.rs` needs the bootstrap. Cargo
 rejects that package cycle, so the shared plumbing moves one level down into
-`crates/open-shen-bootstrap`, which depends only on `open-shen-transport`. The facade re-exports it
+`crates/open-shen-bootstrap`, which depends only on `open-shen-transport` and `open-shen-common`
+(the ping messages). The facade re-exports it
 as `open_shen::bootstrap`. 001's crate table carries the row.
 
 ### Module layout
@@ -521,8 +522,11 @@ fn main() -> std::process::ExitCode {
 Rules:
 
 1. A regional `run` starts with `broker.serve_ping(shutdown.child_token())`, so health probes and
-   node's liveness probes answer from the first moment. Global kinds (sdk, dispatch) answer no
-   broker ping (human answer on 011's global ping) and serve HTTP `GET /healthz` instead.
+   node's liveness probes answer from the first moment. Two servers with startup work serve it
+   once ready instead, so their ping means ready and the all-in-one's next stage can rely on
+   them: dbgate after its store connects, game after its pack loads and its tunnel listener and
+   presence are up. Global kinds (sdk, dispatch) answer no broker ping (human answer on 011's
+   global ping) and serve HTTP `GET /healthz` instead.
 2. `run` returns `Ok(())` only after `shutdown` is cancelled and every task it spawned has
    finished. Returning before cancellation is a failure even when `Ok` (`classify` below).
 3. `run` owns everything it spawns (`JoinSet` or `JoinHandle`) and never installs signal
@@ -893,11 +897,16 @@ Behaviour (agent where not named by the human):
 
 1. Same bootstrap steps 1 to 5 as a single server, then every planned server's `load_config`.
    The planned servers are exactly those whose section is in the file (human); the example file
-   lists every section, so it starts all eight. One recorder serves the whole process with
+   lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate and
+   game; multi and admin once they have a library). A file naming none of them is bad config,
+   exit 2, rather than a process that waits for a signal with nothing running. One recorder serves the whole process with
    `process = "all-in-one"`, and every server's metric names already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
-   `InProcessBus` (`[broker]` is ignored), `game.tunnel.listen = "mem"`, and dispatch's own
-   `http.listen` is unused because its router is merged into sdk's listener. The merge takes both
+   `InProcessBus` (`broker.kind = "in_process"`; `[broker.hub]` and `[broker.nats]` are dropped,
+   the tunables such as `request_timeout_ms` kept), `game.tunnel.listen = "mem"` with
+   `game.tunnel.advertise` dropped (the listener refuses an advertised kind other than its own),
+   and dispatch's own `http.listen` is unused because its router is merged into sdk's listener;
+   when the file gives dispatch none, it is set to sdk's so dispatch's `load_config` passes. The merge takes both
    `start` routers, so dispatch's `GET /healthz` is the one served there; sdk mounts its own
    `health()` only in its `run` (023), since axum panics on a route mounted twice. Database defaults
    (014), used when the file gives no URL: sdk opens `sqlite://data/accounts.db` and each region's
@@ -906,14 +915,20 @@ Behaviour (agent where not named by the human):
    one process can give every kind id 1.
 4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
 5. Stages start in ascending order. Before the next stage starts, each server of the current one
-   must answer its own `server.ping` (in process, 5 s timeout, else exit 1).
+   must answer its own `server.ping` (in process, 5 s timeout, else exit 1). A server that ends
+   while its stage starts stops the start at once with its own error, not the ping timeout. The
+   probe's requests run under a no-op metrics recorder, so the unanswered pings of a starting
+   server never reach `/metrics`. A signal during the start starts no further stage.
 6. The game's stdin console (`034_GAME_COMMANDS`) is attached to the process's stdin.
    `--health` prints one line and exits 2: no other process can reach the in-process broker
-   (038). The folder of every dbgate SQLite file URL is created first, since SQLite creates a
-   missing file but not its folder (agent).
+   (038). The folder of every sdk and dbgate SQLite file URL is created first, since SQLite
+   creates a missing file but not its folder (agent). The file is read from the URL as sqlx reads
+   it: `sqlite://` or `sqlite:`, the query cut, percent-decoded, nothing for an in-memory one.
 7. Shutdown, on signal or on any server failing: cancel `Edge`, await it up to
    `shutdown_timeout_ms`, then `World` (players saved), `Services`, `Storage`, `Registry`. A stage
-   that overruns is aborted with `error!` and teardown continues.
+   that overruns is aborted with `error!` and teardown continues. The limit is per stage (whether
+   it becomes one total budget is 038's open question 1); `0` is bad config, exit 2, since it
+   would abort every stage at once.
 8. Exit code: `Clean` when every server returned `Ok` after cancellation, else `Failed`.
 
 ```rust
