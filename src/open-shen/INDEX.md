@@ -21,6 +21,12 @@ the all-in-one `open-shen` binary.
   - [ ] **In-game:** with no Docker, run `cargo run -p open-shen --bin open-shen -- --config
     resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080`
     and log in on a new account; the avatar spawns and can walk.
+  - [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
+    stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`,
+    the process exits 0, and after a restart the avatar spawns where it stood.
+  - [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
+    game's online player gauge reads 1 and its input counter rises between two fetches while the
+    avatar walks.
 - `src/lib.rs`: Re-exports: `bootstrap`, `crypto`, `data`, `ecs`, `proto`, `protobuf`,
   `resources`, `transport`, `types`, `game` and `servers`; tests pinning the features and the
   changelog.
