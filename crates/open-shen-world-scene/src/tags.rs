@@ -93,7 +93,7 @@ pub fn set_scene_tag(
     Ok(())
 }
 
-/// Intent `ChangeLevelTag`: the scene's other level tags give way, as one series (agent).
+/// Intent `ChangeLevelTag`: the scene's other level tags give way; official clears one series.
 pub fn change_level_tag(
     world: &mut World,
     scene_id: SceneId,
