@@ -687,7 +687,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
   login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
   from the gate and shows the black-uid prompt; both stay on the title screen. Record the end
-  time and text the black-uid prompt shows (open question 4).
+  time and text the black-uid prompt shows (open question 5).
 - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
   token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
   (record which) and stays on the title screen.
@@ -770,7 +770,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
    in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
    Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
    that uid lands on the same game.
-4. Should sdk's `VerifyTokenRsp` carry the ban's `banned_until_ms` and reason (for example its
+5. Should sdk's `VerifyTokenRsp` carry the ban's `banned_until_ms` and reason (for example its
    `AccountInfo` on an `ACCOUNT_FREEZE` refusal), and should the gate fill `GetPlayerTokenRsp`'s
    `black_uid_end_time` (seconds) and `msg` from it? Official dbgate sets retcode 21 together with
    both (hk4e-sources `checkBlackUidList`); today sdk's refusal carries no account and the gate
@@ -947,5 +947,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   21 through the unchanged `refuse::sdk_refusal`. Built in sdk on `feat/sdk-ban-standing`; no
   gate code or test changed. The ban in-game check now expects `BLACK_UID`, unticked.
 - [11-18-2026] (17:51:21) Review fix on `feat/sdk-ban-standing`: the account ban's 21 carries no
-  end time or message, where official dbgate sends both; asked as open question 4, and the ban
+  end time or message, where official dbgate sends both; asked as open question 5, and the ban
   in-game checks here, in 023 and in both INDEX.md files now record what the prompt shows.
+- [11-18-2026] (17:54:24) Review fix on `feat/sdk-ban-standing`: the ban end time question is
+  renumbered to open question 5, since 4 already names the unreachable sdk answer above.
