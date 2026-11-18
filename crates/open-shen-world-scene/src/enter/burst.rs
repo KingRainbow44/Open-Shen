@@ -193,7 +193,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(tags, [vec![testing::DEFAULT_TAG.0]]);
+        assert_eq!(tags, [vec![testing::DEFAULT_TAG.0, testing::COND_TAG.0]]);
     }
 
     #[test]

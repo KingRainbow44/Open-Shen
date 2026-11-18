@@ -19,14 +19,14 @@ pub struct SceneTagOp {
     pub op: TagOp,
 }
 
-/// Rows on by default (`isDefaultValid`, no `cond`) with the owner's ops applied, ascending.
+/// `isDefaultValid` rows with the owner's ops applied, ascending; official ignores `cond` here.
 pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId> {
     let data = &world.resource::<GameData>().0;
     let defaults: Vec<SceneTagId> = data
         .scene()
         .scene_tags
         .iter()
-        .filter(|row| row.scene_id == scene_id && row.is_default_valid && row.cond.is_empty())
+        .filter(|row| row.scene_id == scene_id && row.is_default_valid)
         .map(|row| SceneTagId(row.id))
         .collect();
     let ops = owned_world(world)
@@ -93,12 +93,12 @@ mod tests {
     }
 
     #[test]
-    fn active_scene_tags_are_the_plain_defaults_with_the_owner_ops() {
+    fn active_scene_tags_are_every_default_with_the_owner_ops() {
         let mut harness = crate::testing::harness();
         harness.entered_owner();
         assert_eq!(
             active_scene_tags(&harness.world, SceneId(3)),
-            [testing::DEFAULT_TAG]
+            [testing::DEFAULT_TAG, testing::COND_TAG]
         );
 
         let mut owned = crate::world::owned_world_mut(&mut harness.world).unwrap();
@@ -110,7 +110,7 @@ mod tests {
 
         assert_eq!(
             active_scene_tags(&harness.world, SceneId(3)),
-            [testing::OPTIONAL_TAG]
+            [testing::COND_TAG, testing::OPTIONAL_TAG]
         );
     }
 

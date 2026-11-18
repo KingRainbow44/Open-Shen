@@ -50,6 +50,7 @@ pub(crate) const WAYPOINT: PointId = PointId(10);
 pub(crate) const JUMP_POINT: PointId = PointId(11);
 pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
 pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
+pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
 pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
 
 /// Scene 3's layout in tests: a 2 km square around the origin.
@@ -152,7 +153,7 @@ fn pack() -> ResourcePack {
     };
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
-        tag(102, SceneId(3), true, "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN"),
+        tag(COND_TAG.0, SceneId(3), true, "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN"),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
         tag(201, LOCKED_WORLD, true, ""),
     ];

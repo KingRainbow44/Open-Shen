@@ -80,7 +80,7 @@ mod tests {
         };
         assert_eq!(
             list(&harness.world),
-            [(3, false, vec![101]), (5, true, vec![201])]
+            [(3, false, vec![101, 102]), (5, true, vec![201])]
         );
 
         let mut facts = SceneUnlockFacts::default();
@@ -89,7 +89,7 @@ mod tests {
 
         assert_eq!(
             list(&harness.world),
-            [(3, false, vec![101]), (5, false, vec![201])]
+            [(3, false, vec![101, 102]), (5, false, vec![201])]
         );
     }
 }

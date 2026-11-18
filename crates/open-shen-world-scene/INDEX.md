@@ -127,6 +127,8 @@ and its speed check, game time and the two save parts.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)`, `get_or_spawn_scene_of_kind`, `despawn_scene`, `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`.
+  - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
+    official account shows is there, those of default tags with a cond included.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `allowed_avatars`, `field_avatars`,
   `sync_scene_team` (switches and member changes).

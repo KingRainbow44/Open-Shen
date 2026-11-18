@@ -614,7 +614,10 @@ mod tests {
         .unwrap();
 
         let notify = harness.sent::<PlayerEnterSceneNotify>().remove(0).1;
-        assert_eq!(notify.scene_tag_id_list, [testing::DEFAULT_TAG.0]);
+        assert_eq!(
+            notify.scene_tag_id_list,
+            [testing::DEFAULT_TAG.0, testing::COND_TAG.0]
+        );
     }
 
     #[test]
