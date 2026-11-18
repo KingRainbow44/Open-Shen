@@ -35,7 +35,7 @@ impl TryFrom<String> for ProxyRange {
 }
 
 /// A trusted peer's `CF-Connecting-IP` if switched on, else its counted hop, else the peer.
-pub fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr {
+pub(crate) fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr {
     let peer = peer.to_canonical();
     if !http
         .trusted_proxies
