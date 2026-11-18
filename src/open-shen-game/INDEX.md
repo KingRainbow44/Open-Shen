@@ -17,14 +17,16 @@ The game server: world tasks, login and save, offline operations.
     chest you opened in your world before joining is still opened.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]` and the presence
   heartbeat), the `[game.*]` section structs with their owners' defaults, `LoginSaveConfig`,
-  `load_config`.
+  `load_config` (which also refuses a `[game.audit]` url that is not http or https and a zero
+  `timeout_ms`).
 - `src/lib.rs`: `GameServer` (`run`: pack and scene layout load, the world preset, saver, tunnel
-  listener, presence, accept loop, then the shutdown order: logins, worlds, save flush, readers)
-  and `GameError`.
+  listener, presence, accept loop, then the shutdown order: logins, worlds, save flush with the
+  audit `POST`s in flight, readers), `GameError` and `stock_registry`, the stock plugins with the
+  seam last.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
-- `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included; a registry
-  with world-scene, player-core, the game's own login plugin and the seam.
+- `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
+  `stock_registry`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]` and `[game.daily]` as world
   resources, `SceneLayouts`), `scene_layouts` from the pack's scene meta scripts.
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
