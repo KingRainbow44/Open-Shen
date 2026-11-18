@@ -11,8 +11,8 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 
 - `clock.rs`: `millis_since`, an `Instant` as KCP's wrapping u32 millisecond `ts`.
 - `config.rs`: `KcpConfig` (MTU, windows, idle timeout, session and connect limits, wait-send
-  limit, `pin_peer_address`, `max_pending_sessions`, `cap_push_length`) and the fixed `nodelay`
-  constants.
+  limit, `pin_peer_address`, `max_pending_sessions`, `evict_oldest_pending`, `cap_push_length`)
+  and the fixed `nodelay` constants.
 - `control.rs`: `Control`, one session's ARQ state ported from Starlight's `Kcp`: message mode,
   `nodelay`, no cwnd, push check words enforced as the 7.2 client does, late-ack `LinkState`.
   - [ ] **In-game:** log in and play for ten minutes with check words enforced; the client stays
@@ -26,8 +26,9 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 - `lib.rs`: Re-exports only.
 - `segment.rs`: `SegmentHeader` codec in the `Plain` 28-byte and `Checked` 32-byte forms,
   `Command`, `check_code` (low word of xxh3_64) and `detect_form`.
-- `server.rs`: `KcpServer`, the session table keyed by `Conv`: connects, limits, peer address
-  moves, idle, dead link and wait-send closes, `close_after_flush`, events and transmits.
+- `server.rs`: `KcpServer`, the session table keyed by `Conv`: connects, limits, pending
+  eviction, peer address moves, idle, dead link and wait-send closes, `close_after_flush`, events
+  and transmits.
   - [ ] **In-game:** start the 7.2 client against the gate; the login screen proceeds past
     connecting, and the gate's debug log shows `connected` then `form: Checked` for the session.
   - [ ] **In-game:** with the client behind a NAT, delete its UDP mapping on the NAT host
