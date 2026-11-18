@@ -123,9 +123,10 @@ impl SaveQueue {
         self.shared.wake.notify_one();
     }
 
-    /// The newest job of `key` dbgate has not acknowledged yet.
-    pub fn latest(&self, key: AggregateKey) -> Option<SaveJob> {
-        self.shared.states().get(&key)?.latest().cloned()
+    /// `then` sees the newest job of `key` dbgate has not acknowledged, with its ack held off.
+    pub fn with_latest<T>(&self, key: AggregateKey, then: impl FnOnce(Option<&SaveJob>) -> T) -> T {
+        let states = self.shared.states();
+        then(states.get(&key).and_then(AggregateState::latest))
     }
 
     /// Aggregates queued, in flight or backing off.

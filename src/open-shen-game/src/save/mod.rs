@@ -22,7 +22,7 @@ pub use state::Backoff;
 
 use crate::login::OnlineEntry;
 use crate::login::node::{publish_status, status};
-use crate::runtime::{WorldCx, defer};
+use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use cadence::LastSave;
 use queue::{AggregateKey, ProfileSummary, SaveJob};
 use wait::SaveWaitEntry;
@@ -71,47 +71,46 @@ pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     }
     close_session(cx, uid, reason);
     let online = login.locator.remove_from(uid, cx.id());
-    let key = AggregateKey::Player(uid);
-    let (version, envelope) = match (extracted, reason) {
-        (Ok(_), LeaveReason::ForeignWrite) | (Err(_), LeaveReason::ForeignWrite) => {
-            return published_offline(cx, uid, online);
-        }
-        (Ok(envelope), _) => {
-            let (version, envelope) = (DataVersion(versions.player.0 + 1), Arc::new(envelope));
-            cx.env().saves.submit(SaveJob {
-                key,
-                version,
-                envelope: envelope.clone(),
-                summary: ProfileSummary::default(),
-            });
-            (version, envelope)
-        }
-        (Err(error), _) => {
-            error!(
-                "player {} left unsaved, its progress since the last save is lost: {error}",
-                uid.0
-            );
-            // Until an earlier save still queued lands, no other game may load the player.
-            let Some(pending) = cx.env().saves.latest(key) else {
-                return published_offline(cx, uid, online);
-            };
-            (pending.version, pending.envelope)
-        }
-    };
+    if reason == LeaveReason::ForeignWrite {
+        return published_offline(cx, uid, online);
+    }
+    match extracted {
+        Ok(envelope) => cx.env().saves.submit(SaveJob {
+            key: AggregateKey::Player(uid),
+            version: DataVersion(versions.player.0 + 1),
+            envelope: Arc::new(envelope),
+            summary: ProfileSummary::default(),
+        }),
+        Err(error) => error!(
+            "player {} left unsaved, its progress since the last save is lost: {error}",
+            uid.0
+        ),
+    }
     info!("player {} left: {reason:?}", uid.0);
-    let Some(online) = online else {
-        return;
+    if let Some(online) = online {
+        enter_save_wait(cx.env(), uid, &online);
+    }
+}
+
+/// Until its newest unacknowledged save lands, no other game may load the player; else `Offline`.
+pub(crate) fn enter_save_wait(env: &RuntimeEnv, uid: Uid, online: &OnlineEntry) {
+    let waiting = env.saves.with_latest(AggregateKey::Player(uid), |job| {
+        let job = job?;
+        let entry = SaveWaitEntry {
+            epoch: online.epoch,
+            version: job.version,
+            envelope: job.envelope.clone(),
+            account: online.account,
+            created_at: online.created_at,
+        };
+        env.login.waits.insert(uid, entry);
+        Some(())
+    });
+    let presence = match waiting {
+        Some(()) => PlayerPresence::SAVE_WAIT,
+        None => PlayerPresence::OFFLINE,
     };
-    let waiting = SaveWaitEntry {
-        epoch: online.epoch,
-        version,
-        envelope,
-        account: online.account,
-        created_at: online.created_at,
-    };
-    login.waits.insert(uid, waiting);
-    let status = node_status(uid, PlayerPresence::SAVE_WAIT, &online);
-    publish_status(cx.env(), status);
+    publish_status(env, node_status(uid, presence, online));
 }
 
 /// Saves now, whatever the cadence says; nothing is sent for a player without a restore.
