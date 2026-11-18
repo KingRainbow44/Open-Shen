@@ -141,6 +141,15 @@ async fn an_unknown_path_answers_404_with_an_empty_body() {
 }
 
 #[tokio::test]
+async fn a_known_path_with_an_unregistered_method_answers_404() {
+    let harness = harness("").await;
+    let (status, body) = harness.get("/hk4e_global/combo/red_dot/list").await;
+    assert_eq!((status, body.len()), (StatusCode::NOT_FOUND, 0));
+    let (status, _) = harness.post_raw("/_ts", Vec::new(), false).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn every_stub_answers_json_under_each_prefix() {
     let harness = harness("").await;
     for path in [

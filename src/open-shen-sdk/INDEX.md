@@ -74,8 +74,9 @@ and the registration page.
   for a combo token.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require.
 - `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global` and bare, the
-  stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 fallback),
-  `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
+  stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
+  and unregistered methods), `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version
+  answer.
   - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for
     5 minutes and log out; collect every `unhandled` line and every logged path, and turn each
     path the client retries or blocks on into a stub.

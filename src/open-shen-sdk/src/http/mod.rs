@@ -169,6 +169,7 @@ pub fn router(state: SdkState) -> Router {
         .route("/announcement/assets/{*path}", get(announce::asset))
         .route("/admin/mi18n/{*path}", get(mi18n))
         .fallback(unknown)
+        .method_not_allowed_fallback(unknown)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn(log_request))
         .with_state(state)
@@ -223,7 +224,7 @@ async fn log_request(request: Request, next: Next) -> Response {
     response
 }
 
-/// Logged every time, so a sweep of the client's calls reads the paths we miss from the log.
+/// Logged every time for the endpoint sweep, wrong methods too (axum would 405 them silently).
 async fn unknown(method: Method, uri: Uri) -> StatusCode {
     info!("unhandled {method} {}", uri.path());
     StatusCode::NOT_FOUND
