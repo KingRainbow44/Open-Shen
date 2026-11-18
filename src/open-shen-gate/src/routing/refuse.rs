@@ -1,12 +1,21 @@
 //! Pure mappings from refusals and disconnects to what the client and the game are told.
 
 use open_shen_kcp::CloseCause;
+use open_shen_transport::BrokerError;
 use open_shen_transport::proto::LoginOutcome;
 use open_shen_types::{CloseReason, Retcode};
 
 /// The `GetPlayerTokenRsp` retcode for sdk's refusal, as the official `converToProtoRetcode`.
 pub(crate) fn sdk_refusal(_sdk: Retcode) -> Retcode {
     Retcode::ACCOUNT_VEIRFY_ERROR
+}
+
+/// sdk's own failure reply is a refusal; an unreached sdk keeps open question 4's placeholder.
+pub(crate) fn sdk_failure(error: &BrokerError) -> Retcode {
+    match error {
+        BrokerError::Remote { .. } => Retcode::ACCOUNT_VEIRFY_ERROR,
+        _ => Retcode::TOKEN_PARAM_ERROR,
+    }
 }
 
 /// The `PlayerLoginRsp` retcode for a node outcome other than `GRANTED`.

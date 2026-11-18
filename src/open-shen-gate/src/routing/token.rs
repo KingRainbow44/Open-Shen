@@ -237,8 +237,7 @@ async fn verify_token(
         Ok(response) => response,
         Err(error) => {
             broker_failed(&FAILED, &error);
-            // Unreachable sdk keeps the placeholder answer until its policy is decided.
-            return Err(Retcode::TOKEN_PARAM_ERROR);
+            return Err(refuse::sdk_failure(&error));
         }
     };
     let retcode = Retcode(response.retcode);
@@ -298,7 +297,7 @@ mod tests {
     use open_shen_transport::proto::{
         AccountInfo, GetPlayerUidReq, GetPlayerUidRsp, VerifyTokenReq, VerifyTokenRsp,
     };
-    use open_shen_transport::{InProcessBus, ServiceKind};
+    use open_shen_transport::{Delivery, FailStatus, InProcessBus, QueueGroup, ServiceKind};
     use tokio::task::JoinHandle;
 
     use super::*;
@@ -480,6 +479,26 @@ mod tests {
             (retcode, reason),
             (Retcode::TOKEN_PARAM_ERROR, CloseReason::ServerKick)
         );
+    }
+
+    #[tokio::test]
+    async fn an_sdk_failure_is_refused_with_account_verify_error() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let sdk = sdk_broker(&bus);
+        let route = sdk.route(&sdk::TOKEN_VERIFY);
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        let mut service = sdk.serve(&route, delivery).await.unwrap();
+        let _sdk = tokio::spawn(async move {
+            while let Some(request) = service.next().await {
+                let _ = request.fail(FailStatus::Internal, "internal error").await;
+            }
+        });
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        let (retcode, _, _) = refusal(&mut harness).await;
+        assert_eq!(retcode, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
     #[tokio::test]
