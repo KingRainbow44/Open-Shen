@@ -102,7 +102,7 @@ walk; an account ban kicks online sessions.
 - `029_DBGATE`: `LoadPlayerRsp.created_at_ms`, the `player_uid.created_at` of the uid.
 - `034_GAME_COMMANDS`: reads `ClientLanguage` for its name lookups.
 - `041_WORLD_SCENE_ENTER`: `enter::begin_login_enter(world, player, LoginEnter { kind:
-  LoginEnterKind, first_enter: FirstEnter })`, `enter::begin_arrival(world, player, Arrival)`.
+  LoginEnterKind })`, `enter::begin_arrival(world, player, Arrival)`.
 - `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`, the home
   worlds' `HomeClaim`s for the re-announce (033's struct, sent as 028's `AnnouncedHomeBody`) and
   the unload of the homes it loses (blocked on 033's open questions 1 and 2).
@@ -364,8 +364,9 @@ pub(crate) fn enter_world(cx: &mut WorldCx, input: LoginInput) -> Result<(), Log
     `JoinPlayerFailNotify` (a home target's failure is answered by 075 with
     `JoinHomeWorldFailNotify`, so 031 sends nothing for it); then by `enter_call`:
     `enter::begin_login_enter(world, player, LoginEnter { kind: LoginEnterKind::Fresh` or
-    `Relogin, first_enter: FirstEnter::Yes` when `is_new` else `No })`, or for a transfer
-    `enter::begin_arrival(world, player, arrival)` (041). Either pushes `PlayerEnterSceneNotify`.
+    `Relogin })`, or for a transfer `enter::begin_arrival(world, player, arrival)` (041). Either
+    pushes `PlayerEnterSceneNotify`. A refused entry answers step 11 with 041's retcode and kicks
+    the player with `ServerKick` after the flush, as official `Player::login` fails the login.
 11. Push `PlayerLoginRsp` as an `Outbound` for this player with `client_seq = req_seq`.
 
 The run settles and flushes as one batch (030), so the client sees, in this order:
@@ -453,22 +454,21 @@ is not in the burst: world-combat sends it itself (056).
 /// Runtime only: a player with no avatar, between `DoSetPlayerBornDataNotify` and its born data.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwaitingBornData;
-
-pub const MAIN_CHARACTER_MALE: AvatarId = AvatarId(10000005);
-pub const MAIN_CHARACTER_FEMALE: AvatarId = AvatarId(10000007);
 ```
 
 `SetPlayerBornDataReq { avatar_id, nick_name }` is registered with `on_notify`, because the
 nickname audit may answer after the handler returns, and places its response with
-`Outbox::respond` (020):
+`Outbox::respond` (020). The login plugin registers it whatever the plugin order; in a registry
+without player-core no born screen is ever sent, so step 1 answers `FAIL`. The born screen itself
+(step 9 above) is sent only when the registry holds player-core:
 
 1. No `AwaitingBornData` and no avatar: respond `Retcode::FAIL`. A player who already has an
    avatar goes on to step 2, whose first check answers `REPEAT_SET_PLAYER_BORN_DATA` (116), as the
    official `onSetPlayerBornDataReq` does.
 2. `basic::check_born_data` (054), in the official order: no avatar yet
    (`REPEAT_SET_PLAYER_BORN_DATA`), the nickname passes the local length and control-character
-   checks, and `avatar_id` is one of the two constants (`AVATAR_ID_ERROR`). A failure is the
-   response's retcode.
+   checks, and `avatar_id` is one of the pack's hero entities, the two travelers
+   (`AVATAR_ID_ERROR`). A failure is the response's retcode.
 3. `basic::audit::born_audit(world, player, nickname)` (054). `Some` (only when `[game.audit]
    url` is set): `defer` (030) the game's send of that `BornAudit` (032); the reply's `action`
    comes back through `WorldHandle::run`, which maps it with `basic::audit::born_verdict(action)`.
@@ -476,10 +476,10 @@ nickname audit may answer after the handler returns, and places its response wit
    nothing. `None`: step 4 runs at once. This is the official `onSetPlayerBornDataReq`, which sends
    the nickname to its remote word filter and re-pushes the request when the filter answers.
 4. `basic::set_born_data` (054) grants the avatar and sets the nickname (`PlayerNicknameNotify`);
-   remove `AwaitingBornData`; `request_save`; `registry.run_login_burst(world, player)`;
-   `enter::begin_login_enter(world, player, LoginEnter { kind: LoginEnterKind::Fresh,
-   first_enter: FirstEnter::Yes })`; then `Outbox::respond(ctx, SetPlayerBornDataRsp { retcode:
-   SUCC })`.
+   remove `AwaitingBornData`; a deferred `save_now`; `registry.run_login_burst(world, player)`;
+   `enter::begin_login_enter(world, player, LoginEnter { kind: LoginEnterKind::Fresh })`; then
+   `Outbox::respond(ctx, SetPlayerBornDataRsp { retcode: SUCC })`. A refused entry answers with
+   041's retcode instead and kicks the player with `ServerKick` after the flush.
 
 The client sees the born-data notifies, the burst, `PlayerEnterSceneNotify`, then
 `SetPlayerBornDataRsp`. The scene is entered inside the handler, as the 3.4 server does (human):
@@ -505,8 +505,7 @@ client, or a reconnect while held): `world.run(|cx| rebind(cx, input))`:
    reconnect timer, if set, is cancelled.
 2. Attach the new session; directory entry and route as above.
 3. `LoginInfo.kind = Relogin`; `Login` hooks; burst; `begin_login_enter(LoginEnter { kind:
-   LoginEnterKind::Relogin, first_enter: FirstEnter::No })`;
-   `PlayerLoginRsp { is_relogin: true }`.
+   LoginEnterKind::Relogin })`; `PlayerLoginRsp { is_relogin: true }`.
 
 `is_relogin` is true only when `PlayerLoginReq.client_token` equals the previous session's (the
 official `is_client_relogin`); the rebind happens either way. This is
@@ -955,7 +954,7 @@ drops it.
 
 ## Data
 
-None directly. Born avatars are checked against `AvatarExcelConfigData` by 056. The daily reset
+None directly. Born avatars are checked against the pack's hero entities by 054. The daily reset
 offset is config (`[game.daily]`, 054), not data.
 
 ## Tests
@@ -966,7 +965,9 @@ Unit tests:
   `equal_ranks_keep_registration_order`, `player_data_rank_is_the_lowest`.
 - `login/enter.rs` (test registry, test plugins):
   `the_login_response_is_the_last_packet_of_the_batch`, `player_enter_scene_follows_the_burst`,
-  `fresh_and_relogin_map_to_login_enter_and_a_transfer_to_its_arrival`,
+  `a_born_player_loaded_from_its_save_enters_where_it_logged_out`,
+  `a_saved_player_that_cannot_enter_its_scene_is_answered_then_kicked`,
+  `fresh_and_relogin_map_to_login_enter_and_a_transfer_to_its_arrival` (with 033's transfer),
   `a_failed_home_target_sends_no_join_home_fail_notify_from_here`,
   `a_new_player_without_avatars_gets_only_the_born_notify_and_the_response`,
   `packets_pushed_before_the_burst_are_dropped`,
@@ -980,7 +981,7 @@ Unit tests:
   `born_data_sends_the_burst_and_the_scene_entry_before_its_response`,
   `an_audited_nickname_is_answered_after_the_audit_returns`,
   `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
-  `born_data_without_an_audit_url_enters_at_once`.
+  `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
   `ping_checks_off_never_runs_the_timescale_check`,
   `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`,
@@ -1018,6 +1019,7 @@ Unit tests:
   `a_node_restart_reannounces_online_and_save_wait_players_with_home_claims`,
   `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`,
   `conflicting_homes_in_the_reannounce_reply_go_to_coop`.
+- `login/mod.rs`: `the_born_handler_is_registered_whatever_the_plugin_order`.
 - `save/state.rs`: `a_second_submit_waits_for_the_first_ack`,
   `a_newer_queued_job_replaces_an_older_one`,
   `queued_block_maps_merge_keeping_the_newer_version_per_block`,
@@ -1357,3 +1359,18 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `player_enter_scene_follows_the_burst`, against the stock registry over the resources crate's
   `pack-minimal` fixture. In-game checks recorded unticked in `login/INDEX.md`; none run, so the
   pause-cycle hold task stays open.
+- [11-18-2026] (13:29:18) Review fixes on `feat/game-seam-login`, written into the design above.
+  `SetPlayerBornDataReq` is registered whatever the plugin order (it answers `FAIL` without
+  player-core), replacing the `Registrar::has` gate of the entry above, which left a registry that
+  added the login plugin first with a born screen and no handler (test
+  `the_born_handler_is_registered_whatever_the_plugin_order`). The design text drops
+  `first_enter`, the `MAIN_CHARACTER_*` constants and `request_save`, and names the refused-entry
+  kick. Tests added: `a_born_player_loaded_from_its_save_enters_where_it_logged_out` (born data,
+  the client's ready and init finish, a move, logout, then a login from the saved blob: burst,
+  `PlayerEnterSceneNotify` at the moved position, `PlayerLoginRsp`, no born notify),
+  `a_saved_player_that_cannot_enter_its_scene_is_answered_then_kicked` and
+  `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`. Not built, co-op milestone:
+  step 10's `join_fail` and `JoinPlayerFailNotify`, and
+  `fresh_and_relogin_map_to_login_enter_and_a_transfer_to_its_arrival`, which needs 033's
+  transfer; `born_data_without_an_audit_url_enters_at_once` is dropped, since
+  `born_data_sends_the_burst_and_the_scene_entry_before_its_response` runs without an audit url.

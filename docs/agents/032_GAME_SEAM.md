@@ -1244,3 +1244,11 @@ None.
   `SceneUnlockFacts` writer (057 emits no `SceneLocked`, `SceneUnlocked` or `ForceChanged`; the
   login needs none, since the main scene is unlocked without facts); `TransferPlayer` with
   `map_dest` and `map_reason` (nothing pushes it at M1); the rest of phase 1's list below.
+- [11-18-2026] (13:29:18) Phase 2 review fix on `feat/game-seam-login`: the game now refuses to
+  start when `read_scene_meta_scripts` fails or the layouts lack scene 3, the big-world main scene
+  (`preset::require_main_scene`, `GameError::MainScene`, test
+  `layouts_without_the_main_scene_refuse_the_start`). This withdraws the phase 1 pick of
+  12:10:51 (start with no scene bounds): since the login enters the scene, such a server answered
+  every new account `NOT_FOUND_CONFIG` and kicked it, and official `LuaConfigMgr::loadAllScript`
+  fails the start when `loadAllSceneScript` fails. A scene other than 3 whose meta script fails
+  still only loses its bounds.
