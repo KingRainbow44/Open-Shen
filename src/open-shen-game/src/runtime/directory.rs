@@ -13,7 +13,7 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, info_span};
 
 use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
-use super::task::{self, WorldTask};
+use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
 
 /// Big worlds are keyed by their host, homes by their owner; dungeons are scenes of the host's.
@@ -135,8 +135,8 @@ impl WorldDirectory {
         let (tx, rx) = mpsc::channel(env.config.inbox_capacity);
         let handle = WorldHandle { key, id, tx };
         let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
-        let task = WorldTask::new(key, id, rx, env.clone());
-        self.tasks.spawn(task::supervise(task).instrument(span));
+        let task = task::supervise(key, id, rx, env.clone());
+        self.tasks.spawn(task.instrument(span));
         worlds.insert(key, handle.clone());
         handle
     }
@@ -180,7 +180,7 @@ impl WorldDirectory {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_ecs::prelude::{GameData, RegistryRef};
+    use open_shen_ecs::prelude::{GameData, Registrar, RegistryRef};
 
     use super::*;
     use crate::runtime::testing::{big, empty_registry, env, within};
@@ -239,6 +239,16 @@ mod tests {
         assert_eq!(env.directory.get(big(1)).unwrap().id(), second.id());
         tokio::time::sleep(Duration::from_millis(1)).await;
         assert!(!second.is_stopped());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_whose_init_panics_stops_without_failing_the_caller() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|_, _| panic!("init"));
+        let env = env(registrar.finish().unwrap());
+        let world = env.directory.get_or_start(big(1), &env);
+        assert!(matches!(world.run(|_| ()).await, Err(WorldError::Gone(_))));
+        assert!(env.directory.get(big(1)).is_none());
     }
 
     #[tokio::test(start_paused = true)]

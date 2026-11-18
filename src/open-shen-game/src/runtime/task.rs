@@ -49,7 +49,7 @@ enum TaskState {
 }
 
 impl WorldTask {
-    pub(super) fn new(
+    fn new(
         key: WorldKey,
         id: WorldTaskId,
         rx: mpsc::Receiver<WorldInput>,
@@ -311,11 +311,16 @@ fn record_settle(stats: &mut WorldStats, report: SettleReport) {
     }
 }
 
-/// Runs the task, and cleans up after a panic that escaped every wake guard.
-pub(super) async fn supervise(task: WorldTask) {
-    let (key, id, env) = (task.key, task.id, task.env.clone());
+/// Builds the world and runs it; a panic in either, outside every wake guard, is cleaned up here.
+pub(super) async fn supervise(
+    key: WorldKey,
+    id: WorldTaskId,
+    rx: mpsc::Receiver<WorldInput>,
+    env: RuntimeEnv,
+) {
     stats::world_started(key.kind);
-    let mut run = pin!(task.run());
+    let task_env = env.clone();
+    let mut run = pin!(async move { WorldTask::new(key, id, rx, task_env).run().await });
     let finished = poll_fn(
         |cx| match catch_unwind(AssertUnwindSafe(|| run.as_mut().poll(cx))) {
             Ok(Poll::Pending) => Poll::Pending,
