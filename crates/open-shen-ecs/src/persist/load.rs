@@ -640,6 +640,27 @@ mod tests {
     }
 
     #[test]
+    fn a_link_that_dangles_again_is_gone_even_while_a_part_is_not_loaded() {
+        let mut world = world();
+        let registry = registry(&[GIFT, LINKS]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        let saved = envelope(&[
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+            ("newer-crate/unknown", 1, b"opaque".to_vec()),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert!(world.resource::<GuidIndex>().get(guid(3)).is_none());
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/links"].data,
+            links_bytes(&[3])
+        );
+    }
+
+    #[test]
     fn an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded() {
         let mut world = world();
         let registry = registry(&[GIFT, LINKS, NEST]);
