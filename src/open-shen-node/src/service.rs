@@ -5,15 +5,15 @@ use open_shen_common::proto::PingReq;
 use open_shen_transport::catalogue::{game, node, server};
 use open_shen_transport::proto::{
     ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, CommitOutcome,
-    HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome, KickPlayerNotify,
-    KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp, ListServersReq, ListServersRsp,
-    LocateHomeReq, LocateHomeRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify,
-    LoginBeginReq, LoginBeginRsp, LoginCommitReq, LoginCommitRsp, LoginOutcome, NodeStartedNotify,
-    OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerPresence, PlayerStatus,
-    PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
-    RegisteredCommand as CommandRow, ReleaseHomeNotify, ServerChange, ServerChangedNotify,
-    ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerUnreachableNotify,
-    UnregisterServerNotify, login_begin_req, online_count_rsp,
+    DropHomeNotify, HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome,
+    KickPlayerNotify, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
+    ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp, LocatePlayersReq,
+    LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp, LoginCommitReq,
+    LoginCommitRsp, LoginOutcome, NodeStartedNotify, OnlineCountReq, OnlineCountRsp,
+    PlayerLocation, PlayerPresence, PlayerStatus, PlayerStatusNotify, ReannounceReq, ReannounceRsp,
+    RegisterServerReq, RegisterServerRsp, RegisteredCommand as CommandRow, ReleaseHomeNotify,
+    ServerChange, ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
@@ -45,6 +45,8 @@ pub enum NodeError {
     AnotherNode(String),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("system clock is before 1970, so login epochs cannot be seeded")]
+    ClockBeforeEpoch,
 }
 
 /// Serves `node.*` until `shutdown`, failing once the broker closes; refuses a second node.
@@ -63,7 +65,7 @@ pub async fn run(
         incarnation,
         config.store(),
         Instant::now(),
-        wall_micros(),
+        wall_micros(SystemTime::now())?,
     );
     let mut subjects = Subjects::serve(&broker).await?;
     let mut node = Node {
@@ -91,11 +93,12 @@ async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeEr
     }
 }
 
-fn wall_micros() -> u64 {
-    let since_epoch = SystemTime::now()
+/// Fails before 1970: a clock seeded at 1 refuses every epoch the last node issued.
+fn wall_micros(now: SystemTime) -> Result<u64, NodeError> {
+    let since_epoch = now
         .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    u64::try_from(since_epoch.as_micros()).unwrap_or(u64::MAX)
+        .map_err(|_| NodeError::ClockBeforeEpoch)?;
+    Ok(u64::try_from(since_epoch.as_micros()).unwrap_or(u64::MAX))
 }
 
 type ProbeKey = (ServiceKind, ServerId, Incarnation);
@@ -335,8 +338,7 @@ impl Node {
             .ok()
             .and_then(ServiceKind::from_u8);
         let id = ServerId::new(report.server_id);
-        let incarnation = Incarnation::new(report.incarnation);
-        let (Some(kind), Some(id), Some(incarnation)) = (kind, id, incarnation) else {
+        let (Some(kind), Some(id)) = (kind, id) else {
             debug!("malformed unreachable report ignored: {report:?}");
             return;
         };
@@ -348,6 +350,11 @@ impl Node {
             );
             return;
         }
+        // 0 from a gate whose `tunnel.open` met no responder, so it never learned one.
+        let registered = || Some(self.store.servers.get(kind, id)?.identity.incarnation);
+        let Some(incarnation) = Incarnation::new(report.incarnation).or_else(registered) else {
+            return;
+        };
         let key = (kind, id, incarnation);
         if !self.store.servers.probe_wanted(kind, id, incarnation) || !self.probing.insert(key) {
             return;
@@ -528,6 +535,14 @@ impl Node {
                 );
             }
         }
+        for (holder, owner, epoch) in outcome.displaced_homes {
+            if let Err(error) = self.send_home_drop(holder, owner, epoch).await {
+                warn!(
+                    "drop of displaced home {owner} not sent to game {}: {error}",
+                    holder.get()
+                );
+            }
+        }
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
         let reply = ReannounceRsp {
             retcode: Retcode::SUCC.0,
@@ -553,13 +568,12 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    /// `None` for an unknown uid and for a pending login, which `PlayerPresence` cannot name.
     fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
         let entry = self.store.locate(uid)?;
         let presence = match entry.state {
             PlayerState::Online => PlayerPresence::ONLINE,
             PlayerState::SaveWait => PlayerPresence::SAVE_WAIT,
-            PlayerState::Pending => return None,
+            PlayerState::Pending => PlayerPresence::PENDING,
         };
         let (gate_id, session_id) = entry
             .gate
@@ -602,6 +616,22 @@ impl Node {
             ..KickPlayerNotify::default()
         };
         let context = Context::for_player(uid);
+        self.broker.publish(&topic, &notify, &context).await
+    }
+
+    async fn send_home_drop(
+        &self,
+        game: ServerId,
+        owner: Uid,
+        epoch: HomeEpoch,
+    ) -> Result<(), BrokerError> {
+        let topic = self.broker.topic_to(&game::HOME_DROP, game);
+        let notify = DropHomeNotify {
+            owner_uid: owner.0,
+            home_epoch: epoch.get(),
+            ..DropHomeNotify::default()
+        };
+        let context = Context::for_player(owner);
         self.broker.publish(&topic, &notify, &context).await
     }
 
@@ -836,10 +866,12 @@ fn answer(sent: Result<(), BrokerError>) {
 mod tests {
     use std::time::Duration;
 
+    use open_shen_common::proto::PingRsp;
     use open_shen_transport::catalogue::{game, node};
     use open_shen_transport::proto::{
-        KickOutcome, KickPlayerReq, ListServersReq, LoginBeginReq, LoginOutcome, NodeStartedNotify,
-        RegisterServerReq, ServerChange, ServerUnreachableNotify, login_begin_req,
+        AnnouncedHomeBody, KickOutcome, KickPlayerReq, ListServersReq, LoginBeginReq, LoginOutcome,
+        NodeStartedNotify, RegisterServerReq, ServerChange, ServerUnreachableNotify,
+        login_begin_req,
     };
     use open_shen_transport::{
         Context, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -922,11 +954,16 @@ mod tests {
     }
 
     async fn report_unreachable(gate: &Broker, server: &Broker) {
+        let incarnation = server.identity().incarnation.get();
+        report_unreachable_as(gate, server, incarnation).await;
+    }
+
+    async fn report_unreachable_as(gate: &Broker, server: &Broker, incarnation: u64) {
         let identity = server.identity();
         let notify = ServerUnreachableNotify {
             kind: u32::from(identity.kind as u8),
             server_id: identity.id.get(),
-            incarnation: identity.incarnation.get(),
+            incarnation,
             ..ServerUnreachableNotify::default()
         };
         let topic = gate.topic(&node::SERVER_UNREACHABLE);
@@ -961,6 +998,18 @@ mod tests {
             .await
             .unwrap()
             .outcome
+    }
+
+    #[test]
+    fn a_wall_clock_before_1970_is_a_startup_error() {
+        let before = UNIX_EPOCH - Duration::from_secs(1);
+        let after = UNIX_EPOCH + Duration::from_secs(2);
+
+        assert!(matches!(
+            wall_micros(before),
+            Err(NodeError::ClockBeforeEpoch)
+        ));
+        assert_eq!(wall_micros(after).unwrap(), 2_000_000);
     }
 
     #[tokio::test(start_paused = true)]
@@ -1101,6 +1150,88 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_lower_incarnation_register_and_reannounce_get_succ_and_are_ignored() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let newer = broker(&bus, ServiceKind::Game, 1);
+        let lower = Incarnation::new(newer.identity().incarnation.get() - 1).unwrap();
+        let older = Identity {
+            incarnation: lower,
+            ..newer.identity().clone()
+        };
+        let config = toml::from_str("kind = \"in_process\"").unwrap();
+        let older = Broker::in_process(&bus, older, &config);
+        register(&newer).await;
+
+        let route = node::SERVER_REGISTER.to(&dev()).unwrap();
+        let registered = older
+            .request(&route, &RegisterServerReq::default(), &Context::default())
+            .await
+            .unwrap();
+        let reannounced = reannounce(&older, 7, 10).await;
+        let request = LocatePlayersReq {
+            uids: vec![7],
+            ..LocatePlayersReq::default()
+        };
+        let route = older.route(&node::PLAYER_LOCATE);
+        let located = older
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+
+        assert_eq!(registered.retcode, Retcode::SUCC.0);
+        assert_eq!(reannounced.retcode, Retcode::SUCC.0);
+        assert!(reannounced.conflicting_uids.is_empty());
+        assert!(located.players.is_empty());
+        node.stop().await;
+    }
+
+    async fn reannounce_home(game_server: &Broker, owner: u32, epoch: u64) {
+        let home = AnnouncedHomeBody {
+            owner_uid: owner,
+            home_epoch: epoch,
+            ..AnnouncedHomeBody::default()
+        };
+        let request = ReannounceReq {
+            homes: vec![home],
+            ..ReannounceReq::default()
+        };
+        let route = game_server.route(&node::PLAYER_REANNOUNCE);
+        game_server
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reannounce_conflict_drops_the_home_on_the_losing_game() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (first, second) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Game, 2),
+        );
+        register(&first).await;
+        register(&second).await;
+        let drop_topic = first.topic_to(&game::HOME_DROP, ServerId::new(1).unwrap());
+        let mut drops = first
+            .subscribe(&drop_topic, Delivery::Fanout)
+            .await
+            .unwrap();
+        reannounce_home(&first, 7, 10).await;
+
+        reannounce_home(&second, 7, 20).await;
+        let notify = tokio::time::timeout(WAIT, drops.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        assert_eq!((notify.owner_uid, notify.home_epoch), (7, 10));
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_gate_cannot_commit_a_login_for_the_game_sharing_its_id() {
         let bus = InProcessBus::new();
         let node = start_node(&bus).await;
@@ -1143,6 +1274,46 @@ mod tests {
         );
         assert!(refused, "{by_gate:?}");
         assert_eq!(by_game.outcome, CommitOutcome::COMMITTED);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn locate_reports_a_pending_login_as_pending() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let login = LoginBeginReq {
+            uid: 7,
+            session_id: 3,
+            intent: Some(login_begin_req::Intent::Fresh(true)),
+            ..LoginBeginReq::default()
+        };
+        let route = gate.route(&node::LOGIN_BEGIN);
+        gate.request(&route, &login, &Context::default())
+            .await
+            .unwrap();
+
+        let request = LocatePlayersReq {
+            uids: vec![7],
+            ..LocatePlayersReq::default()
+        };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let reply = gate
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+
+        let located: Vec<_> = reply
+            .players
+            .iter()
+            .map(|player| (player.uid, player.presence, player.game_id, player.gate_id))
+            .collect();
+        assert_eq!(located, [(7, PlayerPresence::PENDING, 1, 1)]);
         node.stop().await;
     }
 
@@ -1203,6 +1374,53 @@ mod tests {
         assert_eq!(change.change, ServerChange::DOWN);
         assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
         assert!(listed(&gate).await.is_empty());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_with_incarnation_zero_probes_the_registered_server() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+
+        report_unreachable_as(&gate, &game_server, 0).await;
+        let change = tokio::time::timeout(WAIT, changed.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        let server = change.server.unwrap();
+        let incarnation = game_server.identity().incarnation.get();
+        assert_eq!((server.server_id, server.incarnation), (1, incarnation));
+        assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
+        assert!(listed(&gate).await.is_empty());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_with_incarnation_zero_for_an_unregistered_server_starts_no_probe() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = server::PING
+            .to(&dev(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        let mut pings: Service<PingReq, PingRsp> =
+            game_server.serve(&ping, Delivery::Fanout).await.unwrap();
+
+        report_unreachable_as(&gate, &game_server, 0).await;
+        let pinged = tokio::time::timeout(PROBE_WAIT, pings.next()).await;
+
+        assert!(pinged.is_err());
         node.stop().await;
     }
 

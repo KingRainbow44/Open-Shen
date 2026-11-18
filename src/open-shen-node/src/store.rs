@@ -4,12 +4,15 @@ use std::time::Duration;
 use open_shen_transport::{Identity, Incarnation, Region, Sender, ServerId, ServiceKind};
 use open_shen_types::Uid;
 use tokio::time::Instant;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::epoch::{EpochClock, HomeEpoch, LoginEpoch};
 use crate::homes::HomeEntry;
 use crate::online::{PlayerEntry, PlayerState, ReportedState};
 use crate::registry::ServerRegistry;
+
+/// Uids named in one re-announce's refusal warning; the counts cover the rest.
+const MAX_LOGGED_REFUSALS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreConfig {
@@ -84,7 +87,7 @@ impl DownReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnnouncedPlayer {
     pub uid: Uid,
-    /// `Online` or `SaveWait`; `Offline` is skipped.
+    /// `Online` or `SaveWait`; `Offline` only moves the epoch clock.
     pub state: ReportedState,
     pub epoch: LoginEpoch,
     pub gate: Option<(ServerId, u32)>,
@@ -102,6 +105,8 @@ pub struct ReannounceOutcome {
     pub conflicting_homes: Vec<Uid>,
     /// Players the announcer won from another game, which must be kicked there.
     pub displaced_players: Vec<(ServerId, Uid)>,
+    /// Homes won from another game, with that game's epoch, to drop there.
+    pub displaced_homes: Vec<(ServerId, Uid, HomeEpoch)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -185,13 +190,34 @@ impl NodeStore {
             );
             return outcome;
         }
+        let (mut refused_players, mut refused_homes) = (Vec::new(), Vec::new());
         for player in players {
-            self.epochs.observe(player.epoch.get());
+            let observed = self.epochs.observe(player.epoch.get());
             let state = match player.state {
                 ReportedState::Online => PlayerState::Online,
                 ReportedState::SaveWait => PlayerState::SaveWait,
                 ReportedState::Offline => continue,
             };
+            if !observed {
+                outcome.conflicting_players.push(player.uid);
+                refused_players.push(player.uid.0);
+                let kept = self.players.get(&player.uid).is_some_and(|entry| {
+                    self.servers.is_game(entry.game)
+                        && (entry.game != game.id || entry.state == PlayerState::Pending)
+                });
+                if !kept {
+                    // The game kicks it, then its save-wait and offline carry this epoch.
+                    let entry = PlayerEntry {
+                        state: PlayerState::SaveWait,
+                        epoch: player.epoch,
+                        game: game.id,
+                        gate: None,
+                        pending: None,
+                    };
+                    self.players.insert(player.uid, entry);
+                }
+                continue;
+            }
             let existing = self
                 .players
                 .get(&player.uid)
@@ -219,25 +245,49 @@ impl NodeStore {
             self.players.insert(player.uid, entry);
         }
         for home in homes {
-            self.epochs.observe(home.epoch.get());
+            if !self.epochs.observe(home.epoch.get()) {
+                outcome.conflicting_homes.push(home.owner);
+                refused_homes.push(home.owner.0);
+                if self
+                    .homes
+                    .get(&home.owner)
+                    .is_some_and(|entry| entry.game == game.id)
+                {
+                    self.homes.remove(&home.owner);
+                }
+                continue;
+            }
             let existing = self
                 .homes
                 .get(&home.owner)
                 .map(|entry| (entry.game, entry.epoch));
             if let Some((holder, epoch)) = existing
                 && self.servers.is_game(holder)
-                && keeps_existing(holder, epoch, game.id, home.epoch)
             {
-                if holder != game.id {
-                    outcome.conflicting_homes.push(home.owner);
+                if keeps_existing(holder, epoch, game.id, home.epoch) {
+                    if holder != game.id {
+                        outcome.conflicting_homes.push(home.owner);
+                    }
+                    continue;
                 }
-                continue;
+                if holder != game.id {
+                    outcome.displaced_homes.push((holder, home.owner, epoch));
+                }
             }
             let entry = HomeEntry {
                 game: game.id,
                 epoch: home.epoch,
             };
             self.homes.insert(home.owner, entry);
+        }
+        if !refused_players.is_empty() || !refused_homes.is_empty() {
+            let (id, players, homes) = (game.id.get(), refused_players.len(), refused_homes.len());
+            refused_players.truncate(MAX_LOGGED_REFUSALS);
+            refused_homes.truncate(MAX_LOGGED_REFUSALS);
+            warn!(
+                "game {id}: refused players {refused_players:?} ({players} in all) and homes of \
+                 {refused_homes:?} ({homes} in all), 2^32 past the epoch clock"
+            );
         }
         outcome
     }
@@ -347,6 +397,15 @@ pub(crate) mod testing {
             false => Scope::Region(region()),
         };
         Identity::new(scope, kind, sid(id)).unwrap()
+    }
+
+    /// One incarnation up; two `Incarnation::random()` in one ms order randomly.
+    pub(crate) fn restarted(identity: &Identity) -> Identity {
+        let incarnation = Incarnation::new(identity.incarnation.get() + 1).unwrap();
+        Identity {
+            incarnation,
+            ..identity.clone()
+        }
     }
 
     pub(crate) fn sender(identity: &Identity) -> Sender {
@@ -469,10 +528,249 @@ mod tests {
         assert_eq!(outcome.conflicting_players, [Uid(8)]);
         assert_eq!(outcome.displaced_players, [(sid(1), Uid(7))]);
         assert_eq!(outcome.conflicting_homes, [Uid(8)]);
+        let dropped = (sid(1), Uid(7), HomeEpoch::new(10).unwrap());
+        assert_eq!(outcome.displaced_homes, [dropped]);
         assert_eq!(store.locate(Uid(7)).unwrap().game, sid(2));
         assert_eq!(store.locate(Uid(8)).unwrap().game, sid(1));
         assert_eq!(store.home_locate(Uid(7)), Some(sid(2)));
         assert_eq!(store.home_locate(Uid(8)), Some(sid(1)));
+    }
+
+    #[test]
+    fn reannounce_refuses_epochs_more_than_2_pow_32_above_the_clock() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let far = store.epochs.issue() + (1 << 32) + 10;
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(far).unwrap(),
+            gate: None,
+        };
+        let home = AnnouncedHome {
+            owner: Uid(8),
+            epoch: HomeEpoch::new(far).unwrap(),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[home]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        assert_eq!(outcome.conflicting_homes, [Uid(8)]);
+        assert_eq!(store.locate(Uid(7)).unwrap().state, PlayerState::SaveWait);
+        assert_eq!(store.home_locate(Uid(8)), None);
+        assert!(store.epochs.issue() < far);
+    }
+
+    #[test]
+    fn reannounce_refuses_the_same_entries_in_either_order() {
+        let now = Instant::now();
+        let refused = |order: [usize; 2]| {
+            let mut store = recovering(now);
+            let game = add_game(&mut store, 1, now);
+            let limit = store.epochs.lead_limit();
+            let entries =
+                [(7, limit), (8, limit + (1 << 31))].map(|(uid, epoch)| AnnouncedPlayer {
+                    uid: Uid(uid),
+                    state: ReportedState::Online,
+                    epoch: LoginEpoch::new(epoch).unwrap(),
+                    gate: None,
+                });
+            let players = order.map(|index| entries[index]);
+            let outcome = store.reannounce(&sender(&game), &players, &[]);
+            (outcome.conflicting_players, store.locate(Uid(7)).is_some())
+        };
+
+        assert_eq!(refused([0, 1]), (vec![Uid(8)], true));
+        assert_eq!(refused([1, 0]), (vec![Uid(8)], true));
+    }
+
+    #[test]
+    fn reannounce_refuses_the_same_entries_across_requests_in_either_order() {
+        let now = Instant::now();
+        let refused = |order: [usize; 2]| {
+            let mut store = recovering(now);
+            let game = add_game(&mut store, 1, now);
+            let limit = store.epochs.lead_limit();
+            let entries =
+                [(7, limit), (8, limit + (1 << 31))].map(|(uid, epoch)| AnnouncedPlayer {
+                    uid: Uid(uid),
+                    state: ReportedState::Online,
+                    epoch: LoginEpoch::new(epoch).unwrap(),
+                    gate: None,
+                });
+            let mut conflicting = Vec::new();
+            for index in order {
+                let outcome = store.reannounce(&sender(&game), &[entries[index]], &[]);
+                conflicting.extend(outcome.conflicting_players);
+            }
+            (conflicting, store.locate(Uid(7)).map(|entry| entry.epoch))
+        };
+
+        let accepted = Some(LoginEpoch::new(1_000_000 + (1 << 32)).unwrap());
+        assert_eq!(refused([0, 1]), (vec![Uid(8)], accepted));
+        assert_eq!(refused([1, 0]), (vec![Uid(8)], accepted));
+    }
+
+    #[test]
+    fn reannounce_takes_an_epoch_2_pow_32_above_the_clock_and_refuses_one_more() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let edge = 1_000_000 + (1 << 32);
+        let players = [(7, edge), (8, edge + 1)].map(|(uid, epoch)| AnnouncedPlayer {
+            uid: Uid(uid),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(epoch).unwrap(),
+            gate: None,
+        });
+
+        let outcome = store.reannounce(&sender(&game), &players, &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(8)]);
+        assert_eq!(store.locate(Uid(7)).unwrap().state, PlayerState::Online);
+        assert_eq!(store.epochs.issue(), edge + 1);
+    }
+
+    #[test]
+    fn reannounce_observes_offline_epochs_under_the_cap_and_nothing_else() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let far = store.epochs.lead_limit() + 10;
+        let offline = |uid, epoch| AnnouncedPlayer {
+            uid: Uid(uid),
+            state: ReportedState::Offline,
+            epoch: LoginEpoch::new(epoch).unwrap(),
+            gate: None,
+        };
+
+        let outcome = store.reannounce(
+            &sender(&game),
+            &[offline(7, 5_000_000), offline(8, far)],
+            &[],
+        );
+
+        assert_eq!(outcome, ReannounceOutcome::default());
+        assert!(store.locate(Uid(7)).is_none());
+        let next = store.epochs.issue();
+        assert!(next > 5_000_000 && next < far, "{next}");
+    }
+
+    #[test]
+    fn a_refused_entry_another_live_game_holds_is_kept_and_reported() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let (_, held) = log_in(&mut store, 7, now);
+        let other = add_game(&mut store, 2, now);
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap(),
+            gate: None,
+        };
+
+        let outcome = store.reannounce(&sender(&other), &[player], &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        let entry = store.locate(Uid(7)).unwrap();
+        assert_eq!((entry.game, entry.epoch), (sid(1), held));
+    }
+
+    #[test]
+    fn a_refused_entry_the_announcer_holds_waits_for_its_offline() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let far = LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap();
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: far,
+            gate: Some((GATE, 3)),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        let entry = store.locate(Uid(7)).unwrap();
+        let kicked = (entry.state, entry.game, entry.epoch, entry.gate);
+        assert_eq!(kicked, (PlayerState::SaveWait, sid(1), far, None));
+        let offline = StatusUpdate {
+            uid: Uid(7),
+            state: ReportedState::Offline,
+            epoch: far,
+        };
+        store.player_status(sid(1), &[offline]);
+        assert!(store.locate(Uid(7)).is_none());
+    }
+
+    #[test]
+    fn a_refused_save_wait_player_stays_on_its_game_without_moving_the_clock() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let game = add_game(&mut store, 2, now);
+        let far = LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap();
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::SaveWait,
+            epoch: far,
+            gate: None,
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        let entry = store.locate(Uid(7)).unwrap();
+        assert_eq!((entry.state, entry.game), (PlayerState::SaveWait, sid(2)));
+        let transfer = LoginIntent::TransferToHome(Uid(9));
+        let refusal = store.login_begin(GATE, 3, Uid(7), transfer, now).err();
+        assert_eq!(refusal, Some(LoginRefusal::StillOnlineElsewhere(sid(2))));
+        assert!(store.epochs.issue() < far.get());
+    }
+
+    #[test]
+    fn a_refused_home_the_announcer_holds_is_dropped() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        store.home_claim(sid(1), Uid(7));
+        let home = AnnouncedHome {
+            owner: Uid(7),
+            epoch: HomeEpoch::new(store.epochs.lead_limit() + 10).unwrap(),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[], &[home]);
+
+        assert_eq!(outcome.conflicting_homes, [Uid(7)]);
+        assert_eq!(store.home_locate(Uid(7)), None);
+    }
+
+    #[test]
+    fn a_refused_player_does_not_stop_their_home_merging() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap(),
+            gate: None,
+        };
+        let home = AnnouncedHome {
+            owner: Uid(7),
+            epoch: HomeEpoch::new(5_000_000).unwrap(),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[home]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        assert!(outcome.conflicting_homes.is_empty());
+        assert_eq!(store.locate(Uid(7)).unwrap().state, PlayerState::SaveWait);
+        assert_eq!(store.home_locate(Uid(7)), Some(sid(1)));
     }
 
     #[test]
