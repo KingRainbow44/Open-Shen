@@ -9,7 +9,7 @@ use open_shen_proto::Version;
 use open_shen_transport::ServerId;
 use open_shen_transport::tunnel::SessionId;
 use open_shen_types::{AccountId, Uid};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::metrics as gate_metrics;
@@ -18,6 +18,8 @@ use crate::session::SessionInput;
 /// Every live session of this gate by the id game servers see.
 pub struct SessionTable {
     inner: RwLock<Sessions>,
+    /// The live session count, sent under the write lock so updates never arrive out of order.
+    load: watch::Sender<usize>,
 }
 
 struct Sessions {
@@ -96,6 +98,7 @@ impl SessionTable {
                 by_id: HashMap::new(),
                 next,
             }),
+            load: watch::Sender::new(0),
         }
     }
 
@@ -120,6 +123,7 @@ impl SessionTable {
             gone: CancellationToken::new(),
         });
         sessions.by_id.insert(id, handle.clone());
+        self.load.send_replace(sessions.by_id.len());
         gate_metrics::session_opened();
         SessionLease {
             table: self.clone(),
@@ -127,12 +131,19 @@ impl SessionTable {
         }
     }
 
+    /// Changes on every open and close, for the load report.
+    pub fn load(&self) -> watch::Receiver<usize> {
+        self.load.subscribe()
+    }
+
     pub fn get(&self, id: SessionId) -> Option<Arc<SessionHandle>> {
         self.read().by_id.get(&id).cloned()
     }
 
     fn remove(&self, id: SessionId) {
-        self.write().by_id.remove(&id);
+        let mut sessions = self.write();
+        sessions.by_id.remove(&id);
+        self.load.send_replace(sessions.by_id.len());
     }
 
     pub fn len(&self) -> usize {
@@ -252,6 +263,21 @@ mod tests {
         assert_eq!(handle.game(), Some(game));
         handle.set_game(None);
         assert_eq!(handle.game(), None);
+    }
+
+    #[test]
+    fn the_load_watch_follows_inserts_and_lease_drops() {
+        let table = Arc::new(SessionTable::default());
+        let mut load = table.load();
+        assert_eq!(*load.borrow_and_update(), 0);
+        let first = insert(&table);
+        let second = insert(&table);
+        assert!(load.has_changed().unwrap());
+        assert_eq!(*load.borrow_and_update(), 2);
+        drop(first);
+        assert_eq!(*load.borrow_and_update(), 1);
+        drop(second);
+        assert_eq!(*load.borrow_and_update(), 0);
     }
 
     #[test]
