@@ -9,7 +9,7 @@ use open_shen_proto::game::VisionType;
 use open_shen_types::{EntityCategory, Uid};
 use tracing::debug;
 
-use crate::aoi::{Visibility, set_visibility};
+use crate::aoi::{Eye, SceneSight, Visibility, set_visibility};
 use crate::authority::AuthorityRule;
 use crate::enter::ScenePresence;
 use crate::enter::membership::{reserve_weapon_ids, take_off_field};
@@ -224,7 +224,14 @@ fn take_off(world: &mut World, scene: Entity, avatars: &[Entity]) {
 
 /// Official `VISION_REPLACE`: the old one leaves, the new one appears where it stood.
 fn switch_current(world: &mut World, uid: Uid, old: Option<Entity>, new: Entity, at: Transform) {
-    let old_id = old.and_then(|old| world.get::<InScene>(old).map(|in_scene| in_scene.id));
+    let old_in = old.and_then(|old| world.get::<InScene>(old).copied());
+    let old_id = old_in.map(|in_scene| in_scene.id);
+    if let (Some(old), Some(in_scene)) = (old, old_in)
+        && let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene)
+        && let Eye::Room(room) = sight.eye(old, at.pos)
+    {
+        sight.move_room(new, room);
+    }
     if let Some(old) = old {
         world.entity_mut(old).remove::<CurrentAvatar>();
         let replace = VisionContext {
@@ -252,6 +259,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::aoi::PlayerView;
     use crate::testing;
 
     fn entities(count: usize) -> Vec<Entity> {
@@ -324,6 +332,31 @@ mod tests {
         assert!(harness.world.get::<CurrentAvatar>(second).is_some());
         assert!(harness.world.get::<CurrentAvatar>(first).is_none());
         assert_eq!(harness.events::<AvatarSwitched>().len(), 1);
+    }
+
+    #[test]
+    fn a_switch_in_a_room_scene_keeps_the_room_of_the_old_avatar() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let room = crate::enter::TransferDest::Pos {
+            scene_id: testing::ROOM,
+            pos: open_shen_types::Vec3::ZERO,
+            rot: None,
+        };
+        harness.transfer(owner, room, crate::enter::TransferReason::TransPoint);
+        let [first, second] = on_field(&harness.world, owner)[..] else {
+            unreachable!()
+        };
+        let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        let mut sight = harness.world.get_mut::<SceneSight>(scene).unwrap();
+        sight.move_room(first, 2);
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = second;
+        harness.settle();
+        harness.tick();
+
+        let view = harness.world.get::<PlayerView>(owner).unwrap();
+        assert_eq!(view.eye, Some(Eye::Room(2)));
     }
 
     #[test]
