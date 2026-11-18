@@ -458,12 +458,13 @@ as it was.
    There is one restart only (human). A link that dangles again after it (a `load` that claims
    only when a link resolves) breaks the claim rule above: the object is despawned with a `warn!`
    naming the linking tag, even while a part is not loaded, and the plugin author fixes that
-   `load`. Objects a `load` parented under it go with it, `Disabled` or not. Each such linked object goes
-   into `cursor.gone`, so `SaveCx::guid_of` still gives the guid the stale link holds and the
-   save does not fail; the stale `Entity` stays in the linking tag's component, and every later
-   login restarts and warns the same way until the `load` is fixed. An object only `object`
-   mentioned is not in `gone`, so a reference to one that was despawned still fails its save
-   with `Unsaved` (agent). Only player roots hold objects, so `restore_into` never restarts.
+   `load`. Objects a `load` parented under it go with it, `Disabled` or not (agent; see Open
+   questions). Each such linked object goes into `cursor.gone`, so `SaveCx::guid_of` still gives
+   the guid the stale link holds and the save does not fail; the stale `Entity` stays in the
+   linking tag's component, and every later login restarts and warns the same way until the
+   `load` is fixed. An object only `object` mentioned is not in `gone`, so a reference to one
+   that was despawned still fails its save with `Unsaved` (agent). Only player roots hold
+   objects, so `restore_into` never restarts.
 6. On any error, despawn the root (its objects go with it) and return the error with its tag.
 7. Insert `SaveCursor { scopes, members, cache, unresolved, gone, root_archetype, outside }`
    (scopes from `role`, `outside` empty). A tag whose `link` gave `None` stays out of the cache,
@@ -685,6 +686,11 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   the slot empty, and it cannot tell a slot the guest emptied from one that never resolved. A
   slot refilled with a live reference, or whose owner is gone, drops the guid (agent). Is that
   enough, or should clearing an unresolved slot be expressible (a `SaveCx` method to drop one)?
+- Objects a `load` parented under a link that dangles again are despawned with it, and are not
+  in `cursor.gone` (agent). While a part is not loaded, a mentioned-only child is lost, against
+  "nothing is lost"; a claimed child is lost whatever is loaded. Should `finish_root` instead
+  move each child that is not gone back under the root (`ChildOf(root)`, `Disabled` while a part
+  is not loaded) before despawning the gone object?
 
 ## Progress
 
@@ -787,3 +793,6 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   despawn already took with its `Children`, so the restore no longer panics on `HashMap` order.
   A test pins that a link dangling again is despawned, not kept `Disabled`, while a part is not
   loaded.
+- [11-18-2026] (17:12:47) Review fixes. Despawning the objects a `load` parented under a link that
+  dangles again is marked as an agent pick, and whether to move them back under the root instead
+  is an open question; no behaviour change.
