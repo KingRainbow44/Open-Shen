@@ -12,8 +12,12 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
   passed, then the ping timeout.
 - `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
-- `mod.rs`: `leave_world`, `LeaveReason`, `save_now`, `SaveVersions`, `enter_save_wait`, the
-  reconnect hold, the `PlayerLogoutReq` handler.
+- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
+  `enter_save_wait`, the reconnect hold, the aborted leave's scene re-entry and its retry in a
+  stopping world, the `PlayerLogoutReq` handler.
+  - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
+    shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it
+    stood.
   - [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
     where it stood and the server log shows a rebind, not a load.
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
@@ -27,9 +31,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
-  sending `player.save`.
+  sending `player.save`, `report_lost` for state dropped unsaved.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
-  for every queued save and reports those left or refused.
+  for every queued save and reports those left, refused or lost.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
     in; the chest is opened and its rewards are in the bag.
 - `state.rs`: `AggregateState`: one job in flight and one queued, stale and foreign replies, the

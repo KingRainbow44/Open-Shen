@@ -394,7 +394,7 @@ impl WorldTask {
             .collect();
         for uid in present {
             self.guarded("stop", |task| {
-                save::leave_world(&mut task.cx(), uid, reason);
+                save::leave_stopping_world(&mut task.cx(), uid, reason);
                 task.settle();
             });
         }

@@ -11,12 +11,15 @@ pub mod wait;
 use std::sync::Arc;
 
 use open_shen_data::DataVersion;
-use open_shen_ecs::prelude::{Component, HandlerCtx, PlayerIndex, WallClock, World};
+use open_shen_ecs::prelude::{
+    Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World,
+};
 use open_shen_proto::game::PlayerLogoutReq;
 use open_shen_transport::proto::{PlayerPresence, PlayerStatus};
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
-use tracing::{debug, error, info};
+use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
+use tracing::{debug, error, info, warn};
 
 pub use state::Backoff;
 
@@ -46,8 +49,26 @@ pub struct SaveVersions {
     pub player: DataVersion,
 }
 
+/// What a leave does when the snapshot after the `Leaving` hooks fails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnAbort {
+    /// The player stays, session and all, and enters its scene again.
+    Reenter,
+    /// Once more, then the player goes unsaved so the world can stop.
+    RetryOnce,
+}
+
 /// Takes the player out of this world for `reason`; every logout, kick and disconnect ends here.
 pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
+    leave(cx, uid, reason, OnAbort::Reenter);
+}
+
+/// `leave_world` for a stopping world: an aborted extract is retried once, then reported lost.
+pub(crate) fn leave_stopping_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
+    leave(cx, uid, reason, OnAbort::RetryOnce);
+}
+
+fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
@@ -59,13 +80,28 @@ pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
         }
         _ => {}
     }
-    login.cancel_hold(uid);
     let versions = cx
         .world
         .get::<SaveVersions>(player)
         .copied()
         .unwrap_or_default();
-    let extracted = cx.registry.extract_player(cx.world, uid);
+    let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
+        // A foreign write saves nothing, so a failed snapshot changes nothing for it.
+        (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
+        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter) => {
+            return reenter(cx, uid, player, &source);
+        }
+        (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
+            warn!("player {} could not leave, retrying once: {source}", uid.0);
+            let retried = cx.registry.extract_player(cx.world, uid);
+            if retried.is_err() {
+                cx.env().saves.report_lost(AggregateKey::Player(uid));
+            }
+            retried
+        }
+        (extracted, _) => extracted,
+    };
+    login.cancel_hold(uid);
     if cx.world.get_entity(player).is_ok() {
         cx.world.despawn(player);
     }
@@ -89,6 +125,24 @@ pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     info!("player {} left: {reason:?}", uid.0);
     if let Some(online) = online {
         enter_save_wait(cx.env(), uid, &online);
+    }
+}
+
+/// The `Leaving` hooks ran but nothing was taken out; a failed entry is not retried, so no loop.
+fn reenter(cx: &mut WorldCx<'_>, uid: Uid, player: Entity, source: &PersistError) {
+    error!("player {} could not leave and stays: {source}", uid.0);
+    let world_scene = open_shen_world_scene::PLUGIN.name;
+    if !cx.registry.plugins().contains(&world_scene) {
+        return;
+    }
+    let relogin = LoginEnter {
+        kind: LoginEnterKind::Relogin,
+    };
+    if let Err(retcode) = begin_login_enter(cx.world, player, relogin) {
+        error!(
+            "player {} could not enter its scene again: {retcode:?}",
+            uid.0
+        );
     }
 }
 
@@ -187,20 +241,25 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::{
-        PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, SchemaVersion,
+        PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, Registry, SchemaVersion,
         changed_on_root,
     };
-    use open_shen_transport::Request;
+    use open_shen_proto::MessageKind;
     use open_shen_transport::proto::{
         CommitOutcome, LoginCommitRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
     };
     use open_shen_transport::tunnel::OutboundBatch;
+    use open_shen_transport::{FailStatus, Request};
     use open_shen_types::{AccountId, Retcode, UnixMillis};
+    use tokio::time::Instant;
 
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::LoginEpoch;
-    use crate::runtime::testing::{Harness, LEVEL, login_registry, until};
+    use crate::login::born::tests as born;
+    use crate::runtime::testing::{
+        Harness, LEVEL, fixture_pack, login_registry, scene_three_preset, until, within,
+    };
 
     const UID: u32 = 10001;
 
@@ -344,9 +403,7 @@ mod tests {
             cx.world.entity_mut(player).insert(Unsavable);
         };
         world.run(break_it).await.unwrap();
-        harness
-            .gate
-            .send_packet(7, PlayerLogoutReq::default().into(), 2);
+        harness.env.shutdown.cancel();
         let save_wait = harness.node.next_status().await;
         assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
         assert_eq!(written(in_flight).await, 1);
@@ -359,9 +416,9 @@ mod tests {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.persist(LEVEL);
-        registrar.persist(UNSAVABLE);
-        registrar.on_player(PlayerPhase::Login, |world, player| {
-            world.entity_mut(player).insert(Unsavable);
+        // A hook that takes the player out leaves nothing to re-enter, so the leave goes unsaved.
+        registrar.on_player(PlayerPhase::Leaving, |world, player| {
+            world.despawn(player);
         });
         let config = LoginSaveConfig::default();
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
@@ -410,5 +467,125 @@ mod tests {
         crate::login::node::kick(&harness.env, Uid(UID), CloseReason::ServerKillClient);
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKillClient);
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+    }
+
+    /// Every `Leaving` hook run makes the snapshot after it fail.
+    fn always_aborts(world: &mut World, player: Entity) {
+        world.entity_mut(player).insert(Unsavable);
+    }
+
+    /// The first `Leaving` hook run makes the snapshot fail, the retry's lets it pass.
+    fn aborts_once(world: &mut World, player: Entity) {
+        let mut entity = world.entity_mut(player);
+        if entity.take::<Unsavable>().is_none() {
+            entity.insert(Unsavable);
+        }
+    }
+
+    fn aborting(leaving: fn(&mut World, Entity)) -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.persist(LEVEL);
+        registrar.persist(UNSAVABLE);
+        registrar.on_player(PlayerPhase::Leaving, leaving);
+        registrar.finish().unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_aborted_leave_saves_nothing_and_keeps_the_player_online() {
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(aborting(always_aborts), config).await;
+        harness.log_in_new(7, UID).await;
+        let leave = |cx: &mut WorldCx<'_>| {
+            leave_world(cx, Uid(UID), LeaveReason::Logout);
+            let present = cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_some();
+            (present, cx.is_attached(Uid(UID)))
+        };
+        let stayed = harness.world(UID).run(leave).await.unwrap();
+        assert_eq!(stayed, (true, true));
+        assert!(harness.env.login.locator.get(Uid(UID)).is_some());
+        assert!(harness.env.login.waits.is_empty());
+        assert_eq!(harness.env.saves.pending(), 0);
+        let closed = tokio::time::timeout(Duration::from_secs(1), harness.gate.closed(7));
+        assert!(closed.await.is_err(), "the session stays open");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_aborted_leave_keeps_the_session_and_reenters_the_scene() {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_scene::PLUGIN);
+        registrar.add(open_shen_player_core::PLUGIN);
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(UNSAVABLE);
+        registrar.on_player(PlayerPhase::Leaving, always_aborts);
+        let registry = registrar.finish().unwrap();
+        let config = LoginSaveConfig::default();
+        let preset = scene_three_preset("");
+        let mut harness = Harness::with_world(registry, config, fixture_pack(), preset).await;
+        born::born_in(&mut harness).await;
+        written(harness.dbgate.next_save().await).await;
+        harness
+            .gate
+            .send_packet(7, PlayerLogoutReq::default().into(), 3);
+        let last = MessageKind::PlayerEnterSceneNotify;
+        harness.gate.packets_until(7, last).await;
+        let present = |cx: &mut WorldCx<'_>| cx.is_attached(Uid(UID));
+        assert!(harness.world(UID).run(present).await.unwrap());
+        assert!(harness.env.login.waits.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stopping_world_retries_an_aborted_leave_once() {
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(aborting(aborts_once), config).await;
+        harness.log_in_new(7, UID).await;
+        harness.env.shutdown.cancel();
+        within(harness.env.directory.wait()).await;
+        let save_wait = harness.node.next_status().await;
+        assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
+        assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+        within(shutdown::flush(&harness.env)).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stopping_world_reports_a_twice_aborted_leave_lost_and_stops() {
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(aborting(always_aborts), config).await;
+        harness.log_in_new(7, UID).await;
+        harness.env.shutdown.cancel();
+        within(harness.env.directory.wait()).await;
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+        assert!(harness.env.login.locator.is_empty());
+        assert!(harness.env.login.waits.is_empty());
+        let left = within(shutdown::flush(&harness.env)).await.unwrap_err();
+        assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here() {
+        let mut harness = harness(120_000).await;
+        harness.log_in_new(7, UID).await;
+        harness
+            .gate
+            .send_packet(7, PlayerLogoutReq::default().into(), 2);
+        let save_wait = harness.node.next_status().await;
+        assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
+        let refused = harness.dbgate.next_save().await;
+        refused
+            .fail(FailStatus::BadRequest, "rejected")
+            .await
+            .unwrap();
+        until(|| harness.env.saves.pending() == 0).await;
+        assert!(harness.env.login.waits.get(Uid(UID)).is_some());
+        let left = harness.env.saves.drained(Instant::now()).await.unwrap_err();
+        assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        let (rsp, _) = harness.gate.login_rsp(8).await;
+        assert_eq!((rsp.is_new_player, rsp.player_data_version), (false, 1));
+        let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
+        assert!(load.await.is_err(), "resumed from memory");
     }
 }

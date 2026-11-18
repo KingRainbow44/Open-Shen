@@ -28,7 +28,7 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, their descriptions and `throttle`.
 - `task.rs`: `WorldTask`: the select loop, running and sleeping, idle unload, tick and timer
   wakes, the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world
-  leaves every present player through `leave_world`, a dead one reports them to node.
+  leaves every present player through `leave_stopping_world`, a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading

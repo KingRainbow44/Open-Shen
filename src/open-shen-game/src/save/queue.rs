@@ -79,6 +79,8 @@ struct Shared {
     drained: Notify,
     /// Aggregates whose last save was refused; an ack of a later one clears it.
     failed: Mutex<HashSet<AggregateKey>>,
+    /// Aggregates whose state was dropped unsaved; nothing clears them.
+    lost: Mutex<HashSet<AggregateKey>>,
 }
 
 impl SaveQueue {
@@ -94,6 +96,7 @@ impl SaveQueue {
             wake: Notify::new(),
             drained: Notify::new(),
             failed: Mutex::default(),
+            lost: Mutex::default(),
         });
         let saver = Saver {
             shared: shared.clone(),
@@ -129,12 +132,17 @@ impl SaveQueue {
         then(states.get(&key).and_then(AggregateState::latest))
     }
 
+    /// Lists `key` in every later `drained`: its state since the last save is gone.
+    pub fn report_lost(&self, key: AggregateKey) {
+        lock(&self.shared.lost).insert(key);
+    }
+
     /// Aggregates queued, in flight or backing off.
     pub fn pending(&self) -> usize {
         self.shared.states().len()
     }
 
-    /// Waits until nothing is queued or `deadline`, then lists what is left or last refused.
+    /// Waits until nothing is queued or `deadline`, then lists what is left, refused or lost.
     pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>> {
         loop {
             let drained = self.shared.drained.notified();
@@ -146,9 +154,11 @@ impl SaveQueue {
             }
         }
         let mut left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
-        for key in lock(&self.shared.failed).iter() {
-            if !left.contains(key) {
-                left.push(*key);
+        let failed = lock(&self.shared.failed).clone();
+        let lost = lock(&self.shared.lost).clone();
+        for key in failed.into_iter().chain(lost) {
+            if !left.contains(&key) {
+                left.push(key);
             }
         }
         if left.is_empty() { Ok(()) } else { Err(left) }
