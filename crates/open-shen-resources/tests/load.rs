@@ -272,6 +272,7 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
 
 fn assert_fixture_weapon_rows(resources: &ResourcePack) {
     let weapon = resources.weapon().weapons.get(ItemId(11901)).unwrap();
+    assert_eq!(weapon.gadget_id, GadgetId(50900001));
     assert_eq!(weapon.rank_level, 4);
     assert_eq!(weapon.weapon_base_exp, 700);
     assert_eq!(weapon.skill_affix, [119011, 0]);
@@ -804,6 +805,7 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     let weapons = &resources.weapon().weapons;
     assert_eq!(weapons.iter().filter(|row| row.rank_level == 5).count(), 91);
     let dull = weapons.get(ItemId(11101)).unwrap();
+    assert_eq!(dull.gadget_id, GadgetId(50011101));
     assert_eq!(dull.rank_level, 1);
     assert_eq!(dull.weapon_base_exp, 600);
     assert_eq!(dull.skill_affix, [0, 0]);
@@ -811,6 +813,7 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!(dull.destroy_return_material, [ItemId(104011)]);
     assert_eq!(dull.destroy_return_material_count, [1]);
     let five_star = weapons.get(ItemId(11509)).unwrap();
+    assert_eq!(five_star.gadget_id, GadgetId(50011509));
     assert_eq!(five_star.skill_affix, [111509, 0]);
     assert_eq!(five_star.awaken_costs, [2000, 4000, 8000, 16000]);
     assert_eq!(five_star.initial_lock_state, 1);
