@@ -200,7 +200,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         Err(error) => return Err(committed(error.into())),
     }
     if loaded.from_wait {
-        env.login.waits.remove(uid);
+        env.login.waits.remove_version(uid, loaded.version);
     }
     Ok(Entered::Loaded)
 }
@@ -326,7 +326,7 @@ mod tests {
     use crate::config::LoginSaveConfig;
     use crate::proto::PlayerData;
     use crate::runtime::Route;
-    use crate::runtime::testing::{Harness, Sent, login_registry};
+    use crate::runtime::testing::{Harness, Sent, login_registry, until};
     use crate::save::wait::SaveWaitEntry;
 
     async fn harness() -> Harness {
@@ -412,6 +412,42 @@ mod tests {
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "dbgate was not asked");
         harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_leave_while_entering_from_save_wait_keeps_the_newer_entry() {
+        let config = LoginSaveConfig {
+            reconnect_grace_ms: 0,
+            ..LoginSaveConfig::default()
+        };
+        let mut harness = Harness::new(login_registry(), config).await;
+        let entry = SaveWaitEntry {
+            epoch: NonZeroU64::new(3).unwrap(),
+            version: open_shen_data::DataVersion(4),
+            envelope: Arc::default(),
+            account: open_shen_types::AccountId(10001),
+            created_at: open_shen_types::UnixMillis(42),
+        };
+        harness.env.login.waits.insert(Uid(10001), entry);
+        harness.start_login(7, 10001);
+        let commit = harness.node.next_commit().await;
+        harness
+            .env
+            .sessions
+            .kick(harness.gate.key(7), CloseReason::ServerKick);
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: commit.message.login_epoch,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&reply).await.unwrap();
+        until(|| harness.env.login.load() == 0).await;
+        let waiting = harness.env.login.waits.get(Uid(10001));
+        assert_eq!(
+            waiting.map(|entry| entry.version),
+            Some(open_shen_data::DataVersion(5)),
+            "the leave's save is still waiting for dbgate"
+        );
     }
 
     #[tokio::test(start_paused = true)]

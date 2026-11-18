@@ -52,6 +52,15 @@ impl SaveWaitCache {
         self.entries().remove(&uid)
     }
 
+    /// Removes the entry only while it holds `version`; a later leave's newer entry stays.
+    pub fn remove_version(&self, uid: Uid, version: DataVersion) -> Option<SaveWaitEntry> {
+        let mut entries = self.entries();
+        if entries.get(&uid)?.version != version {
+            return None;
+        }
+        entries.remove(&uid)
+    }
+
     pub fn uids(&self) -> Vec<Uid> {
         self.entries().keys().copied().collect()
     }
@@ -101,6 +110,16 @@ mod tests {
         cache.insert(UID, entry(3));
         assert!(cache.mark_acked(UID, DataVersion(2)).is_none());
         assert_eq!(cache.get(UID).unwrap().version, DataVersion(3));
+    }
+
+    #[test]
+    fn removing_an_older_version_keeps_the_newer_entry() {
+        let cache = SaveWaitCache::default();
+        cache.insert(UID, entry(5));
+        assert!(cache.remove_version(UID, DataVersion(4)).is_none());
+        assert_eq!(cache.get(UID).unwrap().version, DataVersion(5));
+        assert!(cache.remove_version(UID, DataVersion(5)).is_some());
+        assert!(cache.is_empty());
     }
 
     #[test]
