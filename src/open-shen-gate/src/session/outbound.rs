@@ -17,12 +17,15 @@ use crate::table::SessionHandle;
 use crate::throttle::Throttle;
 
 /// What routing's handlers write through: sync, queued on the session, sent once they return.
-#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "routing's handlers write through it")
+)]
 pub(crate) struct Outbound<'s> {
     session: &'s mut SessionCore,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "routing's handlers call these"))]
 impl<'s> Outbound<'s> {
     pub fn new(session: &'s mut SessionCore) -> Self {
         Self { session }
@@ -135,7 +138,10 @@ impl<'s> Outbound<'s> {
 }
 
 /// Counts and logs the invoke entries `version`'s encoder will leave out of `packet`.
-#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "routing's fan-out counts once per version group")
+)]
 pub(crate) fn count_left_out(packet: &Packet, version: Version) {
     static LOGGED: Mutex<BTreeMap<&'static str, u32>> = Mutex::new(BTreeMap::new());
     for argument in left_out_arguments(packet, version) {
@@ -151,7 +157,10 @@ pub(crate) fn count_left_out(packet: &Packet, version: Version) {
 }
 
 /// The argument name of each `Raw` invoke entry decoded under a version other than `version`.
-#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only `count_left_out` reads it")
+)]
 fn left_out_arguments(packet: &Packet, version: Version) -> Vec<&'static str> {
     let origin = version.origin();
     let mut arguments = Vec::new();
@@ -176,10 +185,13 @@ fn left_out_arguments(packet: &Packet, version: Version) -> Vec<&'static str> {
 }
 
 /// The `argument` label for a value the base enum lacks.
-#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only `left_out_arguments` reads it")
+)]
 const UNKNOWN: &str = "unknown";
 
-#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "only `Outbound` seals frames"))]
 fn seal_frame(
     cipher: &Cipher,
     cmd_id: CmdId,

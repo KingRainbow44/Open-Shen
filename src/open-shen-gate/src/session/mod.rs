@@ -35,13 +35,16 @@ pub(crate) enum SessionInput {
     /// KCP closed this conv.
     Transport(CloseCause),
     /// Routing's account ban or delete before the session reached a game.
-    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "routing's ban subscriber kicks unrouted sessions")
+    )]
     Kick(CloseReason),
 }
 
 #[derive(Debug)]
 pub(crate) enum DriverCmd {
-    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+    #[cfg_attr(not(test), expect(dead_code, reason = "only `Outbound` queues sends"))]
     Send {
         conv: Conv,
         message: Vec<u8>,
@@ -52,7 +55,10 @@ pub(crate) enum DriverCmd {
         reason: CloseReason,
     },
     /// Closes once every queued segment is acked, or at `deadline`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only `Outbound::close_after_flush` queues it")
+    )]
     CloseAfterFlush {
         conv: Conv,
         reason: CloseReason,
@@ -63,13 +69,22 @@ pub(crate) enum DriverCmd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Flush {
     Now,
-    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "routing sends tunnel frames before a batch end with it"
+        )
+    )]
     NextTick,
 }
 
 impl Flush {
     /// The last frame of a tunnel batch goes out at once; the 10 ms update sends the rest.
-    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "routing picks the flush of each tunnel frame")
+    )]
     pub fn after(flags: FrameFlags) -> Self {
         if flags.is_batch_end() {
             Self::Now
@@ -84,7 +99,13 @@ pub(crate) enum SessionError {
     #[error("udp task is gone")]
     DriverGone,
     #[error("session has no version yet")]
-    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only `Outbound` refuses a session without a version"
+        )
+    )]
     NoVersion,
 }
 
