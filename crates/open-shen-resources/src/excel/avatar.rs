@@ -109,6 +109,8 @@ pub struct AvatarSkillRow {
     pub proud_skill_group_id: u32,
     pub ability_name: String,
     pub cost_elem_type: ElementType,
+    pub cost_elem_val: f32,
+    pub max_charge_num: u32,
 }
 
 /// One level of every grow curve.

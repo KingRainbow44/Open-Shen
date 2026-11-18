@@ -234,10 +234,13 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     let skill = avatar.skills.get(SkillId(90102)).unwrap();
     assert_eq!(skill.proud_skill_group_id, 9902);
     assert_eq!(skill.ability_name, "Fixture_ElementalArt");
-    assert_eq!(
-        avatar.skills.get(SkillId(90104)).unwrap().cost_elem_type,
-        ElementType::Wind
-    );
+    assert_eq!(skill.max_charge_num, 2);
+    assert_eq!(skill.cost_elem_val, 0.0);
+    let burst = avatar.skills.get(SkillId(90104)).unwrap();
+    assert_eq!(burst.cost_elem_type, ElementType::Wind);
+    assert_eq!(burst.cost_elem_val, 60.0);
+    assert_eq!(burst.max_charge_num, 1);
+    assert_eq!(avatar.skills.get(SkillId(90101)).unwrap().max_charge_num, 0);
     let costume = avatar.costumes.get(290101).unwrap();
     assert_eq!(costume.character_id, AvatarId(10000901));
     assert_eq!(costume.item_id, ItemId(349001));
@@ -737,6 +740,8 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let burst = avatar.skills.get(SkillId(10019)).unwrap();
     assert_eq!(burst.cost_elem_type, ElementType::Ice);
     assert_eq!(burst.proud_skill_group_id, 239);
+    assert_eq!(burst.cost_elem_val, 80.0);
+    assert_eq!(burst.max_charge_num, 1);
     let with_element = avatar
         .skills
         .iter()
