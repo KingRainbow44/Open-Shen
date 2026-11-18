@@ -537,9 +537,10 @@ pub(crate) struct RawMessage {
 The 5 s default timeout is Starlight's value (agent, accepted). The payload cap is 10 MiB on every
 backend, raised from 8 MiB so a full `LoadPlayerRsp` at 029's largest `block_page` of 30 fits
 (human: raise the cap rather than lower the page; 029 has the arithmetic). The NATS server's
-`max_payload` is raised to match in Compose (038), and hub and in-process use the same, so a save
-that fits one fits all. It is one cap for every route, not a per-route limit in the catalogue
-(agent): NATS enforces `max_payload` per server and the hub per connection, so a per-route limit
+`max_payload` must be raised to match in Compose; 038 still sets 8 MB and its owner changes it.
+nats-server warns at startup when `max_payload` is above 8 MB; the human's choice accepts that.
+Hub and in-process use the same cap, so a save that fits one fits all. It is one cap for every
+route, not a per-route limit in the catalogue (agent): NATS enforces `max_payload` per server and the hub per connection, so a per-route limit
 could only be stricter than the backend's cap, never looser, and would still need this raise.
 
 `request` algorithm, in `broker.rs`:
@@ -1108,3 +1109,8 @@ None.
 - [11-17-2026] (20:41:33) Presence (028) now emits `NodeRestarted` after every re-register that
   follows a heartbeat answered `Unknown`, so a server node expired re-announces even under the
   same node incarnation (human).
+- [11-17-2026] (21:24:45) Review fixes: the transport crate no longer dev-depends on
+  `open-shen-data` (001's layering), so the full player load fit test is gone from `config.rs`;
+  dbgate's `paging.rs` test pins the fit (029 raises it to 30 blocks). Plans 012 and 015 now say
+  10 MiB; 038 and the `open-shen-data` blob comment still say 8 MiB. The Compose raise is written
+  as a required change, with the nats-server warning above 8 MB the human's choice accepts.

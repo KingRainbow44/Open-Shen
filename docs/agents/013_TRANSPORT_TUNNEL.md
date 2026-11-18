@@ -189,15 +189,15 @@ Game config (`022_SERVER_FACADE` loads it):
 [game.tunnel]
 listen = "tcp:0.0.0.0:22301"     # or "unix:/run/open-shen/game-1.sock", or "mem"
 advertise = "tcp:10.0.0.5:22301" # defaults to listen; required when listen is a wildcard
-max_handshakes = 64              # handshakes in flight before Hello; at least 1
+max_handshakes = 64              # handshakes in flight until HelloOk; at least 1
 ```
 
 ```rust
 #[derive(Clone, Debug, serde::Deserialize)]
 pub struct TunnelListenConfig {
     pub listen: String,                 // parsed into TunnelEndpoint, "mem" for in-process
-    pub advertise: Option<String>,
-    pub max_handshakes: usize,          // 64; 0 is refused at load
+    pub advertise: Option<String>,      // a tcp: port of 0 is refused at load
+    pub max_handshakes: usize,          // DEFAULT_MAX_HANDSHAKES (64); 0 is refused at load
 }
 
 /// Gate side; defaults are the values named in this plan.
@@ -445,11 +445,14 @@ impl TunnelListener {
 registers it with node as its `tunnel` endpoint (028).
 
 Handshakes before `Hello` are capped at `max_handshakes` (64) per listener (human). Past the cap
-the listener stops accepting, so further dialers wait in the listen backlog until one finishes,
-rather than being refused (agent): each slot is held at most `HELLO_TIMEOUT` (5 s), and a waiting
-gate still succeeds within its own `hello_timeout` once the flood clears. The cap counts from accept
-to the hand-off of the `Tunnel`, and applies to every endpoint kind, since `unix:` and `mem:`
-dialers are local and never come near it.
+the listener still accepts, then closes the connection at once and counts it in
+`tunnel_handshakes_refused_total` (agent, open question 1): the gate's handshake fails fast and it
+backs off and renegotiates, instead of waiting in a backlog behind idle dialers until its own
+`hello_timeout` runs out. A slot is held from accept until the handshake ends (`HelloOk`
+written, `Hello` refused, or an error), never longer than `HELLO_TIMEOUT` (5 s), and is released
+before the `Tunnel` waits for the game to take it, so tunnels the game has not yet accepted hold
+no slot. The cap applies to every endpoint kind, since `unix:` and `mem:` dialers are local and
+never come near it. An `advertise` naming port 0 is refused at load, so `endpoint` never hands gates port 0.
 
 Gate side:
 
@@ -638,6 +641,7 @@ Recorded through the `metrics` facade and exported by the bootstrap's `/metrics`
 | `tunnels_open` | gauge | role | open tunnels on this process |
 | `tunnel_bytes_sent_total` | counter | role | frame bytes written, before TLS |
 | `tunnel_bytes_received_total` | counter | role | frame bytes read, after TLS |
+| `tunnel_handshakes_refused_total` | counter | | dialers closed at accept, past `max_handshakes` |
 | `tunnel_lost_total` | counter | role, reason | `LostReason`, snake case |
 | `tunnel_negotiation_failures_total` | counter | reason | refusal, timeout, tls, bad pin, dial |
 | `tunnel_unknown_kind_total` | counter | role | frames dropped for a message kind this build lacks |
@@ -692,7 +696,9 @@ Unit tests:
   `draining_listener_refuses_new_tunnels_and_sends_go_away`,
   `max_handshakes_defaults_to_sixty_four_and_refuses_zero`,
   `the_listener_reports_the_port_it_bound_for_port_zero`,
-  `a_dialer_past_the_handshake_cap_waits_for_a_free_slot`.
+  `an_advertise_on_port_zero_is_refused_at_load`,
+  `a_dialer_past_the_handshake_cap_is_closed_at_once`,
+  `a_finished_handshake_frees_its_slot_before_the_game_takes_the_tunnel`.
 - `connector.rs` (in-process broker, paused time):
   `concurrent_gets_share_one_negotiation`, `failed_negotiation_backs_off_and_doubles`,
   `backoff_resets_after_a_tunnel_opens`, `lost_tunnel_is_renegotiated_on_the_next_get`,
@@ -775,7 +781,9 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 
 ## Open questions
 
-None.
+1. Past `max_handshakes`, the listener closes the dialer at once (agent). The answer gave the cap
+   but not what happens past it; waiting in the listen backlog was tried first and blocked real
+   gates behind idle dialers past their 5 s `hello_timeout`. Keep fail-fast, or queue with a bound?
 
 ## Progress
 
@@ -784,3 +792,7 @@ None.
   handshakes before `Hello`, and the error list names `ProtocolError::UnknownCloseReason`.
   `ServerUnreachableNotify` may carry incarnation 0 after `NoResponders`. The connector's
   unreachable publish is still not built; it is a later gate job.
+- [11-17-2026] (21:24:45) Review fixes: a handshake slot is released once `HelloOk` is written,
+  not when the game takes the `Tunnel`; past the cap a dialer is closed at once and counted in
+  `tunnel_handshakes_refused_total` (agent, open question 1); an `advertise` on port 0 is refused
+  at load; the default cap is `DEFAULT_MAX_HANDSHAKES`.

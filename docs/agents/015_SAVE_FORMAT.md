@@ -106,7 +106,7 @@ excel JSON: level 3 compresses to 1.2 MB in 18 ms and decompresses in 7 ms.
 pub enum BlobKind { Player = 1, Block = 2, Home = 3 }
 
 impl BlobKind {
-    /// Sealed size ceiling, kept far under the 8 MiB broker payload cap (011).
+    /// Sealed size ceiling, kept far under the 10 MiB broker payload cap (011).
     pub const fn max_sealed(self) -> usize {
         match self { Self::Player | Self::Home => 896 * 1024, Self::Block => 256 * 1024 }
     }
@@ -147,7 +147,7 @@ pub enum BlobError {
 ```
 
 The sealed limits, 896 KiB for a player or home and 256 KiB per block (agent, accepted), sit far
-under the 8 MiB broker payload cap (011), so a runaway save is caught early instead of only at the
+under the 10 MiB broker payload cap (011), so a runaway save is caught early instead of only at the
 broker; they are raised only if a real save comes close.
 
 `open` rejects a declared length over `MAX_UNCOMPRESSED` before allocating, so a corrupt header
@@ -653,3 +653,5 @@ None.
 - [11-16-2026] (10:55:04) Critique fix. `pending` now skips by the seq it last yielded and
   `run` iterates it, so the skip test covers the path that applies ops; the test gained a
   repeated and a lower seq.
+- [11-17-2026] (21:24:45) From 011: the broker payload cap is 10 MiB (human, for 029's
+  `block_page` of 30); the figures above that meant the 8 MiB cap now say 10 MiB.

@@ -332,11 +332,17 @@ pub struct RegisteredCommand<'a> { pub info: &'a CommandInfo, pub servers: Vec<S
   - Same id, lower incarnation: the sender started before the registered process (011:
     incarnations are time-ordered), so node keeps the registered entry, changes nothing and still
     answers `SUCC`; the sender's first heartbeat gets `Superseded` and it stops (human). This is
-    the node restart case where an old process and its replacement both re-register.
-- `heartbeat(sender)`: unknown id gives `Unknown` (the sender re-registers); known id with a
-  lower incarnation than the registered one gives `Superseded` (the sender shuts itself down
-  rather than leave two processes fighting over one id, see presence); otherwise record load and
-  state, reset `optimistic`, `Known`.
+    the node restart case where an old process and its replacement both re-register. A host
+    clock stepped back between two starts gives the newer process the lower incarnation, so it
+    is the one superseded; accepted risk (agent): a restart outlasts any NTP step, and the
+    operator sees the `Superseded` shutdown in the log.
+- `heartbeat(sender)`, compared with the registered incarnation for that id:
+  - unknown id: `Unknown` (the sender re-registers).
+  - lower incarnation: `Superseded` (the sender shuts itself down rather than leave two processes
+    fighting over one id, see presence).
+  - higher incarnation: `Unknown` (agent), so the newer process re-registers and its register
+    replaces the old record; recording its load against the old record would hide the restart.
+  - equal: record load and state, reset `optimistic`, `Known`.
 - `expire(now)`: servers whose `last_seen` is older than `server_ttl` (15 s) go down with
   `HeartbeatMissed`. Pending logins past their deadline are rolled back. `Recovering` whose
   `until` has passed becomes `Serving` with `RecoveryFinished`.
@@ -545,7 +551,9 @@ interval send a heartbeat with the latest `LoadReport`:
   is unchanged (human): `Unknown` always means node dropped this server's players and homes,
   after a restart or after expiring it past `server_ttl`, so a game must re-announce. The event
   keeps its name rather than gaining a variant (agent), since both cases ask the game for the same
-  re-announce.
+  re-announce. The event stays owed until either the register reply or the next `Known`
+  heartbeat arrives (agent), since a lost reply to a register node did apply is followed by
+  `Known`, never another `Unknown`.
 - `Superseded`: emit `Superseded` and stop. The server logs `error!` and shuts down: a newer
   process owns its id.
 - `NoResponders` or `Timeout`: throttled `warn!`, keep going.
@@ -558,8 +566,9 @@ out may have reached node.
 It also subscribes to `R.node.started` (fan-out) and re-registers at once on a new incarnation;
 a notify naming the incarnation it already knows changes nothing.
 
-The loop's `select!` is `biased` with shutdown first (agent): unbiased, a stop racing a due tick
-could pick the tick again and again, each heartbeat waiting out the request timeout.
+The loop's `select!` is `biased` in the order shutdown, `R.node.started`, tick (agent): when every
+heartbeat waits out the request timeout the tick is due on every pass, so anything ordered after
+it, or picked at random against it, can wait forever.
 A global server (sdk, dispatch) runs one `Presence` per region it serves (dispatch: its configured
 regions; sdk: the config key `sdk.regions`, 023), each against that region's node, with its
 `Scope::Global` identity in the envelope (011). It registers for the listing only; nothing ever
@@ -852,7 +861,9 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `presence_registers_then_heartbeats_every_interval`,
   `unknown_heartbeat_reregisters_and_reports_a_node_restart`,
   `unknown_heartbeat_from_the_same_node_still_reports_a_restart`,
-  `a_started_notify_from_the_same_node_reregisters_quietly`,
+  `a_started_notify_from_the_current_node_is_ignored`,
+  `a_known_heartbeat_after_a_lost_register_reply_reports_the_restart`,
+  `a_started_notify_is_heard_while_every_heartbeat_times_out`,
   `superseded_heartbeat_stops_presence_and_reports_it`,
   `node_started_topic_triggers_an_immediate_reregister`,
   `stop_publishes_unregister`, `a_global_server_runs_one_presence_per_region`,
@@ -931,7 +942,14 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   `Incarnation::random` (011).
 - [x] `presence.rs`: `NodeRestarted` after every re-register that follows `Unknown`, tests first;
   shutdown first in the loop's `select!`.
+- [x] `presence.rs`: `NodeRestarted` owed from `Unknown` until a register reply or a `Known`
+  heartbeat; `select!` order shutdown, started, tick.
 - [ ] `registry.rs`: a register with a lower incarnation keeps the registered entry, tests first.
+- [ ] `registry.rs`: a heartbeat with a higher incarnation than the registered one answers
+  `Unknown`, a lower one `Superseded`, an equal one `Known`, tests first. `service.rs` compares
+  with `!=` today.
+- [ ] Node tests that take two `Incarnation::random()` values as different now collide when both
+  fall in one millisecond (1 in 2^20); build distinct incarnations with `Incarnation::new`.
 - [ ] `service.rs`: an unreachable report with incarnation 0 probes the registered incarnation.
 - [ ] `store.rs` and `service.rs`: publish `DropHomeNotify` to the losing game of a re-announced
   home.
@@ -963,3 +981,8 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   incarnation, so a game node expired re-announces. The loop's `select!` now checks shutdown
   first, which fixes `an_unread_event_channel_never_stops_heartbeats_or_stop` hanging in `stop`
   when the select kept picking a due tick.
+- [11-17-2026] (21:24:45) Review fixes: presence keeps `NodeRestarted` owed from `Unknown` until
+  the register reply or the next `Known` heartbeat, and orders its `select!` shutdown, started,
+  tick so a timed-out heartbeat cannot starve `R.node.started`. The heartbeat rule now names the
+  higher incarnation (`Unknown`, agent), the clock-step risk is written down, and node's new
+  tasks cover both plus the `Incarnation::random()` collisions in node tests.
