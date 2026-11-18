@@ -1,10 +1,16 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{LevelTagDataNotify, SceneDataNotify};
 use open_shen_types::SceneId;
+use tracing::debug;
 
-use crate::ids::SceneTagId;
-use crate::world::owned_world;
+use crate::area::world_scene_info_list;
+use crate::error::SceneError;
+use crate::events::{LevelTagChanged, SceneTagChanged};
+use crate::ids::{LevelTagId, SceneTagId};
+use crate::scene::scene_entity;
+use crate::world::{owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagOp {
@@ -65,8 +71,171 @@ pub fn record_tag_op(ops: &mut Vec<SceneTagOp>, op: SceneTagOp) {
     }
 }
 
+/// Intent `SetSceneTag`; `ForeignTag` for a tag with no row or a row of another scene.
+pub fn set_scene_tag(
+    world: &mut World,
+    scene_id: SceneId,
+    op: SceneTagOp,
+) -> Result<(), SceneError> {
+    let data = &world.resource::<GameData>().0;
+    let belongs = data
+        .scene()
+        .scene_tags
+        .get(op.tag.0)
+        .is_some_and(|row| row.scene_id == scene_id);
+    if !belongs {
+        return Err(SceneError::ForeignTag {
+            scene: scene_id,
+            tag: op.tag,
+        });
+    }
+    apply_scene_tag_ops(world, &[(scene_id, op)]);
+    Ok(())
+}
+
+/// Intent `ChangeLevelTag`: the scene's other level tags give way, as one series (agent).
+pub fn change_level_tag(
+    world: &mut World,
+    scene_id: SceneId,
+    tag: LevelTagId,
+) -> Result<(), SceneError> {
+    let data = world.resource::<GameData>().0.clone();
+    let level_tags = &data.scene().level_tags;
+    let foreign = SceneError::ForeignLevelTag {
+        scene: scene_id,
+        tag,
+    };
+    let row = level_tags
+        .get(tag.0)
+        .filter(|row| row.scene_id == scene_id)
+        .ok_or(foreign)?;
+    let Some(owned) = owned_world(world) else {
+        debug!("level tag {tag:?} with the owner away, ignored");
+        return Ok(());
+    };
+    if owned.level_tags.contains(&tag) {
+        return Err(SceneError::LevelTagActive(tag));
+    }
+    let removed: Vec<LevelTagId> = owned
+        .level_tags
+        .iter()
+        .copied()
+        .filter(|active| {
+            level_tags
+                .get(active.0)
+                .is_some_and(|row| row.scene_id == scene_id)
+        })
+        .collect();
+    let mut ops: Vec<SceneTagOp> = Vec::new();
+    for old in &removed {
+        let undone = level_tags
+            .get(old.0)
+            .map_or(&[][..], |row| &row.remove_scene_tag_id_list[..]);
+        ops.extend(undone.iter().map(|&tag| scene_tag_op(tag, TagOp::Reload)));
+    }
+    ops.extend(
+        row.add_scene_tag_id_list
+            .iter()
+            .map(|&tag| scene_tag_op(tag, TagOp::Add)),
+    );
+    ops.extend(
+        row.remove_scene_tag_id_list
+            .iter()
+            .map(|&tag| scene_tag_op(tag, TagOp::Remove)),
+    );
+    let scene_tags = &data.scene().scene_tags;
+    let ops: Vec<(SceneId, SceneTagOp)> = ops
+        .into_iter()
+        .filter_map(|op| {
+            let scene = scene_tags.get(op.tag.0).map(|row| row.scene_id);
+            if scene.is_none() {
+                debug!(
+                    "level tag {tag:?} names scene tag {:?}, which has no row",
+                    op.tag
+                );
+            }
+            scene.map(|scene| (scene, op))
+        })
+        .collect();
+    let mut owned = owned_world_mut(world).expect("the owned world was read above");
+    for old in &removed {
+        owned.level_tags.remove(old);
+    }
+    owned.level_tags.insert(tag);
+    let level_tag_id_list = owned.level_tags.iter().map(|tag| tag.0).collect();
+    apply_scene_tag_ops(world, &ops);
+    let notify = LevelTagDataNotify {
+        level_tag_id_list,
+        ..LevelTagDataNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    let changed = LevelTagChanged {
+        scene_id,
+        removed,
+        added: tag,
+        load_groups: row.load_dynamic_group_list.clone(),
+    };
+    emit(world, changed);
+    Ok(())
+}
+
+fn scene_tag_op(tag: u32, op: TagOp) -> SceneTagOp {
+    SceneTagOp {
+        tag: SceneTagId(tag),
+        op,
+    }
+}
+
+/// Records the ops, then one `SceneDataNotify` per scene touched and one world scene list.
+fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
+    let Some(mut owned) = owned_world_mut(world) else {
+        debug!("scene tag ops {ops:?} with the owner away, ignored");
+        return;
+    };
+    for (scene_id, op) in ops {
+        let scene = owned.scenes.entry(*scene_id).or_default();
+        record_tag_op(&mut scene.tag_ops, *op);
+    }
+    let scenes: BTreeSet<SceneId> = ops.iter().map(|(scene_id, _)| *scene_id).collect();
+    for scene_id in &scenes {
+        let Some(scene) = scene_entity(world, *scene_id) else {
+            continue;
+        };
+        let notify = SceneDataNotify {
+            scene_tag_id_list: active_scene_tags(world, *scene_id)
+                .into_iter()
+                .map(|tag| tag.0)
+                .collect(),
+            ..SceneDataNotify::default()
+        };
+        send(
+            world,
+            Recipient::Scene {
+                scene,
+                except: None,
+            },
+            notify,
+        );
+    }
+    if !scenes.is_empty() && world.resource::<WorldOwner>().kind == WorldKind::Big {
+        let list = world_scene_info_list(world);
+        send(world, Recipient::World { except: None }, list);
+    }
+    for &(scene_id, op) in ops {
+        let changed = SceneTagChanged {
+            scene_id,
+            tag: op.tag,
+            op: op.op,
+        };
+        emit(world, changed);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::PlayerWorldSceneInfoListNotify;
+    use open_shen_types::GroupId;
+
     use super::*;
     use crate::testing;
 
@@ -130,5 +299,113 @@ mod tests {
         );
         record_tag_op(&mut ops, op(4, TagOp::Remove));
         assert_eq!(ops, [op(4, TagOp::Remove)]);
+    }
+
+    #[test]
+    fn a_tag_of_another_scene_is_refused() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let add = |tag: SceneTagId| op(tag.0, TagOp::Add);
+
+        for tag in [testing::LOCKED_WORLD_TAG, SceneTagId(999)] {
+            let refused = set_scene_tag(&mut harness.world, SceneId(3), add(tag));
+            assert!(matches!(refused, Err(SceneError::ForeignTag { .. })));
+        }
+        harness.settle();
+        assert!(harness.events::<SceneTagChanged>().is_empty());
+        let refused = change_level_tag(&mut harness.world, testing::LOCKED_WORLD, testing::NIGHT);
+        assert!(matches!(refused, Err(SceneError::ForeignLevelTag { .. })));
+    }
+
+    #[test]
+    fn setting_a_scene_tag_notifies_the_scene_and_the_world() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        harness.clear_sent();
+        let scene = harness.big_world();
+
+        let added = op(testing::OPTIONAL_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
+
+        let all = [
+            testing::DEFAULT_TAG.0,
+            testing::COND_TAG.0,
+            testing::OPTIONAL_TAG.0,
+        ];
+        let data = harness.sent::<SceneDataNotify>();
+        assert_eq!(data.len(), 1);
+        assert_eq!(
+            data[0].0,
+            Recipient::Scene {
+                scene,
+                except: None
+            }
+        );
+        assert_eq!(data[0].1.scene_tag_id_list, all);
+        let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].0, Recipient::World { except: None });
+        assert_eq!(lists[0].1.info_list[0].scene_tag_id_list, all);
+        harness.settle();
+        assert_eq!(
+            harness.events::<SceneTagChanged>(),
+            [SceneTagChanged {
+                scene_id: SceneId(3),
+                tag: testing::OPTIONAL_TAG,
+                op: TagOp::Add,
+            }]
+        );
+    }
+
+    #[test]
+    fn changing_the_level_tag_undoes_the_previous_tags_scene_tags() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let tags = |world: &World| active_scene_tags(world, SceneId(3));
+
+        change_level_tag(&mut harness.world, SceneId(3), testing::NIGHT).unwrap();
+        assert_eq!(
+            tags(&harness.world),
+            [testing::COND_TAG, testing::OPTIONAL_TAG]
+        );
+        harness.clear_sent();
+
+        change_level_tag(&mut harness.world, SceneId(3), testing::DAY).unwrap();
+
+        assert_eq!(
+            tags(&harness.world),
+            [testing::DEFAULT_TAG, testing::OPTIONAL_TAG]
+        );
+        let owned = owned_world(&harness.world).unwrap();
+        assert_eq!(owned.level_tags, [testing::DAY].into());
+        let levels = harness.sent::<LevelTagDataNotify>();
+        assert_eq!(levels.len(), 1);
+        assert_eq!(levels[0].0, Recipient::World { except: None });
+        assert_eq!(levels[0].1.level_tag_id_list, [testing::DAY.0]);
+        assert_eq!(harness.sent::<SceneDataNotify>().len(), 1);
+        harness.settle();
+        let changed = harness.events::<LevelTagChanged>();
+        assert_eq!(
+            changed.last(),
+            Some(&LevelTagChanged {
+                scene_id: SceneId(3),
+                removed: vec![testing::NIGHT],
+                added: testing::DAY,
+                load_groups: vec![GroupId(133_003_001)],
+            })
+        );
+    }
+
+    #[test]
+    fn an_active_level_tag_is_refused() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        change_level_tag(&mut harness.world, SceneId(3), testing::NIGHT).unwrap();
+
+        let again = change_level_tag(&mut harness.world, SceneId(3), testing::NIGHT);
+
+        assert!(matches!(again, Err(SceneError::LevelTagActive(_))));
+        harness.settle();
+        assert_eq!(harness.events::<LevelTagChanged>().len(), 1);
     }
 }

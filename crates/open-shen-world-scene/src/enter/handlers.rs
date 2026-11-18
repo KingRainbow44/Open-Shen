@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     EnterSceneDoneReq, EnterSceneDoneRsp, EnterScenePeerNotify, EnterSceneReadyReq,
     EnterSceneReadyRsp, GuestPostEnterSceneNotify, PostEnterSceneReq, PostEnterSceneRsp,
-    SceneAreaWeatherNotify, SceneInitFinishReq, SceneInitFinishRsp, VisionType,
+    SceneInitFinishReq, SceneInitFinishRsp, VisionType,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -18,6 +18,7 @@ use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFin
 use crate::location::{scene_locations, world_locations};
 use crate::peer::{host_peer, peer_of};
 use crate::team::{current_avatar, sync_player_team};
+use crate::weather::weather_notify;
 use crate::world::WorldState;
 
 /// The step's check; an error answers with the server's token and changes nothing.
@@ -147,12 +148,9 @@ pub(crate) fn on_enter_scene_done(
         avatar.map(|avatar| (avatar, entering.vision)),
     );
     set_state(world, ctx.player, EnterState::Done);
-    // Official `notifyCurrentWeather`; empty while no weather area is known for the player.
-    send(
-        world,
-        Recipient::Player(ctx.uid),
-        SceneAreaWeatherNotify::default(),
-    );
+    // Official `notifyCurrentWeather`.
+    let weather = weather_notify(world, ctx.player);
+    send(world, Recipient::Player(ctx.uid), weather);
     if world.resource::<PlayerIndex>().len() > 1 {
         let locations = world_locations(world);
         send(world, Recipient::Player(ctx.uid), locations);

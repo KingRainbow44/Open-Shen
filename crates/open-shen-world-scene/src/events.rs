@@ -1,8 +1,40 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::{Guid, PointId, QuestId, SceneId, Uid};
+use open_shen_types::{GroupId, Guid, PointId, QuestId, SceneId, Uid};
 
 use crate::enter::{CrossWorldDest, TransferReason};
+use crate::ids::{AreaId, LevelTagId, SceneTagId};
 use crate::kind::SceneKind;
+use crate::tags::TagOp;
+
+/// `area_id` as the client sent it: a level 2 id for `area_type` 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldAreaEntered {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub area_type: u32,
+    pub area_id: AreaId,
+}
+
+impl Event for WorldAreaEntered {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneTagChanged {
+    pub scene_id: SceneId,
+    pub tag: SceneTagId,
+    pub op: TagOp,
+}
+
+impl Event for SceneTagChanged {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LevelTagChanged {
+    pub scene_id: SceneId,
+    pub removed: Vec<LevelTagId>,
+    pub added: LevelTagId,
+    pub load_groups: Vec<GroupId>,
+}
+
+impl Event for LevelTagChanged {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameTimeChanged {

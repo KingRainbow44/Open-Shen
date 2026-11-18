@@ -118,6 +118,10 @@ pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AreaId(pub u32);
 
+/// A weather row's `areaID`, not its `weatherAreaId`: official looks weather up by `areaID`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WeatherAreaId(pub u32);
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SceneTagId(pub u32);
 

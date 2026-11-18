@@ -2,13 +2,17 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeGameTimeReq, ChangeGameTimeRsp, CombatInvocationsNotify, CombatTypeArgument,
     EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
-    EntityMoveRoomNotify, PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq,
+    EnterWorldAreaReq, EnterWorldAreaRsp, EntityMoveRoomNotify, GetSceneAreaReq, GetSceneAreaRsp,
+    GetScenePointReq, GetScenePointRsp, PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq,
     SceneInitFinishRsp,
 };
 use open_shen_types::SceneId;
 use tracing::warn;
 
 use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
+use crate::area::{
+    on_enter_world_area, on_get_scene_area, on_get_scene_point, resend_unlock_facts,
+};
 use crate::authority::refresh_authority;
 use crate::config::WorldSceneConfig;
 use crate::enter::handlers::{
@@ -47,11 +51,16 @@ fn build(r: &mut Registrar) {
         );
     });
     r.react(|schedule| {
-        schedule.add_systems((sync_scene_team, sync_avatar_look).in_set(Phase::World));
+        schedule.add_systems(
+            (sync_scene_team, sync_avatar_look, resend_unlock_facts).in_set(Phase::World),
+        );
     });
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
     r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
+    r.on_request::<EnterWorldAreaReq, EnterWorldAreaRsp>(on_enter_world_area);
+    r.on_request::<GetScenePointReq, GetScenePointRsp>(on_get_scene_point);
+    r.on_request::<GetSceneAreaReq, GetSceneAreaRsp>(on_get_scene_area);
     r.on_request::<EnterSceneReadyReq, EnterSceneReadyRsp>(on_enter_scene_ready);
     r.on_request::<SceneInitFinishReq, SceneInitFinishRsp>(on_scene_init_finish);
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);

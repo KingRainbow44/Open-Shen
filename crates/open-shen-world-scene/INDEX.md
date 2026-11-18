@@ -2,7 +2,7 @@
 
 World state and scenes for one world task: entity ids, spawn and despawn, sight and views, scene
 entry and transfers, the scene team, peers and authority, the combat invocation router, movement
-and its speed check, game time and the two save parts.
+and its speed check, areas, weather, scene and level tags, game time and the two save parts.
 
 ## Notes
 
@@ -40,10 +40,15 @@ and its speed check, game time and the two save parts.
 - `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see`.
 - `src/aoi/vision.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
   `ActiveParentQuests`, `AoiError`.
-- `src/area.rs`: `CurrentArea`, the `SceneUnlockFacts` cached fact, `world_scene_info_list`
-  (`PlayerWorldSceneInfoListNotify`).
+- `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`), the
+  `SceneUnlockFacts` cached fact and its resend on change, `world_scene_info_list`
+  (`PlayerWorldSceneInfoListNotify`), the empty `GetScenePointReq` and `GetSceneAreaReq` answers.
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
+  - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing and the
+    server log shows no unanswered `EnterWorldAreaReq`.
+  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging
+    (`GetScenePointRsp` and `GetSceneAreaRsp` answered, listing nothing yet).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
   with one `EntityAuthorityChangeNotify` per scene.
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
@@ -72,7 +77,7 @@ and its speed check, game time and the two save parts.
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate
     of the old avatar stays behind (ids kept, short burst).
   - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
-    afterwards (the empty `SceneAreaWeatherNotify` at done).
+    afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene`, `leave_scene`, `leave_world`, weapon
   id reservation.
   - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
@@ -92,11 +97,13 @@ and its speed check, game time and the two save parts.
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches.
-- `src/error.rs`: `SceneError` and its retcodes, pinned against the protocol's numbers.
+- `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
+  against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
-  `WorldFullKick`, and the enter and team events (`EnteredScene`, `TransferFinished` and others).
+  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, and the enter and
+  team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
-  `EntityIndex` hooks, `entity_by_id`, `AreaId`, `SceneTagId`, `LevelTagId`.
+  `EntityIndex` hooks, `entity_by_id`, `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks`, `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
@@ -126,9 +133,12 @@ and its speed check, game time and the two save parts.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)`, `get_or_spawn_scene_of_kind`, `despawn_scene`, `players_in_scene`.
-- `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`.
+- `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
+  `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and `LevelTagDataNotify`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
+  - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
+    scene reloads in night lighting.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `allowed_avatars`, `field_avatars`,
   `sync_scene_team` (switches and member changes).
@@ -148,6 +158,9 @@ and its speed check, game time and the two save parts.
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
-- `src/weather.rs`: `WeatherLock` and `lock_weather`.
+- `src/weather.rs`: `PlayerWeather`, `ClimateType`, `set_weather_area`, `lock_weather` and the
+  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
+  - [ ] **In-game:** with a player's weather area set to a rainy area of its scene (a quest or an
+    admin command through `set_weather_area`), rain starts at once without a reload.
 - `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
   `set_mode`.
