@@ -12,7 +12,7 @@ use crate::ids::EntityIndex;
 use crate::info::{InfoHooks, sync_avatar_look};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
 use crate::location::{LOCATION_PERIOD, broadcast_locations};
-use crate::movement::{MoveSpeedLimits, on_entity_move, on_sync_transform};
+use crate::movement::{MoveSpeedLimits, on_entity_move, on_force_set_pos, on_sync_transform};
 use crate::peer::{Peers, assign_peer, release_peer};
 use crate::persist;
 use crate::scene::{SceneIndex, SceneLayouts};
@@ -64,7 +64,7 @@ fn init(world: &mut World, init: &WorldInit) {
 
     let mut routes = CombatInvokeRoutes::default();
     routes.add(CombatTypeArgument::ENTITY_MOVE, on_entity_move);
-    routes.add(CombatTypeArgument::FORCE_SET_POS_INFO, on_sync_transform);
+    routes.add(CombatTypeArgument::FORCE_SET_POS_INFO, on_force_set_pos);
     routes.add(CombatTypeArgument::SYNC_TRANSFORM, on_sync_transform);
     world.insert_resource(routes);
 

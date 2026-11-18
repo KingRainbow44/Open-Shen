@@ -4,11 +4,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{CombatInvokeEntry, ForceDragAvatarNotify, MotionInfo, MotionState};
 use open_shen_resources::SpeedLimits;
-use open_shen_types::{EntityId, Vec3};
+use open_shen_types::{EntityCategory, EntityId, Vec3};
 use tracing::{debug, trace, warn};
 
 use crate::config::WorldSceneConfig;
-use crate::entity::{Motion, Transform};
+use crate::entity::{EntityKind, Motion, Transform};
 use crate::events::SpeedKick;
 use crate::ids::{InScene, entity_by_id};
 use crate::invoke::{InvokeCtx, InvokeVerdict, controls};
@@ -219,23 +219,51 @@ pub(crate) fn on_entity_move(
     }
 }
 
-/// `FORCE_SET_POS_INFO` and `SYNC_TRANSFORM`: entity move's checks, minus drag-back and state.
+/// Official: forwarded from the authority, but only a monster moves, and only inside the bounds.
+pub(crate) fn on_force_set_pos(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    let CombatData::ForceSetPosInfo(info) = &entry.combat_data else {
+        return InvokeVerdict::Drop;
+    };
+    let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
+        return InvokeVerdict::Drop;
+    };
+    let monster = world
+        .get::<EntityKind>(entity)
+        .is_some_and(|kind| kind.0 == EntityCategory::Monster);
+    let target = info.target_pos.as_ref().map(from_vector);
+    if monster
+        && let Some(pos) = target
+        && check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_ok()
+    {
+        let mut transform = world.get::<Transform>(entity).copied().unwrap_or_default();
+        transform.pos = pos;
+        world.entity_mut(entity).insert(transform);
+    }
+    InvokeVerdict::Forward {
+        about: Some(entity),
+    }
+}
+
+/// `SYNC_TRANSFORM`: entity move's checks, minus drag-back and state.
 pub(crate) fn on_sync_transform(
     world: &mut World,
     ctx: &InvokeCtx,
     entry: &mut CombatInvokeEntry,
 ) -> InvokeVerdict {
-    let (id, pos, rot) = match &entry.combat_data {
-        CombatData::ForceSetPosInfo(info) => (info.entity_id, info.target_pos.as_ref(), None),
-        CombatData::SyncTransform(info) => (
-            info.entity_id,
-            info.entity_pos.as_ref(),
-            info.entity_rot.as_ref().map(from_vector),
-        ),
-        _ => return InvokeVerdict::Drop,
+    let CombatData::SyncTransform(info) = &entry.combat_data else {
+        return InvokeVerdict::Drop;
     };
-    let pos = pos.map(from_vector).unwrap_or_default();
-    let Ok(entity) = find_controlled(world, ctx, id) else {
+    let rot = info.entity_rot.as_ref().map(from_vector);
+    let pos = info
+        .entity_pos
+        .as_ref()
+        .map(from_vector)
+        .unwrap_or_default();
+    let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
         return InvokeVerdict::Drop;
     };
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
@@ -555,9 +583,10 @@ fn is_ground_state(state: MotionState) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        CombatInvocationsNotify, CombatTypeArgument, EntityMoveInfo, EvtSyncTransform, ForwardType,
+        CombatInvocationsNotify, CombatTypeArgument, EntityMoveInfo, EvtCombatForceSetPosInfo,
+        EvtSyncTransform, ForwardType,
     };
-    use open_shen_types::{EntityCategory, QuestId, SceneId, Uid, UnixMillis};
+    use open_shen_types::{QuestId, SceneId, Uid, UnixMillis};
 
     use super::*;
     use crate::config::SpeedCheckConfig;
@@ -989,6 +1018,46 @@ mod tests {
             sent[0].1.invoke_list[0].combat_data.argument(),
             CombatTypeArgument::SYNC_TRANSFORM
         );
+    }
+
+    #[test]
+    fn a_forced_position_moves_only_monsters_but_is_always_forwarded() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let to = Vec3::new(3.0, 0.0, 3.0);
+        let force = |entity_id| CombatInvokeEntry {
+            combat_data: CombatData::ForceSetPosInfo(EvtCombatForceSetPosInfo {
+                target_pos: Some(to_vector(to)),
+                entity_id,
+                ..EvtCombatForceSetPosInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let id = |entity| harness.world.get::<InScene>(entity).unwrap().id.raw();
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![force(id(avatar)), force(id(monster))],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(harness.owner, msg);
+        let player = harness.player(harness.owner);
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert_eq!(
+            harness.world.get::<PlayerLocation>(player).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, to);
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.invoke_list.len(), 2);
     }
 
     #[test]
