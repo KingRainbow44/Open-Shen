@@ -8,6 +8,9 @@ pub(crate) const USAGE: &str = "proto remap <version> <Message>.<field>=<number>
                                 proto clear <version>\n\
                                 proto load <version> <dir>";
 
+/// Protobuf's largest field number; 0 would drop the field and anything above breaks its tag.
+const MAX_FIELD_NUMBER: u32 = (1 << 29) - 1;
+
 /// An operator's live protocol change; it lasts until the process restarts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ProtoCommand {
@@ -35,6 +38,8 @@ pub(crate) enum ProtoOpError {
     UnknownVersion(String),
     #[error("remap: {0}")]
     Remap(#[from] RemapError),
+    #[error("field number {0} is outside 1 to 2^29 - 1")]
+    FieldNumber(u32),
     #[error("runtime schema loading is not built into this gate (feature runtime-schema)")]
     NotBuilt,
     #[error("usage:\n{USAGE}")]
@@ -45,6 +50,12 @@ pub(crate) enum ProtoOpError {
 pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, ProtoOpError> {
     match command {
         ProtoCommand::Remap { version, entries } => {
+            if let Some(entry) = entries
+                .iter()
+                .find(|entry| !(1..=MAX_FIELD_NUMBER).contains(&entry.number))
+            {
+                return Err(ProtoOpError::FieldNumber(entry.number));
+            }
             let remaps: Vec<FieldRemap<'_>> = entries
                 .iter()
                 .map(|entry| FieldRemap {
@@ -195,6 +206,15 @@ mod tests {
     fn a_remap_of_an_unknown_field_is_refused() {
         let result = run_proto_command(&remap("EnterSceneDoneReq", "no_such_field", 15));
         assert!(matches!(result, Err(ProtoOpError::Remap(_))));
+    }
+
+    #[test]
+    fn a_remap_to_a_number_protobuf_cannot_carry_is_refused() {
+        for number in [0, 1 << 29] {
+            let result =
+                run_proto_command(&remap("EnterSceneDoneReq", "enter_scene_token", number));
+            assert_eq!(result, Err(ProtoOpError::FieldNumber(number)));
+        }
     }
 
     #[test]
