@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_http};
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
-use open_shen_transport::{Broker, BrokerError, Region};
+use open_shen_transport::{Broker, Region};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -32,8 +32,6 @@ use maintenance::Maintenance;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DispatchError {
-    #[error("broker: {0}")]
-    Broker(#[from] BrokerError),
     #[error("keys: {0}")]
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
