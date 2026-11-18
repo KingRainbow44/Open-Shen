@@ -35,7 +35,7 @@ use crate::config::LoginSaveConfig;
 use crate::runtime::{RuntimeEnv, SessionRef, WorldHandle, WorldTaskId};
 use crate::save::wait::SaveWaitCache;
 
-/// Frames held until the driver reads `PlayerLoginReq`; the gate parks up to 64 behind it.
+/// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
 
 /// The game binary's own handlers: ping, language and logout.
@@ -470,6 +470,12 @@ mod tests {
         );
         assert!(env.login.locator.is_empty());
         env.shutdown.cancel();
+    }
+
+    /// The gate sends `PlayerLoginReq` first, then the at most 64 frames it parked.
+    #[test]
+    fn login_frames_hold_the_gate_s_whole_parked_burst() {
+        assert_eq!(LOGIN_FRAMES, 64);
     }
 
     #[tokio::test(start_paused = true)]

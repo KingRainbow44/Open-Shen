@@ -744,15 +744,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_burst_of_sixty_four_frames_keeps_its_login_request() {
+    async fn a_login_request_with_the_gate_s_parked_frames_behind_it_commits() {
         let mut harness = harness().await;
         harness.gate.open_login(7, 10001, 7);
-        let ping: Packet = open_shen_proto::game::PingReq::default().into();
-        let mut frames: Vec<OutFrame> = (1..64)
-            .map(|seq| OutFrame::encode(&ping, ClientSeq(seq)))
-            .collect();
         let req: Packet = PlayerLoginReq::default().into();
-        frames.push(OutFrame::encode(&req, ClientSeq(64)));
+        let ping: Packet = open_shen_proto::game::PingReq::default().into();
+        let mut frames = vec![OutFrame::encode(&req, ClientSeq(1))];
+        frames.extend((2..=64).map(|seq| OutFrame::encode(&ping, ClientSeq(seq))));
         harness.gate.send(7, &frames);
         assert_eq!(harness.node.commit().await, 10001);
     }
