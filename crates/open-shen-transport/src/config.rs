@@ -6,7 +6,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer};
 
 /// Same on every backend, so a save that fits one fits all.
-pub(crate) const DEFAULT_MAX_PAYLOAD: usize = 8 * 1024 * 1024;
+pub(crate) const DEFAULT_MAX_PAYLOAD: usize = 10 * 1024 * 1024;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct BrokerConfig {
@@ -262,6 +262,38 @@ mod tests {
         };
         assert!(!hub.serve);
         assert_eq!(hub.secret_file, None);
-        assert_eq!(hub.max_payload_bytes, 8_388_608);
+        assert_eq!(hub.max_payload_bytes, 10_485_760);
+    }
+
+    #[test]
+    fn the_default_payload_cap_fits_a_full_player_load_at_the_largest_block_page() {
+        use open_shen_data::BlobKind;
+        use open_shen_protobuf::Message;
+
+        use crate::envelope::{LENGTH_PREFIX, MAX_HEADER_LEN};
+        use crate::proto::{BlockData, LoadPlayerRsp};
+
+        /// Dbgate's `block_page` ceiling (029).
+        const LARGEST_BLOCK_PAGE: usize = 30;
+        let block = BlockData {
+            block_id: u32::MAX,
+            data_version: u32::MAX,
+            blob: vec![0xff; BlobKind::Block.max_sealed()],
+            ..BlockData::default()
+        };
+        let reply = LoadPlayerRsp {
+            retcode: -1,
+            exists: true,
+            data_version: u32::MAX,
+            nickname: "x".repeat(64),
+            level: u32::MAX,
+            blob: vec![0xff; BlobKind::Player.max_sealed()],
+            blocks: vec![block; LARGEST_BLOCK_PAGE],
+            next_block_id: u32::MAX,
+            updated_at_ms: u64::MAX,
+            created_at_ms: u64::MAX,
+            ..LoadPlayerRsp::default()
+        };
+        assert!(reply.encoded_len() + LENGTH_PREFIX + MAX_HEADER_LEN <= DEFAULT_MAX_PAYLOAD);
     }
 }

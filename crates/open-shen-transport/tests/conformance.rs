@@ -333,7 +333,7 @@ async fn s8(harness: Harness) {
 async fn s9(harness: Harness) {
     let broker = harness.broker().await;
     let huge = Envelope {
-        error: "x".repeat(8 * 1024 * 1024),
+        error: "x".repeat(16 * 1024 * 1024),
         ..Envelope::default()
     };
 
