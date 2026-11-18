@@ -1,0 +1,630 @@
+//! Every `ScriptLib` name the official server or a reference exposes, or a 7.1-era script calls.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FnClass {
+    Log,
+    Group,
+    Gadget,
+    Monster,
+    Player,
+    Entity,
+    Scene,
+    Region,
+    Quest,
+    Activity,
+    Challenge,
+    Dungeon,
+    Play,
+    Home,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// In hk4e-sources `ScriptLib::registerLib`.
+    Official,
+    /// Grasscutter or AstaPS only.
+    Reference,
+    /// Post-3.4, read from its 7.1-era call sites.
+    Recovered,
+    /// Post-3.4 and ambiguous at its call sites: a stub until the 7.2 client settles it.
+    Unrecovered,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Milestone {
+    M2,
+    M3,
+    M5,
+    M6,
+    M7,
+    M8,
+}
+
+/// What an unbound name returns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fallback {
+    Zero,
+    MinusOne,
+    False,
+    EmptyTable,
+    EmptyString,
+    /// `{x = 0, y = 0, z = 0}`, for the two `Vector3` getters.
+    ZeroVector,
+    Nil,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CatalogueEntry {
+    pub name: &'static str,
+    pub class: FnClass,
+    /// The crate that binds it, named in the stub's log line.
+    pub provider: &'static str,
+    pub origin: Origin,
+    pub milestone: Milestone,
+    pub fallback: Fallback,
+}
+
+pub fn entry(name: &str) -> Option<&'static CatalogueEntry> {
+    let index = CATALOGUE
+        .binary_search_by(|entry| entry.name.cmp(name))
+        .ok()?;
+    Some(&CATALOGUE[index])
+}
+
+pub(crate) const CORE: &str = "open-shen-script";
+const GADGET: &str = "open-shen-script-world-gadget";
+const DUNGEON: &str = "open-shen-script-world-dungeon";
+const PLAY: &str = "open-shen-script-world-play";
+const HOME: &str = "open-shen-script-world-home";
+const QUEST: &str = "open-shen-script-player-quest";
+const EXPLORATION: &str = "open-shen-script-feature-exploration";
+const ACTIVITY: &str = "open-shen-script-feature-activity";
+const WIDGET: &str = "open-shen-script-feature-widget";
+/// Limited-time activity functions nobody binds.
+const STUB: &str = "stub only";
+
+/// One row per name: `"Name" Class PROVIDER Origin Milestone Fallback;`.
+macro_rules! catalogue {
+    ($($name:literal $class:ident $provider:ident $origin:ident $milestone:ident $fallback:ident;)*) => {
+        &[$(CatalogueEntry {
+            name: $name,
+            class: FnClass::$class,
+            provider: $provider,
+            origin: Origin::$origin,
+            milestone: Milestone::$milestone,
+            fallback: Fallback::$fallback,
+        },)*]
+    };
+}
+
+/// Sorted by name in byte order, so `entry` can binary search it.
+pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
+    "ActivateDungeonCheckPoint" Dungeon DUNGEON Official M7 Zero;
+    "ActivateGroupLinkBundle" Activity STUB Official M8 Zero;
+    "ActivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "ActiveChallenge" Challenge CORE Official M2 Zero;
+    "ActiveGadgetItemGiving" Activity QUEST Official M5 Zero;
+    "AddBlossomScheduleProgressByGroupId" Activity EXPLORATION Official M8 Zero;
+    "AddChallengeDuration" Challenge CORE Official M2 Zero;
+    "AddChallengeProgress" Challenge CORE Official M2 Zero;
+    "AddChessBuildingPoints" Play PLAY Official M8 Zero;
+    "AddEntityGlobalFloatValueByConfigId" Entity CORE Official M3 Zero;
+    "AddEntityGlobalFloatValueByEntityId" Entity CORE Official M3 Zero;
+    "AddExhibitionAccumulableData" Activity STUB Official M8 Zero;
+    "AddExhibitionAccumulableDataAfterSuccess" Activity STUB Official M8 Zero;
+    "AddExhibitionAccumulableDataById" Activity STUB Official M8 Zero;
+    "AddExhibitionReplaceableData" Activity STUB Official M8 Zero;
+    "AddExhibitionReplaceableDataAfterSuccess" Activity STUB Official M8 Zero;
+    "AddExhibitionReplaceableDataById" Activity STUB Official M8 Zero;
+    "AddExtraFlowSuite" Group CORE Official M2 Zero;
+    "AddExtraGroupSuite" Group CORE Official M2 Zero;
+    "AddFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 Zero;
+    "AddGadgetPlayProgress" Play PLAY Official M8 Zero;
+    "AddGalleryProgressScore" Play PLAY Official M8 Zero;
+    "AddIrodoriChessBuildingPoints" Play PLAY Official M8 Zero;
+    "AddIrodoriChessTowerServerGlobalValue" Play PLAY Official M8 Zero;
+    "AddMechanicusBuildingPoints" Play PLAY Official M8 Zero;
+    "AddPlayerGroupVisionType" Player CORE Official M6 Zero;
+    "AddQuestProgress" Quest QUEST Official M5 Zero;
+    "AddRegionRecycleProgress" Activity STUB Official M8 Zero;
+    "AddRegionSearchProgress" Activity STUB Official M8 Zero;
+    "AddRegionalPlayVarValue" Activity STUB Official M8 Zero;
+    "AddSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
+    "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
+    "AddSceneTag" Scene CORE Official M5 Zero;
+    "AddTeamEntityGlobalFloatValue" Player CORE Official M3 Zero;
+    "AddTeamServerGlobalValue" Player CORE Official M3 Zero;
+    "AssignPlayerShowTemplateReminder" Scene CORE Official M2 Zero;
+    "AssignPlayerUidOpNotify" Player CORE Official M6 Zero;
+    "AttachChildChallenge" Challenge CORE Official M2 Zero;
+    "AttachGalleryAbilityGroup" Play PLAY Official M8 Zero;
+    "AttachGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
+    "AutoMonsterTide" Monster GADGET Official M3 Zero;
+    "AutoPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "BeginCameraSceneLook" Scene CORE Official M2 Zero;
+    "BeginCameraSceneLookWithTemplate" Scene CORE Official M2 Zero;
+    "CancelGroupTimerEvent" Group CORE Official M2 Zero;
+    "CauseDungeonFail" Dungeon DUNGEON Official M7 Zero;
+    "CauseDungeonSuccess" Dungeon DUNGEON Official M7 Zero;
+    "ChangeDeathZone" Activity STUB Official M8 Zero;
+    "ChangeGroupGadget" Gadget GADGET Official M2 Zero;
+    "ChangeGroupTempValue" Group CORE Official M2 Zero;
+    "ChangeGroupVariableValue" Group CORE Official M2 Zero;
+    "ChangeGroupVariableValueByGroup" Group CORE Official M2 Zero;
+    "ChangeToTargetLevelTag" Scene CORE Official M5 Zero;
+    "ChangeToTargetLevelTagWithParamTable" Scene CORE Official M5 Zero;
+    "CharAmusementMultistagePlaySwitchTeam" Play PLAY Official M8 Zero;
+    "CharAmusementUpdateScore" Play PLAY Official M8 Nil;
+    "CheckIsInGroup" Group CORE Official M2 False;
+    "CheckIsInMpMode" Player CORE Official M6 False;
+    "CheckRemainGadgetCountByGroupId" Gadget GADGET Official M2 MinusOne;
+    "CheckSceneTag" Scene CORE Official M5 False;
+    "ClearExhibitionReplaceableData" Activity STUB Official M8 Zero;
+    "ClearExhibitionReplaceableDataById" Activity STUB Official M8 Zero;
+    "ClearPermanentSeriesExhibitionData" Activity STUB Official M8 Zero;
+    "ClearPlayerEyePoint" Player CORE Official M6 Zero;
+    "ClearPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "CloseClimateArea" Scene CORE Official M2 Zero;
+    "ContinueAutoMonster" Monster GADGET Official M2 Zero;
+    "ContinueTimeAxis" Group CORE Official M2 Zero;
+    "CreateAsterMidGeneralRewardGadget" Activity STUB Official M8 Zero;
+    "CreateBlossomChestByGroupId" Activity EXPLORATION Official M8 Zero;
+    "CreateChannellerSlabCampRewardGadget" Activity STUB Official M8 Zero;
+    "CreateEffigyChallengeMonster" Activity STUB Official M8 Zero;
+    "CreateFatherChallenge" Challenge CORE Official M2 Zero;
+    "CreateFoundation" Gadget GADGET Official M2 Zero;
+    "CreateFoundations" Gadget GADGET Official M2 Zero;
+    "CreateGadget" Gadget GADGET Official M2 Zero;
+    "CreateGadgetByConfigIdByPos" Gadget GADGET Official M2 Zero;
+    "CreateGadgetByParamTable" Gadget GADGET Official M2 Zero;
+    "CreateGadgetWave" Gadget GADGET Official M2 Zero;
+    "CreateGadgetWithGlobalValue" Gadget GADGET Official M3 Zero;
+    "CreateGather" Gadget GADGET Official M2 Zero;
+    "CreateGroupTimerEvent" Group CORE Official M2 Zero;
+    "CreateGroupTrigger" Group CORE Official M2 Zero;
+    "CreateGroupVariable" Group CORE Recovered M2 Zero;
+    "CreateMonster" Monster GADGET Official M2 Zero;
+    "CreateMonsterByConfigIdByPos" Monster GADGET Official M2 Zero;
+    "CreateMonsterByConfigIdByPosByBornType" Monster GADGET Official M2 Zero;
+    "CreateMonsterFaceAvatar" Monster GADGET Official M2 Zero;
+    "CreateMonsterWithGlobalValue" Monster GADGET Official M3 Zero;
+    "CreateMonstersFromMonsterPool" Activity STUB Official M8 Zero;
+    "CreateScenePlayGeneralRewardGadget" Play PLAY Official M8 Zero;
+    "CreateTreasureMapSpotRewardGadget" Activity STUB Official M8 Zero;
+    "CreateVariable" Group CORE Reference M2 Zero;
+    "CreateVehicle" Gadget GADGET Official M2 Zero;
+    "CrystalLinkDungeonTeamSetUp" Activity STUB Official M8 Zero;
+    "DeactivateGroupLinkBundle" Activity STUB Official M8 Zero;
+    "DeactivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "DelAllSubEntityByOriginOwnerConfigId" Entity CORE Official M2 Zero;
+    "DelGalleryAbilityGroup" Play PLAY Official M8 Zero;
+    "DelGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
+    "DelPlayerGroupVisionType" Player CORE Official M6 Zero;
+    "DelSceneTag" Scene CORE Official M5 Zero;
+    "DelWorktopOption" Gadget GADGET Official M2 Zero;
+    "DelWorktopOptionByGroupId" Gadget GADGET Official M2 Zero;
+    "DestroyIrodoriChessTower" Play PLAY Official M8 Zero;
+    "DigRetractAllWidget" Activity STUB Official M8 Zero;
+    "DigSetSearchingTarget" Activity STUB Official M8 Zero;
+    "DisableRoguelikeTrapBySgv" Activity STUB Official M8 Zero;
+    "DoRoguelikeCardGachaByLua" Activity STUB Official M8 Zero;
+    "DropSubfield" Gadget GADGET Official M2 Zero;
+    "EndAllTimeAxis" Group CORE Official M2 Zero;
+    "EndFatherChallenge" Challenge CORE Official M2 Zero;
+    "EndMonsterTide" Monster GADGET Official M3 Zero;
+    "EndPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "EndSceneMultiStagePlay" Play PLAY Official M8 Zero;
+    "EndSceneMultiStagePlayStage" Play PLAY Official M8 Zero;
+    "EndTimeAxis" Group CORE Official M2 Zero;
+    "EnterCurve" Player CORE Unrecovered M2 Zero;
+    "EnterCustomDungeonOfficialEdit" Activity STUB Official M8 Zero;
+    "EnterPersistentDungeon" Dungeon DUNGEON Official M7 Zero;
+    "EnterRogueCell" Activity STUB Official M8 Zero;
+    "EnterRogueDungeonNextLevel" Activity STUB Official M8 Zero;
+    "EnterWeatherArea" Scene CORE Official M5 Zero;
+    "ExecuteActiveGroupLua" Group CORE Official M2 Zero;
+    "ExecuteGadgetLua" Gadget GADGET Official M2 Zero;
+    "ExecuteGroupLua" Group CORE Official M2 Zero;
+    "ExpeditionChallengeEnterRegion" Activity STUB Official M8 Zero;
+    "FailMistTrialDungeonChallenge" Activity STUB Official M8 Zero;
+    "FailScenePlayBattle" Play PLAY Official M8 Zero;
+    "FinishExpeditionChallenge" Activity STUB Official M8 Zero;
+    "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
+    "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 Zero;
+    "FinishGroupLinkBundle" Activity STUB Official M8 Zero;
+    "FinishGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "FinishRandTask" Quest QUEST Official M5 Zero;
+    "FinishRogueDiaryDungeonSingleRoom" Activity STUB Official M8 Zero;
+    "ForbidPlayerRegionVision" Player CORE Official M6 Zero;
+    "ForceRefreshAuthorityByConfigId" Entity CORE Official M3 Zero;
+    "ForceSetIrodoriFoundationTowers" Activity STUB Official M8 Zero;
+    "GadgetLuaNotifyGroup" Group CORE Official M2 Zero;
+    "GadgetPlayUidOp" Gadget GADGET Official M2 Zero;
+    "GetActivityDayIndexByScheduleId" Activity ACTIVITY Official M8 MinusOne;
+    "GetActivityOpenAndCloseTimeByScheduleId" Activity ACTIVITY Official M8 EmptyTable;
+    "GetAranaraCollectableCountByTypeAndState" Activity EXPLORATION Official M8 MinusOne;
+    "GetAvatarEntityIdByUid" Player CORE Official M6 MinusOne;
+    "GetBlossomRefreshTypeByGroupId" Activity EXPLORATION Official M8 MinusOne;
+    "GetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 MinusOne;
+    "GetBonusTreasureMapSolution" Activity STUB Official M8 EmptyTable;
+    "GetChainLevel" Activity STUB Official M8 MinusOne;
+    "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
+    "GetChannellerSlabLoopDungeonLimitTime" Activity STUB Official M8 MinusOne;
+    "GetCharAmusementGalleryTarget" Play PLAY Official M8 MinusOne;
+    "GetCharAmusementMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
+    "GetChessBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetChessMonsterPoolIdVecByRound" Play PLAY Official M8 EmptyTable;
+    "GetCoinCollectGalleryPlayerSkillInfo" Play PLAY Official M8 EmptyTable;
+    "GetConfigIdByEntityId" Entity CORE Recovered M2 MinusOne;
+    "GetContextGadgetConfigId" Gadget GADGET Official M2 MinusOne;
+    "GetContextGadgetEntityId" Gadget GADGET Official M2 MinusOne;
+    "GetContextGroupId" Group CORE Official M2 MinusOne;
+    "GetCurFungusFighterPlotConfigIdList" Activity STUB Official M8 EmptyTable;
+    "GetCurFungusFighterTrainingParams" Activity STUB Official M8 EmptyTable;
+    "GetCurFungusFighterTrainingValidBackupFungusIdList" Activity STUB Official M8 EmptyTable;
+    "GetCurTriggerCount" Group CORE Official M2 MinusOne;
+    "GetCurrentCustomDungeonForbidSkill" Activity STUB Official M8 False;
+    "GetCurrentCustomDungeonParamVec" Activity STUB Official M8 EmptyTable;
+    "GetCurrentGroupWeather" Scene CORE Official M5 MinusOne;
+    "GetCurrentLevelTagVec" Scene CORE Official M5 EmptyTable;
+    "GetCustomDungeonCoinNum" Activity STUB Official M8 MinusOne;
+    "GetCustomDungeonOpenRoomVec" Activity STUB Official M8 EmptyTable;
+    "GetDeathZoneStatus" Activity STUB Official M8 MinusOne;
+    "GetDungeonId" Dungeon DUNGEON Reference M7 MinusOne;
+    "GetDungeonTeamPlayerNum" Dungeon DUNGEON Official M7 MinusOne;
+    "GetDungeonTransaction" Dungeon DUNGEON Official M7 EmptyString;
+    "GetEffigyChallengeLimitTime" Activity STUB Official M8 MinusOne;
+    "GetEffigyChallengeMonsterLevel" Activity STUB Official M8 MinusOne;
+    "GetEffigyChallengeV2DungeonDifficulty" Activity STUB Official M8 MinusOne;
+    "GetEntityIdByConfigId" Entity CORE Official M2 MinusOne;
+    "GetEntityType" Entity CORE Official M2 MinusOne;
+    "GetExhibitionAccumulableData" Activity STUB Official M8 MinusOne;
+    "GetExhibitionReplaceableData" Activity STUB Official M8 MinusOne;
+    "GetFleurFairDungeonSectionId" Activity STUB Official M8 MinusOne;
+    "GetFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 MinusOne;
+    "GetFleurFairMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
+    "GetFleurFairMultistagePlayGalleryTempValue" Play PLAY Official M8 MinusOne;
+    "GetGadgetAbilityFloatValue" Entity CORE Official M3 MinusOne;
+    "GetGadgetAbilityUIntValue" Entity CORE Official M3 MinusOne;
+    "GetGadgetArguments" Gadget GADGET Official M2 EmptyTable;
+    "GetGadgetConfigId" Gadget GADGET Official M2 MinusOne;
+    "GetGadgetHpPercent" Entity GADGET Official M3 MinusOne;
+    "GetGadgetIdByEntityId" Entity GADGET Official M2 MinusOne;
+    "GetGadgetPlayProgress" Play PLAY Official M8 MinusOne;
+    "GetGadgetPlayStage" Play PLAY Official M8 MinusOne;
+    "GetGadgetPlayStageBeginProgress" Play PLAY Official M8 MinusOne;
+    "GetGadgetPlayUidValue" Gadget GADGET Official M2 MinusOne;
+    "GetGadgetState" Gadget GADGET Official M2 MinusOne;
+    "GetGadgetStateBeginTime" Gadget GADGET Official M2 MinusOne;
+    "GetGadgetStateByConfigId" Gadget GADGET Official M2 MinusOne;
+    "GetGalleryProgressScore" Play PLAY Official M8 MinusOne;
+    "GetGalleryTransaction" Play PLAY Official M8 EmptyString;
+    "GetGalleryUidList" Play PLAY Official M8 EmptyTable;
+    "GetGameHour" Scene CORE Official M2 MinusOne;
+    "GetGameTimePassed" Scene CORE Official M2 EmptyTable;
+    "GetGatherConfigIdList" Gadget GADGET Official M2 EmptyTable;
+    "GetGearStartValue" Gadget GADGET Official M2 MinusOne;
+    "GetGearStopValue" Gadget GADGET Official M2 MinusOne;
+    "GetGivingItemList" Activity STUB Official M8 EmptyTable;
+    "GetGmtOffset" Scene CORE Official M2 MinusOne;
+    "GetGroupAliveMonsterList" Monster GADGET Official M2 EmptyTable;
+    "GetGroupIdByEntityId" Entity CORE Official M2 MinusOne;
+    "GetGroupLogicStateValue" Group CORE Official M2 MinusOne;
+    "GetGroupLogicStateValueByGroup" Group CORE Official M2 MinusOne;
+    "GetGroupMonsterCount" Monster GADGET Official M2 MinusOne;
+    "GetGroupMonsterCountByGroupId" Monster GADGET Official M2 MinusOne;
+    "GetGroupSuite" Group CORE Official M2 MinusOne;
+    "GetGroupTempValue" Group CORE Official M2 MinusOne;
+    "GetGroupVariableValue" Group CORE Official M2 MinusOne;
+    "GetGroupVariableValueByGroup" Group CORE Official M2 MinusOne;
+    "GetHideAndSeekHunter" Play PLAY Official M8 MinusOne;
+    "GetHideAndSeekMap" Play PLAY Official M8 MinusOne;
+    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 MinusOne;
+    "GetHideAndSeekPlayIndex" Play PLAY Official M8 MinusOne;
+    "GetHideAndSeekPlayerSkillList" Play PLAY Official M8 EmptyTable;
+    "GetHideAndSeekPreyUidList" Play PLAY Official M8 EmptyTable;
+    "GetHostCityLevel" Activity STUB Official M8 MinusOne;
+    "GetHostQuestState" Quest QUEST Official M5 MinusOne;
+    "GetHuntingMonsterExtraSuiteIndexVec" Activity STUB Official M8 EmptyTable;
+    "GetIrodoriChessBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetIrodoriChessSelectedCards" Play PLAY Official M8 EmptyTable;
+    "GetLanternRiteValue" Activity STUB Official M8 MinusOne;
+    "GetLevelTagNameById" Scene CORE Official M5 EmptyString;
+    "GetLunaRiteSacrificeNum" Activity STUB Official M8 MinusOne;
+    "GetMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetMechanicusMonsterPoolVec" Play PLAY Official M8 EmptyTable;
+    "GetMonsterAbilityFloatValue" Entity CORE Official M3 MinusOne;
+    "GetMonsterAffixListByConfigId" Monster GADGET Official M2 EmptyTable;
+    "GetMonsterConfigId" Monster GADGET Official M2 MinusOne;
+    "GetMonsterHp" Entity GADGET Official M3 MinusOne;
+    "GetMonsterHpPercent" Entity GADGET Official M3 MinusOne;
+    "GetMonsterID" Monster GADGET Reference M2 MinusOne;
+    "GetMonsterIdByEntityId" Entity GADGET Official M2 MinusOne;
+    "GetNpcConfigId" Gadget GADGET Official M2 MinusOne;
+    "GetOfferingLevel" Activity STUB Official M8 MinusOne;
+    "GetOpeningDungeonListByRosterId" Dungeon DUNGEON Official M7 EmptyTable;
+    "GetPlatformArrayInfoByPointId" Gadget GADGET Official M2 Nil;
+    "GetPlatformPointArray" Gadget GADGET Official M2 EmptyTable;
+    "GetPlayerGroupVisionType" Player CORE Official M6 EmptyTable;
+    "GetPlayerItemNum" Player CORE Official M2 MinusOne;
+    "GetPlayerVehicleType" Player CORE Official M2 MinusOne;
+    "GetPosByEntityId" Entity CORE Official M2 ZeroVector;
+    "GetQuestState" Quest QUEST Official M5 MinusOne;
+    "GetQuestStateByUid" Quest QUEST Official M5 MinusOne;
+    "GetRegionConfigId" Region CORE Official M2 MinusOne;
+    "GetRegionEntityCount" Region CORE Official M2 MinusOne;
+    "GetRegionalPlayVarValue" Activity STUB Official M8 MinusOne;
+    "GetRogueCellState" Activity STUB Official M8 MinusOne;
+    "GetRogueDiaryDungeonStage" Activity STUB Official M8 MinusOne;
+    "GetRogueDiaryRoundAndRoom" Activity STUB Official M8 EmptyTable;
+    "GetRotationByEntityId" Entity CORE Official M2 ZeroVector;
+    "GetSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
+    "GetSceneOwnerUid" Scene CORE Official M2 MinusOne;
+    "GetScenePlayBattleHostUid" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleProgress" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleStage" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleStageBeginProgress" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleType" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleUidValue" Play PLAY Official M8 MinusOne;
+    "GetSceneTimeSeconds" Scene CORE Official M2 MinusOne;
+    "GetSceneUidList" Scene CORE Official M2 EmptyTable;
+    "GetSeaLampActivityPhase" Activity STUB Reference M8 MinusOne;
+    "GetServerTime" Scene CORE Official M2 MinusOne;
+    "GetServerTimeByDate" Scene CORE Official M2 MinusOne;
+    "GetServerTimeByWeek" Scene CORE Official M2 MinusOne;
+    "GetSurroundUidList" Player CORE Official M6 EmptyTable;
+    "GetTeamAbilityFloatValue" Player CORE Official M3 MinusOne;
+    "GetTeamAbilityUIntValue" Player CORE Official M3 MinusOne;
+    "GetTeamEntityIdByUid" Player CORE Official M6 MinusOne;
+    "GetTeamServerGlobalValue" Player CORE Official M3 MinusOne;
+    "GetTeamUidByEntityId" Player CORE Recovered M6 MinusOne;
+    "GetTimeOffsetSec" Scene CORE Official M2 MinusOne;
+    "GetTreasureSeelieDayByGroupId" Activity STUB Official M8 MinusOne;
+    "GetUidByAvatarEntityId" Player CORE Official M6 MinusOne;
+    "GetUidByTeamEntityId" Player CORE Official M6 MinusOne;
+    "GetVariableValue" Group CORE Reference M2 MinusOne;
+    "GoBackGroupSuite" Group CORE Official M2 Zero;
+    "GoToFlowSuite" Group CORE Official M2 Zero;
+    "GoToGroupSuite" Group CORE Official M2 Zero;
+    "HideScenePoint" Scene CORE Official M5 Zero;
+    "InitGalleryProgressScore" Play PLAY Official M8 Zero;
+    "InitGalleryProgressWithScore" Play PLAY Official M8 Zero;
+    "InitSceneMultistagePlay" Play PLAY Official M8 Zero;
+    "InitTimeAxis" Group CORE Official M2 Zero;
+    "InstableSprayGetSGVByBuffId" Activity STUB Official M8 EmptyString;
+    "InstableSprayRandomBuffs" Activity STUB Official M8 EmptyTable;
+    "InvaildGravenPhotoBundleMark" Activity STUB Official M8 Nil;
+    "IsChallengeStartedByChallengeId" Challenge CORE Official M2 False;
+    "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
+    "IsChannellerSlabLoopDungeonConditionSelected" Activity STUB Official M8 False;
+    "IsEffigyChallengeConditionSelected" Activity STUB Official M8 False;
+    "IsFungusCaptured" Activity STUB Official M8 MinusOne;
+    "IsGalleryStart" Play PLAY Official M8 False;
+    "IsGroupDead" Group CORE Official M2 False;
+    "IsGroupRegisteredInCurScene" Group CORE Official M2 False;
+    "IsInRegion" Region CORE Official M2 False;
+    "IsInWidgetCaptureMonsterMatchTags" Activity STUB Official M8 False;
+    "IsLevelTagChangeInCD" Scene CORE Official M5 False;
+    "IsPlayerAllAvatarDie" Player CORE Official M2 False;
+    "IsPlayerTransmittable" Player CORE Official M2 False;
+    "IsRogueBossCellPrevCellFinish" Activity STUB Official M8 False;
+    "IsWidgetEquipped" Activity WIDGET Official M8 False;
+    "KillEntityByConfigId" Entity CORE Official M2 Zero;
+    "KillExtraFlowSuite" Group CORE Official M2 Zero;
+    "KillExtraGroupSuite" Group CORE Official M2 Zero;
+    "KillGroupEntity" Entity CORE Official M2 Zero;
+    "KillMonsterTide" Monster GADGET Official M3 Zero;
+    "LockCurScenePoint" Scene CORE Official M5 Zero;
+    "LockForce" Player CORE Official M2 Zero;
+    "LockMonsterHp" Entity GADGET Official M3 Zero;
+    "MarkGroupLuaAction" Player CORE Official M2 Zero;
+    "MarkPlayerAction" Player CORE Official M2 Zero;
+    "ModifyClimatePolygonParamTable" Scene CORE Official M2 Zero;
+    "ModifyFatherChallengeProperty" Challenge CORE Official M2 Zero;
+    "MoveAvatarByPointArray" Player CORE Official M5 Zero;
+    "MoveAvatarByPointArrayWithTemplate" Player CORE Official M5 Zero;
+    "MovePlayerToPos" Player CORE Official M5 Zero;
+    "NotifyAllPlayerPerformOperation" Player CORE Official M2 Zero;
+    "NotifyQuestWorktopSelection" Quest QUEST Official M5 Zero;
+    "PauseAutoMonsterTide" Monster GADGET Official M3 Zero;
+    "PauseAutoPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "PauseChallenge" Challenge CORE Official M2 Zero;
+    "PauseTimeAxis" Group CORE Official M2 Zero;
+    "PlayCutScene" Scene CORE Official M5 Zero;
+    "PlayCutSceneWithParam" Scene CORE Official M5 Zero;
+    "PrestartScenePlayBattle" Play PLAY Official M8 Zero;
+    "PrintContextLog" Log CORE Official M2 Zero;
+    "PrintGroupWarning" Log CORE Official M2 Zero;
+    "PrintLog" Log CORE Official M2 Zero;
+    "RecieveAllAranaraCollectionByType" Activity EXPLORATION Official M8 Zero;
+    "RecoverDeadGroup" Group CORE Official M2 Zero;
+    "RefreshBlossomDropRewardByGroupId" Activity EXPLORATION Official M8 Zero;
+    "RefreshBlossomGroup" Activity EXPLORATION Official M8 Zero;
+    "RefreshGroup" Group CORE Official M2 Zero;
+    "RefreshHuntingClueGroup" Activity EXPLORATION Official M8 Zero;
+    "RemoveEntityByConfigId" Entity CORE Official M2 Zero;
+    "RemoveExtraFlowSuite" Group CORE Official M2 Zero;
+    "RemoveExtraGroupSuite" Group CORE Official M2 Zero;
+    "ResetGadgetState" Gadget GADGET Official M2 Zero;
+    "ResetGadgetStateByConfigId" Gadget GADGET Official M2 Zero;
+    "ResumeAutoPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "RevertPlayerRegionVision" Player CORE Official M6 Zero;
+    "RevokePlayerShowTemplateReminder" Scene CORE Official M2 Zero;
+    "ScenePlayBattleUidOp" Play PLAY Official M8 Zero;
+    "ScenePlaySound" Scene CORE Official M2 Zero;
+    "SendServerMessageByLuaKey" Player CORE Official M2 Zero;
+    "SetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
+    "SetChainLevel" Activity STUB Official M8 Zero;
+    "SetChallengeDuration" Challenge CORE Official M2 Zero;
+    "SetChallengeEventMark" Challenge CORE Official M2 Zero;
+    "SetChessMystery" Play PLAY Official M8 Zero;
+    "SetCurFungusFighterTrainingParams" Activity STUB Official M8 Zero;
+    "SetDarkPressureLevel" Activity STUB Official M8 Zero;
+    "SetEntityServerGlobalValueByConfigId" Entity CORE Official M3 Zero;
+    "SetEntityServerGlobalValueByEntityId" Entity CORE Official M3 Zero;
+    "SetEnvironmentEffectState" Scene CORE Official M2 Zero;
+    "SetFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 Zero;
+    "SetFlowSuite" Group CORE Official M2 Zero;
+    "SetGadgetEnableInteract" Gadget GADGET Official M2 Zero;
+    "SetGadgetHp" Entity GADGET Official M3 Zero;
+    "SetGadgetPlayUidValue" Gadget GADGET Official M2 Zero;
+    "SetGadgetState" Gadget GADGET Official M2 Zero;
+    "SetGadgetStateByConfigId" Gadget GADGET Official M2 Zero;
+    "SetGadgetTalkByConfigId" Gadget GADGET Official M2 Zero;
+    "SetGalleryProgressScore" Play PLAY Official M8 Zero;
+    "SetGalleryRevivePoint" Play PLAY Official M8 Zero;
+    "SetGearStartValue" Gadget GADGET Official M2 Zero;
+    "SetGearStopValue" Gadget GADGET Official M2 Zero;
+    "SetGroupDead" Group CORE Official M2 Zero;
+    "SetGroupGadgetStateByConfigId" Gadget GADGET Official M2 Zero;
+    "SetGroupLogicStateValue" Group CORE Official M2 Zero;
+    "SetGroupLogicStateValueByGroup" Group CORE Official M2 Zero;
+    "SetGroupReplaceable" Group CORE Official M2 False;
+    "SetGroupTempValue" Group CORE Official M2 Zero;
+    "SetGroupVariableValue" Group CORE Official M2 Zero;
+    "SetGroupVariableValueByGroup" Group CORE Official M2 Zero;
+    "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 Zero;
+    "SetIsAllowUseSkill" Player CORE Official M3 Zero;
+    "SetLanternRiteValue" Activity STUB Official M8 Zero;
+    "SetLimitOptimization" Scene CORE Official M2 Zero;
+    "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
+    "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
+    "SetMistTrialServerGlobalValue" Activity STUB Official M8 Zero;
+    "SetMonsterBattleByGroup" Monster GADGET Official M2 Zero;
+    "SetMonsterHp" Entity GADGET Official M3 Zero;
+    "SetPlatformPointArray" Gadget GADGET Official M2 Zero;
+    "SetPlatformRouteId" Gadget GADGET Official M2 Zero;
+    "SetPlatformRouteIndexToNext" Gadget GADGET Official M2 Zero;
+    "SetPlayerEyePoint" Player CORE Official M6 Zero;
+    "SetPlayerEyePointLOD" Player CORE Official M6 Zero;
+    "SetPlayerEyePointStream" Player CORE Official M6 Zero;
+    "SetPlayerGroupVisionType" Player CORE Official M6 Zero;
+    "SetPlayerInteractOption" Player CORE Official M2 Zero;
+    "SetPlayerStartGallery" Play PLAY Official M8 Zero;
+    "SetRegionalPlayVarValue" Activity STUB Official M8 Zero;
+    "SetRogueCellState" Activity STUB Official M8 Zero;
+    "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
+    "SetSceneMultiStagePlayValue" Play PLAY Official M8 Zero;
+    "SetSceneMultiStagePlayValues" Play PLAY Official M8 Zero;
+    "SetScenePlayBattlePlayTeamEntityGadgetId" Play PLAY Official M8 Zero;
+    "SetScenePlayBattleUidValue" Play PLAY Official M8 Zero;
+    "SetTeamEntityGlobalFloatValue" Player CORE Official M3 Zero;
+    "SetTeamServerGlobalValue" Player CORE Official M3 Zero;
+    "SetVariableValue" Group CORE Reference M2 Zero;
+    "SetWeatherAreaState" Scene CORE Official M5 Zero;
+    "SetWidgetClientDetectorCoolDown" Activity WIDGET Official M8 Zero;
+    "SetWorktopOptions" Gadget GADGET Official M2 Zero;
+    "SetWorktopOptionsByGroupId" Gadget GADGET Official M2 Zero;
+    "ShowClientGuide" Player CORE Official M2 Zero;
+    "ShowClientTutorial" Player CORE Official M2 Zero;
+    "ShowCommonPlayerTips" Player CORE Official M2 Zero;
+    "ShowReminder" Scene CORE Official M2 Zero;
+    "ShowReminderByUid" Scene CORE Official M6 Zero;
+    "ShowReminderRadius" Scene CORE Official M2 Zero;
+    "ShowTemplateReminder" Scene CORE Official M2 Zero;
+    "SkipTeyvatTime" Activity STUB Official M8 Zero;
+    "StartChallenge" Challenge CORE Official M2 Zero;
+    "StartFatherChallenge" Challenge CORE Official M2 Zero;
+    "StartGadgetPlay" Play PLAY Official M8 Zero;
+    "StartGallery" Play PLAY Official M8 Zero;
+    "StartHomeGallery" Home HOME Official M8 Zero;
+    "StartPlatform" Gadget GADGET Official M2 Zero;
+    "StartSceneMultiStagePlayStage" Play PLAY Official M8 Zero;
+    "StartSealBattle" Play PLAY Official M5 Zero;
+    "StopChallenge" Challenge CORE Official M2 Zero;
+    "StopFishing" Activity STUB Official M8 Zero;
+    "StopGadgetPlay" Play PLAY Official M8 Zero;
+    "StopGallery" Play PLAY Official M8 Zero;
+    "StopGalleryByReason" Play PLAY Official M8 Zero;
+    "StopPlatform" Gadget GADGET Official M2 Zero;
+    "StopReminder" Scene CORE Official M2 Zero;
+    "SwitchSceneEnvAnimal" Scene CORE Official M2 Zero;
+    "TowerCountTimeStatus" Dungeon DUNGEON Official M7 Zero;
+    "TowerMirrorTeamSetUp" Dungeon DUNGEON Official M7 Zero;
+    "TransPlayerToPos" Player CORE Official M5 Zero;
+    "TreasureSeelieCollectOrbsNotify" Activity STUB Official M8 Nil;
+    "TriggerRoguelikeCurseByLua" Activity STUB Official M8 Zero;
+    "TryFinishLuminanceStoneChallengeStage" Activity STUB Official M8 Zero;
+    "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
+    "TryRecordActivityPushTips" Activity STUB Official M8 Zero;
+    "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
+    "UnfreezeGroupLimit" Group CORE Official M2 Zero;
+    "UnhideScenePoint" Scene CORE Official M5 Zero;
+    "UnlockFloatSignal" Activity STUB Official M8 Zero;
+    "UnlockForce" Player CORE Official M2 Zero;
+    "UnlockMonsterHp" Entity GADGET Official M3 Zero;
+    "UnlockScenePoint" Scene CORE Official M5 Zero;
+    "UpdatePlayerGalleryScore" Play PLAY Official M8 Zero;
+    "UpdatePlayerValidPos" Player CORE Official M2 Zero;
+    "UpdateStakeHomePlayRecord" Home HOME Official M8 Zero;
+    "VintageFinishGroupByPresentId" Activity STUB Official M8 Zero;
+    "WinterCampGetBattleGroupBundleId" Activity STUB Official M8 Zero;
+    "WinterCampGetExploreGroupBundleId" Activity STUB Official M8 Zero;
+    "WinterCampSnowDriftInteract" Activity STUB Official M8 Zero;
+    "sendCloseCommonTipsToClient" Scene CORE Official M2 Zero;
+    "sendShowCommonTipsToClient" Scene CORE Official M2 Zero;
+    "updateBundleMarkShowStateByGroupId" Activity STUB Official M8 Zero;
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalogue::FnClass::{Log, Scene};
+    use crate::catalogue::Origin::{Official, Recovered, Reference, Unrecovered};
+
+    #[test]
+    fn the_catalogue_is_sorted_and_has_no_duplicates() {
+        for pair in CATALOGUE.windows(2) {
+            assert!(
+                pair[0].name < pair[1].name,
+                "{} {}",
+                pair[0].name,
+                pair[1].name
+            );
+        }
+    }
+
+    #[test]
+    fn the_catalogue_holds_the_465_names_of_its_four_origins() {
+        let count = |origin| {
+            CATALOGUE
+                .iter()
+                .filter(|entry| entry.origin == origin)
+                .count()
+        };
+        assert_eq!(CATALOGUE.len(), 465);
+        assert_eq!(
+            [
+                count(Official),
+                count(Reference),
+                count(Recovered),
+                count(Unrecovered)
+            ],
+            [454, 6, 3, 2]
+        );
+    }
+
+    #[test]
+    fn every_binding_name_is_in_the_catalogue() {
+        let vm = crate::testing::bare_vm();
+        let lib = crate::script_lib(vm.lua()).unwrap();
+        let mut bound = 0;
+        for pair in lib.pairs::<String, open_shen_lua::mlua::Value>() {
+            let (name, _) = pair.unwrap();
+            assert_eq!(
+                entry(&name).map(|entry| entry.provider),
+                Some(CORE),
+                "{name}"
+            );
+            bound += 1;
+        }
+        assert!(bound > 0);
+    }
+
+    #[test]
+    fn entry_finds_names_in_byte_order() {
+        assert_eq!(entry("PrintContextLog").unwrap().class, Log);
+        assert_eq!(entry("sendShowCommonTipsToClient").unwrap().class, Scene);
+        assert!(entry("printContextLog").is_none());
+    }
+}

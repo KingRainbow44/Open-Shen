@@ -1,0 +1,24 @@
+use open_shen_types::{ConfigId, GroupId};
+use open_shen_world_group::GroupError;
+
+/// A binding's failure; Lua gets the return type's `Ret::failure`, never an error.
+#[derive(Debug, thiserror::Error)]
+pub enum ScriptError {
+    #[error("no active group {0} in this scene")]
+    NoGroup(GroupId),
+    #[error("no entity with config id {config_id} in group {group_id}")]
+    NoEntity {
+        group_id: GroupId,
+        config_id: ConfigId,
+    },
+    #[error("group {group_id} has no function {function}")]
+    NoFunction { group_id: GroupId, function: String },
+    #[error("bad argument {name}: {message}")]
+    BadArgument { name: &'static str, message: String },
+    #[error("call depth over {0}")]
+    TooDeep(usize),
+    #[error("nested call: {0}")]
+    Nested(String),
+    #[error(transparent)]
+    Group(#[from] GroupError),
+}

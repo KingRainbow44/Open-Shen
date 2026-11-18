@@ -32,6 +32,8 @@ in `src/`.
   `DecodeError`, unknown fields, masks, reflection, JSON.
 - `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
   `ResourcePack`.
+- `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the
+  function catalogue, stubs and the nested `ExecuteGroupLua`.
 - `open-shen-transport/`: The message broker: server identities, subjects, envelope header, typed
   routes, `Broker` with hub and in-process backends.
 - `open-shen-types/`: Ids, values and enums every crate shares: id newtypes, entity id, math,
