@@ -1,4 +1,15 @@
 # open_shen.player_core; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AvatarBin
+  field 1 guid fixed64 implicit
+  field 2 avatar_id uint32 implicit
+  field 3 level uint32 implicit
+  field 4 exp uint32 implicit
+  field 5 promote_level uint32 implicit
+  field 6 born_ms fixed64 implicit
+  field 7 depot_id uint32 implicit
+message AvatarCompBin
+  field 1 avatars AvatarBin repeated
+  field 7 choose_avatar_guid fixed64 implicit
 message BasicCompBin
   field 1 profile ProfileBin implicit
   field 2 props map<uint32,int64> repeated
@@ -32,3 +43,9 @@ message ProfileBin
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit
+message TeamCompBin
+  field 1 presets map<uint32,TeamPresetBin> repeated
+  field 2 current uint32 implicit
+message TeamPresetBin
+  field 1 avatars fixed64 repeated
+  field 3 last_current fixed64 implicit

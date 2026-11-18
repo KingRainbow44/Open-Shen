@@ -204,9 +204,18 @@ Mode resolution, in priority order (agent, modelled on the official temp and tri
 3. `Preset(current)`.
 
 `write_active` resolves the mode and writes 020's `ActiveTeam { avatars, current }` with entities
-from `GuidIndex`; it runs after every change above and on `WorldFacts` changes, and skips the
-write when the value is equal, so `Changed<ActiveTeam>` means a real change. The team written is
-the full list; 041 cuts it to the co-op share (one to four per player).
+from 056's `avatar::by_guid` (this player's avatars, those 056 hides left out); it runs after every
+change above and on `WorldFacts` changes, and skips the write when the value is equal, so
+`Changed<ActiveTeam>` means a real change. The team written is the full list; 041 cuts it to the
+co-op share (one to four per player). `avatar_team_map` lists the same shown guids; a hidden
+avatar stays in its preset and in the save.
+
+On `Spawned`, each preset first drops guids that are no longer an avatar of this player, repeats
+and guids past `team_size` (agent: nothing official checks these on load). Then the official
+`PlayerAvatarComp::init` rules: no preset at all gives team 1 holding the born avatar (056's
+`ChooseAvatar`), a current team that does not exist falls back to the lowest team id, and a
+current team showing no avatar gets the born avatar. `init_first_team` writes nothing over a
+player whose presets already hold an avatar.
 
 - `ChangeAvatarReq { guid }`: `check_switch` needs the guid in the active list
   (`AVATAR_NOT_EXIST_IN_TEAM`) and not current (`AVATAR_IS_SAME_ONE`); death checks
@@ -270,7 +279,8 @@ levels drive are world-ability's, not set here.
 
 `fill_avatar_data` fills `avatar_team_map`, `cur_avatar_team_id`, `choose_avatar_guid`,
 `backup_avatar_team_order_list`, `temp_avatar_guid_list` (override and trial guids) of 056's
-`AvatarDataNotify`. `AvatarTeamAllDataNotify` is not sent at login: the same fields are in
+`AvatarDataNotify`. `choose_avatar_guid` is 056's `ChooseAvatar`, the born avatar, never the
+current one: official `setChooseAvatarGuid` is called only from `setBornAvatar`. `AvatarTeamAllDataNotify` is not sent at login: the same fields are in
 `AvatarDataNotify` (agent, in-game check).
 
 ### Elemental resonance (`resonance.rs`)
@@ -556,8 +566,9 @@ Rows for 017, named in the 7.2 dump unless marked:
 
 ## Tests
 
-- `team/presets.rs`: `a_first_login_has_four_teams_with_the_traveler_in_team_one`,
-  `a_custom_team_takes_the_lowest_free_id`, `removing_a_team_that_is_not_a_backup_is_refused`,
+- `team/mod.rs`: `a_first_login_has_four_teams_with_the_traveler_in_team_one`,
+  `the_first_team_is_not_written_over_an_existing_team`.
+- `team/presets.rs`: `a_custom_team_takes_the_lowest_free_id`, `removing_a_team_that_is_not_a_backup_is_refused`,
   `a_team_of_five_is_refused`, `a_team_with_a_duplicate_avatar_is_refused`,
   `an_avatar_on_an_expedition_cannot_join_a_team`, `a_trial_avatar_cannot_join_a_preset`,
   `a_backup_team_gets_the_next_id_and_stops_at_twenty`,
@@ -568,7 +579,16 @@ Rows for 017, named in the 7.2 dump unless marked:
   `popping_an_override_restores_the_mode_below`, `the_co_op_team_applies_only_with_two_players`,
   `switching_to_the_current_avatar_is_refused`, `switching_updates_the_preset_last_current`,
   `removing_a_trial_avatar_empties_and_pops_its_override`,
-  `an_equal_active_team_is_not_rewritten`, `current_avatar_is_the_guid_of_the_active_current`.
+  `an_equal_active_team_is_not_rewritten`, `current_avatar_is_the_guid_of_the_active_current`,
+  `the_avatar_data_notify_carries_every_team_and_the_current_avatar`,
+  `the_preset_last_current_is_the_active_current`,
+  `an_avatar_missing_from_the_pack_is_kept_in_the_team_but_not_shown`,
+  `choose_avatar_guid_stays_the_born_avatar_after_a_switch`,
+  `an_unknown_current_team_falls_back_to_the_first`, `an_empty_current_team_gets_the_born_avatar`,
+  `no_team_at_all_gives_team_one_with_the_born_avatar`,
+  `repeated_and_surplus_guids_leave_the_team_on_spawn`,
+  `a_player_without_avatars_has_no_active_team`,
+  `a_preset_guid_that_no_longer_resolves_is_dropped_on_spawn`.
 - `team/lock.rs`: `a_locked_team_refuses_setup_with_team_avatar_is_locked`,
   `unlock_releases_only_the_lock_of_its_own_quest`, `a_locked_team_still_allows_switching`.
 - `team/counters.rs`: `counter_levels_count_only_listed_team_avatars`,
@@ -593,8 +613,8 @@ Rows for 017, named in the 7.2 dump unless marked:
   `the_discount_group_list_parses_scene_and_group_pairs`, `the_weekly_counter_resets_on_monday`,
   `a_dungeon_above_the_player_level_cannot_be_entered`.
 - `persist.rs` files: `team_comp_bin_encodes_to_the_golden_bytes`,
-  `scene_progress_round_trips_every_set`, `dungeon_records_round_trip`,
-  `a_preset_guid_that_no_longer_resolves_is_dropped_on_spawn`.
+  `teams_round_trip_with_their_active_team`, `an_empty_blob_loads_no_teams`,
+  `scene_progress_round_trips_every_set`, `dungeon_records_round_trip`.
 
 In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 `src/dungeon_records/INDEX.md`:
@@ -681,3 +701,25 @@ None.
 - [11-18-2026] (03:08:16) From 039 (world-scene core): stop sending
   `PlayerWorldSceneInfoListNotify`; 039 sends it once the 017 rows (`SceneTagRow` and the scene
   type, on `feat/resources-player-rows`) exist, and its `SceneUnlockFacts` writer waits for them.
+- [11-18-2026] (03:52:10) M1 slice "active team only" built test-first, inside the crate only:
+  `team/mod.rs` (`TeamId` with `FIRST`, the official `INIT_TEAM_ID`; `TeamPreset` with `avatars`
+  and `last_current`; `Teams` with `presets` and `current`; `TeamRules` with `default_teams`
+  only, default 4; `init_first_team`), `team/active.rs` (`active_avatars`, `write_active` for
+  `Preset` mode only, `fill_avatar_data`, the `Spawned` drop of guids that no longer name an
+  avatar of this player), `team/persist.rs` (`TEAMS`; `TeamPresetBin` fields 1 and 3,
+  `TeamCompBin` fields 1 and 2). The active current is the preset's `last_current`, else its
+  first avatar; `choose_avatar_guid` is the active current. The login burst needs no team packet
+  of its own in M1: the team fields ride in `AvatarDataNotify`, and `CustomTeamListNotify` and
+  `AllMarkPointNotify` wait for M4 and the scene progress part. Not built: `facts.rs`, modes
+  other than `Preset` (co-op, overrides), events (`TeamEdited`, `ActiveTeamChanged`,
+  `CurrentAvatarChanged`), preset names, backups, locks, counters, resonance, scene progress and
+  dungeon records. In-game checks recorded unticked in `src/team/INDEX.md`.
+- [11-18-2026] (04:29:42) Review fixes on the M1 slice, written into the design above. Correction to the
+  entry above: `choose_avatar_guid` is not the active current but 056's `ChooseAvatar`, the born
+  avatar, as official. Built: `write_active` and `avatar_team_map` resolve through 056's
+  `by_guid`, so avatars the pack lacks and other players' guids never reach `ActiveTeam` or the
+  client; the `Spawned` cleanup drops repeated guids and guids past the new `TeamRules.team_size`
+  (4), then applies the official `init` fallbacks (no preset, unknown current team, a current team
+  showing no avatar); `init_first_team` refuses to write over a team. `TeamRules` is not read from
+  `[game.player.teams]` yet; its doc no longer says so. In-game: no new check, since the fallbacks
+  need a hand-edited save.
