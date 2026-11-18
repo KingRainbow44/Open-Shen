@@ -110,6 +110,8 @@ pub enum AccountError {
     Banned { until: BanUntil },
     #[error("account is deleted")]
     Deleted,
+    #[error("the ban's end has already passed")]
+    BanEndPassed,
     #[error("registration is closed")]
     RegistrationClosed,
     #[error("username is taken")]
@@ -362,7 +364,7 @@ impl Accounts {
         Ok(())
     }
 
-    /// A passed `At` end is no ban: it runs `unban` and returns the unbanned row.
+    /// An `At` end already past is `BanEndPassed`, leaving any standing ban as it was.
     pub async fn ban(
         &self,
         account: AccountId,
@@ -373,7 +375,7 @@ impl Accounts {
         if let BanUntil::At(at) = until
             && at <= now
         {
-            return self.unban(account, now).await;
+            return Err(AccountError::BanEndPassed);
         }
         self.get(AccountKey::Id(account)).await?;
         self.store

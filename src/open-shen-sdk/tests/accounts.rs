@@ -341,16 +341,13 @@ async fn banning_revokes_the_session_and_combo_tokens() {
 }
 
 #[tokio::test]
-async fn a_ban_whose_end_has_passed_is_an_unban() {
+async fn a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
     let token = session(&accounts, "lumine").await;
     let mut changes = accounts.changes();
-    let row = accounts
-        .ban(id, BanUntil::At(NOW), "cheating", NOW)
-        .await
-        .unwrap();
-    assert_eq!((row.banned_until, row.ban_reason), (None, None));
+    let refused = accounts.ban(id, BanUntil::At(NOW), "cheating", NOW).await;
+    assert!(matches!(refused, Err(AccountError::BanEndPassed)));
     assert!(changes.try_recv().is_err());
     assert!(accounts.login_session(id, &token, NOW).await.is_ok());
     accounts
@@ -358,8 +355,11 @@ async fn a_ban_whose_end_has_passed_is_an_unban() {
         .await
         .unwrap();
     let past = UnixMillis(NOW.0 - 1);
-    let lifted = accounts.ban(id, BanUntil::At(past), "", NOW).await.unwrap();
-    assert_eq!(lifted.banned_until, None);
+    let refused = accounts.ban(id, BanUntil::At(past), "", NOW).await;
+    assert!(matches!(refused, Err(AccountError::BanEndPassed)));
+    let row = accounts.get(AccountKey::Id(id)).await.unwrap();
+    assert_eq!(row.banned_until, Some(BAN_PERMANENT));
+    assert_eq!(row.ban_reason.as_deref(), Some("cheating"));
 }
 
 #[tokio::test]
