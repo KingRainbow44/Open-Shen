@@ -318,9 +318,9 @@ mod tests {
     #[tokio::test]
     async fn queued_commands_reach_the_driver_in_order_only_on_flush() {
         let (mut core, mut commands) = detected();
-        let conv = core.handle.conv;
         let deadline = Instant::now();
         let mut outbound = Outbound::new(&mut core);
+        let conv = outbound.handle().conv;
         outbound
             .send_encoded(CmdId(9), &[1], ClientSeq(1), Flush::Now)
             .unwrap();
