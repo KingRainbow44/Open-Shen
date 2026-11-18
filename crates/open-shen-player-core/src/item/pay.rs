@@ -32,7 +32,10 @@ pub fn check_cost(
         return Err(Retcode::FAIL);
     }
     let data = world.resource::<GameData>().0.clone();
-    let lines = merge(&cost.0);
+    let (lines, past_u32) = merge(&cost.0);
+    if !past_u32.is_empty() {
+        return Err(Retcode::FAIL);
+    }
     for line in &lines {
         let Some(ItemClass::Currency(currency)) = classify(&data, line.item) else {
             return Err(Retcode::FAIL);
@@ -166,6 +169,13 @@ mod tests {
             assert_eq!(check(&harness, &[line]).unwrap_err(), Retcode::FAIL);
         }
         assert!(check(&harness, &[]).is_ok());
+    }
+
+    #[test]
+    fn a_cost_summing_past_u32_fails() {
+        let harness = funded(&[(MORA, u32::MAX)]);
+        let past_u32 = check(&harness, &[(MORA, u32::MAX), (MORA, 5)]);
+        assert_eq!(past_u32.unwrap_err(), Retcode::FAIL);
     }
 
     #[test]

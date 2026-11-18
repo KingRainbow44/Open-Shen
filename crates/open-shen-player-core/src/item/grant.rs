@@ -49,7 +49,15 @@ pub fn grant(
 ) -> GrantReport {
     let data = world.resource::<GameData>().0.clone();
     let mut report = GrantReport::default();
-    for ItemCount { item, count } in merge(items) {
+    let (lines, past_u32) = merge(items);
+    for line in past_u32 {
+        warn!(
+            "{} of item {} lost past the u32 range",
+            line.count, line.item
+        );
+        report.lost.push(line);
+    }
+    for ItemCount { item, count } in lines {
         match classify(&data, item) {
             Some(ItemClass::Currency(currency)) => {
                 add_currency(world, player, currency, count, &mut report);
@@ -112,11 +120,13 @@ const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut weapons = 0u32;
-    for ItemCount { item, count } in merge(items) {
+    let (lines, past_u32) = merge(items);
+    for ItemCount { item, count } in lines {
+        let overflowed = past_u32.iter().any(|line| line.item == item);
         match classify(&data, item) {
             None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => return Err(Retcode::FAIL),
             Some(ItemClass::Currency(currency))
-                if count > currency_room(world, player, currency) =>
+                if overflowed || count > currency_room(world, player, currency) =>
             {
                 return Err(currency.exceed_limit());
             }
@@ -134,7 +144,7 @@ pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result
 pub fn check_loose(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut has_weapon = false;
-    for line in merge(items) {
+    for line in merge(items).0 {
         match classify(&data, line.item) {
             None => return Err(Retcode::FAIL),
             Some(ItemClass::Weapon) => has_weapon = true,
@@ -161,7 +171,8 @@ pub fn grant_or_mail(
         error!("dropped a reward for {player}, which is not a player entity");
         return GrantOrMail::Granted(GrantReport::default());
     };
-    let items = merge(items);
+    let (mut items, past_u32) = merge(items);
+    items.extend(past_u32);
     request(world, SendOverflowMail { uid, items, reason });
     GrantOrMail::Mailed
 }
@@ -177,16 +188,25 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     }
 }
 
-/// Equal ids summed in first-appearance order, zero counts dropped.
-pub(super) fn merge(items: &[ItemCount]) -> Vec<ItemCount> {
+/// Equal ids summed in first-appearance order, zero counts dropped; what passes `u32` is split off.
+pub(super) fn merge(items: &[ItemCount]) -> (Vec<ItemCount>, Vec<ItemCount>) {
     let mut merged: Vec<ItemCount> = Vec::new();
+    let mut past_u32 = Vec::new();
     for line in items.iter().filter(|line| line.count > 0) {
-        match merged.iter_mut().find(|kept| kept.item == line.item) {
-            Some(kept) => kept.count = kept.count.saturating_add(line.count),
-            None => merged.push(*line),
+        let Some(kept) = merged.iter_mut().find(|kept| kept.item == line.item) else {
+            merged.push(*line);
+            continue;
+        };
+        let room = u32::MAX - kept.count;
+        if line.count > room {
+            past_u32.push(ItemCount {
+                item: line.item,
+                count: line.count - room,
+            });
         }
+        kept.count = kept.count.saturating_add(line.count);
     }
-    merged
+    (merged, past_u32)
 }
 
 fn currency_room(world: &World, player: Entity, currency: Currency) -> u32 {
@@ -513,6 +533,25 @@ mod tests {
         assert_eq!(report.obtained[0].count, 5);
         assert_eq!(report.lost, items(&[(MORA, 5)]));
         assert_eq!(count(&harness.world, harness.player, MORA), u32::MAX);
+    }
+
+    #[test]
+    fn a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = items(&[(MORA, u32::MAX), (MORA, 5)]);
+        assert_eq!(
+            check_grant(&harness.world, player, &batch),
+            Err(Retcode::SCOIN_EXCEED_LIMIT)
+        );
+        let reason = ActionReason::QUEST_REWARD;
+        let outcome = grant_or_mail(&mut harness.world, player, &batch, reason);
+        assert_eq!(outcome, GrantOrMail::Mailed);
+        assert_eq!(harness.mailed()[0].items, batch);
+
+        let report = give(&mut harness, &[(MORA, u32::MAX), (MORA, 5)]);
+        assert_eq!(report.obtained[0].count, u32::MAX);
+        assert_eq!(report.lost, items(&[(MORA, 5)]));
     }
 
     #[test]
