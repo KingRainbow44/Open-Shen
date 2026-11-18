@@ -25,7 +25,7 @@
 ## Scope
 
 Builds `crates/open-shen-player-core/src/team/`, `src/scene_progress/`, `src/dungeon_records/`
-and `src/facts.rs`: team presets with the backup and 7.2 custom teams, and the choice of active
+and `src/team/facts.rs`: team presets with the backup and 7.2 custom teams, and the choice of active
 team (the request side; putting the team
 into a scene is 041's `sync_scene_team`), the co-op team and temporary team overrides, elemental
 resonance, the scene progression the player owns (unlocked scenes, teleport points, areas, map
@@ -70,7 +70,7 @@ the codex itself (a leaf, 069 or later).
 ### Module layout
 
 ```
-src/facts.rs                 WorldFacts, FieldAvatars
+src/team/facts.rs            WorldFacts, FieldAvatars
 src/team/mod.rs              register, TeamId, TeamPreset, Teams, init_first_team
 src/team/presets.rs          check_setup, set_team, rename, add_backup, del_backup
 src/team/active.rs           TeamMode, Override, check_switch, switch_current, choose,
@@ -90,7 +90,7 @@ src/dungeon_records/mod.rs   DungeonRecords, check_enter, can_multi_enter, settl
 src/dungeon_records/persist.rs  DUNGEON_RECORDS entry
 ```
 
-### World facts (`facts.rs`)
+### World facts (`team/facts.rs`)
 
 The world facts player-core needs, copied in by fact writers the game registers (032,
 mechanism 6), never read from world components directly:
@@ -111,7 +111,8 @@ pub struct FieldAvatars(pub Vec<Entity>);
 ```
 
 Defaults before the first write: own world, one player, host, scene 0, so single-player logic
-works in tests without a world.
+works in tests without a world. The seam never removes `WorldFacts`: when co-op ends it writes
+`players: 1`, since 054's pause follows `Changed<WorldFacts>` and a removal would go unseen.
 
 ### Team presets (`team/mod.rs`, `presets.rs`)
 
@@ -730,3 +731,7 @@ None.
   the scene entry, so `ActiveTeam` is set before `EnterSceneReadyReq`. The seam's `FieldAvatars`
   and `SceneUnlockFacts` writers wait for this plan's `FieldAvatars`, `SceneLocked`,
   `SceneUnlocked` and `ForceChanged`.
+- [11-18-2026] (15:32:36) From 054's M1 slice: `team/facts.rs` built (`WorldFacts` with its
+  single-player default, `of` and `in_mp`, and `FieldAvatars`); the module path above changed
+  from `src/facts.rs` to match. No writer yet: 032 owns them, and must write `players: 1` when
+  co-op ends instead of removing the component.
