@@ -14,6 +14,8 @@ use crate::team;
 enum AvatarProp {
     Exp = 1001,
     BreakLevel = 1002,
+    SatiationVal = 1003,
+    SatiationPenaltyTime = 1004,
     Level = 4001,
 }
 
@@ -31,6 +33,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         (AvatarProp::Level, core.level),
         (AvatarProp::Exp, core.exp),
         (AvatarProp::BreakLevel, core.promote_level),
+        (AvatarProp::SatiationVal, 0),
+        (AvatarProp::SatiationPenaltyTime, 0),
     ];
     Some(AvatarInfo {
         avatar_id: avatar_id.0,
@@ -157,7 +161,16 @@ mod tests {
             .iter()
             .map(|(id, value)| (*id, value.r#type, value.val))
             .collect();
-        assert_eq!(props, [(1001, 1001, 0), (1002, 1002, 0), (4001, 4001, 1)]);
+        assert_eq!(
+            props,
+            [
+                (1001, 1001, 0),
+                (1002, 1002, 0),
+                (1003, 1003, 0),
+                (1004, 1004, 0),
+                (4001, 4001, 1)
+            ]
+        );
         assert_eq!(info.life_state, 1);
         let max_hp = info.fight_prop_map[&FightProp::MaxHp.code()];
         assert_eq!(max_hp, TRAVELER_HP);
