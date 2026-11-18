@@ -57,8 +57,8 @@ stamina, spring volume and climate (042_WORLD_COMBAT_PROPS); friends, show lists
 - 010_INTERNAL_MESSAGES: `InternalBuild::from_cargo_env("proto")`, package `open_shen.player_core`.
 - 007/008: base messages under `open_shen_proto::game`, open enum newtypes, `Retcode` constants
   without the `RETCODE_` prefix (`Retcode::OPEN_STATE_NOT_OPEN`).
-- 003_TYPES (assumed): `Uid`, `Guid`, `UnixMillis`, `Retcode`, `AvatarId`, `ItemId`, `ItemCount`,
-  `QuestId`, `MainQuestId`, `RewardId`.
+- 003_TYPES (assumed): `Uid`, `Guid`, `UnixMillis`, `AvatarId`, `ItemId`, `ItemCount`, `QuestId`,
+  `MainQuestId`, `RewardId`. `Retcode` is the proto crate's (below).
 - 017_RESOURCES_TABLES: `ResourcePack`, `Table`, `PlayerLevelRow`, `reward::items`. Rows this plan
   adds are listed under Data.
 - 042_WORLD_COMBAT_PROPS: drains and saves `Stamina` and keeps the limit it gets from
@@ -169,6 +169,10 @@ pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePicture
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct NameLimits { pub max_chars: usize, pub max_digits: usize }
 
+/// `CONST_VALUE_DEFAULT_NAME_CARD_ID` (210001 in 7.2).
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct DefaultNameCard(pub ItemId);
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ProfileError {
     #[error("nickname is empty")]
@@ -177,17 +181,17 @@ pub enum ProfileError {
     NameTooLong(usize),
     #[error("nickname has {0} digits, over the limit")]
     NameTooManyDigits(usize),
-    #[error("nickname contains a control character")]
-    NameControlChar,
+    #[error("nickname has a control or 4-byte character")]
+    NameBadChar,
     #[error("signature has {0} characters, over 50")]
     SignatureTooLong(usize),
-    #[error("signature contains a control character")]
-    SignatureControlChar,
+    #[error("signature has a control or 4-byte character")]
+    SignatureBadChar,
     #[error("birthday {month}/{day} is not a date")]
     BadBirthday { month: u32, day: u32 },
 }
-/// `NICKNAME_IS_EMPTY`, `NICKNAME_TOO_LONG`, `NICKNAME_TOO_MANY_DIGITS`, `NICKNAME_WORD_ILLEGAL`
-/// for a control character, `SIGNATURE_ILLEGAL` for both signature errors, `BIRTHDAY_FORMAT_ERROR`.
+/// `NICKNAME_IS_EMPTY`, `NICKNAME_TOO_LONG` (both too-long errors), `NICKNAME_TOO_MANY_DIGITS`,
+/// `NICKNAME_UTF8_ERROR` (both bad-char errors), `BIRTHDAY_FORMAT_ERROR`.
 impl ProfileError { pub fn retcode(&self) -> Retcode; }
 ```
 
@@ -195,22 +199,38 @@ impl ProfileError { pub fn retcode(&self) -> Retcode; }
 `Retcode` carries only the few its users need.
 
 Rules (agent unless cited): the nickname is checked trimmed, as the official
-`PlayerBasicComp::checkNickName` does: empty, then over `max_chars` characters, then over
-`max_digits` ASCII digits (official); the control-character check (agent) runs after the empty
-check. Characters are counted as `char`s; the 50 signature limit is Grasscutter's, since 7.2 data
-has no constant for it. The length and control-character checks
-always run, audit or not; a nickname or signature that passes them goes through `audit::submit`
-below, which sets it at once when no audit service is configured. A birthday can be set once
+`PlayerBasicComp::checkNickName` does: empty (`NICKNAME_IS_EMPTY`), then the official
+`Hk4eUtils::checkStrUtf8Len` with `max_chars`, then over `max_digits` ASCII digits
+(`NICKNAME_TOO_MANY_DIGITS`). `checkStrUtf8Len` walks the characters in order and stops at the
+first that fails: a code point at or below `0x1F` or a 4-byte UTF-8 sequence is
+`NICKNAME_UTF8_ERROR` (130), the character past `max_chars` is `NICKNAME_TOO_LONG` (131); so
+`DEL`, the C1 controls and zero-width or format characters pass, as they do officially. The
+signature is checked the same way, trimmed, as the official `onSetPlayerSignatureReq` does: an
+empty signature skips the check (it clears the signature), otherwise `checkStrUtf8Len` with the
+signature limit, answering the same 130 and 131 (official; `SIGNATURE_ILLEGAL` is only the word
+filter's answer, not built). The 50 signature limit is Grasscutter's, since 7.2 data has no
+constant for it. These checks always run, audit or not; a nickname or signature that passes them
+goes through `audit::submit` below, which sets it, trimmed, at once when no audit service is
+configured. `SetPlayerNameRsp.nick_name` is the stored nickname after a success and empty after a
+refusal; `SetPlayerSignatureRsp.signature` is the stored signature, empty only when the check
+refused the text (official handlers). A birthday can be set once
 (`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
 holds, 056 `avatar::by_id`) or an unlocked picture (`PROFILE_PICTURE_NOT_UNLOCKED`). Any profile
 change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+
+On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
+is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
+player-core's, not 055's.
 
 ### Nickname and signature audit (`audit.rs`)
 
 The official audit, copied (`PlayerBasicComp::onChangeNickName`,
 `PlayerSocialComp::onChangeSignature`, `Player::asyncNicknameSignatureAuditRequest`): with an
 audit service configured, a new nickname or signature waits for a verdict before it shows; without
-one it is set at once.
+one it is set at once. The official server also runs a remote word filter on renames, signatures
+and the born nickname, under its own switch (`is_word_filter_use_remote`, answering
+`NICKNAME_WORD_ILLEGAL` or `SIGNATURE_ILLEGAL`); that filter is not built (follow-up), only the
+audit is.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -260,9 +280,10 @@ pub enum AuditOutcome { Applied, Rejected, NotWaiting, Mismatch }
 
 Rules:
 
-- Audit off, `submit`: the request's text is set as sent, untrimmed, as the official
-  `onChangeNickName` calls `setNickName` with it, and `PlayerNicknameNotify` or
-  `PlayerSignatureNotify` is sent.
+- Audit off, `submit`: the text is set trimmed (the official `setNickName` and
+  `onChangeSignature` trim it) and `PlayerNicknameNotify` or `PlayerSignatureNotify` is sent. A
+  `Waiting` or `Failed` audit of that kind is cleared to `None` first (agent), so a late verdict
+  cannot replace the newer text.
 - Audit on, `submit`: the text is trimmed; equal to the current value (or, while `Waiting`, to the
   pending text) is `NICKNAME_NOT_CHANGED` or `SIGNATURE_NOT_CHANGED`; `submit_count` at the
   monthly limit is `NICKNAME_MONTHLY_LIMIT` or `SIGNATURE_MONTHLY_LIMIT`. Otherwise the count rises,
@@ -275,9 +296,12 @@ Rules:
   `None`. Without `pass`: the audit becomes `Failed` and the old text stays. Both send the audit
   data notify.
 - `auto_pass` runs on `Login` after the offline ops are applied (official
-  `Player::onLoginOfflineMsgDone`), as `on_result(.., pass: true)` for each expired `Waiting` audit.
-- Submit counts reset at the first daily boundary of a new calendar month (official
-  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), at the region's `DailyRules` offset.
+  `Player::onLoginOfflineMsgDone`), as `on_result(.., pass: true)` for each expired `Waiting` audit,
+  and does nothing with the audit off (official `checkAndAutoPassNicknameAudit`). It also runs at
+  each daily boundary (agent), so a player online past the auto pass time is not left waiting.
+- Submit counts reset at the first daily boundary of a later calendar month (official
+  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), at the region's `DailyRules` offset. An earlier
+  month (a clock set back) only rewinds the stored month (agent).
 - `PlayerNicknameAuditDataNotify` and `PlayerSignatureAuditDataNotify` carry `ContentAuditInfo {
   is_open: enabled, content, submit_count, audit_state, submit_limit }`.
 - `[game.audit]` keys: `url` (unset by default, so the audit is off), `timeout_ms` (5000),
@@ -287,13 +311,18 @@ Rules:
   `monthly_limit` and `auto_pass_hours` are operator switches with no default in the code; Open
   Shen's defaults are 5, 5 and 72 (agent), all configurable.
 
+A verdict is matched to the pending audit by its content, as the official
+`onNicknameAuditResult` does (see Open questions).
+
 The verdict reaches the player as the offline op `AuditResult { kind, content, pass }` (015),
 appended by 035's admin API, which the operator's moderation service or an operator calls: gRPC
 `RunOp` with `audit_result` under node `admin.player.audit`, or the CLI's `player audit-result
 <uid> (nickname|signature) <content> (pass|fail)`. 035 appends it through
 `R.multi.{part}.offline_op.add` to the partition that owns the uid. That is the official route
 (`PlayerOfflineMsgComp::procNicknameAuditResultOp`): the HTTP reply to the callout only
-acknowledges, so an offline or moved player still gets the verdict.
+acknowledges, so an offline or moved player still gets the verdict. As 015 says, the op's handler
+lives in the game binary, registered through `GameBuilder::offline_op`, and calls `on_result`;
+it is a 031/032 follow-up, not part of this crate.
 
 `SubmitAudit` is executed by the game (032) as an outbound HTTPS `POST` of JSON to
 `[game.audit] url` with `[game.audit] timeout_ms`, off the world task. The body mirrors the
@@ -304,8 +333,10 @@ failed call is logged and counted on 030's `/metrics`; the audit stays `Waiting`
 the auto pass.
 
 The born screen cannot wait for an offline verdict, since the client holds the screen until
-`SetPlayerBornDataRsp`. Its nickname takes the official `onSetPlayerBornDataReq` route instead:
-one call whose reply is the verdict, made only when an audit service is configured.
+`SetPlayerBornDataRsp`. Its nickname takes the shape of the official `onSetPlayerBornDataReq`
+route instead: one call whose reply is the verdict. Officially that call is the remote word
+filter's, under the word filter switch; here it is made to the audit service, only when one is
+configured (agent).
 
 ```rust
 /// The born nickname call 031 defers; `None` when `[game.audit] url` is unset.
@@ -387,17 +418,23 @@ that currency (the official `wait_sub_*`, a balance below zero after a charge-ba
 their notify when the debt changes.
 
 The props from `MaxSpringVolume` on in the enum follow Starlight (kitkat-multiverse)
-(`Source/Starlight.Game/Player/PlayerProps.cs`); their names are checked against the 7.2
-`PropType` before coding. `IsDiveable`, `MaxDiveStamina` and `CurPersistDiveStamina` are `Basic`
-(first login sets 1, 10000 and 10000, without which the client cannot dive; Starlight
-(kitkat-multiverse) defaults `IsDiveable` to 1 and its dive toggle sets the pair to 10000; dive
-stamina drain is not designed yet, so the current value stays at its max, agent). The spring, climate,
+(`Source/Starlight.Game/Player/PlayerProps.cs`). Every name and number was checked by hand
+against the `PropType` of Genshin-Reverse's 7.1 client metadata; no 7.2 `PropType` source is in
+the repository to pin them against, so the golden list in
+`prop_ids_match_the_client_prop_type_numbers` is that hand check, not an external pin.
+`IsDiveable`, `MaxDiveStamina` and `CurPersistDiveStamina` are `Basic`
+(first login sets 1 and the dive limit twice, without which the client cannot dive; Starlight
+(kitkat-multiverse) defaults `IsDiveable` to 1; the limit is `StaminaRules.dive`, the 7.2
+`CONST_VALUE_DIVE_STAMINA_LIMIT` 120, so 12000; dive stamina drain is not designed yet, so the
+current value stays at its max, agent). The spring, climate,
 `RoleCombatCoin` and `CurPhlogiston` props are `Feature` props with no writer yet, sent as 0.
 
 Bounds (`bounds`, after Starlight (kitkat-multiverse)): `PlayerLevel` 1 to 60, `WorldLevel` and
-`WorldLevelLimit` 0 to 8, `MpSettingType` 0 to 2, `Resin` 0 to 2000, `ForgePoint` 0 to 400000
+`WorldLevelLimit` 0 to 9 (the 7.2 `WorldLevelExcelConfigData` has levels 1 to 9),
+`MpSettingType` 0 to 2, `Resin` 0 to 2000, `ForgePoint` 0 to 400000
 (the 7.2 `CONST_VALUE_FORGE_POINT_DAY_LIMIT`, the value 068 refills to),
-`MaxStamina` 0 to 24000, `MaxDiveStamina` and `CurPersistDiveStamina` 0 to 10000,
+`MaxStamina` 0 to 24000, `MaxDiveStamina` and `CurPersistDiveStamina` 0 to 12000 (the dive
+limit; a test pins the bound to `StaminaRules::default().dive`),
 `MaxSpringVolume` 0 to 8500000, `SpringAutoUsePercent` 0 to 100. `set_prop` clamps to the bounds
 and caps a current value at its max (`CurPersistDiveStamina <= MaxDiveStamina`,
 `CurSpringVolume <= MaxSpringVolume`); lowering a max lowers its current. A `PropValue` on the
@@ -410,7 +447,9 @@ settle round and clears it. A value set back to what it was before the round sen
 `PlayerPropChangeReasonNotify` is sent for `PlayerExp` and `PlayerLevel`, with reason
 `PROP_CHANGE_PLAYER_ADD_EXP` or `PROP_CHANGE_LEVELUP`, as the official `tryLevelUp` does, and for
 `MaxStamina` with `PROP_CHANGE_CITY_LEVELUP` when a statue level raises it (Starlight
-(kitkat-multiverse) `PropsModule.cs`).
+(kitkat-multiverse) `PropsModule.cs`). The reason notify carries the stored (clamped) value and is
+queued on `PendingPropNotify`, so it goes out after the round's `PlayerPropNotify`: the official
+`addPersistStaminaLimit` sends the prop notify first, then the reason.
 
 ### Stamina
 
@@ -421,7 +460,7 @@ player-core only reads it, for `PlayerDataNotify`.
 
 The limit crosses as an event, not a component. player-core keeps it as `PlayerProp::MaxStamina`
 in `PlayerProps` (default `CONST_VALUE_STAMINA_LIMIT` 100, so 10000; read once into the world
-resource `StaminaRules { base, max }`, agent) and exposes
+resource `StaminaRules { base, max, dive }`, agent) and exposes
 `basic::add_stamina_limit(world, player, StaminaValue)`, capped at the stamina limit plus
 `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]` (240 points), for the statue offering feature. Every change,
 and once on `Spawned` so world-combat starts with the saved limit, emits
@@ -444,12 +483,12 @@ pub fn apply_exp(table: &Table<PlayerLevelRow>, level: u32, exp: u32, gain: u32,
 pub struct ExpStep {
     pub level: u32,
     pub exp: u32,
-    pub spilled: u32,
+    pub spilled: u64,
     /// The player was already at the max total exp before this gain.
     pub was_at_max: bool,
 }
 /// Pure: `floor(spilled / transformBaseCount)` times each `transformResults` entry.
-pub fn overflow_items(row: &OverflowTransformRow, spilled: u32) -> Vec<ItemCount>;
+pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount>;
 
 /// Pure: the level cap and world level the player is entitled to now.
 pub fn level_limits(locks: &[LevelLockRow], level: u32, finished: &dyn Fn(MainQuestId) -> bool)
@@ -474,7 +513,9 @@ Algorithm of `add_exp`:
 3. Spill is measured only against the max total exp, the sum of `exp` over levels 1 to 59 (the
    level 60 row's cumulative total, official `getPlayerMaxTotalExp`). Whatever puts the level's
    cumulative exp plus the stored exp above it is removed from the stored exp as `spilled`
-   (official `internalCheckAndModifyOverflowedExp`). At level 60 every gain is spilled.
+   (official `internalCheckAndModifyOverflowedExp`). At level 60 every gain is spilled. The walk
+   adds in `u64`, so a gain near `u32::MAX` spills whole instead of saturating (agent). A level
+   missing from the table stops the walk and keeps the exp stored, with a warning (agent).
 4. Spill is converted only when `was_at_max` holds and the reason is not `FORGE_RETURN`,
    `OVERFLOW_TRANSFORM` or itself a transform result; a gain that crosses the max loses its spill
    unconverted, as the official code does. The conversion is `overflow_items` over the
@@ -556,12 +597,13 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
 - First login: rows with `defaultState` are set to 1.
 - `Login` hook: `recheck_all`, so data added by a pack update opens states for old saves. The
   states it opens go into `OpenStateUpdateNotify` of the burst, not a change notify.
-- At runtime, newly opened states go out in one `OpenStateChangeNotify` per settle round and emit
-  `OpenStateChanged` each.
+- At runtime, each state set goes out in its own one-entry `OpenStateChangeNotify` and emits
+  `OpenStateChanged`, as the official `setOpenState` sends `notifyOpenStateData(key)` per set.
 - A row with no cond and no `defaultState` stays closed until something sets it.
 - `SetOpenStateReq { key, value }` is accepted only for rows with `allowClientOpen`, value 0 or 1
   (`OPEN_STATE_NOT_OPEN` otherwise), and only once the row's conds hold.
-- Never closed again, except `set(.., 0)` by a command.
+- Never closed again, except `set(.., 0)` by a command; the 0 entry stays in the map, as it does
+  officially.
 
 ### Resin (`resin.rs`)
 
@@ -649,13 +691,17 @@ check that crossed a boundary inserts the runtime marker `FirstLoginToday`, whic
 `PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
 `ServerTimeNotify`.
 
+A saved `last_boundary` after the current boundary (the clock was set back) is pulled back to the
+current boundary with a warning and no refresh, and the audit month rewinds with it (agent);
+otherwise resets would stop until the clock caught up.
+
 ### Guids and born data
 
 ```rust
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuidSeq(u32);
-/// `(uid << 32) | seq`, seq starting at 1; panics never, wraps are an `error!` and reuse nothing.
-pub fn next_guid(world: &mut World, player: Entity) -> Guid;
+/// `(uid << 32) | seq`, seq starting at 1; `None` (and an `error!`) once seq `u32::MAX` is used.
+pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid>;
 
 /// One of the two traveler ids, then the local nickname checks; reads only.
 pub fn check_born_data(world: &World, player: Entity, avatar_id: AvatarId, nickname: &str)
@@ -833,13 +879,14 @@ fn build(r: &mut Registrar) {
 ```
 
 `basic::register` adds `init_world` (inserts `CondTable`, then each of `ResinRules`,
-`DailyRules`, `NameLimits`, `StaminaRules` and `AuditRules` only when the world has none: 030's world preset
+`DailyRules`, `NameLimits`, `StaminaRules`, `DefaultNameCard` and `AuditRules` only when the
+world has none: 030's world preset
 inserts the config-backed ones before any `init_world` runs, so the defaults here fill only a
-world built without the preset, as in tests), the
-`AuditResult` offline op handler, the `BASIC` entry, the
+world built without the preset, as in tests), the `BASIC` entry, the
 react system for prop notifies, hooks `Spawned` (rebuild shared components, emit
 `StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`recheck_all`, the level
-walk with no gain, `audit::auto_pass`), and the handlers listed under Packets.
+walk with no gain, `audit::auto_pass`, the default name card), and the handlers listed under
+Packets. The `AuditResult` offline op handler is the game binary's (015).
 
 `basic::notify_all(world, player)` is called by 031 as part of the data burst, and sends in this
 order, the official `Player::notifyAllData` then `PlayerBasicComp::notifyAllData` order:
@@ -868,7 +915,6 @@ message BasicCompBin {
   uint64 player_time_ms = 7;
   uint32 guid_seq = 8;
   repeated uint32 pending_level_rewards = 9;
-  fixed64 world_level_adjust_cd_ms = 10;
   fixed64 register_time_ms = 11;
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
@@ -894,8 +940,9 @@ ProfileSummary { nickname, level }` is what 031 reads.
 
 Publishes `PlayerEvent` (mechanism 1, same-side and leaf subscribers directly; 032 routes
 `PauseChanged` to world-scene and `StaminaLimitChanged` to world-combat). Defines the shared intents
-above, `SubmitAudit` among them (mechanism 2, executed by 032). Applies the `AuditResult` offline
-op (015). Writes shared components `PlayerLevel`, `WorldLevel`,
+above, `SubmitAudit` among them (mechanism 2, executed by 032). Its `AuditResult` offline op (015)
+is applied by the game binary's handler calling `audit::on_result`.
+Writes shared components `PlayerLevel`, `WorldLevel`,
 `PlayerCard`; reads `Stamina` (mechanism 3). The stamina limit crosses as `StaminaLimitChanged`
 (mechanism 1). Reads 057's `WorldFacts` (mechanism 6).
 Consumes nothing from the world directly.
@@ -908,7 +955,9 @@ Handled here with `on_request` (all touch only player-core):
 `AdjustWorldLevelReq`, `BuyResinReq`, `PlayerSetPauseReq`; `SetPlayerNameReq` and
 `SetPlayerSignatureReq` go through `audit::submit`. `SetPlayerPropReq`
 answers `Retcode::FAIL` and changes nothing (agent: the client may not set server props).
-`SetPlayerBornDataReq` is 031's; `ChangeGameTimeReq` is 039's.
+`SetPlayerBornDataReq` is 031's; `ChangeGameTimeReq` is 039's. `GetAllUnlockNameCardReq` has no
+7.2 command id (the maintainer-supplied 7.2 version dump has only `GetAllUnlockNameCardRsp`); its
+handler is kept, harmless, for clients that still send it.
 
 Sent: `PlayerDataNotify`, `PlayerPropNotify`, `PlayerPropChangeReasonNotify`,
 `PlayerNicknameAuditDataNotify`, `PlayerSignatureAuditDataNotify`, `PlayerNicknameNotify`,
@@ -917,8 +966,9 @@ Sent: `PlayerDataNotify`, `PlayerPropNotify`, `PlayerPropChangeReasonNotify`,
 `ResinChangeNotify`, `PlayerTimeNotify`, `ProfilePictureChangeNotify`,
 `UnlockNameCardNotify`, `ServerTimeNotify` (on login and after a daily refresh).
 
-Orderings (agent, to verify): on a level up, `PlayerPropChangeReasonNotify`, then the batched
-`PlayerPropNotify`, then `OpenStateChangeNotify`, then the request's response. Every notify of a
+Orderings (agent, to verify): on a level up, the batched `PlayerPropNotify`, then
+`PlayerPropChangeReasonNotify` (official: the prop notify precedes its reason), then
+`OpenStateChangeNotify`, then the request's response. Every notify of a
 request precedes its response (020).
 
 ## Data
@@ -936,6 +986,7 @@ fields unless marked:
   param2 }`. 154 of 710 rows have conds; two obfuscated keys are not read.
 - `ConstValueExcelConfigData`, as a `name -> Vec<String>` lookup (017 assumed `ConstValues`):
   `CONST_VALUE_RESIN_PARAM`, `CONST_VALUE_STAMINA_LIMIT`, `CONST_VALUE_EXTRA_STAMINA_LIMIT`,
+  `CONST_VALUE_DIVE_STAMINA_LIMIT`, `CONST_VALUE_DEFAULT_NAME_CARD_ID`,
   `CONST_VALUE_NICKNAME_MAX_LENGTH`, `CONST_VALUE_WORLD_LEVEL_ADJUST`,
   `CONST_VALUE_INIT_TEAM_AVATAR`; `CONST_VALUE_FORGE_POINT_DAY_LIMIT` only in the bound test.
 - `ProfilePictureExcelConfigData`: `id`, `unlockParam`; the unlock type field is obfuscated
@@ -954,7 +1005,14 @@ Unit tests, in the file they cover:
 - `profile.rs`: `a_nickname_of_fourteen_characters_is_accepted_and_fifteen_is_rejected`,
   `an_empty_nickname_is_rejected_with_nickname_is_empty`,
   `february_twenty_ninth_is_a_valid_birthday_and_april_thirty_first_is_not`,
-  `a_birthday_cannot_be_set_twice`, `a_head_image_needs_an_owned_avatar_or_unlocked_picture`.
+  `a_birthday_cannot_be_set_twice`, `a_head_image_needs_an_owned_avatar_or_unlocked_picture`,
+  `control_and_four_byte_characters_are_refused_with_nickname_utf8_error`,
+  `the_first_failing_character_decides_between_too_long_and_utf8_error`,
+  `a_signature_is_checked_trimmed_and_too_long_is_nickname_too_long`,
+  `the_name_reply_carries_the_current_nickname_only_on_success`,
+  `the_signature_reply_carries_the_current_signature_unless_the_text_is_refused`,
+  `login_unlocks_and_wears_the_default_name_card`, `login_keeps_a_worn_name_card`,
+  `the_default_name_card_is_read_from_the_7_2_const_values`.
 - `audit.rs`: `with_no_audit_service_a_nickname_is_set_at_once`,
   `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`,
   `an_unchanged_nickname_is_refused_with_nickname_not_changed`,
@@ -965,7 +1023,8 @@ Unit tests, in the file they cover:
   `submit_counts_reset_in_a_new_month`, `a_long_nickname_is_refused_before_any_audit`,
   `born_audit_is_none_without_an_audit_service`,
   `born_verdict_passes_actions_zero_and_four_and_refuses_the_rest_as_word_illegal`,
-  `a_failed_born_audit_call_passes_as_unchecked`.
+  `a_failed_born_audit_call_passes_as_unchecked`,
+  `a_text_set_with_the_audit_off_drops_a_pending_audit`, `nothing_auto_passes_with_the_audit_off`.
 - `props.rs`: `prop_ids_match_the_client_prop_type_numbers` (golden list),
   `setting_a_prop_twice_in_one_round_sends_one_notify_with_the_last_value`,
   `a_prop_set_back_to_its_old_value_sends_nothing`,
@@ -974,11 +1033,14 @@ Unit tests, in the file they cover:
   `the_forge_point_bound_is_the_7_2_forge_point_day_limit`,
   `lowering_a_max_lowers_its_current`, `first_login_makes_the_player_able_to_dive`,
   `the_stamina_limit_is_emitted_on_spawn_and_on_each_change`,
-  `add_stamina_limit_stops_at_the_extra_limit`.
+  `add_stamina_limit_stops_at_the_extra_limit`, `the_stamina_reason_reports_the_clamped_limit`,
+  `world_level_reaches_the_7_2_world_level_nine`, `stamina_rules_read_the_7_2_const_values`,
+  `the_dive_stamina_bound_is_the_7_2_dive_stamina_limit`.
 - `level.rs`: `apply_exp_crosses_each_threshold_of_the_7_2_table` (375, 500, 625 at levels 1
   to 3), `exp_at_a_quest_locked_cap_is_all_kept_past_the_next_level`,
   `exp_kept_at_a_cap_levels_up_when_the_cap_lifts`, `exp_at_level_sixty_is_all_spilled`,
-  `a_gain_that_crosses_the_max_total_loses_its_spill`,
+  `a_gain_that_crosses_the_max_total_loses_its_spill`, `a_gain_near_u32_max_is_spilled_whole`,
+  `a_gap_in_the_table_stops_the_walk_and_keeps_the_exp`,
   `spill_at_the_max_converts_at_ten_mora_per_exp`, `a_forge_return_spill_is_not_converted`,
   `a_transform_result_never_transforms_again`, `level_limits_need_both_the_level_and_the_quest`,
   `world_level_follows_the_highest_lock_row_reached`,
@@ -997,8 +1059,12 @@ Unit tests, in the file they cover:
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
 - `daily.rs`: `next_boundary_is_four_in_the_morning_at_the_configured_offset`,
   `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`,
-  `a_login_on_the_same_day_crosses_nothing`.
-- `guid.rs`: `guids_carry_the_uid_in_the_high_word_and_increase`.
+  `a_login_on_the_same_day_crosses_nothing`,
+  `a_last_boundary_in_the_future_is_pulled_back_without_a_refresh`,
+  `a_login_in_a_new_month_resets_the_submit_counts`,
+  `a_waiting_audit_auto_passes_at_a_boundary_while_online`.
+- `guid.rs`: `guids_carry_the_uid_in_the_high_word_and_increase`,
+  `the_last_seq_is_handed_out_once_and_then_none`.
 - `persist.rs`: `basic_comp_bin_encodes_to_the_golden_bytes`,
   `an_empty_blob_loads_first_login_defaults`, `a_basic_save_round_trips_every_field`.
 - `born.rs`: `born_data_accepts_only_the_two_traveler_ids`,
@@ -1088,7 +1154,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 
 ## Open questions
 
-None.
+- A verdict is matched to the pending audit by its content only (official). A text submitted,
+  replaced, then submitted again takes a verdict meant for its first submission. Matching by a
+  submission sequence needs a sequence in `SubmitAudit`, in 015's `AuditResult` op and in 032's
+  request body, and a saved counter; none of those plans has it. Keep content matching, or add the
+  sequence across 015, 032, 035 and this plan?
 
 ## Progress
 
@@ -1122,3 +1192,20 @@ None.
   to locate it through (3.4 has no world level 9); the cap rule itself reads only named fields
   (`playerLevelUpperLimit`). In-game checks recorded unticked in `src/basic/INDEX.md`. Gate
   passes.
+- [11-18-2026] (review fixes) Review findings fixed, test-first, inside the crate only. Checked
+  against hk4e-sources before changing code: names and signatures are stored trimmed, audit or not
+  (the earlier "untrimmed" deviation was wrong); the checks are the official `checkStrUtf8Len`
+  (`NICKNAME_UTF8_ERROR` for a code point at or below `0x1F` or a 4-byte character, first failing
+  character wins, `NICKNAME_TOO_LONG` for both fields); zero-width and format characters pass
+  officially and still pass here; `auto_pass` does nothing with the audit off; the default name
+  card is unlocked and worn at login; replies carry the stored text; `PlayerPropNotify` precedes
+  its reason notify; open states notify once per set and keep 0 entries, so the per-round batch
+  this plan described was dropped from the design and the code kept. Agent fixes: a direct set
+  clears a pending audit; auto pass also at each daily boundary; a backwards month only rewinds; a
+  future daily boundary is pulled back with a warning; `next_guid` returns `None` after the last
+  seq; the exp walk is `u64` and a table gap keeps the exp; world level bound 9; dive stamina from
+  `CONST_VALUE_DIVE_STAMINA_LIMIT` (12000); `world_level_adjust_cd_ms` dropped from the unmerged
+  schema (prop 10040 holds it). Still not built: the `AuditResult` offline op handler (game binary,
+  015; a 031/032 follow-up), the remote word filter, and
+  `the_forge_point_bound_is_the_7_2_forge_point_day_limit` (listed under Tests, not written: the
+  bound is a literal and no test reads the 7.2 const yet). Submission matching is an open question.
