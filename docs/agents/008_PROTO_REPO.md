@@ -541,7 +541,8 @@ folder `scripts/v72/` reads: one file per base file, named like it. A top-level 
 base file that defines its name; a type no base file names joins the file of the first sorted
 message that refers to it, transitively; a type nothing sorted reaches is left out and counted,
 as upstream leaves it out. Each type keeps its source text, `// CmdId: N` and nested `CmdId`
-included. Deviations (agent): the groups are base's files instead of upstream's hand-kept
+included. It clears the folder's `*.proto` first, naming each, and refuses a folder git tracks
+files in. Deviations (agent): the groups are base's files instead of upstream's hand-kept
 `defs.json`, which base's files were sorted by; define types stay in, since `scripts/v72/`
 correlates them; imports, the cycle breaking that keeps them acyclic and the `mask.json` masks
 are left out, since `scripts/v72/` resolves types across the folder and carries masks itself.
@@ -565,10 +566,14 @@ key already holds a name, when the value is a base message another key already h
 value is a field or oneof name another key of the same label already holds. Labels are read from
 the dump: singular, repeated, map or oneof. The 7.2 client obfuscates a member name the same way
 wherever it sits, and the dump names a repeated or map field after its codec, so a name stands for
-one key per label (no key of the 7.2 dump is used under two labels); upstream has no such rule.
-Each binding carries upstream's confidence: `CERTAIN`, or `CORROBORATED` for `soleReference`. A
-key's name, or a base message or labelled name another key holds, changes hands only to a strictly
-more confident claim, so among the certain analyzers first write wins.
+one key per label; upstream has no such rule. No key of the 7.2 dump is used under two labels;
+Starlight-Protocol's V70 dump has 30 such keys, and a key under two labels gets no label, so the
+rule skips it. Each binding carries upstream's confidence: the dump's own names above all,
+`CERTAIN`, or `CORROBORATED` for `uniqueScalarField` and `soleReference`. A key's name, or a base
+message another key holds, changes hands only to a strictly more confident claim, so first write
+wins between equal claims there. Two keys of one label claiming one name equally sure lose it
+both, whichever came first, and no later claim of that name at that tier or below binds it; a more
+confident claim still can. A dump name is never taken away.
 
 Analyzers (`analyzers/`), in upstream's order. One pass runs each over the names still obfuscated;
 passes repeat until one adds nothing, then a quiescent pass lets the shape matcher run, and the
@@ -576,7 +581,7 @@ loop goes round again if it named anything.
 
 | Analyzer | Needs | Names |
 |---|---|---|
-| `uniqueField` | message named | a field alone in its wire type (outside oneofs), or alone in its full type once the type is named, on both sides; known-name oneof fields name their type |
+| `uniqueField` | message named | a field alone in its wire type (outside oneofs), or alone in its full type once the type is named, on both sides; a field whose name is known or given in clear names its type after the base field of that name, when both repeat, sit in a oneof, are maps and hold an enum or a message alike |
 | `uniqueMap` | message named | the only map on both sides; maps of equal hash; then maps of equal shape ignoring numbers |
 | `incremental` | define message named | every field by number |
 | `givenOneOfs` | | a message, its oneof and the oneof's fields from the oneof's given field names and types, the best-scoring claimant per base message |
@@ -588,18 +593,22 @@ loop goes round again if it named anything.
 | `exactMatch` | | a message by its numbered field hash (guarded by reference counts and diversity), a one-field message by its named type, and in the quiescent pass by its unnumbered shape |
 | `nestedEnums` | | a nested enum by its value spellings, then its parent by repeated field count |
 | `inferredOneOfs` | quiescent pass | an unnamed oneof type from its given label, by the label-to-type rule at least two named entries of the same oneof agree on and fewer contradict; in a second sweep, a family of five or more unanchored labels sharing a first or last word, taken as is; a longer free base message that spells the name out wins |
-| `uniqueScalarField` | message named, equal field counts | a scalar alone in its wire type and label on both sides |
+| `uniqueScalarField` | message named, equal field counts | at `CORROBORATED`, a scalar alone in its wire type and label on both sides |
 | `soleReference` | | from the reference graph, at `CORROBORATED`: down, the one type a named message alone mentions, once struck-off agreed pairs leave one on each side; up, the unnamed message that alone mentions a named type, when the base message alone mentioning its counterpart is free, every such pair points at it and no other message reaches it in the same pass; both bind the mentioning field when its label, oneof and map shape agree and its base name is no placeholder |
 
 Deviations from upstream (agent):
 
-- Two confidence tiers are kept, `CERTAIN` and `CORROBORATED` (human: port the sole reference
-  and inferred oneof matchers, Open questions 1); `Derived` and `Heuristic` belonged to the
-  binary matchers left out below.
+- Two confidence tiers are kept, `CERTAIN` and `CORROBORATED` (human, 11-17-2026: port the sole
+  reference and inferred oneof matchers now); `Derived` and `Heuristic` belonged to the binary
+  matchers left out below.
 - Not ported: the field fingerprint matcher and the call graph tie-break in `nestedEnums` read
   signals recovered from the client binary, which a dump does not carry (a tie takes the first
   candidate, upstream's own fallback); the validation log.
-- The same-label refusal is new, from the 7.2 client (above).
+- The same-label refusal is new, from the 7.2 client (above), and so is dropping both keys of an
+  equally sure same-label conflict (agent): first write would let analyzer order pick the
+  survivor.
+- `uniqueField` names a type from a known or clear field name only when the two fields have one
+  shape (agent); upstream binds the type of any base field of that name.
 - Define messages come from `define.proto` only. Upstream takes every base file whose name
   contains `define`, which held while its base had one; here that would take `define_base.proto`,
   which 009_PROTO_V72 made for the types 7.2 numbers differently, and pair their fields by number.
@@ -614,15 +623,21 @@ Tests (`compare/compare.test.ts`, bun, inline fixtures of a few messages each, o
 analyzer with a case that names and a case that refuses; plus the translation rules, the TOML
 round trip, the import contradiction check and the deobfuscated rewrite). The binding rules gain
 a same-label refusal, a repeated and a singular key sharing a name, a certain claim replacing a
-corroborated name and taking a base message from a corroborated holder, and a corroborated claim
-leaving a certain name. `soleReference`: names a privately owned type and its field downwards,
-names the parent upwards, refuses a placeholder mention, and refuses two messages reaching one
-base parent. `inferredOneOfs`: names an entry by a rule two anchors agree on, names nothing
-outside the quiescent pass or with one anchor, guesses a five-label family that shares a word, and
-prefers a longer free base message spelling the name out. `sort`: puts a type in its base file,
-pulls a referenced unnamed type into its referrer's file, and leaves out and counts a type nothing
-reaches. The facade's
-`tests/versions.rs` parses every manifest version's `name_translation.toml` with `toml`.
+corroborated name and taking a base message from a corroborated holder, a corroborated claim
+leaving a certain name, two equally sure same-label claims losing the name in either order, a
+certain claim taking a name two corroborated claims contested, and a dump name kept against a
+certain claim. `dumpLabels` leaves out a key under two labels. `uniqueField` names no type from a
+clear label whose base field has another shape; `uniqueScalarField` binds at `CORROBORATED`.
+`soleReference`: names a privately owned type and its field downwards, strikes off agreed pairs
+among several owned types, names the parent upwards, refuses a placeholder mention, a repeated or
+map mismatch and two messages reaching one base parent; a full `compare` run lets a certain claim
+in a later pass take a base message it guessed. `inferredOneOfs`: names an entry by a rule two
+anchors agree on, names nothing outside the quiescent pass or with one anchor, guesses a
+five-label family that shares a word, and prefers a longer free base message spelling the name
+out. `sort`: puts a type in its base file, pulls a referenced unnamed type into its referrer's
+file, leaves out and counts a type nothing reaches, keeps a `CmdId` comment a blank line above
+its message and a brace on the next line, and refuses an `--out` holding tracked files. The
+facade's `tests/versions.rs` parses every manifest version's `name_translation.toml` with `toml`.
 
 Wiring: `package.json` gains `compare`; the scripts CI job already runs `bun test` over them and
 gains `bun run compare check`, which parses every `vNN/name_translation.toml` the manifest lists
@@ -816,7 +831,10 @@ In-game checks:
 - [x] Wire `compare` into `package.json` and CI; document it in `README.md`.
 - [x] Port the sole reference and inferred oneof matchers with the `CERTAIN` and `CORROBORATED`
   tiers, and the sorting step as `sort`, test first; regenerate `v72/name_translation.toml`.
-- [x] Check the 12 compared names that differed from upstream's output against the 7.2 client.
+- [x] Check the 12 compared names that differed from upstream's output against the 7.2 client,
+  as far as static evidence allows: only the maintainer-supplied 7.2 version dump could be read,
+  which settles five; seven stay unresolved until a source spells the 7.2 names (progress,
+  11-17-2026 22:22:17).
 - [ ] After 009_PROTO_V72 lands: set `default = ["v72"]`, run the in-game checks above.
 
 ## Open questions
@@ -825,8 +843,8 @@ In-game checks:
    history on Open Shen's `main` as `feat(proto): pin the protocol commits that ...` (or `fix`),
    and `commits.md` says the history wins. Which one? Until answered, pointer commits follow the
    history.
-2. Checked against the 7.2 client, base spells three things the comparer then copies. The client
-   gives `HomePictureFrameInfo`'s field (3.4's `picture_id`) and `ProfilePicture` field 3 two
+2. Checked against the maintainer-supplied 7.2 version dump, base spells three things the
+   comparer then copies. The dump gives `HomePictureFrameInfo`'s field (3.4's `picture_id`) and `ProfilePicture` field 3 two
    different keys, so base's `ProfilePicture.picture_id` is not the client's name, and its real
    name is unknown (upstream and AstaPS guess `profile_picture_id`, `frame_id` likewise).
    `AllShareCDDataNotify`'s 7.2 map value holds a repeated message and a `uint32`, the shape of
@@ -834,6 +852,24 @@ In-game checks:
    twice (`UgcTeamInfo`, `UgcTeam`, `EnterUgcDungeon` and `UgcDungeonCandidateTeamInfo`,
    `UgcDungeonBrief`, `EnterUgcDungeonType`). Change base? Recommended: retype the share cd map
    value, since the shape is the client's, and leave the names until a source settles them.
+3. Should names `inferredOneOfs` builds from a oneof label bind below `CERTAIN`? 16 of the 50
+   compared names that differ from upstream's output are such `XxxInfo` names where upstream has
+   `XxxSettleInfo` (`CookGameInfo` for `CookGameSettleInfo`, `CatcafeInfo`, `FruitPickInfo`, ...),
+   and they are likely wrong: base lacks the `XxxSettleInfo` messages, so the label rule builds a
+   name base never had, and at `CERTAIN` no later claim can correct it. Recommended: bind a built
+   name that is not a base message at `CORROBORATED`, and one base defines at `CERTAIN` as now.
+   Alternative: keep `CERTAIN` and add the missing `XxxSettleInfo` messages to base, which lets
+   `reconcile` pick them.
+4. Should two equally sure same-label claims keep losing the name both? On the 7.2 dump seven
+   names are contested at `CERTAIN` (`reason`, `value` as a field and as a oneof, `born_pos`,
+   `card_list`, `route_points`, `extra_item_list`), which drops 7 names the first claim held and
+   30 that followed from them, most of the `GCGSkillPreview` family; upstream's output agrees
+   with 7 of the 37. Upstream gives both keys one name in four of the seven, so it is no evidence
+   there; in the other two it backs the first claim (`DJCELAIEOLN` is its `stop_reason`,
+   `MHEBAHMLDON` its `extral_item_list`). Recommended: keep dropping both, since a name two
+   certain matchers dispute is not certain. Alternative: break the tie by upstream's analyzer
+   order, the earlier analyzer winning and one analyzer's own conflicts dropping both, which keeps
+   `reason`, `card_list`, `route_points` and `extra_item_list` on their first holders.
 
 ## Progress
 
@@ -955,7 +991,7 @@ In-game checks:
 - [11-17-2026] (22:16:27) Comparer answers (human: port the sole reference and inferred oneof
   matchers and the sorting step now; check the 12 differing names against the 7.2 client; the
   scripts' structure stays). `soleReference` and `inferredOneOfs` are ported with the
-  `CERTAIN` and `CORROBORATED` tiers, `sort` ports the sorting step, all test first (13 new bun
+  `CERTAIN` and `CORROBORATED` tiers, `sort` ports the sorting step, all test first (14 new bun
   tests seen failing against stubs). Two comparer bugs found on the way, each test first:
   `uniqueField`'s oneof branch never fired, since it took only translated field names and the
   dump gives oneof labels in clear, so `inferredOneOfs` invented `ClientGadget` where base has
@@ -963,24 +999,67 @@ In-game checks:
   client never does within a label (the same-label rule above). Regenerated `v72`: 3959 compared
   names (was 3125); against upstream's output 3590 agree, 51 differ, 318 are only here and 271
   only upstream (was 1044). Of the 51, 16 are `XxxInfo` names `inferredOneOfs` builds from a
-  oneof label where upstream's base had an `XxxSettleInfo`, which ours lacks. On
+  oneof label where upstream's base had an `XxxSettleInfo`, which ours lacks; they are likely
+  wrong (Open questions 3). On
   Starlight-Protocol's V70 dump: 404 of upstream's 412, all equal, plus 17 (was 223 and 10).
   `v72/proto/` regenerated from the maintainer-supplied 7.2 version dump writes no diff,
   `names.toml` gains nothing, and the lock is unchanged. `sort` on the regenerated dump writes 63
   files with 3157 types and leaves out 6710, and `scripts/v72/` reads them until an override
   keyed to the maintainer dump's own names stops it, as expected of a dump named by another
-  base.
-- The 12 names, against the 7.2 dump (the client's metadata: keys, labels, shapes, enum values
-  and oneof labels in clear; its string literals are unavailable in 7.2, and its `dump.cs` was not
-  on this machine). One name is one key per label in the client, which settles four. Ours is
-  right for `PNPIBJGDAMD` `shape`: `ObstacleInfo`'s only `ShapeType` field has the same key.
-  `EGEBHCGPOJO` agrees with upstream since 16:20:12. Ours was wrong for `DJCELAIEOLN`: `reason` is
-  `BBAODGPBJLN`, a key in dozens of messages 3.4 calls `reason`; the same-label rule now leaves
-  it unnamed. Ours is wrong, from base, for `FODLKJPGPHO` `picture_id` and `PEKPHDNJNHE`
-  `ShareCDInfo` (Open questions 2). Unresolved, since the client cannot spell them:
-  `BFCCFGHNPML` (the client gives the request's and the response's lists different keys, and base
-  has only the response's), `CEIAJCNCHAA` and `DPPMOIMHGFP` (base models them twice),
-  `DBHDPLNDIBM` and `KIFPOBNPMNI` (`CHANGE_HP_DEBTS_` values fit either name, 3.4 drops a
-  `Reason` suffix from its values 14 times of 19), `DMENPKCICPH` and `LPHBCLBCEJG`. Side effect of
-  the rule: base spells `PlayerCookRsp`'s 3.4 `extral_item_list` as `extra_item_list`, so it
-  takes that name and `AvatarExpeditionItemData`'s list stays unnamed.
+  base. The pointer bump also carries 63c9b66, another agent's v70 `ticket` rename.
+- [11-17-2026] (22:22:17) The 12 names, checked against the maintainer-supplied 7.2 version dump
+  only: the 7.2 client's metadata could not be read and no IL2CPP type dump of the 7.2 client
+  exists on this machine, so the evidence is what the dump carries (keys, labels, field types and
+  numbers, enum values, oneof labels in clear, and the names it came with). The rule that one name
+  is one key per label settles four. `PNPIBJGDAMD` is `shape`, as ours says: the key is
+  `ObstacleInfo`'s only `ShapeType` field, which 3.4 calls `shape`. `EGEBHCGPOJO` is
+  `unlocked_skill_depot_id_list`, one key in `AvatarInfo`, `SceneAvatarInfo` and
+  `AvatarSkillDepotChangeNotify`, which base took on at 16:20:12. `DJCELAIEOLN` is not `reason`,
+  which `BBAODGPBJLN` holds in dozens of messages 3.4 calls `reason`. `FODLKJPGPHO` is not
+  `picture_id`, which `HomePictureFrameInfo` holds under another key, so base's
+  `ProfilePicture.picture_id` is wrong (Open questions 2). A fifth is settled by shape:
+  `PEKPHDNJNHE`, the map value of `AllShareCDDataNotify`, holds a repeated message and a `uint32`,
+  base `ShareCDBriefInfo`'s shape, so base's `ShareCDInfo` is wrong there (Open questions 2).
+  Seven stay unresolved, since the dump cannot spell them: `BFCCFGHNPML` (the dump gives the
+  request's and the response's lists different keys, and base has only the response's),
+  `CEIAJCNCHAA` and `DPPMOIMHGFP` (base models them twice), `DBHDPLNDIBM` and `KIFPOBNPMNI`
+  (`CHANGE_HP_DEBTS_` values fit either name, 3.4 drops a `Reason` suffix from its values 14
+  times of 19), `DMENPKCICPH` and `LPHBCLBCEJG`. `DMENPKCICPH` is `ProfilePicture` field 4: no
+  other key of the dump holds `frame_id` or `profile_frame_id`, both names are guesses, and field
+  3 shows base's `ProfilePicture` names are not the client's, so ours is likely wrong too.
+  `LPHBCLBCEJG` is the type of `GalleryStartNotify`'s oneof entry `electrohercules_start_param`:
+  base has two types of that one-field shape, `GalleryElectroherculesBattleStartParam`, which
+  base's `GalleryStartNotify` uses and Starlight-Protocol's V70 output names too, and the unused
+  `ElectroherculesStartParam`; the 7.2 type name is obfuscated, so ours follows base's reference
+  and upstream's 7.2 output picks the twin, and neither is checked. Settling the seven needs a
+  source that spells the 7.2 names. Side effect of the rule: base spells `PlayerCookRsp`'s 3.4
+  `extral_item_list` as `extra_item_list`, so its key and `AvatarExpeditionItemData`'s both claim
+  that name; here the first claim kept it (changed at 22:51:41).
+- [11-17-2026] (22:51:41) Review fixes, each test first (11 new bun tests, 119 in all; the
+  three that pin existing behaviour, strike-off among several owned types, a repeated or map
+  mention mismatch and a later certain claim in a full run, passed before any change).
+  `uniqueScalarField` binds at `CORROBORATED`, as upstream's does. Two keys of one label claiming
+  one name equally sure now both lose it in either order, and a dump name is never taken away.
+  `dumpLabels` leaves a key under two labels unlabelled instead of keeping its last label. The
+  type `uniqueField` names from a known or clear field name needs both fields to have one shape.
+  `sort` keeps a `// CmdId` comment a blank line above its message and a message whose brace
+  opens on the next line, names each file it clears and refuses an `--out` holding tracked files.
+  The port's fix table gains v70's `gate_ticket` to `ticket` rename, which 63c9b66 made by hand
+  in `v70/proto/`, so a re-run reproduces the committed `cmd_player.proto`; the port as a whole
+  stops earlier, on two hand list entries (`SceneEntityAiInfo.ai_threat_map`,
+  `SceneMonsterInfo.attack_target_id`) no base-role field matches since 009, reported and not
+  fixed here. `v70/name_translation.toml` keeps 63c9b66's hand edit, which `import` would undo.
+- Regenerated `v72` from the maintainer-supplied 7.2 version dump: 3922 compared names (was
+  3959), none new. All 37 lost come from dropping both keys of a contest (Open questions 4); the
+  shape check and `uniqueScalarField`'s tier change nothing on this dump. Against upstream's
+  output 3583 agree (was 3590), 50 differ (`MHEBAHMLDON` left), 289 are only here (318) and 279
+  only upstream (271). On Starlight-Protocol's V70 dump: 403 of upstream's 412, all equal, plus
+  18 (was 404 and 17). `v72/proto/` regenerated writes no diff and the lock is unchanged. `sort`
+  on the regenerated dump writes 63 files and leaves out 6727 types, and `scripts/v72/` reading
+  them stops at the `SkipPlayerGameTimeReq` override, as the README now says. Of the 50 that
+  differ, the 16 label-built `XxxInfo` names (`LoliJumpInfo`, `CookGameInfo`,
+  `BirdBallClientInfo`, `FloatToyInfo`, `LanternRiteV6DanmakuInfo`, `BirdBallInfo`,
+  `FilmfestShootingInfo`, `NatlanDrillCollectInfo`, `FairyTalesFlyppyHatInfo`,
+  `GreatFestivalV2SheetRestoreInfo`, `CatcafeInfo`, `AquariumSellInfo`, `CeremonyDoodleInfo`,
+  `DreamSwitchingInfo`, `FruitPickInfo`, `HolidayResortAdventureInfo`) are likely wrong (Open
+  questions 3).
