@@ -23,6 +23,8 @@ region answer with its signed gate ticket.
   - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (built-in 7.2 revisions only), log in; the
     client does not start a resource download and enters the world. If it does, record which
     fields it asked for.
+    Run 2026-11-18: it does. It fetched `/output_49291486/client_silence/General/AssetBundles/
+    data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
   - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
     log in; the client shows the maintenance dialog with the configured message and times. Add
     your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the

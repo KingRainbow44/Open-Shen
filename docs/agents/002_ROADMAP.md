@@ -149,3 +149,8 @@ the registration hook on the game builder), `051_WORLD_PLAY`,
 ## Progress
 
 Agents append dated progress lines here, newest last, in the format `docs/agents/README.md` gives.
+
+- [11-18-2026] (16:50:27) M1 exit seen in-game on the all-in-one with the patched 7.2 client: a
+  fresh account logs in by password, finishes the born screen, walks the open world, logs out, and
+  after a full server restart logs back in where it stood. `/metrics` answers with the game's
+  player gauge at 1. Needed an all-zero `[[dispatch.hotfix]]` entry, see 025.

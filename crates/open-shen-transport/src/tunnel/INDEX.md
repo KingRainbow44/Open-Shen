@@ -17,7 +17,7 @@ and carried inside TLS on `tcp:` endpoints.
     tunnel to the game.
   - [ ] **In-game:** log in two clients on two accounts through the same gate to the same game;
     both avatars spawn and the gate log still shows one tunnel.
-  - [ ] **In-game:** run the all-in-one binary (`listen = "mem"`), log in and walk; the avatar
+  - [x] **In-game:** run the all-in-one binary (`listen = "mem"`), log in and walk; the avatar
     spawns and moves.
 - `connector.rs`: `TunnelConnector` (gate side): the pool, `tunnel.open` negotiation, dial and
   `Hello`, backoff, the merged event receiver; `TunnelDialConfig`.

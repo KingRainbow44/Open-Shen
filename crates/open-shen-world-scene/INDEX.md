@@ -62,7 +62,7 @@ and its speed check, game time and the two save parts.
   - [ ] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
     at its saved position with the party bar showing the team, and the time of day matches the
     clock menu.
-  - [ ] **In-game:** log in with a fresh account after the born flow; the avatar appears at the
+  - [x] **In-game:** log in with a fresh account after the born flow; the avatar appears at the
     scene's born position.
   - [ ] **In-game:** teleport to a waypoint in the same map, then to one in another map (Enkanomiya
     or the Chasm underground); both loading screens clear on the chosen waypoint.

@@ -31,7 +31,7 @@ the avatar save part and the avatar login notifies.
   `PropSources::Base` and `Equip`, `fight_prop_map` totals.
   - [ ] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
     shown includes the Dull Blade's 23 base ATK.
-  - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; no born
+  - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born
     screen shows and the same traveler is on the field at level 1.
 - `skill.rs`: `DepotState`, `ProudSkillId`, `open_depot` (the skills and inherent proud skills a
   depot opens, official `checkOpenSkillDepot`).

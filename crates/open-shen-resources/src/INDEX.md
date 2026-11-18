@@ -42,7 +42,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, accessors, `for_tests` and setters, the dangling
   reference count.
-  - [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
+  - [x] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
     log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
   - [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in;
     the load line shows an elapsed time under 5 s and the avatar spawns in Mondstadt.

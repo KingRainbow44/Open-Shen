@@ -947,3 +947,6 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   listener with `/query_region_list` and `/query_cur_region`, which an end-to-end test in
   `src/open-shen/src/all_in_one/edge.rs` drives after the sdk logins. 024's announcement board
   copies `base_url`'s proxy rule (`last_value`, `is_host`) for its banner URLs.
+- [11-18-2026] (16:50:27) In-game: the built-in 7.2 revisions make the client download
+  `client_silence` data from an empty base URL and stop on `-9000`. A `[[dispatch.hotfix]]` entry
+  with only `version = "OSRELWin7.2.0"` (every revision 0) skips the download and enters the world.

@@ -40,7 +40,7 @@ the `Broker` handle and its hub and in-process backends.
   `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
   `IdentityError`.
 - `src/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one binary.
-  - [ ] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
+  - [x] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
 - `src/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`, `FailStatus`;
   undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.

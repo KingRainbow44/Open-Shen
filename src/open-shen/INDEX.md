@@ -26,7 +26,7 @@ the all-in-one `open-shen` binary.
   - [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
     stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`,
     the process exits 0, and after a restart the avatar spawns where it stood.
-  - [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
+  - [x] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
     game's online player gauge reads 1 and its input counter rises between two fetches while the
     avatar walks.
 - `src/lib.rs`: Re-exports: `bootstrap`, `crypto`, `data`, `ecs`, `proto`, `protobuf`,

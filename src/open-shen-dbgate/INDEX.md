@@ -18,7 +18,7 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
   verification, offline ops, find, import, bans, deletes, wish history.
-  - [ ] **In-game:** log in on a new account; the avatar spawns and the dbgate log shows the uid
+  - [x] **In-game:** log in on a new account; the avatar spawns and the dbgate log shows the uid
     created once. Log out and in again; the same uid shows in the bottom-right corner.
   - [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in
     different areas), log out, restart dbgate and game, log in; all three chests stay opened.
