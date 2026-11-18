@@ -80,10 +80,9 @@ pub fn lock_game_time(world: &mut World, lock: TimeLock) {
     notify_scene_time(world);
 }
 
-/// Counts only from the owner and only in single mode (official and AstaPS).
+/// Only the owner's counts; kept in multi mode and applied back in single (official `isPaused`).
 pub fn set_paused(world: &mut World, uid: Uid, state: ClockState) {
-    let world_state = world.resource::<WorldState>();
-    if uid != world_state.owner || world_state.mode != WorldMode::Single {
+    if uid != world.resource::<WorldState>().owner {
         debug!("pause {state:?} from {uid} ignored");
         return;
     }
@@ -357,6 +356,27 @@ mod tests {
         assert_eq!(scene_clock.state(), ClockState::Paused);
 
         set_mode(&mut harness.world, WorldMode::Multi);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), start + 120);
+    }
+
+    #[test]
+    fn an_owner_pause_sent_in_multi_mode_counts_back_in_single_mode() {
+        let mut harness = testing::harness();
+        harness.big_world();
+        let start = game_minutes(&harness.world);
+        set_paused(&mut harness.world, harness.owner, ClockState::Paused);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        set_paused(&mut harness.world, harness.owner, ClockState::Running);
+        set_mode(&mut harness.world, WorldMode::Single);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), start + 60);
+
+        set_mode(&mut harness.world, WorldMode::Multi);
+        set_paused(&mut harness.world, harness.owner, ClockState::Paused);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), start + 120);
+        set_mode(&mut harness.world, WorldMode::Single);
         advance(&mut harness.world, 60_000);
         assert_eq!(game_minutes(&harness.world), start + 120);
     }
