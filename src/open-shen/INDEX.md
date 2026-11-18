@@ -14,7 +14,8 @@ the all-in-one `open-shen` binary.
 - `src/all_in_one/edge.rs`: sdk with dispatch's router merged onto its listener, `EdgeError`.
 - `src/all_in_one/mod.rs`: The all-in-one: `plan_servers`, the forced in-process broker and `mem`
   tunnel, the default `sqlite://data/accounts.db` and `sqlite://data/region-<name>.db`, start
-  order gated on each server's `server.ping` (60 s for the game's stage, 5 s for the rest).
+  order gated on each server's `server.ping` (60 s for the game's stage, 5 s for the rest), the
+  game on its `stock_registry`.
 - `src/all_in_one/stages.rs`: `Stage`, `StageRunner` and `RunOutcome`: stages stop from `Edge` to
   `Registry`, each within `[server] shutdown_timeout_ms`.
 - `src/bin/open-shen.rs`: The `open-shen` binary, `all_in_one::main`.
