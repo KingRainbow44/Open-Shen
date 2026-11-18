@@ -109,6 +109,8 @@ pub(crate) struct SessionCore {
     bad_frames: u32,
     /// Written by `Outbound`, sent by `flush_queued` once the handler that wrote it returns.
     queued: Vec<DriverCmd>,
+    /// The reason of the first `close_after_flush`.
+    closing: Option<CloseReason>,
 }
 
 impl SessionCore {
@@ -122,6 +124,7 @@ impl SessionCore {
             rate,
             bad_frames: 0,
             queued: Vec::new(),
+            closing: None,
         }
     }
 
@@ -161,16 +164,7 @@ impl SessionTask {
         async move {
             let ending = self.serve(&shutdown).await;
             match ending {
-                Ending::Close(reason) => {
-                    debug!("closing: {reason:?}");
-                    let close = DriverCmd::Close {
-                        conv: handle.conv,
-                        reason,
-                    };
-                    if self.core.shared.driver.send(close).await.is_err() {
-                        debug!("udp task is gone, the close goes with it");
-                    }
-                }
+                Ending::Close(reason) => self.close(reason).await,
                 Ending::Transport(cause) => debug!("closed by KCP: {cause:?}"),
                 Ending::Gone => debug!("closed by KCP with a full inbox"),
                 Ending::DriverGone => debug!("udp task is gone"),
@@ -186,32 +180,48 @@ impl SessionTask {
         tokio::pin!(token_deadline);
         loop {
             let undetected = self.core.handle.version.get().is_none();
-            tokio::select! {
+            let ending = tokio::select! {
                 biased;
-                () = shutdown.cancelled() => return Ending::Close(CloseReason::ServerShutdown),
+                () = shutdown.cancelled() => Some(Ending::Close(CloseReason::ServerShutdown)),
+                input = self.inbox.recv() => match input {
+                    Some(SessionInput::Client(message)) => {
+                        self.on_client(message, undetected).map(Ending::Close)
+                    }
+                    Some(SessionInput::Transport(cause)) => Some(Ending::Transport(cause)),
+                    Some(SessionInput::Kick(reason)) => Some(Ending::Close(reason)),
+                    None => Some(Ending::Gone),
+                },
                 () = &mut token_deadline, if undetected => {
                     static NO_TOKEN: Throttle = Throttle::new();
                     if let Some(count) = NO_TOKEN.hit() {
                         warn!("no GetPlayerTokenReq before the deadline ({count} so far)");
                     }
-                    return Ending::Close(CloseReason::LoginUnfinished);
+                    Some(Ending::Close(CloseReason::LoginUnfinished))
                 }
-                input = self.inbox.recv() => match input {
-                    Some(SessionInput::Client(message)) => {
-                        let closing = self.on_client(message, undetected);
-                        if self.core.flush_queued().await.is_err() {
-                            return Ending::DriverGone;
-                        }
-                        if let Some(reason) = closing {
-                            return Ending::Close(reason);
-                        }
-                    }
-                    Some(SessionInput::Transport(cause)) => return Ending::Transport(cause),
-                    Some(SessionInput::Kick(reason)) => return Ending::Close(reason),
-                    None => return Ending::Gone,
-                },
-                () = self.core.handle.gone.cancelled() => return Ending::Gone,
+                () = self.core.handle.gone.cancelled() => Some(Ending::Gone),
+            };
+            if self.core.flush_queued().await.is_err() {
+                return Ending::DriverGone;
             }
+            if let Some(ending) = ending {
+                return ending;
+            }
+        }
+    }
+
+    /// The first close wins: a queued `close_after_flush` keeps its reason and its deadline.
+    async fn close(&mut self, reason: CloseReason) {
+        if let Some(first) = self.core.closing {
+            debug!("already closing with {first:?}, {reason:?} dropped");
+            return;
+        }
+        debug!("closing: {reason:?}");
+        let close = DriverCmd::Close {
+            conv: self.core.handle.conv,
+            reason,
+        };
+        if self.core.shared.driver.send(close).await.is_err() {
+            debug!("udp task is gone, the close goes with it");
         }
     }
 
@@ -250,14 +260,24 @@ enum Ending {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::{CmdId, Version};
     use open_shen_types::CloseReason;
-
-    use open_shen_proto::Version;
 
     use super::*;
     use crate::session::frame::write_frame;
+    use crate::session::outbound::Outbound;
     use crate::session::testing::{core, core_on, region_pad, shared};
     use crate::table::SessionTable;
+
+    fn token_request_frame() -> Vec<u8> {
+        let mut body = Vec::new();
+        let request = Packet::GetPlayerTokenReq(Box::default());
+        let cmd_id = Version::V72.encode(&request, &mut body).unwrap();
+        let mut frame = Vec::new();
+        write_frame(cmd_id, &[], &body, &mut frame);
+        region_pad().apply(&mut frame);
+        frame
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_session_without_a_token_request_closes_at_the_deadline() {
@@ -289,17 +309,86 @@ mod tests {
         let id = core.handle.id;
         let (inbox, receiver) = mpsc::channel(8);
         let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
-        let mut body = Vec::new();
-        let request = Packet::GetPlayerTokenReq(Box::default());
-        let cmd_id = Version::V72.encode(&request, &mut body).unwrap();
-        let mut frame = Vec::new();
-        write_frame(cmd_id, &[], &body, &mut frame);
-        region_pad().apply(&mut frame);
-        inbox.send(SessionInput::Client(frame)).await.unwrap();
+        inbox
+            .send(SessionInput::Client(token_request_frame()))
+            .await
+            .unwrap();
         sleep(Duration::from_millis(60_000)).await;
         assert!(!task.is_finished());
         assert!(commands.try_recv().is_err());
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_token_request_ready_with_the_deadline_is_handled_first() {
+        let (shared, mut commands) = shared(LimitsConfig::default());
+        let table = Arc::new(SessionTable::default());
+        let mut core = core_on(&table, &shared);
+        let (id, conv) = (core.handle.id, core.handle.conv);
+        let filler = || DriverCmd::Send {
+            conv,
+            message: Vec::new(),
+            flush: Flush::Now,
+        };
+        while shared.driver.try_send(filler()).is_ok() {}
+        core.queued.push(filler());
+        let (inbox, receiver) = mpsc::channel(8);
+        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        inbox.send(SessionInput::Client(vec![0; 4])).await.unwrap();
+        tokio::task::yield_now().await;
+        inbox
+            .send(SessionInput::Client(token_request_frame()))
+            .await
+            .unwrap();
+        tokio::time::advance(Duration::from_millis(30_000)).await;
+        while commands.try_recv().is_ok() {}
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!task.is_finished());
+        while let Ok(command) = commands.try_recv() {
+            assert!(matches!(command, DriverCmd::Send { .. }), "{command:?}");
+        }
+        assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
+    }
+
+    #[tokio::test]
+    async fn a_kick_after_a_queued_close_after_flush_keeps_the_first_reason() {
+        let (shared, mut commands) = shared(LimitsConfig::default());
+        let mut core = core(&shared);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        Outbound::new(&mut core).close_after_flush(CloseReason::LoginUnfinished, deadline);
+        let (inbox, receiver) = mpsc::channel(8);
+        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        inbox
+            .send(SessionInput::Kick(CloseReason::ServerKick))
+            .await
+            .unwrap();
+        task.await.unwrap();
+        let Ok(DriverCmd::CloseAfterFlush { reason, .. }) = commands.try_recv() else {
+            panic!("the queued close after flush never reached the driver");
+        };
+        assert_eq!(reason, CloseReason::LoginUnfinished);
+        assert!(commands.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn frames_queued_before_shutdown_reach_the_driver_before_the_close() {
+        let (shared, mut commands) = shared(LimitsConfig::default());
+        let mut core = core(&shared);
+        core.handle.version.set(Version::V72).unwrap();
+        Outbound::new(&mut core)
+            .send_encoded(CmdId(9), &[1], ClientSeq(1), Flush::Now)
+            .unwrap();
+        let (_inbox, receiver) = mpsc::channel(8);
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        SessionTask::new(core, receiver).run(shutdown).await;
+        assert!(matches!(commands.try_recv(), Ok(DriverCmd::Send { .. })));
+        let Ok(DriverCmd::Close { reason, .. }) = commands.try_recv() else {
+            panic!("no close after the frame");
+        };
+        assert_eq!(reason, CloseReason::ServerShutdown);
     }
 
     #[tokio::test]

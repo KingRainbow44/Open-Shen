@@ -84,8 +84,12 @@ impl<'s> Outbound<'s> {
         self.session.cipher.switch_to_session(pad);
     }
 
-    /// Closes once everything queued so far is acked, or at `deadline`.
+    /// Closes once everything queued so far is acked, or at `deadline`; only the first call counts.
     pub fn close_after_flush(&mut self, reason: CloseReason, deadline: Instant) {
+        if self.session.closing.is_some() {
+            return;
+        }
+        self.session.closing = Some(reason);
         let conv = self.session.handle.conv;
         let command = DriverCmd::CloseAfterFlush {
             conv,
