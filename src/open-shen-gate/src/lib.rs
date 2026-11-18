@@ -1,16 +1,8 @@
 //! The gate: client KCP sessions, frame keys, version detection and the per-version codecs.
 
 mod config;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "routing records the outbound metrics")
-)]
 mod metrics;
 mod proto_ops;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "routing calls the encoders and key switch")
-)]
 mod session;
 mod table;
 mod throttle;
@@ -100,7 +92,6 @@ pub async fn run(
         region_pad,
         server_public: keys.server_public(),
         driver,
-        table,
         peaks: Peaks::default(),
     });
     // A thread, not a task: a blocked stdin read would hold up the runtime's exit.
@@ -186,7 +177,8 @@ mod tests {
         let (sender, accepted) = mpsc::unbounded_channel();
         let (inbox, receiver) = mpsc::channel(8);
         let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
-        let handle = shared.table.insert(Conv::new(5).unwrap(), peer, inbox);
+        let table = Arc::new(SessionTable::default());
+        let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
         sender
             .send(NewSession {
                 handle,
@@ -211,6 +203,6 @@ mod tests {
             panic!("the udp task stopped before the session closed");
         };
         assert_eq!((conv.get(), reason), (5, CloseReason::ServerShutdown));
-        assert!(shared.table.is_empty());
+        assert!(table.is_empty());
     }
 }

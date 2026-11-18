@@ -26,7 +26,7 @@ use crate::metrics::Peaks;
 use crate::session::cipher::Cipher;
 use crate::session::inbound::{InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
-use crate::table::{SessionLease, SessionTable};
+use crate::table::SessionLease;
 use crate::throttle::Throttle;
 
 pub(crate) enum SessionInput {
@@ -35,11 +35,13 @@ pub(crate) enum SessionInput {
     /// KCP closed this conv.
     Transport(CloseCause),
     /// Routing's account ban or delete before the session reached a game.
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     Kick(CloseReason),
 }
 
 #[derive(Debug)]
 pub(crate) enum DriverCmd {
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     Send {
         conv: Conv,
         message: Vec<u8>,
@@ -50,6 +52,7 @@ pub(crate) enum DriverCmd {
         reason: CloseReason,
     },
     /// Closes once every queued segment is acked, or at `deadline`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     CloseAfterFlush {
         conv: Conv,
         reason: CloseReason,
@@ -60,11 +63,13 @@ pub(crate) enum DriverCmd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Flush {
     Now,
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     NextTick,
 }
 
 impl Flush {
     /// The last frame of a tunnel batch goes out at once; the 10 ms update sends the rest.
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     pub fn after(flags: FrameFlags) -> Self {
         if flags.is_batch_end() {
             Self::Now
@@ -79,6 +84,7 @@ pub(crate) enum SessionError {
     #[error("udp task is gone")]
     DriverGone,
     #[error("session has no version yet")]
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     NoVersion,
 }
 
@@ -91,7 +97,6 @@ pub(crate) struct GateShared {
     pub region_pad: XorPad,
     pub server_public: rsa::PublicKey,
     pub driver: mpsc::Sender<DriverCmd>,
-    pub table: Arc<SessionTable>,
     pub peaks: Peaks,
 }
 
@@ -251,12 +256,14 @@ mod tests {
 
     use super::*;
     use crate::session::frame::write_frame;
-    use crate::session::testing::{core, region_pad, shared};
+    use crate::session::testing::{core, core_on, region_pad, shared};
+    use crate::table::SessionTable;
 
     #[tokio::test(start_paused = true)]
     async fn a_session_without_a_token_request_closes_at_the_deadline() {
         let (shared, mut commands) = shared(LimitsConfig::default());
-        let core = core(&shared);
+        let table = Arc::new(SessionTable::default());
+        let core = core_on(&table, &shared);
         let (id, conv) = (core.handle.id, core.handle.conv);
         let (_inbox, receiver) = mpsc::channel(8);
         let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
@@ -271,13 +278,14 @@ mod tests {
             panic!("no close");
         };
         assert_eq!((closed, reason), (conv, CloseReason::LoginUnfinished));
-        assert!(shared.table.get(id).is_none());
+        assert!(table.get(id).is_none());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_detected_session_outlives_the_token_deadline() {
         let (shared, mut commands) = shared(LimitsConfig::default());
-        let core = core(&shared);
+        let table = Arc::new(SessionTable::default());
+        let core = core_on(&table, &shared);
         let id = core.handle.id;
         let (inbox, receiver) = mpsc::channel(8);
         let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
@@ -291,10 +299,7 @@ mod tests {
         sleep(Duration::from_millis(60_000)).await;
         assert!(!task.is_finished());
         assert!(commands.try_recv().is_err());
-        assert_eq!(
-            shared.table.get(id).unwrap().version.get(),
-            Some(&Version::V72)
-        );
+        assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
     }
 
     #[tokio::test]
@@ -317,7 +322,8 @@ mod tests {
     #[tokio::test]
     async fn shutdown_closes_the_session_with_server_shutdown() {
         let (shared, mut commands) = shared(LimitsConfig::default());
-        let core = core(&shared);
+        let table = Arc::new(SessionTable::default());
+        let core = core_on(&table, &shared);
         let (id, conv) = (core.handle.id, core.handle.conv);
         let (_inbox, receiver) = mpsc::channel(8);
         let shutdown = CancellationToken::new();
@@ -332,7 +338,7 @@ mod tests {
             panic!("no close");
         };
         assert_eq!((closed, reason), (conv, CloseReason::ServerShutdown));
-        assert!(shared.table.get(id).is_none());
+        assert!(table.get(id).is_none());
     }
 }
 
@@ -345,6 +351,7 @@ pub(crate) mod testing {
     use open_shen_kcp::Conv;
 
     use super::*;
+    use crate::table::SessionTable;
 
     pub const KEYS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
     pub const REGION: &str = "dev";
@@ -360,13 +367,6 @@ pub(crate) mod testing {
     }
 
     pub fn shared(limits: LimitsConfig) -> (Arc<GateShared>, mpsc::Receiver<DriverCmd>) {
-        shared_on(Arc::new(SessionTable::default()), limits)
-    }
-
-    pub fn shared_on(
-        table: Arc<SessionTable>,
-        limits: LimitsConfig,
-    ) -> (Arc<GateShared>, mpsc::Receiver<DriverCmd>) {
         let (driver, commands) = mpsc::channel(64);
         let shared = GateShared {
             limits,
@@ -376,17 +376,18 @@ pub(crate) mod testing {
             region_pad: region_pad(),
             server_public: keys().server_public(),
             driver,
-            table,
             peaks: Peaks::default(),
         };
         (Arc::new(shared), commands)
     }
 
     pub fn core(shared: &Arc<GateShared>) -> SessionCore {
+        core_on(&Arc::new(SessionTable::default()), shared)
+    }
+
+    pub fn core_on(table: &Arc<SessionTable>, shared: &Arc<GateShared>) -> SessionCore {
         let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
-        let handle = shared
-            .table
-            .insert(Conv::new(77).unwrap(), peer, mpsc::channel(8).0);
+        let handle = table.insert(Conv::new(77).unwrap(), peer, mpsc::channel(8).0);
         SessionCore::new(shared.clone(), handle)
     }
 }

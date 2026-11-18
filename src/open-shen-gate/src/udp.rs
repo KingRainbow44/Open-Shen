@@ -258,7 +258,7 @@ mod tests {
 
     use super::*;
     use crate::config::LimitsConfig;
-    use crate::session::testing::shared_on;
+    use crate::session::testing::shared;
     use crate::session::{SessionCore, SessionTask};
 
     const WAIT: Duration = Duration::from_secs(5);
@@ -468,7 +468,7 @@ mod tests {
         let mut gate = Gate::start().await;
         let client = Client::connect(gate.address).await;
         let session = gate.next_session().await;
-        let (shared, _driver) = shared_on(gate.table.clone(), LimitsConfig::default());
+        let (shared, _driver) = shared(LimitsConfig::default());
         let id = session.handle.id;
         let core = SessionCore::new(shared, session.handle);
         let task =

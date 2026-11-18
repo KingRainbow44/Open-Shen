@@ -12,10 +12,12 @@ use tracing::debug;
 pub(crate) const SESSIONS: &str = "open_shen_gate_sessions";
 pub(crate) const FRAMES: &str = "open_shen_gate_frames_total";
 pub(crate) const FRAMES_DROPPED: &str = "open_shen_gate_frames_dropped_total";
+#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
 pub(crate) const RAW_INVOKE_DROPPED: &str = "open_shen_gate_raw_invoke_dropped_total";
 pub(crate) const KCP_REJECTIONS: &str = "open_shen_gate_kcp_rejections_total";
 pub(crate) const SESSION_CLOSES: &str = "open_shen_gate_session_closes_total";
 pub(crate) const PEAK_FRAMES: &str = "open_shen_gate_peak_frames_per_window";
+#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
 pub(crate) const LARGEST_BODY: &str = "open_shen_gate_largest_body_bytes";
 
 /// The `version` label of a session not yet detected.
@@ -24,6 +26,7 @@ pub(crate) const UNDETECTED: &str = "none";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Direction {
     Inbound,
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     Outbound,
 }
 
@@ -46,6 +49,7 @@ pub(crate) enum DropReason {
     Chunked,
     UnknownCmd,
     Decode,
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     NotInVersion,
     Union,
 }
@@ -108,7 +112,9 @@ pub(crate) fn rejection_label(rejection: Rejection) -> &'static str {
 #[derive(Default)]
 pub(crate) struct Peaks {
     frames_per_window: AtomicUsize,
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     bodies: Mutex<HashMap<MessageKind, usize>>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     largest_body: AtomicUsize,
 }
 
@@ -120,6 +126,7 @@ impl Peaks {
         }
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     pub fn record_body(&self, kind: MessageKind, len: usize) {
         let mut bodies = self.bodies.lock().expect("peaks lock is never poisoned");
         let largest = bodies.entry(kind).or_default();

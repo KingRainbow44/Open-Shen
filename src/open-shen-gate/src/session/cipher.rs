@@ -18,6 +18,7 @@ pub(crate) enum InboundKey {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
 pub(crate) enum OutboundKey {
     Region,
     Current,
@@ -57,6 +58,7 @@ impl Cipher {
         Frame::parse(message, limits)
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     pub fn seal(&self, frame: &mut [u8], key: OutboundKey) {
         match (key, self.inbound, &self.session) {
             (OutboundKey::Current, InboundKey::Session, Some(session)) => session.apply(frame),
@@ -65,6 +67,7 @@ impl Cipher {
     }
 
     /// Stages the session pad; nothing moves until a frame opens under it, and after that never.
+    #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     pub fn switch_to_session(&mut self, pad: XorPad) {
         if self.inbound == InboundKey::Session {
             return;
