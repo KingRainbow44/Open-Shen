@@ -457,7 +457,8 @@ as it was.
    claiming part loads (the player back in its own world), the object loads whole and enabled.
    There is one restart only (human). A link that dangles again after it (a `load` that claims
    only when a link resolves) breaks the claim rule above: the object is despawned with a `warn!`
-   naming the linking tag, and the plugin author fixes that `load`. Each such linked object goes
+   naming the linking tag, even while a part is not loaded, and the plugin author fixes that
+   `load`. Objects a `load` parented under it go with it, `Disabled` or not. Each such linked object goes
    into `cursor.gone`, so `SaveCx::guid_of` still gives the guid the stale link holds and the
    save does not fail; the stale `Entity` stays in the linking tag's component, and every later
    login restarts and warns the same way until the `load` is fixed. An object only `object`
@@ -596,6 +597,8 @@ tag over entities outside the tree (`Crowd`):
   `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`,
   `a_guest_with_an_unresolved_link_still_saves_its_changes`,
   `a_link_that_dangles_again_after_the_restart_is_treated_as_gone`,
+  `a_link_that_dangles_again_is_gone_even_while_a_part_is_not_loaded`,
+  `an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded`,
   `a_migrated_tag_writes_its_unresolved_links_at_its_current_schema`,
   `a_failed_load_leaves_no_entities_behind`, `restore_into_refuses_player_scopes`,
   `restore_into_refuses_a_root_restored_before`,
@@ -780,3 +783,7 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   only: a link still dangling after it breaks the claim rule, its `warn!` names the linking tag
   and the plugin author fixes the load; no behaviour change, the existing test pins it. Both
   open questions removed.
+- [11-18-2026] (17:14:02) Review fixes. Disabling an unclaimed object skips one a gone sibling's
+  despawn already took with its `Children`, so the restore no longer panics on `HashMap` order.
+  A test pins that a link dangling again is despawned, not kept `Disabled`, while a part is not
+  loaded.
