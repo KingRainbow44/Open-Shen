@@ -695,9 +695,10 @@ pub(crate) struct GateBatch {
     pub entries: Vec<(OutFrame, Vec<SessionId>)>,
 }
 
-/// One batch per tunnel, entries in outbox order, each encoded once.
+/// One batch per tunnel, entries in outbox order, each encoded once; also the uids whose
+/// frame passed 013's cap.
 pub(crate) fn group(attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>)
-    -> Vec<GateBatch>;
+    -> (Vec<GateBatch>, Vec<Uid>);
 /// One `TunnelTx::send` per tunnel; returns the frames sent.
 pub(crate) fn send(batches: Vec<GateBatch>) -> u64;
 ```
@@ -717,10 +718,17 @@ A fan-out frame carries no `client_seq`; only responses set one, and they name o
 4. Walk the entries in order and split receivers by tunnel. On each tunnel, an entry with one
    receiver there is `batch.frames(session, &[frame])`; with several, `batch.fanout(&sessions,
    &frame)`. Each receiver's frames therefore keep outbox order, which is the "one ordered batch"
-   per receiver.
+   per receiver. Before an entry joins a tunnel's batch, `OutFrame::fits` checks it against 013's
+   `MAX_FRAME` for that tunnel's receiver count. One that does not fit is dropped for those
+   receivers (human): a throttled `warn!` names the kind and size,
+   `open_shen_game_oversize_frames_total` counts it, and those uids are left out of every later
+   entry of the flush, so nothing they would have seen after it is sent either. There is no
+   flush split (human): a batch past the 32 MiB budget still stalls the tunnel.
 5. `TunnelTx::send(batch)` once per tunnel. 013 writes a batch contiguously (O4) and marks the
    last frame of each session `BATCH_END`, where the gate flushes KCP. An error means the tunnel is
    stalled or gone as a whole; it is logged at `debug!` and the reader's `Lost` event cleans up.
+6. Kick every uid step 4 dropped with `CloseReason::ServerKick` through `WorldCx::kick`, after the
+   sends, so the frames before the oversize one reach the gate ahead of the close.
 
 Version re-encoding per receiver happens in the gate (026_GATE_SESSION, 027_GATE_ROUTING); the
 world never sees a client version.
@@ -794,6 +802,7 @@ siblings before the first world starts:
 | `open_shen_game_frames_sent_total` | counter | `frames_sent` |
 | `open_shen_game_slow_inputs_total` | counter | `slow_inputs` |
 | `open_shen_game_inbound_dropped_total` | counter, label `reason` (`full`, `gone`, `no_route`, `decode`) | `SessionTable`, the world task |
+| `open_shen_game_oversize_frames_total` | counter | flush, a frame past 013's `MAX_FRAME` dropped |
 | `open_shen_game_input_seconds` | histogram | `received` to the end of the flush |
 | `aoi_recomputes_total` | counter | 040's `AoiStats::recomputes` |
 | `aoi_relocations_total` | counter | `AoiStats::relocations` |
@@ -839,7 +848,10 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `an_entry_for_a_detached_player_is_dropped`, `an_entry_is_encoded_once_for_all_receivers`,
   `receivers_on_two_gates_get_one_batch_per_tunnel`,
   `a_replacement_tunnel_from_the_same_gate_gets_its_own_batch`,
-  `an_entry_for_several_receivers_on_one_gate_becomes_one_fanout_frame`.
+  `an_entry_for_several_receivers_on_one_gate_becomes_one_fanout_frame`,
+  `an_entry_over_the_frame_cap_is_dropped_and_names_its_receivers`,
+  `a_receiver_of_an_oversize_entry_gets_no_later_entry_of_the_flush`.
+- `runtime/task.rs` also: `an_oversize_frame_kicks_only_its_receivers_and_keeps_the_tunnel`.
 - `runtime/dispatch.rs`: `a_response_is_flushed_after_the_notifies_its_request_caused`,
   `a_response_carries_its_request_client_seq`, `a_packet_for_a_player_not_in_the_world_is_dropped`,
   `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`.
@@ -967,11 +979,15 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
   their descriptions.
 - [ ] `runtime/stats.rs`: the AOI deltas and descriptions, with 040's `AoiStats`.
 - [x] Create `src/open-shen-game/src/runtime/INDEX.md` with the in-game items; run the full gate.
+- [x] `runtime/flush.rs` and `task.rs`: the oversize frame drop, its kick and its metric, tests
+  first.
 
 ## Open questions
 
 Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human); the game's
-`main.rs` goes through `open_shen_bootstrap::main`.
+`main.rs` goes through `open_shen_bootstrap::main`. 4. A message over 013's 8 MiB frame cap is
+dropped and kicks only its receivers instead of losing the tunnel, counted in
+`open_shen_game_oversize_frames_total`; no flush split; 013 exports its cap (human, Flush step 4).
 
 2. How long may `run` wait for the worlds to stop at shutdown? `WorldDirectory::wait` has no
    bound, so one wedged world (a handler that never returns) holds the process until it is
@@ -985,12 +1001,6 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
    panics are rare, a reused schedule skips systems, and the burst is the same full sync a
    reconnect gets. Alternative: keep the schedules and clear only the executor's completed bits,
    which bevy 0.20.1 has no API for.
-4. One message over 013's 8 MiB frame cap ends the whole gate tunnel, as 013 accepts, and so does
-   a flush that would pass the 32 MiB queued-bytes budget. Should the flush drop such a frame,
-   count it and kick only its receivers' sessions, and split a flush so no batch passes the
-   budget? Recommended: yes for the oversize frame, which needs 013 to export its cap; no for the
-   split, since split batches queue the same bytes before the writer drains any. Alternative:
-   keep 013's rule and rely on 026 logging the largest message.
 5. A deferred closure that defers itself again, or a timer callback that schedules a zero-delay
    timer each time, keeps its world busy forever: a deferred closure's own `defer` runs in the
    same drain (World task, above), and timer wakes come first in the loop. Cap the drain per wake?
@@ -1054,3 +1064,9 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   layouts that `load_pack` reads from the scene meta scripts in the same blocking task (only
   `Scene/<id>/scene<id>.lua` is compiled; the full `ScriptCache` preload still waits for 046).
   `RuntimeEnv` gained `preset` and `http`; worlds start through `env.preset.insert`.
+- [11-18-2026] (18:21:44) Open question 4 answered (human) and built: `group` checks each entry
+  with 013's `OutFrame::fits` per tunnel, drops one that does not fit with a throttled `warn!` and
+  `open_shen_game_oversize_frames_total`, leaves its receivers out of the rest of the flush and
+  returns them; `WorldTask::flush` kicks them with `ServerKick` after the sends. The tunnel stays
+  open for every other session. No flush split. The three tests were seen failing first (the task
+  test on `Lost(Protocol)`, the behaviour before).

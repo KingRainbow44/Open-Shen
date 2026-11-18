@@ -188,7 +188,8 @@ Game config (`022_SERVER_FACADE` loads it):
 ```toml
 [game.tunnel]
 listen = "tcp:0.0.0.0:22301"     # or "unix:/run/open-shen/game-1.sock", or "mem"
-advertise = "tcp:10.0.0.5:22301" # defaults to listen; required when listen is a wildcard
+advertise = "tcp:10.0.0.5:22301" # or a host name, "tcp:eu-game-1:22301"; defaults to listen,
+                                 # required when listen is a wildcard
 max_handshakes = 64              # handshakes in flight until HelloOk; at least 1
 ```
 
@@ -211,12 +212,31 @@ pub struct TunnelDialConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TunnelEndpoint {
     Tcp(SocketAddr),
+    /// `tcp:<host>:<port>`, resolved at every dial; advertise only, never bound.
+    TcpHost { host: String, port: u16 },
     #[cfg(unix)]
     Unix(PathBuf),
     /// Key in `InProcessBus::tunnels`; written `mem:<region>/<game id>`.
     Memory { region: Region, game: ServerId },
 }
 ```
+
+Host names (human): `advertise` and the endpoint a gate dials take `tcp:<host>:<port>` as well
+as an IP and port, so a game behind a container name (038's `tcp:${REGION}-game-1:22301`) needs
+no fixed address.
+
+- Parsing tries `SocketAddr` first, so every IP form keeps its meaning. Otherwise the text after
+  the last `:` is the port and the rest the host: dot-separated labels of ASCII letters, digits,
+  `-` and `_`, none empty, the last not all digits (so `10.0.0.256` is refused, not looked up).
+- The gate resolves the name when it dials, on every negotiation: `TcpStream::connect((host,
+  port))` tries each address the resolver returns in turn. A failed lookup is a
+  `TunnelError::Dial` and backs off like a refused connection, so a restarted container with a
+  new address is found on the next negotiation.
+- A `TcpHost` runs TLS and carries the pin exactly as `Tcp` does; the certificate name stays
+  `open-shen-tunnel` whatever host was dialed.
+- `listen` stays an IP and port, a socket path or `mem`: binding a `TcpHost` fails with
+  `BadEndpoint`. `advertise` must name the same transport as `listen` (`Tcp` and `TcpHost` both
+  count as TCP), and a `TcpHost` on port 0 is refused at load like an IP one.
 
 ### Frames
 
@@ -271,9 +291,13 @@ command this one lacks. The frame is dropped with a throttled `warn!` naming the
 in `tunnel_unknown_kind_total`; the session and the tunnel stay open. A game drops a client command
 it has no handler for anyway (030), and a gate cannot encode an unknown command for its client.
 
-Frames are capped at 8 MiB (agent, accepted). One base message larger than that (an enormous store
-notify) closes the tunnel; `026_GATE_SESSION` logs the largest message seen so the cap can be
-checked.
+Frames are capped at 8 MiB (agent, accepted), exported as `tunnel::MAX_FRAME`, the largest
+`frame_len`. `OutFrame::fits(receivers)` says whether a body fits the frame `OutboundBatch` builds
+for that many sessions on one tunnel: a `Data` frame for one, a `DataFanout` frame listing up to
+65535 for more. The game checks it before batching and drops a message that does not fit, kicking
+only its receivers on that tunnel (030, human); the tunnel stays open. Anything that still writes a
+frame past the cap loses the tunnel at the peer with `LostReason::Protocol`. `026_GATE_SESSION`
+logs the largest message seen so the cap can be checked.
 
 Session control bodies (fields beyond these belong to `027_GATE_ROUTING` and
 `031_GAME_LOGIN_SAVE`, who add them in `tunnel.proto`):
@@ -361,8 +385,12 @@ pub struct OutFrame {
     pub body: Bytes,
 }
 
+pub const MAX_FRAME: u32 = 8 * 1024 * 1024;
+
 impl OutFrame {
     pub fn encode(packet: &Packet, client_seq: ClientSeq) -> Self; // Packet::encode_base
+    /// Whether the frame for `receivers` sessions on one tunnel stays within `MAX_FRAME`.
+    pub fn fits(&self, receivers: usize) -> bool;
 }
 
 #[derive(Default)]
@@ -675,12 +703,18 @@ Unit tests:
   `decode_rejects_unknown_flag_bits`, `decode_rejects_a_length_below_the_header_size`,
   `decode_rejects_a_length_over_max_frame`,
   `decode_rejects_session_frames_with_session_zero`, `decode_rejects_an_empty_fanout`.
+- `endpoint.rs`: `endpoints_parse_and_print_back` (with `tcp:eu-game-1:22301`),
+  `host_name_endpoints_keep_their_host_and_port`, `malformed_endpoints_are_refused` (with an empty
+  host, a numeric last label, an unbracketed IPv6 address and a port past 65535),
+  `a_host_name_endpoint_is_never_bound`, `a_host_name_endpoint_resolves_when_dialed`.
 - `tls.rs`: `pinned_verifier_accepts_the_pinned_certificate`,
   `pinned_verifier_refuses_any_other_certificate`,
   `pinned_verifier_refuses_tls12_signatures`, `each_identity_has_a_fresh_fingerprint`.
 - `mod.rs`: `batch_end_is_set_on_the_last_data_frame_of_each_session`,
   `received_frames_expose_batch_end`,
   `gate_role_cannot_send_session_transfer`, `game_role_cannot_send_session_open`,
+  `a_body_fits_up_to_the_frame_cap_less_its_header`,
+  `a_fanout_body_fits_less_its_session_list`,
   `send_past_the_byte_budget_fails_with_stalled_and_loses_the_tunnel`.
 - `connection.rs` (paused time, duplex streams):
   `frames_arrive_in_write_order`, `one_batch_is_never_interleaved_with_another`,
@@ -696,7 +730,8 @@ Unit tests:
   `draining_listener_refuses_new_tunnels_and_sends_go_away`,
   `max_handshakes_defaults_to_sixty_four_and_refuses_zero`,
   `the_listener_reports_the_port_it_bound_for_port_zero`,
-  `an_advertise_on_port_zero_is_refused_at_load`,
+  `an_advertise_on_port_zero_is_refused_at_load` (an IP and a host name),
+  `an_advertised_host_name_is_handed_to_gates_with_the_pin`,
   `a_dialer_past_the_handshake_cap_is_closed_at_once`,
   `a_finished_handshake_frees_its_slot_before_the_game_takes_the_tunnel`.
 - `connector.rs` (in-process broker, paused time):
@@ -706,12 +741,13 @@ Unit tests:
   `no_responders_on_tunnel_open_reports_the_game_unreachable`,
   `a_tcp_open_reply_without_a_fingerprint_fails_with_bad_pin`.
 - `tests/tunnel_end_to_end.rs`: `session_messages_flow_both_ways_over_a_memory_endpoint`, and
-  the same over a TCP loopback endpoint (inside TLS) and a Unix socket endpoint;
+  the same over a TCP loopback endpoint (inside TLS), a TCP endpoint advertised as `localhost`
+  and a Unix socket endpoint;
   `a_gate_pinned_to_another_certificate_never_sends_its_token` (a TCP listener with a foreign
   identity sees the handshake fail before any frame).
 
 In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` under `connection.rs`,
-`connector.rs` and `listener.rs`:
+`connector.rs`, `endpoint.rs` and `listener.rs`:
 
 - [ ] **In-game:** with gate and game as separate processes (`listen = "tcp:..."`), log in fresh
   and walk for a minute; the avatar spawns and moves, and the gate log shows one TLS tunnel to the
@@ -729,6 +765,9 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 - [ ] **In-game:** with gate and game as separate processes and `listen = "tcp:127.0.0.1:0"` with
   no `advertise`, log in fresh; the avatar spawns, and node's server list shows the game's
   `tunnel` endpoint with a port other than 0.
+- [ ] **In-game:** with gate and game as separate processes, `listen = "tcp:127.0.0.1:22301"` and
+  `advertise = "tcp:localhost:22301"`, log in fresh; the avatar spawns, and the gate log shows one
+  TLS tunnel to the game.
 
 ## References
 
@@ -778,6 +817,9 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 - [x] Metrics above, in `connection.rs`, `connector.rs` and `listener.rs`.
 - [x] Record the in-game checks in `crates/open-shen-transport/src/tunnel/INDEX.md`.
 - [x] Run the full gate from `rust.md`.
+- [x] `endpoint.rs`: `TcpHost`, tests first; the listener's advertise checks and the connector's
+  pin take it; the end-to-end test over a host name.
+- [x] `MAX_FRAME` and `OutFrame::fits` exported, tests first.
 
 ## Open questions
 
@@ -796,3 +838,10 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   not when the game takes the `Tunnel`; past the cap a dialer is closed at once and counted in
   `tunnel_handshakes_refused_total` (agent, open question 1); an `advertise` on port 0 is refused
   at load; the default cap is `DEFAULT_MAX_HANDSHAKES`.
+- [11-18-2026] (18:21:44) Built two human answers. Host names (038's open question 2):
+  `TunnelEndpoint::TcpHost` parses `tcp:<host>:<port>` when the text is not an IP, prints back the
+  same, is resolved by `TcpStream::connect` at every dial, carries the pin and TLS like `Tcp`, and
+  is refused as a `listen`; `advertise` may name one over an IP listen, port 0 refused as before.
+  Oversize frames (030's open question 4): `tunnel::MAX_FRAME` is public and `OutFrame::fits`
+  checks a body against it for a receiver count, so the game drops the frame and kicks its
+  receivers instead of losing the tunnel. Tests seen failing on `todo!()` stubs first.

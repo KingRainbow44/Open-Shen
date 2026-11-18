@@ -114,8 +114,8 @@ those files.
 - Left out: `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, since `002_ROADMAP`'s M1
   line names only the dev compose and the published image.
 - The dev game's tunnel is `unix:/run/open-shen/game-1.sock` on the `hub` volume, which the gate
-  mounts too: `TunnelEndpoint` reads `tcp:` as an IP and port, so `tcp:game:22301` is refused at
-  start (open question 2 covers the region file).
+  mounts too. It was chosen while `TunnelEndpoint` took only an IP; 013 now resolves
+  `tcp:<host>:<port>` at dial time, so `tcp:game:22301` would also work, inside TLS.
 - sdk and dispatch wait for node to be healthy, since both connect to its hub.
 - sdk and dispatch trust no proxy in the dev stack (its network's subnet is not pinned), so both
   see Caddy's address as every client's: sdk's `login_failures_per_address` (20) and dispatch's
@@ -908,12 +908,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 
 ## Open questions
 
-2. `region-compose.yml` advertises the game's tunnel as `tcp:${REGION}-game-1:22301`, but
-   `TunnelEndpoint` takes an IP and port, not a host name. Should the region network pin a subnet
-   and give each game a fixed address, should `013_TRANSPORT_TUNNEL` resolve a name in
-   `advertise`, or should each game listen on `unix:` in a volume its region's gates share, as
-   the dev stack does? The socket needs no address but keeps a game and its gates on one host,
-   and the tunnel stays plaintext there (013). Due before M6.
+Answered: 2. `013_TRANSPORT_TUNNEL` resolves host names (human): `region-compose.yml`'s
+`OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301` is resolved by the gate at every
+dial, over TLS with the pin. The game's `listen` stays an IP and port (`tcp:0.0.0.0:22301`),
+since a name is never bound.
 
 ## Progress
 
@@ -1009,3 +1007,6 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   all-in-one refuses `[server] shutdown_timeout_ms` at or below the game's
   `save_drain_timeout_ms` plus the 10 s world stop margin when a game is planned, built in 022's
   `configure`. The 90 s default stays above the 60 s drain and its margin.
+- [11-18-2026] (18:21:44) Open question 2 answered (human): `013_TRANSPORT_TUNNEL` resolves host
+  names, so the region file's `tcp:${REGION}-game-1:22301` advertise is valid. The dev stack's
+  Unix socket tunnel is unchanged; moving it to `tcp:` is this plan's call.
