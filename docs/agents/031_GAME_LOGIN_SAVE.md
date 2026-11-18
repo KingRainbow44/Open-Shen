@@ -145,7 +145,7 @@ src/open-shen-game/src/save/
   queue.rs      SaveQueue, SaveJob, AggregateKey, the saver task
   state.rs      AggregateState: the pure per-aggregate state machine
   wait.rs       SaveWaitCache, SaveWaitEntry, AfterSave
-  cadence.rs    the per-world save timer
+  cadence.rs    the per-player save and ping timer
   shutdown.rs   flush on process shutdown
   envelope.rs offline.rs retired.rs   (015)
 ```
@@ -198,7 +198,7 @@ pub struct PlayerLocator(RwLock<HashMap<Uid, OnlineEntry>>);
 pub struct OnlineEntry {
     pub world: WorldHandle,
     pub session: Option<SessionRef>,   // None while held for reconnect or transferring out
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
     pub account: AccountId,
     pub permissions: PermissionSet,    // from GetAccountRsp, replaced on AccountChangedNotify
 }
@@ -224,25 +224,29 @@ Locked   --uid online here--> Rebinding --entered--> InWorld
 Locked   --else--> Committing
 Committing --commit Ok--> Loading
 Committing --Superseded | NotPending--> close ServerRelogin
+Committing --5 s, no answer--> Committing again while login_timeout allows, else node abort
 Loading  --loaded and decoded--> Entering
 Loading  --error--> PlayerLoginRsp{retcode}, close ServerKick, status Offline
 Entering --world.run Ok--> InWorld      (route becomes InWorld { uid, world })
 Entering --world.run Err--> PlayerLoginRsp{LOGIN_INIT_FAIL}, close, status Offline
-any      --session closed--> cancel the driver; node abort before Loading, leave after Entering
+any      --session closed--> before Committing: cancel the driver, node abort; from Committing
+         on the attempt runs to its end and the player leaves as a disconnect
 any      --login_timeout (30 s)--> as session closed, plus close LoginUnfinished
 ```
 
-The game carries the login epoch as a plain non-zero `u64` (`NonZeroU64`), as the gate does:
-028's `LoginEpoch` lives in the node server crate, which 001 section 3 forbids the game to link.
+The game carries the login epoch as its own `LoginEpoch(NonZeroU64)` newtype: 028's `LoginEpoch`
+lives in the node server crate, which 001 section 3 forbids the game to link.
 
 Until the driver reads `PlayerLoginReq`, a session's frames wait in a queue of 64, the gate's
-parking limit (027), so the request is never dropped behind frames the gate parked; every frame
-of that stage other than the request is then dropped.
+parking limit (027). The gate sends the request first and its parked frames after it, so the
+queue holds that burst; every frame of that stage other than the request is then dropped.
 
-The session closing or the login timeout ends the attempt only until its commit. An attempt cut
-off while the commit was being asked may already be committed at node, which then ignores an
-abort, so it publishes a status for its epoch instead (`SaveWait` when the save-wait cache holds
-the player, else `Offline`), or an abort if the player is still in a world here. A kick that
+The session closing or the login timeout ends the attempt only until the commit is asked. The
+commit is not raced against them: node's answer says which epoch is current. `COMMITTED` adopts
+the new epoch (a rebind moves the online entry to it); `SUPERSEDED` or `NOT_PENDING` keeps the
+old one, publishing nothing. Only a timeout leaves it in doubt: the commit is asked again while
+the login timeout allows (028 answers a retried commit `COMMITTED`), and a commit never answered
+is aborted, keeping the old epoch, since node may still hold the login pending. A kick that
 arrives after the commit is honoured when the player enters: the player is attached, then leaves
 with `Kick(reason)`, so node sees `SaveWait` and `Offline` as for any kick.
 
@@ -263,8 +267,8 @@ driver commits first (agent): a superseded attempt stops before an expensive loa
 grants this server a login when the player is offline or held here, so the stored data is
 current.
 
-1. `R.node.login.commit { uid, login_epoch }` (5 s). `SUPERSEDED` or `NOT_PENDING` stops the
-   attempt.
+1. `R.node.login.commit { uid, login_epoch }` (5 s, asked again on a timeout while the login
+   timeout allows). `SUPERSEDED` or `NOT_PENDING` stops the attempt.
 2. In parallel (`tokio::join!`): `G.sdk.account.get` for the permissions (failure logs `warn!` and
    continues with an empty permission set), and the player load:
    - `SaveWaitCache::get(uid)` hit: the entry's encoded envelope, blocks, versions and creation
@@ -287,7 +291,7 @@ current.
 pub(crate) struct LoginInput {
     pub uid: Uid,
     pub session: SessionRef,
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
     pub account: AccountId,
     pub permissions: PermissionSet,
     pub created_at: UnixMillis,          // player_uid.created_at, for 065's global mail filter
@@ -716,7 +720,7 @@ plus one; the stop path is 033's.
 pub struct SaveWaitCache(Mutex<HashMap<Uid, SaveWaitEntry>>);   // std lock
 
 pub struct SaveWaitEntry {
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
     pub player: Pending,
     pub blocks: BTreeMap<BlockId, Pending>,
     pub versions: SaveVersions,
@@ -754,9 +758,10 @@ and are not sent.
 | When | Message |
 |---|---|
 | attempt starts loading | `R.node.login.commit` |
-| attempt fails before commit, or the session closes before the commit is asked | `R.node.login.abort` |
+| attempt fails before commit, the session closes before the commit is asked, or the commit is never answered | `R.node.login.abort` |
 | player leaves into save-wait | `PlayerStatusNotify` `SaveWait` |
-| entry fully acknowledged, load failure after commit, attempt cut off during the commit, foreign write | `PlayerStatusNotify` `Offline` (`SaveWait` when the cache holds the player) |
+| entry fully acknowledged, load failure after commit, foreign write | `PlayerStatusNotify` `Offline` (`SaveWait` when the cache holds the player) |
+| a world dies outside its guard | `PlayerStatusNotify` per player: `SaveWait` behind a save still queued, else `Offline` |
 | `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session), cache (`SaveWait`) and every home world's `HomeClaim` (033's struct, not 028's enum) as an `AnnouncedHomeBody { owner_uid: owner, home_epoch: epoch }` |
 
 Status updates publish immediately, one `PlayerStatus` each; batching per second is left until
@@ -777,8 +782,9 @@ On the process token (022):
 2. New logins: attempts not yet committed are aborted with node abort and `ServerShutdown`.
 3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_world(Shutdown)` for each
    present player, so every player lands in the save-wait cache.
-4. `SaveQueue::drained(now + save_drain_timeout)` (60 s, human). Leftovers are logged at `error!`
-   by uid: that is progress lost, and the operator must know.
+4. `SaveQueue::drained(now + save_drain_timeout)` (60 s, human), cutting save backoffs every
+   second so a dbgate back mid-drain still gets every save. Leftovers are logged at `error!` by
+   uid: that is progress lost, and the operator must know.
 5. Publish the remaining `Offline` statuses, close the broker.
 
 This is `logoutAllOnlinePlayerAndMoveToSaveWait` followed by the official shutdown save check.
@@ -1122,6 +1128,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
    the player left with and saves again from it, and report it at shutdown as lost (built).
    Alternative: drop the entry with an `error!` and publish `Offline`, losing that progress at once
    but letting any game load the older row.
+   Decided by the orchestrator, awaiting human confirmation: keep the entry and report it lost at
+   shutdown.
 2. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
    `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
@@ -1191,3 +1199,29 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   save retcode stays a retry, since 029 answers every handled save `SUCC` and puts refusals in
   `SaveResult::REJECTED` or `FailStatus::BadRequest`, both already permanent. The 020 additions and
   021's `mark_dirty` are now noted in those plans.
+- [11-18-2026] (02:03:46) Second review fixes: the commit is no longer raced against the session
+  closing: its answer decides the epoch, a timeout asks again while the login timeout allows, and a
+  commit never answered is aborted keeping the old epoch (the old in-doubt status is gone); a
+  committed rebind whose session closed moves the online entry to the new epoch. The epoch is a
+  game-local `LoginEpoch` newtype. Attempts are kept per session, so a gate reusing a key leaves a
+  committed attempt kickable and re-announced. The save-wait entry a login loaded goes on the world
+  task before attach, and a leave enters save-wait under the save queue's lock, so neither a leave
+  nor an ack can strand the player `SaveWait` at node. A world dying outside its guard reports its
+  players as `SaveWait` or `Offline`. The drain cuts backoffs every second. The 64 login frames are
+  pinned by a test; the gate sends the request first. Kept as designed (agent): a `Stale` reply
+  with `stored` between the sent and the highest sent version counts as acked, and `highest_sent`
+  is forgotten once idle, since a player's versions only grow, so an idle aggregate's next job is
+  above anything sent before and a stored version above it is foreign. Tests added:
+  `a_session_closed_before_commit_aborts_the_login_at_node` (as listed above),
+  `a_commit_refused_after_the_session_closed_keeps_the_save_wait_epoch`,
+  `a_commit_that_timed_out_is_asked_again`,
+  `a_commit_never_answered_aborts_and_keeps_the_save_wait_epoch`,
+  `a_relogin_closed_during_its_commit_moves_the_player_to_the_new_epoch`,
+  `a_committed_attempt_stays_kickable_when_a_restarted_gate_reuses_its_key`,
+  `an_unsaved_leave_while_entering_from_save_wait_still_goes_offline`,
+  `a_world_dying_outside_its_guard_reports_its_players_to_node`,
+  `the_drain_keeps_resending_until_dbgate_recovers`,
+  `a_reannounce_lists_a_committed_rebind_at_its_new_epoch` and
+  `login_frames_hold_the_gate_s_whole_parked_burst`. Open: a commit node never answers within the
+  login timeout is aborted, but node may have committed it; that entry then stays `Online` here
+  until the next login or a node restart's re-announce settles it.
