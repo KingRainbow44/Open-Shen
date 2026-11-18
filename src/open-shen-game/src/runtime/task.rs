@@ -330,7 +330,9 @@ impl WorldTask {
     }
 
     fn drain_deferred(&mut self) {
-        while let Some(call) = self.next_deferred() {
+        while self.state != TaskState::Stopping
+            && let Some(call) = self.next_deferred()
+        {
             self.guarded("deferred", |task| {
                 call(&mut task.cx());
                 task.settle();
@@ -433,7 +435,7 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
-    use crate::runtime::testing::{big, empty_registry, env, env_with, within};
+    use crate::runtime::testing::{big, empty_registry, env, env_with, until, within};
     use crate::runtime::{RuntimeConfig, WorldHandle, defer};
 
     #[derive(Resource, Default)]
@@ -624,6 +626,27 @@ mod tests {
         .await;
         env.shutdown.cancel();
         assert_eq!(within(answer).await.unwrap(), big(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls() {
+        let config = RuntimeConfig {
+            panic_limit: 1,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(empty_registry(), config);
+        let world = env.directory.get_or_start(big(1), &env);
+        let ran = Arc::new(Mutex::new(false));
+        let flag = ran.clone();
+        world
+            .run(move |cx| {
+                defer(cx.world, |_| panic!("deferred"));
+                defer(cx.world, move |_| *flag.lock().unwrap() = true);
+            })
+            .await
+            .unwrap();
+        until(|| world.is_stopped()).await;
+        assert!(!*ran.lock().unwrap());
     }
 
     #[tokio::test(start_paused = true)]
