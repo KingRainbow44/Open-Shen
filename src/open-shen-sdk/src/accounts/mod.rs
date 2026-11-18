@@ -581,7 +581,7 @@ impl Accounts {
             .ok_or(AccountError::TokenRejected)
     }
 
-    /// `ban` and `delete` revoke the combo, so a bad one answers with the standing (gate's 21).
+    /// `ban` and `delete` revoke the combo, so a bad one answers 21 or 12 at the gate.
     async fn combo_refusal(&self, account: AccountId, now: UnixMillis) -> AccountError {
         match self.store.account_by_id(account).await {
             Ok(Some(row)) => check_active(&row, now).err(),
