@@ -1362,6 +1362,18 @@ mod tests {
     }
 
     #[test]
+    fn the_first_move_only_seeds_the_samples() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        advance(&mut harness, 10_000);
+        let far = Vec3::new(500.0, 0.0, 0.0);
+        walk_at(&mut harness, avatar, far, 5_000);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
     fn a_forced_position_resets_the_speed_samples() {
         let mut harness = testing::harness();
         harness.world.insert_resource(WorldSceneConfig {
