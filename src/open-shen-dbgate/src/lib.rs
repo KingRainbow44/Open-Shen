@@ -33,11 +33,12 @@ pub async fn run(
     shutdown: CancellationToken,
 ) -> Result<(), DbgateError> {
     let stop = shutdown.child_token();
-    let ping = broker.serve_ping(stop.clone()).await?;
-    let store = match Store::connect(&config.database).await {
-        Ok(store) => Arc::new(store),
+    let store = Arc::new(Store::connect(&config.database).await?);
+    // After the store opens: the all-in-one starts game once dbgate answers.
+    let ping = match broker.serve_ping(stop.clone()).await {
+        Ok(ping) => ping,
         Err(error) => {
-            stop.cancel();
+            store.close().await;
             return Err(error.into());
         }
     };

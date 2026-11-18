@@ -100,7 +100,8 @@ Left to other plans: each server's own config fields (its plan), `BrokerConfig`
 001 puts the config and logging bootstrap in `src/open-shen`, but the facade depends on every
 server library for the all-in-one binary, and each server's `main.rs` needs the bootstrap. Cargo
 rejects that package cycle, so the shared plumbing moves one level down into
-`crates/open-shen-bootstrap`, which depends only on `open-shen-transport`. The facade re-exports it
+`crates/open-shen-bootstrap`, which depends only on `open-shen-transport` and `open-shen-common`
+(the ping messages). The facade re-exports it
 as `open_shen::bootstrap`. 001's crate table carries the row.
 
 ### Module layout
@@ -127,6 +128,7 @@ src/open-shen/
   src/lib.rs            re-exports
   src/all_in_one/mod.rs PlannedServer, plan_servers, main
   src/all_in_one/stages.rs  Stage, StageRunner, RunOutcome
+  src/all_in_one/edge.rs    sdk with dispatch's router on sdk's listener, EdgeError
   src/bin/open-shen.rs  fn main() -> ExitCode { open_shen::all_in_one::main() }
 src/open-shen-game/src/builder.rs   GameBuilder, BuildError, stock_plugins
 resources/open-shen.example.toml    every section with its defaults, all-in-one ready
@@ -255,6 +257,9 @@ impl ConfigDoc {
     pub fn section<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError>;
     /// Absent section deserialises from an empty table, so `#[serde(default)]` fills it.
     pub fn section_or_default<T: DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError>;
+    /// The all-in-one's forced values and defaults; creates missing tables, returns the old value.
+    pub fn set(&mut self, path: &str, value: impl Into<toml::Value>)
+        -> Result<Option<toml::Value>, ConfigError>;
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -518,8 +523,11 @@ fn main() -> std::process::ExitCode {
 Rules:
 
 1. A regional `run` starts with `broker.serve_ping(shutdown.child_token())`, so health probes and
-   node's liveness probes answer from the first moment. Global kinds (sdk, dispatch) answer no
-   broker ping (human answer on 011's global ping) and serve HTTP `GET /healthz` instead.
+   node's liveness probes answer from the first moment. Two servers with startup work serve it
+   once ready instead, so their ping means ready and the all-in-one's next stage can rely on
+   them: dbgate after its store connects, game after its pack loads and its tunnel listener and
+   presence are up. Global kinds (sdk, dispatch) answer no broker ping (human answer on 011's
+   global ping) and serve HTTP `GET /healthz` instead.
 2. `run` returns `Ok(())` only after `shutdown` is cancelled and every task it spawned has
    finished. Returning before cancellation is a failure even when `Ok` (`classify` below).
 3. `run` owns everything it spawns (`JoinSet` or `JoinHandle`) and never installs signal
@@ -627,9 +635,8 @@ Order, each step's failure exiting with the code named:
    broker is bad config, not a connect failure (agent).
 4. `init_logging`, exit 2 on a bad filter; `info!` the config source and the overridden keys.
 5. `load(&doc)`; exit 2.
-6. `--health`: `health::probe`, exit 0 or 1. Until the probe exists (it needs 011's
-   `server::PING`), `--health` prints one line on stderr and exits 2 (human). Docker reserves 2
-   but counts any non-zero status as failing, so 038's health checks stay unhealthy until then.
+6. `--health`: `health::probe`, exit 0 or 1. Before the probe existed `--health` printed one
+   line on stderr and exited 2 (human); with 011's `server::PING` on main it is built.
 7. `install_metrics(&common.metrics, kind.label(), &common.server)`; failure exit 1.
    The `--health` probe returned at step 6, so it never binds the metrics port it probes. Before
    the hub, so the hub's first `hub_connections` increment is not dropped by the no-op recorder
@@ -654,15 +661,19 @@ version every member inherits; both exit 0 without a runtime.
 ### Health probe (`health.rs`)
 
 ```rust
-pub async fn probe(common: &CommonConfig, kind: ServiceKind) -> Exit;
+/// One request to `target`'s own `server.ping`; the all-in-one's start order reuses it.
+pub async fn ping(broker: &Broker, target: &Identity, timeout: Duration) -> Result<(), BrokerError>;
+pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit;
 ```
 
 Connects a broker client with the same identity and broker config, `secret_file` included (a fresh
 `Incarnation`), requests the server's own
 `<scope>.<kind>.<id>.server.ping` with a 2 s timeout, closes. `Clean` on a reply, `Failed`
 otherwise, one line on stderr either way. Compose uses it as the health check of every server
-container (`038_COMPOSE_DEPLOY`). It assumes the hub accepts a second connection under a live
-identity, which only differs by incarnation (to be confirmed with `012_TRANSPORT_BACKENDS`).
+container (`038_COMPOSE_DEPLOY`). The 2 s bound covers the connect too, so a hub that is down
+fails the probe instead of waiting out `connect_timeout_ms` (agent). The hub accepts the second
+connection: every client attaches its own random inbox, and nothing keys on the identity.
+A global kind has no ping subject, so its probe always exits 1; 038 probes `/healthz` instead.
 
 ### `GameBuilder` (`src/open-shen-game/src/builder.rs`)
 
@@ -887,24 +898,40 @@ Behaviour (agent where not named by the human):
 
 1. Same bootstrap steps 1 to 5 as a single server, then every planned server's `load_config`.
    The planned servers are exactly those whose section is in the file (human); the example file
-   lists every section, so it starts all eight. One recorder serves the whole process with
-   `process = "all-in-one"`, and every server's metric names already carry the server.
+   lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate and
+   game; multi and admin once they have a library). A file naming none of them is bad config,
+   exit 2, rather than a process that waits for a signal with nothing running. One recorder
+   serves the whole process with `process = "all-in-one"`, and every server's metric names
+   already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
-   `InProcessBus` (`[broker]` is ignored), `game.tunnel.listen = "mem"`, and dispatch's own
-   `http.listen` is unused because its router is merged into sdk's listener. The merge takes both
-   `start` routers, so dispatch's `GET /healthz` is the one served there; sdk mounts its own
-   `health()` only in its `run` (023), since axum panics on a route mounted twice. Database defaults
-   (014), used when the file gives no URL: sdk opens `sqlite://data/accounts.db` and each region's
-   dbgate `sqlite://data/region-<name>.db`, `<name>` being the region.
+   `InProcessBus` (`broker.kind = "in_process"`; `[broker.hub]` and `[broker.nats]` are dropped,
+   the tunables such as `request_timeout_ms` kept), `game.tunnel.listen = "mem"` with
+   `game.tunnel.advertise` dropped (the listener refuses an advertised kind other than its own),
+   and dispatch's own `http.listen` is unused because its router is merged into sdk's listener;
+   when the file gives dispatch none, it is set to sdk's so dispatch's `load_config` passes. The
+   merge takes both `start` routers, so dispatch's `GET /healthz` is the one served there; sdk
+   mounts its own `health()` only in its `run` (023), since axum panics on a route mounted twice.
+   Database defaults (014), used when the file gives no URL: sdk opens
+   `sqlite://data/accounts.db` and each region's dbgate `sqlite://data/region-<name>.db`,
+   `<name>` being the region.
 3. `[server] region` is required. Every server uses `[server] id`; ids are unique per kind, so
    one process can give every kind id 1.
 4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
 5. Stages start in ascending order. Before the next stage starts, each server of the current one
-   must answer its own `server.ping` (in process, 5 s timeout, else exit 1).
+   must answer its own `server.ping` (in process, 5 s timeout, else exit 1). A server that ends
+   while its stage starts stops the start at once with its own error, not the ping timeout. The
+   probe's requests run under a no-op metrics recorder, so the unanswered pings of a starting
+   server never reach `/metrics`. A signal during the start starts no further stage.
 6. The game's stdin console (`034_GAME_COMMANDS`) is attached to the process's stdin.
+   `--health` prints one line and exits 2: no other process can reach the in-process broker
+   (038). The folder of every sdk and dbgate SQLite file URL is created first, since SQLite
+   creates a missing file but not its folder (agent). The file is read from the URL as sqlx reads
+   it: `sqlite://` or `sqlite:`, the query cut, percent-decoded, nothing for an in-memory one.
 7. Shutdown, on signal or on any server failing: cancel `Edge`, await it up to
    `shutdown_timeout_ms`, then `World` (players saved), `Services`, `Storage`, `Registry`. A stage
-   that overruns is aborted with `error!` and teardown continues.
+   that overruns is aborted with `error!` and teardown continues. The limit is per stage (whether
+   it becomes one total budget is 038's open question 1); `0` is bad config, exit 2, since it
+   would abort every stage at once.
 8. Exit code: `Clean` when every server returned `Ok` after cancellation, else `Failed`.
 
 ```rust
@@ -1004,7 +1031,9 @@ Unit tests in `open-shen-bootstrap`:
   `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`,
   `a_document_built_from_parts_records_an_inline_source`,
   `a_section_error_hides_a_value_set_from_the_environment`,
-  `an_override_in_another_section_leaves_the_error_text_alone`.
+  `an_override_in_another_section_leaves_the_error_text_alone`,
+  `set_replaces_a_value_and_creates_missing_tables`, `set_through_a_value_is_a_section_error`,
+  `remove_deletes_a_value_and_ignores_a_missing_one`, `remove_through_a_value_is_a_section_error`.
 - `metrics.rs`: `an_absent_metrics_section_is_enabled_on_the_default_port`,
   `metric_labels_name_the_process_region_and_server_id`.
 - `tests/metrics_disabled.rs`, its own test binary since it sets the process recorder:
@@ -1019,6 +1048,8 @@ Unit tests in `open-shen-bootstrap`:
   `a_background_failure_after_shutdown_still_joins_the_other_tasks`,
   `handlers_see_the_peer_address`.
 - `args.rs`: `args_accept_config_and_health_and_reject_anything_else`.
+- `health.rs`: `a_ping_succeeds_only_while_the_server_answers_it`,
+  `a_global_kind_has_no_ping_to_answer`.
 - `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
   `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`,
   `a_standalone_server_rejects_the_in_process_broker_as_bad_config`,
@@ -1026,18 +1057,36 @@ Unit tests in `open-shen-bootstrap`:
 
 Unit tests in `open-shen` (`stages.rs` on paused time):
 
-- `stages_start_in_ascending_order_and_stop_in_descending_order`
+- `stages_stop_in_descending_order_whatever_the_spawn_order` (start order is `plan_servers`'s)
 - `a_server_that_fails_triggers_the_ordered_shutdown_of_the_rest`
 - `a_stage_that_overruns_its_timeout_is_aborted_and_teardown_continues`
 - `a_server_that_returns_before_shutdown_is_reported_as_failed`
 - `plan_servers_starts_only_servers_whose_section_is_present`
-- `all_in_one_forces_the_in_process_broker_and_the_mem_tunnel`
+- `all_in_one_forces_the_in_process_broker_and_the_mem_tunnel` (`advertise` dropped too)
+- `forcing_the_broker_keeps_its_tunables_and_drops_the_hub`
+- `dispatch_takes_sdks_listener_when_both_run`
+- `dbgate_without_a_database_gets_its_regions_sqlite_file`
+- `sdk_without_a_database_gets_the_accounts_file`
+- `a_sqlite_file_url_names_its_folder_and_nothing_else_does` (`sqlite:` and `sqlite://`,
+  percent-decoding, the in-memory forms)
+- `a_file_naming_no_startable_server_is_bad_config`, `a_zero_shutdown_timeout_is_bad_config`
+- Start order on paused time with fake servers on one `InProcessBus`:
+  `stages_start_in_order_each_once_the_last_answers_its_ping`,
+  `a_server_silent_past_the_deadline_stops_the_start`,
+  `a_server_that_ends_while_its_stage_starts_stops_the_start_at_once`,
+  `a_shutdown_during_the_start_starts_no_later_stage`,
+  `a_global_server_counts_as_ready_without_a_ping`, `unanswered_start_pings_record_no_metrics`
+- `edge.rs`: `before_shutdown_the_first_failure_ends_the_rest_at_once`,
+  `after_shutdown_every_task_is_joined_and_the_first_failure_wins`
+- `every_server_library_is_a_feature_in_all_servers` (each `src/open-shen-<kind>` with a library
+  is a feature listing its `dep:` and is in `all-servers`)
 - `facade_features_match_the_game_crate_features` (reads both `Cargo.toml` files with
-  `include_str!` and compares the `world-*`, `player-*`, `feature-*` names)
+  `include_str!` and compares the `world-*`, `player-*`, `feature-*` names; vacuous until the
+  first logic crate, since both sides list none)
 - `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` (reads the
   facade's `Cargo.toml` and the workspace members: one `script-<provider>` feature per
   `open-shen-script-<provider>` crate, each listing `world-group` and `<provider>`, all in
-  `all-scripts`)
+  `all-scripts`; vacuous until the first such crate)
 - `changelog_names_the_current_plugin_api` (reads `CHANGELOG.md` with `include_str!`; fails when
   `PLUGIN_API` moved without a line naming the new number)
 - `the_example_config_loads_with_every_servers_load_config`
@@ -1096,7 +1145,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [x] `doc.rs` and `common.rs`: tests, then `ConfigDoc`, `ConfigError`, `CommonConfig`.
 - [x] `args.rs`, `entry.rs::classify`: tests, then implementation.
 - [x] `metrics.rs`: config tests, then `install_metrics`, checked against the 0.18.3 docs.
-- [ ] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
+- [x] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
 - [x] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
 - [x] `serve_http` with connect info, `handlers_see_the_peer_address` first.
 - [ ] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
@@ -1104,7 +1153,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [ ] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
   (with `activity_kind`), `stock_plugins`, `BuildError`; mirror the logic and script features in
   the game crate's `Cargo.toml`.
-- [ ] `src/open-shen/Cargo.toml` features and `src/lib.rs` re-exports, with
+- [x] `src/open-shen/Cargo.toml` features and `src/lib.rs` re-exports, with
   `facade_features_match_the_game_crate_features` and
   `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` written first.
 - [ ] `src/open-shen/CHANGELOG.md` with its `Unreleased` section and the first lines, "plugin
@@ -1113,8 +1162,8 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `src/open-shen/INDEX.md`.
 - [ ] A `docs/wiki/` page on configuration: file resolution, the environment overlay and its
   quoting rule, `[metrics]`; add it to the wiki's `INDEX.md`.
-- [ ] `all_in_one/stages.rs`: runner tests on paused time, then `StageRunner`.
-- [ ] `all_in_one/mod.rs`, `src/bin/open-shen.rs`, `resources/open-shen.example.toml` (and its
+- [x] `all_in_one/stages.rs`: runner tests on paused time, then `StageRunner`.
+- [x] `all_in_one/mod.rs`, `src/bin/open-shen.rs`, `resources/open-shen.example.toml` (and its
   entry in `resources/INDEX.md`), with `the_example_config_loads_with_every_servers_load_config`.
 - [ ] Record the in-game checks above in `src/open-shen/INDEX.md` and run them once M1 exists.
 - [ ] Full gate from `rust.md`.
@@ -1191,3 +1240,39 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-17-2026] (22:21:47) Post-merge cleanup, from review, correcting the 22:07:49 note: the 100 s
   grace is checked against the key each process honours (the game's 60 s save drain, the
   all-in-one's 90 s per stage), and the open question on a total shutdown budget is 038's.
+- [11-18-2026] (02:33:19) M1 facade slice. Built: `ConfigDoc::set`; `health::ping` and the
+  `--health` probe (exit 0 or 1, the 2 s bound covering the connect; smoke-run against a node on
+  a TCP hub: its own id answered, another id got no responders); `log_config` exported; the
+  facade's re-exports and features for the crates that exist (`full` is `all-servers`, `sqlite`
+  and `postgres`; no `nats` until transport has one, no `all-logic` or `all-scripts` until a
+  logic crate exists, no `multi` or `admin` until they have a library); `CHANGELOG.md` at plugin
+  API 1 with 020's and 021's contract as it stands; `StageRunner`; the all-in-one and
+  `resources/open-shen.example.toml`. Not built: `GameBuilder` (the game crate's own task, and
+  `CommandSpec`, `ActivityKind` and the core plugins do not exist yet), so the all-in-one builds
+  the game's registry the way its `main.rs` does, and the changelog gains the builder's lines
+  with it; the configuration wiki page; the stdin console (034). The all-in-one ignores `[sdk]`
+  (sdk has no `start` or `run` yet) and `[multi]` with a warning, and dispatch serves on its own
+  `http.listen` until the merge with sdk's router exists. Node and gate do not call
+  `serve_ping` yet (rule 1), so the all-in-one stops at the node stage with exit 1 and their
+  `--health` exits 1; with one `serve_ping` line added to each locally, the all-in-one started
+  every stage, served `/metrics` and dispatch's `/healthz`, and a SIGINT stopped `Edge` to
+  `Registry` and exited 0. Gate passed.
+- [11-18-2026] (03:10:07) Review fixes after merging main. Built: sdk in the all-in-one's `Edge`
+  stage through `open_shen_sdk::start`, dispatch's router merged onto its listener
+  (`edge.rs`), sdk's default `sqlite://data/accounts.db`; `ConfigDoc::remove`; the forced broker
+  keeps its tunables and drops only `[broker.hub]` and `[broker.nats]`; `game.tunnel.advertise`
+  is dropped with the forced `mem` listen; SQLite folders read as sqlx reads the URL; a file
+  naming no server and `shutdown_timeout_ms = 0` exit 2; the start watches the servers and runs
+  its pings under a no-op recorder; `--health` closes its broker outside the 2 s bound. Node and
+  gate now serve their ping first thing in `run`, dbgate once its store opens and game once its
+  pack, tunnel listener and presence are up (rule 1); node's
+  `a_running_node_answers_its_own_ping` was seen failing first. Smoke-run with the example config
+  and the 7.2 pack: every stage started (the game's ping came after its 2.4 s pack load in a debug
+  build), `/healthz` and `/query_region_list` answered on sdk's listener, `/metrics` held no
+  failed ping, SIGINT stopped `Edge` to `Registry` and exited 0, an empty file exited 2. Not
+  changed: the facade's `sqlite` and `postgres` features cannot turn a backend off while dbgate
+  or sdk is built, since both enable both on `open-shen-data`; the example lists no
+  `[sdk.geoip]`, `[sdk.announcements]`, `[multi]`, `[multi.gcg]` or `[admin]`, since sdk refuses
+  unknown keys and multi and admin have no loader yet; 001's crate table still names only
+  `transport` under the bootstrap's dependencies, `open-shen-common` is missing there. The 5 s
+  readiness wait now covers the game's pack load, which a slow disk or a larger pack could pass.

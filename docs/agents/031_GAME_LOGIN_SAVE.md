@@ -455,9 +455,13 @@ pub const MAIN_CHARACTER_FEMALE: AvatarId = AvatarId(10000007);
 nickname audit may answer after the handler returns, and places its response with
 `Outbox::respond` (020):
 
-1. No `AwaitingBornData`, or the player already has an avatar: respond `Retcode::FAIL`.
-2. `basic::check_born_data` (054): `avatar_id` is one of the two constants, and the nickname
-   passes the local length and control-character checks. A failure is the response's retcode.
+1. No `AwaitingBornData` and no avatar: respond `Retcode::FAIL`. A player who already has an
+   avatar goes on to step 2, whose first check answers `REPEAT_SET_PLAYER_BORN_DATA` (116), as the
+   official `onSetPlayerBornDataReq` does.
+2. `basic::check_born_data` (054), in the official order: no avatar yet
+   (`REPEAT_SET_PLAYER_BORN_DATA`), the nickname passes the local length and control-character
+   checks, and `avatar_id` is one of the two constants (`AVATAR_ID_ERROR`). A failure is the
+   response's retcode.
 3. `basic::audit::born_audit(world, player, nickname)` (054). `Some` (only when `[game.audit]
    url` is set): `defer` (030) the game's send of that `BornAudit` (032); the reply's `action`
    comes back through `WorldHandle::run`, which maps it with `basic::audit::born_verdict(action)`.
@@ -1268,3 +1272,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   whoever first reads them (034); a rebind refused for a ban leaves the old session, which only a
   lost ban notify could have left online. Tests as listed under `login/driver.rs` and
   `login/account.rs`; in-game checks recorded unticked in `login/INDEX.md`, none run.
+- [11-18-2026] (04:30:05) 054 review: step 1 no longer answers `FAIL` for a player who already has an
+  avatar, which left `REPEAT_SET_PLAYER_BORN_DATA` unreachable; such a player reaches step 2, whose
+  first check answers 116 as official `onSetPlayerBornDataReq` does, and step 2 lists the checks
+  in that official order.

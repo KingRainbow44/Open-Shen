@@ -2011,6 +2011,30 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "open-shen"
 version = "0.1.0"
+dependencies = [
+ "metrics",
+ "open-shen-bootstrap",
+ "open-shen-crypto",
+ "open-shen-data",
+ "open-shen-dbgate",
+ "open-shen-dispatch",
+ "open-shen-ecs",
+ "open-shen-game",
+ "open-shen-gate",
+ "open-shen-node",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-resources",
+ "open-shen-sdk",
+ "open-shen-transport",
+ "open-shen-types",
+ "percent-encoding",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
 
 [[package]]
 name = "open-shen-bootstrap"
@@ -2021,6 +2045,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "open-shen-bootstrap",
+ "open-shen-common",
  "open-shen-transport",
  "serde",
  "thiserror",

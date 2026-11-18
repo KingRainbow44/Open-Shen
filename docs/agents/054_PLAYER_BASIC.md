@@ -215,7 +215,13 @@ configured. `SetPlayerNameRsp.nick_name` is the stored nickname after a success 
 refusal; `SetPlayerSignatureRsp.signature` is the stored signature, empty only when the check
 refused the text (official handlers). A birthday can be set once
 (`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
-holds, 056 `avatar::by_id`) or an unlocked picture (`PROFILE_PICTURE_NOT_UNLOCKED`). Any profile
+holds, 056 `avatar::by_id`; official `PlayerSocialComp::onSetPlayerHeadImage`, else
+`CAN_NOT_FIND_AVATAR`; an avatar 056 hides counts as not owned), with that avatar's costume and
+the picture kept; base `SetPlayerHeadImageReq` carries only the avatar id (the official 3.4 field),
+so no picture is checked here. The modern request carries only `profile_picture_id`
+(Starlight-Protocol V70: command 1163, field 4); the 7.2 request's command id and field number are
+unrecovered, and base has no `profile_picture_id` field, so that path waits on the protocol
+repository. Any profile
 change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
@@ -703,7 +709,7 @@ pub struct GuidSeq(u32);
 /// `(uid << 32) | seq`, seq starting at 1; `None` (and an `error!`) once seq `u32::MAX` is used.
 pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid>;
 
-/// One of the two traveler ids, then the local nickname checks; reads only.
+/// No avatar yet, the local nickname checks, then one of the two traveler ids; reads only.
 pub fn check_born_data(world: &World, player: Entity, avatar_id: AvatarId, nickname: &str)
     -> Result<(), Retcode>;
 pub fn set_born_data(world: &mut World, player: Entity, avatar_id: AvatarId, nickname: &str)
@@ -714,13 +720,23 @@ The guid layout is the official `PlayerBasicComp::genGuid` (high word uid, low w
 so guids are unique across players as well. 031's `SetPlayerBornDataReq` handler calls
 `check_born_data` first, then, with an audit service configured, defers the `born_audit` call and
 resumes through `WorldHandle::run` with `born_verdict`, then calls `set_born_data`.
-`check_born_data` accepts only the two avatar ids of `AvatarHeroEntityExcelConfigData` (10000005
-and 10000007 in 7.2) and runs the length and control-character checks of `profile.rs` on the
-nickname (the official `PlayerBasicComp::checkNickName`), returning `ProfileError::retcode`.
+`check_born_data` follows the official `Player::setPlayerBornData` order: a player who already
+has an avatar is `REPEAT_SET_PLAYER_BORN_DATA`, then the length and control-character checks of
+`profile.rs` on the nickname (the official `PlayerBasicComp::checkNickName`, returning
+`ProfileError::retcode`), then only the two avatar ids of `AvatarHeroEntityExcelConfigData`
+(10000005 and 10000007 in 7.2) pass, others are `AVATAR_ID_ERROR`.
 `set_born_data` runs `check_born_data` again, sets the nickname without an audit (the official
 `Player::setPlayerBornData` calls `setNickName` directly), and calls 056
-`avatar::obtain(.., ActionReason::INIT_AVATAR)`; the team from `CONST_VALUE_INIT_TEAM_AVATAR` is
-057's first-login default.
+`avatar::obtain(.., ActionReason::INIT_AVATAR, AddNotify::Skip)` (the official `setBornAvatar`
+sends no `AvatarAddNotify`), stores the new guid as 056's `ChooseAvatar` (official
+`setChooseAvatarGuid`), and calls 057's `team::init_first_team` with it, before the nickname, as
+official. Any obtain failure answers `AVATAR_ID_ERROR` (115), as official `setPlayerBornData` does
+for any `setBornAvatar` failure. It also writes `SPRING_AUTO_USE_PERCENT` (10005) to 50 without a
+notify, as official `setBornAvatar` sets `spring_auto_use_percent_`; its
+`last_backgroud_avatar_recover_time_` is world-combat's background HP recovery and is not stored
+here. `CONST_VALUE_INIT_TEAM_AVATAR` is not read. The born path sets no head image itself, but the
+`PlayerCard` rebuild copies official `fillBasicBriefData`: a head image still at avatar 0 takes
+the `ChooseAvatar`'s avatar id with costume 0, so the born traveler becomes the head image.
 
 ### Events (`event.rs`)
 
@@ -1005,7 +1021,7 @@ Unit tests, in the file they cover:
 - `profile.rs`: `a_nickname_of_fourteen_characters_is_accepted_and_fifteen_is_rejected`,
   `an_empty_nickname_is_rejected_with_nickname_is_empty`,
   `february_twenty_ninth_is_a_valid_birthday_and_april_thirty_first_is_not`,
-  `a_birthday_cannot_be_set_twice`, `a_head_image_needs_an_owned_avatar_or_unlocked_picture`,
+  `a_birthday_cannot_be_set_twice`, `a_head_image_needs_an_owned_avatar`,
   `control_and_four_byte_characters_are_refused_with_nickname_utf8_error`,
   `the_first_failing_character_decides_between_too_long_and_utf8_error`,
   `a_signature_is_checked_trimmed_and_too_long_is_nickname_too_long`,
@@ -1068,7 +1084,9 @@ Unit tests, in the file they cover:
 - `persist.rs`: `basic_comp_bin_encodes_to_the_golden_bytes`,
   `an_empty_blob_loads_first_login_defaults`, `a_basic_save_round_trips_every_field`.
 - `born.rs`: `born_data_accepts_only_the_two_traveler_ids`,
-  `check_born_data_refuses_a_long_nickname_and_changes_nothing`.
+  `check_born_data_refuses_a_long_nickname_and_changes_nothing`,
+  `born_data_gives_the_avatar_its_team_and_the_nickname`,
+  `born_data_is_refused_once_an_avatar_exists`.
 
 In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic/INDEX.md`:
 
@@ -1216,3 +1234,26 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   rule 3) and its meaning is unknown; it may mark world level 9 as opt-in, in which case step 6
   would force it on players who reach the row. `ProfilePictureRow.unlock_param` has no unlock type
   until 018 names `FBFBNKHLFAO`.
+- [11-18-2026] (03:53:30) `born.rs` and `SetPlayerHeadImageReq` built test-first on 056's `obtain`
+  and `by_id` and 057's `init_first_team` (their M1 slices, same branch). Checked against
+  hk4e-sources and written into the design above: the born checks run in the official order
+  (`REPEAT_SET_PLAYER_BORN_DATA`, nickname, `AVATAR_ID_ERROR`), the born avatar is added without
+  `AvatarAddNotify`, no head image is set at born, and a head image of an avatar not owned is
+  `CAN_NOT_FIND_AVATAR`. The head image costume is always 0 until 056's wardrobe exists. Not
+  built: the picture half of the head image (base `SetPlayerHeadImageReq` has no picture field,
+  and the maintainer-supplied 7.2 version dump has no `SetPlayerHeadImageReq` at all, only its
+  response, so the 7.2 client's head image request is not recovered and the handler is kept
+  harmless, like `GetAllUnlockNameCardReq`). The born in-game check is recorded unticked on
+  `born.rs` in `src/basic/INDEX.md`; no head image check is recorded, since the 7.2 client cannot
+  send this request.
+- [11-18-2026] (04:29:59) Review fixes, written into the design above. Correction to the entry above: the
+  maintainer-supplied 7.2 version dump names `SetPlayerHeadImageRsp` (command 8692) but not the
+  request, so the 7.2 request's command id is unrecovered, not absent from the client; Starlight
+  (kitkat-multiverse)'s 7.0 protocol has it as command 1163 with only `profile_picture_id` (field
+  4). Base `SetPlayerHeadImageReq` has no such field, so the picture path (official
+  `setProfilePicture`) is a protocol repository follow-up and the 3.4 avatar id path stays. Built:
+  `set_born_data` stores `ChooseAvatar` and writes `SPRING_AUTO_USE_PERCENT` 50 silently; the
+  `PlayerCard` rebuild fills an unset head image from `ChooseAvatar` (official
+  `fillBasicBriefData`); `Spawned` raises `GuidSeq` past every loaded object. Not built: the
+  background avatar recover time, which belongs to world-combat's HP recovery. In-game check
+  recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
