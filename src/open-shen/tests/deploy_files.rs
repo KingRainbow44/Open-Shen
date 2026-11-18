@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use open_shen_bootstrap::ServerSection;
 use open_shen_game::GameSections;
+use open_shen_gate::GateConfig;
 use toml::{Table, Value};
 
 const DEV_COMPOSE: &str = include_str!("../../../resources/dev-compose.yml");
@@ -120,8 +121,9 @@ fn ignore_patterns() -> Vec<&'static str> {
 
 #[test]
 fn compose_files_publish_the_default_gate_port() {
+    let port = GateConfig::default().listen.port();
     for (name, compose, config) in COMPOSE_FILES {
-        let port = listen_port(config, &["gate"]);
+        assert_eq!(listen_port(config, &["gate"]), port, "{name}'s config");
         let published = format!("\"{port}:{port}/udp\"");
         assert!(
             compose.contains(&published),
