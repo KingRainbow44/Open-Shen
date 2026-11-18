@@ -1,0 +1,117 @@
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_types::AvatarId;
+
+use super::audit::AuditKind;
+use super::profile::{self, NameLimits, check_nickname};
+use crate::avatar::{self, AddNotify, ObtainOutcome};
+use crate::team;
+
+/// The official order: no avatar yet, the nickname checks, then one of the hero avatar ids.
+pub fn check_born_data(
+    world: &World,
+    player: Entity,
+    avatar_id: AvatarId,
+    nickname: &str,
+) -> Result<(), Retcode> {
+    if avatar::count(world, player) > 0 {
+        return Err(Retcode::REPEAT_SET_PLAYER_BORN_DATA);
+    }
+    let limits = *world.resource::<NameLimits>();
+    check_nickname(nickname, limits).map_err(|error| error.retcode())?;
+    let data = &world.resource::<GameData>().0;
+    if !data.avatar().hero_entities.contains(avatar_id) {
+        return Err(Retcode::AVATAR_ID_ERROR);
+    }
+    Ok(())
+}
+
+/// The born avatar, its first team, then the nickname without an audit, as official.
+pub fn set_born_data(
+    world: &mut World,
+    player: Entity,
+    avatar_id: AvatarId,
+    nickname: &str,
+) -> Result<(), Retcode> {
+    check_born_data(world, player, avatar_id, nickname)?;
+    let reason = ActionReasonType::INIT_AVATAR;
+    let outcome = avatar::obtain(world, player, avatar_id, reason, AddNotify::Skip);
+    let ObtainOutcome::Created { guid } = outcome else {
+        return Err(Retcode::AVATAR_ID_ERROR);
+    };
+    team::init_first_team(world, player, guid);
+    profile::set_text(world, player, AuditKind::Nickname, nickname.trim());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::MessageKind;
+
+    use super::*;
+    use crate::basic::profile::Profile;
+    use crate::basic::testing::{AETHER, Harness, LUMINE, OTHER_AVATAR};
+    use crate::team::{TeamId, Teams};
+
+    #[test]
+    fn born_data_accepts_only_the_two_traveler_ids() {
+        let harness = Harness::spawned();
+        let (world, player) = (&harness.world, harness.player);
+        assert_eq!(check_born_data(world, player, AETHER, "Aether"), Ok(()));
+        assert_eq!(check_born_data(world, player, LUMINE, "Lumine"), Ok(()));
+        assert_eq!(
+            check_born_data(world, player, OTHER_AVATAR, "Paimon"),
+            Err(Retcode::AVATAR_ID_ERROR)
+        );
+    }
+
+    #[test]
+    fn check_born_data_refuses_a_long_nickname_and_changes_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let long = "x".repeat(15);
+        assert_eq!(
+            check_born_data(&harness.world, player, OTHER_AVATAR, &long),
+            Err(Retcode::NICKNAME_TOO_LONG)
+        );
+        assert_eq!(
+            set_born_data(&mut harness.world, player, AETHER, &long),
+            Err(Retcode::NICKNAME_TOO_LONG)
+        );
+        assert_eq!(avatar::count(&harness.world, player), 0);
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert_eq!(profile.nickname, "");
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn born_data_gives_the_avatar_its_team_and_the_nickname() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert_eq!(
+            set_born_data(&mut harness.world, player, LUMINE, " Lumine "),
+            Ok(())
+        );
+        let world = &harness.world;
+        let lumine = avatar::by_id(world, player, LUMINE).unwrap();
+        let guid = world.get::<ObjectGuid>(lumine).unwrap().0;
+        let teams = world.get::<Teams>(player).unwrap();
+        assert_eq!(teams.presets[&TeamId::FIRST].avatars, [guid]);
+        assert_eq!(world.get::<ActiveTeam>(player).unwrap().current, lumine);
+        assert_eq!(world.get::<Profile>(player).unwrap().nickname, "Lumine");
+        let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::PlayerNicknameNotify]);
+    }
+
+    #[test]
+    fn born_data_is_refused_once_an_avatar_exists() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        assert_eq!(
+            set_born_data(&mut harness.world, player, LUMINE, "Lumine"),
+            Err(Retcode::REPEAT_SET_PLAYER_BORN_DATA)
+        );
+        assert_eq!(avatar::count(&harness.world, player), 1);
+    }
+}

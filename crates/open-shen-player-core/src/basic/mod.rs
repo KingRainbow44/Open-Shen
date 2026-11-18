@@ -1,6 +1,7 @@
 //! The player entity's own components: profile, props, open states, resin, clocks and guids.
 
 pub mod audit;
+pub mod born;
 pub mod cond;
 pub mod daily;
 pub mod guid;
@@ -19,6 +20,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use tracing::warn;
 
+pub use born::{check_born_data, set_born_data};
 pub use notify::notify_all;
 pub use persist::BASIC;
 pub use props::{add_stamina_limit, all_props, is_open, level, prop, set_prop};

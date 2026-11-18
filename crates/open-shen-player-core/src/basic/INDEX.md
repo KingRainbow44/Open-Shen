@@ -1,7 +1,7 @@
 # Index of `basic/`
 
 The `player-core/basic` part: profile, audits, props, open states, conditions, resin regen, the
-daily reset, registration time, guids, the login burst and the save entry.
+daily reset, registration time, guids, born data, the login burst and the save entry.
 
 ## Notes
 
@@ -15,6 +15,10 @@ daily reset, registration time, guids, the login burst and the save entry.
   - [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile
     shows the name under review, and after `player audit-result <uid> nickname <name> pass`
     through the admin API the new name shows without relog.
+- `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, its first
+  team, the nickname set without an audit.
+  - [ ] **In-game:** log in with a fresh account and finish the born screen with a nickname; the
+    paimon menu shows that nickname, adventure rank 1 and world level 0.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
 - `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
@@ -28,7 +32,8 @@ daily reset, registration time, guids, the login burst and the save entry.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `set`.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
-  signature checks, name cards, the `PlayerCard` rebuild and the profile handlers.
+  signature checks, name cards, the `PlayerCard` rebuild and the profile handlers, the head image
+  (`SetPlayerHeadImageReq`, which has no 7.2 command id) among them.
   - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
