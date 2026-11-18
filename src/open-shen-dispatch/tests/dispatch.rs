@@ -184,14 +184,25 @@ async fn the_gates_node_lists_are_served_until_node_stops_listing_them() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_region_whose_node_fails_to_list_has_no_gate() {
+async fn a_failing_node_keeps_its_last_list_until_node_would_have_aged_it_out() {
     let harness = harness().await;
     list(&harness, Some(vec![gate("10.0.0.1:22101")]));
     settle().await;
     assert_eq!(cur_region(&harness.router).await.retcode, 0);
     list(&harness, None);
     next_poll().await;
+    next_poll().await;
+    assert_eq!(cur_region(&harness.router).await.retcode, 0);
+    next_poll().await;
     assert_eq!(cur_region(&harness.router).await.retcode, -1);
+
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    next_poll().await;
+    assert_eq!(cur_region(&harness.router).await.retcode, 0);
+    list(&harness, None);
+    next_poll().await;
+    next_poll().await;
+    assert_eq!(cur_region(&harness.router).await.retcode, 0);
 }
 
 #[tokio::test(start_paused = true)]
