@@ -26,7 +26,7 @@ use open_shen_kcp::KcpServer;
 use open_shen_transport::{Broker, Scope};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinHandle, JoinSet};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
@@ -36,7 +36,7 @@ pub use table::{SessionHandle, SessionTable};
 
 use crate::metrics::Peaks;
 use crate::session::{GateShared, SessionCore, SessionTask};
-use crate::udp::UdpDriver;
+use crate::udp::{NewSession, UdpDriver};
 
 /// Session tasks wait on it with an awaited send, so a full channel blocks only the sender.
 const DRIVER_CAPACITY: usize = 8192;
@@ -54,6 +54,8 @@ pub enum GateError {
     Socket(#[from] io::Error),
     #[error("keys: {0}")]
     Crypto(#[from] CryptoError),
+    #[error("udp task died: {0}")]
+    UdpTask(#[source] JoinError),
 }
 
 /// Serves client sessions until `shutdown`, then closes them all and waits up to 5 s.
@@ -81,7 +83,7 @@ pub async fn run(
 
     let table = Arc::new(SessionTable::default());
     let (driver, commands) = mpsc::channel(DRIVER_CAPACITY);
-    let (accepted_sender, mut accepted) = mpsc::unbounded_channel();
+    let (accepted_sender, accepted) = mpsc::unbounded_channel();
     let kcp = KcpServer::new(
         config.kcp.to_kcp_config(config.max_sessions),
         Instant::now(),
@@ -103,22 +105,39 @@ pub async fn run(
     // A thread, not a task: a blocked stdin read would hold up the runtime's exit.
     std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
+    serve(shared, accepted, udp, shutdown).await
+}
+
+/// Spawns a task per accepted session until `shutdown`, then waits up to 5 s for them to end.
+async fn serve(
+    shared: Arc<GateShared>,
+    mut accepted: mpsc::UnboundedReceiver<NewSession>,
+    mut udp: JoinHandle<()>,
+    shutdown: CancellationToken,
+) -> Result<(), GateError> {
     let mut sessions = JoinSet::new();
     loop {
         tokio::select! {
+            biased;
             () = shutdown.cancelled() => break,
+            ended = &mut udp => {
+                let error = ended.expect_err("the udp task runs until shutdown");
+                return Err(GateError::UdpTask(error));
+            }
             Some(session) = accepted.recv() => {
                 let core = SessionCore::new(shared.clone(), session.handle);
                 sessions.spawn(SessionTask::new(core, session.inbox).run(shutdown.clone()));
             }
-            Some(_) = sessions.join_next(), if !sessions.is_empty() => {}
+            Some(ended) = sessions.join_next(), if !sessions.is_empty() => session_ended(ended),
         }
     }
     if let Err(panic) = udp.await {
         error!("udp task ended abnormally: {panic}");
     }
     let drained = timeout(SESSION_DRAIN, async {
-        while sessions.join_next().await.is_some() {}
+        while let Some(ended) = sessions.join_next().await {
+            session_ended(ended);
+        }
     })
     .await;
     if drained.is_err() {
@@ -128,4 +147,27 @@ pub async fn run(
         );
     }
     Ok(())
+}
+
+/// A panicked session already left the table through its lease; only the log is left to do.
+fn session_ended(ended: Result<(), JoinError>) {
+    if let Err(error) = ended {
+        error!("session task ended abnormally: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::testing::shared;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dying_udp_task_ends_run_with_an_error() {
+        let (shared, _commands) = shared(LimitsConfig::default());
+        let (_sender, accepted) = mpsc::unbounded_channel();
+        let udp = tokio::spawn(async { panic!("socket bug") });
+        let serving = serve(shared, accepted, udp, CancellationToken::new());
+        let result = timeout(Duration::from_secs(60), serving).await;
+        assert!(matches!(result, Ok(Err(GateError::UdpTask(_)))));
+    }
 }
