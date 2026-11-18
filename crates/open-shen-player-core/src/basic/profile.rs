@@ -280,6 +280,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+    default_head_image(world, player);
     let level = props::level(world, player);
     let world_level = props::prop(world, player, PlayerProp::WorldLevel).max(0) as u32;
     let mp_setting = props::prop(world, player, PlayerProp::MpSettingType) as i32;
@@ -304,6 +305,26 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
     insert_if_changed(&mut entity, PlayerLevel(level));
     insert_if_changed(&mut entity, WorldLevel(world_level));
     insert_if_changed(&mut entity, PlayerCard(card));
+}
+
+/// Official `fillBasicBriefData`: an unset head image takes the born avatar, costume 0.
+fn default_head_image(world: &mut World, player: Entity) {
+    let unset = world
+        .get::<Profile>(player)
+        .is_some_and(|profile| profile.head_image.avatar_id == AvatarId(0));
+    if !unset {
+        return;
+    }
+    let Some(avatar_id) = crate::avatar::choose_avatar(world, player)
+        .and_then(|guid| crate::avatar::by_guid(world, player, guid))
+        .and_then(|avatar| world.get::<Avatar>(avatar))
+        .map(|avatar| avatar.avatar_id)
+    else {
+        return;
+    };
+    let mut profile = world.get_mut::<Profile>(player).expect("checked above");
+    profile.head_image.avatar_id = avatar_id;
+    profile.head_image.costume_id = 0;
 }
 
 /// Bridges watch these with `Changed`, so an equal value is not written back.

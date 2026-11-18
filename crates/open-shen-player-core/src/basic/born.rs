@@ -101,7 +101,11 @@ mod tests {
         assert_eq!(teams.presets[&TeamId::FIRST].avatars, [guid]);
         assert_eq!(world.get::<ActiveTeam>(player).unwrap().current, lumine);
         assert_eq!(avatar::choose_avatar(world, player), Some(guid));
-        assert_eq!(world.get::<Profile>(player).unwrap().nickname, "Lumine");
+        let profile = world.get::<Profile>(player).unwrap();
+        assert_eq!(profile.nickname, "Lumine");
+        assert_eq!(profile.head_image.avatar_id, LUMINE);
+        let card = &world.get::<PlayerCard>(player).unwrap().0;
+        assert_eq!(card.profile_picture.as_ref().unwrap().avatar_id, LUMINE.0);
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert_eq!(kinds, [MessageKind::PlayerNicknameNotify]);
     }
