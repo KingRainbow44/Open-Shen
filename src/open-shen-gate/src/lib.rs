@@ -66,6 +66,21 @@ pub async fn run(
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<(), GateError> {
+    let stop_ping = shutdown.child_token();
+    let ping = broker.serve_ping(stop_ping.clone()).await?;
+    let served = listen_and_serve(config, broker, shutdown).await;
+    stop_ping.cancel();
+    if let Err(error) = ping.await {
+        error!("gate ping task failed: {error}");
+    }
+    served
+}
+
+async fn listen_and_serve(
+    config: GateConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), GateError> {
     let keys = RsaKeys::load(&config.keys_dir)?;
     let Scope::Region(region) = broker.identity().scope.clone() else {
         unreachable!("the bootstrap gives a gate its region's scope");
