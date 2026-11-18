@@ -17,6 +17,12 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/metrics.rs`: The `open_shen_gate_*` metric names and labels, `DropReason`, `Direction` and
   `Peaks` (peak frames per window, largest body per message kind).
+- `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
+  loading refused as `NotBuilt`), the stdin `proto remap|clear|load` lines.
+  - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a
+    wrong number through stdin, then clear the remaps; the gate logs both commands, the message
+    decodes wrongly while the remap is in place and correctly again after the clear, and the
+    session stays up.
 - `src/session/cipher.rs`: `Cipher`: the region pad both ways until the first inbound frame under
   the staged session pad, then the session pad both ways.
   - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the first frame under

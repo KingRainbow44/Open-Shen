@@ -6,6 +6,7 @@ mod config;
     expect(dead_code, reason = "routing records the outbound metrics")
 )]
 mod metrics;
+mod proto_ops;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "routing calls the encoders and key switch")
@@ -99,6 +100,8 @@ pub async fn run(
         table,
         peaks: Peaks::default(),
     });
+    // A thread, not a task: a blocked stdin read would hold up the runtime's exit.
+    std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
     let mut sessions = JoinSet::new();
     loop {
