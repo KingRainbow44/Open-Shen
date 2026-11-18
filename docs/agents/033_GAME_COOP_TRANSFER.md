@@ -836,9 +836,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 
 - [11-17-2026] (22:01:52) 028 knock-on (the 028 answers on home drop and pending presence,
   human): a home node drops from this game (`DropHomeNotify` on `R.game.{id}.home.drop`, or
-  `conflicting_homes` in the re-announce reply) stops at once without a release; its save and occupants are open question 1. A host or home
-  owner `locate` reports as `PLAYER_PRESENCE_PENDING` is treated as absent or offline, as before
-  node reported pending entries.
+  `conflicting_homes` in the re-announce reply) stops at once without a release; its save and
+  occupants are open question 1 (superseded by the 22:14:11 entry). A host or home owner `locate`
+  reports as `PLAYER_PRESENCE_PENDING` is treated as absent or offline, as before node reported
+  pending entries.
 - [11-17-2026] (22:14:11) Review fix: the dropped home's save and its occupants are now open
   questions 1 and 2; the unload and its two tests are blocked by them, and only the matching
   that picks the home is a buildable task.
