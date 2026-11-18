@@ -98,7 +98,11 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
 
 /// 046's suite refresh revert: script state and options, saved parts dropped, opened chests kept.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) {
-    let mut start = script_start(world, script);
+    // Official `revertInitState` never reruns `GatherComp::initByConfig`, so no gather row here.
+    let mut start = (
+        script_start(world, script).0,
+        Interactable::from_enabled(script.is_enable_interact),
+    );
     if let Some(from) = world.get::<FromGroup>(gadget).copied() {
         forget_parts(world, from.group);
         start = opened_start(world, from.group, from.config_id, start);
@@ -148,7 +152,7 @@ mod tests {
 
     use super::*;
     use crate::consts::GadgetState;
-    use crate::testing::{GEAR, Harness, OWNER, WORKTOP};
+    use crate::testing::{FLOWER, GEAR, Harness, OWNER, WORKTOP};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -261,6 +265,33 @@ mod tests {
                 .unwrap()
                 .options
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_kept_gather_point_reverts_to_the_script_interact_flag_not_the_gather_row() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {FLOWER}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = 1003 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let flower = harness.gadget(group, 1).unwrap();
+        assert_eq!(
+            harness.world.get::<Interactable>(flower),
+            Some(&Interactable::Disabled)
+        );
+        let held = harness
+            .world
+            .get::<open_shen_world_group::group::Group>(group);
+        let script = held.unwrap().script.clone();
+        revert_to_script(&mut harness.world, flower, &script.gadgets[0]);
+        assert_eq!(
+            harness.world.get::<Interactable>(flower),
+            Some(&Interactable::Enabled)
         );
     }
 
