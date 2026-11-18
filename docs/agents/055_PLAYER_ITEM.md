@@ -195,7 +195,7 @@ pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount
 - `charge_back` is the official `subHcoinNegative` for each debt currency; `Currency::debt_prop`
   `None` refuses it with an `error!`. It runs from the `ChargeBack { currency, amount, reason }`
   offline op (015), which 035's admin API appends (refunds, and recharge reversals once 064 has
-  any) with `reason` 0, `ActionReason::NONE`: the official
+  any) with `reason` 0, `ActionReasonType::NONE`: the official
   `PlayerOfflineMsgComp::subCoinNegativeOp` carries no reason and `subHcoinNegative` sends only
   the prop notify.
 - A grant of a currency in debt repays the debt first and adds only the rest to the count

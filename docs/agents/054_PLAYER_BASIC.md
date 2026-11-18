@@ -539,7 +539,7 @@ Algorithm of `add_exp`:
    unconverted, as the official code does. The conversion is `overflow_items` over the
    `OverflowTransformExcelConfigData` row of item 102 (7.2: base count 1, 10 Mora per exp),
    granted by 055's `item::grant` inside the grant that carried item 102, with
-   `ActionReason::OVERFLOW_TRANSFORM` and marked `by_overflow_transform`, and listed in
+   `ActionReasonType::OVERFLOW_TRANSFORM` and marked `by_overflow_transform`, and listed in
    `ItemAddHintNotify.overflow_transformed_item_list` by 055. `add_exp` itself grants nothing.
    `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it),
    0 when the level table lacks the player's level and nothing is stored;
@@ -681,8 +681,9 @@ state. Rules:
   deadline adds one and moves the deadline by `regen_every`; reaching the cap clears it. Values
   above the cap (refills) never regen and never get clipped below `hard_max`.
 - A wall timer (020 `Clock::Wall`, owner the player) is scheduled at the deadline; on fire,
-  `regen` runs and the grant goes through 055 with `ActionReason::AUTO_RECOVER`, which sends
-  `ResinChangeNotify { cur_value, next_add_timestamp, cur_buy_count }` and the prop notify.
+  `regen` runs and the grant goes through 055 with `ActionReasonType::AUTO_RECOVER.into()`,
+  which sends `ResinChangeNotify { cur_value, next_add_timestamp, cur_buy_count }` and the prop
+  notify.
 - On `Spawned`, `regen` catches up for the time the player was offline, then the timer is
   scheduled again (timers do not persist, 020).
 - Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
@@ -776,7 +777,7 @@ has an avatar is `REPEAT_SET_PLAYER_BORN_DATA`, then the length and control-char
 (10000005 and 10000007 in 7.2) pass, others are `AVATAR_ID_ERROR`.
 `set_born_data` runs `check_born_data` again, sets the nickname without an audit (the official
 `Player::setPlayerBornData` calls `setNickName` directly), and calls 056
-`avatar::obtain(.., ActionReason::INIT_AVATAR, AddNotify::Skip)` (the official `setBornAvatar`
+`avatar::obtain(.., ActionReasonType::INIT_AVATAR, AddNotify::Skip)` (the official `setBornAvatar`
 sends no `AvatarAddNotify`), stores the new guid as 056's `ChooseAvatar` (official
 `setChooseAvatarGuid`), and calls 057's `team::init_first_team` with it, before the nickname, as
 official. Any obtain failure answers `AVATAR_ID_ERROR` (115), as official `setPlayerBornData` does
@@ -809,8 +810,8 @@ pub enum PlayerEventKind {
     PauseChanged { state: ClockState },
     StaminaLimitChanged { limit: StaminaValue },
     // items (055)
-    ItemsObtained { items: Vec<ObtainedItem>, reason: ActionReason },
-    ItemsLost { items: Vec<ItemCount>, reason: ActionReason },
+    ItemsObtained { items: Vec<ObtainedItem>, reason: ActionReasonType },
+    ItemsLost { items: Vec<ItemCount>, reason: ActionReasonType },
     ItemUsed { item_id: ItemId, count: u32, target: Option<Guid> },
     UseOpOnGain { item_id: ItemId, op: ItemUseOp, params: Vec<String>, count: u32 },
     WeaponUpgraded { guid: Guid, item_id: ItemId, old_level: u32, new_level: u32 },
@@ -818,7 +819,7 @@ pub enum PlayerEventKind {
     WeaponRefined { guid: Guid, item_id: ItemId, refinement: u32 },
     RelicUpgraded { guid: Guid, item_id: ItemId, old_level: u32, new_level: u32 },
     // avatars (056)
-    AvatarObtained { guid: Guid, avatar_id: AvatarId, reason: ActionReason },
+    AvatarObtained { guid: Guid, avatar_id: AvatarId, reason: ActionReasonType },
     AvatarRemoved { guid: Guid, avatar_id: AvatarId },
     AvatarLevelUp { guid: Guid, avatar_id: AvatarId, old: u32, new: u32 },
     AvatarPromoted { guid: Guid, avatar_id: AvatarId, promote_level: u32 },
@@ -902,7 +903,11 @@ pub struct SubmitAudit { pub uid: Uid, pub kind: AuditKind, pub content: String,
 pub struct SendMail { pub to: Uid, pub mail: OutgoingMail }
 /// A whole reward 055's `grant_or_mail` could not place; 065 picks the template from `reason`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SendOverflowMail { pub uid: Uid, pub items: Vec<ItemCount>, pub reason: ActionReason }
+pub struct SendOverflowMail {
+    pub uid: Uid,
+    pub items: Vec<ItemCount>,
+    pub reason: ActionReasonType,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutgoingMail {
