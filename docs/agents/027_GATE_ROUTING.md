@@ -610,3 +610,10 @@ None.
   025#6), so the gate publishes nothing to dispatch; the dependency, `report.rs` rule, drain step,
   tests and task drop it. The `kcp` address contract (bracketed IPv6 preferred) is written beside
   `Presence::start`.
+- [11-18-2026] (00:02:24) From 026's review fixes: `Outbound` now borrows the session mutably, so
+  the handlers here take `out: &mut Outbound<'_>`. Its `send` and `send_encoded` are sync and queue
+  on the session (the task sends the queue after each handler returns), `out.switch_to_session`
+  is token step 6, and `out.close_after_flush(reason, deadline)` queues the refusal and kick
+  closes behind the frames before them. Shutdown reaches the session task as a close with
+  `ServerShutdown`, where `on_closed` runs, while the udp task keeps KCP running until the 5 s
+  drain ends; the presence `Draining` state and `GoAway` stay this plan's.
