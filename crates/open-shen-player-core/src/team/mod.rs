@@ -1,6 +1,7 @@
 //! Team presets and the active team they write into `ActiveTeam`.
 
 mod active;
+pub mod facts;
 mod persist;
 
 use std::collections::BTreeMap;
