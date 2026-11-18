@@ -206,9 +206,11 @@ plan does not spell a detail out, and section 6 builds its reference order on th
   per-component bytes are owned and versioned by the crate that defines the component.
 - **(human)** Game data is read from a normalised resource pack built in a separate repository,
   which also owns the build tool and the pack format. The server reads the pack named by
-  `resources.path` in its config: a pack directory or a `.zip` of one (016). A plan states which data its feature needs and marks the feature blocked when the
-  data does not exist; it never invents data. A single unknown value (a constant, a distance, a
-  timeout) is not missing data: principle 2 applies.
+  `resources.path` in its config: a pack directory or a `.zip` of one (016). `sdk`, a global
+  server outside the `[resources]` setup, names the same pack forms with its own optional
+  `[sdk] pack_path` (024). A plan states which data its feature needs and marks the feature
+  blocked when the data does not exist; it never invents data. A single unknown value (a
+  constant, a distance, a timeout) is not missing data: principle 2 applies.
 
 ## 2. Crates
 
