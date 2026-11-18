@@ -851,7 +851,8 @@ pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: Chan
   `World::onGameHourChange`) and writes the clock into `OwnedWorld.game_ms`, so the save is marked
   changed; a time jump emits `GameTimeChanged` and no `GameHourPassed`, as official
   `forceSetGameTime` calls no world hour change. A wall timer every 10 s pushes
-  `PlayerGameTimeNotify` (agent, AstaPS cadence).
+  `PlayerGameTimeNotify` (agent, AstaPS cadence). Every `PlayerGameTimeNotify` carries the world
+  owner's uid, whoever receives it (official `notifyGameTime` and `notifyGameTimeChange`).
 
 ### Scene and level tags (`tags.rs`)
 
@@ -1276,3 +1277,7 @@ None.
 - [11-18-2026] (12:31:40) `active_scene_tags` on `feat/world-scene-enter` now keeps every
   `isDefaultValid` row, cond or not, as official `isSceneTagValid` and `getActiveSceneTagList`
   do, so 7.2 tag 102 is on by default; the Interfaces line above says so.
+- [11-18-2026] (12:44:30) On `fix/world-scene-time-owner-uid`: every `PlayerGameTimeNotify`, the
+  10 s sync and the change and lock pushes, now carries the world owner's uid instead of the
+  receiver's, as official; the Time section says so. `SceneTimeNotify` has no uid and weather sends
+  nothing yet, so neither had the same mistake.
