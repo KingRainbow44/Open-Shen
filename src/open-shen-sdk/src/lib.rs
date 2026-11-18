@@ -1,9 +1,204 @@
 //! The sdk server: accounts, tokens and the client-facing HTTP endpoints.
 
 pub mod accounts;
+pub mod audit;
 pub mod broker;
 pub mod config;
 pub mod http;
 pub mod settings;
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
+use open_shen_crypto::PasswordKey;
+use open_shen_data::{DataError, Store};
+use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Region};
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info, warn};
+
+use crate::accounts::{Accounts, run_sweep};
+use crate::audit::Audit;
+use crate::broker::{ListenerEnded, Sdk};
+use crate::config::{PasswordTransport, load_password_key};
+use crate::http::register::Register;
+use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
+use crate::settings::Settings;
+
 pub use config::{SdkConfig, load_config};
+
+#[derive(Debug, thiserror::Error)]
+pub enum SdkError {
+    #[error("database: {0}")]
+    Data(#[from] DataError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("broker: {0}")]
+    Listener(#[from] ListenerEnded),
+    #[error("password key: {0}")]
+    PasswordKey(String),
+    #[error("turnstile: {0}")]
+    Turnstile(String),
+    #[error("another sdk registered with this id in region {0}")]
+    Superseded(String),
+    #[error("http: {0}")]
+    Http(Box<HttpServeError<SdkError>>),
+}
+
+/// The router without `/healthz`, dispatch's in the all-in-one; a fatal task stops sdk alone.
+pub async fn start(
+    config: SdkConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<HttpService<SdkError>, SdkError> {
+    let stopping = shutdown.child_token();
+    let key = password_key(&config)?;
+    let turnstile = turnstile(&config)?;
+    let store = Arc::new(Store::connect(&config.database).await?);
+    let services = Sdk {
+        accounts: Accounts::new(store.clone(), &config, key),
+        settings: Settings::new(store.clone()),
+        audit: Audit::new(store, config.audit_keep_days),
+    };
+    let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
+    let mut tasks = JoinSet::new();
+    tasks.spawn(async move { Ok(served.await?) });
+    let (accounts, audit) = (services.accounts.clone(), services.audit);
+    let sweeping = stopping.clone();
+    tasks.spawn(async move {
+        run_sweep(accounts, audit, sweeping).await;
+        Ok(())
+    });
+    if config.regions.is_empty() {
+        warn!("sdk.regions is empty, so no region's server list shows this sdk");
+    }
+    for region in &config.regions {
+        let region = Region::new(region).expect("sdk.regions checked by load_config");
+        let interval = config.heartbeat_interval;
+        tasks.spawn(register_with_node(
+            broker.clone(),
+            region,
+            interval,
+            stopping.clone(),
+        ));
+    }
+    let mut background = JoinSet::new();
+    background.spawn(join_all(tasks, stopping));
+    let register = Register::new(services.accounts, turnstile, config.http.clone());
+    Ok(HttpService {
+        listen: config.http.listen,
+        router: register.router(),
+        background,
+    })
+}
+
+pub async fn run(
+    config: SdkConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), SdkError> {
+    let mut service = start(config, broker, shutdown.clone()).await?;
+    service.router = service.router.merge(http::health());
+    serve_http(service, shutdown)
+        .await
+        .map_err(|error| match error {
+            HttpServeError::Background(error) => error,
+            other => SdkError::Http(Box::new(other)),
+        })
+}
+
+/// Ends once every task has, so a failure surfaces only after the rest has stopped and drained.
+async fn join_all(
+    mut tasks: JoinSet<Result<(), SdkError>>,
+    stopping: CancellationToken,
+) -> Result<(), SdkError> {
+    let mut first = Ok(());
+    while let Some(joined) = tasks.join_next().await {
+        // Nothing aborts these tasks, so a join error is a panic.
+        let ended = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        if let Err(error) = ended {
+            stopping.cancel();
+            if first.is_ok() {
+                first = Err(error);
+            }
+        }
+    }
+    first
+}
+
+/// Required under the rsa transport; under `rsa_or_plain` a missing key only refuses RSA logins.
+fn password_key(config: &SdkConfig) -> Result<Option<Arc<PasswordKey>>, SdkError> {
+    match (
+        load_password_key(&config.keys_dir),
+        config.password_transport,
+    ) {
+        (Ok(key), _) => Ok(Some(Arc::new(key))),
+        (Err(detail), PasswordTransport::Rsa) => Err(SdkError::PasswordKey(detail)),
+        (Err(detail), PasswordTransport::RsaOrPlain) => {
+            warn!("plain passwords only, no password key: {detail}");
+            Ok(None)
+        }
+    }
+}
+
+fn turnstile(config: &SdkConfig) -> Result<Option<Turnstile>, SdkError> {
+    let Some(turnstile) = &config.turnstile else {
+        return Ok(None);
+    };
+    let secret = turnstile.secret().map_err(SdkError::Turnstile)?;
+    let client = reqwest::Client::new();
+    let site_key = &turnstile.site_key;
+    Ok(Some(Turnstile::new(
+        client,
+        SITEVERIFY_URL,
+        site_key,
+        secret,
+    )))
+}
+
+/// Lists this sdk in `region`'s node until `shutdown`; superseded ends it with `Err`.
+async fn register_with_node(
+    broker: Broker,
+    region: Region,
+    interval: Duration,
+    shutdown: CancellationToken,
+) -> Result<(), SdkError> {
+    // Sdk reports no load; the receiver keeps the default after the sender drops.
+    let (_, load) = watch::channel(LoadReport::default());
+    let (presence, mut events) = Presence::start(
+        broker,
+        region.clone(),
+        Vec::new(),
+        Vec::new(),
+        load,
+        interval,
+    );
+    let name = region.as_str();
+    loop {
+        let event = tokio::select! {
+            () = shutdown.cancelled() => break,
+            event = events.recv() => event,
+        };
+        match event {
+            Some(PresenceEvent::Registered { node }) => {
+                info!("listed by node {} in region {name}", node.get());
+            }
+            Some(PresenceEvent::NodeRestarted { node }) => {
+                info!("listed again by node {} in region {name}", node.get());
+            }
+            Some(PresenceEvent::Superseded) => {
+                error!("another sdk registered with this id in region {name}, shutting down");
+                presence.stop().await;
+                return Err(SdkError::Superseded(name.to_owned()));
+            }
+            None => {
+                shutdown.cancelled().await;
+                break;
+            }
+        }
+    }
+    presence.stop().await;
+    Ok(())
+}

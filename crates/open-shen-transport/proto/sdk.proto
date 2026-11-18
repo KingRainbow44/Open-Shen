@@ -1,0 +1,158 @@
+syntax = "proto3";
+package open_shen.transport;
+
+message AccountInfo {
+  uint32 account_id = 1;
+  string username = 2;
+  reserved 3;
+  string permissions = 4;     // PermissionSet::to_db_string
+  uint64 created_at_ms = 5;
+  uint64 banned_until_ms = 6; // 0: not banned, u64::MAX: permanent
+  string ban_reason = 7;
+  uint64 deleted_at_ms = 8;   // 0: not deleted
+}
+
+message VerifyTokenReq {
+  uint32 account_id = 1;      // GetPlayerTokenReq.account_uid, parsed by the gate
+  string combo_token = 2;
+}
+message VerifyTokenRsp {
+  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
+  AccountInfo account = 2;    // set on SUCC
+}
+
+message GetAccountReq {
+  oneof key {
+    uint32 account_id = 1;
+    string username = 2;
+  }
+}
+message GetAccountRsp {
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST
+  AccountInfo account = 2;
+}
+
+enum AccountChange {
+  ACCOUNT_CHANGE_NONE = 0;
+  ACCOUNT_CHANGE_PERMISSIONS = 1;
+  ACCOUNT_CHANGE_BANNED = 2;
+  ACCOUNT_CHANGE_DELETED = 3;
+}
+
+message AccountChangedNotify {
+  AccountInfo account = 1;
+  AccountChange change = 2;   // BANNED and DELETED: the game kicks
+}
+
+message IssueAuthkeyReq {
+  uint32 account_id = 1;
+  uint32 uid = 2;
+  string region = 3;
+}
+message IssueAuthkeyRsp {
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
+  string authkey = 2;
+  uint64 expires_at_ms = 3;
+}
+message VerifyAuthkeyReq {
+  string authkey = 1;
+}
+message VerifyAuthkeyRsp {
+  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_FREEZE
+  uint32 account_id = 2;
+  uint32 uid = 3;
+  string region = 4;
+}
+
+message CreateAccountReq {
+  string username = 1;
+  string email = 2;           // empty: none
+  string password = 3;        // plain; the admin channel is not the client
+  string permissions = 4;     // empty: sdk.default_permissions
+}
+message CreateAccountRsp {
+  int32 retcode = 1;          // SUCC, FAIL
+  AccountInfo account = 2;
+  string reason = 3;          // set with FAIL
+}
+message SetPermissionsReq {
+  uint32 account_id = 1;
+  string permissions = 2;
+}
+message SetPermissionsRsp {
+  int32 retcode = 1;
+  AccountInfo account = 2;
+}
+message BanAccountReq {
+  uint32 account_id = 1;
+  uint64 until_ms = 2;        // 0: permanent
+  string reason = 3;
+}
+message AccountIdReq {
+  uint32 account_id = 1;
+}
+message AccountRsp {
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST, FAIL (a ban whose end has passed)
+  AccountInfo account = 2;
+  string reason = 3;          // set with FAIL
+}
+message ReplacePermissionsReq {
+  string from = 1;            // to_db_string of the set to look for; "" matches empty sets
+  string to = 2;
+}
+message ReplacePermissionsRsp {
+  int32 retcode = 1;          // SUCC, FAIL when either set does not parse
+  uint32 changed = 2;
+}
+
+message Setting {
+  string key = 1;             // "maintenance/<region>"
+  string value_json = 2;
+  uint64 updated_at_ms = 3;
+  string updated_by = 4;
+}
+message ListSettingsReq {
+  string prefix = 1;          // "" lists every setting
+}
+message ListSettingsRsp {
+  int32 retcode = 1;
+  repeated Setting settings = 2;
+}
+message PutSettingReq {
+  string key = 1;
+  string value_json = 2;      // empty deletes the setting
+  string updated_by = 3;
+}
+message PutSettingRsp {
+  int32 retcode = 1;          // SUCC, FAIL (bad key, value not JSON or over 16 KiB)
+}
+message SettingChangedNotify {
+  Setting setting = 1;        // value_json empty: deleted
+}
+
+message AuditEntry {
+  uint64 id = 1;
+  uint64 at_ms = 2;
+  string caller = 3;          // "player 100000001", "console 1", "token ops"
+  string op = 4;
+  string region = 5;
+  uint32 target_uid = 6;      // 0: none
+  string outcome = 7;         // "ok" or the error text
+}
+message AppendAuditReq {
+  AuditEntry entry = 1;       // id ignored
+}
+message AppendAuditRsp {
+  int32 retcode = 1;
+}
+message ListAuditReq {
+  uint64 since_ms = 1;        // 0: no lower bound
+  uint64 until_ms = 2;        // 0: no upper bound
+  string caller = 3;          // "": any
+  uint32 target_uid = 4;      // 0: any
+  uint32 limit = 5;           // 0: 100, at most 1000; newest first
+}
+message ListAuditRsp {
+  int32 retcode = 1;
+  repeated AuditEntry entries = 2;
+}

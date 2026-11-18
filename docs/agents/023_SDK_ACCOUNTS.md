@@ -410,7 +410,7 @@ pub struct Accounts {
     ttl: TokenTtl,                              // session, combo and authkey
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
-    changed: broadcast::Sender<(AccountRow, AccountChange)>,  // published on G.sdk.account.changed
+    changed: Arc<Mutex<Option<mpsc::UnboundedSender<(AccountRow, AccountChange)>>>>,  // changes()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -680,7 +680,7 @@ message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
   string combo_token = 2;
 }
 message VerifyTokenRsp {
-  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST
+  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
   AccountInfo account = 2;    // set on SUCC
 }
 
@@ -823,9 +823,11 @@ message ListAuditRsp {
 }
 ```
 
-Failure mapping: a request that does not decode is answered by the broker (`BAD_REQUEST`); an
-`AccountError::Store` is `Request::fail(FailStatus::Internal, ..)`; every other error is an OK
-reply with the retcode in the table, and text only in a `reason` field (011, human):
+Failure mapping: a request that does not decode is answered by the broker (`BAD_REQUEST`), and
+so are a `GetAccountReq` without a key and an `AppendAuditReq` without an entry; an
+`AccountError::Store` or `Hash` is `Request::fail(FailStatus::Internal, ..)` with a fixed text,
+the detail only in sdk's log; every other error is an OK reply with the retcode in the table, and
+text only in a `reason` field (011, human):
 
 | Error | Retcode |
 |---|---|
@@ -842,6 +844,12 @@ on `AccountChangedNotify` (a cached fact; `034_GAME_COMMANDS` owns the cache), a
 `BANNED` or `DELETED` (`031_GAME_LOGIN_SAVE`). The gate needs only
 `VerifyTokenRsp.account` (`027_GATE_ROUTING`).
 
+Each account write that publishes (permissions, replace, ban, delete) queues its change with the
+row it committed, and unban and reactivate take the same lock, so one sdk instance publishes its
+changes in commit order. A `BANNED` or `DELETED` is queued only while its row still shows the ban
+or the deletion, since gate and game kick on the kind alone. Instances do not order their
+publishes against each other (open question).
+
 ### Runtime settings (`settings.rs`)
 
 Settings an operator changes while running live in sdk's database, the one global database
@@ -857,15 +865,20 @@ pub struct Settings { store: Store }
 
 impl Settings {
     pub async fn list(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
-    /// `None` deletes; `Some` must parse as JSON and be at most 16 KiB.
-    pub async fn put(&self, key: &SettingKey, value: Option<&str>, by: &str, now: UnixMillis)
-        -> Result<Option<SettingRow>, SettingError>;
+    /// `value` must parse as JSON and be at most 16 KiB.
+    pub async fn put(&self, key: &SettingKey, value: &str, by: &str, now: UnixMillis)
+        -> Result<SettingRow, SettingError>;
+    /// `false` when no such setting was stored.
+    pub async fn delete(&self, key: &SettingKey) -> Result<bool, DataError>;
 }
 ```
 
-Every successful put publishes `SettingChangedNotify` on `G.sdk.setting.changed`. The only key
-family defined today is `maintenance/<region>` (`025_DISPATCH`: the value is its stop-server
-window; the admin maintenance command writes it, 035).
+Every successful put, and every delete that removed a setting, publishes `SettingChangedNotify` on
+`G.sdk.setting.changed`. Within one sdk instance puts are serialised from commit to publish, and
+`updated_at_ms` is stamped under that lock, so that instance's last notify for a key carries its
+stored value; notifies from two instances can arrive out of commit order (open question). The
+only key family defined today is `maintenance/<region>` (`025_DISPATCH`: the value is its
+stop-server window; the admin maintenance command writes it, 035).
 
 ### Audit (`audit.rs`)
 
@@ -880,7 +893,9 @@ impl Audit {
 ```
 
 The admin router writes one row per operation, chat and console commands included (035); sdk only
-stores them. `G.sdk.audit.list` maps `ListAuditReq` onto 014's `AuditFilter`: a 0 `since_ms`,
+stores them, with `caller` as the router wrote it, and stamps an `at_ms` of 0 or past its own clock
+with the time it stores the row. `G.sdk.audit.list` maps `ListAuditReq` onto 014's
+`AuditFilter`: a 0 `since_ms`,
 `until_ms` or `target_uid` and an empty `caller` become `None`, and `limit` is clamped (0 becomes
 100, at most 1000) before `list` is called. `sweep.rs` deletes rows older than `audit_keep_days` every hour.
 
@@ -1046,7 +1061,7 @@ dbgate's databases too and stay empty there (014's one-schema rule).
 
 None inside the game. Broker topics, above: `G.sdk.account.changed`, published on a permission
 change (one per account on a bulk replace), a ban and a delete; `G.sdk.setting.changed`, published
-on every setting put or delete.
+on every setting put, and every delete that removed a setting.
 
 ## Packets
 
@@ -1098,13 +1113,18 @@ Unit tests:
   `an_ipv4_mapped_peer_reads_as_ipv4`.
 - `settings.rs`: `setting_keys_accept_slash_separated_segments_only`,
   `a_value_that_is_not_json_or_over_16_kib_is_refused`.
+- `standing.rs` also: `only_a_row_that_still_carries_a_ban_or_delete_shows_it`.
+- `broker.rs`: `account_info_sends_no_ban_as_0_and_a_permanent_one_as_u64_max`,
+  `account_info_sends_an_expired_ban_as_not_banned`, `a_hash_failure_answers_internal`,
+  `changes_queued_when_the_listeners_end_are_published_with_their_committed_rows`,
+  `the_shutdown_drain_gives_up_on_a_hub_that_went_away`.
 - `config.rs`: `open_registration_without_turnstile_fails_to_load`,
   `the_turnstile_secret_is_read_from_secret_file_without_its_newline`,
   `a_missing_or_empty_turnstile_secret_file_fails_to_load`, `an_inline_turnstile_secret_is_refused`,
   `trusted_proxies_load_as_addresses_or_ranges_with_a_nonzero_count`.
 
-Integration tests in `src/open-shen-sdk/tests/accounts.rs` on in-memory SQLite and the in-process
-broker:
+Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `broker.rs`,
+`register.rs`, `settings.rs`, `start.rs`) on in-memory SQLite and the in-process broker:
 
 - `password_login_with_auto_create_off_rejects_an_unknown_account`
 - `repeated_wrong_passwords_throttle_the_account_before_the_password_is_checked`
@@ -1144,6 +1164,20 @@ broker:
 - `migration_0007_adds_the_setting_and_audit_tables`
 - `load_config_rejects_a_region_named_global_or_listed_twice`
 - `sdk_registers_with_the_node_of_each_configured_region` (fake nodes on the in-process broker)
+- `a_second_changes_call_gets_none_and_leaves_the_first_receiver_fed`
+- `get_account_without_a_key_answers_bad_request`
+- `create_account_answers_fail_with_the_reason_for_a_taken_name`
+- `a_ban_whose_end_has_passed_answers_fail_with_its_reason`
+- `a_setting_with_a_bad_key_or_value_answers_fail`
+- `deleting_a_missing_setting_publishes_nothing`
+- `a_store_failure_answers_internal_without_the_store_error`
+- `a_bulk_replace_over_1024_accounts_publishes_every_change`
+- `a_banned_account_is_refused_an_authkey_with_account_freeze`
+- `an_audit_append_without_an_entry_answers_bad_request`
+- `an_audit_entry_at_0_or_in_the_future_is_stamped_with_sdks_clock`
+- `serving_ends_cleanly_once_shutdown_is_cancelled`
+- `start_leaves_healthz_out_and_run_serves_it`
+- `a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdown_alone`
 
 In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod.rs` and
 `src/http/register.rs`:
@@ -1198,15 +1232,15 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   ledger rows, `TokenKind` and store additions, with both migration tests.
 - [x] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
   implement; add the test RSA key fixture.
-- [ ] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
+- [x] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
   `start`.
 - [x] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
 - [x] `accounts/mod.rs`: write the integration tests above that need neither the broker nor the
   audit table, then `Accounts`, including ban, delete, reactivate and the authkey.
-- [ ] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
+- [x] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
 - [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
   pruning).
-- [ ] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
+- [x] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
   constants for the `G.sdk.*` lines, `broker.rs` with the broker integration tests.
 - [x] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
 - [x] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
@@ -1222,7 +1256,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   race test first.
 - [x] `client_ip` and the `[sdk.http]` struct moved to `open-shen-bootstrap` as `HttpConfig`,
   the registration limiter as `AddressLimiter` (025's question 4).
-- [ ] `run` merges `health()`; `start` leaves it out (with `start`).
+- [x] `run` merges `health()`; `start` leaves it out (with `start`).
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -1230,6 +1264,22 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
   `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
   bans through the store (a ban racing a combo issue). Keep that, or change the design?
+- Should sdk refuse a `G.sdk.*` rpc from a service kind outside 011's caller column? Recommended:
+  yes, answer `FailStatus::BadRequest` naming the kind, as dbgate does, so a game cannot ban,
+  create accounts or write the audit. Alternative: trust every broker peer, as built today, and
+  leave the guard to the broker's credentials (038).
+- How many `G.sdk.*` rpcs may sdk answer at once? Built: `MAX_IN_FLIGHT` (32) for
+  `G.sdk.token.verify` and another 32 shared by every other rpc, so writes waiting on a lock cannot
+  starve logins. Past the bound a request waits in its subscription buffer
+  (`subscription_capacity` under `[broker]`, 4096 by default), which drops what overflows, and that
+  caller times out; a request that waited past its caller's timeout still runs, since the broker
+  context carries no deadline. Recommended: keep the constants. Alternative: an
+  `sdk.max_requests_in_flight` key, or the database pool size, which 014 does not expose.
+- With several sdk instances, account and setting notifies are ordered per instance only, so a
+  receiver can see an older notify after a newer one. `Setting.updated_at_ms` exists but is each
+  instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
+  version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
+  than what they hold. Alternative: document that sdk runs as a single instance.
 
 ## Progress
 
@@ -1336,3 +1386,71 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   `pack_path`; an empty code block after the client address helper is gone. Bootstrap's
   `AddressLimiter` now remembers at most 65,536 attempts (the oldest forgotten first);
   registration's 5 an hour is unchanged below that.
+- [11-18-2026] (01:23:43) Broker slice. Built `proto/sdk.proto` in `open-shen-transport` with its
+  blessed lock entries, `catalogue::sdk` (every `G.sdk.*` line of 011's table, pinned by
+  `sdk_subjects_match_the_catalogue_table_in_the_global_scope`), `audit.rs`, `broker.rs` serving
+  every rpc and both change topics, `start` (store, listeners, sweep, one `Presence` per
+  `sdk.regions` entry, the registration router), `run` (`start` plus `health()`) and `main`.
+  The broker, audit, start and config tests were seen failing on `todo!()` first; 011's sdk
+  `/healthz` task is ticked there.
+- Deviations: `broker::serve(&Broker, Sdk, shutdown)` returns its listener tasks, `Sdk` holding
+  `Accounts`, `Settings` and `Audit`; each request runs on its own task. `Audit` is
+  `new(store, audit_keep_days)`, `append(&AuditRow)`, `list(AuditFilter)` (clamps the limit) and
+  `sweep(now)`; `run_sweep` takes the `Audit` too. `load_config` needs `[broker]` (every server
+  has one) for `heartbeat_interval` and keeps `[crypto] keys_dir`; `start` loads the password key
+  again, and under `rsa_or_plain` a missing key only leaves RSA logins refused. `VerifyTokenRsp`
+  also answers `ACCOUNT_FREEZE` (the mapping table already said so). `GetAccountReq` without a
+  key answers `ACCOUNT_NOT_EXIST`. `AccountInfo` carries the stored ban columns, so an expired
+  ban still shows its end. Sdk registers with node without endpoints and with the default load.
+  A `Superseded` presence ends `run` with `SdkError::Superseded`.
+- Not built: a paused-clock test of `run_sweep`, for the reason in the 11-16-2026 entry (sqlx's
+  acquire timeout fires under auto-advance), so the sweep task stays open; the open question's
+  test; caller kind checks on the rpcs, which 011's table lists but this plan does not ask for.
+- [11-18-2026] (01:46:01) Review fixes. Account changes go through an unbounded `mpsc` taken by
+  `Accounts::changes` (a later call takes them over) in place of the 1024-slot `broadcast`, so a
+  replace over 1024 accounts publishes every change
+  (`a_bulk_replace_over_1024_accounts_publishes_every_change` saw the publisher lag first). `serve`
+  returns a future that publishes until every listener has ended, then drains what their last rpcs
+  queued, and publishes each account as read at publish time, so the last notify carries the
+  committed row; a listener ending before shutdown cancels `shutdown` and ends it with
+  `ListenerEnded`. A superseded presence cancels `shutdown` before returning, so `serve_http` drains
+  the listeners instead of aborting them; `run` hands `start` a child token. At most 32 rpcs run at
+  once (open question). Setting puts hold one lock from commit to publish; a delete of a missing key
+  publishes nothing (`Settings::delete` returns whether a row went). `AccountInfo` sends an expired
+  ban as 0 with no reason. `GetAccountReq` without a key and `AppendAuditReq` without an entry
+  answer `BAD_REQUEST`; an audit `at_ms` of 0 or in the future is stamped now. `AccountError::Hash`
+  is internal, and an internal failure answers `sdk internal error` with the detail only logged.
+  `[broker] heartbeat_interval_ms = 0` fails to load. A missing password key under `rsa_or_plain`
+  warns. Tests seen failing first, on the old code or `todo!()`: the bulk replace, the drain and
+  re-read unit test, no-key and no-entry bad requests, the audit stamp, the missing-setting delete,
+  the internal text, the expired ban, the hash retcode, the zero heartbeat and the superseded drain.
+  `a_banned_account_is_refused_an_authkey_with_account_freeze` covers `ACCOUNT_FREEZE` over the
+  broker without the open question's path and passed on arrival. The settings ordering lock, the
+  in-flight bound and the early listener end have no test (neither interleaving nor a closed
+  `Service` can be forced from a test). The audit retention sweep test lives in `tests/audit.rs`.
+  Full gate run on the whole workspace: fmt, clippy and test passed.
+- [11-18-2026] (02:12:56) Second review fixes. `Accounts::changes` returns `Option`: the first
+  call gets the receiver, a later one `None` (`serve` expects a fresh `Accounts`). The publisher no
+  longer re-reads an account at publish time: every account write that publishes, plus unban and
+  reactivate, holds one per-instance write lock from the write to its queued change, so the queue
+  is this instance's commit order and the queued row is sent as is; `standing::still_shows` drops
+  a `BANNED` or `DELETED` whose row no longer carries it (another instance undid it first). This
+  replaces the 01:46:01 entry's re-read, whose "last notify carries the committed row" held only
+  within one instance (open question on cross-instance order). The supervisor polls the listeners
+  first, so a change queued as the last listener ends goes through the drain, and the drain gives
+  up after 5 s (`DRAIN_FOR`), logging how many changes it dropped, since a hub that went away never
+  takes them. `G.sdk.token.verify` has its own 32 permits. A setting put reads its clock once it
+  holds the setting lock. `start` cancels a child of the caller's token and hands back one
+  background task that ends once every sdk task has, so a superseded presence or an early
+  listener end stops sdk alone and still drains it; `run` passes its token through. Tests seen
+  failing first: the second `changes` call (`todo!()`), the queued-row unit test (the re-read sent
+  `command.*` and a cleared ban), `still_shows` (`todo!()`), the hub drain (hung until the test's
+  timeout) and the superseded start test (the caller's token was cancelled). The drain test now
+  waits with a timeout and failed with the drain removed. No test for the separate verify permits
+  or the put clock: neither interleaving can be forced from a test. Full gate run on the whole
+  workspace: fmt, clippy and test passed.
+- Known limits, outside this crate: bootstrap's `serve_http` drains its background tasks only when
+  its own token is cancelled, so an axum serve error, or a background error or panic in another
+  service, still aborts sdk's tasks without the drain; `[broker] heartbeat_interval_ms = 0` is
+  refused by sdk's `load_config`, but the check belongs in transport's `BrokerConfig`. Not built:
+  dropping a request whose caller already timed out, since the broker context has no deadline.
