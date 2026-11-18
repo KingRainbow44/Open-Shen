@@ -506,7 +506,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_started_notify_from_the_same_node_reregisters_quietly() {
+    async fn a_started_notify_from_the_current_node_is_ignored() {
         let bus = InProcessBus::new();
         let mut node = FakeNode::new(&bus, "dev").await;
         let mut started = start(&game(&bus), "dev");
@@ -522,8 +522,9 @@ mod tests {
             .publish(&topic, &notify, &Context::default())
             .await
             .unwrap();
-        node.answer_heartbeat(HeartbeatResult::KNOWN, 11).await;
+        let register = timeout(INTERVAL / 2, node.register.next()).await;
 
+        assert!(register.is_err(), "the current node's notify re-registered");
         assert!(started.events.try_recv().is_err());
         started.presence.stop().await;
     }
