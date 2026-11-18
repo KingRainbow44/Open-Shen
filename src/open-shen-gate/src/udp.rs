@@ -109,7 +109,7 @@ impl UdpDriver {
     fn send(&mut self, conv: Conv, message: &[u8], flush: Flush) {
         match self.kcp.send(conv, message) {
             Ok(()) if flush == Flush::Now => {
-                let _ = self.kcp.flush(conv);
+                self.kcp.flush(conv).expect("send just found the conv");
             }
             Ok(()) => {}
             Err(open_shen_kcp::KcpError::UnknownConv(_)) => {
