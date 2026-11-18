@@ -3,8 +3,6 @@
 use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use windows_sys::Win32::Networking::WinHttp::{
@@ -16,6 +14,7 @@ use windows_sys::Win32::Networking::WinHttp::{
 
 use super::wide;
 use crate::config::{PatchConfig, Scheme};
+use crate::deadline::{self, DeadlineError};
 use crate::keys::{KeyError, PatchKeys, parse_patch_config};
 
 const PATCH_CONFIG_PATH: &str = "/starlight/patchConfig";
@@ -28,10 +27,8 @@ const MAX_BODY_LEN: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum FetchError {
-    #[error("patch config: no fetch thread ({0})")]
-    Thread(io::Error),
-    #[error("patch config: no answer within {FETCH_DEADLINE:?}")]
-    Deadline,
+    #[error("patch config: {0}")]
+    Deadline(#[from] DeadlineError),
     #[error("patch config: no WinHTTP session ({0})")]
     Session(io::Error),
     #[error("patch config: no response over {scheme:?} ({source})")]
@@ -46,18 +43,10 @@ pub(super) enum FetchError {
 
 /// Gives up at `FETCH_DEADLINE`; the request left behind ends on its own WinHTTP timeouts.
 pub(super) fn fetch(config: &PatchConfig) -> Result<PatchKeys, FetchError> {
-    let (sender, receiver) = mpsc::channel();
     let config = config.clone();
-    thread::Builder::new()
-        .name("open-shen-patch-fetch".into())
-        .spawn(move || {
-            // Ignored: the receiver is gone only once the deadline has passed.
-            let _ = sender.send(fetch_now(&config));
-        })
-        .map_err(FetchError::Thread)?;
-    receiver
-        .recv_timeout(FETCH_DEADLINE)
-        .unwrap_or(Err(FetchError::Deadline))
+    deadline::run("open-shen-patch-fetch", FETCH_DEADLINE, move || {
+        fetch_now(&config)
+    })?
 }
 
 fn fetch_now(config: &PatchConfig) -> Result<PatchKeys, FetchError> {
