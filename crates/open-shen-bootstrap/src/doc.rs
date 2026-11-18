@@ -189,15 +189,28 @@ impl ConfigDoc {
                 .entry(*segment)
                 .or_insert_with(|| Value::Table(Table::new()));
             let Value::Table(child) = child else {
-                let at = segments[..=depth].join(".");
-                return Err(ConfigError::Section {
-                    path: path.into(),
-                    source: toml::de::Error::custom(format!("`{at}` is a value, not a table")),
-                });
+                return Err(through_value(path, &segments[..=depth]));
             };
             table = child;
         }
         Ok(table.insert((*last).to_owned(), value.into()))
+    }
+
+    /// Deletes the value at the dotted `path`, if any; returns it.
+    pub fn remove(&mut self, path: &str) -> Result<Option<Value>, ConfigError> {
+        let segments: Vec<&str> = path.split('.').collect();
+        let (last, parents) = segments
+            .split_last()
+            .expect("split always yields a segment");
+        let mut table = &mut self.root;
+        for (depth, segment) in parents.iter().enumerate() {
+            match table.get_mut(*segment) {
+                None => return Ok(None),
+                Some(Value::Table(child)) => table = child,
+                Some(_) => return Err(through_value(path, &segments[..=depth])),
+            }
+        }
+        Ok(table.remove(*last))
     }
 
     /// A value where a table belongs is an error, so a malformed parent can't pass as absent.
@@ -211,16 +224,18 @@ impl ConfigDoc {
             match table.get(*segment) {
                 None => return Ok(None),
                 Some(Value::Table(child)) => table = child,
-                Some(_) => {
-                    let at = segments[..=depth].join(".");
-                    return Err(ConfigError::Section {
-                        path: path.into(),
-                        source: toml::de::Error::custom(format!("`{at}` is a value, not a table")),
-                    });
-                }
+                Some(_) => return Err(through_value(path, &segments[..=depth])),
             }
         }
         Ok(table.get(*last))
+    }
+}
+
+fn through_value(path: &str, at: &[&str]) -> ConfigError {
+    let at = at.join(".");
+    ConfigError::Section {
+        path: path.into(),
+        source: toml::de::Error::custom(format!("`{at}` is a value, not a table")),
     }
 }
 
@@ -386,6 +401,28 @@ mod tests {
         let error = doc.set("game.tunnel.listen", "mem").unwrap_err();
         assert!(
             matches!(&error, ConfigError::Section { path, .. } if path == "game.tunnel.listen"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn remove_deletes_a_value_and_ignores_a_missing_one() {
+        let text = "[game.tunnel]\nlisten = \"mem\"\nadvertise = \"tcp:game:1\"\n";
+        let mut doc = ConfigDoc::from_parts(text, no_env()).unwrap();
+        let old = doc.remove("game.tunnel.advertise").unwrap();
+        assert_eq!(old, Some(Value::from("tcp:game:1")));
+        assert!(!doc.has("game.tunnel.advertise") && doc.has("game.tunnel.listen"));
+        assert_eq!(doc.remove("game.tunnel.advertise").unwrap(), None);
+        assert_eq!(doc.remove("broker.hub").unwrap(), None);
+        assert!(!doc.has("broker"));
+    }
+
+    #[test]
+    fn remove_through_a_value_is_a_section_error() {
+        let mut doc = ConfigDoc::from_parts("[game]\ntunnel = 5\n", no_env()).unwrap();
+        let error = doc.remove("game.tunnel.advertise").unwrap_err();
+        assert!(
+            matches!(&error, ConfigError::Section { path, .. } if path == "game.tunnel.advertise"),
             "{error}"
         );
     }

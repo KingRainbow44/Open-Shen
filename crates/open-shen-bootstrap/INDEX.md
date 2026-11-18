@@ -17,7 +17,7 @@ generic `main` every server binary calls.
   proxy.
 - `src/common.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
   `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
-- `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`, `set`),
+- `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`, `set`, `remove`),
   `ConfigSource`, `ConfigError`.
 - `src/entry.rs`: `main`, the generic server entry point, its `Exit` codes, `classify`, which
   fails a server that stops before shutdown, and `log_config`.
