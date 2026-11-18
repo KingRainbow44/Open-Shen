@@ -14,6 +14,12 @@ pub(crate) fn emit_descriptor_set(
     numbering: Option<&Numbering>,
 ) {
     let reflect = format!("{RT}::reflect");
+    if has_plain_field(schema, numbering) {
+        // One call per field type-checks and const-evaluates faster than the full literal.
+        w.line(format!(
+            "const fn {PLAIN_FIELD}(name: &'static str, number: u32, kind: {reflect}::FieldKind, rule: {reflect}::FieldRule) -> {reflect}::FieldDescriptor {{ {reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed(name), number, kind, rule, oneof: ::core::option::Option::None, mask: ::core::option::Option::None, entity_id: false, payload: ::core::option::Option::None }} }}"
+        ));
+    }
     w.open(format!(
         "pub static {name}: {reflect}::DescriptorSet = {reflect}::DescriptorSet {{"
     ));
@@ -39,6 +45,14 @@ pub(crate) fn emit_descriptor_set(
                 (_, Label::Optional) => format!("{reflect}::FieldRule::Optional"),
                 (_, Label::Repeated) => format!("{reflect}::FieldRule::Repeated"),
             };
+            if is_plain(field, mask) {
+                w.line(format!(
+                    "{PLAIN_FIELD}({}, {number}, {reflect}::FieldKind::{}, {rule}),",
+                    literal(&field.proto_name),
+                    field_kind(&field.ty)
+                ));
+                continue;
+            }
             let oneof = match field.oneof {
                 Some(oneof) => format!("::core::option::Option::Some({oneof})"),
                 None => "::core::option::Option::None".to_owned(),
@@ -87,6 +101,24 @@ pub(crate) fn emit_descriptor_set(
     }
     w.close("]),");
     w.close("};");
+}
+
+const PLAIN_FIELD: &str = "__plain_field";
+
+/// No oneof, mask, entity id or payload: the descriptor `PLAIN_FIELD` builds.
+fn is_plain(field: &FieldIr, mask: Option<&[open_shen_protobuf::MaskStep]>) -> bool {
+    field.oneof.is_none() && mask.is_none() && !field.entity_id && field.payload.is_none()
+}
+
+fn has_plain_field(schema: &Schema, numbering: Option<&Numbering>) -> bool {
+    for id in schema.ids() {
+        for (index, field) in schema.message(id).fields.iter().enumerate() {
+            if is_plain(field, wire_of(schema, numbering, id, index).1) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// `(selector value, message index)` for each mapping whose message this numbering has.
