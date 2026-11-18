@@ -128,7 +128,7 @@ pub async fn serve(
     listeners
         .add(
             "account.set_permissions",
-            ADMIN,
+            GAME_OR_ADMIN,
             &sdk::ACCOUNT_SET_PERMISSIONS,
             set_permissions,
         )
@@ -136,7 +136,7 @@ pub async fn serve(
     listeners
         .add(
             "account.replace_permissions",
-            ADMIN,
+            GAME_OR_ADMIN,
             &sdk::ACCOUNT_REPLACE_PERMISSIONS,
             replace_permissions,
         )

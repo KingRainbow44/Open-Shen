@@ -384,9 +384,7 @@ async fn setting_permissions_publishes_account_changed() {
         permissions: "command.*".into(),
         ..SetPermissionsReq::default()
     };
-    let reply = sdk
-        .ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &request)
-        .await;
+    let reply = sdk.ask(GAME, &sdk::ACCOUNT_SET_PERMISSIONS, &request).await;
     assert_eq!(reply.retcode, Retcode::SUCC.0);
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::PERMISSIONS);
@@ -417,7 +415,7 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         ..ReplacePermissionsReq::default()
     };
     let reply = sdk
-        .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
+        .ask(GAME, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
         .await;
     assert_eq!((reply.retcode, reply.changed), (Retcode::SUCC.0, 1));
     let moved = sdk.store.account_by_id(moved).await.unwrap().unwrap();
