@@ -55,6 +55,8 @@ impl Routing {
             Ok(account) => account,
             Err(retcode) => return self.refuse_token(retcode, client_seq, out),
         };
+        // Set before sdk is asked, so a ban committed during the check still finds the session.
+        let _ = out.handle().account.set(account);
         let deps = self.deps.clone();
         let token = request.account_token.clone();
         self.pending = Some(Box::pin(async move {
@@ -79,7 +81,6 @@ impl Routing {
             Ok(account) => account,
             Err(retcode) => return self.refuse_token(retcode, client_seq, out),
         };
-        let _ = out.handle().account.set(account);
         let deps = self.deps.clone();
         self.pending = Some(Box::pin(async move {
             Step::UidFound(find_uid(&deps, account).await)
@@ -406,7 +407,6 @@ mod tests {
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
         assert_eq!(harness.step().await, None);
         assert!(!harness.has_pending());
-        assert_eq!(harness.handle().account.get(), None);
         let (retcode, reason, _) = refusal(&mut harness).await;
         assert_eq!(reason, CloseReason::ServerKick);
         retcode
@@ -480,7 +480,18 @@ mod tests {
             (retcode, reason),
             (Retcode::TOKEN_PARAM_ERROR, CloseReason::ServerKick)
         );
-        assert_eq!(harness.handle().account.get(), None);
+    }
+
+    #[tokio::test]
+    async fn an_account_ban_reaches_a_session_while_sdk_verifies_its_token() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert!(matches!(harness.routing.phase, Phase::Verifying { .. }));
+        assert_eq!(harness.handle().account.get(), Some(&AccountId(7)));
+        let kicked = harness.routing.on_account_kick();
+        assert_eq!(kicked, Some(CloseReason::ServerKick));
     }
 
     #[tokio::test]

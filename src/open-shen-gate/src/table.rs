@@ -36,7 +36,7 @@ pub struct SessionHandle {
     pub version: OnceLock<Version>,
     /// Set once by routing after the token check.
     pub uid: OnceLock<Uid>,
-    /// Set once by routing after sdk verified the token.
+    /// Set once by routing to the claimed account, before sdk verifies the token.
     pub account: OnceLock<AccountId>,
     /// Set once by the udp task at connect; the game gets it as the login's `client_token`.
     pub kcp_token: OnceLock<Token>,
