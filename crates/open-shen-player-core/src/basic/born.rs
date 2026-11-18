@@ -4,6 +4,7 @@ use open_shen_types::AvatarId;
 
 use super::audit::AuditKind;
 use super::profile::{self, NameLimits, check_nickname};
+use super::props::{PlayerProp, PlayerProps};
 use crate::avatar::{self, AddNotify, ChooseAvatar, ObtainOutcome};
 use crate::team;
 
@@ -26,6 +27,9 @@ pub fn check_born_data(
     Ok(())
 }
 
+/// Official spring setting of a new player, written silently as `setBornAvatar` does.
+const BORN_SPRING_AUTO_USE_PERCENT: i64 = 50;
+
 /// The born avatar, its first team, then the nickname without an audit, as official.
 pub fn set_born_data(
     world: &mut World,
@@ -42,6 +46,10 @@ pub fn set_born_data(
     };
     world.entity_mut(player).insert(ChooseAvatar(guid));
     team::init_first_team(world, player, guid);
+    if let Some(mut props) = world.get_mut::<PlayerProps>(player) {
+        let percent = BORN_SPRING_AUTO_USE_PERCENT;
+        props.0.insert(PlayerProp::SpringAutoUsePercent, percent);
+    }
     profile::set_text(world, player, AuditKind::Nickname, nickname.trim());
     Ok(())
 }
@@ -52,6 +60,7 @@ mod tests {
 
     use super::*;
     use crate::basic::profile::Profile;
+    use crate::basic::props;
     use crate::basic::testing::{AETHER, Harness, LUMINE, OTHER_AVATAR};
     use crate::team::{TeamId, Teams};
 
@@ -106,6 +115,8 @@ mod tests {
         assert_eq!(profile.head_image.avatar_id, LUMINE);
         let card = &world.get::<PlayerCard>(player).unwrap().0;
         assert_eq!(card.profile_picture.as_ref().unwrap().avatar_id, LUMINE.0);
+        let spring = props::prop(world, player, PlayerProp::SpringAutoUsePercent);
+        assert_eq!(spring, 50);
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert_eq!(kinds, [MessageKind::PlayerNicknameNotify]);
     }
