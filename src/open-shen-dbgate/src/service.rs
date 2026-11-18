@@ -648,7 +648,16 @@ fn trim(
     let trim = convert::trim(req)?;
     let store = Arc::clone(&shared.store);
     Ok(Planned::new(LaneKey::Player(trim.uid), async move {
-        let (removed, parked) = ops::trim(&store, &trim, UnixMillis::now()).await?;
+        let (removed, parked) = match ops::trim(&store, &trim, UnixMillis::now()).await {
+            Err(refused @ DataError::TrimPastIssued { .. }) => {
+                warn!("{refused}");
+                return Ok(TrimOfflineOpsRsp {
+                    retcode: Retcode::FAIL.0,
+                    ..TrimOfflineOpsRsp::default()
+                });
+            }
+            counts => counts?,
+        };
         count_parked("trim", parked);
         Ok(TrimOfflineOpsRsp {
             retcode: SUCC,
