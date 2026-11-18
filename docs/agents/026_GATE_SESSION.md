@@ -58,7 +58,8 @@ tunnel per game server tagged with the session id.
   `ServerId`.
 - 008_PROTO_REPO and 007_PROTOBUF_COMPILER: `Version` (`decode`, `encode`, `kind`, `cmd_id`,
   `origin`, `from_name`, `first_packet_candidates`, `from_client_version`, `ALL`, `remap`,
-  `clear_remaps`, `load_schema` behind the gate's `runtime-schema` feature; compiled versions
+  `clear_remaps`, `load_schema` behind `open-shen-proto`'s `runtime-schema` feature, which the
+  gate's own `runtime-schema` feature enables; compiled versions
   and any loaded at runtime through 007's reflective path), `Packet`, `Packet::to_json`,
   `Packet::unknown_field_numbers` (top-level message only, for the trace line 009 relies on),
   `MessageKind`, `ProtoError`, `detect`, `TicketReading`, `DetectError`, `CmdId`,
@@ -273,7 +274,7 @@ pub fn max_message_bytes(kcp: &KcpSection) -> usize;
 `[gate.kcp]` key and maps onto 005's `KcpConfig` field for field, `cap_push_length: bool` and
 `max_pending_sessions: Option<usize>` included. `strict_seed_exchange`, `pin_peer_address`,
 `cap_push_length` and `max_pending_sessions` are stricter than official, so they are off or unset
-by default (001 section 6).
+by default (001 principle 3).
 
 `[crypto] keys_dir` (004) and `[server] region` (022) are read too; the region name is the
 client-internal region id, and `Ec2b::for_region(server.region)` is the region's key. No Ec2b key
@@ -865,3 +866,8 @@ None.
 
 - [11-16-2026] (13:31:58) From 004: `[gate] strict_seed_exchange` (default `false`) added to the
   configuration, with its default test; 027 step 4 passes it to `exchange_seed` as `SeedRules`.
+- [11-17-2026] (19:35:45) Human answers applied: inbound check codes enforced as the client does,
+  `[gate.kcp] cap_push_length` and `max_pending_sessions` off or unset by default, the official seed
+  rules by default, and runtime schema loading behind the gate's off-by-default `runtime-schema`
+  feature, which enables `open-shen-proto`'s. Review fixes: the stricter-than-official defaults cite
+  001 principle 3; 001 and 035 now state the prost exception for that feature.
