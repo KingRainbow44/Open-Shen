@@ -207,13 +207,14 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 2. Spawn the entity with `Gadget`, `GadgetStateComp`, `Interactable`, `CreatureLevel` and the
    kind component from the classification above.
 3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { scene, category: Gadget, transform,
-   visibility: Visibility::Range(row.vision_level), authority: AuthorityRule::Viewer, id:
+   visibility: Visibility::Range(level), authority: AuthorityRule::Viewer, id:
    SpawnId::Allocate })], VisionContext { kind: VISION_BORN, param: 0 })`: 039 allocates the id,
-   inserts `InScene` and sends the appear batch. `VISION_LEVEL_HALF_REMOTE` (64 7.2 rows) is a
-   level 040's `VisionLevel` lacks, so `row.vision_level` is unknown for those gadgets; until it
-   is recovered (046's Tasks) they take 046's configurable `GroupLoadConfig::half_remote_level`
-   (default Normal) here too. An `Err` despawns the entity again
-   (`SpawnError::NoEntityId`).
+   inserts `InScene` and sends the appear batch. `level` is `VisionLevel::from_name` of
+   `row.vision_level`, the name string 017 declares, Normal when it is empty.
+   `VISION_LEVEL_HALF_REMOTE` (64 7.2 rows) is a level 040's `VisionLevel` lacks, so `from_name`
+   gives `None` for those gadgets; until it is recovered (046's Tasks) they take 046's
+   configurable `GroupLoadConfig::half_remote_level` (default Normal) here too. An `Err` despawns
+   the entity again (`SpawnError::NoEntityId`).
 4. Fight properties through 042 when the gadget config has HP; abilities through 044's
    `init_creature_abilities`.
 
@@ -733,7 +734,8 @@ All present in animegamedata2 at 7.2 unless stated:
 
 - `GadgetExcelConfigData` (31,682 rows; `type` names as in the classification: `Gadget` 22,392,
   `Platform` 1,863, `GatherObject` 900, `Worktop` 540, `Chest` 321): `GadgetRow { id, type,
-  json_name, vision_level, camp_id, interact_name_hash }` (017 M2).
+  json_name, vision_level, camp_id, interact_name_hash }`, `vision_level` the `visionLevel` name
+  string, empty when absent (017).
 - `GatherExcelConfigData` (763): `GatherRow { gadget_id, item_id, point_type, refresh_id,
   save_type, is_forbid_guest, init_disable_interact, area_id }`.
 - `GadgetInteractExcelConfigData` (370): `GadgetInteractRow { interact_id, action_list,
@@ -921,3 +923,6 @@ None.
   the whole `GroupMembers` list; ticks read through `DirtyCx::last` and `now` alone miss
   removals. Ask every component on every call: no `||`, `&&` or early return before an ask, or
   the next save may encode once more than needed.
+- [11-17-2026] (22:14:11) Review fix: `GadgetRow.vision_level` is the name string 017 declares;
+  `spawn_gadget` maps it with `VisionLevel::from_name` (empty is Normal) before
+  `Visibility::Range`.
