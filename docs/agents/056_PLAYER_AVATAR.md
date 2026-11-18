@@ -182,7 +182,9 @@ the wire unchanged; the relic array of 020's `Equipment` is indexed by `relic_in
 
 ```rust
 pub fn obtain(world: &mut World, player: Entity, avatar_id: AvatarId, card: Option<ItemId>,
-    reason: ActionReason) -> ObtainOutcome;
+    reason: ActionReason, notify: AddNotify) -> ObtainOutcome;
+/// The official `addFormalAvatar` `is_notify`: the born avatar reaches the client in the burst.
+pub enum AddNotify { Send, Skip }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ObtainOutcome { Created { guid: Guid }, Converted { items: Vec<ItemCount> }, Unknown }
@@ -605,7 +607,7 @@ pub struct WorldAvatarView {
     pub fill_info: Option<fn(&World, Entity, &mut AvatarInfo)>,
     pub entity_id: Option<fn(&World, Entity) -> Option<EntityId>>,
 }
-pub fn avatar_info(world: &World, avatar: Entity) -> AvatarInfo;
+pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo>;   // None: not an avatar
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify;
 pub fn notify_all(world: &mut World, player: Entity);
 ```
@@ -942,3 +944,23 @@ None.
 - [11-17-2026] (22:14:11) Correction to the 021 entry above: its `index` example (weapon 0) is
   not this plan's numbering. Pass the `EquipSlot` value as `index`: relics 1 to 5 (`Bracer` 1 to
   `Dress` 5) and weapon 6, the client's `EquipType`.
+- [11-18-2026] (03:58:00) M1 slice "roster only" built test-first, inside the crate only:
+  `avatar/mod.rs` (`AvatarCore`, `AvatarDepots` with `current` only, `Roster`, `by_id`, `count`,
+  the `Spawned` rebuild of `Roster` and `AvatarSceneInfo`), `obtain.rs` (`obtain`,
+  `ObtainOutcome`, `AddNotify`), `info.rs` (`avatar_info`, `avatar_data_notify`, `notify_all` at
+  burst rank 500, the player-owned `AvatarSceneInfo` fields), `persist.rs` (`AVATARS`, with
+  `AvatarBin` fields 1 to 7 only), and `PlayerEventKind::AvatarObtained`. Deviations, written into
+  the design above: `obtain` takes the official `is_notify` as `AddNotify` (official
+  `setBornAvatar` adds the born avatar without `AvatarAddNotify`); `avatar_info` returns `Option`.
+  Interim, until the parts below exist: `obtain` has no `card` parameter yet and sends
+  `AvatarAddNotify` itself (no `WorldAvatarView`, so no react system is needed yet); the glider
+  140001 (worn and the only owned one) and fetter level 1 are constants in `info.rs`. Not built,
+  and why: the initial weapon and `AvatarEquip` (055's `grant_equipment`, `Weapon` and items tag;
+  until then `equip_guid_list` and `SceneAvatarInfo.weapon` stay empty, which the 7.2 client may
+  refuse, see the in-game checks); duplicates (055's grant, and no talent rows for the
+  constellation item): a duplicate is left unchanged and answers `Converted` with no items;
+  skill levels, talents and inherent proud skills (017's `AvatarSkillDepotRow` has only `id`, no
+  `skills`, `energySkill`, `talents` or `inherentProudSkillOpens`); the default costume (017's
+  `AvatarCostumeRow` has no `characterId` or `isDefault`); `RosterKind`, `by_guid`,
+  `AvatarFashion`, `Wardrobe`, `AvatarFetter`, `WorldAvatarView`, and everything M4 and later.
+  In-game checks recorded unticked in `src/avatar/INDEX.md`.
