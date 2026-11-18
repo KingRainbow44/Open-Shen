@@ -19,14 +19,15 @@ pub enum Rejection {
     PeerMismatch,
     TokenMismatch,
     FormUndecided,
-    BadLength, // also a push over `mtu` with `cap_push_length` on, skipped alone
+    BadLength,
     CheckCode, // a push with a wrong non-zero check word, skipped alone
     UnsupportedCmd,
     OutsideWindow, // a push at or past `rcv_nxt + receive_window`, skipped alone
+    PushTooLong,   // a push over `mtu` with `cap_push_length` on, skipped alone
 }
 
 impl Rejection {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::TooShort,
         Self::UnknownHandshake,
         Self::UnknownConv,
@@ -37,5 +38,6 @@ impl Rejection {
         Self::CheckCode,
         Self::UnsupportedCmd,
         Self::OutsideWindow,
+        Self::PushTooLong,
     ];
 }

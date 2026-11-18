@@ -18,7 +18,7 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
   - [ ] **In-game:** log in and play for ten minutes with check words enforced; the client stays
     connected, and the `CheckCode` count in `KcpServer::rejections()` stays at 0.
   - [ ] **In-game:** with `cap_push_length` on, log in and play for ten minutes; no disconnect,
-    and the `BadLength` count in `KcpServer::rejections()` stays at 0.
+    and the `PushTooLong` count in `KcpServer::rejections()` stays at 0.
 - `error.rs`: `KcpError` for callers, `Rejection` for dropped inbound datagrams and
   segments.
 - `handshake.rs`: `Handshake`, the 20-byte connect, establish and disconnect frames, and their

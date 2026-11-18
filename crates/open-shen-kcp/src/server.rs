@@ -380,7 +380,7 @@ impl KcpServer {
                 Rejection::OutsideWindow,
                 session.control.take_outside_window(),
             ),
-            (Rejection::BadLength, session.control.take_bad_length()),
+            (Rejection::PushTooLong, session.control.take_push_too_long()),
         ];
         for (rejection, segments) in flagged {
             count_segments(&mut self.rejections, rejection, segments, from);
@@ -1079,7 +1079,7 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_counts_as_bad_length_with_the_cap_on() {
+    fn push_longer_than_the_mtu_counts_as_push_too_long_with_the_cap_on() {
         let mut harness = Harness::with(KcpConfig {
             cap_push_length: true,
             ..KcpConfig::default()
@@ -1099,7 +1099,8 @@ mod tests {
         let mut datagram = sent(&mut client, b"hello").remove(0);
         header.encode(HeaderForm::Checked, &[0; 1201], &mut datagram);
         harness.deliver(10, A, &[datagram]);
-        assert_eq!(harness.rejected(Rejection::BadLength), 1);
+        assert_eq!(harness.rejected(Rejection::PushTooLong), 1);
+        assert_eq!(harness.rejected(Rejection::BadLength), 0);
         let message = KcpEvent::Message {
             conv,
             message: b"hello".to_vec(),
