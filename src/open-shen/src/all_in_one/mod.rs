@@ -32,6 +32,8 @@ const PING_RETRY: Duration = Duration::from_millis(100);
 /// Relative to the working directory, as every role's default SQLite file is.
 const DATA_DIR: &str = "data";
 const MEM_TUNNEL: &str = "mem";
+const IN_PROCESS: &str = "in_process";
+const BROKER_BACKENDS: [&str; 2] = ["broker.hub", "broker.nats"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlannedServer {
@@ -239,10 +241,16 @@ pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
 
 /// The in-process broker for everyone and the in-memory game tunnel, whatever the file says.
 fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
-    let in_process = toml::Table::from_iter([("kind".to_owned(), "in_process".into())]);
-    let broker = doc.set("broker", in_process.clone())?;
-    if broker.is_some_and(|broker| broker != toml::Value::Table(in_process)) {
-        warn!("[broker] is ignored: the all-in-one runs every server on its in-process broker");
+    let kind = doc.set("broker.kind", IN_PROCESS)?;
+    let mut overridden = kind.is_some_and(|kind| kind.as_str() != Some(IN_PROCESS));
+    for backend in BROKER_BACKENDS {
+        overridden |= doc.remove(backend)?.is_some();
+    }
+    if overridden {
+        warn!(
+            "broker.kind and its hub or nats table are ignored: the all-in-one runs every server \
+             on its in-process broker"
+        );
     }
     if doc.has("game") {
         let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
@@ -444,6 +452,16 @@ mod tests {
         let mut bare = doc("");
         force_settings(&mut bare).unwrap();
         assert!(bare.has("broker") && !bare.has("game"));
+    }
+
+    #[test]
+    fn forcing_the_broker_keeps_its_tunables_and_drops_the_hub() {
+        let mut forced = doc("[broker]\nkind = \"hub\"\nrequest_timeout_ms = 1234\n\
+             [broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n[broker.nats]\nurl = \"x\"\n");
+        force_settings(&mut forced).unwrap();
+        let common = CommonConfig::from_doc(&forced).unwrap();
+        assert_eq!(common.broker.request_timeout_ms, 1234);
+        assert!(!forced.has("broker.hub") && !forced.has("broker.nats"));
     }
 
     #[test]
