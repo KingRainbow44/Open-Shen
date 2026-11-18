@@ -15,7 +15,8 @@ paying, bag limits, the store notifies and the items save part.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
   `StoreItemChangeNotify` goes out at once. Adventure exp goes to 054's `add_exp`, and its
-  overflow transform is granted in the same grant.
+  overflow transform is granted in the same grant. A full store refused by either check sends
+  `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
   - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
     by 1000 and the pickup popup lists it as converted.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
@@ -32,14 +33,19 @@ paying, bag limits, the store notifies and the items save part.
     material rows land, so it proves nothing here.
   - [ ] **In-game:** finish the born screen with a fresh account, then obtain a second Dull Blade;
     the pickup popup does not mark it as new.
+  - [ ] **In-game:** once a world pickup calls `check_loose`, fill the weapon bag to its soft
+    limit and open a chest that drops a weapon; the client shows its full bag notice and nothing
+    from the chest is picked up.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults.
-- `mod.rs`: `register`, the burst rank, `ItemClass`, `AppliedVirtual`, `classify`, the
-  `ActionReason` re-export and the `BagLimits` world default.
+- `mod.rs`: `register`, the burst rank, `ItemClass`, `AppliedVirtual`, `classify`,
+  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits`
+  world default.
 - `notify.rs`: `item_proto`, `notify_all` (`StoreWeightLimitNotify` from `BagLimits`,
   `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the `flush_store` react
   system (`StoreItemChangeNotify`, then one `ItemAddHintNotify` per grant, overflow transform
-  results in their own list too).
+  results in their own list too), and `send_exceed_limit`, the immediate
+  `CheckAddItemExceedLimitNotify`.
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.

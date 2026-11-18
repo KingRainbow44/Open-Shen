@@ -10,6 +10,8 @@ mod stacks;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
 use open_shen_resources::ResourcePack;
 use open_shen_types::ItemId;
 use tracing::warn;
@@ -22,10 +24,33 @@ pub use grant::{
 };
 pub use limits::{BagLimits, Limit};
 pub use notify::{item_proto, notify_all};
-pub use open_shen_proto::game::ActionReasonType as ActionReason;
 pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
 pub use stacks::{Currency, ItemHistory, ItemStacks, Stack, count};
+
+/// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionReason {
+    pub reason_type: ActionReasonType,
+    pub is_show_check_add_item_exceed_limit_notify: bool,
+    pub item_exceed_msg_type: ItemExceedLimitMsgType,
+}
+
+impl ActionReason {
+    pub const fn new(reason_type: ActionReasonType) -> Self {
+        Self {
+            reason_type,
+            is_show_check_add_item_exceed_limit_notify: true,
+            item_exceed_msg_type: ItemExceedLimitMsgType::DEFAULT,
+        }
+    }
+}
+
+impl From<ActionReasonType> for ActionReason {
+    fn from(reason_type: ActionReasonType) -> Self {
+        Self::new(reason_type)
+    }
+}
 
 /// The game's `RANK_ITEM`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(400);
