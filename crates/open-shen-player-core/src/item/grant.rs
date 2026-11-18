@@ -88,7 +88,7 @@ pub fn grant(
     report
 }
 
-/// Past every bag limit, as official `forceAddEquipByAddAvatar`; its store change goes out at once.
+/// Past every bag limit, as official `forceAddEquipByAddAvatar`: store change at once, no hint.
 pub fn grant_equipment(
     world: &mut World,
     player: Entity,
@@ -100,12 +100,14 @@ pub fn grant_equipment(
         Ok(entity) => {
             send_store_change(world, player, entity);
             let guid = world.get::<ObjectGuid>(entity).map(|guid| guid.0);
-            report.obtained.push(ObtainedItem {
+            let mut obtained = [ObtainedItem {
                 item_id,
                 count: 1,
                 guid,
                 new: false,
-            });
+            }];
+            mark_new(world, player, &mut obtained);
+            report.obtained.extend(obtained);
         }
         Err(ItemError::Unknown(item_id)) => {
             warn!("item {item_id} is not a weapon the pack knows; nothing granted");
@@ -361,7 +363,7 @@ fn warn_unknown(item: ItemId) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::{StoreItemChangeNotify, StoreType};
+    use open_shen_proto::game::{ItemAddHintNotify, StoreItemChangeNotify, StoreType};
 
     use super::*;
     use crate::basic::guid::GuidSeq;
@@ -421,7 +423,7 @@ mod tests {
             item_id: DULL_BLADE,
             count: 1,
             guid: Some(guid),
-            new: false,
+            new: true,
         };
         assert_eq!(report.obtained, [obtained]);
         assert!(report.unknown.is_empty());
@@ -436,6 +438,31 @@ mod tests {
             .map(|item| (item.item_id, item.guid))
             .collect();
         assert_eq!(items, [(DULL_BLADE.0, guid.0)]);
+    }
+
+    #[test]
+    fn a_weapon_from_grant_equipment_is_not_new_to_a_later_grant() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        grant_equipment(
+            &mut harness.world,
+            player,
+            DULL_BLADE,
+            EquipInit::NEW_WEAPON,
+        );
+        harness.sent();
+        let report = give(&mut harness, &[(DULL_BLADE, 1)]);
+        assert!(!report.obtained[0].new);
+
+        harness.settle();
+        let hints: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::ItemAddHintNotify)
+            .flat_map(|packet| ItemAddHintNotify::try_from(packet).unwrap().item_list)
+            .map(|hint| (hint.item_id, hint.is_new))
+            .collect();
+        assert_eq!(hints, [(DULL_BLADE.0, false)]);
     }
 
     #[test]
