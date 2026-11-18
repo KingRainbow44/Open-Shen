@@ -344,6 +344,17 @@ function action_once(context, evt) Record(context, "once") end
         (harness, scene)
     }
 
+    fn home_harness() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            world: WorldKind::Home,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let home = harness.home();
+        (harness, home)
+    }
+
     fn unload(harness: &mut Harness, group: Entity) {
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
@@ -490,6 +501,29 @@ function action_once(context, evt) Record(context, "once") end
         assert!(harness.world.get_entity(group).is_err());
         let room = harness.room();
         let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_home_group_without_seeds_resets_after_an_unload() {
+        let (mut harness, home) = home_harness();
+        let group = harness.load(home, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        assert!(harness.world.get::<InstanceSeeds>(home).is_none());
+        assert!(harness.world.resource::<BlockStore>().0.is_empty());
+        let group = harness.load(home, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+    }
+
+    #[test]
+    fn a_home_group_with_attached_seeds_keeps_its_state() {
+        let (mut harness, home) = home_harness();
+        load_instance_groups(&mut harness.world, home, &GroupSeeds::default());
+        let group = harness.load(home, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let group = harness.load(home, 7);
         assert_eq!(variable(&harness.world, group, "x"), Some(3));
     }
 

@@ -543,7 +543,7 @@ fn drop_orphans(world: &mut World) {
     });
 }
 
-/// Official `saveGroupToBin`: dungeon and home scenes keep their own bins, the rest blocks.
+/// Official `saveGroupToBin`: dungeon and home scenes keep no block data, the rest blocks.
 pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
     matches!(
         kind,
@@ -551,7 +551,7 @@ pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
     )
 }
 
-/// A seeds scene's group outliving its scene has nowhere to go and stores nothing.
+/// Home saves only into seeds 052 attached (official home `saveGroupToBin` is a no-op).
 pub(crate) fn store_group(
     world: &mut World,
     group: Entity,
@@ -572,7 +572,8 @@ pub(crate) fn store_group(
             .store(block, group_id, envelope);
         return Ok(());
     }
-    if world.get_entity(scene).is_err() {
+    let seeded = world.get::<InstanceSeeds>(scene).is_some();
+    if !seeded && (kind != SceneKind::Dungeon || world.get_entity(scene).is_err()) {
         return Ok(());
     }
     let envelope = snapshot(world, registry.persist(), group)?.envelope;

@@ -213,6 +213,7 @@ pub(crate) struct Setup<'a> {
     pub limits: VmLimits,
     pub config: GroupLoadConfig,
     pub levels: MemberLevels,
+    pub world: WorldKind,
 }
 
 impl Default for Setup<'_> {
@@ -233,6 +234,7 @@ impl Default for Setup<'_> {
             limits: VmLimits::default(),
             config: GroupLoadConfig::default(),
             levels,
+            world: WorldKind::Big,
         }
     }
 }
@@ -331,7 +333,7 @@ impl Harness {
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: OWNER,
-            kind: WorldKind::Big,
+            kind: setup.world,
             seed: 7,
             data: Arc::new(pack()),
             now: START,
@@ -389,6 +391,11 @@ impl Harness {
     /// Scene 1001 spawned as a room instead of a dungeon.
     pub fn room(&mut self) -> Entity {
         get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Room).unwrap()
+    }
+
+    /// Scene 1001 spawned as a home exterior; needs a `WorldKind::Home` setup.
+    pub fn home(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::HomeWorld).unwrap()
     }
 
     pub fn player(&self, uid: Uid) -> Entity {
