@@ -48,7 +48,9 @@ tunnel per game server tagged with the session id.
 - 005_KCP: `KcpServer` (with `stats` and `rejections`), `KcpConfig` (with `pin_peer_address`),
   `KcpEvent`, `CloseCause`, `Conv`, `Transmit`, `Accepting`, `SessionStats` (its `peer` is the
   session's current address, which can change mid-session), `Rejection` (10 variants, `CheckCode`
-  among them), ordering K1 to K4.
+  among them), ordering K1 to K4. Inbound check codes are enforced as the client does (005): a
+  check of 0 is accepted, and a push with a wrong non-zero check is dropped without an ack and
+  counted under `CheckCode`.
 - 004_CRYPTO: `XorPad`, `Ec2b::{for_region, as_bytes, derive_pad}`, `RsaKeys`, `session_pad`,
   `SessionSeed`. `Ec2b::for_region(region)` is the region's key, which every gate and dispatch of
   the region derive alike from its client-internal region id.
@@ -56,7 +58,8 @@ tunnel per game server tagged with the session id.
   `ServerId`.
 - 008_PROTO_REPO and 007_PROTOBUF_COMPILER: `Version` (`decode`, `encode`, `kind`, `cmd_id`,
   `origin`, `from_name`, `first_packet_candidates`, `from_client_version`, `ALL`, `remap`,
-  `clear_remaps`, `load_schema` behind the facade's `runtime-schema` feature; compiled versions
+  `clear_remaps`, `load_schema` behind `open-shen-proto`'s `runtime-schema` feature, which the
+  gate's own `runtime-schema` feature enables; compiled versions
   and any loaded at runtime through 007's reflective path), `Packet`, `Packet::to_json`,
   `Packet::unknown_field_numbers` (top-level message only, for the trace line 009 relies on),
   `MessageKind`, `ProtoError`, `detect`, `TicketReading`, `DetectError`, `CmdId`,
@@ -100,7 +103,8 @@ tunnel per game server tagged with the session id.
 ```
 src/open-shen-gate/
   Cargo.toml           open-shen-proto with its default version features (one codec crate per
-                       version, 008: the versions it serves) plus `runtime-schema`
+                       version, 008: the versions it serves); feature `runtime-schema`, off by
+                       default, enables `open-shen-proto/runtime-schema`
   INDEX.md
   src/main.rs          open_shen_bootstrap::main(ServiceKind::Gate, load_config, run)
   src/lib.rs           load_config, run, GateConfig, GateError
@@ -221,16 +225,20 @@ advertise_port = 22102
 # advertise_domain = "gate.example.org"   # set: replaces the host, as 025 reads it
 max_sessions = 10000
 log_packets = false               # true: debug! every decoded message both ways, as JSON
-strict_seed_exchange = false      # true: one RSA block and an 8-byte client seed only (004)
+strict_seed_exchange = false      # false: official multi-block, zero-filled seed decrypt (004);
+                                  # true: one RSA block and an 8-byte client seed only
 
 [gate.kcp]                        # KcpConfig (005)
-mtu = 1200                        # the 7.2 client's MTU once 005 recovers it; 1200 until then
+mtu = 1200                        # the 7.2 client's MTU, recovered (005)
 send_window = 256
 receive_window = 256
 idle_timeout_ms = 30000
 connects_per_second_per_ip = 50   # official KcpServerMgrBase default
 wait_snd_max = 10000              # segments, official KcpServerMgrBase default
 pin_peer_address = false          # true refuses a datagram from a new address (005)
+cap_push_length = false           # true caps an inbound push len at mtu (005)
+# max_pending_sessions = 1000     # unset (official); set caps sessions not yet past their
+                                  # first segment (005)
 
 [gate.limits]                     # one KCP message is capped by [gate.kcp], below
 max_head_bytes = 1024             # PacketHead
@@ -262,7 +270,11 @@ pub fn max_message_bytes(kcp: &KcpSection) -> usize;
 ```
 
 `Default` gives the values in the TOML above, so an empty `[gate]` section is valid (022);
-`LimitsConfig` and `KcpSection` take the same attributes.
+`LimitsConfig` and `KcpSection` take the same attributes. `KcpSection` holds one field per
+`[gate.kcp]` key and maps onto 005's `KcpConfig` field for field, `cap_push_length: bool` and
+`max_pending_sessions: Option<usize>` included. `strict_seed_exchange`, `pin_peer_address`,
+`cap_push_length` and `max_pending_sessions` are stricter than official, so they are off or unset
+by default (001 principle 3).
 
 `[crypto] keys_dir` (004) and `[server] region` (022) are read too; the region name is the
 client-internal region id, and `Ec2b::for_region(server.region)` is the region's key. No Ec2b key
@@ -531,8 +543,10 @@ is recorded here. M1 ships without either:
 ### Protocol operations (`proto_ops.rs`)
 
 The operator side of 007's reflective path (human: "Build them in"): a live field-number remap,
-clearing it, and loading `.proto` files for a version at runtime. The facade's `runtime-schema`
-feature is on in the gate's `Cargo.toml` (008: only the gate enables it).
+clearing it, and loading `.proto` files for a version at runtime. Loading reuses protox (007),
+so it is behind the gate's own `runtime-schema` feature, off by default (human ruling): a default
+gate links no prost, and its `LoadSchema` is refused with `ProtoOpError::NotBuilt`. The feature
+enables `open-shen-proto/runtime-schema` (008), the only crate path to 007's `runtime`.
 
 ```rust
 pub(crate) enum ProtoCommand {
@@ -555,6 +569,8 @@ pub(crate) enum ProtoOpError {
     Remap(#[from] RemapError),
     #[error("schema: {0}")]
     Load(#[from] LoadError),
+    #[error("runtime schema loading is not built into this gate (feature runtime-schema)")]
+    NotBuilt,
 }
 ```
 
@@ -729,7 +745,8 @@ Unit tests:
   `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`,
   `log_packets_is_off_by_default`, `an_ec2b_seed_key_is_rejected_as_unknown`,
   `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
-  `strict_seed_exchange_is_off_by_default`.
+  `strict_seed_exchange_is_off_by_default`, `cap_push_length_is_off_by_default`,
+  `max_pending_sessions_is_unset_by_default`, `kcp_section_maps_every_key_onto_kcp_config`.
 - `table.rs` also: `a_session_without_a_routed_game_reports_none`,
   `set_peer_replaces_the_address_peer_reports`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
@@ -746,7 +763,8 @@ Unit tests:
   `raw_entry_from_the_same_version_is_not_counted`.
 - `proto_ops.rs` (v72, test-only schema directory):
   `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`,
-  `load_schema_returns_the_report_warnings`, `an_unknown_version_name_is_refused`,
+  `load_schema_returns_the_report_warnings` (feature `runtime-schema`),
+  `load_schema_without_the_runtime_schema_feature_is_refused`, `an_unknown_version_name_is_refused`,
   `stdin_line_parses_into_a_remap_command`, `a_malformed_stdin_line_prints_the_usage`.
 - `limits.rs`: `rate_window_slides`, `rate_window_resets_after_idle`.
 - `table.rs`: `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`.
@@ -818,6 +836,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.
 - [ ] Create `src/open-shen-gate` with `Cargo.toml`, `src/lib.rs`, `src/main.rs` and `INDEX.md`
   in one change (an empty crate folder breaks the workspace).
 - [ ] `config.rs` with defaults and validation.
+- [ ] `[gate.kcp] cap_push_length` (default `false`) and `max_pending_sessions` (default unset) in
+  `KcpSection`, passed to 005's `KcpConfig`, and `[gate] strict_seed_exchange` (default `false`,
+  official seed rules): `cap_push_length_is_off_by_default`,
+  `max_pending_sessions_is_unset_by_default`, `strict_seed_exchange_is_off_by_default` and
+  `kcp_section_maps_every_key_onto_kcp_config` first, then the fields.
 - [ ] `session/frame.rs`: golden and rejection tests, then the codec.
 - [ ] `session/cipher.rs`: key state tests, then `Cipher`.
 - [ ] `session/limits.rs`, `table.rs`: tests, then code.
@@ -826,7 +849,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.
   returned actions, then the code; the hand-off to `Routing` stays untested wiring.
 - [ ] `udp.rs` and the session task loop: ordering and isolation tests on loopback, then the code.
 - [ ] `proto_ops.rs`: command tests, then `run_proto_command`, the broker service and the stdin
-  reader; `gate.proto` with the three rpcs.
+  reader; `gate.proto` with the three rpcs; the off-by-default `runtime-schema` feature.
 - [ ] `lib.rs` `run` and `main.rs`, wired to 027's pieces; the metrics in the table above.
 - [ ] Recover from the 7.2 client, by runtime inspection and static analysis, the 7.x chunking rule
   (`chunk_id`, `total_chunks_count`, reassembly and the size that triggers it) and whether the
@@ -843,3 +866,8 @@ None.
 
 - [11-16-2026] (13:31:58) From 004: `[gate] strict_seed_exchange` (default `false`) added to the
   configuration, with its default test; 027 step 4 passes it to `exchange_seed` as `SeedRules`.
+- [11-17-2026] (19:35:45) Human answers applied: inbound check codes enforced as the client does,
+  `[gate.kcp] cap_push_length` and `max_pending_sessions` off or unset by default, the official seed
+  rules by default, and runtime schema loading behind the gate's off-by-default `runtime-schema`
+  feature, which enables `open-shen-proto`'s. Review fixes: the stricter-than-official defaults cite
+  001 principle 3; 001 and 035 now state the prost exception for that feature.
