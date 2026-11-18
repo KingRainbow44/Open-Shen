@@ -136,6 +136,7 @@ pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result
             {
                 return Err(currency.exceed_limit());
             }
+            Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
             Some(ItemClass::Weapon) => weapons = weapons.saturating_add(count),
             Some(_) => {}
         }
@@ -591,6 +592,28 @@ mod tests {
         let report = give(&mut harness, &[(MORA, u32::MAX), (MORA, 5)]);
         assert_eq!(report.obtained[0].count, u32::MAX);
         assert_eq!(report.lost, items(&[(MORA, 5)]));
+    }
+
+    #[test]
+    fn check_grant_refuses_a_non_currency_sum_past_u32_so_grant_or_mail_mails_it() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, u32::MAX, u32::MAX);
+        let player = harness.player;
+        let world = &harness.world;
+        let weapons = items(&[(DULL_BLADE, u32::MAX), (DULL_BLADE, 1)]);
+        assert_eq!(
+            check_grant(world, player, &weapons),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let exp = items(&[(INVOKATION_EXP, u32::MAX), (INVOKATION_EXP, 1)]);
+        assert_eq!(
+            check_grant(world, player, &exp),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let reason = ActionReason::QUEST_REWARD;
+        let outcome = grant_or_mail(&mut harness.world, player, &exp, reason);
+        assert_eq!(outcome, GrantOrMail::Mailed);
+        assert_eq!(harness.mailed()[0].items, exp);
     }
 
     #[test]
