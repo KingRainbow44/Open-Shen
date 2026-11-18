@@ -115,8 +115,9 @@ files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
   start (open question 2 covers the region file).
 - sdk and dispatch wait for node to be healthy, since both connect to its hub.
 - sdk and dispatch trust no proxy in the dev stack (its network's subnet is not pinned), so both
-  see Caddy's address as every client's, and dispatch's per-address `query_cur_region` limit is
-  shared by every client of one dev stack (agent).
+  see Caddy's address as every client's: sdk's `login_failures_per_address` (20) and dispatch's
+  `cur_region_limit_per_minute` (30) are shared by every client of one dev stack, so 20 failed
+  password logins from one tester lock out password logins for all of them (agent).
 - No health check sets `start_interval`: it needs Docker Engine 25 or later, and the files keep
   to what any Compose 2 release reads (Depends on).
 - The game's health check has `start_period: 60s`: its ping answers only once the pack is loaded.
