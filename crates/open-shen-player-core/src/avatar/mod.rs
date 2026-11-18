@@ -3,6 +3,7 @@
 mod info;
 mod obtain;
 mod persist;
+pub mod props;
 
 use std::collections::BTreeMap;
 
@@ -81,6 +82,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         }
         roster.0.insert(avatar_id, avatar);
         info::write_scene_info(world, avatar);
+        props::rebuild_base(world, avatar);
     }
     world.entity_mut(player).insert(roster);
 }

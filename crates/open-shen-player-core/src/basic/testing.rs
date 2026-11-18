@@ -3,8 +3,11 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
-use open_shen_resources::{AvatarHeroEntityRow, AvatarRow, AvatarTables, ResourcePack, Table};
-use open_shen_types::{AvatarId, ClientSeq, SkillDepotId, Uid, UnixMillis};
+use open_shen_resources::{
+    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarTables, CurveInfo,
+    MultiTable, PropGrowCurve, ResourcePack, Table,
+};
+use open_shen_types::{AvatarId, ClientSeq, FightProp, SkillDepotId, Uid, UnixMillis};
 
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
@@ -19,6 +22,8 @@ pub(crate) const AETHER: AvatarId = AvatarId(10_000_005);
 pub(crate) const LUMINE: AvatarId = AvatarId(10_000_007);
 /// Made up, as are the depot ids below.
 pub(crate) const OTHER_AVATAR: AvatarId = AvatarId(10_000_901);
+/// The 7.2 traveler's `hpBase`, which every test avatar shares.
+pub(crate) const TRAVELER_HP: f32 = 911.791;
 
 #[derive(Resource, Default)]
 struct EventLog(Vec<PlayerEventKind>);
@@ -47,9 +52,36 @@ const EVENT_LOG: Plugin = Plugin {
 // Not needless: 017 rows gain fields on other branches.
 #[allow(clippy::needless_update)]
 fn test_pack() -> ResourcePack {
+    let grow = |prop_type, grow_curve: &str| PropGrowCurve {
+        prop_type,
+        grow_curve: grow_curve.to_owned(),
+    };
     let avatar = |id: AvatarId, depot: u32| AvatarRow {
         id,
         skill_depot_id: SkillDepotId(depot),
+        hp_base: TRAVELER_HP,
+        attack_base: 17.808,
+        defense_base: 57.225,
+        critical: 0.05,
+        critical_hurt: 0.5,
+        prop_grow_curves: vec![
+            grow(FightProp::BaseHp, "GROW_CURVE_HP_S4"),
+            grow(FightProp::BaseAttack, "GROW_CURVE_ATTACK_S4"),
+            grow(FightProp::BaseDefense, "GROW_CURVE_HP_S4"),
+        ],
+        avatar_promote_id: 12,
+        ..Default::default()
+    };
+    let curve = |grow_curve: &str| CurveInfo {
+        grow_curve: grow_curve.to_owned(),
+        value: 1.0,
+    };
+    let level_one = AvatarCurveRow {
+        level: 1,
+        curve_infos: vec![curve("GROW_CURVE_HP_S4"), curve("GROW_CURVE_ATTACK_S4")],
+    };
+    let promote_zero = AvatarPromoteRow {
+        avatar_promote_id: 12,
         ..Default::default()
     };
     let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
@@ -65,6 +97,8 @@ fn test_pack() -> ResourcePack {
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("avatars", avatars).unwrap(),
         hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
+        curves: Table::from_rows("curves", vec![level_one]).unwrap(),
+        promotes: MultiTable::from_rows("promotes", vec![promote_zero]),
         ..Default::default()
     });
     pack

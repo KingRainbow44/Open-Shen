@@ -3,7 +3,7 @@ use open_shen_proto::game::{ActionReasonType, AvatarAddNotify};
 use open_shen_types::{AvatarId, Guid, ItemCount};
 use tracing::{error, warn};
 
-use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info};
+use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
 use crate::event::{PlayerEventKind, emit_player};
 
@@ -75,6 +75,7 @@ pub fn obtain(
         },
     ));
     info::write_scene_info(world, avatar);
+    props::rebuild_base(world, avatar);
     let mut player_entity = world.entity_mut(player);
     let mut roster = player_entity.entry::<Roster>().or_default().into_mut();
     roster.0.insert(avatar_id, avatar);
@@ -148,6 +149,8 @@ mod tests {
         let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!((scene.uid, scene.guid), (UID.0, guid.0));
         assert_eq!(scene.skill_depot_id, 9003);
+        let sources = world.get::<PropSources>(avatar).unwrap();
+        assert!(sources.get(PropSource::Base).is_some());
 
         let sent = harness.sent();
         assert_eq!(sent.len(), 1);
