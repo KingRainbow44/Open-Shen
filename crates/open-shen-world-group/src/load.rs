@@ -23,7 +23,7 @@ use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
 };
-use crate::persist::{BlockStore, DeadGroups, InstanceSeeds};
+use crate::persist::{BlockStore, DeadGroups, GroupSeeds, InstanceSeeds};
 use crate::records::GroupRecords;
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
@@ -415,10 +415,10 @@ fn saved_envelope(
     groups: &SceneGroups,
     group_id: GroupId,
 ) -> SaveEnvelope {
-    let big_world = world
+    let seeded = world
         .get::<SceneRoot>(scene)
-        .is_some_and(|root| root.kind == SceneKind::BigWorld);
-    if !big_world {
+        .is_some_and(|root| keeps_seeds(root.kind));
+    if seeded {
         return world
             .get::<InstanceSeeds>(scene)
             .and_then(|seeds| seeds.0.0.get(&group_id).cloned())
@@ -489,7 +489,15 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     debug!("group {} of scene {scene_id} unloaded", key.group);
 }
 
-/// Big world groups snapshot into the block store; instance groups into their scene's seeds.
+/// Official `saveGroupToBin`: dungeon and home scenes keep their own bins, the rest blocks.
+pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
+    matches!(
+        kind,
+        SceneKind::Dungeon | SceneKind::HomeWorld | SceneKind::HomeRoom
+    )
+}
+
+/// A group of a despawned scene has nowhere to go and is dropped.
 pub(crate) fn store_group(
     world: &mut World,
     group: Entity,
@@ -503,9 +511,20 @@ pub(crate) fn store_group(
         return Ok(());
     };
     let (scene, group_id) = (held.key.scene, held.key.group);
+    let Some(kind) = world.get::<SceneRoot>(scene).map(|root| root.kind) else {
+        return Ok(());
+    };
     let envelope = snapshot(world, registry.persist(), group)?.envelope;
-    if let Some(mut seeds) = world.get_mut::<InstanceSeeds>(scene) {
-        seeds.0.0.insert(group_id, envelope);
+    if keeps_seeds(kind) {
+        match world.get_mut::<InstanceSeeds>(scene) {
+            Some(mut seeds) => {
+                seeds.0.0.insert(group_id, envelope);
+            }
+            None => {
+                let seeds = GroupSeeds([(group_id, envelope)].into());
+                world.entity_mut(scene).insert(InstanceSeeds(seeds));
+            }
+        }
         return Ok(());
     }
     world

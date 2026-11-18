@@ -4,9 +4,11 @@ use open_shen_ecs::persist::snapshot;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, UnixMillis};
+use open_shen_world_scene::scene::SceneRoot;
 
 use crate::error::GroupError;
 use crate::group::{Group, GroupIndex, MemberKind};
+use crate::load::keeps_seeds;
 use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
 use crate::records::GroupRecords;
 use crate::suite::SuiteState;
@@ -90,12 +92,17 @@ pub fn insert_loaded_blocks(
     }
 }
 
-/// Snapshots dirty loaded big world groups into the store, then takes every dirty block.
+/// Snapshots dirty loaded groups of block scenes into the store, then takes every dirty block.
 pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupError> {
     let roots: Vec<(Entity, BlockId)> = {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
+            .filter(|(_, group)| {
+                world
+                    .get::<SceneRoot>(group.key.scene)
+                    .is_some_and(|root| !keeps_seeds(root.kind))
+            })
             .map(|(entity, group)| (entity, group.block))
             .collect()
     };
@@ -421,6 +428,40 @@ function action_once(context, evt) Record(context, "once") end
         load_instance_groups(&mut other.world, dungeon, &seeds);
         let group = other.load(dungeon, 7);
         assert_eq!(variable(&other.world, group, "x"), Some(8));
+    }
+
+    #[test]
+    fn a_dungeon_group_without_seeds_never_dirties_a_block() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        assert!(collect_dirty_blocks(&mut harness.world).unwrap().is_empty());
+        unload(&mut harness, group);
+        assert!(harness.world.resource::<BlockStore>().0.is_empty());
+    }
+
+    #[test]
+    fn a_dungeon_group_keeps_its_state_while_the_dungeon_lives() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let group = harness.load(dungeon, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_room_group_keeps_its_state_through_the_block_store() {
+        let (mut harness, _) = harness();
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+        assert_eq!(collect_dirty_blocks(&mut harness.world).unwrap().len(), 1);
     }
 
     #[test]

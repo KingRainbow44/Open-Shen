@@ -386,6 +386,11 @@ impl Harness {
         get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Dungeon).unwrap()
     }
 
+    /// Scene 1001 spawned as a room instead of a dungeon.
+    pub fn room(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Room).unwrap()
+    }
+
     pub fn player(&self, uid: Uid) -> Entity {
         self.world.resource::<PlayerIndex>().get(uid).unwrap()
     }
