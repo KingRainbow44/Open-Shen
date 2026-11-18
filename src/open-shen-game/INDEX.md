@@ -15,8 +15,8 @@ The game server: world tasks, login and save, offline operations.
     and the Mora from it is still in the bag.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a
     chest you opened in your world before joining is still opened.
-- `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]` and the presence
-  heartbeat), the `[game.*]` section structs with their owners' defaults, `LoginSaveConfig`,
+- `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
+  heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs with their owners' defaults, `LoginSaveConfig`,
   `load_config` (which also refuses a `[game.audit]` url that is not http or https and a zero
   `timeout_ms`).
 - `src/console/`: Admin command specs, registry, argument parsing and the region's command

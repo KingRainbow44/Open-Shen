@@ -11,12 +11,14 @@ use open_shen_player_core::avatar;
 use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
+use open_shen_transport::HotfixConfig;
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use tracing::{debug, warn};
 
 use super::born::AwaitingBornData;
 use super::driver::LoginError;
+use super::hotfix::with_versions;
 use super::language::{ClientLanguage, PlayerCreatedAt};
 use super::ping::LastPing;
 use super::{LoginEpoch, OnlineEntry, lock};
@@ -57,6 +59,8 @@ pub(crate) struct LoginInput {
     /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
     pub from_wait: bool,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
+    pub hotfix: Option<HotfixConfig>,
 }
 
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
@@ -244,10 +248,10 @@ fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, rsp: Player
         player,
         client_seq: input.req_seq,
     };
+    let rsp = with_versions(rsp, input.hotfix.as_ref());
     cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// Version and resource fields stay default until the region's version config reaches the game.
 pub(crate) fn login_rsp(
     retcode: i32,
     is_new: bool,

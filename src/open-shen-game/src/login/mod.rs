@@ -5,6 +5,7 @@ pub mod born;
 pub mod burst;
 mod driver;
 mod enter;
+mod hotfix;
 pub mod language;
 mod load;
 pub(crate) mod node;
@@ -21,6 +22,7 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
 use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
+use open_shen_transport::{HotfixConfig, hotfix_for};
 use open_shen_types::{AccountId, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
@@ -183,6 +185,8 @@ struct Attempt {
 /// Logins in progress, the online directory, save-wait players and reconnect holds.
 pub struct LoginService {
     pub config: LoginSaveConfig,
+    /// `[[dispatch.hotfix]]`, picked per login by the client version the gate's ticket named.
+    pub hotfix: Vec<HotfixConfig>,
     pub locator: PlayerLocator,
     pub waits: SaveWaitCache,
     /// Per session, not per key: a restarted gate reuses keys while a committed attempt loads.
@@ -196,9 +200,10 @@ pub struct LoginService {
 }
 
 impl LoginService {
-    pub fn new(config: LoginSaveConfig) -> Self {
+    pub fn new(config: LoginSaveConfig, hotfix: Vec<HotfixConfig>) -> Self {
         Self {
             config,
+            hotfix,
             locator: PlayerLocator::default(),
             waits: SaveWaitCache::default(),
             attempts: Mutex::default(),
@@ -388,6 +393,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         env: env.clone(),
         session,
         opened,
+        hotfix: hotfix_for(&open.client_version, &env.login.hotfix),
         frames: received,
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),
