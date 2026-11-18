@@ -126,7 +126,11 @@ impl WorldTask {
                     }
                 }
                 () = sleep_until(idle_until.unwrap_or_else(Instant::now)), if idle_until.is_some() => {
-                    break;
+                    // An input already queued is handled; the deadline comes round again after.
+                    let queued = self.rx.try_recv().ok();
+                    if !self.on_input(queued) {
+                        break;
+                    }
                 }
                 input = self.rx.recv() => if !self.on_input(input) {
                     break;
@@ -324,6 +328,8 @@ impl WorldTask {
     }
 
     fn stop(&mut self) {
+        // Closed first, so `get_or_start` stops handing out this handle.
+        self.rx.close();
         let attached: Vec<Uid> = self.sessions.keys().copied().collect();
         let reason = self.stop_reason;
         for uid in attached {
@@ -530,6 +536,23 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(world.is_stopped());
         assert!(env.directory.get(big(1)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_queued_at_the_unload_deadline_is_answered() {
+        let config = RuntimeConfig {
+            idle_unload_ms: 0,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(empty_registry(), config);
+        let world = env.directory.get_or_start(big(1), &env);
+        assert_eq!(world.run(|cx| cx.key()).await.unwrap(), big(1));
+        within(async {
+            while !world.is_stopped() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
     }
 
     #[tokio::test(start_paused = true)]
