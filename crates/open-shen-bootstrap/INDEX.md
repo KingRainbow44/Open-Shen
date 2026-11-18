@@ -27,6 +27,8 @@ generic `main` every server binary calls.
 - `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch
   share; handlers see the peer through `ConnectInfo<SocketAddr>`.
 - `src/lib.rs`: Re-exports only.
+- `src/limiter.rs`: Feature `http`: `AddressLimiter`, a sliding window of attempts per client
+  address, and `per_host` (IPv6 per /64).
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`; one-line
   `text` (the default), multi-line `pretty` or `json` to stdout.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;

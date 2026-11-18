@@ -1,6 +1,6 @@
-use std::collections::{HashMap, VecDeque};
-use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::net::SocketAddr;
+use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -8,18 +8,16 @@ use axum::extract::{ConnectInfo, Form, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Html;
 use axum::routing::get;
-use open_shen_bootstrap::HttpConfig;
+use open_shen_bootstrap::{AddressLimiter, HttpConfig};
 use open_shen_types::UnixMillis;
 use serde::Deserialize;
 use tracing::{debug, warn};
 
-use crate::accounts::{
-    AccountError, Accounts, CreateAccount, NameError, NewAccountSource, per_host,
-};
+use crate::accounts::{AccountError, Accounts, CreateAccount, NameError, NewAccountSource};
 use crate::http::turnstile::{Turnstile, TurnstileError};
 
 const PAGE: &str = include_str!("../../static/register.html");
-const ATTEMPTS_PER_WINDOW: usize = 5;
+const ATTEMPTS_PER_WINDOW: NonZeroU32 = NonZeroU32::new(5).unwrap();
 const REGISTER_WINDOW: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Deserialize)]
@@ -33,41 +31,14 @@ pub struct RegisterForm {
     pub turnstile: String,
 }
 
-#[derive(Default)]
-pub struct RegisterLimiter {
-    recent: Mutex<HashMap<IpAddr, VecDeque<UnixMillis>>>,
-}
-
 /// `GET` and `POST /account/register`; both 404 while registration is closed or has no Turnstile.
 #[derive(Clone)]
 pub struct Register {
     accounts: Accounts,
     turnstile: Option<Turnstile>,
-    limiter: Arc<RegisterLimiter>,
+    limiter: Arc<AddressLimiter>,
     http: Arc<HttpConfig>,
     page: Arc<str>,
-}
-
-impl RegisterLimiter {
-    /// At most 5 attempts per address (IPv6 per /64) per hour; prunes entries older than an hour.
-    pub fn admit(&self, ip: IpAddr, now: UnixMillis) -> bool {
-        let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
-        recent.retain(|_, attempts| {
-            while attempts
-                .front()
-                .is_some_and(|&at| at.saturating_add(REGISTER_WINDOW) <= now)
-            {
-                attempts.pop_front();
-            }
-            !attempts.is_empty()
-        });
-        let attempts = recent.entry(per_host(ip)).or_default();
-        if attempts.len() >= ATTEMPTS_PER_WINDOW {
-            return false;
-        }
-        attempts.push_back(now);
-        true
-    }
 }
 
 impl Register {
@@ -75,7 +46,7 @@ impl Register {
         Self {
             accounts,
             turnstile,
-            limiter: Arc::default(),
+            limiter: Arc::new(AddressLimiter::new(ATTEMPTS_PER_WINDOW, REGISTER_WINDOW)),
             http: Arc::new(http),
             page: PAGE.into(),
         }
@@ -141,7 +112,7 @@ async fn attempt(
 ) -> (StatusCode, &'static str) {
     let ip = register.http.client_ip(peer.ip(), headers);
     let now = UnixMillis::now();
-    if !register.limiter.admit(ip, now) {
+    if !register.limiter.admit(ip, now.0) {
         debug!("registration from {ip} over the hourly limit");
         let message = "Too many attempts. Please try again later.";
         return (StatusCode::TOO_MANY_REQUESTS, message);
@@ -199,46 +170,6 @@ fn refusal(error: &AccountError) -> (StatusCode, &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const HOUR_MS: u64 = 60 * 60 * 1000;
-
-    fn ip(text: &str) -> IpAddr {
-        text.parse().unwrap()
-    }
-
-    #[test]
-    fn the_limiter_admits_five_attempts_per_address_per_hour() {
-        let limiter = RegisterLimiter::default();
-        for minute in 0..5 {
-            assert!(limiter.admit(ip("203.0.113.9"), UnixMillis(minute * 60_000)));
-        }
-        assert!(!limiter.admit(ip("203.0.113.9"), UnixMillis(10 * 60_000)));
-        assert!(limiter.admit(ip("203.0.113.10"), UnixMillis(10 * 60_000)));
-        assert!(limiter.admit(ip("203.0.113.9"), UnixMillis(HOUR_MS)));
-        assert!(!limiter.admit(ip("203.0.113.9"), UnixMillis(HOUR_MS + 1)));
-    }
-
-    #[test]
-    fn the_limiter_forgets_attempts_older_than_an_hour() {
-        let limiter = RegisterLimiter::default();
-        limiter.admit(ip("203.0.113.9"), UnixMillis(0));
-        limiter.admit(ip("203.0.113.10"), UnixMillis(HOUR_MS / 2));
-        limiter.admit(ip("203.0.113.11"), UnixMillis(HOUR_MS));
-        let recent = limiter.recent.lock().unwrap();
-        let mut kept: Vec<_> = recent.keys().copied().collect();
-        kept.sort();
-        assert_eq!(kept, [ip("203.0.113.10"), ip("203.0.113.11")]);
-    }
-
-    #[test]
-    fn ipv6_addresses_in_one_slash_64_share_the_registration_limit() {
-        let limiter = RegisterLimiter::default();
-        for host in 1..=5 {
-            assert!(limiter.admit(ip(&format!("2001:db8::{host}")), UnixMillis(0)));
-        }
-        assert!(!limiter.admit(ip("2001:db8::ffff:6"), UnixMillis(0)));
-        assert!(limiter.admit(ip("2001:db8:0:1::1"), UnixMillis(0)));
-    }
 
     #[test]
     fn the_message_placeholder_is_html_escaped() {
