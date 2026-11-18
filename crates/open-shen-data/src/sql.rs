@@ -661,24 +661,32 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let uid: i64 = row.try_get(0)?;
+            let mut purge = self.pool.begin().await?;
             for statement in [MARK_PURGED, TRIM_OFFLINE_OPS] {
                 sqlx::query(statement)
                     .bind(uid)
                     .bind(i64::MAX)
-                    .execute(&self.pool)
+                    .execute(&mut *purge)
                     .await?;
             }
             for statement in DELETE_PLAYER_DATA {
-                sqlx::query(statement).bind(uid).execute(&self.pool).await?;
+                sqlx::query(statement)
+                    .bind(uid)
+                    .execute(&mut *purge)
+                    .await?;
             }
             let finished = sqlx::query(FINISH_PLAYER_PURGE)
                 .bind(uid)
                 .bind(sql_millis(now))
-                .fetch_optional(&self.pool)
+                .fetch_optional(&mut *purge)
                 .await?;
-            if finished.is_some() {
-                purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?));
+            // A reactivate or another instance's purge got there first: keep whatever is left.
+            if finished.is_none() {
+                purge.rollback().await?;
+                continue;
             }
+            purge.commit().await?;
+            purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?));
         }
         Ok(purged)
     }

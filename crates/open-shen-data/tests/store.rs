@@ -333,6 +333,8 @@ suite!(
         a_lower_trim_never_lowers_the_trim_mark,
         a_purge_never_deletes_an_op_appended_after_its_mark,
         purging_a_player_raises_its_trim_mark_past_every_op,
+        a_purge_that_fails_midway_leaves_the_player_whole_for_the_rerun,
+        a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
     ],
@@ -1489,6 +1491,101 @@ async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(next, (OfflineOpSeq(3), true));
+}
+
+const FAIL_PURGE_SQLITE: &str = "CREATE TRIGGER fail_purge BEFORE DELETE ON gacha_record \
+    BEGIN SELECT RAISE(ABORT, 'crash'); END";
+const FAIL_PURGE_POSTGRES: &str = "CREATE FUNCTION fail_purge() RETURNS trigger \
+    LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'crash'; END $$; \
+    CREATE TRIGGER fail_purge BEFORE DELETE ON gacha_record \
+    FOR EACH ROW EXECUTE FUNCTION fail_purge()";
+const REACTIVATE_ON_PURGE_SQLITE: &str = "CREATE TRIGGER reactivate_on_purge \
+    AFTER DELETE ON gacha_record BEGIN \
+    UPDATE player_uid SET deleted_at = NULL, purge_after = NULL WHERE uid = OLD.uid; END";
+const REACTIVATE_ON_PURGE_POSTGRES: &str = "CREATE FUNCTION reactivate_on_purge() \
+    RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+    UPDATE player_uid SET deleted_at = NULL, purge_after = NULL WHERE uid = OLD.uid; \
+    RETURN NULL; END $$; \
+    CREATE TRIGGER reactivate_on_purge AFTER DELETE ON gacha_record \
+    FOR EACH ROW EXECUTE FUNCTION reactivate_on_purge()";
+
+async fn on_backend(db: &TestDb, sqlite: &'static str, postgres: &'static str) {
+    let sql = match db.backend {
+        Backend::Sqlite => sqlite,
+        Backend::Postgres => postgres,
+    };
+    db.run(sql).await;
+}
+
+/// A deleted player holding a row in every table the purge clears.
+async fn deleted_player_with_data(store: &Store) -> Uid {
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .save_player(&player(uid, 1, "gone", "x"), UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(store, uid, 1).await;
+    store
+        .append_gacha_records(uid, &[wish(301, 1, 1)])
+        .await
+        .unwrap();
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
+        .await
+        .unwrap();
+    uid
+}
+
+async fn a_purge_that_fails_midway_leaves_the_player_whole_for_the_rerun(db: &TestDb) {
+    let store = db.store().await;
+    let uid = deleted_player_with_data(&store).await;
+    on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES).await;
+    assert!(store.purge_due_players(UnixMillis(200)).await.is_err());
+
+    assert!(store.load_player(uid).await.unwrap().is_some());
+    let live = store
+        .offline_ops_after(uid, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    assert_eq!(seqs(&live), [1]);
+    let row = store.uid_row(uid).await.unwrap().unwrap();
+    assert_eq!(row.purge_after, Some(UnixMillis(100)));
+
+    on_backend(
+        db,
+        "DROP TRIGGER fail_purge",
+        "DROP TRIGGER fail_purge ON gacha_record",
+    )
+    .await;
+    assert_eq!(
+        store.purge_due_players(UnixMillis(200)).await.unwrap(),
+        [uid]
+    );
+    assert!(store.load_player(uid).await.unwrap().is_none());
+}
+
+/// The trigger stands in for a reactivate committing between the purge's deletes and its clear.
+async fn a_purge_that_cannot_clear_purge_after_keeps_the_players_data(db: &TestDb) {
+    let store = db.store().await;
+    let uid = deleted_player_with_data(&store).await;
+    on_backend(db, REACTIVATE_ON_PURGE_SQLITE, REACTIVATE_ON_PURGE_POSTGRES).await;
+    assert!(
+        store
+            .purge_due_players(UnixMillis(200))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    assert!(store.load_player(uid).await.unwrap().is_some());
+    let wishes = store
+        .gacha_records(uid, 301, UnixMillis(0), 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(wishes.len(), 1);
 }
 
 async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
