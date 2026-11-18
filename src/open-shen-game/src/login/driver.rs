@@ -151,11 +151,6 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
-    let uid_lock = env.login.uid_lock(uid);
-    let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
-    let _locked = before_commit(locked, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
     let checked = Box::pin(async { Ok(account::check(&env, opened.account).await) });
     let refused = before_commit(checked, &closed, &reason, deadline)
         .await
@@ -166,6 +161,14 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             commit: Commit::Before,
             req_seq: Some(req_seq),
         });
+    }
+    let uid_lock = env.login.uid_lock(uid);
+    let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
+    let _locked = before_commit(locked, &closed, &reason, deadline)
+        .await
+        .map_err(uncommitted)?;
+    if closed.is_cancelled() {
+        return Err(uncommitted(closed_error(&reason)));
     }
     // Not raced against a close: node's answer, not the session, says which epoch is current.
     commit(&env, uid, opened.epoch, deadline)
@@ -257,13 +260,14 @@ async fn before_commit<T>(
 ) -> Result<T, LoginError> {
     tokio::select! {
         biased;
-        () = closed.cancelled() => {
-            let reason = (*lock(reason)).unwrap_or(CloseReason::ClientClose);
-            Err(LoginError::Closed(reason))
-        }
+        () = closed.cancelled() => Err(closed_error(reason)),
         () = tokio::time::sleep_until(deadline) => Err(LoginError::Timeout),
         result = step => result,
     }
+}
+
+fn closed_error(reason: &std::sync::Mutex<Option<CloseReason>>) -> LoginError {
+    LoginError::Closed((*lock(reason)).unwrap_or(CloseReason::ClientClose))
 }
 
 async fn wait_for_request(
@@ -456,6 +460,19 @@ mod tests {
             refused_before_commit(&mut harness).await;
             harness.shutdown().await;
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_login_of_a_uid_asks_sdk_while_the_first_holds_the_uid_lock() {
+        let harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        let (first, _) = sdk.next().await;
+        harness.start_login(8, 10001);
+        let second = tokio::time::timeout(Duration::from_secs(1), sdk.next()).await;
+        assert!(second.is_ok(), "the second login asked sdk at once");
+        drop(first);
+        harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]
