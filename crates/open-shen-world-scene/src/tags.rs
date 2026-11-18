@@ -9,7 +9,7 @@ use crate::area::world_scene_info_list;
 use crate::error::SceneError;
 use crate::events::{LevelTagChanged, SceneTagChanged};
 use crate::ids::{LevelTagId, SceneTagId};
-use crate::scene::scene_entity;
+use crate::scene::{players_in_scene, scene_entity};
 use crate::world::{owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,10 +210,7 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
         };
         send(
             world,
-            Recipient::Scene {
-                scene,
-                except: None,
-            },
+            Recipient::Players(players_in_scene(world, scene)),
             notify,
         );
     }
@@ -322,7 +319,6 @@ mod tests {
         let mut harness = testing::harness();
         harness.entered_owner();
         harness.clear_sent();
-        let scene = harness.big_world();
 
         let added = op(testing::OPTIONAL_TAG.0, TagOp::Add);
         set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
@@ -334,13 +330,7 @@ mod tests {
         ];
         let data = harness.sent::<SceneDataNotify>();
         assert_eq!(data.len(), 1);
-        assert_eq!(
-            data[0].0,
-            Recipient::Scene {
-                scene,
-                except: None
-            }
-        );
+        assert_eq!(data[0].0, Recipient::Players(vec![harness.owner]));
         assert_eq!(data[0].1.scene_tag_id_list, all);
         let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
         assert_eq!(lists.len(), 1);
