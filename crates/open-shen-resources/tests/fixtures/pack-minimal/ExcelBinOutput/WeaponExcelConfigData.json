@@ -1,7 +1,15 @@
 [
   {
     "id": 11901,
+    "rankLevel": 4,
+    "weaponBaseExp": 700,
     "weaponPromoteId": 11901,
+    "skillAffix": [119011, 0],
+    "awakenCosts": [100, 200, 300, 400],
+    "awakenMaterial": 219001,
+    "initialLockState": 1,
+    "destroyReturnMaterial": [104011],
+    "destroyReturnMaterialCount": [2],
     "weaponProp": [
       { "propType": "FIGHT_PROP_BASE_ATTACK", "initValue": 40.0, "type": "GROW_CURVE_ATTACK_101" },
       { "type": "GROW_CURVE_CRITICAL_101" }

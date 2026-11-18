@@ -201,6 +201,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
+    assert_fixture_weapon_rows(resources);
 }
 
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
@@ -264,6 +265,18 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(talent.prev_talent, 9011);
     assert_eq!(talent.open_config, "Fixture_Constellation_2");
     assert_eq!(avatar.talents.get(9011).unwrap().param_list, [0.5, 0.0]);
+}
+
+fn assert_fixture_weapon_rows(resources: &ResourcePack) {
+    let weapon = resources.weapon().weapons.get(ItemId(11901)).unwrap();
+    assert_eq!(weapon.rank_level, 4);
+    assert_eq!(weapon.weapon_base_exp, 700);
+    assert_eq!(weapon.skill_affix, [119011, 0]);
+    assert_eq!(weapon.awaken_costs, [100, 200, 300, 400]);
+    assert_eq!(weapon.awaken_material, ItemId(219001));
+    assert_eq!(weapon.initial_lock_state, 1);
+    assert_eq!(weapon.destroy_return_material, [ItemId(104011)]);
+    assert_eq!(weapon.destroy_return_material_count, [2]);
 }
 
 fn assert_fixture_scene_rows(resources: &ResourcePack) {
@@ -752,3 +765,29 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     );
 }
 
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_weapon_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Weapon]).unwrap();
+
+    let weapons = &resources.weapon().weapons;
+    assert_eq!(weapons.iter().filter(|row| row.rank_level == 5).count(), 91);
+    let dull = weapons.get(ItemId(11101)).unwrap();
+    assert_eq!(dull.rank_level, 1);
+    assert_eq!(dull.weapon_base_exp, 600);
+    assert_eq!(dull.skill_affix, [0, 0]);
+    assert!(dull.awaken_costs.is_empty());
+    assert_eq!(dull.destroy_return_material, [ItemId(104011)]);
+    assert_eq!(dull.destroy_return_material_count, [1]);
+    let five_star = weapons.get(ItemId(11509)).unwrap();
+    assert_eq!(five_star.skill_affix, [111509, 0]);
+    assert_eq!(five_star.awaken_costs, [2000, 4000, 8000, 16000]);
+    assert_eq!(five_star.initial_lock_state, 1);
+    assert_eq!(
+        weapons.get(ItemId(11413)).unwrap().awaken_material,
+        ItemId(200103)
+    );
+}
