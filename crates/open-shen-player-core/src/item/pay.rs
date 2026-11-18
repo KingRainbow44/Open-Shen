@@ -58,10 +58,8 @@ pub fn pay(world: &mut World, token: CostToken) {
         lines,
         reason,
     } = token;
-    if lines.is_empty() {
-        return;
-    }
     let data = world.resource::<GameData>().0.clone();
+    let mut taken = Vec::new();
     for line in &lines {
         let Some(stack) = world
             .get::<ItemStacks>(player)
@@ -79,8 +77,9 @@ pub fn pay(world: &mut World, token: CostToken) {
                 line.count, line.item, stack.count
             );
         }
+        let count = stack.count.min(line.count);
         let left = Stack {
-            count: stack.count.saturating_sub(line.count),
+            count: stack.count - count,
             ..stack
         };
         let mut entity = world.entity_mut(player);
@@ -89,12 +88,19 @@ pub fn pay(world: &mut World, token: CostToken) {
         if let Some(ItemClass::Currency(currency)) = classify(&data, line.item) {
             queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
         }
+        taken.push(ItemCount {
+            item: line.item,
+            count,
+        });
+    }
+    if taken.is_empty() {
+        return;
     }
     emit_player(
         world,
         player,
         PlayerEventKind::ItemsLost {
-            items: lines,
+            items: taken,
             reason,
         },
     );
@@ -213,10 +219,24 @@ mod tests {
     fn a_token_paid_after_the_stack_shrank_saturates_at_zero() {
         let mut harness = funded(&[(MORA, 100)]);
         let player = harness.player;
-        let token = check(&harness, &[(MORA, 80)]).unwrap();
-        let second = check(&harness, &[(MORA, 80)]).unwrap();
-        pay(&mut harness.world, token);
-        pay(&mut harness.world, second);
+        let tokens: Vec<_> = (0..3)
+            .map(|_| check(&harness, &[(MORA, 80)]).unwrap())
+            .collect();
+        for token in tokens {
+            pay(&mut harness.world, token);
+        }
         assert_eq!(count(&harness.world, player, MORA), 0);
+
+        harness.settle();
+        let lost: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter(|event| matches!(event, PlayerEventKind::ItemsLost { .. }))
+            .collect();
+        let taken = |count| PlayerEventKind::ItemsLost {
+            items: cost(&[(MORA, count)]).0,
+            reason: ActionReason::NONE,
+        };
+        assert_eq!(lost, [taken(80), taken(20)]);
     }
 }
