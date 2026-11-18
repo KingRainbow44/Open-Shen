@@ -14,8 +14,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 - `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
   `enter_save_wait`, the reconnect hold, the aborted leave (peer back and scene re-entry, held
-  again with no client, a kick goes ahead unsaved) and its retry in a stopping world, the
-  `PlayerLogoutReq` handler.
+  again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
+  retry in a stopping world, the `PlayerLogoutReq` handler.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
     shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it
     stood.

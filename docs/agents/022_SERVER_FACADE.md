@@ -939,7 +939,10 @@ Behaviour (agent where not named by the human):
    `presence.stop` (the remaining `Offline` statuses) after it. A stage that overruns its
    share is aborted with `error!` and teardown continues; once the budget is spent the stages
    left are aborted as they are cancelled. `0` is bad config, exit 2, since it would abort every
-   stage at once.
+   stage at once. With a game planned, so is a value at or below `World`'s reserve (the game's
+   `save_drain_timeout_ms` plus `WORLD_STOP_MARGIN`), since the stages above `World` would get
+   nothing (assumed, recommended, 038). An operator whose file now exits 2 raises
+   `shutdown_timeout_ms` above the drain plus 10 s (the `CHANGELOG.md` line says so).
 8. Exit code: `Clean` when every server returned `Ok` after cancellation, else `Failed`.
 
 ```rust
@@ -1088,7 +1091,8 @@ Unit tests in `open-shen` (`stages.rs` on paused time):
 - `sdk_without_a_database_gets_the_accounts_file`
 - `a_sqlite_file_url_names_its_folder_and_nothing_else_does` (`sqlite:` and `sqlite://`,
   percent-decoding, the in-memory forms)
-- `a_file_naming_no_startable_server_is_bad_config`, `a_zero_shutdown_timeout_is_bad_config`
+- `a_file_naming_no_startable_server_is_bad_config`, `a_zero_shutdown_timeout_is_bad_config`,
+  `a_shutdown_timeout_within_the_games_save_drain_is_bad_config`
 - Start order on paused time with fake servers on one `InProcessBus`:
   `stages_start_in_order_each_once_the_last_answers_its_ping`,
   `a_server_silent_past_the_deadline_stops_the_start`,
@@ -1326,3 +1330,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `presence.stop` runs after it, all inside `World`'s share;
   `the_shutdown_budget_keeps_the_games_save_drain_for_world` expects 55 s for a 45 s drain. The
   all-in-one in-game check now reads 20 s after `Edge`.
+- [11-18-2026] (17:43:05) 038's budget check taken as recommended (assumed, the human deferred
+  it): `configure` refuses a `[server] shutdown_timeout_ms` at or below `World`'s reserve when a
+  game is planned, as `ConfigError::Invalid` naming the reserve, written into step 7. Test added:
+  `a_shutdown_timeout_within_the_games_save_drain_is_bad_config`.
+- [11-18-2026] (17:57:26) Review fix: the budget check changes a kept-stable key, so
+  `CHANGELOG.md` gets its line under Unreleased and step 7 names the operator's migration.

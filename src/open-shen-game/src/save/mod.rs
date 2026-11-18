@@ -50,6 +50,10 @@ pub struct SaveVersions {
     pub player: DataVersion,
 }
 
+/// Runtime only: held again after an aborted leave, so its next aborted grace expiry goes unsaved.
+#[derive(Component)]
+struct HeldAgain;
+
 /// What a leave does when the snapshot after the `Leaving` hooks fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OnAbort {
@@ -77,7 +81,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     match reason {
         LeaveReason::GraceExpired if cx.is_attached(uid) => return,
         LeaveReason::Disconnect(_) if !login.config.reconnect_grace().is_zero() => {
-            return hold(cx, uid);
+            return hold(cx, uid, player);
         }
         _ => {}
     }
@@ -86,12 +90,14 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         .get::<SaveVersions>(player)
         .copied()
         .unwrap_or_default();
+    let held_again =
+        reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
-        // A kick goes ahead unsaved: node may already have handed the uid to another game.
+        // A kick (node may have handed the uid on) and a second held abort go ahead unsaved.
         (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter)
-            if !matches!(reason, LeaveReason::Kick(_)) =>
+            if !matches!(reason, LeaveReason::Kick(_)) && !held_again =>
         {
             return reenter(cx, uid, player, reason, &source);
         }
@@ -118,7 +124,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             summary: ProfileSummary::default(),
         }),
         Err(error) => {
-            if on_abort == OnAbort::RetryOnce {
+            if on_abort == OnAbort::RetryOnce || held_again {
                 let key = AggregateKey::Player(uid);
                 cx.env().saves.report_lost(key, versions.player);
             }
@@ -154,6 +160,7 @@ fn reenter(
         reason,
         LeaveReason::GraceExpired | LeaveReason::Disconnect(_)
     ) {
+        cx.world.entity_mut(player).insert(HeldAgain);
         return detach_and_hold(cx, uid);
     }
     if !in_scene {
@@ -217,7 +224,8 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
 }
 
 /// The official reconnect hold: saved at once, kept in the world until the grace runs out.
-fn hold(cx: &mut WorldCx<'_>, uid: Uid) {
+fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
+    cx.world.entity_mut(player).remove::<HeldAgain>();
     save_now(cx, uid);
     detach_and_hold(cx, uid);
     debug!("player {} disconnected, held for reconnect", uid.0);
@@ -591,6 +599,76 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 2);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost() {
+        let config = LoginSaveConfig {
+            reconnect_grace_ms: 2_000,
+            ..LoginSaveConfig::default()
+        };
+        let mut harness = Harness::new(aborting(always_aborts), config).await;
+        harness.log_in_new(7, UID).await;
+        let world = harness.world(UID);
+        let from = Instant::now();
+        close(&harness, 7);
+        assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+        let two_graces = Duration::from_secs(4)..Duration::from_secs(6);
+        assert!(two_graces.contains(&from.elapsed()), "{:?}", from.elapsed());
+        assert!(harness.env.login.locator.is_empty());
+        let gone = world
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_none())
+            .await
+            .unwrap();
+        assert!(gone);
+        let left = harness.env.saves.drained(Instant::now()).await.unwrap_err();
+        assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relogin_and_fresh_hold_give_a_held_again_player_another_hold() {
+        let config = LoginSaveConfig {
+            reconnect_grace_ms: 2_000,
+            ..LoginSaveConfig::default()
+        };
+        let mut harness = Harness::new(aborting(always_aborts), config).await;
+        harness.log_in_new(7, UID).await;
+        close(&harness, 7);
+        written(harness.dbgate.next_save().await).await;
+        // The first grace expiry aborts at 2 s and holds it again; rebound before the next.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        harness.gate.login_rsp(8).await;
+        let from = Instant::now();
+        close(&harness, 8);
+        while harness.node.next_status().await.presence != PlayerPresence::OFFLINE {}
+        let two_graces = Duration::from_secs(4)..Duration::from_secs(6);
+        assert!(two_graces.contains(&from.elapsed()), "{:?}", from.elapsed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnect_after_login_stops_arms_no_hold_and_the_world_stop_saves_it() {
+        let mut harness = harness(2_000).await;
+        harness.log_in_new(7, UID).await;
+        // The harness's tunnel reader is a login task, so this stop never returns.
+        let login = harness.env.login.clone();
+        tokio::spawn(async move { login.stop().await });
+        tokio::task::yield_now().await;
+        close(&harness, 7);
+        assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let present = harness
+            .world(UID)
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_some())
+            .await
+            .unwrap();
+        assert!(present);
+        harness.env.shutdown.cancel();
+        within(harness.env.directory.wait()).await;
+        assert_eq!(written(harness.dbgate.next_save().await).await, 2);
     }
 
     #[tokio::test(start_paused = true)]

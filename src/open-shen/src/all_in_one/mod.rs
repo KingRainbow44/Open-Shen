@@ -256,6 +256,17 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
         });
     }
     merge_dispatch_into_sdk(&mut servers);
+    let budget = shutdown_budget(&common, &servers);
+    if !budget.world_reserve.is_zero() && budget.total <= budget.world_reserve {
+        return Err(ConfigError::Invalid {
+            path: "server".into(),
+            key: "shutdown_timeout_ms",
+            detail: format!(
+                "must be above the game's save drain and world stop margin, {} ms",
+                budget.world_reserve.as_millis()
+            ),
+        });
+    }
     Ok((common, servers))
 }
 
@@ -1162,6 +1173,35 @@ mod tests {
             shutdown_budget(&common, &servers).world_reserve,
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn a_shutdown_timeout_within_the_games_save_drain_is_bad_config() {
+        let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+        let budget = |shutdown_ms: &str| {
+            let env = [
+                ("OPEN_SHEN__CRYPTO__KEYS_DIR".to_owned(), keys.to_owned()),
+                (
+                    "OPEN_SHEN__GAME__LOGIN_SAVE__SAVE_DRAIN_TIMEOUT_MS".to_owned(),
+                    "45000".to_owned(),
+                ),
+                (
+                    "OPEN_SHEN__SERVER__SHUTDOWN_TIMEOUT_MS".to_owned(),
+                    shutdown_ms.to_owned(),
+                ),
+            ];
+            let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+            configure(&mut example).map(|_| ())
+        };
+        let error = budget("55000").expect_err("no room above the save drain");
+        assert!(
+            matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),
+            "{error}"
+        );
+        budget("55001").unwrap();
+
+        let mut gameless = doc("[server]\nregion = \"dev\"\nshutdown_timeout_ms = 1\n[node]\n");
+        configure(&mut gameless).unwrap();
     }
 
     #[test]
