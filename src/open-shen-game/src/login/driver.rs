@@ -485,10 +485,11 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_second_login_of_a_uid_asks_sdk_while_the_first_holds_the_uid_lock() {
-        let harness = harness().await;
+        let mut harness = harness().await;
         let mut sdk = harness.sdk().await;
         harness.start_login(7, 10001);
-        let (first, _) = sdk.next().await;
+        sdk.answer(standing(0, 0)).await;
+        let first = harness.node.next_commit().await;
         harness.start_login(8, 10001);
         let second = tokio::time::timeout(Duration::from_secs(1), sdk.next()).await;
         assert!(second.is_ok(), "the second login asked sdk at once");
