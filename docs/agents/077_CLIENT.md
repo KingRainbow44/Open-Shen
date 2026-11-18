@@ -71,8 +71,9 @@ This plan is milestone M0: every in-game check in every other plan runs on a cli
 Left to other plans: committing the community key set and its layout (`004_CRYPTO`); what servers
 do with the keys (004, `023_SDK_ACCOUNTS`, `025_DISPATCH`, `026_GATE_SESSION`, `027_GATE_ROUTING`);
 the patch config endpoint (`024_SDK_ENDPOINTS`); the HTTP origin and the reverse proxy (024, 025,
-`038_COMPOSE_DEPLOY`); per-version client constants servers need, such as hotfix revisions (025,
-`open-shen-proto`); launching the game on a given machine (local instructions, untracked).
+`038_COMPOSE_DEPLOY`); per-version client constants servers need (`open-shen-proto`); hotfix
+values, which are optional operator config in 025's `[[dispatch.hotfix]]` with none built in;
+launching the game on a given machine (local instructions, untracked).
 
 ## Depends on
 
@@ -888,3 +889,5 @@ README-level description only.
 - [11-18-2026] (14:15:54) From 024's build: `GET /starlight/patchConfig` is served in the shape
   above; it answers 404 when sdk's `crypto.keys_dir` has no server key, so the patch falls back to
   its embedded copy.
+- [11-18-2026] (17:43:05) The scope note no longer calls hotfix revisions per-version client
+  constants: they are optional operator config in 025's `[[dispatch.hotfix]]`, none built in.
