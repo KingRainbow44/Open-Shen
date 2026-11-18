@@ -264,6 +264,9 @@ fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering) {
         "{reflect}::Numbering {{ set, entity_id_shift: ::core::option::Option::Some(ENTITY_ID_SHIFT), origin: ORIGIN }}"
     ));
     w.close("}");
+    for line in REMAP_GATES.lines() {
+        w.line(line.replace("RT::", &format!("{RT}::")));
+    }
     w.line(
         "/// Overrides field numbers on top of the current numbering; refused whole on any error.",
     );
@@ -278,6 +281,30 @@ fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering) {
     w.line("REMAP.clear();");
     w.close("}");
 }
+
+/// The remapped path of every `len_`, `encode_` and `merge_`, once per crate, not inline in each.
+const REMAP_GATES: &str = r#"fn remap_len<M: RT::Message>(message: u32, m: &M) -> ::core::option::Option<usize> {
+    let schema = remapped(message)?;
+    ::core::option::Option::Some(RT::reflect::encoded_len_dynamic(&numbering(&schema.set), message, &m.to_dynamic()))
+}
+fn remap_encode<M: RT::Message>(message: u32, m: &M, out: &mut ::std::vec::Vec<u8>) -> bool {
+    let ::core::option::Option::Some(schema) = remapped(message) else {
+        return false;
+    };
+    let drops = RT::reflect::encode_dynamic(&numbering(&schema.set), message, &m.to_dynamic(), out);
+    ENTITY_DROPS.fetch_add(drops.entity_ids, ::core::sync::atomic::Ordering::Relaxed);
+    RAW_DROPS.fetch_add(drops.raw_entries, ::core::sync::atomic::Ordering::Relaxed);
+    true
+}
+fn remap_merge<M: RT::Message>(message: u32, m: &mut M, r: &mut RT::Reader<'_>) -> ::core::option::Option<::core::result::Result<(), RT::DecodeError>> {
+    let schema = remapped(message)?;
+    let mut dynamic = m.to_dynamic();
+    if let ::core::result::Result::Err(error) = RT::reflect::merge_dynamic(&numbering(&schema.set), message, &mut dynamic, r) {
+        return ::core::option::Option::Some(::core::result::Result::Err(error));
+    }
+    *m = M::from_dynamic(dynamic);
+    ::core::option::Option::Some(::core::result::Result::Ok(()))
+}"#;
 
 const REMAP_BODY: &str = r#"let current = REMAP.current();
 let mut set = match &current {

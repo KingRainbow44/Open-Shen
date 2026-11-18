@@ -264,8 +264,8 @@ impl Codec<'_> {
         let fields = body.finish();
         let gate = self.version.then(|| {
             format!(
-                "if let Some(schema) = crate::remapped({index}) {{ return {RT}::reflect::encoded_len_dynamic(&crate::numbering(&schema.set), {index}, &{RT}::Message::to_dynamic(m)); }}",
-                index = id.0
+                "if let Some(len) = crate::remap_len({}, m) {{ return len; }}",
+                id.0
             )
         });
         let param = if fields.is_empty() && gate.is_none() {
@@ -300,24 +300,12 @@ impl Codec<'_> {
         let fields = fields.finish();
         let mut body = Writer::default();
         if self.version {
-            body.open(format!(
-                "if let Some(schema) = crate::remapped({}) {{",
-                id.0
-            ));
-            body.line(format!(
-                "let drops = {RT}::reflect::encode_dynamic(&crate::numbering(&schema.set), {}, &{RT}::Message::to_dynamic(m), out);",
-                id.0
-            ));
-            body.line(
-                "crate::ENTITY_DROPS.fetch_add(drops.entity_ids, ::core::sync::atomic::Ordering::Relaxed);",
-            );
-            body.line(
-                "crate::RAW_DROPS.fetch_add(drops.raw_entries, ::core::sync::atomic::Ordering::Relaxed);",
-            );
-            if !fields.is_empty() {
-                body.line("return;");
+            let gate = format!("crate::remap_encode({}, m, out)", id.0);
+            if fields.is_empty() {
+                body.line(format!("{gate};"));
+            } else {
+                body.line(format!("if {gate} {{ return; }}"));
             }
-            body.close("}");
         }
         push_lines(&mut body, &fields);
         let body = body.finish();
@@ -338,18 +326,10 @@ impl Codec<'_> {
             self.fn_name("merge", id)
         ));
         if self.version {
-            w.open(format!(
-                "if let Some(schema) = crate::remapped({}) {{",
-                id.0
-            ));
-            w.line(format!("let mut dynamic = {RT}::Message::to_dynamic(m);"));
             w.line(format!(
-                "{RT}::reflect::merge_dynamic(&crate::numbering(&schema.set), {}, &mut dynamic, r)?;",
+                "if let Some(result) = crate::remap_merge({}, m, r) {{ return result; }}",
                 id.0
             ));
-            w.line(format!("*m = {RT}::Message::from_dynamic(dynamic);"));
-            w.line("return Ok(());");
-            w.close("}");
         }
         let mut arms = Writer::default();
         for index in 0..message.fields.len() {
