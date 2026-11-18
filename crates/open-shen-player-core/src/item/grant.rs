@@ -11,6 +11,7 @@ use super::notify::{queue_change, queue_hint, send_store_change};
 use super::stacks::{ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify};
 use crate::basic::guid::next_guid;
+use crate::basic::level::add_exp;
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin::ResinRules;
 use crate::event::{PlayerEventKind, emit_player};
@@ -38,6 +39,8 @@ pub struct ObtainedItem {
     pub guid: Option<Guid>,
     /// First time the player obtains this id.
     pub new: bool,
+    /// Official `is_by_overflow_transform`: converted from a spill, hinted in its own list too.
+    pub by_overflow_transform: bool,
 }
 
 /// Adds everything, unchecked, as official `addItemBatch`; the caller runs its bag check first.
@@ -51,7 +54,6 @@ pub fn grant(
         error!("dropped a grant for {player}, which is not a player entity");
         return GrantReport::default();
     }
-    let data = world.resource::<GameData>().0.clone();
     let mut report = GrantReport::default();
     let (lines, past_u32) = merge(items);
     for line in past_u32 {
@@ -61,19 +63,7 @@ pub fn grant(
         );
         report.lost.push(line);
     }
-    for ItemCount { item, count } in lines {
-        match classify(&data, item) {
-            Some(ItemClass::Currency(currency)) => {
-                add_currency(world, player, currency, count, &mut report);
-            }
-            Some(ItemClass::Applied(applied)) => apply(applied, count, &mut report),
-            Some(ItemClass::Weapon) => add_weapons(world, player, item, count, &mut report),
-            None => {
-                warn_unknown(item);
-                report.unknown.push(item);
-            }
-        }
-    }
+    add_lines(world, player, &lines, reason, &mut report);
     if report.obtained.is_empty() {
         return report;
     }
@@ -105,6 +95,7 @@ pub fn grant_equipment(
                 count: 1,
                 guid,
                 new: false,
+                by_overflow_transform: false,
             }];
             mark_new(world, player, &mut obtained);
             report.obtained.extend(obtained);
@@ -265,6 +256,7 @@ fn add_currency(
         count: added,
         guid: None,
         new: false,
+        by_overflow_transform: false,
     });
 }
 
@@ -291,23 +283,83 @@ fn add_to_stack(world: &mut World, player: Entity, item: ItemId, added: u32) -> 
     true
 }
 
-fn apply(applied: AppliedVirtual, count: u32, report: &mut GrantReport) {
+fn add_lines(
+    world: &mut World,
+    player: Entity,
+    lines: &[ItemCount],
+    reason: ActionReason,
+    report: &mut GrantReport,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    for &ItemCount { item, count } in lines {
+        match classify(&data, item) {
+            Some(ItemClass::Currency(currency)) => {
+                add_currency(world, player, currency, count, report);
+            }
+            Some(ItemClass::Applied(applied)) => {
+                apply(world, player, applied, count, reason, report);
+            }
+            Some(ItemClass::Weapon) => add_weapons(world, player, item, count, report),
+            None => {
+                warn_unknown(item);
+                report.unknown.push(item);
+            }
+        }
+    }
+}
+
+fn apply(
+    world: &mut World,
+    player: Entity,
+    applied: AppliedVirtual,
+    count: u32,
+    reason: ActionReason,
+    report: &mut GrantReport,
+) {
     let item = applied.item_id();
     match applied {
+        AppliedVirtual::AdventureExp => add_adventure_exp(world, player, count, reason, report),
         AppliedVirtual::GcgExp => report.obtained.push(ObtainedItem {
             item_id: item,
             count,
             guid: None,
             new: false,
+            by_overflow_transform: false,
         }),
         AppliedVirtual::HomeExp => {
             warn!("{count} home exp lost: official `addVirtualItem` never adds it");
             report.lost.push(ItemCount { item, count });
         }
-        AppliedVirtual::AvatarExp | AppliedVirtual::AdventureExp | AppliedVirtual::FetterExp => {
+        AppliedVirtual::AvatarExp | AppliedVirtual::FetterExp => {
             warn!("{count} of exp item {item} lost: nothing applies it yet");
             report.lost.push(ItemCount { item, count });
         }
+    }
+}
+
+/// Official `addExp`: the spill's conversion is added first, then item 102 with the exp kept.
+fn add_adventure_exp(
+    world: &mut World,
+    player: Entity,
+    exp: u32,
+    reason: ActionReason,
+    report: &mut GrantReport,
+) {
+    let outcome = add_exp(world, player, exp, reason);
+    let converted_from = report.obtained.len();
+    let transform = ActionReason::OVERFLOW_TRANSFORM;
+    add_lines(world, player, &outcome.converted, transform, report);
+    for item in &mut report.obtained[converted_from..] {
+        item.by_overflow_transform = true;
+    }
+    if outcome.absorbed > 0 {
+        report.obtained.push(ObtainedItem {
+            item_id: AppliedVirtual::AdventureExp.item_id(),
+            count: outcome.absorbed,
+            guid: None,
+            new: false,
+            by_overflow_transform: false,
+        });
     }
 }
 
@@ -336,6 +388,7 @@ fn add_weapons(
             count: 1,
             guid: world.get::<ObjectGuid>(entity).map(|guid| guid.0),
             new: false,
+            by_overflow_transform: false,
         });
     }
     if placed < wanted {
@@ -368,6 +421,7 @@ mod tests {
 
     use super::*;
     use crate::basic::guid::GuidSeq;
+    use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, UID};
     use crate::event::PlayerEventKind;
@@ -378,6 +432,7 @@ mod tests {
     const PRIMOGEM: ItemId = ItemId(201);
     const RESIN: ItemId = ItemId(106);
     const INVOKATION_EXP: ItemId = ItemId(146);
+    const ADVENTURE_EXP: ItemId = ItemId(102);
     const HOME_EXP: ItemId = ItemId(121);
     /// A material, which classifies as `None` until the material rows exist.
     const UNCLASSIFIED: ItemId = ItemId(104_013);
@@ -425,6 +480,7 @@ mod tests {
             count: 1,
             guid: Some(guid),
             new: true,
+            by_overflow_transform: false,
         };
         assert_eq!(report.obtained, [obtained]);
         assert!(report.unknown.is_empty());
@@ -499,6 +555,7 @@ mod tests {
             count: 150,
             guid: None,
             new: true,
+            by_overflow_transform: false,
         };
         assert_eq!(report.obtained, [obtained]);
         let player = harness.player;
@@ -635,6 +692,7 @@ mod tests {
             count: 30,
             guid: None,
             new: true,
+            by_overflow_transform: false,
         };
         assert_eq!(report.obtained, [obtained]);
         let stacks = harness.world.get::<crate::item::ItemStacks>(harness.player);
@@ -642,9 +700,47 @@ mod tests {
     }
 
     #[test]
+    fn adventure_exp_goes_to_the_player_level() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(ADVENTURE_EXP, 375 + 10)]);
+        let obtained = ObtainedItem {
+            item_id: ADVENTURE_EXP,
+            count: 385,
+            guid: None,
+            new: true,
+            by_overflow_transform: false,
+        };
+        assert_eq!(report.obtained, [obtained]);
+        assert!(report.lost.is_empty());
+        let player = harness.player;
+        assert_eq!(level(&harness.world, player), 2);
+        assert_eq!(prop(&harness.world, player, PlayerProp::PlayerExp), 10);
+    }
+
+    #[test]
+    fn adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 60);
+        let report = give(&mut harness, &[(MORA, 5), (ADVENTURE_EXP, 100)]);
+        let mora = |count, new, by_overflow_transform| ObtainedItem {
+            item_id: MORA,
+            count,
+            guid: None,
+            new,
+            by_overflow_transform,
+        };
+        let obtained = [mora(5, true, false), mora(1_000, false, true)];
+        assert_eq!(report.obtained, obtained);
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, player, MORA), 1_005);
+        assert_eq!(prop(&harness.world, player, PlayerProp::PlayerExp), 0);
+    }
+
+    #[test]
     fn exp_with_no_executor_yet_is_lost_not_stored() {
         let mut harness = Harness::spawned();
-        let list = [(ItemId(101), 10), (ItemId(102), 20), (ItemId(105), 30)];
+        let list = [(ItemId(101), 10), (ItemId(105), 30)];
         let report = give(&mut harness, &list);
         assert!(report.obtained.is_empty());
         assert_eq!(report.lost, items(&list));
