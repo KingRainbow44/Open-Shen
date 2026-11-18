@@ -1,7 +1,7 @@
 use open_shen_crypto::XorPad;
 
 use crate::config::LimitsConfig;
-use crate::session::frame::{Frame, FrameError, HEAD_MAGIC};
+use crate::session::frame::{Frame, FrameError};
 
 /// The session's XOR keys: the region pad until a frame arrives under the staged session pad.
 pub(crate) struct Cipher {
@@ -36,7 +36,7 @@ impl Cipher {
         self.inbound
     }
 
-    /// Decrypts in place and parses; while staged, tries the session pad if the region's fails.
+    /// Decrypts in place and parses; while staged, a frame the region pad cannot parse may move.
     pub fn open<'a>(
         &mut self,
         message: &'a mut [u8],
@@ -44,7 +44,8 @@ impl Cipher {
     ) -> Result<Frame<'a>, FrameError> {
         let pad = match (self.inbound, &self.session) {
             (InboundKey::Staged, Some(session))
-                if !opens_with(&self.region, message) && opens_with(session, message) =>
+                if !parses_under(&self.region, message, limits)
+                    && parses_under(session, message, limits) =>
             {
                 self.inbound = InboundKey::Session;
                 session
@@ -63,20 +64,22 @@ impl Cipher {
         }
     }
 
-    /// Stages the session pad; nothing changes direction until a frame opens under it.
+    /// Stages the session pad; nothing moves until a frame opens under it, and after that never.
     pub fn switch_to_session(&mut self, pad: XorPad) {
+        if self.inbound == InboundKey::Session {
+            return;
+        }
         self.session = Some(pad);
         self.inbound = InboundKey::Staged;
     }
 }
 
-/// Whether the head magic reads right under `pad`, checked without touching the message.
-fn opens_with(pad: &XorPad, message: &[u8]) -> bool {
-    let [first, second, ..] = message else {
-        return false;
-    };
-    let key = pad.as_bytes();
-    u16::from_be_bytes([first ^ key[0], second ^ key[1]]) == HEAD_MAGIC
+/// A full parse, not the head magic: two pads share their first two bytes once in 65 536 seeds.
+fn parses_under(pad: &XorPad, message: &mut [u8], limits: &LimitsConfig) -> bool {
+    pad.apply(message);
+    let parses = Frame::parse(message, limits).is_ok();
+    pad.apply(message);
+    parses
 }
 
 #[cfg(test)]
@@ -180,6 +183,45 @@ mod tests {
         let result = cipher.open(&mut message, &LimitsConfig::default());
         assert!(matches!(result, Err(FrameError::HeadMagic(_))));
         assert_eq!(cipher.inbound(), InboundKey::Staged);
+    }
+
+    #[test]
+    fn a_session_frame_whose_magic_also_reads_under_the_region_pad_still_opens() {
+        let region = pad(1);
+        let mut bytes = *pad(2).as_bytes();
+        bytes[..2].copy_from_slice(&region.as_bytes()[..2]);
+        let session = XorPad::from_bytes(bytes);
+        let mut cipher = Cipher::new(region);
+        cipher.switch_to_session(session.clone());
+        assert!(opens(&mut cipher, sealed_with(&session)));
+        assert_eq!(cipher.inbound(), InboundKey::Session);
+    }
+
+    #[test]
+    fn a_malformed_frame_under_the_staged_pad_does_not_move_the_keys() {
+        let region = pad(1);
+        let session = pad(2);
+        let mut cipher = Cipher::new(region.clone());
+        cipher.switch_to_session(session.clone());
+        let mut broken = plain_frame();
+        let tail = broken.len() - 1;
+        broken[tail] ^= 0xff;
+        session.apply(&mut broken);
+        assert!(!opens(&mut cipher, broken));
+        assert_eq!(cipher.inbound(), InboundKey::Staged);
+        assert!(opens(&mut cipher, sealed_with(&region)));
+    }
+
+    #[test]
+    fn a_second_switch_after_the_move_changes_nothing() {
+        let session = pad(2);
+        let mut cipher = Cipher::new(pad(1));
+        cipher.switch_to_session(session.clone());
+        assert!(opens(&mut cipher, sealed_with(&session)));
+        cipher.switch_to_session(pad(3));
+        assert_eq!(cipher.inbound(), InboundKey::Session);
+        assert!(opens(&mut cipher, sealed_with(&session)));
+        assert_eq!(outbound(&cipher), sealed_with(&session));
     }
 
     #[test]
