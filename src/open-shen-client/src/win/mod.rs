@@ -22,8 +22,8 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenThread, SuspendThread,
-    THREAD_SUSPEND_RESUME, TerminateProcess,
+    ExitProcess, GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenThread,
+    SuspendThread, THREAD_SUSPEND_RESUME, TerminateProcess,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows_sys::core::BOOL;
@@ -153,10 +153,17 @@ fn exit_with_message(message: &str, log_path: &Path) -> ! {
             MB_OK | MB_ICONERROR,
         )
     };
-    // Not `ExitProcess`: its DLL detach code could wait on a lock a suspended thread holds.
+    terminate()
+}
+
+fn terminate() -> ! {
+    // SAFETY: no arguments, cannot fail.
+    let process = unsafe { GetCurrentProcess() };
+    // Not `ExitProcess` first: its DLL detach code could wait on a lock a suspended thread holds.
     // SAFETY: ends this process; nothing on this thread needs unwinding first.
-    unsafe { TerminateProcess(GetCurrentProcess(), 1) };
-    unreachable!("TerminateProcess on the own process does not return")
+    unsafe { TerminateProcess(process, 1) };
+    // SAFETY: reached only if `TerminateProcess` failed; it may hang, but never re-enters.
+    unsafe { ExitProcess(1) }
 }
 
 /// Best effort: a thread that cannot be opened or suspended keeps running.
