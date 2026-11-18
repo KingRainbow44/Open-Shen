@@ -512,8 +512,7 @@ Each kind has one registering plan:
 |---|---|
 | `PlayerLevel` | 054 (this plan) |
 | `QuestFinished`, `MainQuestFinished` | 058 |
-| `OfferingLevel`, `CityReputationLevel` | 069 |
-| `TribalReputationFinishNum` | none yet: 069 has no tribal reputation module, so it is blocked |
+| `OfferingLevel`, `CityReputationLevel`, `TribalReputationFinishNum` | 069 |
 | `GcgLevel` | 074 |
 | `BeyondLevel` | none yet: blocked until a plan owns it, so its states stay closed |
 

@@ -15,6 +15,8 @@ use tracing::{debug, warn};
 use crate::accounts::{
     AccountError, Accounts, CreateAccount, NameError, NewAccountSource, per_host,
 };
+use crate::config::SdkHttpConfig;
+use crate::http::client_ip::client_ip;
 use crate::http::turnstile::{Turnstile, TurnstileError};
 
 const PAGE: &str = include_str!("../../static/register.html");
@@ -43,7 +45,7 @@ pub struct Register {
     accounts: Accounts,
     turnstile: Option<Turnstile>,
     limiter: Arc<RegisterLimiter>,
-    trust_forwarded_for: bool,
+    http: Arc<SdkHttpConfig>,
     page: Arc<str>,
 }
 
@@ -70,16 +72,12 @@ impl RegisterLimiter {
 }
 
 impl Register {
-    pub fn new(
-        accounts: Accounts,
-        turnstile: Option<Turnstile>,
-        trust_forwarded_for: bool,
-    ) -> Self {
+    pub fn new(accounts: Accounts, turnstile: Option<Turnstile>, http: SdkHttpConfig) -> Self {
         Self {
             accounts,
             turnstile,
             limiter: Arc::default(),
-            trust_forwarded_for,
+            http: Arc::new(http),
             page: PAGE.into(),
         }
     }
@@ -98,15 +96,6 @@ impl Register {
         let site_key = self.turnstile.as_ref().map_or("", Turnstile::site_key);
         (status, Html(render(&self.page, message, site_key)))
     }
-}
-
-/// The peer, or the first `X-Forwarded-For` hop when sdk sits behind the Compose proxy.
-pub fn client_ip(peer: SocketAddr, headers: &HeaderMap, trust_forwarded_for: bool) -> IpAddr {
-    let forwarded = trust_forwarded_for
-        .then(|| headers.get("x-forwarded-for")?.to_str().ok())
-        .flatten()
-        .and_then(|hops| hops.split(',').next()?.trim().parse().ok());
-    forwarded.unwrap_or(peer.ip())
 }
 
 /// Both values are HTML-escaped; user input never reaches `message`.
@@ -151,7 +140,7 @@ async fn attempt(
     headers: &HeaderMap,
     form: RegisterForm,
 ) -> (StatusCode, &'static str) {
-    let ip = client_ip(peer, headers, register.trust_forwarded_for);
+    let ip = client_ip(peer.ip(), headers, &register.http);
     let now = UnixMillis::now();
     if !register.limiter.admit(ip, now) {
         debug!("registration from {ip} over the hourly limit");
@@ -271,17 +260,5 @@ mod tests {
         assert_eq!(page, r#"<div data-sitekey="0x4A&quot;&gt;&lt;script&gt;">"#);
         assert!(PAGE.contains(r#"data-sitekey="{{turnstile_site_key}}""#));
         assert!(PAGE.contains("{{message}}"));
-    }
-
-    #[test]
-    fn the_forwarded_for_header_is_read_only_when_trusted() {
-        let peer: SocketAddr = "10.0.0.2:5000".parse().unwrap();
-        let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", "203.0.113.9, 10.0.0.1".parse().unwrap());
-        assert_eq!(client_ip(peer, &headers, true), ip("203.0.113.9"));
-        assert_eq!(client_ip(peer, &headers, false), ip("10.0.0.2"));
-        headers.insert("x-forwarded-for", "junk".parse().unwrap());
-        assert_eq!(client_ip(peer, &headers, true), ip("10.0.0.2"));
-        assert_eq!(client_ip(peer, &HeaderMap::new(), true), ip("10.0.0.2"));
     }
 }

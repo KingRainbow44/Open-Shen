@@ -110,6 +110,8 @@ pub enum AccountError {
     Banned { until: BanUntil },
     #[error("account is deleted")]
     Deleted,
+    #[error("the ban's end has already passed")]
+    BanEndPassed,
     #[error("registration is closed")]
     RegistrationClosed,
     #[error("username is taken")]
@@ -362,21 +364,28 @@ impl Accounts {
         Ok(())
     }
 
+    /// An `At` end already past is `BanEndPassed`, leaving any standing ban as it was.
     pub async fn ban(
         &self,
         account: AccountId,
         until: BanUntil,
         reason: &str,
-        _now: UnixMillis,
+        now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        if let BanUntil::At(at) = until
+            && at <= now
+        {
+            return Err(AccountError::BanEndPassed);
+        }
         self.get(AccountKey::Id(account)).await?;
         self.store
             .set_account_ban(account, Some(until.stored()), reason)
             .await?;
-        self.revoke_tokens(account).await?;
+        // The ban is written, so games must still kick even when revoking failed.
+        let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
         self.notify(&row, AccountChange::Banned);
-        Ok(row)
+        revoked.map(|()| row)
     }
 
     /// Publishes nothing: no game has to act on an unban.
@@ -404,10 +413,10 @@ impl Accounts {
         self.store
             .mark_account_deleted(account, now, purge_after)
             .await?;
-        self.revoke_tokens(account).await?;
+        let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
         self.notify(&row, AccountChange::Deleted);
-        Ok(row)
+        revoked.map(|()| row)
     }
 
     /// Past the grace the account is as good as purged, even before the sweep reaches it.
@@ -446,7 +455,7 @@ impl Accounts {
             created_at: now,
             expires_at,
         };
-        self.store.insert_token(&token).await?;
+        self.insert_token(&token, now).await?;
         Ok((authkey, expires_at))
     }
 
@@ -558,8 +567,19 @@ impl Accounts {
             created_at: now,
             expires_at,
         };
-        self.store.insert_token(&token).await?;
+        self.insert_token(&token, now).await?;
         Ok(IssuedToken { secret, expires_at })
+    }
+
+    /// Re-checks standing after the insert, so a ban that revoked just before cannot miss it.
+    async fn insert_token(&self, token: &TokenRow, now: UnixMillis) -> Result<(), AccountError> {
+        self.store.insert_token(token).await?;
+        let row = self.get(AccountKey::Id(token.account_id)).await?;
+        if let Err(refused) = check_active(&row, now) {
+            self.revoke_tokens(row.id).await?;
+            return Err(refused);
+        }
+        Ok(())
     }
 
     async fn revoke_tokens(&self, account: AccountId) -> Result<(), AccountError> {
@@ -567,6 +587,9 @@ impl Accounts {
             .delete_tokens(account, TokenKind::Session)
             .await?;
         self.store.delete_tokens(account, TokenKind::Combo).await?;
+        self.store
+            .delete_tokens(account, TokenKind::Authkey)
+            .await?;
         Ok(())
     }
 

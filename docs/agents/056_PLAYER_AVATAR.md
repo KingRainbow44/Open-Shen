@@ -614,7 +614,7 @@ Player-owned `AvatarInfo` fields: `avatar_id`, `guid`, `prop_map`, `equip_guid_l
 `talent_id_list`, `skill_depot_id`, `skill_level_map`, `core_proud_skill_level`,
 `inherent_proud_skill_list`, `proud_skill_extra_level_map`, `fetter_info`, `expedition_state`,
 `avatar_type` (1 formal, 2 trial, 3 mirror), `wearing_flycloak_id`, `born_time`,
-`pending_promote_reward_list`, `costume_id`, `trial_avatar_info`, `cand_skill_depot_id_list`,
+`pending_promote_reward_list`, `costume_id`, `trial_avatar_info`, `unlocked_skill_depot_id_list`,
 `team_resonance_list` (057), and the 7.2 fields for the trace effect, the weapon skin, the extra
 level tier and the effective max level. World-owned and filled through `WorldAvatarView`:
 `life_state`, `fight_prop_map`, `skill_map` cooldowns, `equip_affix_list`. A function table set by
@@ -931,6 +931,8 @@ None.
 - [11-16-2026] (14:28:45) 021 agent: what a `None` from `link` does to an equip slot is not
   decided; for the weapon slot it meets the rule that a weapon cannot be taken off. Left to this
   plan's owner.
+- [11-17-2026] (19:40:00) 009 agent: base renamed `cand_skill_depot_id_list` to the 7.2 client's
+  `unlocked_skill_depot_id_list` (same wire field); the field list above now uses the new name.
 - [11-17-2026] (20:19:39) 021 agent: a `link` that gives `None` while a part not loaded this session may own
   the object keeps its guid, and `save` must write it back through the new
   `SaveCx::unresolved` (this tag's guids in link order, no slot); nothing is pinned, so roster

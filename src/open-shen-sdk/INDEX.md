@@ -44,10 +44,14 @@ and the registration page.
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
 - `src/broker.rs`: `retcode`, the `G.sdk.*` reply retcode for an `AccountError`.
-- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig`, `SdkHttpConfig`), `load_config` and
-  its checks, `load_password_key`.
+- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `SdkHttpConfig`
+  and its trusted proxies), `load_config` and its checks, `load_password_key`.
+- `src/http/client_ip.rs`: `ProxyRange` and `client_ip`: `CF-Connecting-IP` when switched on,
+  the counted `X-Forwarded-For` hop (a port allowed), then the peer; headers only from a trusted
+  proxy.
+- `src/http/mod.rs`: `health`, the `GET /healthz` router.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), `RegisterLimiter`
-  (5 per address, IPv6 per /64, per hour), `client_ip`.
+  (5 per address, IPv6 per /64, per hour).
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
     on `/account/register` in a browser after the Turnstile widget passes, then log in with it
     from the client; the avatar spawns.
@@ -60,5 +64,6 @@ and the registration page.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
+- `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
