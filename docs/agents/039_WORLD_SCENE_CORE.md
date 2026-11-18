@@ -1247,3 +1247,9 @@ None.
   `active_scene_tags`, `set_scene_tag`, `change_level_tag`, `set_weather_area`, the weather
   notify, `PlayerWorldSceneInfoListNotify` and the `SceneUnlockFacts` react system, so 041's
   scene burst rows for tags and weather and 057's scene info wait for them too.
+- [11-18-2026] (03:40:14) 040 landed on `feat/world-scene-enter`: the seams above are filled.
+  `SpawnSpec` carries `visibility`, scenes get `SceneSight` from `SceneKind::sight`, spawn and
+  despawn push per player through the views, `update_sight` runs before `refresh_authority`, and
+  `aoi::viewers_of` lists active views holding the entity, players' current avatars being
+  `Always` (the answer that other players' avatars are always visible in a scene). The 039 tests
+  now give players avatars where they must see a ranged entity.
