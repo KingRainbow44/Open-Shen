@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::Deserialize;
 
 /// The resource and version fields of `RegionInfo` and `PlayerLoginRsp` for one client version.
@@ -52,6 +54,20 @@ pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig
         .iter()
         .find(|entry| entry.version == version)
         .cloned()
+}
+
+/// Dispatch's rule, without its parse: a game deployed alone loads entries dispatch never checked.
+pub fn check_hotfix(config: &[HotfixConfig]) -> Result<(), String> {
+    let mut versions = HashSet::new();
+    for entry in config {
+        if entry.version.is_empty() {
+            return Err("an entry has an empty `version`".into());
+        }
+        if !versions.insert(&entry.version) {
+            return Err(format!("`{}` is listed twice", entry.version));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

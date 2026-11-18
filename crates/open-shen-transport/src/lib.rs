@@ -25,7 +25,7 @@ pub use broker::Broker;
 pub use config::{BackendConfig, BrokerConfig, HubAddress, HubAddressError, HubConfig};
 pub use envelope::{Context, EnvelopeError, ReplyStatus, Sender, TraceId};
 pub use error::{BackendError, BrokerError};
-pub use hotfix::{HotfixConfig, ResVersionConfigToml, hotfix_for};
+pub use hotfix::{HotfixConfig, ResVersionConfigToml, check_hotfix, hotfix_for};
 pub use identity::{Identity, IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind};
 pub use in_process::InProcessBus;
 pub use incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
