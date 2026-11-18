@@ -13,7 +13,7 @@ use open_shen_transport::proto::{SavePlayerReq, SaveResult};
 use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
 use open_shen_types::{Retcode, Uid};
 use tokio::sync::{Notify, mpsc};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::{self, JoinError, JoinHandle, JoinSet};
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
@@ -98,6 +98,7 @@ impl SaveQueue {
             backoff,
             events,
             sending: JoinSet::new(),
+            sends: HashMap::new(),
             last_warn: Instant::now(),
         };
         let task = tokio::spawn(saver.run(stop));
@@ -150,7 +151,9 @@ struct Saver {
     broker: Broker,
     backoff: Backoff,
     events: mpsc::Sender<SaveEvent>,
-    sending: JoinSet<(AggregateKey, Reply)>,
+    sending: JoinSet<Reply>,
+    /// Which aggregate each send is for, so a send that panicked is still settled.
+    sends: HashMap<task::Id, AggregateKey>,
     last_warn: Instant,
 }
 
@@ -161,10 +164,7 @@ impl Saver {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
-                Some(sent) = self.sending.join_next() => match sent {
-                    Ok((key, reply)) => self.settle(key, reply).await,
-                    Err(error) => error!("save task failed: {error}"),
-                },
+                Some(sent) = self.sending.join_next_with_id() => self.on_sent(sent).await,
                 () = self.shared.wake.notified() => {}
                 () = sleep_until(next_retry.unwrap_or_else(Instant::now)), if next_retry.is_some() => {}
             }
@@ -179,7 +179,9 @@ impl Saver {
         let mut next_retry: Option<Instant> = None;
         for state in states.values_mut() {
             if let Some(job) = state.start(now) {
-                self.sending.spawn(send(self.broker.clone(), job));
+                let key = job.key;
+                let handle = self.sending.spawn(send(self.broker.clone(), job));
+                self.sends.insert(handle.id(), key);
                 continue;
             }
             if let Some(at) = state.retry_at().filter(|&at| at > now) {
@@ -194,6 +196,19 @@ impl Saver {
             warn!("{pending} aggregates are waiting to be saved");
         }
         next_retry
+    }
+
+    async fn on_sent(&mut self, sent: Result<(task::Id, Reply), JoinError>) {
+        let (id, reply) = match sent {
+            Ok(sent) => sent,
+            Err(error) => {
+                error!("save task failed, retrying: {error}");
+                (error.id(), Reply::Transient)
+            }
+        };
+        if let Some(key) = self.sends.remove(&id) {
+            self.settle(key, reply).await;
+        }
     }
 
     async fn settle(&mut self, key: AggregateKey, reply: Reply) {
@@ -230,7 +245,7 @@ impl Saver {
 }
 
 /// Seals off the async threads, then sends; anything but an answer from dbgate is `Transient`.
-async fn send(broker: Broker, job: SaveJob) -> (AggregateKey, Reply) {
+async fn send(broker: Broker, job: SaveJob) -> Reply {
     static TRANSIENT: AtomicU32 = AtomicU32::new(0);
     let AggregateKey::Player(uid) = job.key;
     let envelope = job.envelope.clone();
@@ -241,11 +256,11 @@ async fn send(broker: Broker, job: SaveJob) -> (AggregateKey, Reply) {
                 "save of {} version {} cannot be sealed: {error}",
                 uid.0, job.version.0
             );
-            return (job.key, Reply::Rejected);
+            return Reply::Rejected;
         }
         Err(error) => {
             error!("sealing the save of {} failed: {error}", uid.0);
-            return (job.key, Reply::Rejected);
+            return Reply::Rejected;
         }
     };
     let request = SavePlayerReq {
@@ -257,7 +272,7 @@ async fn send(broker: Broker, job: SaveJob) -> (AggregateKey, Reply) {
         ..SavePlayerReq::default()
     };
     let route = broker.route(&dbgate::PLAYER_SAVE);
-    let reply = match broker
+    match broker
         .request(&route, &request, &Context::for_player(uid))
         .await
     {
@@ -284,8 +299,7 @@ async fn send(broker: Broker, job: SaveJob) -> (AggregateKey, Reply) {
             }
             Reply::Transient
         }
-    };
-    (job.key, reply)
+    }
 }
 
 fn reply_of(result: SaveResult, stored: u32) -> Reply {
