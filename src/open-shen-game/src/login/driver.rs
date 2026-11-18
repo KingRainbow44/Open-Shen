@@ -354,6 +354,9 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
         LoginError::Superseded(_) => info!("login of {} ended: {error}", uid.0),
         _ => warn!("login of {} failed: {error}", uid.0),
     }
+    if matches!(error, LoginError::AccountClosed(_)) {
+        account::kick_account(env, opened.account);
+    }
     if commit == Commit::Before {
         if !matches!(error, LoginError::Superseded(_)) {
             publish_abort(env, uid, opened.epoch);
@@ -460,6 +463,24 @@ mod tests {
             refused_before_commit(&mut harness).await;
             harness.shutdown().await;
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_ban_refusal_kicks_the_player_already_online() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(8, 10001);
+        sdk.answer(standing(0, 0)).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        harness.gate.login_rsp(8).await;
+        harness.start_login(7, 10001);
+        sdk.answer(standing(u64::MAX, 0)).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, Retcode::ACCOUNT_VEIRFY_ERROR.0);
+        assert_eq!(harness.gate.closed(8).await, CloseReason::ServerKick);
+        until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
+        harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]

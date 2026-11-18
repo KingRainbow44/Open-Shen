@@ -60,14 +60,15 @@ pub(super) fn refusal(account: &AccountInfo, now: UnixMillis) -> Option<Retcode>
 
 /// A ban or delete kicks every login attempt and present player of the account.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
-    let Some(account) = closed_account(&change) else {
-        return;
-    };
+    if let Some(account) = closed_account(&change) {
+        kick_account(env, account);
+    }
+}
+
+/// Kicks every login attempt and present player of `account` with `ServerKick`.
+pub(super) fn kick_account(env: &RuntimeEnv, account: AccountId) {
     let uids = env.login.uids_of(account);
-    debug!(
-        "sdk closed account {account}, kicking {} players",
-        uids.len()
-    );
+    debug!("account {account} closed, kicking {} players", uids.len());
     for uid in uids {
         kick(env, uid, CloseReason::ServerKick);
     }
