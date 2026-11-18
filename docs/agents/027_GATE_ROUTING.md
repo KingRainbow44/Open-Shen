@@ -86,6 +86,7 @@ deleted account or player is refused.
 - 025_DISPATCH: reads this gate's `kcp` endpoint, load and state from node's
   `R.node.server.list`; the gate sends dispatch nothing (`GateHeartbeatNotify` is retired, human
   answer 025#6). Dispatch derives the region's key itself with `Ec2b::for_region` (004).
+- 012_TRANSPORT_BACKENDS: `[broker] heartbeat_interval_ms`, the node presence heartbeat period.
 - Assumed, not yet stated by their owners:
   - 030, 031, 033: the game forgets a session when it sends `SessionTransfer`, so a later
     `SessionOpen` for the same session id on the same tunnel is legal; a transfer login is
@@ -386,9 +387,10 @@ cross-server" asks for.
 ### Reports (`report.rs`)
 
 - Node: `Presence::start(broker, region, vec![Endpoint { name: "kcp", address }], vec![], load,
-  5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` the
-  advertised host (or domain) and port as `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch
-  splits a bare one on its last `:`) or `name:port` (letters, digits, `-`, `.`, `_`), and
+  heartbeat_interval)`, `heartbeat_interval` being `[broker] heartbeat_interval_ms` (5 s),
+  `region` the gate's own (`[server] region`, the broker's region), `address` the advertised host
+  (or domain) and port as `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch splits a
+  bare one on its last `:`) or `name:port` (letters, digits, `-`, `.`, `_`), and
   `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
   through the `watch` channel whenever a session opens or closes. `PresenceEvent::Superseded`:
   `error!` and shut the gate down (028).
@@ -609,3 +611,7 @@ None.
   025#6), so the gate publishes nothing to dispatch; the dependency, `report.rs` rule, drain step,
   tests and task drop it. The `kcp` address contract (bracketed IPv6 preferred) is written beside
   `Presence::start`.
+- [11-17-2026] (22:21:47) Post-merge cleanup: the `[broker] heartbeat_interval_ms` dependency
+  dropped with the dispatch heartbeat is restored as the node presence period, and
+  `Presence::start` takes it in place of a fixed 5 s, since node checks its `server_ttl_ms`
+  against that key (012, 028).
