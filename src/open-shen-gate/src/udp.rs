@@ -235,7 +235,11 @@ impl UdpDriver {
         match handle.inbox.try_send(SessionInput::Client(message)) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
-                warn!("session {} inbox is full, closing", handle.id.get());
+                static FULL: Throttle = Throttle::new();
+                if let Some(count) = FULL.hit() {
+                    let id = handle.id.get();
+                    warn!("session {id} inbox is full, closing ({count} so far)");
+                }
                 self.kcp.close(conv, CloseReason::ServerKick);
             }
             Err(TrySendError::Closed(_)) => self.session_task_gone(conv),

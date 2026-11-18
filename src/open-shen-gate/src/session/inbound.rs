@@ -211,10 +211,13 @@ fn split(
 }
 
 fn count_hit(core: &mut SessionCore, now: Instant) -> Result<(), CloseReason> {
+    static TOO_FAST: Throttle = Throttle::new();
     let hits = core.rate.hit(now);
     core.shared.peaks.record_frames(hits);
     if hits > core.shared.limits.packets_per_window as usize {
-        warn!("{hits} frames inside one window, closing");
+        if let Some(count) = TOO_FAST.hit() {
+            warn!("{hits} frames inside one window, closing ({count} so far)");
+        }
         return Err(CloseReason::PacketFreqTooHigh);
     }
     Ok(())
@@ -227,9 +230,13 @@ fn bad_frame(
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     static BAD: Throttle = Throttle::new();
+    static CLOSED: Throttle = Throttle::new();
     core.bad_frames += 1;
     if core.bad_frames >= core.shared.limits.bad_frames_before_close {
-        warn!("{} bad frames in a row, closing: {error}", core.bad_frames);
+        if let Some(count) = CLOSED.hit() {
+            let bad = core.bad_frames;
+            warn!("{bad} bad frames in a row, closing ({count} so far): {error}");
+        }
         return Err(CloseReason::ServerKick);
     }
     if let Some(count) = BAD.hit() {
