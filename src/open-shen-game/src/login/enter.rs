@@ -138,7 +138,7 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, online: OnlineEntry) -> bool
         uid: input.uid,
         world: input.world.clone(),
     };
-    if cx.env().sessions.set_route(input.session.key, route) {
+    if cx.env().sessions.set_route(&input.session, route) {
         return true;
     }
     debug!("session of {} closed while it entered", input.uid.0);

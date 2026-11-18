@@ -115,6 +115,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
     until(|| env.sessions.route(key).is_some()).await;
     let world = env.directory.get_or_start(big(uid), env);
     let tunnel = env.sessions.session(key).unwrap();
+    let session = tunnel.clone();
     world
         .run(move |cx| {
             spawn_player(cx.world, Uid(uid)).unwrap();
@@ -126,7 +127,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
         uid: Uid(uid),
         world: world.clone(),
     };
-    assert!(env.sessions.set_route(key, route));
+    assert!(env.sessions.set_route(&session, route));
     world
 }
 

@@ -84,14 +84,14 @@ impl SessionTable {
         self.read().get(&key).map(|entry| entry.route.clone())
     }
 
-    /// Re-points an open session; false once it has closed.
-    pub fn set_route(&self, key: SessionKey, route: Route) -> bool {
-        match self.write().get_mut(&key) {
-            Some(entry) => {
+    /// Re-points `session`; false once it closed or a newer session took its key.
+    pub fn set_route(&self, session: &SessionRef, route: Route) -> bool {
+        match self.write().get_mut(&session.key) {
+            Some(entry) if entry.session.same_session(session) => {
                 entry.route = route;
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 
@@ -451,7 +451,8 @@ mod tests {
             uid: Uid(10001),
             world,
         };
-        assert!(env.sessions.set_route(gate.key(7), route));
+        let session = env.sessions.session(gate.key(7)).unwrap();
+        assert!(env.sessions.set_route(&session, route));
 
         gate.send(7, &[ping(1), ping(2)]);
         match gate.next().await {
@@ -479,7 +480,8 @@ mod tests {
         let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
         let transferring = Route::Transferring { uid: Uid(10001) };
-        assert!(env.sessions.set_route(gate.key(7), transferring));
+        let session = env.sessions.session(gate.key(7)).unwrap();
+        assert!(env.sessions.set_route(&session, transferring));
 
         gate.send(7, &[ping(1)]);
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -569,7 +571,8 @@ mod tests {
             uid: Uid(10002),
             world: world.clone(),
         };
-        assert!(env.sessions.set_route(key, route));
+        let session = env.sessions.session(key).unwrap();
+        assert!(env.sessions.set_route(&session, route));
 
         old_gate.send(7, &[ping(1)]);
         let mut batch = OutboundBatch::default();
@@ -579,6 +582,38 @@ mod tests {
         until(|| env.sessions.route(old_gate.key(8)).is_some()).await;
         assert!(env.sessions.route(key).is_some());
         assert!(seen(&world).await.is_empty());
+        env.shutdown.cancel();
+        within(old_reader).await.unwrap();
+        within(new_reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stale_session_cannot_route_the_replacement_with_the_same_key() {
+        let env = env(registry());
+        let (mut old_link, mut new_link) = (Link::new().await, Link::new().await);
+        let (old_gate, old_end) = old_link.gate(2).await;
+        let (new_gate, new_end) = new_link.gate(2).await;
+        let old_reader = spawn_reader(old_end, &env);
+        let new_reader = spawn_reader(new_end, &env);
+        let key = old_gate.key(7);
+        old_gate.open(7);
+        until(|| env.sessions.route(key).is_some()).await;
+        let old = env.sessions.session(key).unwrap();
+        new_gate.open(7);
+        until(|| {
+            env.sessions
+                .session(key)
+                .is_some_and(|session| !session.same_session(&old))
+        })
+        .await;
+
+        let world = env.directory.get_or_start(big(10001), &env);
+        let route = Route::InWorld {
+            uid: Uid(10001),
+            world,
+        };
+        assert!(!env.sessions.set_route(&old, route));
+        assert!(matches!(env.sessions.route(key), Some(Route::Login)));
         env.shutdown.cancel();
         within(old_reader).await.unwrap();
         within(new_reader).await.unwrap();
