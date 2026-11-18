@@ -32,7 +32,7 @@ pub use connector::{TunnelConnector, TunnelDialConfig};
 pub use endpoint::TunnelEndpoint;
 pub use frame::{FrameFlags, FrameType};
 pub use ids::{ClientSeq, CloseReason, SessionId, SessionKey};
-pub use listener::{TunnelListenConfig, TunnelListener};
+pub use listener::{DEFAULT_MAX_HANDSHAKES, TunnelListenConfig, TunnelListener};
 pub use tls::TunnelIdentity;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

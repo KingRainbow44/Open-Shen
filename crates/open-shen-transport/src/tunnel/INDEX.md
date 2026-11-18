@@ -34,7 +34,7 @@ and carried inside TLS on `tcp:` endpoints.
 - `ids.rs`: `SessionId`, `SessionKey`, the `ClientSeq` and `CloseReason` re-exports.
 - `listener.rs`: `TunnelListener` (game side): serves `tunnel.open`, single-use tokens with a
   10 s TTL, the game-side handshake and its `max_handshakes` cap, replacement by gate id, drain,
-  the advertised `endpoint`; `TunnelListenConfig`.
+  the advertised `endpoint`; `TunnelListenConfig` and `DEFAULT_MAX_HANDSHAKES`.
   - [ ] **In-game:** with gate and game as separate processes and `listen = "tcp:127.0.0.1:0"`
     with no `advertise`, log in fresh; the avatar spawns, and node's server list shows the game's
     `tunnel` endpoint with a port other than 0.

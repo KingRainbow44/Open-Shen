@@ -29,6 +29,7 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// EMFILE fails every accept at once; without a pause the loop spins a core.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const ACCEPTED_CAPACITY: usize = 16;
+pub const DEFAULT_MAX_HANDSHAKES: usize = 64;
 
 /// `[game.tunnel]`; `listen = "mem"` serves the all-in-one binary's in-process tunnels.
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -45,7 +46,7 @@ pub struct TunnelListenConfig {
 }
 
 fn default_max_handshakes() -> usize {
-    64
+    DEFAULT_MAX_HANDSHAKES
 }
 
 pub struct TunnelListener {
@@ -365,7 +366,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: None,
-            max_handshakes: 64,
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
@@ -423,7 +424,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "tcp:127.0.0.1:0".to_owned(),
             advertise: None,
-            max_handshakes: 64,
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
         let listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
@@ -468,7 +469,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: Some("tcp:10.0.0.5:22301".to_owned()),
-            max_handshakes: 64,
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
         let started =
