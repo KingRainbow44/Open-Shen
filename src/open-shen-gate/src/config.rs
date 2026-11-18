@@ -137,7 +137,7 @@ impl GateConfig {
     }
 }
 
-/// 005's ceiling for one KCP message: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
+/// KCP's ceiling for one message: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
 pub fn max_message_bytes(kcp: &KcpSection) -> usize {
     let fragments = usize::from(kcp.receive_window.saturating_sub(1)).min(MAX_FRAGMENTS);
     fragments * kcp.mtu.saturating_sub(MAX_KCP_HEADER).max(1)
