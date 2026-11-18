@@ -1,7 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AvatarEnterSceneInfo, MPLevelEntityInfo, PlayerEnterSceneInfoNotify, SceneTeamAvatar,
-    SceneTeamUpdateNotify, SyncTeamEntityNotify, TeamEnterSceneInfo, TeamEntityInfo,
+    AbilityControlBlock, AbilitySyncStateInfo, AvatarEnterSceneInfo, MPLevelEntityInfo,
+    PlayerEnterSceneInfoNotify, SceneTeamAvatar, SceneTeamUpdateNotify, SyncTeamEntityNotify,
+    TeamEnterSceneInfo, TeamEntityInfo,
 };
 
 use open_shen_types::Uid;
@@ -76,8 +77,13 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
     }
 }
 
+/// Ability blocks start empty, as AstaPS sends them, for the ability hooks to fill.
 fn team_enter_info(world: &World, team: Option<Entity>) -> TeamEnterSceneInfo {
-    let mut info = TeamEnterSceneInfo::default();
+    let mut info = TeamEnterSceneInfo {
+        team_ability_info: Some(AbilitySyncStateInfo::default()),
+        ability_control_block: Some(AbilityControlBlock::default()),
+        ..TeamEnterSceneInfo::default()
+    };
     let Some(team) = team else {
         return info;
     };
@@ -109,6 +115,8 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
                 weapon_entity_id: world
                     .get::<OnField>(*avatar)
                     .map_or(0, |field| field.weapon_id.raw()),
+                avatar_ability_info: Some(AbilitySyncStateInfo::default()),
+                weapon_ability_info: Some(AbilitySyncStateInfo::default()),
                 ..AvatarEnterSceneInfo::default()
             };
             for hook in &world.resource::<InfoHooks>().avatar_enter {
@@ -120,6 +128,7 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
     let mp_level_entity_info = mp_level(world, presence.scene).map(|level| MPLevelEntityInfo {
         entity_id: entity_id_of(world, level),
         authority_peer_id: host_peer(world).map_or(0, |peer| peer.0),
+        ability_info: Some(AbilitySyncStateInfo::default()),
         ..MPLevelEntityInfo::default()
     });
     PlayerEnterSceneInfoNotify {
@@ -161,5 +170,28 @@ pub(crate) fn sync_team_entity(
         team_entity_info_list,
         scene_id,
         ..SyncTeamEntityNotify::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing;
+
+    #[test]
+    fn enter_info_carries_empty_ability_blocks_until_a_hook_fills_them() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+
+        let info = player_enter_scene_info(&harness.world, owner);
+
+        let team = info.team_enter_info.unwrap();
+        assert!(team.team_ability_info.is_some());
+        assert!(team.ability_control_block.is_some());
+        assert!(info.mp_level_entity_info.unwrap().ability_info.is_some());
+        for avatar in info.avatar_enter_info {
+            assert!(avatar.avatar_ability_info.is_some());
+            assert!(avatar.weapon_ability_info.is_some());
+        }
     }
 }
