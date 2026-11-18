@@ -28,14 +28,13 @@ impl Routing {
         transfer: TunnelSessionTransfer,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
-        let Some(target) = transfer.target.filter(|target| target.target.is_some()) else {
-            warn!("SessionTransfer without a target, closing");
+        let target = transfer.target.filter(|target| target.target.is_some());
+        let Some(target) = target.filter(|_| self.login.is_some()) else {
+            warn!("SessionTransfer without a target or a cached login, closing");
+            // The game forgot the session when it sent the transfer: nothing goes back.
+            self.phase = Phase::Closed;
             return transfer_failed();
         };
-        if self.login.is_none() {
-            warn!("SessionTransfer before a login was cached, closing");
-            return transfer_failed();
-        }
         let handle = out.handle();
         handle.set_game(None);
         let deps = self.deps.clone();
@@ -345,6 +344,28 @@ mod tests {
         assert_eq!(targets, (0, HOST, 0));
         let intent = requests.lock().unwrap()[1].intent.clone();
         assert_eq!(intent, Some(login_begin_req::Intent::TransferToHome(HOST)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_transfer_without_a_target_tells_the_game_nothing() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, |_| (LoginOutcome::GRANTED, GAME)).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        let mut game = routed(&bus, &mut harness, &mut listener).await;
+        let transfer = TunnelSessionTransfer::default();
+        assert_eq!(
+            harness.tunnel(TunnelInput::Transfer(transfer)),
+            Some(CloseReason::TransferFailed)
+        );
+        let handle = harness.core.handle.clone();
+        harness
+            .routing
+            .on_closed(&handle, CloseReason::TransferFailed)
+            .await;
+        let told = tokio::time::timeout(Duration::from_secs(1), game.rx.recv()).await;
+        assert!(told.is_err(), "the game was told {told:?}");
     }
 
     #[tokio::test]
