@@ -514,12 +514,15 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
 }
 
 #[tokio::test]
-async fn a_store_failure_answers_internal() {
+async fn a_store_failure_answers_internal_without_the_store_error() {
     let sdk = harness().await;
     sdk.store.close().await;
     let request = verify(AccountId(1), &"a".repeat(32));
     match sdk.try_ask(&sdk::TOKEN_VERIFY, &request).await {
-        Err(BrokerError::Remote { status, .. }) => assert_eq!(status, FailStatus::Internal),
+        Err(BrokerError::Remote { status, error, .. }) => {
+            assert_eq!(status, FailStatus::Internal);
+            assert_eq!(error, "sdk internal error");
+        }
         Err(other) => panic!("expected an internal failure, got {other}"),
         Ok(reply) => panic!(
             "expected an internal failure, got retcode {}",

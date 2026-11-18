@@ -32,6 +32,8 @@ use crate::settings::{SettingError, SettingKey, Settings};
 
 const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
+/// The store error stays in sdk's log, so a caller never sees a database detail.
+const INTERNAL_TEXT: &str = "sdk internal error";
 
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
@@ -47,7 +49,7 @@ struct Shared {
 }
 
 enum Failure {
-    /// Logged, then answered `FailStatus::Internal` with its text.
+    /// Logged, then answered with `INTERNAL_TEXT`.
     Internal(String),
     BadRequest(&'static str),
 }
@@ -57,7 +59,7 @@ type Reply<R> = Result<R, Failure>;
 /// The reply retcode for a `G.sdk.*` rpc; `None` is `FailStatus::Internal`.
 pub fn retcode(error: &AccountError) -> Option<Retcode> {
     let code = match error {
-        AccountError::Store(_) => return None,
+        AccountError::Store(_) | AccountError::Hash(_) => return None,
         AccountError::TokenRejected => Retcode::TOKEN_ERROR,
         AccountError::UnknownAccount | AccountError::Deleted => Retcode::ACCOUNT_NOT_EXIST,
         AccountError::Banned { .. } => Retcode::ACCOUNT_FREEZE,
@@ -177,7 +179,7 @@ where
         Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, refusal).await,
         Err(Failure::Internal(detail)) => {
             log_internal(&detail);
-            responder.fail(FailStatus::Internal, &detail).await
+            responder.fail(FailStatus::Internal, INTERNAL_TEXT).await
         }
     };
     if let Err(error) = sent {
@@ -585,6 +587,7 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_crypto::CryptoError;
     use open_shen_data::AccountRow;
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 
@@ -629,5 +632,11 @@ mod tests {
             (expired.banned_until_ms, expired.ban_reason.as_str()),
             (0, "")
         );
+    }
+
+    #[test]
+    fn a_hash_failure_answers_internal() {
+        let failed = AccountError::Hash(CryptoError::KeyName("argon2".into()));
+        assert_eq!(retcode(&failed), None);
     }
 }
