@@ -487,6 +487,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `death.rs`: order tests with stub routes, then the pipeline (M2 without drops, M3 with);
   copy what a `Disappear` kill-self skips from `Monster::onDie`.
 - [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
+- [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
+  switch on; tests first.
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [ ] `hp_drop.rs` (M3), `env_animal.rs` (M4).
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
@@ -497,3 +499,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (22:14:11) 017 review knock-on: `WorldSpawnRow` and its own area,
+  `Area::WorldSpawns`, are this plan's to add under 017's rule (017 and 046 now name 049).

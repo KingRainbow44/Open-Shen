@@ -423,7 +423,7 @@ pub struct Pusher { broker: Broker }
 pub enum Pushed { Delivered(ServerId), Offline }
 
 impl Pusher {
-    /// One `R.node.player.locate` for all uids; SaveWait counts as offline.
+    /// One `R.node.player.locate` for all uids; SaveWait and Pending count as offline.
     pub async fn locate(&self, uids: &[Uid]) -> Result<HashMap<Uid, ServerId>, BrokerError>;
     pub async fn push<M: Message>(&self, topic: &InstanceTopic<M>, uid: Uid, message: &M)
         -> Result<Pushed, BrokerError>;
@@ -433,6 +433,12 @@ impl Pusher {
 No locate cache (agent): pushes are rare, and a stale cache would misdeliver during a co-op
 transfer. A push that lands on a game the player just left is dropped there; every game-side
 cache re-fetches on `PlayerPhase::Spawned`, so nothing is lost, only delayed.
+
+A `PLAYER_PRESENCE_PENDING` entry (028: node granted the login, the game has not committed it)
+counts as offline, as it did when `locate` left such entries out: the game commits before it
+loads, the load lists the offline op queue, and every game-side cache fetches on
+`PlayerPhase::Spawned`, so a push it misses arrives with the login. Online state in
+`social.brief.get` comes from the same call, so a pending player shows offline until it commits.
 
 ### Mail service
 
@@ -1183,6 +1189,7 @@ and the offline op subjects (time paused):
 - `a_multi_with_another_partition_count_refuses_to_start`
 - `briefs_of_uids_in_other_partitions_are_peeked_once_per_partition`
 - `offline_add_pushes_to_the_game_that_node_reports`
+- `a_pending_or_save_wait_player_is_not_pushed`
 - `an_offline_add_replayed_with_the_same_request_id_appends_once`
 - `a_send_mail_handoff_moves_the_cursor_only_after_multi_replies`
 - `a_send_mail_handoff_refused_with_mail_full_is_parked`
@@ -1283,3 +1290,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (22:01:52) 028 knock-on (the 028 answer on pending presence): `Pusher::locate`
+  counts a `PLAYER_PRESENCE_PENDING` entry as offline, as it was while `locate` omitted such
+  entries; the login it belongs to lists the offline op queue and re-fetches caches on spawn.

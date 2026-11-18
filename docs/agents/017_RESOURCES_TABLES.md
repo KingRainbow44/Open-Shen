@@ -319,9 +319,17 @@ pub struct NameEntry { pub kind: NameKind, pub id: u32, pub name: Box<str>, key:
 
 impl NameIndex {
     pub fn lookup(&self, kind: NameKind, lang: Lang, text: &str) -> NameMatch;
+    /// The id's least name in `lang` by string order; `None` for an id or language without one.
+    pub fn name(&self, kind: NameKind, lang: Lang, id: u32) -> Option<&str>;
     pub fn has(&self, lang: Lang) -> bool;
 }
 ```
+
+`name` is the id-to-name direction 024's wish pages need. Each language also keeps its entries
+keyed by kind and id, sorted when the index is built, since neither the file (018 sorts by the kind
+string) nor `from_rows`' input follows `NameKind`'s order; an id with several names gives the least
+of them in plain string order (agent). The caller picks its fallback language; `name` never tries
+another.
 
 `lookup` normalises the text and every name the same way (lower case, runs of whitespace as one
 space, trimmed). Entries of `kind` whose name equals the text win: one is `One`, several are
@@ -389,7 +397,24 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `SpeedLimits` (039); `CONST_VALUE_RARE_GROWTH_PARAM` (056, 063; all slots);
   `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
   `CONST_VALUE_RELIQUARY_ITEM_LIMIT` and `CONST_VALUE_FURNITURE_ITEM_LIMIT`, slots 0 and 1 (055);
-  `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM`, all three slots (057).
+  `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM`, all three slots (057);
+  `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` slot 0 (5 in 7.2) and `CONST_VALUE_DISTANCE_CHECK`
+  slots 0 and 1 (`[50, 900]` in 7.2), read through `u32_at` into 048's `InteractDistance`, which
+  falls back to 50 m and 900 s when a slot is missing (048).
+- `MonsterRow` (046) and `GadgetRow` (048): `vision_level` (`visionLevel`, set on 768 monster and
+  6,770 gadget rows in 7.2) as the name string read, empty when absent, which means Normal.
+  `VisionLevel` is 040's and sits above this crate, so 046, 048 and 049 (monster spawn) map the
+  name with `VisionLevel::from_name`; `VISION_LEVEL_HALF_REMOTE` (64 gadget rows, no monster row)
+  has no 040 level and takes 046's `GroupLoadConfig::half_remote_level` until it is recovered.
+- `WeaponRow`: `rank_level` (`rankLevel`, 1 to 5 in 7.2), the weapon's star rarity (024; 063
+  reads it too).
+- `WorldSpawnRow` (`Server/WorldSpawns`, 018's overlay of Grasscutter's `Spawns.json` shape,
+  key `(SceneId, GroupId)`): `scene_id`, `group_id`, `block_id`, `pos` and `spawns` of
+  `WorldSpawn { monster_id: Option<MonsterId>, gadget_id: Option<GadgetId>, config_id, level,
+  pose_id, pos, rot }` (049; 046 reads it). The file is about 25 MB in the seed (`Spawns.json`
+  and `GadgetSpawns.json`) and is read only with 049's `[game.world] world_spawns` switch on
+  (018, 049), so it is an area of its own, `Area::WorldSpawns`, which the game asks for only
+  then (agent).
 - `MaterialRow`: `is_split_drop` (`isSplitDrop`, 287 rows in 7.2) and `auto_enter_bag`
   (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's map locates it, so it reads
   false and 048 falls back to `Server/DropMaterial`'s `autoPick`) (048).
@@ -532,6 +557,7 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `a_many_lists_every_fitting_name_of_each_id`
 - `name_lookup_in_a_language_the_pack_lacks_finds_nothing`
 - `name_lookup_only_matches_the_asked_kind`
+- `name_gives_an_ids_first_name_and_none_for_an_unknown_id_or_language`
 - `multi_table_returns_rows_of_one_key_in_file_order`
 - `a_row_with_omitted_fields_takes_their_defaults`
 - `an_unknown_enum_string_deserializes_to_unknown`
@@ -624,6 +650,7 @@ In-game checks:
   needs it (human answer), tests first.
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
+- [ ] `NameIndex::name`, tests first (024 waits on it).
 
 ## Progress
 
@@ -700,3 +727,14 @@ In-game checks:
 - [11-17-2026] (19:58:00) Human answers applied: `reads_path_hashes` stays Avatar + Monster, its
   comment no longer claims a loader resolves configs, and the hash-named main quest files are
   renamed to `<id>.json` by 018's build, so quest configs stay `BinOutput/Quest/<id>.json`.
+- [11-17-2026] (22:01:52) Knock-on edits from later plans: the interaction distance constants
+  (048), `MonsterRow` and `GadgetRow` `vision_level` with the `VISION_LEVEL_HALF_REMOTE` fallback
+  (046, 048), `WeaponRow.rank_level` (024, 063) and `WorldSpawnRow` (049, 046) join the rows
+  other plans declare; `NameIndex::name` is the id-to-name lookup 024 asked for. Which load reads
+  `Server/WorldSpawns` is open question 1.
+- [11-17-2026] (22:14:11) Review fixes: each declared row now has one owner under the rule above
+  (`MonsterRow.vision_level` 046, `GadgetRow.vision_level` 048, `WeaponRow.rank_level` 024,
+  `WorldSpawnRow` 049), so the open task is `NameIndex::name` alone and the plain-field rank level
+  test is dropped; 049 joins the `VisionLevel::from_name` users. `name` no longer relies on file
+  order. The `Server/WorldSpawns` open question is withdrawn: 018 and 049 already read the file
+  only behind the switch, so it gets `Area::WorldSpawns` (agent); the seed is about 25 MB.

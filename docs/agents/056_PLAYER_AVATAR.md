@@ -939,3 +939,6 @@ None.
   writes it back into that avatar and slot from the new `SaveCx::unresolved` (slot and guid
   pairs, ordered by slot) whenever the slot is empty; nothing is pinned, so roster changes made
   as a guest save. A slot refilled, or an avatar removed, drops the guid.
+- [11-17-2026] (22:14:11) Correction to the 021 entry above: its `index` example (weapon 0) is
+  not this plan's numbering. Pass the `EquipSlot` value as `index`: relics 1 to 5 (`Bracer` 1 to
+  `Dress` 5) and weapon 6, the client's `EquipType`.

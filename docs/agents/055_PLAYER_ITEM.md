@@ -101,9 +101,9 @@ pub enum ItemClass {
     Reliquary,
 }
 
-/// Item ids 101, 102, 105, 121, 146.
+/// Item ids 101, 102, 105, 121, 146; `TribeExp` ids are each `TribalReputation.virtualItemId`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AppliedVirtual { AvatarExp, AdventureExp, FetterExp, HomeExp, GcgExp }
+pub enum AppliedVirtual { AvatarExp, AdventureExp, FetterExp, HomeExp, GcgExp, TribeExp }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Currency { Primogem, Mora, Genesis, RealmCurrency, Resin, LegendaryKey, GcgCoin }
@@ -126,7 +126,12 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass>;
 reliquary and home furniture tables, then the virtual id lists above. An id in no table is `None`.
 The virtual id mapping is Grasscutter's `Inventory.addVirtualItem`, checked against the 7.2 rows
 for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.2) is the official
-`PlayerItemComp::addVirtualItem` case that hands the count to the card game's exp.
+`PlayerItemComp::addVirtualItem` case that hands the count to the card game's exp. 319 to 324
+(`ITEM_VIRTUAL` in 7.2) are the six Natlan tribes' exp, each tribe's
+`TribalReputationExcelConfigData.virtualItemId`; Natlan postdates 3.4, so the mapping is
+recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
+rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
+them as `None`, reported as unknown (step 2 of `grant`).
 
 ### The material map (`stacks.rs`)
 
@@ -316,7 +321,8 @@ check at the call site; 032's transactions run the check before the pay step.
    `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` when `WorldFacts.players > 1`; `HomeExp` emits
    `ItemsObtained` only (the home aggregate applies it, 052); `GcgExp` likewise emits
    `ItemsObtained` only (074 applies it, as the official `addVirtualItem` case 146 calls
-   `PlayerGCGComp::addExp`).
+   `PlayerGCGComp::addExp`); `TribeExp` likewise emits `ItemsObtained` only (069's `tribal`
+   adds it to the tribe whose `virtualItemId` it is).
 5. `Currency`: repays debt first, then adds; Resin is capped at `ResinRules.hard_max` and calls
    `resin::on_changed`; any other currency refuses only a `u32` overflow (official
    `checkAddScoin`, `SCOIN_EXCEED_LIMIT` and the like), which is reported as lost.
@@ -738,8 +744,9 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
   `maxUseCount`, `useTarget`, `itemUse[] { useOp, useParam[] }`, `useOnGain`, `useLevel`,
   `cdTime`, `cdGroup`, `destroyRule`, `rankLevel`, `noFirstGetHint`. Enums `ItemUseOp`,
   `ItemUseTarget`, `MaterialType`, `DestroyRule` with `Unknown`.
-- `WeaponExcelConfigData`: `id`, `rankLevel`, `weaponBaseExp`, `weaponPromoteId`, `skillAffix`,
-  `awakenCosts`, `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
+- `WeaponExcelConfigData`: `id`, `rankLevel` (017's `WeaponRow.rank_level`, which 024 adds; this
+  plan only reads it), `weaponBaseExp`, `weaponPromoteId`, `skillAffix`, `awakenCosts`,
+  `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
 - `WeaponLevelExcelConfigData` (`requiredExps` by rank), `WeaponPromoteExcelConfigData`
   (`costItems`, `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
 - `ReliquaryExcelConfigData` (4,352 rows): `rankLevel`, `mainPropDepotId`, `appendPropDepotId`,
@@ -797,6 +804,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
   `adventure_exp_goes_to_the_player_level`, `avatar_exp_goes_to_every_active_team_avatar`,
   `invokation_exp_is_reported_as_obtained_and_not_stored`,
+  `tribe_exp_is_reported_as_obtained_and_not_stored`,
   `resin_is_capped_at_the_hard_max`, `room_for_returns_the_count_left_under_the_item_cap`.
 - `pay.rs`: `check_cost_sums_equal_ids_before_comparing`,
   `a_short_currency_reports_its_own_retcode`, `a_locked_food_weapon_is_rejected`,
@@ -931,3 +939,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (22:01:52) 069 knock-on: the tribe exp items 319 to 324 are
+  `AppliedVirtual::TribeExp` and emit `ItemsObtained` only, as `HomeExp` and `GcgExp` do; 069's
+  `tribal` applies them.
+- [11-17-2026] (22:14:11) Review fix: `classify` reads the tribe exp ids from the
+  `TribalReputation` rows' `virtualItemId`, as 069 treats them, instead of a fixed 319 to 324.
+- [11-17-2026] (23:53:49) Follow-up: `WeaponRow.rank_level` (`rankLevel`) is 024's to add to
+  017; this plan only reads it.
