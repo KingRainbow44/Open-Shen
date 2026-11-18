@@ -25,13 +25,9 @@ pub const BASIC: PersistEntry = PersistEntry {
     load,
 };
 
-/// What a first login starts with besides the stamina limit; dive values after Starlight.
-const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 4] = [
-    (PlayerProp::PlayerLevel, 1),
-    (PlayerProp::IsDiveable, 1),
-    (PlayerProp::MaxDiveStamina, 10_000),
-    (PlayerProp::CurPersistDiveStamina, 10_000),
-];
+/// What a first login starts with besides the stamina limits; diving on as Starlight has it.
+const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 2] =
+    [(PlayerProp::PlayerLevel, 1), (PlayerProp::IsDiveable, 1)];
 
 /// The player clock is left out: it moves every tick, and the next save carries it anyway.
 fn changed(cx: &DirtyCx) -> bool {
@@ -58,8 +54,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let now = world.resource::<WallClock>().now();
     let mut props = props_from_bin(&bin.props);
     if first_login {
-        let stamina = world.resource::<StaminaRules>().base;
-        props.insert(PlayerProp::MaxStamina, i64::from(stamina.0));
+        let stamina = *world.resource::<StaminaRules>();
+        props.insert(PlayerProp::MaxStamina, i64::from(stamina.base.0));
+        props.insert(PlayerProp::MaxDiveStamina, i64::from(stamina.dive.0));
+        props.insert(PlayerProp::CurPersistDiveStamina, i64::from(stamina.dive.0));
         props.extend(FIRST_LOGIN_PROPS);
     }
     world.entity_mut(root).insert((

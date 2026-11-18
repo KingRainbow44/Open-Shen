@@ -232,7 +232,7 @@ impl PlayerProp {
             // CONST_VALUE_FORGE_POINT_DAY_LIMIT in 7.2.
             Self::ForgePoint => Some((0, 400_000)),
             Self::MaxStamina => Some((0, 24_000)),
-            Self::MaxDiveStamina | Self::CurPersistDiveStamina => Some((0, 10_000)),
+            Self::MaxDiveStamina | Self::CurPersistDiveStamina => Some((0, 12_000)),
             Self::MaxSpringVolume => Some((0, 8_500_000)),
             Self::SpringAutoUsePercent => Some((0, 100)),
             _ => None,
@@ -274,11 +274,13 @@ impl PlayerProps {
 #[derive(Component, Default)]
 pub(crate) struct PendingPropNotify(BTreeMap<PlayerProp, i64>);
 
-/// From `CONST_VALUE_STAMINA_LIMIT` and `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]`, in hundredths.
+/// From `CONST_VALUE_STAMINA_LIMIT`, `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]` and
+/// `CONST_VALUE_DIVE_STAMINA_LIMIT`, in hundredths.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StaminaRules {
     pub base: StaminaValue,
     pub max: StaminaValue,
+    pub dive: StaminaValue,
 }
 
 impl Default for StaminaRules {
@@ -286,6 +288,7 @@ impl Default for StaminaRules {
         Self {
             base: StaminaValue(10_000),
             max: StaminaValue(24_000),
+            dive: StaminaValue(12_000),
         }
     }
 }
@@ -294,9 +297,11 @@ impl StaminaRules {
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let base = consts.u32("CONST_VALUE_STAMINA_LIMIT")?;
         let extra = consts.u32("CONST_VALUE_EXTRA_STAMINA_LIMIT")?;
+        let dive = consts.u32("CONST_VALUE_DIVE_STAMINA_LIMIT")?;
         Some(Self {
             base: StaminaValue(base * 100),
             max: StaminaValue((base + extra) * 100),
+            dive: StaminaValue(dive * 100),
         })
     }
 }
@@ -488,9 +493,20 @@ pub(crate) fn on_set_player_prop(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::{MessageKind, Packet};
+    use open_shen_resources::ConstValueRow;
 
     use super::*;
     use crate::basic::testing::Harness;
+
+    // Not needless: 017 rows gain fields on another branch.
+    #[allow(clippy::needless_update)]
+    fn const_row(name: &str, value: &str) -> ConstValueRow {
+        ConstValueRow {
+            name: name.to_owned(),
+            value: vec![value.to_owned()],
+            ..Default::default()
+        }
+    }
 
     fn prop_notifies(packets: &[Packet]) -> Vec<BTreeMap<u32, PropValue>> {
         packets
@@ -679,13 +695,36 @@ mod tests {
         let world = &harness.world;
         let player = harness.player;
         assert_eq!(prop(world, player, PlayerProp::IsDiveable), 1);
-        assert_eq!(prop(world, player, PlayerProp::MaxDiveStamina), 10_000);
+        assert_eq!(prop(world, player, PlayerProp::MaxDiveStamina), 12_000);
         assert_eq!(
             prop(world, player, PlayerProp::CurPersistDiveStamina),
-            10_000
+            12_000
         );
         assert_eq!(prop(world, player, PlayerProp::PlayerLevel), 1);
         assert_eq!(prop(world, player, PlayerProp::MaxStamina), 10_000);
+    }
+
+    #[test]
+    fn stamina_rules_read_the_7_2_const_values() {
+        let rows = [
+            ("CONST_VALUE_STAMINA_LIMIT", "100"),
+            ("CONST_VALUE_EXTRA_STAMINA_LIMIT", "140"),
+            ("CONST_VALUE_DIVE_STAMINA_LIMIT", "120"),
+        ]
+        .into_iter()
+        .map(|(name, value)| const_row(name, value))
+        .collect();
+        let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap();
+        let rules = StaminaRules::from_consts(&consts).unwrap();
+        assert_eq!(rules, StaminaRules::default());
+        assert_eq!(rules.dive, StaminaValue(12_000));
+    }
+
+    #[test]
+    fn the_dive_stamina_bound_is_the_7_2_dive_stamina_limit() {
+        let dive = i64::from(StaminaRules::default().dive.0);
+        assert_eq!(PlayerProp::MaxDiveStamina.bounds(), Some((0, dive)));
+        assert_eq!(PlayerProp::CurPersistDiveStamina.bounds(), Some((0, dive)));
     }
 
     #[test]
