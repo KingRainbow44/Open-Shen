@@ -2027,7 +2027,10 @@ dependencies = [
  "open-shen-sdk",
  "open-shen-transport",
  "open-shen-types",
+ "tokio",
+ "tokio-util",
  "toml",
+ "tracing",
 ]
 
 [[package]]

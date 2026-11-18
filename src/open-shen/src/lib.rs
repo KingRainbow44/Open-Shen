@@ -28,6 +28,9 @@ pub mod servers {
     pub use open_shen_sdk as sdk;
 }
 
+#[cfg(feature = "all-servers")]
+pub mod all_in_one;
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
