@@ -1,22 +1,24 @@
-//! Kicks: a game's own, and node declaring a game down.
+//! Kicks: a game's own, node declaring a game down, and sdk banning or deleting an account.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use open_shen_proto::game::ServerDisconnectClientNotify;
 use open_shen_proto::{MessageKind, Packet};
-use open_shen_transport::proto::{ServerChange, ServerChangedNotify};
+use open_shen_transport::proto::{
+    AccountChange, AccountChangedNotify, ServerChange, ServerChangedNotify,
+};
 use open_shen_transport::{ServerId, ServiceKind, Subscription};
-use open_shen_types::{ClientSeq, CloseReason};
+use open_shen_types::{AccountId, ClientSeq, CloseReason};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use crate::routing::RoutingDeps;
+use crate::routing::{Phase, Routing, RoutingDeps};
 use crate::session::cipher::OutboundKey;
 use crate::session::outbound::Outbound;
 use crate::session::{DriverCmd, Flush, SessionInput};
-use crate::table::SessionTable;
+use crate::table::{SessionHandle, SessionTable};
 
 /// How long a game's kick replies get to reach the client before KCP drops it.
 pub(crate) const KICK_GRACE: Duration = Duration::from_secs(5);
@@ -47,23 +49,79 @@ pub(crate) fn close_game_sessions(
     game: ServerId,
 ) {
     for handle in table.snapshot() {
-        if handle.game() != Some(game) {
-            continue;
+        if handle.game() == Some(game) {
+            let reason = CloseReason::ServerShutdown;
+            kick(&handle, SessionInput::Kick(reason), reason, driver);
         }
-        let kick = SessionInput::Kick(CloseReason::ServerShutdown);
-        if handle.inbox.try_send(kick).is_err() {
-            let close = DriverCmd::Close {
-                conv: handle.conv,
-                reason: CloseReason::ServerShutdown,
-            };
-            if driver.try_send(close).is_err() {
-                debug!(
-                    "session {} not closed, its inbox and the udp task are full",
-                    handle.id.get()
-                );
+    }
+}
+
+/// Hands the session `input`, or has KCP close it with `reason` when its inbox is full.
+fn kick(
+    handle: &SessionHandle,
+    input: SessionInput,
+    reason: CloseReason,
+    driver: &mpsc::Sender<DriverCmd>,
+) {
+    if handle.inbox.try_send(input).is_ok() {
+        return;
+    }
+    let close = DriverCmd::Close {
+        conv: handle.conv,
+        reason,
+    };
+    if driver.try_send(close).is_err() {
+        debug!(
+            "session {} not closed, its inbox and the udp task are full",
+            handle.id.get()
+        );
+    }
+}
+
+impl Routing {
+    /// sdk banned or deleted the account; a routed session is its game's to kick.
+    pub(crate) fn on_account_kick(&mut self) -> Option<CloseReason> {
+        match self.phase {
+            Phase::Routed { .. } | Phase::Rejected | Phase::Closed => None,
+            _ => Some(CloseReason::ServerKick),
+        }
+    }
+}
+
+/// Until `stop`, kicks every session of an account sdk bans or deletes.
+pub(crate) async fn watch_account_changes(
+    mut changes: Subscription<AccountChangedNotify>,
+    table: Arc<SessionTable>,
+    driver: mpsc::Sender<DriverCmd>,
+    stop: CancellationToken,
+) {
+    loop {
+        let change = tokio::select! {
+            () = stop.cancelled() => return,
+            change = changes.next() => change,
+        };
+        let Some(change) = change else {
+            warn!("sdk's account change feed ended; banned accounts keep their unrouted sessions");
+            return;
+        };
+        let Some(account) = closed_account(&change.message) else {
+            continue;
+        };
+        debug!("sdk closed account {account}, kicking its sessions");
+        for handle in table.snapshot() {
+            if handle.account.get() == Some(&account) {
+                let reason = CloseReason::ServerKick;
+                kick(&handle, SessionInput::AccountKick, reason, &driver);
             }
         }
     }
+}
+
+/// The account a `BANNED` or `DELETED` change names.
+fn closed_account(change: &AccountChangedNotify) -> Option<AccountId> {
+    let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change);
+    let account = change.account.as_ref()?;
+    closes.then_some(AccountId(account.account_id))
 }
 
 /// Until `stop`, closes a game's sessions and its tunnel when node declares it down.
@@ -120,15 +178,17 @@ mod tests {
 
     use open_shen_kcp::Conv;
     use open_shen_proto::Version;
-    use open_shen_transport::catalogue::node;
-    use open_shen_transport::proto::ServerInfo;
+    use open_shen_transport::catalogue::{node, sdk};
+    use open_shen_transport::proto::{AccountInfo, ServerInfo, TransferTarget};
     use open_shen_transport::tunnel::{TunnelListener, TunnelTx};
     use open_shen_transport::{Broker, Delivery, InProcessBus};
     use tokio::task::JoinHandle;
 
     use super::*;
-    use crate::routing::testing::{GAME, Harness, OTHER_GAME, Sent, broker, deps, game_listener};
-    use crate::routing::{Phase, TunnelInput};
+    use crate::routing::testing::{
+        GAME, Harness, OTHER_GAME, Sent, broker, deps, game_listener, sdk_broker,
+    };
+    use crate::routing::{Grant, TunnelInput};
     use crate::table::SessionLease;
 
     fn session(
@@ -309,5 +369,141 @@ mod tests {
         assert_eq!(*reason, CloseReason::ServerKick);
         assert!(*at >= before + KICK_GRACE && *at <= Instant::now() + KICK_GRACE);
         assert!(matches!(harness.routing.phase, Phase::Closed));
+    }
+
+    fn account_session(
+        table: &Arc<SessionTable>,
+        account: u32,
+    ) -> (SessionLease, mpsc::Receiver<SessionInput>) {
+        let (lease, receiver) = session(table, Some(GAME));
+        lease.account.set(AccountId(account)).unwrap();
+        (lease, receiver)
+    }
+
+    async fn account_kicked(receiver: &mut mpsc::Receiver<SessionInput>) {
+        let wait = Duration::from_secs(5);
+        let input = tokio::time::timeout(wait, receiver.recv()).await.unwrap();
+        assert!(matches!(input, Some(SessionInput::AccountKick)));
+    }
+
+    struct AccountWatch {
+        table: Arc<SessionTable>,
+        sdk: Broker,
+        stop: CancellationToken,
+        watcher: JoinHandle<()>,
+    }
+
+    impl AccountWatch {
+        async fn start(bus: &InProcessBus) -> Self {
+            let (deps, _events) = deps(bus);
+            let route = deps.broker.topic(&sdk::ACCOUNT_CHANGED);
+            let subscribed = deps.broker.subscribe(&route, Delivery::Fanout).await;
+            let table = Arc::new(SessionTable::default());
+            let (driver, _commands) = mpsc::channel(4);
+            let stop = CancellationToken::new();
+            let watcher =
+                watch_account_changes(subscribed.unwrap(), table.clone(), driver, stop.clone());
+            Self {
+                table,
+                sdk: sdk_broker(bus),
+                stop,
+                watcher: tokio::spawn(watcher),
+            }
+        }
+
+        async fn publish(&self, account: u32, change: AccountChange) {
+            let notify = AccountChangedNotify {
+                account: Some(AccountInfo {
+                    account_id: account,
+                    ..AccountInfo::default()
+                }),
+                change,
+                ..AccountChangedNotify::default()
+            };
+            let route = self.sdk.topic(&sdk::ACCOUNT_CHANGED);
+            let context = Default::default();
+            self.sdk.publish(&route, &notify, &context).await.unwrap();
+        }
+
+        async fn stop(self) {
+            self.stop.cancel();
+            self.watcher.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn account_ban_kicks_every_session_of_that_account() {
+        let bus = InProcessBus::new();
+        let watch = AccountWatch::start(&bus).await;
+        let (_first, mut first) = account_session(&watch.table, 7);
+        let (_second, mut second) = account_session(&watch.table, 7);
+        let (_other, mut other) = account_session(&watch.table, 8);
+        let (_unverified, mut unverified) = session(&watch.table, None);
+        watch.publish(7, AccountChange::BANNED).await;
+        account_kicked(&mut first).await;
+        account_kicked(&mut second).await;
+        watch.publish(8, AccountChange::DELETED).await;
+        account_kicked(&mut other).await;
+        assert!(first.try_recv().is_err() && second.try_recv().is_err());
+        assert!(unverified.try_recv().is_err());
+        watch.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_permissions_change_closes_nothing() {
+        let bus = InProcessBus::new();
+        let watch = AccountWatch::start(&bus).await;
+        let (_session, mut changed) = account_session(&watch.table, 7);
+        let (_banned, mut banned) = account_session(&watch.table, 8);
+        watch.publish(7, AccountChange::PERMISSIONS).await;
+        watch.publish(8, AccountChange::BANNED).await;
+        account_kicked(&mut banned).await;
+        assert!(changed.try_recv().is_err());
+        watch.stop().await;
+    }
+
+    #[tokio::test]
+    async fn account_ban_closes_unrouted_sessions_of_that_account() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let grant = Grant {
+            game: GAME,
+            epoch: 1,
+        };
+        let target = TransferTarget::default();
+        let phases = [
+            Phase::AwaitLogin,
+            Phase::LoggingIn,
+            Phase::Opening {
+                grant,
+                transfer: None,
+            },
+            Phase::Transferring {
+                target: target.clone(),
+            },
+            Phase::Opening {
+                grant,
+                transfer: Some(target),
+            },
+        ];
+        for phase in phases {
+            let mut routing = Routing::new(deps.clone());
+            routing.phase = phase;
+            assert_eq!(routing.on_account_kick(), Some(CloseReason::ServerKick));
+        }
+    }
+
+    #[tokio::test]
+    async fn account_ban_leaves_routed_sessions_to_their_game() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _listener = game_listener(&bus, GAME).await;
+        let tunnel = deps.tunnel(GAME).await.unwrap();
+        let phases = [Phase::Routed { tunnel }, Phase::Rejected, Phase::Closed];
+        for phase in phases {
+            let mut routing = Routing::new(deps.clone());
+            routing.phase = phase;
+            assert_eq!(routing.on_account_kick(), None);
+        }
     }
 }

@@ -354,7 +354,7 @@ mod tests {
         GAME, Harness, KCP_TOKEN, UID, after_token, answer, broker, deps, game_listener, login,
         next_event,
     };
-    use crate::session::DriverCmd;
+    use crate::session::{DriverCmd, SessionInput};
 
     const EPOCH: u64 = 77;
 
@@ -709,6 +709,32 @@ mod tests {
             .await;
         let abort = next_message(&mut aborts).await.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+    }
+
+    #[tokio::test]
+    async fn an_account_ban_while_opening_aborts_the_grant_at_node() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert!(matches!(harness.routing.phase, Phase::Opening { .. }));
+        let (inbox, mut commands, task) = harness.spawn();
+        inbox.send(SessionInput::AccountKick).await.unwrap();
+        task.await.unwrap();
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+        let closes = std::iter::from_fn(|| commands.try_recv().ok());
+        let reasons: Vec<_> = closes
+            .filter_map(|command| match command {
+                DriverCmd::Close { reason, .. } => Some(reason),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reasons, [CloseReason::ServerKick]);
     }
 
     #[tokio::test(start_paused = true)]
