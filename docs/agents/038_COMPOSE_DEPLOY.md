@@ -941,12 +941,16 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   pages. The game stage of the all-in-one now waits 60 s for its ping (022, assumed).
 - [11-18-2026] (12:05:18) Review fixes: `OPEN_SHEN_PACK`'s error and the in-game checks ask for an
   absolute path to the folder holding `pack.toml` (`$PWD/pack/7.2` from the repository root) and
-  pass `-f` to every `docker compose` command; `PUBLIC_HOST` is now `PUBLIC_IP`, since
-  `gate.advertise_host` takes an IP; the dev health checks drop `start_interval`; `image.yml`
+  pass `-f` to the M1 in-game checks' `docker compose` commands; `PUBLIC_HOST` is now `PUBLIC_IP`,
+  since `gate.advertise_host` takes an IP; the dev health checks drop `start_interval`; `image.yml`
   checks out with `secrets.PROTOCOL_REPO_TOKEN`, falling back to the default token, so a private
-  protocol repository needs that secret; the gate port test compares against `GateConfig`'s
-  default and the Caddyfile test fails on a `.route(` call it cannot read. Open question 2 gains
-  the shared-volume Unix socket option. Gate after merging main: `cargo fmt --all --check`,
-  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` all passed;
-  both compose files pass `docker compose config -q`. The image build, the tagged push and every
-  in-game check are still not run, and the CI config step still waits for a CI workflow.
+  protocol repository needs that secret; the gate port test compares against `GateConfig`'s default
+  and the Caddyfile test fails on a `.route(` call it cannot read. Open question 2 gains the
+  shared-volume Unix socket option. Gate after merging main: `cargo fmt --all --check`, `cargo
+  clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` all passed; both
+  compose files pass `docker compose config -q`. The image build, the tagged push and every in-game
+  check are still not run, and the CI config step still waits for a CI workflow.
+- [11-18-2026] (13:10:00) Second review fixes: the dev in-game checks and the wiki outline export
+  `OPEN_SHEN_PACK` once, so the later `ps`, `restart` and `run` commands parse the file too, and
+  the cli check passes `-f`; the M1 note on the dev stack's untrusted proxy names sdk's
+  `login_failures_per_address` next to dispatch's per-address limit.
