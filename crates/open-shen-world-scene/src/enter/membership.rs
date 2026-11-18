@@ -233,12 +233,9 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
             .map(|(entity, _, _)| entity),
     );
     reset_view(world, player);
-    let mut remaining = players_in_scene(world, presence.scene);
-    remaining.retain(|other| *other != uid);
-    if !remaining.is_empty()
-        && let Some(team) = team_entity(world, uid, presence.scene)
-    {
-        // Official `delAvatarTeamEntity`, before the avatars leave.
+    let members = players_in_scene(world, presence.scene);
+    if let Some(team) = team_entity(world, uid, presence.scene) {
+        // Official `delAvatarTeamEntity` tells the whole scene, the leaver included.
         let dropped = DelTeamEntityNotify {
             del_entity_id_list: world
                 .get::<InScene>(team)
@@ -248,8 +245,10 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
             scene_id: presence.scene_id.0,
             ..DelTeamEntityNotify::default()
         };
-        send(world, Recipient::Players(remaining.clone()), dropped);
+        send(world, Recipient::Players(members.clone()), dropped);
     }
+    let mut remaining = members;
+    remaining.retain(|other| *other != uid);
     despawn_entities(world, &leaving, vision);
     for avatar in avatars {
         take_off_field(world, avatar, presence.scene);
@@ -563,10 +562,29 @@ mod tests {
 
         let dropped = harness.sent::<DelTeamEntityNotify>();
         assert_eq!(dropped.len(), 1);
-        assert_eq!(dropped[0].0, Recipient::Players(vec![harness.owner]));
+        assert_eq!(
+            dropped[0].0,
+            Recipient::Players(vec![harness.owner, Uid(20)])
+        );
         assert_eq!(dropped[0].1.del_entity_id_list, [team_id]);
         assert_eq!(dropped[0].1.scene_id, 3);
         assert!(harness.sent::<SyncTeamEntityNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_player_alone_is_told_to_drop_its_own_team_entity() {
+        use open_shen_proto::game::DelTeamEntityNotify;
+
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+
+        harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
+
+        let dropped = harness.sent::<DelTeamEntityNotify>();
+        assert_eq!(dropped.len(), 1);
+        assert_eq!(dropped[0].0, Recipient::Players(vec![harness.owner]));
+        assert_eq!(dropped[0].1.scene_id, 3);
     }
 
     #[test]
