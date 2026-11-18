@@ -188,16 +188,20 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::{
-        PartError, PersistEntry, PersistScope, Registrar, SchemaVersion, changed_on_root,
+        PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, SchemaVersion,
+        changed_on_root,
     };
     use open_shen_transport::Request;
-    use open_shen_transport::proto::{SavePlayerReq, SavePlayerRsp, SaveResult};
+    use open_shen_transport::proto::{
+        CommitOutcome, LoginCommitRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
+    };
     use open_shen_transport::tunnel::OutboundBatch;
-    use open_shen_types::Retcode;
+    use open_shen_types::{AccountId, Retcode, UnixMillis};
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, LEVEL, login_registry};
+    use crate::login::LoginEpoch;
+    use crate::runtime::testing::{Harness, LEVEL, login_registry, until};
 
     const UID: u32 = 10001;
 
@@ -349,6 +353,55 @@ mod tests {
         assert_eq!(written(in_flight).await, 1);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unsaved_leave_while_entering_from_save_wait_still_goes_offline() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.persist(LEVEL);
+        registrar.persist(UNSAVABLE);
+        registrar.on_player(PlayerPhase::Login, |world, player| {
+            world.entity_mut(player).insert(Unsavable);
+        });
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
+        harness.env.saves.submit(SaveJob {
+            key: AggregateKey::Player(Uid(UID)),
+            version: DataVersion(4),
+            envelope: Arc::default(),
+            summary: ProfileSummary::default(),
+        });
+        let in_flight = harness.dbgate.next_save().await;
+        let waiting = SaveWaitEntry {
+            epoch: LoginEpoch::new(3).unwrap(),
+            version: DataVersion(4),
+            envelope: Arc::default(),
+            account: AccountId(UID),
+            created_at: UnixMillis(42),
+        };
+        harness.env.login.waits.insert(Uid(UID), waiting);
+        harness.start_login(7, UID);
+        let commit = harness.node.next_commit().await;
+        crate::login::node::kick(&harness.env, Uid(UID), CloseReason::ServerKick);
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: 7,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&reply).await.unwrap();
+        let save_wait = harness.node.next_status().await;
+        assert_eq!(
+            (save_wait.presence, save_wait.login_epoch),
+            (PlayerPresence::SAVE_WAIT, 7)
+        );
+        until(|| harness.env.login.load() == 0).await;
+        assert_eq!(written(in_flight).await, 4);
+        let offline = harness.node.next_status().await;
+        assert_eq!(
+            (offline.presence, offline.login_epoch),
+            (PlayerPresence::OFFLINE, 7)
+        );
     }
 
     #[tokio::test(start_paused = true)]

@@ -19,7 +19,7 @@ pub(crate) struct LoadedPlayer {
     pub version: DataVersion,
     pub created_at: UnixMillis,
     pub is_new: bool,
-    /// Loaded from the save-wait cache, whose entry goes once the login succeeds.
+    /// Loaded from the save-wait cache, whose entry goes as the player enters the world.
     pub from_wait: bool,
 }
 

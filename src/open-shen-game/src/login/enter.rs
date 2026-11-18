@@ -49,6 +49,8 @@ pub(crate) struct LoginInput {
     pub is_new: bool,
     pub envelope: Arc<SaveEnvelope>,
     pub versions: SaveVersions,
+    /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
+    pub from_wait: bool,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
 }
 
@@ -87,6 +89,11 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(),
         account: input.account,
         created_at: input.created_at,
     };
+    // Before attach: a leave from here on puts its own entry in at this same version.
+    if input.from_wait {
+        let login = &cx.env().login;
+        login.waits.remove_version(input.uid, input.versions.player);
+    }
     if !attach(cx, &input, online) {
         return Ok(());
     }

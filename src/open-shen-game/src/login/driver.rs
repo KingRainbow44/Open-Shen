@@ -177,6 +177,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         is_new: false,
         envelope: Arc::default(),
         versions: SaveVersions::default(),
+        from_wait: false,
         kick: kick.clone(),
     };
     if let Some(online) = env.login.locator.get(uid) {
@@ -210,15 +211,13 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         versions: SaveVersions {
             player: loaded.version,
         },
+        from_wait: loaded.from_wait,
         ..input(world.clone())
     };
     match world.run(move |cx| enter_world(cx, entering)).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Err(committed(error)),
         Err(error) => return Err(committed(error.into())),
-    }
-    if loaded.from_wait {
-        env.login.waits.remove_version(uid, loaded.version);
     }
     Ok(Entered::Loaded)
 }
