@@ -35,6 +35,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = AvatarCompBin::decode(bytes)?;
     for avatar in bin.avatars {
+        // Official `PlayerAvatarComp::init` fails the login on an avatar that will not init.
+        if avatar.avatar_id == 0 || avatar.depot_id == 0 {
+            return Err(PartError::Invalid("avatar or depot id 0"));
+        }
         let entity = cx.claim(Guid(avatar.guid))?;
         cx.world().entity_mut(entity).insert((
             Avatar {
@@ -145,5 +149,35 @@ mod tests {
             world.get::<ObjectGuid>(other),
             Some(&ObjectGuid(Guid::new(UID, 2)))
         );
+    }
+
+    #[test]
+    fn an_avatar_or_depot_id_of_zero_refuses_the_load() {
+        for (avatar_id, depot_id) in [(0, 9001), (AETHER.0, 0)] {
+            let mut harness = Harness::empty(NOW);
+            let bin = AvatarCompBin {
+                avatars: vec![AvatarBin {
+                    guid: Guid::new(UID, 1).0,
+                    avatar_id,
+                    level: 1,
+                    depot_id,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let mut envelope = SaveEnvelope::default();
+            let blob = StoredBlob {
+                schema: SchemaVersion(1),
+                data: bin.encode_to_vec().into(),
+            };
+            envelope.components.insert(AVATARS.tag.to_owned(), blob);
+            let restored = harness.registry.restore_player(
+                &mut harness.world,
+                UID,
+                &envelope,
+                WorldRole::Owner,
+            );
+            assert!(restored.is_err(), "{avatar_id} {depot_id}");
+        }
     }
 }
