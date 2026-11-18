@@ -408,7 +408,7 @@ async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
 async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
     let sdk = harness().await;
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
-    let window = r#"{"start_ms":1,"end_ms":2}"#;
+    let window = r#"{"begin":1763300000,"end":1763303600}"#;
     for request in [put("maintenance/dev", window), put("other", "1")] {
         let reply = sdk.ask(&sdk::SETTING_PUT, &request).await;
         assert_eq!(reply.retcode, Retcode::SUCC.0);

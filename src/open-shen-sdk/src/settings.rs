@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn a_value_that_is_not_json_or_over_16_kib_is_refused() {
-        assert!(check_value(r#"{"start_ms": 1, "end_ms": 2}"#).is_ok());
+        assert!(check_value(r#"{"begin": 1763300000, "end": 1763303600}"#).is_ok());
         assert!(check_value("true").is_ok());
         assert!(matches!(
             check_value("{not json"),

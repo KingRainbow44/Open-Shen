@@ -21,7 +21,7 @@ fn key(text: &str) -> SettingKey {
 #[tokio::test]
 async fn a_setting_put_is_listed_by_prefix() {
     let settings = settings().await;
-    let window = r#"{"start_ms":1,"end_ms":2}"#;
+    let window = r#"{"begin":1763300000,"end":1763303600}"#;
     let put = settings
         .put(&key("maintenance/dev"), Some(window), "console 1", NOW)
         .await
