@@ -1260,3 +1260,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `fillBasicBriefData`); `Spawned` raises `GuidSeq` past every loaded object. Not built: the
   background avatar recover time, which belongs to world-combat's HP recovery. In-game check
   recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
+- [11-18-2026] (12:10:51) From 032's review fixes: the audit body's `queue_key` is the official 3.4
+  `hk4e_nickname` or `hk4e_signature` (hk4e-sources `asyncNicknameSignatureAuditRequest`), which
+  replaces the `nickname` and `signature` guessed in the design above; `born_nickname` stays.

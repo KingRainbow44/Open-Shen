@@ -250,8 +250,10 @@ event that crosses and is not here is a defect, and a new one is added here with
   (057), so its counter notifies precede `SceneInitFinishRsp`.
 - `LeftQuestSceneRange { uid, quest }` (039): quest `LEAVE_SCENE_RANGE` content (059).
 - `SpeedKick { uid }` (039, only with `[game.world.speed_check] kick = true`): `defer` (030)
-  closing the player's session with `CloseReason::CheckMoveSpeed` (13), which takes 031's
-  disconnect path, as the official `disconnectSession(13)` after a speed check.
+  into 031's `leave_world` with `LeaveReason::Kick(CloseReason::CheckMoveSpeed)` (13), as the
+  official `disconnectSession(13)` after a speed check, with no reconnect hold (agent: a held
+  entity keeps world-scene's private `SpeedKicked` mark, so a reconnect inside the grace would
+  never be kicked again).
 - `WorldFullKick { uid }` (039, a player spawned while all four peers are held): `defer` (030)
   into 031's `leave_world` with `LeaveReason::Kick(CloseReason::ServerKick)` (agent: the plain
   server kick, since a full world has no reconnect to hold for).
@@ -443,23 +445,31 @@ Each item: intent, who pushes it, what the executor calls.
 - `SetWorldMpMode { host }`, `PreApproveGuests`, `JoinHostWorld` (071): executed by 033.
 - `StartMatchedPlay` (071): answers the members with `PlayerMatchStopNotify {
   MATCH_REASON_FAILED }` until 051 and 062 provide the plays; `RunDraftExec` (071) the same way.
-- `SubmitAudit { uid, kind, content, auto_pass_at }` (054): from a `defer`, an HTTPS `POST` of
-  the JSON body 054 defines to `[game.audit] url` with `[game.audit] timeout_ms`, through
-  `RuntimeEnv::http`, off the world task. The body (`audit.rs`) is the official
-  `NicknameSignatureAuditData` printed with its proto field names: `aid` the account id, `region`
-  the broker's region, `entity_id` `<region>_<uid>`, `audit_field_list` the audited text with its
-  `auto_pass_time` in Unix seconds, `source_nickname`, `source_signature` and the other kind's
-  pending text, `aux_field_list` `uid`, `aid`, `region` and `lang` (agent: the official binary
-  names the first two aux rows through string constants not recovered). Nothing comes back into
-  the world: the verdict arrives later as 015's `AuditResult` offline op. A timeout, a transport
-  error or a non-2xx status logs `warn!` with the uid and kind (never the content) and counts
-  `open_shen_game_audit_submit_failures_total{reason}` (`timeout`, `transport`, `status`); the
-  text stays waiting until 054's auto pass.
+- `SubmitAudit { uid, kind, content, auto_pass_at }` (054): from a `defer`, an HTTP or HTTPS
+  `POST` (official `is_ssl` allows either) of the JSON body 054 defines to `[game.audit] url`
+  with `[game.audit] timeout_ms`, through `RuntimeEnv::http`, which follows no redirect, off the
+  world task on `RuntimeEnv::audits`, which shutdown waits out next to the save flush.
+  `load_config` refuses a url that does not parse or is not `http` or `https`, and
+  `timeout_ms = 0`. The body (`audit.rs`) is the official `NicknameSignatureAuditData` printed
+  with its proto field names: `queue_key` the official `hk4e_nickname` or `hk4e_signature`, `aid`
+  the account id, `region` the broker's region, `entity_id` `<region>_<uid>`, `lang` from
+  `[game.audit] language` (official `audit_config->language`), `audit_field_list` the audited
+  text with its `auto_pass_time` in Unix seconds, `source_nickname`, `source_signature` and the
+  other kind's text only while it is waiting (official `getAuditSignature`, empty otherwise),
+  `aux_field_list` `uid`, `aid`, `region` and `lang` (agent: the official binary names the first
+  two aux rows through string constants not recovered). Nothing comes back into the world: the
+  verdict arrives later as 015's `AuditResult` offline op. A timeout, a transport error or a
+  non-2xx status (a redirect included) logs `warn!` with the uid, the kind and the transport
+  error's cause chain (never the content) and counts
+  `open_shen_game_audit_submit_failures_total{reason}` (`timeout`, `transport`, `status`); there
+  is no retry, as the official callback only logs, and the text stays waiting until 054's auto
+  pass.
 - `BornAudit { uid, nickname }` (054, returned by `basic::audit::born_audit` and sent by 031's
   born handler, not pushed as an intent): from 031's `defer`, the same `POST` through
   `RuntimeEnv::http` with the same body, `queue_key` `born_nickname` and no current nickname.
   The result is the reply's `action` as `Option<u32>`, `None` on a timeout, a transport error, a
-  non-2xx status or a reply without `action`, counted on the same failure counter. 031 maps it
+  non-2xx status or a reply without `action`, the first three counted on the same failure
+  counter; a reply that is not JSON logs `warn!` and is not counted. 031 maps it
   with `basic::audit::born_verdict` inside `WorldHandle::run`.
 - Broker-backed intents run through 036's `ServerCalls` from a `defer` (030), each multi call
   addressed with 036's `PartitionMap`: `SendMail`, `SendOverflowMail` (054, executed with 065),
@@ -965,7 +975,7 @@ Unit tests in `src/open-shen-game/src/seam/`:
 - `txn.rs`: `transact_applies_nothing_when_a_check_rejects`,
   `transact_applies_once_after_every_check_passed`.
 - `mod.rs`: `crossings_for_missing_plugins_are_skipped`,
-  `seam_subscribers_run_after_same_side_subscribers`.
+  `seam_subscribers_run_after_same_side_subscribers`, `the_stock_registry_registers_the_seam_last`.
 - `routes.rs`: `kill_trigger_maps_a_monster_death_to_a_kill_monster_trigger`,
   `kill_trigger_ignores_a_death_without_a_killer`,
   `a_route_for_a_player_outside_this_world_does_nothing`,
@@ -974,7 +984,8 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `activity_facts_are_keyed_by_activity_id_not_schedule_id`,
   `gcg_exp_overflow_sets_the_quest_fact`,
   `tower_settle_is_built_from_settle_result_and_player_stats`,
-  `a_speed_kick_closes_the_session_with_check_move_speed`,
+  `a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect`,
+  `a_world_full_kick_from_the_spawn_hook_closes_the_entering_session`,
   `watcher_finished_calls_finish_raw_with_the_row_id`,
   `a_hate_list_kill_records_every_engaged_player_once`,
   `candidate_team_started_reaches_on_team_started`,
@@ -1004,6 +1015,8 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_card_game_match_team_formed_push_reaches_on_match_formed`,
   `add_home_exp_without_a_loaded_home_is_dropped`,
   `a_non_2xx_audit_reply_is_a_status_failure`,
+  `a_redirect_reply_is_a_status_failure_and_not_followed`,
+  `a_rejected_other_text_is_not_sent_as_pending`,
   `an_audit_post_past_its_timeout_is_a_timeout_failure`,
   `an_unreachable_audit_service_is_a_transport_failure`, `a_born_audit_returns_the_reply_action`,
   `a_born_audit_reply_without_an_action_is_none`, `a_born_audit_that_times_out_is_none` (in
@@ -1114,9 +1127,10 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   ability cook row.
 - [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
-- [ ] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
-  counter, after 054; the calendar glue calls after 036, 062, 063 and 064.
-- [ ] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
+- [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
+  counter, after 054.
+- [ ] The calendar glue calls after 036, 062, 063 and 064.
+- [x] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -1170,3 +1184,25 @@ None.
     `WorldFacts`, `FieldAvatars` and the scene, team and avatar handlers (041, 056, 057);
     `ProcessResources` (no consumer yet); `crossings_for_missing_plugins_are_skipped` and
     `seam_subscribers_run_after_same_side_subscribers` wait for the first gated crossing.
+- [11-18-2026] (12:10:51) Phase 1 review fixes, written into the design above, on `feat/game-seam`
+  with main merged in. `SpeedKick` now leaves through `LeaveReason::Kick` with no reconnect hold.
+  `stock_registry` in `lib.rs` holds the stock plugin list, the seam last, for `main.rs` and its
+  test. `load_config` refuses a `[game.audit]` url that is not `http` or `https` and
+  `timeout_ms = 0`. The queue keys are the official `hk4e_nickname` and `hk4e_signature` (the
+  earlier agent pick for 054's guessed keys is withdrawn; `born_nickname` stays, with no official
+  queue). The other pending text is sent only while it is waiting, the audit client follows no
+  redirect, a failure logs the transport cause chain, an unreadable born reply logs `warn!`,
+  shutdown waits out the `POST`s in flight on `RuntimeEnv::audits`, and a pack whose scripts
+  cannot be read starts with no scene bounds instead of failing. Checked against hk4e-sources and
+  not built: a retry of a failed `POST` (official `asyncNicknameSignatureAuditRequest` only logs
+  the failure) and `lang` from the client language (official reads the audit config's
+  `language`). Not built: refusing `auto_pass_hours = 0`, which has a defined meaning (every text
+  passes at the next check). Also not built, since `open-shen-resources` has no public filtered
+  read: loading only the scene meta scripts; `read_scripts` still reads every script once at
+  start. Corrections to the phase 1 entry: 054's `born.rs` is on main, so only 031's born handler
+  blocks `born_action`; world-scene's `InfoHooks::team_avatar` and 056's `avatar_info` are both on
+  main, so that hook is buildable and left to phase 2 with `WorldAvatarView` (041). The all-in-one
+  `stock_game` in `src/open-shen` still registers only the login plugin; it should call
+  `stock_registry`, and 022's `game` feature should pull world-scene and player-core.
+  `a_route_for_a_player_outside_this_world_does_nothing` is written for the two kick routes. The
+  `PauseChanged` in-game check now names 054's `PlayerSetPauseReq` as its prerequisite.
