@@ -1,4 +1,4 @@
-# Mounted by every container; each compose file sets the broker, region and id per service.
+# Every server in dev-compose.yml mounts this; its environment sets the broker, region and id.
 
 [resources]
 path = "/pack"

@@ -25,7 +25,7 @@ Files the servers and their deployments read at run time: config, keys, compose 
     in the world; walking continues and a second client can still log in afterwards.
 - `keys/`: The committed community key set (`server.der`, `password.der`, `client/<id>.der`),
   the default `[crypto] keys_dir`.
-- `open-shen.compose.toml`: The config every dev container mounts: listen ports, `/pack`, SQLite
-  under `/data`, region `dev`; broker, region and id come from each service's environment.
+- `open-shen.compose.toml`: The config every dev server container mounts: listen ports, `/pack`,
+  SQLite under `/data`, region `dev`; broker, region and id come from each service's environment.
 - `open-shen.example.toml`: Every section the all-in-one starts, on the in-process broker with
   SQLite under `data/`.
