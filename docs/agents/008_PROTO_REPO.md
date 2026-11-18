@@ -120,6 +120,7 @@ recorded as unofficial"):
 name = "ExampleInfoNotify"       # the base spelling, in official naming style
 kind = "message"                 # message, field (Message.field) or enum
 v72 = "ABCDEFGHIJK"              # the obfuscated 7.2 name it stands for
+guessed = true                   # only when the meaning itself is a guess
 evidence = "how its use was read (009)"
 aliases = []                     # earlier Open Shen names, kept when renamed
 ```
@@ -913,3 +914,10 @@ In-game checks:
 - Kept as is: the earlier commits that put design changes into a progress note commit, since
   rewriting them means rewriting the branch history; this round's design went in first, on its
   own.
+- [11-17-2026] (16:20:12) Client recovery under 009. `names.toml` holds its first entry,
+  `PlayerEnterSceneNotify.extra_pos_scene_id`, with the new `guessed = true` marker (human:
+  "Create a guessed name for the extra name."); `README.md` documents it. Base renames
+  `cand_skill_depot_id_list` to the 7.2 client's `unlocked_skill_depot_id_list` in base and every
+  version file, and `v72/name_translation.toml`'s `EGEBHCGPOJO` follows, which settles the open
+  name of the 15:13:15 entry. The port's fix table is unchanged: v70's 673 and 831 were never in
+  it, and the masked drops it lists are 009's open question 1.
