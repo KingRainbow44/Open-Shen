@@ -11,6 +11,7 @@ pub struct SceneScript {
     pub size: Vec2,
     pub born_pos: Vec3,
     pub born_rot: Vec3,
+    /// Absent is -100, as official `SceneScriptConfig` starts it.
     pub die_y: f32,
     pub vision_anchor: Vec2,
     pub blocks: Vec<BlockId>,
@@ -77,7 +78,7 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
         size: config.vec2_or_zero("size", "z")?,
         born_pos: config.vec3_or_zero("born_pos")?,
         born_rot: config.vec3_or_zero("born_rot")?,
-        die_y: config.opt("die_y")?.unwrap_or_default(),
+        die_y: config.opt("die_y")?.unwrap_or(-100.0),
         vision_anchor: config.vec2_or_zero("vision_anchor", "z")?,
         blocks,
         block_rects,
@@ -96,7 +97,7 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
     let replaceable = match reader.child("is_replaceable")? {
         Some(replaceable) => Some(Replaceable {
             value: replaceable.flag("value")?,
-            version: replaceable.opt("version")?.unwrap_or_default(),
+            version: replaceable.req("version")?,
             new_bin_only: replaceable.flag("new_bin_only")?,
         }),
         None => None,
@@ -188,6 +189,30 @@ block_rects = {
             .err()
             .unwrap();
         assert!(matches!(error, LuaError::Extract { .. }), "{error}");
+    }
+
+    #[test]
+    fn an_absent_die_y_reads_as_minus_one_hundred() {
+        let source = SCENE.replace("die_y = -1100,", "");
+        let scene = test_vm(&[("Scene/3/scene3.lua", source.as_str())])
+            .load_scene(SceneId(3))
+            .unwrap();
+        assert_eq!(scene.die_y, -100.0);
+    }
+
+    #[test]
+    fn an_is_replaceable_without_version_fails_the_block() {
+        let error = test_vm(&[(
+            "Scene/3/scene3_block3001.lua",
+            r#"groups = { { id = 133001001, pos = { x = 0, y = 0, z = 0 }, is_replaceable = { value = true, new_bin_only = true } } }"#,
+        )])
+        .load_block(SceneId(3), BlockId(3001))
+        .err()
+        .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_block3001.lua: groups[1].is_replaceable.version: missing"
+        );
     }
 
     #[test]

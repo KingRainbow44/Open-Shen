@@ -141,6 +141,7 @@ pub struct SuiteScript {
     pub regions: Vec<ConfigId>,
     pub npcs: Vec<ConfigId>,
     pub triggers: Vec<String>,
+    /// Absent is 10, as official `SuiteScriptConfig` starts it.
     pub rand_weight: u32,
     pub ban_refresh: bool,
 }
@@ -250,8 +251,19 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         is_elite: reader.flag("is_elite")?,
         title_id: reader.opt("title_id")?,
         special_name_id: reader.opt("special_name_id")?,
-        vision_level: reader.opt("vision_level")?,
+        vision_level: vision_level(reader)?,
     })
+}
+
+/// Negative reads as `None`, so an unknown constant (-1) keeps the group.
+fn vision_level(reader: &TableReader) -> Result<Option<u32>, LuaError> {
+    match reader.opt::<i64>("vision_level")? {
+        Some(level) if level < 0 => Ok(None),
+        Some(level) => u32::try_from(level)
+            .map(Some)
+            .map_err(|cause| reader.error("vision_level", cause)),
+        None => Ok(None),
+    }
 }
 
 fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
@@ -285,7 +297,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         showcutscene: reader.flag("showcutscene")?,
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
-        vision_level: reader.opt("vision_level")?,
+        vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?,
     })
 }
@@ -355,7 +367,7 @@ fn variable(reader: &TableReader) -> Result<VariableScript, LuaError> {
     Ok(VariableScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         name: reader.req("name")?,
-        value: reader.opt("value")?.unwrap_or_default(),
+        value: reader.req("value")?,
         no_refresh: reader.flag("no_refresh")?,
     })
 }
@@ -416,7 +428,7 @@ fn suite(reader: &TableReader, number: usize, defined: &Defined) -> Result<Suite
         regions: defined.keep_ids(number, "region", reader.ids("regions")?, &defined.regions),
         npcs: defined.keep_ids(number, "npc", reader.ids("npcs")?, &defined.npcs),
         triggers: defined.keep_triggers(number, reader.array("triggers")?),
-        rand_weight: reader.opt("rand_weight")?.unwrap_or_default(),
+        rand_weight: reader.opt("rand_weight")?.unwrap_or(10),
         ban_refresh: reader.flag("ban_refresh")?,
     })
 }
@@ -667,6 +679,72 @@ require "V3_0/VisionSetter"
         assert_eq!(group.monsters[1].vision_level, None);
         assert!(group.regions[0].is_trigger_reload_group);
         assert!(!group.regions[1].is_trigger_reload_group);
+    }
+
+    #[test]
+    fn an_unknown_vision_level_constant_reads_as_none() {
+        let group = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, vision_level = VisionLevelType.VISION_LEVEL_NEARBY } }
+gadgets = { { config_id = 2, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 }, vision_level = VisionLevelType.VISION_LEVEL_REMOTE } }
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.monsters[0].vision_level, None);
+        assert_eq!(group.gadgets[0].vision_level, None);
+    }
+
+    #[test]
+    fn a_vision_level_above_u32_fails_extraction_naming_path_and_field() {
+        let error = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, vision_level = 4294967296 } }
+"#,
+        )
+        .err()
+        .unwrap();
+        assert!(
+            error
+                .to_string()
+                .starts_with("Scene/3/scene3_group133001004.lua: monsters[1].vision_level: "),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn absent_fields_read_as_the_official_defaults() {
+        let group = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 } } }
+gadgets = { { config_id = 2, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 }, explore = { name = "chest" } } }
+regions = { { config_id = 3, pos = { x = 0, y = 0, z = 0 } } }
+triggers = { { config_id = 4, name = "NOTHING" } }
+init_config = { }
+suites = { { } }
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.monsters[0].level, 0);
+        assert_eq!(group.gadgets[0].level, 0);
+        assert_eq!(
+            group.gadgets[0].explore.as_ref().map(|explore| explore.exp),
+            Some(0)
+        );
+        assert_eq!(group.regions[0].shape, 0);
+        assert_eq!(group.triggers[0].event, 0);
+        assert_eq!(group.suites[0].rand_weight, 10);
+        assert_eq!(group.init_config, InitConfig::default());
+    }
+
+    #[test]
+    fn a_missing_variable_value_fails_extraction_naming_path_and_field() {
+        let error = load(r#"variables = { { config_id = 1, name = "destroyed" } }"#)
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: variables[1].value: missing"
+        );
     }
 
     #[test]

@@ -138,10 +138,10 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
     );
 }
 
-/// `UNKNOWN_CONSTANT` (-1) still fails a `u32` `vision_level`; nothing else may fail.
+/// Every member reads as `UNKNOWN_CONSTANT` (-1), which must not fail a group.
 #[test]
 #[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
-fn with_no_constant_known_only_vision_level_fails_a_group() {
+fn with_no_constant_known_every_group_still_extracts() {
     let (cache, paths) = preload_pack();
     let constants = CONSTANT_TABLES
         .iter()
@@ -150,13 +150,6 @@ fn with_no_constant_known_only_vision_level_fails_a_group() {
     let mut vm = pack_vm(&cache, &SandboxSpec { constants });
 
     let (loaded, failures) = load_scene_scripts(&mut vm, &paths);
-    let other: Vec<_> = failures
-        .iter()
-        .filter(|failure| !failure.contains(".vision_level: "))
-        .collect();
-    eprintln!(
-        "{loaded} loaded, {} failed on an unknown `vision_level`",
-        failures.len() - other.len()
-    );
-    assert!(other.is_empty(), "{other:#?}");
+    eprintln!("{loaded} scene, block and group scripts loaded");
+    assert!(failures.is_empty(), "{failures:#?}");
 }
