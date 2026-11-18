@@ -679,7 +679,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 ## Tasks
 
 - [ ] 017 rows for resonance, map area, dungeon, dungeon entry and the constants above.
-- [ ] `facts.rs`; hand 032 the fact writer contract for `WorldFacts` and `FieldAvatars`.
+- [ ] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
+  contract for both.
 - [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
   custom team requests and `CustomTeamListNotify` once their messages are in base.
 - [ ] `team/active.rs`: tests, then mode resolution, `write_active`, switches, co-op team,

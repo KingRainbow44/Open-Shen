@@ -105,7 +105,7 @@ crates/open-shen-player-core/
   src/basic/notify.rs   notify_all, player_data_notify             054
   src/basic/persist.rs  BASIC entry                                054
   src/item/...          055     src/avatar/... src/equip/...       056
-  src/team/... src/scene_progress/... src/dungeon_records/... src/facts.rs   057
+  src/team/... src/scene_progress/... src/dungeon_records/... src/team/facts.rs   057
 ```
 
 `Cargo.toml` depends on `open-shen-ecs`, `open-shen-proto`, `open-shen-protobuf`,
@@ -452,7 +452,8 @@ a react system in `Phase::Player` sends one `PlayerPropNotify { prop_map }` per 
 settle round and clears it. A value set back to what it was before the round sends nothing.
 `PlayerPropChangeReasonNotify` is sent for `PlayerLevel` then `PlayerExp`, as the official
 `tryLevelUp` does: the level with the caller's reason (`PROP_CHANGE_PLAYER_ADD_EXP` from
-`add_exp`, `PROP_CHANGE_NONE` for the reruns), the exp with `PROP_CHANGE_AVATAR_UPGRADE` when the
+`add_exp`, `PROP_CHANGE_FINISH_QUEST` for the main quest recheck as official
+`onFinishParentQuestEvent`, `PROP_CHANGE_NONE` for the rerun after a level-up), the exp with `PROP_CHANGE_AVATAR_UPGRADE` when the
 level moved, else the caller's reason. A level-up flushes the queue at once
 (`flush_prop_notifies`), so the client gets the new rank before the `OpenStateChangeNotify` it
 opens, as official calls `onOpenStateCond` after its prop notifies. Also for
@@ -939,14 +940,15 @@ fn build(r: &mut Registrar) {
 ```
 
 `basic::register` adds `init_world` (inserts `CondTable`, then each of `ResinRules`,
-`DailyRules`, `NameLimits`, `StaminaRules`, `DefaultNameCard` and `AuditRules` only when the
+`DailyRules`, `NameLimits`, `StaminaRules`, `DefaultNameCard`, `AuditRules` and `OpenStateRules`
+only when the
 world has none: 030's world preset
 inserts the config-backed ones before any `init_world` runs, so the defaults here fill only a
 world built without the preset, as in tests), the `BASIC` entry, the
 react system for prop notifies, hooks `Spawned` (rebuild shared components, emit
-`StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`recheck_all`, the level
-walk with no gain, `audit::auto_pass`, the default name card), and the handlers listed under
-Packets. The `AuditResult` offline op handler is the game binary's (015).
+`StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`level::refresh`, the
+silent level walk, then `recheck_all`, `audit::auto_pass` and the default name card), and the
+handlers listed under Packets. The `AuditResult` offline op handler is the game binary's (015).
 
 `basic::notify_all(world, player)` is called by 031 as part of the data burst, and sends in this
 order, the official `Player::notifyAllData` then `PlayerBasicComp::notifyAllData` order:
@@ -1111,7 +1113,8 @@ Unit tests, in the file they cover:
   `crossing_level_twenty_lifts_the_cap_and_raises_the_world_level`,
   `login_levels_up_exp_kept_at_a_cap_that_lifted_offline`,
   `a_login_with_nothing_to_gain_changes_nothing`,
-  `a_login_at_rank_forty_five_without_quests_keeps_world_level_five`,
+  `a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five`,
+  `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`,
   `a_login_keeps_a_world_level_lowered_below_its_limit`,
   `a_risen_limit_raises_a_lowered_world_level_by_as_much`,
   `world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown`,
@@ -1230,6 +1233,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 
 ## Open questions
 
+- The 7.2 world level 9 lock row has the same cap as world level 8 (60) but `unlockPlayerLevel`
+  58. `level_limits` follows official `calcWorldLevelLimit` and checks the next row only at the
+  band's cap, so a player at rank 58 or 59 with quest 25015 stays at world level 8 until rank 60
+  and the row's 58 never matters. 3.4 has no world level 9 row. Does the 7.2 client expect world
+  level 9 from rank 58? Pinned as is by `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`.
 - A verdict is matched to the pending audit by its content only (official). A text submitted,
   replaced, then submitted again takes a verdict meant for its first submission. Matching by a
   submission sequence needs a sequence in `SubmitAudit`, in 015's `AuditResult` op and in 032's
@@ -1334,3 +1342,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `AdjustWorldLevelReq` (official accepts only limit minus the pace or the limit, which the plan
   does not say, and the 7.2 command id is unrecovered). In-game checks recorded unticked in
   `src/basic/INDEX.md`.
+- [11-18-2026] (16:37:44) Second review: the main quest recheck sends `PROP_CHANGE_FINISH_QUEST`
+  for the level it unlocks (official `onFinishParentQuestEvent`); the rank 45 login test starts
+  from world level 0; the 7.2 world level 9 row is pinned at ranks 58 to 60 and listed under Open
+  questions; the M1 commit was split into a refactor and one commit per feature. The game crate's
+  `test_pack()` lacks avatar tables, so 3 of its `seam::routes` tests panic on the new `Login`
+  hook; that one-line fixture is outside this slice and still open. The rank 20 in-game check
+  waits for 055 to route item 102 to `add_exp`.
