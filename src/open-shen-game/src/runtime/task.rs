@@ -118,14 +118,18 @@ impl WorldTask {
                 () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
                     self.on_timers();
                 }
-                _ = tick.tick(), if running => self.on_tick(),
+                _ = tick.tick(), if running => {
+                    self.on_tick();
+                    // An overrun tick is due again at once, so the inbox gets its turn here.
+                    if !self.run_queued() {
+                        break;
+                    }
+                }
                 () = sleep_until(idle_until.unwrap_or_else(Instant::now)), if idle_until.is_some() => {
                     break;
                 }
-                input = self.rx.recv() => match input {
-                    Some(WorldInput::Packet(packet)) => self.on_packet(packet),
-                    Some(WorldInput::Run(call)) => self.on_call(call),
-                    Some(WorldInput::Shutdown) | None => break,
+                input = self.rx.recv() => if !self.on_input(input) {
+                    break;
                 },
             }
             if self.state == TaskState::Stopping {
@@ -134,6 +138,32 @@ impl WorldTask {
         }
         self.stop();
         info!("world stopped");
+    }
+
+    /// False when the input asks the world to stop.
+    fn on_input(&mut self, input: Option<WorldInput>) -> bool {
+        match input {
+            Some(WorldInput::Packet(packet)) => self.on_packet(packet),
+            Some(WorldInput::Run(call)) => self.on_call(call),
+            Some(WorldInput::Shutdown) | None => return false,
+        }
+        true
+    }
+
+    /// Only what is queued now, so a flood refilling the inbox cannot starve the next tick.
+    fn run_queued(&mut self) -> bool {
+        for _ in 0..self.rx.len() {
+            if self.state == TaskState::Stopping {
+                break;
+            }
+            let Ok(input) = self.rx.try_recv() else {
+                break;
+            };
+            if !self.on_input(Some(input)) {
+                return false;
+            }
+        }
+        true
     }
 
     fn follow_players(&mut self, tick: &mut Interval) {
@@ -427,6 +457,37 @@ mod tests {
         add_player(&world, 1).await;
         tokio::time::sleep(Duration::from_millis(1_050)).await;
         assert_eq!(ticks(&world).await, 10);
+    }
+
+    fn overrun() {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+
+    // Real time on several workers: the tick blocks its worker for longer than its period.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_tick_that_overruns_its_period_still_lets_inputs_through() {
+        let mut registrar = Registrar::new();
+        registrar.tick(|schedule| {
+            schedule.add_systems(overrun);
+        });
+        let config = RuntimeConfig {
+            tick_hz: 50,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(registrar.finish().unwrap(), config);
+        // Keeps the timer driver current, so an overdue tick is ready the moment it is polled.
+        let driver = tokio::spawn(async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        });
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        for _ in 0..3 {
+            assert_eq!(within(world.run(|cx| cx.key())).await.unwrap(), big(1));
+        }
+        driver.abort();
     }
 
     #[tokio::test(start_paused = true)]
