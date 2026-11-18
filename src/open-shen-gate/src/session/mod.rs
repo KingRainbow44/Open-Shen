@@ -22,11 +22,11 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Span, debug, field, info_span, trace, warn};
 
 use crate::config::LimitsConfig;
-use crate::metrics::{self as gate_metrics, Peaks};
+use crate::metrics::Peaks;
 use crate::session::cipher::Cipher;
 use crate::session::inbound::{InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
-use crate::table::{SessionHandle, SessionTable};
+use crate::table::{SessionLease, SessionTable};
 
 pub(crate) enum SessionInput {
     /// One KCP message, still XORed.
@@ -97,14 +97,14 @@ pub(crate) struct GateShared {
 /// One session's own state, shared by the inbound pipeline and the encoders.
 pub(crate) struct SessionCore {
     pub shared: Arc<GateShared>,
-    pub handle: Arc<SessionHandle>,
+    pub handle: SessionLease,
     pub cipher: Cipher,
     rate: RateWindow,
     bad_frames: u32,
 }
 
 impl SessionCore {
-    pub fn new(shared: Arc<GateShared>, handle: Arc<SessionHandle>) -> Self {
+    pub fn new(shared: Arc<GateShared>, handle: SessionLease) -> Self {
         let cipher = Cipher::new(shared.region_pad.clone());
         let rate = RateWindow::new(Duration::from_millis(shared.limits.window_ms));
         Self {
@@ -128,7 +128,7 @@ impl SessionTask {
         Self { core, inbox }
     }
 
-    /// Ends on a close from either side or `shutdown`, and always leaves the session table.
+    /// Ends on a close from either side or `shutdown`; dropping the lease leaves the table.
     pub async fn run(mut self, shutdown: CancellationToken) {
         let handle = self.core.handle.clone();
         let span = info_span!(
@@ -138,7 +138,6 @@ impl SessionTask {
             version = field::Empty
         );
         async move {
-            gate_metrics::session_opened();
             let ending = self.serve(&shutdown).await;
             match ending {
                 Ending::Close(reason) => {
@@ -155,8 +154,6 @@ impl SessionTask {
                 Ending::Gone => debug!("closed by KCP with a full inbox"),
                 Ending::Shutdown => debug!("gate shutting down"),
             }
-            self.core.shared.table.remove(handle.id);
-            gate_metrics::session_closed(handle.version.get().map(|version| version.name()));
         }
         .instrument(span)
         .await;

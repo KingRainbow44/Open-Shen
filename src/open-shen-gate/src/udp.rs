@@ -16,7 +16,7 @@ use tracing::{debug, error, info, warn};
 
 use crate::metrics::{self as gate_metrics, KCP_REJECTIONS, SESSION_CLOSES};
 use crate::session::{DriverCmd, Flush, SessionInput};
-use crate::table::{SessionHandle, SessionTable};
+use crate::table::{SessionHandle, SessionLease, SessionTable};
 use crate::throttle::Throttle;
 
 /// A full inbox means the session task is stuck; the udp task closes it rather than wait.
@@ -27,7 +27,7 @@ const RECV_BUFFER: usize = 64 * 1024;
 
 /// A connect KCP accepted, handed to whoever spawns its session task.
 pub(crate) struct NewSession {
-    pub handle: Arc<SessionHandle>,
+    pub handle: SessionLease,
     pub inbox: mpsc::Receiver<SessionInput>,
 }
 
@@ -149,7 +149,7 @@ impl UdpDriver {
         let (inbox, receiver) = mpsc::channel(INBOX_CAPACITY);
         let handle = self.table.insert(conv, peer, inbox);
         info!("session {} connected from {peer}", handle.id.get());
-        self.convs.insert(conv, handle.clone());
+        self.convs.insert(conv, Arc::clone(&handle));
         let session = NewSession {
             handle,
             inbox: receiver,

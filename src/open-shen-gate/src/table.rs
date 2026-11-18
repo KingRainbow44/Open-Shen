@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -11,6 +12,7 @@ use open_shen_types::{AccountId, Uid};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::metrics as gate_metrics;
 use crate::session::SessionInput;
 
 /// Every live session of this gate by the id game servers see.
@@ -60,6 +62,27 @@ impl SessionHandle {
     }
 }
 
+/// A session's place in the table; dropping it, a panicking task included, removes the entry.
+pub(crate) struct SessionLease {
+    table: Arc<SessionTable>,
+    handle: Arc<SessionHandle>,
+}
+
+impl Deref for SessionLease {
+    type Target = Arc<SessionHandle>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.handle
+    }
+}
+
+impl Drop for SessionLease {
+    fn drop(&mut self) {
+        self.table.remove(self.handle.id);
+        gate_metrics::session_closed(self.handle.version.get().map(|version| version.name()));
+    }
+}
+
 impl Default for SessionTable {
     fn default() -> Self {
         Self::starting_at(1)
@@ -78,11 +101,11 @@ impl SessionTable {
 
     /// `peer` is only the value before the first message; the udp task keeps it current.
     pub(crate) fn insert(
-        &self,
+        self: &Arc<Self>,
         conv: Conv,
         peer: SocketAddr,
         inbox: mpsc::Sender<SessionInput>,
-    ) -> Arc<SessionHandle> {
+    ) -> SessionLease {
         let mut sessions = self.write();
         let id = sessions.allocate();
         let handle = Arc::new(SessionHandle {
@@ -97,14 +120,18 @@ impl SessionTable {
             gone: CancellationToken::new(),
         });
         sessions.by_id.insert(id, handle.clone());
-        handle
+        gate_metrics::session_opened();
+        SessionLease {
+            table: self.clone(),
+            handle,
+        }
     }
 
     pub fn get(&self, id: SessionId) -> Option<Arc<SessionHandle>> {
         self.read().by_id.get(&id).cloned()
     }
 
-    pub fn remove(&self, id: SessionId) {
+    fn remove(&self, id: SessionId) {
         self.write().by_id.remove(&id);
     }
 
@@ -160,43 +187,65 @@ mod tests {
         SocketAddr::from(([10, 0, 0, 1], port))
     }
 
-    fn insert(table: &SessionTable) -> Arc<SessionHandle> {
+    fn insert(table: &Arc<SessionTable>) -> SessionLease {
         table.insert(conv(9), peer(5000), mpsc::channel(1).0)
     }
 
     #[test]
     fn session_ids_start_at_one_and_skip_ids_in_use_on_wrap() {
-        let table = SessionTable::default();
-        assert_eq!(insert(&table).id.get(), 1);
-        assert_eq!(insert(&table).id.get(), 2);
+        let table = Arc::new(SessionTable::default());
+        let first = insert(&table);
+        let second = insert(&table);
+        assert_eq!((first.id.get(), second.id.get()), (1, 2));
 
-        let table = SessionTable::starting_at(u32::MAX);
-        assert_eq!(insert(&table).id.get(), u32::MAX);
-        assert_eq!(insert(&table).id.get(), 1);
+        let table = Arc::new(SessionTable::starting_at(u32::MAX));
+        let last = insert(&table);
+        assert_eq!(last.id.get(), u32::MAX);
+        let wrapped = insert(&table);
+        assert_eq!(wrapped.id.get(), 1);
         let second = insert(&table);
         assert_eq!(second.id.get(), 2);
-        table.remove(SessionId::new(1).unwrap());
+        drop(wrapped);
         table.write().next = u32::MAX;
-        assert_eq!(insert(&table).id.get(), 1);
-        assert_eq!(insert(&table).id.get(), 3);
+        let reused = insert(&table);
+        assert_eq!(reused.id.get(), 1);
+        let third = insert(&table);
+        assert_eq!(third.id.get(), 3);
         assert_eq!(table.len(), 4);
     }
 
     #[test]
     fn removed_sessions_are_gone_from_get_and_snapshot() {
-        let table = SessionTable::default();
+        let table = Arc::new(SessionTable::default());
         let first = insert(&table);
         let second = insert(&table);
-        table.remove(first.id);
-        assert!(table.get(first.id).is_none());
+        let first_id = first.id;
+        drop(first);
+        assert!(table.get(first_id).is_none());
         assert_eq!(table.get(second.id).unwrap().id, second.id);
         let ids: Vec<_> = table.snapshot().iter().map(|handle| handle.id).collect();
         assert_eq!(ids, [second.id]);
     }
 
     #[test]
+    fn a_lease_dropped_by_a_panic_removes_its_session() {
+        let table = Arc::new(SessionTable::default());
+        let lease = insert(&table);
+        let id = lease.id;
+        let panicked = std::thread::spawn(move || {
+            let _lease = lease;
+            panic!("session task bug");
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(table.get(id).is_none());
+        assert!(table.is_empty());
+    }
+
+    #[test]
     fn a_session_without_a_routed_game_reports_none() {
-        let handle = insert(&SessionTable::default());
+        let table = Arc::new(SessionTable::default());
+        let handle = insert(&table);
         assert_eq!(handle.game(), None);
         let game = ServerId::new(4).unwrap();
         handle.set_game(Some(game));
@@ -207,7 +256,8 @@ mod tests {
 
     #[test]
     fn set_peer_replaces_the_address_peer_reports() {
-        let handle = insert(&SessionTable::default());
+        let table = Arc::new(SessionTable::default());
+        let handle = insert(&table);
         assert_eq!(handle.peer(), peer(5000));
         handle.set_peer(peer(6000));
         assert_eq!(handle.peer(), peer(6000));
