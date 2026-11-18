@@ -66,6 +66,10 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
         Ok(node) if !node.is_negated() && !node.is_wildcard() => {}
         _ => return Err(CommandError::BadNode(spec.node)),
     }
+    // An operator must still be able to write `-<node>.others`, which caps the node at 56 bytes.
+    if PermissionNode::parse(&format!("-{}.others", spec.node)).is_err() {
+        return Err(CommandError::BadNode(spec.node));
+    }
     if matches!(spec.kind, SpecKind::Custom(_)) && spec.target == TargetRule::None {
         return Err(CommandError::CustomNeedsTarget(spec.name));
     }
@@ -190,10 +194,13 @@ mod tests {
             "-command.give",
             "command.*",
             "*",
+            "command.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         ] {
             let built = CommandRegistry::new(vec![spec("give", &[], node)]);
             assert_eq!(built.err(), Some(CommandError::BadNode(node)), "{node:?}");
         }
+        let longest = "command.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        assert!(CommandRegistry::new(vec![spec("give", &[], longest)]).is_ok());
     }
 
     #[test]
