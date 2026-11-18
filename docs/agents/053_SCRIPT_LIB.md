@@ -138,11 +138,12 @@ Entity-class functions that read gadget or monster state (`GetGadgetIdByEntityId
 `open-shen-script-world-gadget` with their provider; the rest of the class is in the core.
 Binding a name that is already bound, or a name `CATALOGUE` lacks, fails the install naming it,
 since two crates claiming one function, or a binding the catalogue does not know, is a wiring bug;
-the catalogue already holds each name's class, so `bind` takes none. A `ScriptLib` name whose binding crate is compiled out binds the
-unimplemented stub below (logged once, the entry's fallback, 0 for status functions), exactly like
-a name nobody has bound, so a build without, say, homes still runs every scene script. A provider
-Lua reaches beyond these gets its own binding crate and facade feature (001, 022) when its first
-binding is written; until then its names are stubs.
+the catalogue already holds each name's class, so `bind` takes none. A `ScriptLib` name whose
+binding crate is compiled out binds the unimplemented stub below (logged once, the entry's
+fallback, 0 for status functions), exactly like a name nobody has bound, so a build without, say,
+homes still runs every scene script. A provider Lua reaches beyond these gets its own binding
+crate and facade feature (001, 022) when its first binding is written; until then its names are
+stubs.
 
 ### Module layout
 
@@ -193,8 +194,9 @@ Each catalogue entry records its origin: `Official` (in `registerLib`), `Referen
 or AstaPS only, the six names above), and for the five post-3.4 names `Recovered` or
 `Unrecovered` (below).
 
-`tests/catalogue.rs` reproduces these counts against a built pack and fails when a called name is
-missing from `CATALOGUE`.
+`tests/catalogue.rs` prints the function and call counts of a built pack and fails when a called
+name is missing from `CATALOGUE`; against the 7.2.0 pack it measured 328 functions and 246,783
+calls, 397 fewer calls than the count above.
 
 Classes, by what the function touches:
 
@@ -424,7 +426,7 @@ pub struct CallFrame {
     pub source_entity: Option<EntityId>,
     pub target_entity: Option<EntityId>,
     pub chunk: ChunkKey,
-    pub function: String,
+    pub function: Arc<str>,
 }
 #[derive(Clone, Debug)]
 pub enum FrameSource { Trigger, Nested }   // Gadget(Entity), Ability(Entity) with the executors
@@ -485,6 +487,15 @@ Conventions, matching the official functions' observed returns (agent where unob
 - Boolean checks return `false` on failure; list getters an empty table; position getters
   `{x=0, y=0, z=0}`.
 - A failure never raises a Lua error, so one missing entity does not stop the rest of a trigger.
+- A group id resolves through 046's `find_group`, which sees loaded groups only. Official
+  `Scene::findGroup` loads a registered group that is not loaded yet, so a by-group variable read
+  or write, `AddExtraGroupSuite`, `RefreshGroup`, `KillEntityByConfigId`,
+  `CreateGroupTimerEvent` or `ExecuteGroupLua` on an unloaded group returns 0 or -1 here and
+  does nothing, until 046 has a find-or-load call that works while Lua is running.
+- `InitTimeAxis`: official stores each point as `(int)(1000 * t)` milliseconds and accepts
+  equal points (`std::is_sorted`). 046's `init_time_axis` takes whole seconds and strictly
+  increasing points, so a fractional point returns -1 with a warning instead of being truncated,
+  and equal points return -1, until 046 takes milliseconds.
 - Entity ids handed to Lua (`GetEntityIdByConfigId`, `GetAvatarEntityIdByUid`, ...) and read back
   from it are 003's version-neutral `EntityId` value (019); no binding sees a wire layout.
 
@@ -853,8 +864,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 
 ## Tasks
 
-- [x] Core crate skeleton, `PLUGIN` depending on the world crates up to world-group and
-  player-core; add to `crates/INDEX.md`.
+- [x] Core crate skeleton, `PLUGIN` adding world-group's (the stage 1 dependencies under Crates);
+  add to `crates/INDEX.md`.
 - [x] `catalogue.rs` generated once from the counts above (all 465 names) with its tests.
 - [x] `frame.rs`, `cx.rs`, `bind.rs` with the conversion and return tests.
 - [x] `unimplemented.rs` with stub tests; `init_world` pushes the installer that creates
@@ -872,12 +883,15 @@ unless a binding crate is named; they exercise 046 and 048 too):
   extra suites, `GoToGroupSuite`, `RefreshGroup`, group timers, time axes, `GetContextGroupId`,
   `ExecuteActiveGroupLua`, `ShowReminder`, `GetSceneUidList`, `GetServerTime`,
   `MarkPlayerAction`, `MarkGroupLuaAction`, `KillEntityByConfigId`, `RemoveEntityByConfigId`.
+- [x] Stage 1 `KillGroupEntity` and `ShowReminderRadius`.
 - [ ] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`): needs a
   public reader of 046's `RegionMembers`.
 - [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
   a 046 call ending every axis of a group.
-- [ ] Stage 1 `KillGroupEntity`, `BeginCameraSceneLook` and `ShowReminderRadius` (delayed sends,
-  `look_configid`), `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
+- [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
+  `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
+- [ ] Register `open_shen_script::PLUGIN` in the game's stock plugins after world-group's (022,
+  030); until then no `ScriptLib` exists in the game and no in-game check can run.
 - [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
   hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
@@ -904,3 +918,8 @@ None.
   is on main. Left: region (046 reader), challenge (047), flow suites, `KillGroupEntity`, camera
   looks, `gadget.rs` and `monster.rs` (048, 049), stages 2 to 6, the recovered names, and
   registering `open_shen_script::PLUGIN` in the game's stock plugins (022, 030).
+- [11-18-2026] (17:51:54) Review fixes: `KillGroupEntity` and `ShowReminderRadius` bound;
+  `InitTimeAxis` refuses fractional points instead of truncating them; `ExecuteGroupLua` holds
+  the host itself, so a target clearing `prev_context` cannot leak its frame; the loaded-only
+  group lookup and the time axis units are recorded as divergences; registering `PLUGIN` in the
+  game is a task of its own.
