@@ -1,6 +1,7 @@
 //! The game server: world tasks, session routing, offline operations.
 
 pub mod config;
+pub mod console;
 pub mod login;
 pub mod preset;
 pub mod proto;
