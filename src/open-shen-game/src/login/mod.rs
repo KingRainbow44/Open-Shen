@@ -145,6 +145,8 @@ struct Attempt {
     /// Cancelled with the reason the session ends; the driver reads it before its commit only.
     closed: CancellationToken,
     reason: Arc<Mutex<Option<CloseReason>>>,
+    /// A kick's reason; read when the player enters, so one after the commit is still honoured.
+    kick: Arc<Mutex<Option<CloseReason>>>,
 }
 
 /// Logins in progress, the online directory, save-wait players and reconnect holds.
@@ -254,11 +256,12 @@ impl LoginService {
         }
     }
 
-    /// Cancels a login of `uid` still before its commit; true when one was.
+    /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
     pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
         let attempts = lock(&self.attempts);
         let mut cancelled = false;
         for attempt in attempts.values().filter(|attempt| attempt.uid == uid) {
+            lock(&attempt.kick).get_or_insert(reason);
             lock(&attempt.reason).get_or_insert(reason);
             attempt.closed.cancel();
             cancelled = true;
@@ -302,6 +305,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         frames,
         closed: CancellationToken::new(),
         reason: Arc::default(),
+        kick: Arc::default(),
     };
     let driven = driver::Attempt {
         env: env.clone(),
@@ -310,6 +314,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         frames: received,
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),
+        kick: attempt.kick.clone(),
     };
     if let Some(stale) = lock(&env.login.attempts).insert(attempt.session.key, attempt) {
         stale.closed.cancel();

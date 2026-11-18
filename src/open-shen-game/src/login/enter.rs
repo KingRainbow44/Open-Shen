@@ -11,9 +11,9 @@ use open_shen_proto::game::{LanguageType, PlayerLoginReq, PlayerLoginRsp};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid, UnixMillis};
 use tracing::debug;
 
-use super::OnlineEntry;
 use super::driver::LoginError;
 use super::language::{ClientLanguage, PlayerCreatedAt};
+use super::{OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle};
 use crate::save::cadence::{self, LastSave};
 use crate::save::{LeaveReason, SaveVersions, leave_world};
@@ -48,6 +48,7 @@ pub(crate) struct LoginInput {
     pub is_new: bool,
     pub envelope: Arc<SaveEnvelope>,
     pub versions: SaveVersions,
+    pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
 }
 
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
@@ -130,10 +131,20 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     Ok(())
 }
 
-/// False when the session closed while the player entered; it is then held like any disconnect.
+/// False when a kick came after the commit, or the session closed while the player entered.
 fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, online: OnlineEntry) -> bool {
-    cx.env().login.locator.insert(input.uid, online);
+    let kicked = {
+        // Under the kick lock: a later kick finds the player in the locator instead.
+        let kick = lock(&input.kick);
+        cx.env().login.locator.insert(input.uid, online);
+        *kick
+    };
     cx.attach(input.uid, input.session.clone());
+    if let Some(reason) = kicked {
+        debug!("{} was kicked while it entered", input.uid.0);
+        leave_world(cx, input.uid, LeaveReason::Kick(reason));
+        return false;
+    }
     let route = Route::InWorld {
         uid: input.uid,
         world: input.world.clone(),

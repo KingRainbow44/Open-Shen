@@ -83,6 +83,7 @@ pub(crate) struct Attempt {
     pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
     pub closed: CancellationToken,
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +123,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         mut frames,
         closed,
         reason,
+        kick,
     } = attempt;
     let uid = opened.uid;
     let config = env.login.config;
@@ -165,6 +167,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         is_new: false,
         envelope: Arc::default(),
         versions: SaveVersions::default(),
+        kick: kick.clone(),
     };
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {
@@ -325,7 +328,7 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
 #[cfg(test)]
 mod tests {
     use open_shen_data::SealedBlob;
-    use open_shen_transport::proto::LoginCommitRsp;
+    use open_shen_transport::proto::{LoadPlayerRsp, LoginCommitRsp};
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -493,6 +496,20 @@ mod tests {
         let (rsp, _) = harness.gate.login_rsp(7).await;
         assert!(!rsp.is_new_player, "the leave's save-wait entry was loaded");
         harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_kick_after_the_commit_makes_the_player_leave_as_it_enters() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let load = harness.dbgate.next_load().await;
+        crate::login::node::kick(&harness.env, Uid(10001), CloseReason::ServerKillClient);
+        load.reply(&LoadPlayerRsp::default()).await.unwrap();
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKillClient);
+        let status = harness.node.next_status().await;
+        assert_eq!(status.presence, PlayerPresence::SAVE_WAIT);
+        assert!(harness.env.login.locator.get(Uid(10001)).is_none());
     }
 
     #[tokio::test(start_paused = true)]
