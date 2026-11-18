@@ -12,8 +12,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
   passed, then the ping timeout.
 - `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
-- `mod.rs`: `leave_world`, `LeaveReason`, `save_now`, `SaveVersions`, the reconnect hold, the
-  `PlayerLogoutReq` handler.
+- `mod.rs`: `leave_world`, `LeaveReason`, `save_now`, `SaveVersions`, `enter_save_wait`, the
+  reconnect hold, the `PlayerLogoutReq` handler.
   - [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
     where it stood and the server log shows a rebind, not a load.
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
@@ -28,7 +28,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
   sending `player.save`.
-- `shutdown.rs`: `flush`: resends backing-off saves at once, waits up to `save_drain_timeout_ms`
+- `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left or refused.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
     in; the chest is opened and its rewards are in the bag.
