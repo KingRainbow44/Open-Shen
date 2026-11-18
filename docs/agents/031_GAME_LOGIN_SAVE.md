@@ -84,7 +84,7 @@ walk; an account ban kicks online sessions.
   it `SaveEnvelope`. This plan uses 021's name.
 - `029_DBGATE`: `LoadPlayerReq`, `LoadBlocksReq`, `SavePlayerReq`, `SaveBlocksReq`,
   `SaveResult`, `ListOfflineOpsReq`, `TrimOfflineOpsReq`.
-- `028_NODE`: `LoginEpoch`, `R.node.login.commit`, `R.node.login.abort`,
+- `028_NODE`: the login epoch, `R.node.login.commit`, `R.node.login.abort`,
   `R.node.player.status` (`PlayerStatusNotify`), `R.node.player.reannounce` (`ReannounceRsp`
   with `conflicting_uids` and `conflicting_homes`), `R.game.{id}.player.kick`,
   `Presence::start(broker, region, endpoints, commands, load, heartbeat_interval)`,
@@ -198,7 +198,7 @@ pub struct PlayerLocator(RwLock<HashMap<Uid, OnlineEntry>>);
 pub struct OnlineEntry {
     pub world: WorldHandle,
     pub session: Option<SessionRef>,   // None while held for reconnect or transferring out
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
     pub account: AccountId,
     pub permissions: PermissionSet,    // from GetAccountRsp, replaced on AccountChangedNotify
 }
@@ -231,6 +231,20 @@ Entering --world.run Err--> PlayerLoginRsp{LOGIN_INIT_FAIL}, close, status Offli
 any      --session closed--> cancel the driver; node abort before Loading, leave after Entering
 any      --login_timeout (30 s)--> as session closed, plus close LoginUnfinished
 ```
+
+The game carries the login epoch as a plain non-zero `u64` (`NonZeroU64`), as the gate does:
+028's `LoginEpoch` lives in the node server crate, which 001 section 3 forbids the game to link.
+
+Until the driver reads `PlayerLoginReq`, a session's frames wait in a queue of 64, the gate's
+parking limit (027), so the request is never dropped behind frames the gate parked; every frame
+of that stage other than the request is then dropped.
+
+The session closing or the login timeout ends the attempt only until its commit. An attempt cut
+off while the commit was being asked may already be committed at node, which then ignores an
+abort, so it publishes a status for its epoch instead (`SaveWait` when the save-wait cache holds
+the player, else `Offline`), or an abort if the player is still in a world here. A kick that
+arrives after the commit is honoured when the player enters: the player is attached, then leaves
+with `Kick(reason)`, so node sees `SaveWait` and `Offline` as for any kick.
 
 The driver is one tokio task per attempt, held in `LoginService` with its `AbortHandle`. A
 per-uid `tokio::sync::Mutex<()>` serialises attempts for one uid on this server: two racing
@@ -273,7 +287,7 @@ current.
 pub(crate) struct LoginInput {
     pub uid: Uid,
     pub session: SessionRef,
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
     pub account: AccountId,
     pub permissions: PermissionSet,
     pub created_at: UnixMillis,          // player_uid.created_at, for 065's global mail filter
@@ -672,9 +686,10 @@ the next cadence instead of being forgotten.
 
 ### Save cadence (`cadence.rs`)
 
-One repeating wall timer per world task, every `check_interval` (10 s, agent). For each present
-player: when `needs_save` is `Dirty` and the last save is older than `save_interval`, save; then the
-ping timeout check above. `save_interval` is 60 s, the official `timer_save_time_interval` (human):
+One repeating wall timer per present player, every `check_interval` (1 s, the official
+`Player::onTimer` period, `MiTimer::startS(1)`): when `needs_save` is `Dirty` and the last save is
+older than `save_interval`, save; then the ping timeout check above. `save_interval` is 60 s, the
+official `timer_save_time_interval` (human):
 the official `Player::onTimer` enqueues a save whenever that much time has passed since the last
 one, and at once when the player is flagged `is_need_save_`. The dirty check only skips writes that
 would store the bytes already saved. `save_now(cx, uid, SaveTrigger)` saves immediately without the
@@ -701,7 +716,7 @@ plus one; the stop path is 033's.
 pub struct SaveWaitCache(Mutex<HashMap<Uid, SaveWaitEntry>>);   // std lock
 
 pub struct SaveWaitEntry {
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
     pub player: Pending,
     pub blocks: BTreeMap<BlockId, Pending>,
     pub versions: SaveVersions,
@@ -739,9 +754,9 @@ and are not sent.
 | When | Message |
 |---|---|
 | attempt starts loading | `R.node.login.commit` |
-| attempt fails before commit, or the session closes first | `R.node.login.abort` |
+| attempt fails before commit, or the session closes before the commit is asked | `R.node.login.abort` |
 | player leaves into save-wait | `PlayerStatusNotify` `SaveWait` |
-| entry fully acknowledged, load failure after commit, foreign write | `PlayerStatusNotify` `Offline` |
+| entry fully acknowledged, load failure after commit, attempt cut off during the commit, foreign write | `PlayerStatusNotify` `Offline` (`SaveWait` when the cache holds the player) |
 | `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session), cache (`SaveWait`) and every home world's `HomeClaim` (033's struct, not 028's enum) as an `AnnouncedHomeBody { owner_uid: owner, home_epoch: epoch }` |
 
 Status updates publish immediately, one `PlayerStatus` each; batching per second is left until
@@ -830,7 +845,7 @@ pub struct LoginSaveConfig {           // [game.login_save]
     pub reconnect_grace_ms: u64,       // 120000, official time_wait_reconnect
     pub ping_timeout_ms: u64,          // 120000, official ping check
     pub transfer_timeout_ms: u64,      // 30000
-    pub check_interval_ms: u64,        // 10000
+    pub check_interval_ms: u64,        // 1000, official Player::onTimer period
     pub save_interval_ms: u64,         // 60000, official timer_save_time_interval
     pub home_save_interval_ms: u64,    // 300000, official home_timer_save_time_interval
     pub retry_base_ms: u64,            // 1000
@@ -847,7 +862,7 @@ pub struct LoginSaveConfig {           // [game.login_save]
 #[derive(Debug, thiserror::Error)]
 pub enum LoginError {
     #[error("login superseded by epoch {0:?}")]
-    Superseded(Option<LoginEpoch>),
+    Superseded(Option<NonZeroU64>),
     #[error("dbgate: {0}")]
     Load(#[from] BrokerError),
     #[error("save: {0}")]
@@ -1066,7 +1081,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Tasks
 
-- [ ] 020 additions: `LoginRank`, `Registrar::login_notify`, `Registry::run_login_burst`,
+- [x] 020 additions: `LoginRank`, `Registrar::login_notify`, `Registry::run_login_burst`,
   `Outbox::truncate`, each with its test; 021's
   `persist::mark_dirty` with its test. Note them in those plans' progress sections.
 - [x] 030 changes: `RuntimeEnv` fields, `WorldCx::env`, `runtime::defer`, present-player counting
@@ -1076,7 +1091,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [x] `save/queue.rs`: saver task over the in-process broker with a fake dbgate service.
 - [x] `login/burst.rs` rank constants and the burst order tests.
 - [ ] `login/enter.rs`: the ordering tests with test plugins, then `enter_world` and `rebind`.
-- [x] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
+- [ ] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
   driver, `on_session_open`, `on_frame`, `on_session_closed`.
 - [x] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
 - [ ] `save/cadence.rs` and `RequestSave`; `login/account.rs` and kicks.
@@ -1101,7 +1116,17 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Open questions
 
-None.
+1. What happens to a save-wait player whose leave save dbgate refused (`SaveEvent::Failed`, a
+   `REJECTED` blob or one too large to seal)? Nothing acknowledges the entry, so node keeps the
+   player `SaveWait` on this game. Recommended: keep the entry, so a relogin here loads the state
+   the player left with and saves again from it, and report it at shutdown as lost (built).
+   Alternative: drop the entry with an `error!` and publish `Offline`, losing that progress at once
+   but letting any game load the older row.
+2. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
+   `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
+   the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
+   keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
+   reserved fields with the plan's defaults.
 
 ## Progress
 
@@ -1144,3 +1169,25 @@ None.
   The tests named for those parts are not written; `a_blob_sealed_for_another_uid_refuses_the_login`
   cannot be, since the envelope carries no uid (015). In-game checks recorded unticked in
   `login/INDEX.md` and `save/INDEX.md`; none run.
+- [11-18-2026] (01:39:01) Review fixes (agent picks within the findings): the game carries the epoch
+  as a plain `NonZeroU64` and no longer links the node crate (001 section 3; 028 notes it); the
+  save-wait entry goes after a login only at the loaded version; a session is routed into a world
+  only while it owns its key; a rebind that meets a stopping world waits for `WorldHandle::finished`
+  before it loads, and a leave removes only its own world's locator entry; the shutdown drain
+  resends backing-off saves at once; a kick after the commit makes the player leave as it enters; a
+  rebind drops the old `LastPing`; `check_interval_ms` is 1000, the official `Player::onTimer`
+  period; a commit cut off in flight publishes a status instead of an abort; the failed login's
+  save-wait epoch moves in one step; a refused last save is reported as lost at shutdown; a failed
+  extract keeps the player in save-wait while an earlier save is queued; a queued grace expiry ends
+  only its own hold; the re-announce lists each uid once and includes committed logins still
+  loading; a world dying outside its guard drops its locator entries;
+  `PlayerLoginRsp.player_data_version` is set; a save task that panics is retried; 64 login frames
+  are held, the gate's parking limit (027). Tests added:
+  `a_future_part_version_refuses_the_login_and_writes_nothing`,
+  `a_failed_restore_leaves_no_player_and_no_session`, `packets_pushed_before_the_burst_are_dropped`,
+  `the_login_response_is_the_last_packet_of_the_batch` and
+  `the_player_carries_its_creation_time_and_client_language`. The driver task is unticked: its block
+  page, account ban and foreign uid tests wait on 046, 023 and 015's open question 1. A non-`SUCC`
+  save retcode stays a retry, since 029 answers every handled save `SUCC` and puts refusals in
+  `SaveResult::REJECTED` or `FailStatus::BadRequest`, both already permanent. The 020 additions and
+  021's `mark_dirty` are now noted in those plans.
