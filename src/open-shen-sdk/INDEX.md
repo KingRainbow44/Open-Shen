@@ -45,8 +45,9 @@ and the registration page.
   stored SHA-256), `TokenTtl`, `IssuedToken`.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
-- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit), the
-  `G.sdk.account.changed` and `G.sdk.setting.changed` publishes, `retcode` and `AccountInfo`.
+- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit, at most 32
+  at once), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained at
+  shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`), `load_config` and its checks (it also takes `[crypto] keys_dir`
   and `[broker] heartbeat_interval_ms`), `load_password_key`.
@@ -71,4 +72,5 @@ and the registration page.
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
-- `tests/start.rs`: `start` registering with each region's node, `/healthz` only under `run`.
+- `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping
+  it, `/healthz` only under `run`.

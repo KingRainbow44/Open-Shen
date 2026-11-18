@@ -410,7 +410,7 @@ pub struct Accounts {
     ttl: TokenTtl,                              // session, combo and authkey
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
-    changed: broadcast::Sender<(AccountRow, AccountChange)>,  // published on G.sdk.account.changed
+    changed: Arc<Mutex<Option<mpsc::UnboundedSender<(AccountRow, AccountChange)>>>>,  // changes()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -823,9 +823,11 @@ message ListAuditRsp {
 }
 ```
 
-Failure mapping: a request that does not decode is answered by the broker (`BAD_REQUEST`); an
-`AccountError::Store` is `Request::fail(FailStatus::Internal, ..)`; every other error is an OK
-reply with the retcode in the table, and text only in a `reason` field (011, human):
+Failure mapping: a request that does not decode is answered by the broker (`BAD_REQUEST`), and
+so are a `GetAccountReq` without a key and an `AppendAuditReq` without an entry; an
+`AccountError::Store` or `Hash` is `Request::fail(FailStatus::Internal, ..)` with a fixed text,
+the detail only in sdk's log; every other error is an OK reply with the retcode in the table, and
+text only in a `reason` field (011, human):
 
 | Error | Retcode |
 |---|---|
@@ -857,13 +859,17 @@ pub struct Settings { store: Store }
 
 impl Settings {
     pub async fn list(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
-    /// `None` deletes; `Some` must parse as JSON and be at most 16 KiB.
-    pub async fn put(&self, key: &SettingKey, value: Option<&str>, by: &str, now: UnixMillis)
-        -> Result<Option<SettingRow>, SettingError>;
+    /// `value` must parse as JSON and be at most 16 KiB.
+    pub async fn put(&self, key: &SettingKey, value: &str, by: &str, now: UnixMillis)
+        -> Result<SettingRow, SettingError>;
+    /// `false` when no such setting was stored.
+    pub async fn delete(&self, key: &SettingKey) -> Result<bool, DataError>;
 }
 ```
 
-Every successful put publishes `SettingChangedNotify` on `G.sdk.setting.changed`. The only key
+Every successful put, and every delete that removed a setting, publishes `SettingChangedNotify` on
+`G.sdk.setting.changed`; puts are serialised from commit to publish, so the last notify for a key
+carries its stored value. The only key
 family defined today is `maintenance/<region>` (`025_DISPATCH`: the value is its stop-server
 window; the admin maintenance command writes it, 035).
 
@@ -880,7 +886,9 @@ impl Audit {
 ```
 
 The admin router writes one row per operation, chat and console commands included (035); sdk only
-stores them. `G.sdk.audit.list` maps `ListAuditReq` onto 014's `AuditFilter`: a 0 `since_ms`,
+stores them, with `caller` as the router wrote it, and stamps an `at_ms` of 0 or past its own clock
+with the time it stores the row. `G.sdk.audit.list` maps `ListAuditReq` onto 014's
+`AuditFilter`: a 0 `since_ms`,
 `until_ms` or `target_uid` and an empty `caller` become `None`, and `limit` is clamped (0 becomes
 100, at most 1000) before `list` is called. `sweep.rs` deletes rows older than `audit_keep_days` every hour.
 
@@ -1230,6 +1238,14 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
   `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
   bans through the store (a ban racing a combo issue). Keep that, or change the design?
+- Should sdk refuse a `G.sdk.*` rpc from a service kind outside 011's caller column? Recommended:
+  yes, answer `FailStatus::BadRequest` naming the kind, as dbgate does, so a game cannot ban,
+  create accounts or write the audit. Alternative: trust every broker peer, as built today, and
+  leave the guard to the broker's credentials (038).
+- How many `G.sdk.*` rpcs may sdk answer at once? Built: a constant 32 across every subject
+  (`MAX_IN_FLIGHT`), past which requests wait in the broker queue. Recommended: keep the constant.
+  Alternative: an `sdk.max_requests_in_flight` key, or the database pool size, which 014 does not
+  expose.
 
 ## Progress
 
@@ -1356,3 +1372,26 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - Not built: a paused-clock test of `run_sweep`, for the reason in the 11-16-2026 entry (sqlx's
   acquire timeout fires under auto-advance), so the sweep task stays open; the open question's
   test; caller kind checks on the rpcs, which 011's table lists but this plan does not ask for.
+- [11-18-2026] (01:46:01) Review fixes. Account changes go through an unbounded `mpsc` taken by
+  `Accounts::changes` (a later call takes them over) in place of the 1024-slot `broadcast`, so a
+  replace over 1024 accounts publishes every change
+  (`a_bulk_replace_over_1024_accounts_publishes_every_change` saw the publisher lag first). `serve`
+  returns a future that publishes until every listener has ended, then drains what their last rpcs
+  queued, and publishes each account as read at publish time, so the last notify carries the
+  committed row; a listener ending before shutdown cancels `shutdown` and ends it with
+  `ListenerEnded`. A superseded presence cancels `shutdown` before returning, so `serve_http` drains
+  the listeners instead of aborting them; `run` hands `start` a child token. At most 32 rpcs run at
+  once (open question). Setting puts hold one lock from commit to publish; a delete of a missing key
+  publishes nothing (`Settings::delete` returns whether a row went). `AccountInfo` sends an expired
+  ban as 0 with no reason. `GetAccountReq` without a key and `AppendAuditReq` without an entry
+  answer `BAD_REQUEST`; an audit `at_ms` of 0 or in the future is stamped now. `AccountError::Hash`
+  is internal, and an internal failure answers `sdk internal error` with the detail only logged.
+  `[broker] heartbeat_interval_ms = 0` fails to load. A missing password key under `rsa_or_plain`
+  warns. Tests seen failing first, on the old code or `todo!()`: the bulk replace, the drain and
+  re-read unit test, no-key and no-entry bad requests, the audit stamp, the missing-setting delete,
+  the internal text, the expired ban, the hash retcode, the zero heartbeat and the superseded drain.
+  `a_banned_account_is_refused_an_authkey_with_account_freeze` covers `ACCOUNT_FREEZE` over the
+  broker without the open question's path and passed on arrival. The settings ordering lock, the
+  in-flight bound and the early listener end have no test (neither interleaving nor a closed
+  `Service` can be forced from a test). The audit retention sweep test lives in `tests/audit.rs`.
+  Full gate run on the whole workspace: fmt, clippy and test passed.
