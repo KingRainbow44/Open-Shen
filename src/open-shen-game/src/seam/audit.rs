@@ -494,7 +494,8 @@ mod tests {
         let url = stub(None).await;
         let started = tokio::time::Instant::now();
         assert_eq!(born_from(&url).await, None);
-        assert!(started.elapsed() >= Duration::from_secs(5));
+        let elapsed = started.elapsed();
+        assert!(elapsed >= Duration::from_secs(5) && elapsed < Duration::from_secs(6));
     }
 
     #[tokio::test]
