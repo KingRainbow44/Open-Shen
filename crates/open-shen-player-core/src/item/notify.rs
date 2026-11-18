@@ -79,7 +79,7 @@ pub(super) fn queue_change(world: &mut World, player: Entity, entity: Entity) {
     }
 }
 
-/// Regen and resin purchases add resin directly in official code, so they show no hint.
+/// No hint for regen and resin purchases; a transform result also joins its id in `item_list`.
 pub(super) fn queue_hint(
     world: &mut World,
     player: Entity,
@@ -89,24 +89,43 @@ pub(super) fn queue_hint(
     if reason == ActionReason::AUTO_RECOVER || reason == ActionReason::BUY_RESIN {
         return;
     }
-    let item_list = obtained
-        .iter()
-        .map(|item| ItemHint {
-            item_id: item.item_id.0,
-            count: item.count,
-            is_new: item.new,
-            guid: item.guid.map_or(0, |guid| guid.0),
-            ..Default::default()
-        })
-        .collect();
+    let (transformed, kept): (Vec<_>, Vec<_>) =
+        obtained.iter().partition(|item| item.by_overflow_transform);
+    let mut item_list: Vec<ItemHint> = kept.into_iter().map(item_hint).collect();
+    let mut overflow_transformed_item_list = Vec::new();
+    for item in transformed {
+        let hint = ItemHint {
+            is_new: false,
+            ..item_hint(item)
+        };
+        match item_list
+            .iter_mut()
+            .find(|kept| kept.item_id == hint.item_id)
+        {
+            Some(kept) => kept.count = kept.count.saturating_add(hint.count),
+            None => item_list.push(hint.clone()),
+        }
+        overflow_transformed_item_list.push(hint);
+    }
     let hint = ItemAddHintNotify {
         item_list,
+        overflow_transformed_item_list,
         reason: reason.0 as u32,
         ..Default::default()
     };
     let mut player = world.entity_mut(player);
     let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
     batch.hints.push(hint);
+}
+
+fn item_hint(item: &ObtainedItem) -> ItemHint {
+    ItemHint {
+        item_id: item.item_id.0,
+        count: item.count,
+        is_new: item.new,
+        guid: item.guid.map_or(0, |guid| guid.0),
+        ..Default::default()
+    }
 }
 
 /// React system, after the prop flush: one store change per player per round, then the hints.
@@ -169,10 +188,12 @@ mod tests {
     use open_shen_types::{ItemCount, ItemId};
 
     use super::*;
+    use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness};
     use crate::item::{EquipInit, grant_equipment};
 
     const MORA: ItemId = ItemId(202);
+    const ADVENTURE_EXP: ItemId = ItemId(102);
 
     fn grant(harness: &mut Harness, item_id: open_shen_types::ItemId) -> Entity {
         let player = harness.player;
@@ -329,6 +350,48 @@ mod tests {
             .collect();
         let reasons = [ActionReason::GADGET_INTERACT, ActionReason::QUEST_REWARD];
         assert_eq!(hints, reasons.map(|reason| reason.0 as u32));
+    }
+
+    fn hint_after(harness: &mut Harness, list: &[(ItemId, u32)]) -> ItemAddHintNotify {
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 60);
+        harness.settle();
+        harness.sent();
+        give(harness, list, ActionReason::GADGET_INTERACT);
+        harness.settle();
+        let hint = harness
+            .sent()
+            .into_iter()
+            .find(|packet| packet.kind() == MessageKind::ItemAddHintNotify)
+            .unwrap();
+        ItemAddHintNotify::try_from(hint).unwrap()
+    }
+
+    fn hinted(hints: &[ItemHint]) -> Vec<(u32, u32, bool)> {
+        hints
+            .iter()
+            .map(|hint| (hint.item_id, hint.count, hint.is_new))
+            .collect()
+    }
+
+    #[test]
+    fn an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list() {
+        let mut harness = Harness::spawned();
+        let batch = [(MORA, 5), (ADVENTURE_EXP, 100), (DULL_BLADE, 1)];
+        let hint = hint_after(&mut harness, &batch);
+        let items = [(MORA.0, 1_005, true), (DULL_BLADE.0, 1, true)];
+        assert_eq!(hinted(&hint.item_list), items);
+        let transformed = [(MORA.0, 1_000, false)];
+        assert_eq!(hinted(&hint.overflow_transformed_item_list), transformed);
+    }
+
+    #[test]
+    fn a_transformed_item_alone_is_appended_to_the_item_list_as_not_new() {
+        let mut harness = Harness::spawned();
+        let hint = hint_after(&mut harness, &[(ADVENTURE_EXP, 100)]);
+        let transformed = [(MORA.0, 1_000, false)];
+        assert_eq!(hinted(&hint.item_list), transformed);
+        assert_eq!(hinted(&hint.overflow_transformed_item_list), transformed);
     }
 
     #[test]

@@ -14,7 +14,10 @@ paying, bag limits, the store notifies and the items save part.
   `Spawned` hook runs.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
-  `StoreItemChangeNotify` goes out at once.
+  `StoreItemChangeNotify` goes out at once. Adventure exp goes to 054's `add_exp`, and its
+  overflow transform is granted in the same grant.
+  - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
+    by 1000 and the pickup popup lists it as converted.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
   - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
@@ -35,7 +38,8 @@ paying, bag limits, the store notifies and the items save part.
   `ActionReason` re-export and the `BagLimits` world default.
 - `notify.rs`: `item_proto`, `notify_all` (`StoreWeightLimitNotify` from `BagLimits`,
   `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the `flush_store` react
-  system (`StoreItemChangeNotify`, then one `ItemAddHintNotify` per grant).
+  system (`StoreItemChangeNotify`, then one `ItemAddHintNotify` per grant, overflow transform
+  results in their own list too).
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.

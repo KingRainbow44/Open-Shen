@@ -538,9 +538,11 @@ Algorithm of `add_exp`:
    `ActionReasonType`, agent); a gain that crosses the max loses its spill
    unconverted, as the official code does. The conversion is `overflow_items` over the
    `OverflowTransformExcelConfigData` row of item 102 (7.2: base count 1, 10 Mora per exp),
-   granted through 055 `item::grant` with `ActionReason::OVERFLOW_TRANSFORM` marked as a
-   transform result, and listed in `ItemAddHintNotify.overflow_transformed_item_list` by 055.
-   `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it);
+   granted by 055's `item::grant` inside the grant that carried item 102, with
+   `ActionReason::OVERFLOW_TRANSFORM` and marked `by_overflow_transform`, and listed in
+   `ItemAddHintNotify.overflow_transformed_item_list` by 055. `add_exp` itself grants nothing.
+   `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it),
+   0 when the level table lacks the player's level and nothing is stored;
    `converted` is the transform grant. `overflow_items` converts nothing, with a warning, for a
    row whose base count is 0, and saturates a count past `u32::MAX` (agent).
 5. Each level gained sets `PlayerLevel`, rebuilds `PlayerCard`, emits
@@ -1355,3 +1357,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `test_pack()` lacks avatar tables, so 3 of its `seam::routes` tests panic on the new `Login`
   hook; that one-line fixture is outside this slice and still open. The rank 20 in-game check
   waits for 055 to route item 102 to `add_exp`.
+- [11-18-2026] (17:14:33) From 055 (`feat/player-core-item-wiring`): 055's `grant` routes item
+  102 to `add_exp` with the grant's reason and grants `ExpOutcome.converted` in the same grant, so
+  the rank 20 in-game check no longer waits on 055. Still not built: `resin::on_changed`, which
+  055's resin grant and pay would call.
