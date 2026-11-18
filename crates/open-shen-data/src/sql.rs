@@ -6,6 +6,7 @@ use std::num::NonZeroU64;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::{Migrate, Migrator};
 use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type};
+use tracing::warn;
 
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -665,34 +666,43 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let uid: i64 = row.try_get(0)?;
-            let mut purge = self.pool.begin().await?;
-            for statement in [MARK_PURGED, TRIM_OFFLINE_OPS] {
-                sqlx::query(statement)
-                    .bind(uid)
-                    .bind(i64::MAX)
-                    .execute(&mut *purge)
-                    .await?;
+            // Due rows come oldest first: one uid that always fails would block every later one.
+            match self.purge_player(uid, now).await {
+                Ok(true) => purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?)),
+                Ok(false) => {}
+                Err(error) => warn!("purge of uid {uid} failed, retried next run: {error}"),
             }
-            for statement in DELETE_PLAYER_DATA {
-                sqlx::query(statement)
-                    .bind(uid)
-                    .execute(&mut *purge)
-                    .await?;
-            }
-            let finished = sqlx::query(FINISH_PLAYER_PURGE)
-                .bind(uid)
-                .bind(sql_millis(now))
-                .fetch_optional(&mut *purge)
-                .await?;
-            // A reactivate or another instance's purge got there first: undo every delete.
-            if finished.is_none() {
-                purge.rollback().await?;
-                continue;
-            }
-            purge.commit().await?;
-            purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?));
         }
         Ok(purged)
+    }
+
+    async fn purge_player(&self, uid: i64, now: UnixMillis) -> Result<bool, DataError> {
+        let mut purge = self.pool.begin().await?;
+        for statement in [MARK_PURGED, TRIM_OFFLINE_OPS] {
+            sqlx::query(statement)
+                .bind(uid)
+                .bind(i64::MAX)
+                .execute(&mut *purge)
+                .await?;
+        }
+        for statement in DELETE_PLAYER_DATA {
+            sqlx::query(statement)
+                .bind(uid)
+                .execute(&mut *purge)
+                .await?;
+        }
+        let finished = sqlx::query(FINISH_PLAYER_PURGE)
+            .bind(uid)
+            .bind(sql_millis(now))
+            .fetch_optional(&mut *purge)
+            .await?;
+        // A reactivate or another instance's purge got there first: undo every delete.
+        if finished.is_none() {
+            purge.rollback().await?;
+            return Ok(false);
+        }
+        purge.commit().await?;
+        Ok(true)
     }
 
     pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError> {

@@ -334,7 +334,7 @@ suite!(
         a_lower_trim_never_lowers_the_trim_mark,
         a_purge_never_deletes_an_op_appended_after_its_mark,
         purging_a_player_raises_its_trim_mark_past_every_op,
-        a_purge_that_fails_midway_leaves_the_player_whole_for_the_rerun,
+        a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest,
         a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
@@ -1613,11 +1613,27 @@ async fn assert_player_data_kept(store: &Store, uid: Uid) {
     assert_eq!(wishes.len(), 1);
 }
 
-async fn a_purge_that_fails_midway_leaves_the_player_whole_for_the_rerun(db: &TestDb) {
+async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db: &TestDb) {
     let store = db.store().await;
     let uid = deleted_player_with_data(&store).await;
+    let later = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .save_player(&player(later, 1, "later", "x"), UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .mark_player_deleted(later, UnixMillis(10), UnixMillis(150))
+        .await
+        .unwrap();
     on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES).await;
-    assert!(store.purge_due_players(UnixMillis(200)).await.is_err());
+    assert_eq!(
+        store.purge_due_players(UnixMillis(200)).await.unwrap(),
+        [later]
+    );
+    assert!(store.load_player(later).await.unwrap().is_none());
 
     assert_player_data_kept(&store, uid).await;
     let row = store.uid_row(uid).await.unwrap().unwrap();
