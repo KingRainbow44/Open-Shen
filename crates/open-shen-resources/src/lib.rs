@@ -40,6 +40,6 @@ pub use json::{Presence, read_dir, read_json, read_rows};
 pub use load::ResourcePack;
 pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
-pub use pack::PackDir;
+pub use pack::{PackDir, SceneMetaScript};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};
