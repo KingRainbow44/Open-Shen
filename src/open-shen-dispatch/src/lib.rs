@@ -89,7 +89,9 @@ impl Shared {
     fn new(state: DispatchState) -> Self {
         let per_minute = NonZeroU32::new(state.config.cur_region_limit_per_minute);
         let in_flight = usize::try_from(state.config.cur_region_max_in_flight)
-            .map_or(Semaphore::MAX_PERMITS, |cap| cap.min(Semaphore::MAX_PERMITS));
+            .map_or(Semaphore::MAX_PERMITS, |cap| {
+                cap.min(Semaphore::MAX_PERMITS)
+            });
         Self {
             cur_region_limiter: per_minute
                 .map(|limit| AddressLimiter::new(limit, Duration::from_secs(60))),
