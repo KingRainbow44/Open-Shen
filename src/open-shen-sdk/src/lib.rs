@@ -1,6 +1,7 @@
 //! The sdk server: accounts, tokens and the client-facing HTTP endpoints.
 
 pub mod accounts;
+pub mod audit;
 pub mod broker;
 pub mod config;
 pub mod http;
