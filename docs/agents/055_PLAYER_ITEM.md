@@ -744,8 +744,9 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
   `maxUseCount`, `useTarget`, `itemUse[] { useOp, useParam[] }`, `useOnGain`, `useLevel`,
   `cdTime`, `cdGroup`, `destroyRule`, `rankLevel`, `noFirstGetHint`. Enums `ItemUseOp`,
   `ItemUseTarget`, `MaterialType`, `DestroyRule` with `Unknown`.
-- `WeaponExcelConfigData`: `id`, `rankLevel`, `weaponBaseExp`, `weaponPromoteId`, `skillAffix`,
-  `awakenCosts`, `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
+- `WeaponExcelConfigData`: `id`, `rankLevel` (017's `WeaponRow.rank_level`, which 024 adds; this
+  plan only reads it), `weaponBaseExp`, `weaponPromoteId`, `skillAffix`, `awakenCosts`,
+  `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
 - `WeaponLevelExcelConfigData` (`requiredExps` by rank), `WeaponPromoteExcelConfigData`
   (`costItems`, `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
 - `ReliquaryExcelConfigData` (4,352 rows): `rankLevel`, `mainPropDepotId`, `appendPropDepotId`,
@@ -946,3 +947,5 @@ None.
   `tribal` applies them.
 - [11-17-2026] (22:14:11) Review fix: `classify` reads the tribe exp ids from the
   `TribalReputation` rows' `virtualItemId`, as 069 treats them, instead of a fixed 319 to 324.
+- [11-17-2026] (23:53:49) Follow-up: `WeaponRow.rank_level` (`rankLevel`) is 024's to add to
+  017; this plan only reads it.
