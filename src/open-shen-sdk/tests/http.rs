@@ -10,7 +10,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_crypto::PasswordKey;
-use open_shen_data::{BAN_PERMANENT, Store, TokenKind, TokenRow};
+use open_shen_data::{Store, TokenKind, TokenRow};
 use open_shen_sdk::accounts::{Accounts, BanUntil, CreateAccount, NewAccountSource, TokenSecret};
 use open_shen_sdk::config::load_password_key;
 use open_shen_sdk::http::{SdkState, router};
@@ -432,7 +432,7 @@ async fn a_throttled_login_answers_with_the_retry_message() {
 }
 
 #[tokio::test]
-async fn shield_login_for_a_banned_account_answers_minus_201() {
+async fn password_logins_for_a_banned_account_succeed() {
     let harness = harness("").await;
     let id = harness.create("traveler").await;
     let now = UnixMillis::now();
@@ -442,11 +442,9 @@ async fn shield_login_for_a_banned_account_answers_minus_201() {
         .await
         .unwrap();
     let answer = harness.shield_login("traveler", PASSWORD).await;
-    assert_eq!(retcode(&answer), -201);
-    assert_eq!(
-        answer["message"],
-        "This account is banned forever: cheating"
-    );
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let answer = harness.passport_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
 }
 
 #[tokio::test]
@@ -500,7 +498,7 @@ async fn granter_login_for_a_guest_answers_fail() {
 }
 
 #[tokio::test]
-async fn granter_login_for_a_banned_account_answers_minus_201_with_the_reason() {
+async fn granter_login_for_a_banned_account_returns_a_combo_token() {
     let harness = harness("").await;
     let id = harness.create("traveler").await;
     let login = harness.shield_login("traveler", PASSWORD).await;
@@ -508,15 +506,14 @@ async fn granter_login_for_a_banned_account_answers_minus_201_with_the_reason() 
         .as_str()
         .unwrap()
         .to_owned();
-    // Straight to the store: `Accounts::ban` revokes the session the combo login presents.
     harness
-        .store
-        .set_account_ban(id, Some(BAN_PERMANENT), "botting")
+        .accounts
+        .ban(id, BanUntil::Permanent, "botting", UnixMillis::now())
         .await
         .unwrap();
     let answer = harness.granter_login(&id.0.to_string(), &token).await;
-    assert_eq!(retcode(&answer), -201);
-    assert_eq!(answer["message"], "This account is banned forever: botting");
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    assert_eq!(answer["data"]["combo_token"].as_str().unwrap().len(), 32);
 }
 
 #[tokio::test]

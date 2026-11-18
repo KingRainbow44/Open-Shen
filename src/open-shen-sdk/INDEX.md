@@ -29,13 +29,14 @@ and the registration page.
     15 minutes have passed.
   - [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world,
     then send a permission-gated chat command; it runs without a relog.
-  - [ ] **In-game:** ban an account through the admin CLI, then log in with it; the client shows
-    the account frozen message and stays on the login screen.
+  - [ ] **In-game:** ban an account through the admin CLI with a reason, then log in with it; the
+    account login passes, and entering from the door screen gets the gate's `BLACK_UID`, so the
+    client shows its black-uid prompt with the ban's end date and reason.
   - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door
     screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its
-    black-uid prompt with no end date or reason, since the ban revoked that combo token.
+    black-uid prompt with the ban's end date and reason.
   - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
-    disconnected within a second and cannot log in again.
+    disconnected within a second, and the next connection stops at the black-uid prompt.
   - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate
     it and log in; the avatar spawns where it stood.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
@@ -95,8 +96,8 @@ and the registration page.
   - [ ] **In-game:** restart the client; it logs in through the cached token without the password
     screen. Record from the debug log whether the client sent a numeric `mid`, and whether it
     read the `token` or the `tokens` value.
-  - [ ] **In-game:** log in with a banned account; the client shows a dialog with the ban reason
-    and stays on the login screen.
+  - [ ] **In-game:** log in with a banned account; the login passes with no ban dialog and the
+    client reaches the door screen.
 - `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
   `rsa_key_xml`, `patch_config_body`.
   - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key

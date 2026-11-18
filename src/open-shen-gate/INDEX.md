@@ -83,11 +83,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
     database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
     returns to the title screen.
-  - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-    login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
-    from the gate and shows the black-uid prompt with no end date or reason, since the ban
-    revoked that token; both stay on the title screen. Record what the prompt shows for an end
-    time of 0.
+  - [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in;
+    the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid
+    prompt with the ban's end date and reason, then stays on the title screen.
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.

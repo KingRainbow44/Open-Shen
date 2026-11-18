@@ -110,9 +110,6 @@ pub enum AccountError {
     TokenRejected,
     #[error("account is banned until {until:?}")]
     Banned { until: BanUntil, reason: String },
-    /// A ban told to a caller holding no live token, so its end and reason stay hidden.
-    #[error("account is banned")]
-    BannedUnproven,
     #[error("account is deleted")]
     Deleted,
     #[error("the ban's end has already passed")]
@@ -224,7 +221,7 @@ impl Accounts {
             self.check_password(&account, password, address, now)
                 .await?;
         }
-        check_active(&account, now)?;
+        check_not_deleted(&account)?;
         let session = self
             .issue(account.id, TokenKind::Session, self.ttl.session, now)
             .await?;
@@ -247,7 +244,7 @@ impl Accounts {
             return Err(AccountError::TokenRejected);
         }
         let row = self.get(AccountKey::Id(account)).await?;
-        check_active(&row, now)?;
+        check_not_deleted(&row)?;
         Ok(row)
     }
 
@@ -280,10 +277,7 @@ impl Accounts {
         combo: &str,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        let token = match self.live_token(TokenKind::Combo, combo, now).await {
-            Err(AccountError::TokenRejected) => return Err(self.combo_refusal(account, now).await),
-            token => token?,
-        };
+        let token = self.live_token(TokenKind::Combo, combo, now).await?;
         if token.account_id != account {
             return Err(AccountError::TokenRejected);
         }
@@ -411,11 +405,13 @@ impl Accounts {
         self.store
             .set_account_ban(account, Some(until.stored()), reason)
             .await?;
-        // The ban is written, so games must still kick even when revoking failed.
-        let revoked = self.revoke_tokens(account).await;
+        // Logins and combo tokens survive a ban; the gate refuses the combo instead.
+        let revoked = self.store.delete_tokens(account, TokenKind::Authkey).await;
         let row = self.get(AccountKey::Id(account)).await?;
+        // The ban is written, so games must still kick even when revoking failed.
         self.notify(&row, AccountChange::Banned, now);
-        revoked.map(|()| row)
+        revoked?;
+        Ok(row)
     }
 
     /// Publishes nothing: no game has to act on an unban.
@@ -549,7 +545,7 @@ impl Accounts {
         }
     }
 
-    /// Runs before the standing check, so a wrong guess learns nothing about a ban.
+    /// Runs before the standing check, so a wrong guess learns nothing about a delete.
     async fn check_password(
         &self,
         account: &AccountRow,
@@ -584,19 +580,6 @@ impl Accounts {
             .ok_or(AccountError::TokenRejected)
     }
 
-    /// `ban` and `delete` revoke the combo, so a bad one answers 21 or 12 at the gate.
-    async fn combo_refusal(&self, account: AccountId, now: UnixMillis) -> AccountError {
-        match self.store.account_by_id(account).await {
-            Ok(Some(row)) => check_active(&row, now).err().map(|refused| match refused {
-                AccountError::Banned { .. } => AccountError::BannedUnproven,
-                refused => refused,
-            }),
-            Ok(None) => None,
-            Err(error) => Some(error.into()),
-        }
-        .unwrap_or(AccountError::TokenRejected)
-    }
-
     async fn issue(
         &self,
         account: AccountId,
@@ -617,12 +600,16 @@ impl Accounts {
         Ok(IssuedToken { secret, expires_at })
     }
 
-    /// Re-checks standing after the insert, so a ban that revoked just before cannot miss it.
+    /// Re-checks standing after the insert, so a delete or ban that revoked first cannot miss it.
     async fn insert_token(&self, token: &TokenRow, now: UnixMillis) -> Result<(), AccountError> {
         self.store.insert_token(token).await?;
         let row = self.get(AccountKey::Id(token.account_id)).await?;
-        if let Err(refused) = check_active(&row, now) {
-            self.revoke_tokens(row.id).await?;
+        let admitted = match token.kind {
+            TokenKind::Authkey => check_active(&row, now),
+            TokenKind::Session | TokenKind::Combo => check_not_deleted(&row),
+        };
+        if let Err(refused) = admitted {
+            self.store.delete_tokens(row.id, token.kind).await?;
             return Err(refused);
         }
         Ok(())
@@ -658,6 +645,14 @@ fn throttled(target: impl Display, retry_after_secs: u64) -> AccountError {
         info!("throttled a login {target} ({count} so far)");
     }
     AccountError::Throttled { retry_after_secs }
+}
+
+/// A banned account still logs in; the gate refuses its combo at the game server connection.
+fn check_not_deleted(row: &AccountRow) -> Result<(), AccountError> {
+    match row.deleted_at {
+        Some(_) => Err(AccountError::Deleted),
+        None => Ok(()),
+    }
 }
 
 fn check_active(row: &AccountRow, now: UnixMillis) -> Result<(), AccountError> {

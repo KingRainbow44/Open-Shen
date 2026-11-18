@@ -100,7 +100,7 @@ impl ApiRetcode {
                 Self::AccountNotFound
             }
             AccountError::TokenRejected => Self::SessionKeyError,
-            AccountError::Banned { .. } | AccountError::BannedUnproven => Self::AccountBanned,
+            AccountError::Banned { .. } => Self::AccountBanned,
             _ => Self::SystemError,
         }
     }
