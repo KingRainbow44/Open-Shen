@@ -1079,7 +1079,7 @@ mod tests {
     }
 
     #[test]
-    fn push_longer_than_the_mtu_counts_as_push_too_long_with_the_cap_on() {
+    fn push_longer_than_the_mss_counts_as_push_too_long_with_the_cap_on() {
         let mut harness = Harness::with(KcpConfig {
             cap_push_length: true,
             ..KcpConfig::default()
@@ -1097,7 +1097,7 @@ mod tests {
             una: 0,
         };
         let mut datagram = sent(&mut client, b"hello").remove(0);
-        header.encode(HeaderForm::Checked, &[0; 1201], &mut datagram);
+        header.encode(HeaderForm::Checked, &[0; 1169], &mut datagram);
         harness.deliver(10, A, &[datagram]);
         assert_eq!(harness.rejected(Rejection::PushTooLong), 1);
         assert_eq!(harness.rejected(Rejection::BadLength), 0);

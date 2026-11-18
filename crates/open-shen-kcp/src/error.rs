@@ -23,7 +23,7 @@ pub enum Rejection {
     CheckCode, // a push with a wrong non-zero check word, skipped alone
     UnsupportedCmd,
     OutsideWindow, // a push at or past `rcv_nxt + receive_window`, skipped alone
-    PushTooLong,   // a push over `mtu` with `cap_push_length` on, skipped alone
+    PushTooLong,   // a push over the mss with `cap_push_length` on, skipped alone
 }
 
 impl Rejection {
