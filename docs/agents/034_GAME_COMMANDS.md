@@ -194,7 +194,7 @@ its target's world (agent).
 pub struct CommandRegistry { specs: Vec<CommandSpec>, by_name: HashMap<&'static str, usize> }
 impl CommandRegistry {
     pub fn get(&self, name: &str) -> Option<&CommandSpec>;          // name or alias, any case
-    pub fn custom(&self, name: &str) -> Option<CustomExec>;
+    pub fn custom(&self, name: &str) -> Option<CustomExec>;        // name only, any case
     pub fn visible_to(&self, allowed: impl Fn(&str) -> bool) -> impl Iterator<Item = &CommandSpec>;
 }
 
@@ -452,7 +452,10 @@ impl RemoteCommands {
 - 035's router sends a `Custom` op to the target's game only if node lists the name for that
   game; otherwise it answers `AdminError::UnknownCommand("<name> is not registered on game
   <id>")` without sending. A game that receives a `Custom` it does not know (the table was
-  stale) answers the same error.
+  stale) answers the same error. A game executes a received `Custom` by canonical name only
+  (`CommandRegistry::custom` skips aliases), so a name that is another row's alias on that game
+  answers `UnknownCommand` and never runs that row's command. Node's `command.servers` must
+  likewise match names only for a `Custom` route (035/028).
 - `RunCommandReq` from the gRPC API arrives on `R.game.{id}.admin.run` of the one game 035's
   router picked from `R.node.command.servers` (the target's game when it registered the command,
   else the lowest id), which parses it with its registry plus `RemoteCommands`.
@@ -562,7 +565,7 @@ changes nothing:
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` per `team::active_avatars` entity | `healed 4 avatars` |
 | `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })` or `Card` | `granted product 2 to 100000001` |
-| `Custom { name, args }` | the registry's `CustomExec`; a name this game does not have is `AdminError::UnknownCommand` | its lines |
+| `Custom { name, args }` | the registry's `CustomExec`, by canonical name only; a name this game does not have, or has only as an alias, is `AdminError::UnknownCommand` | its lines |
 | anything else (`QuestReport` never reaches `exec`) | none | `WrongServer` |
 
 `prop` takes any `PlayerProp` name `PlayerProp::from_name` knows, the full table, not a short list.
@@ -654,6 +657,7 @@ Unit tests:
 - `registry.rs`: `a_command_is_found_by_any_alias_in_any_case`,
   `a_duplicate_alias_fails_the_build`, `a_command_with_an_unparsable_node_fails_the_build`,
   `a_custom_command_without_a_target_fails_the_build`,
+  `a_custom_command_runs_by_its_name_in_any_case_but_never_by_alias`,
   `help_lists_only_commands_the_caller_may_run`.
 - `frontend.rs`: `a_leading_slash_or_bang_is_ignored`, `an_at_uid_anywhere_sets_the_target`,
   `a_player_without_a_target_targets_themselves`, `a_remembered_target_is_used_until_target_off`,
@@ -807,3 +811,6 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   node over 56 bytes. `run_line` must put the canonical name into `AdminOp::Custom`. The args.rs
   task is split: the quest name part waits on 058. The help/target node question moved to Open
   questions.
+- [11-18-2026] (14:10:10) Review fixes: `CommandRegistry::custom` matches a canonical name only,
+  never an alias, so a received `Custom` whose name is another row's alias answers
+  `UnknownCommand`. Node's `command.servers` still matches aliases; reported to 035/028.
