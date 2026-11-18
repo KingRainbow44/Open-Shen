@@ -99,14 +99,17 @@ mod tests {
 
     #[test]
     fn no_profile_sets_panic_abort() {
-        let manifest = include_str!("../../../../Cargo.toml");
-        let root: toml::Table = manifest.parse().unwrap();
-        let Some(profiles) = root.get("profile").and_then(|value| value.as_table()) else {
-            return;
-        };
-        for (name, profile) in profiles {
-            let panic = profile.get("panic").and_then(|value| value.as_str());
-            assert_ne!(panic, Some("abort"), "profile {name} aborts on panic");
-        }
+        let root: toml::Table = include_str!("../../../../Cargo.toml").parse().unwrap();
+        assert!(root.contains_key("workspace"), "not the workspace manifest");
+        let profiles = root.get("profile").and_then(toml::Value::as_table);
+        let aborting: Vec<&String> = profiles
+            .into_iter()
+            .flatten()
+            .filter(|(_, profile)| {
+                profile.get("panic").and_then(toml::Value::as_str) == Some("abort")
+            })
+            .map(|(name, _)| name)
+            .collect();
+        assert!(aborting.is_empty(), "profiles abort on panic: {aborting:?}");
     }
 }
