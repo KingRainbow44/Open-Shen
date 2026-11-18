@@ -165,8 +165,9 @@ pub fn check_signature(text: &str) -> Result<(), ProfileError>;
 pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId);
 pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePictureId);
 
-#[derive(Clone, Copy, Debug)]
-pub struct NameLimits { pub max_chars: usize }   // CONST_VALUE_NICKNAME_MAX_LENGTH[0], 14 in 7.2
+/// `CONST_VALUE_NICKNAME_MAX_LENGTH`: `[0]` characters (14 in 7.2), `[1]` digits (6 in 7.2).
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct NameLimits { pub max_chars: usize, pub max_digits: usize }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ProfileError {
@@ -174,19 +175,30 @@ pub enum ProfileError {
     EmptyName,
     #[error("nickname has {0} characters, over the limit")]
     NameTooLong(usize),
+    #[error("nickname has {0} digits, over the limit")]
+    NameTooManyDigits(usize),
+    #[error("nickname contains a control character")]
+    NameControlChar,
     #[error("signature has {0} characters, over 50")]
     SignatureTooLong(usize),
-    #[error("text contains a control character")]
-    ControlChar,
+    #[error("signature contains a control character")]
+    SignatureControlChar,
     #[error("birthday {month}/{day} is not a date")]
     BadBirthday { month: u32, day: u32 },
 }
-/// `NICKNAME_IS_EMPTY`, `NICKNAME_TOO_LONG`, `SIGNATURE_ILLEGAL`, `BIRTHDAY_FORMAT_ERROR`.
+/// `NICKNAME_IS_EMPTY`, `NICKNAME_TOO_LONG`, `NICKNAME_TOO_MANY_DIGITS`, `NICKNAME_WORD_ILLEGAL`
+/// for a control character, `SIGNATURE_ILLEGAL` for both signature errors, `BIRTHDAY_FORMAT_ERROR`.
 impl ProfileError { pub fn retcode(&self) -> Retcode; }
 ```
 
-Rules (agent unless cited): characters are counted as `char`s; the 50 signature limit is
-Grasscutter's, since 7.2 data has no constant for it. The length and control-character checks
+`Retcode` here is the protocol's `open_shen_proto::game::Retcode`, which has every code; 003's
+`Retcode` carries only the few its users need.
+
+Rules (agent unless cited): the nickname is checked trimmed, as the official
+`PlayerBasicComp::checkNickName` does: empty, then over `max_chars` characters, then over
+`max_digits` ASCII digits (official); the control-character check (agent) runs after the empty
+check. Characters are counted as `char`s; the 50 signature limit is Grasscutter's, since 7.2 data
+has no constant for it. The length and control-character checks
 always run, audit or not; a nickname or signature that passes them goes through `audit::submit`
 below, which sets it at once when no audit service is configured. A birthday can be set once
 (`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
@@ -248,12 +260,16 @@ pub enum AuditOutcome { Applied, Rejected, NotWaiting, Mismatch }
 
 Rules:
 
+- Audit off, `submit`: the request's text is set as sent, untrimmed, as the official
+  `onChangeNickName` calls `setNickName` with it, and `PlayerNicknameNotify` or
+  `PlayerSignatureNotify` is sent.
 - Audit on, `submit`: the text is trimmed; equal to the current value (or, while `Waiting`, to the
   pending text) is `NICKNAME_NOT_CHANGED` or `SIGNATURE_NOT_CHANGED`; `submit_count` at the
   monthly limit is `NICKNAME_MONTHLY_LIMIT` or `SIGNATURE_MONTHLY_LIMIT`. Otherwise the count rises,
   the audit becomes `{ content, submit_time: now, Waiting }`, the request answers success, and
   `SubmitAudit { uid, kind, content, auto_pass_at }` is pushed (`auto_pass_at` is
-  `now + auto_pass`).
+  `now + auto_pass`), then the audit data notify goes out so the client shows the text under
+  review (agent, to verify in-game).
 - `on_result` with `pass`: sets the nickname or signature, rebuilds `PlayerCard`, emits
   `ProfileChanged`, sends `PlayerNicknameNotify` or `PlayerSignatureNotify`, clears the audit to
   `None`. Without `pass`: the audit becomes `Failed` and the old text stays. Both send the audit
@@ -404,7 +420,8 @@ saves it in its own player-scope tag and sends `PlayerPropNotify` for the two cu
 player-core only reads it, for `PlayerDataNotify`.
 
 The limit crosses as an event, not a component. player-core keeps it as `PlayerProp::MaxStamina`
-in `PlayerProps` (default `CONST_VALUE_STAMINA_LIMIT` 100, so 10000) and exposes
+in `PlayerProps` (default `CONST_VALUE_STAMINA_LIMIT` 100, so 10000; read once into the world
+resource `StaminaRules { base, max }`, agent) and exposes
 `basic::add_stamina_limit(world, player, StaminaValue)`, capped at the stamina limit plus
 `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]` (240 points), for the statue offering feature. Every change,
 and once on `Spawned` so world-combat starts with the saved limit, emits
@@ -626,7 +643,11 @@ items, dungeon records, expeditions and every leaf subscribe to. A player offlin
 one event with `boundaries: 7`, never seven events (agent). The reset is 4:00 at the region's
 UTC offset, `[game.daily] utc_offset_minutes` (default 0), matching the official 4 am server
 time; every game server of a region carries the same value, so all players of a region roll over
-together. There is no per-player offset.
+together. There is no per-player offset. A save that never passed a boundary (a first login)
+counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1 }` (agent). A `Spawned`
+check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which sets
+`PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
+`ServerTimeNotify`.
 
 ### Guids and born data
 
@@ -812,7 +833,7 @@ fn build(r: &mut Registrar) {
 ```
 
 `basic::register` adds `init_world` (inserts `CondTable`, then each of `ResinRules`,
-`DailyRules`, `NameLimits` and `AuditRules` only when the world has none: 030's world preset
+`DailyRules`, `NameLimits`, `StaminaRules` and `AuditRules` only when the world has none: 030's world preset
 inserts the config-backed ones before any `init_world` runs, so the defaults here fill only a
 world built without the preset, as in tests), the
 `AuditResult` offline op handler, the `BASIC` entry, the
@@ -831,7 +852,9 @@ here, to verify in-game). 031 calls 055, 056 and 057's
 ## Persistence
 
 Tag `player-core/basic`, scope `Player`, schema 1, `changed` true when
-any saved component above changed on the root (`changed_on_root` per component).
+any saved component above changed on the root (`changed_on_root` per component), except the
+`PausableClock`, which moves every tick; its `player_time_ms` rides along with the next save
+(agent).
 
 ```proto
 // crates/open-shen-player-core/proto/save.proto, package open_shen.player_core
@@ -1044,10 +1067,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 
 ## Tasks
 
-- [ ] Crate skeleton: `Cargo.toml`, `build.rs`, empty `proto/save.proto` with its lock file and
+- [x] Crate skeleton: `Cargo.toml`, `build.rs`, empty `proto/save.proto` with its lock file and
   `lock::check` test, `lib.rs` with `PLUGIN`, workspace member in sorted position, `INDEX.md` for
   the crate and `src/basic/`.
-- [ ] `event.rs` and `intent.rs` with the types above (no tests; plain data).
+- [x] `event.rs` and `intent.rs` with the types above (no tests; plain data).
 - [ ] 017 rows for player level, level lock, open state, const values, profile pictures.
 - [ ] `guid.rs`, `props.rs`: tests, then code, including the batching react system.
 - [ ] `profile.rs`: tests, then code and handlers.
@@ -1066,3 +1089,36 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (02:29:31) M1 slice built as far as the crate itself reaches, test-first; no edits
+  outside `crates/open-shen-player-core` (run scope), so every part needing a 017 row, 055, 056 or
+  057 is left out. Built: the skeleton (manifest, `build.rs`, `proto/save.proto` with the whole
+  `BasicCompBin` schema and its lock test, `PLUGIN` registering `basic` only), `event.rs` with the
+  basic variants (055 to 057 add theirs), `intent.rs` complete (`SendOverflowMail.reason` is the
+  protocol's `ActionReasonType`), `guid.rs`, `props.rs` (enum, names, owners, bounds, `set_prop`
+  with clamping and max/current coupling, the batched notify react system, `add_stamina_limit`,
+  `StaminaLimitChanged` on spawn and change, `SetPlayerPropReq` answering `FAIL`), `profile.rs`
+  (checks, birthday, name cards, the `PlayerCard` rebuild, handlers for name, signature, name card,
+  birthday and the name card list), `audit.rs` complete, `cond.rs` complete with the `PlayerLevel`
+  evaluator, `open_state.rs` (`OpenStates`, `is_open`, `set`), `level.rs` (`apply_exp` only),
+  `resin.rs` (`ResinRecord`, `ResinRules` from `CONST_VALUE_RESIN_PARAM`, pure `regen`),
+  `daily.rs` complete, `time.rs` (`Registration` only), `notify.rs`, `persist.rs`, `summary`.
+  Prop names were checked against the client's `PropType` names in Genshin-Reverse's 7.1 metadata.
+  Deviations, written into the design above: the official digit limit in `checkNickName` and its
+  `NICKNAME_TOO_MANY_DIGITS`; `ProfileError::ControlChar` split per field; `StaminaRules`; the
+  first reset counting as one boundary; `FirstLoginToday`; audit off sets the untrimmed text;
+  `changed` leaves the player clock out. Not built, and why: the 017 rows (`PlayerLevelRow` lacks
+  `rewardId`, `OpenStateRow` lacks `defaultState`, `allowClientOpen` and `cond`, and there are no
+  level lock, profile picture, overflow transform or hero avatar rows), hence `level_limits`,
+  `add_exp`, `overflow_items`, level rewards, world level and `AdjustWorldLevelReq`, open state
+  `recheck`, `recheck_all`, first-login default states and `SetOpenStateReq`, and `born.rs`
+  (also needs 056 `avatar::obtain`); 055's item map, hence currency and debt props (read as 0 and
+  left out of `PlayerDataNotify`), resin's timer, `on_changed`, `BuyResinReq` and
+  `ResinChangeNotify`; 056 `avatar::by_id`, hence `SetPlayerHeadImageReq`; 057 `WorldFacts`,
+  hence `set_paused` and `PlayerSetPauseReq`. `PlayerDataNotify.region_id` stays 0: no plan names
+  where the region id comes from. The 7.2 world level 9 lock row's `BAGMALDCNHD` has no 3.4 column
+  to locate it through (3.4 has no world level 9); the cap rule itself reads only named fields
+  (`playerLevelUpperLimit`). In-game checks recorded unticked in `src/basic/INDEX.md`. Gate
+  passes.
