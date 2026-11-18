@@ -542,6 +542,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_routed_session_task_stays_open_through_an_account_kick() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _listener = game_listener(&bus, GAME).await;
+        let tunnel = deps.tunnel(GAME).await.unwrap();
+        let mut harness = Harness::new(&deps);
+        harness.routing.phase = Phase::Routed { tunnel };
+        let (inbox, mut commands, task) = harness.spawn();
+        inbox.send(SessionInput::AccountKick).await.unwrap();
+        let shutdown = SessionInput::Kick(CloseReason::ServerShutdown);
+        inbox.send(shutdown).await.unwrap();
+        let wait = Duration::from_secs(5);
+        tokio::time::timeout(wait, task).await.unwrap().unwrap();
+        let closes = std::iter::from_fn(|| commands.try_recv().ok());
+        let reasons: Vec<_> = closes
+            .filter_map(|command| match command {
+                DriverCmd::Close { reason, .. } => Some(reason),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reasons, [CloseReason::ServerShutdown]);
+    }
+
+    #[tokio::test]
     async fn account_ban_leaves_routed_sessions_to_their_game() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
