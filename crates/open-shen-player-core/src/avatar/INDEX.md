@@ -11,7 +11,8 @@ the avatar save part and the avatar login notifies.
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   equip guids), `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
-  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its weapon.
+  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its weapon
+  (gadget id from the weapon row, empty ability and renderer blocks).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
@@ -23,8 +24,7 @@ the avatar save part and the avatar login notifies.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
   granted and worn.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
-    sword on the field and in the weapon screen (needs `WeaponRow.gadget_id` from 017 and 032's
-    born handler).
+    sword on the field and in the weapon screen.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and the worn weapon's link included.
 - `props.rs`: `base_props`, `max_energy`, `rebuild_base` and `rebuild_equip` for

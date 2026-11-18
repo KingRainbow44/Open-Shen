@@ -10,7 +10,8 @@ use open_shen_resources::{
     WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, FightProp, ItemId, SkillDepotId, SkillId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemId, SkillDepotId, SkillId, Uid,
+    UnixMillis,
 };
 
 use super::profile::{DefaultNameCard, NameLimits};
@@ -210,6 +211,7 @@ fn weapon_tables() -> WeaponTables {
     };
     let dull_blade = WeaponRow {
         id: DULL_BLADE,
+        gadget_id: GadgetId(50_011_101),
         rank_level: 1,
         weapon_promote_id: 11101,
         weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
