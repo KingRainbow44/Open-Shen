@@ -1,4 +1,4 @@
-use open_shen_types::{FightProp, ItemId};
+use open_shen_types::{FightProp, GadgetId, ItemId};
 use serde::Deserialize;
 
 use crate::excel::avatar::{AddProp, AvatarCurveRow};
@@ -8,6 +8,7 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct WeaponRow {
     pub id: ItemId,
+    pub gadget_id: GadgetId,
     /// Star rarity, 1 to 5.
     pub rank_level: u32,
     pub weapon_base_exp: u32,

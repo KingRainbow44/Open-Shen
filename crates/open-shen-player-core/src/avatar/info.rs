@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarType, PropValue, SceneAvatarInfo,
-    SceneWeaponInfo, prop_value,
+    AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarType,
+    EntityRendererChangedInfo, PropValue, SceneAvatarInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::LifeState;
 
@@ -140,16 +140,21 @@ fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
         .flatten()
 }
 
-/// World-scene sets the entity id; `gadget_id` stays 0, as `WeaponRow` has no `gadgetId`.
+/// World-scene sets the entity id; official always sends the ability and renderer blocks.
 fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
     let weapon = world.get::<Equipment>(avatar)?.weapon?;
     let summary = world.get::<EquipSummary>(weapon)?;
+    let data = &world.resource::<GameData>().0;
+    let row = data.weapon().weapons.get(summary.item_id)?;
     Some(SceneWeaponInfo {
+        gadget_id: row.gadget_id.0,
         item_id: summary.item_id.0,
         guid: world.get::<ObjectGuid>(weapon)?.0.0,
         level: summary.level,
         promote_level: summary.promote_level,
         affix_map: summary.affixes.iter().copied().collect(),
+        ability_info: Some(AbilitySyncStateInfo::default()),
+        renderer_changed_info: Some(EntityRendererChangedInfo::default()),
         ..Default::default()
     })
 }
@@ -315,13 +320,17 @@ mod tests {
         assert_eq!(scene.equip_id_list, [DULL_BLADE.0]);
         let weapon = scene.weapon.as_ref().unwrap();
         let shown = (
+            weapon.gadget_id,
             weapon.item_id,
             weapon.guid,
             weapon.level,
             weapon.promote_level,
         );
-        assert_eq!(shown, (DULL_BLADE.0, Guid::new(UID, 2).0, 1, 0));
+        assert_eq!(shown, (50_011_101, DULL_BLADE.0, Guid::new(UID, 2).0, 1, 0));
         assert!(weapon.affix_map.is_empty());
+        assert_eq!(weapon.ability_info, Some(AbilitySyncStateInfo::default()));
+        let renderer = Some(EntityRendererChangedInfo::default());
+        assert_eq!(weapon.renderer_changed_info, renderer);
         let levels: Vec<_> = scene
             .skill_level_map
             .iter()
