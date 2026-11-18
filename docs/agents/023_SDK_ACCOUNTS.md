@@ -45,7 +45,10 @@ admin API and CLI create, a minimal web registration page served by sdk, passwor
 Argon2; accounts carry a permission set stored by sdk, chat commands check the caller's
 permissions per command; an account ban is timed or permanent, refused at sdk login, and kicks
 online sessions; an account delete is a soft delete with a grace period and reactivation, then a
-purge; the password key is read from `crypto.keys_dir` (default `resources/keys`).
+purge; the password key is read from `crypto.keys_dir` (default `resources/keys`). Human answer
+023#ban-vs-login replaces "refused at sdk login": "Bans are shown when the user tries to connect
+to the server, not when they are logging in." A banned account logs in and keeps its tokens; the
+gate refuses its game server connection.
 
 Left to other plans: the client-facing HTTP endpoints that call this module, their JSON shapes and
 retcodes, the GeoIP lookup itself (`024_SDK_ENDPOINTS`); the admin side of create, permission
@@ -485,8 +488,6 @@ pub enum AccountError {
     TokenRejected,
     #[error("account is banned until {until:?}")]
     Banned { until: BanUntil, reason: String },
-    #[error("account is banned")]
-    BannedUnproven,          // a ban told to a caller with no live combo: no end, no reason
     #[error("account is deleted")]
     Deleted,
     #[error("the ban's end has already passed")]
@@ -517,8 +518,9 @@ pub enum AccountError {
 5. Found: `limiter.check(LimitKey::Account(id))` (`Throttled` over the limit), then `verify` on a
    blocking thread; mismatch is `WrongPassword` and counts one failure against both the account
    and the address. A match clears the account's failures.
-6. `standing(&row, now)` (below): a banned or deleted account is `Banned` or `Deleted`. The check
-   follows the password check, so a wrong guess learns nothing about the ban.
+6. `check_not_deleted(&row)` (below): a deleted account is `Deleted`; a banned one logs in
+   (human answer 023#ban-vs-login). The check follows the password check, so a wrong guess
+   learns nothing about the delete.
 7. Issue a session token: insert `TokenRow { kind: Session, expires_at: now + ttl.session }`.
 8. `info!` on auto-create (`auto-created account {id}`); `debug!` on every login. A wrong password
    logs at `debug!` with the account id, never the identifier, so the log is not a username probe;
@@ -558,23 +560,23 @@ impl LoginLimiter {
 - Only password logins are limited. Session, combo and authkey checks compare 32 random
   alphanumerics, which no guessing rate reaches.
 
-`login_session`, `issue_combo` and `verify_combo` run the same `standing` check after the token
-check. `issue_combo`: `login_session` first, then `delete_tokens(account, Combo)` and insert a
-fresh one.
+`login_session` and `issue_combo` run the same `check_not_deleted` after the token check, so a
+banned account gets its session and combo tokens; `verify_combo` runs the full `standing` check
+(`check_active`), which refuses a ban too. `issue_combo`: `login_session` first, then
+`delete_tokens(account, Combo)` and insert a fresh one.
 The combo granter request carries the session token and the account id; both must match
 (`TokenRejected` otherwise).
 
 `verify_combo` (the gate path): parse the secret, look it up, compare account and expiry, then
 `account_by_id`. It does not consume the token: the client presents the same combo token again
-when it reconnects (reconnect in-game check below). A token that is malformed, missing or expired
-(`ban` and `delete` revoke every combo token) reads the requested account's standing instead:
-`Banned` (`ACCOUNT_FREEZE`) for a banned account and `Deleted` (`ACCOUNT_NOT_EXIST`) for a deleted
-one, so the gate answers 21 and 12 (assumed, recommended, 027#account-ban-21); an active or
-unknown account stays `TokenRejected`. A token of another account is `TokenRejected` without the
-lookup. The cost is accepted: a tokenless caller learns whether an account id is banned or
-deleted, and only gate may call `token.verify`. It learns no more: that standing answer for a ban
-is `BannedUnproven`, `ACCOUNT_FREEZE` with no end or reason, and only a live combo of a banned
-account (a ban whose revoke failed or raced the token) gets `Banned` with both (agent, review fix).
+when it reconnects (reconnect in-game check below). This is where an account ban is refused
+(human answer 023#ban-vs-login): a live combo of a banned account is `Banned` with the ban's end
+and reason (`ACCOUNT_FREEZE`), which the gate answers 21 with both (027). A token that is
+malformed, missing, expired or of another account is `TokenRejected`, whatever the account's
+standing; no lookup tells a tokenless caller anything. The earlier standing answer for a missing
+token (`combo_refusal`, `BannedUnproven`) existed only because a ban revoked the combo, and is
+gone: a ban revokes no combo now, and a deleted account's revoked combo answered
+`ACCOUNT_NOT_EXIST`, which the gate answers 12 exactly like `TOKEN_ERROR` (agent).
 
 `create` is the single creation path:
 
@@ -604,21 +606,35 @@ pub enum Standing {
 
 /// A ban whose time has passed reads as `Active`; deletion wins over a ban.
 pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing;
+
+// In accounts/mod.rs, over `standing`:
+/// The logins and `issue_combo`: only a delete refuses, a banned account still logs in.
+fn check_not_deleted(row: &AccountRow) -> Result<(), AccountError>;
+/// `verify_combo` and the authkeys: a ban or a delete refuses.
+fn check_active(row: &AccountRow, now: UnixMillis) -> Result<(), AccountError>;
 ```
 
 - `ban` writes `set_account_ban(account, Some(at), reason)` (`BanUntil::Permanent` as
-  `Some(BAN_PERMANENT)`, `At(t)` as `Some(t)`), deletes every session, combo and authkey
-  token of the account (human), and sends `AccountChange::Banned` on `changed`. `unban` clears the
-  columns; nothing is published because no game needs to act.
+  `Some(BAN_PERMANENT)`, `At(t)` as `Some(t)`), deletes the account's authkeys, and sends
+  `AccountChange::Banned` on `changed`. Session and combo tokens stay: a banned account keeps
+  logging in, and its combo is what the gate's 21 is answered for (human answer
+  023#ban-vs-login). Authkeys are still revoked (the earlier human rule), since `issue_authkey`
+  and `verify_authkey` still refuse a ban. `unban` clears the columns; nothing is published
+  because no game needs to act.
+- A permanent ban stays stored as 014's `BAN_PERMANENT` and is sent as `u64::MAX`; the gate turns
+  it into an end 50 years after the refusal (human answer 027#permanent-ban-time, 027). Storing
+  a real end 50 years out was the alternative; the flag keeps "permanent" readable in
+  `AccountInfo` and the admin output, and shares one mapping with dbgate's region bans (agent).
 - A ban whose end has already passed (`At(t)` with `t <= now`) is refused with `BanEndPassed`
   (human, an invalid argument): the existing ban, if any, stays as it was, nothing is revoked or
   sent. `standing` still reads an expired stored ban as none.
 - `ban` and `delete` send their change even when revoking the tokens fails, then return that
   error; the write already took effect and the games must kick (agent).
-- Every token insert (session, combo, authkey) re-reads the account afterwards and, when it is no
-  longer active, revokes the account's tokens and returns `Banned` or `Deleted` (agent). A login
-  that passed its standing check before a ban's write would otherwise insert after the ban's
-  revoke, and its token would work again after `unban`.
+- Every token insert re-reads the account afterwards and, when its kind is now refused (a
+  session or combo of a deleted account, an authkey of a banned or deleted one), deletes the
+  account's tokens of that kind and returns `Deleted` or `Banned` (agent). A login that passed its
+  check before a delete's write would otherwise insert after the delete's revoke, and its token
+  would work again after `reactivate`.
 - `delete` writes `mark_account_deleted(account, now, now + delete_grace)`, deletes the session,
   combo and authkey tokens (human) and sends `AccountChange::Deleted`. The account's player data
   stays untouched until the purge.
@@ -629,6 +645,8 @@ pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing;
   region are purged by dbgate (029) on its own `player_uid` schedule.
 - The kick: each game kicks every online uid of the account on `AccountChangedNotify` with
   `Banned` or `Deleted` (031). Gate, game and node keep no ban state of their own.
+- A deleted account keeps the earlier behaviour (014, 035): refused at login with `Deleted`, every
+  session, combo and authkey revoked, and refused at the gate with 12.
 
 ### Authkeys (`authkey.rs`)
 
@@ -702,8 +720,8 @@ message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
 message VerifyTokenRsp {
   int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
   AccountInfo account = 2;    // set on SUCC
-  uint64 banned_until_ms = 3; // ACCOUNT_FREEZE for a live combo only, u64::MAX: permanent
-  string ban_reason = 4;      // ACCOUNT_FREEZE for a live combo only
+  uint64 banned_until_ms = 3; // set with ACCOUNT_FREEZE, u64::MAX: permanent
+  string ban_reason = 4;      // set with ACCOUNT_FREEZE
 }
 
 message GetAccountReq {       // G.sdk.account.get, game and admin -> sdk
@@ -855,7 +873,7 @@ text only in a `reason` field (011, human):
 |---|---|
 | `TokenRejected`, unparsable token | `TOKEN_ERROR` |
 | `UnknownAccount`, `Deleted` | `ACCOUNT_NOT_EXIST` |
-| `Banned`, `BannedUnproven` | `ACCOUNT_FREEZE` |
+| `Banned` | `ACCOUNT_FREEZE` |
 | `Name`, `Password`, `UsernameTaken`, `EmailTaken` | `FAIL`, the error text in `reason` |
 | `BanEndPassed` | `FAIL`, the error text in `reason`; 035 reads it as an invalid argument |
 
@@ -865,7 +883,8 @@ The game caches each online player's `PermissionSet` from `GetAccountRsp` at log
 on `AccountChangedNotify` (a cached fact; `034_GAME_COMMANDS` owns the cache), and kicks on
 `BANNED` or `DELETED` (`031_GAME_LOGIN_SAVE`). The gate needs only `VerifyTokenRsp.account`,
 and on `ACCOUNT_FREEZE` the ban's `banned_until_ms` and `ban_reason`, which it sends with its 21
-(`027_GATE_ROUTING`, human answer 027#ban-details); sdk fills both only for a live combo token.
+(`027_GATE_ROUTING`, human answer 027#ban-details); only a live combo of the account reaches
+`ACCOUNT_FREEZE`.
 
 Each account write that publishes (permissions, replace, ban, delete) queues its change with the
 row it committed, and unban and reactivate take the same lock, so one sdk instance publishes its
@@ -1161,15 +1180,19 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `verify_token_over_the_broker_returns_the_account_with_its_permissions`
 - `verify_token_with_an_expired_combo_answers_token_error`
 - `get_account_by_username_returns_the_same_account_as_by_id`
-- `a_banned_account_cannot_log_in_until_the_ban_expires`
+- `a_banned_account_logs_in_with_a_password_a_session_and_a_combo_login`
+- `banning_keeps_the_session_and_combo_tokens`
 - `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
-- `a_login_racing_a_ban_leaves_no_token_behind`
+- `a_login_racing_a_delete_leaves_no_token_behind`
+- `an_authkey_racing_a_ban_leaves_no_authkey_behind`
 - `banning_and_deleting_revoke_authkeys`
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze`
-- `a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing`
-- `only_a_live_combo_of_a_banned_account_learns_the_ban_end_and_reason`
+- `a_bad_combo_answers_token_error_whatever_the_accounts_standing`
+- `a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_not`
 - `banning_an_online_account_publishes_account_changed_with_banned`
 - `a_deleted_account_is_refused_and_reactivation_restores_it`
+- `password_logins_for_a_banned_account_succeed`,
+  `granter_login_for_a_banned_account_returns_a_combo_token` (024's `tests/http.rs`)
 - `the_purge_removes_accounts_past_the_grace_period`
 - `an_issued_authkey_verifies_to_its_account_uid_and_region`
 - `an_expired_authkey_answers_token_error`
@@ -1224,13 +1247,14 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   minutes have passed.
 - [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world,
   then send a permission-gated chat command; it runs without a relog.
-- [ ] **In-game:** ban an account through the admin CLI, then log in with it; the client shows the
-  account frozen message and stays on the login screen.
+- [ ] **In-game:** ban an account through the admin CLI with a reason, then log in with it; the
+  account login passes, and entering from the door screen gets the gate's `BLACK_UID`, so the
+  client shows its black-uid prompt with the ban's end date and reason.
 - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen
   with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid
-  prompt with no end date or reason, since the ban revoked that combo token.
+  prompt with the ban's end date and reason.
 - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
-  disconnected within a second and cannot log in again.
+  disconnected within a second, and the next connection stops at the black-uid prompt.
 - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it
   and log in; the avatar spawns where it stood.
 - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the
@@ -1291,6 +1315,8 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [x] Caller kind check on every `G.sdk.*` rpc (human answer); integration test first.
 - [x] `verify_combo` answers a revoked token with the account's ban or delete; game may set and
   replace permissions (both assumed, recommended); tests first.
+- [x] A ban refuses at the gate, not at login (human answer 023#ban-vs-login): logins check only
+  a delete, `ban` revokes only authkeys, `combo_refusal` and `BannedUnproven` removed; tests first.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -1307,11 +1333,6 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
-- Should a banned account's pre-ban combo token still get the ban's end and reason? `ban` deletes
-  it (human), so `verify_combo` cannot tell it from a guessed token and answers both with a bare
-  `ACCOUNT_FREEZE`. Recommended: mark revoked combo rows instead of deleting them, kept until they
-  expire (a 014 column and store call), and let a revoked row of the requested account answer
-  `Banned` with both. Alternative: keep the bare 21 for an account ban; a region ban carries both.
 
 ## Progress
 

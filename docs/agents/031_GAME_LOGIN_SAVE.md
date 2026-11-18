@@ -678,8 +678,10 @@ present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotif
 (023's in-game check); not built, since nothing here holds permissions yet (034). With `BANNED`
 or `DELETED` every login attempt of that account is cancelled and its session closed, and every
 present uid of the account gets `world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent:
-003 has no ban close reason, and the client's prompt comes from the next login's refusal: sdk's at
-account login, or the gate's `ACCOUNT_VEIRFY_ERROR` for the combo token the ban revoked).
+003 has no ban close reason, and the client's prompt comes from the next connection's refusal:
+the gate's `BLACK_UID` with the ban's end and reason, since a banned account still logs in at sdk
+and keeps its combo token (human answer 023#ban-vs-login), or its `ACCOUNT_VEIRFY_ERROR` for the
+combo token a delete revoked).
 Sessions not yet in a game are the gate's to close (027).
 
 ```rust
