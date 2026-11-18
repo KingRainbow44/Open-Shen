@@ -670,7 +670,6 @@ Unit tests:
   `pending_picks_order_gates_but_never_make_one_look_full`,
   `choose_in_an_empty_or_unlisted_region_returns_none`,
   `a_bare_ipv6_kcp_address_takes_its_port_after_the_last_colon`.
-- `gate_list.rs`: `node_server_ttl_matches_the_default_in_node_config`.
 - `http.rs`: `query_cur_region_answers_503_while_sealing_is_at_its_cap`,
   `a_zero_cap_leaves_sealing_unbounded`.
 - `maintenance.rs`: `a_runtime_window_replaces_the_config_window`,
@@ -933,3 +932,7 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [11-17-2026] (22:04:32) Post-merge cleanup: `GateHeartbeatNotify`, `GateState`,
   `proto/dispatch.proto` and `G.dispatch.gate.heartbeat`'s constant are removed from
   `open-shen-transport`, and 027 no longer names the heartbeat period its dispatch sender used.
+- [11-17-2026] (22:06:36) Post-merge cleanup: node and dispatch share
+  `catalogue::node::DEFAULT_SERVER_TTL_MS` in `open-shen-transport`, so
+  `node_server_ttl_matches_the_default_in_node_config` and its `include_str!` of node's config
+  are gone.
