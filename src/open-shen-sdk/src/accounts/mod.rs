@@ -9,15 +9,15 @@ mod token;
 use std::fmt::Display;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password};
 use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
 use open_shen_transport::Region;
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
-use tokio::sync::broadcast;
+use tokio::sync::mpsc;
 use tokio::task;
 use tracing::{debug, info};
 use zeroize::Zeroizing;
@@ -32,9 +32,10 @@ pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
-const CHANGED_CAPACITY: usize = 1024;
-
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
+
+/// Unbounded so a bulk replace loses no change.
+type ChangeSender = mpsc::UnboundedSender<(AccountRow, AccountChange)>;
 
 #[derive(Clone)]
 pub struct Accounts {
@@ -48,7 +49,7 @@ pub struct Accounts {
     ttl: TokenTtl,
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
-    changed: broadcast::Sender<(AccountRow, AccountChange)>,
+    changed: Arc<Mutex<Option<ChangeSender>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +140,6 @@ impl Accounts {
         let defaults = config
             .default_permission_set()
             .expect("sdk.default_permissions checked by load_config");
-        let (changed, _) = broadcast::channel(CHANGED_CAPACITY);
         Self {
             store,
             key,
@@ -160,7 +160,7 @@ impl Accounts {
                 NonZeroU32::new(config.login_failures_per_address)
                     .expect("sdk.login_failures_per_address checked by load_config"),
             )),
-            changed,
+            changed: Arc::default(),
         }
     }
 
@@ -168,9 +168,11 @@ impl Accounts {
         self.registration_open
     }
 
-    /// The changes `G.sdk.account.changed` carries.
-    pub fn changes(&self) -> broadcast::Receiver<(AccountRow, AccountChange)> {
-        self.changed.subscribe()
+    /// The changes `G.sdk.account.changed` carries; a later call takes them from this receiver.
+    pub fn changes(&self) -> mpsc::UnboundedReceiver<(AccountRow, AccountChange)> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        *self.changed.lock().expect("no panic holds the change lock") = Some(sender);
+        receiver
     }
 
     pub async fn login_password(
@@ -593,8 +595,11 @@ impl Accounts {
     }
 
     fn notify(&self, row: &AccountRow, change: AccountChange) {
-        // Err only means nobody subscribed yet, which leaves nothing to tell.
-        let _ = self.changed.send((row.clone(), change));
+        let changed = self.changed.lock().expect("no panic holds the change lock");
+        // None or Err only means nobody publishes changes, which leaves nothing to tell.
+        if let Some(sender) = changed.as_ref() {
+            let _ = sender.send((row.clone(), change));
+        }
     }
 }
 

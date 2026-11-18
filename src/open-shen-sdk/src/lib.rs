@@ -21,7 +21,7 @@ use tracing::{error, info, warn};
 
 use crate::accounts::{Accounts, run_sweep};
 use crate::audit::Audit;
-use crate::broker::Sdk;
+use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
 use crate::http::register::Register;
 use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
@@ -35,6 +35,8 @@ pub enum SdkError {
     Data(#[from] DataError),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("broker: {0}")]
+    Listener(#[from] ListenerEnded),
     #[error("password key: {0}")]
     PasswordKey(String),
     #[error("turnstile: {0}")]
@@ -45,7 +47,7 @@ pub enum SdkError {
     Http(Box<HttpServeError<SdkError>>),
 }
 
-/// The router without `/healthz`, which the all-in-one takes from dispatch.
+/// The router without `/healthz`, dispatch's in the all-in-one; a fatal task cancels `shutdown`.
 pub async fn start(
     config: SdkConfig,
     broker: Broker,
@@ -59,16 +61,9 @@ pub async fn start(
         settings: Settings::new(store.clone()),
         audit: Audit::new(store, config.audit_keep_days),
     };
-    let mut listeners = broker::serve(&broker, services.clone(), shutdown.clone()).await?;
+    let served = broker::serve(&broker, services.clone(), shutdown.clone()).await?;
     let mut background = JoinSet::new();
-    background.spawn(async move {
-        while let Some(joined) = listeners.join_next().await {
-            if let Err(error) = joined {
-                error!("an sdk broker listener failed: {error}");
-            }
-        }
-        Ok(())
-    });
+    background.spawn(async move { Ok(served.await?) });
     let (accounts, audit) = (services.accounts.clone(), services.audit);
     let sweeping = shutdown.clone();
     background.spawn(async move {

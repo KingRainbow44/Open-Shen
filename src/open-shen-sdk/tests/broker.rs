@@ -3,11 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_bootstrap::ConfigDoc;
-use open_shen_data::Store;
+use open_shen_data::{NewAccount, Store};
 use open_shen_protobuf::Message;
 use open_shen_sdk::accounts::{Accounts, ClientPassword, CreateAccount, NewAccountSource};
 use open_shen_sdk::audit::Audit;
-use open_shen_sdk::broker::{Sdk, serve};
+use open_shen_sdk::broker::{ListenerEnded, Sdk, serve};
 use open_shen_sdk::load_config;
 use open_shen_sdk::settings::Settings;
 use open_shen_transport::catalogue::sdk;
@@ -21,7 +21,7 @@ use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
     Region, Rpc, Scope, ServerId, ServiceKind, Subscription, Topic,
 };
-use open_shen_types::{AccountId, Retcode, UnixMillis};
+use open_shen_types::{AccountId, PermissionSet, Retcode, UnixMillis};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
@@ -33,8 +33,8 @@ struct Harness {
     client: Broker,
     accounts: Accounts,
     store: Arc<Store>,
-    _shutdown: CancellationToken,
-    _served: JoinSet<()>,
+    shutdown: CancellationToken,
+    served: JoinSet<Result<(), ListenerEnded>>,
 }
 
 fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
@@ -59,14 +59,15 @@ async fn harness() -> Harness {
     let bus = InProcessBus::new();
     let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
     let shutdown = CancellationToken::new();
-    let served = serve(&server, services, shutdown.clone()).await.unwrap();
+    let mut served = JoinSet::new();
+    served.spawn(serve(&server, services, shutdown.clone()).await.unwrap());
     let dev = Scope::Region(Region::new("dev").unwrap());
     Harness {
         client: broker(&bus, dev, ServiceKind::Gate),
         accounts,
         store,
-        _shutdown: shutdown,
-        _served: served,
+        shutdown,
+        served,
     }
 }
 
@@ -532,6 +533,37 @@ async fn a_store_failure_answers_internal_without_the_store_error() {
 }
 
 #[tokio::test]
+async fn a_bulk_replace_over_1024_accounts_publishes_every_change() {
+    let sdk = harness().await;
+    let count = 1_100;
+    for index in 0..count {
+        let new = NewAccount {
+            username: format!("traveler{index}"),
+            email: None,
+            password_hash: "$argon2id$".into(),
+            permissions: PermissionSet::parse("player.*").unwrap(),
+        };
+        sdk.store
+            .create_account(&new, UnixMillis::now())
+            .await
+            .unwrap();
+    }
+    let mut changes = sdk.watch(&sdk::ACCOUNT_CHANGED).await;
+    let replace = ReplacePermissionsReq {
+        from: "player.*".into(),
+        to: "command.*".into(),
+        ..ReplacePermissionsReq::default()
+    };
+    let reply = sdk.ask(&sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace).await;
+    assert_eq!(reply.changed, count);
+    for _ in 0..count {
+        let changed = next(&mut changes).await;
+        assert_eq!(changed.change, AccountChange::PERMISSIONS);
+        assert_eq!(changed.account.unwrap().permissions, "command.*");
+    }
+}
+
+#[tokio::test]
 async fn deleting_a_missing_setting_publishes_nothing() {
     let sdk = harness().await;
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
@@ -568,6 +600,14 @@ async fn an_audit_entry_at_0_or_in_the_future_is_stamped_with_sdks_clock() {
     for entry in listed.entries {
         assert!((before..=after).contains(&entry.at_ms), "{}", entry.at_ms);
     }
+}
+
+#[tokio::test]
+async fn serving_ends_cleanly_once_shutdown_is_cancelled() {
+    let mut sdk = harness().await;
+    sdk.shutdown.cancel();
+    let served = timeout(WAIT, sdk.served.join_next()).await.unwrap();
+    served.unwrap().unwrap().unwrap();
 }
 
 fn remote_status<R>(answer: Result<R, BrokerError>) -> FailStatus {

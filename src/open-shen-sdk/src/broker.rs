@@ -15,12 +15,10 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Service,
-    ServiceKind,
+    ServiceKind, TopicRoute,
 };
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
-use tokio::sync::broadcast;
-use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
@@ -62,6 +60,10 @@ enum Failure {
 
 type Reply<R> = Result<R, Failure>;
 
+#[derive(Debug, thiserror::Error)]
+#[error("an sdk broker listener stopped before shutdown")]
+pub struct ListenerEnded;
+
 /// The reply retcode for a `G.sdk.*` rpc; `None` is `FailStatus::Internal`.
 pub fn retcode(error: &AccountError) -> Option<Retcode> {
     let code = match error {
@@ -74,20 +76,15 @@ pub fn retcode(error: &AccountError) -> Option<Retcode> {
     Some(code)
 }
 
-/// Subscribes every `G.sdk.*` rpc; the tasks serve until `shutdown`, finishing what is in flight.
+/// Subscribes every `G.sdk.*` rpc; the future serves until `shutdown` and the in-flight rpcs end.
 pub async fn serve(
     broker: &Broker,
     services: Sdk,
     shutdown: CancellationToken,
-) -> Result<JoinSet<()>, BrokerError> {
-    let mut tasks = JoinSet::new();
-    // Subscribed before any rpc is served, so no change goes unpublished.
+) -> Result<impl Future<Output = Result<(), ListenerEnded>> + Send + 'static, BrokerError> {
+    // Taken before any rpc is served, so no change goes unpublished.
     let changes = services.accounts.changes();
-    tasks.spawn(publish_account_changes(
-        broker.clone(),
-        changes,
-        shutdown.clone(),
-    ));
+    let publisher = Publisher::new(broker, services.accounts.clone());
     let shared = Arc::new(Shared {
         sdk: services,
         broker: broker.clone(),
@@ -96,8 +93,8 @@ pub async fn serve(
     });
     let mut listeners = Listeners {
         shared,
-        shutdown,
-        tasks,
+        shutdown: shutdown.clone(),
+        tasks: JoinSet::new(),
     };
     listeners.add(&sdk::TOKEN_VERIFY, verify_token).await?;
     listeners.add(&sdk::ACCOUNT_GET, get_account).await?;
@@ -118,7 +115,7 @@ pub async fn serve(
     listeners.add(&sdk::SETTING_PUT, put_setting).await?;
     listeners.add(&sdk::AUDIT_APPEND, append_audit).await?;
     listeners.add(&sdk::AUDIT_LIST, list_audit).await?;
-    Ok(listeners.tasks)
+    Ok(supervise(listeners.tasks, changes, publisher, shutdown))
 }
 
 struct Listeners {
@@ -551,24 +548,66 @@ fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
     })
 }
 
-async fn publish_account_changes(
-    broker: Broker,
-    mut changes: broadcast::Receiver<(AccountRow, AccountChange)>,
+/// Publishes until the listeners end, then what they queued; one ending early cancels `shutdown`.
+async fn supervise(
+    mut listeners: JoinSet<()>,
+    mut changes: mpsc::UnboundedReceiver<(AccountRow, AccountChange)>,
+    publisher: Publisher,
     shutdown: CancellationToken,
-) {
-    let route = broker.topic(&sdk::ACCOUNT_CHANGED);
+) -> Result<(), ListenerEnded> {
+    let mut ended = Ok(());
     loop {
-        let changed = tokio::select! {
-            () = shutdown.cancelled() => return,
-            changed = changes.recv() => changed,
-        };
-        let (row, change) = match changed {
-            Ok(changed) => changed,
-            Err(RecvError::Lagged(missed)) => {
-                error!("{missed} account changes were never published, so no game acted on them");
-                continue;
+        tokio::select! {
+            Some(changed) = changes.recv() => publisher.publish(changed).await,
+            joined = listeners.join_next() => {
+                let Some(joined) = joined else { break };
+                if let Err(error) = joined {
+                    error!("an sdk broker listener failed: {error}");
+                }
+                if !shutdown.is_cancelled() {
+                    error!("an sdk broker listener stopped before shutdown, stopping sdk");
+                    shutdown.cancel();
+                    ended = Err(ListenerEnded);
+                }
             }
-            Err(RecvError::Closed) => return,
+        }
+    }
+    while let Ok(changed) = changes.try_recv() {
+        publisher.publish(changed).await;
+    }
+    ended
+}
+
+struct Publisher {
+    broker: Broker,
+    accounts: Accounts,
+    route: TopicRoute<AccountChangedNotify>,
+}
+
+impl Publisher {
+    fn new(broker: &Broker, accounts: Accounts) -> Self {
+        Self {
+            broker: broker.clone(),
+            accounts,
+            route: broker.topic(&sdk::ACCOUNT_CHANGED),
+        }
+    }
+
+    /// Sends the row as read now, so the last notify for an account carries its committed state.
+    async fn publish(&self, (row, change): (AccountRow, AccountChange)) {
+        let row = match self.accounts.get(AccountKey::Id(row.id)).await {
+            Ok(current) => current,
+            Err(error) => {
+                static FAILURES: AtomicU32 = AtomicU32::new(0);
+                let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+                if count == 1 || count.is_power_of_two() {
+                    warn!(
+                        "account {} re-read failed ({count} so far): {error}",
+                        row.id
+                    );
+                }
+                row
+            }
         };
         let notify = AccountChangedNotify {
             account: Some(account_info(&row, UnixMillis::now())),
@@ -579,7 +618,9 @@ async fn publish_account_changes(
             },
             ..AccountChangedNotify::default()
         };
-        if let Err(error) = broker.publish(&route, &notify, &Context::default()).await {
+        let context = Context::default();
+        let published = self.broker.publish(&self.route, &notify, &context);
+        if let Err(error) = published.await {
             warn!("account {} change not published: {error}", row.id);
         }
     }
@@ -609,8 +650,10 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_bootstrap::ConfigDoc;
     use open_shen_crypto::CryptoError;
-    use open_shen_data::AccountRow;
+    use open_shen_data::{AccountRow, NewAccount, Store};
+    use open_shen_transport::{BrokerConfig, Identity, InProcessBus, Scope, ServerId};
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 
     use super::*;
@@ -660,5 +703,51 @@ mod tests {
     fn a_hash_failure_answers_internal() {
         let failed = AccountError::Hash(CryptoError::KeyName("argon2".into()));
         assert_eq!(retcode(&failed), None);
+    }
+
+    fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
+        let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        Broker::in_process(bus, identity, &config)
+    }
+
+    #[tokio::test]
+    async fn changes_queued_when_the_listeners_end_are_published_as_the_row_reads_then() {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let accounts = Accounts::new(store.clone(), &config, None);
+        let new = NewAccount {
+            username: "lumine".into(),
+            email: None,
+            password_hash: "$argon2id$".into(),
+            permissions: PermissionSet::empty(),
+        };
+        let id = store.create_account(&new, UnixMillis(5)).await.unwrap().id;
+        let changes = accounts.changes();
+        let set = |text| PermissionSet::parse(text).unwrap();
+        let changed = accounts.set_permissions(id, set("player.*"), UnixMillis(6));
+        changed.await.unwrap();
+        let command = set("command.*");
+        let committed = store.set_account_permissions(id, &command, UnixMillis(7));
+        committed.await.unwrap();
+
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let client = broker(&bus, dev, ServiceKind::Game);
+        let route = client.topic(&sdk::ACCOUNT_CHANGED);
+        let mut published = client.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let publisher = Publisher::new(&server, accounts);
+        supervise(JoinSet::new(), changes, publisher, shutdown)
+            .await
+            .unwrap();
+        let notify = published.next().await.unwrap().message;
+        assert_eq!(notify.change, proto::AccountChange::PERMISSIONS);
+        assert_eq!(notify.account.unwrap().permissions, "command.*");
     }
 }
