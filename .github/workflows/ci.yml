@@ -22,7 +22,7 @@ jobs:
                   submodules: recursive
                   # A token that reads the protocol repository, needed only while it is private.
                   token: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
-            # rustup no longer installs the `rust-toolchain.toml` pin on first use.
+            # rustup's auto-install of the toolchain pin is deprecated; install it explicitly.
             - run: rustup toolchain install
             # v2.9.3
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
