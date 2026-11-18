@@ -58,7 +58,7 @@ fn process(
         Err(error) => return bad_frame(core, DropReason::Frame, &error, actions),
     };
     if staged && core.cipher.inbound() == InboundKey::Session {
-        debug!("first frame under the session pad, both directions moved to it");
+        debug!("first frame under the session pad, inbound moved to it");
     }
     let head = match PacketHead::decode(frame.head) {
         Ok(head) => head,

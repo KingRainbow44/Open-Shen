@@ -79,7 +79,7 @@ impl<'s> Outbound<'s> {
         Ok(())
     }
 
-    /// Stages the session pad; frames queued before this still go out under the region pad.
+    /// Frames queued after this go out under the session pad, those before under the region pad.
     pub fn switch_to_session(&mut self, pad: XorPad) {
         self.session.cipher.switch_to_session(pad);
     }
@@ -349,6 +349,23 @@ mod tests {
         };
         let mut message = message.clone();
         let opened = Cipher::new(region_pad()).open(&mut message, &LimitsConfig::default());
+        assert!(opened.is_ok());
+    }
+
+    #[test]
+    fn a_frame_queued_after_the_switch_goes_out_under_the_session_pad() {
+        let (mut core, _commands) = detected();
+        let session = XorPad::from_bytes([7; 4096]);
+        let mut outbound = Outbound::new(&mut core);
+        outbound.switch_to_session(session.clone());
+        outbound
+            .send_encoded(CmdId(9), &[1], ClientSeq(1), Flush::Now)
+            .unwrap();
+        let Some(DriverCmd::Send { message, .. }) = core.queued.first() else {
+            panic!("nothing queued");
+        };
+        let mut message = message.clone();
+        let opened = Cipher::new(session).open(&mut message, &LimitsConfig::default());
         assert!(opened.is_ok());
     }
 

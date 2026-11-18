@@ -26,8 +26,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
     wrong number through stdin, then clear the remaps; the gate logs both commands, the message
     decodes wrongly while the remap is in place and correctly again after the clear, and the
     session stays up.
-- `src/session/cipher.rs`: `Cipher`: the region pad both ways until the first inbound frame under
-  the staged session pad, then the session pad both ways.
+- `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
+  `Current` on the session pad, inbound too from the first frame that opens under it.
   - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the first frame under
     the session pad after `GetPlayerTokenRsp`, and the avatar spawns.
   - [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under

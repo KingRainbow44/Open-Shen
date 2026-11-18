@@ -3,7 +3,7 @@ use open_shen_crypto::XorPad;
 use crate::config::LimitsConfig;
 use crate::session::frame::{Frame, FrameError};
 
-/// The session's XOR keys: the region pad until a frame arrives under the staged session pad.
+/// Outbound moves to the session pad at the switch, inbound on the first frame under it.
 pub(crate) struct Cipher {
     region: XorPad,
     session: Option<XorPad>,
@@ -60,16 +60,16 @@ impl Cipher {
 
     #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     pub fn seal(&self, frame: &mut [u8], key: OutboundKey) {
-        match (key, self.inbound, &self.session) {
-            (OutboundKey::Current, InboundKey::Session, Some(session)) => session.apply(frame),
+        match (key, &self.session) {
+            (OutboundKey::Current, Some(session)) => session.apply(frame),
             _ => self.region.apply(frame),
         }
     }
 
-    /// Stages the session pad; nothing moves until a frame opens under it, and after that never.
+    /// Outbound `Current` moves now, inbound keeps the region pad until a frame opens under it.
     #[cfg_attr(not(test), expect(dead_code, reason = "routing sends through it"))]
     pub fn switch_to_session(&mut self, pad: XorPad) {
-        if self.inbound == InboundKey::Session {
+        if self.session.is_some() {
             return;
         }
         self.session = Some(pad);
@@ -133,14 +133,29 @@ mod tests {
     }
 
     #[test]
-    fn outbound_stays_on_the_region_pad_until_a_session_frame_arrives() {
+    fn outbound_moves_to_the_session_pad_at_the_switch() {
         let region = pad(1);
+        let session = pad(2);
         let mut cipher = Cipher::new(region.clone());
-        cipher.switch_to_session(pad(2));
+        cipher.switch_to_session(session.clone());
         assert_eq!(cipher.inbound(), InboundKey::Staged);
-        assert_eq!(outbound(&cipher), sealed_with(&region));
+        assert_eq!(outbound(&cipher), sealed_with(&session));
         assert!(opens(&mut cipher, sealed_with(&region)));
-        assert_eq!(outbound(&cipher), sealed_with(&region));
+        assert_eq!(outbound(&cipher), sealed_with(&session));
+        let mut frame = plain_frame();
+        cipher.seal(&mut frame, OutboundKey::Region);
+        assert_eq!(frame, sealed_with(&region));
+    }
+
+    #[test]
+    fn a_second_switch_before_the_move_keeps_the_first_pad() {
+        let session = pad(2);
+        let mut cipher = Cipher::new(pad(1));
+        cipher.switch_to_session(session.clone());
+        cipher.switch_to_session(pad(3));
+        assert_eq!(outbound(&cipher), sealed_with(&session));
+        assert!(opens(&mut cipher, sealed_with(&session)));
+        assert_eq!(cipher.inbound(), InboundKey::Session);
     }
 
     #[test]
@@ -155,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn first_session_frame_moves_both_directions() {
+    fn the_first_session_frame_moves_inbound_to_the_session_pad() {
         let session = pad(2);
         let mut cipher = Cipher::new(pad(1));
         cipher.switch_to_session(session.clone());
