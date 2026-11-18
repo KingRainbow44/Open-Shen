@@ -362,8 +362,12 @@ pub async fn reactivate_player(
     if !in_grace {
         return Ok(None);
     }
-    store.reactivate_player(uid).await?;
-    store.uid_row(uid).await
+    if store.reactivate_player(uid).await? {
+        return store.uid_row(uid).await;
+    }
+    // Missed: a purge committed since the grace check, or another reactivate got there first.
+    let row = store.uid_row(uid).await?;
+    Ok(row.filter(|row| row.deleted_at.is_none()))
 }
 
 /// Newest first from `since`; `size` is clamped to 1..=20 and page `page` starts at 0.
