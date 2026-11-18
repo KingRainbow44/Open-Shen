@@ -823,11 +823,9 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
    `Setting*` messages and the two lines (023 then extends `sdk.proto`), or wait for 023?
 2. Answered (human): `serve_http` (022) serves with connect info, so every handler sees the
    peer, and the peer is the final client address fallback everywhere. Built on 023's branch.
-3. `001_ARCHITECTURE` section 2 lets `open-shen-transport` depend on protobuf, types, proto and
-   common only, but this plan puts the signed `GateTicket` there, so transport now depends on
-   `open-shen-crypto` (and `rsa`, `base64`) for `sign_server` and `verify_server`. Add crypto to
-   transport's row in 001, or keep transport crypto-free and have `encode_signed` and `parse`
-   take the signing and verifying functions from the caller?
+3. Answered (human): `open-shen-transport` may depend on `open-shen-crypto` (and `rsa`,
+   `base64`) for the signed `GateTicket`'s `sign_server` and `verify_server`; 001's dependency
+   row names crypto. Built as is.
 4. Answered (human): dispatch resolves the client address in sdk's order (023's Client address
    rule) through one helper and one config shape both servers share. Built: bootstrap's
    `HttpConfig`.
@@ -936,3 +934,5 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   `catalogue::node::DEFAULT_SERVER_TTL_MS` in `open-shen-transport`, so
   `node_server_ttl_matches_the_default_in_node_config` and its `include_str!` of node's config
   are gone.
+- [11-17-2026] (22:07:10) Post-merge cleanup: open question 3 closed by the human answer (transport
+  may depend on `open-shen-crypto`; 001's row already names it). Nothing in the code changed.

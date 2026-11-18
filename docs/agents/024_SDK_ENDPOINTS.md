@@ -567,7 +567,9 @@ pub(crate) fn page_lang(lang: &str) -> Lang;
 Names and rarity (human ruling): when `pack_path` is set, `start` loads
 `ResourcePack::load(&ResourcesConfig { path: pack_path }, &[Area::Names, Area::Avatar,
 Area::Weapon, Area::Gacha])` on `spawn_blocking` into `SdkState.pack: Option<Arc<ResourcePack>>`;
-a pack that does not load fails `start` like any other config error (agent). `item_label` takes
+a pack that does not load fails `start` like any other config error (agent). `Area::Avatar`
+reads the pack's path-hash index (`Index/PathHash.json`, 017: Avatar and Monster read it from M1,
+human), so sdk loads that index too and a pack without it fails `start`. `item_label` takes
 the name from 017's `NameIndex` (`NameKind::Avatar` for avatar ids, else `NameKind::Item`, in
 `page_lang(lang)`, then `En` when that language has no name) and the rarity from
 `AvatarRow.quality_type` (five for `QUALITY_ORANGE` and `QUALITY_ORANGE_SP`, four for
@@ -918,3 +920,6 @@ files:
   banner.
 - [11-17-2026] (21:33:46) From 025's fix round: the client address rule names bootstrap's
   `HttpConfig::client_ip`, where 023's helper moved.
+- [11-17-2026] (22:07:10) Post-merge cleanup: the `pack_path` load names the path-hash index that
+  `Area::Avatar` reads (017, human: Avatar and Monster read it from M1), so a pack without
+  `Index/PathHash.json` fails sdk's `start`.
