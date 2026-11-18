@@ -7,6 +7,7 @@ mod common;
 mod doc;
 mod entry;
 mod env;
+mod health;
 #[cfg(feature = "http")]
 mod http;
 #[cfg(feature = "http")]
@@ -22,6 +23,7 @@ pub use common::{CommonConfig, CryptoConfig, LogFormat, LoggingConfig, ServerSec
 pub use doc::{ConfigDoc, ConfigError, ConfigSource};
 pub use entry::{Exit, main};
 pub use env::{ENV_PREFIX, EnvError};
+pub use health::ping;
 #[cfg(feature = "http")]
 pub use http::{HttpServeError, HttpService, serve_http};
 #[cfg(feature = "http")]

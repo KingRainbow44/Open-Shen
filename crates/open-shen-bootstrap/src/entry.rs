@@ -9,7 +9,7 @@ use tracing::{Instrument, error, info, info_span, warn};
 
 use crate::{
     CommonConfig, ConfigDoc, ConfigError, ConfigSource, RunMode, ServerArgs, ShutdownSignal,
-    init_logging, install_metrics, parse_args,
+    health, init_logging, install_metrics, parse_args,
 };
 
 const USAGE: &str = "usage: [--config <path>] [--health] [--help] [--version]";
@@ -96,8 +96,7 @@ where
         }
     };
     if args.mode == RunMode::Health {
-        eprintln!("--health: the probe is not built yet");
-        return Exit::BadConfig;
+        return health::probe(&common, identity).await;
     }
     // Before the hub, or a peer's `hub_connections` increment is lost but its decrement is not.
     let exporter = match install_metrics(&common.metrics, kind.label(), &common.server) {

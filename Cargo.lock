@@ -2021,6 +2021,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "open-shen-bootstrap",
+ "open-shen-common",
  "open-shen-transport",
  "serde",
  "thiserror",
