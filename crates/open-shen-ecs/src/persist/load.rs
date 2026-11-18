@@ -69,7 +69,7 @@ impl LoadCx<'_> {
         Ok(entity)
     }
 
-    /// Same, and records that this tag defines the object; unclaimed objects are despawned.
+    /// Same, and records that this tag defines the object; unclaimed ones are dropped or disabled.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError> {
         let entity = self.object(guid)?;
         self.claimed.insert(guid);
@@ -239,7 +239,7 @@ fn load_pass(
     })
 }
 
-/// Drops unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
+/// Drops or disables unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
 fn finish_root(
     world: &mut World,
     registry: &PersistRegistry,
@@ -255,6 +255,19 @@ fn finish_root(
         linked,
         dropped,
     } = pass;
+    let preserved: BTreeMap<_, _> = envelope
+        .components
+        .iter()
+        .filter(|(tag, _)| {
+            registry
+                .get(tag)
+                .is_none_or(|entry| !scopes.contains(&entry.scope))
+        })
+        .map(|(tag, blob)| (tag.clone(), blob.clone()))
+        .collect();
+    // A part this session does not load may own the object, so it and its links survive the save.
+    let part_not_loaded = !preserved.is_empty();
+
     let mut gone = HashMap::new();
     for (guid, (entity, tag)) in objects {
         if claimed.contains(&guid) {
@@ -268,27 +281,19 @@ fn finish_root(
                 );
                 gone.insert(entity, guid);
             }
+            None if part_not_loaded => {
+                warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
+                world.entity_mut(entity).insert(Disabled);
+                continue;
+            }
             None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
         }
         world.despawn(entity);
     }
 
-    let preserved: BTreeMap<_, _> = envelope
-        .components
-        .iter()
-        .filter(|(tag, _)| {
-            registry
-                .get(tag)
-                .is_none_or(|entry| !scopes.contains(&entry.scope))
-        })
-        .map(|(tag, blob)| (tag.clone(), blob.clone()))
-        .collect();
-
-    // A part this session does not load may own the object, so its links must survive the save.
-    let keep_links = !preserved.is_empty();
     let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for (tag, at, guid) in dropped {
-        if keep_links {
+        if part_not_loaded {
             warn!("{tag} links object {guid}, which no loaded tag claims; keeping the guid");
             unresolved.entry(tag).or_default().push((at, guid));
         } else {
@@ -533,6 +538,58 @@ mod tests {
         let player = restore(&mut world, &registry, &saved).unwrap();
         assert!(world.resource::<GuidIndex>().get(guid(7)).is_none());
         assert!(world.get::<SaveCursor>(player).unwrap().gone.is_empty());
+    }
+
+    #[test]
+    fn an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data() {
+        let registry = registry(&[REALM_BAG, TINT]);
+        let tint = ("test/tint", 1, bag_bytes(&[(7, 4)]));
+        for (role, saved) in [
+            (
+                WorldRole::Guest,
+                envelope(&[("test/realm-bag", 1, bag_bytes(&[(7, 70)])), tint.clone()]),
+            ),
+            (
+                WorldRole::Owner,
+                envelope(&[
+                    ("newer-crate/unknown", 1, bag_bytes(&[(7, 70)])),
+                    ("test/realm-bag", 1, Vec::new()),
+                    tint.clone(),
+                ]),
+            ),
+        ] {
+            let mut world = world();
+            let player = restore_player(&mut world, &registry, UID, &saved, role).unwrap();
+            let kept = world.resource::<GuidIndex>().get(guid(7)).unwrap();
+            assert!(world.get::<Disabled>(kept).is_some(), "{role:?}");
+            assert_eq!(world.get::<Tint>(kept), Some(&Tint(4)), "{role:?}");
+            assert_eq!(world.get::<ChildOf>(kept).unwrap().parent(), player);
+            assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
+
+            mark_dirty(&mut world, player);
+            let outcome = snapshot(&mut world, &registry, player).unwrap();
+            assert_eq!(outcome.envelope, saved, "{role:?}");
+        }
+    }
+
+    #[test]
+    fn a_guest_disabled_object_is_whole_again_once_its_owner_part_loads() {
+        let registry = registry(&[REALM_BAG, TINT]);
+        let saved = envelope(&[
+            ("test/realm-bag", 1, bag_bytes(&[(7, 70)])),
+            ("test/tint", 1, bag_bytes(&[(7, 4)])),
+        ]);
+        let mut world = world();
+        let guest = restore_player(&mut world, &registry, UID, &saved, WorldRole::Guest).unwrap();
+        mark_dirty(&mut world, guest);
+        let moved = snapshot(&mut world, &registry, guest).unwrap().envelope;
+
+        let mut home = test_entries::world();
+        restore_player(&mut home, &registry, UID, &moved, WorldRole::Owner).unwrap();
+        let object = home.resource::<GuidIndex>().get(guid(7)).unwrap();
+        assert!(home.get::<Disabled>(object).is_none());
+        assert_eq!(home.get::<Item>(object), Some(&Item(70)));
+        assert_eq!(home.get::<Tint>(object), Some(&Tint(4)));
     }
 
     #[test]

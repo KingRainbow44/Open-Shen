@@ -61,6 +61,13 @@ pub const BAG: PersistEntry = PersistEntry {
     load: load_bag,
 };
 
+/// `BAG` under `WorldOwner`, so a guest leaves its claims undecoded.
+pub const REALM_BAG: PersistEntry = PersistEntry {
+    tag: "test/realm-bag",
+    scope: PersistScope::WorldOwner,
+    ..BAG
+};
+
 /// One guid `u64` little-endian, or nothing.
 pub const FAVOURITE: PersistEntry = PersistEntry {
     tag: "test/favourite",
