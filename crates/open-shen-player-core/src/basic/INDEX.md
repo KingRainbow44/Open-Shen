@@ -54,4 +54,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
   skill and proud skill rows, three 7.2 weapons, the store limit constants, some 7.2 open state
   rows, and quest evaluators fed by `finish_quest`.
-- `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook.
+- `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook, `set_paused`,
+  `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
+  - [ ] **In-game:** open the paimon menu alone in your own world; the day clock and the world
+    stop, and both run again once the menu closes.

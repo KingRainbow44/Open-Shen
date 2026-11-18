@@ -1,11 +1,20 @@
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{PlayerSetPauseReq, PlayerSetPauseRsp, PlayerTimeNotify};
 use open_shen_types::UnixMillis;
+
+use crate::event::{PlayerEventKind, emit_player};
+use crate::team::facts::WorldFacts;
 
 /// When the player first logged in; set once, never changed.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Registration {
     pub at: UnixMillis,
 }
+
+/// Runtime only: the client's last `PlayerSetPauseReq`, held until co-op allows it.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct PauseRequest(ClockState);
 
 /// What new-player schedules count from.
 pub fn register_time(world: &World, player: Entity) -> UnixMillis {
@@ -19,10 +28,121 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(Registration { at });
 }
 
+/// The official `setIsPaused`: always accepted, but the clock stops only out of co-op.
+pub fn set_paused(world: &mut World, player: Entity, state: ClockState) {
+    world.entity_mut(player).insert(PauseRequest(state));
+    follow_request(world, player);
+}
+
+/// React schedule, on `Changed<WorldFacts>`: a second player arriving resumes a paused clock.
+pub(crate) fn follow_world_facts(
+    world: &mut World,
+    players: &mut QueryState<Entity, Changed<WorldFacts>>,
+) {
+    let changed: Vec<Entity> = players.iter(world).collect();
+    for player in changed {
+        follow_request(world, player);
+    }
+}
+
+/// Official `isPaused`: never paused in co-op, else as the client last asked.
+fn follow_request(world: &mut World, player: Entity) {
+    let requested = world
+        .get::<PauseRequest>(player)
+        .map_or(ClockState::Running, |request| request.0);
+    let wanted = if WorldFacts::of(world, player).in_mp() {
+        ClockState::Running
+    } else {
+        requested
+    };
+    let now = world.resource::<WallClock>().now();
+    let Some(mut clock) = world.get_mut::<PausableClock>(player) else {
+        return;
+    };
+    if clock.state() == wanted {
+        return;
+    }
+    match wanted {
+        ClockState::Paused => clock.pause(now),
+        ClockState::Running => clock.resume(now),
+    }
+    let player_time = clock.now_ms();
+    emit_player(
+        world,
+        player,
+        PlayerEventKind::PauseChanged { state: wanted },
+    );
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let notify = PlayerTimeNotify {
+        is_paused: wanted == ClockState::Paused,
+        player_time,
+        server_time: now.0,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+pub(crate) fn on_set_pause(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerSetPauseReq,
+) -> PlayerSetPauseRsp {
+    let state = if req.is_paused {
+        ClockState::Paused
+    } else {
+        ClockState::Running
+    };
+    set_paused(world, ctx.player, state);
+    PlayerSetPauseRsp::default()
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
+
     use super::*;
     use crate::basic::testing::{Harness, NOW};
+
+    fn clock_state(harness: &Harness) -> ClockState {
+        harness
+            .world
+            .get::<PausableClock>(harness.player)
+            .unwrap()
+            .state()
+    }
+
+    fn pause_changes(harness: &Harness) -> Vec<ClockState> {
+        harness
+            .events()
+            .into_iter()
+            .filter_map(|kind| match kind {
+                PlayerEventKind::PauseChanged { state } => Some(state),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn time_notifies(harness: &mut Harness) -> Vec<PlayerTimeNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::PlayerTimeNotify)
+            .map(|packet| PlayerTimeNotify::try_from(packet).unwrap())
+            .collect()
+    }
+
+    fn pause_req(harness: &mut Harness, is_paused: bool) -> PlayerSetPauseRsp {
+        let ctx = harness.ctx();
+        let req = PlayerSetPauseReq {
+            is_paused,
+            ..Default::default()
+        };
+        let rsp = on_set_pause(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
 
     #[test]
     fn register_time_is_set_on_first_login_and_kept_on_later_logins() {
@@ -33,5 +153,63 @@ mod tests {
         let later = NOW.saturating_add(std::time::Duration::from_secs(86_400 * 3));
         let harness = Harness::restored(&envelope, later, false);
         assert_eq!(register_time(&harness.world, harness.player), NOW);
+    }
+
+    #[test]
+    fn pausing_alone_stops_the_player_clock_and_tells_the_scene() {
+        let mut harness = Harness::spawned();
+        let rsp = pause_req(&mut harness, true);
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(clock_state(&harness), ClockState::Paused);
+        assert_eq!(pause_changes(&harness), [ClockState::Paused]);
+        let notifies = time_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert!(notifies[0].is_paused);
+        assert_eq!(notifies[0].server_time, NOW.0);
+
+        pause_req(&mut harness, false);
+        assert_eq!(clock_state(&harness), ClockState::Running);
+        assert_eq!(
+            pause_changes(&harness),
+            [ClockState::Paused, ClockState::Running]
+        );
+        assert!(!time_notifies(&mut harness)[0].is_paused);
+    }
+
+    #[test]
+    fn a_pause_in_co_op_is_accepted_and_ignored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(WorldFacts {
+            players: 2,
+            ..Default::default()
+        });
+        harness.settle();
+        let rsp = pause_req(&mut harness, true);
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(clock_state(&harness), ClockState::Running);
+        assert!(pause_changes(&harness).is_empty());
+        assert!(time_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_second_player_arriving_resumes_a_paused_clock() {
+        let mut harness = Harness::spawned();
+        pause_req(&mut harness, true);
+        harness.sent();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(WorldFacts {
+            players: 2,
+            ..Default::default()
+        });
+        harness.settle();
+        assert_eq!(clock_state(&harness), ClockState::Running);
+        assert_eq!(
+            pause_changes(&harness),
+            [ClockState::Paused, ClockState::Running]
+        );
+        let notifies = time_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert!(!notifies[0].is_paused);
     }
 }

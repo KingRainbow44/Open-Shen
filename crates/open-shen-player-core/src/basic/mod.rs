@@ -55,6 +55,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(BASIC);
     registrar.react(|schedule| {
         schedule.add_systems(props::send_prop_notifies.in_set(Phase::Player));
+        schedule.add_systems(time::follow_world_facts.in_set(Phase::Player));
     });
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::FirstLogin, time::on_first_login);
@@ -63,6 +64,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     profile::register(registrar);
     registrar.on_request(props::on_set_player_prop);
     registrar.on_request(open_state::on_set_open_state);
+    registrar.on_request(time::on_set_pause);
 }
 
 /// The world preset inserts the config-backed rules first; these defaults fill a bare world.
