@@ -411,10 +411,15 @@ pub fn level(world: &World, player: Entity) -> u32 {
     prop(world, player, PlayerProp::PlayerLevel).max(0) as u32
 }
 
+/// Official `isStateOpen`: a row the pack lacks, or one with `defaultState`, reads open unstored.
 pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
-    world
-        .get::<OpenStates>(player)
-        .is_some_and(|states| states.is_open(id))
+    let data = &world.resource::<GameData>().0;
+    match data.avatar().open_states.get(id.0) {
+        Some(row) if !row.default_state => world
+            .get::<OpenStates>(player)
+            .is_some_and(|states| states.is_open(id)),
+        _ => true,
+    }
 }
 
 /// Raises the stamina limit for a statue offering, never past the extra limit.

@@ -28,6 +28,7 @@ pub use props::{add_stamina_limit, all_props, is_open, level, prop, set_prop};
 use audit::AuditRules;
 use cond::{CondKind, CondTable};
 use daily::DailyRules;
+use open_state::OpenStateRules;
 use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
 use resin::ResinRules;
@@ -61,6 +62,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.login_notify(LoginRank(100), notify_all);
     profile::register(registrar);
     registrar.on_request(props::on_set_player_prop);
+    registrar.on_request(open_state::on_set_open_state);
 }
 
 /// The world preset inserts the config-backed rules first; these defaults fill a bare world.
@@ -69,6 +71,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
     cond::register_cond(world, CondKind::PlayerLevel, props::player_level_at_least);
     world.init_resource::<DailyRules>();
     world.init_resource::<AuditRules>();
+    world.init_resource::<OpenStateRules>();
     if !world.contains_resource::<ResinRules>()
         || !world.contains_resource::<NameLimits>()
         || !world.contains_resource::<StaminaRules>()
@@ -109,6 +112,7 @@ fn on_spawned(world: &mut World, player: Entity) {
 }
 
 fn on_login(world: &mut World, player: Entity) {
+    open_state::recheck_all(world, player);
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);
     profile::grant_default_name_card(world, player);

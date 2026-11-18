@@ -25,11 +25,14 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects`.
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
-  hooks, `summary` and `ProfileSummary`.
+  hooks (the `Login` open state recheck), `summary` and `ProfileSummary`.
 - `notify.rs`: `notify_all`, the basic login burst.
   - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
     adventure rank and world level.
-- `open_state.rs`: `OpenStateId`, `OpenStates`, `set`.
+- `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set`, `recheck`,
+  `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
+  - [ ] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
+    are usable without any quest.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, the `PlayerCard` rebuild with the default head image and the
@@ -42,12 +45,13 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop`,
-  `all_props`, `add_stamina_limit`, the batched `PlayerPropNotify` react system and its
+  `all_props`, `is_open`, `add_stamina_limit`, the batched `PlayerPropNotify` react system and its
   per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
-  skill and proud skill rows, three 7.2 weapons and the store limit constants.
+  skill and proud skill rows, three 7.2 weapons, the store limit constants, some 7.2 open state
+  rows, and quest evaluators fed by `finish_quest`.
 - `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook.

@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::OpenStateChangeNotify;
+use open_shen_proto::game::{OpenStateChangeNotify, Retcode, SetOpenStateReq, SetOpenStateRsp};
+use open_shen_resources::{OpenStateCondType, OpenStateRow};
 
+use super::cond::{self, CondKey, CondKind};
 use crate::event::{PlayerEventKind, emit_player};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,6 +26,13 @@ impl OpenStates {
     pub fn iter(&self) -> impl Iterator<Item = (OpenStateId, u32)> + '_ {
         self.0.iter().map(|(id, value)| (*id, *value))
     }
+}
+
+/// Off by default: the official `setOpenStateByClient` checks only `allowClientOpen`.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OpenStateRules {
+    /// `SetOpenStateReq` also needs the row's conds and a value of 0 or 1.
+    pub strict_client_open: bool,
 }
 
 /// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands; the only way to close a state.
@@ -50,4 +59,271 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
         player,
         PlayerEventKind::OpenStateChanged { id, value },
     );
+}
+
+/// Opens each closed state whose conds mention `kind` and all hold, one change notify each.
+pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenStateId> {
+    let opened = openable(world, player, Some(kind));
+    for id in &opened {
+        set(world, player, *id, 1);
+    }
+    opened
+}
+
+/// For the `Login` hook: what it opens reaches the client in the burst's `OpenStateUpdateNotify`.
+pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId> {
+    let opened = openable(world, player, None);
+    let Some(mut states) = world.get_mut::<OpenStates>(player) else {
+        return Vec::new();
+    };
+    for id in &opened {
+        states.0.insert(*id, 1);
+    }
+    for id in &opened {
+        let changed = PlayerEventKind::OpenStateChanged { id: *id, value: 1 };
+        emit_player(world, player, changed);
+    }
+    opened
+}
+
+/// Official `tryUpdateOpenStateCond`: `allowClientOpen` rows are left to the client.
+fn openable(world: &World, player: Entity, kind: Option<CondKind>) -> Vec<OpenStateId> {
+    let Some(states) = world.get::<OpenStates>(player) else {
+        return Vec::new();
+    };
+    let data = &world.resource::<GameData>().0;
+    let mut opened = Vec::new();
+    for row in data.avatar().open_states.iter() {
+        let id = OpenStateId(row.id);
+        if states.get(id) != 0 || row.allow_client_open {
+            continue;
+        }
+        let mentions = |kind| {
+            row.cond
+                .iter()
+                .any(|cond| cond_kind(cond.cond_type) == Some(kind))
+        };
+        if kind.is_some_and(|kind| !mentions(kind)) {
+            continue;
+        }
+        let by_conds = !row.cond.is_empty() && conds_hold(world, player, row);
+        if row.default_state || by_conds {
+            opened.push(id);
+        }
+    }
+    opened
+}
+
+fn cond_kind(cond_type: OpenStateCondType) -> Option<CondKind> {
+    match cond_type {
+        OpenStateCondType::PlayerLevel => Some(CondKind::PlayerLevel),
+        OpenStateCondType::Quest => Some(CondKind::QuestFinished),
+        OpenStateCondType::ParentQuest => Some(CondKind::MainQuestFinished),
+        OpenStateCondType::OfferingLevel => Some(CondKind::OfferingLevel),
+        OpenStateCondType::CityReputationLevel => Some(CondKind::CityReputationLevel),
+        OpenStateCondType::GcgLevel => Some(CondKind::GcgLevel),
+        OpenStateCondType::TribalReputationFinishNum => Some(CondKind::TribalReputationFinishNum),
+        OpenStateCondType::PlayerBeyondLevel => Some(CondKind::BeyondLevel),
+        OpenStateCondType::None | OpenStateCondType::Unknown => None,
+    }
+}
+
+/// Offering and city reputation conds carry their level in `param2`, so both params pass on.
+fn conds_hold(world: &World, player: Entity, row: &OpenStateRow) -> bool {
+    row.cond.iter().all(|cond| {
+        cond_kind(cond.cond_type).is_some_and(|kind| {
+            let params = [cond.param, cond.param2];
+            cond::eval(world, player, CondKey { kind, params })
+        })
+    })
+}
+
+fn set_by_client(world: &mut World, player: Entity, id: OpenStateId, value: u32) -> Retcode {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.avatar().open_states.get(id.0) else {
+        return Retcode::FAIL;
+    };
+    if !row.allow_client_open {
+        return Retcode::FAIL;
+    }
+    let strict = world.resource::<OpenStateRules>().strict_client_open;
+    if strict && (value > 1 || !conds_hold(world, player, row)) {
+        return Retcode::OPEN_STATE_NOT_OPEN;
+    }
+    set(world, player, id, value);
+    Retcode::SUCC
+}
+
+pub(crate) fn on_set_open_state(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetOpenStateReq,
+) -> SetOpenStateRsp {
+    let retcode = set_by_client(world, ctx.player, OpenStateId(req.key), req.value);
+    SetOpenStateRsp {
+        key: req.key,
+        value: req.value,
+        retcode: retcode.0,
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::OpenStateUpdateNotify;
+
+    use super::*;
+    use crate::basic::notify_all;
+    use crate::basic::props::{PlayerProp, set_prop};
+    use crate::basic::testing::Harness;
+
+    fn ids(ids: &[u32]) -> Vec<OpenStateId> {
+        ids.iter().copied().map(OpenStateId).collect()
+    }
+
+    fn is_open(harness: &Harness, id: u32) -> bool {
+        crate::basic::is_open(&harness.world, harness.player, OpenStateId(id))
+    }
+
+    fn change_notifies(harness: &mut Harness) -> Vec<BTreeMap<u32, u32>> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::OpenStateChangeNotify)
+            .map(|packet| {
+                OpenStateChangeNotify::try_from(packet)
+                    .unwrap()
+                    .open_state_map
+            })
+            .collect()
+    }
+
+    fn client_set(harness: &mut Harness, key: u32, value: u32) -> SetOpenStateRsp {
+        let ctx = harness.ctx();
+        let req = SetOpenStateReq {
+            key,
+            value,
+            ..Default::default()
+        };
+        on_set_open_state(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn default_states_open_on_first_login() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        assert!(is_open(&harness, 3));
+        assert!(!is_open(&harness, 1));
+        assert!(change_notifies(&mut harness).is_empty());
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::OpenStateChanged {
+                    id: OpenStateId(3),
+                    value: 1,
+                })
+        );
+        let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+        assert_eq!(states.0.get(&OpenStateId(7)), None, "the client opens it");
+        assert!(is_open(&harness, 7), "read open by its defaultState");
+
+        let player = harness.player;
+        notify_all(&mut harness.world, player);
+        let update = harness
+            .sent()
+            .into_iter()
+            .find(|packet| packet.kind() == MessageKind::OpenStateUpdateNotify)
+            .unwrap();
+        let update = OpenStateUpdateNotify::try_from(update).unwrap();
+        assert_eq!(update.open_state_map.get(&3), Some(&1));
+    }
+
+    #[test]
+    fn a_state_with_level_and_quest_conds_opens_only_when_both_hold() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(recheck(&mut harness.world, player, CondKind::PlayerLevel).is_empty());
+        harness.finish_quest(31101);
+        let opened = recheck(&mut harness.world, player, CondKind::QuestFinished);
+        assert_eq!(opened, ids(&[1002]));
+        harness.settle();
+        assert_eq!(change_notifies(&mut harness), [BTreeMap::from([(1002, 1)])]);
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::OpenStateChanged {
+                    id: OpenStateId(1002),
+                    value: 1,
+                })
+        );
+    }
+
+    #[test]
+    fn recheck_by_kind_skips_states_without_that_kind() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.finish_quest(2010001);
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 2);
+        assert_eq!(
+            recheck(&mut harness.world, player, CondKind::PlayerLevel),
+            ids(&[30])
+        );
+        assert!(!is_open(&harness, 31));
+        assert_eq!(recheck_all(&mut harness.world, player), ids(&[3, 31]));
+    }
+
+    #[test]
+    fn a_reputation_cond_passes_its_level_in_param2_to_the_evaluator() {
+        fn city_one_at_level_two(_: &World, _: Entity, params: [u32; 2]) -> bool {
+            params == [1, 2]
+        }
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let kind = CondKind::CityReputationLevel;
+        cond::register_cond(&mut harness.world, kind, city_one_at_level_two);
+        assert_eq!(recheck(&mut harness.world, player, kind), ids(&[1404]));
+    }
+
+    #[test]
+    fn a_missing_row_reads_open_as_official() {
+        let harness = Harness::spawned();
+        assert!(is_open(&harness, 404));
+    }
+
+    #[test]
+    fn set_open_state_req_refuses_a_row_without_allow_client_open() {
+        let mut harness = Harness::spawned();
+        let refused = client_set(&mut harness, 30, 1);
+        assert_eq!(refused.retcode, Retcode::FAIL.0);
+        assert!(!is_open(&harness, 30));
+        assert_eq!(client_set(&mut harness, 404, 1).retcode, Retcode::FAIL.0);
+
+        let accepted = client_set(&mut harness, 1, 2);
+        assert_eq!((accepted.retcode, accepted.key, accepted.value), (0, 1, 2));
+        assert_eq!(
+            harness
+                .world
+                .get::<OpenStates>(harness.player)
+                .unwrap()
+                .get(OpenStateId(1)),
+            2
+        );
+        assert_eq!(client_set(&mut harness, 9001, 1).retcode, 0);
+    }
+
+    #[test]
+    fn strict_client_open_needs_the_conds_and_a_value_of_zero_or_one() {
+        let mut harness = Harness::spawned();
+        harness.world.insert_resource(OpenStateRules {
+            strict_client_open: true,
+        });
+        let not_open = Retcode::OPEN_STATE_NOT_OPEN.0;
+        assert_eq!(client_set(&mut harness, 9001, 1).retcode, not_open);
+        assert_eq!(client_set(&mut harness, 1, 2).retcode, not_open);
+        assert_eq!(client_set(&mut harness, 1, 1).retcode, 0);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 2);
+        assert_eq!(client_set(&mut harness, 9001, 1).retcode, 0);
+    }
 }
