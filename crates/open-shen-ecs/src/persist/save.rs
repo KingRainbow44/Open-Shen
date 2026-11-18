@@ -36,7 +36,7 @@ impl<'w> SaveCx<'w> {
             .map(|(guid, entity)| (*guid, self.world.entity(*entity)))
     }
 
-    /// Also the guid of an object the restore despawned unclaimed, so a stale link still saves.
+    /// Also the guid of a link that dangled again after the restart, so its save does not fail.
     pub fn guid_of(&self, entity: Entity) -> Result<Guid, PartError> {
         if let Some(guid) = self.gone.get(&entity) {
             return Ok(*guid);
@@ -189,7 +189,7 @@ pub struct SaveCursor {
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
     /// Links that gave `None` while a part not loaded may own the object; saves write them back.
     pub(super) unresolved: BTreeMap<&'static str, Vec<(LinkSlot, Guid)>>,
-    /// Objects the restore despawned unclaimed, with their guids.
+    /// Linked objects the restore despawned unclaimed after its restart, with their guids.
     pub(super) gone: HashMap<Entity, Guid>,
     /// Bevy never frees an archetype, so these still say which components were saved.
     pub(super) root_archetype: ArchetypeId,

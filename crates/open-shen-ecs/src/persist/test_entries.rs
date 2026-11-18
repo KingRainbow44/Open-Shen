@@ -31,6 +31,10 @@ pub struct Favourite(pub Entity);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Members(pub Vec<Entity>);
 
+/// Attached to an object another tag claims.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tint(pub u32);
+
 pub const LEVEL: PersistEntry = counter::<0>("test/level", PersistScope::Player);
 pub const REALM: PersistEntry = counter::<1>("test/realm", PersistScope::WorldOwner);
 pub const SUITE: PersistEntry = counter::<2>("test/suite", PersistScope::Group);
@@ -66,6 +70,17 @@ pub const FAVOURITE: PersistEntry = PersistEntry {
     changed: changed_on_root::<Favourite>,
     save: save_favourite,
     load: load_favourite,
+};
+
+/// `BAG`'s layout with a tint for the count; attaches with `object`, claims nothing.
+pub const TINT: PersistEntry = PersistEntry {
+    tag: "test/tint",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_objects::<Tint>,
+    save: save_tint,
+    load: load_tint,
 };
 
 /// A guid it links, then a guid it claims only when that link resolves; saves nothing.
@@ -180,6 +195,31 @@ fn load_bag(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let count = u32::from_le_bytes(count.try_into().expect("12 - 8 is 4"));
         let object = cx.claim(guid)?;
         cx.world().entity_mut(object).insert(Item(count));
+    }
+    Ok(())
+}
+
+fn save_tint(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    for (guid, object) in cx.objects() {
+        if let Some(tint) = object.get::<Tint>() {
+            out.extend_from_slice(&guid.0.to_le_bytes());
+            out.extend_from_slice(&tint.0.to_le_bytes());
+        }
+    }
+    Ok(())
+}
+
+fn load_tint(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let (records, rest) = bytes.as_chunks::<12>();
+    if !rest.is_empty() {
+        return Err(PartError::Invalid("tint records are 12 bytes"));
+    }
+    for record in records {
+        let (guid, tint) = record.split_at(8);
+        let guid = Guid(u64::from_le_bytes(guid.try_into().expect("split at 8")));
+        let tint = u32::from_le_bytes(tint.try_into().expect("12 - 8 is 4"));
+        let object = cx.object(guid)?;
+        cx.world().entity_mut(object).insert(Tint(tint));
     }
     Ok(())
 }

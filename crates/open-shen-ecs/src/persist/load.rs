@@ -262,13 +262,15 @@ fn finish_root(
         }
         // Only the restart's pass gets here with a linked object; there is no second restart.
         match linked.get(&guid) {
-            Some(linker) => warn!(
-                "{linker} links object {guid}, unclaimed after the restart; treating it as gone"
-            ),
+            Some(linker) => {
+                warn!(
+                    "{linker} links object {guid}, unclaimed after the restart; treating it as gone"
+                );
+                gone.insert(entity, guid);
+            }
             None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
         }
         world.despawn(entity);
-        gone.insert(entity, guid);
     }
 
     let preserved: BTreeMap<_, _> = envelope
@@ -518,6 +520,19 @@ mod tests {
         mark_dirty(&mut world, player);
         let outcome = snapshot(&mut world, &registry, player).unwrap();
         assert_eq!(outcome.envelope, saved);
+    }
+
+    #[test]
+    fn an_object_only_attached_to_leaves_no_guid_for_a_stale_reference() {
+        let mut world = world();
+        let registry = registry(&[BAG, TINT]);
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(1, 10)])),
+            ("test/tint", 1, bag_bytes(&[(1, 3), (7, 4)])),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert!(world.resource::<GuidIndex>().get(guid(7)).is_none());
+        assert!(world.get::<SaveCursor>(player).unwrap().gone.is_empty());
     }
 
     #[test]
