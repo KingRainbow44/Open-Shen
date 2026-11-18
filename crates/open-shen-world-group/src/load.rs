@@ -144,12 +144,17 @@ fn drop_departed_anchors(world: &mut World) -> BTreeSet<Entity> {
     changed
 }
 
-/// Official `GroupsReplacementMgr::doReload`.
+/// Deferred to a signal while a Lua call runs.
 pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     if lua_running(world) {
         emit(world, ReloadScene(scene));
         return;
     }
+    reload_now(world, scene);
+}
+
+/// Official `GroupsReplacementMgr::doReload`.
+fn reload_now(world: &mut World, scene: Entity) {
     let Some(groups) = scene_groups(world, scene) else {
         return;
     };
@@ -197,7 +202,7 @@ pub(crate) fn on_reload_scene(world: &mut World, reload: &ReloadScene) {
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&reload.0) {
         record.requested = true;
     }
-    reload_scene(world, reload.0);
+    reload_now(world, reload.0);
 }
 
 /// Official `SceneBlockGroupComp::isGroupValid`; a `dynamic_load` group skips the later rules.

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -6,7 +7,7 @@ use open_shen_lua::{
     ChunkKey, ContextFields, LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits,
 };
 use open_shen_types::{EntityId, GroupId, Uid};
-use tracing::{error, warn};
+use tracing::error;
 
 use crate::consts::SANDBOX_TABLES;
 use crate::error::GroupError;
@@ -46,16 +47,13 @@ pub fn lua_running(world: &World) -> bool {
     world.contains_resource::<CurrentCall>()
 }
 
-/// Builds `ScriptVm` when it is missing: first use and after a call lost to a panic alike.
+/// Builds `ScriptVm` on first use; while a call holds it, nested use is `LuaRunning`.
 pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
     if world.contains_resource::<ScriptVm>() {
         return Ok(());
     }
-    if let Some(lost) = world.remove_resource::<CurrentCall>() {
-        warn!(
-            "script VM lost in {} of group {}, rebuilding it",
-            lost.function, lost.group_id
-        );
+    if lua_running(world) {
+        return Err(GroupError::LuaRunning);
     }
     let inputs = world
         .get_resource::<ScriptInputs>()
@@ -144,9 +142,12 @@ fn call<T>(
         group_id,
     };
     let key = ChunkKey::Group(group_id);
-    let result =
-        world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, &key, world, &context));
+    // `resource_scope` puts the VM back on a panic, but `CurrentCall` would stay without this.
+    let result = panic::catch_unwind(AssertUnwindSafe(|| {
+        world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, &key, world, &context))
+    }));
     world.remove_resource::<CurrentCall>();
+    let result = result.unwrap_or_else(|payload| panic::resume_unwind(payload));
     result.map_err(|error| GroupError::Lua(group_id, error))
 }
 
@@ -207,28 +208,44 @@ function action_spin(context, evt) while true do end end
     }
 
     #[test]
-    fn a_missing_vm_is_rebuilt_with_installers_and_active_groups() {
+    fn a_panic_inside_a_call_leaves_no_current_call_behind() {
         let (mut harness, group) = harness(VmLimits::default());
-        harness.world.remove_resource::<ScriptVm>();
-        let lost = CurrentCall {
-            scene: group,
-            group,
-            group_id: GroupId(7),
-            uid: None,
-            owner_uid: Uid(1),
-            source_eid: None,
-            target_eid: None,
-            function: "action_lost".into(),
-        };
-        harness.world.insert_resource(lost);
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            call(
+                &mut harness.world,
+                group,
+                "action_ping",
+                &ScriptEvent::default(),
+                |_, _, _, _| -> Result<(), LuaError> { panic!("a binding panicked") },
+            )
+        }));
+        assert!(unwound.is_err());
+        assert!(!lua_running(&harness.world));
+        assert!(harness.world.contains_resource::<ScriptVm>());
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
         assert_eq!(harness.log(), ["7 ping"]);
+    }
+
+    #[test]
+    fn vm_use_nested_in_a_call_fails_instead_of_building_a_second_vm() {
+        let (mut harness, group) = harness(VmLimits::default());
+        let nested = call(
+            &mut harness.world,
+            group,
+            "action_ping",
+            &ScriptEvent::default(),
+            |_, _, world, _| Ok(with_vm(world, |_| ())),
+        )
+        .unwrap();
+        assert!(matches!(nested, Err(GroupError::LuaRunning)));
         assert!(!lua_running(&harness.world));
     }
 
+    static INSTALLER_RAN: AtomicBool = AtomicBool::new(false);
     static CHUNK_SEEN_BY_INSTALLER: AtomicBool = AtomicBool::new(false);
 
     fn check_no_chunk(vm: &mut Vm) -> Result<(), LuaError> {
+        INSTALLER_RAN.store(true, Ordering::Relaxed);
         let loaded = vm.is_loaded(&ChunkKey::Group(GroupId(7)));
         CHUNK_SEEN_BY_INSTALLER.store(loaded, Ordering::Relaxed);
         Ok(())
@@ -244,6 +261,7 @@ function action_spin(context, evt) while true do end end
             .0
             .insert(0, check_no_chunk);
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        assert!(INSTALLER_RAN.load(Ordering::Relaxed));
         assert!(!CHUNK_SEEN_BY_INSTALLER.load(Ordering::Relaxed));
         assert_eq!(harness.log(), ["7 ping"]);
     }

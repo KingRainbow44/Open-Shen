@@ -14,6 +14,8 @@ pub enum GroupError {
     Vm(#[source] LuaError),
     #[error("no ScriptInputs in this world, scripts cannot run")]
     NoScriptInputs,
+    #[error("the script VM is held by a running call")]
+    LuaRunning,
     #[error("group {group}: suite {suite} does not exist")]
     NoSuchSuite { group: GroupId, suite: u32 },
     #[error("group {group}: variable {name} is not declared")]
