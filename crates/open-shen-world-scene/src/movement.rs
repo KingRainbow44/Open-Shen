@@ -151,8 +151,12 @@ pub(crate) fn on_entity_move(
     let CombatData::EntityMove(info) = &entry.combat_data else {
         return InvokeVerdict::Drop;
     };
-    let motion = info.motion_info.clone().unwrap_or_default();
-    let pos = motion.pos.as_ref().map(from_vector).unwrap_or_default();
+    let Some(motion) = info.motion_info.clone() else {
+        return InvokeVerdict::Drop;
+    };
+    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+        return InvokeVerdict::Drop;
+    };
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
     let entity = match find_controlled(world, ctx, info.entity_id) {
         Ok(entity) => entity,
@@ -400,7 +404,7 @@ fn is_ground_state(state: MotionState) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        CombatInvocationsNotify, CombatTypeArgument, EvtSyncTransform, ForwardType,
+        CombatInvocationsNotify, CombatTypeArgument, EntityMoveInfo, EvtSyncTransform, ForwardType,
     };
     use open_shen_types::{EntityCategory, QuestId, SceneId, Uid, UnixMillis};
 
@@ -544,6 +548,42 @@ mod tests {
         );
         let pos = drag.motion_info.clone().unwrap().pos.unwrap();
         assert_eq!(from_vector(&pos), Vec3::new(1.0, 2.0, 3.0));
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    fn send_move(harness: &mut Harness, entity: Entity, motion_info: Option<MotionInfo>) {
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: harness.world.get::<InScene>(entity).unwrap().id.raw(),
+                motion_info,
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(testing::OWNER, msg);
+    }
+
+    #[test]
+    fn a_move_without_motion_or_position_is_dropped() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(5.0, 0.0, 5.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let no_pos = MotionInfo {
+            state: MotionState::RUN,
+            ..MotionInfo::default()
+        };
+
+        send_move(&mut harness, avatar, None);
+        send_move(&mut harness, avatar, Some(no_pos));
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
     }
 
