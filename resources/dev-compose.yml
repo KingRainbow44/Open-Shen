@@ -86,7 +86,7 @@ services:
         <<: *server
         command: ["open-shen-gate"]
         ports: ["22102:22102/udp"]
-        environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_HOST:-127.0.0.1}" }
+        environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_IP:-127.0.0.1}" }
         depends_on:
             <<: *after-node
             game: { condition: service_healthy }

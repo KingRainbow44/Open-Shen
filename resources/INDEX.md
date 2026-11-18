@@ -17,7 +17,7 @@ Files the servers and their deployments read at run time: config, keys, compose 
 - `dev-compose.yml`: The dev stack: node hosting the hub on a Unix socket in the `hub` volume,
   sdk, dispatch, dbgate, game (tunnel on that volume too), gate and the Caddy proxy on 8080; SQLite
   in the `data` volume, `OPEN_SHEN_PACK` (absolute path to the folder holding `pack.toml`)
-  required.
+  required, `PUBLIC_IP` the gate's advertised IP (a host name goes in `advertise_domain`).
   - [ ] **In-game:** from the repository root, `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f
     resources/dev-compose.yml up --build`, wait until every service is healthy in `docker compose
     -f resources/dev-compose.yml ps`, point the patched client at `http://127.0.0.1:8080` and log

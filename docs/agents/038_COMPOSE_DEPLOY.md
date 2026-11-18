@@ -287,7 +287,7 @@ services:
       - data:/data
     environment:
       OPEN_SHEN__RESOURCES__PATH: /pack
-      OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST:-127.0.0.1}
+      OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP:-127.0.0.1}
       OPEN_SHEN__SDK__DATABASE__URL: sqlite:///data/accounts.db
       OPEN_SHEN__DBGATE__DATABASE__URL: sqlite:///data/region-dev.db
     stop_grace_period: 100s
@@ -361,7 +361,7 @@ services:
     <<: *server
     command: ["open-shen-gate"]
     ports: ["22102:22102/udp"]
-    environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_HOST:-127.0.0.1}" }
+    environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_IP:-127.0.0.1}" }
     depends_on: { <<: *after-node, game: { condition: service_healthy } }
   admin:
     <<: *server
@@ -405,6 +405,8 @@ Notes for the file's author:
 - `/run/open-shen` must be writable by uid 10001 in every container; the image creates it owned
   by `open-shen`, and a fresh named volume copies that ownership.
 - The hub is on a Unix socket, so no service sets `hub.secret_file` (012: optional on a socket).
+- `PUBLIC_IP` must be an IP literal, since `gate.advertise_host` is an `IpAddr` and a name stops
+  the gate at load; a host name goes in `OPEN_SHEN__GATE__ADVERTISE_DOMAIN` (026).
 - sdk and dbgate share the `data` volume but different files (`/data/accounts.db`,
   `/data/region-dev.db`), one SQLite file per role (`014_DATA_STORAGE`).
 - `open-shen.compose.toml` declares one admin token, `[[admin.tokens]] name = "ops"`,
@@ -562,7 +564,7 @@ services:
            OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301,
            networks: { region: { aliases: ["${REGION}-game-1"] }, open-shen: {} }
   gate-1:  open-shen-gate,   id 1, ports "${GATE_1_PORT:-22102}:22102/udp",
-           OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST},
+           OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP},
            OPEN_SHEN__GATE__ADVERTISE_PORT: ${GATE_1_PORT:-22102}
   multi:   open-shen-multi,  id 1 (the region's first uid partition, 036)
   admin:   open-shen-admin,  id 1, ports "127.0.0.1:${ADMIN_PORT:-22400}:22400",
