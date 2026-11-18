@@ -564,6 +564,28 @@ async fn a_bulk_replace_over_1024_accounts_publishes_every_change() {
 }
 
 #[tokio::test]
+async fn a_banned_account_is_refused_an_authkey_with_account_freeze() {
+    let sdk = harness().await;
+    let id = sdk.create("lumine").await;
+    let ban = BanAccountReq {
+        account_id: id.0,
+        until_ms: 0,
+        reason: "cheating".into(),
+        ..BanAccountReq::default()
+    };
+    sdk.ask(&sdk::ACCOUNT_BAN, &ban).await;
+    let issue = IssueAuthkeyReq {
+        account_id: id.0,
+        uid: 100_000_001,
+        region: "dev".into(),
+        ..IssueAuthkeyReq::default()
+    };
+    let refused = sdk.ask(&sdk::AUTHKEY_ISSUE, &issue).await;
+    assert_eq!(refused.retcode, Retcode::ACCOUNT_FREEZE.0);
+    assert!(refused.authkey.is_empty());
+}
+
+#[tokio::test]
 async fn deleting_a_missing_setting_publishes_nothing() {
     let sdk = harness().await;
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
