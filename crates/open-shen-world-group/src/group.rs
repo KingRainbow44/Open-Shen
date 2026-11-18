@@ -1,0 +1,214 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use bevy_ecs::lifecycle::HookContext;
+use bevy_ecs::world::DeferredWorld;
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{BlockGroupEntry, GroupScript};
+use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, Uid};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GroupKey {
+    pub scene: Entity,
+    pub group: GroupId,
+}
+
+/// A group entity has no `InScene`: its scene is `key.scene`.
+#[derive(Component)]
+#[component(on_insert = index_group, on_discard = unindex_group)]
+pub struct Group {
+    pub key: GroupKey,
+    pub scene_id: SceneId,
+    pub block: BlockId,
+    pub script: Arc<GroupScript>,
+    pub entry: BlockGroupEntry,
+    pub life: GroupLife,
+    pub handling: Handling,
+    pub origin: GroupOrigin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupLife {
+    Active,
+    Unloading,
+}
+
+/// `Muted` drops events raised during a suite clean (official `stopHandleEvent`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handling {
+    Running,
+    Muted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupOrigin {
+    Block,
+    Dynamic,
+}
+
+#[derive(Resource, Default, Debug)]
+pub struct GroupIndex(HashMap<GroupKey, Entity>);
+
+impl GroupIndex {
+    pub fn get(&self, key: GroupKey) -> Option<Entity> {
+        self.0.get(&key).copied()
+    }
+
+    /// Loaded groups of `scene`, ascending by group id.
+    pub fn of_scene(&self, scene: Entity) -> Vec<(GroupId, Entity)> {
+        let mut groups: Vec<_> = self
+            .0
+            .iter()
+            .filter(|(key, _)| key.scene == scene)
+            .map(|(key, entity)| (key.group, *entity))
+            .collect();
+        groups.sort_unstable();
+        groups
+    }
+}
+
+fn index_group(mut world: DeferredWorld, context: HookContext) {
+    let key = world
+        .get::<Group>(context.entity)
+        .expect("on_insert runs with the component present")
+        .key;
+    world
+        .resource_mut::<GroupIndex>()
+        .0
+        .insert(key, context.entity);
+}
+
+fn unindex_group(mut world: DeferredWorld, context: HookContext) {
+    let key = world
+        .get::<Group>(context.entity)
+        .expect("on_discard runs before the component is gone")
+        .key;
+    let mut index = world.resource_mut::<GroupIndex>();
+    if index.0.get(&key) == Some(&context.entity) {
+        index.0.remove(&key);
+    }
+}
+
+/// Players viewing at least one member (official `Group::getViewingPlayerUids`), with counts.
+#[derive(Component, Debug, Default)]
+pub struct GroupViewers(pub(crate) BTreeMap<Uid, u32>);
+
+impl GroupViewers {
+    pub fn uids(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.0.keys().copied()
+    }
+}
+
+/// On every monster, gadget, NPC and region a group spawned.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(immutable)]
+pub struct FromGroup {
+    pub group: Entity,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MemberKind {
+    Monster,
+    Gadget,
+    Npc,
+    Region,
+}
+
+#[derive(Component, Debug, Default)]
+pub struct GroupMembers(pub(crate) BTreeMap<(MemberKind, ConfigId), Entity>);
+
+impl GroupMembers {
+    pub fn get(&self, kind: MemberKind, config: ConfigId) -> Option<Entity> {
+        self.0.get(&(kind, config)).copied()
+    }
+
+    pub fn of_kind(&self, kind: MemberKind) -> impl Iterator<Item = (ConfigId, Entity)> + '_ {
+        self.0
+            .iter()
+            .filter(move |((member_kind, _), _)| *member_kind == kind)
+            .map(|((_, config), entity)| (*config, *entity))
+    }
+
+    pub(crate) fn kind_of(&self, member: Entity) -> Option<(MemberKind, ConfigId)> {
+        self.0
+            .iter()
+            .find(|(_, entity)| **entity == member)
+            .map(|(key, _)| *key)
+    }
+}
+
+/// 040 `ViewHooks`: counts the members entering each player's view.
+pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[Entity]) {
+    for group in groups_of(world, entities) {
+        if let Some(mut viewers) = world.get_mut::<GroupViewers>(group.0) {
+            *viewers.0.entry(uid).or_default() += group.1;
+        }
+    }
+}
+
+/// 040 `ViewHooks`: the uid leaves `GroupViewers` once its last member left that view.
+pub(crate) fn on_members_left_view(world: &mut World, uid: Uid, entities: &[Entity]) {
+    for (group, count) in groups_of(world, entities) {
+        let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
+            continue;
+        };
+        let Some(seen) = viewers.0.get_mut(&uid) else {
+            continue;
+        };
+        *seen = seen.saturating_sub(count);
+        if *seen == 0 {
+            viewers.0.remove(&uid);
+        }
+    }
+}
+
+fn groups_of(world: &World, entities: &[Entity]) -> BTreeMap<Entity, u32> {
+    let mut groups = BTreeMap::new();
+    for entity in entities {
+        if let Some(from) = world.get::<FromGroup>(*entity) {
+            *groups.entry(from.group).or_default() += 1;
+        }
+    }
+    groups
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::testing::{Harness, OWNER, Setup};
+
+    const GROUP: &str = r#"
+gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+init_config = { suite = 1 }
+suites = { { gadgets = { 1 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_player_leaves_group_viewers_when_its_last_member_leaves_view() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
+        harness.tick();
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let viewers = |harness: &Harness| -> Vec<Uid> {
+            harness
+                .world
+                .get::<GroupViewers>(group)
+                .unwrap()
+                .uids()
+                .collect()
+        };
+        assert_eq!(viewers(&harness), [OWNER]);
+        harness.walk(avatar, Vec3::new(1900.0, 0.0, 1900.0));
+        assert!(viewers(&harness).is_empty());
+    }
+}

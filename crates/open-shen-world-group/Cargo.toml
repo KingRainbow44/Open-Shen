@@ -1,0 +1,24 @@
+[package]
+name = "open-shen-world-group"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_ecs = { workspace = true }
+open-shen-ecs = { workspace = true }
+open-shen-lua = { workspace = true }
+open-shen-proto = { workspace = true }
+open-shen-protobuf = { workspace = true }
+open-shen-types = { workspace = true }
+open-shen-world-scene = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[build-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+
+[dev-dependencies]
+open-shen-protobuf-compiler = { workspace = true }
+open-shen-resources = { workspace = true }

@@ -1,0 +1,65 @@
+# Index of `open-shen-world-group/`
+
+Groups for one world task (plan 046): block save units, group load and unload around load
+anchors, suites, triggers and their evaluation on the world's `Vm`, variables, script timers and
+time axes, monster tides, group regions, dynamic and replaced groups, and the two save parts.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
+- `proto/save.proto`: Save parts `GroupStateCompBin` and `SceneGroupsCompBin`; pinned by
+  `proto/schema.lock`.
+- `src/api.rs`: `find_group`, `member`, `spawn_by_config`, `remove_by_config`, `notify_lua`,
+  `set_group_dead`, the functions 053 and 032 call.
+- `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`, the
+  sandbox constant tables and `SANDBOX_TABLES`.
+- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
+  daily task group calls.
+- `src/error.rs`: `GroupError`.
+- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, and the published
+  events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
+- `src/group.rs`: `Group`, `GroupKey`, `GroupIndex` kept by hooks, `FromGroup`, `GroupMembers`,
+  `GroupViewers` counted through 040's `ViewHooks`.
+- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`).
+- `src/load.rs`: `GroupLoadConfig`, `GroupReload`, `load_around_anchors`, validity, `load_group`,
+  `unload_group`, the unload pass and the `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+  - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
+    gadgets appear as you approach and the server log shows the groups loading, with no group
+    loading twice.
+  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+    loading screen clears.
+  - [ ] **In-game:** approach a Natlan group holding a `VISION_LEVEL_HALF_REMOTE` gadget (for
+    example gadget 73017005); with the default `half_remote_level` it appears as you approach,
+    and the server log shows the half-remote fallback warning once.
+- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`).
+- `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
+  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`.
+  - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
+    chest stays opened. Log out and in; it is still opened.
+- `src/proto.rs`: Generated `open_shen.world_group` messages.
+- `src/records.rs`: `GroupRecords`, `DeathKind`, `on_member_died`, `group_cleared`.
+- `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `update_regions`.
+  - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
+- `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
+  load mesh), `MemberLevels`, `load_scene_scripts` for the startup `Vm`.
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,
+  `remove_member`; regions are built here.
+- `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
+  extra suites, `go_to_suite`.
+  - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
+    visible) and can be opened.
+- `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
+- `src/tide.rs`: `MonsterTides`, `tide_spawn_plan`, `start_tide`, tide deaths.
+- `src/timer.rs`: `ScriptTimers`, group timers and time axes on the scene clock.
+  - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
+    reset when the time runs out.
+- `src/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`.
+  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
+    fires. The host walking in fires it.
+- `src/variable.rs`: `Variables`, `variable`, `set_variable`, `change_variable`.
+- `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `ensure_vm` and the
+  condition and action calls.

@@ -1,0 +1,270 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{
+    ChunkKey, ContextFields, LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits,
+};
+use open_shen_types::{EntityId, GroupId, Uid};
+use tracing::{error, warn};
+
+use crate::consts::SANDBOX_TABLES;
+use crate::error::GroupError;
+use crate::group::{Group, GroupLife};
+
+/// The game's script inputs: the shared cache and the `[game.lua]` limits (030 inserts it).
+#[derive(Resource, Clone)]
+pub struct ScriptInputs {
+    pub cache: Arc<ScriptCache>,
+    pub limits: VmLimits,
+}
+
+#[derive(Resource)]
+pub struct ScriptVm(pub Vm);
+
+/// The running trigger call; 053's bindings read it instead of the Lua `context` table.
+#[derive(Resource, Clone, Debug)]
+pub struct CurrentCall {
+    pub scene: Entity,
+    pub group: Entity,
+    pub group_id: GroupId,
+    pub uid: Option<Uid>,
+    pub owner_uid: Uid,
+    pub source_eid: Option<EntityId>,
+    pub target_eid: Option<EntityId>,
+    pub function: Arc<str>,
+}
+
+pub type VmInstaller = fn(&mut Vm) -> Result<(), LuaError>;
+
+/// One installer per script crate, run in registration order on every new `Vm`.
+#[derive(Resource, Default)]
+pub struct VmInstallers(pub Vec<VmInstaller>);
+
+/// Holding `ScriptVm` out of the world is what marks a call as running.
+pub fn lua_running(world: &World) -> bool {
+    world.contains_resource::<CurrentCall>()
+}
+
+/// Builds `ScriptVm` when it is missing: first use and after a call lost to a panic alike.
+pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
+    if world.contains_resource::<ScriptVm>() {
+        return Ok(());
+    }
+    if let Some(lost) = world.remove_resource::<CurrentCall>() {
+        warn!(
+            "script VM lost in {} of group {}, rebuilding it",
+            lost.function, lost.group_id
+        );
+    }
+    let inputs = world
+        .get_resource::<ScriptInputs>()
+        .cloned()
+        .ok_or(GroupError::NoScriptInputs)?;
+    let sandbox = SandboxSpec {
+        constants: SANDBOX_TABLES.to_vec(),
+    };
+    let mut vm = Vm::new(inputs.cache, &sandbox, inputs.limits).map_err(GroupError::Vm)?;
+    let installers = world
+        .get_resource::<VmInstallers>()
+        .map(|installers| installers.0.clone())
+        .unwrap_or_default();
+    for install in installers {
+        if let Err(error) = install(&mut vm) {
+            error!("a script VM installer failed: {error}");
+        }
+    }
+    let mut groups = world.query::<&Group>();
+    for group in groups.iter(world) {
+        if group.life == GroupLife::Active {
+            // 019 logs a failed load once per path.
+            let _ = vm.load_group(group.scene_id, group.key.group);
+        }
+    }
+    world.insert_resource(ScriptVm(vm));
+    Ok(())
+}
+
+/// Runs `f` on the world's `Vm`, building it first if needed.
+pub(crate) fn with_vm<T>(world: &mut World, f: impl FnOnce(&mut Vm) -> T) -> Result<T, GroupError> {
+    ensure_vm(world)?;
+    Ok(f(&mut world.resource_mut::<ScriptVm>().0))
+}
+
+pub(crate) fn call_condition(
+    world: &mut World,
+    group: Entity,
+    function: &str,
+    evt: &ScriptEvent,
+) -> Result<bool, GroupError> {
+    call(world, group, function, evt, |vm, key, world, context| {
+        vm.condition(key, function, world, context, evt)
+    })
+}
+
+pub(crate) fn call_action(
+    world: &mut World,
+    group: Entity,
+    function: &str,
+    evt: &ScriptEvent,
+) -> Result<i64, GroupError> {
+    call(world, group, function, evt, |vm, key, world, context| {
+        vm.action(key, function, world, context, evt)
+    })
+}
+
+fn call<T>(
+    world: &mut World,
+    group: Entity,
+    function: &str,
+    evt: &ScriptEvent,
+    body: impl FnOnce(&mut Vm, &ChunkKey, &mut World, &ContextFields) -> Result<T, LuaError>,
+) -> Result<T, GroupError> {
+    ensure_vm(world)?;
+    let (scene, group_id) = world
+        .get::<Group>(group)
+        .map(|held| (held.key.scene, held.key.group))
+        .ok_or(GroupError::NotAGroup(group))?;
+    let owner_uid = world.resource::<WorldOwner>().uid;
+    world.insert_resource(CurrentCall {
+        scene,
+        group,
+        group_id,
+        uid: evt.uid,
+        owner_uid,
+        source_eid: evt.source_eid,
+        target_eid: evt.target_eid,
+        function: function.into(),
+    });
+    let context = ContextFields {
+        uid: evt.uid,
+        owner_uid: Some(owner_uid),
+        source_entity_id: evt.source_eid,
+        target_entity_id: evt.target_eid,
+        group_id,
+    };
+    let key = ChunkKey::Group(group_id);
+    let result =
+        world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, &key, world, &context));
+    world.remove_resource::<CurrentCall>();
+    result.map_err(|error| GroupError::Lua(group_id, error))
+}
+
+/// The power-of-two throttle of `rust.md`, keyed by group and function.
+#[derive(Resource, Default)]
+pub(crate) struct ErrorThrottle(HashMap<(GroupId, String), u32>);
+
+impl ErrorThrottle {
+    /// The count so far when this failure should be logged.
+    pub(crate) fn hit(&mut self, group: GroupId, function: &str) -> Option<u32> {
+        let count = self.0.entry((group, function.to_owned())).or_default();
+        *count += 1;
+        (*count == 1 || count.is_power_of_two()).then_some(*count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use open_shen_lua::ScriptEvent;
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::consts::EventType;
+    use crate::testing::{Harness, Setup};
+
+    const GROUP: &str = r#"
+triggers = {
+    { config_id = 1, name = "ping", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_ping", trigger_count = 0 },
+    { config_id = 2, name = "boom", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_boom", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "ping", "boom" }, rand_weight = 100 } }
+function action_ping(context, evt) Record(context, "ping") end
+function action_boom(context, evt) error("boom") end
+function action_spin(context, evt) while true do end end
+"#;
+
+    fn harness(limits: VmLimits) -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            limits,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        (harness, group)
+    }
+
+    #[test]
+    fn current_call_is_removed_after_a_failing_action() {
+        let (mut harness, group) = harness(VmLimits::default());
+        harness.raise(group, EventType::TimerEvent, ScriptEvent::default());
+        assert!(!lua_running(&harness.world));
+        assert!(harness.world.contains_resource::<ScriptVm>());
+    }
+
+    #[test]
+    fn a_missing_vm_is_rebuilt_with_installers_and_active_groups() {
+        let (mut harness, group) = harness(VmLimits::default());
+        harness.world.remove_resource::<ScriptVm>();
+        let lost = CurrentCall {
+            scene: group,
+            group,
+            group_id: GroupId(7),
+            uid: None,
+            owner_uid: Uid(1),
+            source_eid: None,
+            target_eid: None,
+            function: "action_lost".into(),
+        };
+        harness.world.insert_resource(lost);
+        harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        assert_eq!(harness.log(), ["7 ping"]);
+        assert!(!lua_running(&harness.world));
+    }
+
+    static CHUNK_SEEN_BY_INSTALLER: AtomicBool = AtomicBool::new(false);
+
+    fn check_no_chunk(vm: &mut Vm) -> Result<(), LuaError> {
+        let loaded = vm.is_loaded(&ChunkKey::Group(GroupId(7)));
+        CHUNK_SEEN_BY_INSTALLER.store(loaded, Ordering::Relaxed);
+        Ok(())
+    }
+
+    #[test]
+    fn every_installer_runs_before_the_first_chunk_loads() {
+        let (mut harness, group) = harness(VmLimits::default());
+        harness.world.remove_resource::<ScriptVm>();
+        harness
+            .world
+            .resource_mut::<VmInstallers>()
+            .0
+            .insert(0, check_no_chunk);
+        harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        assert!(!CHUNK_SEEN_BY_INSTALLER.load(Ordering::Relaxed));
+        assert_eq!(harness.log(), ["7 ping"]);
+    }
+
+    #[test]
+    fn the_vm_takes_the_configured_limits() {
+        let limits = VmLimits {
+            instructions_per_call: 20_000,
+            ..VmLimits::default()
+        };
+        let (mut harness, group) = harness(limits);
+        let error = call_action(
+            &mut harness.world,
+            group,
+            "action_spin",
+            &ScriptEvent::default(),
+        );
+        let Err(GroupError::Lua(_, LuaError::Budget { budget, .. })) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(budget, 20_000);
+        assert!(!lua_running(&harness.world));
+    }
+}

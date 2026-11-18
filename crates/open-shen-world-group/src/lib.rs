@@ -1,0 +1,106 @@
+//! Groups: block save units, suites, triggers, variables, timers, tides, regions and saves.
+
+pub mod api;
+pub mod consts;
+pub mod dynamic;
+pub mod error;
+pub mod event;
+pub mod group;
+pub mod load;
+pub mod persist;
+pub mod proto;
+pub mod records;
+pub mod region;
+pub mod scripts;
+pub mod spawn;
+pub mod suite;
+pub mod tide;
+pub mod timer;
+pub mod trigger;
+pub mod variable;
+pub mod vm;
+
+mod packet;
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ExecuteGroupTriggerReq;
+use open_shen_world_scene::aoi::{ViewHooks, update_sight};
+use open_shen_world_scene::world::WorldState;
+use tracing::warn;
+
+pub use api::{find_group, member, notify_lua, remove_by_config, set_group_dead, spawn_by_config};
+pub use dynamic::{
+    register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
+    unregister_dynamic_group,
+};
+pub use error::GroupError;
+pub use persist::{GroupSeeds, load_instance_groups, snapshot_groups};
+pub use records::group_cleared;
+pub use suite::{
+    add_extra_suite, go_to_suite, kill_extra_suite, refresh, remove_extra_suite, set_suite,
+};
+pub use tide::{pause_tide, resume_tide, start_tide};
+pub use timer::{
+    cancel_timer, continue_time_axis, create_timer, end_time_axis, init_time_axis, pause_time_axis,
+};
+pub use variable::{change_variable, set_variable, variable};
+pub use vm::{CurrentCall, ScriptInputs, VmInstallers};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-group",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_scene::PLUGIN);
+    r.init_world(init);
+    r.tick(|schedule| {
+        schedule.add_systems(
+            (load::load_around_anchors, region::update_regions)
+                .chain()
+                .after(update_sight)
+                .in_set(Phase::World),
+        );
+    });
+    r.on_event(event::on_dispatch);
+    r.on_event(load::on_finish_unload);
+    r.on_event(load::on_reload_scene);
+    r.on_event(load::on_scene_enter_done);
+    r.on_event(suite::on_finish_refresh);
+    r.on_notify::<ExecuteGroupTriggerReq>(packet::on_execute_group_trigger);
+    r.persist(persist::GROUP_STATE);
+    r.persist(persist::SCENE_GROUPS);
+}
+
+fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<group::GroupIndex>();
+    world.init_resource::<load::GroupReload>();
+    world.init_resource::<load::GroupLoadConfig>();
+    world.init_resource::<scripts::SceneScripts>();
+    world.init_resource::<persist::BlockStore>();
+    world.init_resource::<dynamic::DynamicGroups>();
+    world.init_resource::<timer::ScriptTimers>();
+    world.init_resource::<vm::VmInstallers>();
+    world.init_resource::<vm::ErrorThrottle>();
+    if !world.contains_resource::<ScriptInputs>() {
+        warn!("no ScriptInputs were preset, group scripts never run in this world");
+    }
+    let mut hooks = world.resource_mut::<ViewHooks>();
+    hooks.entered.push(group::on_members_entered_view);
+    hooks.exited.push(group::on_members_left_view);
+    let every = world.resource::<load::GroupLoadConfig>().pass_every;
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: every,
+        repeat: Repeat::Every(every),
+        owner: world.resource::<WorldState>().root,
+        callback: load::update_group_loading,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("group unload pass not scheduled, groups never unload: {error}");
+    }
+}
