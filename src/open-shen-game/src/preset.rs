@@ -93,11 +93,9 @@ pub fn scene_layouts(scripts: Vec<(String, Vec<u8>)>, limits: VmLimits) -> Scene
     };
     let mut layouts = HashMap::new();
     for id in ids {
-        match vm.load_scene(id) {
-            Ok(script) => {
-                layouts.insert(id, layout(&script));
-            }
-            Err(error) => warn!("scene {id} has no bounds: {error}"),
+        // A failed script is already logged once by `load_scene`.
+        if let Ok(script) = vm.load_scene(id) {
+            layouts.insert(id, layout(&script));
         }
     }
     SceneLayouts(Arc::new(layouts))
