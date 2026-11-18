@@ -138,7 +138,7 @@ src/open-shen-game/src/login/
   born.rs       AwaitingBornData, SetPlayerBornDataReq handler
   ping.rs       PingReq handler, LastPing, the ping timeout check, the ping checks
   language.rs   ClientLanguage, PlayerCreatedAt, PlayerSetLanguageReq handler
-  account.rs    permission fetch at login, AccountChangedNotify handling
+  account.rs    the sdk ban and delete check at login, AccountChangedNotify kicks
 src/open-shen-game/src/save/
   mod.rs        leave_world, LeaveReason, save_now, SaveTrigger
   versions.rs   SaveVersions
@@ -217,10 +217,12 @@ together with the save-wait cache.
 ### Login state machine (one per session)
 
 ```
-Opened   --PlayerLoginReq--> Locked     (waits for the per-uid login lock)
+Opened   --PlayerLoginReq--> Checking   (asks sdk for the account's standing)
 Opened   --other frame--> Opened        (dropped at debug!)
 Opened   --10 s, no PlayerLoginReq--> close LoginUnfinished, node abort
-Locked   --sdk: banned or deleted--> PlayerLoginRsp{retcode}, close ServerKick, node abort
+Checking --sdk: closed or refused--> PlayerLoginRsp{ACCOUNT_VEIRFY_ERROR}, close ServerKick,
+         node abort, kick the account's players here
+Checking --else--> Locked               (waits for the per-uid login lock)
 Locked   --uid online here--> Rebinding --entered--> InWorld
 Locked   --else--> Committing
 Committing --commit Ok--> Loading
@@ -268,12 +270,17 @@ driver commits first (agent): a superseded attempt stops before an expensive loa
 grants this server a login when the player is offline or held here, so the stored data is
 current.
 
-0. Under the uid lock, `G.sdk.account.get` (5 s; a failure or non-`SUCC` reply logs `warn!` and
-   the login goes on unchecked, with an empty permission set). An account whose
-   `banned_until_ms` is above now is refused `ACCOUNT_FREEZE`, one with `deleted_at_ms` set
-   `ACCOUNT_NOT_EXIST` (sdk's own retcodes), closed `ServerKick` and aborted at node (agent: the
-   official gameserver checks no standing here, since its bans stop at token exchange; this
-   closes the gap between the gate routing a login and the session opening here).
+0. Before the uid lock, so a hung sdk never holds it, `G.sdk.account.get` (5 s). An account
+   whose `banned_until_ms` is above now, one with `deleted_at_ms` set, and an `ACCOUNT_NOT_EXIST`
+   or `ACCOUNT_FREEZE` reply from sdk itself are refused: answered `ACCOUNT_VEIRFY_ERROR`, as the
+   gate answers every sdk refusal (027, after the official `converToProtoRetcode`; open question
+   3), closed `ServerKick`, aborted at node, and every player of the account here is kicked as a
+   ban notify would. sdk's own retcode is logged. A broker failure, no answer or any other reply
+   logs `warn!` and the login goes on unchecked, with an empty permission set (open question 4).
+   On by default, no switch (agent): the official gameserver checks no standing here, since its
+   bans stop at token exchange, but a banned account never playing is official behaviour, and
+   this only closes the gap between the gate's check and the commit with this server's own sdk.
+   A session closed while the lock was awaited is not committed.
 1. `R.node.login.commit { uid, login_epoch }` (5 s, asked again on a timeout while the login
    timeout allows). `SUPERSEDED` or `NOT_PENDING` stops the attempt.
 2. The player load (the permissions come from step 0):
@@ -593,13 +600,14 @@ response; the official handler sends none.
 Kicks: `R.game.{own id}.player.kick` (`KickPlayerNotify { uid, reason }`) is subscribed by
 `LoginService`: an attempt in progress is cancelled and its session closed with the reason; a
 present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotify` with
-`PERMISSIONS` replaces `OnlineEntry.permissions` and the `AccountPermissions` component (through
-`world.run`) for every online uid of that account, so a grant applies without a relog (023's
-in-game check). With `BANNED` or `DELETED` every login attempt of that account is cancelled and
-its session closed, and every present uid of the account gets
-`world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent: 003 has no ban close reason, and
-the client's prompt comes from the next login's refusal). Sessions not yet in a game are the
-gate's to close (027).
+`PERMISSIONS` is meant to replace `OnlineEntry.permissions` and the `AccountPermissions` component
+(through `world.run`) for every online uid of that account, so a grant applies without a relog
+(023's in-game check); not built, since nothing here holds permissions yet (034). With `BANNED`
+or `DELETED` every login attempt of that account is cancelled and its session closed, and every
+present uid of the account gets `world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent:
+003 has no ban close reason, and the client's prompt comes from the next login's refusal, sdk's at
+account login or the gate's `ACCOUNT_VEIRFY_ERROR`). Sessions not yet in a game are the gate's to
+close (027).
 
 ```rust
 /// What 034's chat commands check; runtime only, set at enter and on AccountChangedNotify.
@@ -988,17 +996,24 @@ Unit tests:
   `a_save_wait_hit_loads_without_asking_dbgate`, `block_pages_are_fetched_until_the_cursor_is_zero`,
   `a_future_part_version_refuses_the_login_and_writes_nothing`,
   `a_blob_sealed_for_another_uid_refuses_the_login`,
-  `a_banned_account_is_refused_with_account_freeze_before_the_commit`,
-  `a_deleted_account_is_refused_with_account_not_exist_before_the_commit`,
-  `a_login_goes_on_unchecked_when_sdk_does_not_answer`,
+  `a_banned_account_is_refused_before_the_commit`,
+  `a_deleted_account_is_refused_before_the_commit`,
+  `an_account_sdk_refuses_is_refused_before_the_commit`,
+  `a_ban_refusal_kicks_the_player_already_online`,
+  `a_second_login_of_a_uid_asks_sdk_while_the_first_holds_the_uid_lock`,
+  `an_account_in_good_standing_logs_in`, `a_login_goes_on_unchecked_when_sdk_does_not_answer`,
+  `a_login_goes_on_unchecked_when_sdk_fails_otherwise`,
   `no_login_request_within_ten_seconds_closes_the_session`.
-- `login/account.rs` (in-process broker, fake node and dbgate services):
+- `login/account.rs` (in-process broker, fake node, dbgate and sdk services):
   `an_active_ban_is_refused_with_account_freeze`, `a_ban_that_ended_is_not_refused`,
   `a_deleted_account_is_refused_with_account_not_exist`, `only_bans_and_deletes_close_an_account`,
-  `an_account_ban_notify_kicks_every_online_uid_of_the_account`,
-  `an_account_ban_notify_cancels_a_login_in_progress`,
+  `an_account_ban_notify_kicks_every_online_uid_of_the_account` (several uids of one account),
+  `an_account_ban_notify_cancels_a_login_waiting_for_its_request`,
+  `an_account_ban_notify_cancels_a_login_waiting_for_sdk`,
+  `an_account_ban_notify_cancels_a_login_waiting_for_the_uid_lock`,
   `an_account_ban_notify_makes_a_committed_login_leave_as_it_enters`,
-  `a_permissions_change_kicks_no_one`.
+  `a_permissions_change_kicks_no_one`,
+  `a_ban_sdk_publishes_reaches_the_presence_feed_and_kicks`.
 - `login/mod.rs` re-announce (in-process broker, fake node, agent):
   `a_node_restart_reannounces_online_and_save_wait_players_with_home_claims`,
   `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`,
@@ -1055,7 +1070,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in
   again; progress from just before the kick is there.
 - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
-  disconnected, and a login attempt shows the account frozen prompt.
+  disconnected, and a login attempt afterwards is refused at the login screen.
 - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading
   screen after pressing enter; the client is disconnected and never enters the world.
 
@@ -1120,7 +1135,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
   driver, `on_session_open`, `on_frame`, `on_session_closed`.
 - [x] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
-- [ ] `save/cadence.rs` and `RequestSave`; `login/account.rs` and kicks.
+- [ ] `save/cadence.rs` and `RequestSave`.
+- [x] `login/account.rs` and kicks: the ban and delete check at login and the ban and delete kicks.
+- [ ] The `PERMISSIONS` refresh of `OnlineEntry.permissions` and `AccountPermissions` (034).
 - [ ] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
   `HomeClaim`s as `AnnouncedHomeBody`s and the `ReannounceRsp` handling (kicks,
   `conflicting_homes` to 033).
@@ -1155,6 +1172,17 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
    keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
    reserved fields with the plan's defaults.
+3. Which retcode does the game answer a login sdk shows closed? The official gameserver checks no
+   standing at `PlayerLoginReq`, so it has no answer. Recommended: `ACCOUNT_VEIRFY_ERROR` (12), what
+   the gate answers every sdk refusal after the official `converToProtoRetcode`, so the client
+   sees one prompt for a ban wherever it is caught (built, agent). Alternative: sdk's own
+   `ACCOUNT_FREEZE` (13) or `ACCOUNT_NOT_EXIST` (17), if the 7.2 client shows a clearer prompt
+   for them.
+4. What does the login do when sdk cannot be reached or does not answer the account check?
+   Recommended: go on unchecked (built, agent), as the official gameserver never asks; the gate
+   already checked the token with sdk, and a ban sdk commits later still kicks through
+   `G.sdk.account.changed`. Alternative: refuse the login, which turns an sdk outage into a login
+   outage for every game.
 
 ## Progress
 
@@ -1276,3 +1304,12 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   avatar, which left `REPEAT_SET_PLAYER_BORN_DATA` unreachable; such a player reaches step 2, whose
   first check answers 116 as official `onSetPlayerBornDataReq` does, and step 2 lists the checks
   in that official order.
+- [11-18-2026] (11:59:00) Account ban review fixes: the sdk check runs before the uid lock, and a
+  session closed while the lock was awaited is not committed; sdk's own `ACCOUNT_NOT_EXIST` and
+  `ACCOUNT_FREEZE` replies refuse too, only a broker failure or no answer goes on unchecked; every
+  refusal answers `ACCOUNT_VEIRFY_ERROR` like the gate (open question 3) and kicks the account's
+  players here, so a rebind refused for a ban no longer leaves the old session; the end of sdk's
+  account change feed logs `warn!`. Recorded: the retcode and the fail-open as open questions 3
+  and 4, and why the check is on by default. Tests added as listed under `login/driver.rs` and
+  `login/account.rs`, against a served sdk, with several uids of one account and one through the
+  real `G.sdk.account.changed` subscription. In-game checks unchanged and unticked, none run.
