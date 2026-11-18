@@ -15,6 +15,8 @@ pub(crate) enum DetectedBy {
 pub(crate) struct Detected {
     pub version: Version,
     pub by: DetectedBy,
+    /// The verified ticket's text, `OSRELWin7.2.0`; the game picks its hotfix entry by it.
+    pub client_version: Option<String>,
     /// The `GetPlayerTokenReq`, decoded under `version`.
     pub packet: Packet,
 }
@@ -55,7 +57,7 @@ fn detect_among(
         .iter()
         .map(|(decoded_as, ticket, _)| TicketReading {
             decoded_as: *decoded_as,
-            ticket: *ticket,
+            ticket: ticket.as_ref().map(|(version, _)| *version),
         })
         .collect();
     let version = detect(cmd_id, &readings)?;
@@ -63,19 +65,24 @@ fn detect_among(
         .into_iter()
         .find(|(decoded_as, ..)| *decoded_as == version)
         .expect("detect picks one of the readings");
-    let by = match ticket {
-        Some(_) => DetectedBy::Ticket,
-        None => DetectedBy::CmdId,
+    let (by, client_version) = match ticket {
+        Some((_, text)) => (DetectedBy::Ticket, Some(text)),
+        None => (DetectedBy::CmdId, None),
     };
     Ok(Detected {
         version,
         by,
+        client_version,
         packet,
     })
 }
 
-/// The version a verified ticket for this region names; anything else reads as no ticket.
-fn ticket_version(text: &str, server_public: &rsa::PublicKey, region: &Region) -> Option<Version> {
+/// The version a verified ticket for this region names, with its text; else no ticket.
+fn ticket_version(
+    text: &str,
+    server_public: &rsa::PublicKey,
+    region: &Region,
+) -> Option<(Version, String)> {
     static REFUSED: Throttle = Throttle::new();
     if text.is_empty() {
         return None;
@@ -96,14 +103,14 @@ fn ticket_version(text: &str, server_public: &rsa::PublicKey, region: &Region) -
         }
         return None;
     }
-    let version = Version::from_client_version(&ticket.client_version);
-    if version.is_none() {
+    let Some(version) = Version::from_client_version(&ticket.client_version) else {
         debug!(
             "gate ticket names {}, which this gate lacks",
             ticket.client_version
         );
-    }
-    version
+        return None;
+    };
+    Some((version, ticket.client_version))
 }
 
 #[cfg(test)]
@@ -143,6 +150,7 @@ mod tests {
         let detected = result.unwrap();
         assert_eq!(detected.version, Version::V72);
         assert_eq!(detected.by, by);
+        assert_eq!(detected.client_version.is_some(), by == DetectedBy::Ticket);
         assert_eq!(detected.packet.kind(), MessageKind::GetPlayerTokenReq);
     }
 
@@ -159,6 +167,12 @@ mod tests {
     #[test]
     fn ticket_naming_the_decoded_version_selects_it() {
         assert_detected(run(&signed("OSRELWin7.2.0", REGION)), DetectedBy::Ticket);
+    }
+
+    #[test]
+    fn a_verified_ticket_hands_over_its_client_version_text() {
+        let detected = run(&signed("OSRELWin7.2.0", REGION)).unwrap();
+        assert_eq!(detected.client_version.as_deref(), Some("OSRELWin7.2.0"));
     }
 
     #[test]

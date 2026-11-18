@@ -118,6 +118,12 @@ fn detect_first(
                 .version
                 .set(version)
                 .expect("detection runs only while the version is unset");
+            if let Some(text) = detected.client_version {
+                core.handle
+                    .client_version
+                    .set(text)
+                    .expect("detection runs only once per session");
+            }
             metrics::move_session(UNDETECTED, version.name());
             info!("version {version:?} detected by {:?}", detected.by);
             let wire = Wire::of(cmd_id, body);

@@ -330,6 +330,7 @@ pub(super) fn session_open(
         login_epoch: grant.epoch,
         client_ip: client_ip(handle.peer().ip()),
         transfer,
+        client_version: handle.client_version.get().cloned().unwrap_or_default(),
         ..TunnelSessionOpen::default()
     }
 }
@@ -494,6 +495,7 @@ mod tests {
         );
         assert_eq!(open.client_ip, [10, 1, 2, 3]);
         assert_eq!(open.transfer, None);
+        assert!(open.client_version.is_empty());
         let requests = requests.lock().unwrap();
         let [request] = &requests[..] else {
             panic!("expected one login.begin");
@@ -503,6 +505,26 @@ mod tests {
             (UID, harness.handle().id.get())
         );
         assert_eq!(request.intent, Some(login_begin_req::Intent::Fresh(true)));
+    }
+
+    #[tokio::test]
+    async fn session_open_carries_the_tickets_client_version() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        harness
+            .handle()
+            .client_version
+            .set("OSRELWin7.2.0".into())
+            .unwrap();
+        let mut game = routed(&mut harness, &mut listener).await;
+        let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
+            panic!("expected Opened");
+        };
+        assert_eq!(open.client_version, "OSRELWin7.2.0");
     }
 
     #[tokio::test]
