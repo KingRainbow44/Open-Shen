@@ -46,8 +46,13 @@ struct Shared {
     broker: Broker,
 }
 
-/// `Err` is answered `FailStatus::Internal` with this text.
-type Reply<R> = Result<R, String>;
+enum Failure {
+    /// Logged, then answered `FailStatus::Internal` with its text.
+    Internal(String),
+    BadRequest(&'static str),
+}
+
+type Reply<R> = Result<R, Failure>;
 
 /// The reply retcode for a `G.sdk.*` rpc; `None` is `FailStatus::Internal`.
 pub fn retcode(error: &AccountError) -> Option<Retcode> {
@@ -169,9 +174,10 @@ where
     let (message, _, _, responder) = request.into_parts();
     let sent = match handle(shared, message).await {
         Ok(reply) => responder.reply(&reply).await,
-        Err(failure) => {
-            log_internal(&failure);
-            responder.fail(FailStatus::Internal, &failure).await
+        Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, refusal).await,
+        Err(Failure::Internal(detail)) => {
+            log_internal(&detail);
+            responder.fail(FailStatus::Internal, &detail).await
         }
     };
     if let Err(error) = sent {
@@ -191,11 +197,11 @@ fn log_internal(failure: &str) {
 fn refusal(error: &AccountError) -> Reply<i32> {
     retcode(error)
         .map(|code| code.0)
-        .ok_or_else(|| error.to_string())
+        .ok_or_else(|| Failure::Internal(error.to_string()))
 }
 
-fn internal(error: DataError) -> String {
-    error.to_string()
+fn internal(error: DataError) -> Failure {
+    Failure::Internal(error.to_string())
 }
 
 async fn verify_token(shared: Arc<Shared>, request: VerifyTokenReq) -> Reply<VerifyTokenRsp> {
@@ -210,17 +216,11 @@ async fn verify_token(shared: Arc<Shared>, request: VerifyTokenReq) -> Reply<Ver
     })
 }
 
-/// No key matches no account.
 async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAccountRsp> {
     let key = match &request.key {
         Some(Key::AccountId(id)) => AccountKey::Id(AccountId(*id)),
         Some(Key::Username(username)) => AccountKey::Username(username),
-        None => {
-            return Ok(GetAccountRsp {
-                retcode: Retcode::ACCOUNT_NOT_EXIST.0,
-                ..GetAccountRsp::default()
-            });
-        }
+        None => return Err(Failure::BadRequest("GetAccountReq carries no key")),
     };
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
     Ok(GetAccountRsp {
@@ -452,9 +452,10 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     })
 }
 
-/// A missing entry is stored as an empty one.
 async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<AppendAuditRsp> {
-    let entry = request.entry.unwrap_or_default();
+    let Some(entry) = request.entry else {
+        return Err(Failure::BadRequest("AppendAuditReq carries no entry"));
+    };
     let row = AuditRow {
         id: 0,
         at: UnixMillis(entry.at_ms),

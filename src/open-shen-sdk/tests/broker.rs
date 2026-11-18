@@ -221,8 +221,14 @@ async fn get_account_by_username_returns_the_same_account_as_by_id() {
     };
     let missing = sdk.ask(&sdk::ACCOUNT_GET, &missing).await;
     assert_eq!(missing.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
-    let no_key = sdk.ask(&sdk::ACCOUNT_GET, &GetAccountReq::default()).await;
-    assert_eq!(no_key.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
+}
+
+#[tokio::test]
+async fn get_account_without_a_key_answers_bad_request() {
+    let sdk = harness().await;
+    let no_key = GetAccountReq::default();
+    let no_key = sdk.try_ask(&sdk::ACCOUNT_GET, &no_key).await;
+    assert_eq!(remote_status(no_key), FailStatus::BadRequest);
 }
 
 #[tokio::test]
@@ -519,5 +525,23 @@ async fn a_store_failure_answers_internal() {
             "expected an internal failure, got retcode {}",
             reply.retcode
         ),
+    }
+}
+
+#[tokio::test]
+async fn an_audit_append_without_an_entry_answers_bad_request() {
+    let sdk = harness().await;
+    let empty = AppendAuditReq::default();
+    let empty = sdk.try_ask(&sdk::AUDIT_APPEND, &empty).await;
+    assert_eq!(remote_status(empty), FailStatus::BadRequest);
+    let listed = sdk.ask(&sdk::AUDIT_LIST, &ListAuditReq::default()).await;
+    assert!(listed.entries.is_empty());
+}
+
+fn remote_status<R>(answer: Result<R, BrokerError>) -> FailStatus {
+    match answer {
+        Err(BrokerError::Remote { status, .. }) => status,
+        Err(other) => panic!("expected a remote failure, got {other}"),
+        Ok(_) => panic!("expected a remote failure, got a reply"),
     }
 }
