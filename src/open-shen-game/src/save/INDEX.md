@@ -28,7 +28,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
   sending `player.save`.
-- `shutdown.rs`: `flush`: waits up to `save_drain_timeout_ms` for every queued save.
+- `shutdown.rs`: `flush`: resends backing-off saves at once, waits up to `save_drain_timeout_ms`
+  for every queued save and reports those left or refused.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
     in; the chest is opened and its rewards are in the bag.
 - `state.rs`: `AggregateState`: one job in flight and one queued, stale and foreign replies, the
