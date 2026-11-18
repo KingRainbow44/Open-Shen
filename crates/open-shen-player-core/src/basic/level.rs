@@ -757,9 +757,9 @@ mod tests {
     }
 
     #[test]
-    fn a_login_at_rank_forty_five_without_quests_keeps_world_level_five() {
+    fn a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five() {
         let mut harness = harness_at(45);
-        set_world_level(&mut harness, 5, 5);
+        assert_eq!(world_level_of(&harness), (0, 0));
         harness.login();
         assert_eq!(world_level_of(&harness), (5, 5));
         assert_eq!(level(&harness.world, harness.player), 45);
