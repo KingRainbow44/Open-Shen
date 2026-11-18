@@ -4,7 +4,6 @@ use open_shen_ecs::persist::snapshot;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, UnixMillis};
-use open_shen_world_scene::scene::SceneRoot;
 
 use crate::error::GroupError;
 use crate::group::{Group, GroupIndex, MemberKind};
@@ -98,11 +97,7 @@ pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupE
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
-            .filter(|(_, group)| {
-                world
-                    .get::<SceneRoot>(group.key.scene)
-                    .is_some_and(|root| !keeps_seeds(root.kind))
-            })
+            .filter(|(_, group)| !keeps_seeds(group.scene_kind))
             .map(|(entity, group)| (entity, group.block))
             .collect()
     };
@@ -318,8 +313,10 @@ fn member_key(member: &MemberRef) -> Option<(MemberKind, ConfigId)> {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::time::Duration;
 
     use open_shen_types::Vec3;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::api::set_group_dead;
@@ -462,6 +459,38 @@ function action_once(context, evt) Record(context, "once") end
         let group = harness.load(room, 7);
         assert_eq!(variable(&harness.world, group, "x"), Some(3));
         assert_eq!(collect_dirty_blocks(&mut harness.world).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_room_group_keeps_its_state_after_the_room_despawns() {
+        let (mut harness, _) = harness();
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        despawn_scene(&mut harness.world, room);
+        harness.advance(Duration::from_secs(1));
+        assert!(harness.world.get_entity(group).is_err());
+        let dirty = collect_dirty_blocks(&mut harness.world).unwrap();
+        assert_eq!(dirty.len(), 1);
+        assert!(dirty[0].groups.contains_key(&GroupId(7)));
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_room_group_unloading_when_the_room_despawns_still_saves() {
+        let (mut harness, _) = harness();
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        despawn_scene(&mut harness.world, room);
+        harness.settle();
+        assert!(harness.world.get_entity(group).is_err());
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
     }
 
     #[test]

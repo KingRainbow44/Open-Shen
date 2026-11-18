@@ -6,6 +6,7 @@ use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, GroupScript};
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, Uid};
+use open_shen_world_scene::kind::SceneKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GroupKey {
@@ -19,6 +20,8 @@ pub struct GroupKey {
 pub struct Group {
     pub key: GroupKey,
     pub scene_id: SceneId,
+    /// Outlives the scene's `SceneRoot`, so an orphan still knows where it saves.
+    pub scene_kind: SceneKind,
     pub block: BlockId,
     pub script: Arc<GroupScript>,
     pub entry: BlockGroupEntry,

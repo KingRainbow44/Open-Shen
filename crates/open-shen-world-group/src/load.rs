@@ -7,7 +7,7 @@ use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{ChunkKey, ScriptEvent};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
-use open_shen_types::{GroupId, SceneId, Uid, UnixMillis, Vec2};
+use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
@@ -317,6 +317,10 @@ pub fn load_group(
     }
     let groups = scene_groups(world, scene).ok_or(GroupError::NotAGroup(scene))?;
     let scene_id = groups.scene.scene;
+    let scene_kind = world
+        .get::<SceneRoot>(scene)
+        .ok_or(GroupError::NotAGroup(scene))?
+        .kind;
     let (block, entry) = groups
         .entries
         .get(&group_id)
@@ -330,6 +334,7 @@ pub fn load_group(
             Group {
                 key,
                 scene_id,
+                scene_kind,
                 block,
                 script: script.clone(),
                 entry,
@@ -512,17 +517,20 @@ fn drop_unused_chunk(world: &mut World, group: GroupId) {
     }
 }
 
-/// Groups of a despawned scene go without Lua, save or notify: their scene and members are gone.
+/// Groups of a despawned scene go without Lua or notify; only a block scene's are saved.
 fn drop_orphans(world: &mut World) {
-    let orphans: Vec<(Entity, GroupId)> = {
+    let orphans: Vec<(Entity, GroupId, BlockId)> = {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
             .filter(|(_, group)| world.get::<SceneRoot>(group.key.scene).is_none())
-            .map(|(entity, group)| (entity, group.key.group))
+            .map(|(entity, group)| (entity, group.key.group, group.block))
             .collect()
     };
-    for (group, group_id) in orphans {
+    for (group, group_id, block) in orphans {
+        if let Err(error) = store_group(world, group, block) {
+            error!("group {group_id}: save with its despawned scene failed: {error}");
+        }
         cancel_group_timers(world, group);
         world.despawn(group);
         drop_unused_chunk(world, group_id);
@@ -543,11 +551,11 @@ pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
     )
 }
 
-/// A group of a despawned scene has nowhere to go and is dropped.
+/// A seeds scene's group outliving its scene has nowhere to go and stores nothing.
 pub(crate) fn store_group(
     world: &mut World,
     group: Entity,
-    block: open_shen_types::BlockId,
+    block: BlockId,
 ) -> Result<(), GroupError> {
     let registry = world.resource::<RegistryRef>().0.clone();
     if needs_save(world, registry.persist(), group) == SaveNeed::Clean {
@@ -556,26 +564,27 @@ pub(crate) fn store_group(
     let Some(held) = world.get::<Group>(group) else {
         return Ok(());
     };
-    let (scene, group_id) = (held.key.scene, held.key.group);
-    let Some(kind) = world.get::<SceneRoot>(scene).map(|root| root.kind) else {
-        return Ok(());
-    };
-    let envelope = snapshot(world, registry.persist(), group)?.envelope;
-    if keeps_seeds(kind) {
-        match world.get_mut::<InstanceSeeds>(scene) {
-            Some(mut seeds) => {
-                seeds.0.0.insert(group_id, envelope);
-            }
-            None => {
-                let seeds = GroupSeeds([(group_id, envelope)].into());
-                world.entity_mut(scene).insert(InstanceSeeds(seeds));
-            }
-        }
+    let (scene, group_id, kind) = (held.key.scene, held.key.group, held.scene_kind);
+    if !keeps_seeds(kind) {
+        let envelope = snapshot(world, registry.persist(), group)?.envelope;
+        world
+            .resource_mut::<BlockStore>()
+            .store(block, group_id, envelope);
         return Ok(());
     }
-    world
-        .resource_mut::<BlockStore>()
-        .store(block, group_id, envelope);
+    if world.get_entity(scene).is_err() {
+        return Ok(());
+    }
+    let envelope = snapshot(world, registry.persist(), group)?.envelope;
+    match world.get_mut::<InstanceSeeds>(scene) {
+        Some(mut seeds) => {
+            seeds.0.0.insert(group_id, envelope);
+        }
+        None => {
+            let seeds = GroupSeeds([(group_id, envelope)].into());
+            world.entity_mut(scene).insert(InstanceSeeds(seeds));
+        }
+    }
     Ok(())
 }
 
