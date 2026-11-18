@@ -4,8 +4,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     GetAllUnlockNameCardReq, GetAllUnlockNameCardRsp, MpSettingType, OnlinePlayerInfo,
     PlayerNicknameNotify, PlayerSignatureNotify, ProfilePicture, Retcode, SetNameCardReq,
-    SetNameCardRsp, SetPlayerBirthdayReq, SetPlayerBirthdayRsp, SetPlayerNameReq, SetPlayerNameRsp,
-    SetPlayerSignatureReq, SetPlayerSignatureRsp, UnlockNameCardNotify,
+    SetNameCardRsp, SetPlayerBirthdayReq, SetPlayerBirthdayRsp, SetPlayerHeadImageReq,
+    SetPlayerHeadImageRsp, SetPlayerNameReq, SetPlayerNameRsp, SetPlayerSignatureReq,
+    SetPlayerSignatureRsp, UnlockNameCardNotify,
 };
 use open_shen_resources::ConstValues;
 use open_shen_types::{AvatarId, ItemId};
@@ -279,6 +280,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+    default_head_image(world, player);
     let level = props::level(world, player);
     let world_level = props::prop(world, player, PlayerProp::WorldLevel).max(0) as u32;
     let mp_setting = props::prop(world, player, PlayerProp::MpSettingType) as i32;
@@ -296,18 +298,33 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
         world_level,
         name_card_id: profile.name_card.0,
         signature: profile.signature,
-        profile_picture: Some(ProfilePicture {
-            avatar_id: profile.head_image.avatar_id.0,
-            costume_id: profile.head_image.costume_id,
-            picture_id: profile.head_image.picture.0,
-            ..Default::default()
-        }),
+        profile_picture: Some(profile_picture(profile.head_image)),
         ..card
     };
     let mut entity = world.entity_mut(player);
     insert_if_changed(&mut entity, PlayerLevel(level));
     insert_if_changed(&mut entity, WorldLevel(world_level));
     insert_if_changed(&mut entity, PlayerCard(card));
+}
+
+/// Official `fillBasicBriefData`: an unset head image takes the born avatar, costume 0.
+fn default_head_image(world: &mut World, player: Entity) {
+    let unset = world
+        .get::<Profile>(player)
+        .is_some_and(|profile| profile.head_image.avatar_id == AvatarId(0));
+    if !unset {
+        return;
+    }
+    let Some(avatar_id) = crate::avatar::choose_avatar(world, player)
+        .and_then(|guid| crate::avatar::by_guid(world, player, guid))
+        .and_then(|avatar| world.get::<Avatar>(avatar))
+        .map(|avatar| avatar.avatar_id)
+    else {
+        return;
+    };
+    let mut profile = world.get_mut::<Profile>(player).expect("checked above");
+    profile.head_image.avatar_id = avatar_id;
+    profile.head_image.costume_id = 0;
 }
 
 /// Bridges watch these with `Changed`, so an equal value is not written back.
@@ -323,6 +340,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_set_name_card);
     registrar.on_request(on_set_birthday);
     registrar.on_request(on_get_all_name_cards);
+    registrar.on_request(on_set_head_image);
 }
 
 fn on_set_name(world: &mut World, ctx: &HandlerCtx, req: SetPlayerNameReq) -> SetPlayerNameRsp {
@@ -412,6 +430,47 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     Ok(())
 }
 
+/// The 7.2 request's command id is unrecovered; the 7.2 version dump has only the response.
+fn on_set_head_image(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetPlayerHeadImageReq,
+) -> SetPlayerHeadImageRsp {
+    let avatar_id = AvatarId(req.avatar_id);
+    let retcode = set_head_image(world, ctx.player, avatar_id)
+        .err()
+        .unwrap_or(Retcode::SUCC);
+    let head = current(world, ctx.player).head_image;
+    SetPlayerHeadImageRsp {
+        profile_picture: Some(profile_picture(head)),
+        retcode: retcode.0,
+        ..Default::default()
+    }
+}
+
+/// Official: a formal avatar of the roster; avatars wear no costume until the wardrobe exists.
+fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Result<(), Retcode> {
+    if crate::avatar::by_id(world, player, avatar_id).is_none() {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    }
+    let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
+    profile.head_image.avatar_id = avatar_id;
+    profile.head_image.costume_id = 0;
+    rebuild_shared(world, player);
+    let field = ProfileField::HeadImage;
+    emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+    Ok(())
+}
+
+fn profile_picture(head: HeadImage) -> ProfilePicture {
+    ProfilePicture {
+        avatar_id: head.avatar_id.0,
+        costume_id: head.costume_id,
+        picture_id: head.picture.0,
+        ..Default::default()
+    }
+}
+
 fn on_get_all_name_cards(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -434,7 +493,8 @@ mod tests {
 
     use super::*;
     use crate::basic::audit::AuditRules;
-    use crate::basic::testing::Harness;
+    use crate::basic::born::set_born_data;
+    use crate::basic::testing::{AETHER, Harness};
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
         BirthdayMessage {
@@ -668,5 +728,35 @@ mod tests {
         assert_eq!(set_name_card(&mut harness.world, player, card), Ok(()));
         let card_info = &harness.world.get::<PlayerCard>(player).unwrap().0;
         assert_eq!(card_info.name_card_id, 210_001);
+    }
+
+    fn set_head_image(harness: &mut Harness, avatar_id: AvatarId) -> SetPlayerHeadImageRsp {
+        let ctx = harness.ctx();
+        let req = SetPlayerHeadImageReq {
+            avatar_id: avatar_id.0,
+            ..Default::default()
+        };
+        on_set_head_image(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn a_head_image_needs_an_owned_avatar() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let refused = set_head_image(&mut harness, AETHER);
+        assert_eq!(refused.retcode, Retcode::CAN_NOT_FIND_AVATAR.0);
+        assert_eq!(refused.profile_picture.unwrap().avatar_id, 0);
+
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        let set = set_head_image(&mut harness, AETHER);
+        assert_eq!(set.retcode, Retcode::SUCC.0);
+        assert_eq!(set.profile_picture.unwrap().avatar_id, AETHER.0);
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        assert_eq!(card.profile_picture.as_ref().unwrap().avatar_id, AETHER.0);
+        harness.settle();
+        let changed = PlayerEventKind::ProfileChanged {
+            field: ProfileField::HeadImage,
+        };
+        assert!(harness.events().contains(&changed));
     }
 }
