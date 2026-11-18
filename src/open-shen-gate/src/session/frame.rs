@@ -24,7 +24,7 @@ pub(crate) enum FrameError {
     #[error("tail magic {0:#06x}")]
     TailMagic(u16),
     #[error("lengths declare {declared} bytes, message has {actual}")]
-    Length { declared: usize, actual: usize },
+    Length { declared: u64, actual: usize },
     #[error("head of {0} bytes over the limit")]
     HeadTooLarge(u16),
 }
@@ -45,8 +45,9 @@ impl<'a> Frame<'a> {
             return Err(FrameError::HeadTooLarge(head_len));
         }
         let body_len = u32::from_be_bytes([message[6], message[7], message[8], message[9]]);
-        let declared = FRAME_OVERHEAD + usize::from(head_len) + body_len as usize;
-        if declared != message.len() {
+        // u64: a u32 body length plus the rest wraps a 32-bit usize.
+        let declared = FRAME_OVERHEAD as u64 + u64::from(head_len) + u64::from(body_len);
+        if declared != message.len() as u64 {
             return Err(FrameError::Length {
                 declared,
                 actual: message.len(),
@@ -140,6 +141,28 @@ mod tests {
         let error = FrameError::Length {
             declared: 14,
             actual: 15,
+        };
+        assert_eq!(Frame::parse(&bytes, &limits()), Err(error));
+    }
+
+    #[test]
+    fn parse_rejects_a_frame_shorter_than_its_lengths() {
+        let mut bytes = GOLDEN;
+        bytes[9] = 0x03;
+        let error = FrameError::Length {
+            declared: 15,
+            actual: 14,
+        };
+        assert_eq!(Frame::parse(&bytes, &limits()), Err(error));
+    }
+
+    #[test]
+    fn the_largest_body_length_is_a_length_error_not_an_overflow() {
+        let mut bytes = GOLDEN;
+        bytes[6..10].copy_from_slice(&u32::MAX.to_be_bytes());
+        let error = FrameError::Length {
+            declared: 12 + u64::from(u32::MAX),
+            actual: 14,
         };
         assert_eq!(Frame::parse(&bytes, &limits()), Err(error));
     }
