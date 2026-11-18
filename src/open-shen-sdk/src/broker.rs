@@ -586,7 +586,7 @@ async fn supervise(
     };
     if timeout(DRAIN_FOR, drain).await.is_err() {
         let lost = changes.len() + 1;
-        warn!("{lost} account changes not published: the broker took none for {DRAIN_FOR:?}");
+        warn!("{lost} account changes not published within {DRAIN_FOR:?} of shutdown");
     }
     ended
 }
