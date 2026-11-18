@@ -1,9 +1,12 @@
+use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_types::{ConfigId, EntityCategory, GroupId};
-use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::consts::GroupKillPolicy;
+use open_shen_world_group::group::{GroupMembers, MemberKind};
 use open_shen_world_group::remove_by_config;
-use open_shen_world_group::spawn::RemoveMode;
+use open_shen_world_group::spawn::{RemoveMode, remove_member};
 
+use super::bad;
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
@@ -15,7 +18,8 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "RemoveEntityByConfigId",
         remove_entity_by_config_id,
-    )
+    )?;
+    bind(lua, lib, "KillGroupEntity", kill_group_entity)
 }
 
 /// `{config_id, group_id = 0, entity_type = GADGET}`; nothing to kill is official success.
@@ -69,6 +73,62 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
+/// `{group_id = 0, kill_policy = NONE, monsters, gadgets, npcs}`; lists are read without a policy.
+fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let group_id: Option<u32> = params
+        .get("group_id")
+        .map_err(|error| bad("group_id", &error))?;
+    let group = cx.group_or_own(GroupId(group_id.unwrap_or_default()))?;
+    let policy: Option<u32> = params
+        .get("kill_policy")
+        .map_err(|error| bad("kill_policy", &error))?;
+    if let Some(kinds) = policy_kinds(policy.unwrap_or_default()) {
+        let members: Vec<(MemberKind, Entity)> = match cx.world.get::<GroupMembers>(group) {
+            Some(members) => kinds
+                .iter()
+                .flat_map(|kind| members.of_kind(*kind).map(|(_, entity)| (*kind, entity)))
+                .collect(),
+            None => Vec::new(),
+        };
+        for (kind, member) in members {
+            remove_member(cx.world, member, kill_mode(kind));
+        }
+        return Ok(0);
+    }
+    for (name, kind) in [
+        ("monsters", MemberKind::Monster),
+        ("gadgets", MemberKind::Gadget),
+        ("npcs", MemberKind::Npc),
+    ] {
+        let config_ids: Option<Vec<u32>> = params.get(name).map_err(|error| bad(name, &error))?;
+        for config_id in config_ids.unwrap_or_default() {
+            remove_by_config(cx.world, group, kind, ConfigId(config_id), kill_mode(kind));
+        }
+    }
+    Ok(0)
+}
+
+/// Official kills monsters and gadgets but only removes an NPC from sight.
+fn kill_mode(kind: MemberKind) -> RemoveMode {
+    if kind == MemberKind::Npc {
+        RemoveMode::Silent
+    } else {
+        RemoveMode::Kill
+    }
+}
+
+/// `None` for `GROUP_KILL_NONE` and unknown codes, which official reads as "use the lists".
+fn policy_kinds(code: u32) -> Option<&'static [MemberKind]> {
+    const ALL: &[MemberKind] = &[MemberKind::Monster, MemberKind::Gadget, MemberKind::Npc];
+    match code {
+        code if code == GroupKillPolicy::All as u32 => Some(ALL),
+        code if code == GroupKillPolicy::Monster as u32 => Some(&[MemberKind::Monster]),
+        code if code == GroupKillPolicy::Gadget as u32 => Some(&[MemberKind::Gadget]),
+        code if code == GroupKillPolicy::Npc as u32 => Some(&[MemberKind::Npc]),
+        _ => None,
+    }
+}
+
 fn member_kind(entity_type: u8) -> Option<MemberKind> {
     match EntityCategory::from_code(entity_type)? {
         EntityCategory::Monster => Some(MemberKind::Monster),
@@ -89,6 +149,7 @@ gadgets = {
     { config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 150 }, level = 1 },
 }
 monsters = { { config_id = 3, monster_id = 3, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
 ";
 
     fn run(call: &str) -> Vec<String> {
@@ -99,7 +160,7 @@ monsters = { { config_id = 3, monster_id = 3, pos = { x = 150, y = 0, z = 150 },
         )
         .replace(
             "{ triggers = {",
-            "{ gadgets = { 1, 2 }, monsters = { 3 }, triggers = {",
+            "{ gadgets = { 1, 2 }, monsters = { 3 }, npcs = { 4 }, triggers = {",
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
@@ -138,5 +199,33 @@ monsters = { { config_id = 3, monster_id = 3, pos = { x = 150, y = 0, z = 150 },
              Record(context, ScriptLib.RemoveEntityByConfigId(context, 7, EntityType.NPC, 1))",
         );
         assert_eq!(log, ["remove Silent 2", "7 0", "7 -1", "7 -1"]);
+    }
+
+    #[test]
+    fn kill_group_entity_kills_creatures_and_removes_npcs_by_policy() {
+        let log = run(
+            "Record(context, ScriptLib.KillGroupEntity(context, { group_id = 7, kill_policy = GroupKillPolicy.GROUP_KILL_GADGET }))\n\
+             Record(context, ScriptLib.KillGroupEntity(context, { kill_policy = GroupKillPolicy.GROUP_KILL_ALL }))",
+        );
+        assert_eq!(
+            log,
+            [
+                "remove Kill 1",
+                "remove Kill 2",
+                "7 0",
+                "remove Kill 3",
+                "remove Silent 4",
+                "7 0"
+            ]
+        );
+    }
+
+    #[test]
+    fn kill_group_entity_without_a_policy_kills_the_listed_config_ids() {
+        let log = run(
+            "Record(context, ScriptLib.KillGroupEntity(context, { group_id = 0, monsters = { 3 }, npcs = { 4, 5 } }))\n\
+             Record(context, ScriptLib.KillGroupEntity(context, { group_id = 9, kill_policy = GroupKillPolicy.GROUP_KILL_ALL }))",
+        );
+        assert_eq!(log, ["remove Kill 3", "remove Silent 4", "7 0", "7 -1"]);
     }
 }
