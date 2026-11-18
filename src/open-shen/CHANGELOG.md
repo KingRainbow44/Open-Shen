@@ -37,3 +37,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   broker, sdk and dispatch on sdk's listener; each stage starts once the one before answers its
   pings, and a signal stops them from `Edge` to `Registry`; a file naming no server or
   `shutdown_timeout_ms = 0` exits 2, and so does `--health`.
+- With a game planned, the all-in-one exits 2 on a `shutdown_timeout_ms` at or below the game's
+  `save_drain_timeout_ms` plus 10 s; raise it above that.
