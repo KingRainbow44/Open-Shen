@@ -942,3 +942,7 @@ None.
 - [11-17-2026] (22:14:11) Correction to the 021 entry above: its `index` example (weapon 0) is
   not this plan's numbering. Pass the `EquipSlot` value as `index`: relics 1 to 5 (`Bracer` 1 to
   `Dress` 5) and weapon 6, the client's `EquipType`.
+- [11-18-2026] (04:11:55) 017 agent: the avatar, depot, skill, costume, proud skill and talent rows
+  under Data are in `open-shen-resources` (`AvatarTables.proud_skills`, `.talents`). The ability
+  group is 7.2's `skillDepotAbilityGroup`, read as `skill_depot_ability_group`; depot id lists keep
+  their 0 slots, so match a requested skill or talent against non-zero entries only.
