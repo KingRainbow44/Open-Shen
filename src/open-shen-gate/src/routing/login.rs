@@ -144,10 +144,10 @@ impl Routing {
                 grant.game.get()
             );
             handle.set_game(None);
-            return Some(match transfer {
-                None => CloseReason::ServerShutdown,
-                Some(_) => CloseReason::TransferFailed,
-            });
+            return match transfer {
+                None => Some(CloseReason::ServerShutdown),
+                Some(_) => transfer::transfer_failed(),
+            };
         }
         if transfer.is_some() {
             counter!(TRANSFERS, "outcome" => "routed").increment(1);
