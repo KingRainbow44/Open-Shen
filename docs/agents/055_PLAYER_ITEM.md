@@ -101,7 +101,7 @@ pub enum ItemClass {
     Reliquary,
 }
 
-/// Item ids 101, 102, 105, 121, 146, and 319 to 324 for `TribeExp`.
+/// Item ids 101, 102, 105, 121, 146; `TribeExp` ids are each `TribalReputation.virtualItemId`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppliedVirtual { AvatarExp, AdventureExp, FetterExp, HomeExp, GcgExp, TribeExp }
 
@@ -129,7 +129,9 @@ for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.
 `PlayerItemComp::addVirtualItem` case that hands the count to the card game's exp. 319 to 324
 (`ITEM_VIRTUAL` in 7.2) are the six Natlan tribes' exp, each tribe's
 `TribalReputationExcelConfigData.virtualItemId`; Natlan postdates 3.4, so the mapping is
-recovered from the 7.2 data (069).
+recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
+rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
+them as `None`, reported as unknown (step 2 of `grant`).
 
 ### The material map (`stacks.rs`)
 
@@ -942,3 +944,5 @@ None.
 - [11-17-2026] (22:01:52) 069 knock-on: the tribe exp items 319 to 324 are
   `AppliedVirtual::TribeExp` and emit `ItemsObtained` only, as `HomeExp` and `GcgExp` do; 069's
   `tribal` applies them.
+- [11-17-2026] (22:14:11) Review fix: `classify` reads the tribe exp ids from the
+  `TribalReputation` rows' `virtualItemId`, as 069 treats them, instead of a fixed 319 to 324.
