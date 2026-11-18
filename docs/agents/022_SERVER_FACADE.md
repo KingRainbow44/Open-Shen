@@ -1177,6 +1177,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   compares it against 031's 60 s `[game.login_save] save_drain_timeout_ms` and the all-in-one's
   90 s stage limit. Written into 038, whose open question 1 asks whether step 7's per-stage limit
   becomes one total budget, since an overrunning `Edge` leaves `World` about 10 s.
+- Should the all-in-one wait 60 s for the `World` stage's ping, as built (assumed), or keep one
+  5 s wait for every stage? The game answers only once its pack is loaded, which a slow disk or a
+  larger pack can push past 5 s. Recommended: 60 s for `World`, 5 s elsewhere.
 
 ## Progress
 
