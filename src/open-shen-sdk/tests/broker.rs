@@ -325,7 +325,7 @@ async fn banning_an_online_account_publishes_account_changed_with_banned() {
     assert_eq!(info.banned_until_ms, u64::MAX);
     assert_eq!(info.ban_reason, "cheating");
     let verified = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
-    assert_eq!(verified.retcode, Retcode::TOKEN_ERROR.0);
+    assert_eq!(verified.retcode, Retcode::ACCOUNT_FREEZE.0);
     let unbanned = sdk.ask(ADMIN, &sdk::ACCOUNT_UNBAN, &account(id)).await;
     assert_eq!(unbanned.account.unwrap().banned_until_ms, 0);
 }
@@ -362,6 +362,8 @@ async fn a_deleted_account_is_refused_and_reactivation_restores_it() {
     assert_eq!(deleted.retcode, Retcode::SUCC.0);
     assert_ne!(deleted.account.unwrap().deleted_at_ms, 0);
     assert_eq!(next(&mut changes).await.change, AccountChange::DELETED);
+    let verified = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, "")).await;
+    assert_eq!(verified.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
     let client: IpAddr = [203, 0, 113, 9].into();
     let password = ClientPassword::Plain(PASSWORD);
     let now = UnixMillis::now();
@@ -382,9 +384,7 @@ async fn setting_permissions_publishes_account_changed() {
         permissions: "command.*".into(),
         ..SetPermissionsReq::default()
     };
-    let reply = sdk
-        .ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &request)
-        .await;
+    let reply = sdk.ask(GAME, &sdk::ACCOUNT_SET_PERMISSIONS, &request).await;
     assert_eq!(reply.retcode, Retcode::SUCC.0);
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::PERMISSIONS);
@@ -415,7 +415,7 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         ..ReplacePermissionsReq::default()
     };
     let reply = sdk
-        .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
+        .ask(GAME, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
         .await;
     assert_eq!((reply.retcode, reply.changed), (Retcode::SUCC.0, 1));
     let moved = sdk.store.account_by_id(moved).await.unwrap().unwrap();

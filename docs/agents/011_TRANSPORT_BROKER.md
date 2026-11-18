@@ -731,8 +731,8 @@ subject                        kind   del  caller -> server       message       
 G.sdk.token.verify             rpc    Q    gate -> sdk            VerifyTokenReq           023
 G.sdk.account.get              rpc    Q    game,admin -> sdk      GetAccountReq            023
 G.sdk.account.create           rpc    Q    admin -> sdk           CreateAccountReq         035
-G.sdk.account.set_permissions  rpc    Q    admin -> sdk           SetPermissionsReq        035
-G.sdk.account.replace_permissions rpc Q    admin -> sdk           ReplacePermissionsReq    023
+G.sdk.account.set_permissions  rpc    Q    game,admin -> sdk      SetPermissionsReq        035
+G.sdk.account.replace_permissions rpc Q    game,admin -> sdk      ReplacePermissionsReq    023
 G.sdk.account.ban              rpc    Q    admin -> sdk           BanAccountReq            023
 G.sdk.account.unban            rpc    Q    admin -> sdk           AccountIdReq             023
 G.sdk.account.delete           rpc    Q    admin -> sdk           AccountIdReq             023
@@ -1130,3 +1130,7 @@ None.
   `.reactivate` all reply `AccountRsp`, not a reply named after their request, so the catalogue
   table's "`Req` becomes `Rsp`" rule does not hold for them; the table text is this plan's to
   change.
+- [11-18-2026] (17:42:21) From 023's branch: `G.sdk.account.set_permissions` and
+  `.replace_permissions` take game as well as admin (assumed, recommended,
+  023#permissions-from-game), since 034's `permission` command and 035's `R.game.{id}.admin.run`
+  send them from the game; the caller column says so.

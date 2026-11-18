@@ -564,7 +564,13 @@ The combo granter request carries the session token and the account id; both mus
 
 `verify_combo` (the gate path): parse the secret, look it up, compare account and expiry, then
 `account_by_id`. It does not consume the token: the client presents the same combo token again
-when it reconnects (reconnect in-game check below).
+when it reconnects (reconnect in-game check below). A token that is malformed, missing or expired
+(`ban` and `delete` revoke every combo token) reads the requested account's standing instead:
+`Banned` (`ACCOUNT_FREEZE`) for a banned account and `Deleted` (`ACCOUNT_NOT_EXIST`) for a deleted
+one, so the gate answers 21 and 12 (assumed, recommended, 027#account-ban-21); an active or
+unknown account stays `TokenRejected`. A token of another account is `TokenRejected` without the
+lookup. The cost is accepted: a tokenless caller learns whether an account id is banned or
+deleted, and only gate may call `token.verify`.
 
 `create` is the single creation path:
 
@@ -661,13 +667,14 @@ denying a node or a subtree (`*,-admin.*` is everything except admin), stored wi
 state of their own, so any instance answers.
 
 Each rpc answers only the service kinds 011's caller column names for it (human): `token.verify`
-gate; `account.get` game and admin; `authkey.issue` game; `authkey.verify` game and sdk;
-`setting.list` dispatch and admin; `audit.append` admin and game; every other rpc admin alone. Any
+gate; `account.get` game and admin; `account.set_permissions` and `account.replace_permissions`
+game and admin (assumed, recommended, 023#permissions-from-game: 034's `permission` command and
+035's `R.game.{id}.admin.run` send them from the game); `authkey.issue` game; `authkey.verify`
+game and sdk; `setting.list` dispatch and admin; `audit.append` admin and game; every other rpc
+admin alone. Any
 other kind is refused before the handler runs with `FailStatus::BadRequest` and the text
 `"<kind> may not call <operation>"` (for example `game may not call account.ban`), logged at
 `warn!`, exactly as dbgate refuses (029). The kind is the sender identity the broker carries.
-Whether `account.set_permissions` and `account.replace_permissions` also take game is open (see
-Open questions).
 
 ```proto
 syntax = "proto3";
@@ -1152,6 +1159,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `a_login_racing_a_ban_leaves_no_token_behind`
 - `banning_and_deleting_revoke_authkeys`
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze`
+- `a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing`
 - `banning_an_online_account_publishes_account_changed_with_banned`
 - `a_deleted_account_is_refused_and_reactivation_restores_it`
 - `the_purge_removes_accounts_past_the_grace_period`
@@ -1163,7 +1171,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `registration_with_a_rejected_captcha_answers_400_and_creates_nothing`
 - `registration_fails_closed_when_siteverify_is_unreachable`
 - `setting_permissions_publishes_account_changed`
-- `replace_permissions_changes_only_accounts_holding_the_old_set`
+- `replace_permissions_changes_only_accounts_holding_the_old_set` (asked as game)
 - `a_setting_put_is_listed_by_prefix_and_published_as_changed`
 - `an_empty_setting_value_deletes_it`
 - `audit_entries_list_newest_first_with_the_filters_applied`
@@ -1210,6 +1218,9 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   then send a permission-gated chat command; it runs without a relog.
 - [ ] **In-game:** ban an account through the admin CLI, then log in with it; the client shows the
   account frozen message and stays on the login screen.
+- [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen
+  with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid
+  prompt; record the end time and text the prompt shows (027 open question 5).
 - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
   disconnected within a second and cannot log in again.
 - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it
@@ -1270,13 +1281,12 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   the registration limiter as `AddressLimiter` (025's question 4).
 - [x] `run` merges `health()`; `start` leaves it out (with `start`).
 - [x] Caller kind check on every `G.sdk.*` rpc (human answer); integration test first.
+- [x] `verify_combo` answers a revoked token with the account's ban or delete; game may set and
+  replace permissions (both assumed, recommended); tests first.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
 
-- `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
-  `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
-  bans through the store (a ban racing a combo issue). Keep that, or change the design?
 - How many `G.sdk.*` rpcs may sdk answer at once? Built: `MAX_IN_FLIGHT` (32) for
   `G.sdk.token.verify` and another 32 shared by every other rpc, so writes waiting on a lock cannot
   starve logins. Past the bound a request waits in its subscription buffer
@@ -1289,13 +1299,6 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
-- Should `G.sdk.account.set_permissions` and `G.sdk.account.replace_permissions` also accept
-  game? 011's caller column says admin alone, but 034's chat and stdin `permission` command and
-  035's `R.game.{id}.admin.run` run `AdminRouter::set_permissions` and `replace_permissions` inside
-  the game (035's grant guard, 034's Depends on), so the sender kind is game and the caller check
-  refuses every in-game `permission` command with `game may not call account.set_permissions`.
-  Recommended: yes, add game to both rows of 011 and to the caller rule above, and use
-  `GAME_OR_ADMIN` for both listeners. Built: admin alone, as 011 says.
 
 ## Progress
 
@@ -1485,3 +1488,14 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [11-18-2026] (17:21:18) Review fix: 011's caller column gives `account.set_permissions` and
   `account.replace_permissions` to admin alone, while 034 and 035 send them from the game, so the
   conflict is a new open question; the listeners keep admin alone until it is answered.
+- [11-18-2026] (17:42:21) Two assumed, recommended answers built on `feat/sdk-ban-standing`.
+  027#account-ban-21: `verify_combo` turns a rejected combo lookup into the requested account's
+  standing (`Accounts::combo_refusal`), `Banned` or `Deleted`, else `TokenRejected`; a token of
+  another account skips the lookup. This also settles the open question on
+  `a_banned_account_is_refused_at_verify_token_with_account_freeze`: the store-written ban stays
+  as the race case and `a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing`
+  goes through `Accounts::ban` and `delete`. 023#permissions-from-game:
+  `account.set_permissions` and `account.replace_permissions` listen with `GAME_OR_ADMIN`; their
+  broker tests ask as game. Seen failing first: the new accounts test and four broker tests
+  (`ACCOUNT_FREEZE` and `ACCOUNT_NOT_EXIST` after a ban and delete, game refused on both
+  permission rpcs). One new in-game check on `src/accounts/mod.rs`, unticked.

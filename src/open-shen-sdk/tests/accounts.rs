@@ -428,6 +428,31 @@ async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
 }
 
 #[tokio::test]
+async fn a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    let combo = combo.secret.expose().to_owned();
+    accounts
+        .ban(id, BanUntil::Permanent, "cheating", NOW)
+        .await
+        .unwrap();
+    let error = accounts.verify_combo(id, &combo, NOW).await.unwrap_err();
+    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));
+    let error = accounts.verify_combo(id, "", NOW).await.unwrap_err();
+    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));
+    accounts.unban(id, NOW).await.unwrap();
+    let error = accounts.verify_combo(id, &combo, NOW).await.unwrap_err();
+    assert!(matches!(error, AccountError::TokenRejected));
+    accounts.delete(id, NOW).await.unwrap();
+    let error = accounts.verify_combo(id, &combo, NOW).await.unwrap_err();
+    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_NOT_EXIST));
+    let unknown = accounts.verify_combo(AccountId(999), &combo, NOW).await;
+    assert!(matches!(unknown, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
 async fn banning_an_account_sends_account_changed_with_banned() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
