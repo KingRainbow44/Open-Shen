@@ -484,6 +484,11 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056).
 - `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
   `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057).
+- `VisionRows` (`Server/VisionLevel.json`, 018's overlay, key `level`, in `server/vision.rs`),
+  `SceneTables::vision`: rows `{ level, gridWidth, range }` read as `VisionRow { level,
+  grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
+  `VisionLevel` is 040's; optional, so a pack without it loads it empty and 040 refuses the world
+  (040).
 
 ### Formulas
 

@@ -686,7 +686,7 @@ spawn command to have entities to see):
 
 ## Tasks
 
-- [ ] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
+- [x] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
   file noted for 018.
 - [ ] `vision.rs`: tests, then levels, specs, `VisionTable`, `Visibility`.
 - [ ] `cell.rs`: tests, then `Cell`, `CellRect`, `cell_of`, `rect_diff`.
@@ -714,3 +714,8 @@ None.
 - [11-17-2026] (22:01:52) 046 knock-on: `LoadAnchor` now follows every eye move, not only cell
   changes, so 046's reload check runs on every eye move as official `onPlayerEyePosChange` does
   (046's human answer on the reload check); the anchor test names changed with it.
+- [11-18-2026] (04:11:55) 017 agent: `VisionRows` is in `open-shen-resources`
+  (`ResourcePack::scene().vision`), looked up by the level name (`get("VISION_LEVEL_NORMAL")`)
+  since `VisionLevel` is this plan's; each `VisionRow` has `grid_width_m` and `range_m`. The file is
+  optional, so a pack without it loads it empty and `VisionTable::from_rows` refuses the world. The
+  pack tool seeds the six rows above into `Server/VisionLevel.json`, keyed by `level`.
