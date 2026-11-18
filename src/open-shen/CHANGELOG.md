@@ -24,5 +24,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `pretty` or `json`) and `[metrics]` (`enabled`, `listen`).
 - `GET /metrics` in the Prometheus text format on every server, labelled `process`, `region` and
   `server_id`.
-- `--health`: exit 0 when the server answers its own `server.ping` within 2 s, else 1.
+- `Registrar::finish`, which checks every handler is registered once, its `Registry` and
+  `RegistryError` (plugin API 1).
+- `[broker]`, `[crypto]`, `[resources]` and each server's own section: `[sdk]`, `[dispatch]`,
+  `[gate]`, `[node]`, `[dbgate]` and `[game]` with its subsections.
+- `--health`: exit 0 when the server answers its own `server.ping` within 2 s, else 1; sdk and
+  dispatch have no ping, so theirs always exits 1 and `GET /healthz` is their check.
+- `ping`, one `server.ping` request, and `ConfigDoc::set` and `ConfigDoc::remove`, the values a
+  process forces or drops.
 - The server library shape: `load_config(&ConfigDoc)` and `run(config, broker, shutdown)`.
+- The `open-shen` binary: every server whose section is present, in one process on the in-process
+  broker, sdk and dispatch on sdk's listener; each stage starts once the one before answers its
+  pings, and a signal stops them from `Edge` to `Registry`; a file naming no server or
+  `shutdown_timeout_ms = 0` exits 2, and so does `--health`.
