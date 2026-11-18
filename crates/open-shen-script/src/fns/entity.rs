@@ -73,7 +73,7 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// A policy kills only living creatures, as official; without one the lists die regardless.
+/// Official kills only `LIFE_ALIVE` creatures, bar a listed HP-less (`LIFE_NONE`) gadget.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
@@ -95,14 +95,13 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
         }
         return Ok(0);
     }
-    for (name, kind) in [
-        ("monsters", MemberKind::Monster),
-        ("gadgets", MemberKind::Gadget),
-        ("npcs", MemberKind::Npc),
+    for (name, kind, mode) in [
+        ("monsters", MemberKind::Monster, RemoveMode::KillIfAlive),
+        ("gadgets", MemberKind::Gadget, RemoveMode::Kill),
+        ("npcs", MemberKind::Npc, RemoveMode::Silent),
     ] {
         let config_ids: Option<Vec<u32>> = params.get(name).map_err(|error| bad(name, &error))?;
         for config_id in config_ids.unwrap_or_default() {
-            let mode = kill_mode(kind, RemoveMode::Kill);
             remove_by_config(cx.world, group, kind, ConfigId(config_id), mode);
         }
     }
@@ -217,9 +216,18 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
     #[test]
     fn kill_group_entity_without_a_policy_kills_the_listed_config_ids() {
         let log = run(
-            "Record(context, ScriptLib.KillGroupEntity(context, { group_id = 0, monsters = { 3 }, npcs = { 4, 5 } }))\n\
+            "Record(context, ScriptLib.KillGroupEntity(context, { group_id = 0, monsters = { 3 }, gadgets = { 1 }, npcs = { 4, 5 } }))\n\
              Record(context, ScriptLib.KillGroupEntity(context, { group_id = 9, kill_policy = GroupKillPolicy.GROUP_KILL_ALL }))",
         );
-        assert_eq!(log, ["remove Kill 3", "remove Silent 4", "7 0", "7 -1"]);
+        assert_eq!(
+            log,
+            [
+                "remove KillIfAlive 3",
+                "remove Kill 1",
+                "remove Silent 4",
+                "7 0",
+                "7 -1"
+            ]
+        );
     }
 }
