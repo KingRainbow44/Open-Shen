@@ -43,6 +43,8 @@ pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const HALF_REMOTE: GadgetId = GadgetId(70000005);
 pub(crate) const CHEST: GadgetId = GadgetId(70210101);
+/// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
+pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
@@ -137,10 +139,11 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(GEAR, "Gear", ""),
         gadget_row(HALF_REMOTE, "Gadget", "VISION_LEVEL_HALF_REMOTE"),
         gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
+        gadget_row(SEARCH_POINT, "Chest", ""),
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(WORKTOP, "Worktop", ""),
     ];
-    let gathers = GATHERS
+    let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
         .map(
             |(point_type, is_forbid_guest, init_disable_interact)| GatherRow {
@@ -153,6 +156,12 @@ fn gadget_tables() -> GadgetTables {
             },
         )
         .collect();
+    gathers.push(GatherRow {
+        point_type: 9111,
+        gadget_id: SEARCH_POINT,
+        item_id: ItemId(100467),
+        ..GatherRow::default()
+    });
     let state = InteractAction {
         action_type: "INTERACT_ACTION_STATE".into(),
         param: vec![201, 0],
@@ -244,7 +253,15 @@ fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
 
 fn levels() -> MemberLevels {
     let mut levels = MemberLevels::default();
-    for gadget in [PLAIN, GEAR, HALF_REMOTE, CHEST, FLOWER, WORKTOP] {
+    for gadget in [
+        PLAIN,
+        GEAR,
+        HALF_REMOTE,
+        CHEST,
+        SEARCH_POINT,
+        FLOWER,
+        WORKTOP,
+    ] {
         levels
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));

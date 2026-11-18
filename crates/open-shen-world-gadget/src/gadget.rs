@@ -339,7 +339,9 @@ mod tests {
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
-    use crate::testing::{CHEST, FLOWER, FLOWER_ITEM, HALF_REMOTE, Harness, OWNER, PLAIN};
+    use crate::testing::{
+        CHEST, FLOWER, FLOWER_ITEM, HALF_REMOTE, Harness, OWNER, PLAIN, SEARCH_POINT,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -513,6 +515,17 @@ mod tests {
             harness.world.get::<Visibility>(gadget),
             Some(&Visibility::Range(VisionLevel::Normal))
         );
+    }
+
+    #[test]
+    fn a_chest_typed_gadget_is_no_gather_point_without_a_point_type() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {SEARCH_POINT}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        assert!(harness.world.get::<Gather>(gadget).is_none());
+        assert!(harness.world.get::<Chest>(gadget).is_some());
     }
 
     #[test]

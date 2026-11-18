@@ -15,6 +15,7 @@ use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
+use crate::consts::GadgetType;
 use crate::gadget::{DIE, Gadget, report_death};
 use crate::interact::is_guest;
 
@@ -64,17 +65,25 @@ pub struct Gathered {
 
 impl Event for Gathered {}
 
-/// By the script's `point_type` (official), else the first row naming the gadget.
+/// By the script's `point_type` (official), else the first row naming a gadget not typed `Chest`.
 pub fn gather_row_for(
     pack: &ResourcePack,
     gadget: GadgetId,
     point_type: Option<u32>,
 ) -> Option<&GatherRow> {
     let gathers = &pack.gadget().gathers;
-    match point_type.and_then(|point_type| gathers.get(point_type)) {
-        Some(row) => Some(row),
-        None => gathers.iter().find(|row| row.gadget_id == gadget),
+    if let Some(row) = point_type.and_then(|point_type| gathers.get(point_type)) {
+        return Some(row);
     }
+    let chest = pack
+        .gadget()
+        .gadgets
+        .get(gadget)
+        .is_some_and(|row| GadgetType::from_name(&row.gadget_type) == GadgetType::Chest);
+    if chest {
+        return None;
+    }
+    gathers.iter().find(|row| row.gadget_id == gadget)
 }
 
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
