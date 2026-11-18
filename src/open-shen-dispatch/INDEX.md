@@ -54,7 +54,9 @@ region answer with its signed gate ticket.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
   `MaintenanceError`.
-- `src/region_list.rs`: `build_region_list` and `base_url`; golden bytes for one region.
+- `src/region_list.rs`: `build_region_list` and `base_url` (`public_url`, a trusted proxy's last
+  forwarded value, `Host`, else the listen address; host values checked); golden bytes for one
+  region.
 - `src/seal.rs`: `Sealed`, `seal_response` (RSA per `key_id`, else plain), `seal_region_config`,
   `xor_client_config`.
   - [ ] **In-game:** with the RSA-sealed `region_custom_config_encrypted`, log in with debug
