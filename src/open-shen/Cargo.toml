@@ -27,6 +27,7 @@ sqlite = ["open-shen-data/sqlite"]
 postgres = ["open-shen-data/postgres"]
 
 [dependencies]
+metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-crypto = { workspace = true }
 open-shen-data = { workspace = true }

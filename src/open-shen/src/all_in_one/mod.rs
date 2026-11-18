@@ -2,12 +2,14 @@
 
 mod stages;
 
+use std::future::poll_fn;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use metrics::NoopRecorder;
 use open_shen_bootstrap::{
     CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
     init_logging, install_metrics, log_config, parse_args, ping,
@@ -444,7 +446,7 @@ async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identi
         if left.is_zero() {
             break false;
         }
-        if ping(&prober, target, left).await.is_ok() {
+        if unrecorded(ping(&prober, target, left)).await.is_ok() {
             break true;
         }
         sleep(PING_RETRY.min(left)).await;
@@ -455,9 +457,18 @@ async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identi
     answered
 }
 
+/// Polled under a no-op recorder, so a starting server's unanswered pings stay off `/metrics`.
+async fn unrecorded<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    poll_fn(|cx| metrics::with_local_recorder(&NoopRecorder, || future.as_mut().poll(cx))).await
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, SharedString, Unit};
 
     use open_shen_transport::{BackendConfig, Scope, ServerId};
 
@@ -472,6 +483,47 @@ mod tests {
         AnswersAfter(Duration),
         Silent,
         Fails,
+    }
+
+    /// Counts every metric handle a request asks for.
+    #[derive(Default)]
+    struct Registrations(AtomicUsize);
+
+    impl Registrations {
+        fn count(&self) -> usize {
+            self.0.load(Ordering::Relaxed)
+        }
+
+        fn seen(&self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    impl metrics::Recorder for Registrations {
+        fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn register_counter(&self, _: &Key, _: &Metadata<'_>) -> Counter {
+            self.seen();
+            Counter::noop()
+        }
+
+        fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+            self.seen();
+            Gauge::noop()
+        }
+
+        fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+            self.seen();
+            Histogram::noop()
+        }
+    }
+
+    /// Polls `future` with `recorder` installed, as the process recorder would see it.
+    async fn recorded<F: Future>(recorder: &Registrations, future: F) -> F::Output {
+        let mut future = pin!(future);
+        poll_fn(|cx| metrics::with_local_recorder(recorder, || future.as_mut().poll(cx))).await
     }
 
     fn doc(text: &str) -> ConfigDoc {
@@ -680,6 +732,22 @@ mod tests {
             [(ServiceKind::Dbgate, Duration::ZERO)]
         );
         stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unanswered_start_pings_record_no_metrics() {
+        let bus = InProcessBus::new();
+        let (silent, seen) = (identity(ServiceKind::Node), Registrations::default());
+        let prober = Broker::in_process(&bus, identity(ServiceKind::Gate), &in_process());
+        let plain = ping(&prober, &silent, Duration::from_secs(1));
+        assert!(recorded(&seen, plain).await.is_err());
+        let before = seen.count();
+        assert!(before > 0, "a plain ping is recorded");
+
+        let answered = recorded(&seen, answers_ping(&bus, &in_process(), &silent)).await;
+
+        assert!(!answered);
+        assert_eq!(seen.count(), before);
     }
 
     #[tokio::test(start_paused = true)]
