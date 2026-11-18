@@ -88,6 +88,8 @@ pub struct WeatherRow {
     /// `CLIMATE_SUNNY` and the like, the proto `ClimateType` names.
     pub default_climate: String,
     pub is_default_valid: bool,
+    /// Set: the area stays on `default_climate`; unset, official forecasts from `templateName`.
+    pub is_use_default: bool,
     pub priority: u32,
 }
 
@@ -187,5 +189,9 @@ mod tests {
         assert_eq!(row.gadget_id, GadgetId(70020001));
         assert_eq!(row.default_climate, "CLIMATE_SUNNY");
         assert_eq!(row.priority, 100);
+        assert!(!row.is_use_default);
+        let fixed: WeatherRow =
+            serde_json::from_str(r#"{"areaID": 2, "isUseDefault": true}"#).unwrap();
+        assert!(fixed.is_use_default);
     }
 }

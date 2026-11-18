@@ -546,4 +546,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(sunny.default_climate, "CLIMATE_SUNNY");
     assert!(sunny.is_default_valid);
     assert_eq!(sunny.priority, 100);
+    assert!(sunny.is_use_default);
+    let fixed = scene.weathers.iter().filter(|row| row.is_use_default);
+    assert_eq!(fixed.count(), 1276);
 }
