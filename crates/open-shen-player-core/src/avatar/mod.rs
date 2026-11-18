@@ -86,6 +86,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
 fn on_spawned(world: &mut World, player: Entity) {
+    crate::item::write_summaries(world, player);
     let data = world.resource::<GameData>().0.clone();
     let mut loaded = loaded_avatars(world, player);
     loaded.sort_unstable_by_key(|(guid, ..)| *guid);

@@ -232,6 +232,10 @@ mod tests {
         assert_eq!(depots, &saved_depots);
         let scene = &world.get::<AvatarSceneInfo>(aether).unwrap().0;
         assert_eq!(scene.avatar_id, AETHER.0);
+        let scene_weapon = scene.weapon.as_ref().unwrap();
+        let shown = (scene_weapon.item_id, scene_weapon.guid);
+        assert_eq!(shown, (DULL_BLADE.0, Guid::new(UID, 2).0));
+        assert_eq!(scene.equip_id_list, [DULL_BLADE.0]);
         let weapon = world.get::<Equipment>(aether).unwrap().weapon.unwrap();
         assert_eq!(world.get::<EquippedBy>(weapon), Some(&EquippedBy(aether)));
         assert_eq!(world.get::<Weapon>(weapon).unwrap().item_id, DULL_BLADE);

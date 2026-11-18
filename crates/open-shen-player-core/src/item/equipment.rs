@@ -117,8 +117,8 @@ pub(super) fn summary(row: &WeaponRow, weapon: &Weapon) -> EquipSummary {
     }
 }
 
-/// On `Spawned`: `EquipSummary` is not saved, and ids the pack lacks get none, so are never sent.
-pub(super) fn write_summaries(world: &mut World, player: Entity) {
+/// Called by the avatars' `Spawned` hook, which reads it. Ids the pack lacks get no summary.
+pub(crate) fn write_summaries(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let Some(children) = world.get::<Children>(player) else {
         return;

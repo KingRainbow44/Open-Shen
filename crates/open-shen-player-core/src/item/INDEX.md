@@ -10,7 +10,8 @@ save part.
 ---
 
 - `equipment.rs`: `Weapon`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn with its guid
-  and `initialLockState` lock, and `EquipSummary` with its `Spawned` rebuild.
+  and `initialLockState` lock, and `EquipSummary` with `write_summaries`, which the avatars'
+  `Spawned` hook runs.
 - `grant.rs`: `grant_equipment`, `GrantReport`, `ObtainedItem`; the grant sends its
   `StoreItemChangeNotify` at once.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the

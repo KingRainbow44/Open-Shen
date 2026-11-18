@@ -7,6 +7,7 @@ mod persist;
 
 use open_shen_ecs::prelude::*;
 
+pub(crate) use equipment::write_summaries;
 pub use equipment::{EquipInit, EquipLock, ItemError, Weapon};
 pub use grant::{GrantReport, ObtainedItem, grant_equipment};
 pub use notify::{item_proto, notify_all};
@@ -17,7 +18,6 @@ const BURST_RANK: LoginRank = LoginRank(400);
 
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(ITEMS);
-    registrar.on_player(PlayerPhase::Spawned, equipment::write_summaries);
     registrar.login_notify(BURST_RANK, notify_all);
 }
 

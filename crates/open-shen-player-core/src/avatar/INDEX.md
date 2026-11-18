@@ -17,8 +17,9 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
     traveler's level 1 base HP, ATK and DEF.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`,
-  `by_guid`, `count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the roster, depots,
-  scene info and prop sources, which hides avatars the pack lacks and repeated avatar ids.
+  `by_guid`, `count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
+  summaries, roster, depots, scene info and prop sources, which hides avatars the pack lacks and
+  repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
   granted and worn.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
