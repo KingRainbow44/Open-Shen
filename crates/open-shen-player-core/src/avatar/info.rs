@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarType, PropValue, SceneAvatarInfo,
-    prop_value,
+    SceneWeaponInfo, prop_value,
 };
 use open_shen_types::LifeState;
 
@@ -36,6 +36,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         (AvatarProp::SatiationVal, 0),
         (AvatarProp::SatiationPenaltyTime, 0),
     ];
+    let depots = world.get::<AvatarDepots>(avatar);
+    let depot = depots.and_then(AvatarDepots::current_state);
     Some(AvatarInfo {
         avatar_id: avatar_id.0,
         guid: guid.0,
@@ -48,9 +50,21 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .get::<PropSources>(avatar)
             .map(props::fight_prop_map)
             .unwrap_or_default(),
-        skill_depot_id: world
-            .get::<AvatarDepots>(avatar)
-            .map_or(0, |depots| depots.current.0),
+        skill_depot_id: depots.map_or(0, |depots| depots.current.0),
+        skill_level_map: depot
+            .into_iter()
+            .flat_map(|depot| &depot.skill_levels)
+            .map(|(skill, level)| (skill.0, *level))
+            .collect(),
+        inherent_proud_skill_list: depot
+            .into_iter()
+            .flat_map(|depot| &depot.inherent_proud)
+            .map(|proud| proud.0)
+            .collect(),
+        equip_guid_list: worn(world, avatar)
+            .filter_map(|item| world.get::<ObjectGuid>(item))
+            .map(|guid| guid.0.0)
+            .collect(),
         fetter_info: Some(AvatarFetterInfo {
             exp_level: FIRST_FETTER_LEVEL,
             ..Default::default()
@@ -97,7 +111,14 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         uid,
         avatar_id: info.avatar_id,
         guid: info.guid,
+        equip_id_list: worn(world, avatar)
+            .filter_map(|item| world.get::<EquipSummary>(item))
+            .map(|summary| summary.item_id.0)
+            .collect(),
         skill_depot_id: info.skill_depot_id,
+        weapon: scene_weapon(world, avatar),
+        inherent_proud_skill_list: info.inherent_proud_skill_list,
+        skill_level_map: info.skill_level_map,
         wearing_flycloak_id: info.wearing_flycloak_id,
         born_time: info.born_time,
         ..Default::default()
@@ -106,6 +127,30 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
     if entity.get::<AvatarSceneInfo>().map(|current| &current.0) != Some(&scene) {
         entity.insert(AvatarSceneInfo(scene));
     }
+}
+
+/// Official `EquipComp` order: by `EquipType`, the five relic slots, then the weapon.
+fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
+    let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
+    equipment
+        .relics
+        .into_iter()
+        .chain([equipment.weapon])
+        .flatten()
+}
+
+/// World-scene sets the entity id; `gadget_id` stays 0, as `WeaponRow` has no `gadgetId`.
+fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
+    let weapon = world.get::<Equipment>(avatar)?.weapon?;
+    let summary = world.get::<EquipSummary>(weapon)?;
+    Some(SceneWeaponInfo {
+        item_id: summary.item_id.0,
+        guid: world.get::<ObjectGuid>(weapon)?.0.0,
+        level: summary.level,
+        promote_level: summary.promote_level,
+        affix_map: summary.affixes.iter().copied().collect(),
+        ..Default::default()
+    })
 }
 
 fn avatar_prop(prop: AvatarProp, value: u32) -> PropValue {
@@ -128,11 +173,11 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use open_shen_protobuf::Message;
-    use open_shen_types::{AvatarId, FightProp};
+    use open_shen_types::{AvatarId, FightProp, Guid};
 
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
-    use crate::basic::testing::{Harness, NOW, OTHER_AVATAR, TRAVELER_HP};
+    use crate::basic::testing::{DULL_BLADE, Harness, NOW, OTHER_AVATAR, TRAVELER_HP, UID};
     use crate::proto::AvatarCompBin;
 
     fn obtain_other(harness: &mut Harness) -> Entity {
@@ -146,6 +191,7 @@ mod tests {
             AddNotify::Skip,
         );
         assert!(matches!(outcome, ObtainOutcome::Created { .. }));
+        harness.sent();
         by_id(&harness.world, player, OTHER_AVATAR).unwrap()
     }
 
@@ -218,5 +264,46 @@ mod tests {
         let bin = AvatarCompBin::decode(&blob.data).unwrap();
         let ids: Vec<_> = bin.avatars.iter().map(|avatar| avatar.avatar_id).collect();
         assert_eq!(ids, [42]);
+    }
+
+    #[test]
+    fn avatar_info_carries_the_depot_skills_and_the_worn_weapon() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        let levels: Vec<_> = info.skill_level_map.into_iter().collect();
+        assert_eq!(levels, [(90031, 1), (90032, 1), (90033, 1)]);
+        assert_eq!(info.inherent_proud_skill_list, [903_101]);
+        assert!(info.proud_skill_extra_level_map.is_empty());
+        assert!(info.talent_id_list.is_empty());
+        assert_eq!(info.equip_guid_list, [Guid::new(UID, 2).0]);
+        let energy = info.fight_prop_map[&FightProp::MaxWindEnergy.code()];
+        assert_eq!(energy, 60.0);
+        let attack = info.fight_prop_map[&FightProp::CurAttack.code()];
+        assert!((attack - (17.808 + 23.245)).abs() < 1e-4, "{attack}");
+    }
+
+    #[test]
+    fn scene_info_carries_the_weapon_and_the_depot_skills() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.equip_id_list, [DULL_BLADE.0]);
+        let weapon = scene.weapon.as_ref().unwrap();
+        let shown = (
+            weapon.item_id,
+            weapon.guid,
+            weapon.level,
+            weapon.promote_level,
+        );
+        assert_eq!(shown, (DULL_BLADE.0, Guid::new(UID, 2).0, 1, 0));
+        assert!(weapon.affix_map.is_empty());
+        let levels: Vec<_> = scene
+            .skill_level_map
+            .iter()
+            .map(|(id, level)| (*id, *level))
+            .collect();
+        assert_eq!(levels, [(90031, 1), (90032, 1), (90033, 1)]);
+        assert_eq!(scene.inherent_proud_skill_list, [903_101]);
     }
 }

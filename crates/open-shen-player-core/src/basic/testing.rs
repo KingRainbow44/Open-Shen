@@ -4,11 +4,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarTables, ConstValueRow,
-    ConstValues, CurveInfo, ItemTables, MultiTable, PropGrowCurve, ResourcePack, Table,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
+    AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, InherentProudSkillOpen,
+    ItemTables, MultiTable, PropGrowCurve, ProudSkillRow, ResourcePack, Table, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, ClientSeq, FightProp, ItemId, SkillDepotId, Uid, UnixMillis};
+use open_shen_types::{
+    AvatarId, ClientSeq, ElementType, FightProp, ItemId, SkillDepotId, SkillId, Uid, UnixMillis,
+};
 
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
@@ -23,6 +26,8 @@ pub(crate) const AETHER: AvatarId = AvatarId(10_000_005);
 pub(crate) const LUMINE: AvatarId = AvatarId(10_000_007);
 /// Made up, as are the depot ids below.
 pub(crate) const OTHER_AVATAR: AvatarId = AvatarId(10_000_901);
+/// Made up, with an `initialWeapon` no weapon row has.
+pub(crate) const UNARMED_AVATAR: AvatarId = AvatarId(10_000_902);
 /// The 7.2 traveler's `hpBase`, which every test avatar shares.
 pub(crate) const TRAVELER_HP: f32 = 911.791;
 /// The 7.2 Dull Blade, every test avatar's `initialWeapon`.
@@ -53,7 +58,7 @@ const EVENT_LOG: Plugin = Plugin {
     },
 };
 
-/// The two travelers the born screen offers, plus one avatar that is not a traveler.
+/// The two travelers the born screen offers, plus two avatars that are not travelers.
 // Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
 fn test_pack() -> ResourcePack {
@@ -64,6 +69,9 @@ fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
+        skill_depots: Table::from_rows("depots", depot_rows()).unwrap(),
+        skills: Table::from_rows("skills", skill_rows()).unwrap(),
+        proud_skills: Table::from_rows("proud", proud_rows()).unwrap(),
         hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
         curves: Table::from_rows(
             "curves",
@@ -95,6 +103,7 @@ fn avatar_rows() -> Vec<AvatarRow> {
     let avatar = |id: AvatarId, depot: u32| AvatarRow {
         id,
         skill_depot_id: SkillDepotId(depot),
+        initial_weapon: DULL_BLADE,
         hp_base: TRAVELER_HP,
         attack_base: 17.808,
         defense_base: 57.225,
@@ -108,10 +117,72 @@ fn avatar_rows() -> Vec<AvatarRow> {
         avatar_promote_id: 12,
         ..Default::default()
     };
+    let unarmed = AvatarRow {
+        initial_weapon: ItemId(42),
+        ..avatar(UNARMED_AVATAR, 9003)
+    };
     vec![
         avatar(AETHER, 9001),
         avatar(LUMINE, 9002),
         avatar(OTHER_AVATAR, 9003),
+        unarmed,
+    ]
+}
+
+/// The travelers' depots are shaped like 7.2's 501: one skill, no energy skill.
+fn depot_rows() -> Vec<AvatarSkillDepotRow> {
+    let traveler = |id: u32, skill: u32| AvatarSkillDepotRow {
+        id: SkillDepotId(id),
+        skills: vec![SkillId(skill), SkillId(0), SkillId(0), SkillId(0)],
+        ..Default::default()
+    };
+    let open = |proud_skill_group_id, need_avatar_promote_level| InherentProudSkillOpen {
+        proud_skill_group_id,
+        need_avatar_promote_level,
+    };
+    let other = AvatarSkillDepotRow {
+        id: SkillDepotId(9003),
+        skills: vec![SkillId(90031), SkillId(90032), SkillId(0), SkillId(0)],
+        sub_skills: vec![SkillId(90034)],
+        energy_skill: SkillId(90033),
+        inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
+        ..Default::default()
+    };
+    vec![traveler(9001, 90011), traveler(9002, 90021), other]
+}
+
+fn skill_rows() -> Vec<AvatarSkillRow> {
+    let skill = |id: u32, proud_skill_group_id| AvatarSkillRow {
+        id: SkillId(id),
+        proud_skill_group_id,
+        ..Default::default()
+    };
+    let energy = AvatarSkillRow {
+        cost_elem_type: ElementType::Wind,
+        cost_elem_val: 60.0,
+        ..skill(90033, 9039)
+    };
+    vec![
+        skill(90011, 9011),
+        skill(90021, 9021),
+        skill(90031, 9301),
+        skill(90032, 9302),
+        energy,
+        skill(90034, 0),
+    ]
+}
+
+fn proud_rows() -> Vec<ProudSkillRow> {
+    let proud = |proud_skill_id, proud_skill_group_id, level| ProudSkillRow {
+        proud_skill_id,
+        proud_skill_group_id,
+        level,
+        ..Default::default()
+    };
+    vec![
+        proud(903_101, 9031, 1),
+        proud(903_102, 9031, 2),
+        proud(903_201, 9032, 1),
     ]
 }
 

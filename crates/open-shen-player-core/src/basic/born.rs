@@ -118,7 +118,11 @@ mod tests {
         let spring = props::prop(world, player, PlayerProp::SpringAutoUsePercent);
         assert_eq!(spring, 50);
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
-        assert_eq!(kinds, [MessageKind::PlayerNicknameNotify]);
+        let expected = [
+            MessageKind::StoreItemChangeNotify,
+            MessageKind::PlayerNicknameNotify,
+        ];
+        assert_eq!(kinds, expected);
     }
 
     #[test]

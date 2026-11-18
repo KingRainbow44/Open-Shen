@@ -11,7 +11,7 @@ the shared `PlayerEvent` and the player-to-world intents.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_core`.
 - `proto/save.proto`: Save messages `BasicCompBin`, `ProfileBin`, `ContentAuditBin`,
-  `ResinRecordBin`, `AvatarCompBin`, `AvatarBin`, `ItemCompBin`, `WeaponBin`,
+  `ResinRecordBin`, `AvatarCompBin`, `AvatarBin`, `DepotBin`, `ItemCompBin`, `WeaponBin`,
   `TeamCompBin`, `TeamPresetBin`; pinned by `proto/schema.lock`.
 - `src/avatar/`: The `player-core/avatars` part, indexed in `src/avatar/INDEX.md`.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.

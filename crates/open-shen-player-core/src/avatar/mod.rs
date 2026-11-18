@@ -4,16 +4,19 @@ mod info;
 mod obtain;
 mod persist;
 pub mod props;
+mod skill;
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
 pub use info::{avatar_data_notify, avatar_info, notify_all};
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
 pub use persist::AVATARS;
+pub use skill::{DepotState, ProudSkillId};
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(500);
@@ -26,10 +29,23 @@ pub struct AvatarCore {
     pub born: UnixMillis,
 }
 
-/// Only the current depot: per-depot skills wait for the depot rows' skill lists.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+/// Every depot the avatar has used, so each traveler element keeps its own levels.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct AvatarDepots {
     pub current: SkillDepotId,
+    pub depots: BTreeMap<SkillDepotId, DepotState>,
+}
+
+impl AvatarDepots {
+    pub fn current_state(&self) -> Option<&DepotState> {
+        self.depots.get(&self.current)
+    }
+
+    /// Official avatar init runs this on every login, so new rows reach old saves.
+    pub(crate) fn open_current(&mut self, tables: &AvatarTables, promote_level: u32) {
+        let state = self.depots.entry(self.current).or_default();
+        skill::open_depot(tables, self.current, promote_level, state);
+    }
 }
 
 /// Player entity, runtime only: formal avatars the pack knows, by id, rebuilt on `Spawned`.
@@ -84,10 +100,26 @@ fn on_spawned(world: &mut World, player: Entity) {
             continue;
         }
         roster.0.insert(avatar_id, avatar);
-        info::write_scene_info(world, avatar);
+        open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
+        props::rebuild_equip(world, avatar);
+        info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);
+}
+
+fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
+    let (Some(depots), Some(core)) = (
+        world.get::<AvatarDepots>(avatar),
+        world.get::<AvatarCore>(avatar),
+    ) else {
+        return;
+    };
+    let mut opened = depots.clone();
+    opened.open_current(tables, core.promote_level);
+    if world.get::<AvatarDepots>(avatar) != Some(&opened) {
+        world.entity_mut(avatar).insert(opened);
+    }
 }
 
 fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)> {
