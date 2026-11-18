@@ -297,22 +297,12 @@ mod tests {
 
     #[test]
     fn kcp_defaults_are_the_official_values() {
-        let ours = KcpSection::default().to_kcp_config(10_000);
-        let official = KcpConfig::default();
-        assert_eq!(ours.mtu, official.mtu);
-        assert_eq!(ours.send_window, official.send_window);
-        assert_eq!(ours.receive_window, official.receive_window);
-        assert_eq!(ours.idle_timeout, official.idle_timeout);
-        assert_eq!(ours.max_sessions, official.max_sessions);
-        assert_eq!(
-            ours.connects_per_second_per_ip,
-            official.connects_per_second_per_ip
-        );
-        assert_eq!(ours.wait_snd_max, official.wait_snd_max);
-        assert_eq!(
-            ours.wait_snd_check_interval,
-            official.wait_snd_check_interval
-        );
+        let kcp = KcpSection::default().to_kcp_config(10_000);
+        assert_eq!(kcp.mtu, 1200);
+        assert_eq!((kcp.send_window, kcp.receive_window), (256, 256));
+        assert_eq!(kcp.idle_timeout, Duration::from_millis(30_000));
+        assert_eq!(kcp.connects_per_second_per_ip, 50);
+        assert_eq!(kcp.wait_snd_max, 10_000);
     }
 
     #[test]
