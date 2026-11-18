@@ -52,6 +52,7 @@ pub struct TunnelListener {
     accepted: mpsc::Receiver<Tunnel>,
     task: JoinHandle<()>,
     shared: Arc<Shared>,
+    endpoint: TunnelEndpoint,
 }
 
 impl TunnelListener {
@@ -107,11 +108,17 @@ impl TunnelListener {
             accepted,
             task,
             shared,
+            endpoint: advertise,
         })
     }
 
     pub async fn accept(&mut self) -> Option<Tunnel> {
         self.accepted.recv().await
+    }
+
+    /// What `tunnel.open` hands gates, with the real port when `listen` asked for port 0.
+    pub fn endpoint(&self) -> &TunnelEndpoint {
+        &self.endpoint
     }
 
     /// Answers tunnel.open with DRAINING and sends GoAway on every open tunnel.
@@ -407,6 +414,28 @@ mod tests {
         assert_eq!(config.max_handshakes, 64);
         let zero = toml::from_str::<TunnelListenConfig>("listen = \"mem\"\nmax_handshakes = 0");
         assert!(zero.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_listener_reports_the_port_it_bound_for_port_zero() {
+        let bus = InProcessBus::new();
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let config = TunnelListenConfig {
+            listen: "tcp:127.0.0.1:0".to_owned(),
+            advertise: None,
+            max_handshakes: 64,
+        };
+        let identity = TunnelIdentity::generate().unwrap();
+        let listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
+            .await
+            .unwrap();
+        let TunnelEndpoint::Tcp(address) = listener.endpoint() else {
+            panic!("expected a tcp endpoint, got {}", listener.endpoint());
+        };
+        assert_ne!(address.port(), 0);
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        assert_eq!(reply.endpoint, listener.endpoint().to_string());
     }
 
     #[tokio::test(start_paused = true)]
