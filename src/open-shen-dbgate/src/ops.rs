@@ -346,19 +346,21 @@ pub async fn delete_player(
     store.uid_row(uid).await
 }
 
-/// Only inside the grace: once `purge_after` has passed, the purge may already be removing it.
+/// `None` refuses: no row, or deleted past its grace, which the purge may already be removing.
 pub async fn reactivate_player(
     store: &Store,
     uid: Uid,
     now: UnixMillis,
 ) -> Result<Option<UidRow>, DataError> {
-    let row = store.uid_row(uid).await?;
-    let in_grace = row
-        .as_ref()
-        .and_then(|row| row.purge_after)
-        .is_some_and(|purge_after| now < purge_after);
+    let Some(row) = store.uid_row(uid).await? else {
+        return Ok(None);
+    };
+    if row.deleted_at.is_none() {
+        return Ok(Some(row));
+    }
+    let in_grace = row.purge_after.is_some_and(|purge_after| now < purge_after);
     if !in_grace {
-        return Ok(row);
+        return Ok(None);
     }
     store.reactivate_player(uid).await?;
     store.uid_row(uid).await

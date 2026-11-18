@@ -500,22 +500,32 @@ async fn a_deleted_player_is_answered_account_not_exist_until_reactivated() {
 }
 
 #[tokio::test]
-async fn a_reactivate_once_the_grace_has_ended_leaves_the_player_deleted() {
+async fn a_reactivate_once_the_grace_has_ended_is_refused_and_leaves_the_player_deleted() {
     let store = store().await;
     let uid = uid_for(&store, 1).await;
     ops::delete_player(&store, uid, NOW, Duration::from_secs(60))
         .await
         .unwrap();
     let ended = UnixMillis(NOW.0 + 60_000);
-    let row = ops::reactivate_player(&store, uid, ended)
-        .await
-        .unwrap()
-        .unwrap();
+    let refused = ops::reactivate_player(&store, uid, ended).await.unwrap();
+    assert_eq!(refused, None);
+    let row = store.uid_row(uid).await.unwrap().unwrap();
     assert_eq!((row.deleted_at, row.purge_after), (Some(NOW), Some(ended)));
     let outcome = ops::player_uid(&store, AccountId(1), FIRST, ended)
         .await
         .unwrap();
     assert_eq!(outcome, UidOutcome::Deleted);
+}
+
+#[tokio::test]
+async fn reactivating_a_player_that_is_not_deleted_answers_its_standing() {
+    let store = store().await;
+    let uid = uid_for(&store, 1).await;
+    let row = ops::reactivate_player(&store, uid, NOW)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((row.deleted_at, row.purge_after), (None, None));
 }
 
 #[tokio::test]
@@ -546,11 +556,10 @@ async fn a_deleted_player_is_purged_after_the_grace_and_keeps_its_uid() {
         .await
         .unwrap();
     assert_eq!(outcome, UidOutcome::Deleted);
-    let back = ops::reactivate_player(&store, uid, NOW)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(back.deleted_at.is_some());
+    let refused = ops::reactivate_player(&store, uid, NOW).await.unwrap();
+    assert_eq!(refused, None);
+    let row = store.uid_row(uid).await.unwrap().unwrap();
+    assert!(row.deleted_at.is_some());
     assert_eq!(uid_for(&store, 2).await, Uid(uid.0 + 1));
 }
 
