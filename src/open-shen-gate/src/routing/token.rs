@@ -232,6 +232,7 @@ async fn verify_token(
 }
 
 async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode> {
+    static FAILED: Throttle = Throttle::new();
     let request = GetPlayerUidReq {
         account_id: account.0,
         ..GetPlayerUidReq::default()
@@ -241,7 +242,7 @@ async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode
     let response = match deps.broker.request(&route, &request, &context).await {
         Ok(response) => response,
         Err(error) => {
-            broker_failed(&error);
+            broker_failed(&FAILED, &error);
             return Err(Retcode::FAIL);
         }
     };
@@ -256,9 +257,9 @@ async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode
     }
 }
 
-pub(super) fn broker_failed(error: &BrokerError) {
-    static FAILED: Throttle = Throttle::new();
-    if let Some(count) = FAILED.hit() {
+/// Logs through the caller's throttle, one per subject, so one dead service hides no other.
+pub(super) fn broker_failed(failed: &Throttle, error: &BrokerError) {
+    if let Some(count) = failed.hit() {
         warn!("broker request failed ({count} so far): {error}");
     }
 }

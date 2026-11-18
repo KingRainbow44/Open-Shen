@@ -24,6 +24,7 @@ use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
 use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
+use crate::throttle::Throttle;
 
 /// Packets held between `PlayerLoginReq` and the open batch; one more closes the session.
 pub(crate) const MAX_PARKED: usize = 64;
@@ -81,8 +82,7 @@ impl Routing {
         }
         let answer = match answer {
             Ok(answer) => answer,
-            Err(error) => {
-                broker_failed(&error);
+            Err(_) => {
                 count_login("broker_error");
                 return self.refuse_login(Retcode::FAIL, out);
             }
@@ -231,6 +231,7 @@ pub(super) async fn begin_login(
     session: SessionId,
     intent: login_begin_req::Intent,
 ) -> Result<LoginBeginRsp, BrokerError> {
+    static FAILED: Throttle = Throttle::new();
     let request = LoginBeginReq {
         uid: uid.0,
         session_id: session.get(),
@@ -238,12 +239,16 @@ pub(super) async fn begin_login(
         ..LoginBeginReq::default()
     };
     let route = deps.broker.route(&node::LOGIN_BEGIN);
-    deps.broker
+    let answer = deps
+        .broker
         .request(&route, &request, &Context::for_player(uid))
         .await
+        .inspect_err(|error| broker_failed(&FAILED, error))?;
+    Ok(answer)
 }
 
 pub(super) async fn abort_login(deps: &RoutingDeps, uid: Uid, epoch: u64) {
+    static FAILED: Throttle = Throttle::new();
     let abort = LoginAbortNotify {
         uid: uid.0,
         login_epoch: epoch,
@@ -255,7 +260,7 @@ pub(super) async fn abort_login(deps: &RoutingDeps, uid: Uid, epoch: u64) {
         .publish(&route, &abort, &Context::for_player(uid))
         .await
     {
-        broker_failed(&error);
+        broker_failed(&FAILED, &error);
     }
 }
 

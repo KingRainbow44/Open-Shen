@@ -225,6 +225,7 @@ pub(crate) fn fanout_groups(
 
 /// `incarnation` 0 asks node to probe whichever incarnation it has registered for `game`.
 pub(crate) async fn report_unreachable(broker: &Broker, game: ServerId, incarnation: u64) {
+    static FAILED: Throttle = Throttle::new();
     let report = ServerUnreachableNotify {
         kind: ServiceKind::Game as u32,
         server_id: game.get(),
@@ -233,7 +234,7 @@ pub(crate) async fn report_unreachable(broker: &Broker, game: ServerId, incarnat
     };
     let route = broker.topic(&node::SERVER_UNREACHABLE);
     if let Err(error) = broker.publish(&route, &report, &Context::new_trace()).await {
-        broker_failed(&error);
+        broker_failed(&FAILED, &error);
     }
 }
 

@@ -15,7 +15,6 @@ use tracing::{debug, info, warn};
 
 use crate::metrics::TRANSFERS;
 use crate::routing::login::{begin_login, grant};
-use crate::routing::token::broker_failed;
 use crate::routing::{Grant, Phase, Routing, RoutingDeps, Step, logged_in_uid};
 use crate::session::outbound::Outbound;
 
@@ -112,12 +111,8 @@ async fn begin_transfer(
 ) -> Option<Grant> {
     let mut retry = FIRST_RETRY;
     loop {
-        let answer = match begin_login(deps, uid, session, intent.clone()).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                broker_failed(&error);
-                return None;
-            }
+        let Ok(answer) = begin_login(deps, uid, session, intent.clone()).await else {
+            return None;
         };
         match answer.outcome {
             LoginOutcome::STILL_ONLINE_ELSEWHERE | LoginOutcome::NODE_RECOVERING => {
