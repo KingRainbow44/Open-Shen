@@ -12,7 +12,7 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
-use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
+use open_shen_world_group::records::{DeathKind, on_member_died};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError, SpawnSource};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
@@ -22,7 +22,7 @@ use open_shen_world_scene::entity::{
 };
 use open_shen_world_scene::ids::InScene;
 
-use crate::chest::{Chest, clear_opened};
+use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, gather_row_for};
@@ -218,13 +218,7 @@ pub(crate) fn build_member(
             });
         }
     }
-    let opened = world
-        .get::<GroupRecords>(spec.group)
-        .is_some_and(|records| records.opened_chests.contains(&spec.config_id));
-    if opened {
-        state = GadgetState::CHEST_OPENED;
-        interact = Interactable::Disabled;
-    }
+    let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
     clear_opened(world, spec.group, spec.config_id);
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),
@@ -341,6 +335,7 @@ mod tests {
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::records::GroupRecords;
 
     use super::*;
     use crate::testing::{CHEST, FLOWER, FLOWER_ITEM, HALF_REMOTE, Harness, OWNER, PLAIN};

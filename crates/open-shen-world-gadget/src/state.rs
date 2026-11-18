@@ -11,6 +11,7 @@ use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
+use crate::chest::opened_start;
 use crate::error::GadgetError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, script_start};
 use crate::worktop::{Worktop, reset_options};
@@ -94,9 +95,13 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// 046's `revert` builder for suite refreshes: script state, interactability and options.
+/// 046's suite refresh revert: script state and options, opened chests kept.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) {
-    let (state, interact) = script_start(world, script);
+    let mut start = script_start(world, script);
+    if let Some(from) = world.get::<FromGroup>(gadget).copied() {
+        start = opened_start(world, from.group, from.config_id, start);
+    }
+    let (state, interact) = start;
     let interact_changed = world
         .get::<Interactable>(gadget)
         .is_some_and(|held| *held != interact);

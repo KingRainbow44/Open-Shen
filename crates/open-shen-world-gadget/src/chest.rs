@@ -101,6 +101,23 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     emit(world, opened);
 }
 
+/// A recorded opened chest outranks script and saved state, so a refresh never closes it.
+pub(crate) fn opened_start(
+    world: &World,
+    group: Entity,
+    config: ConfigId,
+    start: (u32, Interactable),
+) -> (u32, Interactable) {
+    let opened = world
+        .get::<GroupRecords>(group)
+        .is_some_and(|records| records.opened_chests.contains(&config));
+    if opened {
+        (GadgetState::CHEST_OPENED, Interactable::Disabled)
+    } else {
+        start
+    }
+}
+
 /// An opened copy left by an earlier spawn of the same member goes before the new one comes.
 pub(crate) fn clear_opened(world: &mut World, group: Entity, config: ConfigId) {
     let stale: Vec<Entity> = opened_chests(world)
@@ -141,6 +158,7 @@ mod tests {
     use open_shen_types::Vec3;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, apply, plan};
@@ -229,6 +247,31 @@ mod tests {
             config_id: ConfigId(1),
         };
         assert_eq!(harness.events::<ChestOpened>(), [opened]);
+    }
+
+    #[test]
+    fn an_opened_chest_stays_opened_through_kept_refreshes() {
+        let (mut harness, group, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+        for _ in 0..2 {
+            set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+            harness.tick();
+        }
+        let again = harness
+            .gadget(group, 1)
+            .expect("respawned by the first refresh");
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(again),
+            Some(&GadgetStateComp(GadgetState::CHEST_OPENED))
+        );
+        assert_eq!(
+            try_open(&harness, OWNER, again),
+            Err(Retcode::GADGET_NOT_INTERACTIVE)
+        );
     }
 
     #[test]
