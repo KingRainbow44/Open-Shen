@@ -281,8 +281,10 @@ pub struct GroupLoadMesh {
 
 impl GroupLoadMesh {
     /// Official `rewriteGridMapBeginPosAndSize`, `initStaticGroupLoadMesh`, `calGroupLoadGrid`.
+    /// `overlay` is empty unless 049's `world_spawns` switch is on.
     pub fn build(scene: &SceneScript, groups: &[(BlockGroupEntry, Arc<GroupScript>)],
-                 pack: &ResourcePack, table: &VisionTable) -> Self;
+                 overlay: &[WorldSpawnRow], pack: &ResourcePack, table: &VisionTable,
+                 config: &GroupLoadConfig) -> Self;
     /// Official `getCoordinate`: (pos - origin) / width, truncated toward zero.
     pub fn coordinate(&self, level: VisionLevel, pos: Vec2) -> Cell;
     /// Official `getLoadGroupIdVecFromPos`; may repeat an id across levels.
@@ -315,8 +317,15 @@ The load mesh is built once with it, as the official server builds it at config 
   - each region, the cells from `pos - half extent - 1 m` to `pos + half extent + 1 m`, `r = 1`;
     the half extent is half the cubic size, the sphere or cylinder radius, or half the polygon's
     bounding box.
+- Overlay groups (`overlay`, 018's `Server/WorldSpawns` entries of blocks whose script is missing,
+  as 017's `WorldSpawnRow`) fill the Normal mesh the same way: the entry's `pos`, then each
+  monster or gadget spawn at its row's level, in entry order.
 - A member level is the script's `vision_level` when set, else the `MonsterRow` or `GadgetRow`
-  `vision_level` (official `getVisionLevel`; a 7.2 row without `visionLevel` is Normal). A monster
+  `vision_level` (official `getVisionLevel`; a 7.2 row without `visionLevel` is Normal). A gadget
+  row naming `VISION_LEVEL_HALF_REMOTE` (64 rows in 7.2), a level 040's `VisionLevel` lacks, takes
+  `GroupLoadConfig::half_remote_level` until the level is recovered (Tasks), and the first one
+  logs once at `warn!`. Its default is Normal (agent), the level a row without `visionLevel` reads
+  as, so the unknown level behaves as unset rather than as a guessed range. A monster
   or gadget whose row is missing ends the fill there, so the members after it add no cells, as
   official.
 - `load_range(level)` is that level's `range_m` over the width of the group's mesh, in integer
@@ -332,6 +341,8 @@ pub struct GroupLoadConfig {
     pub unload_delay: Duration,        // default 10 s (agent)
     pub max_unloads_per_pass: u32,     // default 50 (agent)
     pub pass_every: Duration,          // default 1 s (agent)
+    /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered; default Normal (agent).
+    pub half_remote_level: VisionLevel,
 }
 
 pub fn load_group(world: &mut World, scene: Entity, group: GroupId, origin: GroupOrigin)
@@ -353,14 +364,19 @@ pub struct SceneReload { pub last_pos: BTreeMap<Uid, Vec2>, pub requested: bool,
 pub enum UnloadReason { OutOfRange, Replaced, Unregistered, SceneClosed, Dead }
 ```
 
-Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq` and 040 moves when a
-cell changes, so groups load before the MEET batch of `EnterSceneDoneReq`:
+Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq`, so groups load before
+the MEET batch of `EnterSceneDoneReq`. The reload check runs on every eye move, as official
+`onPlayerEyePosChange` does (human). For that 040 must rewrite `LoadAnchor.pos` on every eye
+position change (each tick the current avatar's `Transform` or the eye point moved), not only when
+one of its own sight cells changes (reported to 040's owner); the load mesh's cells start at the
+anchor-snapped origin, not at 040's `begin_pos`, so 040's cell changes cannot stand in for it.
 
-1. `load_around_anchors` runs on `Changed<LoadAnchor>` (official `onPlayerEyePosChange`): the
-   scene reloads when the player has no `last_pos` yet, when `load_mesh.coordinate_changed(last,
-   new)` holds, or when the scene's `requested` flag is set. A reload stores the new position as
-   the player's `last_pos`, otherwise nothing happens. `RemovedComponents<LoadAnchor>` drops the
-   player's `last_pos` and reloads its scene.
+1. `load_around_anchors` runs on `Changed<LoadAnchor>` (official `onPlayerEyePosChange`), so once
+   per moved eye per tick: the scene reloads when the player has no `last_pos` yet, when
+   `load_mesh.coordinate_changed(last, new)` holds, or when the scene's `requested` flag is set
+   (official `getIsNeedReloadGroup`). A reload stores the new position as the player's
+   `last_pos`, otherwise nothing happens: one comparison of two coordinates per move.
+   `RemovedComponents<LoadAnchor>` drops the player's `last_pos` and reloads its scene.
 2. A reload (official `GroupsReplacementMgr::doReload`) clears `requested` and computes wanted =
    the union over every `last_pos` of the scene of `load_mesh.groups_at(pos)`, filtered by
    `is_valid` (official `getLoadGroupsWithinSight`), and stores it as the scene's `wanted`. Wanted
@@ -372,7 +388,7 @@ cell changes, so groups load before the MEET batch of `EnterSceneDoneReq`:
 
 `requested` is set when an avatar enters a region whose script sets `is_trigger_reload_group`
 (official `Region::tryReloadGroupOnNextPlayerMove`, called from `Region::addEntity`), so the scene
-reloads on that player's next anchor change even inside the same cells. A change to a player's
+reloads on that player's next eye move even inside the same cells. A change to a player's
 vision type set reloads nothing by itself (official `setGroupVisionTypeSet` refreshes entity sight
 only): a vision-gated group loads or goes at the next reload. The two official server switches
 that turn these off, `is_forbid_special_vision_type_control_group_load` and
@@ -1096,9 +1112,12 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_monster_fills_its_load_range_plus_one_cells`, `a_region_fills_its_bounding_cells_plus_one`,
   `a_missing_monster_row_ends_the_fill`, `cells_outside_the_map_are_skipped`,
   `groups_at_reads_one_cell_of_each_of_the_four_meshes`,
-  `only_normal_and_little_remote_cells_count_as_a_coordinate_change`.
+  `only_normal_and_little_remote_cells_count_as_a_coordinate_change`,
+  `an_overlay_group_fills_the_normal_mesh_from_its_spawns`,
+  `a_half_remote_gadget_fills_with_the_configured_level`.
 - `load.rs`: `a_moved_anchor_loads_the_groups_near_it`, `a_removed_anchor_lets_its_groups_unload`,
   `an_anchor_move_inside_the_same_load_cells_does_not_reload`,
+  `an_anchor_move_across_a_load_cell_inside_one_sight_cell_reloads`,
   `a_reload_region_reloads_on_the_next_anchor_move`,
   `a_vision_type_group_loads_only_while_a_scene_player_holds_its_type`,
   `a_vision_type_change_alone_does_not_reload`,
@@ -1130,6 +1149,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     loading twice.
   - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
+  - [ ] **In-game:** approach a Natlan group holding a `VISION_LEVEL_HALF_REMOTE` gadget (for
+    example gadget 73017005); with the default `half_remote_level` it appears as you approach,
+    and the server log shows the half-remote fallback warning once.
 - `suite.rs`:
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
@@ -1194,8 +1216,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [ ] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
   `GroupLoadMesh`, `GroupReload`, `load_around_anchors`, `update_group_loading` and the
   `SceneEnterDone` subscriber.
-- [ ] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, and
-  017 for `MonsterRow.vision_level`.
+- [ ] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, 017
+  for `MonsterRow.vision_level` and `WorldSpawnRow`, and 040 to rewrite `LoadAnchor.pos` on every
+  eye position change (Loading and unloading).
+- [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
+  lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
+  in-game, and retire `half_remote_level` once 040 carries the level.
 - [ ] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
   `GroupSeeds`.
 - [ ] `dynamic.rs`: dynamic, daily task and replacement tests; pattern groups and their id
@@ -1209,15 +1235,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
 ## Open questions
 
-1. Reload trigger granularity: official checks `isCoordinateChanged` on every eye position change
-   (`onPlayerEyePosChange`), but 040 moves `LoadAnchor` only when one of its own sight cells
-   changes, and those cells start at the scene's `begin_pos` while the load mesh starts at the
-   anchor-snapped origin. 046 can therefore see a load mesh coordinate change up to one 040 cell
-   late, and a `requested` reload waits for the next 040 cell change rather than the next move.
-   Recommended: 040 rewrites `LoadAnchor.pos` on every eye position change (one comparison of two
-   coordinates per move here). Alternative: accept the lag.
-2. 7.2 `GadgetExcelConfigData` sets `VISION_LEVEL_HALF_REMOTE` on 64 rows, a level 040's
-   `VisionLevel` does not have, so the load mesh has no range for those gadgets. Recovery item:
-   read its code, grid width and range from the 7.2 client, then a reference, then verify
-   in-game. Recommended until then: such a gadget fills with Normal's range and is logged once
-   at `warn!`.
+None.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answers applied: the official group load mesh and vision type gate
+  are ported, and the reload check runs on every eye move as official `onPlayerEyePosChange` does
+  (046#Q1); 040 is asked to rewrite `LoadAnchor.pos` on every eye position change. Review fixes:
+  overlay groups get their own `GroupLoadMesh::build` input; `VISION_LEVEL_HALF_REMOTE` takes the
+  configurable `half_remote_level` (default Normal) until recovered, a task, not an open question.

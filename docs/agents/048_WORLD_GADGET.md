@@ -209,7 +209,10 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { scene, category: Gadget, transform,
    visibility: Visibility::Range(row.vision_level), authority: AuthorityRule::Viewer, id:
    SpawnId::Allocate })], VisionContext { kind: VISION_BORN, param: 0 })`: 039 allocates the id,
-   inserts `InScene` and sends the appear batch. An `Err` despawns the entity again
+   inserts `InScene` and sends the appear batch. `VISION_LEVEL_HALF_REMOTE` (64 7.2 rows) is a
+   level 040's `VisionLevel` lacks, so `row.vision_level` is unknown for those gadgets; until it
+   is recovered (046's Tasks) they take 046's configurable `GroupLoadConfig::half_remote_level`
+   (default Normal) here too. An `Err` despawns the entity again
    (`SpawnError::NoEntityId`).
 4. Fight properties through 042 when the gadget config has HP; abilities through 044's
    `init_creature_abilities`.
