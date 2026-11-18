@@ -143,10 +143,11 @@ The game builds `VisionTable::from_rows` from the overlay and inserts it through
 A pack without `Server/VisionLevel.json`, or with a bad one (an unknown level name, a missing
 level, a zero width), starts with the seed values above compiled into the game, whole, and a
 seed `warn!` naming why (a missing file also gets the pack's optional-table warning) (human). A
-malformed file (bad JSON, a duplicate level, an unknown field) still fails the pack load in
-`open-shen-resources`, so that part of the answer is not built yet (see Tasks). A world without a
-table (tests only) logs a warning at creation and never shows a ranged entity, while `Always`
-entities still work.
+malformed file (bad JSON, a duplicate level, an unknown field) fails the pack load in
+`open-shen-resources`, so the game does not start (human answer 040#vision-malformed: only a
+missing file falls back to the seed; open question 1 asks about the bad rows above). A world
+without a table (tests only) logs a warning at creation and never shows a ranged entity, while
+`Always` entities still work.
 
 ```rust
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -725,12 +726,14 @@ spawn command to have entities to see):
 - [x] `anchor.rs` with its two tests in `system.rs`; tell 046 the component and ordering.
 - [x] `EntityMoveRoomNotify` handler with its authority test.
 - [x] Record the in-game items in `INDEX.md`; full gate.
-- [ ] A malformed `Server/VisionLevel.json` starts on the seed too (human): `SceneTables::load` in
-  `open-shen-resources` loads the overlay empty with a `warn!` instead of failing the pack.
 
 ## Open questions
 
-None.
+1. Human answer 040#vision-malformed says only a missing file falls back to the seed, while the
+   earlier answer built in `preset::vision_table` also starts on the seed for rows that parse but
+   are bad (an unknown level name, a missing level, a zero width). Should those fail the start
+   too? Recommended: yes, refuse them as `GameError::Vision` did, so the seed covers only a
+   missing file. Alternative: keep the seed fallback for them, as built.
 
 ## Progress
 
