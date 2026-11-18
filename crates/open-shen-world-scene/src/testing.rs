@@ -12,7 +12,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ConstValueRow, ConstValues, ItemTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, Table,
+    SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, Guid, PointId, SceneId, SceneType, Uid, UnixMillis, Vec2,
@@ -36,7 +36,7 @@ use crate::events::{
     LeftQuestSceneRange, LeftScene, SceneEnterDone, SceneInitFinished, SceneTeamChanged, SpeedKick,
     TransPointUnlocked, TransferFinished, WorldFullKick,
 };
-use crate::ids::InScene;
+use crate::ids::{InScene, SceneTagId};
 use crate::kind::SceneKind;
 use crate::movement::place_player;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
@@ -48,6 +48,9 @@ pub(crate) const ROOM: SceneId = SceneId(2001);
 pub(crate) const HOME: SceneId = SceneId(2002);
 pub(crate) const WAYPOINT: PointId = PointId(10);
 pub(crate) const JUMP_POINT: PointId = PointId(11);
+pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
+pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
+pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
 
 /// Scene 3's layout in tests: a 2 km square around the origin.
 pub(crate) fn layout() -> SceneLayout {
@@ -105,6 +108,7 @@ fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scenes = [
         (SceneId(3), SceneType::World),
+        (LOCKED_WORLD, SceneType::World),
         (DUNGEON, SceneType::Dungeon),
         (ROOM, SceneType::Room),
         (HOME, SceneType::HomeWorld),
@@ -133,9 +137,29 @@ fn pack() -> ResourcePack {
     let points = ScenePoints {
         points: [(WAYPOINT, waypoint), (JUMP_POINT, jump)].into(),
     };
+    let tag = |id, scene_id, is_default_valid, cond: &str| SceneTagRow {
+        id,
+        scene_id,
+        is_default_valid,
+        cond: [cond]
+            .into_iter()
+            .filter(|cond| !cond.is_empty())
+            .map(|cond_type| SceneTagCond {
+                cond_type: cond_type.to_owned(),
+                ..SceneTagCond::default()
+            })
+            .collect(),
+    };
+    let tags = vec![
+        tag(DEFAULT_TAG.0, SceneId(3), true, ""),
+        tag(102, SceneId(3), true, "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN"),
+        tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
+        tag(201, LOCKED_WORLD, true, ""),
+    ];
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(SceneId(3), points)].into(),
+        scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         ..SceneTables::default()
     });
     let speed = ConstValueRow {
