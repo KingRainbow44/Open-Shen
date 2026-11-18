@@ -248,7 +248,10 @@ mod tests {
     #[test]
     fn an_empty_vision_overlay_refuses_the_table() {
         let error = vision_table(&VisionRows::default()).unwrap_err();
-        assert!(matches!(error, VisionError::Table(AoiError::MissingVision(_))));
+        assert!(matches!(
+            error,
+            VisionError::Table(AoiError::MissingVision(_))
+        ));
     }
 
     #[test]

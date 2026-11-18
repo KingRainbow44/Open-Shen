@@ -1,8 +1,8 @@
 //! Avatar as creature: the scene team's player-side avatar fields.
 
 use open_shen_ecs::prelude::{Entity, Registrar, World};
-use open_shen_proto::game::SceneTeamAvatar;
 use open_shen_player_core::avatar::avatar_info;
+use open_shen_proto::game::SceneTeamAvatar;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -60,7 +60,9 @@ mod tests {
 
         let (world, avatar) = world_with_avatar(WorldMode::Multi);
         team_avatar_info(&world, avatar, &mut entry);
-        let info = entry.avatar_info.expect("multiplayer sends the avatar info");
+        let info = entry
+            .avatar_info
+            .expect("multiplayer sends the avatar info");
         assert_eq!((info.avatar_id, info.guid), (10000007, 7));
     }
 }
