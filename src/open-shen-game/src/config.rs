@@ -488,6 +488,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             detail: "must be at least 1".into(),
         });
     }
+    check_audit(&game.audit)?;
     let resources = doc.section("resources")?;
     let broker: BrokerConfig = doc.section("broker")?;
     Ok(GameConfig {
@@ -495,6 +496,29 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         resources,
         heartbeat_interval: Duration::from_millis(broker.heartbeat_interval_ms),
     })
+}
+
+/// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
+fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
+    let invalid = |key, detail| ConfigError::Invalid {
+        path: "game.audit".into(),
+        key,
+        detail,
+    };
+    if section.timeout_ms == 0 {
+        return Err(invalid("timeout_ms", "must be at least 1".into()));
+    }
+    let Some(url) = &section.url else {
+        return Ok(());
+    };
+    match reqwest::Url::parse(url) {
+        Ok(parsed) if matches!(parsed.scheme(), "http" | "https") => Ok(()),
+        Ok(parsed) => Err(invalid(
+            "url",
+            format!("scheme {} is not http or https", parsed.scheme()),
+        )),
+        Err(error) => Err(invalid("url", format!("not a url: {error}"))),
+    }
 }
 
 fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
@@ -613,6 +637,35 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn an_audit_url_without_an_http_scheme_is_a_config_error() {
+        for url in ["audit.local/check", "", "ftp://audit.local/check"] {
+            let error = load(&format!("[game.audit]\nurl = \"{url}\"\n")).unwrap_err();
+            assert!(
+                matches!(error, ConfigError::Invalid { key: "url", .. }),
+                "{url}: {error}"
+            );
+        }
+        for url in ["http://audit.local/check", "https://audit.local/check"] {
+            assert!(load(&format!("[game.audit]\nurl = \"{url}\"\n")).is_ok());
+        }
+    }
+
+    #[test]
+    fn a_zero_audit_timeout_is_a_config_error() {
+        let error = load("[game.audit]\ntimeout_ms = 0\n").unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ConfigError::Invalid {
+                    key: "timeout_ms",
+                    ..
+                }
+            ),
+            "{error}"
+        );
     }
 
     #[test]

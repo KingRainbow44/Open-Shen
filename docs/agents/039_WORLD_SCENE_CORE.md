@@ -1247,3 +1247,6 @@ None.
   `active_scene_tags`, `set_scene_tag`, `change_level_tag`, `set_weather_area`, the weather
   notify, `PlayerWorldSceneInfoListNotify` and the `SceneUnlockFacts` react system, so 041's
   scene burst rows for tags and weather and 057's scene info wait for them too.
+- [11-18-2026] (04:09:03) From 032 phase 1: `SceneLayouts` is filled from the scene meta scripts
+  and `WorldSceneConfig` from `[game.world]` by the game's world preset; `SpeedKick`,
+  `WorldFullKick` and `PauseChanged` are routed. The quest executors wait for 059's intents.

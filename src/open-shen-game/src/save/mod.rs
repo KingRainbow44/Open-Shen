@@ -33,7 +33,7 @@ pub enum LeaveReason {
     Disconnect(CloseReason),
     GraceExpired,
     Logout,
-    /// Node, admin or a re-announce conflict.
+    /// Never held: node, admin, a re-announce conflict or a world-scene kick (speed, full world).
     Kick(CloseReason),
     /// dbgate holds a newer save than any this server sent.
     ForeignWrite,

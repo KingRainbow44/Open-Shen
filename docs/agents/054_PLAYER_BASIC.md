@@ -1246,6 +1246,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   harmless, like `GetAllUnlockNameCardReq`). The born in-game check is recorded unticked on
   `born.rs` in `src/basic/INDEX.md`; no head image check is recorded, since the 7.2 client cannot
   send this request.
+- [11-18-2026] (04:09:03) From 032 phase 1: `AuditRules` and `DailyRules` come from the game's
+  world preset; `SubmitAudit` is executed and `born_action` sends a `BornAudit` for 031's born
+  handler. The `AuditResult` handler still waits for 015's offline op types and 022's builder.
 - [11-18-2026] (04:29:59) Review fixes, written into the design above. Correction to the entry above: the
   maintainer-supplied 7.2 version dump names `SetPlayerHeadImageRsp` (command 8692) but not the
   request, so the 7.2 request's command id is unrecovered, not absent from the client; Starlight
@@ -1257,3 +1260,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `fillBasicBriefData`); `Spawned` raises `GuidSeq` past every loaded object. Not built: the
   background avatar recover time, which belongs to world-combat's HP recovery. In-game check
   recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
+- [11-18-2026] (12:10:51) From 032's review fixes: the audit body's `queue_key` is the official 3.4
+  `hk4e_nickname` or `hk4e_signature` (hk4e-sources `asyncNicknameSignatureAuditRequest`), which
+  replaces the `nickname` and `signature` guessed in the design above; `born_nickname` stays.

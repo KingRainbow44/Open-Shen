@@ -2,23 +2,30 @@
 
 pub mod config;
 pub mod login;
+pub mod preset;
 pub mod proto;
 pub mod runtime;
 pub mod save;
+pub mod seam;
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use open_shen_ecs::prelude::Registry;
+use open_shen_ecs::prelude::{Registrar, Registry, RegistryError};
+use open_shen_lua::VmLimits;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
+use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, error, info, info_span};
+use tokio_util::task::TaskTracker;
+use tracing::{Instrument, error, info, info_span, warn};
 
 pub use config::{GameConfig, GameSections, load_config};
 
 use login::LoginService;
+use preset::WorldPreset;
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::queue::SaveQueue;
 
@@ -38,6 +45,8 @@ pub enum GameError {
     Tunnel(#[from] TunnelError),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("http client: {0}")]
+    Http(#[from] reqwest::Error),
 }
 
 impl GameServer {
@@ -54,6 +63,7 @@ impl GameServer {
     ) -> Result<(), GameError> {
         runtime::describe_metrics();
         login::describe_metrics();
+        seam::audit::describe_metrics();
         let stop = shutdown.child_token();
         let served = self.serve(config, &broker, stop.clone()).await;
         stop.cancel();
@@ -66,13 +76,14 @@ impl GameServer {
         broker: &Broker,
         stop: CancellationToken,
     ) -> Result<(), GameError> {
-        let data = load_pack(config.resources).await?;
+        let (data, layouts) = load_pack(config.resources, config.game.lua).await?;
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
         let saver_stop = CancellationToken::new();
         let _worlds_guard = worlds.clone().drop_guard();
         let _saver_guard = saver_stop.clone().drop_guard();
         let login_save = config.game.login_save;
+        let preset = Arc::new(WorldPreset::new(&config.game, layouts));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
@@ -85,6 +96,9 @@ impl GameServer {
             broker: broker.clone(),
             login: Arc::new(LoginService::new(login_save)),
             saves,
+            preset,
+            http: seam::audit::http_client()?,
+            audits: TaskTracker::new(),
             shutdown: worlds.clone(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
@@ -122,7 +136,9 @@ impl GameServer {
         env.login.stop().await;
         worlds.cancel();
         env.directory.wait().await;
-        if let Err(left) = save::shutdown::flush(&env).await {
+        let audits = drain_audits(&env.audits, env.login.config.save_drain_timeout());
+        let (flushed, ()) = tokio::join!(save::shutdown::flush(&env), audits);
+        if let Err(left) = flushed {
             error!("{} saves were still unacknowledged at shutdown", left.len());
         }
         saver_stop.cancel();
@@ -142,17 +158,62 @@ impl GameServer {
     }
 }
 
+/// The stock plugins, `game-seam` last so its subscribers run after every same-side one.
+pub fn stock_registry() -> Result<Registry, RegistryError> {
+    let mut registrar = Registrar::new();
+    registrar.add(open_shen_world_scene::PLUGIN);
+    registrar.add(open_shen_player_core::PLUGIN);
+    registrar.add(login::plugin());
+    registrar.add(seam::PLUGIN);
+    registrar.finish()
+}
+
+/// Bounded by the save drain, so an audit service that never answers can't hold up shutdown.
+async fn drain_audits(audits: &TaskTracker, within: Duration) {
+    audits.close();
+    if tokio::time::timeout(within, audits.wait()).await.is_err() {
+        warn!(
+            "{} audit POSTs still in flight at shutdown, dropped",
+            audits.len()
+        );
+    }
+}
+
 fn log_reader_exit(finished: Result<(), JoinError>) {
     if let Err(error) = finished {
         error!("tunnel reader failed: {error}");
     }
 }
 
-async fn load_pack(resources: ResourcesConfig) -> Result<Arc<ResourcePack>, GameError> {
-    let loaded = tokio::task::spawn_blocking(move || -> Result<ResourcePack, GameError> {
+async fn load_pack(
+    resources: ResourcesConfig,
+    limits: VmLimits,
+) -> Result<(Arc<ResourcePack>, SceneLayouts), GameError> {
+    tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
-        Ok(ResourcePack::load_from(&pack, &Area::ALL)?)
+        let data = ResourcePack::load_from(&pack, &Area::ALL)?;
+        let layouts = match pack.read_scripts() {
+            Ok(scripts) => preset::scene_layouts(scripts, limits),
+            Err(error) => {
+                warn!("no scene has bounds, the pack's scripts are unreadable: {error}");
+                SceneLayouts::default()
+            }
+        };
+        Ok((Arc::new(data), layouts))
     })
-    .await?;
-    Ok(Arc::new(loaded?))
+    .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn the_audit_drain_gives_up_at_the_save_drain_deadline() {
+        let audits = TaskTracker::new();
+        audits.spawn(std::future::pending::<()>());
+        let started = tokio::time::Instant::now();
+        drain_audits(&audits, Duration::from_secs(60)).await;
+        assert_eq!(started.elapsed(), Duration::from_secs(60));
+    }
 }

@@ -1049,3 +1049,8 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   takes the `SessionRef` and refuses one that no longer owns its key, `WorldHandle::finished`
   resolves once the task has ended, `WorldCx::id` names the task, and a world that dies outside
   its guard also drops its players from 031's locator.
+- [11-18-2026] (04:09:03) From 032 phase 1: `preset.rs` holds `WorldPreset` without
+  `ProcessResources` (no consumer yet); `WorldPreset::new(&GameSections, SceneLayouts)` takes the
+  layouts that `load_pack` reads from the scene meta scripts in the same blocking task (only
+  `Scene/<id>/scene<id>.lua` is compiled; the full `ScriptCache` preload still waits for 046).
+  `RuntimeEnv` gained `preset` and `http`; worlds start through `env.preset.insert`.
