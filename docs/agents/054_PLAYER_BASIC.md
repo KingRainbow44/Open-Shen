@@ -564,6 +564,17 @@ Algorithm of `add_exp`:
    `[1]` hours (24) stored in `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`,
    `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In co-op the host's world level applies; that is the world's
    reading of the host's `WorldLevel` (039), not this crate's concern.
+   The 7.2 world level 9 lock row's `BAGMALDCNHD: true` is a client presentation flag, recovered
+   from the 7.2 client by client analysis: its level lock row class keeps it beside the five
+   named fields, and only three UI paths read it. The world level up dialog, opened with the
+   band's ascension quest, appends `UI_PLAYER_LEVEL_INFO_TEXT_03` instead of `_02` to
+   `UI_PLAYER_LEVEL_INFO_TEXT` (keys placed by literal order against the 6.0 client's literal
+   table); the Paimon menu's ascension quest entry gets its extra reminder only when the flag is
+   clear; the world level adjust dialog builds one entry instead of two when the player's world
+   level limit row has it. It reads as "this band's ascension is optional" and has no protocol or
+   gameplay effect in the client. Whether official raises world level 9 automatically is not in
+   the client; step 6 raises it as for any band (human: auto-raise for now), and the flag is not
+   read.
 
 ### Conditions shared by player-core (`cond.rs`)
 
@@ -1044,7 +1055,8 @@ fields unless marked:
   `expeditionLimitAdd` (read by 056's expedition slots).
 - `PlayerLevelLockExcelConfigData`: `playerLevelUpperLimit`, `unlockPlayerLevel`,
   `unlockMainQuestId`, `worldLevel`; the 7.2 row for world level 9 has an obfuscated flag
-  (`BAGMALDCNHD`) whose meaning is unknown; it is not read.
+  (`BAGMALDCNHD`), a client presentation flag marking that band's ascension as optional
+  (recovered from the 7.2 client, step 6); it is not read.
 - `WorldLevelExcelConfigData`: read by world crates; listed for the world level bound 1 to 9.
 - `OpenStateConfigData`: `id`, `defaultState`, `allowClientOpen`, `cond[] { condType, param,
   param2 }`. 154 of 710 rows have conds; two obfuscated keys are not read.
@@ -1361,3 +1373,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   102 to `add_exp` with the grant's reason and grants `ExpOutcome.converted` in the same grant, so
   the rank 20 in-game check no longer waits on 055. Still not built: `resin::on_changed`, which
   055's resin grant and pay would call.
+- [11-18-2026] (18:23:36) `BAGMALDCNHD` recovered from the 7.2 client by client analysis, no game
+  launch: a bool at the end of the client's level lock row, read only by the world level up dialog
+  (alternate rank up text), the Paimon menu (no ascension quest reminder for a flagged band) and
+  the world level adjust dialog (one entry instead of two at a flagged limit). It marks the world
+  level 9 ascension as optional on the client's screens; nothing it changes reaches the server.
+  Written into step 6 and the row list. Auto-raise stays (human), and the flag stays unread.
