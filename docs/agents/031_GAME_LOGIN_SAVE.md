@@ -1085,5 +1085,5 @@ None.
 
 ## Progress
 
-- [11-17-2026] (22:07:49) Post-merge cleanup: `[game] shutdown_timeout_ms` is renamed
+- [11-17-2026] (22:07:49) Post-merge cleanup: `[game.login_save] shutdown_timeout_ms` is renamed
   `save_drain_timeout_ms` (human), so it no longer reads like 022's `[server] shutdown_timeout_ms`.

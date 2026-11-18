@@ -200,14 +200,18 @@ healthcheck:
   retries: 3
   start_period: 30s
 restart: unless-stopped
-stop_grace_period: 100s     # above [server] shutdown_timeout_ms (90 s), so saves finish
+stop_grace_period: 100s     # above the game's 60 s save drain and the all-in-one's 90 s stage
 ```
 
 sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so their check is
 `test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]`, port 8081 for dispatch.
 
 `docker compose stop` sends SIGTERM, which is the graceful shutdown of `022_SERVER_FACADE`; the
-grace period keeps Docker from killing a game server that is still saving players.
+grace period keeps Docker from killing a game server that is still saving players. A split game
+server is bounded by 031's `[game.login_save] save_drain_timeout_ms` (60 s); split servers ignore
+`[server] shutdown_timeout_ms`, which bounds each stage of the all-in-one only (90 s, 022). The
+all-in-one awaits `Edge` before `World`, so an `Edge` that overruns leaves `World` about 10 s
+before SIGKILL (open question 1).
 
 Hub secret: whenever a file serves the hub on TCP (`hub.address = "tcp:..."`), every server
 container gets the same secret file, since 012 requires it on TCP and a secret on one side only
@@ -749,7 +753,9 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `every_regional_server_health_check_runs_its_own_binary`
 - `sdk_and_dispatch_health_checks_probe_healthz` (curl on each one's listen port)
 - `the_caddyfile_strips_cf_connecting_ip`
-- `stop_grace_period_exceeds_the_default_shutdown_timeout` (`[server] shutdown_timeout_ms`, 90 s)
+- `stop_grace_period_exceeds_the_shutdown_bounds` (above the split game's
+  `[game.login_save] save_drain_timeout_ms`, 60 s, and the all-in-one's
+  `[server] shutdown_timeout_ms`, 90 s)
 - `nats_max_payload_matches_the_broker_payload_limit` (10 MiB, `012_TRANSPORT_BACKENDS`)
 - `the_dockerignore_keeps_the_committed_keys_and_excludes_databases`
 - `compose_files_publish_the_default_admin_port` (035's `22400`)
@@ -816,7 +822,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 
 ## Open questions
 
-None.
+1. Should the all-in-one's `[server] shutdown_timeout_ms` be one total budget across its stages
+   (or the 100 s grace raised) so `World` always gets its 60 s save drain? Recommended: one total
+   budget, since saves must not be lost. Alternative: raise `stop_grace_period` above the sum of
+   the stages that run before `World` and its drain.
 
 ## Progress
 
@@ -848,5 +857,11 @@ None.
 - [11-17-2026] (22:07:49) Post-merge cleanup, on the human's grace answer (022, 038): every server's
   `stop_grace_period` is 100 s, above the 90 s `[server] shutdown_timeout_ms` default, which
   `stop_grace_period_exceeds_the_default_shutdown_timeout` compares against. This settles the
-  14:36:40 note. `[game] shutdown_timeout_ms` is now `save_drain_timeout_ms` (031). sdk does not
-  read `[sdk] pack_path` yet, so the dev stack's sdk pack mount stays in the plan only.
+  14:36:40 note. `[game.login_save] shutdown_timeout_ms` is now `save_drain_timeout_ms` (031). sdk
+  does not read `[sdk] pack_path` yet, so the dev stack's sdk pack mount stays in the plan only.
+- [11-17-2026] (22:21:47) Post-merge cleanup, from review, correcting the 22:07:49 note: split
+  servers ignore `[server] shutdown_timeout_ms`, so the grace period's justification names the key
+  each process honours (split game: `save_drain_timeout_ms`; all-in-one:
+  `[server] shutdown_timeout_ms` per stage), the planned test is
+  `stop_grace_period_exceeds_the_shutdown_bounds`, and open question 1 asks whether the
+  all-in-one's limit becomes one total budget.

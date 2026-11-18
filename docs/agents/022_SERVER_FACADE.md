@@ -1121,10 +1121,11 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 
 ## Open questions
 
-- Answered (human): `038_COMPOSE_DEPLOY`'s servers get `stop_grace_period: 100s`, above the 90 s
-  `[server] shutdown_timeout_ms` default, and its
-  `stop_grace_period_exceeds_the_default_shutdown_timeout` compares against that key. Written
-  into 038.
+- Answered (human): `038_COMPOSE_DEPLOY`'s servers get `stop_grace_period: 100s`. A lone server
+  ignores `[server] shutdown_timeout_ms`, so 038's `stop_grace_period_exceeds_the_shutdown_bounds`
+  compares it against 031's 60 s `[game.login_save] save_drain_timeout_ms` and the all-in-one's
+  90 s stage limit. Written into 038, whose open question 1 asks whether step 7's per-stage limit
+  becomes one total budget, since an overrunning `Edge` leaves `World` about 10 s.
 
 ## Progress
 
@@ -1185,5 +1186,8 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   rule 1 starts `serve_ping` in regional servers only, sdk and dispatch serving `/healthz`.
 - [11-17-2026] (22:07:49) Post-merge cleanup: the grace period question is answered (human): 038's
   servers stop with `stop_grace_period: 100s`, above the 90 s `[server] shutdown_timeout_ms`
-  default. 031's `[game] shutdown_timeout_ms` is renamed `save_drain_timeout_ms` (human), so only
-  `[server]` keeps the old name.
+  default. 031's `[game.login_save] shutdown_timeout_ms` is renamed `save_drain_timeout_ms`
+  (human), so only `[server]` keeps the old name.
+- [11-17-2026] (22:21:47) Post-merge cleanup, from review, correcting the 22:07:49 note: the 100 s
+  grace is checked against the key each process honours (the game's 60 s save drain, the
+  all-in-one's 90 s per stage), and the open question on a total shutdown budget is 038's.
