@@ -109,6 +109,8 @@ upsert syntax still differs per backend.
    active uid with no data. Block saves report an outcome per block
    instead of being atomic, as the official `SaveBlockDataRsp.block_succ_save_map` does. The
    `account_name` triggers (0009) write inside the account statement, so it stays one statement.
+   The Postgres offline op append also upserts its uid's `offline_op_trimmed` row inside the
+   same statement, to lock it (human, the offline op sequence below).
 2. Timestamps are `INTEGER`/`BIGINT` columns holding Unix milliseconds (`UnixMillis` in the Rust
    API), ids are `i64` columns holding `u32` values, blobs are raw bytes. No database-specific
    types (no `TIMESTAMPTZ`, no JSON columns, no arrays).
@@ -617,7 +619,17 @@ everything below it is reserved (the built-in command contact of 034 needs one).
 
 `append_offline_op` takes one more than the larger of the uid's `COALESCE(MAX(seq), 0)` and its
 `offline_op_trimmed.seq` (0 when absent), counts the pending rows and inserts, all in one
-statement; a primary key violation retries up to 8 times. A seq is never handed out twice for a
+statement; a primary key violation retries up to 8 times. On Postgres that statement locks the
+uid's trim mark row first (human): a CTE upserts it (`INSERT (uid, 0) ON CONFLICT (uid) DO UPDATE
+SET seq = offline_op_trimmed.seq RETURNING seq`) and the append reads the mark from its
+`RETURNING`, the row's latest committed value rather than the statement's snapshot. A trim's mark
+step then waits for the append to commit, or the append sees the mark the trim committed, so an
+append whose snapshot predates another instance's append and its trim can no longer take their
+seq. The upsert stands in for `FOR UPDATE` (agent): `FOR UPDATE` locks only a row its snapshot
+sees, so before a uid's first trim it locks nothing and the race stays (seen in the race test).
+The cost is one row write per Postgres append and a `(uid, 0)` mark row for every uid that ever
+got an op, which reads the same as no row. SQLite keeps the plain statement (human): one writer
+holds the database lock for the whole statement. A seq is never handed out twice for a
 uid (human): a trim that empties the queue leaves the trim mark behind, so the next op lands above
 015's `OfflineOpCursor` instead of restarting at 1, and a later park never collides with an old
 `(uid, seq)` in `offline_op_dead`. More than `MAX_PENDING_OFFLINE_OPS = 1000` rows for one uid is
@@ -631,7 +643,7 @@ given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or 
 one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
 `offline_op_trimmed.seq` to `upto` itself (human), guarded so it never lowers; then one `DELETE` of
 the live rows up to `upto` and never past the mark, so an append that reads the raised mark lands
-above `upto` and keeps its row and its seq (open question 1 covers one that does not). A crash
+above `upto` and keeps its row and its seq. A crash
 between them leaves the parked copies, the mark and the live rows, and the retried trim skips the
 seqs already parked. Before
 any of them, one read takes the uid's last issued seq, the larger of its live `MAX(seq)` and its
@@ -784,7 +796,10 @@ Postgres half as not run).
 - `a_lower_trim_never_lowers_the_trim_mark`
 - `a_purge_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
   append, against the purge, where the cap at the mark is the only guard; SQLite on a temporary
-  file, and Postgres)
+  file, and Postgres, where the trigger also fires on update since appends create the mark row)
+- `an_append_racing_an_append_and_its_trim_never_reuses_their_seq` (Postgres only: a trigger
+  stalls one append after it picked its seq while a second append and a trim run, before the
+  uid's first trim and after it)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest` (a trigger fails the
   last delete of the older uid; SQLite on a temporary file, and Postgres)
@@ -859,21 +874,13 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 - [x] Purge step order: each uid's purge deletes the data, then clears `purge_after`, in one
   transaction that rolls back when the clear misses.
 - [x] Trim bound: an `upto` above the uid's last issued seq is `DataError::TrimPastIssued`.
+- [x] Postgres append race: the append locks the trim mark row in a CTE; race test first.
 - [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
 
 ## Open questions
 
-1. On Postgres an append is one `INSERT ... SELECT` that reads the trim mark without a lock. The
-   trim bound closes the case this question first named: `upto` is at most the last issued seq,
-   so an append that misses only the trim's mark still takes a seq above `upto`. One case stays
-   open. An append on a second dbgate (lanes order one instance only) whose snapshot predates
-   both another append and a trim that removes it takes the old live top plus one, a seq already
-   issued and gone, and the unique key no longer catches it. That seq is at most `upto`: the
-   trim's `DELETE` removes it unapplied, or it lands below the game's cursor. Close it by locking
-   the mark row in the append (a second statement, against rule 1), or leave it, since the window
-   is one statement wide and another instance's append and trim must both commit inside it? Not
-   built until answered.
+None.
 
 ## Progress
 
@@ -943,3 +950,12 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   rule 1 and the MongoDB mapping say a backend without transactions keeps crash safety only, and
   open question 1 is restated for the append race the trim bound leaves open. No new in-game
   checks.
+- [11-18-2026] (17:06:29) Human answer on the append and trim race applied. On Postgres the
+  offline op append locks the uid's trim mark row inside its one statement, with an upsert in a
+  CTE in place of `FOR UPDATE`, since `FOR UPDATE` locks nothing before a uid's first trim (tried:
+  the race test failed on that case and passed once a mark row existed). SQLite keeps its plain
+  statement. Rule 1 names the append's second table. The Postgres fixture of
+  `a_purge_never_deletes_an_op_appended_after_its_mark` fires on update too, since an append now
+  leaves a mark row (it failed on Postgres without that). The new Postgres-only race test was seen
+  failing first (both appends took seq 2) and passes with the lock; the suite ran against SQLite
+  and Postgres 17, and the full workspace gate passed. No new in-game checks.
