@@ -231,9 +231,10 @@ The group builder (`MemberBuilders::spawn`, registered in `init_world`) turns a 
 into a `GadgetSpawn`: `state` from the script (absent is `Default`), `interact` from
 `is_enable_interact` (absent is enabled; gather rows with `initDisableInteract` start disabled),
 inserts 040's `GroupVisionType(spec.vision_type)` before step 3 when it is non-zero. Over the
-script start it lays the group's saved part (persist below), then a chest recorded in
-`opened_chests` (`ChestOpened`, disabled), all before step 3 so the appear already carries them;
-then it raises `GADGET_CREATE { param1: config_id, source_eid }` to the group.
+script start it takes the group's saved part (persist below), so the part reaches only the
+first spawn after load, then a chest recorded in `opened_chests` (`ChestOpened`, disabled), all
+before step 3 so the appear already carries them; then it raises
+`GADGET_CREATE { param1: config_id, source_eid }` to the group.
 
 `scene_gadget_info` fills `gadget_id`, `group_id`, `config_id`, `owner_entity_id`,
 `born_type`, `gadget_state`, `gadget_type` (excel type code), `is_enable_interact`, `interact_id`,
@@ -261,7 +262,9 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
   interactability, clears worktop options to the script's (empty until 019 parses
   `worktop_config`, see worktops), drops the group's saved parts (official `cleanBin`) and stops a
   started platform. A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
-  kept refresh never reopens it.
+  kept refresh never reopens it. Known gap: 046's `clean` reverts before it clears the chest
+  records, so under `ChestRecords::Clear` a kept chest that was opened stays opened and disabled
+  until the next refresh (a Task below).
 - State meaning the server enforces: a chest opens only from `Default` (official
   `ChestComp::interactCheck`), `ChestLocked` answers `Retcode::CHEST_IS_LOCKED`; everything else
   is the script's business.
@@ -714,9 +717,12 @@ message WorktopPartBin { repeated uint32 options = 1; }
 message PlatformPartBin { uint32 route_id = 1; uint32 point_index = 2; bool running = 3; }
 ```
 
-At runtime the group root keeps `SavedGadgets`, the last part of each saved member: filled at load,
-written by every member a suite removes, cleared by a suite refresh (official `cleanBin` clears
-`gadget_bin_map_`); a save lays the spawned members over it.
+At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each member's first
+spawn takes its part out, so the part applies once, as official `initEntity` consumes
+`gadget_bin_map_`; a member removed later keeps nothing and comes back in its script state. A save
+encodes live members only, as official `toBin`. A suite refresh drops what is left (official
+`cleanBin`). Parts of members not spawned at load stay until then; official spawns those as
+dynamic gadgets at load (a Task below).
 
 `changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
 changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
@@ -952,6 +958,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   day begin; keep `respawn_after` for a row with no save type.
 - [ ] Respawn due gather points at group load, once 046 has a hook between restore and create.
 - [ ] Worktop `init_options` and `is_persistent`, once 019 parses `worktop_config`.
+- [ ] Chest revert under `ChestRecords::Clear`: once 046's suite `clean` runs
+  `clean_for_refresh` before its member loop, add the test: open, Keep refresh, Clear refresh;
+  `plan` answers `Ok` with `OpenChest`.
+- [ ] Spawn saved gadgets no suite holds at load as dynamic gadgets (official `initEntity`), or
+  drop their parts, once 046 has a hook between restore and create.
 - [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -984,3 +995,7 @@ None.
   3.4 `ConfigEntityType`; forbid-guest gather answers `FAIL`. The gather respawn premise was wrong
   (official maps refresh ids by save type), and load-time respawn and worktop `init_options` are
   not built; all three are Tasks.
+- [11-18-2026] (18:08:42) Review fixes: a saved part reaches only the first spawn after load and
+  saves encode live members, as official `initEntity` and `toBin`; a removed member no longer
+  keeps its part. The chest revert under `ChestRecords::Clear` needs 046's record order and is a
+  Task.
