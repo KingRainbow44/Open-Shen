@@ -500,7 +500,8 @@ and drops it with the record when the game goes down.
    every entry measured against the clock as the re-announce began, so entry order cannot
    change the outcome (agent). A refused entry is not merged, the clock does not move, and its
    uid comes back in `conflicting_players` (or the owner in `conflicting_homes`) so the game
-   kicks or unloads it rather than hold what node does not know (agent); a refused `Offline`
+   kicks it, or unloads the home once 033 settles how, rather than hold what node does not know
+   (agent); a refused `Offline`
    player is only left unobserved. One `warn!` per re-announce counts the refused entries and
    names the first 16 uids and the first 16 home owners (agent). If an entry
    already exists for another game (two games both claim a uid), the higher epoch wins and the
@@ -509,7 +510,9 @@ and drops it with the record when the game goes down.
    the one replied to, so node publishes `KickPlayerNotify` with `ServerRelogin` to its
    `R.game.{id}.player.kick` for each displaced uid (agent). Homes are resolved the same way; a
    home taken from another live game is announced to that game with `DropHomeNotify` on
-   `R.game.{id}.home.drop`, carrying the loser's own epoch, and the game unloads it (human).
+   `R.game.{id}.home.drop`, carrying the loser's own epoch (human). Node only hands lost homes
+   back, as `conflicting_homes` or `DropHomeNotify`; how the game unloads them is blocked on
+   033's open questions 1 and 2 (a save before the unload, and where the players inside go).
 5. When the window ends node serves logins. A game that re-announces late still merges, with the
    same conflict rule.
 
@@ -1050,3 +1053,5 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   `warn!` names the first 16 uids and home owners. New tests pin a refused entry the announcer
   already holds, a refused player whose home merges, an unregistered incarnation 0 report and a
   lower-incarnation register with its re-announce. Four new open questions above.
+- [11-17-2026] (23:58:09) Node hands lost homes back as `conflicting_homes` or `DropHomeNotify`
+  only; the game's unload is blocked on 033's open questions 1 and 2.
