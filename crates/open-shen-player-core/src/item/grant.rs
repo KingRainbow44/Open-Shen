@@ -104,19 +104,24 @@ pub fn grant_equipment(
     report
 }
 
-/// Strict, all or nothing: `ITEM_EXCEED_LIMIT` when anything would pass a soft limit or a cap.
+/// Official `checkAddVirtualItem` answers -1 for both; `grant` loses them.
+const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
+const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
+
+/// Strict, all or nothing: `ITEM_EXCEED_LIMIT` past a soft limit or a cap, `FAIL` for a refused id.
 pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut weapons = 0u32;
     for ItemCount { item, count } in merge(items) {
         match classify(&data, item) {
+            None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => return Err(Retcode::FAIL),
             Some(ItemClass::Currency(currency))
                 if count > currency_room(world, player, currency) =>
             {
                 return Err(Retcode::ITEM_EXCEED_LIMIT);
             }
             Some(ItemClass::Weapon) => weapons = weapons.saturating_add(count),
-            _ => {}
+            Some(_) => {}
         }
     }
     if weapons > weapon_room(world, player) {
@@ -128,9 +133,14 @@ pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result
 /// Loose, for world pickups: `ITEM_EXCEED_LIMIT` only when a needed store is already full.
 pub fn check_loose(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let has_weapon = merge(items)
-        .iter()
-        .any(|line| classify(&data, line.item) == Some(ItemClass::Weapon));
+    let mut has_weapon = false;
+    for line in merge(items) {
+        match classify(&data, line.item) {
+            None => return Err(Retcode::FAIL),
+            Some(ItemClass::Weapon) => has_weapon = true,
+            Some(_) => {}
+        }
+    }
     if has_weapon && weapon_room(world, player) == 0 {
         return Err(Retcode::ITEM_EXCEED_LIMIT);
     }
@@ -156,14 +166,14 @@ pub fn grant_or_mail(
     GrantOrMail::Mailed
 }
 
-/// How many more of `item` fit under its soft limit or cap; 0 for an unknown id.
+/// How many more of `item` fit under its soft limit or cap; 0 for an id `check_grant` refuses.
 pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     match classify(&data, item) {
+        None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
         Some(ItemClass::Currency(currency)) => currency_room(world, player, currency),
         Some(ItemClass::Applied(_)) => u32::MAX,
         Some(ItemClass::Weapon) => weapon_room(world, player),
-        None => 0,
     }
 }
 
@@ -341,6 +351,9 @@ mod tests {
     const PRIMOGEM: ItemId = ItemId(201);
     const RESIN: ItemId = ItemId(106);
     const INVOKATION_EXP: ItemId = ItemId(146);
+    const HOME_EXP: ItemId = ItemId(121);
+    /// A material, which classifies as `None` until the material rows exist.
+    const UNCLASSIFIED: ItemId = ItemId(104_013);
 
     fn items(list: &[(ItemId, u32)]) -> Vec<ItemCount> {
         list.iter()
@@ -558,6 +571,37 @@ mod tests {
     }
 
     #[test]
+    fn the_bag_checks_refuse_an_id_the_pack_does_not_classify() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = items(&[(MORA, 10), (UNCLASSIFIED, 1)]);
+        let world = &harness.world;
+        assert_eq!(check_grant(world, player, &batch), Err(Retcode::FAIL));
+        assert_eq!(check_loose(world, player, &batch), Err(Retcode::FAIL));
+        let reason = ActionReason::QUEST_REWARD;
+        let outcome = grant_or_mail(&mut harness.world, player, &batch, reason);
+        assert_eq!(outcome, GrantOrMail::Mailed);
+        assert_eq!(count(&harness.world, player, MORA), 0);
+    }
+
+    #[test]
+    fn check_grant_refuses_genesis_and_home_exp_so_a_reward_with_them_is_mailed() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        for refused in [Currency::Genesis.item_id(), HOME_EXP] {
+            let batch = items(&[(refused, 60), (MORA, 100)]);
+            let world = &harness.world;
+            assert_eq!(check_grant(world, player, &batch), Err(Retcode::FAIL));
+            assert_eq!(check_loose(world, player, &batch), Ok(()));
+            let reason = ActionReason::QUEST_REWARD;
+            let outcome = grant_or_mail(&mut harness.world, player, &batch, reason);
+            assert_eq!(outcome, GrantOrMail::Mailed);
+        }
+        assert_eq!(count(&harness.world, player, MORA), 0);
+        assert_eq!(harness.mailed().len(), 2);
+    }
+
+    #[test]
     fn check_loose_passes_a_batch_that_goes_past_the_soft_limit() {
         let mut harness = Harness::spawned();
         small_weapon_bag(&mut harness, 2, 5);
@@ -618,10 +662,8 @@ mod tests {
         assert_eq!(room_for(world, player, AQUILA_FAVONIA), 2);
         assert_eq!(room_for(world, player, RESIN), hard_max - 150);
         assert_eq!(room_for(world, player, MORA), u32::MAX - 7);
-        assert_eq!(
-            room_for(world, player, Currency::Genesis.item_id()),
-            u32::MAX
-        );
+        assert_eq!(room_for(world, player, Currency::Genesis.item_id()), 0);
+        assert_eq!(room_for(world, player, HOME_EXP), 0);
         assert_eq!(room_for(world, player, INVOKATION_EXP), u32::MAX);
         assert_eq!(room_for(world, player, ItemId(42)), 0);
     }
