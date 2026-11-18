@@ -18,8 +18,9 @@ restoring roots from an envelope and moving a player out of a world.
 - `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
 - `moving.rs`: `extract_player`, snapshot then recursive despawn.
 - `save.rs`: `SaveCx` (`unresolved`), `DirtyCx`, `changed_on_root`, `changed_on_objects`,
-  `SaveCursor` (cache and unresolved links), `needs_save`, `snapshot`, `mark_dirty`,
-  `clamp_save_cursors` (tick schedule system).
+  `changed_on_entities` (removals outside the root's tree), `SaveCursor` (cache, unresolved
+  links, outside lists), `needs_save`, `snapshot`, `mark_dirty`, `clamp_save_cursors` (tick
+  schedule system).
   - [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the
     save to finish, log in again; the avatar holds the new weapon and its ATK matches the
     character screen from before the logout.
@@ -27,5 +28,5 @@ restoring roots from an envelope and moving a player out of a world.
     weapon equipped; the guest avatar appears in the host world holding that weapon, and after
     returning home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
 - `tag.rs`: `PersistScope`, `check_tag` (015's `<crate>/<component>` grammar).
-- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `LINKS`, `FAVOURITE` and the scope
-  counters.
+- `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `LINKS`, `FAVOURITE`, `CROWD` and the
+  scope counters.

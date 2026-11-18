@@ -20,8 +20,8 @@ pub use moving::extract_player;
 pub(crate) use moving::player_entity;
 pub(crate) use save::clamp_save_cursors;
 pub use save::{
-    DirtyCx, SaveCursor, SaveCx, SaveNeed, SaveOutcome, changed_on_objects, changed_on_root,
-    mark_dirty, needs_save, snapshot,
+    DirtyCx, SaveCursor, SaveCx, SaveNeed, SaveOutcome, changed_on_entities, changed_on_objects,
+    changed_on_root, mark_dirty, needs_save, snapshot,
 };
 pub use tag::{PersistScope, check_tag};
 

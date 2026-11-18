@@ -27,6 +27,10 @@ pub struct Links(pub Vec<Entity>);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Favourite(pub Entity);
 
+/// Entities kept outside the root's tree, like 046's group members.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Members(pub Vec<Entity>);
+
 pub const LEVEL: PersistEntry = counter::<0>("test/level", PersistScope::Player);
 pub const REALM: PersistEntry = counter::<1>("test/realm", PersistScope::WorldOwner);
 pub const SUITE: PersistEntry = counter::<2>("test/suite", PersistScope::Group);
@@ -73,6 +77,17 @@ pub const GIFT: PersistEntry = PersistEntry {
     changed: changed_never,
     save: save_nothing,
     load: load_gift,
+};
+
+/// How many `Members` hold an `Item`, 4 bytes little-endian; loads nothing.
+pub const CROWD: PersistEntry = PersistEntry {
+    tag: "test/crowd",
+    scope: PersistScope::Group,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_members,
+    save: save_crowd,
+    load: load_nothing,
 };
 
 pub const LINKS: PersistEntry = links("test/links");
@@ -217,6 +232,29 @@ fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let root = cx.root();
         cx.world().entity_mut(root).insert(Favourite(object));
     }
+    Ok(())
+}
+
+fn changed_on_members(cx: &DirtyCx) -> bool {
+    let members = cx.save_cx().root().get::<Members>();
+    changed_on_entities::<Item>(cx, members.map_or(&[], |members| &members.0))
+}
+
+fn save_crowd(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let members = cx
+        .root()
+        .get::<Members>()
+        .map_or(&[][..], |members| &members.0);
+    let holding = members
+        .iter()
+        .filter(|member| cx.world().get::<Item>(**member).is_some())
+        .count();
+    let holding = u32::try_from(holding).map_err(|_| PartError::Invalid("too many members"))?;
+    out.extend_from_slice(&holding.to_le_bytes());
+    Ok(())
+}
+
+fn load_nothing(_: &mut LoadCx, _: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 

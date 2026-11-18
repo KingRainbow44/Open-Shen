@@ -306,6 +306,7 @@ fn finish_root(
         gone,
         root_archetype,
         members,
+        outside: HashMap::new(),
     });
 }
 
