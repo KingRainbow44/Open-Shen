@@ -14,7 +14,7 @@ pub struct DepotState {
     pub inherent_proud: BTreeSet<ProudSkillId>,
 }
 
-/// Official `checkOpenSkillDepot` and `checkActiveProudSkill`: adds what is missing, keeps the rest.
+/// Official `checkOpenSkillDepot` and `checkActiveProudSkill`: adds what is missing.
 pub(super) fn open_depot(
     tables: &AvatarTables,
     depot: SkillDepotId,
