@@ -607,11 +607,11 @@ assigns one, so `assign_peer` runs first (agent). A failed re-entry is logged at
 retried. A player with no client to re-enter (`GraceExpired`, or `Disconnect` with a zero grace)
 is detached and held again for another reconnect grace, so the leave is retried then, once per
 grace for as long as it aborts; with a zero grace it stays present until a relogin rebinds it or
-the world stops (agent, open question 6). A hold armed this way while `LoginService::stop` waits
+the world stops (agent, open question 3). A hold armed this way while `LoginService::stop` waits
 delays that stop by a grace; the guard that refuses it belongs to `login/` and is not built. `ForeignWrite` ignores the abort and despawns, since it saves
 nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
 reason, since node or an admin may already have handed the uid to another game or barred it
-(agent, open question 5).
+(agent, open question 2).
 A stopping world leaves through `leave_stopping_world` instead (human): an aborted extract is
 retried once. A leave of a stopping world that goes unsaved anyway (a second abort, or a
 `Leaving` hook that despawned the player) is logged at `error!` and reported lost
@@ -1202,17 +1202,17 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Open questions
 
-2. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
+1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
    `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
    keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
    reserved fields with the plan's defaults.
-5. Should a kick honour an aborted leave? The answer on `LeaveAborted` covers the normal leave,
+2. Should a kick honour an aborted leave? The answer on `LeaveAborted` covers the normal leave,
    not kicks (node's `ServerRelogin`, a ban, a speed or full-world kick, a refused scene entry).
    Recommended: the kick goes ahead unsaved with an `error!`, so a uid node handed to another
    game or a banned account never stays online here (built, agent). Alternative: retry the extract
    once and then go unsaved, as a stopping world does.
-6. Where does a player go whose leave aborts with no client and a zero reconnect grace? There is
+3. Where does a player go whose leave aborts with no client and a zero reconnect grace? There is
    no grace to hold it for. Recommended: detached and present until a relogin rebinds it or the
    world stops, which retries the leave (built, agent). Alternative: go unsaved at once and be
    reported lost, losing its progress while the server runs. With a grace, should the held retry
@@ -1448,3 +1448,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   cannot loop; it is retried once per grace while it aborts, and open question 6 now asks whether
   to bound that. A hold re-armed while `LoginService::stop` waits delays the stop by a grace; its
   guard is in `login/`, outside this branch, and not built.
+- [11-18-2026] (17:43:05) Open questions renumbered from 1: the old 2, 5 and 6 are now 1, 2 and
+  3; the dated lines above keep the numbers they were written with.
