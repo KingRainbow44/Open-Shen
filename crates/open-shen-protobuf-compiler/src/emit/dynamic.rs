@@ -320,6 +320,7 @@ pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) ->
             lines.push(format!("        {value},"));
             continue;
         }
+        // Loops and matches, not closures: each closure is a body and a `collect` instance.
         let value = match (&field.ty, field.label) {
             _ if field.oneof.is_some() => {
                 let (variant, slot) = oneof_variant(schema, paths, id, field).expect("checked");
@@ -329,16 +330,16 @@ pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) ->
                 )
             }
             (FieldType::Map { key, .. }, _) => format!(
-                "::core::option::Option::Some({V}::Map({access}.iter().map(|(k, v)| ({}, {})).collect()))",
+                "{{ let mut entries = ::std::vec::Vec::with_capacity({access}.len()); for (k, v) in &{access} {{ entries.push(({}, {})); }} ::core::option::Option::Some({V}::Map(entries)) }}",
                 to_value(schema, paths, &FieldType::Scalar(*key), "k"),
                 to_value(schema, paths, &field.ty, "v")
             ),
             (_, Label::Repeated) => format!(
-                "::core::option::Option::Some({V}::List({access}.iter().map(|v| {}).collect()))",
+                "{{ let mut items = ::std::vec::Vec::with_capacity({access}.len()); for v in &{access} {{ items.push({}); }} ::core::option::Option::Some({V}::List(items)) }}",
                 to_value(schema, paths, &field.ty, "v")
             ),
             (FieldType::Message(_), _) | (_, Label::Optional) => format!(
-                "{access}.as_ref().map(|v| {})",
+                "match &{access} {{ ::core::option::Option::Some(v) => ::core::option::Option::Some({}), ::core::option::Option::None => ::core::option::Option::None }}",
                 to_value(schema, paths, &field.ty, "v")
             ),
             (_, Label::Implicit) => format!(
