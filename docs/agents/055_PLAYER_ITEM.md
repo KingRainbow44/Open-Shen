@@ -232,10 +232,11 @@ pub fn spawn_equipment(world: &mut World, player: Entity, item_id: ItemId, init:
 ```
 
 An equipment entity is `ChildOf(player)` through 020's `spawn_object` with a guid from
-`next_guid`, plus `Weapon` or `Reliquary`, `EquipLock`, and 020's `EquipSummary`. Weapons start
-locked when `initialLockState` is 1 (7.2 field). A react system in `Phase::Player` rewrites
-`EquipSummary` (item id, level, promote, refinement, affixes) on `Changed<Weapon>` or
-`Changed<Reliquary>`; `EquippedBy` and `Equipment` are written only by 056.
+`next_guid`, plus `Weapon` or `Reliquary`, `EquipLock`, and 020's `EquipSummary`. On first
+create, official `Equip::init` locks a weapon or relic whose `initialLockState` is 1, or 2 while
+the player's `IS_AUTO_UNLOCK_SPECIFIC_EQUIP` prop is 0 (its default). A react system in
+`Phase::Player` rewrites `EquipSummary` (item id, level, promote, refinement, affixes) on
+`Changed<Weapon>` or `Changed<Reliquary>`; `EquippedBy` and `Equipment` are written only by 056.
 
 ```rust
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -964,7 +965,7 @@ None.
 - [11-18-2026] (13:04:56) M1 slice built test-first in `src/item/`, written into the design above:
   `equipment.rs` (`Weapon`, `EquipLock`, `EquipInit::Weapon` with `NEW_WEAPON` at level 1,
   promote 0, refinement 0, `ItemError`, the weapon spawn with a `next_guid` guid and the
-  `initialLockState` 1 lock, `EquipSummary` written at spawn and on `Spawned`), `grant.rs`
+  `initialLockState` lock, `EquipSummary` written at spawn and on `Spawned`), `grant.rs`
   (`grant_equipment(world, player, item_id, init) -> GrantReport` with `obtained` and `unknown`;
   no `reason` and no `lost` until something reads them), `notify.rs` (`item_proto` for weapons,
   `notify_all` at burst rank 400 with `StoreWeightLimitNotify` then `PlayerStoreNotify`, and the
@@ -978,7 +979,8 @@ None.
   `ConstValues`), artifacts, item use, cooldowns and `ItemCdGroupTimeNotify`, expiry, locking
   and destroy handlers, conversions, weapon upgrade math, `StoreBatch` and `flush_store`,
   `ItemHistory`, the `ItemsObtained` event, `ClosedItemNotify`, `ReliquaryFilterStateNotify`.
-  Open: official first create locks a relic with `initialLockState` 2 unless the player's
-  auto-unlock option is on; the weapon branch of `Equip::init` did not decompile, so weapons
-  with 2 (most four- and five-stars in 7.2) start unlocked here. In-game checks recorded unticked
-  in `src/item/INDEX.md`.
+  In-game checks recorded unticked in `src/item/INDEX.md`.
+- [11-18-2026] (13:24:04) Review fixes: a weapon with `initialLockState` 2 now starts locked
+  unless `IS_AUTO_UNLOCK_SPECIFIC_EQUIP` is set, as official `Equip::init` does for weapons and
+  relics alike (design text above corrected). `EquipSummary` is written by the avatars' `Spawned`
+  hook before it reads them, instead of an items hook that had to be registered first.

@@ -205,11 +205,13 @@ New avatar:
    has a `proudSkillGroupId` at level 1 (sub skills get no level), and the inherent proud skills
    whose `needAvatarPromoteLevel` the promote level reaches, each its group's level 1 row
    (official `findProudSkillId`). The same opening runs on every `Spawned` (official avatar
-   init), adding what an old save lacks. Then the default costume (`AvatarCostumeExcelConfigData.isDefault` for that avatar, else none), wing
-   140001, fetter level 1.
-3. The initial weapon (`initialWeapon`) through `grant_equipment`, worn at once, even past the
-   bag limit (the official `forceAddEquipByAddAvatar`). Its `StoreItemChangeNotify` goes out at
-   once, before `AvatarAddNotify`, as official. No weapon fails the obtain (`Failed`), as official
+   init), adding what an old save lacks. Then the default costume
+   (`AvatarCostumeExcelConfigData.isDefault` for that avatar, else none), wing 140001, fetter
+   level 1.
+3. The initial weapon (`initialWeapon`) through `grant_equipment` with reason `ADD_AVATAR` (M1
+   passes no reason yet), worn at once, even past the bag limit (the official
+   `forceAddEquipByAddAvatar`). Its `StoreItemChangeNotify` goes out at once, before
+   `AvatarAddNotify`, as official. No weapon fails the obtain (`Failed`), as official
    `addFormalAvatar` does.
 4. Insert into `Roster`, write every shared component (`props::rebuild_all`), send
    `AvatarAddNotify { avatar, is_in_team: false }` from the react system in `Phase::Player`, so
@@ -644,11 +646,12 @@ the game is used instead of a trait, so player-core builds `AvatarDataNotify` wi
 world-combat.
 
 Player-side rules in `avatar_info` (Starlight (kitkat-multiverse) `Avatar.cs`): a proud skill id
-is `group * 100 + 1`; `core_proud_skill_level` is the smallest `talent id % 10` among the
-depot's locked talents minus one, or 6 when every talent is unlocked; `skill_map`'s
-`max_charge_count` is the skill row's `maxChargeNum` plus every `ModifySkillPoint` delta for
-that skill (the world fills only the cooldowns). Official `SkillComp::toClient` lists a skill in
-`skill_map` only while it has a cooldown left or a charge delta, so a born avatar's map is empty.
+is its group's level 1 `ProudSkillRow` (official `findProudSkillId`); `core_proud_skill_level`
+is the smallest `talent id % 10` among the depot's locked talents minus one, or 6 when every
+talent is unlocked; `skill_map`'s `max_charge_count` is the skill row's `maxChargeNum` plus every
+`ModifySkillPoint` delta for that skill (the world fills only the cooldowns). Official
+`SkillComp::toClient` lists a skill in `skill_map` only while it has a cooldown left or a charge
+delta, so a born avatar's map is empty.
 
 `notify_all` (031, after 055) sends `AvatarDataNotify { avatar_list, owned_costume_list,
 owned_flycloak_list, temp_avatar_guid_list, avatar_team_map, cur_avatar_team_id,
@@ -868,7 +871,8 @@ Unit tests, in the file they cover:
 In-game checks, recorded on each file in `crates/open-shen-player-core/src/avatar/INDEX.md`:
 
 - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
-  sword on the field and in the weapon screen (needs 055's `grant_equipment` for `initialWeapon`).
+  sword on the field and in the weapon screen (needs `WeaponRow.gadget_id` from 017 and 032's
+  born handler).
 - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
   traveler's level 1 base HP, ATK and DEF.
 
@@ -1061,3 +1065,10 @@ None.
   loads with this tag. `proud_skill_extra_level_map`, `talent_id_list` and
   `core_proud_skill_level` stay empty and 0, which is what a born avatar carries. Not built:
   talents, constellations, `extra_levels`, `skill_map`, refinement affix props, relics.
+- [11-18-2026] (13:24:04) Review fixes: `equip_guid_list` now skips a worn weapon the pack lacks,
+  as `equip_id_list`, `weapon` and the store already did; the avatars' `Spawned` hook writes the
+  item summaries itself before reading them, so it no longer depends on `item::register` running
+  first. `unlocked_skill_depot_id_list` is left empty for a born avatar: 3.4 has no such field,
+  so there is no official value; it is a candidate if the 7.2 talents page check fails. Design
+  text above: step 3 keeps reason `ADD_AVATAR`, and the proud skill id rule follows
+  `findProudSkillId`.

@@ -23,7 +23,8 @@ the avatar save part and the avatar login notifies.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
   granted and worn.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
-    sword on the field and in the weapon screen.
+    sword on the field and in the weapon screen (needs `WeaponRow.gadget_id` from 017 and 032's
+    born handler).
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and the worn weapon's link included.
 - `props.rs`: `base_props`, `max_energy`, `rebuild_base` and `rebuild_equip` for
