@@ -1,13 +1,16 @@
-//! Account standing from sdk: the ban check at login.
+//! Account standing from sdk: the ban check at login and the ban and delete kicks.
 
 use std::time::Duration;
 
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
-use open_shen_transport::proto::{AccountInfo, GetAccountReq};
+use open_shen_transport::proto::{AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq};
 use open_shen_transport::{Broker, Context};
-use open_shen_types::{AccountId, Retcode, UnixMillis};
-use tracing::warn;
+use open_shen_types::{AccountId, CloseReason, Retcode, UnixMillis};
+use tracing::{debug, warn};
+
+use super::node::kick;
+use crate::runtime::RuntimeEnv;
 
 pub(super) const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -44,9 +47,36 @@ pub(super) fn refusal(account: &AccountInfo, now: UnixMillis) -> Option<Retcode>
     (account.banned_until_ms > now.0).then_some(Retcode::ACCOUNT_FREEZE)
 }
 
+/// A ban or delete kicks every login attempt and present player of the account.
+pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
+    let Some(account) = closed_account(&change) else {
+        return;
+    };
+    let uids = env.login.uids_of(account);
+    debug!(
+        "sdk closed account {account}, kicking {} players",
+        uids.len()
+    );
+    for uid in uids {
+        kick(env, uid, CloseReason::ServerKick);
+    }
+}
+
+/// The account a `BANNED` or `DELETED` change closes.
+fn closed_account(change: &AccountChangedNotify) -> Option<AccountId> {
+    let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change);
+    let account = change.account.as_ref()?;
+    closes.then_some(AccountId(account.account_id))
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_transport::proto::LoadPlayerRsp;
+    use open_shen_types::Uid;
+
     use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::testing::{Harness, login_registry, until};
 
     const NOW: UnixMillis = UnixMillis(1_000_000);
 
@@ -56,6 +86,17 @@ mod tests {
             banned_until_ms,
             deleted_at_ms,
             ..AccountInfo::default()
+        }
+    }
+
+    fn change(account_id: u32, change: AccountChange) -> AccountChangedNotify {
+        AccountChangedNotify {
+            account: Some(AccountInfo {
+                account_id,
+                ..AccountInfo::default()
+            }),
+            change,
+            ..AccountChangedNotify::default()
         }
     }
 
@@ -81,5 +122,66 @@ mod tests {
         let deleted = Some(Retcode::ACCOUNT_NOT_EXIST);
         assert_eq!(refusal(&account(0, 5), NOW), deleted);
         assert_eq!(refusal(&account(u64::MAX, 5), NOW), deleted);
+    }
+
+    #[test]
+    fn only_bans_and_deletes_close_an_account() {
+        let closed = |kind| closed_account(&change(7, kind));
+        assert_eq!(closed(AccountChange::BANNED), Some(AccountId(7)));
+        assert_eq!(closed(AccountChange::DELETED), Some(AccountId(7)));
+        assert_eq!(closed(AccountChange::PERMISSIONS), None);
+        assert_eq!(closed(AccountChange::NONE), None);
+        let unnamed = AccountChangedNotify {
+            change: AccountChange::BANNED,
+            ..AccountChangedNotify::default()
+        };
+        assert_eq!(closed_account(&unnamed), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_ban_notify_kicks_every_online_uid_of_the_account() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(7, 10001).await;
+        harness.log_in_new(8, 10002).await;
+        on_account_changed(&harness.env, change(10001, AccountChange::BANNED));
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
+        assert!(harness.env.login.locator.get(Uid(10002)).is_some());
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_ban_notify_cancels_a_login_in_progress() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.gate.open_login(7, 10001, 7);
+        until(|| harness.env.sessions.route(harness.gate.key(7)).is_some()).await;
+        on_account_changed(&harness.env, change(10001, AccountChange::DELETED));
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_ban_notify_makes_a_committed_login_leave_as_it_enters() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let load = harness.dbgate.next_load().await;
+        on_account_changed(&harness.env, change(10001, AccountChange::BANNED));
+        load.reply(&LoadPlayerRsp::default()).await.unwrap();
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_permissions_change_kicks_no_one() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(7, 10001).await;
+        on_account_changed(&harness.env, change(10001, AccountChange::PERMISSIONS));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(harness.env.login.locator.get(Uid(10001)).is_some());
+        assert!(harness.env.sessions.route(harness.gate.key(7)).is_some());
+        harness.shutdown().await;
     }
 }
