@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::World;
-use open_shen_lua::{SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
+use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{SceneMetaScript, VisionRows};
@@ -13,7 +13,6 @@ use open_shen_types::SceneId;
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
-use tracing::warn;
 
 use crate::config::{AuditSection, DailySection, GameSections, WorldSection};
 use crate::seam::audit::AuditCallout;
@@ -121,7 +120,7 @@ const MAIN_SCENE: SceneId = SceneId(3);
 #[error("scene {0} has no layout, so no new account could enter the world")]
 pub struct NoMainSceneLayout(SceneId);
 
-/// The official server refuses to start when its scene scripts fail to load.
+/// Official refuses when an excel scene has no meta script; we only check scene 3 has one.
 pub fn require_main_scene(layouts: &SceneLayouts) -> Result<(), NoMainSceneLayout> {
     if layouts.0.contains_key(&MAIN_SCENE) {
         Ok(())
@@ -130,29 +129,43 @@ pub fn require_main_scene(layouts: &SceneLayouts) -> Result<(), NoMainSceneLayou
     }
 }
 
-/// A scene whose meta script fails has no bounds.
-pub fn scene_layouts(scripts: Vec<SceneMetaScript>, limits: VmLimits) -> SceneLayouts {
+#[derive(Debug, thiserror::Error)]
+pub enum SceneScriptError {
+    #[error("the scene script VM failed: {0}")]
+    Vm(LuaError),
+    #[error("scene meta scripts failed for scenes {0:?}")]
+    Broken(Vec<SceneId>),
+}
+
+/// Any broken meta script refuses the start, as official `loadAllSceneScript` does.
+pub fn scene_layouts(
+    scripts: Vec<SceneMetaScript>,
+    limits: VmLimits,
+) -> Result<SceneLayouts, SceneScriptError> {
     let ids: Vec<_> = scripts.iter().map(|script| script.scene).collect();
     let cache = ScriptCache::preload(
         scripts
             .into_iter()
             .map(|script| (script.path, script.source)),
     );
-    let mut vm = match Vm::new(cache, &SandboxSpec::default(), limits) {
-        Ok(vm) => vm,
-        Err(error) => {
-            warn!("no scene has bounds, the scene script VM failed: {error}");
-            return SceneLayouts::default();
-        }
-    };
+    let mut vm = Vm::new(cache, &SandboxSpec::default(), limits).map_err(SceneScriptError::Vm)?;
     let mut layouts = HashMap::new();
+    let mut broken = Vec::new();
     for id in ids {
         // A failed script is already logged once by `load_scene`.
-        if let Ok(script) = vm.load_scene(id) {
-            layouts.insert(id, layout(&script));
+        match vm.load_scene(id) {
+            Ok(script) => {
+                layouts.insert(id, layout(&script));
+            }
+            Err(_) => broken.push(id),
         }
     }
-    SceneLayouts(Arc::new(layouts))
+    if broken.is_empty() {
+        Ok(SceneLayouts(Arc::new(layouts)))
+    } else {
+        broken.sort_unstable();
+        Err(SceneScriptError::Broken(broken))
+    }
 }
 
 fn layout(script: &SceneScript) -> SceneLayout {
@@ -293,34 +306,24 @@ mod tests {
             path: "Scene/3/scene3.lua".to_owned(),
             source: SCENE_3.as_bytes().to_vec(),
         };
-        let layouts = scene_layouts(vec![scene_3], VmLimits::default());
+        let layouts = scene_layouts(vec![scene_3], VmLimits::default()).unwrap();
         assert!(require_main_scene(&layouts).is_ok());
         let error = require_main_scene(&SceneLayouts::default()).unwrap_err();
         assert_eq!(error.0, SceneId(3));
     }
 
-    #[test]
-    fn scene_layouts_copy_the_scene_config_and_skip_broken_scripts() {
-        let broken: [(u32, &[u8]); 4] = [
-            (5, b"scene_config = "),
-            (6, b"error(\"boom\")"),
-            (7, b"while true do end"),
-            (8, b"blocks = {}\nblock_rects = {}\n"),
-        ];
-        let meta = |id: u32, source: &[u8]| SceneMetaScript {
+    fn meta(id: u32, source: &[u8]) -> SceneMetaScript {
+        SceneMetaScript {
             scene: SceneId(id),
             path: format!("Scene/{id}/scene{id}.lua"),
             source: source.to_vec(),
-        };
-        let mut scripts = vec![meta(3, SCENE_3.as_bytes())];
-        for (id, source) in broken {
-            scripts.push(meta(id, source));
         }
-        let limits = VmLimits {
-            instructions_per_call: 100_000,
-            ..VmLimits::default()
-        };
-        let layouts = scene_layouts(scripts, limits);
+    }
+
+    #[test]
+    fn scene_layouts_copy_the_scene_config() {
+        let layouts =
+            scene_layouts(vec![meta(3, SCENE_3.as_bytes())], VmLimits::default()).unwrap();
         let expected = SceneLayout {
             begin: Vec2::new(-8704.0, -6656.0),
             size: Vec2::new(16384.0, 16384.0),
@@ -330,5 +333,27 @@ mod tests {
         };
         assert_eq!(layouts.0.get(&SceneId(3)), Some(&expected));
         assert_eq!(layouts.0.len(), 1);
+    }
+
+    #[test]
+    fn any_broken_scene_meta_script_refuses_the_start_naming_each() {
+        let broken: [(u32, &[u8]); 4] = [
+            (8, b"blocks = {}\nblock_rects = {}\n"),
+            (5, b"scene_config = "),
+            (7, b"while true do end"),
+            (6, b"error(\"boom\")"),
+        ];
+        let mut scripts = vec![meta(3, SCENE_3.as_bytes())];
+        for (id, source) in broken {
+            scripts.push(meta(id, source));
+        }
+        let limits = VmLimits {
+            instructions_per_call: 100_000,
+            ..VmLimits::default()
+        };
+        let Err(SceneScriptError::Broken(scenes)) = scene_layouts(scripts, limits) else {
+            panic!("broken meta scripts were accepted");
+        };
+        assert_eq!(scenes, [5, 6, 7, 8].map(SceneId));
     }
 }
