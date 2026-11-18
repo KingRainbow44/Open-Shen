@@ -321,7 +321,7 @@ impl WorldTask {
         if entries.is_empty() {
             return;
         }
-        let batches = flush::group(&self.sessions, entries);
+        let (batches, oversize) = flush::group(&self.sessions, entries);
         let receivers: usize = batches
             .iter()
             .flat_map(|batch| &batch.entries)
@@ -331,6 +331,9 @@ impl WorldTask {
         let frames = flush::send(batches);
         span.record("frames", frames);
         self.stats.frames_sent(frames);
+        for uid in oversize {
+            self.cx().kick(uid, CloseReason::ServerKick);
+        }
     }
 
     fn drain_deferred(&mut self) {
@@ -453,15 +456,20 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use open_shen_ecs::prelude::{
-        Clock, Event, Fired, Registrar, Registry, Repeat, Resource, TimerSpec, World, WorldKind,
-        emit, schedule, spawn_player,
+        Clock, Event, Fired, Recipient, Registrar, Registry, Repeat, Resource, TimerSpec, World,
+        WorldKind, emit, schedule, send, spawn_player,
     };
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{PlayerNicknameNotify, ServerTimeNotify};
     use open_shen_transport::proto::PlayerPresence;
+    use open_shen_transport::tunnel::{MAX_FRAME, TunnelEvent};
     use open_shen_types::UnixMillis;
     use tokio::sync::oneshot;
 
     use super::*;
-    use crate::runtime::testing::{Harness, big, empty_registry, env, env_with, until, within};
+    use crate::runtime::testing::{
+        Harness, Link, big, empty_registry, env, env_with, in_world, spawn_reader, until, within,
+    };
     use crate::runtime::{RuntimeConfig, WorldHandle, defer};
     use crate::save::queue::{AggregateKey, ProfileSummary, SaveJob};
 
@@ -858,5 +866,62 @@ mod tests {
         assert_eq!(statuses, expected);
         let waiting = harness.env.login.waits.get(Uid(10001)).unwrap();
         assert_eq!(waiting.version, open_shen_data::DataVersion(3));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_oversize_frame_kicks_only_its_receivers_and_keeps_the_tunnel() {
+        let env = env(empty_registry());
+        let mut link = Link::new().await;
+        let (mut gate, game_end) = link.gate(2).await;
+        let reader = spawn_reader(game_end, &env);
+        let first = in_world(&env, &gate, 7, 10001).await;
+        let second = in_world(&env, &gate, 8, 10002).await;
+
+        first
+            .run(|cx| {
+                let to = || Recipient::Player(Uid(10001));
+                send(cx.world, to(), ServerTimeNotify::default());
+                let nickname = "x".repeat(MAX_FRAME as usize);
+                let notify = PlayerNicknameNotify {
+                    nickname,
+                    ..Default::default()
+                };
+                send(cx.world, to(), notify);
+                send(cx.world, to(), ServerTimeNotify::default());
+            })
+            .await
+            .unwrap();
+        match gate.next().await {
+            TunnelEvent::Frame { session, kind, .. } => {
+                assert_eq!(session, gate.key(7).session);
+                assert_eq!(kind, MessageKind::ServerTimeNotify);
+            }
+            other => panic!("expected the frame before the oversize one, got {other:?}"),
+        }
+        match gate.next().await {
+            TunnelEvent::Closed { session, reason } => {
+                assert_eq!(session, gate.key(7).session);
+                assert_eq!(reason, CloseReason::ServerKick);
+            }
+            other => panic!("expected Closed, got {other:?}"),
+        }
+        assert!(env.sessions.route(gate.key(7)).is_none());
+        let attached = first.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
+        assert!(!attached);
+
+        second
+            .run(|cx| {
+                let notify = ServerTimeNotify::default();
+                send(cx.world, Recipient::Player(Uid(10002)), notify);
+            })
+            .await
+            .unwrap();
+        match gate.next().await {
+            TunnelEvent::Frame { session, .. } => assert_eq!(session, gate.key(8).session),
+            other => panic!("expected a frame on the same tunnel, got {other:?}"),
+        }
+        assert!(!gate.tx.is_closed());
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
     }
 }
