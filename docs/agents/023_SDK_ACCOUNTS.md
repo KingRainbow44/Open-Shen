@@ -157,6 +157,7 @@ secret_file = "/run/secrets/turnstile.secret"   # human: never inline, like 012'
 listen = "0.0.0.0:8080"
 trusted_proxies = []              # addresses or CIDR ranges; empty: the peer address is used
 trusted_proxy_count = 1           # X-Forwarded-For hops the trusted proxies append
+trust_cf_connecting_ip = false    # human: only with Cloudflare really in front
 [sdk.database]                    # 014
 url = "sqlite://data/accounts.db"
 ```
@@ -199,7 +200,7 @@ pub struct SdkConfig {
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    pub secret_file: PathBuf,       // the file's text minus one trailing newline
+    pub secret_file: PathBuf,       // the file's text minus one trailing `\n`, then one `\r`
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -210,6 +211,8 @@ pub struct SdkHttpConfig {
     pub trusted_proxies: Vec<ProxyRange>,       // an address or a CIDR range, from text
     #[serde(default = "defaults::trusted_proxy_count")]
     pub trusted_proxy_count: NonZeroU32,        // 1
+    #[serde(default)]
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -242,30 +245,36 @@ The address every limiter, Turnstile's `remoteip` and 024's GeoIP lookup use (hu
 
 1. The socket peer, IPv4-mapped IPv6 read as IPv4. A peer outside `trusted_proxies` is the
    client, and its `CF-Connecting-IP` and `X-Forwarded-For` are never read.
-2. From a trusted peer, exactly one `CF-Connecting-IP` that parses as an address.
+2. From a trusted peer, and only with `trust_cf_connecting_ip = true` (human, default off),
+   exactly one `CF-Connecting-IP` that parses as an address.
 3. Else the `X-Forwarded-For` hop `trusted_proxy_count` places from the end, every header line
    read as one comma list split as bytes: each trusted proxy appends the address it saw, so the
    hops a client wrote itself sit to the left and are never decoded. The count assumes every
    request crosses all the trusted proxies; one a client reaches directly lets it pick the hop.
-4. Else (no header, too few hops, a hop that is not an address) the peer.
+   A hop may carry a port (`198.51.100.2:5555`, `[2001:db8::1]:443`), which is dropped.
+4. Else (no header, too few hops, a hop that is not an address) the peer. 022's `serve_http`
+   hands every handler the peer (human), so the peer is always the last fallback.
 
 The default trusts nobody, so sdk served directly needs no proxy setting. Behind 038's Caddy,
-`trusted_proxies` lists Caddy's address or its network's CIDR. sdk believes any single
-`CF-Connecting-IP` a trusted peer sends, so Caddy without Cloudflare in front must strip it
-(`request_header -CF-Connecting-IP`), and Caddy behind Cloudflare must accept only Cloudflare's
-ranges. A trusted entry written IPv4-mapped (`::ffff:10.0.0.2`) never matches; write it as IPv4.
+`trusted_proxies` lists Caddy's address or its network's CIDR. `CF-Connecting-IP` is believed
+only with the switch on, since any client reaching a trusted proxy can send it; 038's Caddyfile
+strips it as well (`request_header -CF-Connecting-IP`, human). With Cloudflare really in front,
+the operator drops that strip, lets Caddy accept only Cloudflare's ranges and turns the switch
+on. A trusted entry written IPv4-mapped (`::ffff:10.0.0.2`) never matches; write it as IPv4.
 
 ```rust
 pub struct ProxyRange(IpNet);       // serde from "10.0.0.2" or "173.245.48.0/20"
 
-pub fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr;
+pub(crate) fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr;
 ```
 
 ### Health (`http/mod.rs`)
 
 `health()` is a router serving `GET /healthz`, 200 with an empty body, as dispatch does (025).
-sdk is a global kind, so it answers no broker ping (human answer on 011's global ping); `start`
-merges `health()` into 024's router.
+sdk is a global kind, so it answers no broker ping (human answer on 011's global ping). `start`
+returns 024's router without it, and only sdk's own `run` merges `health()` before `serve_http`:
+the all-in-one merges sdk's and dispatch's `start` routers on one listener, where dispatch's
+`/healthz` is the only one mounted (022), since axum panics on a route mounted twice.
 
 ### Account model
 
@@ -468,6 +477,8 @@ pub enum AccountError {
     Banned { until: BanUntil },
     #[error("account is deleted")]
     Deleted,
+    #[error("the ban's end has already passed")]
+    BanEndPassed,
     #[error("registration is closed")]
     RegistrationClosed,
     #[error("username is taken")]
@@ -579,8 +590,15 @@ pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing;
   `Some(BAN_PERMANENT)`, `At(t)` as `Some(t)`), deletes every session, combo and authkey
   token of the account (human), and sends `AccountChange::Banned` on `changed`. `unban` clears the
   columns; nothing is published because no game needs to act.
-- A ban whose end has already passed (`At(t)` with `t <= now`) is no ban (human): `ban` does what
-  `unban` does, revokes nothing and sends nothing.
+- A ban whose end has already passed (`At(t)` with `t <= now`) is refused with `BanEndPassed`
+  (human, an invalid argument): the existing ban, if any, stays as it was, nothing is revoked or
+  sent. `standing` still reads an expired stored ban as none.
+- `ban` and `delete` send their change even when revoking the tokens fails, then return that
+  error; the write already took effect and the games must kick (agent).
+- Every token insert (session, combo, authkey) re-reads the account afterwards and, when it is no
+  longer active, revokes the account's tokens and returns `Banned` or `Deleted` (agent). A login
+  that passed its standing check before a ban's write would otherwise insert after the ban's
+  revoke, and its token would work again after `unban`.
 - `delete` writes `mark_account_deleted(account, now, now + delete_grace)`, deletes the session,
   combo and authkey tokens (human) and sends `AccountChange::Deleted`. The account's player data
   stays untouched until the purge.
@@ -731,8 +749,9 @@ message AccountIdReq {        // G.sdk.account.unban, .delete, .reactivate
   uint32 account_id = 1;
 }
 message AccountRsp {          // reply to ban, unban, delete, reactivate
-  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST
+  int32 retcode = 1;          // SUCC, ACCOUNT_NOT_EXIST, FAIL (a ban whose end has passed)
   AccountInfo account = 2;
+  string reason = 3;          // the FAIL text
 }
 message ReplacePermissionsReq { // G.sdk.account.replace_permissions
   string from = 1;            // to_db_string of the set to look for; "" matches empty sets
@@ -804,6 +823,7 @@ reply with the retcode in the table, and text only in a `reason` field (011, hum
 | `UnknownAccount`, `Deleted` | `ACCOUNT_NOT_EXIST` |
 | `Banned` | `ACCOUNT_FREEZE` |
 | `Name`, `Password`, `UsernameTaken`, `EmailTaken` | `FAIL`, the error text in `reason` |
+| `BanEndPassed` | `FAIL`, the error text in `reason`; 035 reads it as an invalid argument |
 
 `Throttled` comes only from `login_password`, which is HTTP (024), so no broker reply carries it.
 
@@ -1053,6 +1073,7 @@ Unit tests:
   `cloudflare_connecting_ip_wins_from_a_trusted_proxy`,
   `the_forwarded_hop_is_counted_from_the_right`, `forwarded_for_lines_are_read_as_one_list`,
   `a_short_or_unparsable_forwarded_list_falls_back_to_the_peer`,
+  `cloudflare_connecting_ip_is_ignored_unless_switched_on`, `a_forwarded_hop_may_carry_a_port`,
   `a_non_utf8_hop_the_client_wrote_does_not_hide_the_counted_hop`,
   `an_ipv4_mapped_peer_reads_as_ipv4`.
 - `settings.rs`: `setting_keys_accept_slash_separated_segments_only`,
@@ -1078,7 +1099,8 @@ broker:
 - `verify_token_with_an_expired_combo_answers_token_error`
 - `get_account_by_username_returns_the_same_account_as_by_id`
 - `a_banned_account_cannot_log_in_until_the_ban_expires`
-- `a_ban_whose_end_has_passed_is_an_unban`
+- `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
+- `a_login_racing_a_ban_leaves_no_token_behind`
 - `banning_and_deleting_revoke_authkeys`
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze`
 - `banning_an_online_account_publishes_account_changed_with_banned`
@@ -1171,9 +1193,14 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [x] Create `src/open-shen-sdk/INDEX.md` with the in-game checks above.
 - [x] `http/client_ip.rs` and the `trusted_proxies` keys, tests first; `register.rs` reads it.
 - [x] Turnstile `secret_file` in place of `secret` and `secret_env`, config tests first.
-- [x] A ban with a passed end is an unban; ban and delete revoke authkeys; integration tests
-  first.
+- [x] A ban with a passed end is refused (`BanEndPassed`); ban and delete revoke authkeys;
+  integration tests first.
 - [x] `health()` with `GET /healthz`.
+- [x] `trust_cf_connecting_ip` and forwarded hops with a port, tests first; `client_ip` is
+  `pub(crate)`.
+- [x] Token inserts re-check standing; ban and delete send their change even when revoking fails;
+  race test first.
+- [ ] `run` merges `health()`; `start` leaves it out (with `start`).
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -1262,3 +1289,16 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   `ProxyRange::contains` is `pub(crate)`; unused `Display` and equality derives dropped; `ban`
   documents that a passed end unbans. The Client address section now says Caddy without
   Cloudflare must strip `CF-Connecting-IP`, and names the counted model's limit. Gate passed.
+- [11-17-2026] (19:30:52) Second review fixes and human answers. `CF-Connecting-IP` is believed
+  only with `sdk.http.trust_cf_connecting_ip` (default off, human); a forwarded hop may carry a
+  port; `client_ip` is `pub(crate)`. A ban whose end has passed is now refused with
+  `BanEndPassed` and leaves any standing ban (human), replacing the unban. Every token insert
+  re-checks standing and revokes on a ban that landed meanwhile; the race test
+  `a_login_racing_a_ban_leaves_no_token_behind` saw a token survive the ban before the fix (the
+  login reads its row before Argon2). `ban` and `delete` send their change even when revoking
+  fails (no test: the store has no failure hook). 022's `serve_http` now serves with connect
+  info, so registration no longer answers 500 under it. Design: only one `/healthz` in the
+  all-in-one (dispatch's); sdk's `run` mounts `health()`. The secret file comment names the `\r`
+  trim. 035 still has to map ban's `FAIL` to `InvalidArgument` and read `AccountRsp.reason`. Not
+  ticked: the plan's full gate task, which stays open until the broker tasks land (progress of
+  11-16-2026). Gate passed on this branch.

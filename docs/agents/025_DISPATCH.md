@@ -789,6 +789,9 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   `run`); the integration test.
 - [x] Create `src/open-shen-dispatch/INDEX.md` with the in-game checks above.
 - [x] Full gate from `rust.md`.
+- [ ] Client address through the helper sdk uses (023's `client_ip`, moved to a crate both share),
+  replacing `trust_forwarded` and the first hop; the peer is no longer an `Option` (open
+  question 4, human).
 
 ## Open questions
 
@@ -796,25 +799,16 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
    011 adds a catalogue line only with its owning plan, and names 023's `proto/sdk.proto` task
    for them, while this plan's reload task needs them first. Should this plan add the four
    `Setting*` messages and the two lines (023 then extends `sdk.proto`), or wait for 023?
-2. `serve_http` (022) serves the router without `into_make_service_with_connect_info`, so no
-   handler sees the peer address: dispatch's `allow_ips` matches only through `X-Forwarded-For`
-   with `trust_forwarded`, and sdk's `ConnectInfo<SocketAddr>` extractor in `register.rs` would
-   answer 500 once served through it. Should `serve_http` add the connect info?
+2. Answered (human): `serve_http` (022) serves with connect info, so every handler sees the
+   peer, and the peer is the final client address fallback everywhere. Built on 023's branch.
 3. `001_ARCHITECTURE` section 2 lets `open-shen-transport` depend on protobuf, types, proto and
    common only, but this plan puts the signed `GateTicket` there, so transport now depends on
    `open-shen-crypto` (and `rsa`, `base64`) for `sign_server` and `verify_server`. Add crypto to
    transport's row in 001, or keep transport crypto-free and have `encode_signed` and `parse`
    take the signing and verifying functions from the caller?
-4. The human answer on 023's client IP sets the order `CF-Connecting-IP` from a trusted proxy,
-   then the `X-Forwarded-For` hop per a trusted proxy count, then the peer. sdk now resolves it
-   with `sdk.http.trusted_proxies` and `trusted_proxy_count` (023's `http/client_ip.rs`, trusting
-   nobody by default). This plan has only `trust_forwarded: bool`, still takes the first hop, and
-   believes it even when `serve_http` gives no peer. Does dispatch follow the same order with its
-   own `dispatch.http.trusted_proxies` and `trusted_proxy_count` (also gating `X-Forwarded-Proto`
-   and `-Host`), and does `client_ip` move to a crate both servers share? Until then, behind a
-   proxy that appends to `X-Forwarded-For` (nginx's `$proxy_add_x_forwarded_for`) the first hop
-   is the client's own text, so `X-Forwarded-For: 127.0.0.1` passes the example `allow_ips` and
-   skips a stop window; only a replacing proxy (038's Caddy) is safe.
+4. Answered (human): dispatch resolves the client address in sdk's order (023's Client address
+   rule) through one helper both servers share. Not built yet; the task below tracks it, and
+   until then dispatch still takes the first `X-Forwarded-For` hop under `trust_forwarded`.
 5. `choose` counts a pick against `max` through `pending`, and only the gate's next beat clears
    it, so `max - online` unauthenticated `GET /query_cur_region` calls per beat interval make a
    capped gate look full and real clients get "No gate available"; each call also costs two RSA
@@ -879,3 +873,7 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [11-17-2026] (16:13:09) Checked against the human answer on 011's global ping: `GET /healthz`
   already answers 200 with an empty body, so nothing changed. Open question 4 now names sdk's
   `trusted_proxies` keys; dispatch's client IP stays as built until it is answered.
+- [11-17-2026] (19:30:52) From 023's branch: open questions 2 and 4 answered by the human.
+  `serve_http` now serves with connect info, so `cur_region` gets the peer (its `None` case is
+  left only for a router served without `serve_http`). The shared client address helper is a
+  task here, not built.

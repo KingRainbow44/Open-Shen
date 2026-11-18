@@ -981,8 +981,9 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] `metrics.rs`: the names above, recorded from `broker.rs` and `incoming.rs`, with the
   counting test.
 - [x] Run the full gate from `rust.md`.
-- [x] `GET /healthz`: dispatch serves it (025); sdk's `health()` router is built (023) and
-  served once sdk's `start` exists.
+- [x] `GET /healthz` for dispatch: served by its router (025).
+- [ ] `GET /healthz` for sdk: `health()` is built, but nothing serves it until sdk's `run` merges
+  it (023's task).
 - [ ] `FailStatus::Unknown(i32)` for a reply status this build does not know, test first.
 - [ ] `serve_ping` fills `uptime` with the milliseconds since process start, test first.
 - [ ] With 012's owner: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0.
@@ -1085,3 +1086,6 @@ None.
   `FailStatus::Unknown(i32)`, `uptime` in milliseconds since process start, no broker ping for
   global kinds (sdk and dispatch serve `/healthz`), and a zero hub incarnation refused. Only the
   `/healthz` part is built (sdk's `health()`; dispatch already had it); the rest is in Tasks.
+- [11-17-2026] (19:30:52) From 023's branch: the `/healthz` task is split, since sdk serves its
+  `health()` nowhere yet; `PingRsp.uptime` in `common.proto` now carries its unit as a field
+  comment (the lock pins no comments, so no rebless).
