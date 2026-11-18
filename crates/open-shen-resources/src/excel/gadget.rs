@@ -22,7 +22,7 @@ pub struct GatherRow {
     pub point_type: u32,
     pub gadget_id: GadgetId,
     pub item_id: ItemId,
-    /// No 7.2 value names a `RefreshPolicyExcelConfigData` row.
+    /// Official replaces it by `saveType` through `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`.
     pub refresh_id: u32,
     pub is_forbid_guest: bool,
     pub init_disable_interact: bool,
