@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, HashMap};
 use bevy_ecs::archetype::ArchetypeId;
 use bevy_ecs::system::SystemChangeTick;
 use open_shen_types::Guid;
-use tracing::warn;
 
 use super::{
     PartError, PersistError, PersistRegistry, PersistScope, PreservedComponents, SaveEnvelope,
@@ -15,6 +14,7 @@ pub struct SaveCx<'w> {
     world: &'w World,
     root: Entity,
     objects: &'w [(Guid, Entity)],
+    unresolved: &'w [Guid],
     gone: &'w HashMap<Entity, Guid>,
 }
 
@@ -49,6 +49,11 @@ impl<'w> SaveCx<'w> {
             _ => Err(PartError::ForeignObject(guid)),
         }
     }
+
+    /// In `save`: guids this tag's `link` gave `None` while a part not loaded may own them.
+    pub fn unresolved(&self) -> &'w [Guid] {
+        self.unresolved
+    }
 }
 
 pub struct DirtyCx<'w> {
@@ -77,6 +82,7 @@ impl<'w> DirtyCx<'w> {
                 world,
                 root,
                 objects,
+                unresolved: &[],
                 gone: &cursor.gone,
             },
             last: cursor.last,
@@ -140,8 +146,8 @@ pub struct SaveCursor {
     pub(super) scopes: &'static [PersistScope],
     pub(super) last: Tick,
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
-    /// Stored blobs every save writes unchanged; `mark_dirty` keeps them.
-    pub(super) pinned: BTreeMap<&'static str, StoredBlob>,
+    /// Links that gave `None` while a part not loaded may own the object; saves write them back.
+    pub(super) unresolved: BTreeMap<&'static str, Vec<Guid>>,
     /// Objects the restore despawned unclaimed, with their guids.
     pub(super) gone: HashMap<Entity, Guid>,
     /// Bevy never frees an archetype, so these still say which components were saved.
@@ -171,7 +177,6 @@ pub fn needs_save(world: &World, registry: &PersistRegistry, root: Entity) -> Sa
     let dirty = DirtyCx::new(world, root, &objects, cursor, world.read_change_tick());
     let stale = registry
         .in_scopes(cursor.scopes)
-        .filter(|entry| !cursor.pinned.contains_key(entry.tag))
         .any(|entry| !cursor.cache.contains_key(entry.tag) || (entry.changed)(&dirty));
     if stale {
         SaveNeed::Dirty
@@ -200,20 +205,6 @@ pub fn snapshot(
     };
     let mut cache = BTreeMap::new();
     for entry in registry.in_scopes(cursor.scopes) {
-        if let Some(blob) = cursor.pinned.get(entry.tag) {
-            if (entry.changed)(&dirty) {
-                warn!(
-                    "{} keeps its stored blob, so its changes are not saved",
-                    entry.tag
-                );
-            }
-            outcome.reused += 1;
-            outcome
-                .envelope
-                .components
-                .insert(entry.tag.to_owned(), blob.clone());
-            continue;
-        }
         let cached = cursor.cache.get(entry.tag);
 
         let blob = match cached.filter(|_| !(entry.changed)(&dirty)) {
@@ -222,8 +213,12 @@ pub fn snapshot(
                 blob.clone()
             }
             None => {
+                let save = SaveCx {
+                    unresolved: cursor.unresolved.get(entry.tag).map_or(&[], Vec::as_slice),
+                    ..dirty.save
+                };
                 let mut data = Vec::new();
-                (entry.save)(&dirty.save, &mut data).map_err(|source| PersistError::Part {
+                (entry.save)(&save, &mut data).map_err(|source| PersistError::Part {
                     tag: entry.tag,
                     source,
                 })?;
@@ -258,7 +253,7 @@ pub fn snapshot(
     Ok(outcome)
 }
 
-/// After a save dbgate never acknowledged: drops the cache, so every unpinned tag is re-encoded.
+/// After a save dbgate never acknowledged: drops the cache, so every tag is re-encoded.
 pub fn mark_dirty(world: &mut World, root: Entity) {
     if let Some(mut cursor) = world.get_mut::<SaveCursor>(root) {
         cursor.cache.clear();

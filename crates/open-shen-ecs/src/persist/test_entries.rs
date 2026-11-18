@@ -175,6 +175,9 @@ fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     for entity in &links.0 {
         out.extend_from_slice(&cx.guid_of(*entity)?.0.to_le_bytes());
     }
+    for guid in cx.unresolved() {
+        out.extend_from_slice(&guid.0.to_le_bytes());
+    }
     Ok(())
 }
 
@@ -197,6 +200,8 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 fn save_favourite(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     if let Some(favourite) = cx.root().get::<Favourite>() {
         out.extend_from_slice(&cx.guid_of(favourite.0)?.0.to_le_bytes());
+    } else if let Some(guid) = cx.unresolved().first() {
+        out.extend_from_slice(&guid.0.to_le_bytes());
     }
     Ok(())
 }
