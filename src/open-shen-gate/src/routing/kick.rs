@@ -86,7 +86,7 @@ pub(crate) async fn watch_node_downs(
         let Some((game, incarnation)) = downed_game(&change.message) else {
             continue;
         };
-        let Some(tunnels) = deps.forget_down(game, incarnation) else {
+        let Some(tunnels) = deps.down_tunnels(game, incarnation) else {
             debug!(
                 "node declared incarnation {incarnation} of game {} down, not the one we reach",
                 game.get()
@@ -164,6 +164,7 @@ mod tests {
     }
 
     struct Watched {
+        deps: Arc<RoutingDeps>,
         tunnel: TunnelTx,
         on_game: mpsc::Receiver<SessionInput>,
         node: Broker,
@@ -196,6 +197,7 @@ mod tests {
             stop.clone(),
         ));
         Watched {
+            deps,
             tunnel,
             on_game,
             node: broker(bus, ServiceKind::Node, ServerId::new(9).unwrap()),
@@ -256,6 +258,28 @@ mod tests {
         let kick = tokio::time::timeout(wait, watched.on_game.recv()).await;
         assert!(kick.is_err(), "a stale DOWN kicked the session");
         assert!(!watched.tunnel.is_closed());
+        watched.stop.cancel();
+        watched.watcher.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_down_for_a_lost_incarnation_leaves_sessions_opening_elsewhere() {
+        let bus = InProcessBus::new();
+        let mut watched = watched(&bus).await;
+        let lost = watched.tunnel.peer().incarnation.get();
+        watched.tunnel.close();
+        assert!(watched.deps.forget_lost(GAME).is_some());
+        let node = watched.node.clone();
+        publish(&node, ServiceKind::Game, ServerChange::DOWN, lost).await;
+        let wait = Duration::from_secs(5);
+        let kick = tokio::time::timeout(wait, watched.on_game.recv()).await;
+        assert!(kick.is_err(), "a DOWN for the lost incarnation kicked");
+        publish(&node, ServiceKind::Game, ServerChange::DOWN, lost + 1).await;
+        let kick = tokio::time::timeout(wait, watched.on_game.recv()).await;
+        assert!(matches!(
+            kick,
+            Ok(Some(SessionInput::Kick(CloseReason::ServerShutdown)))
+        ));
         watched.stop.cancel();
         watched.watcher.await.unwrap();
     }

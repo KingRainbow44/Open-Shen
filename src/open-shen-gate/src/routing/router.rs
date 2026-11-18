@@ -582,6 +582,31 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_lost_for_a_downed_tunnel_leaves_the_redials_report() {
+        let bus = InProcessBus::new();
+        let mut setup = setup(&bus);
+        let mut reports = unreachable_reports(&bus).await;
+        let deps = setup.router.deps.clone();
+        let first = game_listener(&bus, GAME).await;
+        let downed = deps.tunnel(GAME).await.unwrap();
+        let incarnation = downed.peer().incarnation.get();
+        for tunnel in deps.down_tunnels(GAME, incarnation).unwrap() {
+            tunnel.close();
+        }
+        drop(first);
+        let _second = game_listener_at(&bus, GAME, 42).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let redial = deps.tunnel(GAME).await.unwrap();
+        redial.close();
+        setup
+            .router
+            .handle(GAME, TunnelEvent::Lost(LostReason::LocalClose));
+        setup.router.handle(GAME, TunnelEvent::Lost(LostReason::Io));
+        let redial_incarnation = redial.peer().incarnation.get();
+        assert_eq!(next_report(&mut reports).await, Some(redial_incarnation));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_tunnel_is_remembered_once_and_never_after_it_closed() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);

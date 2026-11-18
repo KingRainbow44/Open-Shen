@@ -45,6 +45,8 @@ pub(crate) struct RoutingDeps {
 struct Reached {
     /// Every tunnel handed out, oldest first, each until its own `Lost`.
     tunnels: Vec<TunnelTx>,
+    /// The incarnation of the last tunnel whose `Lost` was handled.
+    lost: Option<u64>,
 }
 
 impl RoutingDeps {
@@ -101,21 +103,29 @@ impl RoutingDeps {
         if !reached.tunnels.first()?.is_closed() {
             return None;
         }
-        Some(reached.tunnels.remove(0))
+        let lost = reached.tunnels.remove(0);
+        reached.lost = Some(lost.peer().incarnation.get());
+        Some(lost)
     }
 
-    /// Forgets every tunnel to `game`, unless node's DOWN names another incarnation (0: any).
-    pub fn forget_down(&self, game: ServerId, incarnation: u64) -> Option<Vec<TunnelTx>> {
+    /// The tunnels to close for node's DOWN, kept until their `Lost`; None when it is stale.
+    pub fn down_tunnels(&self, game: ServerId, incarnation: u64) -> Option<Vec<TunnelTx>> {
         let mut tunnels = self.tunnels();
-        let current = tunnels
-            .get(&game)
-            .and_then(|reached| reached.tunnels.last());
-        let current = current.map(|tunnel| tunnel.peer().incarnation.get());
-        if incarnation != 0 && current.is_some_and(|current| current != incarnation) {
+        let reached = tunnels.entry(game).or_default();
+        let newest = match reached.tunnels.last() {
+            Some(tunnel) => Some((tunnel.peer().incarnation.get(), tunnel.is_closed())),
+            None => reached.lost.map(|lost| (lost, true)),
+        };
+        // Sessions on `game` still head to an open tunnel's incarnation, or past a closed one's.
+        let stale = match newest {
+            Some((newest, false)) => newest != incarnation,
+            Some((newest, true)) => newest == incarnation,
+            None => false,
+        };
+        if incarnation != 0 && stale {
             return None;
         }
-        let reached = tunnels.remove(&game).unwrap_or_default();
-        Some(reached.tunnels)
+        Some(reached.tunnels.clone())
     }
 
     fn tunnels(&self) -> MutexGuard<'_, HashMap<ServerId, Reached>> {
