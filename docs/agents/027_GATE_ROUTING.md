@@ -686,7 +686,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   and the gate log shows `ServerDisconnectClientNotify` before the close.
 - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
   login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
-  from the gate and shows the black-uid prompt; both stay on the title screen.
+  from the gate and shows the black-uid prompt; both stay on the title screen. Record the end
+  time and text the black-uid prompt shows (open question 4).
 - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
   token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
   (record which) and stays on the title screen.
@@ -769,6 +770,12 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
    in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
    Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
    that uid lands on the same game.
+4. Should sdk's `VerifyTokenRsp` carry the ban's `banned_until_ms` and reason (for example its
+   `AccountInfo` on an `ACCOUNT_FREEZE` refusal), and should the gate fill `GetPlayerTokenRsp`'s
+   `black_uid_end_time` (seconds) and `msg` from it? Official dbgate sets retcode 21 together with
+   both (hk4e-sources `checkBlackUidList`); today sdk's refusal carries no account and the gate
+   sends 21 with an end time of 0 and no message. Recommended: yes, both. Alternative: keep the
+   bare 21 and accept whatever the 7.2 client shows for an end time of 0.
 
 ## Progress
 
@@ -939,3 +946,6 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   and `ACCOUNT_NOT_EXIST` for a delete, so a banned account's revoked token reaches the gate as
   21 through the unchanged `refuse::sdk_refusal`. Built in sdk on `feat/sdk-ban-standing`; no
   gate code or test changed. The ban in-game check now expects `BLACK_UID`, unticked.
+- [11-18-2026] (17:51:21) Review fix on `feat/sdk-ban-standing`: the account ban's 21 carries no
+  end time or message, where official dbgate sends both; asked as open question 4, and the ban
+  in-game checks here, in 023 and in both INDEX.md files now record what the prompt shows.

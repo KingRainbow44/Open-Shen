@@ -1220,7 +1220,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   account frozen message and stays on the login screen.
 - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen
   with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid
-  prompt.
+  prompt; record the end time and text the prompt shows (027 open question 4).
 - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
   disconnected within a second and cannot log in again.
 - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it

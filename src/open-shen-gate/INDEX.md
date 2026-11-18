@@ -84,7 +84,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
     login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
-    from the gate and shows the black-uid prompt; both stay on the title screen.
+    from the gate and shows the black-uid prompt; both stay on the title screen. Record the end
+    time and text the black-uid prompt shows (open question 4 in 027).
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.
