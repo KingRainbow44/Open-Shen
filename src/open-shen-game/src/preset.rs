@@ -9,6 +9,7 @@ use open_shen_lua::{SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{SceneMetaScript, VisionRows};
+use open_shen_types::SceneId;
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
@@ -113,6 +114,22 @@ pub fn vision_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
     Ok(VisionTable::from_rows(&specs)?)
 }
 
+/// Keep in sync with world-scene's big-world main scene, where every new account is born.
+const MAIN_SCENE: SceneId = SceneId(3);
+
+#[derive(Debug, thiserror::Error)]
+#[error("scene {0} has no layout, so no new account could enter the world")]
+pub struct NoMainSceneLayout(SceneId);
+
+/// The official server refuses to start when its scene scripts fail to load.
+pub fn require_main_scene(layouts: &SceneLayouts) -> Result<(), NoMainSceneLayout> {
+    if layouts.0.contains_key(&MAIN_SCENE) {
+        Ok(())
+    } else {
+        Err(NoMainSceneLayout(MAIN_SCENE))
+    }
+}
+
 /// A scene whose meta script fails has no bounds.
 pub fn scene_layouts(scripts: Vec<SceneMetaScript>, limits: VmLimits) -> SceneLayouts {
     let ids: Vec<_> = scripts.iter().map(|script| script.scene).collect();
@@ -152,7 +169,7 @@ fn layout(script: &SceneScript) -> SceneLayout {
 mod tests {
     use open_shen_ecs::prelude::Resource;
     use open_shen_resources::VisionRow;
-    use open_shen_types::{SceneId, Vec2, Vec3};
+    use open_shen_types::{Vec2, Vec3};
 
     use super::*;
 
@@ -267,6 +284,19 @@ mod tests {
         let preset = WorldPreset::new(&sections(""), SceneLayouts::default(), seed_table());
         assert!(!resource::<AuditRules>(&preset).enabled);
         assert!(resource::<AuditCallout>(&preset).url.is_none());
+    }
+
+    #[test]
+    fn layouts_without_the_main_scene_refuse_the_start() {
+        let scene_3 = SceneMetaScript {
+            scene: SceneId(3),
+            path: "Scene/3/scene3.lua".to_owned(),
+            source: SCENE_3.as_bytes().to_vec(),
+        };
+        let layouts = scene_layouts(vec![scene_3], VmLimits::default());
+        assert!(require_main_scene(&layouts).is_ok());
+        let error = require_main_scene(&SceneLayouts::default()).unwrap_err();
+        assert_eq!(error.0, SceneId(3));
     }
 
     #[test]

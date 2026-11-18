@@ -26,7 +26,7 @@ use tracing::{Instrument, error, info, info_span, warn};
 pub use config::{GameConfig, GameSections, load_config};
 
 use login::LoginService;
-use preset::{VisionError, WorldPreset};
+use preset::{NoMainSceneLayout, VisionError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::queue::SaveQueue;
 
@@ -50,6 +50,8 @@ pub enum GameError {
     Http(#[from] reqwest::Error),
     #[error("resources: {0}")]
     Vision(#[from] VisionError),
+    #[error("resources: {0}")]
+    MainScene(#[from] NoMainSceneLayout),
 }
 
 impl GameServer {
@@ -188,7 +190,7 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
     }
 }
 
-/// A bad vision overlay refuses the start, as the official server does without its vision config.
+/// A bad vision overlay or no main scene layout refuses the start, as the official server does.
 async fn load_pack(
     resources: ResourcesConfig,
     limits: VmLimits,
@@ -197,13 +199,8 @@ async fn load_pack(
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &Area::ALL)?;
         let vision = preset::vision_table(&data.scene().vision)?;
-        let layouts = match pack.read_scene_meta_scripts() {
-            Ok(scripts) => preset::scene_layouts(scripts, limits),
-            Err(error) => {
-                warn!("no scene has bounds, the pack's scene scripts are unreadable: {error}");
-                SceneLayouts::default()
-            }
-        };
+        let layouts = preset::scene_layouts(pack.read_scene_meta_scripts()?, limits);
+        preset::require_main_scene(&layouts)?;
         Ok((Arc::new(data), layouts, vision))
     })
     .await?
