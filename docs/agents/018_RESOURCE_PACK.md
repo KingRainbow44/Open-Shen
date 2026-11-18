@@ -235,6 +235,7 @@ entry exists its consumer runs on its configured fallback.
 | `ConstValueExcelConfigData` `CONST_VALUE_SOCIAL_CONFIG` | positional `value` slots | friend cap, request cap, blacklist cap | slot meanings to recover from the 7.2 client; no rename, recorded in `names/SOURCES.md` | 036 |
 | `ReputationLevelExcelConfigData` | `LBPGCPBMBBK`, `OOHICIKJAHN` | `requestNum`, `requestAcceptNum` | through the 3.4 names; both are 3 on all 46 rows, so their order is confirmed from the 7.2 client before it matters | 069 |
 | `AranaraCollectionExcelConfigData` | `PHHOGPAAAPH` | `type` | located (the row's one field besides `id`, `ARANARA_COLLECTION_TYPE_*` values) | 069 |
+| `TribalReputationExcelConfigData`, `TribalReputationLevelExcelConfigData`, `TribalReputationExploreExcelConfigData`, `TribalReputationQuestExcelConfigData`, `TribalReputationEntranceExcelConfigData` | `APMMIEAGIDA` | `tribeId` | located, recovered (the one field every tribal table shares; values 1 to 6 group each tribe's rows; post-3.4, so no 3.4 name) | 069 |
 | `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8) | 075, 052 |
 | `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
@@ -778,3 +779,5 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   rebuilt pack and zip hold 27 `_unknown/` files and no hash-named quest file; the index has
   11,854 `path` and 956 `file_name` entries and `unresolvedHashes` is empty. Both forms pass
   016's `the_real_pack_loads_without_errors`.
+- [11-17-2026] (22:01:52) 069 knock-on: the name map entries table lists `APMMIEAGIDA` as
+  `tribeId` in the five tribal reputation tables (recovered; values 1 to 6 in each 7.2 table).
