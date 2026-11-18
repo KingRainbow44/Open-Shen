@@ -393,7 +393,10 @@ cross-server" asks for.
   bare one on its last `:`) or `name:port` (letters, digits, `-`, `.`, `_`), and
   `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
   through the `watch` channel whenever a session opens or closes. `PresenceEvent::Superseded`:
-  `error!` and shut the gate down (028).
+  `error!` and shut the gate down (028). Node's `load_config` checks `server_ttl_ms` only
+  against node's own `[broker] heartbeat_interval_ms` (028), so in a split deploy a gate or game
+  configured with a slower heartbeat is not checked against node's TTL and can be marked down
+  between its heartbeats (open question 1).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
   every gate derive from the client-internal region id (004), so no key travels and a gate
@@ -599,7 +602,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 
 ## Open questions
 
-None.
+1. Should a gate or game check its own `[broker] heartbeat_interval_ms` against the region's node
+   `server_ttl_ms`? Node's check covers only its own copy of the key, so a split deploy can give
+   a gate or game a heartbeat slower than node's TTL allows. Recommended: every server checks its
+   heartbeat against the region's node TTL at startup. Alternative: document the constraint
+   only.
 
 ## Progress
 
@@ -614,4 +621,4 @@ None.
 - [11-17-2026] (22:21:47) Post-merge cleanup: the `[broker] heartbeat_interval_ms` dependency
   dropped with the dispatch heartbeat is restored as the node presence period, and
   `Presence::start` takes it in place of a fixed 5 s, since node checks its `server_ttl_ms`
-  against that key (012, 028).
+  against that key (012, 028). Node checks only its own copy of the key (open question 1).
