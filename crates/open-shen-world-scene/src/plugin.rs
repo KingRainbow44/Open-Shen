@@ -1,0 +1,105 @@
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    ChangeGameTimeReq, ChangeGameTimeRsp, CombatInvocationsNotify, CombatTypeArgument,
+};
+use open_shen_types::SceneId;
+use tracing::warn;
+
+use crate::authority::refresh_authority;
+use crate::config::WorldSceneConfig;
+use crate::ids::EntityIndex;
+use crate::info::{InfoHooks, sync_avatar_look};
+use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
+use crate::location::{LOCATION_PERIOD, broadcast_locations};
+use crate::movement::{MoveSpeedLimits, on_entity_move, on_sync_transform};
+use crate::peer::{Peers, assign_peer, release_peer};
+use crate::persist;
+use crate::scene::{SceneIndex, SceneLayouts};
+use crate::time::{self, TIME_SYNC_PERIOD, on_change_game_time, sync_game_time};
+use crate::world::{WorldMode, WorldRoot, WorldState};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-scene",
+    api: 1,
+    build,
+};
+
+/// Official default main scene of a big world.
+const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
+
+fn build(r: &mut Registrar) {
+    r.init_world(init);
+    r.tick(|schedule| {
+        schedule.add_systems(refresh_authority.in_set(Phase::World));
+    });
+    r.react(|schedule| {
+        schedule.add_systems(sync_avatar_look.in_set(Phase::World));
+    });
+    r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
+    r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
+    r.on_player(PlayerPhase::Spawned, on_spawned);
+    r.on_player(PlayerPhase::Leaving, on_leaving);
+    r.persist(persist::PRESENCE);
+    r.persist(persist::OWNED_WORLD);
+}
+
+fn init(world: &mut World, init: &WorldInit) {
+    let root = world
+        .spawn((WorldRoot, PausableClock::new(0, init.now)))
+        .id();
+    world.insert_resource(WorldState {
+        owner: init.owner,
+        mode: WorldMode::Single,
+        main_scene: (init.kind == WorldKind::Big).then_some(BIG_WORLD_MAIN_SCENE),
+        root,
+        owner_pause: ClockState::Running,
+    });
+    world.init_resource::<SceneIndex>();
+    world.init_resource::<EntityIndex>();
+    world.init_resource::<Peers>();
+    world.init_resource::<InfoHooks>();
+    world.init_resource::<SceneLayouts>();
+    world.init_resource::<WorldSceneConfig>();
+
+    let mut routes = CombatInvokeRoutes::default();
+    routes.add(CombatTypeArgument::ENTITY_MOVE, on_entity_move);
+    routes.add(CombatTypeArgument::FORCE_SET_POS_INFO, on_sync_transform);
+    routes.add(CombatTypeArgument::SYNC_TRANSFORM, on_sync_transform);
+    world.insert_resource(routes);
+
+    match init.data.item().const_values.speed_limits() {
+        Some(limits) => world.insert_resource(MoveSpeedLimits(limits)),
+        None => warn!("the pack has no CONST_VALUE_MOVE_SPEED_CHECK_PARAM, speed is not checked"),
+    }
+
+    for (period, callback) in [
+        (LOCATION_PERIOD, broadcast_locations as TimerFn),
+        (TIME_SYNC_PERIOD, sync_game_time),
+    ] {
+        let spec = TimerSpec {
+            clock: Clock::Wall,
+            delay: period,
+            repeat: Repeat::Every(period),
+            owner: root,
+            callback,
+            payload: 0,
+        };
+        schedule(world, spec).expect("a wall timer with a non-zero period");
+    }
+    time::schedule_game_hour(world);
+}
+
+/// Peers first: appear info and authority read them.
+fn on_spawned(world: &mut World, player: Entity) {
+    if let Err(error) = assign_peer(world, player) {
+        warn!("no peer for {player}: {error}");
+    }
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
+        time::restore_game_clock(world);
+    }
+}
+
+fn on_leaving(world: &mut World, player: Entity) {
+    release_peer(world, player);
+}

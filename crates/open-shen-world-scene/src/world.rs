@@ -1,0 +1,80 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{SceneId, Uid, Vec3};
+use tracing::debug;
+
+use crate::ids::LevelTagId;
+use crate::tags::SceneTagOp;
+use crate::time::{self, TimeLock};
+use crate::weather::WeatherLock;
+
+#[derive(Resource, Debug)]
+pub struct WorldState {
+    pub owner: Uid,
+    pub mode: WorldMode,
+    /// Scene 3 in a big world; None in a home world, whose main scene the owner picks.
+    pub main_scene: Option<SceneId>,
+    pub root: Entity,
+    /// What the owner last asked for; it counts only in `WorldMode::Single`.
+    pub owner_pause: ClockState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldMode {
+    Single,
+    Multi,
+}
+
+/// The owner's persisted per-world state, on the owner's player entity (`WorldOwner` scope).
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct OwnedWorld {
+    pub scenes: BTreeMap<SceneId, OwnedScene>,
+    pub level_tags: BTreeSet<LevelTagId>,
+    pub game_ms: u64,
+    pub game_lock: TimeLock,
+    pub weather_lock: WeatherLock,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OwnedScene {
+    pub owner_location: Option<SceneLocation>,
+    /// Applied in order over the defaults.
+    pub tag_ops: Vec<SceneTagOp>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SceneLocation {
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub last_valid_pos: Vec3,
+    pub last_valid_rot: Vec3,
+}
+
+/// Carries the game `PausableClock`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct WorldRoot;
+
+/// Absent while the owner is not in this world, as a home world whose owner is out visiting.
+pub fn owned_world(world: &World) -> Option<&OwnedWorld> {
+    let owner = world.resource::<WorldState>().owner;
+    let player = world.resource::<PlayerIndex>().get(owner)?;
+    world.get::<OwnedWorld>(player)
+}
+
+pub fn owned_world_mut(world: &mut World) -> Option<Mut<'_, OwnedWorld>> {
+    let owner = world.resource::<WorldState>().owner;
+    let player = world.resource::<PlayerIndex>().get(owner)?;
+    world.get_mut::<OwnedWorld>(player)
+}
+
+/// A pause counts only in single mode, so switching modes can stop or restart the clocks.
+pub fn set_mode(world: &mut World, mode: WorldMode) {
+    let mut state = world.resource_mut::<WorldState>();
+    if state.mode == mode {
+        return;
+    }
+    debug!("world of {} is now {mode:?}", state.owner);
+    state.mode = mode;
+    time::sync_clocks(world);
+}

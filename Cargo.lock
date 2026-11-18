@@ -2460,6 +2460,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-world-scene"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-common",
+ "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,254 @@
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{AuthorityChange, EntityAuthorityChangeNotify};
+use open_shen_types::{EntityId, PeerId, Uid};
+
+use crate::aoi::viewers_of;
+use crate::entity::Transform;
+use crate::ids::InScene;
+use crate::info::build_entity_info;
+use crate::location::PlayerLocation;
+use crate::peer::{host_peer, peer_of, uid_of_peer};
+use crate::scene::players_in_scene;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Authority(pub PeerId);
+
+/// Which client simulates the entity; the server only chooses, as official.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthorityRule {
+    /// Never moves: avatars, team entities, client gadgets.
+    Owner(Uid),
+    /// Viewer at spawn, re-picked only when the holder leaves or stops seeing it for another.
+    Viewer,
+    Host,
+}
+
+/// The authority a new entity starts with, or None while no player holds a peer.
+pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId> {
+    match *world.get::<AuthorityRule>(entity)? {
+        AuthorityRule::Owner(uid) => peer_of(world, uid),
+        AuthorityRule::Host => host_peer(world),
+        AuthorityRule::Viewer => nearest_viewer(world, entity, &viewers_of(world, entity)),
+    }
+}
+
+/// Re-picks where the rule asks and sends one `EntityAuthorityChangeNotify` per scene.
+pub fn refresh_authority(world: &mut World) {
+    let mut ruled = world.query::<(Entity, &AuthorityRule, Option<&Authority>, &InScene)>();
+    let ruled: Vec<(Entity, AuthorityRule, Option<PeerId>, InScene)> = ruled
+        .iter(world)
+        .map(|(entity, rule, held, in_scene)| (entity, *rule, held.map(|held| held.0), *in_scene))
+        .collect();
+    let mut changes: BTreeMap<Entity, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
+    for (entity, rule, held, in_scene) in ruled {
+        let Some(wanted) = wanted_authority(world, entity, rule, held, in_scene.scene) else {
+            continue;
+        };
+        if held == Some(wanted) {
+            continue;
+        }
+        world.entity_mut(entity).insert(Authority(wanted));
+        changes
+            .entry(in_scene.scene)
+            .or_default()
+            .push((in_scene.id, entity, wanted));
+    }
+    for (scene, mut changed) in changes {
+        let players = players_in_scene(world, scene);
+        if players.is_empty() {
+            continue;
+        }
+        changed.sort_by_key(|(id, _, _)| *id);
+        let authority_change_list = changed
+            .into_iter()
+            .map(|(id, entity, peer)| AuthorityChange {
+                entity_authority_info: build_entity_info(world, entity).entity_authority_info,
+                authority_peer_id: peer.0,
+                entity_id: id.raw(),
+                ..AuthorityChange::default()
+            })
+            .collect();
+        let notify = EntityAuthorityChangeNotify {
+            authority_change_list,
+            ..EntityAuthorityChangeNotify::default()
+        };
+        send(world, Recipient::Players(players), notify);
+    }
+}
+
+fn wanted_authority(
+    world: &World,
+    entity: Entity,
+    rule: AuthorityRule,
+    held: Option<PeerId>,
+    scene: Entity,
+) -> Option<PeerId> {
+    match rule {
+        AuthorityRule::Owner(uid) => peer_of(world, uid),
+        AuthorityRule::Host => host_peer(world),
+        AuthorityRule::Viewer => {
+            let viewers = viewers_of(world, entity);
+            let holder = held.and_then(|peer| uid_of_peer(world, peer));
+            let keeps = holder.is_some_and(|holder| {
+                viewers.contains(&holder)
+                    || (viewers.is_empty() && players_in_scene(world, scene).contains(&holder))
+            });
+            if keeps {
+                return held;
+            }
+            nearest_viewer(world, entity, &viewers)
+        }
+    }
+}
+
+/// The peer of the viewer standing closest, else the host's.
+fn nearest_viewer(world: &World, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
+    let Some(at) = world
+        .get::<Transform>(entity)
+        .map(|transform| transform.pos)
+    else {
+        return host_peer(world);
+    };
+    let index = world.resource::<PlayerIndex>();
+    let nearest = viewers
+        .iter()
+        .filter_map(|uid| {
+            let location = world.get::<PlayerLocation>(index.get(*uid)?)?;
+            Some((location.pos.distance_squared(at), *uid))
+        })
+        .min_by(|(left, _), (right, _)| left.total_cmp(right))
+        .map(|(_, uid)| uid);
+    nearest
+        .and_then(|uid| peer_of(world, uid))
+        .or_else(|| host_peer(world))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::EntityAuthorityChangeNotify;
+    use open_shen_types::{EntityCategory, Vec3};
+
+    use super::*;
+    use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+    use crate::ids::InScene;
+    use crate::peer::release_peer;
+    use crate::testing;
+
+    fn spawn_viewer_monster(harness: &mut testing::Harness, scene: Entity, pos: Vec3) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform {
+                pos,
+                rot: Vec3::ZERO,
+            },
+            authority: AuthorityRule::Viewer,
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(
+            &mut harness.world,
+            vec![(None, spec)],
+            VisionContext {
+                kind: open_shen_proto::game::VisionType::MEET,
+                param: 0,
+            },
+        )
+        .unwrap()[0]
+    }
+
+    #[test]
+    fn owner_rule_follows_the_owner_peer() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let guest = harness.add_player(Uid(20));
+        let avatar = harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        assert_eq!(
+            harness.world.get::<Authority>(avatar),
+            Some(&Authority(PeerId(2)))
+        );
+
+        release_peer(&mut harness.world, guest);
+        harness.add_player(Uid(30));
+        crate::peer::assign_peer(&mut harness.world, guest).unwrap();
+        refresh_authority(&mut harness.world);
+        assert_eq!(
+            harness.world.get::<Authority>(avatar),
+            Some(&Authority(PeerId(3)))
+        );
+    }
+
+    #[test]
+    fn viewer_rule_picks_the_nearest_viewer_at_spawn() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(100.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(2)))
+        );
+    }
+
+    #[test]
+    fn authority_moves_only_when_the_holder_stops_seeing_the_entity() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.field_avatar(harness.owner, scene, Vec3::new(100.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+
+        harness
+            .world
+            .entity_mut(guest)
+            .get_mut::<crate::location::PlayerLocation>()
+            .unwrap()
+            .pos = Vec3::new(500.0, 0.0, 0.0);
+        refresh_authority(&mut harness.world);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(2)))
+        );
+
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(1)))
+        );
+    }
+
+    #[test]
+    fn authority_changes_of_one_call_go_out_as_one_notify() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(100.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let first = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        let second = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner]));
+        let changed: Vec<(u32, u32)> = sent[0]
+            .1
+            .authority_change_list
+            .iter()
+            .map(|change| (change.entity_id, change.authority_peer_id))
+            .collect();
+        let id = |entity| harness.world.get::<InScene>(entity).unwrap().id.raw();
+        assert_eq!(changed, [(id(first), 1), (id(second), 1)]);
+    }
+}
