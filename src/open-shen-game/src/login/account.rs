@@ -83,12 +83,16 @@ fn closed_account(change: &AccountChangedNotify) -> Option<AccountId> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::proto::LoadPlayerRsp;
+    use std::collections::BTreeMap;
+
+    use open_shen_transport::proto::{CommitOutcome, LoadPlayerRsp, LoginCommitRsp};
     use open_shen_types::Uid;
+    use tokio_util::sync::CancellationToken;
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, login_registry, until};
+    use crate::login::start_presence;
+    use crate::runtime::testing::{Harness, Sdk, Sent, login_registry, until};
 
     const NOW: UnixMillis = UnixMillis(1_000_000);
 
@@ -150,33 +154,104 @@ mod tests {
         assert_eq!(closed_account(&unnamed), None);
     }
 
+    /// Logs in a new player `uid` of `account` with sdk showing it in good standing.
+    async fn log_in(harness: &mut Harness, sdk: &mut Sdk, session: u32, uid: u32, account: u32) {
+        harness.start_account_login(session, uid, account);
+        sdk.answer(good_standing(account)).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.login_rsp(session).await.0.retcode, 0);
+    }
+
+    fn good_standing(account_id: u32) -> AccountInfo {
+        AccountInfo {
+            account_id,
+            ..AccountInfo::default()
+        }
+    }
+
+    async fn harness() -> Harness {
+        Harness::new(login_registry(), LoginSaveConfig::default()).await
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_account_ban_notify_kicks_every_online_uid_of_the_account() {
-        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
-        harness.log_in_new(7, 10001).await;
-        harness.log_in_new(8, 10002).await;
-        on_account_changed(&harness.env, change(10001, AccountChange::BANNED));
-        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
-        until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
-        assert!(harness.env.login.locator.get(Uid(10002)).is_some());
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in(&mut harness, &mut sdk, 7, 10001, 500).await;
+        log_in(&mut harness, &mut sdk, 8, 10002, 500).await;
+        log_in(&mut harness, &mut sdk, 9, 10003, 501).await;
+        on_account_changed(&harness.env, change(500, AccountChange::BANNED));
+        let mut closed = BTreeMap::new();
+        while closed.len() < 2 {
+            if let Sent::Closed(session, reason) = harness.gate.next_sent().await {
+                closed.insert(session, reason);
+            }
+        }
+        let kicked = BTreeMap::from([(7, CloseReason::ServerKick), (8, CloseReason::ServerKick)]);
+        assert_eq!(closed, kicked);
+        let locator = &harness.env.login.locator;
+        until(|| locator.get(Uid(10001)).is_none() && locator.get(Uid(10002)).is_none()).await;
+        assert!(locator.get(Uid(10003)).is_some());
         harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_account_ban_notify_cancels_a_login_in_progress() {
-        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+    async fn an_account_ban_notify_cancels_a_login_waiting_for_its_request() {
+        let mut harness = harness().await;
         harness.gate.open_login(7, 10001, 7);
         until(|| harness.env.sessions.route(harness.gate.key(7)).is_some()).await;
         on_account_changed(&harness.env, change(10001, AccountChange::DELETED));
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
         let abort = harness.node.next_abort().await;
         assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_ban_notify_cancels_a_login_waiting_for_sdk() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        let (_asked, _) = sdk.next().await;
+        on_account_changed(&harness.env, change(10001, AccountChange::BANNED));
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_ban_notify_cancels_a_login_waiting_for_the_uid_lock() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        sdk.answer(good_standing(10001)).await;
+        let commit = harness.node.next_commit().await;
+        harness.start_login(8, 10001);
+        sdk.answer(good_standing(10001)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        on_account_changed(&harness.env, change(10001, AccountChange::BANNED));
+        assert_eq!(harness.gate.closed(8).await, CloseReason::ServerKick);
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 8));
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: 7,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&reply).await.unwrap();
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]
     async fn an_account_ban_notify_makes_a_committed_login_leave_as_it_enters() {
-        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
         harness.start_login(7, 10001);
+        sdk.answer(good_standing(10001)).await;
         harness.node.commit().await;
         let load = harness.dbgate.next_load().await;
         on_account_changed(&harness.env, change(10001, AccountChange::BANNED));
@@ -188,12 +263,29 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_permissions_change_kicks_no_one() {
-        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
-        harness.log_in_new(7, 10001).await;
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in(&mut harness, &mut sdk, 7, 10001, 10001).await;
         on_account_changed(&harness.env, change(10001, AccountChange::PERMISSIONS));
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(harness.env.login.locator.get(Uid(10001)).is_some());
         assert!(harness.env.sessions.route(harness.gate.key(7)).is_some());
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_ban_sdk_publishes_reaches_the_presence_feed_and_kicks() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        let heartbeat = Duration::from_secs(1);
+        let endpoint = "mem".to_owned();
+        let presence = start_presence(&harness.env, endpoint, heartbeat, CancellationToken::new());
+        let presence = presence.await.unwrap();
+        log_in(&mut harness, &mut sdk, 7, 10001, 10001).await;
+        sdk.publish(change(10001, AccountChange::BANNED)).await;
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
+        presence.stop().await;
         harness.shutdown().await;
     }
 }

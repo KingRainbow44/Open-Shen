@@ -13,9 +13,9 @@ use open_shen_resources::ResourcePack;
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    AccountInfo, CommitOutcome, GetAccountReq, GetAccountRsp, LoadPlayerReq, LoadPlayerRsp,
-    LoginAbortNotify, LoginCommitReq, LoginCommitRsp, PlayerStatus, PlayerStatusNotify,
-    SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
+    AccountChangedNotify, AccountInfo, CommitOutcome, GetAccountReq, GetAccountRsp, LoadPlayerReq,
+    LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, PlayerStatus,
+    PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -23,8 +23,8 @@ use open_shen_transport::tunnel::{
     TunnelListener, TunnelTx,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Request, Scope,
-    ServerId, Service, ServiceKind, Subscription,
+    Broker, BrokerConfig, Context, Delivery, Identity, InProcessBus, QueueGroup, Region, Request,
+    Scope, ServerId, Service, ServiceKind, Subscription,
 };
 use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
@@ -225,6 +225,7 @@ impl Node {
 
 /// Serves sdk's `account.get` on `bus`, in the global scope sdk runs in.
 pub(crate) struct Sdk {
+    broker: Broker,
     gets: Service<GetAccountReq, GetAccountRsp>,
 }
 
@@ -237,7 +238,18 @@ impl Sdk {
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
         Self {
             gets: sdk.serve(&gets, group).await.unwrap(),
+            broker: sdk,
         }
+    }
+
+    /// Publishes `change` on `account.changed`, as sdk does once it commits one.
+    pub(crate) async fn publish(&self, change: AccountChangedNotify) {
+        let route = self.broker.topic(&catalogue::sdk::ACCOUNT_CHANGED);
+        let context = Context::new_trace();
+        self.broker
+            .publish(&route, &change, &context)
+            .await
+            .unwrap();
     }
 
     /// Answers the next `account.get` with `account`; returns the requested account id.
@@ -356,7 +368,13 @@ impl Harness {
 
     /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.
     pub(crate) fn start_login(&self, session: u32, uid: u32) {
-        self.gate.open_login(session, uid, u64::from(session));
+        self.start_account_login(session, uid, uid);
+    }
+
+    /// `start_login` for a uid of `account`.
+    pub(crate) fn start_account_login(&self, session: u32, uid: u32, account: u32) {
+        self.gate
+            .open_account_login(session, uid, account, u64::from(session));
         let req = PlayerLoginReq {
             client_token: session,
             ..PlayerLoginReq::default()
@@ -477,9 +495,13 @@ impl Gate {
 
     /// Opens `session` for `uid` with login epoch `epoch`, as a gate routing a login here.
     pub(crate) fn open_login(&self, session: u32, uid: u32, epoch: u64) {
+        self.open_account_login(session, uid, uid, epoch);
+    }
+
+    pub(crate) fn open_account_login(&self, session: u32, uid: u32, account: u32, epoch: u64) {
         let open = TunnelSessionOpen {
             uid,
-            account_id: uid,
+            account_id: account,
             login_epoch: epoch,
             ..TunnelSessionOpen::default()
         };
