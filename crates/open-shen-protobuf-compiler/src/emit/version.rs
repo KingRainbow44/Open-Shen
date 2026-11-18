@@ -142,12 +142,17 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
         let suffix = crate::names::codec_suffix(&schema.message(*id).rust_path);
         w.open(format!("{cmd_id} => {{"));
         w.line(format!("let mut m = {};", init(codec, *id)));
-        w.line(format!(
-            "__codec::merge_{suffix}(&mut m, &mut {RT}::Reader::new(body)).map_err(|source| {base}::ProtoError::Decode {{ kind: {base}::MessageKind::{name}, source }})?;"
+        // No `map_err` closure: one per arm costs a body and an instance per command.
+        w.open(format!(
+            "match __codec::merge_{suffix}(&mut m, &mut {RT}::Reader::new(body)) {{"
         ));
         w.line(format!(
-            "Ok({base}::Packet::{name}(::std::boxed::Box::new(m)))"
+            "Ok(()) => Ok({base}::Packet::{name}(::std::boxed::Box::new(m))),"
         ));
+        w.line(format!(
+            "Err(source) => Err({base}::ProtoError::Decode {{ kind: {base}::MessageKind::{name}, source }}),"
+        ));
+        w.close("}");
         w.close("}");
     }
     w.line(format!(
