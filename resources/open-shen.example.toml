@@ -1,5 +1,4 @@
-# The all-in-one: `cargo run -p open-shen --bin open-shen -- --config resources/open-shen.example.toml`.
-# Any key can be set as OPEN_SHEN__SECTION__KEY; values parse as TOML, so quote a numeric string.
+# Run: cargo run -p open-shen --bin open-shen -- --config resources/open-shen.example.toml
 
 [server]
 region = "dev"
