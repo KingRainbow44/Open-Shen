@@ -203,8 +203,13 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
         });
     };
     default_dbgate_database(doc, &region)?;
+    let planned = plan_servers(doc);
+    if planned.is_empty() {
+        let sections: Vec<&str> = STARTABLE.iter().map(|server| server.kind.label()).collect();
+        return Err(ConfigError::MissingSection(sections.join("] or [")));
+    }
     let mut servers = Vec::new();
-    for PlannedServer { kind, stage } in plan_servers(doc) {
+    for PlannedServer { kind, stage } in planned {
         servers.push(LoadedServer {
             stage,
             identity: common.identity(kind)?,
@@ -515,6 +520,14 @@ mod tests {
         for url in none {
             assert_eq!(sqlite_folder(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn a_file_naming_no_startable_server_is_bad_config() {
+        let mut empty = doc("[server]\nregion = \"dev\"\n[multi]\n");
+        let error = configure(&mut empty).err().expect("nothing to start");
+        assert!(matches!(&error, ConfigError::MissingSection(_)), "{error}");
+        assert!(error.to_string().contains("[node]"), "{error}");
     }
 
     #[test]
