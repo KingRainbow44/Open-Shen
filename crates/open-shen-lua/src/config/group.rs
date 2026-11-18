@@ -251,8 +251,15 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         is_elite: reader.flag("is_elite")?,
         title_id: reader.opt("title_id")?,
         special_name_id: reader.opt("special_name_id")?,
-        vision_level: reader.opt("vision_level")?,
+        vision_level: vision_level(reader)?,
     })
+}
+
+/// Negative is `UNKNOWN_CONSTANT`, already warned once by the sandbox.
+fn vision_level(reader: &TableReader) -> Result<Option<u32>, LuaError> {
+    Ok(reader
+        .opt::<i64>("vision_level")?
+        .and_then(|level| u32::try_from(level).ok()))
 }
 
 fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
@@ -286,7 +293,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         showcutscene: reader.flag("showcutscene")?,
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
-        vision_level: reader.opt("vision_level")?,
+        vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?,
     })
 }
@@ -668,6 +675,19 @@ require "V3_0/VisionSetter"
         assert_eq!(group.monsters[1].vision_level, None);
         assert!(group.regions[0].is_trigger_reload_group);
         assert!(!group.regions[1].is_trigger_reload_group);
+    }
+
+    #[test]
+    fn an_unknown_vision_level_constant_reads_as_none() {
+        let group = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, vision_level = VisionLevelType.VISION_LEVEL_NEARBY } }
+gadgets = { { config_id = 2, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 }, vision_level = VisionLevelType.VISION_LEVEL_REMOTE } }
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.monsters[0].vision_level, None);
+        assert_eq!(group.gadgets[0].vision_level, None);
     }
 
     #[test]

@@ -430,6 +430,10 @@ fn test_vm_with(files: &[(&str, &str)], limits: VmLimits) -> Vm {
                 name: "RegionShape",
                 members: &[("SPHERE", 1), ("CUBIC", 2), ("CYLINDER", 3), ("POLYGON", 4)],
             },
+            ConstTable {
+                name: "VisionLevelType",
+                members: &[],
+            },
         ],
     };
     Vm::new(cache, &spec, limits).unwrap()
