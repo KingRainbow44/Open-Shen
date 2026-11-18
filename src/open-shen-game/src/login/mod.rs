@@ -271,10 +271,13 @@ impl LoginService {
         locks.entry(uid).or_default().clone()
     }
 
-    /// Logs the player out of `world` once the reconnect grace passes, unless a login rebinds.
+    /// Leaves `world` after the grace unless a login rebinds; none once stopping, worlds save it.
     pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) -> u64 {
         let grace = self.config.reconnect_grace();
         let id = self.next_hold.fetch_add(1, Ordering::Relaxed);
+        if self.stopping.is_cancelled() {
+            return id;
+        }
         let handle = self.tasks.spawn(async move {
             tokio::time::sleep(grace).await;
             let leave = move |cx: &mut crate::runtime::WorldCx<'_>| {
@@ -461,7 +464,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::testing::{Harness, big, empty_registry, env, login_registry};
+    use crate::runtime::testing::{Harness, big, empty_registry, env, login_registry, within};
 
     #[tokio::test(start_paused = true)]
     async fn a_leaving_world_removes_only_its_own_locator_entry() {
@@ -520,6 +523,16 @@ mod tests {
         assert!(!env.login.end_hold(Uid(10001), stale));
         assert!(env.login.end_hold(Uid(10001), current));
         assert!(!env.login.end_hold(Uid(10001), current));
+        env.shutdown.cancel();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hold_armed_once_stop_began_does_not_delay_it() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        within(env.login.stop()).await;
+        env.login.hold(Uid(10001), world);
+        within(env.login.settle()).await;
         env.shutdown.cancel();
     }
 

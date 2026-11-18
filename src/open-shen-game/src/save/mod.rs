@@ -631,6 +631,28 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_disconnect_after_login_stops_arms_no_hold_and_the_world_stop_saves_it() {
+        let mut harness = harness(2_000).await;
+        harness.log_in_new(7, UID).await;
+        // The harness's tunnel reader is a login task, so this stop never returns.
+        let login = harness.env.login.clone();
+        tokio::spawn(async move { login.stop().await });
+        tokio::task::yield_now().await;
+        close(&harness, 7);
+        assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let present = harness
+            .world(UID)
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_some())
+            .await
+            .unwrap();
+        assert!(present);
+        harness.env.shutdown.cancel();
+        within(harness.env.directory.wait()).await;
+        assert_eq!(written(harness.dbgate.next_save().await).await, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_kick_whose_leave_aborts_still_closes_with_its_reason() {
         let config = LoginSaveConfig::default();
         let mut harness = Harness::new(aborting(always_aborts), config).await;

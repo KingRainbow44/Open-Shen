@@ -42,7 +42,8 @@ node bookkeeping, kicks, ping and the client language.
 - `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.
 - `load.rs`: `load`: the save-wait entry, else dbgate's `player.load` opened with `open_player`.
 - `mod.rs`: `LoginService`, `LoginEpoch`, `PlayerLocator`, `OnlineEntry`, `on_session_open`,
-  `on_frame`, `on_session_closed`, the reconnect hold timer, the game's own `plugin`.
+  `on_frame`, `on_session_closed`, the reconnect hold timer (none armed once stopping), the
+  game's own `plugin`.
 - `node.rs`: Presence with node, the `player.kick` and `account.changed` subscriptions, player
   status publishes, re-announce on a node restart, the save event consumer.
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
