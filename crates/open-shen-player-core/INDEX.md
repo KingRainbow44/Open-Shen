@@ -11,9 +11,11 @@ the shared `PlayerEvent` and the player-to-world intents.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_core`.
 - `proto/save.proto`: Save messages `BasicCompBin`, `ProfileBin`, `ContentAuditBin`,
-  `ResinRecordBin`; pinned by `proto/schema.lock`.
+  `ResinRecordBin`, `AvatarCompBin`, `AvatarBin`; pinned by `proto/schema.lock`.
+- `src/avatar/`: The `player-core/avatars` part, indexed in `src/avatar/INDEX.md`.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.
-- `src/event.rs`: `PlayerEvent`, `PlayerEventKind`, `ProfileField`, `emit_player`.
+- `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic and `AvatarObtained`), `ProfileField`,
+  `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.

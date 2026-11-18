@@ -1,0 +1,149 @@
+use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
+use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
+
+use super::{AvatarCore, AvatarDepots};
+use crate::proto::{AvatarBin, AvatarCompBin};
+
+pub const AVATARS: PersistEntry = PersistEntry {
+    tag: "player-core/avatars",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed,
+    save,
+    load,
+};
+
+fn changed(cx: &DirtyCx) -> bool {
+    changed_on_objects::<AvatarCore>(cx) || changed_on_objects::<AvatarDepots>(cx)
+}
+
+fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let avatars = cx
+        .objects()
+        .filter_map(|(guid, object)| avatar_to_bin(guid, object))
+        .collect();
+    AvatarCompBin {
+        avatars,
+        ..Default::default()
+    }
+    .encode(out);
+    Ok(())
+}
+
+fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = AvatarCompBin::decode(bytes)?;
+    for avatar in bin.avatars {
+        let entity = cx.claim(Guid(avatar.guid))?;
+        cx.world().entity_mut(entity).insert((
+            Avatar {
+                avatar_id: AvatarId(avatar.avatar_id),
+            },
+            AvatarCore {
+                level: avatar.level,
+                exp: avatar.exp,
+                promote_level: avatar.promote_level,
+                born: UnixMillis(avatar.born_ms),
+            },
+            AvatarDepots {
+                current: SkillDepotId(avatar.depot_id),
+            },
+        ));
+    }
+    Ok(())
+}
+
+fn avatar_to_bin(guid: Guid, object: EntityRef) -> Option<AvatarBin> {
+    let avatar = object.get::<Avatar>()?;
+    let core = object.get::<AvatarCore>()?;
+    Some(AvatarBin {
+        guid: guid.0,
+        avatar_id: avatar.avatar_id.0,
+        level: core.level,
+        exp: core.exp,
+        promote_level: core.promote_level,
+        born_ms: core.born.0,
+        depot_id: object
+            .get::<AvatarDepots>()
+            .map_or(0, |depots| depots.current.0),
+        ..Default::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ActionReasonType;
+
+    use super::*;
+    use crate::avatar::{AddNotify, by_id, obtain};
+    use crate::basic::testing::{AETHER, Harness, NOW, OTHER_AVATAR, UID};
+
+    #[test]
+    fn avatar_comp_bin_encodes_to_the_golden_bytes() {
+        let bytes = [
+            b"\x0a\x13".as_slice(),
+            b"\x09\x01\x00\x00\x00\x11\x27\x00\x00",
+            b"\x10\x85\xad\xe2\x04",
+            b"\x18\x01",
+            b"\x38\xa9\x46",
+        ]
+        .concat();
+        let bin = AvatarCompBin::decode(&bytes).unwrap();
+        let expected = AvatarCompBin {
+            avatars: vec![AvatarBin {
+                guid: Guid::new(UID, 1).0,
+                avatar_id: AETHER.0,
+                level: 1,
+                depot_id: 9001,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn the_roster_round_trips_and_is_rebuilt_on_spawn() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        for avatar_id in [AETHER, OTHER_AVATAR] {
+            obtain(
+                &mut harness.world,
+                player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+        }
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let core = AvatarCore {
+            level: 20,
+            exp: 300,
+            promote_level: 1,
+            born: NOW,
+        };
+        harness.world.entity_mut(aether).insert(core);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        let aether = by_id(world, restored.player, AETHER).unwrap();
+        assert_eq!(world.get::<AvatarCore>(aether), Some(&core));
+        assert_eq!(
+            world.get::<ObjectGuid>(aether),
+            Some(&ObjectGuid(Guid::new(UID, 1)))
+        );
+        let depots = world.get::<AvatarDepots>(aether).unwrap();
+        assert_eq!(depots.current, SkillDepotId(9001));
+        let scene = &world.get::<AvatarSceneInfo>(aether).unwrap().0;
+        assert_eq!(scene.avatar_id, AETHER.0);
+        let other = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(
+            world.get::<ObjectGuid>(other),
+            Some(&ObjectGuid(Guid::new(UID, 2)))
+        );
+    }
+}

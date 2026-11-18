@@ -38,5 +38,6 @@ daily reset, registration time, guids, the login burst and the save entry.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
-- `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player.
+- `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
+  pack with made-up avatar rows for the two travelers and one other avatar.
 - `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook.

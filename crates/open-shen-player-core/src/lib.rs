@@ -1,5 +1,6 @@
 //! The player side's core: profile, properties, open states and the player's own clocks.
 
+pub mod avatar;
 pub mod basic;
 pub mod event;
 pub mod intent;
@@ -15,4 +16,5 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(registrar: &mut Registrar) {
     basic::register(registrar);
+    avatar::register(registrar);
 }
