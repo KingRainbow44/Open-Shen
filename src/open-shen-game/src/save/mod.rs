@@ -89,7 +89,10 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
-        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter) => {
+        // A kick goes ahead unsaved: node may already have handed the uid to another game.
+        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter)
+            if !matches!(reason, LeaveReason::Kick(_)) =>
+        {
             return reenter(cx, uid, player, reason, &source);
         }
         (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
@@ -440,9 +443,9 @@ mod tests {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.persist(LEVEL);
-        // A hook that takes the player out leaves nothing to re-enter, so the leave goes unsaved.
-        registrar.on_player(PlayerPhase::Leaving, |world, player| {
-            world.despawn(player);
+        registrar.persist(UNSAVABLE);
+        registrar.on_player(PlayerPhase::Login, |world, player| {
+            world.entity_mut(player).insert(Unsavable);
         });
         let config = LoginSaveConfig::default();
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
@@ -579,6 +582,18 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 2);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_kick_whose_leave_aborts_still_closes_with_its_reason() {
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(aborting(always_aborts), config).await;
+        harness.log_in_new(7, UID).await;
+        crate::login::node::kick(&harness.env, Uid(UID), CloseReason::ServerKillClient);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKillClient);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+        assert!(harness.env.login.locator.get(Uid(UID)).is_none());
     }
 
     #[tokio::test(start_paused = true)]
