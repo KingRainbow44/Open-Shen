@@ -260,6 +260,7 @@ pub async fn start_presence(
     let task = tokio::spawn(async move {
         let mut report = tokio::time::interval(heartbeat);
         report.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut account_feed = true;
         loop {
             tokio::select! {
                 biased;
@@ -273,9 +274,13 @@ pub async fn start_presence(
                     }
                 },
                 Some(kick) = kicks.next() => on_kick(&env, kick.message),
-                Some(change) = account_changes.next() => {
-                    super::account::on_account_changed(&env, change.message);
-                }
+                change = account_changes.next(), if account_feed => match change {
+                    Some(change) => super::account::on_account_changed(&env, change.message),
+                    None => {
+                        warn!("sdk's account change feed ended; banned accounts keep playing here");
+                        account_feed = false;
+                    }
+                },
                 _ = report.tick() => {
                     let current = env.login.load();
                     load_tx.send_modify(|report| report.load = Load { current, max: 0 });
