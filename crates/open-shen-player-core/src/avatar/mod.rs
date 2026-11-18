@@ -56,14 +56,19 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.login_notify(LoginRank(500), notify_all);
 }
 
-/// Ids the pack lacks stay saved but hidden.
+/// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
 fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
-    let loaded = loaded_avatars(world, player);
+    let mut loaded = loaded_avatars(world, player);
+    loaded.sort_unstable_by_key(|(guid, ..)| *guid);
     let mut roster = Roster::default();
     for (guid, avatar_id, avatar) in loaded {
         if !data.avatar().avatars.contains(avatar_id) {
             warn!("avatar {guid} has id {}, which the pack lacks", avatar_id.0);
+            continue;
+        }
+        if roster.0.contains_key(&avatar_id) {
+            warn!("avatar {guid} repeats avatar id {}", avatar_id.0);
             continue;
         }
         roster.0.insert(avatar_id, avatar);
@@ -96,7 +101,36 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use super::*;
-    use crate::basic::testing::{AETHER, Harness, UID};
+    use crate::basic::testing::{AETHER, Harness, NOW, OTHER_AVATAR, UID};
+
+    #[test]
+    fn a_repeated_avatar_id_keeps_the_lower_guid() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        for avatar_id in [OTHER_AVATAR, AETHER] {
+            obtain(
+                &mut harness.world,
+                player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+        }
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let repeat = Avatar {
+            avatar_id: OTHER_AVATAR,
+        };
+        harness.world.entity_mut(aether).insert(repeat);
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(count(world, restored.player), 1);
+        let kept = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        let guid = world.get::<ObjectGuid>(kept).unwrap().0;
+        assert_eq!(guid, Guid::new(UID, 1));
+    }
 
     #[test]
     fn by_guid_finds_only_this_player_s_shown_avatars() {
