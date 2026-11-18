@@ -1031,3 +1031,8 @@ None.
   sources, `GrantedAbilities`, `GrantedTalents` and `WorldAvatarView`. 017 gaps this plan needs,
   besides the depot fields: `qualityType` and `candSkillDepotIds` on `AvatarExcelConfigData`, and
   `characterId` and `isDefault` on the costume rows.
+- [11-18-2026] (11:57:58) 017 agent: the Data section above omits two skill columns the design
+  reads, now in 017 as `AvatarSkillRow.cost_elem_val` (the energy skill's max energy for
+  `base_props`, official `getMaxElemEnergy`) and `max_charge_num` (`skill_map.max_charge_count`);
+  7.2 skill 10019 gives 80 and 1. The other 017 gaps the entry above lists (`qualityType`,
+  `candSkillDepotIds`, the depot fields, `characterId` and `isDefault`) are in on the same branch.

@@ -182,6 +182,8 @@ pub struct AvatarTables {
     pub profile_pictures: Table<ProfilePictureRow>,
     pub overflow_transforms: Table<OverflowTransformRow>, // key: the overflowing item
     pub hero_entities: Table<AvatarHeroEntityRow>,
+    pub proud_skills: Table<ProudSkillRow>,     // key: proudSkillId
+    pub talents: Table<AvatarTalentRow>,        // key: talentId
     pub configs: HashMap<AvatarId, AvatarConfig>, // M3, BinOutput/Avatar
 }
 
@@ -364,6 +366,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `AvatarExcelConfigData`, `AvatarSkillDepotExcelConfigData`, `AvatarSkillExcelConfigData`, `AvatarCurveExcelConfigData`, `AvatarPromoteExcelConfigData` | excel | Avatar |
 | 1 | `WeaponExcelConfigData`, `WeaponCurveExcelConfigData`, `WeaponPromoteExcelConfigData` | excel | Weapon |
 | 1 | `PlayerLevelExcelConfigData`, `OpenStateConfigData`, `AvatarFlycloakExcelConfigData`, `AvatarCostumeExcelConfigData`, `PlayerLevelLockExcelConfigData`, `ProfilePictureExcelConfigData`, `OverflowTransformExcelConfigData`, `AvatarHeroEntityExcelConfigData` (054) | excel | Avatar |
+| 1 | `ProudSkillExcelConfigData`, `AvatarTalentExcelConfigData` (056) | excel | Avatar |
 | 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
 | 1 | `WorldAreaConfigData`, `SceneTagConfigData`, `LevelTagExcelConfigData`, `WeatherExcelConfigData` (039) | excel | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
@@ -375,7 +378,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
-| 3 | `ProudSkillExcelConfigData`, `AvatarTalentExcelConfigData`, `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
+| 3 | `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
 | 3 | `RewardExcelConfigData`; `MaterialExcelConfigData`, `ReliquaryExcelConfigData` for `drop::roll`'s item check | excel | Drop, Item |
 | 3 | `DropTable`, `DropSubTable`, monster and chest drop mappings | overlay; seed in AstaPS-Resource `Server/` (fan-made) | Drop |
 | 4 | `MaterialExcelConfigData`, `ReliquaryExcelConfigData`, `ReliquaryMainPropExcelConfigData`, `ReliquaryAffixExcelConfigData`, `ReliquaryLevelExcelConfigData`, `ReliquarySetExcelConfigData` | excel | Item |
@@ -412,9 +415,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   name with `VisionLevel::from_name`; `VISION_LEVEL_HALF_REMOTE` (64 gadget rows, no monster row)
   has no 040 level and takes 046's `GroupLoadConfig::half_remote_level` until it is recovered.
 - `WeaponRow`: `rank_level` (`rankLevel`, 1 to 5 in 7.2), the weapon's star rarity (024; 063
-  reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as above),
-  `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material` and
-  `destroy_return_material_count` (the two lists pair by position); 7.2 has no `initialLevel`.
+  reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as the depot id
+  lists below), `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material`
+  and `destroy_return_material_count` (the two lists pair by position); 7.2 has no `initialLevel`.
 - `WorldSpawnRow` (`Server/WorldSpawns`, 018's overlay of Grasscutter's `Spawns.json` shape,
   key `(SceneId, GroupId)`): `scene_id`, `group_id`, `block_id`, `pos` and `spawns` of
   `WorldSpawn { monster_id: Option<MonsterId>, gadget_id: Option<GadgetId>, config_id, level,
@@ -470,13 +473,14 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `skillDepotAbilityGroup`, 056's `abilityGroup`). The id lists keep the dump's 0 slots, since a
   slot's position is its meaning (7.2 depot 10501's `skills` is `[30501, 30502, 0, 30506]`). The
   special proud skill list (`LHFOOPMJHBN`) is not read (rule 3). `AvatarSkillRow`
-  `proud_skill_group_id`, `ability_name` and `cost_elem_type` (an `ElementType`);
-  `AvatarCostumeRow` `character_id`, `item_id` and `is_default`; `ProudSkillRow`
-  (`ProudSkillExcelConfigData`, keyed by `proudSkillId` as the official map is) with
-  `proud_skill_group_id`, `level`, `break_level`, `cost_items` (`ItemCount`s, padding dropped),
-  `coin_cost`, `open_config`, `add_props` (padding dropped) and `param_list`; `AvatarTalentRow`
-  (`AvatarTalentExcelConfigData`, keyed by `talentId`) with `main_cost_item_id`,
-  `main_cost_item_count`, `prev_talent`, `open_config` and `param_list` (056).
+  `proud_skill_group_id`, `ability_name`, `cost_elem_type` (an `ElementType`), `cost_elem_val`
+  (the energy skill's max energy, official `getMaxElemEnergy`) and `max_charge_num` (the
+  `skill_map` charge count); `AvatarCostumeRow` `character_id`, `item_id` and `is_default`;
+  `ProudSkillRow` (`ProudSkillExcelConfigData`, keyed by `proudSkillId` as the official map is)
+  with `proud_skill_group_id`, `level`, `break_level`, `cost_items` (`ItemCount`s, padding
+  dropped), `coin_cost`, `open_config`, `add_props` (padding dropped) and `param_list`;
+  `AvatarTalentRow` (`AvatarTalentExcelConfigData`, keyed by `talentId`) with
+  `main_cost_item_id`, `main_cost_item_count`, `prev_talent`, `open_config` and `param_list` (056).
 - `AvatarExtraLevelExcelConfigData` (2 rows): `costItems`, and `fromLevel` and `toLevel` through
   018's map (`DEBJGHMLJKG`, `IICJAJNFIOC`) (056).
 - `AvatarWeaponSkinExcelConfigData` (`itemId`, `weaponType`, group id),
@@ -842,3 +846,8 @@ In-game checks:
   `ItemTables` gains fields and world-scene's test pack builds it without `..ItemTables::default()`;
   the special proud skill list `LHFOOPMJHBN`, still unnamed by 018's map (rule 3); 056's level,
   promote, fetter, expedition, trial, set and affix rows, which this change was not asked for.
+- [11-18-2026] (11:57:27) Review fixes: `AvatarSkillRow` reads `cost_elem_val` and
+  `max_charge_num`, which 056's design needs for the max energy prop and `skill_map` but its Data
+  section left out (7.2 skill 10019: 80 and 1); `VisionRows::iter` walks every row, so 040 can map
+  each name through `VisionLevel::from_name` and refuse an unknown one. `AvatarTables` above lists
+  `proud_skills` and `talents`, and the milestone table moves both tables to M1 (056).
