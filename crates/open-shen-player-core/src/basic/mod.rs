@@ -1,0 +1,112 @@
+//! The player entity's own components: profile, props, open states, resin, clocks and guids.
+
+pub mod audit;
+pub mod cond;
+pub mod daily;
+pub mod guid;
+pub mod level;
+pub mod notify;
+pub mod open_state;
+mod persist;
+pub mod profile;
+pub mod props;
+pub mod resin;
+#[cfg(test)]
+pub(crate) mod testing;
+pub mod time;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use tracing::warn;
+
+pub use notify::notify_all;
+pub use persist::BASIC;
+pub use props::{add_stamina_limit, all_props, is_open, level, prop, set_prop};
+
+use audit::AuditRules;
+use cond::{CondKind, CondTable};
+use daily::DailyRules;
+use profile::{DefaultNameCard, NameLimits, Profile};
+use props::{PlayerProp, StaminaRules};
+use resin::ResinRules;
+
+/// The columns 014 promotes onto the player row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProfileSummary {
+    pub nickname: String,
+    pub level: u32,
+}
+
+pub fn summary(world: &World, player: Entity) -> ProfileSummary {
+    ProfileSummary {
+        nickname: world
+            .get::<Profile>(player)
+            .map(|profile| profile.nickname.clone())
+            .unwrap_or_default(),
+        level: level(world, player),
+    }
+}
+
+pub(crate) fn register(registrar: &mut Registrar) {
+    registrar.init_world(init_world);
+    registrar.persist(BASIC);
+    registrar.react(|schedule| {
+        schedule.add_systems(props::send_prop_notifies.in_set(Phase::Player));
+    });
+    registrar.on_player(PlayerPhase::Spawned, on_spawned);
+    registrar.on_player(PlayerPhase::FirstLogin, time::on_first_login);
+    registrar.on_player(PlayerPhase::Login, on_login);
+    registrar.login_notify(LoginRank(100), notify_all);
+    profile::register(registrar);
+    registrar.on_request(props::on_set_player_prop);
+}
+
+/// The world preset inserts the config-backed rules first; these defaults fill a bare world.
+fn init_world(world: &mut World, _: &WorldInit) {
+    world.init_resource::<CondTable>();
+    cond::register_cond(world, CondKind::PlayerLevel, props::player_level_at_least);
+    world.init_resource::<DailyRules>();
+    world.init_resource::<AuditRules>();
+    if !world.contains_resource::<ResinRules>()
+        || !world.contains_resource::<NameLimits>()
+        || !world.contains_resource::<StaminaRules>()
+        || !world.contains_resource::<DefaultNameCard>()
+    {
+        let data = world.resource::<GameData>().0.clone();
+        let consts = &data.item().const_values;
+        let resin = ResinRules::from_consts(consts);
+        let names = NameLimits::from_consts(consts);
+        let stamina = StaminaRules::from_consts(consts);
+        let name_card = DefaultNameCard::from_consts(consts);
+        if resin.is_none() || names.is_none() || stamina.is_none() || name_card.is_none() {
+            warn!("the pack lacks a player const value; its 7.2 default fills in");
+        }
+        insert_missing(world, resin.unwrap_or_default());
+        insert_missing(world, names.unwrap_or_default());
+        insert_missing(world, stamina.unwrap_or_default());
+        insert_missing(world, name_card.unwrap_or_default());
+    }
+}
+
+fn insert_missing<R: Resource>(world: &mut World, resource: R) {
+    if !world.contains_resource::<R>() {
+        world.insert_resource(resource);
+    }
+}
+
+fn on_spawned(world: &mut World, player: Entity) {
+    profile::rebuild_shared(world, player);
+    let limit = StaminaValue(prop(world, player, PlayerProp::MaxStamina).max(0) as u32);
+    crate::event::emit_player(
+        world,
+        player,
+        crate::event::PlayerEventKind::StaminaLimitChanged { limit },
+    );
+    daily::on_spawned(world, player);
+}
+
+fn on_login(world: &mut World, player: Entity) {
+    let now = world.resource::<WallClock>().now();
+    audit::auto_pass(world, player, now);
+    profile::grant_default_name_card(world, player);
+}

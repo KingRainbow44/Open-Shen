@@ -1,0 +1,164 @@
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_proto::Packet;
+use open_shen_resources::ResourcePack;
+use open_shen_types::{ClientSeq, Uid, UnixMillis};
+
+use super::profile::{DefaultNameCard, NameLimits};
+use super::props::StaminaRules;
+use super::resin::ResinRules;
+use crate::event::{PlayerEvent, PlayerEventKind};
+use crate::intent::SubmitAudit;
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+#[derive(Resource, Default)]
+struct EventLog(Vec<PlayerEventKind>);
+
+#[derive(Resource, Default)]
+struct Submitted(Vec<SubmitAudit>);
+
+const EVENT_LOG: Plugin = Plugin {
+    name: "test-event-log",
+    api: 1,
+    build: |registrar| {
+        registrar.add(crate::PLUGIN);
+        registrar.on_event::<PlayerEvent>(|world, event| {
+            world
+                .get_resource_or_init::<EventLog>()
+                .0
+                .push(event.kind.clone());
+        });
+        registrar.on_intent::<SubmitAudit>(|world, intent| {
+            world.get_resource_or_init::<Submitted>().0.push(intent);
+        });
+    },
+};
+
+/// A world with player-core's plugin, its rules at their 7.2 defaults, and one player.
+pub(crate) struct Harness {
+    pub registry: Arc<Registry>,
+    pub world: World,
+    pub react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A first login: an empty save restored, `Spawned` and `FirstLogin` run.
+    pub fn spawned() -> Self {
+        Self::restored(&SaveEnvelope::default(), NOW, true)
+    }
+
+    /// Settled, its packets dropped as 031's silent stage drops them; its events stay logged.
+    pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {
+        let mut harness = Self::empty(now);
+        harness.player = harness
+            .registry
+            .restore_player(&mut harness.world, UID, envelope, WorldRole::Owner)
+            .unwrap();
+        if first_login {
+            harness.registry.run_player_hooks(
+                &mut harness.world,
+                PlayerPhase::FirstLogin,
+                harness.player,
+            );
+        }
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    pub fn empty(now: UnixMillis) -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(EVENT_LOG);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(ResourcePack::for_tests("7.2.0")),
+            now,
+        };
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(ResinRules::default());
+            world.insert_resource(NameLimits::default());
+            world.insert_resource(StaminaRules::default());
+            world.insert_resource(DefaultNameCard::default());
+        });
+        Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        }
+    }
+
+    /// Runs the `Login` hooks and settles, then drops what they sent.
+    pub fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        let routes = self.registry.routes();
+        let report = settle(
+            &mut self.world,
+            routes,
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    /// Everything sent since the last call, packets only.
+    pub fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    /// Every player event delivered by a settle so far.
+    pub fn events(&self) -> Vec<PlayerEventKind> {
+        self.world
+            .get_resource::<EventLog>()
+            .map(|log| log.0.clone())
+            .unwrap_or_default()
+    }
+
+    /// Settles, then takes every `SubmitAudit` executed so far.
+    pub fn submitted(&mut self) -> Vec<SubmitAudit> {
+        self.settle();
+        self.world
+            .get_resource_mut::<Submitted>()
+            .map(|mut log| std::mem::take(&mut log.0))
+            .unwrap_or_default()
+    }
+
+    pub fn ctx(&self) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(1),
+        }
+    }
+
+    pub fn set_now(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+    }
+
+    pub fn snapshot(&mut self) -> SaveEnvelope {
+        self.registry
+            .snapshot_player(&mut self.world, self.player)
+            .unwrap()
+            .envelope
+    }
+}

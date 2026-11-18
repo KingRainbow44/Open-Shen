@@ -1,0 +1,67 @@
+use open_shen_ecs::prelude::*;
+use open_shen_types::Uid;
+use tracing::error;
+
+use crate::basic::open_state::OpenStateId;
+use crate::basic::props::PlayerProp;
+
+/// Every player-core module publishes this one event; subscribers match on `kind`.
+#[derive(Clone, Debug)]
+pub struct PlayerEvent {
+    pub uid: Uid,
+    pub player: Entity,
+    pub kind: PlayerEventKind,
+}
+
+impl Event for PlayerEvent {}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayerEventKind {
+    LevelUp {
+        old: u32,
+        new: u32,
+    },
+    WorldLevelChanged {
+        old: u32,
+        new: u32,
+    },
+    OpenStateChanged {
+        id: OpenStateId,
+        value: u32,
+    },
+    ProfileChanged {
+        field: ProfileField,
+    },
+    PropChanged {
+        prop: PlayerProp,
+        old: i64,
+        new: i64,
+    },
+    /// Once per check however many boundaries passed, so a week offline is one event.
+    DailyRefresh {
+        boundaries: u32,
+    },
+    PauseChanged {
+        state: ClockState,
+    },
+    StaminaLimitChanged {
+        limit: StaminaValue,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileField {
+    Nickname,
+    Signature,
+    HeadImage,
+    NameCard,
+    Birthday,
+}
+
+pub fn emit_player(world: &mut World, player: Entity, kind: PlayerEventKind) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        error!("dropped {kind:?} for {player}, which is not a player entity");
+        return;
+    };
+    emit(world, PlayerEvent { uid, player, kind });
+}

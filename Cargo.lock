@@ -2234,6 +2234,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-player-core"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-proto"
 version = "0.1.0"
 dependencies = [

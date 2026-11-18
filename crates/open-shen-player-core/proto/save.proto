@@ -1,0 +1,50 @@
+syntax = "proto3";
+package open_shen.player_core;
+
+// The `player-core/basic` part.
+message BasicCompBin {
+  ProfileBin profile = 1;
+  // `PlayerProp` id to value, `Basic` and `Feature` owners only.
+  map<uint32, int64> props = 2;
+  map<uint32, uint32> open_states = 3;
+  ResinRecordBin resin = 4;
+  fixed64 last_daily_boundary_ms = 5;
+  // Was the game time, before world-scene took the clock.
+  reserved 6;
+  uint64 player_time_ms = 7;
+  uint32 guid_seq = 8;
+  repeated uint32 pending_level_rewards = 9;
+  fixed64 register_time_ms = 11;
+  ContentAuditBin nickname_audit = 12;
+  ContentAuditBin signature_audit = 13;
+  // Calendar month, year * 12 + month, the submit counts belong to.
+  uint32 audit_month = 14;
+}
+
+message ContentAuditBin {
+  string content = 1;
+  fixed64 submit_time_ms = 2;
+  uint32 submit_count = 3;
+  // The client's `AuditState`: 0 none, 1 waiting, 2 failed.
+  uint32 state = 4;
+}
+
+message ProfileBin {
+  string nickname = 1;
+  string signature = 2;
+  uint32 head_avatar_id = 3;
+  uint32 head_costume_id = 4;
+  uint32 head_picture_id = 5;
+  uint32 name_card_id = 6;
+  // 0 when no birthday is set.
+  uint32 birthday_month = 7;
+  uint32 birthday_day = 8;
+  repeated uint32 name_cards = 9;
+  repeated uint32 pictures = 10;
+}
+
+message ResinRecordBin {
+  // 0 when resin is not regenerating.
+  fixed64 next_add_ms = 1;
+  uint32 bought_today = 2;
+}

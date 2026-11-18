@@ -1,0 +1,34 @@
+# open_shen.player_core; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BasicCompBin
+  field 1 profile ProfileBin implicit
+  field 2 props map<uint32,int64> repeated
+  field 3 open_states map<uint32,uint32> repeated
+  field 4 resin ResinRecordBin implicit
+  field 5 last_daily_boundary_ms fixed64 implicit
+  reserved 6
+  field 7 player_time_ms uint64 implicit
+  field 8 guid_seq uint32 implicit
+  field 9 pending_level_rewards uint32 repeated
+  field 11 register_time_ms fixed64 implicit
+  field 12 nickname_audit ContentAuditBin implicit
+  field 13 signature_audit ContentAuditBin implicit
+  field 14 audit_month uint32 implicit
+message ContentAuditBin
+  field 1 content string implicit
+  field 2 submit_time_ms fixed64 implicit
+  field 3 submit_count uint32 implicit
+  field 4 state uint32 implicit
+message ProfileBin
+  field 1 nickname string implicit
+  field 2 signature string implicit
+  field 3 head_avatar_id uint32 implicit
+  field 4 head_costume_id uint32 implicit
+  field 5 head_picture_id uint32 implicit
+  field 6 name_card_id uint32 implicit
+  field 7 birthday_month uint32 implicit
+  field 8 birthday_day uint32 implicit
+  field 9 name_cards uint32 repeated
+  field 10 pictures uint32 repeated
+message ResinRecordBin
+  field 1 next_add_ms fixed64 implicit
+  field 2 bought_today uint32 implicit

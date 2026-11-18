@@ -1,0 +1,42 @@
+# Index of `basic/`
+
+The `player-core/basic` part: profile, audits, props, open states, conditions, resin regen, the
+daily reset, registration time, guids, the login burst and the save entry.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `audit.rs`: Nickname and signature audit: `AuditKind`, `AuditState`, `ContentAudits`,
+  `AuditRules`, `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`, the monthly
+  submit count reset.
+  - [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile
+    shows the name under review, and after `player audit-result <uid> nickname <name> pass`
+    through the admin API the new name shows without relog.
+- `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
+- `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
+  `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
+- `guid.rs`: `GuidSeq`, `next_guid`.
+- `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill.
+- `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
+  hooks, `summary` and `ProfileSummary`.
+- `notify.rs`: `notify_all`, the basic login burst.
+  - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
+    adventure rank and world level.
+- `open_state.rs`: `OpenStateId`, `OpenStates`, `set`.
+- `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
+- `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
+  signature checks, name cards, the `PlayerCard` rebuild and the profile handlers.
+  - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
+    worn and listed as unlocked.
+  - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
+    is shown after reopening the page and after a relog.
+- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop`,
+  `all_props`, `add_stamina_limit`, the batched `PlayerPropNotify` react system.
+  - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
+    swim into deep water; the player can dive and the dive stamina bar shows.
+- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
+- `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player.
+- `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook.

@@ -21,6 +21,8 @@ in `src/`.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.
+- `open-shen-player-core/`: The player side's core logic: profile, props, audits, open states,
+  the daily reset, `PlayerEvent` and the shared player intents.
 - `open-shen-proto/`: The client protocol submodule: facade, base crate and one crate per client
   version.
 - `open-shen-protobuf-compiler/`: Build-script code generator over protox: base, version, facade
