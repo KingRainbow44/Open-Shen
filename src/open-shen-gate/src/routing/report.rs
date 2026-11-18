@@ -107,12 +107,17 @@ mod tests {
     use open_shen_kcp::Conv;
     use open_shen_transport::InProcessBus;
     use open_shen_transport::tunnel::TunnelEvent;
+    use open_shen_types::CloseReason;
 
     use super::*;
+    use crate::config::LimitsConfig;
     use crate::metrics::ENCODE_DROPS;
     use crate::metrics::testing::Counters;
     use crate::routing::testing::{GAME, deps, game_listener, next_event};
+    use crate::session::DriverCmd;
+    use crate::session::testing::shared;
     use crate::table::SessionTable;
+    use crate::udp::NewSession;
 
     fn insert(table: &Arc<SessionTable>) -> crate::table::SessionLease {
         let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
@@ -175,20 +180,51 @@ mod tests {
         assert_eq!(changed(&mut report).await.load.current, 1);
     }
 
-    #[tokio::test]
-    async fn shutdown_marks_the_load_report_draining() {
+    #[tokio::test(start_paused = true)]
+    async fn drain_marks_draining_and_closes_every_session_with_server_shutdown() {
+        let (shared, mut commands) = shared(LimitsConfig::default());
         let table = Arc::new(SessionTable::default());
+        let (sender, accepted) = mpsc::unbounded_channel();
+        for conv in [5, 6] {
+            let (inbox, receiver) = mpsc::channel(8);
+            let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
+            let handle = table.insert(Conv::new(conv).unwrap(), peer, inbox);
+            let session = NewSession {
+                handle,
+                inbox: receiver,
+            };
+            sender.send(session).unwrap();
+        }
         let shutdown = CancellationToken::new();
         let (mut report, _stop) = follow(&table, &shutdown);
-        assert_eq!(changed(&mut report).await.state, ServerState::Live);
+        let stop_udp = CancellationToken::new();
+        let udp = tokio::spawn(stop_udp.clone().cancelled_owned());
+        let bus = InProcessBus::new();
+        let serving = tokio::spawn(crate::serve(
+            shared,
+            deps(&bus).0,
+            accepted,
+            udp,
+            stop_udp,
+            shutdown.clone(),
+            std::future::ready(()),
+        ));
+        tokio::task::yield_now().await;
         shutdown.cancel();
-        assert_eq!(changed(&mut report).await.state, ServerState::Draining);
-        let _session = insert(&table);
-        let after = changed(&mut report).await;
-        assert_eq!(
-            (after.state, after.load.current),
-            (ServerState::Draining, 1)
-        );
+        serving.await.unwrap().unwrap();
+        while report.borrow_and_update().state != ServerState::Draining {
+            changed(&mut report).await;
+        }
+        let mut closed = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            if let DriverCmd::Close { conv, reason } = command {
+                closed.push((conv.get(), reason));
+            }
+        }
+        closed.sort_by_key(|(conv, _)| *conv);
+        let shutdown = CloseReason::ServerShutdown;
+        assert_eq!(closed, [(5, shutdown), (6, shutdown)]);
+        assert!(table.is_empty());
     }
 
     #[tokio::test]

@@ -469,8 +469,8 @@ mod tests {
         assert_eq!(reason, CloseReason::TransferFailed);
     }
 
-    #[tokio::test]
-    async fn client_packets_during_transfer_are_dropped() {
+    /// Sends `packet` while a transfer is asked of node, then lets it land on the same game.
+    async fn sent_during_a_transfer(packet: impl Fn() -> Packet) {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let (_requests, _node) = node(&bus, |_| (LoginOutcome::GRANTED, GAME)).await;
@@ -479,12 +479,10 @@ mod tests {
         let mut game = routed(&bus, &mut harness, &mut listener).await;
         game_transfers(&game, harness.handle().id, &to_player(HOST));
         assert_eq!(harness.tunnel(TunnelInput::Transfer(to_player(HOST))), None);
-        let ping = Packet::PingReq(Box::default());
-        assert_eq!(harness.client(ping, ClientSeq(8)), None);
+        assert_eq!(harness.client(packet(), ClientSeq(8)), None);
         assert!(harness.sent().await.is_empty());
         assert_eq!(harness.step().await, None);
-        let ping = Packet::PingReq(Box::default());
-        assert_eq!(harness.client(ping, ClientSeq(9)), None);
+        assert_eq!(harness.client(packet(), ClientSeq(9)), None);
         assert_eq!(harness.step().await, None);
         assert!(matches!(
             next_event(&mut game).await,
@@ -492,10 +490,20 @@ mod tests {
         ));
         let (client_seq, _) = replayed_login(&mut game).await;
         assert_eq!(client_seq, ClientSeq::NONE);
-        let more = tokio::time::timeout(Duration::from_millis(100), game.rx.recv()).await;
+        let more = tokio::time::timeout(Duration::from_secs(1), game.rx.recv()).await;
         assert!(
             more.is_err(),
             "a client packet sent during the transfer reached a game"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn client_packets_during_transfer_are_dropped() {
+        sent_during_a_transfer(|| Packet::PlayerSetPauseReq(Box::default())).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pings_during_transfer_are_dropped() {
+        sent_during_a_transfer(|| Packet::PingReq(Box::default())).await;
     }
 }
