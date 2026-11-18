@@ -524,7 +524,8 @@ official `time_wait_reconnect`. The player stays in the world, so co-op partners
 and the host's world keeps running. When the timer fires it calls
 `world.run(|cx| leave_world(cx, uid, GraceExpired))`, the counterpart of the `PlayerLogoutReq`
 with reason `DISCONNECT` that the official `Player::onTimer` pushes once `disconnect_time +
-time_wait_reconnect` has passed. A login inside the hold rebinds.
+time_wait_reconnect` has passed. A login inside the hold rebinds. A close after
+`LoginService::stop` began is saved at once but arms no timer; the world's stop leaves it.
 
 ### Ping (`ping.rs`)
 
@@ -610,11 +611,14 @@ grace it stays present until a relogin rebinds it or the world stops (agent, ope
 The held retry is bounded (assumed, recommended, open question 3): a player held again carries
 `HeldAgain`, and when its next grace expiry aborts too it goes unsaved like a stopping world's
 second abort, logged at `error!` and reported lost (`SaveQueue::report_lost`), the leave going on
-as for an unsaved one. A fresh reconnect hold clears `HeldAgain`. A hold armed this way while
-`LoginService::stop` waits delays that stop by at most one grace, so no guard in `login/` is
-needed. `ForeignWrite` ignores the abort and despawns, since it saves nothing (agent). A kick
-ignores it too and leaves unsaved, its session closed with the kick's reason, since node or an
-admin may already have handed the uid to another game or barred it (agent, open question 2).
+as for an unsaved one. A fresh reconnect hold clears `HeldAgain`. Once `LoginService::stop`
+has begun, `LoginService::hold` arms nothing (agent): a hold armed after `stop` drained the
+holds (a re-armed one, or a fresh `Disconnect`) would hold `stop` for a grace (120 s by default),
+past every shutdown budget, so the player stays present instead and its world's stop saves it
+through `leave_stopping_world`. `ForeignWrite` ignores the abort and despawns, since it saves
+nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
+reason, since node or an admin may already have handed the uid to another game or barred it
+(agent, open question 2).
 A stopping world leaves through `leave_stopping_world` instead (human): an aborted extract is
 retried once. A leave of a stopping world that goes unsaved anyway (a second abort, or a
 `Leaving` hook that despawned the player) is logged at `error!` and reported lost
@@ -1054,7 +1058,8 @@ Unit tests:
   `a_node_restart_reannounces_online_and_save_wait_players_with_home_claims`,
   `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`,
   `conflicting_homes_in_the_reannounce_reply_go_to_coop`.
-- `login/mod.rs`: `the_born_handler_is_registered_whatever_the_plugin_order`.
+- `login/mod.rs`: `the_born_handler_is_registered_whatever_the_plugin_order`,
+  `a_hold_armed_once_stop_began_does_not_delay_it`.
 - `save/state.rs`: `a_second_submit_waits_for_the_first_ack`,
   `a_newer_queued_job_replaces_an_older_one`,
   `queued_block_maps_merge_keeping_the_newer_version_per_block`,
@@ -1075,6 +1080,8 @@ Unit tests:
   `a_stopping_world_reports_any_player_it_leaves_unsaved_lost`,
   `a_held_player_whose_leave_aborts_is_held_for_another_grace`,
   `a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost`,
+  `a_relogin_and_fresh_hold_give_a_held_again_player_another_hold`,
+  `a_disconnect_after_login_stops_arms_no_hold_and_the_world_stop_saves_it`,
   `a_kick_whose_leave_aborts_still_closes_with_its_reason`,
   `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`.
 - `save/queue.rs`: `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`.
@@ -1462,3 +1469,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   by a re-armed hold to one grace, so the `login/` guard is not needed. Test added:
   `a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost`. In-game: none
   added, a failing snapshot cannot be forced from the client.
+- [11-18-2026] (17:57:26) Review fixes on the held retry bound: the bound alone still let a hold
+  armed after `LoginService::stop` drained the holds (re-armed, or a fresh `Disconnect`) hold the
+  stop for up to two graces, past every shutdown budget, so the 17:43:05 line's "the `login/`
+  guard is not needed" was wrong. `LoginService::hold` now arms nothing once stopping and the
+  world's stop saves the player. The twice-aborted test pins the time to two graces from above
+  too. Tests added: `a_hold_armed_once_stop_began_does_not_delay_it`,
+  `a_disconnect_after_login_stops_arms_no_hold_and_the_world_stop_saves_it`,
+  `a_relogin_and_fresh_hold_give_a_held_again_player_another_hold`.
