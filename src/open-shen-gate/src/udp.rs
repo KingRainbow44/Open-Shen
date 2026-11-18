@@ -10,10 +10,11 @@ use open_shen_types::CloseReason;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
-use tokio::time::{MissedTickBehavior, interval};
+use tokio::time::{self, MissedTickBehavior, interval, sleep_until, timeout_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
+use crate::SESSION_DRAIN;
 use crate::metrics::{self as gate_metrics, KCP_REJECTIONS, SESSION_CLOSES};
 use crate::session::{DriverCmd, Flush, SessionInput};
 use crate::table::{SessionHandle, SessionLease, SessionTable};
@@ -59,35 +60,74 @@ impl UdpDriver {
         }
     }
 
-    /// On `draining`, refuses connects; on `stop`, closes every session with `ServerShutdown`.
+    /// On `draining`, refuses connects; on `stop`, runs out the drain, then closes the rest.
     pub async fn run(mut self, draining: CancellationToken, stop: CancellationToken) {
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut report = interval(REJECTIONS_INTERVAL);
         report.set_missed_tick_behavior(MissedTickBehavior::Skip);
-        let mut accepting = true;
+        let mut drain_deadline = None;
         loop {
             // Unbiased: a datagram flood must not starve the update tick or the session commands.
             tokio::select! {
                 () = stop.cancelled() => break,
-                () = draining.cancelled(), if accepting => {
+                () = draining.cancelled(), if drain_deadline.is_none() => {
                     self.kcp.set_accepting(Accepting::No);
-                    accepting = false;
+                    drain_deadline = Some(time::Instant::now() + SESSION_DRAIN);
                 }
-                received = self.socket.recv_from(&mut buffer) => match received {
-                    Ok((len, from)) => {
-                        self.kcp.handle_datagram(Instant::now(), from, &buffer[..len]);
-                    }
-                    Err(error) => receive_failed(&error),
-                },
+                received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
                 Some(command) = self.commands.recv() => self.apply(command),
                 _ = update.tick() => self.kcp.update(Instant::now()),
                 _ = report.tick() => self.report_rejections(),
             }
             self.drain();
         }
-        self.close_all();
+        let deadline = match drain_deadline {
+            Some(deadline) => deadline,
+            None if draining.is_cancelled() => time::Instant::now() + SESSION_DRAIN,
+            None => time::Instant::now(),
+        };
+        self.finish(deadline).await;
+    }
+
+    /// Applies every queued command, runs KCP until no session is left or `deadline`, then closes.
+    async fn finish(&mut self, deadline: time::Instant) {
+        self.kcp.set_accepting(Accepting::No);
+        while let Ok(command) = self.commands.try_recv() {
+            self.apply(command);
+        }
+        let mut buffer = vec![0; RECV_BUFFER];
+        let mut update = interval(UPDATE_INTERVAL);
+        update.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            self.poll_events();
+            self.transmit_until(deadline).await;
+            if self.kcp.is_empty() {
+                return;
+            }
+            tokio::select! {
+                () = sleep_until(deadline) => break,
+                received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
+                Some(command) = self.commands.recv() => self.apply(command),
+                _ = update.tick() => self.kcp.update(Instant::now()),
+            }
+        }
+        let convs: Vec<Conv> = self.convs.keys().copied().collect();
+        for conv in convs {
+            self.kcp.close(conv, CloseReason::ServerShutdown);
+        }
+        self.poll_events();
+        self.transmit_until(deadline).await;
+    }
+
+    fn receive(&mut self, received: io::Result<(usize, SocketAddr)>, buffer: &[u8]) {
+        match received {
+            Ok((len, from)) => self
+                .kcp
+                .handle_datagram(Instant::now(), from, &buffer[..len]),
+            Err(error) => receive_failed(&error),
+        }
     }
 
     fn apply(&mut self, command: DriverCmd) {
@@ -124,6 +164,11 @@ impl UdpDriver {
     }
 
     fn drain(&mut self) {
+        self.poll_events();
+        self.transmit();
+    }
+
+    fn poll_events(&mut self) {
         while let Some(event) = self.kcp.poll_event() {
             match event {
                 KcpEvent::Connected { conv, peer } => self.connected(conv, peer),
@@ -131,19 +176,34 @@ impl UdpDriver {
                 KcpEvent::Closed { conv, cause } => self.closed(conv, cause),
             }
         }
-        self.transmit();
     }
 
     fn transmit(&mut self) {
-        static FAILED: Throttle = Throttle::new();
         while let Some(transmit) = self.kcp.poll_transmit() {
             match self.socket.try_send_to(&transmit.payload, transmit.to) {
                 Ok(_) => {}
-                // KCP retransmits whatever the socket buffer had no room for.
+                // KCP resends a lost segment, never a lost disconnect: that client idles out.
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                Err(error) => {
-                    if let Some(count) = FAILED.hit() {
-                        debug!("send to {} failed ({count} so far): {error}", transmit.to);
+                Err(error) => send_failed(transmit.to, &error),
+            }
+        }
+    }
+
+    /// `transmit`, but a full socket buffer is waited out until `deadline`.
+    async fn transmit_until(&mut self, deadline: time::Instant) {
+        while let Some(transmit) = self.kcp.poll_transmit() {
+            loop {
+                match self.socket.try_send_to(&transmit.payload, transmit.to) {
+                    Ok(_) => break,
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        let writable = timeout_at(deadline, self.socket.writable()).await;
+                        if !matches!(writable, Ok(Ok(()))) {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        send_failed(transmit.to, &error);
+                        break;
                     }
                 }
             }
@@ -207,21 +267,19 @@ impl UdpDriver {
             counter!(KCP_REJECTIONS, "reason" => reason).absolute(count);
         }
     }
-
-    fn close_all(&mut self) {
-        self.kcp.set_accepting(Accepting::No);
-        let convs: Vec<Conv> = self.convs.keys().copied().collect();
-        for conv in convs {
-            self.kcp.close(conv, CloseReason::ServerShutdown);
-        }
-        self.drain();
-    }
 }
 
 fn receive_failed(error: &io::Error) {
     static FAILED: Throttle = Throttle::new();
     if let Some(count) = FAILED.hit() {
         warn!("udp receive failed ({count} so far): {error}");
+    }
+}
+
+fn send_failed(to: SocketAddr, error: &io::Error) {
+    static FAILED: Throttle = Throttle::new();
+    if let Some(count) = FAILED.hit() {
+        debug!("send to {to} failed ({count} so far): {error}");
     }
 }
 
@@ -394,6 +452,32 @@ mod tests {
             self.push().await;
         }
 
+        /// Reads and acks until the gate's disconnect frame, then returns its code.
+        async fn until_disconnect(&mut self) -> u32 {
+            let mut buffer = [0; RECV_BUFFER];
+            loop {
+                let (len, _) = timeout(WAIT, self.socket.recv_from(&mut buffer))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                if let Ok(frame) = <&[u8; HANDSHAKE_LEN]>::try_from(&buffer[..len]) {
+                    if let Some(Handshake::Disconnect { code, .. }) = Handshake::decode(frame) {
+                        return code;
+                    }
+                    continue;
+                }
+                let _ = self.kcp.input(&buffer[..len]);
+                self.kcp.flush().unwrap();
+                self.push().await;
+            }
+        }
+
+        fn received(&mut self) -> Vec<u8> {
+            let mut buffer = [0; RECV_BUFFER];
+            let len = self.kcp.recv(&mut buffer).unwrap();
+            buffer[..len].to_vec()
+        }
+
         async fn disconnect(&self) {
             let frame = Handshake::Disconnect {
                 conv: self.conv,
@@ -551,8 +635,15 @@ mod tests {
         driver.drain();
     }
 
-    #[tokio::test]
-    async fn a_session_close_racing_a_datagram_keeps_its_own_reason() {
+    struct Idle {
+        driver: UdpDriver,
+        commands: mpsc::Sender<DriverCmd>,
+        accepted: mpsc::UnboundedReceiver<NewSession>,
+        address: SocketAddr,
+    }
+
+    /// A driver whose loop the test runs by hand.
+    async fn idle_driver() -> Idle {
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let address = socket.local_addr().unwrap();
         let kcp = KcpServer::new(
@@ -561,9 +652,81 @@ mod tests {
             StdRng::seed_from_u64(1),
         );
         let (commands, receiver) = mpsc::channel(64);
-        let (sender, mut accepted) = mpsc::unbounded_channel();
+        let (sender, accepted) = mpsc::unbounded_channel();
         let table = Arc::new(SessionTable::default());
-        let mut driver = UdpDriver::new(socket, kcp, table, receiver, sender);
+        let driver = UdpDriver::new(socket, kcp, table, receiver, sender);
+        Idle {
+            driver,
+            commands,
+            accepted,
+            address,
+        }
+    }
+
+    #[tokio::test]
+    async fn stopping_applies_every_queued_command_first() {
+        let Idle {
+            mut driver,
+            commands,
+            mut accepted,
+            address,
+        } = idle_driver().await;
+        let connecting = tokio::spawn(Client::connect(address));
+        receive_one(&mut driver).await;
+        let mut client = connecting.await.unwrap();
+        let conv = accepted.try_recv().unwrap().handle.conv;
+        driver.kcp.update(Instant::now());
+        let last = DriverCmd::Send {
+            conv,
+            message: b"last words".to_vec(),
+            flush: Flush::NextTick,
+        };
+        commands.send(last).await.unwrap();
+        let reason = CloseReason::LoginUnfinished;
+        commands
+            .send(DriverCmd::Close { conv, reason })
+            .await
+            .unwrap();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        driver.run(CancellationToken::new(), stop).await;
+        assert_eq!(client.until_disconnect().await, reason.code());
+        assert_eq!(client.received(), b"last words");
+    }
+
+    #[tokio::test]
+    async fn a_lingering_close_ends_with_its_own_reason_while_draining() {
+        let mut gate = Gate::start().await;
+        let mut client = Client::connect(gate.address).await;
+        let conv = gate.next_session().await.handle.conv;
+        let refusal = DriverCmd::Send {
+            conv,
+            message: b"refused".to_vec(),
+            flush: Flush::Now,
+        };
+        gate.commands.send(refusal).await.unwrap();
+        let close = DriverCmd::CloseAfterFlush {
+            conv,
+            reason: CloseReason::LoginUnfinished,
+            deadline: Instant::now() + Duration::from_secs(3),
+        };
+        gate.commands.send(close).await.unwrap();
+        gate.draining.cancel();
+        gate.stop.cancel();
+        let code = client.until_disconnect().await;
+        assert_eq!(code, CloseReason::LoginUnfinished.code());
+        assert_eq!(client.received(), b"refused");
+        timeout(WAIT, gate.task).await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_session_close_racing_a_datagram_keeps_its_own_reason() {
+        let Idle {
+            mut driver,
+            commands,
+            mut accepted,
+            address,
+        } = idle_driver().await;
         let connecting = tokio::spawn(Client::connect(address));
         receive_one(&mut driver).await;
         let mut client = connecting.await.unwrap();

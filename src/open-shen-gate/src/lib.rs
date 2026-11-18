@@ -32,7 +32,7 @@ use crate::udp::{NewSession, UdpDriver};
 
 /// Session tasks wait on it with an awaited send, so a full channel blocks only the sender.
 const DRIVER_CAPACITY: usize = 8192;
-const SESSION_DRAIN: Duration = Duration::from_secs(5);
+pub(crate) const SESSION_DRAIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum GateError {
