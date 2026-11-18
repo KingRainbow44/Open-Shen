@@ -58,8 +58,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
-- `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals and failure replies to
-  `ACCOUNT_VEIRFY_ERROR`, dbgate's deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to
+- `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals, failure and unreadable
+  replies to `ACCOUNT_VEIRFY_ERROR`, which broker errors are retried, dbgate's deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to
   `PlayerLoginRsp` retcodes, KCP close causes to the reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence

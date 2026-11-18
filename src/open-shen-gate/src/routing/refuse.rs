@@ -21,9 +21,21 @@ pub(crate) fn uid_refusal(dbgate: Retcode) -> Retcode {
     }
 }
 
-/// Only sdk's own failure reply refuses; `None` means sdk was not reached and is asked again.
+/// `None` when sdk was not reached and is asked again; an error every retry would repeat refuses.
 pub(crate) fn sdk_failure(error: &BrokerError) -> Option<Retcode> {
-    matches!(error, BrokerError::Remote { .. }).then_some(Retcode::ACCOUNT_VEIRFY_ERROR)
+    match error {
+        BrokerError::NoResponders { .. }
+        | BrokerError::Timeout { .. }
+        | BrokerError::Closed
+        | BrokerError::Connect(_)
+        | BrokerError::Backend(_) => None,
+        BrokerError::Remote { .. } | BrokerError::Decode { .. } | BrokerError::Envelope { .. } => {
+            Some(Retcode::ACCOUNT_VEIRFY_ERROR)
+        }
+        BrokerError::PayloadTooLarge { .. }
+        | BrokerError::Subject(_)
+        | BrokerError::InProcessNeedsBus => Some(Retcode::FAIL),
+    }
 }
 
 /// The `PlayerLoginRsp` retcode for a node outcome other than `GRANTED`.
@@ -68,7 +80,7 @@ pub(crate) fn retcode_label(retcode: Retcode) -> &'static str {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_transport::{FailStatus, Subject};
+    use open_shen_transport::{BackendError, EnvelopeError, FailStatus, Subject};
 
     use super::*;
 
@@ -115,14 +127,34 @@ mod tests {
     }
 
     #[test]
-    fn only_an_sdk_failure_reply_is_a_refusal() {
+    fn only_an_unreached_sdk_is_asked_again() {
         let subject = || Subject::parse("global.sdk.token.verify").unwrap();
-        let remote = BrokerError::Remote {
-            subject: subject(),
-            status: FailStatus::Internal,
-            error: "internal error".into(),
-        };
-        assert_eq!(sdk_failure(&remote), Some(Retcode::ACCOUNT_VEIRFY_ERROR));
+        let answered = [
+            BrokerError::Remote {
+                subject: subject(),
+                status: FailStatus::Internal,
+                error: "internal error".into(),
+            },
+            BrokerError::Envelope {
+                subject: subject(),
+                source: EnvelopeError::Truncated,
+            },
+        ];
+        for error in answered {
+            let refused = sdk_failure(&error);
+            assert_eq!(refused, Some(Retcode::ACCOUNT_VEIRFY_ERROR), "{error}");
+        }
+        let local = [
+            BrokerError::PayloadTooLarge {
+                subject: subject(),
+                size: 2,
+                limit: 1,
+            },
+            BrokerError::InProcessNeedsBus,
+        ];
+        for error in local {
+            assert_eq!(sdk_failure(&error), Some(Retcode::FAIL), "{error}");
+        }
         let unreached = [
             BrokerError::NoResponders { subject: subject() },
             BrokerError::Timeout {
@@ -130,6 +162,8 @@ mod tests {
                 timeout: Duration::from_secs(5),
             },
             BrokerError::Closed,
+            BrokerError::Connect("refused".into()),
+            BrokerError::Backend(BackendError::Closed),
         ];
         for error in unreached {
             assert_eq!(sdk_failure(&error), None, "{error}");
