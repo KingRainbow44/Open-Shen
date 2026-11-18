@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::Instant;
 
 use metrics::counter;
+use open_shen_crypto::XorPad;
 use open_shen_proto::game::PacketHead;
 use open_shen_proto::{CmdId, Message, Packet, Version};
-use open_shen_types::{ClientSeq, UnixMillis};
+use open_shen_types::{ClientSeq, CloseReason, UnixMillis};
 use tracing::{debug, warn};
 
 use crate::metrics::{self as gate_metrics, Direction, DropReason, RAW_INVOKE_DROPPED};
@@ -13,19 +15,19 @@ use crate::session::frame::write_frame;
 use crate::session::{DriverCmd, Flush, SessionCore, SessionError};
 use crate::throttle::Throttle;
 
-/// Encodes base packets in this session's version, frames, seals and queues them on KCP.
+/// What routing's handlers write through: sync, queued on the session, sent once they return.
 pub(crate) struct Outbound<'s> {
-    session: &'s SessionCore,
+    session: &'s mut SessionCore,
 }
 
 impl<'s> Outbound<'s> {
-    pub fn new(session: &'s SessionCore) -> Self {
+    pub fn new(session: &'s mut SessionCore) -> Self {
         Self { session }
     }
 
     /// A packet the session's version lacks is dropped with a `warn!`, never an error.
-    pub async fn send(
-        &self,
+    pub fn send(
+        &mut self,
         packet: &Packet,
         client_seq: ClientSeq,
         flush: Flush,
@@ -52,13 +54,13 @@ impl<'s> Outbound<'s> {
             let (cmd_id, len) = (cmd_id.0, body.len());
             debug!(dir, kind = ?kind, cmd_id, len, body = packet.to_json(), "server packet");
         }
-        self.queue(version, cmd_id, &body, client_seq, flush, key)
-            .await
+        self.queue(version, cmd_id, &body, client_seq, flush, key);
+        Ok(())
     }
 
     /// Queues a body another task already encoded for this session's version (fan-out).
-    pub async fn send_encoded(
-        &self,
+    pub fn send_encoded(
+        &mut self,
         cmd_id: CmdId,
         body: &[u8],
         client_seq: ClientSeq,
@@ -70,15 +72,25 @@ impl<'s> Outbound<'s> {
             let (cmd_id, len) = (cmd_id.0, body.len());
             debug!(dir, cmd_id, len, "server packet, encoded elsewhere");
         }
-        self.queue(
-            version,
-            cmd_id,
-            body,
-            client_seq,
-            flush,
-            OutboundKey::Current,
-        )
-        .await
+        let key = OutboundKey::Current;
+        self.queue(version, cmd_id, body, client_seq, flush, key);
+        Ok(())
+    }
+
+    /// Stages the session pad; frames queued before this still go out under the region pad.
+    pub fn switch_to_session(&mut self, pad: XorPad) {
+        self.session.cipher.switch_to_session(pad);
+    }
+
+    /// Closes once everything queued so far is acked, or at `deadline`.
+    pub fn close_after_flush(&mut self, reason: CloseReason, deadline: Instant) {
+        let conv = self.session.handle.conv;
+        let command = DriverCmd::CloseAfterFlush {
+            conv,
+            reason,
+            deadline,
+        };
+        self.session.queued.push(command);
     }
 
     fn version(&self) -> Result<Version, SessionError> {
@@ -90,28 +102,24 @@ impl<'s> Outbound<'s> {
             .ok_or(SessionError::NoVersion)
     }
 
-    async fn queue(
-        &self,
+    fn queue(
+        &mut self,
         version: Version,
         cmd_id: CmdId,
         body: &[u8],
         client_seq: ClientSeq,
         flush: Flush,
         key: OutboundKey,
-    ) -> Result<(), SessionError> {
+    ) {
         let message = seal_frame(&self.session.cipher, cmd_id, body, client_seq, key);
         gate_metrics::count_frame(Direction::Outbound, version.name());
+        let conv = self.session.handle.conv;
         let command = DriverCmd::Send {
-            conv: self.session.handle.conv,
+            conv,
             message,
             flush,
         };
-        self.session
-            .shared
-            .driver
-            .send(command)
-            .await
-            .map_err(|_| SessionError::DriverGone)
+        self.session.queued.push(command);
     }
 }
 
@@ -189,6 +197,7 @@ mod tests {
     use super::*;
     use crate::config::LimitsConfig;
     use crate::session::DriverCmd;
+    use crate::session::cipher::InboundKey;
     use crate::session::testing::{core, region_pad, shared};
 
     fn detected() -> (SessionCore, mpsc::Receiver<DriverCmd>) {
@@ -218,33 +227,32 @@ mod tests {
 
     #[tokio::test]
     async fn packet_missing_from_the_receivers_version_is_dropped() {
-        let (core, mut commands) = detected();
+        let (mut core, mut commands) = detected();
         let missing = MessageKind::ALL
             .iter()
             .copied()
             .find(|kind| Version::V72.cmd_id(*kind).is_none())
             .unwrap();
         let packet = Packet::decode_base(missing, &[]).unwrap();
-        let outbound = Outbound::new(&core);
-        outbound
+        Outbound::new(&mut core)
             .send(&packet, ClientSeq(1), Flush::Now, OutboundKey::Current)
-            .await
             .unwrap();
+        core.flush_queued().await.unwrap();
         assert!(commands.try_recv().is_err());
     }
 
     #[tokio::test]
     async fn head_carries_the_client_seq_and_sent_ms() {
-        let (core, mut commands) = detected();
+        let (mut core, mut commands) = detected();
         let before = UnixMillis::now();
         let rsp = Packet::PingRsp(Box::new(PingRsp {
             seq: 4,
             ..Default::default()
         }));
-        Outbound::new(&core)
+        Outbound::new(&mut core)
             .send(&rsp, ClientSeq(12), Flush::Now, OutboundKey::Region)
-            .await
             .unwrap();
+        core.flush_queued().await.unwrap();
         let Ok(DriverCmd::Send {
             conv,
             mut message,
@@ -270,11 +278,11 @@ mod tests {
 
     #[tokio::test]
     async fn an_encoded_body_is_framed_under_the_current_key() {
-        let (core, mut commands) = detected();
-        Outbound::new(&core)
+        let (mut core, mut commands) = detected();
+        Outbound::new(&mut core)
             .send_encoded(CmdId(9), &[0x08, 0x01], ClientSeq(3), Flush::NextTick)
-            .await
             .unwrap();
+        core.flush_queued().await.unwrap();
         let Ok(DriverCmd::Send { mut message, .. }) = commands.try_recv() else {
             panic!("nothing queued");
         };
@@ -286,11 +294,68 @@ mod tests {
     #[tokio::test]
     async fn a_session_without_a_version_cannot_send() {
         let (shared, _commands) = shared(LimitsConfig::default());
-        let core = core(&shared);
-        let result = Outbound::new(&core)
-            .send_encoded(CmdId(9), &[], ClientSeq(3), Flush::Now)
-            .await;
+        let mut core = core(&shared);
+        let result = Outbound::new(&mut core).send_encoded(CmdId(9), &[], ClientSeq(3), Flush::Now);
         assert!(matches!(result, Err(SessionError::NoVersion)));
+    }
+
+    #[tokio::test]
+    async fn queued_commands_reach_the_driver_in_order_only_on_flush() {
+        let (mut core, mut commands) = detected();
+        let conv = core.handle.conv;
+        let deadline = Instant::now();
+        let mut outbound = Outbound::new(&mut core);
+        outbound
+            .send_encoded(CmdId(9), &[1], ClientSeq(1), Flush::Now)
+            .unwrap();
+        outbound.close_after_flush(CloseReason::ServerKick, deadline);
+        assert!(commands.try_recv().is_err());
+        core.flush_queued().await.unwrap();
+        assert!(matches!(commands.try_recv(), Ok(DriverCmd::Send { .. })));
+        let Ok(DriverCmd::CloseAfterFlush {
+            conv: closed,
+            reason,
+            deadline: at,
+        }) = commands.try_recv()
+        else {
+            panic!("no close after the frame");
+        };
+        assert_eq!(
+            (closed, reason, at),
+            (conv, CloseReason::ServerKick, deadline)
+        );
+        core.flush_queued().await.unwrap();
+        assert!(commands.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_frame_queued_before_the_switch_stays_on_the_region_pad() {
+        let (mut core, _commands) = detected();
+        let mut outbound = Outbound::new(&mut core);
+        outbound
+            .send_encoded(CmdId(9), &[1], ClientSeq(1), Flush::Now)
+            .unwrap();
+        outbound.switch_to_session(XorPad::from_bytes([7; 4096]));
+        assert_eq!(core.cipher.inbound(), InboundKey::Staged);
+        let Some(DriverCmd::Send { message, .. }) = core.queued.first() else {
+            panic!("nothing queued");
+        };
+        let mut message = message.clone();
+        let opened = Cipher::new(region_pad()).open(&mut message, &LimitsConfig::default());
+        assert!(opened.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_flush_after_the_udp_task_is_gone_reports_it() {
+        let (mut core, commands) = detected();
+        drop(commands);
+        Outbound::new(&mut core)
+            .send_encoded(CmdId(9), &[1], ClientSeq(1), Flush::Now)
+            .unwrap();
+        assert!(matches!(
+            core.flush_queued().await,
+            Err(SessionError::DriverGone)
+        ));
     }
 
     #[test]

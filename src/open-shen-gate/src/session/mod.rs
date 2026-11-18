@@ -102,6 +102,8 @@ pub(crate) struct SessionCore {
     pub cipher: Cipher,
     rate: RateWindow,
     bad_frames: u32,
+    /// Written by `Outbound`, sent by `flush_queued` once the handler that wrote it returns.
+    queued: Vec<DriverCmd>,
 }
 
 impl SessionCore {
@@ -114,7 +116,20 @@ impl SessionCore {
             cipher,
             rate,
             bad_frames: 0,
+            queued: Vec::new(),
         }
+    }
+
+    /// Sends what `Outbound` queued, in order; a full driver channel blocks only this session.
+    pub async fn flush_queued(&mut self) -> Result<(), SessionError> {
+        for command in std::mem::take(&mut self.queued) {
+            self.shared
+                .driver
+                .send(command)
+                .await
+                .map_err(|_| SessionError::DriverGone)?;
+        }
+        Ok(())
     }
 }
 
@@ -153,6 +168,7 @@ impl SessionTask {
                 }
                 Ending::Transport(cause) => debug!("closed by KCP: {cause:?}"),
                 Ending::Gone => debug!("closed by KCP with a full inbox"),
+                Ending::DriverGone => debug!("udp task is gone"),
             }
         }
         .instrument(span)
@@ -177,7 +193,11 @@ impl SessionTask {
                 }
                 input = self.inbox.recv() => match input {
                     Some(SessionInput::Client(message)) => {
-                        if let Some(reason) = self.on_client(message, undetected) {
+                        let closing = self.on_client(message, undetected);
+                        if self.core.flush_queued().await.is_err() {
+                            return Ending::DriverGone;
+                        }
+                        if let Some(reason) = closing {
                             return Ending::Close(reason);
                         }
                     }
@@ -204,7 +224,7 @@ impl SessionTask {
         None
     }
 
-    /// Where routing takes over each decoded packet; until it does, nothing can use them.
+    /// Where routing takes each decoded packet, replying through `Outbound`; nothing does yet.
     fn hand_off(&mut self, packet: Packet, client_seq: ClientSeq) {
         debug!(
             "no routing for {:?} (client seq {}), dropped",
@@ -220,6 +240,7 @@ enum Ending {
     Transport(CloseCause),
     /// KCP closed the conv but the inbox was too full to carry the cause.
     Gone,
+    DriverGone,
 }
 
 #[cfg(test)]
