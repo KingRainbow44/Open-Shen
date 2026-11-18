@@ -21,7 +21,6 @@ x-health: &health
     timeout: 5s
     retries: 3
     start_period: 30s
-    start_interval: 2s
 
 x-after-node: &after-node
     node: { condition: service_healthy }
