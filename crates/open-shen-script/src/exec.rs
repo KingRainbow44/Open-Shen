@@ -17,7 +17,7 @@ const MAX_PARAMS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
-    /// `ExecuteGroupLua`: any loaded group (official `Scene::findGroup`).
+    /// `ExecuteGroupLua`: a loaded group only; official `Scene::findGroup` loads one first.
     Loaded,
     /// `ExecuteActiveGroupLua`: official `getActiveGroup`.
     Active,
@@ -257,9 +257,21 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
     }
 
     #[test]
-    fn execute_group_lua_on_an_unloaded_group_returns_minus_one() {
+    fn execute_group_lua_on_a_missing_group_returns_minus_one() {
         let (mut harness, ..) =
             run("Record(context, ScriptLib.ExecuteGroupLua(context, 9, 'Sum', { 1, 2 }))");
+        assert_eq!(harness.log(), ["7 -1"]);
+    }
+
+    /// Official `findGroup` would load group 9 here and return 3.
+    #[test]
+    fn execute_group_lua_does_not_load_a_registered_group() {
+        let caller =
+            caller("Record(context, ScriptLib.ExecuteGroupLua(context, 9, 'Sum', { 1, 2 }))");
+        let target = group_script(&[], &[], TARGET);
+        let mut harness = Harness::new(&[(7, &caller), (9, &target)]);
+        let seven = harness.load(7);
+        harness.notify(seven);
         assert_eq!(harness.log(), ["7 -1"]);
     }
 
