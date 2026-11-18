@@ -350,7 +350,8 @@ rest) refuses it with the currency's own code, as official `checkAddVirtualItem`
 (`Currency::exceed_limit`: `HCOIN_EXCEED_LIMIT` 626, `SCOIN_EXCEED_LIMIT` 627,
 `MCOIN_EXCEED_LIMIT` 656, `HOME_COIN_EXCEED_LIMIT` 9724, `RESIN_EXCEED_LIMIT` 661,
 `LEGENDARY_KEY_EXCEED_LIMIT` 8002, and the 7.2 `GCG_COIN_EXCEED_LIMIT` 12101 for the card game
-coin, which 3.4 lacks). An id with no item row, Genesis (203) and home exp (121) are `FAIL`, as
+coin, which 3.4 lacks); any other sum past the `u32` range refuses it with `ITEM_EXCEED_LIMIT`.
+An id with no item row, Genesis (203) and home exp (121) are `FAIL`, as
 official `checkAddItemBatch` ("findItemConfig failed") and `checkAddVirtualItem` answer -1; until
 017's material, furniture and reliquary rows exist, those items classify as unknown, so a batch
 holding one is refused (a reward is mailed) rather than paid for and lost.
@@ -1061,3 +1062,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   mailed whole. `ItemsLost` lists what `pay` took. `grant` returns nothing for an entity with no
   `PlayerUid`. `grant_equipment` records the initial weapon in `ItemHistory`. Not built: the
   Legendary Key limit, whose 7.2 value is not recovered (open question).
+- [11-18-2026] (16:18:39) Review fixes: `check_grant` refuses any non-currency sum past `u32`
+  with `ITEM_EXCEED_LIMIT`, so `grant_or_mail` mails it whole instead of losing the excess. The
+  grant in-game checks name a drop of only Mora and a weapon, with a control step, since a
+  material is refused until 017's rows land.
