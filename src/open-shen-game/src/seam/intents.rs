@@ -1,7 +1,7 @@
 //! Intent executors: one per intent a logic crate pushes across the seam.
 
 use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
-use open_shen_player_core::basic::audit::{AuditKind, ContentAudits};
+use open_shen_player_core::basic::audit::{AuditKind, AuditState, ContentAudits};
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::SubmitAudit;
 use open_shen_types::AccountId;
@@ -55,9 +55,12 @@ fn audit_request(
         AuditKind::Nickname => AuditKind::Signature,
         AuditKind::Signature => AuditKind::Nickname,
     };
+    // Official `getAuditSignature`: only a text still waiting, never a rejected one.
     let other_pending = world
         .get::<ContentAudits>(player)
-        .map(|audits| audits.get(other).content.clone())
+        .map(|audits| audits.get(other))
+        .filter(|audit| audit.state == AuditState::Waiting)
+        .map(|audit| audit.content.clone())
         .unwrap_or_default();
     Some(AuditRequest {
         queue: Queue::of(intent.kind),
@@ -86,7 +89,7 @@ mod tests {
 
     const UID: Uid = Uid(10001);
 
-    fn world_with_player() -> World {
+    fn world_with_player(other_state: AuditState) -> World {
         let mut world = World::new();
         world.init_resource::<PlayerIndex>();
         let player = spawn_player(&mut world, UID).unwrap();
@@ -98,6 +101,7 @@ mod tests {
         let audits = ContentAudits {
             signature: ContentAudit {
                 content: "hello".to_owned(),
+                state: other_state,
                 ..ContentAudit::default()
             },
             ..ContentAudits::default()
@@ -125,7 +129,7 @@ mod tests {
 
     #[test]
     fn an_audit_request_carries_the_profile_and_the_other_pending_text() {
-        let world = world_with_player();
+        let world = world_with_player(AuditState::Waiting);
         let request = audit_request(&world, intent(UID), &callout()).unwrap();
         let expected = AuditRequest {
             queue: Queue::Nickname,
@@ -143,8 +147,15 @@ mod tests {
     }
 
     #[test]
+    fn a_rejected_other_text_is_not_sent_as_pending() {
+        let world = world_with_player(AuditState::Failed);
+        let request = audit_request(&world, intent(UID), &callout()).unwrap();
+        assert_eq!(request.other_pending, "");
+    }
+
+    #[test]
     fn an_audit_for_a_player_outside_this_world_is_dropped() {
-        let world = world_with_player();
+        let world = world_with_player(AuditState::Waiting);
         assert_eq!(audit_request(&world, intent(Uid(20)), &callout()), None);
     }
 }
