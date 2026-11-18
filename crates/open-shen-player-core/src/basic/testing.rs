@@ -6,7 +6,7 @@ use open_shen_proto::Packet;
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ClientSeq, Uid, UnixMillis};
 
-use super::profile::NameLimits;
+use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::event::{PlayerEvent, PlayerEventKind};
@@ -87,6 +87,7 @@ impl Harness {
             world.insert_resource(ResinRules::default());
             world.insert_resource(NameLimits::default());
             world.insert_resource(StaminaRules::default());
+            world.insert_resource(DefaultNameCard::default());
         });
         Self {
             registry,
@@ -94,6 +95,14 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         }
+    }
+
+    /// Runs the `Login` hooks and settles, then drops what they sent.
+    pub fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
     }
 
     pub fn settle(&mut self) {

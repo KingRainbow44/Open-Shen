@@ -48,9 +48,14 @@ pub struct NameLimits {
     pub max_digits: usize,
 }
 
+/// `CONST_VALUE_DEFAULT_NAME_CARD_ID`, unlocked and worn at login as official `onLogin` does.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DefaultNameCard(pub ItemId);
+
 /// Grasscutter's limit; the 7.2 data has no constant for it.
 const SIGNATURE_MAX_CHARS: usize = 50;
 const NICKNAME_MAX_LENGTH: &str = "CONST_VALUE_NICKNAME_MAX_LENGTH";
+const DEFAULT_NAME_CARD_ID: &str = "CONST_VALUE_DEFAULT_NAME_CARD_ID";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ProfileError {
@@ -85,6 +90,18 @@ impl NameLimits {
             max_chars: consts.u32_at(NICKNAME_MAX_LENGTH, 0)? as usize,
             max_digits: consts.u32_at(NICKNAME_MAX_LENGTH, 1)? as usize,
         })
+    }
+}
+
+impl Default for DefaultNameCard {
+    fn default() -> Self {
+        Self(ItemId(210_001))
+    }
+}
+
+impl DefaultNameCard {
+    pub fn from_consts(consts: &ConstValues) -> Option<Self> {
+        consts.u32(DEFAULT_NAME_CARD_ID).map(|id| Self(ItemId(id)))
     }
 }
 
@@ -192,6 +209,22 @@ pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId) {
             ..Default::default()
         },
     );
+}
+
+/// Silent, as official: the login burst carries the card list.
+pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
+    let DefaultNameCard(card) = *world.resource::<DefaultNameCard>();
+    let Some(mut profile) = world.get_mut::<Profile>(player) else {
+        return;
+    };
+    if profile.name_cards.contains(&card) && profile.name_card != ItemId(0) {
+        return;
+    }
+    profile.name_cards.insert(card);
+    if profile.name_card == ItemId(0) {
+        profile.name_card = card;
+    }
+    rebuild_shared(world, player);
 }
 
 pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePictureId) {
@@ -384,6 +417,7 @@ fn on_get_all_name_cards(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::Birthday as BirthdayMessage;
+    use open_shen_resources::ConstValueRow;
 
     use super::*;
     use crate::basic::testing::Harness;
@@ -512,6 +546,48 @@ mod tests {
         assert_eq!(second.retcode, Retcode::BIRTHDAY_CANNOT_BE_SET_TWICE.0);
         let profile = harness.world.get::<Profile>(harness.player).unwrap();
         assert_eq!(profile.birthday, Birthday::new(9, 28).ok());
+    }
+
+    #[test]
+    fn login_unlocks_and_wears_the_default_name_card() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.login();
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert!(profile.name_cards.contains(&ItemId(210_001)));
+        assert_eq!(profile.name_card, ItemId(210_001));
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        assert_eq!(card.name_card_id, 210_001);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn login_keeps_a_worn_name_card() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut profile = harness.world.get_mut::<Profile>(player).unwrap();
+        profile.name_card = ItemId(210_002);
+        profile.name_cards.insert(ItemId(210_002));
+        harness.login();
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert_eq!(profile.name_card, ItemId(210_002));
+        assert!(profile.name_cards.contains(&ItemId(210_001)));
+    }
+
+    // Not needless: 017 rows gain fields on another branch.
+    #[allow(clippy::needless_update)]
+    #[test]
+    fn the_default_name_card_is_read_from_the_7_2_const_values() {
+        let row = ConstValueRow {
+            name: DEFAULT_NAME_CARD_ID.to_owned(),
+            value: vec!["210001".to_owned()],
+            ..Default::default()
+        };
+        let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
+        assert_eq!(
+            DefaultNameCard::from_consts(&consts),
+            Some(DefaultNameCard::default())
+        );
     }
 
     #[test]

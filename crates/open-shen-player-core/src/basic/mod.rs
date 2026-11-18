@@ -26,7 +26,7 @@ pub use props::{add_stamina_limit, all_props, is_open, level, prop, set_prop};
 use audit::AuditRules;
 use cond::{CondKind, CondTable};
 use daily::DailyRules;
-use profile::{NameLimits, Profile};
+use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
 use resin::ResinRules;
 
@@ -70,18 +70,21 @@ fn init_world(world: &mut World, _: &WorldInit) {
     if !world.contains_resource::<ResinRules>()
         || !world.contains_resource::<NameLimits>()
         || !world.contains_resource::<StaminaRules>()
+        || !world.contains_resource::<DefaultNameCard>()
     {
         let data = world.resource::<GameData>().0.clone();
         let consts = &data.item().const_values;
         let resin = ResinRules::from_consts(consts);
         let names = NameLimits::from_consts(consts);
         let stamina = StaminaRules::from_consts(consts);
-        if resin.is_none() || names.is_none() || stamina.is_none() {
+        let name_card = DefaultNameCard::from_consts(consts);
+        if resin.is_none() || names.is_none() || stamina.is_none() || name_card.is_none() {
             warn!("the pack lacks a player const value; its 7.2 default fills in");
         }
         insert_missing(world, resin.unwrap_or_default());
         insert_missing(world, names.unwrap_or_default());
         insert_missing(world, stamina.unwrap_or_default());
+        insert_missing(world, name_card.unwrap_or_default());
     }
 }
 
@@ -105,4 +108,5 @@ fn on_spawned(world: &mut World, player: Entity) {
 fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);
+    profile::grant_default_name_card(world, player);
 }
