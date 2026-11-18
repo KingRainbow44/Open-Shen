@@ -378,7 +378,7 @@ pub(crate) mod testing {
         Identity::new(scope, kind, sid(id)).unwrap()
     }
 
-    /// Same server one incarnation up: two `Incarnation::random()` in one millisecond order randomly.
+    /// One incarnation up: two `Incarnation::random()` in one millisecond order randomly.
     pub(crate) fn restarted(identity: &Identity) -> Identity {
         let incarnation = Incarnation::new(identity.incarnation.get() + 1).unwrap();
         Identity {
