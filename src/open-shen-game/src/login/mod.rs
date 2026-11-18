@@ -1,5 +1,6 @@
 //! Login: the per-session driver, the online directory, node bookkeeping, kicks and ping.
 
+mod account;
 pub mod burst;
 mod driver;
 mod enter;
@@ -163,6 +164,7 @@ pub(crate) struct Opened {
 
 struct Attempt {
     uid: Uid,
+    account: AccountId,
     epoch: LoginEpoch,
     /// Set once node committed the login, which makes it the player's online epoch at node.
     committed: Arc<AtomicBool>,
@@ -303,6 +305,23 @@ impl LoginService {
         }
     }
 
+    /// Uids of `account` logging in or present here, each once.
+    pub(crate) fn uids_of(&self, account: AccountId) -> Vec<Uid> {
+        let mut uids: Vec<Uid> = lock(&self.attempts)
+            .iter()
+            .filter(|attempt| attempt.account == account)
+            .map(|attempt| attempt.uid)
+            .collect();
+        let entries = self.locator.entries();
+        let online = entries
+            .into_iter()
+            .filter(|(_, entry)| entry.account == account);
+        uids.extend(online.map(|(uid, _)| uid));
+        uids.sort_unstable();
+        uids.dedup();
+        uids
+    }
+
     /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
     pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
         let attempts = lock(&self.attempts);
@@ -348,6 +367,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
     let (frames, received) = mpsc::channel(LOGIN_FRAMES);
     let attempt = Attempt {
         uid: opened.uid,
+        account: opened.account,
         epoch,
         committed: Arc::default(),
         session: session.clone(),

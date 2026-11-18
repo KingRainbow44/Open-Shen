@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use open_shen_transport::catalogue::{game, node};
+use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
     Endpoint, KickPlayerNotify, LoginAbortNotify, PlayerPresence, PlayerStatus, PlayerStatusNotify,
     ReannounceReq, ReannounceRsp,
@@ -208,7 +208,7 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
     }
 }
 
-/// Presence plus the kick subscription; `stop` drains, unregisters and waits for both.
+/// Presence plus the kick and account change feeds; `stop` drains, unregisters and waits.
 pub struct PresenceTask {
     presence: Presence,
     load: watch::Sender<LoadReport>,
@@ -245,6 +245,8 @@ pub async fn start_presence(
     };
     let kicks = broker.topic_to(&game::PLAYER_KICK, broker.identity().id);
     let mut kicks = broker.subscribe(&kicks, Delivery::Fanout).await?;
+    let account_changes = broker.topic(&sdk::ACCOUNT_CHANGED);
+    let mut account_changes = broker.subscribe(&account_changes, Delivery::Fanout).await?;
     let endpoints = vec![Endpoint {
         name: TUNNEL_ENDPOINT.to_owned(),
         address: tunnel_endpoint,
@@ -258,6 +260,7 @@ pub async fn start_presence(
     let task = tokio::spawn(async move {
         let mut report = tokio::time::interval(heartbeat);
         report.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut account_feed = true;
         loop {
             tokio::select! {
                 biased;
@@ -271,6 +274,13 @@ pub async fn start_presence(
                     }
                 },
                 Some(kick) = kicks.next() => on_kick(&env, kick.message),
+                change = account_changes.next(), if account_feed => match change {
+                    Some(change) => super::account::on_account_changed(&env, change.message),
+                    None => {
+                        warn!("sdk's account change feed ended; banned accounts keep playing here");
+                        account_feed = false;
+                    }
+                },
                 _ = report.tick() => {
                     let current = env.login.load();
                     load_tx.send_modify(|report| report.load = Load { current, max: 0 });
