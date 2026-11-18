@@ -1153,3 +1153,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   which 054's `add_exp` would read (the brief named only the two exceed fields), and the item id
   list of the notify, which waits on 017's material rows. In-game check recorded unticked in
   `src/item/INDEX.md`; it needs a world pickup that calls `check_loose`.
+- [11-18-2026] (18:42:09) Review fixes (`feat/player-core-drain2`): the currency cap and `FAIL`
+  tests now run with a full weapon store, so they catch an exceed notify sent before either code;
+  `intent.rs` names `ActionReasonType` directly; 054 and 055 write the bare type where the code
+  keeps it; 022 and 030 list `[game] region_id` and `[game.player.bag] legendary_key_limit`.
