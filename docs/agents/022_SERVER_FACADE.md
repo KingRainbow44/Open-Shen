@@ -1287,3 +1287,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   pack is loaded; every other stage keeps 5 s (rule 5).
   `the_world_stage_waits_a_minute_for_the_games_ping` and
   `a_game_silent_for_a_minute_stops_the_start` were seen failing against the 5 s wait first.
+- [11-18-2026] (13:11:45) From `feat/game-seam-login`: `all_in_one::stock_game` calls
+  `open_shen_game::stock_registry()`, and the `game` feature pulls `open-shen-world-scene` and
+  `open-shen-player-core` as optional dependencies, as the feature list above says.

@@ -1229,3 +1229,18 @@ None.
   `the_audit_drain_gives_up_at_the_save_drain_deadline` in `lib.rs`; a logged transport or born
   reply failure leaves out the url; the born timeout test bounds the elapsed time on both sides;
   the `LeaveReason::Kick` doc names the world-scene kicks.
+- [11-18-2026] (13:11:45) Phase 2 (M1) on `feat/game-seam-login`. Built: `avatar.rs` registers
+  `InfoHooks::team_avatar`, filling `SceneTeamAvatar.avatar_info` from 056's `avatar_info` only in
+  multiplayer, as official `SceneTeamAvatar::toClient` does (test
+  `the_team_avatar_carries_avatar_info_only_in_multiplayer`); `born_action` now has its caller,
+  031's `login/born.rs`; 030's `preset.rs` presets `VisionTable` from 017's `VisionRows` through
+  `vision_table` (each row through `VisionLevel::from_name`, an unknown name refused as
+  `VisionError::UnknownLevel`, a missing level or zero width as 040's `AoiError`), and a bad or
+  missing overlay refuses the game's start (agent, after 040: the official server refuses to start
+  without its vision config); `SceneLayouts` come from 016's new `read_scene_meta_scripts`, so the
+  pack's other scripts are no longer read. Not built, each waiting on a plan not on main:
+  `WorldAvatarView` (056 has not added it, and world-combat does not exist, so nothing world-side
+  fills `AvatarInfo` yet); the `FieldAvatars` and `WorldFacts` writers (057 has neither); the
+  `SceneUnlockFacts` writer (057 emits no `SceneLocked`, `SceneUnlocked` or `ForceChanged`; the
+  login needs none, since the main scene is unlocked without facts); `TransferPlayer` with
+  `map_dest` and `map_reason` (nothing pushes it at M1); the rest of phase 1's list below.

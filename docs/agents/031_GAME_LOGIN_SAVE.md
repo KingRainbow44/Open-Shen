@@ -1141,7 +1141,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
   `HomeClaim`s as `AnnouncedHomeBody`s and the `ReannounceRsp` handling (kicks,
   `conflicting_homes` to 033).
-- [ ] `login/born.rs`: born and audit tests, then the handler.
+- [x] `login/born.rs`: born and audit tests, then the handler.
 - [ ] `login/ping.rs`: ping tests, then the handler, the timeout check on the cadence timer and
   the three ping checks behind `ping_checks`; port the security channel check from the official
   `SecurityUtils::verifySecurityChannelReportOnPingReq` (hk4e-sources
@@ -1328,3 +1328,32 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `FirstEnter` is gone, since `is_first_login_enter_scene` follows official `!old_token` (the
   first entry since the player was loaded). A `LoginEnterKind::Relogin` replaces an unfinished
   entry instead of answering `IN_TRANSFER`, so a rebind mid-loading starts a new handshake.
+- [11-18-2026] (13:11:45) Born data and the login scene entry built on `feat/game-seam-login`. Design as built:
+  `login/born.rs` holds `AwaitingBornData` and `on_set_born_data` (`on_notify`): no
+  `AwaitingBornData` and no avatar answers `FAIL`; 054's `check_born_data`; 054's `born_audit`, whose
+  `BornAudit` is `defer`red to 032's `born_action` on `RuntimeEnv::audits` and comes back through
+  `WorldHandle::run`, mapped with `born_verdict`; then `finish`: `set_born_data` (056's obtain and
+  057's `init_first_team` inside), remove `AwaitingBornData`, a deferred `save_now` in place of
+  `request_save`, `burst_and_enter(Fresh)`, `SetPlayerBornDataRsp`. `enter.rs` gains
+  `enter_or_await_born`, shared by `enter_world` (`LoginEnterKind::Fresh`) and `rebind`
+  (`Relogin`): a player whose roster is empty gets `DoSetPlayerBornDataNotify` and
+  `AwaitingBornData` instead of the burst, else `burst_and_enter` runs the ranked burst and 041's
+  `begin_login_enter(world, player, LoginEnter { kind })`. Deviations (agent): a refused scene
+  entry answers `PlayerLoginRsp` (or `SetPlayerBornDataRsp`) with 041's retcode and kicks the player
+  with `ServerKick` after the flush (official `Player::login` fails the login then); the born
+  handler is registered and the born check and scene entry run only when the registry holds
+  player-core and world-scene (`Registrar::has`, `Registry::plugins`), so test registries without
+  them log in as before; `LoginKind` still has no `Transfer`, so `enter_call` and `begin_arrival`
+  wait for 033's `Admission` and `Arrival`; the `MAIN_CHARACTER_*` constants are not added, since
+  054 checks the hero rows. Burst: 054 (100) and 056 (500) register themselves; 055's store notify
+  takes `RANK_ITEM` (400) through its own `login_notify` once player-core has it, with no game code.
+  Tests: `born_data_with_a_non_traveler_avatar_is_refused`,
+  `born_data_twice_is_refused_the_second_time`,
+  `born_data_sends_the_burst_and_the_scene_entry_before_its_response` (also the no-audit case
+  `born_data_without_an_audit_url_enters_at_once` names),
+  `an_audited_nickname_is_answered_after_the_audit_returns`,
+  `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
+  `a_new_player_without_avatars_gets_only_the_born_notify_and_the_response` and
+  `player_enter_scene_follows_the_burst`, against the stock registry over the resources crate's
+  `pack-minimal` fixture. In-game checks recorded unticked in `login/INDEX.md`; none run, so the
+  pause-cycle hold task stays open.

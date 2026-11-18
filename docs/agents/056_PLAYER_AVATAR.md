@@ -1036,3 +1036,7 @@ None.
   `base_props`, official `getMaxElemEnergy`) and `max_charge_num` (`skill_map.max_charge_count`);
   7.2 skill 10019 gives 80 and 1. The other 017 gaps the entry above lists (`qualityType`,
   `candSkillDepotIds`, the depot fields, `characterId` and `isDefault`) are in on the same branch.
+- [11-18-2026] (13:11:45) From 031 and 032 (`feat/game-seam-login`): `avatar::count` decides the born screen at
+  login; `avatar_info` fills `SceneTeamAvatar.avatar_info` through the seam's
+  `InfoHooks::team_avatar` in multiplayer. `WorldAvatarView` is still not built here, so the seam
+  registers none.
