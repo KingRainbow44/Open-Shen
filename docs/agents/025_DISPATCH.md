@@ -100,10 +100,9 @@ settings table (`023_SDK_ACCOUNTS`) and the operator's maintenance command (`035
 src/open-shen-dispatch/src/
   lib.rs          DispatchConfig, DispatchError, load_config, start, run
   main.rs         three lines (022)
-  config.rs       DispatchConfig, RegionConfig, HotfixConfig, KeyConfig
+  config.rs       DispatchConfig, RegionConfig, KeyConfig
   maintenance.rs  Maintenance: runtime windows from sdk's settings over the config's
   version.rs      ClientVersion
-  hotfix.rs       hotfix_for
   gates.rs        GateTable, GateEntry, GateAddress, Chosen
   gate_list.rs    one R.node.server.list poll per configured region
   region_list.rs  build_region_list
@@ -112,7 +111,12 @@ src/open-shen-dispatch/src/
   http.rs         routes
 crates/open-shen-transport/src/ticket.rs     GateTicket, TicketError
 crates/open-shen-transport/src/settings.rs   StopServerWindow, maintenance_key
+crates/open-shen-transport/src/hotfix.rs     HotfixConfig, ResVersionConfigToml, hotfix_for
 ```
+
+`HotfixConfig` lives in `open-shen-transport` beside `StopServerWindow` for the same reason: the
+game reads `[[dispatch.hotfix]]` too, for `PlayerLoginRsp`'s version fields (031), and a server
+never links another server (001).
 
 ### Config
 
@@ -201,7 +205,8 @@ pub struct StopServerWindow {
 /// `maintenance/<region>`, the setting key 023 stores the region's runtime window under.
 pub fn maintenance_key(region: &Region) -> String;
 
-/// The resource and data version fields of `RegionInfo` for one exact client version.
+// open-shen-transport/src/hotfix.rs
+/// The resource and version fields of `RegionInfo` and `PlayerLoginRsp` for one client version.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HotfixConfig {
@@ -561,9 +566,11 @@ pub enum TicketError {
   hotfix entry. Nothing is invented here.
 
 ```rust
-// src/hotfix.rs
+// open-shen-transport/src/hotfix.rs
 /// The exact version's entry or none; revisions without URLs stop the 7.2 client on `-9000`.
 pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig>;
+/// Dispatch's rule, without its parse: a game deployed alone loads entries dispatch never checked.
+pub fn check_hotfix(config: &[HotfixConfig]) -> Result<(), String>;
 ```
 
   In AstaPS's 7.0 hotfix file the revisions map to `ResVersionConfig.Version`,
@@ -783,6 +790,8 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [x] `version.rs` and `config.rs` with `load_config` validation, tests first.
 - [x] `hotfix.rs`: the built-in revision tests first, then `hotfix_for`.
 - [x] `hotfix.rs`: the built-in revisions removed after the 11-18 in-game run, tests first.
+- [x] `HotfixConfig`, `ResVersionConfigToml` and `hotfix_for` moved to `open-shen-transport`
+  (human, 031), dispatch's use unchanged.
 - [x] `gates.rs`: table tests first, then `GateTable`.
 - [ ] `maintenance.rs`: tests first, then `Maintenance` and its reload task (after 023's settings
   subjects).
@@ -950,3 +959,12 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   tests are renamed off "built-in". The hotfix in-game check is reworded and still unticked.
 - [11-18-2026] (17:02:42) From the 16:55:29 fix's review: the `hotfix_for` doc comment now states
   its contract (the exact version's entry or none) here and in the code.
+- [11-18-2026] (18:20:37) From 031 (human: "Build it: shared config home."): `HotfixConfig`,
+  `ResVersionConfigToml` and `hotfix_for` moved with their tests from `config.rs` and `hotfix.rs`
+  to `open-shen-transport/src/hotfix.rs`; dispatch imports them from there and behaves as before.
+  The game reads the same `[[dispatch.hotfix]]` entries and keys them by the gate ticket's
+  client version, the text dispatch keys them by. No test added, the move changes no behaviour.
+- [11-18-2026] (18:33:27) From 031: the duplicate hotfix version check moved to
+  `open-shen-transport`'s `check_hotfix`, which the game shares; dispatch keeps its parse check
+  and behaves as before. Covered by
+  `load_config_rejects_an_inverted_stop_window_and_bad_hotfix_versions`.

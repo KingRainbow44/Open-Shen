@@ -12,7 +12,7 @@ use open_shen_proto::game::PlayerLoginReq;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
-use open_shen_transport::{BrokerError, Context};
+use open_shen_transport::{BrokerError, Context, HotfixConfig};
 use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -86,6 +86,7 @@ pub(crate) struct Attempt {
     pub env: RuntimeEnv,
     pub session: SessionRef,
     pub opened: Opened,
+    pub hotfix: Option<HotfixConfig>,
     pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
     pub closed: CancellationToken,
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
@@ -133,6 +134,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         env,
         session,
         opened,
+        hotfix,
         mut frames,
         closed,
         reason,
@@ -199,6 +201,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         versions: SaveVersions::default(),
         from_wait: false,
         kick: kick.clone(),
+        hotfix: hotfix.clone(),
     };
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {

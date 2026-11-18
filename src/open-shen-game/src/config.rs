@@ -5,8 +5,8 @@ use std::time::Duration;
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_lua::VmLimits;
 use open_shen_resources::ResourcesConfig;
-use open_shen_transport::BrokerConfig;
 use open_shen_transport::tunnel::TunnelListenConfig;
+use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
@@ -21,6 +21,8 @@ pub struct GameConfig {
     pub resources: ResourcesConfig,
     /// `[broker] heartbeat_interval_ms`, for the game's presence with node.
     pub heartbeat_interval: Duration,
+    /// `[[dispatch.hotfix]]` of the same file, for `PlayerLoginRsp`'s version fields.
+    pub hotfix: Vec<HotfixConfig>,
 }
 
 /// The `[game]` table; only `[game.tunnel]` has no default, since its `listen` has none.
@@ -496,7 +498,21 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         game,
         resources,
         heartbeat_interval: Duration::from_millis(broker.heartbeat_interval_ms),
+        hotfix: read_hotfix(doc)?,
     })
+}
+
+fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
+    let hotfix = match doc.section("dispatch.hotfix") {
+        Err(ConfigError::MissingSection(_)) => Vec::new(),
+        read => read?,
+    };
+    check_hotfix(&hotfix).map_err(|detail| ConfigError::Invalid {
+        path: "dispatch".into(),
+        key: "hotfix",
+        detail,
+    })?;
+    Ok(hotfix)
 }
 
 /// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
@@ -569,6 +585,29 @@ mod tests {
         assert!(game.gcg.match_punish_secs.is_empty());
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
+    }
+
+    #[test]
+    fn the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file() {
+        assert!(load("").unwrap().hotfix.is_empty());
+        let dispatch_only = load("[dispatch]\npublic_url = \"x\"\n").unwrap();
+        assert!(dispatch_only.hotfix.is_empty());
+        let entry = "[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\nclient_data_version = 5\n\
+                     [dispatch.hotfix.res_version_config]\nversion = 6\n";
+        let hotfix = load(entry).unwrap().hotfix;
+        assert_eq!(hotfix.len(), 1);
+        assert_eq!(hotfix[0].version, "OSRELWin7.2.0");
+        assert_eq!(hotfix[0].client_data_version, 5);
+        assert_eq!(hotfix[0].res_version_config.as_ref().unwrap().version, 6);
+        let typo = load("[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\nclient_md5 = \"\"\n");
+        assert!(typo.is_err());
+    }
+
+    #[test]
+    fn the_game_refuses_an_empty_or_duplicate_hotfix_version() {
+        assert!(load("[[dispatch.hotfix]]\nversion = \"\"\n").is_err());
+        let entry = "[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\n";
+        assert!(load(&entry.repeat(2)).is_err());
     }
 
     #[test]

@@ -35,6 +35,9 @@ the `Broker` handle and its hub and in-process backends.
 - `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
   `Context`, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
+- `src/hotfix.rs`: `HotfixConfig` and `ResVersionConfigToml` (a `[[dispatch.hotfix]]` entry),
+  `hotfix_for`, the entry for the exact client version (no built-in revisions), and
+  `check_hotfix`, which refuses an empty or duplicate `version`.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
 - `src/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
   `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and

@@ -39,11 +39,19 @@ node bookkeeping, kicks, ping and the client language.
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
     relogin prompt and the second spawns where the first stood.
+- `hotfix.rs`: `with_versions`, `PlayerLoginRsp`'s version and resource fields from the session's
+  `[[dispatch.hotfix]]` entry, on a successful login only.
+  - [ ] **In-game:** with a `[[dispatch.hotfix]]` entry for the 7.2 client's version (its
+    `client_data_version` and `res_version_config` taken from what dispatch serves) and debug
+    logging, log in; the gate logs `version V72 detected by Ticket`, the game logs the client
+    version with `has a hotfix entry: true`, and the login enters the world and the avatar
+    spawns.
 - `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.
 - `load.rs`: `load`: the save-wait entry, else dbgate's `player.load` opened with `open_player`.
-- `mod.rs`: `LoginService`, `LoginEpoch`, `PlayerLocator`, `OnlineEntry`, `on_session_open`,
-  `on_frame`, `on_session_closed`, the reconnect hold timer (none armed once stopping), the
-  game's own `plugin`.
+- `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries), `LoginEpoch`,
+  `PlayerLocator`, `OnlineEntry`, `on_session_open` (picks the session's hotfix entry by the
+  ticket's client version), `on_frame`, `on_session_closed`, the reconnect hold timer (none
+  armed once stopping), the game's own `plugin`.
 - `node.rs`: Presence with node, the `player.kick` and `account.changed` subscriptions, player
   status publishes, re-announce on a node restart, the save event consumer.
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log

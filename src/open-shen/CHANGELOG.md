@@ -39,3 +39,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `shutdown_timeout_ms = 0` exits 2, and so does `--health`.
 - With a game planned, the all-in-one exits 2 on a `shutdown_timeout_ms` at or below the game's
   `save_drain_timeout_ms` plus 10 s; raise it above that.
+- `[[dispatch.hotfix]]` is also read by the game, for `PlayerLoginRsp`'s version fields, and the
+  game refuses to start on an unknown key or an empty or duplicate `version` there; a game
+  deployed apart from dispatch needs the same entries in its own file.

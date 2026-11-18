@@ -46,9 +46,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
     instead.
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
   overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
-  `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer
-  address, the login, then parked packets), `LoginAbortNotify` and the unreachable report on a
-  failed tunnel.
+  `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch, current peer
+  address and the ticket's client version, the login, then parked packets), `LoginAbortNotify`
+  and the unreachable report on a failed tunnel.
   - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
     `FAIL` and the client shows a prompt (record which), and logging in again after starting the
     game server works.
@@ -110,7 +110,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under
     the region Ec2b dispatch handed out.
 - `src/session/detect.rs`: `detect_version`: the first frame under each candidate version, the
-  signed ticket verified for this region, the cmd id fallback.
+  signed ticket verified for this region (its client version text kept), the cmd id fallback.
   - [x] **In-game:** log in fresh with the 7.2 client; the gate log shows `V72` detected by
     `Ticket` (by `CmdId` while the client sends no ticket).
 - `src/session/frame.rs`: The client frame codec (`0x4567`, cmd id, head and body lengths,
@@ -142,7 +142,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   read.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
   entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
-  uid, account, KCP token, routed game).
+  the ticket's client version, uid, account, KCP token, routed game).
 - `src/throttle.rs`: `Throttle`, the power-of-two gate for hot-path log lines.
 - `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks with their KCP
   token, peer address moves, full inbox closes, `DriverCmd`s, rejection counters, connects

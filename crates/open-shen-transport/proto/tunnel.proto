@@ -36,6 +36,7 @@ message TunnelSessionOpen {
   fixed64 login_epoch = 3;           // from node.login.begin
   bytes client_ip = 4;               // 4 or 16 bytes
   TransferTarget transfer = 5;       // unset for a fresh login
+  string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one
 }
 
 message TransferTarget {

@@ -102,7 +102,7 @@ impl GameServer {
             directory: Arc::new(WorldDirectory::new()),
             sessions: Arc::new(SessionTable::new()),
             broker: broker.clone(),
-            login: Arc::new(LoginService::new(login_save)),
+            login: Arc::new(LoginService::new(login_save, config.hotfix)),
             saves,
             preset,
             http: seam::audit::http_client()?,

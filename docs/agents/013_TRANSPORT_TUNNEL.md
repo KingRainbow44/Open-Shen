@@ -285,6 +285,7 @@ message TunnelSessionOpen {
   fixed64 login_epoch = 3;           // from node.login.begin (028)
   bytes client_ip = 4;               // 4 or 16 bytes
   TransferTarget transfer = 5;       // unset for a fresh login
+  string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one (031)
 }
 message TransferTarget {
   oneof target {
@@ -796,3 +797,6 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   not when the game takes the `Tunnel`; past the cap a dialer is closed at once and counted in
   `tunnel_handshakes_refused_total` (agent, open question 1); an `advertise` on port 0 is refused
   at load; the default cap is `DEFAULT_MAX_HANDSHAKES`.
+- [11-18-2026] (18:20:37) From 031: `TunnelSessionOpen.client_version = 6`, the verified gate
+  ticket's client version text, empty for a session detected by cmd id; the game picks its
+  `[[dispatch.hotfix]]` entry by it. Schema lock blessed.

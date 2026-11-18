@@ -80,7 +80,7 @@ pub(crate) fn env_on(
         directory: Arc::new(WorldDirectory::new()),
         sessions: Arc::new(SessionTable::new()),
         broker,
-        login: Arc::new(LoginService::new(login_save)),
+        login: Arc::new(LoginService::new(login_save, Vec::new())),
         saves,
         preset: Arc::default(),
         http: crate::seam::audit::http_client().unwrap(),

@@ -34,6 +34,8 @@ pub struct SessionHandle {
     pub(crate) inbox: mpsc::Sender<SessionInput>,
     /// Set once by detection.
     pub version: OnceLock<Version>,
+    /// Set once by detection from a verified ticket; the game gets it with the session open.
+    pub client_version: OnceLock<String>,
     /// Set once by routing after the token check.
     pub uid: OnceLock<Uid>,
     /// Set once by routing to the claimed account, before sdk verifies the token.
@@ -119,6 +121,7 @@ impl SessionTable {
             peer: Mutex::new(peer),
             inbox,
             version: OnceLock::new(),
+            client_version: OnceLock::new(),
             uid: OnceLock::new(),
             account: OnceLock::new(),
             kcp_token: OnceLock::new(),

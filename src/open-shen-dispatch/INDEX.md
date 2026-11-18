@@ -9,9 +9,9 @@ region answer with its signed gate ticket.
 
 ---
 
-- `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `HotfixConfig`,
-  `ResVersionConfigToml`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and its
-  checks, the default custom configs.
+- `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `[[dispatch.hotfix]]` as
+  transport's `HotfixConfig`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and
+  its checks, the default custom configs.
 - `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
   `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
   - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
@@ -47,8 +47,6 @@ region answer with its signed gate ticket.
     in again until a login lands on it; the first packet decrypts there with no dispatch restart.
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
     (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
-- `src/hotfix.rs`: `hotfix_for`, the `[[dispatch.hotfix]]` entry for the exact client version;
-  no built-in revisions.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
   `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
   `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it),

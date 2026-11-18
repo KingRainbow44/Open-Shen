@@ -4,7 +4,6 @@ pub mod config;
 pub mod cur_region;
 mod gate_list;
 pub mod gates;
-pub mod hotfix;
 mod http;
 pub mod maintenance;
 pub mod region_list;

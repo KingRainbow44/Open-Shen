@@ -5,13 +5,13 @@ use open_shen_proto::game::{
     ForceUpdateInfo, QueryCurrRegionHttpRsp, RegionInfo, ResVersionConfig, StopServerInfo,
 };
 use open_shen_proto::{Message, StandaloneRef, Version};
-use open_shen_transport::{GateTicket, Region, StopServerWindow};
+use open_shen_transport::{
+    GateTicket, HotfixConfig, Region, ResVersionConfigToml, StopServerWindow, hotfix_for,
+};
 use open_shen_types::Retcode;
 use serde::Deserialize;
 
-use crate::config::{HotfixConfig, ResVersionConfigToml};
 use crate::gates::{Chosen, GateAddress, GateTable};
-use crate::hotfix::hotfix_for;
 use crate::maintenance::Maintenance;
 use crate::seal::seal_region_config;
 use crate::version::ClientVersion;
