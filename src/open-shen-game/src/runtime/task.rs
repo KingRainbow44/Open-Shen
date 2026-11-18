@@ -15,7 +15,7 @@ use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, sleep_until};
-use tracing::{debug, debug_span, error, info, warn};
+use tracing::{debug, debug_span, error, field, info, trace_span, warn};
 
 use super::flush;
 use super::guard::{PanicWindow, kicks_on_panic, panic_message};
@@ -236,9 +236,11 @@ impl WorldTask {
     }
 
     fn on_timers(&mut self) {
-        let _span = debug_span!("timers").entered();
+        let span = debug_span!("timers", count = field::Empty).entered();
         self.begin_wake();
-        self.guarded("timers", Self::fire_timers);
+        if let Some(fired) = self.guarded("timers", Self::fire_timers) {
+            span.record("count", fired);
+        }
         self.flush();
         self.drain_deferred();
     }
@@ -260,7 +262,7 @@ impl WorldTask {
         }
     }
 
-    fn fire_timers(&mut self) {
+    fn fire_timers(&mut self) -> u32 {
         let Self {
             parts, env, stats, ..
         } = self;
@@ -271,6 +273,7 @@ impl WorldTask {
             record_settle(stats, settle(world, routes, react, limits));
         });
         stats.timers_fired(fired);
+        fired
     }
 
     pub(super) fn settle(&mut self) {
@@ -309,7 +312,14 @@ impl WorldTask {
             return;
         }
         let batches = flush::group(&self.sessions, entries);
+        let receivers: usize = batches
+            .iter()
+            .flat_map(|batch| &batch.entries)
+            .map(|(_, sessions)| sessions.len())
+            .sum();
+        let span = trace_span!("flush", receivers, frames = field::Empty).entered();
         let frames = flush::send(batches);
+        span.record("frames", frames);
         self.stats.frames_sent(frames);
     }
 
