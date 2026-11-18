@@ -38,7 +38,7 @@ impl Routing {
     ) -> Option<CloseReason> {
         match &self.phase {
             Phase::AwaitLogin => {}
-            Phase::LoggingIn | Phase::Opening { .. } | Phase::Routed { .. } => {
+            Phase::LoggingIn | Phase::Opening { transfer: None, .. } | Phase::Routed { .. } => {
                 count_login("repeat_login");
                 send_login_refusal(out, Retcode::REPEAT_LOGIN, client_seq);
                 return None;
@@ -782,6 +782,33 @@ mod tests {
         assert_eq!((forwarded.gm_uid, forwarded.account_uid.as_str()), (0, "7"));
         let cached = &harness.routing.login.as_ref().unwrap().request;
         assert_eq!((cached.gm_uid, cached.account_uid.as_str()), (0, "7"));
+    }
+
+    #[tokio::test]
+    async fn a_login_request_during_a_transfer_is_dropped() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let target = TransferTarget::default();
+        let grant = Grant {
+            game: GAME,
+            epoch: EPOCH,
+        };
+        let phases = [
+            Phase::Transferring {
+                target: target.clone(),
+            },
+            Phase::Opening {
+                grant,
+                transfer: Some(target),
+            },
+        ];
+        for phase in phases {
+            harness.routing.phase = phase;
+            assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+            assert!(harness.sent().await.is_empty());
+        }
     }
 
     #[tokio::test]
