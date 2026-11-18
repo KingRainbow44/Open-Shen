@@ -666,6 +666,8 @@ gate; `account.get` game and admin; `authkey.issue` game; `authkey.verify` game 
 other kind is refused before the handler runs with `FailStatus::BadRequest` and the text
 `"<kind> may not call <operation>"` (for example `game may not call account.ban`), logged at
 `warn!`, exactly as dbgate refuses (029). The kind is the sender identity the broker carries.
+Whether `account.set_permissions` and `account.replace_permissions` also take game is open (see
+Open questions).
 
 ```proto
 syntax = "proto3";
@@ -1287,6 +1289,13 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
+- Should `G.sdk.account.set_permissions` and `G.sdk.account.replace_permissions` also accept
+  game? 011's caller column says admin alone, but 034's chat and stdin `permission` command and
+  035's `R.game.{id}.admin.run` run `AdminRouter::set_permissions` and `replace_permissions` inside
+  the game (035's grant guard, 034's Depends on), so the sender kind is game and the caller check
+  refuses every in-game `permission` command with `game may not call account.set_permissions`.
+  Recommended: yes, add game to both rows of 011 and to the caller rule above, and use
+  `GAME_OR_ADMIN` for both listeners. Built: admin alone, as 011 says.
 
 ## Progress
 
@@ -1473,3 +1482,6 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   in place of one gate client. `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`
   was seen failing first (a game's ban went through). One new in-game check on `src/broker.rs`.
   Full gate run on the whole workspace: fmt, clippy and test passed.
+- [11-18-2026] (17:21:18) Review fix: 011's caller column gives `account.set_permissions` and
+  `account.replace_permissions` to admin alone, while 034 and 035 send them from the game, so the
+  conflict is a new open question; the listeners keep admin alone until it is answered.
