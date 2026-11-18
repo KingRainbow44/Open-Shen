@@ -680,7 +680,7 @@ message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
   string combo_token = 2;
 }
 message VerifyTokenRsp {
-  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST
+  int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
   AccountInfo account = 2;    // set on SUCC
 }
 
@@ -1198,15 +1198,15 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   ledger rows, `TokenKind` and store additions, with both migration tests.
 - [x] `name.rs`, `token.rs`, `password.rs`: tests with `todo!()` bodies, watch them fail,
   implement; add the test RSA key fixture.
-- [ ] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
+- [x] `config.rs` and `load_config` validation; one `Presence` per `sdk.regions` entry in
   `start`.
 - [x] `standing.rs`, `authkey.rs` and `limiter.rs`: unit tests first, then implementation.
 - [x] `accounts/mod.rs`: write the integration tests above that need neither the broker nor the
   audit table, then `Accounts`, including ban, delete, reactivate and the authkey.
-- [ ] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
+- [x] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
 - [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
   pruning).
-- [ ] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
+- [x] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
   constants for the `G.sdk.*` lines, `broker.rs` with the broker integration tests.
 - [x] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
 - [x] `http/register.rs` and `static/register.html`; limiter and captcha tests first.
@@ -1222,7 +1222,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   race test first.
 - [x] `client_ip` and the `[sdk.http]` struct moved to `open-shen-bootstrap` as `HttpConfig`,
   the registration limiter as `AddressLimiter` (025's question 4).
-- [ ] `run` merges `health()`; `start` leaves it out (with `start`).
+- [x] `run` merges `health()`; `start` leaves it out (with `start`).
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -1336,3 +1336,23 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   `pack_path`; an empty code block after the client address helper is gone. Bootstrap's
   `AddressLimiter` now remembers at most 65,536 attempts (the oldest forgotten first);
   registration's 5 an hour is unchanged below that.
+- [11-18-2026] (01:23:43) Broker slice. Built `proto/sdk.proto` in `open-shen-transport` with its
+  blessed lock entries, `catalogue::sdk` (every `G.sdk.*` line of 011's table, pinned by
+  `sdk_subjects_match_the_catalogue_table_in_the_global_scope`), `audit.rs`, `broker.rs` serving
+  every rpc and both change topics, `start` (store, listeners, sweep, one `Presence` per
+  `sdk.regions` entry, the registration router), `run` (`start` plus `health()`) and `main`.
+  The broker, audit, start and config tests were seen failing on `todo!()` first; 011's sdk
+  `/healthz` task is ticked there.
+- Deviations: `broker::serve(&Broker, Sdk, shutdown)` returns its listener tasks, `Sdk` holding
+  `Accounts`, `Settings` and `Audit`; each request runs on its own task. `Audit` is
+  `new(store, audit_keep_days)`, `append(&AuditRow)`, `list(AuditFilter)` (clamps the limit) and
+  `sweep(now)`; `run_sweep` takes the `Audit` too. `load_config` needs `[broker]` (every server
+  has one) for `heartbeat_interval` and keeps `[crypto] keys_dir`; `start` loads the password key
+  again, and under `rsa_or_plain` a missing key only leaves RSA logins refused. `VerifyTokenRsp`
+  also answers `ACCOUNT_FREEZE` (the mapping table already said so). `GetAccountReq` without a
+  key answers `ACCOUNT_NOT_EXIST`. `AccountInfo` carries the stored ban columns, so an expired
+  ban still shows its end. Sdk registers with node without endpoints and with the default load.
+  A `Superseded` presence ends `run` with `SdkError::Superseded`.
+- Not built: a paused-clock test of `run_sweep`, for the reason in the 11-16-2026 entry (sqlx's
+  acquire timeout fires under auto-advance), so the sweep task stays open; the open question's
+  test; caller kind checks on the rpcs, which 011's table lists but this plan does not ask for.
