@@ -285,7 +285,10 @@ fn finish_root(
             }
             None if part_not_loaded => {
                 warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
-                world.entity_mut(entity).insert(Disabled);
+                // A gone sibling's despawn may already have taken it with its `Children`.
+                if let Ok(mut object) = world.get_entity_mut(entity) {
+                    object.insert(Disabled);
+                }
                 continue;
             }
             None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
@@ -634,6 +637,25 @@ mod tests {
             &*outcome.envelope.components["test/links"].data,
             links_bytes(&[3])
         );
+    }
+
+    #[test]
+    fn an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded() {
+        let mut world = world();
+        let registry = registry(&[GIFT, LINKS, NEST]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        // Thirty children, so a random finish order almost always reaches one after 3.
+        let nest: Vec<u8> = (10..40).flat_map(|seq| links_bytes(&[seq, 3])).collect();
+        let saved = envelope(&[
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+            ("test/nest", 1, nest),
+            ("newer-crate/unknown", 1, b"opaque".to_vec()),
+        ]);
+        restore(&mut world, &registry, &saved).unwrap();
+        let index = world.resource::<GuidIndex>();
+        assert!((3..40).all(|seq| index.get(guid(seq)).is_none()));
     }
 
     #[test]

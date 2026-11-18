@@ -32,5 +32,5 @@ restoring roots from an envelope and moving a player out of a world.
     returning home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
 - `tag.rs`: `PersistScope`, `check_tag` (015's `<crate>/<component>` grammar).
 - `test_entries.rs`: Test-only entries `LEVEL`, `BAG`, `REALM_BAG`, `TINT`, `LINKS`, `FAVOURITE`,
-  `GIFT`, `CROWD` and the scope counters, with their components (`Item`, `Tint`, `Links`,
-  `Members`).
+  `GIFT`, `NEST`, `CROWD` and the scope counters, with their components (`Item`, `Tint`,
+  `Links`, `Members`).
