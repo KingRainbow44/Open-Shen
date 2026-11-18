@@ -439,6 +439,7 @@ pub(super) async fn supervise(
         );
         env.directory.remove(key, id);
         env.sessions.kick_world(id, CloseReason::ServerKick);
+        env.login.locator.remove_world(id);
     }
     stats::world_stopped(key.kind);
 }
@@ -792,5 +793,23 @@ mod tests {
                 ("third", true)
             ]
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_dying_outside_its_guard_drops_its_players_from_the_locator() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|_, _| panic!("world construction failed"));
+        let env = env(registrar.finish().unwrap());
+        let world = env.directory.get_or_start(big(10001), &env);
+        let online = crate::login::OnlineEntry {
+            world: world.clone(),
+            session: None,
+            epoch: std::num::NonZeroU64::MIN,
+            account: open_shen_types::AccountId(1),
+            created_at: UnixMillis(0),
+        };
+        env.login.locator.insert(Uid(10001), online);
+        within(world.finished()).await;
+        assert!(env.login.locator.is_empty());
     }
 }

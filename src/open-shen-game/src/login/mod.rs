@@ -101,6 +101,11 @@ impl PlayerLocator {
         entries.remove(&uid)
     }
 
+    /// Drops the players of a world that died outside its guard, which no leave took out.
+    pub(crate) fn remove_world(&self, world: WorldTaskId) {
+        self.write().retain(|_, entry| entry.world.id() != world);
+    }
+
     pub(crate) fn set_session(&self, uid: Uid, session: Option<SessionRef>) {
         if let Some(entry) = self.write().get_mut(&uid) {
             entry.session = session;
