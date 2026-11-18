@@ -4,6 +4,11 @@ use open_shen_kcp::CloseCause;
 use open_shen_transport::proto::LoginOutcome;
 use open_shen_types::{CloseReason, Retcode};
 
+/// The `GetPlayerTokenRsp` retcode for sdk's refusal, as the official `converToProtoRetcode`.
+pub(crate) fn sdk_refusal(_sdk: Retcode) -> Retcode {
+    Retcode::ACCOUNT_VEIRFY_ERROR
+}
+
 /// The `PlayerLoginRsp` retcode for a node outcome other than `GRANTED`.
 pub(crate) fn login_refusal(outcome: LoginOutcome) -> Retcode {
     match outcome {
@@ -59,6 +64,24 @@ mod tests {
         ];
         for (outcome, retcode) in refusals {
             assert_eq!(login_refusal(outcome), retcode, "{outcome:?}");
+        }
+    }
+
+    #[test]
+    fn sdk_refusals_map_to_account_verify_error() {
+        let refusals = [
+            Retcode::TOKEN_ERROR,
+            Retcode::ACCOUNT_NOT_EXIST,
+            Retcode::ACCOUNT_FREEZE,
+            Retcode::FAIL,
+            Retcode::SUCC,
+        ];
+        for refusal in refusals {
+            assert_eq!(
+                sdk_refusal(refusal),
+                Retcode::ACCOUNT_VEIRFY_ERROR,
+                "{refusal:?}"
+            );
         }
     }
 

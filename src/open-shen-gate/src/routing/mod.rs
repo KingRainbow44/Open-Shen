@@ -408,14 +408,24 @@ pub(crate) mod testing {
     pub fn broker(bus: &InProcessBus, kind: ServiceKind, id: ServerId) -> Broker {
         let scope = Scope::Region(Region::new(REGION).unwrap());
         let identity = Identity::new(scope, kind, id).unwrap();
-        let config = BrokerConfig {
+        Broker::in_process(bus, identity, &broker_config())
+    }
+
+    /// sdk's broker, in the global scope.
+    pub fn sdk_broker(bus: &InProcessBus) -> Broker {
+        let id = ServerId::new(1).unwrap();
+        let identity = Identity::new(Scope::Global, ServiceKind::Sdk, id).unwrap();
+        Broker::in_process(bus, identity, &broker_config())
+    }
+
+    fn broker_config() -> BrokerConfig {
+        BrokerConfig {
             backend: BackendConfig::InProcess,
             request_timeout_ms: 1000,
             heartbeat_interval_ms: 5000,
             subscription_capacity: 64,
             connect_timeout_ms: 1000,
-        };
-        Broker::in_process(bus, identity, &config)
+        }
     }
 
     pub fn deps(bus: &InProcessBus) -> (Arc<RoutingDeps>, mpsc::Receiver<(ServerId, TunnelEvent)>) {

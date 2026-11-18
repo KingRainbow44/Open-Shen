@@ -6,8 +6,8 @@ use metrics::counter;
 use open_shen_crypto::{KeyId, ServerSeed, SessionSeed, session_pad};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp};
-use open_shen_transport::catalogue::dbgate;
-use open_shen_transport::proto::GetPlayerUidReq;
+use open_shen_transport::catalogue::{dbgate, sdk};
+use open_shen_transport::proto::{GetPlayerUidReq, VerifyTokenReq};
 use open_shen_transport::{BrokerError, Context};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid};
 use tokio::time::Instant;
@@ -218,17 +218,40 @@ fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
     }
 }
 
-/// Refuses every token: sdk's `G.sdk.token.verify` messages are not on the broker yet.
+/// sdk's combo token check: the account it verified, or the retcode the client is answered.
 async fn verify_token(
-    _deps: &RoutingDeps,
+    deps: &RoutingDeps,
     account: AccountId,
-    _token: &str,
+    token: &str,
 ) -> Result<AccountId, Retcode> {
-    static UNVERIFIED: Throttle = Throttle::new();
-    if let Some(count) = UNVERIFIED.hit() {
-        warn!("no sdk token check on the broker, account {account} refused ({count} so far)");
+    static FAILED: Throttle = Throttle::new();
+    let request = VerifyTokenReq {
+        account_id: account.0,
+        combo_token: token.into(),
+        ..VerifyTokenReq::default()
+    };
+    let route = deps.broker.route(&sdk::TOKEN_VERIFY);
+    let context = Context::new_trace();
+    let response = match deps.broker.request(&route, &request, &context).await {
+        Ok(response) => response,
+        Err(error) => {
+            broker_failed(&FAILED, &error);
+            // Unreachable sdk keeps the placeholder answer until its policy is decided.
+            return Err(Retcode::TOKEN_PARAM_ERROR);
+        }
+    };
+    let retcode = Retcode(response.retcode);
+    if !retcode.is_success() {
+        info!("sdk refused account {account}: {retcode:?}");
+        return Err(refuse::sdk_refusal(retcode));
     }
-    Err(Retcode::TOKEN_PARAM_ERROR)
+    match response.account {
+        Some(verified) if verified.account_id == account.0 => Ok(account),
+        _ => {
+            warn!("sdk verified account {account} but answered for another or none");
+            Err(refuse::sdk_refusal(retcode))
+        }
+    }
 }
 
 async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode> {
@@ -270,14 +293,16 @@ mod tests {
 
     use open_shen_proto::Packet;
     use open_shen_proto::game::GetPlayerTokenRsp;
-    use open_shen_transport::catalogue::dbgate;
-    use open_shen_transport::proto::{GetPlayerUidReq, GetPlayerUidRsp};
+    use open_shen_transport::catalogue::{dbgate, sdk};
+    use open_shen_transport::proto::{
+        AccountInfo, GetPlayerUidReq, GetPlayerUidRsp, VerifyTokenReq, VerifyTokenRsp,
+    };
     use open_shen_transport::{InProcessBus, ServiceKind};
     use tokio::task::JoinHandle;
 
     use super::*;
     use crate::routing::Step;
-    use crate::routing::testing::{GATE, Harness, Pad, Sent, answer, broker, deps};
+    use crate::routing::testing::{GATE, Harness, Pad, Sent, answer, broker, deps, sdk_broker};
     use crate::session::Flush;
     use crate::session::cipher::OutboundKey;
 
@@ -304,6 +329,28 @@ mod tests {
                 retcode: retcode.0,
                 uid: if retcode.is_success() { UID } else { 0 },
                 ..GetPlayerUidRsp::default()
+            }
+        })
+        .await
+    }
+
+    /// sdk answering every token check with `retcode` for `account`.
+    async fn sdk(bus: &InProcessBus, retcode: Retcode, account: u32) -> JoinHandle<()> {
+        let sdk = sdk_broker(bus);
+        let route = sdk.route(&sdk::TOKEN_VERIFY);
+        answer(&sdk, route, move |request: VerifyTokenReq| {
+            assert_eq!(
+                (request.account_id, request.combo_token.as_str()),
+                (7, "combo")
+            );
+            let account = retcode.is_success().then(|| AccountInfo {
+                account_id: account,
+                ..AccountInfo::default()
+            });
+            VerifyTokenRsp {
+                retcode: retcode.0,
+                account,
+                ..VerifyTokenRsp::default()
             }
         })
         .await
@@ -338,12 +385,31 @@ mod tests {
         (Retcode(response.retcode), reason, at)
     }
 
+    /// A session through sdk's token check and dbgate's uid, both stubbed on the bus.
     async fn verified_session(bus: &InProcessBus) -> Harness {
         let (deps, _events) = deps(bus);
+        let _sdk = sdk(bus, Retcode::SUCC, 7).await;
         let _dbgate = dbgate(bus, Retcode::SUCC).await;
         let mut harness = Harness::new(&deps);
-        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
         harness
+    }
+
+    /// The refusal a session gets when sdk answers its token check with `retcode`.
+    async fn sdk_refused(retcode: Retcode, account: u32) -> Retcode {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _sdk = sdk(&bus, retcode, account).await;
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        assert!(!harness.has_pending());
+        assert_eq!(harness.handle().account.get(), None);
+        let (retcode, reason, _) = refusal(&mut harness).await;
+        assert_eq!(reason, CloseReason::ServerKick);
+        retcode
     }
 
     #[tokio::test]
@@ -391,7 +457,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_sdk_stub_refuses_every_token_with_token_param_error() {
+    async fn banned_account_is_refused_with_account_verify_error() {
+        let refused = sdk_refused(Retcode::ACCOUNT_FREEZE, 7).await;
+        assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
+    }
+
+    #[tokio::test]
+    async fn a_verified_answer_for_another_account_is_refused() {
+        let refused = sdk_refused(Retcode::SUCC, 8).await;
+        assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
+    }
+
+    #[tokio::test]
+    async fn unreachable_sdk_is_refused_with_token_param_error() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
