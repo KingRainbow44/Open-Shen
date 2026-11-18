@@ -60,12 +60,12 @@ pub enum ProfileError {
     NameTooLong(usize),
     #[error("nickname has {0} digits, over the limit")]
     NameTooManyDigits(usize),
-    #[error("nickname contains a control character")]
-    NameControlChar,
+    #[error("nickname has a control or 4-byte character")]
+    NameBadChar,
     #[error("signature has {0} characters, over 50")]
     SignatureTooLong(usize),
-    #[error("signature contains a control character")]
-    SignatureControlChar,
+    #[error("signature has a control or 4-byte character")]
+    SignatureBadChar,
     #[error("birthday {month}/{day} is not a date")]
     BadBirthday { month: u32, day: u32 },
 }
@@ -119,27 +119,24 @@ impl ProfileError {
     pub fn retcode(&self) -> Retcode {
         match self {
             Self::EmptyName => Retcode::NICKNAME_IS_EMPTY,
-            Self::NameTooLong(_) => Retcode::NICKNAME_TOO_LONG,
+            Self::NameTooLong(_) | Self::SignatureTooLong(_) => Retcode::NICKNAME_TOO_LONG,
             Self::NameTooManyDigits(_) => Retcode::NICKNAME_TOO_MANY_DIGITS,
-            Self::NameControlChar => Retcode::NICKNAME_WORD_ILLEGAL,
-            Self::SignatureTooLong(_) | Self::SignatureControlChar => Retcode::SIGNATURE_ILLEGAL,
+            Self::NameBadChar | Self::SignatureBadChar => Retcode::NICKNAME_UTF8_ERROR,
             Self::BadBirthday { .. } => Retcode::BIRTHDAY_FORMAT_ERROR,
         }
     }
 }
 
-/// The official `checkNickName` on the trimmed name, plus a control character check.
+/// The official `checkNickName` on the trimmed name.
 pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError> {
     let name = name.trim();
     if name.is_empty() {
         return Err(ProfileError::EmptyName);
     }
-    if name.chars().any(char::is_control) {
-        return Err(ProfileError::NameControlChar);
-    }
-    let chars = name.chars().count();
-    if chars > limits.max_chars {
-        return Err(ProfileError::NameTooLong(chars));
+    match check_chars(name, limits.max_chars) {
+        Err(CharError::Bad) => return Err(ProfileError::NameBadChar),
+        Err(CharError::TooMany) => return Err(ProfileError::NameTooLong(name.chars().count())),
+        Ok(()) => {}
     }
     let digits = name.chars().filter(char::is_ascii_digit).count();
     if digits > limits.max_digits {
@@ -148,13 +145,30 @@ pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError
     Ok(())
 }
 
+/// The official `onSetPlayerSignatureReq` check on the trimmed text; empty clears it.
 pub fn check_signature(text: &str) -> Result<(), ProfileError> {
-    if text.chars().any(char::is_control) {
-        return Err(ProfileError::SignatureControlChar);
+    let text = text.trim();
+    match check_chars(text, SIGNATURE_MAX_CHARS) {
+        Err(CharError::Bad) => Err(ProfileError::SignatureBadChar),
+        Err(CharError::TooMany) => Err(ProfileError::SignatureTooLong(text.chars().count())),
+        Ok(()) => Ok(()),
     }
-    let chars = text.chars().count();
-    if chars > SIGNATURE_MAX_CHARS {
-        return Err(ProfileError::SignatureTooLong(chars));
+}
+
+enum CharError {
+    Bad,
+    TooMany,
+}
+
+/// The official `checkStrUtf8Len`: the first char that is `<= 0x1F`, 4-byte or past `max` fails.
+fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
+    for (index, character) in text.chars().enumerate() {
+        if u32::from(character) <= 0x1F || character.len_utf8() == 4 {
+            return Err(CharError::Bad);
+        }
+        if index >= max {
+            return Err(CharError::TooMany);
+        }
     }
     Ok(())
 }
@@ -413,21 +427,47 @@ mod tests {
     }
 
     #[test]
-    fn control_characters_are_refused_in_names_and_signatures() {
+    fn control_and_four_byte_characters_are_refused_with_nickname_utf8_error() {
         let limits = NameLimits::default();
+        let error = check_nickname("Ae\u{0}ther", limits).unwrap_err();
+        assert_eq!(error, ProfileError::NameBadChar);
+        assert_eq!(error.retcode(), Retcode::NICKNAME_UTF8_ERROR);
         assert_eq!(
-            check_nickname("Ae\u{0}ther", limits),
-            Err(ProfileError::NameControlChar)
+            check_nickname("Aether\u{1F600}", limits),
+            Err(ProfileError::NameBadChar)
+        );
+        assert_eq!(check_nickname("Ae\u{7F}ther\u{FFFF}", limits), Ok(()));
+
+        let error = check_signature("hello\u{7}").unwrap_err();
+        assert_eq!(error, ProfileError::SignatureBadChar);
+        assert_eq!(error.retcode(), Retcode::NICKNAME_UTF8_ERROR);
+        assert_eq!(
+            check_signature("hi \u{1F600}"),
+            Err(ProfileError::SignatureBadChar)
+        );
+    }
+
+    #[test]
+    fn the_first_failing_character_decides_between_too_long_and_utf8_error() {
+        let limits = NameLimits::default();
+        let fourteen = "x".repeat(14);
+        assert_eq!(
+            check_nickname(&format!("{fourteen}\u{1}"), limits),
+            Err(ProfileError::NameBadChar)
         );
         assert_eq!(
-            check_signature("hello\u{7}"),
-            Err(ProfileError::SignatureControlChar)
+            check_nickname(&format!("{fourteen}x\u{1}"), limits),
+            Err(ProfileError::NameTooLong(16))
         );
-        assert_eq!(check_signature(&"x".repeat(50)), Ok(()));
-        assert_eq!(
-            check_signature(&"x".repeat(51)),
-            Err(ProfileError::SignatureTooLong(51))
-        );
+    }
+
+    #[test]
+    fn a_signature_is_checked_trimmed_and_too_long_is_nickname_too_long() {
+        assert_eq!(check_signature(&format!("\t{}\n", "x".repeat(50))), Ok(()));
+        let error = check_signature(&"x".repeat(51)).unwrap_err();
+        assert_eq!(error, ProfileError::SignatureTooLong(51));
+        assert_eq!(error.retcode(), Retcode::NICKNAME_TOO_LONG);
+        assert_eq!(check_signature("   "), Ok(()));
     }
 
     #[test]
