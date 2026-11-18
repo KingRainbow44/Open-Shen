@@ -40,6 +40,8 @@ pub(crate) enum SessionInput {
     Tunnel(TunnelInput),
     /// Node declared the session's game down.
     Kick(CloseReason),
+    /// sdk banned or deleted the session's account.
+    AccountKick,
 }
 
 #[derive(Debug)]
@@ -199,6 +201,9 @@ impl SessionTask {
                     }
                     Some(SessionInput::Transport(cause)) => Some(Ending::Transport(cause)),
                     Some(SessionInput::Kick(reason)) => Some(Ending::Close(reason)),
+                    Some(SessionInput::AccountKick) => {
+                        self.routing.on_account_kick().map(Ending::Close)
+                    }
                     None => Some(Ending::Gone),
                 },
                 step = self.routing.next_step() => {

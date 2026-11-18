@@ -1,6 +1,8 @@
 use open_shen_data::{AccountRow, BAN_PERMANENT};
 use open_shen_types::UnixMillis;
 
+use super::AccountChange;
+
 /// Stored as `banned_until`, with `BAN_PERMANENT` for `Permanent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BanUntil {
@@ -37,6 +39,15 @@ pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing {
     };
     let reason = row.ban_reason.clone().unwrap_or_default();
     Standing::Banned { until, reason }
+}
+
+/// Whether `row` still carries `change`; another sdk may undo a ban or delete before our read.
+pub(crate) fn still_shows(row: &AccountRow, change: AccountChange, now: UnixMillis) -> bool {
+    match change {
+        AccountChange::Permissions => true,
+        AccountChange::Banned => row.banned_until.is_some_and(|until| until > now),
+        AccountChange::Deleted => row.deleted_at.is_some(),
+    }
 }
 
 #[cfg(test)]
@@ -112,5 +123,29 @@ mod tests {
                 purge_after: UnixMillis(20)
             }
         );
+    }
+
+    #[test]
+    fn only_a_row_that_still_carries_a_ban_or_delete_shows_it() {
+        let now = UnixMillis(1_000);
+        assert!(still_shows(
+            &banned(BAN_PERMANENT),
+            AccountChange::Banned,
+            now
+        ));
+        assert!(still_shows(
+            &banned(UnixMillis(1_001)),
+            AccountChange::Banned,
+            now
+        ));
+        assert!(!still_shows(&banned(now), AccountChange::Banned, now));
+        assert!(!still_shows(&row(), AccountChange::Banned, now));
+        let deleted = AccountRow {
+            deleted_at: Some(UnixMillis(10)),
+            ..row()
+        };
+        assert!(still_shows(&deleted, AccountChange::Deleted, now));
+        assert!(!still_shows(&row(), AccountChange::Deleted, now));
+        assert!(still_shows(&row(), AccountChange::Permissions, now));
     }
 }

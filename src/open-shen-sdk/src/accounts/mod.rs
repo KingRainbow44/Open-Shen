@@ -9,15 +9,15 @@ mod token;
 use std::fmt::Display;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password};
 use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
 use open_shen_transport::Region;
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
-use tokio::sync::broadcast;
+use tokio::sync::mpsc;
 use tokio::task;
 use tracing::{debug, info};
 use zeroize::Zeroizing;
@@ -32,9 +32,10 @@ pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
-const CHANGED_CAPACITY: usize = 1024;
-
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
+
+/// Unbounded so a bulk replace loses no change.
+type ChangeSender = mpsc::UnboundedSender<(AccountRow, AccountChange)>;
 
 #[derive(Clone)]
 pub struct Accounts {
@@ -48,7 +49,9 @@ pub struct Accounts {
     ttl: TokenTtl,
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
-    changed: broadcast::Sender<(AccountRow, AccountChange)>,
+    changed: Arc<Mutex<Option<ChangeSender>>>,
+    /// Held from an account write to its queued change, so the queue keeps this sdk's commit order.
+    writes: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +142,6 @@ impl Accounts {
         let defaults = config
             .default_permission_set()
             .expect("sdk.default_permissions checked by load_config");
-        let (changed, _) = broadcast::channel(CHANGED_CAPACITY);
         Self {
             store,
             key,
@@ -160,7 +162,8 @@ impl Accounts {
                 NonZeroU32::new(config.login_failures_per_address)
                     .expect("sdk.login_failures_per_address checked by load_config"),
             )),
-            changed,
+            changed: Arc::default(),
+            writes: Arc::default(),
         }
     }
 
@@ -168,9 +171,15 @@ impl Accounts {
         self.registration_open
     }
 
-    /// The changes `G.sdk.account.changed` carries.
-    pub fn changes(&self) -> broadcast::Receiver<(AccountRow, AccountChange)> {
-        self.changed.subscribe()
+    /// The changes `G.sdk.account.changed` carries; only the first call gets them.
+    pub fn changes(&self) -> Option<mpsc::UnboundedReceiver<(AccountRow, AccountChange)>> {
+        let mut changed = self.changed.lock().expect("no panic holds the change lock");
+        if changed.is_some() {
+            return None;
+        }
+        let (sender, receiver) = mpsc::unbounded_channel();
+        *changed = Some(sender);
+        Some(receiver)
     }
 
     pub async fn login_password(
@@ -321,12 +330,13 @@ impl Accounts {
         set: PermissionSet,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         let row = self
             .store
             .set_account_permissions(account, &set, now)
             .await?
             .ok_or(AccountError::UnknownAccount)?;
-        self.notify(&row, AccountChange::Permissions);
+        self.notify(&row, AccountChange::Permissions, now);
         Ok(row)
     }
 
@@ -337,12 +347,13 @@ impl Accounts {
         to: &PermissionSet,
         now: UnixMillis,
     ) -> Result<u32, AccountError> {
+        let _writing = self.writes.lock().await;
         let rows = self
             .store
             .replace_account_permissions(&from.to_db_string(), &to.to_db_string(), now)
             .await?;
         for row in &rows {
-            self.notify(row, AccountChange::Permissions);
+            self.notify(row, AccountChange::Permissions, now);
         }
         Ok(rows.len().try_into().unwrap_or(u32::MAX))
     }
@@ -376,6 +387,7 @@ impl Accounts {
         {
             return Err(AccountError::BanEndPassed);
         }
+        let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store
             .set_account_ban(account, Some(until.stored()), reason)
@@ -383,7 +395,7 @@ impl Accounts {
         // The ban is written, so games must still kick even when revoking failed.
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
-        self.notify(&row, AccountChange::Banned);
+        self.notify(&row, AccountChange::Banned, now);
         revoked.map(|()| row)
     }
 
@@ -393,6 +405,7 @@ impl Accounts {
         account: AccountId,
         _now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store.set_account_ban(account, None, "").await?;
         self.get(AccountKey::Id(account)).await
@@ -404,6 +417,7 @@ impl Accounts {
         account: AccountId,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         let row = self.get(AccountKey::Id(account)).await?;
         if row.deleted_at.is_some() {
             return Ok(row);
@@ -414,7 +428,7 @@ impl Accounts {
             .await?;
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
-        self.notify(&row, AccountChange::Deleted);
+        self.notify(&row, AccountChange::Deleted, now);
         revoked.map(|()| row)
     }
 
@@ -424,6 +438,7 @@ impl Accounts {
         account: AccountId,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         let row = self.get(AccountKey::Id(account)).await?;
         if row
             .purge_after
@@ -592,9 +607,16 @@ impl Accounts {
         Ok(())
     }
 
-    fn notify(&self, row: &AccountRow, change: AccountChange) {
-        // Err only means nobody subscribed yet, which leaves nothing to tell.
-        let _ = self.changed.send((row.clone(), change));
+    fn notify(&self, row: &AccountRow, change: AccountChange, now: UnixMillis) {
+        if !standing::still_shows(row, change, now) {
+            debug!("account {} {change:?} undone before it was queued", row.id);
+            return;
+        }
+        let changed = self.changed.lock().expect("no panic holds the change lock");
+        // None or Err only means nobody publishes changes, which leaves nothing to tell.
+        if let Some(sender) = changed.as_ref() {
+            let _ = sender.send((row.clone(), change));
+        }
     }
 }
 

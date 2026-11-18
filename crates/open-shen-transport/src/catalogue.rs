@@ -125,6 +125,46 @@ pub mod node {
         Rpc::new(NODE, "command.servers");
 }
 
+pub mod sdk {
+    use crate::identity::ServiceKind;
+    use crate::proto::{
+        AccountChangedNotify, AccountIdReq, AccountRsp, AppendAuditReq, AppendAuditRsp,
+        BanAccountReq, CreateAccountReq, CreateAccountRsp, GetAccountReq, GetAccountRsp,
+        IssueAuthkeyReq, IssueAuthkeyRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
+        ListSettingsRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq,
+        ReplacePermissionsRsp, SetPermissionsReq, SetPermissionsRsp, SettingChangedNotify,
+        VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+    };
+    use crate::typed::{Rpc, Topic};
+
+    const SDK: ServiceKind = ServiceKind::Sdk;
+
+    pub const TOKEN_VERIFY: Rpc<VerifyTokenReq, VerifyTokenRsp> = Rpc::new(SDK, "token.verify");
+    pub const ACCOUNT_GET: Rpc<GetAccountReq, GetAccountRsp> = Rpc::new(SDK, "account.get");
+    pub const ACCOUNT_CREATE: Rpc<CreateAccountReq, CreateAccountRsp> =
+        Rpc::new(SDK, "account.create");
+    pub const ACCOUNT_SET_PERMISSIONS: Rpc<SetPermissionsReq, SetPermissionsRsp> =
+        Rpc::new(SDK, "account.set_permissions");
+    pub const ACCOUNT_REPLACE_PERMISSIONS: Rpc<ReplacePermissionsReq, ReplacePermissionsRsp> =
+        Rpc::new(SDK, "account.replace_permissions");
+    pub const ACCOUNT_BAN: Rpc<BanAccountReq, AccountRsp> = Rpc::new(SDK, "account.ban");
+    pub const ACCOUNT_UNBAN: Rpc<AccountIdReq, AccountRsp> = Rpc::new(SDK, "account.unban");
+    pub const ACCOUNT_DELETE: Rpc<AccountIdReq, AccountRsp> = Rpc::new(SDK, "account.delete");
+    pub const ACCOUNT_REACTIVATE: Rpc<AccountIdReq, AccountRsp> =
+        Rpc::new(SDK, "account.reactivate");
+    /// Fan-out: every gate and game subscribes.
+    pub const ACCOUNT_CHANGED: Topic<AccountChangedNotify> = Topic::new(SDK, "account.changed");
+    pub const AUTHKEY_ISSUE: Rpc<IssueAuthkeyReq, IssueAuthkeyRsp> = Rpc::new(SDK, "authkey.issue");
+    pub const AUTHKEY_VERIFY: Rpc<VerifyAuthkeyReq, VerifyAuthkeyRsp> =
+        Rpc::new(SDK, "authkey.verify");
+    pub const SETTING_LIST: Rpc<ListSettingsReq, ListSettingsRsp> = Rpc::new(SDK, "setting.list");
+    pub const SETTING_PUT: Rpc<PutSettingReq, PutSettingRsp> = Rpc::new(SDK, "setting.put");
+    /// Fan-out.
+    pub const SETTING_CHANGED: Topic<SettingChangedNotify> = Topic::new(SDK, "setting.changed");
+    pub const AUDIT_APPEND: Rpc<AppendAuditReq, AppendAuditRsp> = Rpc::new(SDK, "audit.append");
+    pub const AUDIT_LIST: Rpc<ListAuditReq, ListAuditRsp> = Rpc::new(SDK, "audit.list");
+}
+
 pub mod server {
     use open_shen_common::proto::{PingReq, PingRsp};
 
@@ -155,6 +195,7 @@ mod tests {
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
         subjects.extend(node_subjects(&dev));
+        subjects.extend(sdk_subjects());
         subjects
     }
 
@@ -213,6 +254,30 @@ mod tests {
         ]
     }
 
+    fn sdk_subjects() -> Vec<Subject> {
+        use sdk::*;
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        vec![
+            TOKEN_VERIFY.to(&dev).unwrap().subject,
+            ACCOUNT_GET.to(&dev).unwrap().subject,
+            ACCOUNT_CREATE.to(&dev).unwrap().subject,
+            ACCOUNT_SET_PERMISSIONS.to(&dev).unwrap().subject,
+            ACCOUNT_REPLACE_PERMISSIONS.to(&dev).unwrap().subject,
+            ACCOUNT_BAN.to(&dev).unwrap().subject,
+            ACCOUNT_UNBAN.to(&dev).unwrap().subject,
+            ACCOUNT_DELETE.to(&dev).unwrap().subject,
+            ACCOUNT_REACTIVATE.to(&dev).unwrap().subject,
+            ACCOUNT_CHANGED.to(&dev).unwrap().subject,
+            AUTHKEY_ISSUE.to(&dev).unwrap().subject,
+            AUTHKEY_VERIFY.to(&dev).unwrap().subject,
+            SETTING_LIST.to(&dev).unwrap().subject,
+            SETTING_PUT.to(&dev).unwrap().subject,
+            SETTING_CHANGED.to(&dev).unwrap().subject,
+            AUDIT_APPEND.to(&dev).unwrap().subject,
+            AUDIT_LIST.to(&dev).unwrap().subject,
+        ]
+    }
+
     #[test]
     fn every_catalogue_subject_is_valid_and_unique() {
         let subjects = catalogue_subjects();
@@ -232,5 +297,33 @@ mod tests {
         for subject in &subjects {
             assert_eq!(&Subject::parse(subject.as_str()).unwrap(), subject);
         }
+    }
+
+    #[test]
+    fn sdk_subjects_match_the_catalogue_table_in_the_global_scope() {
+        let subjects: Vec<String> = sdk_subjects()
+            .iter()
+            .map(|subject| subject.as_str().to_owned())
+            .collect();
+        let table = [
+            "global.sdk.token.verify",
+            "global.sdk.account.get",
+            "global.sdk.account.create",
+            "global.sdk.account.set_permissions",
+            "global.sdk.account.replace_permissions",
+            "global.sdk.account.ban",
+            "global.sdk.account.unban",
+            "global.sdk.account.delete",
+            "global.sdk.account.reactivate",
+            "global.sdk.account.changed",
+            "global.sdk.authkey.issue",
+            "global.sdk.authkey.verify",
+            "global.sdk.setting.list",
+            "global.sdk.setting.put",
+            "global.sdk.setting.changed",
+            "global.sdk.audit.append",
+            "global.sdk.audit.list",
+        ];
+        assert_eq!(subjects, table);
     }
 }

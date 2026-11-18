@@ -56,7 +56,8 @@ async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen)
         "[sdk]\npassword_transport = \"rsa_or_plain\"\nregistration = \"{registration}\"\n\
          default_permissions = [\"player.*\"]\n\
          [sdk.turnstile]\nsite_key = \"1x00000000000000000000AA\"\nsecret_file = {secret_file:?}\n\
-         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n"
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+         [broker]\nkind = \"in_process\"\n"
     );
     let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
     let store = Arc::new(Store::connect(&config.database).await.unwrap());

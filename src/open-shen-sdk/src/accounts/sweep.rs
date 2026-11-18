@@ -6,6 +6,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::accounts::Accounts;
+use crate::audit::Audit;
 
 pub const SWEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 
@@ -22,11 +23,16 @@ impl Accounts {
     }
 }
 
-/// Sweeps at start, then `SWEEP_EVERY` after each sweep until `shutdown`.
-pub async fn run_sweep(accounts: Accounts, shutdown: CancellationToken) {
+/// Sweeps accounts and the audit retention at start, then `SWEEP_EVERY` after each sweep.
+pub async fn run_sweep(accounts: Accounts, audit: Audit, shutdown: CancellationToken) {
     loop {
-        if let Err(error) = accounts.sweep(UnixMillis::now()).await {
+        let now = UnixMillis::now();
+        if let Err(error) = accounts.sweep(now).await {
             warn!("account sweep failed, retrying in {SWEEP_EVERY:?}: {error}");
+        }
+        match audit.sweep(now).await {
+            Ok(rows) => debug!("swept {rows} audit rows past the retention"),
+            Err(error) => warn!("audit sweep failed, retrying in {SWEEP_EVERY:?}: {error}"),
         }
         tokio::select! {
             () = shutdown.cancelled() => return,

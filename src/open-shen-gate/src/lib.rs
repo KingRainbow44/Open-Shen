@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys, SeedRules};
 use open_shen_kcp::KcpServer;
-use open_shen_transport::catalogue::node;
+use open_shen_transport::catalogue::{node, sdk};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::tunnel::{TunnelConnector, TunnelDialConfig};
 use open_shen_transport::{
@@ -125,13 +125,24 @@ pub async fn run(
     let changes = broker
         .subscribe(&broker.topic(&node::SERVER_CHANGED), Delivery::Fanout)
         .await?;
+    let account_changes = broker
+        .subscribe(&broker.topic(&sdk::ACCOUNT_CHANGED), Delivery::Fanout)
+        .await?;
     let stop = CancellationToken::new();
     let mut background = JoinSet::new();
     let router = Router::new(deps.clone(), table.clone(), driver.clone());
     background.spawn(router.run(tunnel_events, stop.clone()));
-    let node_downs =
-        kick::watch_node_downs(changes, deps.clone(), table.clone(), driver, stop.clone());
+    let node_downs = kick::watch_node_downs(
+        changes,
+        deps.clone(),
+        table.clone(),
+        driver.clone(),
+        stop.clone(),
+    );
     background.spawn(node_downs);
+    let account_kicks =
+        kick::watch_account_changes(account_changes, table.clone(), driver, stop.clone());
+    background.spawn(account_kicks);
     let max = u32::try_from(config.max_sessions).unwrap_or(u32::MAX);
     let (load_sender, load) = watch::channel(LoadReport {
         load: Load { current: 0, max },

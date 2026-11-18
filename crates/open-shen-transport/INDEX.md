@@ -18,6 +18,8 @@ the `Broker` handle and its hub and in-process backends.
   messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
+- `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
+  delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings and the admin audit.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies.
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
@@ -25,7 +27,7 @@ the `Broker` handle and its hub and in-process backends.
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `game::HOME_DROP`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject and
-  `node::DEFAULT_SERVER_TTL_MS`, `server::PING`.
+  `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`

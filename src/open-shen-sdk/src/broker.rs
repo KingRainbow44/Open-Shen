@@ -1,15 +1,804 @@
-use open_shen_types::Retcode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
-use crate::accounts::AccountError;
+use open_shen_data::{AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError};
+use open_shen_protobuf::Message;
+use open_shen_transport::catalogue::sdk;
+use open_shen_transport::proto::get_account_req::Key;
+use open_shen_transport::proto::{
+    self, AccountChangedNotify, AccountIdReq, AccountInfo, AccountRsp, AppendAuditReq,
+    AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, GetAccountReq,
+    GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
+    ListSettingsRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
+    SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify, VerifyAuthkeyReq,
+    VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+};
+use open_shen_transport::{
+    Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Service,
+    ServiceKind, TopicRoute,
+};
+use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
+use tokio::sync::{Mutex, Semaphore, mpsc};
+use tokio::task::JoinSet;
+use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, error, warn};
+
+use crate::accounts::{
+    AccountChange, AccountError, AccountKey, Accounts, BanUntil, CreateAccount, NewAccountSource,
+};
+use crate::audit::Audit;
+use crate::settings::{SettingError, SettingKey, Settings};
+
+const SUCC: i32 = Retcode::SUCC.0;
+const FAIL: i32 = Retcode::FAIL.0;
+/// Rpcs run at once per pool; more wait in the subscription buffer, which drops what overflows.
+const MAX_IN_FLIGHT: usize = 32;
+/// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
+const DRAIN_FOR: Duration = Duration::from_secs(5);
+/// The store error stays in sdk's log, so a caller never sees a database detail.
+const INTERNAL_TEXT: &str = "sdk internal error";
+
+/// What the `G.sdk.*` handlers serve from.
+#[derive(Clone)]
+pub struct Sdk {
+    pub accounts: Accounts,
+    pub settings: Settings,
+    pub audit: Audit,
+}
+
+struct Shared {
+    sdk: Sdk,
+    broker: Broker,
+    /// Held from a setting's commit to its publish, so publishes keep the commit order.
+    setting_writes: Mutex<()>,
+}
+
+enum Failure {
+    /// Logged, then answered with `INTERNAL_TEXT`.
+    Internal(String),
+    BadRequest(&'static str),
+}
+
+type Reply<R> = Result<R, Failure>;
+
+#[derive(Debug, thiserror::Error)]
+#[error("an sdk broker listener stopped before shutdown")]
+pub struct ListenerEnded;
 
 /// The reply retcode for a `G.sdk.*` rpc; `None` is `FailStatus::Internal`.
 pub fn retcode(error: &AccountError) -> Option<Retcode> {
     let code = match error {
-        AccountError::Store(_) => return None,
+        AccountError::Store(_) | AccountError::Hash(_) => return None,
         AccountError::TokenRejected => Retcode::TOKEN_ERROR,
         AccountError::UnknownAccount | AccountError::Deleted => Retcode::ACCOUNT_NOT_EXIST,
         AccountError::Banned { .. } => Retcode::ACCOUNT_FREEZE,
         _ => Retcode::FAIL,
     };
     Some(code)
+}
+
+/// Subscribes every `G.sdk.*` rpc; the future serves until `shutdown` and the in-flight rpcs end.
+pub async fn serve(
+    broker: &Broker,
+    services: Sdk,
+    shutdown: CancellationToken,
+) -> Result<impl Future<Output = Result<(), ListenerEnded>> + Send + 'static, BrokerError> {
+    // Taken before any rpc is served, so no change goes unpublished.
+    let changes = services.accounts.changes();
+    let changes = changes.expect("serve is handed an `Accounts` whose changes nobody took");
+    let publisher = Publisher::new(broker);
+    let shared = Arc::new(Shared {
+        sdk: services,
+        broker: broker.clone(),
+        setting_writes: Mutex::new(()),
+    });
+    let mut listeners = Listeners {
+        shared,
+        shutdown: shutdown.clone(),
+        tasks: JoinSet::new(),
+        permits: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
+    };
+    listeners.add(&sdk::TOKEN_VERIFY, verify_token).await?;
+    // The rest share a second bound, so writes queued on a lock cannot starve logins.
+    listeners.permits = Arc::new(Semaphore::new(MAX_IN_FLIGHT));
+    listeners.add(&sdk::ACCOUNT_GET, get_account).await?;
+    listeners.add(&sdk::ACCOUNT_CREATE, create_account).await?;
+    listeners
+        .add(&sdk::ACCOUNT_SET_PERMISSIONS, set_permissions)
+        .await?;
+    listeners
+        .add(&sdk::ACCOUNT_REPLACE_PERMISSIONS, replace_permissions)
+        .await?;
+    listeners.add(&sdk::ACCOUNT_BAN, ban).await?;
+    listeners.add(&sdk::ACCOUNT_UNBAN, unban).await?;
+    listeners.add(&sdk::ACCOUNT_DELETE, delete).await?;
+    listeners.add(&sdk::ACCOUNT_REACTIVATE, reactivate).await?;
+    listeners.add(&sdk::AUTHKEY_ISSUE, issue_authkey).await?;
+    listeners.add(&sdk::AUTHKEY_VERIFY, verify_authkey).await?;
+    listeners.add(&sdk::SETTING_LIST, list_settings).await?;
+    listeners.add(&sdk::SETTING_PUT, put_setting).await?;
+    listeners.add(&sdk::AUDIT_APPEND, append_audit).await?;
+    listeners.add(&sdk::AUDIT_LIST, list_audit).await?;
+    Ok(supervise(listeners.tasks, changes, publisher, shutdown))
+}
+
+struct Listeners {
+    shared: Arc<Shared>,
+    shutdown: CancellationToken,
+    tasks: JoinSet<()>,
+    /// Taken by each rpc `add` subscribes from here on.
+    permits: Arc<Semaphore>,
+}
+
+impl Listeners {
+    async fn add<Q, R, F, Fut>(&mut self, rpc: &Rpc<Q, R>, handle: F) -> Result<(), BrokerError>
+    where
+        Q: Message + Send + 'static,
+        R: Message + Send + Sync + 'static,
+        F: Fn(Arc<Shared>, Q) -> Fut + Copy + Send + 'static,
+        Fut: Future<Output = Reply<R>> + Send + 'static,
+    {
+        let broker = &self.shared.broker;
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        let service = broker.serve(&broker.route(rpc), delivery).await?;
+        let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
+        let permits = self.permits.clone();
+        self.tasks
+            .spawn(listen(service, shared, permits, shutdown, handle));
+        Ok(())
+    }
+}
+
+/// One task per request, since a create hashes with Argon2 for tens of milliseconds.
+async fn listen<Q, R, F, Fut>(
+    mut service: Service<Q, R>,
+    shared: Arc<Shared>,
+    permits: Arc<Semaphore>,
+    shutdown: CancellationToken,
+    handle: F,
+) where
+    Q: Message + Send + 'static,
+    R: Message + Send + Sync + 'static,
+    F: Fn(Arc<Shared>, Q) -> Fut + Copy + Send + 'static,
+    Fut: Future<Output = Reply<R>> + Send + 'static,
+{
+    let mut in_flight = JoinSet::new();
+    loop {
+        let request = tokio::select! {
+            () = shutdown.cancelled() => break,
+            Some(joined) = in_flight.join_next() => {
+                log_request_panic(joined);
+                continue;
+            }
+            request = service.next() => request,
+        };
+        let Some(request) = request else { break };
+        let permit = permits.clone().acquire_owned().await;
+        let permit = permit.expect("the in-flight semaphore is never closed");
+        let shared = shared.clone();
+        in_flight.spawn(async move {
+            answer(shared, request, handle).await;
+            drop(permit);
+        });
+    }
+    drop(service);
+    while let Some(joined) = in_flight.join_next().await {
+        log_request_panic(joined);
+    }
+}
+
+fn log_request_panic(joined: Result<(), tokio::task::JoinError>) {
+    if let Err(error) = joined {
+        error!("an sdk request task failed: {error}");
+    }
+}
+
+async fn answer<Q, R, F, Fut>(shared: Arc<Shared>, request: Request<Q, R>, handle: F)
+where
+    R: Message + Sync,
+    F: Fn(Arc<Shared>, Q) -> Fut,
+    Fut: Future<Output = Reply<R>>,
+{
+    let (message, _, _, responder) = request.into_parts();
+    let sent = match handle(shared, message).await {
+        Ok(reply) => responder.reply(&reply).await,
+        Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, refusal).await,
+        Err(Failure::Internal(detail)) => {
+            log_internal(&detail);
+            responder.fail(FailStatus::Internal, INTERNAL_TEXT).await
+        }
+    };
+    if let Err(error) = sent {
+        debug!("sdk reply failed: {error}");
+    }
+}
+
+fn log_internal(failure: &str) {
+    static FAILURES: AtomicU32 = AtomicU32::new(0);
+    let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        error!("sdk request failed ({count} so far): {failure}");
+    }
+}
+
+/// The retcode of a refused request, or `Err` for a store failure.
+fn refusal(error: &AccountError) -> Reply<i32> {
+    retcode(error)
+        .map(|code| code.0)
+        .ok_or_else(|| Failure::Internal(error.to_string()))
+}
+
+fn internal(error: DataError) -> Failure {
+    Failure::Internal(error.to_string())
+}
+
+async fn verify_token(shared: Arc<Shared>, request: VerifyTokenReq) -> Reply<VerifyTokenRsp> {
+    let account = AccountId(request.account_id);
+    let accounts = &shared.sdk.accounts;
+    let verified = accounts.verify_combo(account, &request.combo_token, UnixMillis::now());
+    let (retcode, account) = account_reply(verified.await)?;
+    Ok(VerifyTokenRsp {
+        retcode,
+        account,
+        ..VerifyTokenRsp::default()
+    })
+}
+
+async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAccountRsp> {
+    let key = match &request.key {
+        Some(Key::AccountId(id)) => AccountKey::Id(AccountId(*id)),
+        Some(Key::Username(username)) => AccountKey::Username(username),
+        None => return Err(Failure::BadRequest("GetAccountReq carries no key")),
+    };
+    let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
+    Ok(GetAccountRsp {
+        retcode,
+        account,
+        ..GetAccountRsp::default()
+    })
+}
+
+async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply<CreateAccountRsp> {
+    let failed = |reason: String| CreateAccountRsp {
+        retcode: FAIL,
+        reason,
+        ..CreateAccountRsp::default()
+    };
+    let permissions = match request.permissions.as_str() {
+        "" => None,
+        text => match PermissionSet::parse(text) {
+            Ok(set) => Some(set),
+            Err(error) => return Ok(failed(error.to_string())),
+        },
+    };
+    let new = CreateAccount {
+        username: &request.username,
+        email: Some(request.email.as_str()).filter(|email| !email.is_empty()),
+        password: &request.password,
+        permissions,
+    };
+    let accounts = &shared.sdk.accounts;
+    match accounts
+        .create(new, NewAccountSource::Admin, UnixMillis::now())
+        .await
+    {
+        Ok(row) => Ok(CreateAccountRsp {
+            retcode: SUCC,
+            account: Some(account_info(&row, UnixMillis::now())),
+            ..CreateAccountRsp::default()
+        }),
+        Err(error) => Ok(CreateAccountRsp {
+            retcode: refusal(&error)?,
+            reason: error.to_string(),
+            ..CreateAccountRsp::default()
+        }),
+    }
+}
+
+async fn set_permissions(
+    shared: Arc<Shared>,
+    request: SetPermissionsReq,
+) -> Reply<SetPermissionsRsp> {
+    let Ok(set) = PermissionSet::parse(&request.permissions) else {
+        return Ok(SetPermissionsRsp {
+            retcode: FAIL,
+            ..SetPermissionsRsp::default()
+        });
+    };
+    let account = AccountId(request.account_id);
+    let changed = shared
+        .sdk
+        .accounts
+        .set_permissions(account, set, UnixMillis::now());
+    let (retcode, account) = account_reply(changed.await)?;
+    Ok(SetPermissionsRsp {
+        retcode,
+        account,
+        ..SetPermissionsRsp::default()
+    })
+}
+
+async fn replace_permissions(
+    shared: Arc<Shared>,
+    request: ReplacePermissionsReq,
+) -> Reply<ReplacePermissionsRsp> {
+    let (Ok(from), Ok(to)) = (
+        PermissionSet::parse(&request.from),
+        PermissionSet::parse(&request.to),
+    ) else {
+        return Ok(ReplacePermissionsRsp {
+            retcode: FAIL,
+            ..ReplacePermissionsRsp::default()
+        });
+    };
+    let accounts = &shared.sdk.accounts;
+    let replaced = accounts.replace_permissions(&from, &to, UnixMillis::now());
+    let (retcode, changed) = match replaced.await {
+        Ok(changed) => (SUCC, changed),
+        Err(error) => (refusal(&error)?, 0),
+    };
+    Ok(ReplacePermissionsRsp {
+        retcode,
+        changed,
+        ..ReplacePermissionsRsp::default()
+    })
+}
+
+async fn ban(shared: Arc<Shared>, request: BanAccountReq) -> Reply<AccountRsp> {
+    let until = match request.until_ms {
+        0 => BanUntil::Permanent,
+        at => BanUntil::At(UnixMillis(at)),
+    };
+    let account = AccountId(request.account_id);
+    let accounts = &shared.sdk.accounts;
+    let banned = accounts.ban(account, until, &request.reason, UnixMillis::now());
+    account_rsp(banned.await)
+}
+
+async fn unban(shared: Arc<Shared>, request: AccountIdReq) -> Reply<AccountRsp> {
+    let account = AccountId(request.account_id);
+    account_rsp(shared.sdk.accounts.unban(account, UnixMillis::now()).await)
+}
+
+async fn delete(shared: Arc<Shared>, request: AccountIdReq) -> Reply<AccountRsp> {
+    let account = AccountId(request.account_id);
+    account_rsp(shared.sdk.accounts.delete(account, UnixMillis::now()).await)
+}
+
+async fn reactivate(shared: Arc<Shared>, request: AccountIdReq) -> Reply<AccountRsp> {
+    let account = AccountId(request.account_id);
+    account_rsp(
+        shared
+            .sdk
+            .accounts
+            .reactivate(account, UnixMillis::now())
+            .await,
+    )
+}
+
+async fn issue_authkey(shared: Arc<Shared>, request: IssueAuthkeyReq) -> Reply<IssueAuthkeyRsp> {
+    let Ok(region) = Region::new(&request.region) else {
+        return Ok(IssueAuthkeyRsp {
+            retcode: FAIL,
+            ..IssueAuthkeyRsp::default()
+        });
+    };
+    let (account, uid) = (AccountId(request.account_id), Uid(request.uid));
+    let accounts = &shared.sdk.accounts;
+    let issued = accounts.issue_authkey(account, uid, &region, UnixMillis::now());
+    match issued.await {
+        Ok((authkey, expires_at)) => Ok(IssueAuthkeyRsp {
+            retcode: SUCC,
+            authkey: authkey.expose().to_owned(),
+            expires_at_ms: expires_at.0,
+            ..IssueAuthkeyRsp::default()
+        }),
+        Err(error) => Ok(IssueAuthkeyRsp {
+            retcode: refusal(&error)?,
+            ..IssueAuthkeyRsp::default()
+        }),
+    }
+}
+
+async fn verify_authkey(shared: Arc<Shared>, request: VerifyAuthkeyReq) -> Reply<VerifyAuthkeyRsp> {
+    let accounts = &shared.sdk.accounts;
+    match accounts
+        .verify_authkey(&request.authkey, UnixMillis::now())
+        .await
+    {
+        Ok(owner) => Ok(VerifyAuthkeyRsp {
+            retcode: SUCC,
+            account_id: owner.account.0,
+            uid: owner.uid.0,
+            region: owner.region.as_str().to_owned(),
+            ..VerifyAuthkeyRsp::default()
+        }),
+        Err(error) => Ok(VerifyAuthkeyRsp {
+            retcode: refusal(&error)?,
+            ..VerifyAuthkeyRsp::default()
+        }),
+    }
+}
+
+async fn list_settings(shared: Arc<Shared>, request: ListSettingsReq) -> Reply<ListSettingsRsp> {
+    let rows = shared.sdk.settings.list(&request.prefix).await;
+    let settings = rows.map_err(internal)?.into_iter().map(|row| Setting {
+        key: row.key,
+        value_json: row.value,
+        updated_at_ms: row.updated_at.0,
+        updated_by: row.updated_by,
+        ..Setting::default()
+    });
+    Ok(ListSettingsRsp {
+        retcode: SUCC,
+        settings: settings.collect(),
+        ..ListSettingsRsp::default()
+    })
+}
+
+/// Publishes `G.sdk.setting.changed` after every put, and every delete that removed a setting.
+async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSettingRsp> {
+    let reply = |retcode| PutSettingRsp {
+        retcode,
+        ..PutSettingRsp::default()
+    };
+    let Some(key) = SettingKey::parse(&request.key) else {
+        return Ok(reply(FAIL));
+    };
+    let settings = &shared.sdk.settings;
+    let _writing = shared.setting_writes.lock().await;
+    let now = UnixMillis::now();
+    if request.value_json.is_empty() {
+        if !settings.delete(&key).await.map_err(internal)? {
+            return Ok(reply(SUCC));
+        }
+    } else {
+        let put = settings.put(&key, &request.value_json, &request.updated_by, now);
+        match put.await {
+            Ok(_) => {}
+            Err(SettingError::Store(error)) => return Err(internal(error)),
+            Err(SettingError::NotJson(_) | SettingError::TooLarge(_)) => return Ok(reply(FAIL)),
+        }
+    }
+    let setting = Setting {
+        key: request.key,
+        value_json: request.value_json,
+        updated_at_ms: now.0,
+        updated_by: request.updated_by,
+        ..Setting::default()
+    };
+    let notify = SettingChangedNotify {
+        setting: Some(setting),
+        ..SettingChangedNotify::default()
+    };
+    let route = shared.broker.topic(&sdk::SETTING_CHANGED);
+    if let Err(error) = shared
+        .broker
+        .publish(&route, &notify, &Context::default())
+        .await
+    {
+        warn!("setting change not published: {error}");
+    }
+    Ok(reply(SUCC))
+}
+
+/// An `at_ms` of 0 or past sdk's clock is stamped now; the caller is stored as the router sent it.
+async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<AppendAuditRsp> {
+    let Some(entry) = request.entry else {
+        return Err(Failure::BadRequest("AppendAuditReq carries no entry"));
+    };
+    let now = UnixMillis::now();
+    let at = match UnixMillis(entry.at_ms) {
+        at if at.0 == 0 || at > now => now,
+        at => at,
+    };
+    let row = AuditRow {
+        id: 0,
+        at,
+        caller: entry.caller,
+        op: entry.op,
+        region: entry.region,
+        target_uid: Some(Uid(entry.target_uid)).filter(|uid| uid.0 != 0),
+        outcome: entry.outcome,
+    };
+    shared.sdk.audit.append(&row).await.map_err(internal)?;
+    Ok(AppendAuditRsp {
+        retcode: SUCC,
+        ..AppendAuditRsp::default()
+    })
+}
+
+async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAuditRsp> {
+    let filter = AuditFilter {
+        since: Some(UnixMillis(request.since_ms)).filter(|at| at.0 != 0),
+        until: Some(UnixMillis(request.until_ms)).filter(|at| at.0 != 0),
+        caller: Some(request.caller).filter(|caller| !caller.is_empty()),
+        target_uid: Some(Uid(request.target_uid)).filter(|uid| uid.0 != 0),
+        limit: request.limit,
+    };
+    let rows = shared.sdk.audit.list(filter).await.map_err(internal)?;
+    let entries = rows.into_iter().map(|row| AuditEntry {
+        id: row.id,
+        at_ms: row.at.0,
+        caller: row.caller,
+        op: row.op,
+        region: row.region,
+        target_uid: row.target_uid.map_or(0, |uid| uid.0),
+        outcome: row.outcome,
+        ..AuditEntry::default()
+    });
+    Ok(ListAuditRsp {
+        retcode: SUCC,
+        entries: entries.collect(),
+        ..ListAuditRsp::default()
+    })
+}
+
+/// `SUCC` with the account, or the refusal's retcode without one.
+fn account_reply(result: Result<AccountRow, AccountError>) -> Reply<(i32, Option<AccountInfo>)> {
+    match result {
+        Ok(row) => Ok((SUCC, Some(account_info(&row, UnixMillis::now())))),
+        Err(error) => Ok((refusal(&error)?, None)),
+    }
+}
+
+/// The ban, unban, delete and reactivate reply; only a `FAIL` carries its reason.
+fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
+    let reason = match &result {
+        Err(error) if retcode(error) == Some(Retcode::FAIL) => error.to_string(),
+        _ => String::new(),
+    };
+    let (retcode, account) = account_reply(result)?;
+    Ok(AccountRsp {
+        retcode,
+        account,
+        reason,
+        ..AccountRsp::default()
+    })
+}
+
+/// Publishes until the listeners end, then what they queued; one ending early cancels `shutdown`.
+async fn supervise(
+    mut listeners: JoinSet<()>,
+    mut changes: mpsc::UnboundedReceiver<(AccountRow, AccountChange)>,
+    publisher: Publisher,
+    shutdown: CancellationToken,
+) -> Result<(), ListenerEnded> {
+    let mut ended = Ok(());
+    loop {
+        tokio::select! {
+            // Listeners first, so a change queued as the last one ends is left to the drain.
+            biased;
+            joined = listeners.join_next() => {
+                let Some(joined) = joined else { break };
+                if let Err(error) = joined {
+                    error!("an sdk broker listener failed: {error}");
+                }
+                if !shutdown.is_cancelled() {
+                    error!("an sdk broker listener stopped before shutdown, stopping sdk");
+                    shutdown.cancel();
+                    ended = Err(ListenerEnded);
+                }
+            }
+            Some(changed) = changes.recv() => publisher.publish(changed).await,
+        }
+    }
+    let drain = async {
+        while let Ok(changed) = changes.try_recv() {
+            publisher.publish(changed).await;
+        }
+    };
+    if timeout(DRAIN_FOR, drain).await.is_err() {
+        let lost = changes.len() + 1;
+        warn!("{lost} account changes not published within {DRAIN_FOR:?} of shutdown");
+    }
+    ended
+}
+
+struct Publisher {
+    broker: Broker,
+    route: TopicRoute<AccountChangedNotify>,
+}
+
+impl Publisher {
+    fn new(broker: &Broker) -> Self {
+        Self {
+            broker: broker.clone(),
+            route: broker.topic(&sdk::ACCOUNT_CHANGED),
+        }
+    }
+
+    async fn publish(&self, (row, change): (AccountRow, AccountChange)) {
+        let notify = AccountChangedNotify {
+            account: Some(account_info(&row, UnixMillis::now())),
+            change: match change {
+                AccountChange::Permissions => proto::AccountChange::PERMISSIONS,
+                AccountChange::Banned => proto::AccountChange::BANNED,
+                AccountChange::Deleted => proto::AccountChange::DELETED,
+            },
+            ..AccountChangedNotify::default()
+        };
+        let context = Context::default();
+        let published = self.broker.publish(&self.route, &notify, &context);
+        if let Err(error) = published.await {
+            warn!("account {} change not published: {error}", row.id);
+        }
+    }
+}
+
+fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
+    let banned_until_ms = match row.banned_until {
+        Some(BAN_PERMANENT) => u64::MAX,
+        Some(at) if at > now => at.0,
+        _ => 0,
+    };
+    let ban_reason = match banned_until_ms {
+        0 => String::new(),
+        _ => row.ban_reason.clone().unwrap_or_default(),
+    };
+    AccountInfo {
+        account_id: row.id.0,
+        username: row.username.clone(),
+        permissions: row.permissions.to_db_string(),
+        created_at_ms: row.created_at.0,
+        banned_until_ms,
+        ban_reason,
+        deleted_at_ms: row.deleted_at.map_or(0, |at| at.0),
+        ..AccountInfo::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_bootstrap::ConfigDoc;
+    use open_shen_crypto::CryptoError;
+    use open_shen_data::{AccountRow, NewAccount, Store};
+    use open_shen_transport::hub::serve_hub;
+    use open_shen_transport::{
+        BackendConfig, BrokerConfig, Identity, InProcessBus, Scope, ServerId,
+    };
+    use open_shen_types::{AccountId, PermissionSet, UnixMillis};
+
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(5);
+
+    fn row(banned_until: Option<UnixMillis>) -> AccountRow {
+        AccountRow {
+            id: AccountId(7),
+            username: "lumine".into(),
+            email: Some("lumine@example.com".into()),
+            password_hash: "$argon2id$".into(),
+            permissions: PermissionSet::parse("player.*,-player.ban").unwrap(),
+            banned_until,
+            ban_reason: banned_until.map(|_| "cheating".into()),
+            deleted_at: None,
+            purge_after: None,
+            created_at: UnixMillis(5),
+            updated_at: UnixMillis(6),
+            password_changed_at: UnixMillis(0),
+            country: String::new(),
+        }
+    }
+
+    #[test]
+    fn account_info_sends_no_ban_as_0_and_a_permanent_one_as_u64_max() {
+        let now = UnixMillis(500);
+        let open = account_info(&row(None), now);
+        assert_eq!((open.banned_until_ms, open.ban_reason.as_str()), (0, ""));
+        assert_eq!(open.permissions, row(None).permissions.to_db_string());
+        assert_eq!((open.account_id, open.created_at_ms), (7, 5));
+        let timed = account_info(&row(Some(UnixMillis(1_000))), now);
+        assert_eq!(timed.banned_until_ms, 1_000);
+        let permanent = account_info(&row(Some(BAN_PERMANENT)), now);
+        assert_eq!(permanent.banned_until_ms, u64::MAX);
+        assert_eq!(permanent.ban_reason, "cheating");
+    }
+
+    #[test]
+    fn account_info_sends_an_expired_ban_as_not_banned() {
+        let expired = account_info(&row(Some(UnixMillis(1_000))), UnixMillis(1_000));
+        assert_eq!(
+            (expired.banned_until_ms, expired.ban_reason.as_str()),
+            (0, "")
+        );
+    }
+
+    #[test]
+    fn a_hash_failure_answers_internal() {
+        let failed = AccountError::Hash(CryptoError::KeyName("argon2".into()));
+        assert_eq!(retcode(&failed), None);
+    }
+
+    fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
+        let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        Broker::in_process(bus, identity, &config)
+    }
+
+    #[tokio::test]
+    async fn changes_queued_when_the_listeners_end_are_published_with_their_committed_rows() {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let accounts = Accounts::new(store.clone(), &config, None);
+        let new = NewAccount {
+            username: "lumine".into(),
+            email: None,
+            password_hash: "$argon2id$".into(),
+            permissions: PermissionSet::empty(),
+        };
+        let id = store.create_account(&new, UnixMillis(5)).await.unwrap().id;
+        let changes = accounts.changes().unwrap();
+        let set = |text| PermissionSet::parse(text).unwrap();
+        let now = UnixMillis::now();
+        let changed = accounts.set_permissions(id, set("player.*"), now);
+        changed.await.unwrap();
+        let command = set("command.*");
+        let committed = store.set_account_permissions(id, &command, now);
+        committed.await.unwrap();
+        let banned = accounts.ban(id, BanUntil::Permanent, "cheating", now);
+        banned.await.unwrap();
+        accounts.unban(id, now).await.unwrap();
+
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let client = broker(&bus, dev, ServiceKind::Game);
+        let route = client.topic(&sdk::ACCOUNT_CHANGED);
+        let mut published = client.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let publisher = Publisher::new(&server);
+        let supervised = supervise(JoinSet::new(), changes, publisher, shutdown);
+        timeout(WAIT, supervised).await.unwrap().unwrap();
+        let mut next = async || {
+            timeout(WAIT, published.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .message
+        };
+        let permissions = next().await;
+        assert_eq!(permissions.change, proto::AccountChange::PERMISSIONS);
+        assert_eq!(permissions.account.unwrap().permissions, "player.*");
+        let banned = next().await;
+        assert_eq!(banned.change, proto::AccountChange::BANNED);
+        assert_eq!(banned.account.unwrap().banned_until_ms, u64::MAX);
+    }
+
+    #[tokio::test]
+    async fn the_shutdown_drain_gives_up_on_a_hub_that_went_away() {
+        let name = format!("open-shen-sdk-drain-{}.sock", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let text = format!(
+            "kind = \"hub\"\n[hub]\naddress = \"unix:{}\"\nserve = true",
+            path.display()
+        );
+        let config: BrokerConfig = toml::from_str(&text).unwrap();
+        let BackendConfig::Hub { hub } = &config.backend else {
+            unreachable!("built as a hub config");
+        };
+        let running = serve_hub(hub, CancellationToken::new()).await.unwrap();
+        let identity = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
+        let server = Broker::connect(&config, identity.unwrap()).await.unwrap();
+        running.stop().await;
+        let (sender, changes) = mpsc::unbounded_channel();
+        // Past the hub client's command buffer, so a publish has to wait for a hub.
+        for _ in 0..3 * 2048 {
+            sender
+                .send((row(None), AccountChange::Permissions))
+                .unwrap();
+        }
+        tokio::time::pause();
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let supervised = supervise(JoinSet::new(), changes, Publisher::new(&server), shutdown);
+        let ended = timeout(Duration::from_secs(60), supervised).await;
+        ended.expect("the drain waited for the hub").unwrap();
+    }
 }

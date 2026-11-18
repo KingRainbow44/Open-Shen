@@ -14,9 +14,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
   address, port 0 refused) and `load_config` with its checks; `heartbeat_interval` from
   `[broker] heartbeat_interval_ms`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
-  down watcher, load report, encode drop reader and node presence, one session task with its
-  `Routing` per connect, the 5 s drain on shutdown over a live KCP with routing's drain hook
-  before the udp stop, an error when the udp task dies, during the drain too) and `GateError`.
+  down watcher, sdk account change watcher, load report, encode drop reader and node presence,
+  one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
+  routing's drain hook before the udp stop, an error when the udp task dies, during the drain
+  too) and `GateError`.
   - [ ] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server
     shutdown disconnect at once, not a timeout after the idle limit.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
@@ -32,9 +33,17 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/forward.rs`: Client packets to the game's tunnel (`Raw` invoke entries counted per
   argument), game frames and fan-out bodies back to the client in its own version.
 - `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after
-  flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices.
+  flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices,
+  `watch_account_changes` and `Routing::on_account_kick` for sdk's `BANNED` and `DELETED`
+  (unrouted sessions closed with `ServerKick`, routed ones left to their game, a full inbox
+  closed by KCP only while the session has no game).
   - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick
     prompt and the gate log shows `ServerDisconnectClientNotify` before the close.
+  - [ ] **In-game:** (needs 035's admin CLI) stop node and log in; within the 30 s login
+    deadline of the client's login `FAIL` prompt, ban the account through the admin CLI. The
+    gate log shows the session closing with `ServerKick`, not `LoginUnfinished`, and the client
+    shows a disconnect; if the client drops the connection at its `FAIL` prompt, record that
+    instead.
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
   overwritten (the client's transfer fields still pass, open question 2), node's `login.begin`,
   the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer address, the
@@ -48,8 +57,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
-- `src/routing/refuse.rs`: Node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
-  reason the game is told, metric labels.
+- `src/routing/refuse.rs`: sdk refusals and sdk's own failure replies to `ACCOUNT_VEIRFY_ERROR`,
+  an unreached sdk to `TOKEN_PARAM_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close
+  causes to the reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
@@ -61,9 +71,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
   game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`.
   - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
     within 20 s, and a new login lands on another running game server.
-- `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the sdk token check, dbgate's uid,
-  the seed exchange or plain seed, the response, the key switch, repeats answered from the cached
-  response.
+- `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
+  session, sdk's `G.sdk.token.verify` (an unreachable sdk answered `TOKEN_PARAM_ERROR`, open
+  question 4), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
+  repeats answered from the cached response.
   - [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
@@ -111,10 +122,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
     after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and
     the session stays up.
 - `src/session/limits.rs`: `RateWindow`, the sliding per-session frame count.
-- `src/session/mod.rs`: `SessionInput` (client, tunnel, transport close, kick), `DriverCmd`,
-  `Flush`, `GateShared`, `SessionCore` and `SessionTask`, the per-session loop with the token
-  deadline, routing's step in flight and deadline, a flush after every arm, the first close
-  kept, and `on_closed` awaiting routing's close work.
+- `src/session/mod.rs`: `SessionInput` (client, tunnel, transport close, kick, account kick),
+  `DriverCmd`, `Flush`, `GateShared`, `SessionCore` and `SessionTask`, the per-session loop with
+  the token deadline, routing's step in flight and deadline, a flush after every arm, the first
+  close kept, and `on_closed` awaiting routing's close work.
 - `src/session/outbound.rs`: `Outbound` (`send`, `send_encoded`, `switch_to_session`,
   `close_after_flush`, `version`, `handle`): encode per version, head, frame, seal, queue on the
   session for `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot
