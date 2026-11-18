@@ -5,3 +5,38 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[features]
+default = ["full"]
+full = ["all-servers", "sqlite", "postgres"]
+all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate"]
+
+sdk = ["dep:open-shen-sdk"]
+dispatch = ["dep:open-shen-dispatch"]
+gate = ["dep:open-shen-gate"]
+node = ["dep:open-shen-node"]
+game = ["dep:open-shen-game"]
+dbgate = ["dep:open-shen-dbgate"]
+
+sqlite = ["open-shen-data/sqlite"]
+postgres = ["open-shen-data/postgres"]
+
+[dependencies]
+open-shen-bootstrap = { workspace = true }
+open-shen-crypto = { workspace = true }
+open-shen-data = { workspace = true }
+open-shen-dbgate = { workspace = true, optional = true }
+open-shen-dispatch = { workspace = true, optional = true }
+open-shen-ecs = { workspace = true }
+open-shen-game = { workspace = true, optional = true }
+open-shen-gate = { workspace = true, optional = true }
+open-shen-node = { workspace = true, optional = true }
+open-shen-proto = { workspace = true }
+open-shen-protobuf = { workspace = true }
+open-shen-resources = { workspace = true }
+open-shen-sdk = { workspace = true, optional = true }
+open-shen-transport = { workspace = true }
+open-shen-types = { workspace = true }
+
+[dev-dependencies]
+toml = { workspace = true }
