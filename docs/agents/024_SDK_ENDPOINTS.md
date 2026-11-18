@@ -21,8 +21,8 @@ Builds the HTTP surface of `src/open-shen-sdk`: the framework choice, the router
 envelope, every endpoint group the 7.2 client calls from launch to login and during play, each
 classified as implemented, static stub or omitted, with request and response shapes for the
 implemented ones; the operator override directory for stub bodies; the announcement board from
-config and files; the GeoIP country lookup per login; the wish history page; the TLS and proxy
-stance; the host names the patched client sends to us; the patch config endpoint the client patch (`077_CLIENT`) asks for the
+config and files; the GeoIP country lookup per login; the wish history and wish details pages;
+the TLS and proxy stance; the host names the patched client sends to us; the patch config endpoint the client patch (`077_CLIENT`) asks for the
 server's public keys.
 
 Human decisions this plan follows, in the ledger's words: stub-only areas (UGC and custom
@@ -44,7 +44,8 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
   `PasswordKey`, `IssuedToken`, `AccountRow` (with `country`), `SdkConfig`, `Registration`,
   `Turnstile`, `Accounts::verify_authkey` and `AuthkeyOwner { account, uid, region }`, and the
   one `reqwest::Client` sdk builds at `start`. This plan's config keys (`country`, `geoip`,
-  `static_dir`, `announcements`, `gacha_history_days`) are fields of 023's `SdkConfig`.
+  `static_dir`, `announcements`, `gacha_history_days`, `pack_path`) are fields of 023's
+  `SdkConfig`.
 - `011_TRANSPORT_BROKER`: `Broker::request`, `Rpc::to`, `Scope::Region`, the catalogue line
   `R.dbgate.gacha.list`.
 - `029_DBGATE` and `063_FEATURE_GACHA`: `ListGachaRecordsReq { uid, gacha_type, page, size,
@@ -54,6 +55,10 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
   config endpoint encodes the password key from `rsa`'s `PublicKeyParts::{n, e}` with `base64`
   and the server key with `rsa`'s `EncodePublicKey::to_public_key_pem`.
 - `077_CLIENT`: the patch config request and the JSON it parses (below).
+- `016_RESOURCES_READER` and `017_RESOURCES_TABLES`: `ResourcePack::load`, `ResourcesConfig`,
+  `Area::{Names, Avatar, Weapon, Gacha}`, `NameIndex`, `NameKind`, `Lang`, `AvatarRow.quality_type`
+  and the `Server/Gacha*` overlay rows; 017 also needs `WeaponRow.rank_level` (`rankLevel`) and an
+  id-to-name lookup on `NameIndex` (`name(kind, lang, id) -> Option<&str>`).
 - `022_SERVER_FACADE`: `HttpService`, `serve_http`, `start`, `run`.
 - `003_TYPES` (assumed): `AccountId`.
 - Crates, checked on crates.io 2026-11-16: `axum` 0.8.9 (default features: `json`, `query`,
@@ -82,9 +87,9 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
 - Body limit 1 MiB on every route except the log sinks, 4 MiB (agent).
 - **Outbound calls:** the GeoIP lookup below (one per login, cached), and 023's Turnstile check.
   Neither ever blocks a login: the lookup falls back, and only registration depends on Turnstile.
-- **Client address:** the peer address, or the first `X-Forwarded-For` hop when
-  `sdk.http.trust_forwarded_for = true`; the GeoIP lookup, 023's limiters and Turnstile all read
-  this one value.
+- **Client address:** 023's `client_ip`, per its Client address rule (headers only from a
+  trusted proxy, else the peer); the GeoIP lookup, 023's limiters and Turnstile all read this one
+  value.
 
 ### Host names the patched client sends here
 
@@ -117,7 +122,7 @@ src/open-shen-sdk/src/http/
   patch.rs        patch config for the client patch (077)
   geoip.rs        GeoIp, is_local
   announce.rs     Announcements, AnnouncementEntry, board and content bodies, asset route
-  gacha.rs        wish history page, history_since
+  gacha.rs        wish history and details pages, history_since, ItemLabel, page_lang
   stubs.rs        Stub table, StubSet (compiled-in bodies or the override directory)
   register.rs     023
   turnstile.rs    023
@@ -267,6 +272,7 @@ Implemented:
 - (36) `GET /announcement/assets/{*path}` (P): banner images and other files the board names,
   from `<static_dir>/announcement/`.
 - (37) `GET /gacha/record` (P): the wish history page behind `gacha_record_url` (063), below.
+- (38) `GET /gacha/details` (P): the wish details page behind `gacha_prob_url` (063), below.
 
 Static stubs (a body from `static/` or the override directory, two of them with values filled
 in):
@@ -544,12 +550,29 @@ and `page` (default 1) and ignores the rest.
 ```toml
 [sdk]
 gacha_history_days = 180   # how far back the page lists; 0 lists every record
+pack_path = "/srv/open-shen/pack/7.2.0"   # optional; a pack directory or a .zip of one
 ```
 
 ```rust
 /// `since_ms` for `ListGachaRecordsReq`: `now - days * 86_400_000`, or 0 (no bound) when days is 0.
 pub(crate) fn history_since(now: UnixMillis, days: u32) -> u64;
+
+/// What a page shows for one item; both `None` without a pack.
+pub(crate) struct ItemLabel { pub id: ItemId, pub name: Option<String>, pub rarity: Option<u8> }
+pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) -> ItemLabel;
+/// The client's `lang` query (`en-us`, `zh-cn`, `ja-jp`, ...) as a text map language, else `En`.
+pub(crate) fn page_lang(lang: &str) -> Lang;
 ```
+
+Names and rarity (human ruling): when `pack_path` is set, `start` loads
+`ResourcePack::load(&ResourcesConfig { path: pack_path }, &[Area::Names, Area::Avatar,
+Area::Weapon, Area::Gacha])` on `spawn_blocking` into `SdkState.pack: Option<Arc<ResourcePack>>`;
+a pack that does not load fails `start` like any other config error (agent). `item_label` takes
+the name from 017's `NameIndex` (`NameKind::Avatar` for avatar ids, else `NameKind::Item`, in
+`page_lang(lang)`, then `En` when that language has no name) and the rarity from
+`AvatarRow.quality_type` (five for `QUALITY_ORANGE` and `QUALITY_ORANGE_SP`, four for
+`QUALITY_PURPLE`) or `WeaponRow.rank_level`. Unset, or an id the pack does not know, the page
+shows the item id and no rarity.
 
 1. `Accounts::verify_authkey(authkey, now)` (023) gives `AuthkeyOwner { uid, region, .. }`. A
    missing, expired or unknown authkey renders the page with "Your session expired, reopen the
@@ -558,12 +581,24 @@ pub(crate) fn history_since(now: UnixMillis, days: u32) -> u64;
    `ListGachaRecordsReq { uid, gacha_type, page, size: 20, since_ms: history_since(now,
    gacha_history_days) }`. The default 180 days is the six months the official page shows.
 3. The answer renders the compiled-in `static/gacha_record.html` (replaceable in `static_dir`
-   like a stub body): one row per record, newest first, with the time in UTC, the item id and the
-   banner schedule id, and previous and next links (next only while `more`).
+   like a stub body): one row per record, newest first, with the time in UTC, the item's
+   `item_label` (name and rarity, or the id), the banner schedule id, and previous and next links
+   (next only while `more`).
 
 A broker failure (`NoResponders`, `Timeout`) renders "The history is unavailable, try again
 later." with HTTP 503 and logs `warn!` with the region. The page never shows a uid other than the
-authkey's. Item names: see open question 1.
+authkey's.
+
+### Wish details (`gacha.rs`)
+
+The banner's `gacha_prob_url` (063's overlay `probUrl`) points at `{base}/gacha/details`; the
+client appends the same query as for the history page. The page renders the compiled-in
+`static/gacha_details.html` (replaceable in `static_dir`) from the banner's `Server/GachaBanner`
+row and the `Server/GachaPool` and `Server/GachaProbRule` rows it names, all from the pack at
+`pack_path`: the up items and their rates, then every pool item grouped by rarity, each item
+shown through `item_label`. It needs no authkey and asks the broker nothing; a missing authkey
+is ignored. Without a pack it renders "Wish details are unavailable on this server." with HTTP
+200. Which banner row a request names is open question 1; the rest does not depend on it.
 
 ### Static stubs (`stubs.rs`)
 
@@ -768,7 +803,12 @@ SQLite, the test RSA key from 023):
 - `gacha.rs`: `history_since_subtracts_the_configured_days`, `history_since_is_zero_for_zero_days`,
   `an_invalid_authkey_renders_the_expired_page_without_a_dbgate_request`,
   `the_page_asks_the_authkey_regions_dbgate_with_the_uid_and_since` (fake dbgate on the
-  in-process broker), `a_missing_dbgate_answers_503`.
+  in-process broker), `a_missing_dbgate_answers_503`,
+  `item_label_without_a_pack_is_the_id_only`, `item_label_names_an_avatar_and_its_rarity`,
+  `item_label_names_a_weapon_by_its_rank_level`, `item_label_falls_back_to_english_names`,
+  `an_unknown_item_id_keeps_the_id`, `page_lang_maps_the_client_codes_and_defaults_to_english`,
+  `the_details_page_lists_up_items_and_the_pool_by_rarity`,
+  `the_details_page_without_a_pack_says_unavailable`.
 - Body limits: `a_login_body_over_1_mib_is_rejected_before_the_handler`.
 
 In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/http/mod.rs` and the handler
@@ -797,8 +837,10 @@ files:
 - [ ] **In-game:** log in with a banned account; the client shows a dialog with the ban reason and
   stays on the login screen.
 - [ ] **In-game:** make a few pulls, then open the history from the wish menu; the web view lists
-  them with time and item, newest first. Record the exact query the client appended from the
-  debug log.
+  them with time, item name and rarity, newest first. Record the exact query the client appended
+  from the debug log.
+- [ ] **In-game:** open a banner's details from the wish menu; the web view lists the up items,
+  their rates and the pool by rarity, with names. Record the query the client appended.
 - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key
   set other than the committed one; the patch log shows the keys fetched from
   `/starlight/patchConfig` and login succeeds.
@@ -852,6 +894,9 @@ files:
 - [ ] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
 - [ ] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 029's
   `R.dbgate.gacha.list`).
+- [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after 017's
+  `WeaponRow.rank_level` and `NameIndex::name`); then `static/gacha_details.html` and the details
+  route.
 - [ ] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
   update the table above from its result.
@@ -859,8 +904,15 @@ files:
 
 ## Open questions
 
-1. Recommended: sdk shows item names and rarity on the history page by reading the resource
-   pack's compact name index (034's text map index) from a `sdk.pack_path`, falling back to the
-   item id when unset. Alternative: the page shows item ids only, as written now. The same
-   choice decides where a wish details page behind `gacha_prob_url`, which 063 also assigns to
-   this plan, gets banner rates and items from; this plan does not design that page yet.
+1. How does the details page learn which `GachaBanner` row to show? Recommended: 063 adds a
+   `{banner}` placeholder (the row id) to its URL substitution and seeds `probUrl` as
+   `http://localhost:8080/gacha/details?banner={banner}`, so sdk reads the row from the pack and
+   needs nothing else. Alternative: the URL carries `{schedule}` and sdk resolves the calendar
+   entry's `ref_id` through multi's calendar (036), one broker request per page.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answers applied: the wish pages show item names and rarity from the
+  pack named by the new optional `[sdk] pack_path` (024#wish), and the wish details page is endpoint
+  38. 063 now seeds `probUrl` with the details URL; open question 1 still decides how it names the
+  banner.

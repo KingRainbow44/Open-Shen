@@ -64,6 +64,11 @@ impl Area {
         Self::Gcg,
         Self::Names,
     ];
+
+    /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
+    pub(crate) const fn reads_path_hashes(self) -> bool {
+        matches!(self, Self::Avatar | Self::Monster)
+    }
 }
 
 const AVATAR_EXCEL: &str = "ExcelBinOutput/AvatarExcelConfigData.json";

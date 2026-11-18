@@ -44,10 +44,15 @@ executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
   `None`. Field additions requested from 019 (agent): on
   `BlockGroupEntry`, `load_strategy`, `life_cycle`, `weathers`, `activity_id` (from
   `rely_start_world_level_limit_activity_id`), `force_unload_nodelay`, `unload_when_disconnect`,
-  `is_ignore_world_level_revise`; on `RegionScript`, `vision_type_list: Vec<u32>`; the Lua key
+  `is_ignore_world_level_revise`; on `RegionScript`, `vision_type_list: Vec<u32>` and
+  `is_trigger_reload_group: bool`; on `MonsterScript`, `vision_level: Option<u32>` (the script
+  override official `MonsterScriptConfig::getVisionLevel` reads first); the Lua key
   is `is_replaceable`, not `replaceable`; the
   monster key is `isOneoff`. Replacement table `Scene/groups_replacement.lua` extracted by
   `Vm::load_replacements` as `Vec<(GroupId, Vec<GroupId>)>`.
+- `017_RESOURCES_TABLES`: `ResourcePack`, `GadgetRow.vision_level` (048) and
+  `MonsterRow.vision_level` (requested of 017 (agent); 7.2 `visionLevel`, absent means Normal),
+  for the load mesh.
 - `020_ECS_CORE`: `Plugin`, `Registrar`, `Phase`, `Event`, `emit`, `SignalQueue`, `Outbox`,
   `Recipient`, `Timers`, `TimerSpec`, `Clock::Game`, `Fired`, `WorldRng`, `WallClock`,
   `GameData`, `WorldOwner`, `PlayerIndex`, and 020's `RegistryRef(pub Arc<Registry>)` (requested
@@ -64,9 +69,9 @@ executors (`032_GAME_SEAM`, `058_QUEST_CORE`).
   id }` and `Transform` on scene entities, `WorldState.owner`, `players_in_scene(&World, Entity)
   -> Vec<Uid>`, `spawn_entities` and `despawn_entities` with 039's `SpawnSpec`, `SpawnId`,
   `VisionContext`, `AuthorityRule`, `EntityKind`; events `EnteredScene`, `LevelTagChanged`.
-- `040_WORLD_SCENE_AOI`: `VisionLevel` (with `VisionLevel::ALL`), `VisionTable`, `Visibility`,
-  `viewers_of(&World, Entity) -> Vec<Uid>`, `LoadAnchor`, `update_sight`, `PlayerView`,
-  `ViewHooks`, `GroupVisionType`, `add_region_group_vision_types`,
+- `040_WORLD_SCENE_AOI`: `VisionLevel` (with `VisionLevel::ALL`), `VisionTable`, `VisionSpec`,
+  `Cell`, `Visibility`, `viewers_of(&World, Entity) -> Vec<Uid>`, `LoadAnchor`, `update_sight`,
+  `PlayerView`, `ViewHooks`, `GroupVisionType`, `GroupVisionTypes`, `add_region_group_vision_types`,
   `del_region_group_vision_types`, `PlayerEyePoint`, `eye_point`, `clear_eye_point`.
 - `030_GAME_RUNTIME`: inserts `ScriptInputs` (below) from the shared `ScriptCache` and the
   `[game.lua]` `VmLimits` into every world before any `init_world` (its `WorldPreset`).
@@ -90,9 +95,10 @@ crates/open-shen-world-group/src/
   vm.rs           ScriptInputs, ScriptVm, CurrentCall, VmInstallers, ensure_vm, call_condition,
                   call_action, context building, error throttle
   ability.rs      the ServerLuaTriggerEvent executor (045's table)
-  scripts.rs      SceneScripts: per scene block list, group entries, load grids, replacements
+  scripts.rs      SceneScripts: per scene block list, group entries, load mesh, replacements
   group.rs        Group, GroupKey, GroupIndex, GroupLife, Handling, FromGroup, GroupMembers
-  load.rs         wanted-set computation, validity, load_group, unload_group, residual timers
+  load.rs         GroupReload, reload on eye coordinate change, validity, vision type gate,
+                  load_group, unload_group, residual timers
   suite.rs        SuiteState, RefreshRequest, refresh, set_suite, extra suites, go_to_suite
   spawn.rs        SpawnSpec, MemberBuilders, spawn_member, remove_member, kill_member
   trigger.rs      TriggerTable, TriggerSlot, matches_source, evaluate
@@ -260,20 +266,72 @@ pub struct SceneScripts(HashMap<SceneId, Arc<SceneGroups>>);   // filled at scen
 pub struct SceneGroups {
     pub scene: SceneScript,
     pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
-    pub grids: BTreeMap<VisionLevel, GroupGrid>,   // by entry.vision_type
+    pub load_mesh: GroupLoadMesh,
     pub replaced_by: HashMap<GroupId, Vec<GroupId>>,   // from groups_replacement.lua
 }
 
-pub struct GroupGrid { cell_m: f32, range_m: f32, cells: HashMap<(i32, i32), Vec<GroupId>> }
-impl GroupGrid { pub fn near(&self, pos: Vec2) -> impl Iterator<Item = GroupId> + '_; }
+/// Official `static_group_load_mesh_vec`: levels Normal to Super, each cell lists the groups
+/// to load while a player's eye is in it.
+pub struct GroupLoadMesh {
+    origin: Vec2,                                   // official `grid_map_begin_pos`
+    size: Vec2,                                     // official `grid_map_size`
+    widths: [u32; 4],
+    cells: [HashMap<Cell, Vec<GroupId>>; 4],
+}
+
+impl GroupLoadMesh {
+    /// Official `rewriteGridMapBeginPosAndSize`, `initStaticGroupLoadMesh`, `calGroupLoadGrid`.
+    /// `overlay` is empty unless 049's `world_spawns` switch is on.
+    pub fn build(scene: &SceneScript, groups: &[(BlockGroupEntry, Arc<GroupScript>)],
+                 overlay: &[WorldSpawnRow], pack: &ResourcePack, table: &VisionTable,
+                 config: &GroupLoadConfig) -> Self;
+    /// Official `getCoordinate`: (pos - origin) / width, truncated toward zero.
+    pub fn coordinate(&self, level: VisionLevel, pos: Vec2) -> Cell;
+    /// Official `getLoadGroupIdVecFromPos`; may repeat an id across levels.
+    pub fn groups_at(&self, pos: Vec2) -> Vec<GroupId>;
+    /// Official `isCoordinateChanged`: Normal and LittleRemote coordinates only.
+    pub fn coordinate_changed(&self, last: Vec2, new: Vec2) -> bool;
+}
 ```
 
 The startup `Vm` (019) loads every scene and block script once per process into an
 `Arc<SceneGroups>` cache in the game server; `init_world` clones the handle map into the world.
-Grids bucket group positions on the x/z plane; `near` returns groups within `range_m` of `pos`.
-Each level's grid takes its cell width and range from 040's `VisionTable` for that level, the
-same numbers entity sight uses (Grasscutter's `addGridPositionToMap` buckets groups with the
-entity vision options), so no separate load range exists.
+The load mesh is built once with it, as the official server builds it at config load:
+
+- Origin and size (official `rewriteGridMapBeginPosAndSize`, unit 1000 m): on each axis the
+  origin is `vision_anchor + trunc((begin_pos - vision_anchor) / 1000) * 1000`, minus 1000 when
+  that lands above `begin_pos`; the size is the scene's `size` plus `begin_pos - origin`. A level
+  has `ceil(size / width)` cells per axis (official `createMesh`); cells outside it are skipped,
+  as `Mesh::getGrid` and `findGrid` return nothing there.
+- Levels: only the first four, Normal, LittleRemote, Remote and Super, get a mesh; each takes its
+  cell width from 040's `VisionTable` (official `findGridWidth`). Nearby and SuperNearby have none.
+- A group goes into the mesh of its `max_vision_range_level`, which official starts at Normal and
+  raises only for a pool monster whose level sees farther (`GroupScriptConfig::rewriteGroup`); 019
+  extracts no monster pools, so every scripted group sits in the Normal mesh until it does.
+- Cells a group fills, each a square reaching `r` cells either side of a coordinate in its
+  mesh, the id appended once per cell (official `fillGroupToLoadMesh`), in this order:
+  - the group's own `pos`, `r = 1`;
+  - each monster, `r = load_range(member level) + 1`;
+  - each NPC, `r = load_range(Normal) + 1`;
+  - each gadget, `r = load_range(member level) + 1`;
+  - each region, the cells from `pos - half extent - 1 m` to `pos + half extent + 1 m`, `r = 1`;
+    the half extent is half the cubic size, the sphere or cylinder radius, or half the polygon's
+    bounding box.
+- Overlay groups (`overlay`, 018's `Server/WorldSpawns` entries of blocks whose script is missing,
+  as 017's `WorldSpawnRow`) fill the Normal mesh the same way: the entry's `pos`, then each
+  monster or gadget spawn at its row's level, in entry order.
+- A member level is the script's `vision_level` when set, else the `MonsterRow` or `GadgetRow`
+  `vision_level` (official `getVisionLevel`; a 7.2 row without `visionLevel` is Normal). A gadget
+  row naming `VISION_LEVEL_HALF_REMOTE` (64 rows in 7.2), a level 040's `VisionLevel` lacks, takes
+  `GroupLoadConfig::half_remote_level` until the level is recovered (Tasks), and the first one
+  logs once at `warn!`. Its default is Normal (agent), the level a row without `visionLevel` reads
+  as, so the unknown level behaves as unset rather than as a guessed range. A monster
+  or gadget whose row is missing ends the fill there, so the members after it add no cells, as
+  official.
+- `load_range(level)` is that level's `range_m` over the width of the group's mesh, in integer
+  division (official `getGridLoadRange` applies `ceil` after the division, so it rounds down),
+  never below 1.
+- `groups_at(pos)` looks up one cell in each of the four meshes and concatenates their lists.
 
 ### Loading and unloading (`load.rs`)
 
@@ -283,6 +341,8 @@ pub struct GroupLoadConfig {
     pub unload_delay: Duration,        // default 10 s (agent)
     pub max_unloads_per_pass: u32,     // default 50 (agent)
     pub pass_every: Duration,          // default 1 s (agent)
+    /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered; default Normal (agent).
+    pub half_remote_level: VisionLevel,
 }
 
 pub fn load_group(world: &mut World, scene: Entity, group: GroupId, origin: GroupOrigin)
@@ -293,21 +353,46 @@ pub fn load_around_anchors(world: &mut World);
 /// Tick system, Phase::World; the periodic unload pass.
 pub fn update_group_loading(world: &mut World);
 
+/// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
+#[derive(Resource, Default)]
+pub struct GroupReload(HashMap<Entity, SceneReload>);
+#[derive(Default)]
+pub struct SceneReload { pub last_pos: BTreeMap<Uid, Vec2>, pub requested: bool,
+                         pub wanted: BTreeSet<GroupId> }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnloadReason { OutOfRange, Replaced, Unregistered, SceneClosed, Dead }
 ```
 
-Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq` and 040 moves when a
-cell changes, so groups load before the MEET batch of `EnterSceneDoneReq`:
+Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq`, so groups load before
+the MEET batch of `EnterSceneDoneReq`. The reload check runs on every eye move, as official
+`onPlayerEyePosChange` does (human). For that 040 must rewrite `LoadAnchor.pos` on every eye
+position change (each tick the current avatar's `Transform` or the eye point moved), not only when
+one of its own sight cells changes (reported to 040's owner); the load mesh's cells start at the
+anchor-snapped origin, not at 040's `begin_pos`, so 040's cell changes cannot stand in for it.
 
-1. `load_around_anchors` runs on `Changed<LoadAnchor>` and `RemovedComponents<LoadAnchor>`: for
-   each scene touched, wanted = union over the scene's anchors of `grid.near(anchor.pos)` across
-   every vision level's grid, filtered by `is_valid`. Wanted groups not in `GroupIndex` load, in
-   ascending group id.
-2. `update_group_loading` runs every `pass_every`: a loaded `GroupOrigin::Block` group not in the
-   last wanted set gets an unload deadline `now + unload_delay` (`force_unload_nodelay` means
+1. `load_around_anchors` runs on `Changed<LoadAnchor>` (official `onPlayerEyePosChange`), so once
+   per moved eye per tick: the scene reloads when the player has no `last_pos` yet, when
+   `load_mesh.coordinate_changed(last, new)` holds, or when the scene's `requested` flag is set
+   (official `getIsNeedReloadGroup`). A reload stores the new position as the player's
+   `last_pos`, otherwise nothing happens: one comparison of two coordinates per move.
+   `RemovedComponents<LoadAnchor>` drops the player's `last_pos` and reloads its scene.
+2. A reload (official `GroupsReplacementMgr::doReload`) clears `requested` and computes wanted =
+   the union over every `last_pos` of the scene of `load_mesh.groups_at(pos)`, filtered by
+   `is_valid` (official `getLoadGroupsWithinSight`), and stores it as the scene's `wanted`. Wanted
+   groups not in `GroupIndex` load, in ascending group id.
+3. `update_group_loading` runs every `pass_every`: a loaded `GroupOrigin::Block` group not in the
+   scene's `wanted` gets an unload deadline `now + unload_delay` (`force_unload_nodelay` means
    now); wanted again clears it. Due groups unload while `can_unload` holds, at most
    `max_unloads_per_pass` per pass; the rest wait for the next pass.
+
+`requested` is set when an avatar enters a region whose script sets `is_trigger_reload_group`
+(official `Region::tryReloadGroupOnNextPlayerMove`, called from `Region::addEntity`), so the scene
+reloads on that player's next eye move even inside the same cells. A change to a player's
+vision type set reloads nothing by itself (official `setGroupVisionTypeSet` refreshes entity sight
+only): a vision-gated group loads or goes at the next reload. The two official server switches
+that turn these off, `is_forbid_special_vision_type_control_group_load` and
+`is_forbid_special_region_trigger_group_load`, default to false and are not ported.
 
 `is_valid(group)` (official `SceneBlockGroupComp::isGroupValid`), first failure wins:
 
@@ -317,12 +402,16 @@ cell changes, so groups load before the MEET batch of `EnterSceneDoneReq`:
 4. `dynamic_load` groups only when `DynamicGroups` holds them.
 5. `life_cycle` game-hour window contains the scene's game hour; `weathers`, when set, contains
    the current weather (039 supplies both).
-6. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
+6. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
+   loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
+   `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
+7. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
    (agent: loading them would show event content with no event running).
 
 With 049's `[game.world] world_spawns` switch on, a block whose script is missing from the pack
 takes its groups from 018's `Server/WorldSpawns` instead: each entry is a script-less group
-(`GroupOrigin::Overlay`) loaded and unloaded by the same anchor rules, whose members are the
+(`GroupOrigin::Overlay`), filled into the Normal load mesh from its spawns as a scripted group is
+from its members and loaded and unloaded by the same reload rules, whose members are the
 entry's spawns and which has no suites, triggers or variables. Off (the default), such a block
 stays empty.
 
@@ -726,7 +815,8 @@ A region whose script has a `vision_type_list` (019) adds it to the vision type 
 whose avatar enters, through 040's `add_region_group_vision_types(world, player, region,
 types)`, and the leave, the region's despawn or the player's scene change removes it with
 `del_region_group_vision_types` (official `Region::addRegionGroupVisionType` and
-`PlayerViewMgr::addRegionGroupVisionTypeSet`).
+`PlayerViewMgr::addRegionGroupVisionTypeSet`). An avatar entering a region whose script sets
+`is_trigger_reload_group` sets its scene's `GroupReload` `requested` flag (`load.rs`).
 
 For each player with 040's `PlayerEyePoint` whose current avatar's `Transform` changed,
 `update_regions` builds the big region's `ScriptRegion` from its `RegionScript` (group
@@ -955,9 +1045,15 @@ Script (mechanism 7): 053 calls `api.rs` directly.
 - `RefreshPolicyExcelConfigData` (7.2: 20 rows, `type` `REFRESH_INTERVAL` and others, `time` as a
   string): the refresh period of `refresh_id`. New `Scene` area table in 017.
 - `WorldLevelExcelConfigData`: not read here (049).
-- Group load ranges: the cell width and range per vision level of 040's `VisionTable`
-  (`Server/VisionLevel.json`), as Grasscutter buckets groups with the entity vision options. The
-  six `VisionLevelType` names are the ones the 7.1-era scripts use.
+- Group load mesh: cell widths and ranges of 040's `VisionTable` (`Server/VisionLevel.json`,
+  fan-made seed values) for Normal, LittleRemote, Remote and Super; the scene script's
+  `begin_pos`, `size` and `vision_anchor` (019); member vision levels from the script
+  `vision_level` or `MonsterExcelConfigData` and `GadgetExcelConfigData` `visionLevel` (7.2: set
+  on 768 monster and 6,770 gadget rows, absent meaning Normal). The six `VisionLevelType` names
+  are the ones the 7.1-era scripts use.
+- In the 7.1-era scripts `is_load_by_vision_type` is set in 2 block files (019), and
+  `is_trigger_reload_group` only by `Scripts/Common/V3_0/Test_ServerVisionType.lua`, which sets
+  it on a region from Lua at load rather than in a region table.
 
 ## Tests
 
@@ -1011,7 +1107,20 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `every_installer_runs_before_the_first_chunk_loads`,
   `the_vm_takes_the_configured_limits`,
   `a_budget_error_fails_only_that_call_and_the_trigger_stays_enabled`.
+- `scripts.rs`: `the_mesh_origin_snaps_to_the_vision_anchor_in_1000_m_steps`,
+  `a_coordinate_truncates_toward_zero`, `load_range_rounds_down_and_is_never_below_one`,
+  `a_monster_fills_its_load_range_plus_one_cells`, `a_region_fills_its_bounding_cells_plus_one`,
+  `a_missing_monster_row_ends_the_fill`, `cells_outside_the_map_are_skipped`,
+  `groups_at_reads_one_cell_of_each_of_the_four_meshes`,
+  `only_normal_and_little_remote_cells_count_as_a_coordinate_change`,
+  `an_overlay_group_fills_the_normal_mesh_from_its_spawns`,
+  `a_half_remote_gadget_fills_with_the_configured_level`.
 - `load.rs`: `a_moved_anchor_loads_the_groups_near_it`, `a_removed_anchor_lets_its_groups_unload`,
+  `an_anchor_move_inside_the_same_load_cells_does_not_reload`,
+  `an_anchor_move_across_a_load_cell_inside_one_sight_cell_reloads`,
+  `a_reload_region_reloads_on_the_next_anchor_move`,
+  `a_vision_type_group_loads_only_while_a_scene_player_holds_its_type`,
+  `a_vision_type_change_alone_does_not_reload`,
   `an_overlay_group_loads_only_for_a_scriptless_block_with_the_switch_on`,
   `scene_enter_done_sends_one_suite_notify_with_every_group`,
   `a_dynamic_group_loads_only_while_registered`,
@@ -1040,6 +1149,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     loading twice.
   - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
+  - [ ] **In-game:** approach a Natlan group holding a `VISION_LEVEL_HALF_REMOTE` gadget (for
+    example gadget 73017005); with the default `half_remote_level` it appears as you approach,
+    and the server log shows the half-remote fallback warning once.
 - `suite.rs`:
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
@@ -1065,10 +1177,17 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `gameserver/src/scene/player_view_mgr.cpp` (`onTimer`), `gameserver/src/group/group.script.hpp`
   (`internalHandleEvent`: two-phase evaluation, counts, `ChallengeComp::onTriggerFired`),
   `gameserver/src/group/monster_tide_comp.cpp`, `gameserver/src/group/pool_monster_tide_comp.cpp`,
-  `gameserver/src/scene/scene_block_group_comp.cpp` (`isGroupValid`,
-  `getLoadGroupsWithinSight`, `unloadInvalidGroups`, `unloadGroup`, `registerGroups`,
-  `createPatternGroup`, `genPatternGroupId`, `findPatternGroupByParentQuest`),
-  `Group::onExitPlayerView` in `group.cpp`, `gameserver/src/scene/groups_replacement_mgr.cpp`,
+  `gameserver/src/scene/scene_block_group_comp.cpp` (`isGroupValid`, `isGroupVisionTypeValid`,
+  `onPlayerEyePosChange`, `getLoadGroupsWithinSight`, `unloadInvalidGroups`, `unloadGroup`,
+  `registerGroups`, `createPatternGroup`, `genPatternGroupId`, `findPatternGroupByParentQuest`),
+  `hk4e_data/src/scene_script_config.cpp` (`rewriteGridMapBeginPosAndSize`,
+  `initStaticGroupLoadMesh`, `getGridLoadRange`, `getCoordinate`, `isCoordinateChanged`,
+  `fillGroupToLoadMesh`, `calGroupLoadGrid`, `getLoadGroupIdVecFromPos`),
+  `hk4e_data/src/group_script_config.cpp` (`rewriteGroup`, `getVisionLevel`),
+  `gameserver/src/scene/scene.cpp` (`isGroupVisionTypeValidInScene`),
+  `gameserver/src/scene/region.cpp` (`tryReloadGroupOnNextPlayerMove`),
+  `Group::onExitPlayerView` in `group.cpp`, `gameserver/src/scene/groups_replacement_mgr.cpp`
+  (`doReload`),
   `gameserver/src/player/block_data.cpp`, `hk4e_data/src/script_lib_base.cpp` (constant tables,
   `Event` fields), `hk4e_data/src/txt_data_auto/ComponentDefines/CommonScriptConfig.gen.cpp`
   (`EventType` values), `hk4e_proto/src/server_only/bin.block.pb.cc` (`GroupBin`, `BlockBin`).
@@ -1094,8 +1213,15 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [ ] `spawn.rs` and `records.rs` with a test builder.
 - [ ] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
 - [ ] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
-- [ ] `scripts.rs` and `load.rs`: grid and validity tests, then `load_around_anchors`,
-  `update_group_loading` and the `SceneEnterDone` subscriber.
+- [ ] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
+  `GroupLoadMesh`, `GroupReload`, `load_around_anchors`, `update_group_loading` and the
+  `SceneEnterDone` subscriber.
+- [ ] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, 017
+  for `MonsterRow.vision_level` and `WorldSpawnRow`, and 040 to rewrite `LoadAnchor.pos` on every
+  eye position change (Loading and unloading).
+- [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
+  lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
+  in-game, and retire `half_remote_level` once 040 carries the level.
 - [ ] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
   `GroupSeeds`.
 - [ ] `dynamic.rs`: dynamic, daily task and replacement tests; pattern groups and their id
@@ -1109,12 +1235,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
 ## Open questions
 
-1. Group load grids: `SceneGroups.grids` buckets groups per vision level "by entry.vision_type",
-   but the block entry's `vision_type` is the group vision type 040 now filters on (official
-   `LuaConfigMgr::loadGroupInfoScriptConfig` passes it to every member as `group_vision_type`;
-   7.1-era values include 33090026, which is no vision level). Official 3.4 picks the groups to
-   load with `SceneScriptConfig::getLoadGroupIdVecFromPos` on a coordinate change of the eye
-   (`SceneBlockGroupComp::getLoadGroupsWithinSight`, `onPlayerEyePosChange`), and gates groups
-   marked `is_load_by_vision_type` with `isGroupVisionTypeValid`. Recommended: port the official
-   position lookup and the `is_load_by_vision_type` gate, dropping the per-level grids.
-   Alternative: keep the per-level grids, keyed by a level that is not `vision_type`.
+None.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answers applied: the official group load mesh and vision type gate
+  are ported, and the reload check runs on every eye move as official `onPlayerEyePosChange` does
+  (046#Q1); 040 is asked to rewrite `LoadAnchor.pos` on every eye position change. Review fixes:
+  overlay groups get their own `GroupLoadMesh::build` input; `VISION_LEVEL_HALF_REMOTE` takes the
+  configurable `half_remote_level` (default Normal) until recovered, a task, not an open question.

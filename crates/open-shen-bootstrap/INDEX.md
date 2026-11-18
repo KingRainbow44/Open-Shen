@@ -20,7 +20,8 @@ generic `main` every server binary calls.
 - `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
   - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in;
     the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
-- `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch share.
+- `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch
+  share; handlers see the peer through `ConnectInfo<SocketAddr>`.
 - `src/lib.rs`: Re-exports only.
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`; one-line
   `text` (the default), multi-line `pretty` or `json` to stdout.

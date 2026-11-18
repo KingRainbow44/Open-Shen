@@ -58,12 +58,13 @@ entering a dungeon (`050_WORLD_DUNGEON`); the service framework, partitions, `Pu
 - `010_INTERNAL_MESSAGES`: `GamePayload::{from_packet, to_packet}`.
 - `076_GCG_ENGINE`: `Duel`, `DuelSetup` (with `timers: Option<PhaseTimers>`), `SeatSetup`,
   `DeckList`, `Controller`, `Operation`, `Output`, `Pack`, `Outcome`, `EndReason`, `CardCatalog`,
-  `DeckId`, `ai::decide`, `SetupError`, `OpError`, `StoreError`; `Duel::apply(catalog, who, op,
-  now) -> Result<Vec<Pack>, OpError>` and `Duel::tick(catalog, now) -> Vec<(Controller,
-  Operation, Vec<Pack>)>`, which returns each default operation it ran so the host can log it. A
-  duel is deterministic for one seed, setup and operation list, and `DuelSetup::{to_bin,
-  from_bin}` and `Operation::{to_bin, from_bin}` convert to `open_shen.gcg_engine.DuelSetupBin`
-  and `OperationBin` (076's `proto/store.proto`), so a room can be rebuilt by replay.
+  `DeckId`, `ai::decide`, `SetupError`, `OpError`, `StoreError`, `CardCatalog::fingerprint`;
+  `Duel::apply(catalog, who, op, now) -> Result<Vec<Pack>, OpError>` and
+  `Duel::tick(catalog, now) -> Vec<(Controller, Operation, Vec<Pack>)>`, which returns each
+  default operation it ran so the host can log it. A duel is deterministic for one seed, setup
+  and operation list, and `DuelSetup::{to_bin, from_bin}` and `Operation::{to_bin, from_bin}`
+  convert to `open_shen.gcg_engine.DuelSetupBin` and `OperationBin` (076's `proto/store.proto`),
+  so a room can be rebuilt by replay.
 - `071_FEATURE_MATCH`: `MatchReply::{Agree, Refuse}`, which the game maps onto `confirm(uid,
   agree)` (`Agree` is `true`) when it builds `ConfirmMatchReq` (032).
 - `074_FEATURE_GCG`: the `GcgSettle` offline op kind and its message (defined there);
@@ -505,6 +506,7 @@ message RoomBin {               // store.proto, BlobKind::GcgRoom
                                 // Duel::tick defaults and ai::decide moves
   repeated uint32 server_seq = 10;
   uint64 started_at_ms = 11;
+  uint64 rules_fingerprint = 12; // 076's CardCatalog::fingerprint when the room was created
 }
 message SeatBin { uint32 uid = 1; uint32 game = 2; uint32 ai_deck = 3; }
 message OpBin { uint32 controller = 1; bytes op = 2; }   // op: OperationBin, Operation::to_bin
@@ -514,9 +516,10 @@ At start, each gcg partition loads its `GcgRoom` blobs (`load_all`), replays eac
 engine (`DuelSetup::from_bin`, `Duel::new` with the seed, then `Duel::apply` for every logged
 operation in order after `Operation::from_bin`), marks every player seat `Disconnected` from now
 (so each player has the full reconnect window), restarts timers from now, and serves again; a
-client returns through `back`. A snapshot that fails to replay (a decode `StoreError`, a
-`SetupError`, or `apply` refusing a logged operation) is logged at `error!`, its players get a
-`GcgSettle` with
+client returns through `back`. A snapshot whose `rules_fingerprint` differs from the running
+catalog's is not replayed (076; human ruling) and is settled like one that fails to replay. A
+snapshot that fails to replay (a decode `StoreError`, a `SetupError`, or `apply` refusing a
+logged operation) is logged at `error!`, its players get a `GcgSettle` with
 `EndReason::Disconnected` for both sides (no winner, agent), and it is deleted. Snapshots carry no
 `GamePayload` (010: persisted messages never do).
 
@@ -697,6 +700,7 @@ Unit tests:
 - `duel_ids_of_a_partition_are_congruent_to_its_number`
 - `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
 - `a_snapshot_whose_logged_op_the_engine_refuses_settles_as_disconnected`
+- `a_snapshot_with_another_rules_fingerprint_settles_without_replaying`
 - `room_bin_encoding_matches_the_golden_bytes`
 - `back_to_duel_rebinds_the_seat_to_the_new_game_server`
 - `pack_notify_encoding_matches_the_golden_bytes` (and one golden per `wire.rs` function)

@@ -39,8 +39,6 @@ impl PathHashIndex {
         })
     }
 
-    // Unused until it is settled which `ResourcePack::load` calls read the index.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
         Self::from_rows(read_rows(pack, PATH_HASH_INDEX, Presence::Required)?)
     }
@@ -79,13 +77,13 @@ mod tests {
 
         assert_eq!(
             index.path(PathHash(17_000_000_000_000_000_001)),
-            Some("BinOutput/Avatar/ConfigAvatar_Fixture.json")
+            Some("BinOutput/_unknown/17000000000000000001.json")
         );
         assert_eq!(
-            index.path(PathHash(1001)),
+            index.path(PathHash(2_499_878_023_253_964_449)),
             Some("BinOutput/Monster/ConfigMonster_Fixture.json")
         );
-        assert_eq!(index.path(PathHash(1002)), None);
+        assert_eq!(index.path(PathHash(1001)), None);
     }
 
     #[test]

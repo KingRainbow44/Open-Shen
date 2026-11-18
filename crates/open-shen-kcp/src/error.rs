@@ -20,7 +20,7 @@ pub enum Rejection {
     TokenMismatch,
     FormUndecided,
     BadLength, // also a push over `mtu` with `cap_push_length` on, skipped alone
-    CheckCode, // counted, but the datagram is still accepted until enforcement is on
+    CheckCode, // a push with a wrong non-zero check word, skipped alone
     UnsupportedCmd,
     OutsideWindow, // a push at or past `rcv_nxt + receive_window`, skipped alone
 }

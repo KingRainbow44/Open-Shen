@@ -53,8 +53,9 @@ after death and team revive at a statue (041, 057 and the seam).
 - 041_WORLD_SCENE_ENTER: `ScenePresence { scene, .. }`, `Entering` (present while a player
   transfers), `OnField`, `CurrentAvatar`, `TeamEntity`, `TeamDeath` (returned by `team_death`).
 - 007_PROTOBUF_COMPILER: the typed `combat_invoke_entry::CombatData` (`EvtBeingHit(
-  EvtBeingHitInfo)`, `Raw { argument, bytes }`), decoded with the packet; a malformed inner
-  payload fails the whole packet's decode. The gate transcodes embedded payloads to base encoding
+  EvtBeingHitInfo)`, `Raw { argument, origin, bytes }`, `origin` naming the version the bytes are
+  encoded in), decoded with the packet; a malformed inner payload fails the whole packet's
+  decode. The gate transcodes embedded payloads to base encoding
   inbound and to the receiver's version outbound; a `Raw` entry reaches only receivers on the
   sender's client version and is left out for every other version (007).
 - 026_GATE_SESSION: splits `UnionCmdNotify` at the gate; its inner messages arrive at the game as

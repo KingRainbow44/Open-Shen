@@ -951,6 +951,8 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 - [11-16-2026] (15:21:06) `Presence::start` takes a `region` after `broker`, since a global
   server's broker is scoped `global` and cannot name the region's node. Plans 027, 031 and 036
   show the five-argument form and need the region added by their owners.
+- [11-17-2026] (19:35:45) Done: 027, 031 and 036 now pass the region to `Presence::start`
+  (five-argument form).
 - [11-17-2026] (20:15:37) Transport side of the human answers to the old questions 2 to 4 and
   the unreachable incarnation: `DropHomeNotify` on `R.game.{id}.home.drop`,
   `PLAYER_PRESENCE_PENDING`, time-ordered incarnations (start milliseconds in the high 44 bits,

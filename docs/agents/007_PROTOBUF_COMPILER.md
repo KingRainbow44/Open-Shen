@@ -628,8 +628,11 @@ pub struct LoadOutcome {
 }
 ```
 
-The `runtime` feature pulls protox, and with it prost, into the binary that enables it; it is off
-by default and only the gate turns it on (008, Open questions 1).
+The `runtime` feature reuses protox (human ruling), so it pulls protox, and with it prost, into
+the binary that enables it; no generated code uses prost. It is off by default, and the only
+path to it is the gate's own `runtime-schema` feature, also off by default (026), which enables
+`open-shen-proto/runtime-schema` (008) and through it this feature. A default gate links no
+prost.
 
 ### Generated files and the host contract
 
@@ -1059,12 +1062,8 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 
 ## Open questions
 
-1. Runtime `.proto` loading needs a proto parser in the running gate. Recommended: reuse protox
-   behind the compiler's `runtime` feature, enabled only through the gate's `runtime-schema`
-   feature (off by default), which puts prost into that gate binary but into no generated code.
-   Does that fit "prost only in admin", given protox was accepted as build-time only?
-   Alternative: a hand-written proto3 parser of about 1 500 lines in the compiler, so no binary
-   ever links prost.
+Numbering is kept so the references above and in the progress notes stay valid.
+
 2. Payload placement. The rules above say only that `payload_by` names a singular enum sibling.
    The compiler refuses the shapes the codecs do not handle: an `optional` selector (is an
    argument of 0 then written, and how does presence survive the selector leaving the struct?),
@@ -1178,3 +1177,6 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
   `open-shen-proto-v72` in a fresh target directory took 74 s and 76 s starting at load 2 and
   58.7 s starting at load 13; without the annotations, 82 s starting at load 12. Over the 60 s
   budget in three of four runs; Open questions 4.
+- [11-17-2026] (15:56:34) Open questions 1 settled by the human: runtime schema loading reuses
+  protox behind the gate's off-by-default `runtime-schema` feature. `runtime.rs`,
+  `install_schema` and `Version::load_schema` are unblocked.
