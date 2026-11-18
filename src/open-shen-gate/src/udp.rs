@@ -177,7 +177,17 @@ impl UdpDriver {
                 warn!("session {} inbox is full, closing", handle.id.get());
                 self.kcp.close(conv, CloseReason::ServerKick);
             }
-            Err(TrySendError::Closed(_)) => self.kcp.close(conv, CloseReason::ServerKick),
+            Err(TrySendError::Closed(_)) => self.session_task_gone(conv),
+        }
+    }
+
+    /// A task queues its own close before its inbox goes, so that reason must land first.
+    fn session_task_gone(&mut self, conv: Conv) {
+        while let Ok(command) = self.commands.try_recv() {
+            self.apply(command);
+        }
+        if self.kcp.stats(conv).is_some() {
+            self.kcp.close(conv, CloseReason::ServerKick);
         }
     }
 
@@ -525,6 +535,60 @@ mod tests {
         };
         assert_eq!(received, b"second");
         assert_eq!(session.handle.peer(), client.socket.local_addr().unwrap());
+    }
+
+    /// Feeds one datagram to a driver that is not running, as its loop would.
+    async fn receive_one(driver: &mut UdpDriver) {
+        let mut buffer = [0; RECV_BUFFER];
+        let (len, from) = timeout(WAIT, driver.socket.recv_from(&mut buffer))
+            .await
+            .unwrap()
+            .unwrap();
+        driver
+            .kcp
+            .handle_datagram(Instant::now(), from, &buffer[..len]);
+        driver.drain();
+    }
+
+    #[tokio::test]
+    async fn a_session_close_racing_a_datagram_keeps_its_own_reason() {
+        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let address = socket.local_addr().unwrap();
+        let kcp = KcpServer::new(
+            KcpConfig::default(),
+            Instant::now(),
+            StdRng::seed_from_u64(1),
+        );
+        let (commands, receiver) = mpsc::channel(64);
+        let (sender, mut accepted) = mpsc::unbounded_channel();
+        let table = Arc::new(SessionTable::default());
+        let mut driver = UdpDriver::new(socket, kcp, table, receiver, sender);
+        let connecting = tokio::spawn(Client::connect(address));
+        receive_one(&mut driver).await;
+        let mut client = connecting.await.unwrap();
+        let session = accepted.try_recv().unwrap();
+        let close = DriverCmd::Close {
+            conv: session.handle.conv,
+            reason: CloseReason::LoginUnfinished,
+        };
+        commands.send(close).await.unwrap();
+        drop(session);
+        client.send(b"late").await;
+        receive_one(&mut driver).await;
+        let mut buffer = [0; RECV_BUFFER];
+        loop {
+            let (len, _) = timeout(WAIT, client.socket.recv_from(&mut buffer))
+                .await
+                .unwrap()
+                .unwrap();
+            let Ok(frame) = <&[u8; HANDSHAKE_LEN]>::try_from(&buffer[..len]) else {
+                continue;
+            };
+            if let Some(Handshake::Disconnect { code, .. }) = Handshake::decode(frame) {
+                assert_eq!(code, CloseReason::LoginUnfinished.code());
+                break;
+            }
+        }
     }
 
     #[test]
