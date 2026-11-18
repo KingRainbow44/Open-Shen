@@ -106,6 +106,13 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
     let broker: BrokerConfig = doc.section("broker")?;
+    if broker.heartbeat_interval_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "broker".into(),
+            key: "heartbeat_interval_ms",
+            detail: "must be above 0".into(),
+        });
+    }
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "sdk".into(),
@@ -278,6 +285,16 @@ kind = "in_process"
 
     fn turnstile(secret_file: &str) -> String {
         format!("[sdk.turnstile]\nsite_key = \"k\"\nsecret_file = {secret_file}")
+    }
+
+    #[test]
+    fn a_zero_heartbeat_interval_fails_to_load() {
+        let text = BASE.replace(
+            "kind = \"in_process\"",
+            "kind = \"in_process\"\nheartbeat_interval_ms = 0",
+        );
+        let doc = ConfigDoc::from_parts(&text, Vec::new()).unwrap();
+        assert_eq!(rejected_key(load_config(&doc)), "heartbeat_interval_ms");
     }
 
     #[test]
