@@ -2171,6 +2171,7 @@ dependencies = [
 name = "open-shen-gate"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-crypto",

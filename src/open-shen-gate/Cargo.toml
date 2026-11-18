@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = { workspace = true }
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-crypto = { workspace = true }

@@ -1,0 +1,702 @@
+//! `PlayerLoginReq`: node's arbitration, the tunnel open batch and parking until it goes out.
+
+use std::net::IpAddr;
+
+use metrics::counter;
+use open_shen_proto::Packet;
+use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
+use open_shen_transport::catalogue::node;
+use open_shen_transport::proto::{
+    LoginAbortNotify, LoginBeginReq, LoginBeginRsp, LoginOutcome, TransferTarget,
+    TunnelSessionOpen, login_begin_req,
+};
+use open_shen_transport::tunnel::{OutFrame, OutboundBatch, SessionId, TunnelError, TunnelTx};
+use open_shen_transport::{BrokerError, Context, ServerId};
+use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
+use tracing::{debug, warn};
+
+use crate::metrics::{LOGINS, TRANSFERS};
+use crate::routing::token::broker_failed;
+use crate::routing::{
+    CachedLogin, Grant, Phase, Routing, RoutingDeps, Step, logged_in_uid, refuse, router, transfer,
+};
+use crate::session::Flush;
+use crate::session::cipher::OutboundKey;
+use crate::session::outbound::Outbound;
+use crate::table::SessionHandle;
+
+/// Packets held between `PlayerLoginReq` and the open batch; one more closes the session.
+pub(crate) const MAX_PARKED: usize = 64;
+
+impl Routing {
+    pub(super) fn on_login_request(
+        &mut self,
+        request: Box<PlayerLoginReq>,
+        client_seq: ClientSeq,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        match &self.phase {
+            Phase::AwaitLogin => {}
+            Phase::LoggingIn | Phase::Opening { .. } | Phase::Routed { .. } => {
+                count_login("repeat_login");
+                send_login_refusal(out, Retcode::REPEAT_LOGIN, client_seq);
+                return None;
+            }
+            _ => {
+                debug!("PlayerLoginReq before a token or during a transfer, dropped");
+                return None;
+            }
+        }
+        let token_fits = self
+            .issued
+            .as_ref()
+            .is_some_and(|issued| issued.token == request.token);
+        if !token_fits || request.target_uid != 0 {
+            count_login("token_mismatch");
+            send_login_refusal(out, Retcode::FAIL, client_seq);
+            return None;
+        }
+        let deps = self.deps.clone();
+        let uid = logged_in_uid(out.handle());
+        let session = out.handle().id;
+        self.pending = Some(Box::pin(async move {
+            let intent = login_begin_req::Intent::Fresh(true);
+            Step::LoginAnswered(begin_login(&deps, uid, session, intent).await)
+        }));
+        self.login = Some(CachedLogin {
+            request,
+            client_seq,
+        });
+        self.phase = Phase::LoggingIn;
+        None
+    }
+
+    pub(super) fn on_login_answered(
+        &mut self,
+        answer: Result<LoginBeginRsp, BrokerError>,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        if !matches!(self.phase, Phase::LoggingIn) {
+            return None;
+        }
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(error) => {
+                broker_failed(&error);
+                count_login("broker_error");
+                return self.refuse_login(Retcode::FAIL, out);
+            }
+        };
+        count_login(refuse::outcome_label(answer.outcome));
+        match grant(&answer) {
+            Some(grant) => {
+                self.open_tunnel(grant, None, out.handle());
+                None
+            }
+            None => self.refuse_login(refuse::login_refusal(answer.outcome), out),
+        }
+    }
+
+    pub(super) fn on_tunnel_ready(
+        &mut self,
+        ready: Result<TunnelTx, TunnelError>,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        let Phase::Opening { grant, transfer } = &self.phase else {
+            return None;
+        };
+        let (grant, transfer) = (*grant, transfer.clone());
+        let tunnel = match ready {
+            Ok(tunnel) => tunnel,
+            Err(error) => {
+                warn!("tunnel to game {} failed: {error}", grant.game.get());
+                return match transfer {
+                    None => {
+                        count_login("tunnel_failed");
+                        self.refuse_login(Retcode::FAIL, out)
+                    }
+                    Some(_) => transfer::transfer_failed(),
+                };
+            }
+        };
+        let Some(login) = &self.login else {
+            unreachable!("Opening is reached only with a cached login");
+        };
+        let mut frames = Vec::with_capacity(1 + self.parked.len());
+        match &transfer {
+            None => frames.push(OutFrame::encode(
+                &Packet::PlayerLoginReq(login.request.clone()),
+                login.client_seq,
+            )),
+            Some(target) => frames.push(transfer::replayed_login(&login.request, target)),
+        }
+        for (packet, client_seq) in self.parked.drain(..) {
+            frames.push(OutFrame::encode(&packet, client_seq));
+        }
+        let handle = out.handle();
+        let mut batch = OutboundBatch::default();
+        batch.session_open(handle.id, &session_open(handle, grant, transfer.clone()));
+        batch.frames(handle.id, &frames);
+        if let Err(error) = tunnel.send(batch) {
+            warn!(
+                "session open to game {} not sent: {error}",
+                grant.game.get()
+            );
+            return Some(match transfer {
+                None => CloseReason::ServerShutdown,
+                Some(_) => CloseReason::TransferFailed,
+            });
+        }
+        if transfer.is_some() {
+            counter!(TRANSFERS, "outcome" => "routed").increment(1);
+        }
+        handle.set_game(Some(grant.game));
+        self.phase = Phase::Routed { tunnel };
+        self.deadline = None;
+        None
+    }
+
+    pub(super) fn park(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
+        if self.parked.len() >= MAX_PARKED {
+            warn!("over {MAX_PARKED} packets before the login went out, closing");
+            return Some(CloseReason::LoginUnfinished);
+        }
+        self.parked.push((packet, client_seq));
+        None
+    }
+
+    /// Phase `Opening`, and the tunnel step in flight; a fresh login aborts at node if it fails.
+    pub(super) fn open_tunnel(
+        &mut self,
+        grant: Grant,
+        transfer: Option<TransferTarget>,
+        handle: &SessionHandle,
+    ) {
+        let deps = self.deps.clone();
+        let uid = logged_in_uid(handle);
+        let fresh = transfer.is_none();
+        self.pending = Some(Box::pin(async move {
+            let ready = deps.tunnel(grant.game).await;
+            if let Err(error) = &ready {
+                report_unreachable(&deps, grant.game, error).await;
+                if fresh {
+                    abort_login(&deps, uid, grant.epoch).await;
+                }
+            }
+            Step::TunnelReady(ready)
+        }));
+        self.phase = Phase::Opening { grant, transfer };
+    }
+
+    fn refuse_login(&mut self, retcode: Retcode, out: &mut Outbound<'_>) -> Option<CloseReason> {
+        self.phase = Phase::AwaitLogin;
+        self.parked.clear();
+        let client_seq = self
+            .login
+            .take()
+            .map_or(ClientSeq::NONE, |login| login.client_seq);
+        send_login_refusal(out, retcode, client_seq);
+        None
+    }
+}
+
+pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
+    if answer.retcode != 0 || answer.outcome != LoginOutcome::GRANTED {
+        return None;
+    }
+    let game = ServerId::new(answer.game_server_id)?;
+    Some(Grant {
+        game,
+        epoch: answer.login_epoch,
+    })
+}
+
+fn send_login_refusal(out: &mut Outbound<'_>, retcode: Retcode, client_seq: ClientSeq) {
+    let response = Packet::PlayerLoginRsp(Box::new(PlayerLoginRsp {
+        retcode: retcode.0,
+        ..PlayerLoginRsp::default()
+    }));
+    if let Err(error) = out.send(&response, client_seq, Flush::Now, OutboundKey::Current) {
+        debug!("login refusal not sent: {error}");
+    }
+}
+
+fn count_login(outcome: &'static str) {
+    counter!(LOGINS, "outcome" => outcome).increment(1);
+}
+
+pub(super) async fn begin_login(
+    deps: &RoutingDeps,
+    uid: Uid,
+    session: SessionId,
+    intent: login_begin_req::Intent,
+) -> Result<LoginBeginRsp, BrokerError> {
+    let request = LoginBeginReq {
+        uid: uid.0,
+        session_id: session.get(),
+        intent: Some(intent),
+        ..LoginBeginReq::default()
+    };
+    let route = deps.broker.route(&node::LOGIN_BEGIN);
+    deps.broker
+        .request(&route, &request, &Context::for_player(uid))
+        .await
+}
+
+pub(super) async fn abort_login(deps: &RoutingDeps, uid: Uid, epoch: u64) {
+    let abort = LoginAbortNotify {
+        uid: uid.0,
+        login_epoch: epoch,
+        ..LoginAbortNotify::default()
+    };
+    let route = deps.broker.topic(&node::LOGIN_ABORT);
+    if let Err(error) = deps
+        .broker
+        .publish(&route, &abort, &Context::for_player(uid))
+        .await
+    {
+        broker_failed(&error);
+    }
+}
+
+/// `tunnel.open` met no game: node probes whichever incarnation it has registered (0).
+async fn report_unreachable(deps: &RoutingDeps, game: ServerId, error: &TunnelError) {
+    if let TunnelError::Negotiate(BrokerError::NoResponders { .. }) = error {
+        router::report_unreachable(&deps.broker, game, 0).await;
+    }
+}
+
+pub(super) fn session_open(
+    handle: &SessionHandle,
+    grant: Grant,
+    transfer: Option<TransferTarget>,
+) -> TunnelSessionOpen {
+    TunnelSessionOpen {
+        uid: logged_in_uid(handle).0,
+        account_id: handle.account.get().map_or(0, |account| account.0),
+        login_epoch: grant.epoch,
+        client_ip: client_ip(handle.peer().ip()),
+        transfer,
+        ..TunnelSessionOpen::default()
+    }
+}
+
+fn client_ip(address: IpAddr) -> Vec<u8> {
+    match address {
+        IpAddr::V4(v4) => v4.octets().to_vec(),
+        IpAddr::V6(v6) => v6.octets().to_vec(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::SocketAddr;
+    use std::sync::{Arc, Mutex};
+
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::PlayerLoginRsp;
+    use open_shen_transport::catalogue::node;
+    use open_shen_transport::proto::{LoginOutcome, ServerUnreachableNotify};
+    use open_shen_transport::tunnel::{Tunnel, TunnelEvent, TunnelListener};
+    use open_shen_transport::{
+        Delivery, InProcessBus, Incoming, QueueGroup, ServiceKind, Subscription,
+    };
+    use open_shen_types::Retcode;
+    use tokio::task::JoinHandle;
+
+    use super::*;
+    use crate::routing::Phase;
+    use crate::routing::testing::{
+        GAME, Harness, UID, after_token, answer, broker, deps, game_listener, login, next_event,
+    };
+
+    const EPOCH: u64 = 77;
+
+    type Requests = Arc<Mutex<Vec<LoginBeginReq>>>;
+
+    async fn node(bus: &InProcessBus, outcome: LoginOutcome) -> (Requests, JoinHandle<()>) {
+        node_answering(bus, move |_| outcome).await
+    }
+
+    async fn node_answering(
+        bus: &InProcessBus,
+        outcome: impl Fn(usize) -> LoginOutcome + Send + 'static,
+    ) -> (Requests, JoinHandle<()>) {
+        let node = broker(bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let requests = Requests::default();
+        let seen = requests.clone();
+        let route = node.route(&node::LOGIN_BEGIN);
+        let task = answer(&node, route, move |request: LoginBeginReq| {
+            let mut seen = seen.lock().unwrap();
+            seen.push(request);
+            let outcome = outcome(seen.len());
+            let granted = outcome == LoginOutcome::GRANTED;
+            LoginBeginRsp {
+                outcome,
+                game_server_id: if granted { GAME.get() } else { 0 },
+                login_epoch: if granted { EPOCH } else { 0 },
+                ..LoginBeginRsp::default()
+            }
+        })
+        .await;
+        (requests, task)
+    }
+
+    async fn node_topic<M: open_shen_proto::Message + Send + 'static>(
+        bus: &InProcessBus,
+        topic: &open_shen_transport::Topic<M>,
+    ) -> Subscription<M> {
+        let node = broker(bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let route = node.topic(topic);
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        node.subscribe(&route, delivery).await.unwrap()
+    }
+
+    async fn next_message<M>(subscription: &mut Subscription<M>) -> Incoming<M>
+    where
+        M: open_shen_proto::Message,
+    {
+        let wait = std::time::Duration::from_secs(5);
+        tokio::time::timeout(wait, subscription.next())
+            .await
+            .expect("a message within 5 s")
+            .expect("the subscription is open")
+    }
+
+    fn ping() -> Packet {
+        Packet::PingReq(Box::default())
+    }
+
+    fn login_retcode(packets: Vec<(Packet, ClientSeq)>) -> (Retcode, ClientSeq) {
+        let [(Packet::PlayerLoginRsp(response), client_seq)] = &packets[..] else {
+            panic!("expected one PlayerLoginRsp, got {packets:?}");
+        };
+        let PlayerLoginRsp { retcode, .. } = **response;
+        (Retcode(retcode), *client_seq)
+    }
+
+    /// Runs a granted login through node and the tunnel, returning the game's end.
+    async fn routed(harness: &mut Harness, listener: &mut TunnelListener) -> Tunnel {
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
+        listener.accept().await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn granted_login_opens_the_session_then_forwards_the_login() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let mut game = routed(&mut harness, &mut listener).await;
+        assert!(matches!(
+            next_event(&mut game).await,
+            TunnelEvent::Opened { .. }
+        ));
+        let TunnelEvent::Frame {
+            session,
+            kind,
+            client_seq,
+            body,
+            ..
+        } = next_event(&mut game).await
+        else {
+            panic!("expected the login frame");
+        };
+        assert_eq!(session, harness.handle().id);
+        assert_eq!(
+            (kind, client_seq),
+            (MessageKind::PlayerLoginReq, ClientSeq(3))
+        );
+        let Packet::PlayerLoginReq(forwarded) = Packet::decode_base(kind, &body).unwrap() else {
+            unreachable!();
+        };
+        assert_eq!(forwarded.token, "combo");
+        assert_eq!(harness.handle().game(), Some(GAME));
+        assert!(matches!(harness.routing.phase, Phase::Routed { .. }));
+        assert_eq!(harness.routing.deadline(), None);
+    }
+
+    #[tokio::test]
+    async fn session_open_carries_uid_account_epoch_and_ip() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let mut game = routed(&mut harness, &mut listener).await;
+        let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
+            panic!("expected Opened");
+        };
+        assert_eq!(
+            (open.uid, open.account_id, open.login_epoch),
+            (UID, 7, EPOCH)
+        );
+        assert_eq!(open.client_ip, [10, 1, 2, 3]);
+        assert_eq!(open.transfer, None);
+        let requests = requests.lock().unwrap();
+        let [request] = &requests[..] else {
+            panic!("expected one login.begin");
+        };
+        assert_eq!(
+            (request.uid, request.session_id),
+            (UID, harness.handle().id.get())
+        );
+        assert_eq!(request.intent, Some(login_begin_req::Intent::Fresh(true)));
+    }
+
+    #[tokio::test]
+    async fn session_open_carries_the_current_peer_address() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let moved = SocketAddr::from(([0x2001, 0xdb8, 0, 0, 0, 0, 0, 1], 6000));
+        harness.handle().set_peer(moved);
+        let mut game = routed(&mut harness, &mut listener).await;
+        let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
+            panic!("expected Opened");
+        };
+        let expected: [u8; 16] = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        assert_eq!(open.client_ip, expected);
+    }
+
+    #[tokio::test]
+    async fn packets_after_the_login_are_parked_and_sent_after_it() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.client(ping(), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.client(ping(), ClientSeq(5)), None);
+        assert_eq!(harness.step().await, None);
+        let mut game = listener.accept().await.unwrap();
+        assert!(matches!(
+            next_event(&mut game).await,
+            TunnelEvent::Opened { .. }
+        ));
+        let mut seqs = Vec::new();
+        for _ in 0..3 {
+            let TunnelEvent::Frame { client_seq, .. } = next_event(&mut game).await else {
+                panic!("expected a frame");
+            };
+            seqs.push(client_seq.0);
+        }
+        assert_eq!(seqs, [3, 4, 5]);
+    }
+
+    #[tokio::test]
+    async fn packets_before_the_login_are_dropped() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(ping(), ClientSeq(2)), None);
+        assert!(!harness.has_pending());
+        let mut game = routed(&mut harness, &mut listener).await;
+        assert!(matches!(
+            next_event(&mut game).await,
+            TunnelEvent::Opened { .. }
+        ));
+        let TunnelEvent::Frame { kind, .. } = next_event(&mut game).await else {
+            panic!("expected the login frame");
+        };
+        assert_eq!(kind, MessageKind::PlayerLoginReq);
+        let ping_reached =
+            tokio::time::timeout(std::time::Duration::from_millis(100), game.rx.recv()).await;
+        assert!(ping_reached.is_err());
+    }
+
+    #[tokio::test]
+    async fn parking_over_the_limit_closes_the_session() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        for seq in 0..MAX_PARKED {
+            assert_eq!(harness.client(ping(), ClientSeq(seq as u32)), None);
+        }
+        let closed = harness.client(ping(), ClientSeq(99));
+        assert_eq!(closed, Some(CloseReason::LoginUnfinished));
+    }
+
+    #[tokio::test]
+    async fn node_recovering_answers_fail_and_waits_for_a_retry() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (requests, _node) = node(&bus, LoginOutcome::NODE_RECOVERING).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(
+            login_retcode(harness.packets().await),
+            (Retcode::FAIL, ClientSeq(3))
+        );
+        assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
+        assert_eq!(harness.client(login("combo"), ClientSeq(6)), None);
+        assert!(harness.has_pending());
+        assert_eq!(harness.step().await, None);
+        assert_eq!(requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn held_uid_answers_wait_other_login() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::HELD).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        let (retcode, _) = login_retcode(harness.packets().await);
+        assert_eq!(retcode, Retcode::WAIT_OTHER_LOGIN);
+    }
+
+    #[tokio::test]
+    async fn unreachable_node_answers_fail() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        let (retcode, _) = login_retcode(harness.packets().await);
+        assert_eq!(retcode, Retcode::FAIL);
+    }
+
+    #[tokio::test]
+    async fn login_with_another_token_is_refused_with_fail() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("stolen"), ClientSeq(3)), None);
+        assert!(!harness.has_pending());
+        assert_eq!(
+            login_retcode(harness.packets().await),
+            (Retcode::FAIL, ClientSeq(3))
+        );
+        let Packet::PlayerLoginReq(mut replayed) = login("combo") else {
+            unreachable!();
+        };
+        replayed.target_uid = 20_002;
+        assert_eq!(
+            harness.client(Packet::PlayerLoginReq(replayed), ClientSeq(4)),
+            None
+        );
+        assert!(!harness.has_pending());
+        assert_eq!(
+            login_retcode(harness.packets().await),
+            (Retcode::FAIL, ClientSeq(4))
+        );
+    }
+
+    #[tokio::test]
+    async fn second_login_request_in_flight_is_refused_with_repeat_login() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.client(login("combo"), ClientSeq(4)), None);
+        let (retcode, client_seq) = login_retcode(harness.packets().await);
+        assert_eq!((retcode, client_seq), (Retcode::REPEAT_LOGIN, ClientSeq(4)));
+    }
+
+    #[tokio::test]
+    async fn failed_tunnel_aborts_the_login_at_node() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut unreachable = node_topic(&bus, &node::SERVER_UNREACHABLE).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(
+            login_retcode(harness.packets().await),
+            (Retcode::FAIL, ClientSeq(3))
+        );
+        assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+        let report: ServerUnreachableNotify = next_message(&mut unreachable).await.message;
+        let game = ServiceKind::Game as u32;
+        assert_eq!(
+            (report.kind, report.server_id, report.incarnation),
+            (game, GAME.get(), 0)
+        );
+        assert_eq!(harness.handle().game(), None);
+    }
+
+    #[tokio::test]
+    async fn client_leaving_while_opening_sends_login_abort() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert!(matches!(harness.routing.phase, Phase::Opening { .. }));
+        let handle = harness.core.handle.clone();
+        harness
+            .routing
+            .on_closed(&handle, CloseReason::ClientClose)
+            .await;
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+    }
+
+    #[tokio::test]
+    async fn login_deadline_closes_with_login_unfinished() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.routing.deadline(), None);
+        after_token(&mut harness);
+        assert_eq!(
+            harness.routing.on_deadline(),
+            Some(CloseReason::LoginUnfinished)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_routed_session_sends_its_close_to_the_game() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let mut game = routed(&mut harness, &mut listener).await;
+        let handle = harness.core.handle.clone();
+        harness
+            .routing
+            .on_closed(&handle, CloseReason::Timeout)
+            .await;
+        let _opened = next_event(&mut game).await;
+        let _login = next_event(&mut game).await;
+        let TunnelEvent::Closed { session, reason } = next_event(&mut game).await else {
+            panic!("expected the session close");
+        };
+        assert_eq!((session, reason), (handle.id, CloseReason::Timeout));
+    }
+}

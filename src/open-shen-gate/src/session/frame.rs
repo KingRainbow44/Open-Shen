@@ -67,10 +67,6 @@ impl<'a> Frame<'a> {
 }
 
 /// `head` must fit a `u16` and `body` a `u32`; the encoders never come near either.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "only `Outbound` writes frames outside tests")
-)]
 pub(crate) fn write_frame(cmd_id: CmdId, head: &[u8], body: &[u8], out: &mut Vec<u8>) {
     let head_len = u16::try_from(head.len()).expect("a PacketHead is a few dozen bytes");
     let body_len = u32::try_from(body.len()).expect("KCP caps a message far below 4 GiB");

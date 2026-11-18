@@ -320,6 +320,7 @@ mod tests {
 
     use super::*;
     use crate::config::LimitsConfig;
+    use crate::routing::testing::idle_routing;
     use crate::session::testing::shared;
     use crate::session::{SessionCore, SessionTask};
 
@@ -559,8 +560,9 @@ mod tests {
         let (shared, _driver) = shared(LimitsConfig::default());
         let id = session.handle.id;
         let core = SessionCore::new(shared, session.handle);
-        let task =
-            tokio::spawn(SessionTask::new(core, session.inbox).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, session.inbox, idle_routing()).run(CancellationToken::new()),
+        );
         client.disconnect().await;
         timeout(WAIT, task).await.unwrap().unwrap();
         assert!(gate.table.get(id).is_none());
