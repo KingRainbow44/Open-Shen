@@ -247,8 +247,11 @@ enum Ending {
 mod tests {
     use open_shen_types::CloseReason;
 
+    use open_shen_proto::Version;
+
     use super::*;
-    use crate::session::testing::{core, shared};
+    use crate::session::frame::write_frame;
+    use crate::session::testing::{core, region_pad, shared};
 
     #[tokio::test(start_paused = true)]
     async fn a_session_without_a_token_request_closes_at_the_deadline() {
@@ -269,6 +272,29 @@ mod tests {
         };
         assert_eq!((closed, reason), (conv, CloseReason::LoginUnfinished));
         assert!(shared.table.get(id).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_detected_session_outlives_the_token_deadline() {
+        let (shared, mut commands) = shared(LimitsConfig::default());
+        let core = core(&shared);
+        let id = core.handle.id;
+        let (inbox, receiver) = mpsc::channel(8);
+        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        let mut body = Vec::new();
+        let request = Packet::GetPlayerTokenReq(Box::default());
+        let cmd_id = Version::V72.encode(&request, &mut body).unwrap();
+        let mut frame = Vec::new();
+        write_frame(cmd_id, &[], &body, &mut frame);
+        region_pad().apply(&mut frame);
+        inbox.send(SessionInput::Client(frame)).await.unwrap();
+        sleep(Duration::from_millis(60_000)).await;
+        assert!(!task.is_finished());
+        assert!(commands.try_recv().is_err());
+        assert_eq!(
+            shared.table.get(id).unwrap().version.get(),
+            Some(&Version::V72)
+        );
     }
 
     #[tokio::test]
