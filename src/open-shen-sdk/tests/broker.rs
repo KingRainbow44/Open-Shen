@@ -538,6 +538,23 @@ async fn an_audit_append_without_an_entry_answers_bad_request() {
     assert!(listed.entries.is_empty());
 }
 
+#[tokio::test]
+async fn an_audit_entry_at_0_or_in_the_future_is_stamped_with_sdks_clock() {
+    let sdk = harness().await;
+    let before = UnixMillis::now().0;
+    let future = before + 24 * 60 * 60 * 1000;
+    for at_ms in [0, future] {
+        sdk.ask(&sdk::AUDIT_APPEND, &entry(at_ms, "console 1", 0))
+            .await;
+    }
+    let after = UnixMillis::now().0;
+    let listed = sdk.ask(&sdk::AUDIT_LIST, &ListAuditReq::default()).await;
+    assert_eq!(listed.entries.len(), 2);
+    for entry in listed.entries {
+        assert!((before..=after).contains(&entry.at_ms), "{}", entry.at_ms);
+    }
+}
+
 fn remote_status<R>(answer: Result<R, BrokerError>) -> FailStatus {
     match answer {
         Err(BrokerError::Remote { status, .. }) => status,

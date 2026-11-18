@@ -452,13 +452,19 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     })
 }
 
+/// An `at_ms` of 0 or past sdk's clock is stamped now; the caller is stored as the router sent it.
 async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<AppendAuditRsp> {
     let Some(entry) = request.entry else {
         return Err(Failure::BadRequest("AppendAuditReq carries no entry"));
     };
+    let now = UnixMillis::now();
+    let at = match UnixMillis(entry.at_ms) {
+        at if at.0 == 0 || at > now => now,
+        at => at,
+    };
     let row = AuditRow {
         id: 0,
-        at: UnixMillis(entry.at_ms),
+        at,
         caller: entry.caller,
         op: entry.op,
         region: entry.region,
