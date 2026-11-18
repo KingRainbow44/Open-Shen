@@ -128,13 +128,15 @@ async fn start_leaves_healthz_out_and_run_serves_it() {
     let listen = free_address().await;
     let sdk = broker(&bus, Scope::Global, ServiceKind::Sdk);
     let running = tokio::spawn(run(config("", listen), sdk, shutdown.clone()));
-    let healthz = loop {
-        match reqwest::get(format!("http://{listen}/healthz")).await {
-            Ok(response) => break response.status().as_u16(),
-            Err(_) => tokio::task::yield_now().await,
+    let healthz = timeout(WAIT, async {
+        loop {
+            match reqwest::get(format!("http://{listen}/healthz")).await {
+                Ok(response) => break response.status().as_u16(),
+                Err(_) => tokio::task::yield_now().await,
+            }
         }
-    };
-    assert_eq!(healthz, 200);
+    });
+    assert_eq!(healthz.await.unwrap(), 200);
     shutdown.cancel();
     running.await.unwrap().unwrap();
 }
