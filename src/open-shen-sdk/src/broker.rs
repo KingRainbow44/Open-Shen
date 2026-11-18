@@ -18,9 +18,9 @@ use open_shen_transport::{
     ServiceKind,
 };
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
-use tokio::sync::Mutex;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
@@ -33,6 +33,8 @@ use crate::settings::{SettingError, SettingKey, Settings};
 
 const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
+/// Rpcs answered at once across every subject; past it a flood waits in the broker queue.
+const MAX_IN_FLIGHT: usize = 32;
 /// The store error stays in sdk's log, so a caller never sees a database detail.
 const INTERNAL_TEXT: &str = "sdk internal error";
 
@@ -47,6 +49,7 @@ pub struct Sdk {
 struct Shared {
     sdk: Sdk,
     broker: Broker,
+    in_flight: Arc<Semaphore>,
     /// Held from a setting's commit to its publish, so publishes keep the commit order.
     setting_writes: Mutex<()>,
 }
@@ -88,6 +91,7 @@ pub async fn serve(
     let shared = Arc::new(Shared {
         sdk: services,
         broker: broker.clone(),
+        in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
         setting_writes: Mutex::new(()),
     });
     let mut listeners = Listeners {
@@ -154,21 +158,33 @@ async fn listen<Q, R, F, Fut>(
 {
     let mut in_flight = JoinSet::new();
     loop {
-        tokio::select! {
+        let request = tokio::select! {
             () = shutdown.cancelled() => break,
             Some(joined) = in_flight.join_next() => {
-                if let Err(error) = joined {
-                    error!("an sdk request task failed: {error}");
-                }
+                log_request_panic(joined);
+                continue;
             }
-            request = service.next() => {
-                let Some(request) = request else { break };
-                in_flight.spawn(answer(shared.clone(), request, handle));
-            }
-        }
+            request = service.next() => request,
+        };
+        let Some(request) = request else { break };
+        let permit = shared.in_flight.clone().acquire_owned().await;
+        let permit = permit.expect("the in-flight semaphore is never closed");
+        let shared = shared.clone();
+        in_flight.spawn(async move {
+            answer(shared, request, handle).await;
+            drop(permit);
+        });
     }
     drop(service);
-    while in_flight.join_next().await.is_some() {}
+    while let Some(joined) = in_flight.join_next().await {
+        log_request_panic(joined);
+    }
+}
+
+fn log_request_panic(joined: Result<(), tokio::task::JoinError>) {
+    if let Err(error) = joined {
+        error!("an sdk request task failed: {error}");
+    }
 }
 
 async fn answer<Q, R, F, Fut>(shared: Arc<Shared>, request: Request<Q, R>, handle: F)
