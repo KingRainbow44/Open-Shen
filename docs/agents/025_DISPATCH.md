@@ -562,7 +562,7 @@ pub enum TicketError {
 
 ```rust
 // src/hotfix.rs
-/// No built-in revisions: sent them without URLs, the 7.2 client stops on `-9000`.
+/// The exact version's entry or none; revisions without URLs stop the 7.2 client on `-9000`.
 pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig>;
 ```
 
@@ -948,3 +948,5 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   tests `a_version_without_an_entry_has_no_hotfix` and
   `without_a_hotfix_entry_every_resource_field_is_empty` were seen failing first; the two entry
   tests are renamed off "built-in". The hotfix in-game check is reworded and still unticked.
+- [11-18-2026] (17:02:42) From the 16:55:29 fix's review: the `hotfix_for` doc comment now states
+  its contract (the exact version's entry or none) here and in the code.
