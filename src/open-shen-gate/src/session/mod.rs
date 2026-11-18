@@ -159,7 +159,8 @@ impl SessionTask {
             "session",
             id = handle.id.get(),
             conv = handle.conv.get(),
-            version = field::Empty
+            version = field::Empty,
+            uid = field::Empty
         );
         async move {
             let ending = self.serve(&shutdown).await;
@@ -169,6 +170,7 @@ impl SessionTask {
                 Ending::Gone => debug!("closed by KCP with a full inbox"),
                 Ending::DriverGone => debug!("udp task is gone"),
             }
+            self.on_closed(&ending).await;
         }
         .instrument(span)
         .await;
@@ -224,6 +226,9 @@ impl SessionTask {
             debug!("udp task is gone, the close goes with it");
         }
     }
+
+    /// Where routing awaits its close work (027) before the lease drops; nothing does yet.
+    async fn on_closed(&mut self, _ending: &Ending) {}
 
     fn on_client(&mut self, message: Vec<u8>, undetected: bool) -> Option<CloseReason> {
         for action in process_inbound(&mut self.core, message, Instant::now()) {
