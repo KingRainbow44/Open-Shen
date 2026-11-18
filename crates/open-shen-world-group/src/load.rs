@@ -227,11 +227,11 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
             return false;
         }
     }
-    // 039 has no current weather yet, and loading would show content of the wrong weather.
+    // No weather source yet; loading would show the wrong weather's content.
     if !entry.weathers.is_empty() {
         return false;
     }
-    // 040 has no group vision type sets yet: no player of the scene holds any type.
+    // No player holds a group vision type until vision type sets exist.
     if entry.is_load_by_vision_type && entry.vision_type.is_some_and(|vision| vision != 0) {
         return false;
     }

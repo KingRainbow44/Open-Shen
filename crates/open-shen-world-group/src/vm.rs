@@ -13,7 +13,7 @@ use crate::consts::SANDBOX_TABLES;
 use crate::error::GroupError;
 use crate::group::{Group, GroupLife};
 
-/// The game's script inputs: the shared cache and the `[game.lua]` limits (030 inserts it).
+/// The game's script inputs: the shared cache and the `[game.lua]` limits.
 #[derive(Resource, Clone)]
 pub struct ScriptInputs {
     pub cache: Arc<ScriptCache>,

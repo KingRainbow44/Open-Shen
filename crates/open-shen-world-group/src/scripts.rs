@@ -36,7 +36,7 @@ pub struct SceneGroups {
     pub replaced_by: HashMap<GroupId, Vec<GroupId>>,
 }
 
-/// A member row's `visionLevel`; 7.2 gadget rows also name a level 040 lacks.
+/// A member row's `visionLevel`; 7.2 gadget rows also name one `VisionLevel` lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowLevel {
     Level(VisionLevel),

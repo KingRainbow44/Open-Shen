@@ -258,7 +258,7 @@ pub const VISION_LEVEL_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// This crate's tables; 048 adds `GadgetState` and its own.
+/// This crate's tables only; the gadget crate brings `GadgetState` and its own.
 pub const SANDBOX_TABLES: &[ConstTable] = &[
     EVENT_TYPE,
     REGION_SHAPE,
