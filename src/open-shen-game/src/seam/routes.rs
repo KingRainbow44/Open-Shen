@@ -84,6 +84,48 @@ mod tests {
         assert_eq!(kicked, (CloseReason::ServerKick, false));
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_route_for_a_player_outside_this_world_does_nothing() {
+        let mut harness = Harness::new(registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(7, UID.0).await;
+        let world = harness.world(UID.0);
+        let stranger = Uid(20);
+        world
+            .run(move |cx| {
+                emit(cx.world, SpeedKick { uid: stranger });
+                emit(cx.world, WorldFullKick { uid: stranger });
+            })
+            .await
+            .unwrap();
+        assert!(world.run(|cx| cx.is_attached(UID)).await.unwrap());
+    }
+
+    fn kick_on_spawn(world: &mut World, player: Entity) {
+        let uid = world.get::<PlayerUid>(player).unwrap().0;
+        emit(world, WorldFullKick { uid });
+    }
+
+    const FULL_WORLD: Plugin = Plugin {
+        name: "full-world",
+        api: 1,
+        build: |r| r.on_player(PlayerPhase::Spawned, kick_on_spawn),
+    };
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_full_kick_from_the_spawn_hook_closes_the_entering_session() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(FULL_WORLD);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let mut harness =
+            Harness::new(registrar.finish().unwrap(), LoginSaveConfig::default()).await;
+        harness.start_login(7, UID.0);
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+    }
+
     #[test]
     fn pause_changed_reaches_the_world_clock() {
         let registry = Arc::new(registry());
