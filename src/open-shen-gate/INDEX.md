@@ -11,10 +11,12 @@ detection, the per-version decode and encode, limits and the operator protocol c
 
 - `src/config.rs`: `[gate]` (`GateConfig`), `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`),
   `[gate.limits]` (`LimitsConfig`), `max_message_bytes`, `kcp_endpoint` (the advertised `kcp`
-  address, port 0 refused) and `load_config` with its checks.
-- `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, one session task per connect, the
-  5 s drain on shutdown over a live KCP with routing's drain hook before the udp stop, an error
-  when the udp task dies, during the drain too) and `GateError`.
+  address, port 0 refused) and `load_config` with its checks; `heartbeat_interval` from
+  `[broker] heartbeat_interval_ms`.
+- `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
+  down watcher, load report, encode drop reader and node presence, one session task with its
+  `Routing` per connect, the 5 s drain on shutdown over a live KCP with routing's drain hook
+  before the udp stop, an error when the udp task dies, during the drain too) and `GateError`.
   - [ ] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server
     shutdown disconnect at once, not a timeout after the idle limit.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
@@ -27,6 +29,57 @@ detection, the per-version decode and encode, limits and the operator protocol c
     wrong number through stdin, then clear the remaps; the gate logs both commands, the message
     decodes wrongly while the remap is in place and correctly again after the clear, and the
     session stays up.
+- `src/routing/forward.rs`: Client packets to the game's tunnel (`Raw` invoke entries counted per
+  argument), game frames and fan-out bodies back to the client in its own version.
+- `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after
+  flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices.
+  - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick
+    prompt and the gate log shows `ServerDisconnectClientNotify` before the close.
+- `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, node's `login.begin`,
+  the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer address, the
+  login, then parked packets), `LoginAbortNotify` and the unreachable report on a failed tunnel.
+  - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
+    `FAIL` and the client shows a prompt (record which), and logging in again after starting the
+    game server works.
+  - [ ] **In-game:** stop node, then log in; the client shows the prompt for `FAIL` (record
+    which); start node, wait out its recovery window, and logging in works.
+- `src/routing/mod.rs`: `Routing` (one per session: `Phase`, the one `Step` in flight, the login
+  or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
+  (broker, connector, keys, the tunnels handed out), `TunnelInput`, `Grant`; test harness.
+- `src/routing/refuse.rs`: Node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
+  reason the game is told, metric labels.
+- `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
+  report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
+  stop) and the once a second encode drop counters.
+  - [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client
+    shows the server shutdown prompt, dispatch stops handing out that gate, and logging in again
+    works after it is back.
+- `src/routing/router.rs`: `Router`, the one task over every tunnel's events: frames, closes and
+  transfers to the session on that game, fan-out encoded once per version, `Lost` closing that
+  game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`.
+  - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
+    within 20 s, and a new login lands on another running game server.
+- `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the sdk token check (refuses every
+  token with `TOKEN_PARAM_ERROR` until sdk serves `G.sdk.token.verify`), dbgate's uid, the seed
+  exchange or plain seed, the response, the key switch, repeats answered from the cached response.
+  - [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
+    node's grant, the session open, and the avatar spawns.
+  - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
+    database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
+    returns to the title screen.
+  - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
+    login with its banned message, and a client reusing a still-valid combo token gets
+    `ACCOUNT_VEIRFY_ERROR` from the gate; both stay on the title screen.
+  - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
+    black-uid prompt.
+- `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
+  (a fresh login back to one's own uid) retried while the old game is still online, the open on
+  the target game with the cached login replayed, `TransferFailed` at 30 s.
+  - [ ] **In-game:** with host and guest on two different game servers (two game processes),
+    join the host's world from the guest's client; the loading screen clears and the guest
+    appears in the host's world (needs 033).
+  - [ ] **In-game:** with the same two clients on one game server, join again; the guest appears
+    in the host's world and the gate log shows the transfer reusing the tunnel.
 - `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
   `Current` on the session pad, inbound too from the first frame that opens under it.
   - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the first frame under
@@ -56,9 +109,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
     after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and
     the session stays up.
 - `src/session/limits.rs`: `RateWindow`, the sliding per-session frame count.
-- `src/session/mod.rs`: `SessionInput`, `DriverCmd`, `Flush`, `GateShared`, `SessionCore` and
-  `SessionTask`, the per-session loop with the token deadline, a flush after every arm, the
-  first close kept, and the awaited `on_closed` hook.
+- `src/session/mod.rs`: `SessionInput` (client, tunnel, transport close, kick), `DriverCmd`,
+  `Flush`, `GateShared`, `SessionCore` and `SessionTask`, the per-session loop with the token
+  deadline, routing's step in flight and deadline, a flush after every arm, the first close
+  kept, and `on_closed` awaiting routing's close work.
 - `src/session/outbound.rs`: `Outbound` (`send`, `send_encoded`, `switch_to_session`,
   `close_after_flush`, `version`, `handle`): encode per version, head, frame, seal, queue on the
   session for `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot
