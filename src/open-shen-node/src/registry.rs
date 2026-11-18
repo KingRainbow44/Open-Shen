@@ -1,3 +1,4 @@
+use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -122,11 +123,16 @@ impl NodeStore {
         let key = (identity.kind, identity.id);
         let mut changes = Vec::new();
         if let Some(record) = self.servers.records.get_mut(&key) {
-            if record.identity.incarnation == identity.incarnation {
-                record.endpoints = endpoints;
-                record.commands = commands;
-                record.last_seen = now;
-                return changes;
+            match identity.incarnation.cmp(&record.identity.incarnation) {
+                // Started before the registered process; its first heartbeat is `Superseded`.
+                CmpOrdering::Less => return changes,
+                CmpOrdering::Equal => {
+                    record.endpoints = endpoints;
+                    record.commands = commands;
+                    record.last_seen = now;
+                    return changes;
+                }
+                CmpOrdering::Greater => {}
             }
             warn!(
                 "{} {} re-registered: incarnation {} replaced by {}",
@@ -161,8 +167,11 @@ impl NodeStore {
         let Some(record) = self.servers.records.get_mut(&(sender.kind, sender.id)) else {
             return HeartbeatOutcome::Unknown;
         };
-        if record.identity.incarnation != sender.incarnation {
-            return HeartbeatOutcome::Superseded;
+        match sender.incarnation.cmp(&record.identity.incarnation) {
+            CmpOrdering::Less => return HeartbeatOutcome::Superseded,
+            // The newer process re-registers; its load on the old record would hide the restart.
+            CmpOrdering::Greater => return HeartbeatOutcome::Unknown,
+            CmpOrdering::Equal => {}
         }
         record.load = load;
         record.state = state;
@@ -438,6 +447,43 @@ mod tests {
         assert_eq!(changes, [down, StoreChange::ServerUp(new)]);
         assert!(store.locate(Uid(7)).is_none());
         assert_eq!(store.home_locate(Uid(7)), None);
+    }
+
+    #[test]
+    fn register_with_a_lower_incarnation_keeps_the_registered_one() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let older = identity(ServiceKind::Game, 1);
+        let newer = restarted(&older);
+        store.register(newer.clone(), Vec::new(), Vec::new(), now);
+        log_in(&mut store, 7, now);
+
+        let changes = store.register(older.clone(), Vec::new(), Vec::new(), now);
+        let stale = store.heartbeat(&sender(&older), Load::default(), ServerState::Live, now);
+
+        assert_eq!(changes, []);
+        assert_eq!(store.list(None)[0].identity, newer);
+        assert_eq!(store.locate(Uid(7)).unwrap().game, sid(1));
+        assert_eq!(stale, HeartbeatOutcome::Superseded);
+    }
+
+    #[test]
+    fn heartbeat_from_a_newer_incarnation_asks_it_to_register() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        let load = Load { current: 3, max: 0 };
+
+        let newer = restarted(&game);
+        let outcome = store.heartbeat(&sender(&newer), load, ServerState::Draining, now);
+
+        assert_eq!(outcome, HeartbeatOutcome::Unknown);
+        let record = store.list(None)[0];
+        assert_eq!(record.identity, game);
+        assert_eq!(
+            (record.load, record.state),
+            (Load::default(), ServerState::Live)
+        );
     }
 
     #[test]
