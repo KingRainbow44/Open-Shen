@@ -40,6 +40,13 @@ const DRAIN_FOR: Duration = Duration::from_secs(5);
 /// The store error stays in sdk's log, so a caller never sees a database detail.
 const INTERNAL_TEXT: &str = "sdk internal error";
 
+const GATE: &[ServiceKind] = &[ServiceKind::Gate];
+const GAME: &[ServiceKind] = &[ServiceKind::Game];
+const ADMIN: &[ServiceKind] = &[ServiceKind::Admin];
+const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
+const GAME_OR_SDK: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Sdk];
+const DISPATCH_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Dispatch, ServiceKind::Admin];
+
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
 pub struct Sdk {
@@ -62,6 +69,8 @@ enum Failure {
 }
 
 type Reply<R> = Result<R, Failure>;
+
+type Subject = (&'static str, &'static [ServiceKind]);
 
 #[derive(Debug, thiserror::Error)]
 #[error("an sdk broker listener stopped before shutdown")]
@@ -100,27 +109,88 @@ pub async fn serve(
         tasks: JoinSet::new(),
         permits: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
     };
-    listeners.add(&sdk::TOKEN_VERIFY, verify_token).await?;
+    listeners
+        .add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
+        .await?;
     // The rest share a second bound, so writes queued on a lock cannot starve logins.
     listeners.permits = Arc::new(Semaphore::new(MAX_IN_FLIGHT));
-    listeners.add(&sdk::ACCOUNT_GET, get_account).await?;
-    listeners.add(&sdk::ACCOUNT_CREATE, create_account).await?;
     listeners
-        .add(&sdk::ACCOUNT_SET_PERMISSIONS, set_permissions)
+        .add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
         .await?;
     listeners
-        .add(&sdk::ACCOUNT_REPLACE_PERMISSIONS, replace_permissions)
+        .add(
+            "account.create",
+            ADMIN,
+            &sdk::ACCOUNT_CREATE,
+            create_account,
+        )
         .await?;
-    listeners.add(&sdk::ACCOUNT_BAN, ban).await?;
-    listeners.add(&sdk::ACCOUNT_UNBAN, unban).await?;
-    listeners.add(&sdk::ACCOUNT_DELETE, delete).await?;
-    listeners.add(&sdk::ACCOUNT_REACTIVATE, reactivate).await?;
-    listeners.add(&sdk::AUTHKEY_ISSUE, issue_authkey).await?;
-    listeners.add(&sdk::AUTHKEY_VERIFY, verify_authkey).await?;
-    listeners.add(&sdk::SETTING_LIST, list_settings).await?;
-    listeners.add(&sdk::SETTING_PUT, put_setting).await?;
-    listeners.add(&sdk::AUDIT_APPEND, append_audit).await?;
-    listeners.add(&sdk::AUDIT_LIST, list_audit).await?;
+    listeners
+        .add(
+            "account.set_permissions",
+            ADMIN,
+            &sdk::ACCOUNT_SET_PERMISSIONS,
+            set_permissions,
+        )
+        .await?;
+    listeners
+        .add(
+            "account.replace_permissions",
+            ADMIN,
+            &sdk::ACCOUNT_REPLACE_PERMISSIONS,
+            replace_permissions,
+        )
+        .await?;
+    listeners
+        .add("account.ban", ADMIN, &sdk::ACCOUNT_BAN, ban)
+        .await?;
+    listeners
+        .add("account.unban", ADMIN, &sdk::ACCOUNT_UNBAN, unban)
+        .await?;
+    listeners
+        .add("account.delete", ADMIN, &sdk::ACCOUNT_DELETE, delete)
+        .await?;
+    listeners
+        .add(
+            "account.reactivate",
+            ADMIN,
+            &sdk::ACCOUNT_REACTIVATE,
+            reactivate,
+        )
+        .await?;
+    listeners
+        .add("authkey.issue", GAME, &sdk::AUTHKEY_ISSUE, issue_authkey)
+        .await?;
+    listeners
+        .add(
+            "authkey.verify",
+            GAME_OR_SDK,
+            &sdk::AUTHKEY_VERIFY,
+            verify_authkey,
+        )
+        .await?;
+    listeners
+        .add(
+            "setting.list",
+            DISPATCH_OR_ADMIN,
+            &sdk::SETTING_LIST,
+            list_settings,
+        )
+        .await?;
+    listeners
+        .add("setting.put", ADMIN, &sdk::SETTING_PUT, put_setting)
+        .await?;
+    listeners
+        .add(
+            "audit.append",
+            GAME_OR_ADMIN,
+            &sdk::AUDIT_APPEND,
+            append_audit,
+        )
+        .await?;
+    listeners
+        .add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
+        .await?;
     Ok(supervise(listeners.tasks, changes, publisher, shutdown))
 }
 
@@ -133,7 +203,13 @@ struct Listeners {
 }
 
 impl Listeners {
-    async fn add<Q, R, F, Fut>(&mut self, rpc: &Rpc<Q, R>, handle: F) -> Result<(), BrokerError>
+    async fn add<Q, R, F, Fut>(
+        &mut self,
+        operation: &'static str,
+        callers: &'static [ServiceKind],
+        rpc: &Rpc<Q, R>,
+        handle: F,
+    ) -> Result<(), BrokerError>
     where
         Q: Message + Send + 'static,
         R: Message + Send + Sync + 'static,
@@ -145,8 +221,9 @@ impl Listeners {
         let service = broker.serve(&broker.route(rpc), delivery).await?;
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
         let permits = self.permits.clone();
+        let subject = (operation, callers);
         self.tasks
-            .spawn(listen(service, shared, permits, shutdown, handle));
+            .spawn(listen(service, shared, permits, shutdown, subject, handle));
         Ok(())
     }
 }
@@ -157,6 +234,7 @@ async fn listen<Q, R, F, Fut>(
     shared: Arc<Shared>,
     permits: Arc<Semaphore>,
     shutdown: CancellationToken,
+    subject: Subject,
     handle: F,
 ) where
     Q: Message + Send + 'static,
@@ -179,7 +257,7 @@ async fn listen<Q, R, F, Fut>(
         let permit = permit.expect("the in-flight semaphore is never closed");
         let shared = shared.clone();
         in_flight.spawn(async move {
-            answer(shared, request, handle).await;
+            answer(shared, subject, request, handle).await;
             drop(permit);
         });
     }
@@ -195,13 +273,25 @@ fn log_request_panic(joined: Result<(), tokio::task::JoinError>) {
     }
 }
 
-async fn answer<Q, R, F, Fut>(shared: Arc<Shared>, request: Request<Q, R>, handle: F)
-where
+async fn answer<Q, R, F, Fut>(
+    shared: Arc<Shared>,
+    (operation, callers): Subject,
+    request: Request<Q, R>,
+    handle: F,
+) where
     R: Message + Sync,
     F: Fn(Arc<Shared>, Q) -> Fut,
     Fut: Future<Output = Reply<R>>,
 {
-    let (message, _, _, responder) = request.into_parts();
+    let (message, sender, _, responder) = request.into_parts();
+    if !callers.contains(&sender.kind) {
+        let refusal = format!("{} may not call {operation}", sender.kind.label());
+        warn!("{operation} refused: {refusal}");
+        if let Err(error) = responder.fail(FailStatus::BadRequest, &refusal).await {
+            debug!("sdk reply failed: {error}");
+        }
+        return;
+    }
     let sent = match handle(shared, message).await {
         Ok(reply) => responder.reply(&reply).await,
         Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, refusal).await,

@@ -47,9 +47,11 @@ and the registration page.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
 - `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
-  verifies and the rest each at most 32 at once), the `G.sdk.account.changed` and
-  `G.sdk.setting.changed` publishes (drained for up to 5 s at shutdown), `ListenerEnded`, `retcode`
-  and `AccountInfo`.
+  verifies and the rest each at most 32 at once; a caller kind outside the rpc's list is refused
+  with `BadRequest`), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
+  for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
+  - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the
+    world, so gate's token verify and game's account lookup pass the caller check.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`),
   `load_config` and its checks (it also takes `[crypto] keys_dir` and
