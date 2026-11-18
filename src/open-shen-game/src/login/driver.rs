@@ -328,10 +328,12 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
 #[cfg(test)]
 mod tests {
     use open_shen_data::SealedBlob;
+    use open_shen_ecs::prelude::PlayerIndex;
     use open_shen_transport::proto::{LoadPlayerRsp, LoginCommitRsp};
 
     use super::*;
     use crate::config::LoginSaveConfig;
+    use crate::login::ping::LastPing;
     use crate::proto::PlayerData;
     use crate::runtime::Route;
     use crate::runtime::testing::{Harness, Sent, login_registry, until};
@@ -565,6 +567,30 @@ mod tests {
         );
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "a rebind loads nothing");
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rebind_forgets_the_old_session_s_last_ping() {
+        let mut harness = harness().await;
+        harness.log_in_new(7, 10001).await;
+        let world = harness.world(10001);
+        let pinged = |cx: &mut crate::runtime::WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
+            cx.world.get::<LastPing>(player).is_some()
+        };
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
+                cx.world.entity_mut(player).insert(LastPing(UnixMillis(1)));
+            })
+            .await
+            .unwrap();
+        assert!(world.run(pinged).await.unwrap());
+        harness.start_login(8, 10001);
+        harness.node.commit().await;
+        harness.gate.login_rsp(8).await;
+        assert!(!world.run(pinged).await.unwrap());
         harness.shutdown().await;
     }
 
