@@ -36,6 +36,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    use open_shen_transport::ServiceKind;
     use toml::Table;
 
     const FACADE_MANIFEST: &str = include_str!("../Cargo.toml");
@@ -70,6 +71,32 @@ mod tests {
     }
 
     #[test]
+    fn every_server_library_is_a_feature_in_all_servers() {
+        let servers = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let features = features(FACADE_MANIFEST);
+        let all_servers = listed(&features, "all-servers");
+        let mut found = 0;
+        for kind in ServiceKind::ALL {
+            let name = format!("open-shen-{}", kind.label());
+            if !servers.join(&name).join("src/lib.rs").exists() {
+                continue;
+            }
+            found += 1;
+            let feature = kind.label();
+            assert!(
+                listed(&features, feature).contains(&format!("dep:{name}")),
+                "{feature}"
+            );
+            assert!(
+                all_servers.iter().any(|listed| listed == feature),
+                "all-servers: {feature}"
+            );
+        }
+        assert!(found > 0, "no server library found beside the facade");
+    }
+
+    // Vacuous until the first logic crate: both sides have no logic features yet.
+    #[test]
     fn facade_features_match_the_game_crate_features() {
         assert_eq!(
             logic_features(FACADE_MANIFEST),
@@ -77,6 +104,7 @@ mod tests {
         );
     }
 
+    // Vacuous until the first `open-shen-script-<provider>` crate exists.
     #[test]
     fn every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
