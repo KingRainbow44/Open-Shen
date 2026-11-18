@@ -1,17 +1,18 @@
 //! Players who left this server and whose last save dbgate has not acknowledged yet.
 
 use std::collections::HashMap;
-use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::SaveEnvelope;
 use open_shen_types::{AccountId, Uid, UnixMillis};
 
+use crate::login::LoginEpoch;
+
 /// What a relogin loads instead of the older row dbgate may still hold.
 #[derive(Clone, Debug)]
 pub struct SaveWaitEntry {
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
     pub version: DataVersion,
     pub envelope: Arc<SaveEnvelope>,
     pub account: AccountId,
@@ -49,7 +50,7 @@ impl SaveWaitCache {
     }
 
     /// Moves the entry to `epoch`; false with no entry, which an ack may just have completed.
-    pub fn set_epoch(&self, uid: Uid, epoch: NonZeroU64) -> bool {
+    pub fn set_epoch(&self, uid: Uid, epoch: LoginEpoch) -> bool {
         let mut entries = self.entries();
         let Some(entry) = entries.get_mut(&uid) else {
             return false;
@@ -96,7 +97,7 @@ mod tests {
 
     fn entry(version: u32) -> SaveWaitEntry {
         SaveWaitEntry {
-            epoch: NonZeroU64::new(1).unwrap(),
+            epoch: LoginEpoch::new(1).unwrap(),
             version: DataVersion(version),
             envelope: Arc::default(),
             account: AccountId(1),
@@ -135,7 +136,7 @@ mod tests {
     #[test]
     fn set_epoch_moves_an_entry_and_never_creates_one() {
         let cache = SaveWaitCache::default();
-        let epoch = NonZeroU64::new(9).unwrap();
+        let epoch = LoginEpoch::new(9).unwrap();
         assert!(!cache.set_epoch(UID, epoch));
         assert!(cache.is_empty());
         cache.insert(UID, entry(3));

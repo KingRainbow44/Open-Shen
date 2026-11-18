@@ -804,7 +804,7 @@ mod tests {
         let online = crate::login::OnlineEntry {
             world: world.clone(),
             session: None,
-            epoch: std::num::NonZeroU64::MIN,
+            epoch: crate::login::LoginEpoch::new(1).unwrap(),
             account: open_shen_types::AccountId(1),
             created_at: UnixMillis(0),
         };

@@ -1,6 +1,5 @@
 //! Entering the world, on the world task: restore, the silent stage, the burst, the response.
 
-use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use open_shen_data::DataVersion;
@@ -15,7 +14,7 @@ use tracing::debug;
 use super::driver::LoginError;
 use super::language::{ClientLanguage, PlayerCreatedAt};
 use super::ping::LastPing;
-use super::{OnlineEntry, lock};
+use super::{LoginEpoch, OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle};
 use crate::save::cadence::{self, LastSave};
 use crate::save::{LeaveReason, SaveVersions, leave_world};
@@ -42,7 +41,7 @@ pub(crate) struct LoginInput {
     pub uid: Uid,
     pub session: SessionRef,
     pub world: WorldHandle,
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
     pub account: AccountId,
     pub created_at: UnixMillis,
     pub req_seq: ClientSeq,

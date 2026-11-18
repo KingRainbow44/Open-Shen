@@ -1,7 +1,6 @@
 //! Node bookkeeping: presence, player status, re-announce, kicks and the save events.
 
 use std::collections::HashSet;
-use std::num::NonZeroU64;
 use std::time::Duration;
 
 use open_shen_transport::catalogue::{game, node};
@@ -19,6 +18,7 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
+use super::LoginEpoch;
 use crate::runtime::{RuntimeEnv, SessionRef, WorldCx};
 use crate::save::queue::{AggregateKey, SaveEvent};
 use crate::save::{LeaveReason, leave_world};
@@ -29,7 +29,7 @@ const TUNNEL_ENDPOINT: &str = "tunnel";
 pub(crate) fn status(
     uid: Uid,
     presence: PlayerPresence,
-    epoch: NonZeroU64,
+    epoch: LoginEpoch,
     session: Option<&SessionRef>,
 ) -> PlayerStatus {
     PlayerStatus {
@@ -61,7 +61,7 @@ pub(crate) fn publish_status(env: &RuntimeEnv, status: PlayerStatus) {
     });
 }
 
-pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: NonZeroU64) {
+pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
     let broker = env.broker.clone();
     env.login.spawn(async move {
         let route = broker.topic(&node::LOGIN_ABORT);
@@ -326,7 +326,7 @@ mod tests {
         let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
         harness.log_in_new(7, 10001).await;
         let waiting = SaveWaitEntry {
-            epoch: NonZeroU64::new(3).unwrap(),
+            epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(2),
             envelope: Arc::default(),
             account: AccountId(10002),
@@ -359,7 +359,7 @@ mod tests {
         let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
         harness.log_in_new(7, 10001).await;
         let waiting = SaveWaitEntry {
-            epoch: NonZeroU64::new(3).unwrap(),
+            epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(2),
             envelope: Arc::default(),
             account: AccountId(10001),

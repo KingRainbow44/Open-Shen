@@ -1,6 +1,5 @@
 //! One login attempt per session: the request, the commit at node, the load, the world.
 
-use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -23,7 +22,7 @@ use tracing::{debug, info, warn};
 use super::enter::{LoginInput, enter_world, login_rsp, rebind};
 use super::load::load;
 use super::node::{publish_abort, publish_status, status};
-use super::{Opened, lock};
+use super::{LoginEpoch, Opened, lock};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
 use crate::save::SaveVersions;
 use crate::save::envelope::EnvelopeError;
@@ -274,7 +273,7 @@ async fn wait_for_request(
     }
 }
 
-async fn commit(env: &RuntimeEnv, uid: Uid, epoch: NonZeroU64) -> Result<(), LoginError> {
+async fn commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(), LoginError> {
     let request = LoginCommitReq {
         uid: uid.0,
         login_epoch: epoch.get(),
@@ -427,7 +426,7 @@ mod tests {
     async fn a_save_wait_hit_loads_without_asking_dbgate() {
         let mut harness = harness().await;
         let entry = SaveWaitEntry {
-            epoch: NonZeroU64::new(3).unwrap(),
+            epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
             envelope: Arc::default(),
             account: open_shen_types::AccountId(10001),
@@ -452,7 +451,7 @@ mod tests {
         };
         let mut harness = Harness::new(login_registry(), config).await;
         let entry = SaveWaitEntry {
-            epoch: NonZeroU64::new(3).unwrap(),
+            epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
             envelope: Arc::default(),
             account: open_shen_types::AccountId(10001),
@@ -488,7 +487,7 @@ mod tests {
         let online = crate::login::OnlineEntry {
             world: world.clone(),
             session: None,
-            epoch: NonZeroU64::new(3).unwrap(),
+            epoch: LoginEpoch::new(3).unwrap(),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
         };
@@ -507,7 +506,7 @@ mod tests {
             .locator
             .remove_from(Uid(10001), world.id());
         let entry = SaveWaitEntry {
-            epoch: NonZeroU64::new(3).unwrap(),
+            epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
             envelope: Arc::default(),
             account: open_shen_types::AccountId(10001),

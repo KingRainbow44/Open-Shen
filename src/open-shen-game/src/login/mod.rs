@@ -53,12 +53,26 @@ fn register(registrar: &mut Registrar) {
     registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);
 }
 
+/// Node's epoch for one login of a uid; node ignores a status or abort at any other epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoginEpoch(NonZeroU64);
+
+impl LoginEpoch {
+    pub fn new(epoch: u64) -> Option<Self> {
+        NonZeroU64::new(epoch).map(Self)
+    }
+
+    pub fn get(self) -> u64 {
+        self.0.get()
+    }
+}
+
 #[derive(Clone)]
 pub struct OnlineEntry {
     pub world: WorldHandle,
     /// `None` while held for reconnect.
     pub session: Option<SessionRef>,
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
     pub account: AccountId,
     pub created_at: UnixMillis,
 }
@@ -141,12 +155,12 @@ impl PlayerLocator {
 pub(crate) struct Opened {
     pub uid: Uid,
     pub account: AccountId,
-    pub epoch: NonZeroU64,
+    pub epoch: LoginEpoch,
 }
 
 struct Attempt {
     uid: Uid,
-    epoch: NonZeroU64,
+    epoch: LoginEpoch,
     /// Set once node committed the login, which makes it the player's online epoch at node.
     committed: Arc<AtomicBool>,
     session: SessionRef,
@@ -228,7 +242,7 @@ impl LoginService {
     }
 
     /// Committed logins whose player is not in a world yet, as uid, epoch and session.
-    pub(crate) fn committed_attempts(&self) -> Vec<(Uid, NonZeroU64, SessionRef)> {
+    pub(crate) fn committed_attempts(&self) -> Vec<(Uid, LoginEpoch, SessionRef)> {
         lock(&self.attempts)
             .values()
             .filter(|attempt| attempt.committed.load(Ordering::Relaxed))
@@ -307,7 +321,7 @@ impl LoginService {
 
 /// Called by the tunnel reader on `Opened`; never awaits.
 pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen) {
-    let (Some(epoch), true) = (NonZeroU64::new(open.login_epoch), open.uid != 0) else {
+    let (Some(epoch), true) = (LoginEpoch::new(open.login_epoch), open.uid != 0) else {
         warn!("session open without a uid or login epoch, closed");
         env.sessions.kick_session(&session, CloseReason::ServerKick);
         return;
@@ -428,7 +442,7 @@ mod tests {
         let entry = OnlineEntry {
             world: newer.clone(),
             session: None,
-            epoch: NonZeroU64::MIN,
+            epoch: LoginEpoch::new(1).unwrap(),
             account: AccountId(1),
             created_at: UnixMillis(0),
         };
