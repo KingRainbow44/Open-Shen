@@ -47,6 +47,14 @@ pub struct GameSections {
     pub home: HomeSection,
     #[serde(default)]
     pub exploration: ExplorationSection,
+    #[serde(default)]
+    pub coop: CoopSection,
+    #[serde(default)]
+    pub login_save: UnbuiltSection,
+    #[serde(default)]
+    pub console: UnbuiltSection,
+    #[serde(default)]
+    pub mail: UnbuiltSection,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -201,6 +209,24 @@ pub struct DailySection {
 #[serde(default, deny_unknown_fields)]
 pub struct PlayerSection {
     pub bag: BagSection,
+    pub teams: TeamsSection,
+}
+
+/// AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`, until the 7.2 team screen confirms them.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TeamsSection {
+    pub default_teams: u32,
+    pub max_teams: u32,
+}
+
+impl Default for TeamsSection {
+    fn default() -> Self {
+        Self {
+            default_teams: 4,
+            max_teams: 20,
+        }
+    }
 }
 
 /// An unset store keeps the pack's 7.2 constant.
@@ -317,6 +343,30 @@ impl Default for ExplorationSection {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CoopSection {
+    pub applying_window_ms: u64,
+    /// Stands in until the 7.2 client's apply prompt timeout is recovered.
+    pub apply_ttl_ms: u64,
+    pub enter_ttl_ms: u64,
+}
+
+impl Default for CoopSection {
+    fn default() -> Self {
+        Self {
+            applying_window_ms: 10_000,
+            apply_ttl_ms: 20_000,
+            enter_ttl_ms: 60_000,
+        }
+    }
+}
+
+/// A section whose owner is not built yet: its empty table loads, any key is refused.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnbuiltSection {}
 
 /// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks `tick_hz` in 1..=60.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
@@ -478,6 +528,37 @@ mod tests {
             count: 3,
         };
         assert!(pools.contains(&level_four));
+    }
+
+    #[test]
+    fn the_coop_section_defaults_to_the_official_windows() {
+        let coop = load("").unwrap().game.coop;
+        assert_eq!(coop.applying_window_ms, 10_000);
+        assert_eq!(coop.apply_ttl_ms, 20_000);
+        assert_eq!(coop.enter_ttl_ms, 60_000);
+        let coop = load("[game.coop]\napply_ttl_ms = 30000\n")
+            .unwrap()
+            .game
+            .coop;
+        assert_eq!((coop.apply_ttl_ms, coop.enter_ttl_ms), (30_000, 60_000));
+    }
+
+    #[test]
+    fn the_team_section_defaults_to_four_presets_of_twenty_teams() {
+        let teams = load("").unwrap().game.player.teams;
+        assert_eq!((teams.default_teams, teams.max_teams), (4, 20));
+        let teams = load("[game.player.teams]\nmax_teams = 10\n")
+            .unwrap()
+            .game
+            .player
+            .teams;
+        assert_eq!((teams.default_teams, teams.max_teams), (4, 10));
+    }
+
+    #[test]
+    fn the_sections_of_unbuilt_owners_load_only_while_empty() {
+        assert!(load("[game.login_save]\n[game.console]\n[game.mail]\n").is_ok());
+        assert!(load("[game.mail]\noverflow = \"drop\"\n").is_err());
     }
 
     #[test]
