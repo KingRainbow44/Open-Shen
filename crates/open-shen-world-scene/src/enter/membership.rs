@@ -43,8 +43,9 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     let dest = entering.dest;
     let scene = get_or_spawn_scene_of_kind(world, dest.scene_id, dest.kind)?;
     ensure_mp_level(world, scene)?;
-    if entering.origin.same_scene() == SameScene::No {
-        spawn_scene_team(world, player, scene, &dest)?;
+    match entering.origin.same_scene() {
+        SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
+        SameScene::Yes => place_field_avatars(world, player, scene, &dest)?,
     }
     let before = world.get::<PlayerLocation>(player).copied();
     world
@@ -63,14 +64,6 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
             &entering,
             before.map(|location| location.rot),
         );
-    }
-    if entering.origin.same_scene() == SameScene::Yes {
-        for avatar in on_field(world, player) {
-            world.entity_mut(avatar).insert(Transform {
-                pos: dest.pos,
-                rot: dest.rot,
-            });
-        }
     }
     set_anchor(world, player, scene, dest.pos);
     Ok(scene)
@@ -112,7 +105,7 @@ fn spawn_scene_team(
     placed
 }
 
-/// The team's avatars get ids, hidden until `EnterSceneDoneReq` shows the current one.
+/// Fits the field to the team, hidden until `EnterSceneDoneReq`; avatars kept keep their ids.
 fn place_field_avatars(
     world: &mut World,
     player: Entity,
@@ -137,17 +130,24 @@ fn place_field_avatars(
         current,
         allowed_avatars(players, world_host(world, uid)),
     );
-    let weapons = reserve_weapon_ids(world, scene, desired.len())?;
-    let specs = desired
+    let held = on_field(world, player);
+    let transform = Transform {
+        pos: dest.pos,
+        rot: dest.rot,
+    };
+    let joining: Vec<Entity> = desired
+        .iter()
+        .copied()
+        .filter(|avatar| !held.contains(avatar))
+        .collect();
+    let weapons = reserve_weapon_ids(world, scene, joining.len())?;
+    let specs = joining
         .iter()
         .map(|avatar| {
             let spec = SpawnSpec {
                 scene,
                 category: EntityCategory::Avatar,
-                transform: Transform {
-                    pos: dest.pos,
-                    rot: dest.rot,
-                },
+                transform,
                 visibility: Visibility::Hidden,
                 authority: AuthorityRule::Owner(uid),
                 id: SpawnId::Allocate,
@@ -163,10 +163,27 @@ fn place_field_avatars(
         }
         return Err(error);
     }
-    for (slot, (avatar, weapon_id)) in desired.iter().zip(weapons).enumerate() {
+    for (avatar, weapon_id) in joining.iter().zip(weapons) {
+        world
+            .entity_mut(*avatar)
+            .insert(OnField { slot: 0, weapon_id });
+    }
+    let leaving: Vec<Entity> = held
+        .iter()
+        .copied()
+        .filter(|avatar| !desired.contains(avatar))
+        .collect();
+    despawn_entities(world, &leaving, field_vision());
+    for avatar in &leaving {
+        take_off_field(world, *avatar, scene);
+    }
+    for (slot, avatar) in desired.iter().enumerate() {
         let slot = u8::try_from(slot).expect("a team holds at most four avatars");
         let mut avatar = world.entity_mut(*avatar);
-        avatar.insert(OnField { slot, weapon_id });
+        avatar.insert(transform).remove::<CurrentAvatar>();
+        if let Some(mut field) = avatar.get_mut::<OnField>() {
+            field.slot = slot;
+        }
         if avatar.id() == current {
             avatar.insert(CurrentAvatar);
         }
@@ -470,6 +487,49 @@ mod tests {
         assert!(scene_entity(&harness.world, testing::DUNGEON).is_some());
         leave_world(&mut harness.world, guest);
         assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
+    }
+
+    #[test]
+    fn a_same_scene_entry_refits_the_field_to_the_player_count() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        assert_eq!(on_field(&harness.world, owner).len(), 2);
+        for uid in [20, 21, 22] {
+            harness.add_player(Uid(uid));
+        }
+
+        crate::enter::jump_in_place(&mut harness.world, owner).unwrap();
+        harness.ready_and_init(harness.owner);
+
+        let field = on_field(&harness.world, owner);
+        assert_eq!(field.len(), 1);
+        assert!(harness.world.get::<CurrentAvatar>(field[0]).is_some());
+        harness.done_and_post(harness.owner);
+    }
+
+    #[test]
+    fn a_team_change_late_in_an_entry_lands_once_the_entry_ends() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let team = harness.world.get::<ActiveTeam>(owner).unwrap().clone();
+        let here = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        crate::enter::begin_transfer(&mut harness.world, owner, here, TransferReason::TransPoint)
+            .unwrap();
+        harness.ready_and_init(harness.owner);
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![team.avatars[1]],
+            current: team.avatars[1],
+        });
+        harness.settle();
+        assert_eq!(on_field(&harness.world, owner).len(), 2);
+
+        harness.done_and_post(harness.owner);
+
+        assert_eq!(on_field(&harness.world, owner), [team.avatars[1]]);
     }
 
     #[test]

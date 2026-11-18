@@ -17,7 +17,7 @@ use crate::entity::VisionContext;
 use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFinished};
 use crate::location::{scene_locations, world_locations};
 use crate::peer::{host_peer, peer_of};
-use crate::team::current_avatar;
+use crate::team::{current_avatar, sync_player_team};
 use crate::world::WorldState;
 
 /// The step's check; an error answers with the server's token and changes nothing.
@@ -181,6 +181,8 @@ pub(crate) fn on_post_enter_scene(
         Err((retcode, token)) => return rsp(retcode, token),
     };
     world.entity_mut(ctx.player).remove::<Entering>();
+    // `sync_scene_team` skipped team changes while the entry ran.
+    sync_player_team(world, ctx.player);
     let dest = entering.dest;
     let owner_uid = world.resource::<WorldState>().owner;
     if entering.origin.same_scene() == SameScene::No {
