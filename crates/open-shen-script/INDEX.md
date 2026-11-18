@@ -20,21 +20,30 @@ unbound name.
   `ENVS_REGISTRY` with a pushed `CallFrame`.
 - `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
   `ShowReminderRadius` (to players whose current avatar is inside the radius).
-  - [ ] **In-game:** trigger a group whose action calls `ScriptLib.ShowReminder` (for example a
-    seelie in group 133001004 reaching its last point); the reminder text shows on screen. Waits
-    on 048's platforms: the trigger is `EVENT_PLATFORM_REACH_POINT`.
-  - [ ] **In-game:** walk toward scene 3 near x 1411, z -1472 so group 133001041 loads; its
-    `GROUP_LOAD` trigger calls `ShowReminderRadius` with radius 50 and the reminder shows.
+  - [ ] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297,
+    z -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder
+    text shows on screen.
+  - [ ] **In-game:** let a seelie of group 133001004 reach its last point; its action calls
+    `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
+    `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only
+    once a quest registers it (058 calling 046's `register_dynamic_group`).
+  - [ ] **In-game:** with group 133001041 registered by its quest, teleport or log in within 50 m
+    of (1411, 235, -1472) so the group loads with the avatar inside; its `GROUP_LOAD` trigger
+    calls `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther
+    away shows nothing: the trigger runs once, at load. Waits on its quest: the group is
+    `dynamic_load` (058 calling 046's `register_dynamic_group`).
 - `src/fns/entity.rs`: `KillEntityByConfigId`, `RemoveEntityByConfigId`, `KillGroupEntity`.
   - [ ] **In-game:** finish the challenge of group 133001047; its `CHALLENGE_SUCCESS` action calls
     `KillGroupEntity` with `GROUP_KILL_MONSTER` and the group's monsters die. Waits on 047's
-    challenges and 048's builders.
+    challenges, 048's builders and its quest: the group is `dynamic_load` (058 calling 046's
+    `register_dynamic_group`).
 - `src/fns/group.rs`: Group variables (own and by group), suites, `RefreshGroup`, group timers,
   time axes, `GetContextGroupId`.
   - [ ] **In-game:** walk into region 47012 of group 133001047 (scene 3, near x 1724, z -1525);
     its enter region trigger runs `AddExtraGroupSuite` and the suite 2 gadgets appear. Waits on
-    the region class (046's `RegionMembers` reader, for `GetRegionEntityCount` in its condition)
-    and 048's builders.
+    the region class (046's `RegionMembers` reader, for `GetRegionEntityCount` in its condition),
+    048's builders and its quest: the group is `dynamic_load` (058 calling 046's
+    `register_dynamic_group`).
   - [ ] **In-game:** solve an open-world puzzle whose script counts progress in a group variable
     and refreshes to a reward suite (`SetGroupVariableValue`, `RefreshGroup`); the chest appears
     when the last step is done.
