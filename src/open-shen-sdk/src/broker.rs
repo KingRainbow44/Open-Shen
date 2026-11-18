@@ -64,19 +64,19 @@ pub fn retcode(error: &AccountError) -> Option<Retcode> {
 /// Subscribes every `G.sdk.*` rpc; the tasks serve until `shutdown`, finishing what is in flight.
 pub async fn serve(
     broker: &Broker,
-    sdk: Sdk,
+    services: Sdk,
     shutdown: CancellationToken,
 ) -> Result<JoinSet<()>, BrokerError> {
     let mut tasks = JoinSet::new();
     // Subscribed before any rpc is served, so no change goes unpublished.
-    let changes = sdk.accounts.changes();
+    let changes = services.accounts.changes();
     tasks.spawn(publish_account_changes(
         broker.clone(),
         changes,
         shutdown.clone(),
     ));
     let shared = Arc::new(Shared {
-        sdk,
+        sdk: services,
         broker: broker.clone(),
     });
     let mut listeners = Listeners {
