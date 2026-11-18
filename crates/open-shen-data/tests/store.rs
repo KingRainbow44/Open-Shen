@@ -1568,7 +1568,19 @@ async fn deleted_player_with_data(store: &Store) -> Uid {
         .save_player(&player(uid, 1, "gone", "x"), UnixMillis(1))
         .await
         .unwrap();
-    append_ops(store, uid, 1).await;
+    store
+        .save_blocks(uid, &[block(1, 1, "chest")], UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .save_home(&home(uid, 1, "teapot"), UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(store, uid, 2).await;
+    store
+        .park_offline_op(&dead(uid, 2, "parked"))
+        .await
+        .unwrap();
     store
         .append_gacha_records(uid, &[wish(301, 1, 1)])
         .await
@@ -1580,18 +1592,34 @@ async fn deleted_player_with_data(store: &Store) -> Uid {
     uid
 }
 
+async fn assert_player_data_kept(store: &Store, uid: Uid) {
+    assert!(store.load_player(uid).await.unwrap().is_some());
+    assert_eq!(store.load_blocks(uid).await.unwrap().len(), 1);
+    assert!(store.load_home(uid).await.unwrap().is_some());
+    let live = store
+        .offline_ops_after(uid, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    assert_eq!(seqs(&live), [1, 2]);
+    let parked = store
+        .dead_offline_ops(Some(uid), (Uid(0), OfflineOpSeq(0)), 10)
+        .await
+        .unwrap();
+    assert_eq!(parked.len(), 1);
+    let wishes = store
+        .gacha_records(uid, 301, UnixMillis(0), 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(wishes.len(), 1);
+}
+
 async fn a_purge_that_fails_midway_leaves_the_player_whole_for_the_rerun(db: &TestDb) {
     let store = db.store().await;
     let uid = deleted_player_with_data(&store).await;
     on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES).await;
     assert!(store.purge_due_players(UnixMillis(200)).await.is_err());
 
-    assert!(store.load_player(uid).await.unwrap().is_some());
-    let live = store
-        .offline_ops_after(uid, OfflineOpSeq(0), 10)
-        .await
-        .unwrap();
-    assert_eq!(seqs(&live), [1]);
+    assert_player_data_kept(&store, uid).await;
     let row = store.uid_row(uid).await.unwrap().unwrap();
     assert_eq!(row.purge_after, Some(UnixMillis(100)));
 
@@ -1621,12 +1649,7 @@ async fn a_purge_that_cannot_clear_purge_after_keeps_the_players_data(db: &TestD
             .is_empty()
     );
 
-    assert!(store.load_player(uid).await.unwrap().is_some());
-    let wishes = store
-        .gacha_records(uid, 301, UnixMillis(0), 0, 10)
-        .await
-        .unwrap();
-    assert_eq!(wishes.len(), 1);
+    assert_player_data_kept(&store, uid).await;
 }
 
 async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
