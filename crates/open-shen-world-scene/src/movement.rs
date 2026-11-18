@@ -420,6 +420,9 @@ fn speed_drag_notify(
     }
 }
 
+/// How far a client's scene time may run ahead of the scene clock before it is ignored.
+const SCENE_TIME_SLACK_MS: u64 = 5000;
+
 /// The player's `SpeedKick` is out; the kick lands after more moves may arrive.
 #[derive(Component, Clone, Copy, Debug)]
 struct SpeedKicked;
@@ -457,9 +460,15 @@ fn check_speed(
         SpeedStep::Check(move_type) => move_type,
     };
     let scene_ms = u64::from(scene_time);
+    advance_clocks(world);
+    let scene_now = world
+        .get::<PausableClock>(ctx.scene)
+        .map_or(0, PausableClock::now_ms);
     let mut over = samples.wall.observe(&limits, move_type, now_ms, pos);
-    // A scene time older than the last check is a reordered packet.
-    let scene_fresh = scene_ms >= samples.scene.last_ms;
+    // Zero is unset (official); older is a reordered packet; far ahead of ours is forged.
+    let scene_fresh = scene_ms != 0
+        && scene_ms >= samples.scene.last_ms
+        && scene_ms <= scene_now + SCENE_TIME_SLACK_MS;
     if scene_fresh {
         over = over.or(samples.scene.observe(&limits, move_type, scene_ms, pos));
     }
@@ -1172,6 +1181,44 @@ mod tests {
             harness.events::<SpeedKick>(),
             [SpeedKick { uid: harness.owner }]
         );
+    }
+
+    fn walk_at(harness: &mut Harness, avatar: Entity, pos: Vec3, scene_time: u32) {
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: harness.world.get::<InScene>(avatar).unwrap().id.raw(),
+                motion_info: Some(MotionInfo {
+                    pos: Some(to_vector(pos)),
+                    state: MotionState::RUN,
+                    ..MotionInfo::default()
+                }),
+                scene_time,
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(testing::OWNER, msg);
+    }
+
+    #[test]
+    fn a_scene_time_ahead_of_the_scene_clock_cannot_blind_the_scene_check() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let start = Vec3::new(1.0, 0.0, 0.0);
+        advance(&mut harness, 10_000);
+        walk_at(&mut harness, avatar, start, 5_000);
+        walk_at(&mut harness, avatar, start, u32::MAX);
+        advance(&mut harness, 100_000);
+        walk_at(&mut harness, avatar, Vec3::new(101.0, 0.0, 0.0), 6_000);
+
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, start);
+        assert_eq!(harness.sent::<ForceDragAvatarNotify>().len(), 1);
     }
 
     #[test]
