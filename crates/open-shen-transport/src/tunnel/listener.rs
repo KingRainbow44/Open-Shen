@@ -4,8 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use metrics::counter;
 use open_shen_types::Retcode;
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
@@ -37,7 +38,7 @@ pub struct TunnelListenConfig {
     pub listen: String,
     /// Defaults to the bound listen address; required when that is a wildcard.
     pub advertise: Option<String>,
-    /// Dialers past this many wait in the listen backlog until a handshake ends.
+    /// Dialers past this many are closed at once, so the gate retries instead of queueing.
     #[serde(
         default = "default_max_handshakes",
         deserialize_with = "crate::config::nonzero"
@@ -229,6 +230,7 @@ async fn serve(
     shutdown: CancellationToken,
 ) {
     let mut handshakes = JoinSet::new();
+    let slots = Arc::new(Semaphore::new(max_handshakes));
     loop {
         tokio::select! {
             () = shutdown.cancelled() => return,
@@ -236,10 +238,17 @@ async fn serve(
                 let Some(request) = request else { return };
                 answer(request, &offer, &shared).await;
             }
-            accepted = bound.accept(), if handshakes.len() < max_handshakes => match accepted {
-                Ok(accepted) => {
-                    handshakes.spawn(handshake(accepted, shared.clone(), tunnels.clone()));
-                }
+            accepted = bound.accept() => match accepted {
+                Ok(accepted) => match slots.clone().try_acquire_owned() {
+                    Ok(slot) => {
+                        let shared = shared.clone();
+                        handshakes.spawn(handshake(accepted, slot, shared, tunnels.clone()));
+                    }
+                    Err(_) => {
+                        counter!("tunnel_handshakes_refused_total").increment(1);
+                        debug!("tunnel dialer closed: {max_handshakes} handshakes in flight");
+                    }
+                },
                 Err(error) => {
                     warn!("tunnel accept failed: {error}");
                     tokio::time::sleep(ACCEPT_BACKOFF).await;
@@ -303,7 +312,12 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
     }
 }
 
-async fn handshake(accepted: Accepted, shared: Arc<Shared>, tunnels: mpsc::Sender<Tunnel>) {
+async fn handshake(
+    accepted: Accepted,
+    _slot: OwnedSemaphorePermit,
+    shared: Arc<Shared>,
+    tunnels: mpsc::Sender<Tunnel>,
+) {
     let greeted = timeout(HELLO_TIMEOUT, async {
         let mut handshake = Handshake::new(accepted.finish().await?, Role::Game);
         let Some(Frame::Hello(hello)) = handshake.read().await? else {
@@ -400,7 +414,9 @@ mod tests {
             gate_incarnation: gate.incarnation.get(),
             ..TunnelHello::default()
         };
-        handshake.write(&Frame::Hello(hello)).await.unwrap();
+        if handshake.write(&Frame::Hello(hello)).await.is_err() {
+            return (handshake, None);
+        }
         let answer = handshake.read().await.ok().flatten();
         (handshake, answer)
     }
@@ -439,27 +455,37 @@ mod tests {
         assert_eq!(reply.endpoint, listener.endpoint().to_string());
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_dialer_past_the_handshake_cap_waits_for_a_free_slot() {
-        let bus = InProcessBus::new();
-        let game = broker(&bus, ServiceKind::Game, 1);
+    async fn capped_listener(bus: &InProcessBus) -> TunnelListener {
+        let game = broker(bus, ServiceKind::Game, 1);
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: None,
             max_handshakes: 1,
         };
         let identity = TunnelIdentity::generate().unwrap();
-        let _listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
+        TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
-            .unwrap();
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dialer_past_the_handshake_cap_is_closed_at_once() {
+        let bus = InProcessBus::new();
+        let _listener = capped_listener(&bus).await;
         let endpoint: TunnelEndpoint = "mem:dev/1".parse().unwrap();
         let _silent = endpoint.dial(Some(&bus), None).await.unwrap();
         let gate = broker(&bus, ServiceKind::Gate, 2);
+
         let reply = open(&gate, PROTOCOL_VERSION).await;
         let started = Instant::now();
+        let (_refused, answer) = hello(&bus, &reply, gate.identity()).await;
+        assert_eq!(answer, None);
+        assert!(started.elapsed() < HELLO_TIMEOUT);
+
+        tokio::time::advance(HELLO_TIMEOUT).await;
+        let reply = open(&gate, PROTOCOL_VERSION).await;
         let (_stream, answer) = hello(&bus, &reply, gate.identity()).await;
         assert!(is_hello_ok(&answer));
-        assert!(started.elapsed() >= HELLO_TIMEOUT);
     }
 
     #[tokio::test]
