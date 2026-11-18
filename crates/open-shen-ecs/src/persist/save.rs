@@ -158,8 +158,7 @@ pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
             .any(|((_, object), (_, was))| cx.changed::<C>(object, *was))
 }
 
-/// `C` on any of `entities`, outside the root's tree, was added, changed or removed, or the list
-/// differs from the last snapshot's; pass the whole list in one call.
+/// `C` on `entities` (outside the tree) changed, or the list did; whole list, never skipped.
 pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> bool {
     let key = (cx.tag.get(), TypeId::of::<C>());
     cx.asked.borrow_mut().insert(key, entities.to_vec());
@@ -317,19 +316,14 @@ pub(crate) fn clamp_save_cursors(
     }
 }
 
-/// Lists asked this snapshot replace their old ones; a list not asked was re-encoded, so it stays.
+/// Lists asked this snapshot are re-read; one not asked keeps its record, pending removals too.
 fn record_outside(
     world: &World,
     old: &OutsideLists,
     asked: HashMap<OutsideKey, Vec<Entity>>,
 ) -> OutsideLists {
-    let mut lists: HashMap<OutsideKey, Vec<Entity>> = HashMap::new();
-    for (key, was) in old {
-        lists.insert(*key, was.iter().map(|(entity, _)| *entity).collect());
-    }
-    lists.extend(asked);
-    let mut recorded = HashMap::with_capacity(lists.len());
-    for (key, entities) in lists {
+    let mut recorded = old.clone();
+    for (key, entities) in asked {
         let archetypes = entities
             .into_iter()
             .map(|entity| {
@@ -487,8 +481,12 @@ mod tests {
 
     /// A group root with two outside members holding an `Item`, snapshotted once.
     fn crowd() -> (World, PersistRegistry, Entity, [Entity; 2]) {
+        crowd_of(CROWD)
+    }
+
+    fn crowd_of(entry: PersistEntry) -> (World, PersistRegistry, Entity, [Entity; 2]) {
         let mut world = world();
-        let registry = registry(&[CROWD]);
+        let registry = registry(&[entry]);
         let group = world.spawn_empty().id();
         let empty = SaveEnvelope::default();
         restore_into(&mut world, &registry, group, PersistScope::Group, &empty).unwrap();
@@ -524,6 +522,20 @@ mod tests {
 
         world.despawn(members[0]);
         assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+    }
+
+    #[test]
+    fn a_list_not_asked_keeps_its_pending_removal() {
+        let (mut world, registry, group, members) = crowd_of(SHY_CROWD);
+        world.entity_mut(members[1]).remove::<Item>();
+        let hidden = world.entity_mut(group).take::<Members>().unwrap();
+        let skipped = snapshot(&mut world, &registry, group).unwrap();
+        assert_eq!(skipped.encoded, 0);
+
+        world.entity_mut(group).insert(hidden);
+        assert_eq!(needs_save(&world, &registry, group), SaveNeed::Dirty);
+        let outcome = snapshot(&mut world, &registry, group).unwrap();
+        assert_eq!(blob(&outcome.envelope, "test/crowd"), level_bytes(1));
     }
 
     #[test]

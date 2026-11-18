@@ -105,6 +105,12 @@ pub const CROWD: PersistEntry = PersistEntry {
     load: load_nothing,
 };
 
+/// `CROWD` that skips asking about its members while the root has no `Members`.
+pub const SHY_CROWD: PersistEntry = PersistEntry {
+    changed: changed_on_members_if_any,
+    ..CROWD
+};
+
 pub const LINKS: PersistEntry = links("test/links");
 /// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
 pub const LINKS_FIRST: PersistEntry = links("test/a-links");
@@ -296,6 +302,10 @@ const ROOT_SLOT: LinkSlot = LinkSlot {
     owner: None,
     index: 0,
 };
+
+fn changed_on_members_if_any(cx: &DirtyCx) -> bool {
+    cx.save_cx().root().contains::<Members>() && changed_on_members(cx)
+}
 
 fn changed_on_members(cx: &DirtyCx) -> bool {
     let members = cx.save_cx().root().get::<Members>();
