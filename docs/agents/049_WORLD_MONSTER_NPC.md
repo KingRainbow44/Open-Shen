@@ -499,5 +499,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 ## Open questions
 
 None.
+
+## Progress
+
 - [11-17-2026] (22:14:11) 017 review knock-on: `WorldSpawnRow` and its own area,
   `Area::WorldSpawns`, are this plan's to add under 017's rule (017 and 046 now name 049).
