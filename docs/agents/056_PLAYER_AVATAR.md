@@ -934,10 +934,11 @@ None.
 - [11-17-2026] (19:40:00) 009 agent: base renamed `cand_skill_depot_id_list` to the 7.2 client's
   `unlocked_skill_depot_id_list` (same wire field); the field list above now uses the new name.
 - [11-17-2026] (20:19:39) 021 agent: `link` now takes a `LinkSlot`; pass the avatar's guid as
-  `owner` and the `EquipSlot` value as `index` (relics 1 to 5, weapon 6). A `link` that gives
+  `owner` and the equip slot as `index` (weapon 0, relics 1 to 5, say). A `link` that gives
   `None` while a part not loaded this session may own the object keeps its guid, and `save`
   writes it back into that avatar and slot from the new `SaveCx::unresolved` (slot and guid
   pairs, ordered by slot) whenever the slot is empty; nothing is pinned, so roster changes made
   as a guest save. A slot refilled, or an avatar removed, drops the guid.
-- [11-17-2026] (22:01:52) The `LinkSlot` example above now uses this plan's `EquipSlot` numbers
-  (the client's `EquipType`, `Bracer` 1 to `Weapon` 6) instead of a made-up weapon 0.
+- [11-17-2026] (22:14:11) Correction to the 021 entry above: its `index` example (weapon 0) is
+  not this plan's numbering. Pass the `EquipSlot` value as `index`: relics 1 to 5 (`Bracer` 1 to
+  `Dress` 5) and weapon 6, the client's `EquipType`.
