@@ -9,6 +9,7 @@ use open_shen_types::LifeState;
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
 use crate::peer::Peer;
+use crate::team::OnField;
 
 pub type EntityInfoFn = fn(&World, Entity, &mut SceneEntityInfo);
 
@@ -62,6 +63,10 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         let owner = owner_of(world, entity).map(|(player, _)| player);
         if let Some(peer) = owner.and_then(|player| world.get::<Peer>(player)) {
             avatar.peer_id = peer.0.0;
+        }
+        if let (Some(weapon), Some(field)) = (avatar.weapon.as_mut(), world.get::<OnField>(entity))
+        {
+            weapon.entity_id = field.weapon_id.raw();
         }
         info.entity = Some(scene_entity_info::Entity::Avatar(avatar));
     }
@@ -153,6 +158,36 @@ mod tests {
         let mut info = world.get_mut::<AvatarSceneInfo>(avatar).unwrap();
         info.0.costume_id = costume_id;
         info.0.trace_effect_id = trace_effect_id;
+    }
+
+    #[test]
+    fn an_avatar_shows_its_weapon_under_the_id_reserved_on_the_field() {
+        use open_shen_proto::game::SceneWeaponInfo;
+
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = crate::team::current_avatar(&harness.world, owner).unwrap();
+        let weapon_id = harness
+            .world
+            .get::<crate::team::OnField>(avatar)
+            .unwrap()
+            .weapon_id;
+        harness
+            .world
+            .get_mut::<AvatarSceneInfo>(avatar)
+            .unwrap()
+            .0
+            .weapon = Some(SceneWeaponInfo {
+            guid: 5,
+            ..SceneWeaponInfo::default()
+        });
+
+        let info = build_entity_info(&harness.world, avatar);
+
+        let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
+            panic!("no avatar info");
+        };
+        assert_eq!(shown.weapon.unwrap().entity_id, weapon_id.raw());
     }
 
     #[test]
