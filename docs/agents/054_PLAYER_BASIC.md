@@ -1066,3 +1066,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (02:58:35) 017's rows for this plan are in `open-shen-resources`: `PlayerLevelRow`
+  `reward_id`, `unlock_world_level` and `expedition_limit_add`, `OpenStateRow`, `LevelLockRow`,
+  `ProfilePictureRow`, `OverflowTransformRow` and `AvatarHeroEntityRow`; that change builds none of
+  this plan's code. The 7.2 world level 9 lock row's obfuscated `BAGMALDCNHD: true` is not read (017
+  rule 3) and its meaning is unknown; it may mark world level 9 as opt-in, in which case step 6
+  would force it on players who reach the row. `ProfilePictureRow.unlock_param` has no unlock type
+  until 018 names `FBFBNKHLFAO`.
