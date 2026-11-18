@@ -1065,6 +1065,10 @@ None.
   loads with this tag. `proud_skill_extra_level_map`, `talent_id_list` and
   `core_proud_skill_level` stay empty and 0, which is what a born avatar carries. Not built:
   talents, constellations, `extra_levels`, `skill_map`, refinement affix props, relics.
+- [11-18-2026] (13:11:45) From 031 and 032 (`feat/game-seam-login`): `avatar::count` decides the born screen at
+  login; `avatar_info` fills `SceneTeamAvatar.avatar_info` through the seam's
+  `InfoHooks::team_avatar` in multiplayer. `WorldAvatarView` is still not built here, so the seam
+  registers none.
 - [11-18-2026] (13:24:04) Review fixes: `equip_guid_list` now skips a worn weapon the pack lacks,
   as `equip_id_list`, `weapon` and the store already did; the avatars' `Spawned` hook writes the
   item summaries itself before reading them, so it no longer depends on `item::register` running

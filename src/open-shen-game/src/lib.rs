@@ -16,6 +16,7 @@ use open_shen_lua::VmLimits;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
+use open_shen_world_scene::aoi::VisionTable;
 use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
@@ -25,7 +26,7 @@ use tracing::{Instrument, error, info, info_span, warn};
 pub use config::{GameConfig, GameSections, load_config};
 
 use login::LoginService;
-use preset::WorldPreset;
+use preset::{NoMainSceneLayout, SceneScriptError, VisionError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::queue::SaveQueue;
 
@@ -47,6 +48,12 @@ pub enum GameError {
     Broker(#[from] BrokerError),
     #[error("http client: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("resources: {0}")]
+    Vision(#[from] VisionError),
+    #[error("resources: {0}")]
+    MainScene(#[from] NoMainSceneLayout),
+    #[error("resources: {0}")]
+    SceneScripts(#[from] SceneScriptError),
 }
 
 impl GameServer {
@@ -76,14 +83,14 @@ impl GameServer {
         broker: &Broker,
         stop: CancellationToken,
     ) -> Result<(), GameError> {
-        let (data, layouts) = load_pack(config.resources, config.game.lua).await?;
+        let (data, layouts, vision) = load_pack(config.resources, config.game.lua).await?;
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
         let saver_stop = CancellationToken::new();
         let _worlds_guard = worlds.clone().drop_guard();
         let _saver_guard = saver_stop.clone().drop_guard();
         let login_save = config.game.login_save;
-        let preset = Arc::new(WorldPreset::new(&config.game, layouts));
+        let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
@@ -185,21 +192,18 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
     }
 }
 
+/// A bad vision overlay or scene meta script refuses the start, as the official server does.
 async fn load_pack(
     resources: ResourcesConfig,
     limits: VmLimits,
-) -> Result<(Arc<ResourcePack>, SceneLayouts), GameError> {
+) -> Result<(Arc<ResourcePack>, SceneLayouts, VisionTable), GameError> {
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &Area::ALL)?;
-        let layouts = match pack.read_scripts() {
-            Ok(scripts) => preset::scene_layouts(scripts, limits),
-            Err(error) => {
-                warn!("no scene has bounds, the pack's scripts are unreadable: {error}");
-                SceneLayouts::default()
-            }
-        };
-        Ok((Arc::new(data), layouts))
+        let vision = preset::vision_table(&data.scene().vision)?;
+        let layouts = preset::scene_layouts(pack.read_scene_meta_scripts()?, limits)?;
+        preset::require_main_scene(&layouts)?;
+        Ok((Arc::new(data), layouts, vision))
     })
     .await?
 }

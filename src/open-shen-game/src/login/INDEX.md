@@ -15,13 +15,27 @@ node bookkeeping, kicks, ping and the client language.
     disconnected, and a login attempt afterwards is refused at the login screen.
   - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading
     screen after pressing enter; the client is disconnected and never enters the world.
+- `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
+  deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
+  response.
+  - [ ] **In-game:** log in on a new account; the character choice screen appears; pick a
+    traveler and a name; the intro plays to its end and the avatar spawns in the world with that
+    name, without a reconnect and without the intro being cut short.
+  - [ ] **In-game:** on the born screen enter a name with a control character; the client shows
+    the name as refused and the screen stays open; a valid name then goes through.
+  - [ ] **In-game:** close the client on the born screen, log in again; the born screen shows
+    again and finishing it enters the world.
 - `burst.rs`: `RANK_*` login burst ranks, 100 times the official player component index.
 - `driver.rs`: `drive`, one task per login attempt: `PlayerLoginReq`, sdk account check, node
   commit, load, world call; `LoginError`, its retcodes, failure response, node abort or status.
   - [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
     the saved position, and the inventory and party match the last session.
-- `enter.rs`: `enter_world` (restore, silent stage, burst, `PlayerLoginRsp` last) and `rebind`,
-  both on the world task; `LoginInput`, `LoginInfo`, `LoginKind`, `ClientToken`.
+- `enter.rs`: `enter_world` (restore, silent stage, then the born notify for a player without an
+  avatar, else the burst and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`,
+  both on the world task; `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`,
+  `LoginKind`, `ClientToken`.
+  - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
+    in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
     relogin prompt and the second spawns where the first stood.
 - `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.

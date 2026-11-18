@@ -726,3 +726,7 @@ None.
 - [11-18-2026] (12:13:57) From 041 (world-scene enter): the counter notifies arrive after the
   burst's last row (14, `SyncScenePlayTeamEntityNotify`) as `SceneInitFinished` subscribers, not
   between burst items 10 and 11 as the counter section says.
+- [11-18-2026] (13:11:45) From 031 (`feat/game-seam-login`): `init_first_team` runs inside `set_born_data` before
+  the scene entry, so `ActiveTeam` is set before `EnterSceneReadyReq`. The seam's `FieldAvatars`
+  and `SceneUnlockFacts` writers wait for this plan's `FieldAvatars`, `SceneLocked`,
+  `SceneUnlocked` and `ForceChanged`.

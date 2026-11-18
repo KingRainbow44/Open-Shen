@@ -1036,3 +1036,8 @@ None.
   checks only the distance. Skipped: row 4 in a home world (official sends the visitor's own list;
   needs its big world's unlocks, 033 and 052). Report to 022 and 030: map `[game.world]
   strict_point_scene` to `WorldSceneConfig.strict_point_scene`.
+- [11-18-2026] (13:11:45) From 031 and 032 (`feat/game-seam-login`): the login calls
+  `begin_login_enter(world, player, LoginEnter { kind })` after the burst, `Fresh` from
+  `enter_world` and the born handler, `Relogin` from `rebind`; a refused entry answers its retcode
+  and kicks. `begin_arrival` has no caller until 033. `InfoHooks::team_avatar` is registered by the
+  seam (`avatar_info`, multiplayer only, as official).

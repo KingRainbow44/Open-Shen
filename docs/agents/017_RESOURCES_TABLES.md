@@ -851,3 +851,6 @@ In-game checks:
   section left out (7.2 skill 10019: 80 and 1); `VisionRows::iter` walks every row, so 040 can map
   each name through `VisionLevel::from_name` and refuse an unknown one. `AvatarTables` above lists
   `proud_skills` and `talents`, and the milestone table moves both tables to M1 (056).
+- [11-18-2026] (13:11:45) From 032 (`feat/game-seam-login`): the game reads `VisionRows` through `iter` into
+  `VisionTable`; 016's `PackDir::read_scene_meta_scripts` (new, with `SceneMetaScript`) reads only
+  `Scripts/Scene/<id>/scene<id>.lua` for the scene layouts.

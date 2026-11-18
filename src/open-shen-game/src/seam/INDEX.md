@@ -1,7 +1,7 @@
 # Index of `seam/`
 
-Where world and player crates meet: the `game-seam` plugin, its event routes and intent
-executors, and the moderation callout.
+Where world and player crates meet: the `game-seam` plugin, its event routes, intent executors
+and info hooks, and the moderation callout.
 
 ## Notes
 
@@ -15,6 +15,10 @@ executors, and the moderation callout.
   - [ ] **In-game:** with `[game.audit] url` pointing at a request logger, change the nickname in
     the profile page; the logger receives one `POST` with `queue_key` `hk4e_nickname` and the new
     name, and the profile shows the name as under review.
+- `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
+  multiplayer only.
+  - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
+    with its level, and opening the co-op party view shows that avatar's details.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`).
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `stock_registry`.

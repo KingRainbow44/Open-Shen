@@ -54,7 +54,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
   then prefix lookup; rows of an unknown kind are dropped.
 - `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
-  `read_scripts`, file reads and listings that refuse paths leaving the pack root.
+  `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
+  `SceneMetaScript`), file reads and listings that refuse paths leaving the pack root.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

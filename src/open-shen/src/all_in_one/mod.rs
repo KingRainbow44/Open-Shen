@@ -17,7 +17,6 @@ use open_shen_bootstrap::{
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
-use open_shen_ecs::prelude::Registrar;
 use open_shen_game::{GameConfig, GameServer};
 use open_shen_gate::GateConfig;
 use open_shen_node::NodeConfig;
@@ -499,13 +498,9 @@ async fn run(
     Ok(())
 }
 
-/// Keep in step with `open-shen-game`'s `main.rs` until the game crate builds its own.
 fn stock_game() -> GameServer {
-    let mut registrar = Registrar::new();
-    registrar.add(open_shen_game::login::plugin());
-    let registry = registrar
-        .finish()
-        .expect("the game's own plugin registers each handler once");
+    let registry =
+        open_shen_game::stock_registry().expect("the stock plugins register each handler once");
     GameServer::new(Arc::new(registry))
 }
 

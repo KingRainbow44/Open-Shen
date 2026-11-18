@@ -20,7 +20,7 @@ sdk = ["dep:open-shen-sdk"]
 dispatch = ["dep:open-shen-dispatch"]
 gate = ["dep:open-shen-gate"]
 node = ["dep:open-shen-node"]
-game = ["dep:open-shen-game"]
+game = ["dep:open-shen-game", "dep:open-shen-world-scene", "dep:open-shen-player-core"]
 dbgate = ["dep:open-shen-dbgate"]
 
 sqlite = ["open-shen-data/sqlite"]
@@ -37,12 +37,14 @@ open-shen-ecs = { workspace = true }
 open-shen-game = { workspace = true, optional = true }
 open-shen-gate = { workspace = true, optional = true }
 open-shen-node = { workspace = true, optional = true }
+open-shen-player-core = { workspace = true, optional = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-sdk = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
+open-shen-world-scene = { workspace = true, optional = true }
 percent-encoding = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }

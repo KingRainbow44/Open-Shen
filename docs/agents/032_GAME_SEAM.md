@@ -1229,3 +1229,33 @@ None.
   `the_audit_drain_gives_up_at_the_save_drain_deadline` in `lib.rs`; a logged transport or born
   reply failure leaves out the url; the born timeout test bounds the elapsed time on both sides;
   the `LeaveReason::Kick` doc names the world-scene kicks.
+- [11-18-2026] (13:11:45) Phase 2 (M1) on `feat/game-seam-login`. Built: `avatar.rs` registers
+  `InfoHooks::team_avatar`, filling `SceneTeamAvatar.avatar_info` from 056's `avatar_info` only in
+  multiplayer, as official `SceneTeamAvatar::toClient` does (test
+  `the_team_avatar_carries_avatar_info_only_in_multiplayer`); `born_action` now has its caller,
+  031's `login/born.rs`; 030's `preset.rs` presets `VisionTable` from 017's `VisionRows` through
+  `vision_table` (each row through `VisionLevel::from_name`, an unknown name refused as
+  `VisionError::UnknownLevel`, a missing level or zero width as 040's `AoiError`), and a bad or
+  missing overlay refuses the game's start (agent, after 040: the official server refuses to start
+  without its vision config); `SceneLayouts` come from 016's new `read_scene_meta_scripts`, so the
+  pack's other scripts are no longer read. Not built, each waiting on a plan not on main:
+  `WorldAvatarView` (056 has not added it, and world-combat does not exist, so nothing world-side
+  fills `AvatarInfo` yet); the `FieldAvatars` and `WorldFacts` writers (057 has neither); the
+  `SceneUnlockFacts` writer (057 emits no `SceneLocked`, `SceneUnlocked` or `ForceChanged`; the
+  login needs none, since the main scene is unlocked without facts); `TransferPlayer` with
+  `map_dest` and `map_reason` (nothing pushes it at M1); the rest of phase 1's list below.
+- [11-18-2026] (13:29:18) Phase 2 review fix on `feat/game-seam-login`: the game now refuses to
+  start when `read_scene_meta_scripts` fails or the layouts lack scene 3, the big-world main scene
+  (`preset::require_main_scene`, `GameError::MainScene`, test
+  `layouts_without_the_main_scene_refuse_the_start`). This withdraws the phase 1 pick of
+  12:10:51 (start with no scene bounds): since the login enters the scene, such a server answered
+  every new account `NOT_FOUND_CONFIG` and kicked it, and official `LuaConfigMgr::loadAllScript`
+  fails the start when `loadAllSceneScript` fails. A scene other than 3 whose meta script fails
+  still only loses its bounds.
+- [11-18-2026] (13:37:46) Second login review fix on `feat/game-seam-login`: any scene meta script
+  that fails to build a layout now refuses the start (`SceneScriptError::Broken` naming each scene,
+  `GameError::SceneScripts`, test `any_broken_scene_meta_script_refuses_the_start_naming_each`), as
+  official `loadAllSceneScript` returns -1 after a config error in any scene it iterates. This
+  replaces the 13:29:18 rule that only scene 3 refused; all 2340 meta scripts of the 7.2 pack
+  build. Official also iterates every `SceneExcelConfigData` scene and fails on a missing script
+  file; here only a missing scene 3 refuses.

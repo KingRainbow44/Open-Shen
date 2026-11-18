@@ -759,3 +759,6 @@ None.
   re-checked when their owner's visibility changes or it spawns or despawns; an entity leaving its
   scene forgets its room; a switch in a room scene puts the new avatar in the old one's room; the
   eye comes from the placed `CurrentAvatar`, not `ActiveTeam.current`.
+- [11-18-2026] (13:11:45) From 032 phase 2: the game presets `VisionTable` from `ResourcePack::scene().vision`
+  (`preset::vision_table`), refusing an unknown level name, and refuses to start on a bad or
+  missing overlay. The `VisionRows` task above can be ticked by this plan's owner.

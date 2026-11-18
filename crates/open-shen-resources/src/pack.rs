@@ -2,12 +2,23 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
+use open_shen_types::SceneId;
+
 use crate::archive::ZipPack;
 use crate::config::ResourcesConfig;
 use crate::error::PackError;
 use crate::manifest::{MANIFEST_PATH, PackManifest};
 
 const SCRIPTS_DIR: &str = "Scripts";
+const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
+
+/// A scene's own `Scene/<id>/scene<id>.lua`, keyed like `read_scripts` keys it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SceneMetaScript {
+    pub scene: SceneId,
+    pub path: String,
+    pub source: Vec<u8>,
+}
 
 /// The pack named by `resources.path`: a directory, or a `.zip` holding one.
 pub struct PackDir {
@@ -76,6 +87,25 @@ impl PackDir {
         for name in names {
             let source = self.read(&join(SCRIPTS_DIR, &name))?;
             scripts.push((name, source));
+        }
+        Ok(scripts)
+    }
+
+    /// Only each scene folder's own meta script, never its block or group scripts.
+    pub fn read_scene_meta_scripts(&self) -> Result<Vec<SceneMetaScript>, PackError> {
+        let names = self.list(SCENE_SCRIPTS_DIR, ".lua", Depth::All)?;
+        let mut scripts = Vec::new();
+        for name in names {
+            let Some(scene) = scene_meta_id(&name) else {
+                continue;
+            };
+            let source = self.read(&join(SCENE_SCRIPTS_DIR, &name))?;
+            let path = format!("Scene/{name}");
+            scripts.push(SceneMetaScript {
+                scene,
+                path,
+                source,
+            });
         }
         Ok(scripts)
     }
@@ -180,6 +210,14 @@ pub(crate) fn join(directory: &str, name: &str) -> String {
     } else {
         format!("{directory}/{name}")
     }
+}
+
+/// `3/scene3.lua` under `Scripts/Scene`; `3/scene3_block3001.lua` and `3/scene4.lua` are not.
+fn scene_meta_id(name: &str) -> Option<SceneId> {
+    let (folder, file) = name.split_once('/')?;
+    let id: u32 = folder.parse().ok()?;
+    let named = file.strip_prefix("scene")?.strip_suffix(".lua")?;
+    (named == folder).then_some(SceneId(id))
 }
 
 fn is_zip(path: &Path) -> bool {
@@ -294,6 +332,55 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[test]
+    fn scene_meta_scripts_are_only_each_scene_folders_own_script() {
+        let files: [(&str, &[u8]); 6] = [
+            ("Scripts/Scene/3/scene3.lua", b"scene = 3"),
+            ("Scripts/Scene/20011/scene20011.lua", b"scene = 20011"),
+            ("Scripts/Scene/3/scene3_block3001.lua", b"block = 1"),
+            ("Scripts/Scene/3/scene3_group133001004.lua", b"group = 1"),
+            ("Scripts/Scene/3/scene4.lua", b"stray = 1"),
+            ("Scripts/Scene/groups_replacement.lua", b"stray = 2"),
+        ];
+        let dir = TempPath::new("scene-meta-dir");
+        let zip = TempPath::new("scene-meta.zip");
+
+        for pack in [dir_pack(&dir, &files), zip_pack(&zip, &files)] {
+            let mut scripts = pack.read_scene_meta_scripts().unwrap();
+            scripts.sort_by_key(|script| script.scene);
+
+            let expected = [
+                SceneMetaScript {
+                    scene: SceneId(3),
+                    path: "Scene/3/scene3.lua".to_owned(),
+                    source: b"scene = 3".to_vec(),
+                },
+                SceneMetaScript {
+                    scene: SceneId(20011),
+                    path: "Scene/20011/scene20011.lua".to_owned(),
+                    source: b"scene = 20011".to_vec(),
+                },
+            ];
+            assert_eq!(scripts, expected);
+        }
+    }
+
+    #[test]
+    fn scene_meta_scripts_without_a_scene_folder_is_an_error_naming_it() {
+        let dir = TempPath::new("no-scene-dir");
+        let pack = dir_pack(&dir, &[("Scripts/Common/Base.lua", b"base = 1")]);
+
+        let error = pack.read_scene_meta_scripts().unwrap_err();
+
+        let PackError::Io { path, source } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(
+            (path.as_str(), source.kind()),
+            ("Scripts/Scene", ErrorKind::NotFound)
+        );
     }
 
     #[test]
