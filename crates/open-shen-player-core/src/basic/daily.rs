@@ -146,12 +146,16 @@ fn on_boundary(world: &mut World, fired: Fired) {
         };
         send(world, Recipient::Player(uid), notify);
     }
+    let now = world.resource::<WallClock>().now();
+    audit::auto_pass(world, player, now);
     schedule_next(world, player);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::basic::audit::{AuditKind, AuditRules};
+    use crate::basic::profile::Profile;
     use crate::basic::testing::{Harness, NOW};
 
     const HOUR: u64 = 3_600_000;
@@ -269,6 +273,22 @@ mod tests {
             open_shen_proto::MessageKind::ServerTimeNotify
         );
         assert!(next_deadline(&harness.world) == Some(hours(MIDNIGHT, 52)));
+    }
+
+    #[test]
+    fn a_waiting_audit_auto_passes_at_a_boundary_while_online() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.world.resource_mut::<AuditRules>().enabled = true;
+        let kind = AuditKind::Nickname;
+        audit::submit(&mut harness.world, player, kind, "Lumine", NOW).unwrap();
+        harness.settle();
+
+        harness.set_now(hours(MIDNIGHT, 4 + 4 * 24));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert_eq!(profile.nickname, "Lumine");
     }
 
     #[test]
