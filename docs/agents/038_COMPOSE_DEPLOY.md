@@ -203,7 +203,7 @@ ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
 | Path in container | Holds | Mounted from |
 |---|---|---|
 | `/etc/open-shen/open-shen.toml` | `resources/open-shen.compose.toml`, read-only | bind |
-| `/pack` | the resource pack, read-only | bind of `${OPEN_SHEN_PACK}` (required) |
+| `/pack` | the resource pack, read-only | bind of `${OPEN_SHEN_PACK}`, an absolute path to the folder holding `pack.toml` (required) |
 | `/usr/share/open-shen/keys` | the committed community set, the default `keys_dir` | in the image |
 | `/keys` | private keys in 004's layout, optional | bind of `${OPEN_SHEN_KEYS}` from `keys-override.yml` |
 | `/data` | SQLite files | named volume `data` |
@@ -283,7 +283,7 @@ services:
     ports: ["8080:8080", "22102:22102/udp"]
     volumes:
       - ../resources/open-shen.example.toml:/etc/open-shen/open-shen.toml:ro
-      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the resource pack folder}:/pack:ro
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
       - data:/data
     environment:
       OPEN_SHEN__RESOURCES__PATH: /pack
@@ -336,7 +336,7 @@ services:
       - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
       - hub:/run/open-shen
       - data:/data
-      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK}:/pack:ro
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
     environment:
       <<: *env
       OPEN_SHEN__SDK__AUTO_CREATE: "true"
@@ -351,7 +351,7 @@ services:
       - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
       - hub:/run/open-shen
       - data:/data
-      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK}:/pack:ro
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
     environment:
       <<: *env
       OPEN_SHEN__RESOURCES__PATH: /pack
