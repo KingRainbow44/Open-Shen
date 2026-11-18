@@ -11,6 +11,7 @@ use tracing::warn;
 use super::open_state::{OpenStateId, OpenStates};
 use super::profile;
 use crate::event::{PlayerEventKind, emit_player};
+use crate::item::{Currency, count};
 
 /// The client's `PropType` numbers; names follow the `PROP_*` names of the 7.x client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -376,7 +377,7 @@ fn after_change(world: &mut World, player: Entity, prop: PlayerProp, old: i64, n
     }
 }
 
-/// Currency props read 0 until the item map lands; their owner keeps them.
+/// Currency props read the item map; the debt props read 0 until currency debt exists.
 pub fn prop(world: &World, player: Entity, prop: PlayerProp) -> i64 {
     match prop.owner() {
         PropOwner::Basic | PropOwner::Feature => world
@@ -389,17 +390,25 @@ pub fn prop(world: &World, player: Entity, prop: PlayerProp) -> i64 {
                 _ => i64::from(stamina.cur_persist.0),
             }
         }
-        PropOwner::Currency => 0,
+        PropOwner::Currency => Currency::from_prop(prop).map_or(0, |currency| {
+            i64::from(count(world, player, currency.item_id()))
+        }),
     }
 }
 
-/// Every prop `PlayerDataNotify` carries but the currencies, which wait for the item map.
+/// Every prop `PlayerDataNotify` carries.
 pub fn all_props(world: &World, player: Entity) -> BTreeMap<PlayerProp, i64> {
     PlayerProp::ALL
         .into_iter()
-        .filter(|prop| prop.owner() != PropOwner::Currency)
         .map(|prop_id| (prop_id, prop(world, player, prop_id)))
         .collect()
+}
+
+/// Queues a currency prop for the round's `PlayerPropNotify`; `old` is its value before the change.
+pub(crate) fn queue_currency_notify(world: &mut World, player: Entity, prop: PlayerProp, old: i64) {
+    let mut entity = world.entity_mut(player);
+    let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
+    pending.before.entry(prop).or_insert(old);
 }
 
 /// The adventure rank.
@@ -500,6 +509,7 @@ pub(crate) fn on_set_player_prop(
 mod tests {
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::ConstValueRow;
+    use open_shen_types::{ItemCount, ItemId};
 
     use super::*;
     use crate::basic::testing::Harness;
@@ -580,6 +590,31 @@ mod tests {
             assert_eq!(PlayerProp::from_id(id).map(PlayerProp::name), Some(name));
         }
         assert_eq!(PlayerProp::from_id(10021), None);
+    }
+
+    #[test]
+    fn currency_props_are_read_from_the_material_map() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mora = ItemCount {
+            item: ItemId(202),
+            count: 300,
+        };
+        let reason = crate::item::ActionReason::GADGET_INTERACT;
+        crate::item::grant(&mut harness.world, player, &[mora], reason);
+        harness.settle();
+
+        assert_eq!(prop(&harness.world, player, PlayerProp::Scoin), 300);
+        assert_eq!(prop(&harness.world, player, PlayerProp::Hcoin), 0);
+        assert_eq!(prop(&harness.world, player, PlayerProp::WaitSubScoin), 0);
+        assert_eq!(all_props(&harness.world, player)[&PlayerProp::Scoin], 300);
+        assert_eq!(
+            all_props(&harness.world, player).len(),
+            PlayerProp::ALL.len()
+        );
+        let notifies = prop_notifies(&harness.sent());
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0][&10016], prop_value(PlayerProp::Scoin, 300));
     }
 
     #[test]

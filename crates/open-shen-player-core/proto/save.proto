@@ -78,8 +78,16 @@ message DepotBin {
 
 // The `player-core/items` part.
 message ItemCompBin {
-  // 1 is kept for the material stacks.
+  repeated StackBin stacks = 1;
   repeated WeaponBin weapons = 2;
+  // 3 and 5 to 9 are kept for artifacts, cooldowns, currency debt and expiring materials.
+  repeated uint32 history = 4;
+}
+
+message StackBin {
+  uint32 item_id = 1;
+  fixed64 guid = 2;
+  uint32 count = 3;
 }
 
 message WeaponBin {

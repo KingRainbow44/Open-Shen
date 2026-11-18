@@ -22,7 +22,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
 - `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
-- `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects`.
+- `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks, `summary` and `ProfileSummary`.
@@ -41,12 +41,14 @@ daily reset, registration time, guids, born data, the login burst and the save e
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
-- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop`,
-  `all_props`, `add_stamina_limit`, the batched `PlayerPropNotify` react system.
+- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
+  props from the item stacks), `all_props`, `add_stamina_limit`, `queue_currency_notify`, the
+  batched `PlayerPropNotify` react system.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
-  skill and proud skill rows, three 7.2 weapons and the store limit constants.
+  skill and proud skill rows, three 7.2 weapons and the store limit constants; it logs the
+  `SubmitAudit` and `SendOverflowMail` intents.
 - `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook.

@@ -1,34 +1,153 @@
-//! Items: weapon entities, granting them, the store notifies and the items save part.
+//! Items: stacks, weapons, granting and paying, the store notifies and the items save part.
 
 mod equipment;
 mod grant;
+mod limits;
 mod notify;
+mod pay;
 mod persist;
+mod stacks;
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_resources::ResourcePack;
+use open_shen_types::ItemId;
+use tracing::warn;
 
 pub(crate) use equipment::write_summaries;
 pub use equipment::{EquipInit, EquipLock, ItemError, Weapon};
-pub use grant::{GrantReport, ObtainedItem, grant_equipment};
+pub use grant::{
+    GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
+    grant_or_mail, room_for,
+};
+pub use limits::{BagLimits, Limit};
 pub use notify::{item_proto, notify_all};
+pub use open_shen_proto::game::ActionReasonType as ActionReason;
+pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
+pub use stacks::{Currency, ItemHistory, ItemStacks, Stack, count};
 
 /// The game's `RANK_ITEM`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(400);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemClass {
+    Currency(Currency),
+    Applied(AppliedVirtual),
+    Weapon,
+}
+
+/// Virtual items that are applied on gain and never stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppliedVirtual {
+    AvatarExp,
+    AdventureExp,
+    FetterExp,
+    HomeExp,
+    GcgExp,
+}
+
+impl AppliedVirtual {
+    pub const ALL: [Self; 5] = [
+        Self::AvatarExp,
+        Self::AdventureExp,
+        Self::FetterExp,
+        Self::HomeExp,
+        Self::GcgExp,
+    ];
+
+    /// The ids of official `PlayerItemComp::addVirtualItem`.
+    pub const fn item_id(self) -> ItemId {
+        ItemId(match self {
+            Self::AvatarExp => 101,
+            Self::AdventureExp => 102,
+            Self::FetterExp => 105,
+            Self::HomeExp => 121,
+            Self::GcgExp => 146,
+        })
+    }
+}
+
+/// `None` for an id in no table this crate reads yet; materials and artifacts have no rows.
+pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
+    if let Some(currency) = Currency::from_item(id) {
+        return Some(ItemClass::Currency(currency));
+    }
+    if let Some(applied) = AppliedVirtual::ALL
+        .into_iter()
+        .find(|applied| applied.item_id() == id)
+    {
+        return Some(ItemClass::Applied(applied));
+    }
+    pack.weapon().weapons.get(id).map(|_| ItemClass::Weapon)
+}
+
 pub(crate) fn register(registrar: &mut Registrar) {
+    registrar.init_world(init_world);
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
+    registrar.react(|schedule| {
+        schedule.add_systems(
+            notify::flush_store
+                .in_set(Phase::Player)
+                .after(crate::basic::props::send_prop_notifies),
+        );
+    });
+}
+
+/// The world preset inserts the configured limits first; the pack's constants fill a bare world.
+fn init_world(world: &mut World, _: &WorldInit) {
+    if world.contains_resource::<BagLimits>() {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let limits = BagLimits::from_consts(&data.item().const_values).unwrap_or_else(|| {
+        warn!("the pack lacks a bag limit const value; the 7.2 limits fill in");
+        BagLimits::default()
+    });
+    world.insert_resource(limits);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::basic::testing::{DULL_BLADE, Harness};
 
     #[test]
     fn the_burst_rank_matches_the_game_s_item_rank() {
         let burst = include_str!("../../../../src/open-shen-game/src/login/burst.rs");
         assert!(burst.contains("pub const RANK_ITEM: LoginRank = LoginRank(400);"));
         assert_eq!(BURST_RANK, LoginRank(400));
+    }
+
+    #[test]
+    fn classify_knows_currencies_applied_exp_and_weapons_and_nothing_else() {
+        let harness = Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let class = |id| classify(&data, ItemId(id));
+        assert_eq!(class(202), Some(ItemClass::Currency(Currency::Mora)));
+        assert_eq!(class(205), Some(ItemClass::Currency(Currency::GcgCoin)));
+        assert_eq!(class(106), Some(ItemClass::Currency(Currency::Resin)));
+        assert_eq!(
+            class(101),
+            Some(ItemClass::Applied(AppliedVirtual::AvatarExp))
+        );
+        assert_eq!(
+            class(102),
+            Some(ItemClass::Applied(AppliedVirtual::AdventureExp))
+        );
+        assert_eq!(
+            class(105),
+            Some(ItemClass::Applied(AppliedVirtual::FetterExp))
+        );
+        assert_eq!(
+            class(121),
+            Some(ItemClass::Applied(AppliedVirtual::HomeExp))
+        );
+        assert_eq!(class(146), Some(ItemClass::Applied(AppliedVirtual::GcgExp)));
+        assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
+        assert_eq!(class(104_013), None);
+        assert_eq!(class(319), None);
+        assert_eq!(class(42), None);
     }
 }

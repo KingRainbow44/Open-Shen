@@ -2,6 +2,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::Guid;
 use tracing::{error, warn};
 
+use crate::item::ItemStacks;
+
 /// The last sequence handed out; the next guid takes the one after it.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuidSeq(pub(crate) u32);
@@ -22,18 +24,26 @@ pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid> {
     Some(Guid::new(uid, next))
 }
 
-/// On `Spawned`: a saved seq below a loaded object's would hand that guid out again.
+/// On `Spawned`: a saved seq below a loaded object's or stack's would hand that guid out again.
 pub(crate) fn raise_past_objects(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let highest = world
+    let objects = world
         .get::<Children>(player)
         .into_iter()
         .flat_map(|children| children.iter())
         .filter_map(|child| world.get::<ObjectGuid>(*child))
-        .filter(|guid| guid.0.owner() == uid)
-        .map(|guid| guid.0.seq())
+        .map(|guid| guid.0);
+    let stacks = world
+        .get::<ItemStacks>(player)
+        .into_iter()
+        .flat_map(|stacks| stacks.iter())
+        .map(|(_, stack)| stack.guid);
+    let highest = objects
+        .chain(stacks)
+        .filter(|guid| guid.owner() == uid)
+        .map(Guid::seq)
         .max();
     let Some(highest) = highest else {
         return;
@@ -51,9 +61,10 @@ pub(crate) fn raise_past_objects(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Uid;
+    use open_shen_types::{ItemId, Uid};
 
     use super::*;
+    use crate::item::Stack;
 
     #[test]
     fn guids_carry_the_uid_in_the_high_word_and_increase() {
@@ -65,6 +76,23 @@ mod tests {
         let second = next_guid(&mut world, player);
         assert_eq!(first, Some(Guid(0x0000_2711_0000_0001)));
         assert_eq!(second, Some(Guid::new(Uid(10001), 2)));
+    }
+
+    #[test]
+    fn a_saved_seq_below_a_stack_guid_is_raised_past_it() {
+        let mut world = World::new();
+        let uid = Uid(10001);
+        let player = spawn_player(&mut world, uid).unwrap();
+        let mut stacks = ItemStacks::default();
+        let stack = Stack {
+            guid: Guid::new(uid, 9),
+            count: 1,
+        };
+        stacks.set(ItemId(202), stack);
+        world.entity_mut(player).insert((GuidSeq(3), stacks));
+
+        raise_past_objects(&mut world, player);
+        assert_eq!(world.get::<GuidSeq>(player), Some(&GuidSeq(9)));
     }
 
     #[test]

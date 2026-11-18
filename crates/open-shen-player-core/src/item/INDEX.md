@@ -1,7 +1,7 @@
 # Index of `item/`
 
-The `player-core/items` part: weapon entities, granting them, the store notifies and the items
-save part.
+The `player-core/items` part: the stack map with the currencies, weapon entities, granting and
+paying, bag limits, the store notifies and the items save part.
 
 ## Notes
 
@@ -12,14 +12,30 @@ save part.
 - `equipment.rs`: `Weapon`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn with its guid
   and `initialLockState` lock, and `EquipSummary` with `write_summaries`, which the avatars'
   `Spawned` hook runs.
-- `grant.rs`: `grant_equipment`, `GrantReport`, `ObtainedItem`; the grant sends its
-  `StoreItemChangeNotify` at once.
+- `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
+  `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
+  `StoreItemChangeNotify` goes out at once.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
-- `mod.rs`: `register`, the burst rank.
-- `notify.rs`: `item_proto`, `notify_all` (`StoreWeightLimitNotify`, `PlayerStoreNotify`), the
-  store change notify.
+  - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one grant (a chest or a command); the Mora
+    counter rises by 1000, the blade appears in the weapon tab, and the pickup popup lists both.
+  - [ ] **In-game:** with the weapon bag at its soft limit, open a chest that drops a weapon;
+    nothing from the chest is picked up.
+  - [ ] **In-game:** fill the weapon bag to the soft limit, then claim a quest reward with a weapon
+    and Mora; nothing reaches the bag and the whole reward arrives by mail.
+- `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
+  constants and the pack weight, with the 7.2 values as defaults.
+- `mod.rs`: `register`, the burst rank, `ItemClass`, `AppliedVirtual`, `classify`, the
+  `ActionReason` re-export and the `BagLimits` world default.
+- `notify.rs`: `item_proto`, `notify_all` (`StoreWeightLimitNotify` from `BagLimits`,
+  `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the `flush_store` react
+  system (`StoreItemChangeNotify`, then one `ItemAddHintNotify` per grant).
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.
-- `persist.rs`: `ITEMS`, the `player-core/items` entry, weapons only.
+- `pay.rs`: `Cost`, `CostToken`, `check_cost` and `pay` for currencies, `ItemsLost`.
+- `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons and the item history.
+  - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
+    Mora count.
+- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, and `Currency` with its item ids,
+  props and not-enough retcodes.

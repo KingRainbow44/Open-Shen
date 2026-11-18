@@ -6,7 +6,8 @@ use open_shen_types::{Guid, ItemId};
 use tracing::error;
 
 use super::equipment::{EquipLock, Weapon};
-use crate::proto::{ItemCompBin, WeaponBin};
+use super::stacks::{ItemHistory, ItemStacks, Stack};
+use crate::proto::{ItemCompBin, StackBin, WeaponBin};
 
 pub const ITEMS: PersistEntry = PersistEntry {
     tag: "player-core/items",
@@ -19,26 +20,42 @@ pub const ITEMS: PersistEntry = PersistEntry {
 };
 
 fn changed(cx: &DirtyCx) -> bool {
-    changed_on_objects::<Weapon>(cx) || changed_on_objects::<EquipLock>(cx)
+    changed_on_root::<ItemStacks>(cx)
+        || changed_on_root::<ItemHistory>(cx)
+        || changed_on_objects::<Weapon>(cx)
+        || changed_on_objects::<EquipLock>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let root = cx.root();
     let weapons = cx
         .objects()
         .filter_map(|(guid, object)| weapon_to_bin(guid, object))
         .collect();
     ItemCompBin {
+        stacks: root
+            .get::<ItemStacks>()
+            .map(stacks_to_bin)
+            .unwrap_or_default(),
         weapons,
+        history: root
+            .get::<ItemHistory>()
+            .map(|history| history.0.iter().map(|id| id.0).collect())
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
     Ok(())
 }
 
-/// A guid listed twice keeps its first weapon.
+/// A guid listed twice, stack or weapon, keeps the first; so does an item id with two stacks.
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = ItemCompBin::decode(bytes)?;
     let mut seen = BTreeSet::new();
+    let stacks = stacks_from_bin(bin.stacks, &mut seen);
+    let history = ItemHistory(bin.history.into_iter().map(ItemId).collect());
+    let root = cx.root();
+    cx.world().entity_mut(root).insert((stacks, history));
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
@@ -65,6 +82,39 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+fn stacks_to_bin(stacks: &ItemStacks) -> Vec<StackBin> {
+    stacks
+        .iter()
+        .map(|(item_id, stack)| StackBin {
+            item_id: item_id.0,
+            guid: stack.guid.0,
+            count: stack.count,
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn stacks_from_bin(bins: Vec<StackBin>, seen: &mut BTreeSet<Guid>) -> ItemStacks {
+    let mut stacks = ItemStacks::default();
+    for bin in bins {
+        let (item_id, guid) = (ItemId(bin.item_id), Guid(bin.guid));
+        if stacks.stack(item_id).is_some() {
+            error!("item {item_id} is saved as two stacks; keeping the first");
+            continue;
+        }
+        if !seen.insert(guid) {
+            error!("stack guid {guid} is saved twice; keeping the first");
+            continue;
+        }
+        let stack = Stack {
+            guid,
+            count: bin.count,
+        };
+        stacks.set(item_id, stack);
+    }
+    stacks
+}
+
 fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
     let weapon = object.get::<Weapon>()?;
     let locked = object.get::<EquipLock>() == Some(&EquipLock::Locked);
@@ -82,9 +132,13 @@ fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::ItemCount;
+
     use super::*;
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, NOW, UID};
-    use crate::item::{EquipInit, grant_equipment, item_proto};
+    use crate::item::{ActionReason, EquipInit, count, grant, grant_equipment, item_proto};
+
+    const MORA: ItemId = ItemId(202);
 
     fn weapon_bin(guid: Guid, item_id: ItemId) -> WeaponBin {
         WeaponBin {
@@ -119,21 +173,33 @@ mod tests {
     #[test]
     fn item_comp_bin_encodes_to_the_golden_bytes() {
         let bytes = [
-            b"\x12\x12".as_slice(),
+            b"\x0a\x0e".as_slice(),
+            b"\x08\xca\x01",
+            b"\x11\x03\x00\x00\x00\x11\x27\x00\x00",
+            b"\x18\x32",
+            b"\x12\x12",
             b"\x09\x02\x00\x00\x00\x11\x27\x00\x00",
             b"\x10\xdd\x56",
             b"\x18\x01",
             b"\x30\x02",
             b"\x38\x01",
+            b"\x22\x04\xca\x01\xdd\x56",
         ]
         .concat();
         let bin = ItemCompBin::decode(&bytes).unwrap();
         let expected = ItemCompBin {
+            stacks: vec![StackBin {
+                item_id: MORA.0,
+                guid: Guid::new(UID, 3).0,
+                count: 50,
+                ..Default::default()
+            }],
             weapons: vec![WeaponBin {
                 refinement: 2,
                 locked: true,
                 ..weapon_bin(Guid::new(UID, 2), DULL_BLADE)
             }],
+            history: vec![MORA.0, DULL_BLADE.0],
             ..Default::default()
         };
         assert_eq!(bin, expected);
@@ -196,5 +262,63 @@ mod tests {
             .map(|(guid, weapon)| (guid, weapon.item_id))
             .collect();
         assert_eq!(kept, [(guid, DULL_BLADE)]);
+    }
+
+    #[test]
+    fn stacks_and_history_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let items = [
+            ItemCount {
+                item: MORA,
+                count: 75,
+            },
+            ItemCount {
+                item: DULL_BLADE,
+                count: 1,
+            },
+        ];
+        grant(&mut harness.world, player, &items, ActionReason::NONE);
+        let stacks = harness.world.get::<ItemStacks>(player).cloned().unwrap();
+        let history = harness.world.get::<ItemHistory>(player).cloned().unwrap();
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        let player = restored.player;
+        assert_eq!(world.get::<ItemStacks>(player), Some(&stacks));
+        assert_eq!(world.get::<ItemHistory>(player), Some(&history));
+        assert_eq!(count(world, player, MORA), 75);
+        let guid = stacks.stack(MORA).unwrap().guid;
+        assert_eq!(
+            world.get::<ItemStacks>(player).unwrap().item_by_guid(guid),
+            Some(MORA)
+        );
+    }
+
+    #[test]
+    fn a_guid_shared_by_a_stack_and_a_weapon_keeps_the_stack() {
+        let guid = Guid::new(UID, 1);
+        let stack = |item_id: ItemId, guid: Guid| StackBin {
+            item_id: item_id.0,
+            guid: guid.0,
+            count: 5,
+            ..Default::default()
+        };
+        let bin = ItemCompBin {
+            stacks: vec![
+                stack(MORA, guid),
+                stack(MORA, Guid::new(UID, 2)),
+                stack(ItemId(201), guid),
+            ],
+            weapons: vec![weapon_bin(guid, DULL_BLADE)],
+            ..Default::default()
+        };
+        let mut harness = restored(&bin);
+        let world = &harness.world;
+        let stacks = world.get::<ItemStacks>(harness.player).unwrap();
+        let kept: Vec<_> = stacks.iter().collect();
+        assert_eq!(kept, [(MORA, Stack { guid, count: 5 })]);
+        assert!(weapons(&mut harness).is_empty());
     }
 }
