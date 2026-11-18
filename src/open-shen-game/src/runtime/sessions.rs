@@ -274,6 +274,7 @@ impl Reader {
 
     fn on_frame(&mut self, key: SessionKey, kind: MessageKind, client_seq: ClientSeq, body: Bytes) {
         static NO_ROUTE: AtomicU32 = AtomicU32::new(0);
+        static NOT_IN_WORLD: AtomicU32 = AtomicU32::new(0);
         let Some(route) = self.env.sessions.own_route(key, self.id) else {
             count_dropped(DropReason::NoRoute);
             if let Some(count) = throttle(&NO_ROUTE) {
@@ -283,12 +284,11 @@ impl Reader {
         };
         let (uid, world) = match route {
             Route::InWorld { uid, world } => (uid, world),
-            Route::Login => {
-                debug!("{} from a session still logging in, dropped", kind.name());
-                return;
-            }
-            Route::Transferring { .. } => {
-                debug!("{} from a transferring session, dropped", kind.name());
+            Route::Login | Route::Transferring { .. } => {
+                if let Some(count) = throttle(&NOT_IN_WORLD) {
+                    let name = kind.name();
+                    debug!("{name} from a session not in a world, dropped ({count} so far)");
+                }
                 return;
             }
         };
