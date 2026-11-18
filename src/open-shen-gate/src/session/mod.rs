@@ -310,6 +310,22 @@ mod tests {
         frame
     }
 
+    /// The empty token request is refused: a close after flush, never the deadline's `Close`.
+    fn assert_only_the_refusal_closes(commands: &mut mpsc::Receiver<DriverCmd>) {
+        let mut refusals = 0;
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                DriverCmd::Close { .. } => panic!("{command:?}"),
+                DriverCmd::CloseAfterFlush { reason, .. } => {
+                    assert_eq!(reason, CloseReason::ServerKick);
+                    refusals += 1;
+                }
+                DriverCmd::Send { .. } => {}
+            }
+        }
+        assert_eq!(refusals, 1);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_session_without_a_token_request_closes_at_the_deadline() {
         let (shared, mut commands) = shared(LimitsConfig::default());
@@ -350,9 +366,7 @@ mod tests {
             .unwrap();
         sleep(Duration::from_millis(60_000)).await;
         assert!(!task.is_finished());
-        while let Ok(command) = commands.try_recv() {
-            assert!(!matches!(command, DriverCmd::Close { .. }), "{command:?}");
-        }
+        assert_only_the_refusal_closes(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
     }
 
@@ -385,9 +399,7 @@ mod tests {
             tokio::task::yield_now().await;
         }
         assert!(!task.is_finished());
-        while let Ok(command) = commands.try_recv() {
-            assert!(!matches!(command, DriverCmd::Close { .. }), "{command:?}");
-        }
+        assert_only_the_refusal_closes(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
     }
 
