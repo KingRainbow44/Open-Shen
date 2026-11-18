@@ -3,8 +3,8 @@
 use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
 
-use tracing::warn;
 use windows_sys::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER,
     WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
@@ -14,44 +14,53 @@ use windows_sys::Win32::Networking::WinHttp::{
 
 use super::wide;
 use crate::config::{PatchConfig, Scheme};
-use crate::keys::{PatchKeys, embedded, parse_patch_config};
+use crate::deadline::{self, DeadlineError};
+use crate::keys::{KeyError, PatchKeys, parse_patch_config};
 
 const PATCH_CONFIG_PATH: &str = "/starlight/patchConfig";
-const ATTEMPT_TIMEOUT_MS: i32 = 3000;
+const FETCH_DEADLINE: Duration = Duration::from_secs(3);
+/// Per WinHTTP phase; with the read cutoff, an abandoned request ends within about 15 s.
+const PHASE_TIMEOUT_MS: i32 = 3000;
 const HTTP_OK: u32 = 200;
 /// The body is three short keys; anything past this is not 024's answer.
 const MAX_BODY_LEN: usize = 64 * 1024;
 
-/// Every failure here falls back to the embedded keys and is logged, never fatal.
-pub(super) fn fetch(config: &PatchConfig) -> PatchKeys {
-    let Some(session) = Handle::new(open_session()) else {
-        warn!(
-            "patch config: no WinHTTP session ({}); using the embedded keys",
-            io::Error::last_os_error()
-        );
-        return embedded();
-    };
+#[derive(Debug, thiserror::Error)]
+pub(super) enum FetchError {
+    #[error("patch config: {0}")]
+    Deadline(#[from] DeadlineError),
+    #[error("patch config: no WinHTTP session ({0})")]
+    Session(io::Error),
+    #[error("patch config: no response over {scheme:?} ({source})")]
+    NoResponse { scheme: Scheme, source: io::Error },
+    #[error("patch config: unreadable response over {scheme:?} ({source})")]
+    Unreadable { scheme: Scheme, source: io::Error },
+    #[error("patch config: HTTP {status} over {scheme:?}")]
+    Status { scheme: Scheme, status: u32 },
+    #[error("{0}")]
+    Keys(#[from] KeyError),
+}
+
+/// Gives up at `FETCH_DEADLINE`; a request left behind stops at its next read after it.
+pub(super) fn fetch(config: &PatchConfig) -> Result<PatchKeys, FetchError> {
+    let config = config.clone();
+    let give_up = Instant::now() + FETCH_DEADLINE;
+    deadline::run("open-shen-patch-fetch", FETCH_DEADLINE, move || {
+        fetch_now(&config, give_up)
+    })?
+}
+
+fn fetch_now(config: &PatchConfig, give_up: Instant) -> Result<PatchKeys, FetchError> {
+    let session = Handle::new(open_session())
+        .ok_or_else(|| FetchError::Session(io::Error::last_os_error()))?;
     let scheme = config.origin().scheme;
-    match request(&session, config, scheme) {
-        Ok(Ok((HTTP_OK, body))) => parse_patch_config(&body).unwrap_or_else(|e| {
-            warn!("{e}; using the embedded keys");
-            embedded()
-        }),
-        Ok(Ok((status, _))) => {
-            warn!("patch config: HTTP {status} over {scheme:?}; using the embedded keys");
-            embedded()
-        }
-        Ok(Err(e)) => {
-            warn!(
-                "patch config: unreadable response over {scheme:?} ({e}); using the embedded keys"
-            );
-            embedded()
-        }
-        Err(e) => {
-            warn!("patch config: no response over {scheme:?} ({e}); using the embedded keys");
-            embedded()
-        }
+    let (status, body) = request(&session, config, scheme, give_up)
+        .map_err(|source| FetchError::NoResponse { scheme, source })?
+        .map_err(|source| FetchError::Unreadable { scheme, source })?;
+    if status != HTTP_OK {
+        return Err(FetchError::Status { scheme, status });
     }
+    Ok(parse_patch_config(&body)?)
 }
 
 fn open_session() -> *mut c_void {
@@ -67,7 +76,7 @@ fn open_session() -> *mut c_void {
         )
     };
     if !session.is_null() {
-        let timeout = ATTEMPT_TIMEOUT_MS;
+        let timeout = PHASE_TIMEOUT_MS;
         // SAFETY: `session` is a live WinHTTP session handle.
         unsafe { WinHttpSetTimeouts(session, timeout, timeout, timeout, timeout) };
     }
@@ -79,6 +88,7 @@ fn request(
     session: &Handle,
     config: &PatchConfig,
     scheme: Scheme,
+    give_up: Instant,
 ) -> io::Result<io::Result<(u32, Vec<u8>)>> {
     let host = wide(&config.address);
     // SAFETY: `session` is live and `host` is NUL-terminated.
@@ -110,7 +120,8 @@ fn request(
     if sent == 0 || unsafe { WinHttpReceiveResponse(request.0, null_mut()) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(status_code(&request).and_then(|status| read_body(&request).map(|body| (status, body))))
+    Ok(status_code(&request)
+        .and_then(|status| read_body(&request, give_up).map(|body| (status, body))))
 }
 
 fn status_code(request: &Handle) -> io::Result<u32> {
@@ -128,10 +139,14 @@ fn status_code(request: &Handle) -> io::Result<u32> {
     }
 }
 
-fn read_body(request: &Handle) -> io::Result<Vec<u8>> {
+/// Each read waits up to `PHASE_TIMEOUT_MS`, so a trickling server is cut off at `give_up`.
+fn read_body(request: &Handle, give_up: Instant) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
+        if Instant::now() >= give_up {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         let mut read = 0u32;
         let buffer = chunk.as_mut_ptr().cast();
         // SAFETY: `buffer` holds `chunk.len()` writable bytes.
