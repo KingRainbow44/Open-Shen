@@ -46,9 +46,13 @@ pub async fn serve_http<E: std::error::Error + 'static>(
             source,
         })?;
     let serving = shutdown.child_token();
-    let server = axum::serve(listener, router)
-        .with_graceful_shutdown(serving.clone().cancelled_owned())
-        .into_future();
+    // Without it a `ConnectInfo<SocketAddr>` extractor answers 500, naming an internal type.
+    let server = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(serving.clone().cancelled_owned())
+    .into_future();
     let mut server = pin!(server);
     let mut first_error = None;
     let served = loop {
@@ -94,7 +98,8 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
-    use tokio::io::AsyncWriteExt;
+    use axum::extract::ConnectInfo;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
     use tokio::sync::Notify;
     use tokio::time::{sleep, timeout};
@@ -150,6 +155,44 @@ mod tests {
         .expect("serve_http did not stop on shutdown");
 
         assert!(matches!(served, Err(HttpServeError::Background(StoreLost))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn handlers_see_the_peer_address() {
+        let listen = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .unwrap();
+        let router = axum::Router::new().route(
+            "/",
+            axum::routing::get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move {
+                peer.to_string()
+            }),
+        );
+        let service = HttpService {
+            listen,
+            router,
+            background: JoinSet::<Result<(), StoreLost>>::new(),
+        };
+        let shutdown = CancellationToken::new();
+        let serving = tokio::spawn(serve_http(service, shutdown.clone()));
+        let mut client = loop {
+            match TcpStream::connect(listen).await {
+                Ok(client) => break client,
+                Err(_) => tokio::task::yield_now().await,
+            }
+        };
+        let peer = client.local_addr().unwrap();
+        client
+            .write_all(b"GET / HTTP/1.1\r\nhost: test\r\nconnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut reply = String::new();
+        client.read_to_string(&mut reply).await.unwrap();
+        shutdown.cancel();
+        serving.await.unwrap().unwrap();
+
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert!(reply.ends_with(&peer.to_string()), "{reply}");
     }
 
     #[tokio::test(start_paused = true)]

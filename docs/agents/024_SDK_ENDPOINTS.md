@@ -82,9 +82,9 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
 - Body limit 1 MiB on every route except the log sinks, 4 MiB (agent).
 - **Outbound calls:** the GeoIP lookup below (one per login, cached), and 023's Turnstile check.
   Neither ever blocks a login: the lookup falls back, and only registration depends on Turnstile.
-- **Client address:** the peer address, or the first `X-Forwarded-For` hop when
-  `sdk.http.trust_forwarded_for = true`; the GeoIP lookup, 023's limiters and Turnstile all read
-  this one value.
+- **Client address:** 023's `client_ip`, per its Client address rule (headers only from a
+  trusted proxy, else the peer); the GeoIP lookup, 023's limiters and Turnstile all read this one
+  value.
 
 ### Host names the patched client sends here
 
