@@ -25,5 +25,5 @@ message PingReq {}
 // What a server answers on `server.ping`; a new incarnation means it restarted.
 message PingRsp {
   fixed64 incarnation = 1;
-  uint64 uptime = 2;
+  uint64 uptime = 2; // milliseconds since the process started
 }
