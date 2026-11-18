@@ -130,8 +130,19 @@ impl SessionTable {
         self.write().insert(key, entry).map(|old| old.route)
     }
 
-    fn close(&self, key: SessionKey) -> Option<Route> {
-        self.write().remove(&key).map(|entry| entry.route)
+    fn own_route(&self, key: SessionKey, reader: ReaderId) -> Option<Route> {
+        let entries = self.read();
+        let entry = entries.get(&key)?;
+        (entry.session.reader == reader).then(|| entry.route.clone())
+    }
+
+    /// Only while `reader` still owns the entry; a replacement tunnel keeps its own.
+    fn close(&self, key: SessionKey, reader: ReaderId) -> Option<Route> {
+        let mut entries = self.write();
+        if entries.get(&key)?.session.reader != reader {
+            return None;
+        }
+        entries.remove(&key).map(|entry| entry.route)
     }
 
     fn close_reader(&self, reader: ReaderId) -> Vec<(SessionKey, Route)> {
@@ -231,7 +242,7 @@ impl Reader {
             } => self.on_frame(self.key(session), kind, client_seq, body),
             TunnelEvent::Closed { session, reason } => {
                 let key = self.key(session);
-                if let Some(route) = self.env.sessions.close(key) {
+                if let Some(route) = self.env.sessions.close(key, self.id) {
                     trace!("session {} closed: {reason:?}", key.session.get());
                     self.left(key, route);
                 }
@@ -251,7 +262,7 @@ impl Reader {
 
     fn on_frame(&mut self, key: SessionKey, kind: MessageKind, client_seq: ClientSeq, body: Bytes) {
         static NO_ROUTE: AtomicU32 = AtomicU32::new(0);
-        let Some(route) = self.env.sessions.route(key) else {
+        let Some(route) = self.env.sessions.own_route(key, self.id) else {
             count_dropped(DropReason::NoRoute);
             if let Some(count) = throttle(&NO_ROUTE) {
                 debug!("frame for closed session, dropped ({count} so far)");
@@ -309,14 +320,18 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{HandlerCtx, PlayerIndex, Registrar, Resource, World};
+    use open_shen_ecs::prelude::{
+        HandlerCtx, PlayerIndex, Registrar, Resource, World, spawn_player,
+    };
     use open_shen_proto::game::PingReq;
     use open_shen_transport::tunnel::OutFrame;
     use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::runtime::RuntimeConfig;
-    use crate::runtime::testing::{Link, env, env_with, in_world, spawn_reader, until, within};
+    use crate::runtime::testing::{
+        Link, big, env, env_with, in_world, spawn_reader, until, within,
+    };
 
     #[derive(Resource, Default)]
     struct Seen(Vec<(Uid, u32)>);
@@ -476,6 +491,53 @@ mod tests {
         assert!(env.sessions.route(other_gate.key(7)).is_some());
         env.shutdown.cancel();
         within(other_reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_old_tunnel_neither_closes_nor_feeds_the_session_that_replaced_its_own() {
+        let env = env(registry());
+        let (mut old_link, mut new_link) = (Link::new().await, Link::new().await);
+        let (old_gate, old_end) = old_link.gate(2).await;
+        let (new_gate, new_end) = new_link.gate(2).await;
+        let old_reader = spawn_reader(old_end, &env);
+        let new_reader = spawn_reader(new_end, &env);
+        let key = old_gate.key(7);
+        old_gate.open(7);
+        until(|| env.sessions.route(key).is_some()).await;
+        let old = env.sessions.session(key).unwrap().reader;
+        new_gate.open(7);
+        until(|| {
+            env.sessions
+                .session(key)
+                .is_some_and(|session| session.reader != old)
+        })
+        .await;
+        let world = env.directory.get_or_start(big(10002), &env);
+        let session = env.sessions.session(key).unwrap();
+        world
+            .run(move |cx| {
+                spawn_player(cx.world, Uid(10002)).unwrap();
+                cx.attach(Uid(10002), session);
+            })
+            .await
+            .unwrap();
+        let route = Route::InWorld {
+            uid: Uid(10002),
+            world: world.clone(),
+        };
+        assert!(env.sessions.set_route(key, route));
+
+        old_gate.send(7, &[ping(1)]);
+        let mut batch = OutboundBatch::default();
+        batch.session_close(key.session, CloseReason::ClientClose);
+        old_gate.tx.send(batch).unwrap();
+        old_gate.open(8);
+        until(|| env.sessions.route(old_gate.key(8)).is_some()).await;
+        assert!(env.sessions.route(key).is_some());
+        assert!(seen(&world).await.is_empty());
+        env.shutdown.cancel();
+        within(old_reader).await.unwrap();
+        within(new_reader).await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
