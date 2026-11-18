@@ -64,51 +64,60 @@ pub(crate) fn inline_requires<'a>(
         path: path.to_owned(),
         line: 1,
     }];
-    let mut next_line = 1;
+    let mut offset = 0;
     let mut pieces = source.split(|&byte| byte == b'\n').peekable();
-    let mut number = 0;
     while let Some(piece) = pieces.next() {
-        number += 1;
-        let newline = pieces.peek().is_some();
+        let end = offset + piece.len() + usize::from(pieces.peek().is_some());
         let Some(name) = required_module(piece) else {
             if find(piece, REQUIRE).is_some() {
+                let number = line_at(source, offset);
                 return Err(format!(
                     "line {number}: `require` outside `require \"<name>\"`"
                 ));
             }
-            text.extend_from_slice(piece);
-            if newline {
-                text.push(b'\n');
-                next_line += 1;
-            }
+            text.extend_from_slice(&source[offset..end]);
+            offset = end;
             continue;
         };
         let module_path = format!("Common/{}.lua", String::from_utf8_lossy(name));
+        let number = || line_at(source, offset);
         let Some(module_text) = module(&module_path) else {
-            return Err(format!("line {number}: {module_path} not found"));
+            return Err(format!("line {}: {module_path} not found", number()));
         };
         if find(module_text, REQUIRE).is_some() {
-            return Err(format!("line {number}: {module_path} holds `require`"));
+            return Err(format!("line {}: {module_path} holds `require`", number()));
         }
         spans.push(Span {
-            first: next_line,
+            first: line_at(&text, text.len()),
             path: module_path,
             line: 1,
         });
-        let start = text.len();
         text.extend_from_slice(module_text);
         // A last line without a newline would swallow the next one into a `--` comment.
         if !module_text.is_empty() && !module_text.ends_with(b"\n") {
             text.push(b'\n');
         }
-        next_line += text[start..].iter().filter(|&&byte| byte == b'\n').count() as u32;
         spans.push(Span {
-            first: next_line,
+            first: line_at(&text, text.len()),
             path: path.to_owned(),
-            line: number + 1,
+            line: line_at(source, end),
         });
+        offset = end;
     }
     Ok((Cow::Owned(text), LineMap { spans }))
+}
+
+/// Line of byte `offset` as Lua's lexer counts: `\n`, `\r`, and `\r\n` or `\n\r` as one break.
+fn line_at(text: &[u8], offset: usize) -> u32 {
+    let mut line = 1;
+    let mut bytes = text[..offset].iter().peekable();
+    while let Some(&byte) = bytes.next() {
+        if byte == b'\n' || byte == b'\r' {
+            line += 1;
+            bytes.next_if(|&&next| (next == b'\n' || next == b'\r') && next != byte);
+        }
+    }
+    line
 }
 
 /// `require\s*"(.*)"` as official matches it: leftmost `require`, name up to the last `"`.
@@ -296,6 +305,28 @@ mod tests {
         .unwrap();
         let message = error.to_string();
         assert!(message.contains("Gadget/probe.lua:4:"), "{message}");
+    }
+
+    #[test]
+    fn lone_carriage_returns_before_a_require_count_as_lines_the_way_lua_does() {
+        let common = [("Common/Broken.lua", "local broken = nothing.field")];
+        for source in [
+            "a = 1\r b = 2\r c = 3\nrequire \"Broken\"",
+            "a = 1\r\nb = 2\n\rc = 3\r\nrequire \"Broken\"\r\nx = 1",
+        ] {
+            let error = load(source, &common).err().unwrap();
+            assert!(
+                error.to_string().contains("Common/Broken.lua:1:"),
+                "{error}"
+            );
+        }
+        let error = load(
+            "a = 1\r b = 2\nrequire \"Helper\"\nlocal broken = nothing.field",
+            &COMMON,
+        )
+        .err()
+        .unwrap();
+        assert!(error.to_string().contains("Gadget/probe.lua:4:"), "{error}");
     }
 
     #[test]
