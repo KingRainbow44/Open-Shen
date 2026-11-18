@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
 use open_shen_crypto::RsaKeys;
-use open_shen_transport::{HotfixConfig, Region, StopServerWindow};
+use open_shen_transport::{HotfixConfig, Region, StopServerWindow, check_hotfix};
 use serde::Deserialize;
 
 use crate::version::{ClientVersion, is_major_minor};
@@ -68,7 +68,6 @@ fn validate(config: &DispatchConfig) -> Result<(), Invalid> {
         validate_region(name, region)
             .map_err(|(key, detail)| (format!("dispatch.regions.{name}"), key, detail))?;
     }
-    let mut versions = HashSet::new();
     for entry in &config.hotfix {
         if ClientVersion::parse(&entry.version).is_none() {
             return Err(top(
@@ -76,13 +75,8 @@ fn validate(config: &DispatchConfig) -> Result<(), Invalid> {
                 format!("`{}` is not a client version", entry.version),
             ));
         }
-        if !versions.insert(&entry.version) {
-            return Err(top(
-                "hotfix",
-                format!("`{}` is listed twice", entry.version),
-            ));
-        }
     }
+    check_hotfix(&config.hotfix).map_err(|detail| top("hotfix", detail))?;
     RsaKeys::load(&config.keys_dir)
         .map(drop)
         .map_err(|error| ("crypto".to_owned(), "keys_dir", error.to_string()))
