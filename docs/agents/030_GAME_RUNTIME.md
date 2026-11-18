@@ -170,6 +170,7 @@ pub struct GameConfig {
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameSections {
+    pub region_id: u32,                  // [game] region_id -> RegionId 054
     pub runtime: RuntimeConfig,          // [game.runtime], this plan
     pub tunnel: TunnelListenConfig,      // [game.tunnel], 013, required
     pub login_save: LoginSaveConfig,     // [game.login_save], 031, added by 031
@@ -212,6 +213,7 @@ off or unset by default where they are stricter than the official server (001 pr
 
 | Section | Keys and defaults | Owner |
 |---|---|---|
+| `[game]` | `region_id = 0` (official `Config::getRegionId`, sent in `PlayerDataNotify`) | 054 |
 | `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
 | `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `world_spawns = false` | 039, 041, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
@@ -222,7 +224,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.groups]` | 046's `GroupLoadConfig`: `unload_delay_ms = 10000`, `max_unloads_per_pass = 50`, `pass_every_ms = 1000`, `half_remote_level = "VISION_LEVEL_NORMAL"` (stands in for `VISION_LEVEL_HALF_REMOTE`, read by 040's `VisionLevel::from_name` names); 049's `SpawnTableMode` once defined | 046, 049 |
 | `[game.audit]` | `url` unset (audit off), `timeout_ms = 5000`, `language = ""`, `nickname_monthly_limit = 5`, `signature_monthly_limit = 5`, `auto_pass_hours = 72` | 054, 032 |
 | `[game.daily]` | `utc_offset_minutes = 0` | 054 |
-| `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants | 055 |
+| `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants; `legendary_key_limit = 3` (`LegendaryKeyLimit`) | 055 |
 | `[game.shop]` | `rotate_anchor` unset (RFC 3339) | 064 |
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |

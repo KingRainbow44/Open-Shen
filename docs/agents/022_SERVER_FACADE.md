@@ -182,6 +182,8 @@ title = "Open Shen"
 [dbgate]                      # 029
 [dbgate.database]
 url = "sqlite://data/region-dev.db"   # sqlite://data/region-<name>.db per region
+[game]                        # 054
+region_id = 0
 [game.runtime]                # 030
 [game.tunnel]                 # 013
 listen = "tcp:0.0.0.0:22301"
@@ -216,6 +218,7 @@ auto_pass_hours = 72
 utc_offset_minutes = 0
 [game.player.bag]             # 055; an unset store keeps the pack's 7.2 constants
 # weapons = { soft = 2000, hard = 2400 }
+legendary_key_limit = 3
 [game.shop]                   # 064
 # rotate_anchor = "2020-10-01T04:00:01+08:00"   unset: each row's own beginTime
 [game.gcg]                    # 074
