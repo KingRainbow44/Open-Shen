@@ -1306,10 +1306,15 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   in that official order.
 - [11-18-2026] (11:59:00) Account ban review fixes: the sdk check runs before the uid lock, and a
   session closed while the lock was awaited is not committed; sdk's own `ACCOUNT_NOT_EXIST` and
-  `ACCOUNT_FREEZE` replies refuse too, only a broker failure or no answer goes on unchecked; every
-  refusal answers `ACCOUNT_VEIRFY_ERROR` like the gate (open question 3) and kicks the account's
-  players here, so a rebind refused for a ban no longer leaves the old session; the end of sdk's
-  account change feed logs `warn!`. Recorded: the retcode and the fail-open as open questions 3
-  and 4, and why the check is on by default. Tests added as listed under `login/driver.rs` and
-  `login/account.rs`, against a served sdk, with several uids of one account and one through the
-  real `G.sdk.account.changed` subscription. In-game checks unchanged and unticked, none run.
+  `ACCOUNT_FREEZE` replies refuse too, only a broker failure, no answer or another sdk retcode
+  goes on unchecked; every refusal answers `ACCOUNT_VEIRFY_ERROR` like the gate (open question 3)
+  and kicks the account's players here, so a rebind refused for a ban no longer leaves the old
+  session; the end of sdk's account change feed logs `warn!`. Recorded: the retcode and the
+  fail-open as open questions 3 and 4, and why the check is on by default. Tests added as listed
+  under `login/driver.rs` and `login/account.rs`, against a served sdk, with several uids of one
+  account and one through the real `G.sdk.account.changed` subscription. In-game checks
+  unchanged and unticked, none run.
+- [11-18-2026] (12:05:43) Account ban second review: the line above names another sdk retcode
+  among the fail-open cases, and
+  `a_second_login_of_a_uid_asks_sdk_while_the_first_holds_the_uid_lock` now answers the first
+  login's sdk request and holds its commit, so the first owns the uid lock.
