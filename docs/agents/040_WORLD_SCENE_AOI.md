@@ -139,10 +139,11 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | Nearby | 40 | 20 | 2 |
 | SuperNearby | 20 | 20 | 1 |
 
-The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset;
-a bad overlay is refused with `AoiError` (agent: silently using built-in numbers would hide a
-broken pack). Until 017 and 018 add the overlay rows nothing inserts it: a world without a table
-logs a warning at creation and never shows a ranged entity, while `Always` entities still work.
+The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
+A pack without `Server/VisionLevel.json`, or with a bad one (an unknown level name, a missing
+level, a zero width), starts with the seed values above compiled into the game, whole, and one
+`warn!` naming why (human). A world without a table (tests only) logs a warning at creation and
+never shows a ranged entity, while `Always` entities still work.
 
 ```rust
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -762,3 +763,8 @@ None.
 - [11-18-2026] (13:11:45) From 032 phase 2: the game presets `VisionTable` from `ResourcePack::scene().vision`
   (`preset::vision_table`), refusing an unknown level name, and refuses to start on a bad or
   missing overlay. The `VisionRows` task above can be ticked by this plan's owner.
+- [11-18-2026] (18:10:26) Human answer built: a missing or bad vision overlay no longer refuses
+  the start. `preset::vision_table` returns the overlay's table, or the six seed rows above
+  (compiled into the game, used whole) with one `warn!`; `GameError::Vision` is gone. A malformed
+  file (bad JSON, a duplicate level, an unknown field) still fails the pack load in
+  `open-shen-resources`, which this change does not touch.
