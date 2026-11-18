@@ -275,6 +275,8 @@ impl LoginService {
     pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) -> u64 {
         let grace = self.config.reconnect_grace();
         let id = self.next_hold.fetch_add(1, Ordering::Relaxed);
+        // Checked under the lock `stop` drains with, or a hold could slip in after the drain.
+        let mut holds = lock(&self.holds);
         if self.stopping.is_cancelled() {
             return id;
         }
@@ -289,7 +291,7 @@ impl LoginService {
                 debug!("logging out held player {} failed: {error}", uid.0);
             }
         });
-        if let Some((_, old)) = lock(&self.holds).insert(uid, (id, handle.abort_handle())) {
+        if let Some((_, old)) = holds.insert(uid, (id, handle.abort_handle())) {
             old.abort();
         }
         id
