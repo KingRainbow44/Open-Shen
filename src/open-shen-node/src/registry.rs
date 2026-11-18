@@ -397,7 +397,8 @@ mod tests {
 
         let servers = &store.servers;
         assert!(servers.probe_wanted(ServiceKind::Game, sid(1), game.incarnation));
-        assert!(!servers.probe_wanted(ServiceKind::Game, sid(1), Incarnation::random()));
+        let other = restarted(&game).incarnation;
+        assert!(!servers.probe_wanted(ServiceKind::Game, sid(1), other));
         assert!(!servers.probe_wanted(ServiceKind::Gate, sid(1), game.incarnation));
     }
 
@@ -424,7 +425,7 @@ mod tests {
         let old = add_game(&mut store, 1, now);
         log_in(&mut store, 7, now);
         store.home_claim(sid(1), Uid(7));
-        let new = identity(ServiceKind::Game, 1);
+        let new = restarted(&old);
 
         let changes = store.register(new.clone(), Vec::new(), Vec::new(), now);
 
@@ -455,7 +456,8 @@ mod tests {
         let now = Instant::now();
         let mut store = serving(now);
         let old = add_game(&mut store, 1, now);
-        let new = add_game(&mut store, 1, now);
+        let new = restarted(&old);
+        store.register(new.clone(), Vec::new(), Vec::new(), now);
         let load = Load { current: 3, max: 0 };
 
         let stale = store.heartbeat(&sender(&old), load, ServerState::Live, now);
@@ -498,7 +500,7 @@ mod tests {
         let now = Instant::now();
         let mut store = serving(now);
         let game = add_game(&mut store, 1, now);
-        let stranger = identity(ServiceKind::Game, 1);
+        let stranger = restarted(&game);
 
         let ignored = store.unregister(&sender(&stranger));
         let changes = store.unregister(&sender(&game));
@@ -547,7 +549,7 @@ mod tests {
         let stale = store.mark_down(
             game.id,
             game.kind,
-            Incarnation::random(),
+            restarted(&game).incarnation,
             DownReason::ProbeFailed,
         );
         let changes = store.mark_down(
