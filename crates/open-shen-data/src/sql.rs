@@ -684,7 +684,7 @@ where
                 .bind(sql_millis(now))
                 .fetch_optional(&mut *purge)
                 .await?;
-            // A reactivate or another instance's purge got there first: keep whatever is left.
+            // A reactivate or another instance's purge got there first: undo every delete.
             if finished.is_none() {
                 purge.rollback().await?;
                 continue;
