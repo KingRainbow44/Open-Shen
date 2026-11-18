@@ -433,11 +433,12 @@ and nothing reaches the father's points, which are already settled. Unflagged ch
 official. The father's end touches a slot only while it holds that father's own child, so a
 challenge a script began at a settled child's freed index stays. The flag covers only children
 still running when the father settles: `clear` (official `finishUnfinishedChallenges`) and a
-wipe walk the slots in ascending index order, so a child indexed below its father fails first
-with its own `CHALLENGE_FAIL` (group 220136007: on a wipe, father 262's child 261 fails and
-only 260 gets the success; the sandworm's father 666 sits below 667 and 668), and the timer runs
-children before fathers, so a child with its own time limit runs out first. `clear` keeps
-official's order.
+wipe walk the slots in ascending index order, so children below the father are walked first;
+one whose fail breaks the father's `ChildFail` limit ends the father, and only the flagged
+children still running then get the success (group 220136007, fail limit 1: on a wipe 261
+fails and 260 gets the success, on a clear 260 fails and 261 gets it; the sandworm's father 666
+sits below 667 and 668). The timer runs children before fathers, so a child with its own time
+limit runs out first. `clear` keeps official's order.
 
 ### Trigger hook
 
@@ -820,3 +821,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`). Father and child
   challenges states that a child indexed below its father fails before the flag applies; the
   sandworm timeout check expects 2012002's success finish; 079's entry has a dated line.
+- [11-21-2026] (15:40:00) Orchestrator fix from the second review: the 15:12:40 line's "a child
+  indexed below its father fails before the flag applies" overstated it; only children walked
+  before the father's `ChildFail` limit breaks fail first, the rest still running get the
+  success (220136007 on a clear: 260 fails, 261 succeeds).
