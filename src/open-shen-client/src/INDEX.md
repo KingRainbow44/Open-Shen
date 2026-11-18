@@ -11,6 +11,8 @@ for Windows.
 
 - `config.rs`: `PatchConfig` (`config.toml`, `--ps-addr`, `--ps-port`, `require_fetched_keys`),
   `Origin`, `Scheme`, `Domain`, `Console`.
+- `deadline.rs`: `run`, a job on its own thread waited for up to a deadline; `DeadlineError` tells
+  the deadline from a panicked job.
 - `keys.rs`: `PatchKeys`, the embedded keys, `parse_patch_config` for `/starlight/patchConfig`,
   `server_key_blob_from_pem`, `fingerprint`.
 - `lib.rs`: Module list only.
@@ -27,7 +29,8 @@ for Windows.
 - `syscall.rs`: `is_stub_head`, `protect_stub_head`, a system call stub rebuilt from its neighbour.
 - `win/dns.rs`: `getaddrinfo` detour; the two global dispatch hosts resolve to `0.0.0.0`.
 - `win/fetch.rs`: `GET /starlight/patchConfig` over WinHTTP, over the origin's scheme only, within
-  one 3 s deadline; `FetchError` for every way it fails.
+  one 3 s deadline through `deadline::run`; an abandoned request stops reading at the deadline;
+  `FetchError` for every way it fails.
   - [ ] **In-game:** run the servers with a `crypto.keys_dir` holding a freshly generated RSA-2048
     key set and the same unmodified DLL; the patch log names the fetched keys and login works.
   - [x] **In-game:** with `https = true` and a plain HTTP listener on the port, the listener
@@ -52,7 +55,8 @@ for Windows.
   - [ ] **In-game:** on native Windows, start the patched client; the log shows
     `NtProtectVirtualMemory` left alone or rebuilt and `patched: 9 hooks`.
 - `win/mod.rs`: `DllMain`, the init thread (config, log, keys, memprotect, hooks) and the failure
-  path: every other thread suspended, `MessageBoxW` naming the failure, `TerminateProcess(1)`.
+  path: every other thread suspended over repeated snapshots, `MessageBoxW` naming the failure,
+  `TerminateProcess(1)`; a watchdog ends the process if the box has not shown within 5 s.
   - [x] **In-game:** deploy the DLL with no `config.toml` and no server running and start the
     client; `open-shen-patch.log` appears in the game folder, names the embedded keys with
     fingerprint `c2fa85c0e7092238`, lists every Required site as installed, and the client shows a
@@ -63,6 +67,8 @@ for Windows.
   - [ ] **In-game:** with `require_fetched_keys = true` and no server running, the message box
     names the failed key fetch, the game window does not advance behind it, and closing it ends
     the process; the log names no installed hook.
+  - [ ] **In-game:** with `require_fetched_keys = true` and no server running, leave the message
+    box open for 10 s; it stays on screen until closed, so the watchdog saw it and stood down.
   - [ ] **In-game:** with `require_fetched_keys` left out and no server running, the log names the
     embedded keys and the client starts as before.
 - `win/security.rs`: `ServerKeyLoad` register stub swapping the 268-byte server key body, the
