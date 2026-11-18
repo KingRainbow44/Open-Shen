@@ -14,6 +14,12 @@ pub(crate) fn emit_descriptor_set(
     numbering: Option<&Numbering>,
 ) {
     let reflect = format!("{RT}::reflect");
+    if has_plain_field(schema, numbering) {
+        // One call per field type-checks and const-evaluates faster than the full literal.
+        w.line(format!(
+            "const fn {PLAIN_FIELD}(name: &'static str, number: u32, kind: {reflect}::FieldKind, rule: {reflect}::FieldRule) -> {reflect}::FieldDescriptor {{ {reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed(name), number, kind, rule, oneof: ::core::option::Option::None, mask: ::core::option::Option::None, entity_id: false, payload: ::core::option::Option::None }} }}"
+        ));
+    }
     w.open(format!(
         "pub static {name}: {reflect}::DescriptorSet = {reflect}::DescriptorSet {{"
     ));
@@ -39,6 +45,14 @@ pub(crate) fn emit_descriptor_set(
                 (_, Label::Optional) => format!("{reflect}::FieldRule::Optional"),
                 (_, Label::Repeated) => format!("{reflect}::FieldRule::Repeated"),
             };
+            if is_plain(field, mask) {
+                w.line(format!(
+                    "{PLAIN_FIELD}({}, {number}, {reflect}::FieldKind::{}, {rule}),",
+                    literal(&field.proto_name),
+                    field_kind(&field.ty)
+                ));
+                continue;
+            }
             let oneof = match field.oneof {
                 Some(oneof) => format!("::core::option::Option::Some({oneof})"),
                 None => "::core::option::Option::None".to_owned(),
@@ -87,6 +101,24 @@ pub(crate) fn emit_descriptor_set(
     }
     w.close("]),");
     w.close("};");
+}
+
+const PLAIN_FIELD: &str = "__plain_field";
+
+/// No oneof, mask, entity id or payload: the descriptor `PLAIN_FIELD` builds.
+fn is_plain(field: &FieldIr, mask: Option<&[open_shen_protobuf::MaskStep]>) -> bool {
+    field.oneof.is_none() && mask.is_none() && !field.entity_id && field.payload.is_none()
+}
+
+fn has_plain_field(schema: &Schema, numbering: Option<&Numbering>) -> bool {
+    for id in schema.ids() {
+        for (index, field) in schema.message(id).fields.iter().enumerate() {
+            if is_plain(field, wire_of(schema, numbering, id, index).1) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// `(selector value, message index)` for each mapping whose message this numbering has.
@@ -320,6 +352,7 @@ pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) ->
             lines.push(format!("        {value},"));
             continue;
         }
+        // Loops and matches, not closures: each closure is a body and a `collect` instance.
         let value = match (&field.ty, field.label) {
             _ if field.oneof.is_some() => {
                 let (variant, slot) = oneof_variant(schema, paths, id, field).expect("checked");
@@ -329,16 +362,16 @@ pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) ->
                 )
             }
             (FieldType::Map { key, .. }, _) => format!(
-                "::core::option::Option::Some({V}::Map({access}.iter().map(|(k, v)| ({}, {})).collect()))",
+                "{{ let mut entries = ::std::vec::Vec::with_capacity({access}.len()); for (k, v) in &{access} {{ entries.push(({}, {})); }} ::core::option::Option::Some({V}::Map(entries)) }}",
                 to_value(schema, paths, &FieldType::Scalar(*key), "k"),
                 to_value(schema, paths, &field.ty, "v")
             ),
             (_, Label::Repeated) => format!(
-                "::core::option::Option::Some({V}::List({access}.iter().map(|v| {}).collect()))",
+                "{{ let mut items = ::std::vec::Vec::with_capacity({access}.len()); for v in &{access} {{ items.push({}); }} ::core::option::Option::Some({V}::List(items)) }}",
                 to_value(schema, paths, &field.ty, "v")
             ),
             (FieldType::Message(_), _) | (_, Label::Optional) => format!(
-                "{access}.as_ref().map(|v| {})",
+                "match &{access} {{ ::core::option::Option::Some(v) => ::core::option::Option::Some({}), ::core::option::Option::None => ::core::option::Option::None }}",
                 to_value(schema, paths, &field.ty, "v")
             ),
             (_, Label::Implicit) => format!(

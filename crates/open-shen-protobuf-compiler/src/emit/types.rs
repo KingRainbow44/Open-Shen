@@ -131,6 +131,8 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
     ));
     w.line(format!("(&{}, {})", paths.descriptors, id.0));
     w.close("}");
+    w.line("// `Option::map` takes a closure, a body and an instance per field to compile.");
+    w.line("#[allow(clippy::manual_map)]");
     w.open(format!(
         "fn to_dynamic(&self) -> {RT}::reflect::DynamicMessage {{"
     ));

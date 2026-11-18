@@ -1,13 +1,14 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use open_shen_protobuf::CmdId;
 use open_shen_protobuf::reflect::{FieldRemap, RemapError};
+use open_shen_protobuf::{CmdId, DecodeError, Reader};
 use open_shen_protobuf_fixtures::game::combat_invoke_entry::CombatData;
 use open_shen_protobuf_fixtures::game::{
-    CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument, PingReq, PingRsp,
+    CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument, EmptyInfo, PingReq, PingRsp,
     SceneEntityAppearNotify, SceneEntityInfo,
 };
 use open_shen_protobuf_fixtures::{Packet, Version};
+use open_shen_protobuf_fixtures_v99::__codec;
 
 /// Remaps are process-wide per version, so these tests take turns.
 static TURN: Mutex<()> = Mutex::new(());
@@ -53,6 +54,40 @@ fn remapped_field_is_written_and_read_at_its_new_number() {
         .unwrap();
     assert_eq!(old_number.unknown_field_numbers(), [4]);
     Version::V99.clear_remaps();
+}
+
+#[test]
+fn failed_remapped_decode_returns_the_error_and_leaves_the_message() {
+    let _turn = turn();
+    Version::V99.remap(&[SEQ_TO_20]).unwrap();
+    let mut m = ping(7);
+    let result = __codec::merge_ping_req(&mut m, &mut Reader::new(&[0xa0, 0x01, 0x96, 0x01, 0xa0]));
+    Version::V99.clear_remaps();
+    assert!(
+        matches!(result, Err(DecodeError::Truncated { .. })),
+        "{result:?}"
+    );
+    assert_eq!(m, ping(7));
+}
+
+#[test]
+fn field_less_message_stays_compiled_and_empty_under_a_remap() {
+    let _turn = turn();
+    Version::V99.remap(&[SEQ_TO_20]).unwrap();
+    let mut out = Vec::new();
+    __codec::encode_empty_info(&EmptyInfo::default(), &mut out);
+    let len = __codec::len_empty_info(&EmptyInfo::default());
+    let refused = Version::V99.remap(&[FieldRemap {
+        message: "EmptyInfo",
+        ..SEQ_TO_20
+    }]);
+    Version::V99.clear_remaps();
+    assert!(out.is_empty());
+    assert_eq!(len, 0);
+    assert_eq!(
+        refused,
+        Err(RemapError::UnknownField("EmptyInfo.seq".to_owned()))
+    );
 }
 
 #[test]
