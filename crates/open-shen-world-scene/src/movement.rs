@@ -195,8 +195,7 @@ pub(crate) fn on_entity_move(
         }
         return InvokeVerdict::Drop;
     }
-    if current && check_speed(world, ctx, entity, motion.state, info.scene_time, pos).is_err() {
-        drag_back(world, ctx, entity);
+    if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
         return InvokeVerdict::Drop;
     }
     world.entity_mut(entity).insert((
@@ -293,7 +292,7 @@ fn owns_avatar(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
         && owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid)
 }
 
-/// Official drag-back: the sender's client snaps the avatar to its last valid position.
+/// Out of bounds: the client snaps to its last valid position (official kills, see 039).
 fn drag_back(world: &mut World, ctx: &InvokeCtx, avatar: Entity) {
     let Some(in_scene) = world.get::<InScene>(avatar).copied() else {
         return;
@@ -324,6 +323,87 @@ fn drag_back(world: &mut World, ctx: &InvokeCtx, avatar: Entity) {
         ..ForceDragAvatarNotify::default()
     };
     send(world, Recipient::Player(ctx.uid), notify);
+}
+
+/// Official `Avatar` drag-back state, on the player: wall ms of the last checked move.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct SpeedDrag {
+    pub pending: bool,
+    pub last_move_ms: u64,
+}
+
+/// Official `Avatar::checkMoveSpeed`: drag to the server position, then a bare first-valid notify.
+fn check_and_drag(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    avatar: Entity,
+    motion: &MotionInfo,
+    scene_time: u32,
+) -> Result<(), MoveRejection> {
+    let pos = motion.pos.as_ref().map(from_vector).unwrap_or_default();
+    let checked = check_speed(world, ctx, avatar, motion.state, scene_time, pos);
+    let now_ms = world.resource::<WallClock>().now().0;
+    let mut drag = world
+        .get::<SpeedDrag>(ctx.player)
+        .copied()
+        .unwrap_or_default();
+    let notify = match checked {
+        Err(_) => {
+            drag.pending = true;
+            Some(speed_drag_notify(
+                world, avatar, motion, scene_time, drag, now_ms,
+            ))
+        }
+        Ok(()) if drag.pending => {
+            drag.pending = false;
+            Some(ForceDragAvatarNotify {
+                is_first_valid: true,
+                ..ForceDragAvatarNotify::default()
+            })
+        }
+        Ok(()) => None,
+    };
+    drag.last_move_ms = now_ms;
+    world.entity_mut(ctx.player).insert(drag);
+    if let Some(notify) = notify {
+        send(world, Recipient::Player(ctx.uid), notify);
+    }
+    checked
+}
+
+/// The server position with the client's rotation, speed and state, as official sends it.
+fn speed_drag_notify(
+    world: &World,
+    avatar: Entity,
+    motion: &MotionInfo,
+    scene_time: u32,
+    drag: SpeedDrag,
+    now_ms: u64,
+) -> ForceDragAvatarNotify {
+    let server_pos = world
+        .get::<Transform>(avatar)
+        .copied()
+        .unwrap_or_default()
+        .pos;
+    let delta_time_ms = if drag.last_move_ms == 0 {
+        0
+    } else {
+        now_ms.saturating_sub(drag.last_move_ms)
+    };
+    ForceDragAvatarNotify {
+        entity_id: world
+            .get::<InScene>(avatar)
+            .map_or(0, |in_scene| in_scene.id.raw()),
+        motion_info: Some(MotionInfo {
+            pos: Some(to_vector(server_pos)),
+            ..motion.clone()
+        }),
+        scene_time,
+        last_move_time_ms: drag.last_move_ms,
+        delta_time_ms,
+        is_first_valid: false,
+        ..ForceDragAvatarNotify::default()
+    }
 }
 
 /// Official `checkMoveSpeed` and `checkSceneTimeMoveSpeed`; always logged, enforced by config.
@@ -1009,10 +1089,38 @@ mod tests {
             harness.world.get::<Transform>(avatar).unwrap().pos,
             Vec3::new(1.0, 0.0, 0.0)
         );
-        assert_eq!(harness.sent::<ForceDragAvatarNotify>().len(), 1);
         assert_eq!(
             harness.events::<SpeedKick>(),
             [SpeedKick { uid: harness.owner }]
+        );
+        let drags = harness.sent::<ForceDragAvatarNotify>();
+        assert_eq!(drags.len(), 1);
+        assert_eq!(drags[0].0, Recipient::Player(harness.owner));
+        let drag = &drags[0].1;
+        assert!(!drag.is_first_valid);
+        assert_eq!(
+            drag.entity_id,
+            harness.world.get::<InScene>(avatar).unwrap().id.raw()
+        );
+        let motion = drag.motion_info.clone().unwrap();
+        assert_eq!(from_vector(&motion.pos.unwrap()), Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(motion.state, MotionState::RUN);
+        let first_move_ms = harness.world.resource::<WallClock>().now().0 - 1000;
+        assert_eq!(
+            (drag.last_move_time_ms, drag.delta_time_ms),
+            (first_move_ms, 1000)
+        );
+
+        let back = Vec3::new(1.5, 0.0, 0.0);
+        harness.walk(harness.owner, avatar, back, MotionState::RUN);
+        harness.walk(harness.owner, avatar, back, MotionState::RUN);
+        let first_valid = ForceDragAvatarNotify {
+            is_first_valid: true,
+            ..ForceDragAvatarNotify::default()
+        };
+        assert_eq!(
+            harness.sent::<ForceDragAvatarNotify>(),
+            [(Recipient::Player(harness.owner), first_valid)]
         );
     }
 
