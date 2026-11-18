@@ -510,7 +510,7 @@ mod tests {
         assert_eq!(Retcode(refused.retcode), Retcode::BLACK_UID);
         assert_eq!(
             (refused.black_uid_end_time, refused.msg.as_str()),
-            (u32::MAX, "cheating")
+            (i32::MAX.unsigned_abs(), "cheating")
         );
     }
 

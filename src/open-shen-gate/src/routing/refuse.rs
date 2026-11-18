@@ -34,9 +34,13 @@ impl From<Retcode> for Refusal {
     }
 }
 
-/// Seconds, rounded down; a permanent ban (`u64::MAX`) saturates to `u32::MAX`.
+/// 2038-01-19, the last end a client reading the field as a signed `int` still sees right.
+const LAST_BAN_END_TIME: u32 = i32::MAX.unsigned_abs();
+
+/// Seconds, rounded down; a permanent ban (`u64::MAX`) saturates to `LAST_BAN_END_TIME`.
 fn ban_end_time(banned_until_ms: u64) -> u32 {
-    u32::try_from(banned_until_ms / 1000).unwrap_or(u32::MAX)
+    u32::try_from(banned_until_ms / 1000)
+        .map_or(LAST_BAN_END_TIME, |secs| secs.min(LAST_BAN_END_TIME))
 }
 
 /// A ban is `BLACK_UID`, anything else 12; the client has a prompt for both.
@@ -210,9 +214,11 @@ mod tests {
     fn a_ban_end_time_is_whole_seconds_and_a_permanent_ban_saturates() {
         assert_eq!(ban_end_time(0), 0);
         assert_eq!(ban_end_time(1_999), 1);
-        assert_eq!(ban_end_time(u64::from(u32::MAX) * 1000), u32::MAX);
-        assert_eq!(ban_end_time(u64::from(u32::MAX) * 1000 + 1000), u32::MAX);
-        assert_eq!(ban_end_time(u64::MAX), u32::MAX);
+        let last = i32::MAX.unsigned_abs();
+        assert_eq!(ban_end_time(u64::from(last) * 1000), last);
+        assert_eq!(ban_end_time(u64::from(last) * 1000 + 1000), last);
+        assert_eq!(ban_end_time(u64::from(u32::MAX) * 1000), last);
+        assert_eq!(ban_end_time(u64::MAX), last);
     }
 
     #[test]
