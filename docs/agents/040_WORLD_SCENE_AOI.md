@@ -686,7 +686,7 @@ spawn command to have entities to see):
 
 ## Tasks
 
-- [x] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
+- [ ] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
   file noted for 018.
 - [ ] `vision.rs`: tests, then levels, specs, `VisionTable`, `Visibility`.
 - [ ] `cell.rs`: tests, then `Cell`, `CellRect`, `cell_of`, `rect_diff`.
@@ -719,3 +719,8 @@ None.
   since `VisionLevel` is this plan's; each `VisionRow` has `grid_width_m` and `range_m`. The file is
   optional, so a pack without it loads it empty and `VisionTable::from_rows` refuses the world. The
   pack tool seeds the six rows above into `Server/VisionLevel.json`, keyed by `level`.
+- [11-18-2026] (11:57:58) 017 agent: `VisionRows::iter` walks every row in level-name order, so
+  the game seam can map each `level` through `VisionLevel::from_name` into
+  `VisionTable::from_rows` and refuse a name it does not know (a misspelt overlay row) instead of
+  only missing the real one later. The `VisionRows` task above is left for this plan's owner to
+  tick once `VisionTable` reads it.
