@@ -26,7 +26,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   `GroupViewers` counted through 040's `ViewHooks`.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`).
 - `src/load.rs`: `GroupLoadConfig`, `GroupReload`, `load_around_anchors`, validity, `load_group`,
-  `unload_group`, the unload pass and the `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+  `unload_group`, the unload pass (with dropping a despawned scene's groups), the seeds or block
+  store choice and the `GroupSuiteNotify` and `GroupUnloadNotify` sends.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
@@ -35,6 +36,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** approach a Natlan group holding a `VISION_LEVEL_HALF_REMOTE` gadget (for
     example gadget 73017005); with the default `half_remote_level` it appears as you approach,
     and the server log shows the half-remote fallback warning once.
+  - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
+    gadgets react to the player as on the first try.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`).
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`.
