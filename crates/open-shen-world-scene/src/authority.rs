@@ -43,17 +43,25 @@ pub fn refresh_authority(world: &mut World) {
         .collect();
     let mut changes: BTreeMap<Entity, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for (entity, rule, held, in_scene) in ruled {
-        let Some(wanted) = wanted_authority(world, entity, rule, held, in_scene.scene) else {
-            continue;
-        };
-        if held == Some(wanted) {
+        let wanted = wanted_authority(world, entity, rule, held, in_scene.scene);
+        if held == wanted {
             continue;
         }
-        world.entity_mut(entity).insert(Authority(wanted));
+        // Peer 0 announces nobody: official `refreshAuthority` with no candidate left.
+        let announced = match wanted {
+            Some(peer) => {
+                world.entity_mut(entity).insert(Authority(peer));
+                peer
+            }
+            None => {
+                world.entity_mut(entity).remove::<Authority>();
+                PeerId(0)
+            }
+        };
         changes
             .entry(in_scene.scene)
             .or_default()
-            .push((in_scene.id, entity, wanted));
+            .push((in_scene.id, entity, announced));
     }
     for (scene, mut changed) in changes {
         let players = players_in_scene(world, scene);
@@ -222,6 +230,49 @@ mod tests {
             harness.world.get::<Authority>(monster),
             Some(&Authority(PeerId(1)))
         );
+    }
+
+    #[test]
+    fn a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Gadget,
+            transform: Transform::default(),
+            authority: AuthorityRule::Owner(Uid(20)),
+            id: SpawnId::Allocate,
+        };
+        let vision = VisionContext {
+            kind: open_shen_proto::game::VisionType::MEET,
+            param: 0,
+        };
+        let gadget = spawn_entities(&mut harness.world, vec![(None, spec)], vision).unwrap()[0];
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        release_peer(&mut harness.world, guest);
+        harness
+            .world
+            .entity_mut(guest)
+            .remove::<crate::enter::ScenePresence>();
+        let third = harness.add_player(Uid(30));
+        harness.join(third, scene);
+        refresh_authority(&mut harness.world);
+
+        assert_eq!(harness.world.get::<Authority>(gadget), None);
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner, Uid(30)]));
+        let id = harness.world.get::<InScene>(gadget).unwrap().id.raw();
+        let cleared = sent[0]
+            .1
+            .authority_change_list
+            .iter()
+            .any(|change| (change.entity_id, change.authority_peer_id) == (id, 0));
+        assert!(cleared);
     }
 
     #[test]
