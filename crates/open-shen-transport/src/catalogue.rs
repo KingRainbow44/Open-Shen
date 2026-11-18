@@ -89,6 +89,9 @@ pub mod node {
 
     const NODE: ServiceKind = ServiceKind::Node;
 
+    /// Node's default `server_ttl_ms`; dispatch keeps a failed region's gate list this long too.
+    pub const DEFAULT_SERVER_TTL_MS: u64 = 15_000;
+
     pub const SERVER_REGISTER: Rpc<RegisterServerReq, RegisterServerRsp> =
         Rpc::new(NODE, "server.register");
     pub const SERVER_HEARTBEAT: Rpc<ServerHeartbeatReq, ServerHeartbeatRsp> =

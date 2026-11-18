@@ -24,8 +24,8 @@ the `Broker` handle and its hub and in-process backends.
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
-  `game::HOME_DROP`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject,
-  `server::PING`.
+  `game::HOME_DROP`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject and
+  `node::DEFAULT_SERVER_TTL_MS`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
