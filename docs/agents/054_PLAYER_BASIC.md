@@ -1216,3 +1216,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   rule 3) and its meaning is unknown; it may mark world level 9 as opt-in, in which case step 6
   would force it on players who reach the row. `ProfilePictureRow.unlock_param` has no unlock type
   until 018 names `FBFBNKHLFAO`.
+- [11-18-2026] (04:09:03) From 032 phase 1: `AuditRules` and `DailyRules` come from the game's
+  world preset; `SubmitAudit` is executed and `born_action` sends a `BornAudit` for 031's born
+  handler. The `AuditResult` handler still waits for 015's offline op types and 022's builder.

@@ -172,6 +172,7 @@ src/open-shen-game/src/seam/
   mod.rs        PLUGIN, register order
   routes.rs     cross-seam event subscriptions (mechanism 1), leaf rows `#[cfg]`-gated
   intents.rs    intent executors (mechanism 2), leaf rows `#[cfg]`-gated
+  audit.rs      the moderation callout: AuditCallout, the audit body, submit, born_action
   bridges.rs    bridge systems (mechanism 4)
   txn.rs        transact, Rejected (mechanism 5)
   facts.rs      fact cache writers (mechanism 6)
@@ -251,6 +252,9 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `SpeedKick { uid }` (039, only with `[game.world.speed_check] kick = true`): `defer` (030)
   closing the player's session with `CloseReason::CheckMoveSpeed` (13), which takes 031's
   disconnect path, as the official `disconnectSession(13)` after a speed check.
+- `WorldFullKick { uid }` (039, a player spawned while all four peers are held): `defer` (030)
+  into 031's `leave_world` with `LeaveReason::Kick(CloseReason::ServerKick)` (agent: the plain
+  server kick, since a full world has no reconnect to hold for).
 - `GameTimeChanged { owner, minutes }`, `GameHourPassed { owner, hour }` (039): `QuestFacts.
   game_minutes` writer for every player of the world.
 - `PlayerEnteredRegion { uid, scene_id, group_id, region_config_id, movement: RegionMove }`
@@ -441,9 +445,14 @@ Each item: intent, who pushes it, what the executor calls.
   MATCH_REASON_FAILED }` until 051 and 062 provide the plays; `RunDraftExec` (071) the same way.
 - `SubmitAudit { uid, kind, content, auto_pass_at }` (054): from a `defer`, an HTTPS `POST` of
   the JSON body 054 defines to `[game.audit] url` with `[game.audit] timeout_ms`, through
-  `RuntimeEnv::http`, off the world task. Nothing comes back into the world: the verdict arrives
-  later as 015's `AuditResult` offline op. A timeout, a transport error or a non-2xx status logs
-  `warn!` with the uid and kind (never the content) and counts
+  `RuntimeEnv::http`, off the world task. The body (`audit.rs`) is the official
+  `NicknameSignatureAuditData` printed with its proto field names: `aid` the account id, `region`
+  the broker's region, `entity_id` `<region>_<uid>`, `audit_field_list` the audited text with its
+  `auto_pass_time` in Unix seconds, `source_nickname`, `source_signature` and the other kind's
+  pending text, `aux_field_list` `uid`, `aid`, `region` and `lang` (agent: the official binary
+  names the first two aux rows through string constants not recovered). Nothing comes back into
+  the world: the verdict arrives later as 015's `AuditResult` offline op. A timeout, a transport
+  error or a non-2xx status logs `warn!` with the uid and kind (never the content) and counts
   `open_shen_game_audit_submit_failures_total{reason}` (`timeout`, `transport`, `status`); the
   text stays waiting until 054's auto pass.
 - `BornAudit { uid, nickname }` (054, returned by `basic::audit::born_audit` and sent by 031's
@@ -994,8 +1003,11 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_gcg_start_match_refused_by_check_can_match_never_calls_multi`,
   `a_card_game_match_team_formed_push_reaches_on_match_formed`,
   `add_home_exp_without_a_loaded_home_is_dropped`,
-  `a_failed_audit_post_is_counted_and_changes_nothing` (a local HTTP stub),
-  `a_born_audit_returns_the_reply_action_and_none_on_timeout` (a local HTTP stub),
+  `a_non_2xx_audit_reply_is_a_status_failure`,
+  `an_audit_post_past_its_timeout_is_a_timeout_failure`,
+  `an_unreachable_audit_service_is_a_transport_failure`, `a_born_audit_returns_the_reply_action`,
+  `a_born_audit_reply_without_an_action_is_none`, `a_born_audit_that_times_out_is_none` (in
+  `audit.rs`, a local HTTP stub), `the_nickname_body_carries_every_audit_data_field`,
   `start_match_copies_the_player_card_profile_into_match_player`,
   `a_gcg_confirm_timeout_removal_reaches_on_match_refused`,
   `the_calendar_push_hands_each_schedule_kind_to_its_owner`.
@@ -1119,3 +1131,42 @@ None.
   `WorldFullKick` to a kick; executors for `lock_game_time`, `lock_weather`, the quest scene
   ranges and the tag ops, and 054's `PauseChanged` to `set_paused`. The `SceneUnlockFacts` writer
   waits for the 017 rows.
+- [11-18-2026] (04:09:03) Phase 1 on `feat/game-seam`: every crossing whose two sides are on main.
+  Built: `open-shen-world-scene` and `open-shen-player-core` as workspace dependencies of the game
+  crate; `seam/mod.rs` (`PLUGIN` `game-seam`, which adds both core plugins before its own rows),
+  registered last by `main.rs` after world-scene, player-core and the login plugin; `routes.rs`
+  (`SpeedKick` to `CloseReason::CheckMoveSpeed` on the disconnect path, `WorldFullKick` to
+  `LeaveReason::Kick(ServerKick)`, `PlayerEvent` `PauseChanged` to `set_paused`); `intents.rs`
+  (`SubmitAudit`: the request built on the world task, the account from 031's locator and the
+  region from the broker in a `defer`, the `POST` on a task the worlds' shutdown token cancels);
+  `audit.rs` (`AuditCallout`, the body, `submit`, `born_action`, the failure counter); 030's
+  `preset.rs` (`WorldPreset` with `WorldSceneConfig` from `[game.world]`, `AuditRules` from
+  `[game.audit]`, `DailyRules` from `[game.daily]` with the 4 am reset kept, `AuditCallout`, and
+  `SceneLayouts` copied from every `Scene/<id>/scene<id>.lua` at pack load, only those scripts
+  compiled), `RuntimeEnv::preset` and `RuntimeEnv::http`. `StaminaRules` has no config section:
+  player-core fills it from the pack's const values in its own `init_world`. Agent picks: queue
+  keys stay 054's `nickname`, `signature`, `born_nickname` (official 3.4 uses `hk4e_nickname` and
+  `hk4e_signature`); the born body has empty current texts and `auto_pass_time` 0; a born reply
+  that is not JSON is `None` and not counted. Left as seams for phase 2, each needing a plan not
+  on main:
+  - 039's quest executors (`LockGameTime`, `LockWeather`, `SetGameTime`, `SetSceneTag`,
+    `ChangeLevelTag`, `SetWeatherArea`, `RegisterQuestSceneRange`, `UnregisterQuestSceneRange`):
+    the world calls exist, the intents are 059's `player_quest::intent`; `set_scene_tag`,
+    `change_level_tag` and `set_weather_area` are also not built in 039 yet.
+  - Routes: `LeftQuestSceneRange`, `GameTimeChanged`, `GameHourPassed` (058, 059);
+    `StaminaLimitChanged` (042); `EnteredScene`, `LeftScene`, `TransPointUnlocked`,
+    `SceneInitFinished` (041); the `SceneUnlockFacts` writer from 057's `SceneLocked`,
+    `SceneUnlocked`, `ForceChanged`; `ActiveTeamChanged` and `CurrentAvatarChanged` to
+    `FieldAvatars` (057).
+  - 054's intents: `TransferPlayer` with `map_dest` and `map_reason` (041 `begin_transfer`);
+    `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff` (042, 043);
+    `EnterDungeon` (050); `SendMail`, `SendOverflowMail` (065, 036). `RequestSave` is 031's
+    (`save_now`), not this plan's, and has no executor on main either.
+  - The `AuditResult` offline op handler: 015's `OfflineOp` proto, `OfflineOpKind` and
+    `OfflineOpHandler` and 022's `GameBuilder::offline_op` are not on main.
+  - `born_action` has no caller until 031's born handler and 054's `born.rs` exist.
+  - `PauseChanged` has no emitter until 054's `PlayerSetPauseReq` (waits on 057's `WorldFacts`).
+  - `InfoHooks::team_avatar` and `WorldAvatarView` (041, 056); `ActiveParentQuests` (040, 058);
+    `WorldFacts`, `FieldAvatars` and the scene, team and avatar handlers (041, 056, 057);
+    `ProcessResources` (no consumer yet); `crossings_for_missing_plugins_are_skipped` and
+    `seam_subscribers_run_after_same_side_subscribers` wait for the first gated crossing.
