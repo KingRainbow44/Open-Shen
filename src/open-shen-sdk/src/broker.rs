@@ -559,7 +559,8 @@ async fn supervise(
     let mut ended = Ok(());
     loop {
         tokio::select! {
-            Some(changed) = changes.recv() => publisher.publish(changed).await,
+            // Listeners first, so a change queued as the last one ends is left to the drain.
+            biased;
             joined = listeners.join_next() => {
                 let Some(joined) = joined else { break };
                 if let Err(error) = joined {
@@ -571,6 +572,7 @@ async fn supervise(
                     ended = Err(ListenerEnded);
                 }
             }
+            Some(changed) = changes.recv() => publisher.publish(changed).await,
         }
     }
     while let Ok(changed) = changes.try_recv() {
@@ -651,13 +653,18 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_bootstrap::ConfigDoc;
     use open_shen_crypto::CryptoError;
     use open_shen_data::{AccountRow, NewAccount, Store};
     use open_shen_transport::{BrokerConfig, Identity, InProcessBus, Scope, ServerId};
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
+    use tokio::time::timeout;
 
     use super::*;
+
+    const WAIT: Duration = Duration::from_secs(5);
 
     fn row(banned_until: Option<UnixMillis>) -> AccountRow {
         AccountRow {
@@ -744,10 +751,10 @@ mod tests {
         let shutdown = CancellationToken::new();
         shutdown.cancel();
         let publisher = Publisher::new(&server, accounts);
-        supervise(JoinSet::new(), changes, publisher, shutdown)
-            .await
-            .unwrap();
-        let notify = published.next().await.unwrap().message;
+        let supervised = supervise(JoinSet::new(), changes, publisher, shutdown);
+        timeout(WAIT, supervised).await.unwrap().unwrap();
+        let notify = timeout(WAIT, published.next()).await.unwrap();
+        let notify = notify.unwrap().message;
         assert_eq!(notify.change, proto::AccountChange::PERMISSIONS);
         assert_eq!(notify.account.unwrap().permissions, "command.*");
     }
