@@ -390,9 +390,19 @@ mod tests {
             created_at: UnixMillis(0),
         };
         env.login.locator.insert(Uid(10001), entry);
-        assert!(env.login.locator.remove_from(Uid(10001), old.id()).is_none());
+        assert!(
+            env.login
+                .locator
+                .remove_from(Uid(10001), old.id())
+                .is_none()
+        );
         assert!(env.login.locator.get(Uid(10001)).is_some());
-        assert!(env.login.locator.remove_from(Uid(10001), newer.id()).is_some());
+        assert!(
+            env.login
+                .locator
+                .remove_from(Uid(10001), newer.id())
+                .is_some()
+        );
         assert!(env.login.locator.is_empty());
         env.shutdown.cancel();
     }

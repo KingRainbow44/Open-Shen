@@ -471,9 +471,16 @@ mod tests {
         harness.start_login(7, 10001);
         harness.node.commit().await;
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
-        assert!(load.await.is_err(), "nothing loads before the old world has left");
+        assert!(
+            load.await.is_err(),
+            "nothing loads before the old world has left"
+        );
 
-        harness.env.login.locator.remove_from(Uid(10001), world.id());
+        harness
+            .env
+            .login
+            .locator
+            .remove_from(Uid(10001), world.id());
         let entry = SaveWaitEntry {
             epoch: NonZeroU64::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
