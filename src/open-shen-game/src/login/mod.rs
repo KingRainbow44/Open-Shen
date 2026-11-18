@@ -377,6 +377,13 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         node::publish_abort(env, opened.uid, epoch);
         return;
     }
+    let hotfix = hotfix_for(&open.client_version, &env.login.hotfix);
+    debug!(
+        "login of {} for client version {:?} has a hotfix entry: {}",
+        open.uid,
+        open.client_version,
+        hotfix.is_some()
+    );
     let (frames, received) = mpsc::channel(LOGIN_FRAMES);
     let attempt = Attempt {
         uid: opened.uid,
@@ -393,7 +400,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         env: env.clone(),
         session,
         opened,
-        hotfix: hotfix_for(&open.client_version, &env.login.hotfix),
+        hotfix,
         frames: received,
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),
