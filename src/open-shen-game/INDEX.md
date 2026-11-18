@@ -32,10 +32,14 @@ The game server: world tasks, login and save, offline operations.
   `stock_registry`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]` and `[game.daily]` as world
   resources, `SceneLayouts`, `VisionTable`), `vision_table` from the pack's vision overlay
-  (`VisionError` for an unknown level name), `scene_layouts` from the pack's scene meta scripts
-  (any broken one refuses the start), `require_main_scene` (no scene 3 layout refuses it too).
+  (the seed rows, with one warning, when it is missing or bad), `scene_layouts` from the pack's
+  scene meta scripts (any broken one refuses the start), `require_main_scene` (no scene 3 layout
+  refuses it too).
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and
     monsters ahead appear as they come in range (the vision table is preset).
+  - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts
+    with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise
+    still shows trees, chests and monsters as they come in range.
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
     the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
     back while it swims inside.

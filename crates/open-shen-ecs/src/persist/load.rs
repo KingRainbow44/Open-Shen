@@ -269,24 +269,25 @@ fn finish_root(
     // A part this session does not load may own the object, so it and its links survive the save.
     let part_not_loaded = !preserved.is_empty();
 
-    let mut gone = HashMap::new();
+    // Only the restart's pass gets here with a linked object; there is no second restart.
+    let gone: HashMap<Entity, Guid> = objects
+        .iter()
+        .filter(|(guid, _)| !claimed.contains(guid) && linked.contains_key(guid))
+        .map(|(guid, (entity, _))| (*entity, *guid))
+        .collect();
+    move_nested_to_root(world, root, &gone);
     for (guid, (entity, tag)) in objects {
         if claimed.contains(&guid) {
             continue;
         }
-        // Only the restart's pass gets here with a linked object; there is no second restart.
         match linked.get(&guid) {
-            Some(linker) => {
-                warn!(
-                    "{linker} links object {guid}, unclaimed after the restart, breaking the \
-                     claim rule; treating it as gone"
-                );
-                gone.insert(entity, guid);
-            }
+            Some(linker) => warn!(
+                "{linker} links object {guid}, unclaimed after the restart, breaking the claim \
+                 rule; treating it as gone"
+            ),
             None if part_not_loaded => {
-                warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
-                // A gone sibling's despawn may already have taken it with its `Children`.
                 if let Ok(mut object) = world.get_entity_mut(entity) {
+                    warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
                     object.insert(Disabled);
                 }
                 continue;
@@ -327,6 +328,30 @@ fn finish_root(
         members,
         outside: HashMap::new(),
     });
+}
+
+/// Objects a `load` parented under a gone one, at any depth, go back under the root.
+fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, Guid>) {
+    let mut nested = Vec::new();
+    let mut walk: Vec<Entity> = gone.keys().copied().collect();
+    while let Some(parent) = walk.pop() {
+        let Some(children) = world.get::<Children>(parent) else {
+            continue;
+        };
+        for &child in children.iter() {
+            if gone.contains_key(&child) {
+                continue;
+            }
+            if world.get::<ObjectGuid>(child).is_some() {
+                nested.push(child);
+            } else {
+                walk.push(child);
+            }
+        }
+    }
+    for child in nested {
+        world.entity_mut(child).insert(ChildOf(root));
+    }
 }
 
 /// Caches the blobs that loaded without migration; the rest are re-encoded next save.
@@ -661,9 +686,38 @@ mod tests {
     }
 
     #[test]
-    fn an_object_nested_under_a_gone_one_goes_with_it_while_a_part_is_not_loaded() {
+    fn an_object_nested_under_a_gone_one_moves_back_under_the_root_and_saves() {
         let mut world = world();
-        let registry = registry(&[GIFT, LINKS, NEST]);
+        let registry = registry(&[BAG, GIFT, LINKS, NEST]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(10, 100)])),
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+            ("test/nest", 1, links_bytes(&[10, 3])),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        let index = world.resource::<GuidIndex>();
+        assert!(index.get(guid(3)).is_none());
+        let nested = index.get(guid(10)).unwrap();
+        assert_eq!(world.get::<ChildOf>(nested).unwrap().parent(), player);
+        assert!(world.get::<Disabled>(nested).is_none());
+        assert_eq!(world.get::<Item>(nested), Some(&Item(100)));
+
+        mark_dirty(&mut world, player);
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/bag"].data,
+            bag_bytes(&[(10, 100)])
+        );
+    }
+
+    #[test]
+    fn an_object_nested_under_a_gone_one_stays_disabled_under_the_root_while_a_part_is_not_loaded()
+    {
+        let mut world = world();
+        let registry = registry(&[GIFT, LINKS, NEST, TINT]);
         let mut gift = links_bytes(&[7]);
         gift.extend(links_bytes(&[3]));
         // Thirty children, so a random finish order almost always reaches one after 3.
@@ -672,11 +726,51 @@ mod tests {
             ("test/gift", 1, gift),
             ("test/links", 1, links_bytes(&[3])),
             ("test/nest", 1, nest),
+            ("test/tint", 1, bag_bytes(&[(10, 4)])),
             ("newer-crate/unknown", 1, b"opaque".to_vec()),
         ]);
-        restore(&mut world, &registry, &saved).unwrap();
+        let player = restore(&mut world, &registry, &saved).unwrap();
         let index = world.resource::<GuidIndex>();
-        assert!((3..40).all(|seq| index.get(guid(seq)).is_none()));
+        assert!(index.get(guid(3)).is_none());
+        let nested: Vec<_> = (10..40).map(|seq| index.get(guid(seq)).unwrap()).collect();
+        for entity in &nested {
+            assert_eq!(world.get::<ChildOf>(*entity).unwrap().parent(), player);
+            assert!(world.get::<Disabled>(*entity).is_some());
+        }
+
+        mark_dirty(&mut world, player);
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/tint"].data,
+            bag_bytes(&[(10, 4)])
+        );
+    }
+
+    #[test]
+    fn an_object_under_a_gone_ones_non_object_child_moves_back_under_the_root() {
+        let mut world = world();
+        let registry = registry(&[BAG, DEEP_NEST, GIFT, LINKS]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(10, 100)])),
+            ("test/deep-nest", 1, links_bytes(&[10, 3])),
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        let index = world.resource::<GuidIndex>();
+        assert!(index.get(guid(3)).is_none());
+        let nested = index.get(guid(10)).unwrap();
+        assert_eq!(world.get::<ChildOf>(nested).unwrap().parent(), player);
+        assert_eq!(world.get::<Item>(nested), Some(&Item(100)));
+
+        mark_dirty(&mut world, player);
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/bag"].data,
+            bag_bytes(&[(10, 100)])
+        );
     }
 
     #[test]

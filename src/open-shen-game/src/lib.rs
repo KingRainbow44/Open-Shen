@@ -27,7 +27,7 @@ use tracing::{Instrument, error, info, info_span, warn};
 pub use config::{GameConfig, GameSections, load_config};
 
 use login::LoginService;
-use preset::{NoMainSceneLayout, SceneScriptError, VisionError, WorldPreset};
+use preset::{NoMainSceneLayout, SceneScriptError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::queue::SaveQueue;
 
@@ -49,8 +49,6 @@ pub enum GameError {
     Broker(#[from] BrokerError),
     #[error("http client: {0}")]
     Http(#[from] reqwest::Error),
-    #[error("resources: {0}")]
-    Vision(#[from] VisionError),
     #[error("resources: {0}")]
     MainScene(#[from] NoMainSceneLayout),
     #[error("resources: {0}")]
@@ -194,7 +192,7 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
     }
 }
 
-/// A bad vision overlay or scene meta script refuses the start, as the official server does.
+/// A bad scene meta script refuses the start, as the official server does.
 async fn load_pack(
     resources: ResourcesConfig,
     limits: VmLimits,
@@ -202,7 +200,7 @@ async fn load_pack(
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &Area::ALL)?;
-        let vision = preset::vision_table(&data.scene().vision)?;
+        let vision = preset::vision_table(&data.scene().vision);
         let layouts = preset::scene_layouts(pack.read_scene_meta_scripts()?, limits)?;
         preset::require_main_scene(&layouts)?;
         Ok((Arc::new(data), layouts, vision))

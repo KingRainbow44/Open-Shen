@@ -112,6 +112,13 @@ pub const NEST: PersistEntry = PersistEntry {
     load: load_nest,
 };
 
+/// Like `NEST`, with a non-object entity between each child and its parent.
+pub const DEEP_NEST: PersistEntry = PersistEntry {
+    tag: "test/deep-nest",
+    load: load_deep_nest,
+    ..NEST
+};
+
 /// How many `Members` hold an `Item`, 4 bytes little-endian; loads nothing.
 pub const CROWD: PersistEntry = PersistEntry {
     tag: "test/crowd",
@@ -380,6 +387,22 @@ fn load_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let child = cx.object(Guid(u64::from_le_bytes(*child)))?;
         let parent = cx.object(Guid(u64::from_le_bytes(*parent)))?;
         cx.world().entity_mut(child).insert(ChildOf(parent));
+    }
+    Ok(())
+}
+
+fn load_deep_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let (guids, []) = bytes.as_chunks::<8>() else {
+        return Err(PartError::Invalid("guids are 8 bytes each"));
+    };
+    let (pairs, []) = guids.as_chunks::<2>() else {
+        return Err(PartError::Invalid("a nest is guid pairs"));
+    };
+    for [child, parent] in pairs {
+        let child = cx.object(Guid(u64::from_le_bytes(*child)))?;
+        let parent = cx.object(Guid(u64::from_le_bytes(*parent)))?;
+        let helper = cx.world().spawn(ChildOf(parent)).id();
+        cx.world().entity_mut(child).insert(ChildOf(helper));
     }
     Ok(())
 }

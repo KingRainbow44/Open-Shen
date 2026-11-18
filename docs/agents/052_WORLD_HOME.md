@@ -62,9 +62,7 @@ unlocks; the home blob row and save transport (015, 029, 031).
   `despawn_scene`, `despawn_entities`, `players_in_scene`, events `EnteredScene`, `LeftScene`.
 - 041_WORLD_SCENE_ENTER: `begin_transfer` with `TransferDest::{Pos, Born}`.
 - 046_WORLD_GROUP: `register_dynamic_group(world, owner, scene_id, group, None)`,
-  `unregister_dynamic_group(world, owner, scene_id, group)`, `GroupSeeds`, `snapshot_groups(&mut
-  World, scene) -> Result<GroupSeeds, GroupError>`, `load_instance_groups(&mut World, scene,
-  &GroupSeeds)`.
+  `unregister_dynamic_group(world, owner, scene_id, group)`.
 - 048 and 049 world-gadget: `spawn_gadget`, `spawn_monster`, `spawn_npc` (each `->
   Result<Entity, SpawnError>`), event `Gathered { uid, gadget: Entity, gadget_id, group_id,
   config_id, item }`.
@@ -197,7 +195,6 @@ pub struct ModuleState {
     pub module_id: u32,
     pub room_scene: SceneId,                       // the chosen interior
     pub scenes: BTreeMap<SceneId, SceneArrangement>,
-    pub groups: BTreeMap<SceneId, GroupSeeds>,     // group state per home scene
 }
 
 #[derive(Component)]   // on the root while scenes are live
@@ -212,10 +209,10 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
 - A module's state is created from `BinOutput/HomeworldDefaultSave/scene<id>_home_config.json`
   for its exterior and default room the first time it is used.
 - Only the current module's two scenes are live entities; the others are data. The exterior and
-  room are spawned on restore when `current` is set, groups loaded from `groups`.
-- `change_module` (owner only, no visitors, `HOME_HAS_GUEST`): snapshot groups of the live
-  scenes, despawn them, spawn the new module's scenes, transfer the owner to the new exterior's
-  born point. Whether the module is unlocked is 075's fact, read from `HomeUnlocks`.
+  room are spawned on restore when `current` is set; their groups start fresh (`groups.rs`).
+- `change_module` (owner only, no visitors, `HOME_HAS_GUEST`): despawn the live scenes, spawn
+  the new module's scenes, transfer the owner to the new exterior's born point. Whether the
+  module is unlocked is 075's fact, read from `HomeUnlocks`.
 - `HomeSceneJumpReq { is_enter_room_scene }`: transfer the player between exterior and room
   (to the main house door or the room born point). `HomeTransferReq { guid, .. }`: transfer to a
   teleport furniture by guid, the main house or the safe point.
@@ -370,9 +367,10 @@ diffing is not worth the code).
 A home scene's groups come from its block scripts (as in any scene) plus dynamic groups named by
 deployed furniture: gallery furniture (`groupFurnitureId` in `GalleryExcelConfigData`) and
 furniture whose row names a group. On arrangement apply the set is diffed and
-`register_dynamic_group` / `unregister_dynamic_group` run for the change. Group state persists in
-`ModuleState.groups` (the official `SceneBin` inside `HomeSceneBin`), saved with the home, not in
-the owner's block blobs.
+`register_dynamic_group` / `unregister_dynamic_group` run for the change. Group state is not
+saved, as official (human): the home scenes' `saveGroupToBin` is a no-op, so the `SceneBin` inside
+`HomeSceneBin` never carries group state, and a home group starts fresh each time its scene loads.
+Nothing goes into the owner's block blobs either.
 
 ### Plants (`plant.rs`)
 
@@ -613,7 +611,7 @@ schema 1, payload messages in
 | Tag | Component | Payload outline |
 |---|---|---|
 | `world-home/basic` | `HomeLevel`, `HomeClock`, `HomeOwnerCard` | level, exp, home time, total, name, enter option |
-| `world-home/scene` | `HomeModules` | current module; per module: room, layout, seeds |
+| `world-home/scene` | `HomeModules` | current module; per module: room, layout |
 | `world-home/plant` | `HomeFields` | per field: module, scene, guid, furniture, sub fields |
 | `world-home/fish` | `HomeFish` | per module: ponds and scene points with fish ids |
 | `world-home/custom-furniture` | `HomeCustomFurniture` | per scene: guid, furniture, nodes |
@@ -747,8 +745,7 @@ Unit tests:
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
 - `persist.rs`: `every_home_tag_round_trips`, `a_first_visit_creates_the_default_arrangement`.
-- `module.rs`: `changing_module_keeps_the_old_modules_group_state`,
-  `changing_to_a_module_missing_from_home_unlocks_is_refused`.
+- `module.rs`: `changing_to_a_module_missing_from_home_unlocks_is_refused`.
 - `visitors.rs` (world test): `visitors_stay_when_the_owner_logs_out`,
   `the_owner_leaving_ends_edit_mode_and_saves`.
 
@@ -858,3 +855,14 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (18:10:26) Human answer: no home group persistence, as official. `ModuleState`
+  loses `groups`, `change_module` no longer snapshots groups, and 046's `GroupSeeds`,
+  `snapshot_groups` and `load_instance_groups` are no longer dependencies; doc only, this crate
+  has no code yet. 046's world-group code still saves a home scene's groups into seeds when a
+  caller attaches them (`load_instance_groups`); left as is, reported.
+- [11-18-2026] (18:27:35) Review fixes: the `world-home/scene` payload drops the per module
+  seeds, and the groups text says the `SceneBin` in `HomeSceneBin` never carries group state
+  because the home `saveGroupToBin` is a no-op.
