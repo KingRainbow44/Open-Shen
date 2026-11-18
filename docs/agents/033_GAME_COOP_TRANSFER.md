@@ -845,3 +845,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   that picks the home is a buildable task.
 - [11-17-2026] (23:53:49) Follow-up: the re-announce sends this plan's `HomeClaim` struct as
   028's `AnnouncedHomeBody { owner_uid, home_epoch }`; it is not 028's `HomeClaim` enum.
+- [11-18-2026] (04:00:54) From 041 (world-scene enter): subscribe to
+  `events::CrossWorldTransfer { uid, dest: CrossWorldDest, reason }` and call
+  `enter::begin_arrival(world, player, Arrival { dest, reason })` in the target world after
+  `restore_player`; `is_entering`, `in_own_main_world`, `in_dungeon`, `jump_in_place` and
+  `set_return_location` are in `enter`. The co-op team resize on a player count change is not
+  built yet (not M1).

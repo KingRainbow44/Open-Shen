@@ -1225,3 +1225,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `login_frames_hold_the_gate_s_whole_parked_burst`. Open: a commit node never answers within the
   login timeout is aborted, but node may have committed it; that entry then stays `Online` here
   until the next login or a node restart's re-announce settles it.
+- [11-18-2026] (04:00:54) From 041 (world-scene enter): call
+  `open_shen_world_scene::enter::begin_login_enter(world, player, LoginEnter { kind, first_enter })`
+  with `LoginEnterKind::{Fresh, Relogin}` and `FirstEnter::{Yes, No}` mapped from `LoginKind`;
+  `LoginKind::Transfer` becomes `begin_arrival(world, player, Arrival { dest, reason })`. The
+  login needs `SceneLayouts` for scene 3 (a fresh account resumes at its born point) and an
+  `ActiveTeam` on the player before `EnterSceneReadyReq`.

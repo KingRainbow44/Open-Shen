@@ -1119,3 +1119,11 @@ None.
   `WorldFullKick` to a kick; executors for `lock_game_time`, `lock_weather`, the quest scene
   ranges and the tag ops, and 054's `PauseChanged` to `set_paused`. The `SceneUnlockFacts` writer
   waits for the 017 rows.
+- [11-18-2026] (04:00:54) From 041 (world-scene enter): final names are `enter::can_transfer`,
+  `begin_transfer(world, player, TransferDest, TransferReason) -> Result<TransferStart, Retcode>`,
+  `can_change_team`, `can_change_equip`, `check_point_reach`, `announce_point_unlock`, and events
+  `EnteredScene`, `LeftScene`, `TransferFinished`, `TransPointUnlocked`, `CrossWorldTransfer`,
+  `SceneInitFinished`, `SceneEnterDone`, `AvatarSwitched`, `SceneTeamChanged` in `events`. The
+  four enter-scene handlers and `leave_world` on `PlayerPhase::Leaving` are registered by the
+  crate. Preset `aoi::VisionTable::from_rows` from the vision overlay once 017 and 018 add it;
+  without it no ranged entity is ever seen.
