@@ -86,12 +86,13 @@ pub fn gather_row_for(
     gathers.iter().find(|row| row.gadget_id == gadget)
 }
 
+/// Official `GatherComp::interactCheck` answers -1, `FAIL`, to a forbidden guest.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
     let forbid_guest = world
         .get::<Gather>(gadget)
         .is_some_and(|gather| gather.forbid_guest);
     if forbid_guest && is_guest(world, uid) {
-        return Err(Retcode::GADGET_NOT_GATHERABLE);
+        return Err(Retcode::FAIL);
     }
     Ok(())
 }
@@ -272,10 +273,7 @@ mod tests {
         harness.add_guest();
         let scene = harness.world.get::<InScene>(flower).unwrap().scene;
         harness.enter(GUEST, scene, AT);
-        assert_eq!(
-            pick(&mut harness, GUEST, flower),
-            Err(Retcode::GADGET_NOT_GATHERABLE)
-        );
+        assert_eq!(pick(&mut harness, GUEST, flower), Err(Retcode::FAIL));
         assert_eq!(pick(&mut harness, OWNER, flower), Ok(()));
     }
 
