@@ -430,7 +430,7 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     Ok(())
 }
 
-/// No 7.2 command id: the 7.2 version dump has only the response.
+/// The 7.2 request's command id is unrecovered; the 7.2 version dump has only the response.
 fn on_set_head_image(
     world: &mut World,
     ctx: &HandlerCtx,

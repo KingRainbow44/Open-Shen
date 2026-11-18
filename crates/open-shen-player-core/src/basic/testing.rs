@@ -49,7 +49,7 @@ const EVENT_LOG: Plugin = Plugin {
 };
 
 /// The two travelers the born screen offers, plus one avatar that is not a traveler.
-// Not needless: 017 rows gain fields on other branches.
+// Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
 fn test_pack() -> ResourcePack {
     let grow = |prop_type, grow_curve: &str| PropGrowCurve {
