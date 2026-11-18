@@ -668,25 +668,18 @@ mod tests {
     fn lowering_a_max_lowers_its_current() {
         let mut harness = Harness::spawned();
         let player = harness.player;
+        let current = PlayerProp::CurPersistDiveStamina;
+        assert_eq!(prop(&harness.world, player, current), 12_000);
+
         set_prop(
             &mut harness.world,
             player,
             PlayerProp::MaxDiveStamina,
             6_000,
         );
-        set_prop(
-            &mut harness.world,
-            player,
-            PlayerProp::CurPersistDiveStamina,
-            9_000,
-        );
-
-        let world = &harness.world;
-        assert_eq!(prop(world, player, PlayerProp::MaxDiveStamina), 6_000);
-        assert_eq!(
-            prop(world, player, PlayerProp::CurPersistDiveStamina),
-            6_000
-        );
+        assert_eq!(prop(&harness.world, player, current), 6_000);
+        set_prop(&mut harness.world, player, current, 9_000);
+        assert_eq!(prop(&harness.world, player, current), 6_000);
     }
 
     #[test]
