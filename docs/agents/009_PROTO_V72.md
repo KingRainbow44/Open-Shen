@@ -183,10 +183,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
      dump has them only obfuscated, so the AstaPS names go into `names.toml` as Open Shen names
      with the obfuscated 7.2 names and AstaPS as evidence.
    Known for M8 and later, added when that plan starts:
-   - 069_FEATURE_EXPLORATION (`tribal`): the tribe info request and its response, the tribe data
-     notify, the tribe level-up notify, and the level, explore and parent quest reward requests
-     with their responses. The 7.2 schema names none of them, only their retcodes
-     (`TRIBAL_REPUTATION_*`, 7115 to 7119, 7201, 7202, 7210, and
+   - 069_FEATURE_EXPLORATION (`tribal`): the tribe info and data notify, the level-up notify,
+     and the three claim requests (level, explore, parent quest). The 7.2 schema names none of
+     them, only their retcodes (`TRIBAL_REPUTATION_*`, 7115 to 7119, 7201, 7202, 7210, and
      `CITY_REPUTATION_NOT_OPEN_TRIBAL`, 7203), so names, cmd ids and fields are recovered from
      the 7.2 client (069's recovery task) and enter base under Open Shen names in `names.toml`.
 10. **Emit** `v72/proto/<base file>.proto` for every base file with counterparts:
@@ -707,3 +706,4 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   values from AstaPS, the four overridden enter scene fields no longer among them.
 - [11-17-2026] (22:01:52) 069 knock-on: the "Base gaps" step lists the tribal reputation
   messages 069 needs at M8 and later, unnamed in the 7.2 schema and recovered from the client.
+- [11-17-2026] (22:14:11) Review fix: the tribal message list now uses 069's own wording.
