@@ -368,7 +368,7 @@ impl Default for CoopSection {
 #[serde(deny_unknown_fields)]
 pub struct UnbuiltSection {}
 
-/// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks `tick_hz` in 1..=60.
+/// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks the runtime's limits.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     let game: GameSections = doc.section("game")?;
     let runtime = &game.runtime;
@@ -378,11 +378,15 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             format!("{} is outside 1..=60", runtime.tick_hz),
         ));
     }
-    if runtime.inbox_capacity == 0 {
-        return Err(invalid_runtime(
-            "inbox_capacity",
-            "must be at least 1".into(),
-        ));
+    let at_least_one = [
+        ("inbox_capacity", runtime.inbox_capacity as u64),
+        ("idle_unload_ms", runtime.idle_unload_ms),
+        ("panic_limit", u64::from(runtime.panic_limit)),
+        ("max_signals", u64::from(runtime.max_signals)),
+        ("max_rounds", u64::from(runtime.max_rounds)),
+    ];
+    if let Some((key, _)) = at_least_one.into_iter().find(|&(_, value)| value == 0) {
+        return Err(invalid_runtime(key, "must be at least 1".into()));
     }
     let resources = doc.section("resources")?;
     Ok(GameConfig { game, resources })
@@ -466,6 +470,17 @@ mod tests {
             ),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_zero_unload_delay_panic_limit_or_settle_limit_is_a_config_error() {
+        for key in ["idle_unload_ms", "panic_limit", "max_signals", "max_rounds"] {
+            let error = load(&format!("[game.runtime]\n{key} = 0\n")).unwrap_err();
+            assert!(
+                matches!(error, ConfigError::Invalid { key: found, .. } if found == key),
+                "{error}"
+            );
+        }
     }
 
     #[test]
