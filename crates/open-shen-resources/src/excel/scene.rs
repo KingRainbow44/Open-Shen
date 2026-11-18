@@ -28,11 +28,14 @@ pub struct WorldAreaRow {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum WorldAreaType {
+    /// No `areaType` on the row; the dump has no string for it.
+    #[default]
+    #[serde(skip)]
+    None,
     #[serde(rename = "LEVEL_1")]
     Level1,
     #[serde(rename = "LEVEL_2")]
     Level2,
-    #[default]
     #[serde(other)]
     Unknown,
 }

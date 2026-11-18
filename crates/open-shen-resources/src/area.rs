@@ -427,8 +427,9 @@ mod tests {
             warn_unknown(SCENE_EXCEL, &scenes, SCENE_UNKNOWN),
             [("type", 1)]
         );
-        let world_areas: Vec<WorldAreaRow> =
-            parse(r#"[{"id": 1, "areaType": "LEVEL_3"}, {"id": 2, "areaType": "LEVEL_1"}]"#);
+        let world_areas: Vec<WorldAreaRow> = parse(
+            r#"[{"id": 1, "areaType": "LEVEL_3"}, {"id": 2, "areaType": "LEVEL_1"}, {"id": 3}]"#,
+        );
         assert_eq!(
             warn_unknown(WORLD_AREA_EXCEL, &world_areas, WORLD_AREA_UNKNOWN),
             [("areaType", 1)]
