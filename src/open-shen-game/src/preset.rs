@@ -13,6 +13,7 @@ use open_shen_types::SceneId;
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
+use tracing::warn;
 
 use crate::config::{AuditSection, DailySection, GameSections, WorldSection};
 use crate::seam::audit::AuditCallout;
@@ -22,7 +23,7 @@ use crate::seam::audit::AuditCallout;
 pub struct WorldPreset {
     scene: WorldSceneConfig,
     layouts: SceneLayouts,
-    /// `None` only in tests; a server refuses to start without one.
+    /// `None` only in tests; a server falls back to the seed table.
     vision: Option<VisionTable>,
     audit: AuditRules,
     daily: DailyRules,
@@ -91,15 +92,45 @@ fn daily_rules(section: DailySection) -> DailyRules {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum VisionError {
+enum VisionError {
     #[error("vision overlay row names unknown level {0:?}")]
     UnknownLevel(String),
     #[error("vision overlay: {0}")]
     Table(#[from] AoiError),
 }
 
+/// 040's seed rows, fan-made; used whole when the pack's overlay is missing or bad.
+const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
+    (VisionLevel::Normal, vision_spec(20, 80)),
+    (VisionLevel::LittleRemote, vision_spec(40, 16)),
+    (VisionLevel::Remote, vision_spec(250, 1000)),
+    (VisionLevel::Super, vision_spec(1000, 4000)),
+    (VisionLevel::Nearby, vision_spec(20, 40)),
+    (VisionLevel::SuperNearby, vision_spec(20, 20)),
+];
+
+const fn vision_spec(grid_width_m: u32, range_m: u32) -> VisionSpec {
+    VisionSpec {
+        grid_width_m,
+        range_m,
+    }
+}
+
+/// The pack's overlay, or the seed with one `warn!` when it is missing or bad.
+pub fn vision_table(rows: &VisionRows) -> VisionTable {
+    if rows.is_empty() {
+        warn!("the pack has no Server/VisionLevel.json; starting with the seed vision table");
+    } else {
+        match overlay_table(rows) {
+            Ok(table) => return table,
+            Err(error) => warn!("{error}; starting with the seed vision table"),
+        }
+    }
+    VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0")
+}
+
 /// Every overlay row by its level name; a misspelt name is refused, not left to go missing.
-pub fn vision_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
+fn overlay_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
     let mut specs = Vec::with_capacity(rows.len());
     for row in rows.iter() {
         let level = VisionLevel::from_name(&row.level)
@@ -225,7 +256,7 @@ mod tests {
     }
 
     fn seed_table() -> VisionTable {
-        vision_table(&overlay(seed_rows())).unwrap()
+        overlay_table(&overlay(seed_rows())).unwrap()
     }
 
     fn resource<R: Resource + Clone>(preset: &WorldPreset) -> R {
@@ -279,17 +310,34 @@ mod tests {
             grid_width_m: 20,
             range_m: 80,
         });
-        let error = vision_table(&overlay(rows)).unwrap_err();
+        let error = overlay_table(&overlay(rows)).unwrap_err();
         assert!(matches!(error, VisionError::UnknownLevel(name) if name == "VISION_LEVEL_NORMALL"));
     }
 
     #[test]
-    fn an_empty_vision_overlay_refuses_the_table() {
-        let error = vision_table(&VisionRows::default()).unwrap_err();
-        assert!(matches!(
-            error,
-            VisionError::Table(AoiError::MissingVision(_))
-        ));
+    fn a_pack_without_a_vision_overlay_starts_with_the_seed_table() {
+        assert_eq!(vision_table(&VisionRows::default()), seed_table());
+    }
+
+    #[test]
+    fn a_bad_vision_overlay_starts_with_the_seed_table() {
+        let mut misspelt = seed_rows();
+        misspelt[0].level = "VISION_LEVEL_NORMALL".to_owned();
+        let mut zero_width = seed_rows();
+        zero_width[2].grid_width_m = 0;
+        let mut short = seed_rows();
+        short.pop();
+        for rows in [misspelt, zero_width, short] {
+            assert_eq!(vision_table(&overlay(rows)), seed_table());
+        }
+    }
+
+    #[test]
+    fn a_good_vision_overlay_is_taken_over_the_seed() {
+        let mut rows = seed_rows();
+        rows[0].range_m = 120;
+        let table = vision_table(&overlay(rows));
+        assert_eq!(table.get(VisionLevel::Normal).range_m, 120);
     }
 
     #[test]
