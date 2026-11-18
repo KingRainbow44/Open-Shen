@@ -113,7 +113,6 @@ src/open-shen-dispatch/src/
   http.rs         routes
 crates/open-shen-transport/src/ticket.rs     GateTicket, TicketError
 crates/open-shen-transport/src/settings.rs   StopServerWindow, maintenance_key
-crates/open-shen-transport/proto/dispatch.proto   GateHeartbeatNotify, no longer read (below)
 ```
 
 ### Config
@@ -284,8 +283,8 @@ impl ClientVersion {
 Node owns gate liveness and load (human, open question 6): every gate registers with its
 region's node and heartbeats `ServerHeartbeatReq { load, max_load, status }` (027, 028), and node
 drops a gate silent past its `server_ttl_ms`. Dispatch reads node's list and keeps no expiry of
-its own. `GateHeartbeatNotify`, `G.dispatch.gate.heartbeat` and `GateState` are no longer read;
-removing them from `open-shen-transport` and the gate's sender from 027 belongs to those plans.
+its own. `GateHeartbeatNotify`, `G.dispatch.gate.heartbeat` and `GateState` are gone from
+`open-shen-transport`, and the gate sends dispatch nothing (027).
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -814,8 +813,8 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   (open question 5, human), tests first.
 - [x] Gates from node's `R.node.server.list` in place of `GateHeartbeatNotify` and the table's
   expiry (open question 6, human), tests first.
-- [ ] Tell the transport and `027_GATE_ROUTING` owners that `GateHeartbeatNotify`,
-  `G.dispatch.gate.heartbeat` and the gate's sender can go (so far only in the run report).
+- [x] `GateHeartbeatNotify`, `G.dispatch.gate.heartbeat` and the gate's sender are removed from
+  `open-shen-transport` and `027_GATE_ROUTING`.
 
 ## Open questions
 
@@ -931,3 +930,6 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
     dispatch one `async fn start`, and the maintenance subscription it is planned to start awaits
     the broker.
   - Noted: a stale `online` may let a burst exceed the cap (accepted, human).
+- [11-17-2026] (22:04:32) Post-merge cleanup: `GateHeartbeatNotify`, `GateState`,
+  `proto/dispatch.proto` and `G.dispatch.gate.heartbeat`'s constant are removed from
+  `open-shen-transport`, and 027 no longer names the heartbeat period its dispatch sender used.

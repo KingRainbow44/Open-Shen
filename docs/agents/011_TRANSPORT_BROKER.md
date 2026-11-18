@@ -41,7 +41,7 @@ Left to other plans:
   Every internal message implements `Message`, which is what the typed helpers bound on.
 - `010_INTERNAL_MESSAGES`. Assumed: internal protos compiled by this crate's `build.rs` into a
   module `open_shen_transport::proto`, one file per service (`envelope.proto`, `node.proto`,
-  `tunnel.proto`, `sdk.proto`, `dispatch.proto`, `gate.proto`, `dbgate.proto`, `game.proto`,
+  `tunnel.proto`, `sdk.proto`, `gate.proto`, `dbgate.proto`, `game.proto`,
   `multi.proto`), plus 010's shared internal package for shapes several services use
   (`open-shen-common`, `open_shen/common.proto`), which this crate depends on. Field numbers of
   every internal message are pinned by 010's checked-in lock file and its test.
@@ -1119,3 +1119,6 @@ None.
   `open-shen-transport` are left for the transport owner to remove.
 - [11-17-2026] (21:59:05) Post-merge cleanup: 038's `nats.conf` sets `max_payload: 10MB` and the
   `open-shen-data` blob comment says 10 MiB, so nothing still names the old 8 MiB cap.
+- [11-17-2026] (22:04:32) Post-merge cleanup: `GateHeartbeatNotify`, `GateState`,
+  `proto/dispatch.proto` and `catalogue::dispatch::GATE_HEARTBEAT` are removed and the lock
+  reblessed; the catalogue keeps `G.dispatch.gate.heartbeat` as a retired line.

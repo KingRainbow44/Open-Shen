@@ -86,7 +86,6 @@ deleted account or player is refused.
 - 025_DISPATCH: reads this gate's `kcp` endpoint, load and state from node's
   `R.node.server.list`; the gate sends dispatch nothing (`GateHeartbeatNotify` is retired, human
   answer 025#6). Dispatch derives the region's key itself with `Ec2b::for_region` (004).
-- 012_TRANSPORT_BACKENDS: `[broker] heartbeat_interval_ms`, the heartbeat period.
 - Assumed, not yet stated by their owners:
   - 030, 031, 033: the game forgets a session when it sends `SessionTransfer`, so a later
     `SessionOpen` for the same session id on the same tunnel is legal; a transfer login is
