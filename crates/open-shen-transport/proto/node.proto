@@ -178,6 +178,7 @@ enum PlayerPresence {
   PLAYER_PRESENCE_ONLINE = 1;
   PLAYER_PRESENCE_SAVE_WAIT = 2;
   PLAYER_PRESENCE_OFFLINE = 3;
+  PLAYER_PRESENCE_PENDING = 4; // login granted, not yet committed by the game
 }
 
 message PlayerStatus {
