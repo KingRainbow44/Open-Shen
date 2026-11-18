@@ -1,0 +1,12 @@
+# Patterns are anchored at the context root: `/keys` leaves `resources/keys/` in the image.
+target/
+**/.git
+.idea/
+.vscode/
+docs/
+AGENTS.local.md
+data/
+pack/
+**/*.db
+**/*.db-*
+/keys

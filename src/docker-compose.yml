@@ -1,0 +1,21 @@
+name: open-shen-solo
+
+services:
+    open-shen:
+        build: { context: .., dockerfile: resources/Dockerfile }
+        image: open-shen:local
+        command: ["open-shen"]
+        ports: ["8080:8080", "22102:22102/udp"]
+        volumes:
+            - ../resources/open-shen.example.toml:/etc/open-shen/open-shen.toml:ro
+            - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
+            - data:/data
+        environment:
+            OPEN_SHEN__RESOURCES__PATH: /pack
+            OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP:-127.0.0.1}
+            OPEN_SHEN__SDK__DATABASE__URL: sqlite:///data/accounts.db
+            OPEN_SHEN__DBGATE__DATABASE__URL: sqlite:///data/region-dev.db
+        stop_grace_period: 100s
+
+volumes:
+    data: {}

@@ -918,10 +918,11 @@ Behaviour (agent where not named by the human):
    one process can give every kind id 1.
 4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
 5. Stages start in ascending order. Before the next stage starts, each server of the current one
-   must answer its own `server.ping` (in process, 5 s timeout, else exit 1). A server that ends
-   while its stage starts stops the start at once with its own error, not the ping timeout. The
-   probe's requests run under a no-op metrics recorder, so the unanswered pings of a starting
-   server never reach `/metrics`. A signal during the start starts no further stage.
+   must answer its own `server.ping` (in process, else exit 1) within 5 s, or 60 s in the game's
+   `World` stage, whose ping waits on the pack load (assumed). A server that ends while its stage
+   starts stops the start at once with its own error, not the ping timeout. The probe's requests
+   run under a no-op metrics recorder, so the unanswered pings of a starting server never reach
+   `/metrics`. A signal during the start starts no further stage.
 6. The game's stdin console (`034_GAME_COMMANDS`) is attached to the process's stdin.
    `--health` prints one line and exits 2: no other process can reach the in-process broker
    (038). The folder of every sdk and dbgate SQLite file URL is created first, since SQLite
@@ -1073,6 +1074,7 @@ Unit tests in `open-shen` (`stages.rs` on paused time):
 - Start order on paused time with fake servers on one `InProcessBus`:
   `stages_start_in_order_each_once_the_last_answers_its_ping`,
   `a_server_silent_past_the_deadline_stops_the_start`,
+  `the_world_stage_waits_a_minute_for_the_games_ping`, `a_game_silent_for_a_minute_stops_the_start`,
   `a_server_that_ends_while_its_stage_starts_stops_the_start_at_once`,
   `a_shutdown_during_the_start_starts_no_later_stage`,
   `a_global_server_counts_as_ready_without_a_ping`, `unanswered_start_pings_record_no_metrics`
@@ -1175,6 +1177,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   compares it against 031's 60 s `[game.login_save] save_drain_timeout_ms` and the all-in-one's
   90 s stage limit. Written into 038, whose open question 1 asks whether step 7's per-stage limit
   becomes one total budget, since an overrunning `Edge` leaves `World` about 10 s.
+- Should the all-in-one wait 60 s for the `World` stage's ping, as built (assumed), or keep one
+  5 s wait for every stage? The game answers only once its pack is loaded, which a slow disk or a
+  larger pack can push past 5 s. Recommended: 60 s for `World`, 5 s elsewhere.
 
 ## Progress
 
@@ -1276,3 +1281,8 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   unknown keys and multi and admin have no loader yet; 001's crate table still names only
   `transport` under the bootstrap's dependencies, `open-shen-common` is missing there. The 5 s
   readiness wait now covers the game's pack load, which a slow disk or a larger pack could pass.
+- [11-18-2026] (04:20:00) From 038's M1 branch, assumed, awaiting confirmation: the all-in-one
+  waits 60 s for the `World` stage's ping instead of 5 s, since the game answers only once its
+  pack is loaded; every other stage keeps 5 s (rule 5).
+  `the_world_stage_waits_a_minute_for_the_games_ping` and
+  `a_game_silent_for_a_minute_stops_the_start` were seen failing against the 5 s wait first.

@@ -54,9 +54,10 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
   Unix socket), the NATS server version floor (2.2 for no-responders; this plan pins 2.15), the
   10 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
   not encrypt the traffic.
-- `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. The tunnel runs TLS with a
+- `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. A `tcp:` tunnel runs TLS with a
   single-use token and needs no certificate file: each game process generates its own
-  certificate at start and the gate pins it through `tunnel.open`.
+  certificate at start and the gate pins it through `tunnel.open`. A `unix:` tunnel, the dev
+  stack's, stays plaintext, guarded by who can reach its volume.
 - `014_DATA_STORAGE`: `[sdk.database]` and `[dbgate.database]` `url`, one SQLite file per role.
 - `022_SERVER_FACADE` and `030_GAME_RUNTIME`: every server's Prometheus `/metrics` endpoint, from
   the bootstrap crate, under `[metrics]` (`enabled`, default true; `metrics.listen`, env
@@ -92,6 +93,38 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
   Compose 2 release reads them.
 
 ## Design
+
+### M1 slice
+
+`002_ROADMAP` puts the dev compose and the published image in M1, the deployment and region
+files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
+`open-shen.compose.toml`, `Caddyfile`, `dev-compose.yml`, `src/docker-compose.yml`,
+`.github/workflows/image.yml`, and the tests below that read one of those files.
+
+- Waits for M6: `deploy-compose.yml`, `region-compose.yml`, `nats.conf` (transport has no NATS
+  backend yet), `keys-override.yml`, `registration-override.yml`, both env examples, and
+  `nats_max_payload_matches_the_broker_payload_limit`.
+- Waits for its binary: multi's `main` is empty and admin and the CLI do not exist, so the dev
+  stack has no `multi`, `admin` or `cli` service, the image no `/admin-tls` folder, and the three
+  admin tests wait with them.
+- Waits for `[sdk] pack_path`: sdk refuses the key today, so its pack mount stays out.
+- Left out: `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, since `002_ROADMAP`'s M1
+  line names only the dev compose and the published image.
+- The dev game's tunnel is `unix:/run/open-shen/game-1.sock` on the `hub` volume, which the gate
+  mounts too: `TunnelEndpoint` reads `tcp:` as an IP and port, so `tcp:game:22301` is refused at
+  start (open question 2 covers the region file).
+- sdk and dispatch wait for node to be healthy, since both connect to its hub.
+- sdk and dispatch trust no proxy in the dev stack (its network's subnet is not pinned), so both
+  see Caddy's address as every client's: sdk's `login_failures_per_address` (20) and dispatch's
+  `cur_region_limit_per_minute` (30) are shared by every client of one dev stack, so 20 failed
+  password logins from one tester lock out password logins for all of them (agent).
+- No health check sets `start_interval`: it needs Docker Engine 25 or later, and the files keep
+  to what any Compose 2 release reads (Depends on).
+- The game's health check has `start_period: 60s`: its ping answers only once the pack is loaded.
+- The dockerignore also drops `data/` and `pack/`, the example config's SQLite and pack folders,
+  so a pack inside the checkout never enters the build context.
+- The `docker compose config -q` step waits for a CI workflow to put it in; the repository has
+  none besides `image.yml`, which runs on tags only.
 
 ### Files
 
@@ -179,11 +212,11 @@ ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
 | Path in container | Holds | Mounted from |
 |---|---|---|
 | `/etc/open-shen/open-shen.toml` | `resources/open-shen.compose.toml`, read-only | bind |
-| `/pack` | the resource pack, read-only | bind of `${OPEN_SHEN_PACK}` (required) |
+| `/pack` | the resource pack, read-only | bind of `${OPEN_SHEN_PACK}`, an absolute path to the folder holding `pack.toml` (required) |
 | `/usr/share/open-shen/keys` | the committed community set, the default `keys_dir` | in the image |
 | `/keys` | private keys in 004's layout, optional | bind of `${OPEN_SHEN_KEYS}` from `keys-override.yml` |
 | `/data` | SQLite files | named volume `data` |
-| `/run/open-shen` | `hub.sock` (dev only) | named volume `hub` |
+| `/run/open-shen` | `hub.sock` and the game's tunnel `game-1.sock` (dev only) | named volume `hub` |
 | `/run/secrets/hub_secret` | the hub's shared secret, only when the hub is on TCP | Compose secret from `${HUB_SECRET_FILE}` |
 | `/run/secrets/turnstile_secret` | sdk's Turnstile secret, only with registration open | Compose secret from `${TURNSTILE_SECRET_FILE}` in `registration-override.yml` |
 | `/admin-tls` | the admin server's `cert.pem` and `key.pem`; read-only in `cli` | named volume `admin-tls` |
@@ -259,11 +292,11 @@ services:
     ports: ["8080:8080", "22102:22102/udp"]
     volumes:
       - ../resources/open-shen.example.toml:/etc/open-shen/open-shen.toml:ro
-      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the resource pack folder}:/pack:ro
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
       - data:/data
     environment:
       OPEN_SHEN__RESOURCES__PATH: /pack
-      OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST:-127.0.0.1}
+      OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP:-127.0.0.1}
       OPEN_SHEN__SDK__DATABASE__URL: sqlite:///data/accounts.db
       OPEN_SHEN__DBGATE__DATABASE__URL: sqlite:///data/region-dev.db
     stop_grace_period: 100s
@@ -294,7 +327,6 @@ x-server: &server
     OPEN_SHEN__BROKER__HUB__ADDRESS: unix:/run/open-shen/hub.sock
     OPEN_SHEN__SERVER__REGION: dev
     OPEN_SHEN__SERVER__ID: "1"
-    OPEN_SHEN__SDK__AUTO_CREATE: "true"
     RUST_LOG: ${RUST_LOG:-info}
   depends_on: &after-node
     node: { condition: service_healthy }
@@ -313,8 +345,11 @@ services:
       - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
       - hub:/run/open-shen
       - data:/data
-      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK}:/pack:ro
-    environment: { <<: *env, OPEN_SHEN__SDK__PACK_PATH: /pack }
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
+    environment:
+      <<: *env
+      OPEN_SHEN__SDK__AUTO_CREATE: "true"
+      OPEN_SHEN__SDK__PACK_PATH: /pack
     healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"] }
   # dbgate and multi: the same four lines with their own binary and `--health`;
   # dispatch: its binary and curl on http://127.0.0.1:8081/healthz
@@ -325,18 +360,17 @@ services:
       - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
       - hub:/run/open-shen
       - data:/data
-      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK}:/pack:ro
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
     environment:
       <<: *env
       OPEN_SHEN__RESOURCES__PATH: /pack
-      OPEN_SHEN__GAME__TUNNEL__LISTEN: tcp:0.0.0.0:22301
-      OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:game:22301
+      OPEN_SHEN__GAME__TUNNEL__LISTEN: unix:/run/open-shen/game-1.sock
     depends_on: { <<: *after-node, dbgate: { condition: service_healthy } }
   gate:
     <<: *server
     command: ["open-shen-gate"]
     ports: ["22102:22102/udp"]
-    environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_HOST:-127.0.0.1}" }
+    environment: { <<: *env, OPEN_SHEN__GATE__ADVERTISE_HOST: "${PUBLIC_IP:-127.0.0.1}" }
     depends_on: { <<: *after-node, game: { condition: service_healthy } }
   admin:
     <<: *server
@@ -380,6 +414,8 @@ Notes for the file's author:
 - `/run/open-shen` must be writable by uid 10001 in every container; the image creates it owned
   by `open-shen`, and a fresh named volume copies that ownership.
 - The hub is on a Unix socket, so no service sets `hub.secret_file` (012: optional on a socket).
+- `PUBLIC_IP` must be an IP literal, since `gate.advertise_host` is an `IpAddr` and a name stops
+  the gate at load; a host name goes in `OPEN_SHEN__GATE__ADVERTISE_DOMAIN` (026).
 - sdk and dbgate share the `data` volume but different files (`/data/accounts.db`,
   `/data/region-dev.db`), one SQLite file per role (`014_DATA_STORAGE`).
 - `open-shen.compose.toml` declares one admin token, `[[admin.tokens]] name = "ops"`,
@@ -537,7 +573,7 @@ services:
            OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301,
            networks: { region: { aliases: ["${REGION}-game-1"] }, open-shen: {} }
   gate-1:  open-shen-gate,   id 1, ports "${GATE_1_PORT:-22102}:22102/udp",
-           OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST},
+           OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP},
            OPEN_SHEN__GATE__ADVERTISE_PORT: ${GATE_1_PORT:-22102}
   multi:   open-shen-multi,  id 1 (the region's first uid partition, 036)
   admin:   open-shen-admin,  id 1, ports "127.0.0.1:${ADMIN_PORT:-22400}:22400",
@@ -623,7 +659,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@<sha>            # with: { submodules: recursive }
+      - uses: actions/checkout@<sha>            # with: submodules recursive, token below
       - uses: docker/setup-buildx-action@<sha>
       - uses: docker/login-action@<sha>         # ghcr.io, github.actor, secrets.GITHUB_TOKEN
       - id: meta
@@ -649,8 +685,10 @@ jobs:
 - Each action is pinned by commit SHA, looked up when the file is written; `<sha>` above is a
   placeholder, not a version.
 - `submodules: recursive` checks out `crates/open-shen-proto`, which the build needs (Image
-  section). If the protocol repository is private, the checkout step gets a token that can read
-  it, stored as a repository secret.
+  section). `GITHUB_TOKEN` reads only this repository, so while the protocol repository is
+  private the checkout takes `token: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}`: a
+  repository secret `PROTOCOL_REPO_TOKEN` that can read both, or the default token once it is
+  public.
 - `GITHUB_TOKEN` with `packages: write` is enough for the repository's own package; the package's
   visibility (public or private) is set once on GitHub after the first push.
 - `linux/amd64` only (agent): the dev hosts and the 7.2 client's platform are x86-64, and an
@@ -688,7 +726,8 @@ one region (dev or deploy)            several regions (deploy)
    same layout (004) kept out of the repository. The patch fetches the public halves from sdk at
    start, so it needs no rebuild.
 5. Running: the all-in-one with `cargo run -p open-shen --bin open-shen -- --config
-   resources/open-shen.example.toml`; or `docker compose -f resources/dev-compose.yml up`.
+   resources/open-shen.example.toml`; or, from the repository root, `export
+   OPEN_SHEN_PACK=$PWD/pack/7.2` and `docker compose -f resources/dev-compose.yml up --build`.
 6. Running one server from `cargo run` against the dev compose hub (mount path of `hub.sock`,
    `OPEN_SHEN__BROKER__HUB__ADDRESS`), for debugging one server in a split setup.
 7. Connecting the 7.2 client: point the patched client at `http://127.0.0.1:8080`; `RUST_LOG`
@@ -765,17 +804,25 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `admin_and_cli_share_the_admin_tls_volume`
 - `the_image_workflow_builds_resources_dockerfile_on_version_tags`
 
+M1 builds all but the NATS test and the three admin tests (M1 slice above). With no YAML parser
+in the workspace, the tests read each compose service as the lines under its name, so each
+service writes its own health check `test:` line; only the timings merge from the `x-health`
+anchor (agent).
+
 CI step (a task below, not a Rust test): `docker compose -f <file> config -q` for every compose
 file, with dummy values for the required variables, so a YAML or interpolation error fails CI.
 
-In-game checks, recorded on `resources/INDEX.md` under the file named:
+In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDEX.md` for
+`src/docker-compose.yml`):
 
-- [ ] **In-game:** (`src/docker-compose.yml`) `OPEN_SHEN_PACK=<pack> docker compose -f
-  src/docker-compose.yml up --build`, point the patched client at `http://127.0.0.1:8080`, log
-  in; the avatar spawns.
-- [ ] **In-game:** (`dev-compose.yml`) bring the dev stack up, wait until every service is healthy
-  in `docker compose ps`, log in; the avatar spawns. Then `docker compose restart node` while in
-  the world; walking continues and a second client can still log in afterwards.
+- [ ] **In-game:** (`src/docker-compose.yml`) from the repository root,
+  `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f src/docker-compose.yml up --build`, point the
+  patched client at `http://127.0.0.1:8080`, log in; the avatar spawns.
+- [ ] **In-game:** (`dev-compose.yml`) from the repository root, `export
+  OPEN_SHEN_PACK=$PWD/pack/7.2`, then `docker compose -f resources/dev-compose.yml up --build`,
+  wait until every service is healthy in `docker compose -f resources/dev-compose.yml ps`, log in;
+  the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while in the
+  world; walking continues and a second client can still log in afterwards.
 - [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
   region on NATS and Postgres, log in; the avatar spawns. `docker compose down` both and up
   again; the same account logs in to the same position.
@@ -785,9 +832,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
   container stops within 100 s and the game log shows the players saved before exit.
 - [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
   patched client pointed at `https://<domain>` logs in.
-- [ ] **In-game:** (`dev-compose.yml`) `docker compose run --rm cli account create tester` with a
-  password on stdin, then log in with it; the avatar spawns, which proves the CLI reached admin
-  over TLS with the generated certificate.
+- [ ] **In-game:** (`dev-compose.yml`) with `OPEN_SHEN_PACK` exported as above, `docker compose -f
+  resources/dev-compose.yml run --rm cli account create tester` with a password on stdin, then
+  log in with it; the avatar spawns, which proves the CLI reached admin over TLS with the
+  generated certificate.
 - [ ] **In-game:** (`image.yml`) push a `v0.0.1-test`-style tag on a fork, then run
   `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag;
   login works with no local build.
@@ -811,7 +859,7 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 - [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
   `region.env.example`, `keys-override.yml`, `registration-override.yml`.
 - [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
-- [ ] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
+- [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
 - [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`.
 - [ ] Add the `docker compose config -q` step to CI.
@@ -828,6 +876,12 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
    (or the 100 s grace raised) so `World` always gets its 60 s save drain? Recommended: one total
    budget, since saves must not be lost. Alternative: raise `stop_grace_period` above the sum of
    the stages that run before `World` and its drain.
+2. `region-compose.yml` advertises the game's tunnel as `tcp:${REGION}-game-1:22301`, but
+   `TunnelEndpoint` takes an IP and port, not a host name. Should the region network pin a subnet
+   and give each game a fixed address, should `013_TRANSPORT_TUNNEL` resolve a name in
+   `advertise`, or should each game listen on `unix:` in a volume its region's gates share, as
+   the dev stack does? The socket needs no address but keeps a game and its gates on one host,
+   and the tunnel stays plaintext there (013). Due before M6.
 
 ## Progress
 
@@ -873,3 +927,30 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
   `game.tunnel.advertise` with its forced `mem` listen, so a shared environment block carrying
   `OPEN_SHEN__GAME__TUNNEL__ADVERTISE` no longer stops its game. sdk serves dispatch's routes on
   its own listener there, so port 8080 alone is published.
+- [11-18-2026] (04:20:00) M1 slice built: `resources/Dockerfile`, `Dockerfile.dockerignore`,
+  `open-shen.compose.toml`, `Caddyfile`, `dev-compose.yml`, `src/docker-compose.yml`,
+  `.github/workflows/image.yml` (checkout v7.0.1, setup-buildx v4.4.1, login v4.8.0, metadata
+  v6.2.0, build-push v7.4.0, each pinned by commit SHA) and the eight M1 tests in
+  `deploy_files.rs`, seen failing against empty files first. Both compose files pass
+  `docker compose config -q`. Smoke-run without Docker: node, dbgate, sdk, dispatch, game and gate
+  as separate processes on `open-shen.compose.toml` with the dev stack's environment, the hub and
+  the game's tunnel on Unix sockets; every `--health` exited 0 (the game's after its 2.4 s pack
+  load), both `/healthz` answered and `/query_region_list` returned 200. Not run: the image build
+  (its base images were not pulled), the tagged push, and every in-game check. Waiting, per the M1
+  slice above: the M6 files, multi, admin and cli, sdk's pack mount, the CI config step, the wiki
+  pages. The game stage of the all-in-one now waits 60 s for its ping (022, assumed).
+- [11-18-2026] (12:05:18) Review fixes: `OPEN_SHEN_PACK`'s error and the in-game checks ask for an
+  absolute path to the folder holding `pack.toml` (`$PWD/pack/7.2` from the repository root) and
+  pass `-f` to the M1 in-game checks' `docker compose` commands; `PUBLIC_HOST` is now `PUBLIC_IP`,
+  since `gate.advertise_host` takes an IP; the dev health checks drop `start_interval`; `image.yml`
+  checks out with `secrets.PROTOCOL_REPO_TOKEN`, falling back to the default token, so a private
+  protocol repository needs that secret; the gate port test compares against `GateConfig`'s default
+  and the Caddyfile test fails on a `.route(` call it cannot read. Open question 2 gains the
+  shared-volume Unix socket option. Gate after merging main: `cargo fmt --all --check`, `cargo
+  clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` all passed; both
+  compose files pass `docker compose config -q`. The image build, the tagged push and every in-game
+  check are still not run, and the CI config step still waits for a CI workflow.
+- [11-18-2026] (13:10:00) Second review fixes: the dev in-game checks and the wiki outline export
+  `OPEN_SHEN_PACK` once, so the later `ps`, `restart` and `run` commands parse the file too, and
+  the cli check passes `-f`; the M1 note on the dev stack's untrusted proxy names sdk's
+  `login_failures_per_address` next to dispatch's per-address limit.
