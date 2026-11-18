@@ -302,6 +302,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: None,
+            max_handshakes: 64,
         };
         let identity = TunnelIdentity::generate().unwrap();
         TunnelListener::start(&game, &config, identity, CancellationToken::new())

@@ -36,6 +36,16 @@ pub struct TunnelListenConfig {
     pub listen: String,
     /// Defaults to the bound listen address; required when that is a wildcard.
     pub advertise: Option<String>,
+    /// Dialers past this many wait in the listen backlog until a handshake ends.
+    #[serde(
+        default = "default_max_handshakes",
+        deserialize_with = "crate::config::nonzero"
+    )]
+    pub max_handshakes: usize,
+}
+
+fn default_max_handshakes() -> usize {
+    64
 }
 
 pub struct TunnelListener {
@@ -90,6 +100,7 @@ impl TunnelListener {
             offer,
             shared.clone(),
             tunnels,
+            config.max_handshakes,
             shutdown,
         ));
         Ok(Self {
@@ -206,6 +217,7 @@ async fn serve(
     offer: Offer,
     shared: Arc<Shared>,
     tunnels: mpsc::Sender<Tunnel>,
+    max_handshakes: usize,
     shutdown: CancellationToken,
 ) {
     let mut handshakes = JoinSet::new();
@@ -216,7 +228,7 @@ async fn serve(
                 let Some(request) = request else { return };
                 answer(request, &offer, &shared).await;
             }
-            accepted = bound.accept() => match accepted {
+            accepted = bound.accept(), if handshakes.len() < max_handshakes => match accepted {
                 Ok(accepted) => {
                     handshakes.spawn(handshake(accepted, shared.clone(), tunnels.clone()));
                 }
@@ -346,6 +358,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: None,
+            max_handshakes: 64,
         };
         let identity = TunnelIdentity::generate().unwrap();
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
@@ -388,6 +401,37 @@ mod tests {
         matches!(frame, Some(Frame::HelloOk(ok)) if ok.max_frame == MAX_FRAME)
     }
 
+    #[test]
+    fn max_handshakes_defaults_to_sixty_four_and_refuses_zero() {
+        let config: TunnelListenConfig = toml::from_str("listen = \"mem\"").unwrap();
+        assert_eq!(config.max_handshakes, 64);
+        let zero = toml::from_str::<TunnelListenConfig>("listen = \"mem\"\nmax_handshakes = 0");
+        assert!(zero.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dialer_past_the_handshake_cap_waits_for_a_free_slot() {
+        let bus = InProcessBus::new();
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let config = TunnelListenConfig {
+            listen: "mem".to_owned(),
+            advertise: None,
+            max_handshakes: 1,
+        };
+        let identity = TunnelIdentity::generate().unwrap();
+        let _listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
+            .await
+            .unwrap();
+        let endpoint: TunnelEndpoint = "mem:dev/1".parse().unwrap();
+        let _silent = endpoint.dial(Some(&bus), None).await.unwrap();
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        let started = Instant::now();
+        let (_stream, answer) = hello(&bus, &reply, gate.identity()).await;
+        assert!(is_hello_ok(&answer));
+        assert!(started.elapsed() >= HELLO_TIMEOUT);
+    }
+
     #[tokio::test]
     async fn an_advertise_of_another_kind_than_listen_is_refused() {
         let bus = InProcessBus::new();
@@ -395,6 +439,7 @@ mod tests {
         let config = TunnelListenConfig {
             listen: "mem".to_owned(),
             advertise: Some("tcp:10.0.0.5:22301".to_owned()),
+            max_handshakes: 64,
         };
         let identity = TunnelIdentity::generate().unwrap();
         let started =

@@ -57,6 +57,7 @@ async fn start_listener(
     let config = TunnelListenConfig {
         listen: listen.to_owned(),
         advertise,
+        max_handshakes: 64,
     };
     let identity = TunnelIdentity::generate().unwrap();
     TunnelListener::start(&game, &config, identity, CancellationToken::new())

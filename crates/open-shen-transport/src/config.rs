@@ -101,7 +101,7 @@ impl fmt::Display for HubAddress {
 }
 
 /// Zero would reach `mpsc::channel`, which panics on it at the first subscribe.
-fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
+pub(crate) fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
     let value = usize::deserialize(deserializer)?;
     if value == 0 {
         return Err(serde::de::Error::custom("must be at least 1"));
