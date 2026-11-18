@@ -645,6 +645,20 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_burst_of_sixty_four_frames_keeps_its_login_request() {
+        let mut harness = harness().await;
+        harness.gate.open_login(7, 10001, 7);
+        let ping: Packet = open_shen_proto::game::PingReq::default().into();
+        let mut frames: Vec<OutFrame> = (1..64)
+            .map(|seq| OutFrame::encode(&ping, ClientSeq(seq)))
+            .collect();
+        let req: Packet = PlayerLoginReq::default().into();
+        frames.push(OutFrame::encode(&req, ClientSeq(64)));
+        harness.gate.send(7, &frames);
+        assert_eq!(harness.node.commit().await, 10001);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn two_attempts_for_one_uid_run_one_after_the_other() {
         let mut harness = harness().await;
         harness.start_login(7, 10001);

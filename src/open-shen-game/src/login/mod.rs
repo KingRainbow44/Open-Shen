@@ -35,8 +35,8 @@ use crate::config::LoginSaveConfig;
 use crate::runtime::{RuntimeEnv, SessionRef, WorldHandle, WorldTaskId};
 use crate::save::wait::SaveWaitCache;
 
-/// Frames a session may send before its `PlayerLoginReq` is read; more are dropped.
-const LOGIN_FRAMES: usize = 8;
+/// Frames held until the driver reads `PlayerLoginReq`; the gate parks up to 64 behind it.
+const LOGIN_FRAMES: usize = 64;
 
 /// The game binary's own handlers: ping, language and logout.
 pub fn plugin() -> Plugin {
