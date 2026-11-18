@@ -724,7 +724,8 @@ mod tests {
         assert!(matches!(harness.routing.phase, Phase::Opening { .. }));
         let (inbox, mut commands, task) = harness.spawn();
         inbox.send(SessionInput::AccountKick).await.unwrap();
-        task.await.unwrap();
+        let wait = std::time::Duration::from_secs(5);
+        tokio::time::timeout(wait, task).await.unwrap().unwrap();
         let abort = next_message(&mut aborts).await.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
         let closes = std::iter::from_fn(|| commands.try_recv().ok());
