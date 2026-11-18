@@ -22,6 +22,7 @@ use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
+use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,6 +101,7 @@ const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
+const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -147,6 +149,7 @@ pub struct SceneTables {
     pub level_tags: Table<LevelTagRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
+    pub vision: VisionRows,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -349,6 +352,12 @@ impl SceneTables {
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
+        let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
+            .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                VisionRows::default()
+            });
         let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
@@ -380,6 +389,7 @@ impl SceneTables {
             scene_tags,
             level_tags,
             weathers,
+            vision: vision_rows,
         })
     }
 
@@ -392,6 +402,7 @@ impl SceneTables {
             self.scene_tags.len(),
             self.level_tags.len(),
             self.weathers.len(),
+            self.vision.len(),
         ]
     }
 }

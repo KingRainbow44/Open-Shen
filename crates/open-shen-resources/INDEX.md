@@ -11,8 +11,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, scene 3's
-  points, `Index/PathHash.json` with the two binout files it names, and `Index/Names/EN.json`; no
-  copied game data.
+  points, `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json` and a
+  two-row `Server/VisionLevel.json`; no copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, and the ignored real pack tests (load, 7.2 player, scene, avatar and weapon
-  row goldens) that need `OPEN_SHEN_TEST_PACK`.
+  row goldens, the vision seed) that need `OPEN_SHEN_TEST_PACK`.

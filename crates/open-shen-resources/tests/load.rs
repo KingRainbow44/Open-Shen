@@ -300,6 +300,29 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
         GadgetId(70990001)
     );
     assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
+    assert_eq!(scene.vision.len(), 2);
+    let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
+    assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
+}
+
+#[test]
+fn a_pack_without_the_vision_overlay_loads_it_empty() {
+    let pack = TempPack::new("no-vision", &[("Server/VisionLevel.json", None)]);
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().vision.is_empty());
+}
+
+#[test]
+fn a_vision_overlay_with_a_typo_fails_the_load() {
+    let typo = r#"[{"level": "VISION_LEVEL_NORMAL", "gridWidht": 25, "range": 75}]"#;
+    let pack = TempPack::new("vision-typo", &[("Server/VisionLevel.json", Some(typo))]);
+
+    let errors = pack.load_areas(&[Area::Scene]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(error_path(&errors[0]), "Server/VisionLevel.json");
 }
 
 fn assert_fixture_player_rows(resources: &ResourcePack) {
@@ -790,4 +813,32 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
         weapons.get(ItemId(11413)).unwrap().awaken_material,
         ItemId(200103)
     );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_vision_rows_match_the_seed() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let vision = &resources.scene().vision;
+    let seed = [
+        ("VISION_LEVEL_NORMAL", 20, 80),
+        ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+        ("VISION_LEVEL_REMOTE", 250, 1000),
+        ("VISION_LEVEL_SUPER", 1000, 4000),
+        ("VISION_LEVEL_NEARBY", 20, 40),
+        ("VISION_LEVEL_SUPER_NEARBY", 20, 20),
+    ];
+    assert_eq!(vision.len(), seed.len());
+    for (level, grid_width_m, range_m) in seed {
+        let row = vision.get(level).unwrap();
+        assert_eq!(
+            (row.grid_width_m, row.range_m),
+            (grid_width_m, range_m),
+            "{level}"
+        );
+    }
 }

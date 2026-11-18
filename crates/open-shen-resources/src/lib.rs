@@ -13,6 +13,7 @@ mod load;
 mod manifest;
 mod names;
 mod pack;
+mod server;
 mod table;
 
 pub use area::{Area, AvatarTables, ItemTables, SceneTables, WeaponTables};
@@ -40,4 +41,5 @@ pub use load::ResourcePack;
 pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::PackDir;
+pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};
