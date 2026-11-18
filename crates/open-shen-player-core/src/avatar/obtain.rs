@@ -16,8 +16,10 @@ pub enum ObtainOutcome {
     Converted {
         items: Vec<ItemCount>,
     },
-    /// No avatar row, or no guid left for this player.
+    /// No avatar row for the id.
     Unknown,
+    /// No guid left for this player, or the guid is taken.
+    Failed,
 }
 
 /// The official `is_notify`: the born avatar reaches the client in the login burst instead.
@@ -50,13 +52,13 @@ pub fn obtain(
         return ObtainOutcome::Converted { items: Vec::new() };
     }
     let Some(guid) = next_guid(world, player) else {
-        return ObtainOutcome::Unknown;
+        return ObtainOutcome::Failed;
     };
     let avatar = match spawn_object(world, player, guid) {
         Ok(avatar) => avatar,
         Err(error) => {
             error!("avatar {} not spawned: {error}", avatar_id.0);
-            return ObtainOutcome::Unknown;
+            return ObtainOutcome::Failed;
         }
     };
     let born = world.resource::<WallClock>().now();
@@ -164,7 +166,13 @@ mod tests {
     #[test]
     fn a_skipped_add_notify_sends_nothing() {
         let mut harness = Harness::spawned();
-        obtain_other(&mut harness, AddNotify::Skip);
+        let outcome = obtain_other(&mut harness, AddNotify::Skip);
+        assert_eq!(
+            outcome,
+            ObtainOutcome::Created {
+                guid: Guid::new(UID, 1)
+            }
+        );
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert!(!kinds.contains(&MessageKind::AvatarAddNotify));
     }
@@ -196,6 +204,17 @@ mod tests {
         assert_eq!(count(&harness.world, harness.player), 1);
         let player = harness.player;
         assert_eq!(harness.world.get::<GuidSeq>(player), Some(&GuidSeq(1)));
+    }
+
+    #[test]
+    fn an_exhausted_guid_sequence_fails_without_an_avatar() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(GuidSeq(u32::MAX));
+        let outcome = obtain_other(&mut harness, AddNotify::Send);
+        assert_eq!(outcome, ObtainOutcome::Failed);
+        assert_eq!(count(&harness.world, player), 0);
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

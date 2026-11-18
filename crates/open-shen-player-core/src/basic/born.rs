@@ -36,6 +36,7 @@ pub fn set_born_data(
     check_born_data(world, player, avatar_id, nickname)?;
     let reason = ActionReasonType::INIT_AVATAR;
     let outcome = avatar::obtain(world, player, avatar_id, reason, AddNotify::Skip);
+    // Official `setPlayerBornData` answers 115 for any `setBornAvatar` failure.
     let ObtainOutcome::Created { guid } = outcome else {
         return Err(Retcode::AVATAR_ID_ERROR);
     };
