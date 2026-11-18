@@ -42,7 +42,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop`,
-  `all_props`, `add_stamina_limit`, the batched `PlayerPropNotify` react system.
+  `all_props`, `add_stamina_limit`, the batched `PlayerPropNotify` react system and its
+  per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.

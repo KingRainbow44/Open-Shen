@@ -311,6 +311,10 @@ impl StaminaRules {
 
 /// Writes a `Basic` or `Feature` prop, clamped, and queues one `PlayerPropNotify` per settle.
 pub fn set_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64) {
+    write_prop(world, player, prop, value);
+}
+
+pub(crate) fn write_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64) {
     if !matches!(prop.owner(), PropOwner::Basic | PropOwner::Feature) {
         warn!("refused to set {prop:?}, which player-core does not store");
         return;
@@ -426,16 +430,29 @@ pub fn add_stamina_limit(world: &mut World, player: Entity, add: StaminaValue) {
     if new <= old {
         return;
     }
-    let reason = PlayerPropChangeReasonNotify {
+    let reason = PropChangeReason::CITY_LEVELUP;
+    queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
+}
+
+/// Sent after the round's `PlayerPropNotify`; official sends a prop before its reason.
+pub(crate) fn queue_reason(
+    world: &mut World,
+    player: Entity,
+    prop: PlayerProp,
+    old: i64,
+    new: i64,
+    reason: PropChangeReason,
+) {
+    let notify = PlayerPropChangeReasonNotify {
         old_value: old as f32,
         cur_value: new as f32,
-        prop_type: PlayerProp::MaxStamina.id(),
-        reason: PropChangeReason::CITY_LEVELUP,
+        prop_type: prop.id(),
+        reason,
         ..Default::default()
     };
     let mut entity = world.entity_mut(player);
     let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
-    pending.reasons.push(reason);
+    pending.reasons.push(notify);
 }
 
 pub(crate) fn prop_value(prop: PlayerProp, value: i64) -> PropValue {
@@ -453,34 +470,47 @@ pub(crate) fn player_level_at_least(world: &World, player: Entity, params: [u32;
 
 /// React system: one `PlayerPropNotify` per player per settle round, unchanged props left out.
 pub(crate) fn send_prop_notifies(world: &mut World) {
-    let mut pending = world.query::<(Entity, &PlayerUid, &mut PendingPropNotify)>();
-    let mut batches = Vec::new();
-    for (player, uid, mut notify) in pending.iter_mut(world) {
-        if !notify.before.is_empty() || !notify.reasons.is_empty() {
-            batches.push((player, uid.0, std::mem::take(&mut *notify)));
-        }
+    let mut pending = world.query_filtered::<Entity, With<PendingPropNotify>>();
+    let players: Vec<Entity> = pending.iter(world).collect();
+    for player in players {
+        flush_prop_notifies(world, player);
     }
-    for (player, uid, PendingPropNotify { before, reasons }) in batches {
-        let prop_map: BTreeMap<u32, PropValue> = before
-            .into_iter()
-            .filter_map(|(prop_id, old)| {
-                let now = prop(world, player, prop_id);
-                (now != old).then(|| (prop_id.id(), prop_value(prop_id, now)))
-            })
-            .collect();
-        if !prop_map.is_empty() {
-            send(
-                world,
-                Recipient::Player(uid),
-                PlayerPropNotify {
-                    prop_map,
-                    ..Default::default()
-                },
-            );
-        }
-        for reason in reasons {
-            send(world, Recipient::Player(uid), reason);
-        }
+}
+
+/// Sends the player's queued props and reasons now instead of at the next settle.
+pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let queued = world
+        .get::<PendingPropNotify>(player)
+        .is_some_and(|notify| !notify.before.is_empty() || !notify.reasons.is_empty());
+    if !queued {
+        return;
+    }
+    let mut notify = world
+        .get_mut::<PendingPropNotify>(player)
+        .expect("checked above");
+    let PendingPropNotify { before, reasons } = std::mem::take(&mut *notify);
+    let prop_map: BTreeMap<u32, PropValue> = before
+        .into_iter()
+        .filter_map(|(prop_id, old)| {
+            let now = prop(world, player, prop_id);
+            (now != old).then(|| (prop_id.id(), prop_value(prop_id, now)))
+        })
+        .collect();
+    if !prop_map.is_empty() {
+        send(
+            world,
+            Recipient::Player(uid),
+            PlayerPropNotify {
+                prop_map,
+                ..Default::default()
+            },
+        );
+    }
+    for reason in reasons {
+        send(world, Recipient::Player(uid), reason);
     }
 }
 
