@@ -5,9 +5,9 @@ use crate::enter::transfer::{Entering, LastEnterToken, Origin};
 use crate::scene::{SceneStamp, scene_entity};
 use crate::world::WorldState;
 
-/// Grasscutter's `world_type` values, unverified against the 7.2 client.
+/// Official `PlayerWorld::getWorldType` and `HomeWorld::getWorldType`.
 const BIG_WORLD_TYPE: u32 = 1;
-const HOME_WORLD_TYPE: u32 = 64;
+const HOME_WORLD_TYPE: u32 = 2;
 
 /// Scene tags stay empty until 039 resolves the active tags of a scene.
 pub(crate) fn player_enter_scene_notify(
