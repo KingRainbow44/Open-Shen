@@ -1,0 +1,520 @@
+//! Login: the per-session driver, the online directory, node bookkeeping, kicks and ping.
+
+pub mod burst;
+mod driver;
+mod enter;
+pub mod language;
+mod load;
+pub(crate) mod node;
+pub mod ping;
+
+use std::collections::HashMap;
+use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+
+use metrics::{Unit, describe_counter, describe_gauge, gauge};
+use open_shen_ecs::prelude::{PLUGIN_API, Plugin, Registrar};
+use open_shen_proto::Packet;
+use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq};
+use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
+use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
+use open_shen_types::{AccountId, Uid, UnixMillis};
+use tokio::sync::mpsc;
+use tokio::task::AbortHandle;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+use tracing::{Instrument, debug, info_span, warn};
+
+pub use driver::LoginError;
+pub use enter::{ClientToken, LoginInfo, LoginKind};
+pub(crate) use node::run_save_events;
+pub use node::{PresenceTask, start_presence};
+
+use crate::config::LoginSaveConfig;
+use crate::runtime::{RuntimeEnv, SessionRef, WorldHandle, WorldTaskId};
+use crate::save::wait::SaveWaitCache;
+
+/// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
+const LOGIN_FRAMES: usize = 64;
+
+/// The game binary's own handlers: ping, language and logout.
+pub fn plugin() -> Plugin {
+    Plugin {
+        name: "game-login",
+        api: PLUGIN_API,
+        build: register,
+    }
+}
+
+fn register(registrar: &mut Registrar) {
+    registrar.on_request::<PingReq, _>(ping::on_ping);
+    registrar.on_request::<PlayerSetLanguageReq, _>(language::on_set_language);
+    registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);
+}
+
+/// Node's epoch for one login of a uid; node ignores a status or abort at any other epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoginEpoch(NonZeroU64);
+
+impl LoginEpoch {
+    pub fn new(epoch: u64) -> Option<Self> {
+        NonZeroU64::new(epoch).map(Self)
+    }
+
+    pub fn get(self) -> u64 {
+        self.0.get()
+    }
+}
+
+#[derive(Clone)]
+pub struct OnlineEntry {
+    pub world: WorldHandle,
+    /// `None` while held for reconnect.
+    pub session: Option<SessionRef>,
+    pub epoch: LoginEpoch,
+    pub account: AccountId,
+    pub created_at: UnixMillis,
+}
+
+/// Every uid present in a world of this process. Std lock, never held across an await.
+#[derive(Default)]
+pub struct PlayerLocator(RwLock<HashMap<Uid, OnlineEntry>>);
+
+impl PlayerLocator {
+    pub fn get(&self, uid: Uid) -> Option<OnlineEntry> {
+        self.read().get(&uid).cloned()
+    }
+
+    pub fn world_of(&self, uid: Uid) -> Option<WorldHandle> {
+        self.read().get(&uid).map(|entry| entry.world.clone())
+    }
+
+    pub fn uids(&self) -> Vec<Uid> {
+        self.read().keys().copied().collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.read().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.read().is_empty()
+    }
+
+    pub(crate) fn insert(&self, uid: Uid, entry: OnlineEntry) {
+        self.write().insert(uid, entry);
+    }
+
+    /// Only while the entry is still `world`'s; a newer world's entry for the uid stays.
+    pub(crate) fn remove_from(&self, uid: Uid, world: WorldTaskId) -> Option<OnlineEntry> {
+        let mut entries = self.write();
+        if entries.get(&uid)?.world.id() != world {
+            return None;
+        }
+        entries.remove(&uid)
+    }
+
+    /// Drops the players of a world that died outside its guard, which no leave took out.
+    pub(crate) fn remove_world(&self, world: WorldTaskId) -> Vec<(Uid, OnlineEntry)> {
+        let mut entries = self.write();
+        entries
+            .extract_if(|_, entry| entry.world.id() == world)
+            .collect()
+    }
+
+    pub(crate) fn set_session(&self, uid: Uid, session: Option<SessionRef>) {
+        if let Some(entry) = self.write().get_mut(&uid) {
+            entry.session = session;
+        }
+    }
+
+    pub(crate) fn entries(&self) -> Vec<(Uid, OnlineEntry)> {
+        let entries = self.read();
+        entries
+            .iter()
+            .map(|(&uid, entry)| (uid, entry.clone()))
+            .collect()
+    }
+
+    fn held(&self) -> usize {
+        self.read()
+            .values()
+            .filter(|entry| entry.session.is_none())
+            .count()
+    }
+
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uid, OnlineEntry>> {
+        self.0.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uid, OnlineEntry>> {
+        self.0.write().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What the gate's `TunnelSessionOpen` says about the login it routed here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Opened {
+    pub uid: Uid,
+    pub account: AccountId,
+    pub epoch: LoginEpoch,
+}
+
+struct Attempt {
+    uid: Uid,
+    epoch: LoginEpoch,
+    /// Set once node committed the login, which makes it the player's online epoch at node.
+    committed: Arc<AtomicBool>,
+    session: SessionRef,
+    frames: mpsc::Sender<(ClientSeq, Packet)>,
+    /// Cancelled with the reason the session ends; the driver reads it before its commit only.
+    closed: CancellationToken,
+    reason: Arc<Mutex<Option<CloseReason>>>,
+    /// A kick's reason; read when the player enters, so one after the commit is still honoured.
+    kick: Arc<Mutex<Option<CloseReason>>>,
+}
+
+/// Logins in progress, the online directory, save-wait players and reconnect holds.
+pub struct LoginService {
+    pub config: LoginSaveConfig,
+    pub locator: PlayerLocator,
+    pub waits: SaveWaitCache,
+    /// Per session, not per key: a restarted gate reuses keys while a committed attempt loads.
+    attempts: Mutex<Vec<Attempt>>,
+    uid_locks: Mutex<HashMap<Uid, Arc<tokio::sync::Mutex<()>>>>,
+    /// Each hold's id, so a grace expiry already queued on the world ends only its own hold.
+    holds: Mutex<HashMap<Uid, (u64, AbortHandle)>>,
+    next_hold: AtomicU64,
+    tasks: TaskTracker,
+    stopping: CancellationToken,
+}
+
+impl LoginService {
+    pub fn new(config: LoginSaveConfig) -> Self {
+        Self {
+            config,
+            locator: PlayerLocator::default(),
+            waits: SaveWaitCache::default(),
+            attempts: Mutex::default(),
+            uid_locks: Mutex::default(),
+            holds: Mutex::default(),
+            next_hold: AtomicU64::new(0),
+            tasks: TaskTracker::new(),
+            stopping: CancellationToken::new(),
+        }
+    }
+
+    /// Online plus logging in, for the presence load report.
+    pub fn load(&self) -> u32 {
+        let count = self.locator.len() + lock(&self.attempts).len();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
+    pub(crate) fn record_players(&self) {
+        let held = self.locator.held();
+        let online = self.locator.len() - held;
+        gauge!("open_shen_game_players", "state" => "online").set(online as f64);
+        gauge!("open_shen_game_players", "state" => "held").set(held as f64);
+        gauge!("open_shen_game_players", "state" => "save_wait").set(self.waits.len() as f64);
+    }
+
+    /// Refuses new logins, cancels those not yet committed and waits for every driver and hold.
+    pub async fn stop(&self) {
+        self.stopping.cancel();
+        for attempt in lock(&self.attempts).iter() {
+            lock(&attempt.reason).get_or_insert(CloseReason::ServerShutdown);
+            attempt.closed.cancel();
+        }
+        for (_, (_, hold)) in lock(&self.holds).drain() {
+            hold.abort();
+        }
+        self.tasks.close();
+        self.tasks.wait().await;
+    }
+
+    /// Waits for the status publishes and holds spawned since `stop`.
+    pub async fn settle(&self) {
+        self.tasks.wait().await;
+    }
+
+    pub(crate) fn spawn<F>(&self, task: F)
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        self.tasks.spawn(task);
+    }
+
+    /// Committed logins whose player is not in a world yet, as uid, epoch and session.
+    pub(crate) fn committed_attempts(&self) -> Vec<(Uid, LoginEpoch, SessionRef)> {
+        lock(&self.attempts)
+            .iter()
+            .filter(|attempt| attempt.committed.load(Ordering::Relaxed))
+            .map(|attempt| (attempt.uid, attempt.epoch, attempt.session.clone()))
+            .collect()
+    }
+
+    /// Only `session`'s; a newer session under the key keeps its own.
+    fn forget_attempt(&self, session: &SessionRef) {
+        lock(&self.attempts).retain(|attempt| !attempt.session.same_session(session));
+    }
+
+    /// One login lock per uid, so two attempts for one player run one after the other.
+    fn uid_lock(&self, uid: Uid) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = lock(&self.uid_locks);
+        locks.retain(|_, held| Arc::strong_count(held) > 1);
+        locks.entry(uid).or_default().clone()
+    }
+
+    /// Logs the player out of `world` once the reconnect grace passes, unless a login rebinds.
+    pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) -> u64 {
+        let grace = self.config.reconnect_grace();
+        let id = self.next_hold.fetch_add(1, Ordering::Relaxed);
+        let handle = self.tasks.spawn(async move {
+            tokio::time::sleep(grace).await;
+            let leave = move |cx: &mut crate::runtime::WorldCx<'_>| {
+                if cx.env().login.end_hold(uid, id) {
+                    crate::save::leave_world(cx, uid, crate::save::LeaveReason::GraceExpired);
+                }
+            };
+            if let Err(error) = world.run(leave).await {
+                debug!("logging out held player {} failed: {error}", uid.0);
+            }
+        });
+        if let Some((_, old)) = lock(&self.holds).insert(uid, (id, handle.abort_handle())) {
+            old.abort();
+        }
+        id
+    }
+
+    /// True when hold `id` was still the uid's; it is over either way.
+    fn end_hold(&self, uid: Uid, id: u64) -> bool {
+        let mut holds = lock(&self.holds);
+        if holds.get(&uid).is_none_or(|&(held, _)| held != id) {
+            return false;
+        }
+        holds.remove(&uid);
+        true
+    }
+
+    pub(crate) fn cancel_hold(&self, uid: Uid) {
+        if let Some((_, hold)) = lock(&self.holds).remove(&uid) {
+            hold.abort();
+        }
+    }
+
+    /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
+    pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
+        let attempts = lock(&self.attempts);
+        let mut cancelled = false;
+        for attempt in attempts.iter().filter(|attempt| attempt.uid == uid) {
+            lock(&attempt.kick).get_or_insert(reason);
+            lock(&attempt.reason).get_or_insert(reason);
+            attempt.closed.cancel();
+            cancelled = true;
+        }
+        cancelled
+    }
+}
+
+/// Called by the tunnel reader on `Opened`; never awaits.
+pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen) {
+    let (Some(epoch), true) = (LoginEpoch::new(open.login_epoch), open.uid != 0) else {
+        warn!("session open without a uid or login epoch, closed");
+        env.sessions.kick_session(&session, CloseReason::ServerKick);
+        return;
+    };
+    let opened = Opened {
+        uid: Uid(open.uid),
+        account: AccountId(open.account_id),
+        epoch,
+    };
+    let refusal = match open.transfer.and_then(|transfer| transfer.target) {
+        Some(transfer_target::Target::PlayerUid(_) | transfer_target::Target::HomeOwnerUid(_)) => {
+            warn!(
+                "transfer login of {} refused: co-op transfers are not built",
+                open.uid
+            );
+            Some(CloseReason::TransferFailed)
+        }
+        None if env.login.stopping.is_cancelled() => Some(CloseReason::ServerShutdown),
+        None => None,
+    };
+    if let Some(reason) = refusal {
+        env.sessions.kick_session(&session, reason);
+        node::publish_abort(env, opened.uid, epoch);
+        return;
+    }
+    let (frames, received) = mpsc::channel(LOGIN_FRAMES);
+    let attempt = Attempt {
+        uid: opened.uid,
+        epoch,
+        committed: Arc::default(),
+        session: session.clone(),
+        frames,
+        closed: CancellationToken::new(),
+        reason: Arc::default(),
+        kick: Arc::default(),
+    };
+    let driven = driver::Attempt {
+        env: env.clone(),
+        session,
+        opened,
+        frames: received,
+        closed: attempt.closed.clone(),
+        reason: attempt.reason.clone(),
+        kick: attempt.kick.clone(),
+        committed: attempt.committed.clone(),
+    };
+    let mut attempts = lock(&env.login.attempts);
+    for stale in attempts
+        .iter()
+        .filter(|stale| stale.session.key == attempt.session.key)
+    {
+        stale.closed.cancel();
+    }
+    attempts.push(attempt);
+    let span = info_span!("login", uid = opened.uid.0);
+    env.login.spawn(driver::drive(driven).instrument(span));
+}
+
+/// Called for frames of a session whose route is `Login`; never awaits.
+pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet: Packet) {
+    let attempts = lock(&env.login.attempts);
+    let Some(attempt) = attempts
+        .iter()
+        .rev()
+        .find(|attempt| attempt.session.key == key)
+    else {
+        return;
+    };
+    if attempt.frames.try_send((client_seq, packet)).is_err() {
+        debug!(
+            "frame from session {} logging in dropped",
+            key.session.get()
+        );
+    }
+}
+
+/// Called when a session whose route is `Login` closes; only the attempt `session` opened.
+pub fn on_session_closed(env: &RuntimeEnv, session: &SessionRef, reason: CloseReason) {
+    let attempts = lock(&env.login.attempts);
+    if let Some(attempt) = attempts
+        .iter()
+        .find(|attempt| attempt.session.same_session(session))
+    {
+        lock(&attempt.reason).get_or_insert(reason);
+        attempt.closed.cancel();
+    }
+}
+
+pub fn describe_metrics() {
+    describe_gauge!(
+        "open_shen_game_players",
+        Unit::Count,
+        "Players on this game server, by state: online, held for reconnect, save-wait"
+    );
+    describe_counter!(
+        "open_shen_game_logins_total",
+        Unit::Count,
+        "Login attempts, by result"
+    );
+    describe_counter!(
+        "open_shen_game_saves_total",
+        Unit::Count,
+        "Player saves dbgate answered, by aggregate and result"
+    );
+    describe_gauge!(
+        "open_shen_game_saves_pending",
+        Unit::Count,
+        "Aggregates queued, in flight or backing off"
+    );
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::testing::{Harness, big, empty_registry, env, login_registry};
+
+    #[tokio::test(start_paused = true)]
+    async fn a_leaving_world_removes_only_its_own_locator_entry() {
+        let env = env(empty_registry());
+        let (old, newer) = (
+            env.directory.get_or_start(big(1), &env),
+            env.directory.get_or_start(big(2), &env),
+        );
+        let entry = OnlineEntry {
+            world: newer.clone(),
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(1),
+            created_at: UnixMillis(0),
+        };
+        env.login.locator.insert(Uid(10001), entry);
+        assert!(
+            env.login
+                .locator
+                .remove_from(Uid(10001), old.id())
+                .is_none()
+        );
+        assert!(env.login.locator.get(Uid(10001)).is_some());
+        assert!(
+            env.login
+                .locator
+                .remove_from(Uid(10001), newer.id())
+                .is_some()
+        );
+        assert!(env.login.locator.is_empty());
+        env.shutdown.cancel();
+    }
+
+    /// The gate sends `PlayerLoginReq` first, then the at most 64 frames it parked.
+    #[test]
+    fn login_frames_hold_the_gate_s_whole_parked_burst() {
+        assert_eq!(LOGIN_FRAMES, 64);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_the_latest_hold_of_a_uid_can_end_it() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let stale = env.login.hold(Uid(10001), world.clone());
+        let current = env.login.hold(Uid(10001), world);
+        assert!(!env.login.end_hold(Uid(10001), stale));
+        assert!(env.login.end_hold(Uid(10001), current));
+        assert!(!env.login.end_hold(Uid(10001), current));
+        env.shutdown.cancel();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_committed_attempt_stays_kickable_when_a_restarted_gate_reuses_its_key() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let _load = harness.dbgate.next_load().await;
+        let open = TunnelSessionOpen {
+            uid: 10002,
+            account_id: 10002,
+            login_epoch: 8,
+            ..TunnelSessionOpen::default()
+        };
+        on_session_open(&harness.env, harness.gate.reused_session(7), open);
+        let committed = harness.env.login.committed_attempts();
+        let committed: Vec<_> = committed
+            .iter()
+            .map(|(uid, epoch, _)| (*uid, epoch.get()))
+            .collect();
+        assert_eq!(committed, [(Uid(10001), 7)]);
+        assert_eq!(harness.env.login.load(), 2);
+        assert!(
+            harness
+                .env
+                .login
+                .cancel_attempts(Uid(10001), CloseReason::ServerKick)
+        );
+    }
+}

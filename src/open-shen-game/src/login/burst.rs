@@ -1,0 +1,127 @@
+//! Login burst ranks: 100 times the official player component's construction index.
+
+use open_shen_ecs::prelude::LoginRank;
+
+/// `notifyAllData` sends `PlayerDataNotify` before the component loop, so basic comes first.
+pub const RANK_BASIC: LoginRank = LoginRank(100);
+pub const RANK_ITEM: LoginRank = LoginRank(400);
+pub const RANK_AVATAR: LoginRank = LoginRank(500);
+/// Not the official 300: the team notifies need the avatars before them.
+pub const RANK_SCENE: LoginRank = LoginRank(600);
+pub const RANK_QUEST: LoginRank = LoginRank(700);
+pub const RANK_COOK: LoginRank = LoginRank(1300);
+pub const RANK_DAILY_TASK: LoginRank = LoginRank(1700);
+pub const RANK_FORGE: LoginRank = LoginRank(2100);
+pub const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
+pub const RANK_ACTIVITY: LoginRank = LoginRank(2300);
+pub const RANK_WATCHER: LoginRank = LoginRank(2400);
+pub const RANK_TOWER: LoginRank = LoginRank(2600);
+pub const RANK_BLOSSOM: LoginRank = LoginRank(2900);
+pub const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
+pub const RANK_ACHIEVEMENT: LoginRank = LoginRank(3400);
+pub const RANK_CODEX: LoginRank = LoginRank(3500);
+pub const RANK_REPUTATION: LoginRank = LoginRank(3900);
+pub const RANK_WIDGET: LoginRank = LoginRank(4000);
+pub const RANK_COOP: LoginRank = LoginRank(4100);
+pub const RANK_COMBINE: LoginRank = LoginRank(4300);
+pub const RANK_OFFERING: LoginRank = LoginRank(4400);
+pub const RANK_ROUTINE: LoginRank = LoginRank(4600);
+pub const RANK_REGION_SEARCH: LoginRank = LoginRank(5200);
+pub const RANK_HOME: LoginRank = LoginRank(5300);
+pub const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
+pub const RANK_FISHING: LoginRank = LoginRank(5900);
+pub const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
+pub const RANK_GCG: LoginRank = LoginRank(6800);
+/// No 3.4 component: the tribe data notify came later.
+pub const RANK_TRIBE: LoginRank = LoginRank(6900);
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::{Entity, Registrar, Resource, World};
+
+    use super::*;
+
+    const ALL: [LoginRank; 29] = [
+        RANK_BASIC,
+        RANK_ITEM,
+        RANK_AVATAR,
+        RANK_SCENE,
+        RANK_QUEST,
+        RANK_COOK,
+        RANK_DAILY_TASK,
+        RANK_FORGE,
+        RANK_INVESTIGATION,
+        RANK_ACTIVITY,
+        RANK_WATCHER,
+        RANK_TOWER,
+        RANK_BLOSSOM,
+        RANK_BATTLE_PASS,
+        RANK_ACHIEVEMENT,
+        RANK_CODEX,
+        RANK_REPUTATION,
+        RANK_WIDGET,
+        RANK_COOP,
+        RANK_COMBINE,
+        RANK_OFFERING,
+        RANK_ROUTINE,
+        RANK_REGION_SEARCH,
+        RANK_HOME,
+        RANK_GROUP_LINK,
+        RANK_FISHING,
+        RANK_ARANARA_COLLECTION,
+        RANK_GCG,
+        RANK_TRIBE,
+    ];
+
+    #[derive(Resource, Default)]
+    struct Order(Vec<&'static str>);
+
+    fn hook(name: &'static str) -> fn(&mut World, Entity) {
+        match name {
+            "basic" => |world, _| world.resource_mut::<Order>().0.push("basic"),
+            "avatar" => |world, _| world.resource_mut::<Order>().0.push("avatar"),
+            "scene" => |world, _| world.resource_mut::<Order>().0.push("scene"),
+            "scene-too" => |world, _| world.resource_mut::<Order>().0.push("scene-too"),
+            _ => |world, _| world.resource_mut::<Order>().0.push("item"),
+        }
+    }
+
+    fn burst(registrations: &[(LoginRank, &'static str)]) -> Vec<&'static str> {
+        let mut registrar = Registrar::new();
+        for &(rank, name) in registrations {
+            registrar.login_notify(rank, hook(name));
+        }
+        let registry = registrar.finish().unwrap();
+        let mut world = World::new();
+        world.init_resource::<Order>();
+        let player = world.spawn_empty().id();
+        registry.run_login_burst(&mut world, player);
+        world.remove_resource::<Order>().unwrap().0
+    }
+
+    #[test]
+    fn burst_hooks_run_in_rank_order_whatever_the_registration_order() {
+        let order = burst(&[
+            (RANK_SCENE, "scene"),
+            (RANK_BASIC, "basic"),
+            (RANK_AVATAR, "avatar"),
+            (RANK_ITEM, "item"),
+        ]);
+        assert_eq!(order, ["basic", "item", "avatar", "scene"]);
+    }
+
+    #[test]
+    fn equal_ranks_keep_registration_order() {
+        let order = burst(&[(RANK_SCENE, "scene-too"), (RANK_SCENE, "scene")]);
+        assert_eq!(order, ["scene-too", "scene"]);
+    }
+
+    #[test]
+    fn player_data_rank_is_the_lowest() {
+        assert!(ALL.iter().all(|&rank| rank >= RANK_BASIC));
+        assert!(
+            ALL.windows(2).all(|pair| pair[0] < pair[1]),
+            "ranks are unique and sorted"
+        );
+    }
+}

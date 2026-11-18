@@ -1,0 +1,347 @@
+//! Entering the world, on the world task: restore, the silent stage, the burst, the response.
+
+use std::sync::Arc;
+
+use open_shen_data::DataVersion;
+use open_shen_ecs::prelude::{
+    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, SaveEnvelope, WallClock,
+    WorldRole,
+};
+use open_shen_proto::game::{LanguageType, PlayerLoginReq, PlayerLoginRsp};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid, UnixMillis};
+use tracing::debug;
+
+use super::driver::LoginError;
+use super::language::{ClientLanguage, PlayerCreatedAt};
+use super::ping::LastPing;
+use super::{LoginEpoch, OnlineEntry, lock};
+use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle};
+use crate::save::cadence::{self, LastSave};
+use crate::save::{LeaveReason, SaveVersions, leave_world};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginKind {
+    Fresh,
+    Relogin,
+}
+
+/// Runtime only: how the player's current session logged in.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoginInfo {
+    pub kind: LoginKind,
+    pub is_new: bool,
+}
+
+/// Runtime only: `PlayerLoginReq.client_token`, which tells a client relogin from a new client.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientToken(pub u32);
+
+#[derive(Clone)]
+pub(crate) struct LoginInput {
+    pub uid: Uid,
+    pub session: SessionRef,
+    pub world: WorldHandle,
+    pub epoch: LoginEpoch,
+    pub account: AccountId,
+    pub created_at: UnixMillis,
+    pub req_seq: ClientSeq,
+    pub req: PlayerLoginReq,
+    pub is_new: bool,
+    pub envelope: Arc<SaveEnvelope>,
+    pub versions: SaveVersions,
+    /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
+    pub from_wait: bool,
+    pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+}
+
+/// Everything restore and the login hooks push for this player is dropped: the burst says it all.
+pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), LoginError> {
+    let mark = cx.world.resource::<Outbox>().len();
+    let player =
+        cx.registry
+            .restore_player(cx.world, input.uid, &input.envelope, WorldRole::Owner)?;
+    let now = cx.world.resource::<WallClock>().now();
+    let raw_language = i32::try_from(input.req.language_type).unwrap_or_default();
+    cx.world.entity_mut(player).insert((
+        input.versions,
+        LoginInfo {
+            kind: LoginKind::Fresh,
+            is_new: input.is_new,
+        },
+        PlayerCreatedAt(input.created_at),
+        ClientLanguage(LanguageType(raw_language)),
+        ClientToken(input.req.client_token),
+        LastSave(now),
+    ));
+    if input.is_new {
+        cx.registry
+            .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
+    }
+    cx.registry
+        .run_player_hooks(cx.world, PlayerPhase::Login, player);
+    cx.world.resource_mut::<Outbox>().truncate(mark);
+    let check_every = cx.env().login.config.check_interval();
+    cadence::start(cx.world, player, check_every);
+    let online = OnlineEntry {
+        world: input.world.clone(),
+        session: Some(input.session.clone()),
+        epoch: input.epoch,
+        account: input.account,
+        created_at: input.created_at,
+    };
+    // Before attach: a leave from here on puts its own entry in at this same version.
+    if input.from_wait {
+        let login = &cx.env().login;
+        login.waits.remove_version(input.uid, input.versions.player);
+    }
+    if !attach(cx, &input, online) {
+        return Ok(());
+    }
+    cx.registry.run_login_burst(cx.world, player);
+    let rsp = login_rsp(0, input.is_new, false, input.versions.player);
+    respond(cx, &input, player, rsp);
+    Ok(())
+}
+
+/// A login of a player already here, attached or held: the old session goes, the player stays.
+pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), LoginError> {
+    let Some(player) = cx.world.resource::<PlayerIndex>().get(input.uid) else {
+        return Err(LoginError::NotHere);
+    };
+    cx.env().login.cancel_hold(input.uid);
+    if let Some(old) = cx.detach(input.uid)
+        && !old.same_session(&input.session)
+    {
+        cx.env()
+            .sessions
+            .kick_session(&old, CloseReason::ServerRelogin);
+    }
+    let token = ClientToken(input.req.client_token);
+    let is_relogin = cx.world.get::<ClientToken>(player) == Some(&token);
+    let info = LoginInfo {
+        kind: LoginKind::Relogin,
+        is_new: false,
+    };
+    // The old session's ping time would time the new one out before it ever pinged.
+    cx.world
+        .entity_mut(player)
+        .insert((info, token))
+        .remove::<LastPing>();
+    let online = OnlineEntry {
+        world: input.world.clone(),
+        session: Some(input.session.clone()),
+        epoch: input.epoch,
+        account: input.account,
+        created_at: input.created_at,
+    };
+    if !attach(cx, &input, online) {
+        return Ok(());
+    }
+    cx.registry
+        .run_player_hooks(cx.world, PlayerPhase::Login, player);
+    cx.registry.run_login_burst(cx.world, player);
+    let version = cx
+        .world
+        .get::<SaveVersions>(player)
+        .copied()
+        .unwrap_or_default();
+    respond(
+        cx,
+        &input,
+        player,
+        login_rsp(0, false, is_relogin, version.player),
+    );
+    Ok(())
+}
+
+/// False when a kick came after the commit, or the session closed while the player entered.
+fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, online: OnlineEntry) -> bool {
+    let kicked = {
+        // Under the kick lock: a later kick finds the player in the locator instead.
+        let kick = lock(&input.kick);
+        cx.env().login.locator.insert(input.uid, online);
+        *kick
+    };
+    cx.attach(input.uid, input.session.clone());
+    if let Some(reason) = kicked {
+        debug!("{} was kicked while it entered", input.uid.0);
+        leave_world(cx, input.uid, LeaveReason::Kick(reason));
+        return false;
+    }
+    let route = Route::InWorld {
+        uid: input.uid,
+        world: input.world.clone(),
+    };
+    if cx.env().sessions.set_route(&input.session, route) {
+        return true;
+    }
+    debug!("session of {} closed while it entered", input.uid.0);
+    let reason = LeaveReason::Disconnect(CloseReason::ClientClose);
+    leave_world(cx, input.uid, reason);
+    false
+}
+
+fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, rsp: PlayerLoginRsp) {
+    let ctx = HandlerCtx {
+        uid: input.uid,
+        player,
+        client_seq: input.req_seq,
+    };
+    cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
+}
+
+/// Version and resource fields stay default until the region's version config reaches the game.
+pub(crate) fn login_rsp(
+    retcode: i32,
+    is_new: bool,
+    is_relogin: bool,
+    data_version: DataVersion,
+) -> PlayerLoginRsp {
+    PlayerLoginRsp {
+        retcode,
+        is_new_player: is_new,
+        is_relogin,
+        player_data_version: data_version.0,
+        ..PlayerLoginRsp::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_data::{BlobKind, SealedBlob};
+    use open_shen_ecs::prelude::{PlayerUid, Recipient, Registrar, Registry, World};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::PingRsp;
+    use open_shen_protobuf::Message;
+    use open_shen_transport::proto::PlayerPresence;
+    use open_shen_types::Retcode;
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::login::burst::{RANK_AVATAR, RANK_BASIC};
+    use crate::proto::{PartData, PlayerData};
+    use crate::runtime::testing::{Harness, LEVEL, Sent, big, login_registry};
+
+    const UID: u32 = 10001;
+
+    fn push(world: &mut World, player: Entity, seq: u32) {
+        let uid = world.get::<PlayerUid>(player).unwrap().0;
+        let ping = PingRsp {
+            seq,
+            ..PingRsp::default()
+        };
+        world
+            .resource_mut::<Outbox>()
+            .send(Recipient::Player(uid), ping);
+    }
+
+    /// Login hooks push seq 1, the burst seq 2 at the basic rank and seq 3 at the avatar rank.
+    fn burst_registry() -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.persist(LEVEL);
+        registrar.on_player(PlayerPhase::Login, |world, player| push(world, player, 1));
+        registrar.login_notify(RANK_AVATAR, |world, player| push(world, player, 3));
+        registrar.login_notify(RANK_BASIC, |world, player| push(world, player, 2));
+        registrar.finish().unwrap()
+    }
+
+    /// The pings and the login response session 7 got, in order, up to the response.
+    async fn up_to_the_response(harness: &mut Harness) -> Vec<u32> {
+        let mut seen = Vec::new();
+        loop {
+            match harness.gate.next_sent().await {
+                Sent::Packet(7, Packet::PingRsp(ping), _) => seen.push(ping.seq),
+                Sent::Packet(7, Packet::PlayerLoginRsp(_), _) => return seen,
+                _ => {}
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn packets_pushed_before_the_burst_are_dropped() {
+        let mut harness = Harness::new(burst_registry(), LoginSaveConfig::default()).await;
+        harness.start_login(7, UID);
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(up_to_the_response(&mut harness).await, [2, 3]);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_login_response_is_the_last_packet_of_the_batch() {
+        let mut harness = Harness::new(burst_registry(), LoginSaveConfig::default()).await;
+        harness.start_login(7, UID);
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        up_to_the_response(&mut harness).await;
+        let next = tokio::time::timeout(Duration::from_secs(1), harness.gate.next_sent());
+        assert!(next.await.is_err(), "nothing follows the response");
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_player_carries_its_creation_time_and_client_language() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.gate.open_login(7, UID, 7);
+        let req = PlayerLoginReq {
+            language_type: 2,
+            client_token: 7,
+            ..PlayerLoginReq::default()
+        };
+        harness.gate.send_packet(7, req.into(), 1);
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        harness.gate.login_rsp(7).await;
+        let carried = harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                let created = cx.world.get::<PlayerCreatedAt>(player).copied();
+                (created, cx.world.get::<ClientLanguage>(player).copied())
+            })
+            .await
+            .unwrap();
+        let expected = (
+            Some(PlayerCreatedAt(UnixMillis(42))),
+            Some(ClientLanguage(LanguageType(2))),
+        );
+        assert_eq!(carried, expected);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_restore_leaves_no_player_and_no_session() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.start_login(7, UID);
+        harness.node.commit().await;
+        let newer = PlayerData {
+            format: 1,
+            parts: vec![PartData {
+                tag: LEVEL.tag.to_owned(),
+                version: u32::from(LEVEL.schema.0) + 1,
+                bytes: 9u32.to_le_bytes().to_vec(),
+                ..PartData::default()
+            }],
+            ..PlayerData::default()
+        };
+        let blob = SealedBlob::seal(BlobKind::Player, &newer.encode_to_vec()).unwrap();
+        harness.answer_load(Some(blob.as_bytes().to_vec()), 5).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, Retcode::LOGIN_INIT_FAIL.0);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+        assert!(harness.env.sessions.route(harness.gate.key(7)).is_none());
+        assert!(harness.env.login.locator.get(Uid(UID)).is_none());
+        let world = harness.env.directory.get(big(UID)).unwrap();
+        let present = world
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_some())
+            .await
+            .unwrap();
+        assert!(!present);
+        harness.shutdown().await;
+    }
+}

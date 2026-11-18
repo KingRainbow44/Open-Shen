@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use bytes::Bytes;
-use open_shen_proto::MessageKind;
+use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::ServerId;
 use open_shen_transport::tunnel::{
     ClientSeq, CloseReason, OutboundBatch, SessionId, SessionKey, Tunnel, TunnelEvent, TunnelTx,
@@ -16,6 +16,8 @@ use tracing::{debug, trace, warn};
 
 use super::stats::{DropReason, count_dropped, throttle};
 use super::{InboundError, InboundPacket, RuntimeEnv, WorldCx, WorldHandle, WorldTaskId};
+use crate::login;
+use crate::save::{self, LeaveReason};
 
 #[derive(Clone)]
 pub struct SessionRef {
@@ -82,14 +84,14 @@ impl SessionTable {
         self.read().get(&key).map(|entry| entry.route.clone())
     }
 
-    /// Re-points an open session; false once it has closed.
-    pub fn set_route(&self, key: SessionKey, route: Route) -> bool {
-        match self.write().get_mut(&key) {
-            Some(entry) => {
+    /// Re-points `session`; false once it closed or a newer session took its key.
+    pub fn set_route(&self, session: &SessionRef, route: Route) -> bool {
+        match self.write().get_mut(&session.key) {
+            Some(entry) if entry.session.same_session(session) => {
                 entry.route = route;
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 
@@ -233,17 +235,18 @@ impl Reader {
 
     fn on_event(&mut self, event: TunnelEvent) {
         match event {
-            TunnelEvent::Opened { session, .. } => {
+            TunnelEvent::Opened { session, open } => {
                 let key = self.key(session);
                 let session = SessionRef {
                     key,
                     tunnel: self.tunnel.clone(),
                     reader: self.id,
                 };
-                if let Some(stale) = self.env.sessions.open(session) {
-                    self.left(stale);
+                if let Some(stale) = self.env.sessions.open(session.clone()) {
+                    self.left(stale, CloseReason::ClientClose);
                 }
                 trace!("session {} opened", key.session.get());
+                login::on_session_open(&self.env, session, open);
             }
             TunnelEvent::Frame {
                 session,
@@ -256,13 +259,13 @@ impl Reader {
                 let key = self.key(session);
                 if let Some(closed) = self.env.sessions.close(key, self.id) {
                     trace!("session {} closed: {reason:?}", key.session.get());
-                    self.left(closed);
+                    self.left(closed, reason);
                 }
             }
             TunnelEvent::Lost(reason) => {
                 debug!("tunnel from gate {} lost: {reason:?}", self.gate.get());
                 for closed in self.env.sessions.close_reader(self.id) {
-                    self.left(closed);
+                    self.left(closed, CloseReason::Timeout);
                 }
             }
             TunnelEvent::GoAway => debug!("gate {} is going away", self.gate.get()),
@@ -284,7 +287,8 @@ impl Reader {
         };
         let (uid, world) = match route {
             Route::InWorld { uid, world } => (uid, world),
-            Route::Login | Route::Transferring { .. } => {
+            Route::Login => return self.on_login_frame(key, kind, client_seq, &body),
+            Route::Transferring { .. } => {
                 if let Some(count) = throttle(&NOT_IN_WORLD) {
                     let name = kind.name();
                     debug!("{name} from a session not in a world, dropped ({count} so far)");
@@ -315,34 +319,57 @@ impl Reader {
                     .sessions
                     .kick_session(&session, CloseReason::ServerKick)
                 {
-                    self.left(Entry { route, session });
+                    self.left(Entry { route, session }, CloseReason::ServerKick);
                 }
             }
             Err(InboundError::Gone) => count_dropped(DropReason::Gone),
         }
     }
 
-    /// The session is gone from the table; its world detaches it unless a newer one replaced it.
-    fn left(&mut self, closed: Entry) {
+    /// Decoded here, since a session logging in has no world to decode for it.
+    fn on_login_frame(&self, key: SessionKey, kind: MessageKind, seq: ClientSeq, body: &[u8]) {
+        static UNDECODABLE: AtomicU32 = AtomicU32::new(0);
+        match Packet::decode_base(kind, body) {
+            Ok(packet) => login::on_frame(&self.env, key, seq, packet),
+            Err(error) => {
+                if let Some(count) = throttle(&UNDECODABLE) {
+                    warn!(
+                        "{} from a session logging in did not decode ({count} so far): {error}",
+                        kind.name()
+                    );
+                }
+            }
+        }
+    }
+
+    /// The session is gone from the table: a login stops, a player leaves through its world.
+    fn left(&mut self, closed: Entry, reason: CloseReason) {
         let Entry { route, session } = closed;
-        let Route::InWorld { uid, world } = route else {
-            return;
+        let (uid, world) = match route {
+            Route::InWorld { uid, world } => (uid, world),
+            Route::Login => return login::on_session_closed(&self.env, &session, reason),
+            Route::Transferring { .. } => return,
         };
         self.leaves.spawn(async move {
-            if let Err(error) = world.run(leave(uid, session)).await {
+            if let Err(error) = world.run(leave(uid, session, reason)).await {
                 debug!("detaching player {} failed: {error}", uid.0);
             }
         });
     }
 }
 
-fn leave(uid: Uid, session: SessionRef) -> impl FnOnce(&mut WorldCx<'_>) + Send + 'static {
+/// Only while the world still holds this session for `uid`; a newer one stays.
+fn leave(
+    uid: Uid,
+    session: SessionRef,
+    reason: CloseReason,
+) -> impl FnOnce(&mut WorldCx<'_>) + Send + 'static {
     move |cx| {
         if cx
             .session(uid)
             .is_some_and(|attached| attached.same_session(&session))
         {
-            cx.detach(uid);
+            save::leave_world(cx, uid, LeaveReason::Disconnect(reason));
         }
     }
 }
@@ -424,7 +451,8 @@ mod tests {
             uid: Uid(10001),
             world,
         };
-        assert!(env.sessions.set_route(gate.key(7), route));
+        let session = env.sessions.session(gate.key(7)).unwrap();
+        assert!(env.sessions.set_route(&session, route));
 
         gate.send(7, &[ping(1), ping(2)]);
         match gate.next().await {
@@ -452,7 +480,8 @@ mod tests {
         let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
         let transferring = Route::Transferring { uid: Uid(10001) };
-        assert!(env.sessions.set_route(gate.key(7), transferring));
+        let session = env.sessions.session(gate.key(7)).unwrap();
+        assert!(env.sessions.set_route(&session, transferring));
 
         gate.send(7, &[ping(1)]);
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -542,7 +571,8 @@ mod tests {
             uid: Uid(10002),
             world: world.clone(),
         };
-        assert!(env.sessions.set_route(key, route));
+        let session = env.sessions.session(key).unwrap();
+        assert!(env.sessions.set_route(&session, route));
 
         old_gate.send(7, &[ping(1)]);
         let mut batch = OutboundBatch::default();
@@ -552,6 +582,38 @@ mod tests {
         until(|| env.sessions.route(old_gate.key(8)).is_some()).await;
         assert!(env.sessions.route(key).is_some());
         assert!(seen(&world).await.is_empty());
+        env.shutdown.cancel();
+        within(old_reader).await.unwrap();
+        within(new_reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stale_session_cannot_route_the_replacement_with_the_same_key() {
+        let env = env(registry());
+        let (mut old_link, mut new_link) = (Link::new().await, Link::new().await);
+        let (old_gate, old_end) = old_link.gate(2).await;
+        let (new_gate, new_end) = new_link.gate(2).await;
+        let old_reader = spawn_reader(old_end, &env);
+        let new_reader = spawn_reader(new_end, &env);
+        let key = old_gate.key(7);
+        old_gate.open(7);
+        until(|| env.sessions.route(key).is_some()).await;
+        let old = env.sessions.session(key).unwrap();
+        new_gate.open(7);
+        until(|| {
+            env.sessions
+                .session(key)
+                .is_some_and(|session| !session.same_session(&old))
+        })
+        .await;
+
+        let world = env.directory.get_or_start(big(10001), &env);
+        let route = Route::InWorld {
+            uid: Uid(10001),
+            world,
+        };
+        assert!(!env.sessions.set_route(&old, route));
+        assert!(matches!(env.sessions.route(key), Some(Route::Login)));
         env.shutdown.cancel();
         within(old_reader).await.unwrap();
         within(new_reader).await.unwrap();
@@ -613,7 +675,10 @@ mod tests {
             .await
             .unwrap();
 
-        world.run(leave(Uid(10001), old)).await.unwrap();
+        world
+            .run(leave(Uid(10001), old, CloseReason::ClientClose))
+            .await
+            .unwrap();
         let attached = world.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
         assert!(attached);
     }

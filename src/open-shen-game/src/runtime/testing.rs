@@ -3,18 +3,28 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::prelude::{Registrar, Registry, WorldKind, spawn_player};
+use open_shen_ecs::prelude::{
+    Component, PersistEntry, PersistScope, Registrar, Registry, SchemaVersion, WorldKind,
+    changed_on_root, spawn_player,
+};
+use open_shen_proto::Packet;
+use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
 use open_shen_resources::ResourcePack;
-use open_shen_transport::proto::TunnelSessionOpen;
+use open_shen_transport::catalogue::{self, dbgate};
+use open_shen_transport::proto::{
+    CommitOutcome, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
+    PlayerStatus, PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
+};
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
     TunnelConnector, TunnelDialConfig, TunnelEvent, TunnelIdentity, TunnelListenConfig,
     TunnelListener, TunnelTx,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
+    Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Request, Scope,
+    ServerId, Service, ServiceKind, Subscription,
 };
-use open_shen_types::{Uid, UnixMillis};
+use open_shen_types::{ClientSeq, CloseReason, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -25,6 +35,9 @@ use super::{
     Route, RuntimeClock, RuntimeConfig, RuntimeEnv, SessionRef, SessionTable, WorldDirectory,
     WorldHandle, WorldKey, run_tunnel_reader,
 };
+use crate::config::LoginSaveConfig;
+use crate::login::LoginService;
+use crate::save::queue::{SaveEvent, SaveQueue};
 
 pub(crate) const GAME: ServerId = ServerId::new(1).unwrap();
 /// A missing event fails the test after this long instead of hanging the suite.
@@ -35,15 +48,35 @@ pub(crate) fn env(registry: Registry) -> RuntimeEnv {
 }
 
 pub(crate) fn env_with(registry: Registry, config: RuntimeConfig) -> RuntimeEnv {
-    RuntimeEnv {
+    let (_bus, broker) = game_broker();
+    env_on(registry, config, broker, LoginSaveConfig::default()).0
+}
+
+/// An env whose broker is `broker`, with the save events a test may read.
+pub(crate) fn env_on(
+    registry: Registry,
+    config: RuntimeConfig,
+    broker: Broker,
+    login_save: LoginSaveConfig,
+) -> (RuntimeEnv, mpsc::Receiver<SaveEvent>) {
+    let (saves, events, _saver) = SaveQueue::start(
+        broker.clone(),
+        login_save.backoff(),
+        CancellationToken::new(),
+    );
+    let env = RuntimeEnv {
         registry: Arc::new(registry),
         data: Arc::new(ResourcePack::for_tests("7.2.0")),
         config,
         clock: RuntimeClock::starting_at(UnixMillis(1_000_000)),
         directory: Arc::new(WorldDirectory::new()),
         sessions: Arc::new(SessionTable::new()),
+        broker,
+        login: Arc::new(LoginService::new(login_save)),
+        saves,
         shutdown: CancellationToken::new(),
-    }
+    };
+    (env, events)
 }
 
 /// A reader that closes its tunnel on `env.shutdown`, as the worlds stop.
@@ -82,6 +115,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
     until(|| env.sessions.route(key).is_some()).await;
     let world = env.directory.get_or_start(big(uid), env);
     let tunnel = env.sessions.session(key).unwrap();
+    let session = tunnel.clone();
     world
         .run(move |cx| {
             spawn_player(cx.world, Uid(uid)).unwrap();
@@ -93,7 +127,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
         uid: Uid(uid),
         world: world.clone(),
     };
-    assert!(env.sessions.set_route(key, route));
+    assert!(env.sessions.set_route(&session, route));
     world
 }
 
@@ -102,6 +136,208 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
     Broker::in_process(bus, identity, &config)
+}
+
+/// A game broker on a fresh in-process bus, for the fake services below.
+pub(crate) fn game_broker() -> (InProcessBus, Broker) {
+    let bus = InProcessBus::new();
+    let game = broker(&bus, ServiceKind::Game, GAME.get());
+    (bus, game)
+}
+
+/// Serves dbgate's player routes on `bus`; each request waits for the test to answer it.
+pub(crate) struct Dbgate {
+    saves: Service<SavePlayerReq, SavePlayerRsp>,
+    loads: Service<LoadPlayerReq, LoadPlayerRsp>,
+}
+
+impl Dbgate {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let dbgate = broker(bus, ServiceKind::Dbgate, 1);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
+        let saves = dbgate.route(&dbgate::PLAYER_SAVE);
+        let loads = dbgate.route(&dbgate::PLAYER_LOAD);
+        Self {
+            saves: dbgate.serve(&saves, group()).await.unwrap(),
+            loads: dbgate.serve(&loads, group()).await.unwrap(),
+        }
+    }
+
+    pub(crate) async fn next_save(&mut self) -> Request<SavePlayerReq, SavePlayerRsp> {
+        within(self.saves.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_load(&mut self) -> Request<LoadPlayerReq, LoadPlayerRsp> {
+        within(self.loads.next()).await.unwrap()
+    }
+}
+
+/// Serves node's login and status routes on `bus`.
+pub(crate) struct Node {
+    commits: Service<LoginCommitReq, LoginCommitRsp>,
+    aborts: Subscription<LoginAbortNotify>,
+    statuses: Subscription<PlayerStatusNotify>,
+}
+
+impl Node {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let commits = node.route(&catalogue::node::LOGIN_COMMIT);
+        let aborts = node.topic(&catalogue::node::LOGIN_ABORT);
+        let statuses = node.topic(&catalogue::node::PLAYER_STATUS);
+        Self {
+            commits: node.serve(&commits, group()).await.unwrap(),
+            aborts: node.subscribe(&aborts, group()).await.unwrap(),
+            statuses: node.subscribe(&statuses, group()).await.unwrap(),
+        }
+    }
+
+    pub(crate) async fn next_commit(&mut self) -> Request<LoginCommitReq, LoginCommitRsp> {
+        within(self.commits.next()).await.unwrap()
+    }
+
+    /// Commits with `COMMITTED` and returns the request's uid.
+    pub(crate) async fn commit(&mut self) -> u32 {
+        let request = self.next_commit().await;
+        let uid = request.message.uid;
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: request.message.login_epoch,
+            ..LoginCommitRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        uid
+    }
+
+    pub(crate) async fn next_abort(&mut self) -> LoginAbortNotify {
+        within(self.aborts.next()).await.unwrap().message
+    }
+
+    pub(crate) async fn next_status(&mut self) -> PlayerStatus {
+        let notify = within(self.statuses.next()).await.unwrap().message;
+        let [status] = <[PlayerStatus; 1]>::try_from(notify.players).unwrap();
+        status
+    }
+}
+
+#[derive(Debug)]
+pub(crate) enum Sent {
+    Packet(u32, Packet, u32),
+    Closed(u32, CloseReason),
+}
+
+/// A saved player component for tests: four little-endian bytes under `game/test-level`.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Level(pub u32);
+
+pub(crate) const LEVEL: PersistEntry = PersistEntry {
+    tag: "game/test-level",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<Level>,
+    save: |cx, out| {
+        let level = cx.root().get::<Level>().copied().unwrap_or_default();
+        out.extend_from_slice(&level.0.to_le_bytes());
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let level = bytes.try_into().map_or(0, u32::from_le_bytes);
+        let root = cx.root();
+        cx.world().entity_mut(root).insert(Level(level));
+        Ok(())
+    },
+};
+
+/// The game's own plugin plus `LEVEL`, so players restore, change and save.
+pub(crate) fn login_registry() -> Registry {
+    let mut registrar = Registrar::new();
+    registrar.add(crate::login::plugin());
+    registrar.persist(LEVEL);
+    registrar.finish().unwrap()
+}
+
+/// A game with fake node and dbgate services and one gate tunnel, for login tests.
+pub(crate) struct Harness {
+    pub env: RuntimeEnv,
+    pub node: Node,
+    pub dbgate: Dbgate,
+    pub gate: Gate,
+    _link: Link,
+    _bus: InProcessBus,
+}
+
+impl Harness {
+    pub(crate) async fn new(registry: Registry, login_save: LoginSaveConfig) -> Self {
+        let (bus, broker) = game_broker();
+        let node = Node::serve(&bus).await;
+        let dbgate = Dbgate::serve(&bus).await;
+        let (env, events) = env_on(registry, RuntimeConfig::default(), broker, login_save);
+        env.login
+            .spawn(crate::login::run_save_events(env.clone(), events));
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        env.login.spawn(run_tunnel_reader(
+            game_end,
+            env.clone(),
+            env.shutdown.clone(),
+        ));
+        Self {
+            env,
+            node,
+            dbgate,
+            gate,
+            _link: link,
+            _bus: bus,
+        }
+    }
+
+    /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.
+    pub(crate) fn start_login(&self, session: u32, uid: u32) {
+        self.gate.open_login(session, uid, u64::from(session));
+        let req = PlayerLoginReq {
+            client_token: session,
+            ..PlayerLoginReq::default()
+        };
+        self.gate.send_packet(session, req.into(), 1);
+    }
+
+    /// Answers dbgate's load: a new player when `blob` is `None`.
+    pub(crate) async fn answer_load(&mut self, blob: Option<Vec<u8>>, version: u32) -> u32 {
+        let request = self.dbgate.next_load().await;
+        let uid = request.message.uid;
+        let reply = LoadPlayerRsp {
+            exists: blob.is_some(),
+            data_version: version,
+            blob: blob.unwrap_or_default(),
+            created_at_ms: 42,
+            ..LoadPlayerRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        uid
+    }
+
+    /// A fresh login of a new player on `session`, through commit, load and the response.
+    pub(crate) async fn log_in_new(&mut self, session: u32, uid: u32) -> PlayerLoginRsp {
+        self.start_login(session, uid);
+        self.node.commit().await;
+        self.answer_load(None, 0).await;
+        self.gate.login_rsp(session).await.0
+    }
+
+    pub(crate) fn world(&self, uid: u32) -> WorldHandle {
+        self.env
+            .login
+            .locator
+            .world_of(Uid(uid))
+            .expect("the player is online")
+    }
+
+    pub(crate) async fn shutdown(self) {
+        self.env.shutdown.cancel();
+        within(self.env.directory.wait()).await;
+    }
 }
 
 /// A game listener on an in-process bus that gates dial with `gate`.
@@ -169,13 +405,86 @@ impl Gate {
         }
     }
 
-    pub(crate) fn open(&self, session: u32) {
+    /// `session` as a restarted gate's new tunnel opens it: the same key under another reader.
+    pub(crate) fn reused_session(&self, session: u32) -> SessionRef {
+        SessionRef {
+            key: self.key(session),
+            tunnel: self.tx.clone(),
+            reader: ReaderId::for_tests(),
+        }
+    }
+
+    /// Opens `session` for `uid` with login epoch `epoch`, as a gate routing a login here.
+    pub(crate) fn open_login(&self, session: u32, uid: u32, epoch: u64) {
+        let open = TunnelSessionOpen {
+            uid,
+            account_id: uid,
+            login_epoch: epoch,
+            ..TunnelSessionOpen::default()
+        };
         let mut batch = OutboundBatch::default();
-        batch.session_open(
-            SessionId::new(session).unwrap(),
-            &TunnelSessionOpen::default(),
-        );
+        batch.session_open(SessionId::new(session).unwrap(), &open);
         self.tx.send(batch).unwrap();
+    }
+
+    pub(crate) fn send_packet(&self, session: u32, packet: Packet, seq: u32) {
+        self.send(session, &[OutFrame::encode(&packet, ClientSeq(seq))]);
+    }
+
+    /// The next frame or close the game sent, frames decoded.
+    pub(crate) async fn next_sent(&mut self) -> Sent {
+        loop {
+            match self.next().await {
+                TunnelEvent::Frame {
+                    session,
+                    kind,
+                    client_seq,
+                    body,
+                    ..
+                } => {
+                    let packet = Packet::decode_base(kind, &body).unwrap();
+                    return Sent::Packet(session.get(), packet, client_seq.0);
+                }
+                TunnelEvent::Fanout { kind, body, .. } => {
+                    let packet = Packet::decode_base(kind, &body).unwrap();
+                    return Sent::Packet(0, packet, 0);
+                }
+                TunnelEvent::Closed { session, reason } => {
+                    return Sent::Closed(session.get(), reason);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Skips frames until `session` is closed.
+    pub(crate) async fn closed(&mut self, session: u32) -> CloseReason {
+        loop {
+            if let Sent::Closed(closed, reason) = self.next_sent().await
+                && closed == session
+            {
+                return reason;
+            }
+        }
+    }
+
+    /// Skips frames until a `PlayerLoginRsp` reaches `session`.
+    pub(crate) async fn login_rsp(&mut self, session: u32) -> (PlayerLoginRsp, u32) {
+        loop {
+            match self.next_sent().await {
+                Sent::Packet(to, Packet::PlayerLoginRsp(rsp), seq) if to == session => {
+                    return (*rsp, seq);
+                }
+                Sent::Closed(closed, reason) if closed == session => {
+                    panic!("session {session} closed with {reason:?} before its login response")
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn open(&self, session: u32) {
+        self.open_login(session, session, 1);
     }
 
     pub(crate) fn send(&self, session: u32, frames: &[OutFrame]) {

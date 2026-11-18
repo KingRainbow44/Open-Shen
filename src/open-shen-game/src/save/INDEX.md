@@ -1,0 +1,37 @@
+# Index of `save/`
+
+Saving players: the one leave path, the save cadence, the saver task and its per-aggregate state,
+the save-wait cache, the shutdown flush, the envelope and the offline op runner.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
+  passed, then the ping timeout.
+- `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
+- `mod.rs`: `leave_world`, `LeaveReason`, `save_now`, `SaveVersions`, `enter_save_wait`, the
+  reconnect hold, the `PlayerLogoutReq` handler.
+  - [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
+    where it stood and the server log shows a rebind, not a load.
+  - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
+    where it stood and the server log shows a load, not a rebind.
+- `offline.rs`: Offline op runner: `pending`, `run`, `OpOutcome`, `RunStop`.
+  - [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the
+    Mora counter shows 100 more than before, and a relog does not add it again.
+  - [ ] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the
+    item appears in the bag without a relog.
+  - [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the
+    admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
+    reason. Discard it; the list is empty and a relog adds nothing.
+- `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
+  sending `player.save`.
+- `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
+  for every queued save and reports those left or refused.
+  - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
+    in; the chest is opened and its rewards are in the bag.
+- `state.rs`: `AggregateState`: one job in flight and one queued, stale and foreign replies, the
+  retry backoff.
+- `wait.rs`: `SaveWaitCache`, `SaveWaitEntry`: left players whose save is not acknowledged yet.

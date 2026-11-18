@@ -8,7 +8,7 @@ use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::{ClientSeq, Uid};
 use tokio::time::Instant;
 
-use super::{RuntimeEnv, SessionRef, WorldKey, WorldStats};
+use super::{RuntimeEnv, SessionRef, WorldKey, WorldStats, WorldTaskId};
 
 pub type WorldCall = Box<dyn FnOnce(&mut WorldCx<'_>) + Send>;
 
@@ -34,12 +34,17 @@ pub struct WorldCx<'a> {
     pub(super) sessions: &'a mut HashMap<Uid, SessionRef>,
     pub(super) stats: &'a WorldStats,
     pub(super) key: WorldKey,
+    pub(super) id: WorldTaskId,
     pub(super) env: &'a RuntimeEnv,
 }
 
 impl WorldCx<'_> {
     pub fn key(&self) -> WorldKey {
         self.key
+    }
+
+    pub fn id(&self) -> WorldTaskId {
+        self.id
     }
 
     pub fn env(&self) -> &RuntimeEnv {

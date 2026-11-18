@@ -865,3 +865,7 @@ None.
   millisecond. `WorldRng::range` panics on an empty range. `crates/INDEX.md` lists every crate.
   The prelude doc says hooks import `HookContext` and `DeferredWorld` from `bevy_ecs` directly;
   review stays the only check on `#[derive(Message)]` and `#[derive(Event)]`.
+- [11-18-2026] (01:38:15) Noted for 031: `LoginRank`, `Registrar::login_notify`, `Registry::run_login_burst` and
+  `Outbox::truncate` exist in `open-shen-ecs` with their tests
+  (`login_burst_runs_hooks_by_ascending_rank_ties_in_registration_order`,
+  `truncate_drops_only_entries_pushed_after_the_mark`); 031's login uses them.

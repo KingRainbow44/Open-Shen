@@ -1,6 +1,7 @@
 //! The game server: world tasks, session routing, offline operations.
 
 pub mod config;
+pub mod login;
 pub mod proto;
 pub mod runtime;
 pub mod save;
@@ -17,7 +18,9 @@ use tracing::{Instrument, error, info, info_span};
 
 pub use config::{GameConfig, GameSections, load_config};
 
+use login::LoginService;
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
+use save::queue::SaveQueue;
 
 pub struct GameServer {
     registry: Arc<Registry>,
@@ -50,6 +53,7 @@ impl GameServer {
         shutdown: CancellationToken,
     ) -> Result<(), GameError> {
         runtime::describe_metrics();
+        login::describe_metrics();
         let stop = shutdown.child_token();
         let ping = broker.serve_ping(stop.clone()).await?;
         let served = self.serve(config, &broker, stop.clone()).await;
@@ -67,9 +71,14 @@ impl GameServer {
         stop: CancellationToken,
     ) -> Result<(), GameError> {
         let data = load_pack(config.resources).await?;
-        // Not children of `stop`: the listener drains first, then the worlds, then the readers.
+        // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
+        let saver_stop = CancellationToken::new();
         let _worlds_guard = worlds.clone().drop_guard();
+        let _saver_guard = saver_stop.clone().drop_guard();
+        let login_save = config.game.login_save;
+        let (saves, save_events, saver) =
+            SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
             registry: self.registry,
             data,
@@ -77,12 +86,19 @@ impl GameServer {
             clock: RuntimeClock::new(),
             directory: Arc::new(WorldDirectory::new()),
             sessions: Arc::new(SessionTable::new()),
+            broker: broker.clone(),
+            login: Arc::new(LoginService::new(login_save)),
+            saves,
             shutdown: worlds.clone(),
         };
+        let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
         info!("game serving tunnels at {}", listener.endpoint());
+        let endpoint = listener.endpoint().to_string();
+        let presence =
+            login::start_presence(&env, endpoint, config.heartbeat_interval, stop.clone()).await?;
         let mut readers = JoinSet::new();
         loop {
             tokio::select! {
@@ -99,8 +115,22 @@ impl GameServer {
             }
         }
         listener.drain();
+        presence.drain();
+        env.login.stop().await;
         worlds.cancel();
         env.directory.wait().await;
+        if let Err(left) = save::shutdown::flush(&env).await {
+            error!("{} saves were still unacknowledged at shutdown", left.len());
+        }
+        saver_stop.cancel();
+        if let Err(error) = saver.await {
+            error!("saver task failed: {error}");
+        }
+        if let Err(error) = save_events.await {
+            error!("save events task failed: {error}");
+        }
+        env.login.settle().await;
+        presence.stop().await;
         readers_stop.cancel();
         while let Some(finished) = readers.join_next().await {
             log_reader_exit(finished);

@@ -1,13 +1,17 @@
 //! `[game]` and its sections; logic crates get their values through world resources, not serde.
 
+use std::time::Duration;
+
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_lua::VmLimits;
 use open_shen_resources::ResourcesConfig;
+use open_shen_transport::BrokerConfig;
 use open_shen_transport::tunnel::TunnelListenConfig;
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 use crate::runtime::RuntimeConfig;
+use crate::save::Backoff;
 
 const TICK_HZ_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 
@@ -15,6 +19,8 @@ const TICK_HZ_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 pub struct GameConfig {
     pub game: GameSections,
     pub resources: ResourcesConfig,
+    /// `[broker] heartbeat_interval_ms`, for the game's presence with node.
+    pub heartbeat_interval: Duration,
 }
 
 /// The `[game]` table; only `[game.tunnel]` has no default, since its `listen` has none.
@@ -51,7 +57,7 @@ pub struct GameSections {
     #[serde(default)]
     pub coop: CoopSection,
     #[serde(default)]
-    pub login_save: UnbuiltSection,
+    pub login_save: LoginSaveConfig,
     #[serde(default)]
     pub console: UnbuiltSection,
     #[serde(default)]
@@ -369,6 +375,77 @@ impl Default for CoopSection {
 #[serde(deny_unknown_fields)]
 pub struct UnbuiltSection {}
 
+/// `[game.login_save]`; the official values where 3.4 has one.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LoginSaveConfig {
+    pub login_timeout_ms: u64,
+    pub login_req_timeout_ms: u64,
+    /// The official `time_wait_reconnect`.
+    pub reconnect_grace_ms: u64,
+    pub ping_timeout_ms: u64,
+    /// The official `Player::onTimer` period.
+    pub check_interval_ms: u64,
+    /// The official `timer_save_time_interval`.
+    pub save_interval_ms: u64,
+    pub retry_base_ms: u64,
+    pub retry_cap_ms: u64,
+    pub save_drain_timeout_ms: u64,
+}
+
+impl Default for LoginSaveConfig {
+    fn default() -> Self {
+        Self {
+            login_timeout_ms: 30_000,
+            login_req_timeout_ms: 10_000,
+            reconnect_grace_ms: 120_000,
+            ping_timeout_ms: 120_000,
+            check_interval_ms: 1_000,
+            save_interval_ms: 60_000,
+            retry_base_ms: 1_000,
+            retry_cap_ms: 60_000,
+            save_drain_timeout_ms: 60_000,
+        }
+    }
+}
+
+impl LoginSaveConfig {
+    pub fn login_timeout(&self) -> Duration {
+        Duration::from_millis(self.login_timeout_ms)
+    }
+
+    pub fn login_req_timeout(&self) -> Duration {
+        Duration::from_millis(self.login_req_timeout_ms)
+    }
+
+    pub fn reconnect_grace(&self) -> Duration {
+        Duration::from_millis(self.reconnect_grace_ms)
+    }
+
+    pub fn ping_timeout(&self) -> Duration {
+        Duration::from_millis(self.ping_timeout_ms)
+    }
+
+    pub fn check_interval(&self) -> Duration {
+        Duration::from_millis(self.check_interval_ms)
+    }
+
+    pub fn save_interval(&self) -> Duration {
+        Duration::from_millis(self.save_interval_ms)
+    }
+
+    pub fn backoff(&self) -> Backoff {
+        Backoff {
+            base: Duration::from_millis(self.retry_base_ms),
+            cap: Duration::from_millis(self.retry_cap_ms),
+        }
+    }
+
+    pub fn save_drain_timeout(&self) -> Duration {
+        Duration::from_millis(self.save_drain_timeout_ms)
+    }
+}
+
 /// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks the runtime's limits.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     let game: GameSections = doc.section("game")?;
@@ -399,8 +476,25 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         );
         return Err(invalid_runtime("inbox_capacity", detail));
     }
+    let login_save = &game.login_save;
+    let positive = [
+        ("check_interval_ms", login_save.check_interval_ms),
+        ("retry_base_ms", login_save.retry_base_ms),
+    ];
+    if let Some((key, _)) = positive.into_iter().find(|&(_, value)| value == 0) {
+        return Err(ConfigError::Invalid {
+            path: "game.login_save".into(),
+            key,
+            detail: "must be at least 1".into(),
+        });
+    }
     let resources = doc.section("resources")?;
-    Ok(GameConfig { game, resources })
+    let broker: BrokerConfig = doc.section("broker")?;
+    Ok(GameConfig {
+        game,
+        resources,
+        heartbeat_interval: Duration::from_millis(broker.heartbeat_interval_ms),
+    })
 }
 
 fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
@@ -415,7 +509,8 @@ fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
 mod tests {
     use super::*;
 
-    const TUNNEL: &str = "[game.tunnel]\nlisten = \"mem\"\n[resources]\npath = \"pack\"\n";
+    const TUNNEL: &str = "[game.tunnel]\nlisten = \"mem\"\n[resources]\npath = \"pack\"\n\
+                          [broker]\nkind = \"in_process\"\n";
 
     fn load(extra: &str) -> Result<GameConfig, ConfigError> {
         let doc = ConfigDoc::from_parts(&format!("{TUNNEL}{extra}"), []).unwrap();
@@ -609,8 +704,39 @@ mod tests {
 
     #[test]
     fn the_sections_of_unbuilt_owners_load_only_while_empty() {
-        assert!(load("[game.login_save]\n[game.console]\n[game.mail]\n").is_ok());
+        assert!(load("[game.console]\n[game.mail]\n").is_ok());
         assert!(load("[game.mail]\noverflow = \"drop\"\n").is_err());
+    }
+
+    #[test]
+    fn login_save_defaults_are_the_official_values() {
+        let config = load("").unwrap();
+        let login_save = config.game.login_save;
+        assert_eq!(login_save.reconnect_grace(), Duration::from_secs(120));
+        assert_eq!(login_save.ping_timeout(), Duration::from_secs(120));
+        assert_eq!(login_save.check_interval(), Duration::from_secs(1));
+        assert_eq!(login_save.save_interval(), Duration::from_secs(60));
+        assert_eq!(login_save.save_drain_timeout(), Duration::from_secs(60));
+        assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn save_drain_timeout_replaces_the_old_shutdown_timeout_key() {
+        let config = load("[game.login_save]\nsave_drain_timeout_ms = 5000\n").unwrap();
+        assert_eq!(config.game.login_save.save_drain_timeout_ms, 5000);
+        assert!(load("[game.login_save]\nshutdown_timeout_ms = 5000\n").is_err());
+    }
+
+    #[test]
+    fn a_zero_check_interval_is_refused() {
+        let error = load("[game.login_save]\ncheck_interval_ms = 0\n").unwrap_err();
+        assert!(error.to_string().contains("check_interval_ms"), "{error}");
+    }
+
+    #[test]
+    fn the_heartbeat_interval_is_read_from_the_broker_section() {
+        let config = load("heartbeat_interval_ms = 750\n").unwrap();
+        assert_eq!(config.heartbeat_interval, Duration::from_millis(750));
     }
 
     #[test]

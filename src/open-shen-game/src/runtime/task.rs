@@ -24,6 +24,7 @@ use super::stats::{self, throttle};
 use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldInput, WorldKey, WorldStats, WorldTaskId,
 };
+use crate::save::{self, LeaveReason};
 
 const SUMMARY_EVERY: Duration = Duration::from_secs(60);
 
@@ -88,6 +89,7 @@ impl WorldTask {
             sessions: &mut self.sessions,
             stats: &self.stats,
             key: self.key,
+            id: self.id,
             env: &self.env,
         }
     }
@@ -377,11 +379,29 @@ impl WorldTask {
     fn stop(&mut self) {
         // Closed first, so `get_or_start` stops handing out this handle.
         self.rx.close();
-        let attached: Vec<Uid> = self.sessions.keys().copied().collect();
-        let reason = self.stop_reason;
-        for uid in attached {
-            self.cx().kick(uid, reason);
+        let reason = match self.stop_reason {
+            CloseReason::ServerShutdown => LeaveReason::Shutdown,
+            other => LeaveReason::Kick(other),
+        };
+        let present: Vec<Uid> = self
+            .parts
+            .world
+            .resource::<PlayerIndex>()
+            .iter()
+            .map(|(uid, _)| uid)
+            .collect();
+        for uid in present {
+            self.guarded("stop", |task| {
+                save::leave_world(&mut task.cx(), uid, reason);
+                task.settle();
+            });
         }
+        let (attached, kick): (Vec<Uid>, _) =
+            (self.sessions.keys().copied().collect(), self.stop_reason);
+        for uid in attached {
+            self.cx().kick(uid, kick);
+        }
+        self.flush();
         self.env.directory.remove(self.key, self.id);
     }
 }
@@ -419,6 +439,9 @@ pub(super) async fn supervise(
         );
         env.directory.remove(key, id);
         env.sessions.kick_world(id, CloseReason::ServerKick);
+        for (uid, online) in env.login.locator.remove_world(id) {
+            save::enter_save_wait(&env, uid, &online);
+        }
     }
     stats::world_stopped(key.kind);
 }
@@ -431,12 +454,14 @@ mod tests {
         Clock, Event, Fired, Registrar, Registry, Repeat, Resource, TimerSpec, World, WorldKind,
         emit, schedule, spawn_player,
     };
+    use open_shen_transport::proto::PlayerPresence;
     use open_shen_types::UnixMillis;
     use tokio::sync::oneshot;
 
     use super::*;
-    use crate::runtime::testing::{big, empty_registry, env, env_with, until, within};
+    use crate::runtime::testing::{Harness, big, empty_registry, env, env_with, until, within};
     use crate::runtime::{RuntimeConfig, WorldHandle, defer};
+    use crate::save::queue::{AggregateKey, ProfileSummary, SaveJob};
 
     #[derive(Resource, Default)]
     struct Fires(Vec<UnixMillis>);
@@ -772,5 +797,64 @@ mod tests {
                 ("third", true)
             ]
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_dying_outside_its_guard_drops_its_players_from_the_locator() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|_, _| panic!("world construction failed"));
+        let env = env(registrar.finish().unwrap());
+        let world = env.directory.get_or_start(big(10001), &env);
+        let online = crate::login::OnlineEntry {
+            world: world.clone(),
+            session: None,
+            epoch: crate::login::LoginEpoch::new(1).unwrap(),
+            account: open_shen_types::AccountId(1),
+            created_at: UnixMillis(0),
+        };
+        env.login.locator.insert(Uid(10001), online);
+        within(world.finished()).await;
+        assert!(env.login.locator.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_dying_outside_its_guard_reports_its_players_to_node() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|_, _| panic!("world construction failed"));
+        let config = crate::config::LoginSaveConfig::default();
+        let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
+        let saving = SaveJob {
+            key: AggregateKey::Player(Uid(10001)),
+            version: open_shen_data::DataVersion(3),
+            envelope: Arc::default(),
+            summary: ProfileSummary::default(),
+        };
+        harness.env.saves.submit(saving);
+        let _in_flight = harness.dbgate.next_save().await;
+        let world = harness.env.directory.get_or_start(big(10001), &harness.env);
+        for uid in [10001, 10002] {
+            let online = crate::login::OnlineEntry {
+                world: world.clone(),
+                session: None,
+                epoch: crate::login::LoginEpoch::new(5).unwrap(),
+                account: open_shen_types::AccountId(uid),
+                created_at: UnixMillis(0),
+            };
+            harness.env.login.locator.insert(Uid(uid), online);
+        }
+        within(world.finished()).await;
+        let mut statuses = Vec::new();
+        for _ in 0..2 {
+            let status = harness.node.next_status().await;
+            statuses.push((status.uid, status.presence, status.login_epoch));
+        }
+        statuses.sort_by_key(|&(uid, ..)| uid);
+        let expected = [
+            (10001, PlayerPresence::SAVE_WAIT, 5),
+            (10002, PlayerPresence::OFFLINE, 5),
+        ];
+        assert_eq!(statuses, expected);
+        let waiting = harness.env.login.waits.get(Uid(10001)).unwrap();
+        assert_eq!(waiting.version, open_shen_data::DataVersion(3));
     }
 }

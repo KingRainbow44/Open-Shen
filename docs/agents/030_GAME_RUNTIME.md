@@ -1034,3 +1034,18 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   the full-inbox test runs on paused time. Kept by the plan: the ping starts before the pack load
   (022 rule 1), `RuntimeClock` reads the Unix time once and then follows the monotonic clock, and
   `Gone` drops a frame without a kick.
+- [11-18-2026] (01:03:05) From 031's M1 slice: the login entry points take `&RuntimeEnv` (the
+  login service lives in it, so it cannot hold the env itself) and `on_session_closed` takes the
+  closed `SessionRef`, so a stale attempt under a reused key is told apart. The reader decodes
+  `Login` frames and hands them to the driver, closed `InWorld` sessions run `leave_world` with the
+  close reason, and a stopping world leaves its players instead of kicking them. `RuntimeEnv`
+  gained `broker`, `login` and `saves`. Open question 2 is unchanged: 031's plan bounds only the
+  save drain with `save_drain_timeout_ms`, not the world wait.
+- [11-18-2026] (01:37:54) From 031's review fixes, recorded here instead of in the body above:
+  the reader's three login calls are built, so the "M1, before 031" note on the reader no longer
+  holds; the leave path is `save::leave_world` with the close reason; `Stopping` runs
+  `leave_world` for every present player (`Shutdown` on process shutdown, `Kick(ServerKick)`
+  otherwise) and then kicks any session a failed leave left attached. `SessionTable::set_route`
+  takes the `SessionRef` and refuses one that no longer owns its key, `WorldHandle::finished`
+  resolves once the task has ended, `WorldCx::id` names the task, and a world that dies outside
+  its guard also drops its players from 031's locator.
