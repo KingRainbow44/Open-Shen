@@ -20,7 +20,7 @@ pub const GADGET_PARTS: PersistEntry = PersistEntry {
     load: load_parts,
 };
 
-/// On the group root: the last part of each saved member, spawned or not.
+/// On the group root: the parts restored at load, each taken by its member's first spawn.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SavedGadgets(pub BTreeMap<ConfigId, GadgetPart>);
 
@@ -52,8 +52,8 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     Some((from.config_id, part))
 }
 
-/// A removed member keeps its part; inside a suite refresh all parts go, as official `cleanBin`.
-pub(crate) fn remember_part(world: &mut World, gadget: Entity) {
+/// Inside a suite refresh the parts left from load go, as official `cleanBin`.
+pub(crate) fn forget_on_refresh(world: &mut World, gadget: Entity) {
     let Some(group) = world.get::<FromGroup>(gadget).map(|from| from.group) else {
         return;
     };
@@ -62,19 +62,6 @@ pub(crate) fn remember_part(world: &mut World, gadget: Entity) {
         .is_some_and(|held| held.handling == Handling::Muted);
     if refreshing {
         forget_parts(world, group);
-        return;
-    }
-    let Some((config, part)) = keep_part(world, gadget) else {
-        return;
-    };
-    match world.get_mut::<SavedGadgets>(group) {
-        Some(mut saved) => {
-            saved.0.insert(config, part);
-        }
-        None => {
-            let saved = SavedGadgets(BTreeMap::from([(config, part)]));
-            world.entity_mut(group).insert(saved);
-        }
     }
 }
 
@@ -100,25 +87,18 @@ fn member_gadgets(root: EntityRef) -> Vec<Entity> {
 /// Every component is asked on every call, so 021 records each list for the next one.
 fn parts_changed(cx: &DirtyCx) -> bool {
     let members = member_gadgets(cx.save_cx().root());
-    let saved = changed_on_root::<SavedGadgets>(cx);
     let state = changed_on_entities::<GadgetStateComp>(cx, &members);
     let interact = changed_on_entities::<Interactable>(cx, &members);
     let worktop = changed_on_entities::<Worktop>(cx, &members);
-    saved | state | interact | worktop
+    state | interact | worktop
 }
 
-/// The parts restored at load, overlaid by every saved member spawned now.
+/// Live members only, as official `toBin`.
 fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
-    let root = cx.root();
-    let mut parts = root.get::<SavedGadgets>().cloned().unwrap_or_default().0;
-    for gadget in member_gadgets(root) {
-        if let Some((config, part)) = keep_part(cx.world(), gadget) {
-            parts.insert(config, part);
-        }
-    }
     let bin = GroupGadgetsCompBin {
-        gadgets: parts
+        gadgets: member_gadgets(cx.root())
             .into_iter()
+            .filter_map(|gadget| keep_part(cx.world(), gadget))
             .map(|(config, part)| (config.0, part_bin(part)))
             .collect(),
         ..GroupGadgetsCompBin::default()
@@ -167,9 +147,11 @@ mod tests {
 
     use open_shen_types::Vec3;
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::{
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
     };
+    use open_shen_world_group::{remove_by_config, spawn_by_config};
 
     use super::*;
     use crate::consts::GadgetState;
@@ -245,15 +227,31 @@ mod tests {
             harness.world.get::<GadgetStateComp>(plain).unwrap().0,
             GadgetState::DEFAULT
         );
-        let saved = harness.world.get::<SavedGadgets>(group).unwrap();
-        assert_eq!(
-            saved.0.keys().copied().collect::<Vec<_>>(),
-            [ConfigId(1), ConfigId(2)]
-        );
+    }
+
+    fn gear_state(harness: &Harness, group: Entity) -> u32 {
+        let gear = harness.gadget(group, 1).unwrap();
+        harness.world.get::<GadgetStateComp>(gear).unwrap().0
     }
 
     #[test]
-    fn a_gadget_removed_with_its_suite_comes_back_in_its_latest_state() {
+    fn a_gadget_removed_and_created_again_takes_its_script_state() {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        let (kind, config) = (MemberKind::Gadget, ConfigId(1));
+        remove_by_config(&mut harness.world, group, kind, config, RemoveMode::Silent);
+        harness.settle();
+        spawn_by_config(&mut harness.world, group, kind, config).unwrap();
+        harness.settle();
+        assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
+    }
+
+    #[test]
+    fn a_gadget_back_with_its_extra_suite_takes_its_script_state() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
@@ -268,14 +266,27 @@ mod tests {
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         remove_extra_suite(&mut harness.world, group, 2).unwrap();
         harness.settle();
-        let group = reload(&mut harness, scene, group);
         add_extra_suite(&mut harness.world, group, 2).unwrap();
         harness.settle();
+        assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
+    }
+
+    #[test]
+    fn a_saved_part_applies_to_the_first_spawn_after_a_reload_only() {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
         let gear = harness.gadget(group, 1).unwrap();
-        assert_eq!(
-            harness.world.get::<GadgetStateComp>(gear).unwrap().0,
-            GadgetState::GEAR_START
-        );
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        let group = reload(&mut harness, scene, group);
+        assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+        let (kind, config) = (MemberKind::Gadget, ConfigId(1));
+        remove_by_config(&mut harness.world, group, kind, config, RemoveMode::Kill);
+        harness.settle();
+        spawn_by_config(&mut harness.world, group, kind, config).unwrap();
+        harness.settle();
+        assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
     }
 
     #[test]

@@ -26,7 +26,7 @@ use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, gather_row_for};
-use crate::persist::{SavedGadgets, remember_part};
+use crate::persist::{SavedGadgets, forget_on_refresh};
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -206,11 +206,10 @@ pub(crate) fn build_member(
         return Err(GroupSpawnError::NoBuilders);
     };
     let (mut state, mut interact) = script_start(world, script);
-    if let Some(part) = world
-        .get::<SavedGadgets>(spec.group)
-        .and_then(|saved| saved.0.get(&spec.config_id))
-        .cloned()
-    {
+    let part = world
+        .get_mut::<SavedGadgets>(spec.group)
+        .and_then(|mut saved| saved.0.remove(&spec.config_id));
+    if let Some(part) = part {
         state = part.state;
         interact = part.interact;
         if let Some(options) = part.worktop {
@@ -253,7 +252,7 @@ pub(crate) fn build_member(
 
 /// `MemberBuilders::remove`: a kill dies as official `changeLifeState(LIFE_DEAD)`, no drops.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
-    remember_part(world, entity);
+    forget_on_refresh(world, entity);
     let from = world.get::<FromGroup>(entity).copied();
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);

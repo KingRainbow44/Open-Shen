@@ -49,7 +49,7 @@ worktops and the group save part.
   `GadgetInteractReq`, and `GadgetInteracted`.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-gadget`).
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
-  per group, kept for members a suite removes and cleared by a suite refresh.
+  per group, saved from live members and applied once, to each member's first spawn after load.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
   the `GadgetStateNotify` send.
