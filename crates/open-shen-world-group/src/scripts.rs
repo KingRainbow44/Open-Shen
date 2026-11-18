@@ -364,11 +364,12 @@ fn bounding_box(points: &[Vec2]) -> Option<(Vec2, Vec2)> {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_lua::{GadgetScript, MonsterScript, NpcScript};
+    use open_shen_lua::{GadgetScript, NpcScript, SandboxSpec, ScriptCache, VmLimits};
     use open_shen_types::ConfigId;
     use open_shen_world_scene::aoi::VisionSpec;
 
     use super::*;
+    use crate::consts::SANDBOX_TABLES;
 
     pub(crate) fn table() -> VisionTable {
         let spec = |grid_width_m, range_m| VisionSpec {
@@ -446,25 +447,15 @@ mod tests {
         }
     }
 
-    pub(crate) fn monster(config: u32, monster: u32, pos: Vec3) -> MonsterScript {
-        MonsterScript {
-            config_id: ConfigId(config),
-            monster_id: MonsterId(monster),
-            pos,
-            rot: Vec3::ZERO,
-            level: 1,
-            area_id: None,
-            drop_id: None,
-            drop_tag: None,
-            pose_id: None,
-            affix: Vec::new(),
-            is_oneoff: false,
-            persistent: false,
-            disable_wander: false,
-            is_elite: false,
-            title_id: None,
-            special_name_id: None,
-        }
+    /// Parsed, not built: a struct literal breaks whenever the Lua crate adds a field.
+    fn parse_group(source: &str) -> GroupScript {
+        let path = "Scene/3/scene3_group1.lua".to_owned();
+        let cache = ScriptCache::preload([(path, source.as_bytes().to_vec())]);
+        let sandbox = SandboxSpec {
+            constants: SANDBOX_TABLES.to_vec(),
+        };
+        let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
+        (*vm.load_group(SceneId(3), GroupId(1)).unwrap()).clone()
     }
 
     pub(crate) fn gadget(config: u32, gadget: u32, pos: Vec3) -> GadgetScript {
@@ -587,10 +578,10 @@ mod tests {
 
     #[test]
     fn a_monster_fills_its_load_range_plus_one_cells() {
-        let mut script = empty_group(1);
-        script
-            .monsters
-            .push(monster(1, 7, Vec3::new(1050.0, 0.0, 1050.0)));
+        let script = parse_group(
+            "monsters = { { config_id = 1, monster_id = 7, level = 1,
+                pos = { x = 1050, y = 0, z = 1050 } } }",
+        );
         let mut levels = MemberLevels::default();
         levels
             .monsters
@@ -606,18 +597,10 @@ mod tests {
 
     #[test]
     fn a_region_fills_its_bounding_cells_plus_one() {
-        let mut script = empty_group(1);
-        script.regions.push(RegionScript {
-            config_id: ConfigId(1),
-            shape: RegionShape::Cubic as i64,
-            pos: Vec3::new(1000.0, 0.0, 1000.0),
-            radius: None,
-            size: Some(Vec3::new(398.0, 10.0, 10.0)),
-            height: None,
-            point_array: Vec::new(),
-            area_id: None,
-            vision_type_list: Vec::new(),
-        });
+        let script = parse_group(
+            "regions = { { config_id = 1, shape = RegionShape.CUBIC,
+                pos = { x = 1000, y = 0, z = 1000 }, size = { x = 398, y = 10, z = 10 } } }",
+        );
         let mesh = mesh(
             vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
             &levels_none(),
@@ -637,10 +620,10 @@ mod tests {
 
     #[test]
     fn a_missing_monster_row_ends_the_fill() {
-        let mut script = empty_group(1);
-        script
-            .monsters
-            .push(monster(1, 404, Vec3::new(1050.0, 0.0, 1050.0)));
+        let mut script = parse_group(
+            "monsters = { { config_id = 1, monster_id = 404, level = 1,
+                pos = { x = 1050, y = 0, z = 1050 } } }",
+        );
         script.npcs.push(npc(2, Vec3::new(1550.0, 0.0, 1550.0)));
         let mesh = mesh(
             vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
