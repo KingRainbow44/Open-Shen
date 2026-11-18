@@ -1276,3 +1276,9 @@ None.
   `AvatarProp::Level` as `AvatarInfo.prop_map`, so the seam holds no prop id of its own. The two
   in-game checks on `avatar.rs` now name what the hook changes on screen (the field HP bar's
   numbers, the co-op party list HP bar) instead of a gate log or the party bar level.
+- [11-18-2026] (16:31:52) Second review fix on `feat/game-avatar-entity-props`: neither in-game
+  check on `avatar.rs` can tell the entity hook apart yet. `AvatarDataNotify` and, in co-op,
+  `SceneTeamAvatar.avatar_info` already carry the same `fight_prop_map` with `CUR_HP` at `MAX_HP`,
+  so the field HP bar and the co-op party list may draw from `AvatarInfo` alone. Both checks stay
+  as client sanity checks; the one that proves `fight_prop_list` reaches the client is a damage
+  check, which waits for 042's live `CUR_HP` and replaces this hook's half of the list.
