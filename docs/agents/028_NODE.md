@@ -115,7 +115,10 @@ pub async fn run(config: NodeConfig, broker: Broker, shutdown: CancellationToken
    accepted): request `R.node.server.list` with
    a 1 s timeout; any reply means a live node, fail with `NodeError::AnotherNode`. Only
    `NoResponders` or `Timeout` lets startup continue.
-2. Build the store with a fresh `Incarnation`, in `Mode::Recovering`.
+2. Build the store with a fresh `Incarnation`, in `Mode::Recovering`, its epoch clock seeded
+   from wall-clock microseconds. A wall clock before 1970 fails with
+   `NodeError::ClockBeforeEpoch` (agent): a clock seeded at 1 would refuse every re-announced
+   epoch.
 3. `serve` every `R.node.*` rpc and `subscribe` every `R.node.*` topic with
    `Delivery::Queue(node)`.
 4. Publish `R.node.started` (`NodeStartedNotify`).
@@ -140,10 +143,12 @@ pub struct EpochClock { next: u64 }
 impl EpochClock {
     /// Seeded from wall-clock microseconds so a restarted node never reissues an old epoch.
     pub fn new(wall_micros: u64) -> Self;
-    pub fn next(&mut self) -> u64;
+    pub fn issue(&mut self) -> u64;
+    /// 2^32 above the clock; read once per re-announce so entry order cannot change the outcome.
+    pub fn lead_limit(&self) -> u64;
     /// Called with every re-announced epoch so new ones stay above them; false, changing
-    /// nothing, for an epoch more than 2^32 above the clock.
-    pub fn observe(&mut self, seen: u64) -> bool;
+    /// nothing, for an epoch past `limit`.
+    pub fn observe(&mut self, seen: u64, limit: u64) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -490,11 +495,14 @@ and drops it with the record when the game goes down.
    past `server_ttl`), sends `ReannounceReq` with every player it holds
    (Online and SaveWait, with epochs and gate sessions) and every home it hosts, in chunks of at
    most 1000 players.
-4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch. An epoch more
-   than 2^32 above node's clock is refused and logged (human): the entry is not merged, the clock
-   does not move, and its uid comes back in `conflicting_players` (or the owner in
-   `conflicting_homes`) so the game kicks or unloads it rather than hold what node does not know
-   (agent). One `warn!` per re-announce counts the refused entries. If an entry
+4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch, `Offline`
+   players' included. An epoch more than 2^32 above node's clock is refused and logged (human),
+   every entry measured against the clock as the re-announce began, so entry order cannot
+   change the outcome (agent). A refused entry is not merged, the clock does not move, and its
+   uid comes back in `conflicting_players` (or the owner in `conflicting_homes`) so the game
+   kicks or unloads it rather than hold what node does not know (agent); a refused `Offline`
+   player is only left unobserved. One `warn!` per re-announce counts the refused entries and
+   names the first 16 uids and the first 16 home owners (agent). If an entry
    already exists for another game (two games both claim a uid), the higher epoch wins and the
    loser's uids come back in `conflicting_players`; that game kicks them with
    `CloseReason::ServerRelogin`. When the announcer wins over another live game, that game is not
@@ -760,6 +768,8 @@ pub enum NodeError {
     AnotherNode(String),
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
+    #[error("system clock is before 1970, so login epochs cannot be seeded")]
+    ClockBeforeEpoch,
 }
 ```
 
@@ -807,7 +817,8 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
 - `epoch.rs`: `epochs_increase_strictly`, `epochs_stay_above_every_observed_epoch`,
   `a_restarted_clock_starts_above_the_previous_wall_clock_seed`,
   `an_observed_maximum_epoch_never_overflows_the_clock`,
-  `an_epoch_more_than_2_pow_32_above_the_clock_is_refused`.
+  `an_epoch_more_than_2_pow_32_above_the_clock_is_refused`,
+  `a_lead_limit_read_before_an_observe_still_holds_after_it`.
 - `chooser.rs`: `chooser_picks_the_least_loaded_game_server`,
   `optimistic_load_spreads_a_login_burst_across_servers`,
   `heartbeat_resets_the_optimistic_load`, `draining_server_is_never_chosen`,
@@ -856,6 +867,10 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `reannounce_restores_the_online_map`,
   `reannounce_conflict_keeps_the_higher_epoch_and_reports_the_loser`,
   `reannounce_refuses_epochs_more_than_2_pow_32_above_the_clock`,
+  `reannounce_refuses_the_same_entries_in_either_order`,
+  `reannounce_observes_offline_epochs_under_the_cap_and_nothing_else`,
+  `a_refused_entry_the_announcer_already_holds_is_kept_and_reported`,
+  `a_refused_player_does_not_stop_their_home_merging`,
   `online_count_splits_online_and_save_wait_per_game`.
 - `service.rs` (in-process broker, paused time):
   `second_node_in_one_region_refuses_to_start`,
@@ -865,6 +880,9 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `unreachable_report_for_a_live_server_changes_nothing`,
   `unreachable_report_for_a_global_server_starts_no_probe`,
   `unreachable_report_with_incarnation_zero_probes_the_registered_server`,
+  `unreachable_report_with_incarnation_zero_for_an_unregistered_server_starts_no_probe`,
+  `a_lower_incarnation_register_and_reannounce_get_succ_and_are_ignored`,
+  `a_wall_clock_before_1970_is_a_startup_error`,
   `node_started_is_published_on_startup`,
   `node_stops_with_an_error_when_its_broker_closes`,
   `reannounce_conflict_kicks_the_player_on_the_losing_game`,
@@ -962,8 +980,9 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 - [x] `registry.rs`: a register with a lower incarnation keeps the registered entry, tests first.
 - [x] `registry.rs`: a heartbeat with a higher incarnation than the registered one answers
   `Unknown`, a lower one `Superseded`, an equal one `Known`, tests first.
-- [x] Node tests that take two `Incarnation::random()` values as different now collide when both
-  fall in one millisecond (1 in 2^20); build distinct incarnations with `Incarnation::new`.
+- [x] Node tests that take two `Incarnation::random()` values as ordered fail half the time when
+  both fall in one millisecond, since the random low bits decide; build ordered incarnations with
+  `Incarnation::new`.
 - [x] `service.rs`: an unreachable report with incarnation 0 probes the registered incarnation.
 - [x] `store.rs` and `service.rs`: publish `DropHomeNotify` to the losing game of a re-announced
   home.
@@ -973,7 +992,18 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 
 ## Open questions
 
-None.
+1. A restarted node whose wall clock runs more than 2^32 microseconds (about 71.6 minutes) behind
+   the node it replaces refuses every re-announced epoch, so games kick everyone. Recommended:
+   keep the 2^32 cap and require synced clocks on node hosts in the deployment guide.
+2. A game restarted within `server_ttl` on a host whose clock is behind its dead process's start
+   gets a lower incarnation than the registered record, so its first heartbeat is `Superseded`.
+   Recommended: the same clock requirement as question 1, since incarnation order assumes it.
+3. `player.locate` reports `PENDING` on the relogin's target game while the player is still
+   online on the previous one. Recommended: report the previous entry's presence and game while
+   it exists, and `PENDING` only for a login with no previous entry.
+4. `purge_game` on a pending login's target game drops the whole entry, including the previous
+   record of a game the player is still online on. Recommended: restore the previous entry
+   instead, as an expired or aborted login does.
 
 ## Progress
 
@@ -1014,3 +1044,9 @@ None.
   conflict (agent). Registry tests build a restarted identity one incarnation up instead of
   taking two `Incarnation::random()` values as different. Node needed nothing more for
   `NodeRestarted` after every `Unknown`: a re-registered game's re-announce merges as before.
+- [11-17-2026] (22:22:45) Review fixes: node refuses to start on a wall clock before 1970
+  (`NodeError::ClockBeforeEpoch`); a re-announce measures every epoch against the clock as it
+  began (`EpochClock::lead_limit`); `Offline` players' epochs are observed again; the refusal
+  `warn!` names the first 16 uids and home owners. New tests pin a refused entry the announcer
+  already holds, a refused player whose home merges, an unregistered incarnation 0 report and a
+  lower-incarnation register with its re-announce. Four new open questions above.
