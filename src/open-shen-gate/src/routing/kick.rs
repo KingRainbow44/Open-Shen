@@ -66,6 +66,10 @@ fn kick(
     if handle.inbox.try_send(input).is_ok() {
         return;
     }
+    close(handle, reason, driver);
+}
+
+fn close(handle: &SessionHandle, reason: CloseReason, driver: &mpsc::Sender<DriverCmd>) {
     let close = DriverCmd::Close {
         conv: handle.conv,
         reason,
@@ -108,12 +112,27 @@ pub(crate) async fn watch_account_changes(
             continue;
         };
         debug!("sdk closed account {account}, kicking its sessions");
-        for handle in table.snapshot() {
-            if handle.account.get() == Some(&account) {
-                let reason = CloseReason::ServerKick;
-                kick(&handle, SessionInput::AccountKick, reason, &driver);
-            }
+        kick_account(&table, account, &driver);
+    }
+}
+
+/// A full inbox gets a KCP close only with no game yet; once pointed at a game it is the game's.
+fn kick_account(table: &SessionTable, account: AccountId, driver: &mpsc::Sender<DriverCmd>) {
+    for handle in table.snapshot() {
+        if handle.account.get() != Some(&account) {
+            continue;
         }
+        if handle.inbox.try_send(SessionInput::AccountKick).is_ok() {
+            continue;
+        }
+        if handle.game().is_some() {
+            debug!(
+                "session {} with a game left open, its inbox is full",
+                handle.id.get()
+            );
+            continue;
+        }
+        close(&handle, CloseReason::ServerKick, driver);
     }
 }
 
@@ -460,6 +479,30 @@ mod tests {
         account_kicked(&mut banned).await;
         assert!(changed.try_recv().is_err());
         watch.stop().await;
+    }
+
+    #[test]
+    fn a_full_inbox_closes_a_banned_session_only_while_it_has_no_game() {
+        let table = Arc::new(SessionTable::default());
+        let (driver, mut commands) = mpsc::channel(4);
+        let (pointed, _pointed) = account_session(&table, 7);
+        let (unpointed, _unpointed) = session(&table, None);
+        unpointed.account.set(AccountId(7)).unwrap();
+        for lease in [&pointed, &unpointed] {
+            while lease.inbox.try_send(SessionInput::AccountKick).is_ok() {}
+        }
+        kick_account(&table, AccountId(7), &driver);
+        let closes: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok()).collect();
+        assert!(
+            matches!(
+                closes[..],
+                [DriverCmd::Close {
+                    reason: CloseReason::ServerKick,
+                    ..
+                }]
+            ),
+            "{closes:?}"
+        );
     }
 
     #[tokio::test]
