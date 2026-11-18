@@ -414,17 +414,18 @@ Human: "Build it: shared config home." 025's `HotfixConfig`, `ResVersionConfigTo
 - Fields, as official `fillLoginRsp`: `client_data_version`, `client_md5` (025's
   `client_data_md5`), `client_silence_data_version`, `client_silence_md5`
   (`client_silence_data_md5`), `client_version_suffix`, `client_silence_version_suffix`,
-  `res_version_config` and `next_res_version_config` when set, `game_biz`, and
-  `next_resource_url` built as official does when `next_res_version_config` has a non-empty
-  `branch`: the entry's `resource_url` (the base dispatch sends as `RegionInfo.resource_url`),
-  a `/` unless it is empty or already ends in one, then the branch. The entry's own
-  `next_resource_url` is dispatch's alone.
+  `res_version_config` and `next_res_version_config` when set, `game_biz`, and the entry's
+  `next_resource_url` as is, set only when `next_res_version_config` has a non-empty `branch`.
+- Why as is: official dispatch and official `fillLoginRsp` both send the region's base URL, a
+  `/` and the next branch. 025's entry stores dispatch's client-facing URLs, where
+  `resource_url` already carries the current branch, so the entry's `next_resource_url` is that
+  same value and the game repeats it.
 - Left default: the ability hash fields, `sc_info` and `is_sc_open` (no security channel),
   `is_audit`, `register_cps`, `total_tick_time`, `is_enable_client_hash_debug`.
 - Tests (`login/hotfix.rs`): `a_hotfix_entry_fills_every_version_field_of_a_successful_login`,
   `the_response_fields_win_over_the_hotfix_fields`,
   `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`,
-  `next_resource_url_is_built_from_the_resource_url_and_the_next_branch`; game config test
+  `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`; game config test
   `the_game_refuses_an_empty_or_duplicate_hotfix_version`. The pick at session open is wiring
   and goes to the in-game check.
 - In-game (`login/INDEX.md`): with a `[[dispatch.hotfix]]` entry, the gate log shows `V72`
@@ -1528,12 +1529,15 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   res version with a branch. Tests added as listed in the section; game config test
   `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`. In-game check recorded
   unticked in `login/INDEX.md`; not run.
-- [11-18-2026] (18:33:27) Review fixes: `next_resource_url` is now built as official
-  `fillLoginRsp` builds it, from the entry's `resource_url`, a `/` and the next branch, replacing
-  the earlier agent pick; the game refuses an empty or duplicate hotfix `version` at load through
+- [11-18-2026] (18:33:27) Review fixes: `next_resource_url` stays the entry's own value (see
+  the 18:42:08 line); the game refuses an empty or duplicate hotfix `version` at load through
   transport's `check_hotfix`, which dispatch now shares; `on_session_open` logs the pick at
   `debug!`, and the in-game check now asks for ticket detection and that log line, since the
   pick depends on the 7.2 client sending the ticket, which is unconfirmed. Tests:
-  `next_resource_url_is_built_from_the_resource_url_and_the_next_branch` (replaces
-  `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`),
   `the_game_refuses_an_empty_or_duplicate_hotfix_version`. `CHANGELOG.md` gets its line.
+- [11-18-2026] (18:42:08) Review fix: the 18:33:27 `next_resource_url` rebuild is reverted. Official
+  dispatch sends `RegionInfo.resource_url` as the base, a `/` and the current branch, so the
+  rebuild appended the next branch to a URL that already held one. The game sends the entry's
+  own `next_resource_url` beside a next res version with a branch again, matching official
+  output and dispatch. Test restored:
+  `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`.
