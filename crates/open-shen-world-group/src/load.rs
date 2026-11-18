@@ -461,6 +461,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         return;
     };
     let (key, scene_id, block) = (held.key, held.scene_id, held.block);
+    let has_npcs = !held.script.npcs.is_empty();
     if let Err(error) = store_group(world, group, block) {
         error!("group {}: save on unload failed: {error}", key.group);
     }
@@ -472,7 +473,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         remove_member(world, member, RemoveMode::Silent);
     }
     let viewers = active_viewers(world, key.scene);
-    if !viewers.is_empty() {
+    if has_npcs && !viewers.is_empty() {
         let notify = GroupUnloadNotify {
             group_list: vec![key.group.0],
             ..GroupUnloadNotify::default()
@@ -619,9 +620,12 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
     }
 }
 
-/// `GroupSuiteNotify` of one group to the scene's players whose view is active.
+/// Official `notifyClientSuite`: to active viewers, and only for a group with NPCs.
 pub(crate) fn notify_suite(world: &mut World, group: Entity) {
-    let Some(held) = world.get::<Group>(group) else {
+    let Some(held) = world
+        .get::<Group>(group)
+        .filter(|held| !held.script.npcs.is_empty())
+    else {
         return;
     };
     let (scene, group_id) = (held.key.scene, held.key.group);
@@ -637,7 +641,7 @@ pub(crate) fn notify_suite(world: &mut World, group: Entity) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// Official `notifyGroupSuiteToClient` in `Player::enterSceneDone`: every group at once.
+/// Official `notifyGroupSuiteToClient` in `Player::enterSceneDone`: every NPC group at once.
 pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
     let Some(player) = world.resource::<PlayerIndex>().get(done.uid) else {
         return;
@@ -652,6 +656,11 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
         .resource::<GroupIndex>()
         .of_scene(scene)
         .into_iter()
+        .filter(|(_, group)| {
+            world
+                .get::<Group>(*group)
+                .is_some_and(|held| !held.script.npcs.is_empty())
+        })
         .map(|(id, group)| {
             let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
             (id.0, suite)
@@ -694,6 +703,12 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
 "#;
 
     const EMPTY: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
+
+    const NPC: &str = r#"
+npcs = { { config_id = 1, npc_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { npcs = { 1 }, rand_weight = 100 } }
+"#;
 
     const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const FAR: Vec3 = Vec3::new(1550.0, 0.0, 1550.0);
@@ -765,8 +780,8 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
-    fn scene_enter_done_sends_one_suite_notify_with_every_group() {
-        let groups = [(1, NEAR, PLAIN), (2, NEAR, EMPTY)];
+    fn scene_enter_done_sends_one_suite_notify_with_every_npc_group() {
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
         let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
         harness.load(scene, 1);
         harness.load(scene, 2);
@@ -783,7 +798,24 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
         let sent = harness.sent::<GroupSuiteNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
-        assert_eq!(sent[0].1.group_map, [(1, 1), (2, 1)].into_iter().collect());
+        assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
+    }
+
+    #[test]
+    fn scene_enter_done_sends_an_empty_suite_notify_without_npc_groups() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        harness.load(scene, 1);
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        let done = SceneEnterDone {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, done);
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].1.group_map.is_empty());
     }
 
     #[test]
@@ -864,18 +896,31 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
 
     #[test]
     fn groups_out_of_range_unload_after_the_delay() {
-        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         harness.move_anchor(OWNER, FAR);
         harness.sent::<GroupUnloadNotify>();
         harness.advance(secs(10));
-        assert_eq!(loaded(&harness, scene), [1]);
+        assert_eq!(loaded(&harness, scene), [1, 2]);
         harness.advance(secs(2));
         assert!(loaded(&harness, scene).is_empty());
         let sent = harness.sent::<GroupUnloadNotify>();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].1.group_list, [1]);
+        assert_eq!(sent[0].1.group_list, [2]);
+    }
+
+    #[test]
+    fn only_a_group_with_npcs_sends_a_suite_notify_on_load() {
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        harness.tick();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
     }
 
     #[test]
