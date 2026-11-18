@@ -37,7 +37,7 @@ impl Cipher {
         self.inbound
     }
 
-    /// Decrypts in place and parses; while staged, a frame the region pad cannot parse may move.
+    /// Decrypts in place and parses; while staged, only a frame the region pad fails moves keys.
     pub fn open<'a>(
         &mut self,
         message: &'a mut [u8],
