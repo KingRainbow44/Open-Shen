@@ -91,7 +91,10 @@ fn process(
         return detect_first(core, frame.cmd_id, frame.body, client_seq, now, actions);
     };
     match version.decode(frame.cmd_id, frame.body) {
-        Ok(packet) => deliver(core, version, packet, client_seq, now, actions),
+        Ok(packet) => {
+            let wire = Wire::of(frame.cmd_id, frame.body);
+            deliver(core, version, packet, wire, client_seq, now, actions)
+        }
         Err(error) => {
             actions.push(undecodable(version, &error));
             Ok(())
@@ -117,7 +120,16 @@ fn detect_first(
                 .expect("detection runs only while the version is unset");
             metrics::move_session(UNDETECTED, version.name());
             info!("version {version:?} detected by {:?}", detected.by);
-            deliver(core, version, detected.packet, client_seq, now, actions)
+            let wire = Wire::of(cmd_id, body);
+            deliver(
+                core,
+                version,
+                detected.packet,
+                wire,
+                client_seq,
+                now,
+                actions,
+            )
         }
         Err(error) => {
             static REFUSED: Throttle = Throttle::new();
@@ -134,11 +146,12 @@ fn deliver(
     core: &mut SessionCore,
     version: Version,
     packet: Packet,
+    wire: Wire,
     client_seq: ClientSeq,
     now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
-    log_inbound(core, version, &packet, false);
+    log_inbound(core, version, &packet, wire, false);
     match packet {
         Packet::UnionCmdNotify(union) => split(core, version, *union, client_seq, now, actions),
         packet => {
@@ -183,7 +196,7 @@ fn split(
                 continue;
             }
         };
-        log_inbound(core, version, &packet, true);
+        log_inbound(core, version, &packet, Wire::of(cmd_id, &entry.body), true);
         // No nesting, and login and ping never ride a union.
         if matches!(
             packet,
@@ -257,7 +270,23 @@ fn dropped(reason: DropReason) -> InboundAction {
     InboundAction::Drop(reason)
 }
 
-fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, union: bool) {
+/// The cmd id and body length a packet arrived with, for the `log_packets` line.
+#[derive(Clone, Copy)]
+struct Wire {
+    cmd_id: CmdId,
+    len: usize,
+}
+
+impl Wire {
+    fn of(cmd_id: CmdId, body: &[u8]) -> Self {
+        Self {
+            cmd_id,
+            len: body.len(),
+        }
+    }
+}
+
+fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, wire: Wire, union: bool) {
     metrics::count_frame(Direction::Inbound, version.name());
     let kind = packet.kind();
     let unknown = packet.unknown_field_numbers();
@@ -266,7 +295,9 @@ fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, union: boo
     }
     if core.shared.log_packets {
         let dir = Direction::Inbound.label();
-        debug!(dir, kind = ?kind, union, body = packet.to_json(), "client packet");
+        let (cmd_id, len) = (wire.cmd_id.0, wire.len);
+        let body = packet.to_json();
+        debug!(dir, kind = ?kind, cmd_id, len, union, body, "client packet");
     }
 }
 
