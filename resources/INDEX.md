@@ -16,11 +16,13 @@ Files the servers and their deployments read at run time: config, keys, compose 
   a top-level `/keys` out of the build context; `resources/keys/` stays in.
 - `dev-compose.yml`: The dev stack: node hosting the hub on a Unix socket in the `hub` volume,
   sdk, dispatch, dbgate, game (tunnel on that volume too), gate and the Caddy proxy on 8080; SQLite
-  in the `data` volume, `OPEN_SHEN_PACK` required.
-  - [ ] **In-game:** `OPEN_SHEN_PACK=<pack> docker compose -f resources/dev-compose.yml up
-    --build`, wait until every service is healthy in `docker compose ps`, point the patched
-    client at `http://127.0.0.1:8080` and log in; the avatar spawns. Then `docker compose restart
-    node` while in the world; walking continues and a second client can still log in afterwards.
+  in the `data` volume, `OPEN_SHEN_PACK` (absolute path to the folder holding `pack.toml`)
+  required.
+  - [ ] **In-game:** from the repository root, `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f
+    resources/dev-compose.yml up --build`, wait until every service is healthy in `docker compose
+    -f resources/dev-compose.yml ps`, point the patched client at `http://127.0.0.1:8080` and log
+    in; the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while
+    in the world; walking continues and a second client can still log in afterwards.
 - `keys/`: The committed community key set (`server.der`, `password.der`, `client/<id>.der`),
   the default `[crypto] keys_dir`.
 - `open-shen.compose.toml`: The config every dev container mounts: listen ports, `/pack`, SQLite

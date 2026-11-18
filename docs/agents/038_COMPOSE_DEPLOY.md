@@ -800,12 +800,13 @@ file, with dummy values for the required variables, so a YAML or interpolation e
 In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDEX.md` for
 `src/docker-compose.yml`):
 
-- [ ] **In-game:** (`src/docker-compose.yml`) `OPEN_SHEN_PACK=<pack> docker compose -f
-  src/docker-compose.yml up --build`, point the patched client at `http://127.0.0.1:8080`, log
-  in; the avatar spawns.
+- [ ] **In-game:** (`src/docker-compose.yml`) from the repository root,
+  `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f src/docker-compose.yml up --build`, point the
+  patched client at `http://127.0.0.1:8080`, log in; the avatar spawns.
 - [ ] **In-game:** (`dev-compose.yml`) bring the dev stack up, wait until every service is healthy
-  in `docker compose ps`, log in; the avatar spawns. Then `docker compose restart node` while in
-  the world; walking continues and a second client can still log in afterwards.
+  in `docker compose -f resources/dev-compose.yml ps`, log in; the avatar spawns. Then
+  `docker compose -f resources/dev-compose.yml restart node` while in the world; walking
+  continues and a second client can still log in afterwards.
 - [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
   region on NATS and Postgres, log in; the avatar spawns. `docker compose down` both and up
   again; the same account logs in to the same position.
