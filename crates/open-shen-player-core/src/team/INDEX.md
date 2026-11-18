@@ -15,5 +15,6 @@ The `player-core/teams` part: team presets and the active team written into the 
     and the party setup screen shows four teams with the traveler in team one.
   - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected
     with the traveler, and the traveler is on the field.
+- `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
 - `mod.rs`: `register`, `TeamId`, `TeamPreset`, `Teams`, `TeamRules`, `init_first_team`.
 - `persist.rs`: `TEAMS`, the `player-core/teams` entry.

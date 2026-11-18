@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -6,14 +7,16 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, InherentProudSkillOpen,
-    ItemTables, MultiTable, PropGrowCurve, ProudSkillRow, ResourcePack, Table, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    ItemTables, LevelLockRow, MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow,
+    OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, ResourcePack, Table,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemId, SkillDepotId, SkillId, Uid,
-    UnixMillis,
+    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, MainQuestId,
+    SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
+use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
@@ -43,6 +46,16 @@ struct EventLog(Vec<PlayerEventKind>);
 
 #[derive(Resource, Default)]
 struct Submitted(Vec<SubmitAudit>);
+
+/// Quest and main quest ids the test evaluators read as finished.
+#[derive(Resource, Default)]
+struct FinishedQuests(BTreeSet<u32>);
+
+fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
+    world
+        .get_resource::<FinishedQuests>()
+        .is_some_and(|quests| quests.0.contains(&params[0]))
+}
 
 const EVENT_LOG: Plugin = Plugin {
     name: "test-event-log",
@@ -88,6 +101,10 @@ fn test_pack() -> ResourcePack {
                 ..Default::default()
             }],
         ),
+        player_levels: Table::from_rows("levels", player_level_rows()).unwrap(),
+        level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
+        open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
+        overflow_transforms: Table::from_rows("overflow", vec![exp_overflow_row()]).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -256,6 +273,116 @@ fn weapon_tables() -> WeaponTables {
     }
 }
 
+/// `exp` of levels 1 to 60 in the 7.2 `PlayerLevelExcelConfigData`.
+pub(crate) const PLAYER_EXP_7_2: [u32; 60] = [
+    375, 500, 625, 725, 850, 950, 1075, 1200, 1300, 1425, 1525, 1650, 1775, 1875, 2000, 2375, 2500,
+    2625, 2775, 2825, 3425, 3725, 4000, 4300, 4575, 4875, 5150, 5450, 5725, 6025, 6300, 6600, 6900,
+    7175, 7475, 7750, 8050, 8325, 8625, 10550, 11525, 12475, 13450, 14400, 15350, 16325, 17275,
+    18250, 19200, 26400, 28800, 31200, 33600, 36000, 232350, 258950, 285750, 312825, 340125, 0,
+];
+
+// Not needless: 017 rows gain fields on other branches.
+#[allow(clippy::needless_update)]
+fn player_level_rows() -> Vec<PlayerLevelRow> {
+    (1..=60)
+        .zip(PLAYER_EXP_7_2)
+        .map(|(level, exp)| PlayerLevelRow {
+            level,
+            exp,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// The 7.2 `PlayerLevelLockExcelConfigData`: world level, level cap, unlock level, main quest.
+fn level_lock_rows() -> Vec<LevelLockRow> {
+    [
+        (0, 20, 0, 0),
+        (1, 25, 20, 0),
+        (2, 30, 0, 25001),
+        (3, 35, 30, 0),
+        (4, 40, 0, 25005),
+        (5, 45, 40, 0),
+        (6, 50, 0, 25009),
+        (7, 55, 50, 25011),
+        (8, 60, 55, 0),
+        (9, 60, 58, 25015),
+    ]
+    .into_iter()
+    .map(|(world_level, cap, unlock_level, quest)| LevelLockRow {
+        world_level,
+        player_level_upper_limit: cap,
+        unlock_player_level: unlock_level,
+        unlock_main_quest_id: MainQuestId(quest),
+    })
+    .collect()
+}
+
+/// 7.2 rows 1, 3, 7, 30, 31, 1002 and 1404, and a made-up 9001 the client may open past level 2.
+fn open_state_rows() -> Vec<OpenStateRow> {
+    let cond = |cond_type, param| OpenStateCond {
+        cond_type,
+        param,
+        param2: 0,
+    };
+    let reputation = OpenStateCond {
+        cond_type: OpenStateCondType::CityReputationLevel,
+        param: 1,
+        param2: 2,
+    };
+    let row = |id, default_state, allow_client_open, cond| OpenStateRow {
+        id,
+        default_state,
+        allow_client_open,
+        cond,
+    };
+    vec![
+        row(1, false, true, vec![]),
+        row(3, true, false, vec![]),
+        row(7, true, true, vec![]),
+        row(
+            30,
+            false,
+            false,
+            vec![cond(OpenStateCondType::PlayerLevel, 2)],
+        ),
+        row(
+            31,
+            false,
+            false,
+            vec![cond(OpenStateCondType::Quest, 2010001)],
+        ),
+        row(
+            1002,
+            false,
+            false,
+            vec![
+                cond(OpenStateCondType::PlayerLevel, 1),
+                cond(OpenStateCondType::Quest, 31101),
+            ],
+        ),
+        row(1404, false, false, vec![reputation]),
+        row(
+            9001,
+            false,
+            true,
+            vec![cond(OpenStateCondType::PlayerLevel, 2)],
+        ),
+    ]
+}
+
+/// The 7.2 adventure exp row: 10 Mora per point past the max.
+fn exp_overflow_row() -> OverflowTransformRow {
+    OverflowTransformRow {
+        transform_id: ItemId(102),
+        transform_base_count: 1,
+        transform_results: vec![ItemCount {
+            item: ItemId(202),
+            count: 10,
+        }],
+    }
+}
+
 /// The 7.2 store limits.
 fn const_values() -> ConstValues {
     let row = |name: &str, values: &[&str]| ConstValueRow {
@@ -322,9 +449,12 @@ impl Harness {
             world.insert_resource(StaminaRules::default());
             world.insert_resource(DefaultNameCard::default());
         });
+        let mut world = parts.world;
+        cond::register_cond(&mut world, CondKind::QuestFinished, quest_finished);
+        cond::register_cond(&mut world, CondKind::MainQuestFinished, quest_finished);
         Self {
             registry,
-            world: parts.world,
+            world,
             react: parts.react,
             player: Entity::PLACEHOLDER,
         }
@@ -382,6 +512,12 @@ impl Harness {
             player: self.player,
             client_seq: ClientSeq(1),
         }
+    }
+
+    /// Read as finished by the quest and main quest evaluators; rechecks nothing.
+    pub fn finish_quest(&mut self, id: u32) {
+        let mut quests = self.world.get_resource_or_init::<FinishedQuests>();
+        quests.0.insert(id);
     }
 
     pub fn set_now(&mut self, now: UnixMillis) {

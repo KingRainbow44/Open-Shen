@@ -105,7 +105,7 @@ crates/open-shen-player-core/
   src/basic/notify.rs   notify_all, player_data_notify             054
   src/basic/persist.rs  BASIC entry                                054
   src/item/...          055     src/avatar/... src/equip/...       056
-  src/team/... src/scene_progress/... src/dungeon_records/... src/facts.rs   057
+  src/team/... src/scene_progress/... src/dungeon_records/... src/team/facts.rs   057
 ```
 
 `Cargo.toml` depends on `open-shen-ecs`, `open-shen-proto`, `open-shen-protobuf`,
@@ -450,8 +450,13 @@ before it calls `set_prop`, as Starlight (kitkat-multiverse) refuses one in its 
 Notify batching (agent): `set_prop` records the prop in a runtime `PendingPropNotify` component;
 a react system in `Phase::Player` sends one `PlayerPropNotify { prop_map }` per player per
 settle round and clears it. A value set back to what it was before the round sends nothing.
-`PlayerPropChangeReasonNotify` is sent for `PlayerExp` and `PlayerLevel`, with reason
-`PROP_CHANGE_PLAYER_ADD_EXP` or `PROP_CHANGE_LEVELUP`, as the official `tryLevelUp` does, and for
+`PlayerPropChangeReasonNotify` is sent for `PlayerLevel` then `PlayerExp`, as the official
+`tryLevelUp` does: the level with the caller's reason (`PROP_CHANGE_PLAYER_ADD_EXP` from
+`add_exp`, `PROP_CHANGE_FINISH_QUEST` for the main quest recheck as official
+`onFinishParentQuestEvent`, `PROP_CHANGE_NONE` for the rerun after a level-up), the exp with `PROP_CHANGE_AVATAR_UPGRADE` when the
+level moved, else the caller's reason. A level-up flushes the queue at once
+(`flush_prop_notifies`), so the client gets the new rank before the `OpenStateChangeNotify` it
+opens, as official calls `onOpenStateCond` after its prop notifies. Also for
 `MaxStamina` with `PROP_CHANGE_CITY_LEVELUP` when a statue level raises it (Starlight
 (kitkat-multiverse) `PropsModule.cs`). The reason notify carries the stored (clamped) value and is
 queued on `PendingPropNotify`, so it goes out after the round's `PlayerPropNotify`: the official
@@ -476,7 +481,9 @@ current stamina exists on the player side and 032 has no stamina bridge.
 ### Adventure rank and world level (`level.rs`)
 
 ```rust
-pub fn add_exp(world: &mut World, player: Entity, exp: u32, reason: ActionReason) -> ExpOutcome;
+/// `ActionReasonType` until 055's `ActionReason` lands; then its transform flag is read too.
+pub fn add_exp(world: &mut World, player: Entity, exp: u32, reason: ActionReasonType)
+    -> ExpOutcome;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ExpOutcome { pub old_level: u32, pub new_level: u32, pub absorbed: u32,
@@ -496,9 +503,10 @@ pub struct ExpStep {
 /// Pure: `floor(spilled / transformBaseCount)` times each `transformResults` entry.
 pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount>;
 
-/// Pure: the level cap and world level the player is entitled to now.
-pub fn level_limits(locks: &[LevelLockRow], level: u32, finished: &dyn Fn(MainQuestId) -> bool)
-    -> LevelLimits;
+/// Pure, the official `calcWorldLevelLimit`: the world level of the first row whose cap is at
+/// least `level`; at that cap, one more when the next row's level and quest hold.
+pub fn level_limits(locks: &Table<LevelLockRow>, level: u32,
+    finished: &dyn Fn(MainQuestId) -> bool) -> LevelLimits;
 #[derive(Debug, PartialEq, Eq)]
 pub struct LevelLimits { pub level_cap: u32, pub world_level_limit: u32 }
 
@@ -511,6 +519,8 @@ pub fn adjust_world_level(world: &mut World, player: Entity, expect: u32, now: U
 Algorithm of `add_exp`:
 
 1. `limits = level_limits(...)`; the quest check is `cond::eval(CondKey::MainQuestFinished(id))`.
+   The world level comes from the level band (7.2: AR 30 with no quest gives world level 3, cap
+   35), so a save above a quest lock it never passed (034's `/prop`, an import) keeps its level.
 2. `apply_exp` adds the gain to the stored exp, then walks `PlayerLevelExcelConfigData.exp`
    from the current level while the stored exp covers the level's requirement, the level is below
    the table's max level (60) and below the cap (official `PlayerBasicComp::tryLevelUp`). At a
@@ -523,23 +533,31 @@ Algorithm of `add_exp`:
    adds in `u64`, so a gain near `u32::MAX` spills whole instead of saturating (agent). A level
    missing from the table stops the walk and keeps the exp stored, with a warning (agent).
 4. Spill is converted only when `was_at_max` holds and the reason is not `FORGE_RETURN`,
-   `OVERFLOW_TRANSFORM` or itself a transform result; a gain that crosses the max loses its spill
+   `OVERFLOW_TRANSFORM` or itself a transform result (that last check waits for 055's
+   `ActionReason` and its `is_by_overflow_transform`; until then `add_exp` takes the bare
+   `ActionReasonType`, agent); a gain that crosses the max loses its spill
    unconverted, as the official code does. The conversion is `overflow_items` over the
    `OverflowTransformExcelConfigData` row of item 102 (7.2: base count 1, 10 Mora per exp),
    granted through 055 `item::grant` with `ActionReason::OVERFLOW_TRANSFORM` marked as a
    transform result, and listed in `ItemAddHintNotify.overflow_transformed_item_list` by 055.
    `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it);
-   `converted` is the transform grant.
+   `converted` is the transform grant. `overflow_items` converts nothing, with a warning, for a
+   row whose base count is 0, and saturates a count past `u32::MAX` (agent).
 5. Each level gained sets `PlayerLevel`, rebuilds `PlayerCard`, emits
    `PlayerEventKind::LevelUp`, and adds the level to `PendingLevelRewards` (rewards are taken by
    `TakePlayerLevelRewardReq`, `rewardId` of the level row, granted with
    `PLAYER_UPGRADE_REWARD`), then rechecks open states (`CondKey::PlayerLevel`).
-6. World level: `PlayerLevelLockExcelConfigData` gives `worldLevel` per lock row reached
-   (`unlockPlayerLevel` met and `unlockMainQuestId` finished). Raising the limit raises the world
-   level to it, sets `WorldLevel`, and emits `WorldLevelChanged`. Each change of the limits, and
-   every `Login`, reruns the level walk with no gain (official `tryUpgradeWorldLevel` and
-   `onLogin` call `tryLevelUp`), so exp stored at a lifted cap levels the player up at once; 058's
-   `MainQuestFinished` recheck triggers it. `AdjustWorldLevelReq` lowers it
+6. World level: after each walk the limit from `level_limits` is compared with the stored
+   `WorldLevelLimit`. Only a higher limit acts (official `tryUpgradeWorldLevel` compares with
+   `last_world_level_limit_`): it sets `WorldLevelLimit`, raises `WorldLevel` to the new limit
+   minus what the player had lowered it by (official `PlayerWorld::autoAdjustLevel` keeps
+   `adjust_level_`), and emits `WorldLevelChanged`. Neither is ever lowered (agent; official
+   lowers the limit with a warning, which only a lost quest fact could cause here). A walk that
+   moved the level runs again, so exp stored at a lifted cap levels the player up at once; 058's
+   `MainQuestFinished` recheck reruns it. The `Login` walk (`refresh`, official `onLogin` calling
+   `tryLevelUp(.., is_notify = false)`) is silent: it writes `PlayerProps` without a prop or
+   reason notify and skips the open state recheck, since the login burst carries both and
+   `recheck_all` runs after it. `AdjustWorldLevelReq` lowers it
    by at most `CONST_VALUE_WORLD_LEVEL_ADJUST[0]` (2) below the limit, with a cooldown of
    `[1]` hours (24) stored in `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`,
    `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In co-op the host's world level applies; that is the world's
@@ -600,14 +618,34 @@ pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId>;
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
 ```
 
-- First login: rows with `defaultState` are set to 1.
-- `Login` hook: `recheck_all`, so data added by a pack update opens states for old saves. The
-  states it opens go into `OpenStateUpdateNotify` of the burst, not a change notify.
+- The server opens a closed row by itself when it has `defaultState`, or when it has conds and
+  all of them hold; a row with `allowClientOpen` is never opened by the server, `defaultState` or
+  not (official `tryUpdateOpenStateCond`; 7.2 row 7 has both flags).
+- `Login` hook: `level::refresh`, then `recheck_all`, on every login as the official
+  `updateAllOpenStateOnLogin`, so `defaultState` rows open on the first login and data added by a
+  pack update opens states for old saves. The states it opens go into `OpenStateUpdateNotify` of
+  the burst, not a change notify, but each still emits `OpenStateChanged` (official `setOpenState`
+  fires its event whatever `is_notify` is).
+- `basic::is_open` is the official `isStateOpen`: a row with `defaultState`, or a row the pack
+  lacks, reads open without a stored value. 7.2 has 43 rows with both `defaultState` and
+  `allowClientOpen`; they are never stored by the server and still read open.
+- Conds pass `[param, param2]` to the evaluator: `OFFERING_LEVEL` and `CITY_REPUTATION_LEVEL`
+  carry the offering or city id in `param` and the level in `param2`.
+- Cond types map to `CondKind`: `OPEN_STATE_COND_PLAYER_LEVEL` to `PlayerLevel`, `QUEST` to
+  `QuestFinished`, `PARENT_QUEST` to `MainQuestFinished`, `OFFERING_LEVEL`, `CITY_REPUTATION_LEVEL`,
+  `GCG_LEVEL`, `TRIBAL_REPUTATION_FINISH_NUM` to their kinds, `PLAYER_BEYOND_LEVEL` to
+  `BeyondLevel`; an unknown type never holds. `recheck(.., MainQuestFinished)` first reruns the
+  level walk with no gain, so a finished ascension quest lifts the cap.
 - At runtime, each state set goes out in its own one-entry `OpenStateChangeNotify` and emits
   `OpenStateChanged`, as the official `setOpenState` sends `notifyOpenStateData(key)` per set.
 - A row with no cond and no `defaultState` stays closed until something sets it.
-- `SetOpenStateReq { key, value }` is accepted only for rows with `allowClientOpen`, value 0 or 1
-  (`OPEN_STATE_NOT_OPEN` otherwise), and only once the row's conds hold.
+- `SetOpenStateReq { key, value }` is the official `setOpenStateByClient`: a row missing from the
+  pack or without `allowClientOpen` is `FAIL`, any other value is set as sent, and the response
+  echoes `key` and `value`. Stricter, off by default (`OpenStateRules.strict_client_open`): value
+  0 or 1 and the row's conds holding, else `OPEN_STATE_NOT_OPEN`. No 7.2 row has both
+  `allowClientOpen` and conds. The 7.2 request's command id is unrecovered (the
+  maintainer-supplied 7.2 version dump has only `SetOpenStateRsp`), so the handler is kept, like
+  `GetAllUnlockNameCardReq`, until the protocol repository maps it.
 - Never closed again, except `set(.., 0)` by a command; the 0 entry stays in the map, as it does
   officially.
 
@@ -653,7 +691,8 @@ state. Rules:
 ### Player time and registration (`time.rs`)
 
 ```rust
-pub fn set_paused(world: &mut World, player: Entity, state: ClockState) -> Result<(), Retcode>;
+/// Always accepted; the clock stops only while 057 `WorldFacts` says the player is not in co-op.
+pub fn set_paused(world: &mut World, player: Entity, state: ClockState);
 
 /// Player entity; set once on first login, never changed.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -662,10 +701,16 @@ pub struct Registration { pub at: UnixMillis }
 pub fn register_time(world: &World, player: Entity) -> UnixMillis;
 ```
 
-- Player time is the 020 `PausableClock` on the player. `PlayerSetPauseReq` pauses or resumes
-  it only while the player is alone in their own world (057 `WorldFacts`: `players == 1`,
-  `in_own_world`), else `Retcode::FAIL` (agent). It emits `PauseChanged` so world-scene pauses
-  the scene clock, and sends `PlayerTimeNotify { is_paused, player_time, server_time }`.
+- Player time is the 020 `PausableClock` on the player. `PlayerSetPauseReq` answers success
+  whatever the world, as the official `onPlayerSetPauseReq` does; the request is kept in a runtime
+  `PauseRequest` and the clock follows it only out of co-op (official `PlayerBasicComp::isPaused`:
+  never paused in `isInMpMode`, which is `WorldFacts.players > 1` or not `in_own_world`). A react
+  system on `Changed<WorldFacts>` reapplies it, so a second player arriving resumes a paused clock.
+  The seam writes `WorldFacts` with `players: 1` when co-op ends and never removes it. Official
+  `isPaused` also reads paused for a player who is not connected; that branch is left out (agent),
+  as `WorldFacts` carries no connected fact.
+  Each change of the clock's state emits `PauseChanged` so world-scene pauses the scene clock, and
+  sends `PlayerTimeNotify { is_paused, player_time, server_time }`.
 - Game time of day, `ChangeGameTimeReq`, `PlayerGameTimeNotify` and the time lock are 039's.
   Quests reach them through 059's `SetGameTime` and `LockGameTime` intents, executed by 032.
 - `Registration.at` is set to the wall clock on `FirstLogin`.
@@ -895,14 +940,15 @@ fn build(r: &mut Registrar) {
 ```
 
 `basic::register` adds `init_world` (inserts `CondTable`, then each of `ResinRules`,
-`DailyRules`, `NameLimits`, `StaminaRules`, `DefaultNameCard` and `AuditRules` only when the
+`DailyRules`, `NameLimits`, `StaminaRules`, `DefaultNameCard`, `AuditRules` and `OpenStateRules`
+only when the
 world has none: 030's world preset
 inserts the config-backed ones before any `init_world` runs, so the defaults here fill only a
 world built without the preset, as in tests), the `BASIC` entry, the
 react system for prop notifies, hooks `Spawned` (rebuild shared components, emit
-`StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`recheck_all`, the level
-walk with no gain, `audit::auto_pass`, the default name card), and the handlers listed under
-Packets. The `AuditResult` offline op handler is the game binary's (015).
+`StaminaLimitChanged`, resin catch-up, daily check, timers) and `Login` (`level::refresh`, the
+silent level walk, then `recheck_all`, `audit::auto_pass` and the default name card), and the
+handlers listed under Packets. The `AuditResult` offline op handler is the game binary's (015).
 
 `basic::notify_all(world, player)` is called by 031 as part of the data burst, and sends in this
 order, the official `Player::notifyAllData` then `PlayerBasicComp::notifyAllData` order:
@@ -1059,19 +1105,34 @@ Unit tests, in the file they cover:
   `a_gap_in_the_table_stops_the_walk_and_keeps_the_exp`,
   `spill_at_the_max_converts_at_ten_mora_per_exp`, `a_forge_return_spill_is_not_converted`,
   `a_transform_result_never_transforms_again`, `level_limits_need_both_the_level_and_the_quest`,
-  `world_level_follows_the_highest_lock_row_reached`,
+  `overflow_converts_whole_base_counts_only`,
+  `an_overflow_row_without_a_base_count_converts_nothing`,
+  `an_overflow_past_u32_max_saturates_the_count`,
+  `a_level_up_sends_the_prop_and_reason_notifies_and_opens_states`,
+  `exp_past_a_quest_lock_waits_for_the_quest_then_levels_up_twice`,
+  `crossing_level_twenty_lifts_the_cap_and_raises_the_world_level`,
+  `login_levels_up_exp_kept_at_a_cap_that_lifted_offline`,
+  `a_login_with_nothing_to_gain_changes_nothing`,
+  `a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five`,
+  `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`,
+  `a_login_keeps_a_world_level_lowered_below_its_limit`,
+  `a_risen_limit_raises_a_lowered_world_level_by_as_much`,
   `world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown`,
   `a_level_reward_is_granted_once`.
 - `cond.rs`: `an_unregistered_cond_kind_is_false`, `a_second_evaluator_for_a_kind_is_ignored`.
 - `open_state.rs`: `default_states_open_on_first_login`,
   `a_state_with_level_and_quest_conds_opens_only_when_both_hold`,
   `recheck_by_kind_skips_states_without_that_kind`,
-  `set_open_state_req_refuses_a_row_without_allow_client_open`.
+  `a_reputation_cond_passes_its_level_in_param2_to_the_evaluator`,
+  `a_missing_row_reads_open_as_official`,
+  `set_open_state_req_refuses_a_row_without_allow_client_open`,
+  `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`.
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
   `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
   `buying_past_the_daily_limit_is_refused`.
-- `time.rs`: `pausing_is_refused_with_another_player_in_the_world`,
+- `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
+  `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`,
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
 - `daily.rs`: `next_boundary_is_four_in_the_morning_at_the_configured_offset`,
   `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`,
@@ -1172,6 +1233,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 
 ## Open questions
 
+- The 7.2 world level 9 lock row has the same cap as world level 8 (60) but `unlockPlayerLevel`
+  58. `level_limits` follows official `calcWorldLevelLimit` and checks the next row only at the
+  band's cap, so a player at rank 58 or 59 with quest 25015 stays at world level 8 until rank 60
+  and the row's 58 never matters. 3.4 has no world level 9 row. Does the 7.2 client expect world
+  level 9 from rank 58? Pinned as is by `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`.
 - A verdict is matched to the pending audit by its content only (official). A text submitted,
   replaced, then submitted again takes a verdict meant for its first submission. Matching by a
   submission sequence needs a sequence in `SubmitAudit`, in 015's `AuditResult` op and in 032's
@@ -1266,3 +1332,20 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-18-2026] (13:11:45) From 031 (`feat/game-seam-login`): `check_born_data`, `born_audit`, `born_verdict` and
   `set_born_data` now have their caller, `login/born.rs`; `notify_all` runs at rank 100 in the
   login burst and after born data.
+- [11-18-2026] (15:32:36) M1 slice of `open_state.rs`, `time.rs` and `level.rs` built, with 057's
+  `team/facts.rs`, after review against official 3.4: `level_limits` is `calcWorldLevelLimit`, the
+  world level rises only with its limit and keeps a lowering, the `Login` walk is silent and runs
+  before `recheck_all`, the level reason goes before the exp reason and the prop notify before the
+  open state notify, conds pass `param2`, and `is_open` reads `defaultState` and missing rows open.
+  Not built: resin's timer and `BuyResinReq` (item 106 waits for 055's material map),
+  `TakePlayerLevelRewardReq` and the grant of `ExpOutcome.converted` (055's grant),
+  `AdjustWorldLevelReq` (official accepts only limit minus the pace or the limit, which the plan
+  does not say, and the 7.2 command id is unrecovered). In-game checks recorded unticked in
+  `src/basic/INDEX.md`.
+- [11-18-2026] (16:37:44) Second review: the main quest recheck sends `PROP_CHANGE_FINISH_QUEST`
+  for the level it unlocks (official `onFinishParentQuestEvent`); the rank 45 login test starts
+  from world level 0; the 7.2 world level 9 row is pinned at ranks 58 to 60 and listed under Open
+  questions; the M1 commit was split into a refactor and one commit per feature. The game crate's
+  `test_pack()` lacks avatar tables, so 3 of its `seam::routes` tests panic on the new `Login`
+  hook; that one-line fixture is outside this slice and still open. The rank 20 in-game check
+  waits for 055 to route item 102 to `add_exp`.
