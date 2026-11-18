@@ -27,6 +27,9 @@ pub struct GameConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameSections {
+    /// Official `Config::getRegionId`, sent in `PlayerDataNotify`.
+    #[serde(default)]
+    pub region_id: u32,
     #[serde(default)]
     pub runtime: RuntimeConfig,
     pub tunnel: TunnelListenConfig,
@@ -579,6 +582,7 @@ mod tests {
         assert_eq!(game.daily.utc_offset_minutes, 0);
         assert_eq!(game.player.bag.weapons, None);
         assert_eq!(game.player.bag.legendary_key_limit, 3);
+        assert_eq!(game.region_id, 0);
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
         assert_eq!(game.home.furniture_make_slots_fallback, None);
@@ -820,10 +824,11 @@ mod tests {
     }
 
     #[test]
-    fn the_legendary_key_limit_is_read_from_the_bag_table() {
-        let game = load("[game.player.bag]\nlegendary_key_limit = 5\n")
+    fn the_region_id_and_the_legendary_key_limit_are_read_from_the_game_table() {
+        let game = load("[game]\nregion_id = 9\n[game.player.bag]\nlegendary_key_limit = 5\n")
             .unwrap()
             .game;
+        assert_eq!(game.region_id, 9);
         assert_eq!(game.player.bag.legendary_key_limit, 5);
     }
 }

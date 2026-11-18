@@ -54,6 +54,9 @@ zero_fresh_transfer_fields = false
 [dbgate.database]
 url = "sqlite://data/region-dev.db"
 
+[game]
+region_id = 0
+
 [game.runtime]
 tick_hz = 10
 

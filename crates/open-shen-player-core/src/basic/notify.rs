@@ -10,6 +10,10 @@ use super::open_state::OpenStates;
 use super::profile::Profile;
 use super::props::{all_props, prop_value};
 
+/// `[game] region_id`, official `Config::getRegionId`; 0 unless the world preset sets it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RegionId(pub u32);
+
 /// The basic part of the login burst, in the official `notifyAllData` order.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -27,6 +31,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
             .unwrap_or_default(),
         server_time: world.resource::<WallClock>().now().0,
         is_first_login_today: world.get::<FirstLoginToday>(player).is_some(),
+        region_id: world.resource::<RegionId>().0,
         ..Default::default()
     };
     send(world, to.clone(), data);
@@ -87,18 +92,22 @@ mod tests {
         assert!(data.is_first_login_today);
         assert_eq!(data.prop_map[&10013].val, 1);
         assert_eq!(data.prop_map[&10015].val, 0);
+        assert_eq!(data.region_id, 0);
         let rewards = PlayerLevelRewardUpdateNotify::try_from(sent[2].clone()).unwrap();
         assert!(rewards.level_list.is_empty());
     }
 
     #[test]
-    fn the_burst_sends_the_taken_level_rewards_in_level_order() {
+    fn the_burst_sends_the_region_id_and_the_taken_level_rewards() {
         let mut harness = Harness::spawned();
         let player = harness.player;
+        harness.world.insert_resource(RegionId(7));
         let taken = LevelRewardsTaken([20, 5, 10].into());
         harness.world.entity_mut(player).insert(taken);
         notify_all(&mut harness.world, player);
         let sent = harness.sent();
+        let data = PlayerDataNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(data.region_id, 7);
         let rewards = PlayerLevelRewardUpdateNotify::try_from(sent[2].clone()).unwrap();
         assert_eq!(rewards.level_list, [5, 10, 20]);
     }

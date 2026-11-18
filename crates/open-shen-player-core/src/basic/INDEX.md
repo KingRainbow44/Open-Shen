@@ -30,9 +30,11 @@ daily reset, registration time, guids, born data, the login burst and the save e
     shows rank 21 and the paimon menu shows world level 1 without a relog.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states), `summary` and `ProfileSummary`.
-- `notify.rs`: `notify_all`, the basic login burst, with the taken level rewards.
+- `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
   - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
     adventure rank and world level.
+  - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login
+    completes and the paimon menu opens as it does with 0.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set`, `recheck`,
   `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [ ] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
