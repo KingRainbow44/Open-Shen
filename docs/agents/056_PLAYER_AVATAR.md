@@ -944,7 +944,7 @@ None.
 - [11-17-2026] (22:14:11) Correction to the 021 entry above: its `index` example (weapon 0) is
   not this plan's numbering. Pass the `EquipSlot` value as `index`: relics 1 to 5 (`Bracer` 1 to
   `Dress` 5) and weapon 6, the client's `EquipType`.
-- [11-18-2026] (03:58:00) M1 slice "roster only" built test-first, inside the crate only:
+- [11-18-2026] (03:50:37) M1 slice "roster only" built test-first, inside the crate only:
   `avatar/mod.rs` (`AvatarCore`, `AvatarDepots` with `current` only, `Roster`, `by_id`, `count`,
   the `Spawned` rebuild of `Roster` and `AvatarSceneInfo`), `obtain.rs` (`obtain`,
   `ObtainOutcome`, `AddNotify`), `info.rs` (`avatar_info`, `avatar_data_notify`, `notify_all` at

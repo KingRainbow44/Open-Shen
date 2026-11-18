@@ -675,3 +675,20 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (03:52:10) M1 slice "active team only" built test-first, inside the crate only:
+  `team/mod.rs` (`TeamId` with `FIRST`, the official `INIT_TEAM_ID`; `TeamPreset` with `avatars`
+  and `last_current`; `Teams` with `presets` and `current`; `TeamRules` with `default_teams`
+  only, default 4; `init_first_team`), `team/active.rs` (`active_avatars`, `write_active` for
+  `Preset` mode only, `fill_avatar_data`, the `Spawned` drop of guids that no longer name an
+  avatar of this player), `team/persist.rs` (`TEAMS`; `TeamPresetBin` fields 1 and 3,
+  `TeamCompBin` fields 1 and 2). The active current is the preset's `last_current`, else its
+  first avatar; `choose_avatar_guid` is the active current. The login burst needs no team packet
+  of its own in M1: the team fields ride in `AvatarDataNotify`, and `CustomTeamListNotify` and
+  `AllMarkPointNotify` wait for M4 and the scene progress part. Not built: `facts.rs`, modes
+  other than `Preset` (co-op, overrides), events (`TeamEdited`, `ActiveTeamChanged`,
+  `CurrentAvatarChanged`), preset names, backups, locks, counters, resonance, scene progress and
+  dungeon records. In-game checks recorded unticked in `src/team/INDEX.md`.
+
