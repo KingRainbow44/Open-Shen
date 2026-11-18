@@ -51,9 +51,61 @@ and the registration page.
   `G.sdk.setting.changed` publishes (drained for up to 5 s at shutdown), `ListenerEnded`, `retcode`
   and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
-  as bootstrap's `HttpConfig`), `load_config` and its checks (it also takes `[crypto] keys_dir`
-  and `[broker] heartbeat_interval_ms`), `load_password_key`.
-- `src/http/mod.rs`: `health`, the `GET /healthz` router.
+  as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`),
+  `load_config` and its checks (it also takes `[crypto] keys_dir` and
+  `[broker] heartbeat_interval_ms`, and loads the stub overrides and announcement files),
+  `load_password_key`.
+- `src/http/announce.rs`: `[sdk.announcements]` (`AnnouncementsConfig`, `EntryConfig`, `AnnKind`),
+  `Announcements` (`getAnnList` and `getAnnContent` bodies), `board_time`, the
+  `/announcement/assets/{*path}` route over `<static_dir>/announcement/`.
+  - [ ] **In-game:** with no announcement entries, open the paimon menu announcement board and
+    the shop's top-up tab; both open empty without hanging.
+  - [ ] **In-game:** configure one system and one activity entry with a banner file and a content
+    file; the board shows both under their tabs with the banner, and opening one shows its
+    content.
+- `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
+- `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
+  `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
+- `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
+  that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
+  - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
+    shows the looked-up country in the login answer, and the account row's `country` holds it.
+- `src/http/granter.rs`: `POST {P}/combo/granter/login/v2/login` and `/login`, the session token
+  for a combo token.
+- `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require.
+- `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global` and bare, the
+  stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
+  and unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
+  `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
+  - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for
+    5 minutes and log out; collect every `unhandled` line and every logged path, and turn each
+    path the client retries or blocks on into a stub.
+  - [ ] **In-game:** point the patched client at `http://` (no TLS); login still works.
+  - [ ] **In-game:** stay in the world for 10 minutes; no SDK dialog appears and the guard ping
+    answers keep coming (debug log).
+- `src/http/passport.rs`: `POST {P}/account/ma-passport/api/appLoginByPassword` (both fields RSA)
+  and `POST {P}/account/ma-passport/token/verifySToken` (`token` and `tokens` both sent).
+  - [ ] **In-game:** log in with username and password; the client passes the account screen and
+    reaches the server select or door screen without an error dialog.
+  - [ ] **In-game:** restart the client; it logs in through the cached token without the password
+    screen. Record from the debug log whether the client sent a numeric `mid`, and whether it
+    read the `token` or the `tokens` value.
+  - [ ] **In-game:** log in with a banned account; the client shows a dialog with the ban reason
+    and stays on the login screen.
+- `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
+  `rsa_key_xml`, `patch_config_body`.
+  - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key
+    set other than the committed one; the patch log shows the keys fetched from
+    `/starlight/patchConfig` and login succeeds.
+- `src/http/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
+  account carries both `id` and `uid`.
+- `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths), `StubSet` with the
+  `<static_dir>/<name>.json` overrides; the bodies are `static/<name>.json`.
+  - [ ] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with
+    no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no
+    HoYoPass `NetworkError`.
+  - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in
+    `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
   (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
@@ -61,8 +113,8 @@ and the registration page.
     from the client; the avatar spawns.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
-  `sdk.regions` entry, the registration router; a failing task stops only these) and `run`
-  (`start` plus `health()`).
+  `sdk.regions` entry, the registration router and `http::router`; a failing task stops only
+  these) and `run` (`start` plus `health()`, then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
@@ -73,6 +125,8 @@ and the registration page.
 - `tests/broker.rs`: Every `G.sdk.*` rpc and both change topics on the in-process broker.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
+- `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
+  stubs, body limit, patch config, board.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
 - `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping

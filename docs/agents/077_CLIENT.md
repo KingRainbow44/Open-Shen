@@ -885,3 +885,6 @@ README-level description only.
   a panic, with three Linux tests; the abandoned request stops reading at the deadline; the
   `ServerKeyLoad` limitation is back in the spec. Gate and Windows build clean; in-game checks
   recorded, not run.
+- [11-18-2026] (14:15:54) From 024's build: `GET /starlight/patchConfig` is served in the shape
+  above; it answers 404 when sdk's `crypto.keys_dir` has no server key, so the patch falls back to
+  its embedded copy.

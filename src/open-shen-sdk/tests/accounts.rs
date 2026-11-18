@@ -312,7 +312,7 @@ async fn a_banned_account_cannot_log_in_until_the_ban_expires() {
         .await;
     assert!(matches!(
         result,
-        Err(AccountError::Banned { until: BanUntil::At(at) }) if at == until
+        Err(AccountError::Banned { until: BanUntil::At(at), reason }) if at == until && reason == "cheating"
     ));
     let wrong = accounts
         .login_password("lumine", plain("wrong password"), client(), NOW)
@@ -420,7 +420,8 @@ async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
     assert!(matches!(
         error,
         AccountError::Banned {
-            until: BanUntil::Permanent
+            until: BanUntil::Permanent,
+            ..
         }
     ));
     assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));

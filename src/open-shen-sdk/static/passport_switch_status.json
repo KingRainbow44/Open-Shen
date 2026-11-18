@@ -1,0 +1,76 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "switch_status_map": {
+      "ui_v2": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "apple_login": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "google_login": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "twitter_login": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "facebook_login": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "pwd_login_tab": {
+        "enabled": true,
+        "disabled_versions": []
+      },
+      "account_register_tab": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "password_reset_entry": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "common_question_entry": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "bind_user_thirdparty_email": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "third_party_bind_email": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "user_name_bind_email": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "marketing_authorization": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "vn_real_name": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "vn_real_name_v2": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "firebase_return_unmasked_email": {
+        "enabled": false,
+        "disabled_versions": []
+      },
+      "bind_thirdparty": {
+        "enabled": false,
+        "disabled_versions": []
+      }
+    }
+  }
+}

@@ -943,3 +943,7 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [11-18-2026] (00:02:24) From 026's review fixes: the token request field is `ticket` (v72 965),
   so the "7.2 gap" note under the ticket and the ticket in-game check no longer say a 7.2 gate
   cannot read it; the same check in `src/open-shen-dispatch/INDEX.md` follows.
+- [11-18-2026] (14:15:54) From 024's build: sdk's client routes now share the all-in-one's merged
+  listener with `/query_region_list` and `/query_cur_region`, which an end-to-end test in
+  `src/open-shen/src/all_in_one/edge.rs` drives after the sdk logins. 024's announcement board
+  copies `base_url`'s proxy rule (`last_value`, `is_host`) for its banner URLs.

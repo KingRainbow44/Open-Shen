@@ -1454,3 +1454,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   service, still aborts sdk's tasks without the drain; `[broker] heartbeat_interval_ms = 0` is
   refused by sdk's `load_config`, but the check belongs in transport's `BrokerConfig`. Not built:
   dropping a request whose caller already timed out, since the broker context has no deadline.
+- [11-18-2026] (14:15:54) From 024's build: `AccountError::Banned` carries the ban `reason`
+  beside `until`, so the sdk login answers can show it; `Accounts` gained the crate-only
+  `has_password_key` and `reveal` for ma-passport's encrypted `account` field, and `start` builds
+  one `reqwest::Client` shared by Turnstile and 024's GeoIP lookup.

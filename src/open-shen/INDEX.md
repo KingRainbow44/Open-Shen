@@ -11,7 +11,8 @@ the all-in-one `open-shen` binary.
 
 - `CHANGELOG.md`: Changes to the kept-stable surface, plugin contract lines naming their
   `PLUGIN_API` (`(plugin API 1)`).
-- `src/all_in_one/edge.rs`: sdk with dispatch's router merged onto its listener, `EdgeError`.
+- `src/all_in_one/edge.rs`: sdk with dispatch's router merged onto its listener, sdk's `unknown`
+  answering every route's wrong methods, `EdgeError`.
 - `src/all_in_one/mod.rs`: The all-in-one: `plan_servers`, the forced in-process broker and `mem`
   tunnel, the default `sqlite://data/accounts.db` and `sqlite://data/region-<name>.db`, start
   order gated on each server's `server.ping` (60 s for the game's stage, 5 s for the rest), the

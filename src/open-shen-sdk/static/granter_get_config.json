@@ -1,0 +1,26 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "protocol": false,
+    "qr_enabled": false,
+    "log_level": "INFO",
+    "announce_url": "",
+    "push_alias_type": 0,
+    "disable_ysdk_guard": true,
+    "enable_announce_pic_popup": false,
+    "app_name": "Open Shen",
+    "qr_enabled_apps": {
+      "bbs": false,
+      "cloud": false
+    },
+    "qr_app_icons": {
+      "app": "",
+      "bbs": "",
+      "cloud": ""
+    },
+    "qr_cloud_display_name": "",
+    "enable_user_center": false,
+    "functional_switch_configs": {}
+  }
+}

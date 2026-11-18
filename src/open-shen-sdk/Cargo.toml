@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+base64 = { workspace = true }
 open-shen-bootstrap = { workspace = true, features = ["http"] }
 open-shen-crypto = { workspace = true }
 open-shen-data = { workspace = true, features = ["sqlite", "postgres"] }
@@ -15,6 +16,7 @@ open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true, features = ["form"] }
+rsa = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -25,7 +27,7 @@ tracing = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-base64 = { workspace = true }
 sqlx = { workspace = true, features = ["sqlite", "runtime-tokio", "migrate"] }
 toml = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
+tower = { workspace = true, features = ["util"] }
