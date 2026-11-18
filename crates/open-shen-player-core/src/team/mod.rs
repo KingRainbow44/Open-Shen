@@ -32,15 +32,19 @@ pub struct Teams {
     pub current: TeamId,
 }
 
-/// `[game.player.teams]`; 4 is AstaPS's `DEFAULT_TEAMS`.
+/// Four teams is AstaPS's `DEFAULT_TEAMS`.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamRules {
+    pub team_size: usize,
     pub default_teams: u32,
 }
 
 impl Default for TeamRules {
     fn default() -> Self {
-        Self { default_teams: 4 }
+        Self {
+            team_size: 4,
+            default_teams: 4,
+        }
     }
 }
 

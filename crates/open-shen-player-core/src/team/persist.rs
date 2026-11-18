@@ -70,7 +70,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::basic::testing::{Harness, NOW, UID};
+    use crate::avatar::by_id;
+    use crate::basic::testing::{AETHER, Harness, NOW, UID};
     use crate::team::tests::born;
 
     #[test]
@@ -101,16 +102,25 @@ mod tests {
     }
 
     #[test]
-    fn teams_round_trip() {
+    fn teams_round_trip_with_their_active_team() {
         let mut harness = Harness::spawned();
-        born(&mut harness);
+        let guid = born(&mut harness);
         let player = harness.player;
-        harness.world.get_mut::<Teams>(player).unwrap().current = TeamId(3);
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        teams.current = TeamId(3);
+        let third = teams.presets.get_mut(&TeamId(3)).unwrap();
+        third.avatars.push(guid);
+        third.last_current = Some(guid);
         let saved = harness.world.get::<Teams>(player).unwrap().clone();
 
         let envelope = harness.snapshot();
         let restored = Harness::restored(&envelope, NOW, false);
-        assert_eq!(restored.world.get::<Teams>(restored.player), Some(&saved));
+        let (world, player) = (&restored.world, restored.player);
+        assert_eq!(world.get::<Teams>(player), Some(&saved));
+        let traveler = by_id(world, player, AETHER).unwrap();
+        let active = world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars, [traveler]);
+        assert_eq!(active.current, traveler);
     }
 
     #[test]
