@@ -251,7 +251,7 @@ impl OutFrame {
         }
     }
 
-    /// Whether the frame `OutboundBatch` builds for `receivers` sessions stays within `MAX_FRAME`.
+    /// Whether `frames` (one receiver) or `fanout` (two or more) stays within `MAX_FRAME`.
     pub fn fits(&self, receivers: usize) -> bool {
         frame::data_frame_len(self.body.len(), receivers) <= MAX_FRAME as usize
     }
