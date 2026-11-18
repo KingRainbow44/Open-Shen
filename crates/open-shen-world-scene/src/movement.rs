@@ -34,6 +34,13 @@ pub(crate) fn check_move(layout: Option<&SceneLayout>, pos: Vec3) -> Result<(), 
     }
 }
 
+/// Official `Vector3::isValidRot`: every axis finite and within -1 to 361 degrees.
+fn valid_rot(rot: Vec3) -> bool {
+    [rot.x, rot.y, rot.z]
+        .iter()
+        .all(|axis| (-1.0..=361.0).contains(axis))
+}
+
 /// Official move types: the limit a motion state is checked against.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MoveType {
@@ -158,6 +165,9 @@ pub(crate) fn on_entity_move(
         return InvokeVerdict::Drop;
     };
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
+    if !valid_rot(rot) {
+        return InvokeVerdict::Drop;
+    }
     let entity = match find_controlled(world, ctx, info.entity_id) {
         Ok(entity) => entity,
         Err(_) => return InvokeVerdict::Drop,
@@ -585,6 +595,38 @@ mod tests {
         send_move(&mut harness, avatar, Some(no_pos));
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_move_with_a_rotation_outside_the_official_range_is_dropped() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let to = Vec3::new(1.0, 0.0, 0.0);
+        let turned = |rot: Vec3| MotionInfo {
+            pos: Some(to_vector(to)),
+            rot: Some(to_vector(rot)),
+            state: MotionState::RUN,
+            ..MotionInfo::default()
+        };
+
+        for rot in [
+            Vec3::new(0.0, f32::NAN, 0.0),
+            Vec3::new(0.0, 361.5, 0.0),
+            Vec3::new(-1.5, 0.0, 0.0),
+        ] {
+            send_move(&mut harness, avatar, Some(turned(rot)));
+            assert_eq!(
+                harness.world.get::<Transform>(avatar).unwrap().pos,
+                Vec3::ZERO
+            );
+        }
+        send_move(
+            &mut harness,
+            avatar,
+            Some(turned(Vec3::new(-1.0, 361.0, 0.0))),
+        );
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
     }
 
     #[test]
