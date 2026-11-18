@@ -749,7 +749,7 @@ On the process token (022):
 2. New logins: attempts not yet committed are aborted with node abort and `ServerShutdown`.
 3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_world(Shutdown)` for each
    present player, so every player lands in the save-wait cache.
-4. `SaveQueue::drained(now + shutdown_timeout)` (60 s, human). Leftovers are logged at `error!`
+4. `SaveQueue::drained(now + save_drain_timeout)` (60 s, human). Leftovers are logged at `error!`
    by uid: that is progress lost, and the operator must know.
 5. Publish the remaining `Offline` statuses, close the broker.
 
@@ -822,7 +822,7 @@ pub struct LoginSaveConfig {           // [game.login_save]
     pub home_save_interval_ms: u64,    // 300000, official home_timer_save_time_interval
     pub retry_base_ms: u64,            // 1000
     pub retry_cap_ms: u64,             // 60000
-    pub shutdown_timeout_ms: u64,      // 60000
+    pub save_drain_timeout_ms: u64,    // 60000
     pub ping_checks: bool,             // false; the official ping anti-cheat checks
     pub ping_timescale_limit: f32,     // 2.0, official unity_engine_timescale_limit
 }
@@ -1082,3 +1082,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (22:07:49) Post-merge cleanup: `[game] shutdown_timeout_ms` is renamed
+  `save_drain_timeout_ms` (human), so it no longer reads like 022's `[server] shutdown_timeout_ms`.

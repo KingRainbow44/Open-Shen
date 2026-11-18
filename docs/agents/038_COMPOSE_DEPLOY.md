@@ -200,7 +200,7 @@ healthcheck:
   retries: 3
   start_period: 30s
 restart: unless-stopped
-stop_grace_period: 40s      # above shutdown_timeout_ms (30 s), so saves finish
+stop_grace_period: 100s     # above [server] shutdown_timeout_ms (90 s), so saves finish
 ```
 
 sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so their check is
@@ -260,7 +260,7 @@ services:
     environment:
       OPEN_SHEN__RESOURCES__PATH: /pack
       OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST:-127.0.0.1}
-    stop_grace_period: 40s
+    stop_grace_period: 100s
 volumes: { data: {} }
 ```
 
@@ -278,7 +278,7 @@ x-server: &server
   build: { context: .., dockerfile: resources/Dockerfile }
   image: open-shen:dev
   restart: unless-stopped
-  stop_grace_period: 40s
+  stop_grace_period: 100s
   volumes: &volumes
     - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
     - hub:/run/open-shen
@@ -396,7 +396,7 @@ networks:
 x-server: &server
   image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
   restart: unless-stopped
-  stop_grace_period: 40s
+  stop_grace_period: 100s
   networks: [open-shen]
   volumes:
     - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
@@ -515,7 +515,7 @@ networks:
 x-server: &server
   image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE}
   restart: unless-stopped
-  stop_grace_period: 40s
+  stop_grace_period: 100s
   networks: [open-shen, region]
   environment: &env
     OPEN_SHEN__BROKER__KIND: nats
@@ -749,7 +749,7 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `every_regional_server_health_check_runs_its_own_binary`
 - `sdk_and_dispatch_health_checks_probe_healthz` (curl on each one's listen port)
 - `the_caddyfile_strips_cf_connecting_ip`
-- `stop_grace_period_exceeds_the_default_shutdown_timeout`
+- `stop_grace_period_exceeds_the_default_shutdown_timeout` (`[server] shutdown_timeout_ms`, 90 s)
 - `nats_max_payload_matches_the_broker_payload_limit` (10 MiB, `012_TRANSPORT_BACKENDS`)
 - `the_dockerignore_keeps_the_committed_keys_and_excludes_databases`
 - `compose_files_publish_the_default_admin_port` (035's `22400`)
@@ -774,7 +774,7 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 - [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
   shows both, and a login to each reaches a gate of that region (gate logs).
 - [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1` while logged in; the
-  container stops within 40 s and the game log shows the players saved before exit.
+  container stops within 100 s and the game log shows the players saved before exit.
 - [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
   patched client pointed at `https://<domain>` logs in.
 - [ ] **In-game:** (`dev-compose.yml`) `docker compose run --rm cli account create tester` with a
@@ -845,3 +845,8 @@ None.
 - [11-17-2026] (21:59:05) Post-merge cleanup: `nats.conf` sets `max_payload: 10MB` to match
   the broker's 10 MiB default (011), and `nats_max_payload_matches_the_broker_payload_limit`
   pins 10 MiB. The compose files in `resources/` are still empty, so no file changed with it.
+- [11-17-2026] (22:07:49) Post-merge cleanup, on the human's grace answer (022, 038): every server's
+  `stop_grace_period` is 100 s, above the 90 s `[server] shutdown_timeout_ms` default, which
+  `stop_grace_period_exceeds_the_default_shutdown_timeout` compares against. This settles the
+  14:36:40 note. `[game] shutdown_timeout_ms` is now `save_drain_timeout_ms` (031). sdk does not
+  read `[sdk] pack_path` yet, so the dev stack's sdk pack mount stays in the plan only.
