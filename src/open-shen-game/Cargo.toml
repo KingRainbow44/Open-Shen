@@ -30,6 +30,5 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
-open-shen-types = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 toml = { workspace = true }
