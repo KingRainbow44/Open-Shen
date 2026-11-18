@@ -13,6 +13,7 @@ use crate::metrics::{self as gate_metrics, Direction, DropReason, RAW_INVOKE_DRO
 use crate::session::cipher::{Cipher, OutboundKey};
 use crate::session::frame::write_frame;
 use crate::session::{DriverCmd, Flush, SessionCore, SessionError};
+use crate::table::SessionHandle;
 use crate::throttle::Throttle;
 
 /// What routing's handlers write through: sync, queued on the session, sent once they return.
@@ -36,7 +37,7 @@ impl<'s> Outbound<'s> {
         key: OutboundKey,
     ) -> Result<(), SessionError> {
         static NOT_IN_VERSION: Throttle = Throttle::new();
-        let version = self.version()?;
+        let version = self.require_version()?;
         count_left_out(packet, version);
         let mut body = Vec::new();
         let cmd_id = match version.encode(packet, &mut body) {
@@ -68,7 +69,7 @@ impl<'s> Outbound<'s> {
         client_seq: ClientSeq,
         flush: Flush,
     ) -> Result<(), SessionError> {
-        let version = self.version()?;
+        let version = self.require_version()?;
         if self.session.shared.log_packets {
             let dir = Direction::Outbound.label();
             let (cmd_id, len) = (cmd_id.0, body.len());
@@ -99,13 +100,17 @@ impl<'s> Outbound<'s> {
         self.session.queued.push(command);
     }
 
-    fn version(&self) -> Result<Version, SessionError> {
-        self.session
-            .handle
-            .version
-            .get()
-            .copied()
-            .ok_or(SessionError::NoVersion)
+    /// `None` until detection; its `cmd_id` tells whether this client has a message.
+    pub fn version(&self) -> Option<Version> {
+        self.session.handle.version.get().copied()
+    }
+
+    pub fn handle(&self) -> &SessionHandle {
+        &self.session.handle
+    }
+
+    fn require_version(&self) -> Result<Version, SessionError> {
+        self.version().ok_or(SessionError::NoVersion)
     }
 
     fn queue(
