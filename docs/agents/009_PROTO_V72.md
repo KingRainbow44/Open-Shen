@@ -489,7 +489,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `PacketEnterSceneDoneRsp.java`, `PacketPlayerEnterSceneNotify.java`,
   `PacketSetUpAvatarTeamRsp.java`, and `.../packet/recv/HandlerSetUpAvatarTeamReq.java` (masks).
 - Starlight-Protocol: `Starlight.Protocol.V70/mask.json`, `Starlight.Protocol.V70/cmd_scene.proto`,
-  `Starlight.Protocol.V70/cmd_player.proto` (`gate_ticket = 986`, `GetPlayerTokenReq` cmd id 25580).
+  `Starlight.Protocol.V70/cmd_player.proto` (the `GetPlayerTokenReq` ticket at 986, cmd id 25580).
 - Starlight-Protocol: `scripts/info.ts` (fallback proto line scanner).
 - Genshin-Reverse: `versions/7.1.0-global/windows-x64/registry/registry.csv`,
   `versions/7.1.0-global/windows-x64/proto/message-shapes.json`.
@@ -589,15 +589,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - M1 command set: every command has its 7.2 cmd id except `ChangeAvatarReq`: no message in the
     dump's 56 per-topic files carries AstaPS's 4204, though its single-file export does (a question
     since answered: the export is not an input). Absent fields: `GetPlayerTokenReq` `account_ext`,
-    `lang`, `psn_region` (and `gate_ticket`, which base does not have); `GetPlayerTokenRsp`
-    `account_type`, `gm_uid`, `is_login_white_list`, `is_proficient_player`, `is_watchdog_uid`,
-    `reg_platform` and the `unknown_*` fields; `PlayerLoginReq` 18 fields (`checksum`,
-    `client_token`, `security_library_md5`, ...); `PlayerLoginRsp` `is_new_player`,
-    `is_use_ability_hash`, `player_data_version` and 13 more; `StoreWeightLimitNotify` all four
-    count limits; `AvatarDataNotify.owned_trails_list`; `PlayerEnterSceneNotify`
-    `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*` fields. `PlayerEnterSceneNotify`
-    will also show unknown fields 957, 5 and 2008 (`create_player_uid`, `dungeon_difficulty_type`,
-    `template_loading_id`), which base lacks (answered since: they enter base);
+    `lang`, `psn_region`; `GetPlayerTokenRsp` `account_type`, `gm_uid`, `is_login_white_list`,
+    `is_proficient_player`, `is_watchdog_uid`, `reg_platform` and the `unknown_*` fields;
+    `PlayerLoginReq` 18 fields (`checksum`, `client_token`, `security_library_md5`, ...);
+    `PlayerLoginRsp` `is_new_player`, `is_use_ability_hash`, `player_data_version` and 13 more;
+    `StoreWeightLimitNotify` all four count limits; `AvatarDataNotify.owned_trails_list`;
+    `PlayerEnterSceneNotify` `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*` fields.
+    `PlayerEnterSceneNotify` will also show unknown fields 957, 5 and 2008 (`create_player_uid`,
+    `dungeon_difficulty_type`, `template_loading_id`), which base lacks (answered since: they enter base);
     `SceneEntityAppearNotify` and `AvatarDataNotify` carry the shared mismatches (answered since:
     those types move to base).
   - Not done: the shared base edit, waiting on the human then.

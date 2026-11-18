@@ -54,7 +54,7 @@ schemas (010_INTERNAL_MESSAGES).
 - 009_PROTO_V72 for the contents of `v72/`; until it lands, the default feature has nothing to
   build, so the port lands with `default = []` and 009 switches it to `["v72"]`.
 - Names assumed from plans not yet written: 025_DISPATCH puts the client version in the gate
-  ticket and signs it; 026_GATE_SESSION decodes `GetPlayerTokenReq.gate_ticket`, verifies it and
+  ticket and signs it; 026_GATE_SESSION decodes `GetPlayerTokenReq.ticket`, verifies it and
   calls `detect`.
 
 ## Design
@@ -311,7 +311,7 @@ open-shen-protobuf-compiler = { workspace = true }
 
 v65, v66 and v70 are ported, behind their Cargo features and compiled in CI; only v72 is on by
 default and verified in-game (human: "Port, off by default"). `runtime-schema` is off by default;
-only the gate enables it (026, 007 Open questions 1).
+only the gate enables it (026, 007 Reflective slow path).
 
 ```rust
 // build.rs of the facade; the base and version crates pass Part::Base and Part::Version("v72")
@@ -381,7 +381,7 @@ leaves out raw invoke payloads from another version (007).
 
 ### Version detection (`src/detect.rs`)
 
-The dispatch ticket reaches the gate inside the first packet (`GetPlayerTokenReq.gate_ticket`), and
+The dispatch ticket reaches the gate inside the first packet (`GetPlayerTokenReq.ticket`), and
 that packet can only be decoded once a version is chosen. So the gate decodes the first packet
 under each candidate version, verifies the ticket it finds against the server key (025 signs it;
 a ticket that does not verify counts as no ticket, 026), and hands the readings to a pure
