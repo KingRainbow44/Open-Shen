@@ -222,7 +222,13 @@ fn init_axis(
             message: format!("{points:?} is not a list of positive seconds"),
         });
     }
-    // Official truncates each point to whole seconds.
+    // Official keeps milliseconds; 046 takes whole seconds, so a fraction is refused, not cut.
+    if points.iter().any(|point| point.fract() != 0.0) {
+        return Err(ScriptError::BadArgument {
+            name: "points",
+            message: format!("{points:?} has a fractional second"),
+        });
+    }
     let points_s: Vec<u32> = points.iter().map(|point| *point as u32).collect();
     let repeat = if is_loop {
         AxisRepeat::Loop
@@ -377,7 +383,7 @@ suites = {
     fn a_time_axis_needs_positive_points() {
         let (_, log) = run(
             &[],
-            "Record(context, ScriptLib.InitTimeAxis(context, 'a', { 1, 2.5, 4 }, false))\n\
+            "Record(context, ScriptLib.InitTimeAxis(context, 'a', { 1, 2, 4 }, false))\n\
              Record(context, ScriptLib.InitTimeAxis(context, 'b', {}, false))\n\
              Record(context, ScriptLib.InitTimeAxis(context, 'c', { 0, 2 }, true))\n\
              Record(context, ScriptLib.PauseTimeAxis(context, 'a'))\n\
@@ -385,5 +391,19 @@ suites = {
             "",
         );
         assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 0", "7 -1"]);
+    }
+
+    /// Official keeps milliseconds and returns 0 for all three; 046 takes whole seconds.
+    #[test]
+    fn a_time_axis_refuses_fractional_points_instead_of_truncating_them() {
+        let (_, log) = run(
+            &[],
+            "Record(context, ScriptLib.InitTimeAxis(context, 'a', { 0.2 }, false))\n\
+             Record(context, ScriptLib.InitTimeAxis(context, 'b', { 0.2, 0.4 }, false))\n\
+             Record(context, ScriptLib.InitTimeAxis(context, 'c', { 1, 3.5, 6 }, false))\n\
+             Record(context, ScriptLib.PauseTimeAxis(context, 'a'))",
+            "",
+        );
+        assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1"]);
     }
 }
