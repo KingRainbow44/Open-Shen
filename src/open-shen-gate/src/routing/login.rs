@@ -225,6 +225,7 @@ fn count_login(outcome: &'static str) {
     counter!(LOGINS, "outcome" => outcome).increment(1);
 }
 
+/// Node's answer; a `GRANTED` that `grant` cannot use is aborted at node before it returns.
 pub(super) async fn begin_login(
     deps: &RoutingDeps,
     uid: Uid,
@@ -244,6 +245,13 @@ pub(super) async fn begin_login(
         .request(&route, &request, &Context::for_player(uid))
         .await
         .inspect_err(|error| broker_failed(&FAILED, error))?;
+    if answer.outcome == LoginOutcome::GRANTED && grant(&answer).is_none() {
+        warn!(
+            "node granted {uid} game {} with retcode {}, aborted",
+            answer.game_server_id, answer.retcode
+        );
+        abort_login(deps, uid, answer.login_epoch).await;
+    }
     Ok(answer)
 }
 
@@ -681,6 +689,31 @@ mod tests {
             harness.routing.on_deadline(),
             Some(CloseReason::LoginUnfinished)
         );
+    }
+
+    #[tokio::test]
+    async fn a_malformed_grant_is_refused_and_aborted_at_node() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let route = node.route(&node::LOGIN_BEGIN);
+        let _node = answer(&node, route, |_: LoginBeginReq| LoginBeginRsp {
+            outcome: LoginOutcome::GRANTED,
+            login_epoch: EPOCH,
+            ..LoginBeginRsp::default()
+        })
+        .await;
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(
+            login_retcode(harness.packets().await),
+            (Retcode::FAIL, ClientSeq(3))
+        );
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
     }
 
     #[tokio::test]
