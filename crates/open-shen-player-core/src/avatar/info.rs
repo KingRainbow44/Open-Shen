@@ -5,6 +5,7 @@ use open_shen_proto::game::{
 };
 
 use super::{AvatarCore, AvatarDepots, Roster};
+use crate::team;
 
 /// The avatar `PropType` numbers of `AvatarInfo.prop_map`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,11 +63,13 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
         .filter(|(avatar_id, _)| avatars.contains(**avatar_id))
         .filter_map(|(_, avatar)| avatar_info(world, *avatar))
         .collect();
-    AvatarDataNotify {
+    let mut notify = AvatarDataNotify {
         avatar_list,
         owned_flycloak_list: vec![DEFAULT_FLYCLOAK],
         ..Default::default()
-    }
+    };
+    team::fill_avatar_data(world, player, &mut notify);
+    notify
 }
 
 /// The avatar part of the login burst.

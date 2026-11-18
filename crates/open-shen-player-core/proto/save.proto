@@ -63,3 +63,15 @@ message AvatarBin {
   fixed64 born_ms = 6;
   uint32 depot_id = 7;
 }
+
+// The `player-core/teams` part.
+message TeamCompBin {
+  map<uint32, TeamPresetBin> presets = 1;
+  uint32 current = 2;
+}
+
+message TeamPresetBin {
+  repeated fixed64 avatars = 1;
+  // 0 when the preset has no avatar.
+  fixed64 last_current = 3;
+}

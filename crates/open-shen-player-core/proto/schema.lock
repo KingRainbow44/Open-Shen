@@ -42,3 +42,9 @@ message ProfileBin
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit
+message TeamCompBin
+  field 1 presets map<uint32,TeamPresetBin> repeated
+  field 2 current uint32 implicit
+message TeamPresetBin
+  field 1 avatars fixed64 repeated
+  field 3 last_current fixed64 implicit

@@ -9,8 +9,8 @@ the avatar save part and the avatar login notifies.
 
 ---
 
-- `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all` (the `AvatarDataNotify` burst part),
-  `write_scene_info` for the shared `AvatarSceneInfo`.
+- `info.rs`: `avatar_info`, `avatar_data_notify` (team fields from `team::fill_avatar_data`),
+  `notify_all` (the `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo`.
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `by_id`, `count`, the `Spawned`
