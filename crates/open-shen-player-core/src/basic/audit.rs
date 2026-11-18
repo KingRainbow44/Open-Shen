@@ -135,6 +135,7 @@ pub fn submit(
     let text = text.trim();
     let rules = world.resource::<AuditRules>().clone();
     if !rules.enabled {
+        drop_pending(world, player, kind);
         profile::set_text(world, player, kind, text);
         return Ok(());
     }
@@ -210,9 +211,13 @@ pub fn on_result(
     outcome
 }
 
-/// Passes every `Waiting` audit submitted at least `auto_pass` ago.
+/// Passes every `Waiting` audit submitted at least `auto_pass` ago; nothing with the audit off.
 pub fn auto_pass(world: &mut World, player: Entity, now: UnixMillis) {
-    let wait = world.resource::<AuditRules>().auto_pass;
+    let rules = world.resource::<AuditRules>();
+    if !rules.enabled {
+        return;
+    }
+    let wait = rules.auto_pass;
     for kind in [AuditKind::Nickname, AuditKind::Signature] {
         let Some(audits) = world.get::<ContentAudits>(player) else {
             return;
@@ -311,6 +316,18 @@ fn check(world: &World, kind: AuditKind, text: &str) -> Result<(), Retcode> {
         AuditKind::Signature => profile::check_signature(text),
     };
     checked.map_err(|error| error.retcode())
+}
+
+/// A verdict arriving after a direct set would overwrite the newer text.
+fn drop_pending(world: &mut World, player: Entity, kind: AuditKind) {
+    let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
+        return;
+    };
+    let audit = audits.get_mut(kind);
+    if audit.state != AuditState::None {
+        audit.content.clear();
+        audit.state = AuditState::None;
+    }
 }
 
 fn current_text(world: &World, player: Entity, kind: AuditKind) -> String {
@@ -593,6 +610,59 @@ mod tests {
         auto_pass(&mut harness.world, player, NOW.saturating_add(72 * HOUR));
         assert_eq!(nickname(&harness), "Lumine");
         assert_eq!(audit(&harness).state, AuditState::None);
+    }
+
+    #[test]
+    fn a_text_set_with_the_audit_off_drops_a_pending_audit() {
+        let mut harness = audited();
+        let player = harness.player;
+        submit(
+            &mut harness.world,
+            player,
+            AuditKind::Nickname,
+            "Lumine",
+            NOW,
+        )
+        .unwrap();
+        harness.world.resource_mut::<AuditRules>().enabled = false;
+        submit(
+            &mut harness.world,
+            player,
+            AuditKind::Nickname,
+            "Paimon",
+            NOW,
+        )
+        .unwrap();
+        assert_eq!(audit(&harness).state, AuditState::None);
+        assert_eq!(audit(&harness).content, "");
+
+        let late = on_result(
+            &mut harness.world,
+            player,
+            AuditKind::Nickname,
+            "Lumine",
+            true,
+        );
+        assert_eq!(late, AuditOutcome::NotWaiting);
+        assert_eq!(nickname(&harness), "Paimon");
+    }
+
+    #[test]
+    fn nothing_auto_passes_with_the_audit_off() {
+        let mut harness = audited();
+        let player = harness.player;
+        submit(
+            &mut harness.world,
+            player,
+            AuditKind::Nickname,
+            "Lumine",
+            NOW,
+        )
+        .unwrap();
+        harness.world.resource_mut::<AuditRules>().enabled = false;
+        auto_pass(&mut harness.world, player, NOW.saturating_add(72 * HOUR));
+        assert_eq!(nickname(&harness), "Aether");
+        assert_eq!(audit(&harness).state, AuditState::Waiting);
     }
 
     #[test]
