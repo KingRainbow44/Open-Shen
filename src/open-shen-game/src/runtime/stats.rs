@@ -90,6 +90,10 @@ impl DropReason {
     }
 }
 
+pub(crate) fn oversize_frame() {
+    counter!("open_shen_game_oversize_frames_total").increment(1);
+}
+
 pub(crate) fn count_dropped(reason: DropReason) {
     counter!("open_shen_game_inbound_dropped_total", "reason" => reason.label()).increment(1);
 }
@@ -141,6 +145,10 @@ pub(crate) fn describe() {
     describe_counter!(
         "open_shen_game_inbound_dropped_total",
         "Client packets dropped before a handler, by reason."
+    );
+    describe_counter!(
+        "open_shen_game_oversize_frames_total",
+        "Outgoing frames dropped for passing the tunnel frame cap; their receivers are kicked."
     );
     describe_histogram!(
         "open_shen_game_input_seconds",

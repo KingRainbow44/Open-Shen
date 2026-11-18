@@ -67,5 +67,5 @@ the `Broker` handle and its hub and in-process backends.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.
 - `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each
   a `server.pem` and a `client/2.pem` (`openssl rsa -traditional`).
-- `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS and Unix tunnels; a
-  gate pinned to another certificate.
+- `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS (by IP and by an
+  advertised host name) and Unix tunnels; a gate pinned to another certificate.

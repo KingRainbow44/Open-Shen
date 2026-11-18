@@ -17,7 +17,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
   pushed behind everything the request caused.
 - `flush.rs`: `resolve` (recipient to attached uids), `group` (one `GateBatch` per tunnel, entries
-  in outbox order, one encode per entry), `send` (frame or fan-out per entry).
+  in outbox order, one encode per entry, frames past the tunnel cap dropped and their receivers
+  returned for a kick), `send` (frame or fan-out per entry).
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),

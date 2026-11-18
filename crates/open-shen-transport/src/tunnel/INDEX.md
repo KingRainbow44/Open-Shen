@@ -27,10 +27,13 @@ and carried inside TLS on `tcp:` endpoints.
     avatar spawns at the last saved position.
   - [ ] **In-game:** while logged in, kill the gate process and restart it; log in again; the
     avatar spawns at the position it had when the gate died.
-- `endpoint.rs`: `TunnelEndpoint` (`tcp:`, `unix:`, `mem:<region>/<game id>`), dial with TLS on
-  `tcp:`, bind and accept.
-- `frame.rs`: The 16-byte frame header, `FrameType`, `FrameFlags`, `Frame`, `WireFrame`, the
-  codec; golden-byte, round-trip and rejection tests.
+- `endpoint.rs`: `TunnelEndpoint` (`tcp:` with an IP or a host name resolved at dial and never
+  bound, `unix:`, `mem:<region>/<game id>`), dial with TLS on `tcp:`, bind and accept.
+  - [ ] **In-game:** with gate and game as separate processes, `listen = "tcp:127.0.0.1:22301"`
+    and `advertise = "tcp:localhost:22301"`, log in fresh; the avatar spawns, and the gate log
+    shows one TLS tunnel to the game.
+- `frame.rs`: The 16-byte frame header, `FrameType`, `FrameFlags`, `Frame`, `WireFrame`,
+  `MAX_FRAME` (8 MiB), the codec; golden-byte, round-trip and rejection tests.
 - `ids.rs`: `SessionId`, `SessionKey`, the `ClientSeq` and `CloseReason` re-exports.
 - `listener.rs`: `TunnelListener` (game side): serves `tunnel.open`, single-use tokens with a
   10 s TTL, the game-side handshake and its `max_handshakes` cap (dialers past it closed at once),
@@ -39,7 +42,8 @@ and carried inside TLS on `tcp:` endpoints.
   - [ ] **In-game:** with gate and game as separate processes and `listen = "tcp:127.0.0.1:0"`
     with no `advertise`, log in fresh; the avatar spawns, and node's server list shows the game's
     `tunnel` endpoint with a port other than 0.
-- `mod.rs`: `Tunnel`, `TunnelTx`, `TunnelRx`, `TunnelEvent`, `OutFrame`, `OutboundBatch`,
-  `Role`, `LostReason`, `TunnelError`, `ProtocolError`; `BATCH_END` marking and role checks.
+- `mod.rs`: `Tunnel`, `TunnelTx`, `TunnelRx`, `TunnelEvent`, `OutFrame` (`fits` the frame cap),
+  `OutboundBatch`, `Role`, `LostReason`, `TunnelError`, `ProtocolError`; `BATCH_END` marking and
+  role checks.
 - `tls.rs`: `TunnelIdentity` (per-process self-signed certificate), `PinnedVerifier` and the
   TLS 1.3 client config.
