@@ -60,9 +60,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`.
   - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
     within 20 s, and a new login lands on another running game server.
-- `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the sdk token check (refuses every
-  token with `TOKEN_PARAM_ERROR` until sdk serves `G.sdk.token.verify`), dbgate's uid, the seed
-  exchange or plain seed, the response, the key switch, repeats answered from the cached response.
+- `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the sdk token check, dbgate's uid,
+  the seed exchange or plain seed, the response, the key switch, repeats answered from the cached
+  response.
   - [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
