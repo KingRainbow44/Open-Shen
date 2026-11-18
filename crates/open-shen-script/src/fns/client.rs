@@ -16,10 +16,10 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ShowReminderRadius", show_reminder_radius)
 }
 
-/// Official `Scene::notifyAllPlayer`.
-fn show_reminder(cx: &mut ScriptCx, reminder_id: u32) -> Result<i64, ScriptError> {
+/// Official `Scene::notifyAllPlayer`; the id wraps like official's `unsigned int` cast.
+fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError> {
     let notify = DungeonShowReminderNotify {
-        reminder_id,
+        reminder_id: reminder_id as u32,
         ..DungeonShowReminderNotify::default()
     };
     let to = Recipient::Scene {
@@ -33,7 +33,7 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: u32) -> Result<i64, ScriptError
 /// `(reminder_id, {x, y, z}, radius)`: players whose current avatar is closer than `radius`.
 fn show_reminder_radius(
     cx: &mut ScriptCx,
-    (reminder_id, center, radius): (u32, Table, u32),
+    (reminder_id, center, radius): (i64, Table, u32),
 ) -> Result<i64, ScriptError> {
     if radius == 0 {
         return Err(ScriptError::BadArgument {
@@ -52,7 +52,7 @@ fn show_reminder_radius(
     let uids = players_within(cx.world, cx.frame.scene, center, radius as f32);
     if !uids.is_empty() {
         let notify = DungeonShowReminderNotify {
-            reminder_id,
+            reminder_id: reminder_id as u32,
             ..DungeonShowReminderNotify::default()
         };
         send(cx.world, Recipient::Players(uids), notify);
@@ -154,5 +154,21 @@ mod tests {
         );
         assert_eq!(log, ["7 -1", "7 -1"]);
         assert!(to.is_empty(), "{to:?}");
+    }
+
+    #[test]
+    fn a_negative_reminder_id_wraps_to_u32_as_official_casts_it() {
+        let (log, to) = reminders(
+            "Record(context, ScriptLib.ShowReminderRadius(context, -1074246794, { x = 100, y = 0, z = 100 }, 20))\n\
+             Record(context, ScriptLib.ShowReminder(context, -1074246794))",
+            3_220_720_502,
+        );
+        assert_eq!(log, ["7 0", "7 0"]);
+        assert_eq!(to.len(), 2, "{to:?}");
+        assert_eq!(to[0], Recipient::Players(vec![OWNER]));
+        assert!(
+            matches!(to[1], Recipient::Scene { except: None, .. }),
+            "{to:?}"
+        );
     }
 }
