@@ -541,7 +541,8 @@ Algorithm of `add_exp`:
    granted by 055's `item::grant` inside the grant that carried item 102, with
    `ActionReason::OVERFLOW_TRANSFORM` and marked `by_overflow_transform`, and listed in
    `ItemAddHintNotify.overflow_transformed_item_list` by 055. `add_exp` itself grants nothing.
-   `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it);
+   `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it),
+   0 when the level table lacks the player's level and nothing is stored;
    `converted` is the transform grant. `overflow_items` converts nothing, with a warning, for a
    row whose base count is 0, and saturates a count past `u32::MAX` (agent).
 5. Each level gained sets `PlayerLevel`, rebuilds `PlayerCard`, emits

@@ -854,6 +854,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
   `adventure_exp_goes_to_the_player_level`,
   `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`,
+  `adventure_exp_on_a_level_the_table_lacks_is_not_reported_obtained`,
   `avatar_exp_goes_to_every_active_team_avatar`,
   `invokation_exp_is_reported_as_obtained_and_not_stored`,
   `tribe_exp_is_reported_as_obtained_and_not_stored`,
@@ -1101,3 +1102,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `resin::on_changed` call from resin grants and payments, since 054 has no `on_changed` yet;
   `SetIsAutoUnlockSpecificEquipReq`, which sets the flag, has no handler. In-game check recorded
   unticked in `src/item/INDEX.md`.
+- [11-18-2026] (17:31:40) Review fix: `add_exp` reports nothing absorbed when the player's level
+  has no row in the level table, so `grant` no longer lists item 102 as obtained while storing
+  none of it.
