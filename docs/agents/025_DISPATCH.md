@@ -569,6 +569,8 @@ pub enum TicketError {
 // open-shen-transport/src/hotfix.rs
 /// The exact version's entry or none; revisions without URLs stop the 7.2 client on `-9000`.
 pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig>;
+/// Dispatch's rule, without its parse: a game deployed alone loads entries dispatch never checked.
+pub fn check_hotfix(config: &[HotfixConfig]) -> Result<(), String>;
 ```
 
   In AstaPS's 7.0 hotfix file the revisions map to `ResVersionConfig.Version`,
@@ -962,3 +964,7 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   to `open-shen-transport/src/hotfix.rs`; dispatch imports them from there and behaves as before.
   The game reads the same `[[dispatch.hotfix]]` entries and keys them by the gate ticket's
   client version, the text dispatch keys them by. No test added, the move changes no behaviour.
+- [11-18-2026] (18:33:27) From 031: the duplicate hotfix version check moved to
+  `open-shen-transport`'s `check_hotfix`, which the game shares; dispatch keeps its parse check
+  and behaves as before. Covered by
+  `load_config_rejects_an_inverted_stop_window_and_bad_hotfix_versions`.
