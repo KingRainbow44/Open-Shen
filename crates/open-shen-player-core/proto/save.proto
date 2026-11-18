@@ -48,3 +48,32 @@ message ResinRecordBin {
   fixed64 next_add_ms = 1;
   uint32 bought_today = 2;
 }
+
+// The `player-core/avatars` part.
+message AvatarCompBin {
+  repeated AvatarBin avatars = 1;
+  // 2 to 6 are kept for the wardrobe, trial gear and weapon skins.
+  fixed64 choose_avatar_guid = 7;
+}
+
+message AvatarBin {
+  fixed64 guid = 1;
+  uint32 avatar_id = 2;
+  uint32 level = 3;
+  uint32 exp = 4;
+  uint32 promote_level = 5;
+  fixed64 born_ms = 6;
+  uint32 depot_id = 7;
+}
+
+// The `player-core/teams` part.
+message TeamCompBin {
+  map<uint32, TeamPresetBin> presets = 1;
+  uint32 current = 2;
+}
+
+message TeamPresetBin {
+  repeated fixed64 avatars = 1;
+  // 0 when the preset has no avatar.
+  fixed64 last_current = 3;
+}

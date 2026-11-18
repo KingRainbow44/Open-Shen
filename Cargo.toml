@@ -25,9 +25,14 @@ open-shen-bootstrap = { path = "crates/open-shen-bootstrap" }
 open-shen-common = { path = "crates/open-shen-common" }
 open-shen-crypto = { path = "crates/open-shen-crypto" }
 open-shen-data = { path = "crates/open-shen-data", default-features = false }
+open-shen-dbgate = { path = "src/open-shen-dbgate" }
+open-shen-dispatch = { path = "src/open-shen-dispatch" }
 open-shen-ecs = { path = "crates/open-shen-ecs" }
+open-shen-game = { path = "src/open-shen-game" }
+open-shen-gate = { path = "src/open-shen-gate" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-lua = { path = "crates/open-shen-lua" }
+open-shen-node = { path = "src/open-shen-node" }
 open-shen-player-core = { path = "crates/open-shen-player-core" }
 open-shen-proto = { path = "crates/open-shen-proto", default-features = false }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
@@ -36,9 +41,11 @@ open-shen-protobuf-fixtures-base = { path = "crates/open-shen-protobuf-fixtures/
 open-shen-protobuf-fixtures-v98 = { path = "crates/open-shen-protobuf-fixtures/v98" }
 open-shen-protobuf-fixtures-v99 = { path = "crates/open-shen-protobuf-fixtures/v99" }
 open-shen-resources = { path = "crates/open-shen-resources" }
+open-shen-sdk = { path = "src/open-shen-sdk" }
 open-shen-transport = { path = "crates/open-shen-transport" }
 open-shen-types = { path = "crates/open-shen-types" }
 open-shen-world-scene = { path = "crates/open-shen-world-scene" }
+percent-encoding = "2.3.2"
 protox = "0.10.0"
 rand = "0.10.4"
 rand_core = "0.10.1"

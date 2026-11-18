@@ -264,6 +264,8 @@ services:
     environment:
       OPEN_SHEN__RESOURCES__PATH: /pack
       OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_HOST:-127.0.0.1}
+      OPEN_SHEN__SDK__DATABASE__URL: sqlite:///data/accounts.db
+      OPEN_SHEN__DBGATE__DATABASE__URL: sqlite:///data/region-dev.db
     stop_grace_period: 100s
 volumes: { data: {} }
 ```
@@ -865,3 +867,9 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
   `[server] shutdown_timeout_ms` per stage), the planned test is
   `stop_grace_period_exceeds_the_shutdown_bounds`, and open question 1 asks whether the
   all-in-one's limit becomes one total budget.
+- [11-18-2026] (03:10:07) From `022_SERVER_FACADE`'s review fixes: the all-in-one service sets
+  both SQLite URLs to absolute `/data` paths, since the example config's are relative to the
+  working directory and would land in `/data/data/`. The all-in-one now drops
+  `game.tunnel.advertise` with its forced `mem` listen, so a shared environment block carrying
+  `OPEN_SHEN__GAME__TUNNEL__ADVERTISE` no longer stops its game. sdk serves dispatch's routes on
+  its own listener there, so port 8080 alone is published.
