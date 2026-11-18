@@ -2,6 +2,7 @@
 
 use std::num::NonZeroU64;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use metrics::counter;
@@ -84,6 +85,7 @@ pub(crate) struct Attempt {
     pub closed: CancellationToken,
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    pub committed: Arc<AtomicBool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +134,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         closed,
         reason,
         kick,
+        committed: committed_flag,
     } = attempt;
     let uid = opened.uid;
     let config = env.login.config;
@@ -161,6 +164,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             error,
             req_seq: Some(req_seq),
         })?;
+    committed_flag.store(true, Ordering::Relaxed);
 
     let committed = |error| Failure {
         error,

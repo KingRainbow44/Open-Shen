@@ -10,7 +10,7 @@ pub mod ping;
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use metrics::{Unit, describe_counter, describe_gauge, gauge};
@@ -141,6 +141,9 @@ pub(crate) struct Opened {
 
 struct Attempt {
     uid: Uid,
+    epoch: NonZeroU64,
+    /// Set once node committed the login, which makes it the player's online epoch at node.
+    committed: Arc<AtomicBool>,
     session: SessionRef,
     frames: mpsc::Sender<(ClientSeq, Packet)>,
     /// Cancelled with the reason the session ends; the driver reads it before its commit only.
@@ -217,6 +220,15 @@ impl LoginService {
         F: Future<Output = ()> + Send + 'static,
     {
         self.tasks.spawn(task);
+    }
+
+    /// Committed logins whose player is not in a world yet, as uid, epoch and session.
+    pub(crate) fn committed_attempts(&self) -> Vec<(Uid, NonZeroU64, SessionRef)> {
+        lock(&self.attempts)
+            .values()
+            .filter(|attempt| attempt.committed.load(Ordering::Relaxed))
+            .map(|attempt| (attempt.uid, attempt.epoch, attempt.session.clone()))
+            .collect()
     }
 
     /// Only while the entry is still `session`'s; a newer session under the key keeps its own.
@@ -319,6 +331,8 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
     let (frames, received) = mpsc::channel(LOGIN_FRAMES);
     let attempt = Attempt {
         uid: opened.uid,
+        epoch,
+        committed: Arc::default(),
         session: session.clone(),
         frames,
         closed: CancellationToken::new(),
@@ -333,6 +347,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),
         kick: attempt.kick.clone(),
+        committed: attempt.committed.clone(),
     };
     if let Some(stale) = lock(&env.login.attempts).insert(attempt.session.key, attempt) {
         stale.closed.cancel();

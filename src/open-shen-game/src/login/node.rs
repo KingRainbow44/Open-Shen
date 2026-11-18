@@ -1,5 +1,6 @@
 //! Node bookkeeping: presence, player status, re-announce, kicks and the save events.
 
+use std::collections::HashSet;
 use std::num::NonZeroU64;
 use std::time::Duration;
 
@@ -80,18 +81,24 @@ pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: NonZeroU64) {
 
 /// Online players with their session, save-wait players without; no homes yet.
 pub(crate) fn reannounce_request(env: &RuntimeEnv) -> ReannounceReq {
-    let mut players: Vec<PlayerStatus> = env
-        .login
-        .locator
-        .entries()
-        .into_iter()
-        .map(|(uid, online)| {
+    let mut players = Vec::new();
+    let mut listed = HashSet::new();
+    // A committed login's epoch is newer than the one a rebinding player still holds here.
+    for (uid, epoch, session) in env.login.committed_attempts() {
+        if listed.insert(uid) {
+            players.push(status(uid, PlayerPresence::ONLINE, epoch, Some(&session)));
+        }
+    }
+    for (uid, online) in env.login.locator.entries() {
+        if listed.insert(uid) {
             let session = online.session.as_ref();
-            status(uid, PlayerPresence::ONLINE, online.epoch, session)
-        })
-        .collect();
+            players.push(status(uid, PlayerPresence::ONLINE, online.epoch, session));
+        }
+    }
     for uid in env.login.waits.uids() {
-        if let Some(waiting) = env.login.waits.get(uid) {
+        if let Some(waiting) = env.login.waits.get(uid)
+            && listed.insert(uid)
+        {
             players.push(status(uid, PlayerPresence::SAVE_WAIT, waiting.epoch, None));
         }
     }
@@ -345,6 +352,40 @@ mod tests {
         assert_eq!(saving.login_epoch, 3);
         assert!(request.homes.is_empty());
         harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_lists_each_uid_once_with_committed_logins_still_loading() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(7, 10001).await;
+        let waiting = SaveWaitEntry {
+            epoch: NonZeroU64::new(3).unwrap(),
+            version: DataVersion(2),
+            envelope: Arc::default(),
+            account: AccountId(10001),
+            created_at: UnixMillis(0),
+        };
+        harness.env.login.waits.insert(Uid(10001), waiting);
+        harness.start_login(8, 10002);
+        harness.node.commit().await;
+        let _load = harness.dbgate.next_load().await;
+
+        let mut request = reannounce_request(&harness.env);
+        request.players.sort_by_key(|player| player.uid);
+        let listed: Vec<_> = request
+            .players
+            .iter()
+            .map(|player| (player.uid, player.presence, player.login_epoch))
+            .collect();
+        let expected = [
+            (10001, PlayerPresence::ONLINE, 7),
+            (10002, PlayerPresence::ONLINE, 8),
+        ];
+        assert_eq!(listed, expected);
+        assert_eq!(
+            request.players[1].session_id,
+            harness.gate.key(8).session.get()
+        );
     }
 
     #[tokio::test(start_paused = true)]
