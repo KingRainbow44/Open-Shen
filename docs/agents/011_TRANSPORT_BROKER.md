@@ -745,7 +745,7 @@ G.sdk.setting.put              rpc    Q    admin -> sdk           PutSettingReq 
 G.sdk.setting.changed          topic  F    sdk -> dispatch        SettingChangedNotify     023
 G.sdk.audit.append             rpc    Q    admin,game -> sdk      AppendAuditReq           023
 G.sdk.audit.list               rpc    Q    admin -> sdk           ListAuditReq             023
-G.dispatch.gate.heartbeat      topic  F    retired                GateHeartbeatNotify      025
+G.dispatch.gate.heartbeat      topic  F    retired                none (removed)           025
 
 R.node.server.register         rpc    Q    any -> node            RegisterServerReq        028
 R.node.server.heartbeat        rpc    Q    any -> node            ServerHeartbeatReq       028
@@ -1121,4 +1121,5 @@ None.
   `open-shen-data` blob comment says 10 MiB, so nothing still names the old 8 MiB cap.
 - [11-17-2026] (22:04:32) Post-merge cleanup: `GateHeartbeatNotify`, `GateState`,
   `proto/dispatch.proto` and `catalogue::dispatch::GATE_HEARTBEAT` are removed and the lock
-  reblessed; the catalogue keeps `G.dispatch.gate.heartbeat` as a retired line.
+  reblessed; the subject table above keeps `G.dispatch.gate.heartbeat` as a retired line with no
+  message.
