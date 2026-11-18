@@ -63,9 +63,10 @@ client's transfer fields pass on a fresh login unless a `[gate]` switch zeroes t
   `OutboundBatch::{frames, session_open, session_close}`, `OutFrame::encode`,
   `TunnelSessionOpen`, `TransferTarget`, `TunnelSessionTransfer`, `LostReason`, `TunnelError`,
   `SessionId`, `FrameFlags`. `TunnelSessionOpen` is 013's `{ uid = 1, account_id = 2,
-  login_epoch = 3, client_ip = 4, transfer = 5, client_version = 6 }`; `TunnelEvent::Frame` and `Fanout` carry
-  `flags`; `TunnelError::Refused(TunnelOpenRefusal)` when the game refuses the tunnel. Every
-  `tcp:` tunnel runs inside TLS with its single-use token (013); routing never sees either.
+  login_epoch = 3, client_ip = 4, transfer = 5, client_version = 6 }`; `TunnelEvent::Frame` and
+  `Fanout` carry `flags`; `TunnelError::Refused(TunnelOpenRefusal)` when the game refuses the
+  tunnel. Every `tcp:` tunnel runs inside TLS with its single-use token (013); routing never sees
+  either.
 - 005_KCP: `KcpServer::close_after_flush(conv, reason, deadline)`, reached through 026's
   `Outbound::close_after_flush`.
 - 028_NODE: `LoginBeginReq`/`Rsp` with `LoginOutcome` (`GRANTED`, `NODE_RECOVERING`,
@@ -317,8 +318,9 @@ node's arbitration needs the uid to pick one.
 5. Build one batch: `session_open(session, &TunnelSessionOpen { uid, account_id, login_epoch,
    client_ip, transfer: None, client_version })`, `account_id` from `handle.account`, the
    `AccountId` parsed in the token flow, `client_version` from `handle.client_version`, the text
-   of the ticket detection verified (empty without one, 031), then `frames(session, [login, parked...])` in order,
-   then `tunnel.send(batch)`, phase `Routed`. A failed `get` or `send` puts `set_game(None)` back.
+   of the ticket detection verified (empty without one, 031), then
+   `frames(session, [login, parked...])` in order, then `tunnel.send(batch)`, phase `Routed`. A
+   failed `get` or `send` puts `set_game(None)` back.
 
 `client_ip` is the 4 or 16 address bytes of `handle.peer()` when the batch is built, the
 session's current address (026), never the one from `Connected`. The game then loads, commits to

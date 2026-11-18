@@ -139,9 +139,9 @@ resources/open-shen.example.toml    every section with its defaults, all-in-one 
 One TOML file serves every process. A standalone server reads `[server]`, `[logging]`, `[broker]`
 and its own section; the all-in-one reads them all. The shared sections below name their readers,
 and the game also reads `[[dispatch.hotfix]]` for `PlayerLoginRsp`'s version fields (031, human),
-so a game deployed apart from dispatch needs the same entries in its file. Region definitions live under the dispatch
-section as a table keyed by region name, so env overrides can address them (an array of tables
-cannot be addressed by a path) (agent).
+so a game deployed apart from dispatch needs the same entries in its file. Region definitions
+live under the dispatch section as a table keyed by region name, so env overrides can address
+them (an array of tables cannot be addressed by a path) (agent).
 
 ```toml
 [server]                      # this process
@@ -1339,7 +1339,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `a_shutdown_timeout_within_the_games_save_drain_is_bad_config`.
 - [11-18-2026] (17:57:26) Review fix: the budget check changes a kept-stable key, so
   `CHANGELOG.md` gets its line under Unreleased and step 7 names the operator's migration.
-- [11-18-2026] (18:20:37) From 031 (human: "Build it: shared config home."): the game reads `[[dispatch.hotfix]]`
-  from the shared file, absent as none, through `open-shen-transport`'s `HotfixConfig`; the
-  config file section and the example layout say so. Test added in the game's `config.rs`:
-  `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`.
+- [11-18-2026] (18:20:37) From 031 (human: "Build it: shared config home."): the game reads
+  `[[dispatch.hotfix]]` from the shared file, absent as none, through `open-shen-transport`'s
+  `HotfixConfig`; the config file section and the example layout say so. Test added in the
+  game's `config.rs`: `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`.
