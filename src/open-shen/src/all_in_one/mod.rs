@@ -3,6 +3,7 @@
 mod stages;
 
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,7 +18,9 @@ use open_shen_ecs::prelude::Registrar;
 use open_shen_game::{GameConfig, GameServer};
 use open_shen_gate::GateConfig;
 use open_shen_node::NodeConfig;
-use open_shen_transport::{Broker, Identity, InProcessBus, Incarnation, Region, ServiceKind};
+use open_shen_transport::{
+    Broker, BrokerConfig, Identity, InProcessBus, Incarnation, Region, ServiceKind,
+};
 use percent_encoding::percent_decode_str;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
@@ -76,6 +79,15 @@ struct LoadedServer {
     stage: Stage,
     identity: Identity,
     config: ServerConfig,
+}
+
+type ServerFuture = Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>;
+
+/// A server about to spawn; its `identity`'s ping gates the next stage.
+struct Starting {
+    stage: Stage,
+    identity: Identity,
+    run: Box<dyn FnOnce(CancellationToken) -> ServerFuture + Send>,
 }
 
 pub fn main() -> ExitCode {
@@ -175,7 +187,11 @@ async fn start(explicit: Option<&Path>) -> Exit {
     });
     let bus = InProcessBus::new();
     let mut runner = StageRunner::new();
-    let ready = start_stages(&mut runner, &bus, &common, servers, &shutdown).await;
+    let servers = servers
+        .into_iter()
+        .map(|server| starting(server, &bus, &common.broker))
+        .collect();
+    let ready = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
     let teardown = shutdown.child_token();
     if !ready {
         teardown.cancel();
@@ -315,8 +331,8 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
 async fn start_stages(
     runner: &mut StageRunner,
     bus: &InProcessBus,
-    common: &CommonConfig,
-    servers: Vec<LoadedServer>,
+    broker: &BrokerConfig,
+    servers: Vec<Starting>,
     shutdown: &CancellationToken,
 ) -> bool {
     let mut servers = servers.into_iter().peekable();
@@ -329,12 +345,14 @@ async fn start_stages(
         let identities: Vec<Identity> =
             group.iter().map(|server| server.identity.clone()).collect();
         for server in group {
-            spawn_server(runner, bus, common, server);
+            let (kind, id) = (server.identity.kind, server.identity.id.get());
+            info!("{} {id} starting", kind.label());
+            runner.spawn(stage, kind, server.run);
         }
         for identity in identities {
             let answered = tokio::select! {
                 () = shutdown.cancelled() => return true,
-                answered = answers_ping(bus, common, &identity) => answered,
+                answered = answers_ping(bus, broker, &identity) => answered,
             };
             if !answered {
                 error!(
@@ -348,31 +366,31 @@ async fn start_stages(
     true
 }
 
-fn spawn_server(
-    runner: &mut StageRunner,
-    bus: &InProcessBus,
-    common: &CommonConfig,
-    server: LoadedServer,
-) {
+/// Gives the server its own broker on `bus` and runs it inside its span.
+fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> Starting {
     let LoadedServer {
         stage,
         identity,
-        config,
+        config: server,
     } = server;
     let (kind, id) = (identity.kind, identity.id.get());
-    let broker = Broker::in_process(bus, identity, &common.broker);
-    info!("{} {id} starting", kind.label());
+    let broker = Broker::in_process(bus, identity.clone(), config);
     let span = info_span!("server", kind = kind.label(), id);
-    runner.spawn(stage, kind, move |token| {
-        async move {
-            let result = run(config, broker.clone(), token).await;
+    let run = move |token| -> ServerFuture {
+        let run = async move {
+            let result = run(server, broker.clone(), token).await;
             if let Err(error) = broker.close().await {
                 warn!("broker close: {error}");
             }
             result
-        }
-        .instrument(span)
-    });
+        };
+        Box::pin(run.instrument(span))
+    };
+    Starting {
+        stage,
+        identity,
+        run: Box::new(run),
+    }
 }
 
 async fn run(
@@ -401,7 +419,7 @@ fn stock_game() -> GameServer {
 }
 
 /// Sdk and dispatch have no ping, so they count as ready at once.
-async fn answers_ping(bus: &InProcessBus, common: &CommonConfig, target: &Identity) -> bool {
+async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identity) -> bool {
     if target.kind.is_global() {
         return true;
     }
@@ -409,7 +427,7 @@ async fn answers_ping(bus: &InProcessBus, common: &CommonConfig, target: &Identi
         incarnation: Incarnation::random(),
         ..target.clone()
     };
-    let prober = Broker::in_process(bus, prober, &common.broker);
+    let prober = Broker::in_process(bus, prober, config);
     let deadline = Instant::now() + READY_TIMEOUT;
     let answered = loop {
         let left = deadline.saturating_duration_since(Instant::now());
