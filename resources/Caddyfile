@@ -1,0 +1,6 @@
+{$SITE_ADDRESS} {
+    request_header -CF-Connecting-IP
+    @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file
+    reverse_proxy @dispatch dispatch:8081
+    reverse_proxy sdk:8080
+}

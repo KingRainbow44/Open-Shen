@@ -1,0 +1,28 @@
+# Mounted by every container; each compose file sets the broker, region and id per service.
+
+[resources]
+path = "/pack"
+
+[sdk]
+regions = ["dev"]
+
+[sdk.http]
+listen = "0.0.0.0:8080"
+
+[sdk.database]
+url = "sqlite:///data/accounts.db"
+
+[dispatch.http]
+listen = "0.0.0.0:8081"
+
+[dispatch.regions.dev]
+title = "Open Shen"
+accept_versions = ["7.2"]
+
+[gate]
+listen = "0.0.0.0:22102"
+
+[node]
+
+[dbgate.database]
+url = "sqlite:///data/region-dev.db"
