@@ -111,13 +111,13 @@ fn wanted_authority(
     }
 }
 
-/// The peer of the viewer standing closest, else the host's.
+/// The peer of the viewer standing closest, else the host's while the host is in its scene.
 fn nearest_viewer(world: &World, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
     let Some(at) = world
         .get::<Transform>(entity)
         .map(|transform| transform.pos)
     else {
-        return host_peer(world);
+        return host_in_scene(world, entity);
     };
     let index = world.resource::<PlayerIndex>();
     let nearest = viewers
@@ -130,7 +130,16 @@ fn nearest_viewer(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Peer
         .map(|(_, uid)| uid);
     nearest
         .and_then(|uid| peer_of(world, uid))
-        .or_else(|| host_peer(world))
+        .or_else(|| host_in_scene(world, entity))
+}
+
+fn host_in_scene(world: &World, entity: Entity) -> Option<PeerId> {
+    let host = host_peer(world)?;
+    let scene = world.get::<InScene>(entity)?.scene;
+    let host_uid = uid_of_peer(world, host)?;
+    players_in_scene(world, scene)
+        .contains(&host_uid)
+        .then_some(host)
 }
 
 #[cfg(test)]
@@ -273,6 +282,27 @@ mod tests {
             .iter()
             .any(|change| (change.entity_id, change.authority_peer_id) == (id, 0));
         assert!(cleared);
+    }
+
+    #[test]
+    fn a_viewer_entity_never_falls_back_to_a_host_in_another_scene() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.field_avatar(harness.owner, dungeon, Vec3::ZERO);
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(2)))
+        );
+
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+        assert_eq!(harness.world.get::<Authority>(monster), None);
+        let empty = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        assert_eq!(harness.world.get::<Authority>(empty), None);
     }
 
     #[test]
