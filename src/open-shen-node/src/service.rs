@@ -565,13 +565,12 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    /// `None` for an unknown uid and for a pending login, which `PlayerPresence` cannot name.
     fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
         let entry = self.store.locate(uid)?;
         let presence = match entry.state {
             PlayerState::Online => PlayerPresence::ONLINE,
             PlayerState::SaveWait => PlayerPresence::SAVE_WAIT,
-            PlayerState::Pending => return None,
+            PlayerState::Pending => PlayerPresence::PENDING,
         };
         let (gate_id, session_id) = entry
             .gate
@@ -1222,6 +1221,46 @@ mod tests {
         );
         assert!(refused, "{by_gate:?}");
         assert_eq!(by_game.outcome, CommitOutcome::COMMITTED);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn locate_reports_a_pending_login_as_pending() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let login = LoginBeginReq {
+            uid: 7,
+            session_id: 3,
+            intent: Some(login_begin_req::Intent::Fresh(true)),
+            ..LoginBeginReq::default()
+        };
+        let route = gate.route(&node::LOGIN_BEGIN);
+        gate.request(&route, &login, &Context::default())
+            .await
+            .unwrap();
+
+        let request = LocatePlayersReq {
+            uids: vec![7],
+            ..LocatePlayersReq::default()
+        };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let reply = gate
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+
+        let located: Vec<_> = reply
+            .players
+            .iter()
+            .map(|player| (player.uid, player.presence, player.game_id, player.gate_id))
+            .collect();
+        assert_eq!(located, [(7, PlayerPresence::PENDING, 1, 1)]);
         node.stop().await;
     }
 
