@@ -243,6 +243,10 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
                 .collect()
         })
         .unwrap_or_default();
+    // Before the reverts: a kept chest reads `opened_chests` to decide its state.
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.clean_for_refresh(chest);
+    }
     let builders = world.get_resource::<MemberBuilders>().copied();
     for ((kind, config), entity) in members {
         let gadget = script
@@ -264,9 +268,6 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
     }
     if let Some(mut tides) = world.get_mut::<MonsterTides>(group) {
         tides.0.clear();
-    }
-    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-        records.clean_for_refresh(chest);
     }
 }
 
