@@ -96,9 +96,9 @@ pub(crate) fn extract_block(block: BlockId, root: &TableReader) -> Result<BlockS
 fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
     let replaceable = match reader.child("is_replaceable")? {
         Some(replaceable) => Some(Replaceable {
-            value: replaceable.flag("value")?,
+            value: replaceable.req("value")?,
             version: replaceable.req("version")?,
-            new_bin_only: replaceable.flag("new_bin_only")?,
+            new_bin_only: replaceable.req("new_bin_only")?,
         }),
         None => None,
     };
@@ -213,6 +213,29 @@ block_rects = {
             error.to_string(),
             "Scene/3/scene3_block3001.lua: groups[1].is_replaceable.version: missing"
         );
+    }
+
+    #[test]
+    fn an_is_replaceable_without_value_or_new_bin_only_fails_the_block() {
+        for (fields, missing) in [
+            ("version = 1, new_bin_only = true", "value"),
+            ("value = true, version = 1", "new_bin_only"),
+        ] {
+            let source = format!(
+                "groups = {{ {{ id = 133001001, pos = {{ x = 0, y = 0, z = 0 }}, \
+                 is_replaceable = {{ {fields} }} }} }}"
+            );
+            let error = test_vm(&[("Scene/3/scene3_block3001.lua", source.as_str())])
+                .load_block(SceneId(3), BlockId(3001))
+                .err()
+                .unwrap();
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "Scene/3/scene3_block3001.lua: groups[1].is_replaceable.{missing}: missing"
+                )
+            );
+        }
     }
 
     #[test]
