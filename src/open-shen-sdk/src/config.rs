@@ -55,7 +55,7 @@ pub struct SdkConfig {
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    /// The secret is the file's text minus one trailing newline, never a config value.
+    /// The secret is the file's text minus one trailing `\n`, then one `\r`; never inline.
     pub secret_file: PathBuf,
 }
 
