@@ -1,0 +1,4 @@
+[
+  { "id": 101, "sceneId": 3, "cond": [{ "condType": "SCENE_TAG_COND_TYPE_QUEST_FINISH", "param1": 901 }, {}] },
+  { "id": 102, "sceneId": 3, "isDefaultValid": true, "cond": [{}, {}] }
+]

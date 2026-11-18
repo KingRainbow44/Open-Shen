@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use open_shen_types::{FightProp, SceneId, WeaponType};
+use open_shen_types::{FightProp, SceneId, SceneType, WeaponType};
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
@@ -15,7 +15,9 @@ use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
 };
-use crate::excel::scene::SceneRow;
+use crate::excel::scene::{
+    LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+};
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
@@ -91,6 +93,10 @@ const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
+const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
+const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
+const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
+const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 
 #[derive(Debug, Default)]
@@ -132,6 +138,11 @@ pub struct ItemTables {
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
+    pub world_areas: Table<WorldAreaRow>,
+    pub scene_tags: Table<SceneTagRow>,
+    pub level_tags: Table<LevelTagRow>,
+    /// Keyed by `area_id`; one `weather_area_id` can name several rows.
+    pub weathers: Table<WeatherRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -203,6 +214,14 @@ const OPEN_STATE_UNKNOWN: &[UnknownField<OpenStateRow>] = &[("cond.condType", |r
         .iter()
         .filter(|cond| cond.cond_type == OpenStateCondType::Unknown)
         .count()
+})];
+
+const SCENE_UNKNOWN: &[UnknownField<SceneRow>] = &[("type", |row| {
+    usize::from(row.scene_type == SceneType::Unknown)
+})];
+
+const WORLD_AREA_UNKNOWN: &[UnknownField<WorldAreaRow>] = &[("areaType", |row| {
+    usize::from(row.area_type == WorldAreaType::Unknown)
 })];
 
 const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
@@ -299,7 +318,15 @@ impl ItemTables {
 impl SceneTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
-        let scenes = load.read_table(SCENE_EXCEL);
+        let scene_rows: Vec<SceneRow> = load.rows(SCENE_EXCEL);
+        warn_unknown(SCENE_EXCEL, &scene_rows, SCENE_UNKNOWN);
+        let scenes = load.table(SCENE_EXCEL, scene_rows);
+        let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
+        warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
+        let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
+        let scene_tags = load.read_table(SCENE_TAG_EXCEL);
+        let level_tags = load.read_table(LEVEL_TAG_EXCEL);
+        let weathers = load.read_table(WEATHER_EXCEL);
         let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
@@ -324,12 +351,26 @@ impl SceneTables {
             warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
         }
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
-        load.finish(Self { scenes, points })
+        load.finish(Self {
+            scenes,
+            points,
+            world_areas,
+            scene_tags,
+            level_tags,
+            weathers,
+        })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         let points = self.points.values().map(|file| file.points.len()).sum();
-        vec![self.scenes.len(), points]
+        vec![
+            self.scenes.len(),
+            points,
+            self.world_areas.len(),
+            self.scene_tags.len(),
+            self.level_tags.len(),
+            self.weathers.len(),
+        ]
     }
 }
 
@@ -379,6 +420,18 @@ mod tests {
         assert_eq!(
             warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN),
             [("cond.condType", 2)]
+        );
+        let scenes: Vec<SceneRow> =
+            parse(r#"[{"id": 3, "type": "SCENE_WORLD"}, {"id": 7, "type": "SCENE_HALL_WORLD"}]"#);
+        assert_eq!(
+            warn_unknown(SCENE_EXCEL, &scenes, SCENE_UNKNOWN),
+            [("type", 1)]
+        );
+        let world_areas: Vec<WorldAreaRow> =
+            parse(r#"[{"id": 1, "areaType": "LEVEL_3"}, {"id": 2, "areaType": "LEVEL_1"}]"#);
+        assert_eq!(
+            warn_unknown(WORLD_AREA_EXCEL, &world_areas, WORLD_AREA_UNKNOWN),
+            [("areaType", 1)]
         );
         assert_eq!(
             warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN),

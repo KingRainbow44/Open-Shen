@@ -1,5 +1,5 @@
-use open_shen_types::SceneId;
-use serde::Deserialize;
+use open_shen_types::{GadgetId, GroupId, SceneId, SceneType};
+use serde::{Deserialize, Deserializer};
 
 use crate::table::Row;
 
@@ -7,11 +7,185 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct SceneRow {
     pub id: SceneId,
+    #[serde(rename = "type")]
+    pub scene_type: SceneType,
+    /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like; empty on most rows.
+    pub subtype: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorldAreaRow {
+    pub id: u32,
+    #[serde(rename = "sceneID")]
+    pub scene_id: SceneId,
+    pub area_type: WorldAreaType,
+    #[serde(rename = "areaID1")]
+    pub area_id1: u32,
+    #[serde(rename = "areaID2")]
+    pub area_id2: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum WorldAreaType {
+    #[serde(rename = "LEVEL_1")]
+    Level1,
+    #[serde(rename = "LEVEL_2")]
+    Level2,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SceneTagRow {
+    pub id: u32,
+    pub scene_id: SceneId,
+    pub is_default_valid: bool,
+    #[serde(deserialize_with = "scene_tag_conds")]
+    pub cond: Vec<SceneTagCond>,
+}
+
+/// `{"condType": "SCENE_TAG_COND_TYPE_QUEST_FINISH", "param1": 4007}`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SceneTagCond {
+    pub cond_type: String,
+    pub param1: u32,
+    pub param2: u32,
+}
+
+/// The dump pads `cond` with `{}`; those are dropped here.
+fn scene_tag_conds<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<SceneTagCond>, D::Error> {
+    let mut conds = Vec::<SceneTagCond>::deserialize(deserializer)?;
+    conds.retain(|cond| !cond.cond_type.is_empty());
+    Ok(conds)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LevelTagRow {
+    pub id: u32,
+    pub scene_id: SceneId,
+    pub add_scene_tag_id_list: Vec<u32>,
+    pub remove_scene_tag_id_list: Vec<u32>,
+    pub load_dynamic_group_list: Vec<GroupId>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WeatherRow {
+    #[serde(rename = "areaID")]
+    pub area_id: u32,
+    pub weather_area_id: u32,
+    #[serde(rename = "sceneID")]
+    pub scene_id: SceneId,
+    #[serde(rename = "gadgetID")]
+    pub gadget_id: GadgetId,
+    /// `CLIMATE_SUNNY` and the like, the proto `ClimateType` names.
+    pub default_climate: String,
+    pub is_default_valid: bool,
+    pub priority: u32,
 }
 
 impl Row for SceneRow {
     type Key = SceneId;
     fn key(&self) -> SceneId {
         self.id
+    }
+}
+
+impl Row for WorldAreaRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for SceneTagRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for LevelTagRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for WeatherRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.area_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scene_row_reads_its_type_and_subtype() {
+        let rows: Vec<SceneRow> = serde_json::from_str(
+            r#"[{"id": 3, "type": "SCENE_WORLD"},
+                {"id": 1001, "type": "SCENE_DUNGEON",
+                 "subtype": "SCENE_SUB_TYPE_PERSISTENT_DUNGEON"},
+                {"id": 7, "type": "SCENE_HALL_WORLD"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].scene_type, SceneType::World);
+        assert!(rows[0].subtype.is_empty());
+        assert_eq!(rows[1].scene_type, SceneType::Dungeon);
+        assert_eq!(rows[1].subtype, "SCENE_SUB_TYPE_PERSISTENT_DUNGEON");
+        assert_eq!(rows[2].scene_type, SceneType::Unknown);
+    }
+
+    #[test]
+    fn a_world_area_row_reads_the_upper_case_id_columns() {
+        let row: WorldAreaRow = serde_json::from_str(
+            r#"{"id": 1101, "sceneID": 3, "areaType": "LEVEL_2", "areaID1": 1, "areaID2": 1}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.scene_id, SceneId(3));
+        assert_eq!(row.area_type, WorldAreaType::Level2);
+        assert_eq!((row.area_id1, row.area_id2), (1, 1));
+    }
+
+    #[test]
+    fn scene_tag_conds_drop_the_padding_entries() {
+        let rows: Vec<SceneTagRow> = serde_json::from_str(
+            r#"[{"id": 101, "sceneId": 3, "cond": [
+                   {"condType": "SCENE_TAG_COND_TYPE_SPECIFIC_ACTIVITY_OPEN", "param1": 1001}, {}]},
+                {"id": 102, "sceneId": 3, "isDefaultValid": true, "cond": [{}, {}]}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].cond.len(), 1);
+        assert_eq!(rows[0].cond[0].param1, 1001);
+        assert!(rows[1].is_default_valid);
+        assert!(rows[1].cond.is_empty());
+    }
+
+    #[test]
+    fn a_weather_row_reads_the_upper_case_id_columns() {
+        let row: WeatherRow = serde_json::from_str(
+            r#"{"areaID": 1, "weatherAreaId": 1, "sceneID": 3, "gadgetID": 70020001,
+                "defaultClimate": "CLIMATE_SUNNY", "isDefaultValid": true, "priority": 100}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.key(), 1);
+        assert_eq!(row.scene_id, SceneId(3));
+        assert_eq!(row.gadget_id, GadgetId(70020001));
+        assert_eq!(row.default_climate, "CLIMATE_SUNNY");
+        assert_eq!(row.priority, 100);
     }
 }

@@ -1,0 +1,4 @@
+[
+  { "areaID": 1, "weatherAreaId": 1, "sceneID": 3, "gadgetID": 70020001, "defaultClimate": "CLIMATE_SUNNY", "isDefaultValid": true, "priority": 100 },
+  { "areaID": 2, "weatherAreaId": 1, "sceneID": 3, "defaultClimate": "CLIMATE_RAIN", "priority": 50 }
+]

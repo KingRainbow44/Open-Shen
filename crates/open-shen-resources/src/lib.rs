@@ -28,7 +28,9 @@ pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
 };
-pub use excel::scene::SceneRow;
+pub use excel::scene::{
+    LevelTagRow, SceneRow, SceneTagCond, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+};
 pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use formula::{BaseProps, avatar_base_props, weapon_base_props};
 pub use index::{PathHash, PathHashIndex, PathHashRow};
