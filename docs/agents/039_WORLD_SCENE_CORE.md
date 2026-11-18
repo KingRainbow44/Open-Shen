@@ -171,8 +171,6 @@ pub enum SceneError {
     NotInScene(Entity),
     #[error("tag {tag:?} does not belong to scene {scene}")]
     ForeignTag { scene: SceneId, tag: SceneTagId },   // lands with set_scene_tag (017 rows)
-    #[error("game time is locked")]
-    GameTimeLocked,                 // set_game_time while TimeLock::Locked
     #[error("game time {game_time} plus {extra_days} days is out of range")]
     GameTimeOutOfRange { game_time: u32, extra_days: u32 },
     #[error("{0} does not own the scene it is in")]
@@ -821,8 +819,8 @@ pub enum TimeLock { #[default] Running, Locked }
 
 pub const MINUTES_PER_DAY: u32 = 1440;
 pub fn game_minutes(world: &World) -> u64;                       // total; % 1440 for the day
-pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32)
-    -> Result<(), SceneError>;                                   // GameTimeLocked
+pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32);   // no-op if locked
+pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32);
 pub fn lock_game_time(world: &mut World, lock: TimeLock);        // quest exec through 032
 pub fn set_paused(world: &mut World, uid: Uid, state: ClockState);   // 054 PauseChanged via 032
 pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: ChangeGameTimeReq)
@@ -835,15 +833,19 @@ pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: Chan
 - The owner's pause intent is kept in every mode (`WorldState.owner_pause`) and applied only in
   single mode, so a pause or resume sent in multi mode counts once the world is single again
   (official `PlayerBasicComp::isPaused` masks the stored flag in multiplayer).
-- `set_game_time` follows official `forceSetGameTime`: a requested minute below the current total
-  moves forward to that minute of day, one at or above it is taken as is, then `extra_days` days
-  are added, saturating; the clock never moves back, not even inside the current minute. It writes
-  `OwnedWorld.game_ms`, pushes `PlayerGameTimeNotify` to every world player and emits
-  `GameTimeChanged`. Locked time refuses with `FAIL`.
+- `force_set_game_time` follows official `forceSetGameTime`: a requested minute below the current
+  total moves forward to that minute of day, one at or above it is taken as is, then `extra_days`
+  days are added, saturating; the clock never moves back, not even inside the current minute. It
+  writes `OwnedWorld.game_ms`, pushes `PlayerGameTimeNotify` to every world player and emits
+  `GameTimeChanged`. `set_game_time` (official `setGameTime`) does the same unless the time is
+  locked, when it changes nothing; a locked time is not an error.
 - `ChangeGameTimeReq` (official `PlayerHandler::onChangeGameTimeReq`): `game_time` above 1440 or
   `extra_days` above 2 is `GameTimeOutOfRange`; the sender must own the scene of its
-  `ScenePresence` (`SceneRoot.owner`), else `NotSceneOwner`; both are `FAIL`. Official's one-second
-  cooldown per player (`checkAndUpdateSetGameTimeCd`) only logs, and so does this one.
+  `ScenePresence` (`SceneRoot.owner`), else `NotSceneOwner`; both are `FAIL` and the response
+  carries only the retcode. Otherwise `is_force_set` calls `force_set_game_time`, which ignores the
+  lock, and anything else `set_game_time`; the answer is success either way, and
+  `ChangeGameTimeRsp.cur_game_time` and `extra_days` echo the request, as official. Official's
+  one-second cooldown per player (`checkAndUpdateSetGameTimeCd`) only logs, and so does this one.
 - A game-clock timer at each in-game hour boundary emits `GameHourPassed { hour }` (official
   `World::onGameHourChange`) and writes the clock into `OwnedWorld.game_ms`, so the save is marked
   changed; a time jump emits `GameTimeChanged` and no `GameHourPassed`, as official
@@ -1071,6 +1073,8 @@ Unit tests:
   `setting_the_current_minute_keeps_the_seconds_already_run`,
   `each_game_hour_writes_the_clock_into_the_owned_world`,
   `only_the_scene_owner_may_change_the_time_within_two_extra_days`,
+  `a_locked_time_answers_success_without_change_unless_forced`,
+  `the_response_echoes_the_requested_minute`,
   `the_owners_spawn_restores_the_saved_game_clock_and_lock`.
 - `tags.rs`: `apply_tag_ops_applies_ops_in_order_over_defaults`,
   `a_tag_of_another_scene_is_refused`, `a_reload_op_restores_the_default`,
@@ -1253,3 +1257,8 @@ None.
   `aoi::viewers_of` lists active views holding the entity, players' current avatars being
   `Always` (the answer that other players' avatars are always visible in a scene). The 039 tests
   now give players avatars where they must see a ranged entity.
+- [11-18-2026] (04:02:51) Game time follows official 3.4 on `feat/world-scene-enter`: a locked time
+  answers `ChangeGameTimeReq` with success and no change unless `is_force_set`, which ignores the
+  lock, and `ChangeGameTimeRsp.cur_game_time` echoes the requested `game_time`.
+  `SceneError::GameTimeLocked` is gone. Report to 032: `set_game_time` now returns `()` and does
+  nothing while locked, and the new `force_set_game_time` ignores the lock.

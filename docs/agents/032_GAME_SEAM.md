@@ -1127,3 +1127,6 @@ None.
   four enter-scene handlers and `leave_world` on `PlayerPhase::Leaving` are registered by the
   crate. Preset `aoi::VisionTable::from_rows` from the vision overlay once 017 and 018 add it;
   without it no ranged entity is ever seen.
+- [11-18-2026] (04:02:58) From 039 (world-scene time): `time::set_game_time` now returns `()` and
+  does nothing while the game time is locked; `force_set_game_time` ignores the lock (official
+  `setGameTime` and `forceSetGameTime`).
