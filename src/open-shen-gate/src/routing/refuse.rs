@@ -5,7 +5,7 @@ use open_shen_transport::BrokerError;
 use open_shen_transport::proto::LoginOutcome;
 use open_shen_types::{CloseReason, Retcode};
 
-/// The `GetPlayerTokenRsp` retcode for sdk's refusal, as the official `converToProtoRetcode`.
+/// Official `converToProtoRetcode` answers 26 only for sdk's -108, which this sdk never sends.
 pub(crate) fn sdk_refusal(_sdk: Retcode) -> Retcode {
     Retcode::ACCOUNT_VEIRFY_ERROR
 }
