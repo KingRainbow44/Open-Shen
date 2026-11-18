@@ -344,10 +344,13 @@ pub(crate) enum TunnelInput {
   `ServerShutdown`; `TunnelTx::close` for G.
 
 Client disconnect reasons map to `CloseReason::from_code(code)`, defaulting to `ClientClose`;
-`Idle` and `DeadLink` are `Timeout`, `WaitSndMax` is `WaitSndMax`. Node declaring a game down
-closes that game's sessions even while its tunnel still looks open: a game node gave up on may
-still hold players, and node may already be loading them elsewhere, so the gate cuts them off
-rather than risk a double load (a double load corrupts saves, a disconnect costs a relogin).
+`Idle` and `DeadLink` are `Timeout`, `WaitSndMax` is `WaitSndMax`. `Evicted` (005: a pending
+session closed for a new connect) is `Timeout` on the wire, but counts under its own `evicted`
+label in `open_shen_gate_session_closes_total`, so a connect flood shows apart from idle closes.
+Node declaring a game down closes that game's sessions even while its tunnel still looks open: a
+game node gave up on may still hold players, and node may already be loading them elsewhere, so
+the gate cuts them off rather than risk a double load (a double load corrupts saves, a disconnect
+costs a relogin).
 
 ### Transfer (`transfer.rs`)
 
@@ -604,3 +607,5 @@ None.
 
 - [11-16-2026] (13:31:58) From 004: step 4 passes `SeedRules` to `exchange_seed`, `Strict` only
   when 026's `[gate] strict_seed_exchange` is on.
+- [11-17-2026] (20:28:58) From 005: the `CloseCause` to `CloseReason` mapping gains `Evicted`,
+  `Timeout` on the wire with its own `evicted` label in `session_closes_total`.

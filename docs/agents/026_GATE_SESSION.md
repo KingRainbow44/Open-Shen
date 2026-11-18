@@ -46,11 +46,11 @@ tunnel per game server tagged with the session id.
 ## Depends on
 
 - 005_KCP: `KcpServer` (with `stats` and `rejections`), `KcpConfig` (with `pin_peer_address`),
-  `KcpEvent`, `CloseCause`, `Conv`, `Transmit`, `Accepting`, `SessionStats` (its `peer` is the
-  session's current address, which can change mid-session), `Rejection` (10 variants, `CheckCode`
-  among them), ordering K1 to K4. Inbound check codes are enforced as the client does (005): a
-  check of 0 is accepted, and a push with a wrong non-zero check is dropped without an ack and
-  counted under `CheckCode`.
+  `KcpEvent`, `CloseCause` (with `Evicted`), `Conv`, `Transmit`, `Accepting`, `SessionStats` (its
+  `peer` is the session's current address, which can change mid-session), `Rejection` (11
+  variants, `CheckCode` and `PushTooLong` among them), ordering K1 to K4. Inbound check codes are
+  enforced as the client does (005): a check of 0 is accepted, and a push with a wrong non-zero
+  check is dropped without an ack and counted under `CheckCode`.
 - 004_CRYPTO: `XorPad`, `Ec2b::{for_region, as_bytes, derive_pad}`, `RsaKeys`, `session_pad`,
   `SessionSeed`. `Ec2b::for_region(region)` is the region's key, which every gate and dispatch of
   the region derive alike from its client-internal region id.
@@ -236,9 +236,12 @@ idle_timeout_ms = 30000
 connects_per_second_per_ip = 50   # official KcpServerMgrBase default
 wait_snd_max = 10000              # segments, official KcpServerMgrBase default
 pin_peer_address = false          # true refuses a datagram from a new address (005)
-cap_push_length = false           # true caps an inbound push len at mtu (005)
+cap_push_length = false           # true caps a push at the session's mss: mtu - 32 Checked,
+                                  # mtu - 28 Plain (005)
 # max_pending_sessions = 1000     # unset (official); set caps sessions not yet past their
                                   # first segment (005)
+evict_oldest_pending = false      # true: at a session cap, a connect evicts the oldest pending
+                                  # session (005)
 
 [gate.limits]                     # one KCP message is capped by [gate.kcp], below
 max_head_bytes = 1024             # PacketHead
@@ -271,10 +274,11 @@ pub fn max_message_bytes(kcp: &KcpSection) -> usize;
 
 `Default` gives the values in the TOML above, so an empty `[gate]` section is valid (022);
 `LimitsConfig` and `KcpSection` take the same attributes. `KcpSection` holds one field per
-`[gate.kcp]` key and maps onto 005's `KcpConfig` field for field, `cap_push_length: bool` and
-`max_pending_sessions: Option<usize>` included. `strict_seed_exchange`, `pin_peer_address`,
-`cap_push_length` and `max_pending_sessions` are stricter than official, so they are off or unset
-by default (001 principle 3).
+`[gate.kcp]` key and maps onto 005's `KcpConfig` field for field, `cap_push_length: bool`,
+`max_pending_sessions: Option<usize>` and `evict_oldest_pending: bool` included.
+`strict_seed_exchange`, `pin_peer_address`, `cap_push_length`, `max_pending_sessions` and
+`evict_oldest_pending` are stricter than official, so they are off or unset by default (001
+principle 3).
 
 `[crypto] keys_dir` (004) and `[server] region` (022) are read too; the region name is the
 client-internal region id, and `Ec2b::for_region(server.region)` is the region's key. No Ec2b key
@@ -631,8 +635,8 @@ under 022's rules (`open_shen_gate_*`). Labels are bounded: no session id, uid, 
 | `open_shen_gate_frames_total` | counter | dir, version | frames decoded (`C>S`) and sent (`S>C`), union entries included |
 | `open_shen_gate_frames_dropped_total` | counter | reason | `too_large`, `frame`, `head`, `compressed`, `chunked`, `unknown_cmd`, `decode` (`InvalidEntityId` included), `not_in_version`, `union` |
 | `open_shen_gate_raw_invoke_dropped_total` | counter | version, argument | `Raw` invoke entries left out for a receiver on another version; `argument` is the enum name, `unknown` for a value the base enum lacks |
-| `open_shen_gate_kcp_rejections_total` | counter | reason | 005's 10 `Rejection` kinds (`check_code` among them), set from `KcpServer::rejections()` once a second with `Counter::absolute` |
-| `open_shen_gate_session_closes_total` | counter | reason | closes by `CloseReason` |
+| `open_shen_gate_kcp_rejections_total` | counter | reason | 005's 11 `Rejection` kinds (`check_code` and `push_too_long` among them), set from `KcpServer::rejections()` once a second with `Counter::absolute` |
+| `open_shen_gate_session_closes_total` | counter | reason | closes by `CloseReason`, plus `evicted` for 005's `CloseCause::Evicted` (027) |
 | `open_shen_gate_peak_frames_per_window` | gauge | none | highest per-session count in one `window_ms`, for tuning the rate limit |
 | `open_shen_gate_largest_body_bytes` | gauge | none | largest encoded outbound body |
 
@@ -746,7 +750,8 @@ Unit tests:
   `log_packets_is_off_by_default`, `an_ec2b_seed_key_is_rejected_as_unknown`,
   `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
   `strict_seed_exchange_is_off_by_default`, `cap_push_length_is_off_by_default`,
-  `max_pending_sessions_is_unset_by_default`, `kcp_section_maps_every_key_onto_kcp_config`.
+  `max_pending_sessions_is_unset_by_default`, `evict_oldest_pending_is_off_by_default`,
+  `kcp_section_maps_every_key_onto_kcp_config`.
 - `table.rs` also: `a_session_without_a_routed_game_reports_none`,
   `set_peer_replaces_the_address_peer_reports`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
@@ -836,10 +841,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.
 - [ ] Create `src/open-shen-gate` with `Cargo.toml`, `src/lib.rs`, `src/main.rs` and `INDEX.md`
   in one change (an empty crate folder breaks the workspace).
 - [ ] `config.rs` with defaults and validation.
-- [ ] `[gate.kcp] cap_push_length` (default `false`) and `max_pending_sessions` (default unset) in
-  `KcpSection`, passed to 005's `KcpConfig`, and `[gate] strict_seed_exchange` (default `false`,
-  official seed rules): `cap_push_length_is_off_by_default`,
-  `max_pending_sessions_is_unset_by_default`, `strict_seed_exchange_is_off_by_default` and
+- [ ] `[gate.kcp] cap_push_length` (default `false`), `max_pending_sessions` (default unset) and
+  `evict_oldest_pending` (default `false`) in `KcpSection`, passed to 005's `KcpConfig`, and
+  `[gate] strict_seed_exchange` (default `false`, official seed rules):
+  `cap_push_length_is_off_by_default`, `max_pending_sessions_is_unset_by_default`,
+  `evict_oldest_pending_is_off_by_default`, `strict_seed_exchange_is_off_by_default` and
   `kcp_section_maps_every_key_onto_kcp_config` first, then the fields.
 - [ ] `session/frame.rs`: golden and rejection tests, then the codec.
 - [ ] `session/cipher.rs`: key state tests, then `Cipher`.
@@ -871,3 +877,7 @@ None.
   rules by default, and runtime schema loading behind the gate's off-by-default `runtime-schema`
   feature, which enables `open-shen-proto`'s. Review fixes: the stricter-than-official defaults cite
   001 principle 3; 001 and 035 now state the prost exception for that feature.
+- [11-17-2026] (20:28:58) From 005: `Rejection` has 11 kinds with `PushTooLong`, so
+  `kcp_rejections_total` gains a `push_too_long` label; `CloseCause` gains `Evicted`, counted under
+  its own `evicted` close label (027); `cap_push_length` caps at the session's mss; and
+  `[gate.kcp] evict_oldest_pending`, off by default, joins `KcpSection` with its default test.
