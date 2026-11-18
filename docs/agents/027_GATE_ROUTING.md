@@ -387,12 +387,14 @@ cross-server" asks for.
 ### Reports (`report.rs`)
 
 - Node: `Presence::start(broker, region, vec![Endpoint { name: "kcp", address }], vec![], load,
-  5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` the
-  advertised host (or domain) and port as `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch
-  splits a bare one on its last `:`) or `name:port` (letters, digits, `-`, `.`, `_`), and
+  5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` 026's
+  `gate.advertise_domain` when set, else `gate.advertise_host`, with `gate.advertise_port`, as
+  `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch splits a bare one on its last `:`) or
+  `name:port` (letters, digits, `-`, `.`, `_`), and `load` a
   `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
-  through the `watch` channel whenever a session opens or closes. `PresenceEvent::Superseded`:
-  `error!` and shut the gate down (028).
+  through the `watch` channel whenever a session opens or closes. Dispatch sends an IP literal
+  as `gateserver_ip` and a name as `gateserver_domain_name`, whichever key held it (025).
+  `PresenceEvent::Superseded`: `error!` and shut the gate down (028).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
   every gate derive from the client-internal region id (004), so no key travels and a gate
@@ -610,3 +612,6 @@ None.
   025#6), so the gate publishes nothing to dispatch; the dependency, `report.rs` rule, drain step,
   tests and task drop it. The `kcp` address contract (bracketed IPv6 preferred) is written beside
   `Presence::start`.
+- [11-17-2026] (22:01:52) The `kcp` address is now named by its keys, as 025 and 026 read them:
+  `gate.advertise_domain` when set, else `gate.advertise_host`, with `gate.advertise_port`; the
+  host or domain choice on the wire is dispatch's, by whether the address is an IP literal.
