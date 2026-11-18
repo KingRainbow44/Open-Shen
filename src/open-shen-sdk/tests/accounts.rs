@@ -363,6 +363,19 @@ async fn a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban() {
 }
 
 #[tokio::test]
+async fn a_login_racing_a_ban_leaves_no_token_behind() {
+    let (accounts, store) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let (login, banned) = tokio::join!(
+        accounts.login_password("lumine", plain(PASSWORD), client(), NOW),
+        accounts.ban(id, BanUntil::Permanent, "", NOW),
+    );
+    banned.unwrap();
+    assert!(matches!(login, Ok(_) | Err(AccountError::Banned { .. })));
+    assert_eq!(token_count(&store).await, 0);
+}
+
+#[tokio::test]
 async fn banning_and_deleting_revoke_authkeys() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;

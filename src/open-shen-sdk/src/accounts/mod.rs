@@ -454,7 +454,7 @@ impl Accounts {
             created_at: now,
             expires_at,
         };
-        self.store.insert_token(&token).await?;
+        self.insert_token(&token, now).await?;
         Ok((authkey, expires_at))
     }
 
@@ -566,8 +566,19 @@ impl Accounts {
             created_at: now,
             expires_at,
         };
-        self.store.insert_token(&token).await?;
+        self.insert_token(&token, now).await?;
         Ok(IssuedToken { secret, expires_at })
+    }
+
+    /// Re-checks standing after the insert, so a ban that revoked just before cannot miss it.
+    async fn insert_token(&self, token: &TokenRow, now: UnixMillis) -> Result<(), AccountError> {
+        self.store.insert_token(token).await?;
+        let row = self.get(AccountKey::Id(token.account_id)).await?;
+        if let Err(refused) = check_active(&row, now) {
+            self.revoke_tokens(row.id).await?;
+            return Err(refused);
+        }
+        Ok(())
     }
 
     async fn revoke_tokens(&self, account: AccountId) -> Result<(), AccountError> {
