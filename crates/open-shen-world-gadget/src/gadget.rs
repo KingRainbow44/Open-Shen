@@ -186,14 +186,11 @@ pub(crate) fn script_start(world: &World, script: &GadgetScript) -> (u32, Intera
         .state
         .and_then(|state| u32::try_from(state).ok())
         .unwrap_or(GadgetState::DEFAULT);
-    let interact = match script.is_enable_interact {
-        Some(enabled) => Interactable::from_enabled(enabled),
-        None => {
-            let data = world.resource::<GameData>().0.clone();
-            let gather = gather_row_for(&data, script.gadget_id, script.point_type);
-            Interactable::from_enabled(!gather.is_some_and(|row| row.init_disable_interact))
-        }
-    };
+    let data = world.resource::<GameData>().0.clone();
+    let gather = gather_row_for(&data, script.gadget_id, script.point_type);
+    // Official `GatherComp::initByConfig` runs after the script flag is applied.
+    let gather_disabled = gather.is_some_and(|row| row.init_disable_interact);
+    let interact = Interactable::from_enabled(script.is_enable_interact && !gather_disabled);
     (state, interact)
 }
 
@@ -401,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_interact_flag_wins_over_the_gather_row() {
+    fn a_gather_row_disable_wins_over_the_script_interact_flag() {
         let source = group(&format!(
             "{{ config_id = 1, gadget_id = {FLOWER}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 1, point_type = 1003, is_enable_interact = true }}"
@@ -409,7 +406,7 @@ mod tests {
         let (harness, _, gadget) = loaded(&source);
         assert_eq!(
             harness.world.get::<Interactable>(gadget),
-            Some(&Interactable::Enabled)
+            Some(&Interactable::Disabled)
         );
     }
 

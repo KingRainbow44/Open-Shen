@@ -497,7 +497,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         chest_drop_id: None,
         drop_count: None,
         route_id: None,
-        start_route: false,
+        start_route: true,
         point_type: None,
         interact_id: None,
         owner: None,
@@ -508,6 +508,6 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_use_point_array: false,
         mark_flag: None,
         vision_level: None,
-        is_enable_interact: None,
+        is_enable_interact: true,
     }
 }

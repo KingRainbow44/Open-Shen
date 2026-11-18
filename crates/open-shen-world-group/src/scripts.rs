@@ -472,7 +472,7 @@ mod tests {
             chest_drop_id: None,
             drop_count: None,
             route_id: None,
-            start_route: false,
+            start_route: true,
             point_type: None,
             interact_id: None,
             owner: None,
@@ -483,7 +483,7 @@ mod tests {
             is_use_point_array: false,
             mark_flag: None,
             vision_level: None,
-            is_enable_interact: None,
+            is_enable_interact: true,
         }
     }
 

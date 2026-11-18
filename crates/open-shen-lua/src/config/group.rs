@@ -60,6 +60,7 @@ pub struct GadgetScript {
     pub chest_drop_id: Option<u32>,
     pub drop_count: Option<u32>,
     pub route_id: Option<u32>,
+    /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub start_route: bool,
     pub point_type: Option<u32>,
     pub interact_id: Option<u32>,
@@ -71,7 +72,8 @@ pub struct GadgetScript {
     pub is_use_point_array: bool,
     pub mark_flag: Option<u32>,
     pub vision_level: Option<u32>,
-    pub is_enable_interact: Option<bool>,
+    /// Absent is true, as official `GadgetScriptConfig` starts it.
+    pub is_enable_interact: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -287,7 +289,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         chest_drop_id: reader.opt("chest_drop_id")?,
         drop_count: reader.opt("drop_count")?,
         route_id: reader.opt("route_id")?,
-        start_route: reader.flag("start_route")?,
+        start_route: reader.opt("start_route")?.unwrap_or(true),
         point_type: reader.opt("point_type")?,
         interact_id: reader.opt("interact_id")?,
         owner: reader.opt::<u32>("owner")?.map(ConfigId),
@@ -298,7 +300,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
         vision_level: vision_level(reader)?,
-        is_enable_interact: reader.opt("is_enable_interact")?,
+        is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
     })
 }
 
@@ -726,6 +728,8 @@ suites = { { } }
         .unwrap();
         assert_eq!(group.monsters[0].level, 0);
         assert_eq!(group.gadgets[0].level, 0);
+        assert!(group.gadgets[0].start_route);
+        assert!(group.gadgets[0].is_enable_interact);
         assert_eq!(
             group.gadgets[0].explore.as_ref().map(|explore| explore.exp),
             Some(0)
