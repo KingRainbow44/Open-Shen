@@ -255,11 +255,15 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
     })
 }
 
-/// Negative is `UNKNOWN_CONSTANT`, already warned once by the sandbox.
+/// Negative reads as `None`, so an unknown constant (-1) keeps the group.
 fn vision_level(reader: &TableReader) -> Result<Option<u32>, LuaError> {
-    Ok(reader
-        .opt::<i64>("vision_level")?
-        .and_then(|level| u32::try_from(level).ok()))
+    match reader.opt::<i64>("vision_level")? {
+        Some(level) if level < 0 => Ok(None),
+        Some(level) => u32::try_from(level)
+            .map(Some)
+            .map_err(|cause| reader.error("vision_level", cause)),
+        None => Ok(None),
+    }
 }
 
 fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
@@ -688,6 +692,23 @@ gadgets = { { config_id = 2, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 }
         .unwrap();
         assert_eq!(group.monsters[0].vision_level, None);
         assert_eq!(group.gadgets[0].vision_level, None);
+    }
+
+    #[test]
+    fn a_vision_level_above_u32_fails_extraction_naming_path_and_field() {
+        let error = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, vision_level = 4294967296 } }
+"#,
+        )
+        .err()
+        .unwrap();
+        assert!(
+            error
+                .to_string()
+                .starts_with("Scene/3/scene3_group133001004.lua: monsters[1].vision_level: "),
+            "{error}"
+        );
     }
 
     #[test]
