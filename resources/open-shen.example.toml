@@ -1,0 +1,107 @@
+# The all-in-one: `cargo run -p open-shen --bin open-shen -- --config resources/open-shen.example.toml`.
+# Any key can be set as OPEN_SHEN__SECTION__KEY; values parse as TOML, so quote a numeric string.
+
+[server]
+region = "dev"
+id = 1
+shutdown_timeout_ms = 90000
+
+[logging]
+level = "info"
+format = "text"
+
+[metrics]
+enabled = true
+listen = "0.0.0.0:9464"
+
+# The all-in-one runs every server on its in-process broker; a lone server needs `kind = "hub"`.
+[broker]
+kind = "in_process"
+
+[resources]
+path = "pack/7.2"
+
+[crypto]
+keys_dir = "resources/keys"
+
+[sdk]
+regions = ["dev"]
+auto_create = true
+
+[sdk.http]
+listen = "0.0.0.0:8080"
+
+[sdk.database]
+url = "sqlite://data/accounts.db"
+
+[dispatch]
+
+[dispatch.http]
+listen = "0.0.0.0:8081"
+
+[dispatch.regions.dev]
+title = "Open Shen"
+accept_versions = ["7.2"]
+
+[gate]
+listen = "0.0.0.0:22102"
+advertise_host = "127.0.0.1"
+
+[node]
+
+[dbgate]
+
+[dbgate.database]
+url = "sqlite://data/region-dev.db"
+
+[game.runtime]
+tick_hz = 10
+
+[game.tunnel]
+listen = "mem"
+
+[game.login_save]
+save_drain_timeout_ms = 60000
+
+[game.lua]
+memory_bytes = 67108864
+instructions_per_call = 5000000
+
+[game.world]
+area_polygon_check = false
+world_spawns = false
+
+[game.world.speed_check]
+enforce = false
+kick = false
+
+[game.world.drop]
+max_split_count = 10
+
+[game.combat]
+check_hit_sender = false
+recompute_damage = false
+abyss_kill_limbo_monster = true
+
+[game.ability]
+
+[game.groups]
+
+[game.audit]
+nickname_monthly_limit = 5
+signature_monthly_limit = 5
+auto_pass_hours = 72
+
+[game.daily]
+utc_offset_minutes = 0
+
+[game.player.bag]
+
+[game.shop]
+
+[game.gcg]
+match_punish_secs = []
+
+[game.home]
+
+[game.mail]

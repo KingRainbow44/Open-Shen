@@ -1,0 +1,25 @@
+# Index of `open-shen/`
+
+The published facade crate: the logic crates and servers re-exported behind Cargo features, and
+the all-in-one `open-shen` binary.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `CHANGELOG.md`: Changes to the kept-stable surface, plugin contract lines naming their
+  `PLUGIN_API` (`(plugin API 1)`).
+- `src/all_in_one/mod.rs`: The all-in-one: `plan_servers`, the forced in-process broker and `mem`
+  tunnel, dbgate's default `sqlite://data/region-<name>.db`, start order gated on each server's
+  `server.ping`.
+- `src/all_in_one/stages.rs`: `Stage`, `StageRunner` and `RunOutcome`: stages stop from `Edge` to
+  `Registry`, each within `[server] shutdown_timeout_ms`.
+- `src/bin/open-shen.rs`: The `open-shen` binary, `all_in_one::main`.
+  - [ ] **In-game:** with no Docker, run `cargo run -p open-shen --bin open-shen -- --config
+    resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080`
+    and log in on a new account; the avatar spawns and can walk.
+- `src/lib.rs`: Re-exports: `bootstrap`, `crypto`, `data`, `ecs`, `proto`, `protobuf`,
+  `resources`, `transport`, `types`, `game` and `servers`; tests pinning the features and the
+  changelog.

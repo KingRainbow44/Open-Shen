@@ -2,4 +2,492 @@
 
 mod stages;
 
+use std::path::Path;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_bootstrap::{
+    CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
+    init_logging, install_metrics, log_config, parse_args, ping,
+};
+use open_shen_dbgate::DbgateConfig;
+use open_shen_dispatch::DispatchConfig;
+use open_shen_ecs::prelude::Registrar;
+use open_shen_game::{GameConfig, GameServer};
+use open_shen_gate::GateConfig;
+use open_shen_node::NodeConfig;
+use open_shen_transport::{Broker, Identity, InProcessBus, Incarnation, Region, ServiceKind};
+use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
+use tracing::{Instrument, error, info, info_span, warn};
+
 pub use stages::{BoxError, RunOutcome, Stage, StageRunner};
+
+const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
+const PROCESS: &str = "all-in-one";
+/// Each stage's servers must answer their ping within this before the next stage starts.
+const READY_TIMEOUT: Duration = Duration::from_secs(5);
+const PING_RETRY: Duration = Duration::from_millis(100);
+/// Relative to the working directory, as every role's default SQLite file is.
+const DATA_DIR: &str = "data";
+const MEM_TUNNEL: &str = "mem";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlannedServer {
+    pub kind: ServiceKind,
+    pub stage: Stage,
+}
+
+/// What this build can start, in start order; each server's section is named after its kind.
+const STARTABLE: [PlannedServer; 5] = [
+    planned(ServiceKind::Node, Stage::Registry),
+    planned(ServiceKind::Dbgate, Stage::Storage),
+    planned(ServiceKind::Game, Stage::World),
+    planned(ServiceKind::Gate, Stage::Edge),
+    planned(ServiceKind::Dispatch, Stage::Edge),
+];
+
+const LOGIN_NEEDS: [ServiceKind; 6] = [
+    ServiceKind::Sdk,
+    ServiceKind::Dispatch,
+    ServiceKind::Gate,
+    ServiceKind::Node,
+    ServiceKind::Dbgate,
+    ServiceKind::Game,
+];
+
+const fn planned(kind: ServiceKind, stage: Stage) -> PlannedServer {
+    PlannedServer { kind, stage }
+}
+
+enum ServerConfig {
+    Node(NodeConfig),
+    Dbgate(DbgateConfig),
+    Game(Box<GameConfig>),
+    Gate(GateConfig),
+    Dispatch(DispatchConfig),
+}
+
+struct LoadedServer {
+    stage: Stage,
+    identity: Identity,
+    config: ServerConfig,
+}
+
+pub fn main() -> ExitCode {
+    let exit = match parse_args(std::env::args_os().skip(1)) {
+        Err(error) => {
+            eprintln!("{error}\n{USAGE}");
+            Exit::BadConfig
+        }
+        Ok(ServerArgs { mode, config }) => match mode {
+            RunMode::Help => {
+                println!("{USAGE}");
+                Exit::Clean
+            }
+            RunMode::Version => {
+                println!("open-shen {}", env!("CARGO_PKG_VERSION"));
+                Exit::Clean
+            }
+            RunMode::Health => {
+                eprintln!("--health: no other process can reach the all-in-one's broker");
+                Exit::BadConfig
+            }
+            RunMode::Serve => match tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime.block_on(start(config.as_deref())),
+                Err(error) => {
+                    eprintln!("tokio runtime: {error}");
+                    Exit::Failed
+                }
+            },
+        },
+    };
+    ExitCode::from(exit as u8)
+}
+
+async fn start(explicit: Option<&Path>) -> Exit {
+    let mut doc = match ConfigDoc::load(explicit) {
+        Ok(doc) => doc,
+        Err(error) => {
+            eprintln!("config: {error}");
+            return Exit::BadConfig;
+        }
+    };
+    let logging = match doc.section_or_default::<LoggingConfig>("logging") {
+        Ok(logging) => logging,
+        Err(error) => {
+            eprintln!("config: {error}");
+            return Exit::BadConfig;
+        }
+    };
+    if let Err(error) = init_logging(&logging) {
+        eprintln!("logging: {error}");
+        return Exit::BadConfig;
+    }
+    log_config(&doc);
+    let (common, servers) = match configure(&mut doc) {
+        Ok(configured) => configured,
+        Err(error) => {
+            error!("config: {error}");
+            return Exit::BadConfig;
+        }
+    };
+    for server in &servers {
+        let ServerConfig::Dbgate(dbgate) = &server.config else {
+            continue;
+        };
+        let Some(folder) = sqlite_folder(&dbgate.database.url) else {
+            continue;
+        };
+        if let Err(error) = std::fs::create_dir_all(folder) {
+            error!("creating {}: {error}", folder.display());
+            return Exit::Failed;
+        }
+    }
+    let exporter = match install_metrics(&common.metrics, PROCESS, &common.server) {
+        Ok(exporter) => exporter,
+        Err(error) => {
+            error!("{error}");
+            return Exit::Failed;
+        }
+    };
+    let signal = match ShutdownSignal::install() {
+        Ok(signal) => signal,
+        Err(error) => {
+            error!("signal handlers: {error}");
+            return Exit::Failed;
+        }
+    };
+    let shutdown = signal.token();
+    let metrics = exporter.map(|exporter| {
+        tokio::spawn(async move {
+            if let Err(error) = exporter.await {
+                error!("metrics exporter stopped: {error:?}");
+            }
+        })
+    });
+    let bus = InProcessBus::new();
+    let mut runner = StageRunner::new();
+    let ready = start_stages(&mut runner, &bus, &common, servers, &shutdown).await;
+    let teardown = shutdown.child_token();
+    if !ready {
+        teardown.cancel();
+    }
+    let timeout = Duration::from_millis(common.server.shutdown_timeout_ms);
+    let outcome = runner.wait(teardown, timeout).await;
+    if let Some(metrics) = metrics {
+        metrics.abort();
+    }
+    match outcome {
+        RunOutcome::Clean if ready => Exit::Clean,
+        _ => Exit::Failed,
+    }
+}
+
+/// Forced settings, defaults and every planned server's `load_config`, before anything starts.
+fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), ConfigError> {
+    force_settings(doc)?;
+    let common = CommonConfig::from_doc(doc)?;
+    let Some(region) = common.server.region.clone() else {
+        return Err(ConfigError::Invalid {
+            path: "server".into(),
+            key: "region",
+            detail: "required by the all-in-one".into(),
+        });
+    };
+    default_dbgate_database(doc, &region)?;
+    let mut servers = Vec::new();
+    for PlannedServer { kind, stage } in plan_servers(doc) {
+        servers.push(LoadedServer {
+            stage,
+            identity: common.identity(kind)?,
+            config: load(doc, kind)?,
+        });
+    }
+    Ok((common, servers))
+}
+
+/// Servers whose section is present, in start order; warns when a login needs a missing one.
+pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
+    let startable = |kind| STARTABLE.iter().any(|server| server.kind == kind);
+    for kind in ServiceKind::ALL {
+        if doc.has(kind.label()) && !startable(kind) {
+            warn!(
+                "[{0}] is ignored: the all-in-one cannot start {0} yet",
+                kind.label()
+            );
+        }
+    }
+    let planned: Vec<PlannedServer> = STARTABLE
+        .into_iter()
+        .filter(|server| doc.has(server.kind.label()))
+        .collect();
+    let missing: Vec<&str> = LOGIN_NEEDS
+        .into_iter()
+        .filter(|kind| !planned.iter().any(|server| server.kind == *kind))
+        .map(ServiceKind::label)
+        .collect();
+    if !missing.is_empty() {
+        warn!("no {} running: a client cannot log in", missing.join(", "));
+    }
+    planned
+}
+
+/// The in-process broker for everyone and the in-memory game tunnel, whatever the file says.
+fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
+    let in_process = toml::Table::from_iter([("kind".to_owned(), "in_process".into())]);
+    let broker = doc.set("broker", in_process.clone())?;
+    if broker.is_some_and(|broker| broker != toml::Value::Table(in_process)) {
+        warn!("[broker] is ignored: the all-in-one runs every server on its in-process broker");
+    }
+    if doc.has("game") {
+        let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
+        if listen.is_some_and(|listen| listen.as_str() != Some(MEM_TUNNEL)) {
+            warn!("game.tunnel.listen is ignored: the all-in-one serves tunnels in memory");
+        }
+    }
+    Ok(())
+}
+
+/// `sqlite://data/region-<name>.db` when `[dbgate]` names no database.
+fn default_dbgate_database(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigError> {
+    if doc.has("dbgate") && !doc.has("dbgate.database.url") {
+        let url = format!("sqlite://{DATA_DIR}/region-{}.db", region.as_str());
+        doc.set("dbgate.database.url", url)?;
+    }
+    Ok(())
+}
+
+/// SQLite creates a missing file but not its folder, so a fresh checkout would fail to start.
+fn sqlite_folder(url: &str) -> Option<&Path> {
+    let file = url.strip_prefix("sqlite://")?;
+    let file = file.split_once('?').map_or(file, |(file, _)| file);
+    Path::new(file)
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+}
+
+fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError> {
+    Ok(match kind {
+        ServiceKind::Node => ServerConfig::Node(open_shen_node::load_config(doc)?),
+        ServiceKind::Dbgate => ServerConfig::Dbgate(open_shen_dbgate::load_config(doc)?),
+        ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
+        ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
+        ServiceKind::Dispatch => ServerConfig::Dispatch(open_shen_dispatch::load_config(doc)?),
+        other => unreachable!("{} is not startable", other.label()),
+    })
+}
+
+/// Starts each stage once the one before answers its pings; false when a server stays silent.
+async fn start_stages(
+    runner: &mut StageRunner,
+    bus: &InProcessBus,
+    common: &CommonConfig,
+    servers: Vec<LoadedServer>,
+    shutdown: &CancellationToken,
+) -> bool {
+    let mut servers = servers.into_iter().peekable();
+    while let Some(first) = servers.next() {
+        let stage = first.stage;
+        let mut group = vec![first];
+        while let Some(next) = servers.next_if(|server| server.stage == stage) {
+            group.push(next);
+        }
+        let identities: Vec<Identity> =
+            group.iter().map(|server| server.identity.clone()).collect();
+        for server in group {
+            spawn_server(runner, bus, common, server);
+        }
+        for identity in identities {
+            let answered = tokio::select! {
+                () = shutdown.cancelled() => return true,
+                answered = answers_ping(bus, common, &identity) => answered,
+            };
+            if !answered {
+                error!(
+                    "{} did not answer its ping within 5 s",
+                    identity.kind.label()
+                );
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn spawn_server(
+    runner: &mut StageRunner,
+    bus: &InProcessBus,
+    common: &CommonConfig,
+    server: LoadedServer,
+) {
+    let LoadedServer {
+        stage,
+        identity,
+        config,
+    } = server;
+    let (kind, id) = (identity.kind, identity.id.get());
+    let broker = Broker::in_process(bus, identity, &common.broker);
+    info!("{} {id} starting", kind.label());
+    let span = info_span!("server", kind = kind.label(), id);
+    runner.spawn(stage, kind, move |token| {
+        async move {
+            let result = run(config, broker.clone(), token).await;
+            if let Err(error) = broker.close().await {
+                warn!("broker close: {error}");
+            }
+            result
+        }
+        .instrument(span)
+    });
+}
+
+async fn run(
+    config: ServerConfig,
+    broker: Broker,
+    token: CancellationToken,
+) -> Result<(), BoxError> {
+    match config {
+        ServerConfig::Node(config) => open_shen_node::run(config, broker, token).await?,
+        ServerConfig::Dbgate(config) => open_shen_dbgate::run(config, broker, token).await?,
+        ServerConfig::Game(config) => stock_game().run(*config, broker, token).await?,
+        ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,
+        ServerConfig::Dispatch(config) => open_shen_dispatch::run(config, broker, token).await?,
+    }
+    Ok(())
+}
+
+/// Keep in step with `open-shen-game`'s `main.rs` until the game crate builds its own.
+fn stock_game() -> GameServer {
+    let mut registrar = Registrar::new();
+    registrar.add(open_shen_game::login::plugin());
+    let registry = registrar
+        .finish()
+        .expect("the game's own plugin registers each handler once");
+    GameServer::new(Arc::new(registry))
+}
+
+/// Sdk and dispatch have no ping, so they count as ready at once.
+async fn answers_ping(bus: &InProcessBus, common: &CommonConfig, target: &Identity) -> bool {
+    if target.kind.is_global() {
+        return true;
+    }
+    let prober = Identity {
+        incarnation: Incarnation::random(),
+        ..target.clone()
+    };
+    let prober = Broker::in_process(bus, prober, &common.broker);
+    let deadline = Instant::now() + READY_TIMEOUT;
+    let answered = loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break false;
+        }
+        if ping(&prober, target, left).await.is_ok() {
+            break true;
+        }
+        sleep(PING_RETRY.min(left)).await;
+    };
+    if let Err(error) = prober.close().await {
+        warn!("broker close: {error}");
+    }
+    answered
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::BackendConfig;
+
+    use super::*;
+
+    const EXAMPLE: &str = include_str!("../../../../resources/open-shen.example.toml");
+
+    fn doc(text: &str) -> ConfigDoc {
+        ConfigDoc::from_parts(text, Vec::new()).unwrap()
+    }
+
+    fn kinds(doc: &ConfigDoc) -> Vec<ServiceKind> {
+        plan_servers(doc).iter().map(|server| server.kind).collect()
+    }
+
+    #[test]
+    fn plan_servers_starts_only_servers_whose_section_is_present() {
+        let some = doc("[gate]\n[node]\n[game.tunnel]\nlisten = \"mem\"\n[multi]\n");
+        assert_eq!(
+            kinds(&some),
+            [ServiceKind::Node, ServiceKind::Game, ServiceKind::Gate]
+        );
+        assert!(kinds(&doc("[server]\nregion = \"dev\"\n")).is_empty());
+        let stages: Vec<Stage> = plan_servers(&some)
+            .iter()
+            .map(|server| server.stage)
+            .collect();
+        assert!(stages.is_sorted(), "{stages:?}");
+    }
+
+    #[test]
+    fn all_in_one_forces_the_in_process_broker_and_the_mem_tunnel() {
+        let mut forced = doc(
+            "[broker]\nkind = \"hub\"\n[broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n\
+             [game.tunnel]\nlisten = \"tcp:0.0.0.0:22301\"\n",
+        );
+        force_settings(&mut forced).unwrap();
+        let common = CommonConfig::from_doc(&forced).unwrap();
+        assert!(matches!(common.broker.backend, BackendConfig::InProcess));
+        let tunnel: toml::Table = forced.section("game.tunnel").unwrap();
+        assert_eq!(tunnel["listen"].as_str(), Some("mem"));
+
+        let mut bare = doc("");
+        force_settings(&mut bare).unwrap();
+        assert!(bare.has("broker") && !bare.has("game"));
+    }
+
+    #[test]
+    fn dbgate_without_a_database_gets_its_regions_sqlite_file() {
+        let region = Region::new("dev").unwrap();
+        let mut defaulted = doc("[dbgate]\n");
+        default_dbgate_database(&mut defaulted, &region).unwrap();
+        let database: toml::Table = defaulted.section("dbgate.database").unwrap();
+        assert_eq!(
+            database["url"].as_str(),
+            Some("sqlite://data/region-dev.db")
+        );
+
+        let mut named = doc("[dbgate.database]\nurl = \"sqlite::memory:\"\n");
+        default_dbgate_database(&mut named, &region).unwrap();
+        let database: toml::Table = named.section("dbgate.database").unwrap();
+        assert_eq!(database["url"].as_str(), Some("sqlite::memory:"));
+        let mut absent = doc("");
+        default_dbgate_database(&mut absent, &region).unwrap();
+        assert!(!absent.has("dbgate"));
+    }
+
+    #[test]
+    fn a_sqlite_file_url_names_its_folder_and_nothing_else_does() {
+        let folder = sqlite_folder("sqlite://data/region-dev.db?mode=rwc");
+        assert_eq!(folder, Some(Path::new("data")));
+        assert_eq!(
+            sqlite_folder("sqlite:///var/lib/a.db"),
+            Some(Path::new("/var/lib"))
+        );
+        for url in ["sqlite::memory:", "sqlite://a.db", "postgres://db/region"] {
+            assert_eq!(sqlite_folder(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn the_example_config_loads_with_every_servers_load_config() {
+        let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+        let env = [("OPEN_SHEN__CRYPTO__KEYS_DIR".to_owned(), keys.to_owned())];
+        let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+        let (_, servers) = configure(&mut example).unwrap();
+        let started: Vec<ServiceKind> = servers.iter().map(|server| server.identity.kind).collect();
+        let every: Vec<ServiceKind> = STARTABLE.iter().map(|server| server.kind).collect();
+        assert_eq!(started, every);
+        open_shen_sdk::load_config(&example).unwrap();
+    }
+}
