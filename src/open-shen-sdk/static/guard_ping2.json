@@ -4,6 +4,6 @@
   "data": {
     "interval": 300,
     "banned": false,
-    "msg": ""
+    "msg": null
   }
 }
