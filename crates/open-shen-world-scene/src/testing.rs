@@ -1,6 +1,5 @@
 //! A world built from the real plugin, with helpers to seat players and avatars in scenes.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use open_shen_ecs::persist::{WorldRole, restore_player, snapshot};
@@ -60,15 +59,20 @@ const RECORDER: Plugin = Plugin {
     },
 };
 
+// The scene rows gain fields on another branch; the updates keep these literals compiling.
+#[allow(clippy::needless_update)]
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scenes = [SceneId(3), DUNGEON]
-        .map(|id| SceneRow { id })
+        .map(|id| SceneRow {
+            id,
+            ..SceneRow::default()
+        })
         .into_iter()
         .collect();
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
-        points: HashMap::new(),
+        ..SceneTables::default()
     });
     let speed = ConstValueRow {
         name: "CONST_VALUE_MOVE_SPEED_CHECK_PARAM".to_owned(),
