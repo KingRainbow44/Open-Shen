@@ -995,7 +995,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   counting test.
 - [x] Run the full gate from `rust.md`.
 - [x] `GET /healthz` for dispatch: served by its router (025).
-- [ ] `GET /healthz` for sdk: `health()` is built, but nothing serves it until sdk's `run` merges
+- [x] `GET /healthz` for sdk: `health()` is built, but nothing serves it until sdk's `run` merges
   it (023's task).
 - [ ] `FailStatus::Unknown(i32)` for a reply status this build does not know, test first.
 - [ ] `serve_ping` fills `uptime` with the milliseconds since process start, test first.
@@ -1123,3 +1123,6 @@ None.
   `proto/dispatch.proto` and `catalogue::dispatch::GATE_HEARTBEAT` are removed and the lock
   reblessed; the subject table above keeps `G.dispatch.gate.heartbeat` as a retired line with no
   message.
+- [11-18-2026] (01:23:43) From 023's branch: `catalogue::sdk` holds every `G.sdk.*` line of the
+  table with `proto/sdk.proto` and its lock entries, and sdk's `run` merges `health()`, so the sdk
+  `/healthz` task is done.
