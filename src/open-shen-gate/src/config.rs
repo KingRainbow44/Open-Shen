@@ -60,6 +60,7 @@ pub struct LimitsConfig {
     pub max_union_entries: usize,
     /// Consecutive.
     pub bad_frames_before_close: u32,
+    /// Connect to `GetPlayerTokenReq`, and with `[gate.kcp] idle_timeout_ms` the sdk retry window.
     pub token_deadline_ms: u64,
     pub login_deadline_ms: u64,
 }

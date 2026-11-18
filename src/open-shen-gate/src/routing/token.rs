@@ -221,7 +221,12 @@ fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
     }
 }
 
-/// sdk's combo token check, asked again while sdk is unreached, `FAIL` at the token deadline.
+/// Ends a retry before KCP's idle close, which a client silently waiting on sdk hits first.
+pub(crate) fn sdk_retry_window(token_deadline: Duration, idle_timeout: Duration) -> Duration {
+    token_deadline.min(idle_timeout.saturating_sub(SDK_RETRY_INTERVAL))
+}
+
+/// sdk's combo token check, asked again while sdk is unreached, `FAIL` when the window ends.
 async fn verify_token(
     deps: &RoutingDeps,
     account: AccountId,
@@ -250,11 +255,13 @@ async fn verify_token(
             tokio::time::sleep(SDK_RETRY_INTERVAL).await;
         }
     };
-    let deadline = Instant::now() + deps.token_deadline;
+    let deadline = Instant::now() + deps.sdk_retry_window;
     let verified = tokio::time::timeout_at(deadline, until_reached).await;
     verified.unwrap_or_else(|_| {
         if let Some(count) = GAVE_UP.hit() {
-            warn!("sdk unreached for account {account} until the token deadline ({count} so far)");
+            warn!(
+                "sdk unreached for account {account} until the retry window ended ({count} so far)"
+            );
         }
         Err(Retcode::FAIL)
     })
@@ -499,7 +506,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn unreachable_sdk_is_refused_with_fail_at_the_token_deadline() {
+    async fn unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
@@ -508,7 +515,7 @@ mod tests {
         let step = harness.routing.next_step().await;
         let waited = asked.elapsed();
         assert!(
-            waited >= deps.token_deadline && waited < deps.token_deadline + SDK_RETRY_INTERVAL,
+            waited >= deps.sdk_retry_window && waited < deps.sdk_retry_window + SDK_RETRY_INTERVAL,
             "{waited:?}"
         );
         assert_eq!(harness.step_with(step), None);
@@ -531,13 +538,22 @@ mod tests {
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
         let step = harness.routing.next_step().await;
         assert!(asked.elapsed() >= Duration::from_secs(3));
-        assert!(asked.elapsed() < deps.token_deadline);
+        assert!(asked.elapsed() < deps.sdk_retry_window);
         assert_eq!(harness.step_with(step), None);
         let step = harness.routing.next_step().await;
         assert_eq!(harness.step_with(step), None);
         let (response, _) = only_response(harness.packets().await);
         assert_eq!((response.retcode, response.uid), (0, UID));
         late_sdk.abort();
+    }
+
+    #[test]
+    fn the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close() {
+        let secs = Duration::from_secs;
+        assert_eq!(sdk_retry_window(secs(30), secs(30)), secs(29));
+        assert_eq!(sdk_retry_window(secs(30), secs(5)), secs(4));
+        assert_eq!(sdk_retry_window(secs(10), secs(30)), secs(10));
+        assert_eq!(sdk_retry_window(secs(30), secs(1)), Duration::ZERO);
     }
 
     #[tokio::test]

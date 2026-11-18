@@ -73,8 +73,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
     within 20 s, and a new login lands on another running game server.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
-  session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` at the
-  token deadline), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
+  session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` once
+  the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
   repeats answered from the cached response.
   - [x] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
@@ -91,8 +91,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
     black-uid prompt.
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on
     the title screen, the gate log shows the sdk request failing about once a second, and after
-    30 s the client shows its prompt for `FAIL` (record which); with sdk started again within
-    the 30 s, the login goes through.
+    about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with
+    sdk started again within that time, the login goes through.
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
