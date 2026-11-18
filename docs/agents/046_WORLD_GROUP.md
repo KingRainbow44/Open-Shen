@@ -205,6 +205,7 @@ pub struct GroupKey { pub scene: Entity, pub group: GroupId }
 pub struct Group {
     pub key: GroupKey,
     pub scene_id: SceneId,
+    pub scene_kind: SceneKind,   // outlives SceneRoot, so an orphan still knows its store
     pub block: BlockId,
     pub script: Arc<GroupScript>,
     pub entry: BlockGroupEntry,
@@ -478,9 +479,12 @@ stays empty.
 
 A group whose scene entity is gone (world-scene's `despawn_scene` after the last player leaves a
 dungeon or room) is dropped by the next `update_group_loading` pass: timers cancelled, entity
-despawned, no will-unload Lua, no save and no notify, and the scene's `GroupReload` record goes
+despawned, no will-unload Lua and no notify, and the scene's `GroupReload` record goes
 (agent: its members went with the scene, and observers are banned, so the pass is the only
-place to notice). A world-scene hook on scene despawn would drop them at once (follow-up for 039).
+place to notice). A group of a room scene is saved into `BlockStore` first, from its
+`Group.scene_kind`, as official saves block scene groups before they go; a dungeon or home
+group stores nothing, its seeds went with the scene. A world-scene hook on scene despawn would
+drop them at once (follow-up for 039).
 
 ### The event queue (`event.rs`)
 
@@ -583,7 +587,7 @@ pub struct CurrentCall {
 #[derive(Resource, Default)]
 pub struct VmInstallers(pub Vec<fn(&mut Vm) -> Result<(), LuaError>>);
 
-/// Builds `ScriptVm` when it is missing: first use and after a lost call alike.
+/// Builds `ScriptVm` on first use; nested use while a call holds it is `LuaRunning`.
 pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError>;
 
 /// Both return `GroupError` (agent: a call also fails on `NoScriptInputs` or `NotAGroup`).
@@ -965,12 +969,15 @@ pub struct DirtyBlock { pub block: BlockId, pub groups: BTreeMap<GroupId, SaveEn
 - `collect_dirty_blocks` runs `needs_save` (021) on every loaded group root of a block scene,
   snapshots dirty ones into the store and marks their block dirty; unload snapshots too. 031
   encodes each `DirtyBlock` with 015's `encode_block` and saves it with its own `data_version`.
-- Load and store share one rule (official `saveGroupToBin`: `DungeonScene`, `HomeWorldScene`
-  and `HomeRoomScene` keep their own group bins, the base `Scene` writes the player's block
-  data): a dungeon or home scene's groups never enter `BlockStore` and live in the scene's
-  `InstanceSeeds`, created on the first store when no seeds were attached, so a plain dungeon
-  keeps a group's state across its unloads for the scene's lifetime; big world and room scenes
-  use `BlockStore`. A group of a despawned scene stores nothing. Their owners keep them as seeds:
+- Load and store share one rule, read from `Group.scene_kind` (official `saveGroupToBin`: only
+  `DungeonScene` keeps its own group bins, the base `Scene` writes the player's block data, and
+  `HomeWorldScene` and `HomeRoomScene` save nothing): a dungeon or home scene's groups never
+  enter `BlockStore`. A dungeon's live in the scene's `InstanceSeeds`, created on the first
+  store when no seeds were attached, so a plain dungeon keeps a group's state across its
+  unloads for the scene's lifetime. A home group is runtime only, as official, unless 052
+  attached seeds (052's own deviation, `ModuleState.groups`). Big world and room scenes use
+  `BlockStore`. A group of a despawned seeds scene stores nothing; a despawned room's groups
+  are saved on the drop (Loading and unloading). Their owners keep them as seeds:
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1225,7 +1232,11 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `instance_groups_round_trip_through_group_seeds`,
   `a_dungeon_group_without_seeds_never_dirties_a_block`,
   `a_dungeon_group_keeps_its_state_while_the_dungeon_lives`,
-  `a_room_group_keeps_its_state_through_the_block_store`.
+  `a_room_group_keeps_its_state_through_the_block_store`,
+  `a_room_group_keeps_its_state_after_the_room_despawns`,
+  `a_room_group_unloading_when_the_room_despawns_still_saves`,
+  `a_home_group_without_seeds_resets_after_an_unload`,
+  `a_home_group_with_attached_seeds_keeps_its_state`.
 - `records.rs`: `group_cleared_is_false_while_a_tide_runs`,
   `a_monster_killed_by_kill_extra_suite_is_recorded_and_clears_the_group`.
 - `dynamic.rs`: `a_removed_pattern_group_unloads_and_frees_its_id`,
@@ -1306,8 +1317,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   through 040's `ViewHooks`.
 - [ ] `PatternGroupIndex` and its hooks, with the pattern groups (M5).
 - [x] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
-- [x] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget and rebuild tests, then
-  `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`, `dispatch`.
+- [x] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget, panic and nested-use
+  tests, then `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`,
+  `dispatch`.
 - [x] `spawn.rs` and `records.rs` with a test builder.
 - [x] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
 - [x] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
@@ -1380,3 +1392,7 @@ None.
   and nested VM use fails with `LuaRunning`; a scene reloads after an unload it still needs;
   dynamic groups unload out of range; suite and unload notifies only for groups with NPCs, as
   official; Design signatures and new public API brought in line with the code.
+- [11-18-2026] (16:59:56) Review fixes: a despawned room's groups are saved into `BlockStore`
+  on the drop (`Group.scene_kind` records the store at load); home groups are runtime only
+  unless 052 attached seeds, as official home `saveGroupToBin` saves nothing; the `ensure_vm`
+  signature and vm tasks wording match the code.
