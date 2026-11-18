@@ -23,10 +23,11 @@ use open_shen_transport::tunnel::{
     FrameFlags, OutboundBatch, TunnelConnector, TunnelError, TunnelTx,
 };
 use open_shen_transport::{Broker, BrokerError, ServerId};
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid};
 use tokio::time::Instant;
 use tracing::debug;
 
+use crate::routing::refuse::Refusal;
 use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
 use crate::throttle::Throttle;
@@ -144,8 +145,8 @@ pub(crate) type StepFuture = Pin<Box<dyn Future<Output = Step> + Send>>;
 
 /// The result of the one broker or tunnel step a session has in flight.
 pub(crate) enum Step {
-    Verified(Result<AccountId, Retcode>),
-    UidFound(Result<Uid, Retcode>),
+    Verified(Result<AccountId, Refusal>),
+    UidFound(Result<Uid, Refusal>),
     LoginAnswered(Result<LoginBeginRsp, BrokerError>),
     /// `None`: refused for good or the broker failed; only the session deadline ends retries.
     TransferAnswered(Option<Grant>),

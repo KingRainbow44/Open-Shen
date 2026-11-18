@@ -58,8 +58,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
-- `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals, failure and unreadable
-  replies to `ACCOUNT_VEIRFY_ERROR`, which broker errors are retried, dbgate's deleted player to
+- `src/routing/refuse.rs`: `Refusal`; sdk's ban to `BLACK_UID` and its other refusals, failure
+  and unreadable replies to `ACCOUNT_VEIRFY_ERROR`, a ban's end time and reason from sdk or dbgate
+  (`ban_end_time`), which broker errors are retried, dbgate's deleted player to
   `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
   reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
@@ -84,13 +85,14 @@ detection, the per-version decode and encode, limits and the operator protocol c
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
     login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
-    from the gate and shows the black-uid prompt; both stay on the title screen. Record the end
-    time and text the black-uid prompt shows (open question 5 in 027).
+    from the gate and shows the black-uid prompt with the ban's end date and reason; both stay on
+    the title screen. Ban it permanently and record what the prompt shows for the `u32::MAX` end
+    (2106-02-07 UTC).
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.
-  - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
-    black-uid prompt.
+  - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client
+    shows the black-uid prompt with the ban's end date and reason.
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on
     the title screen, the gate log shows the sdk request failing about once a second, and after
     about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with
