@@ -62,10 +62,9 @@ teams (050); the play team entity contents (051); home scenes (052).
   `VirtualTransPoint`, `PersonalSceneJumpPoint`, `DungeonEntry`, `DungeonExit`, fields `pos`,
   `rot`, `tran_pos`, `tran_rot`, `tran_scene_id`. Variant and field names assumed from the pack
   shape; reconcile with 017.
-- 031_GAME_LOGIN_SAVE: calls `enter::begin_login_enter(world, player, LoginEnter { kind,
-  first_enter })`. 031 passes its own `LoginKind` and a `bool`; this plan defines
-  `LoginEnterKind` and `FirstEnter` here (a world crate cannot name the game's types), and the game
-  maps them. 031's `LoginKind::Transfer` becomes `begin_arrival`. 031 maps `LoginKind` to
+- 031_GAME_LOGIN_SAVE: calls `enter::begin_login_enter(world, player, LoginEnter { kind })`.
+  031 passes its own `LoginKind`; this plan defines `LoginEnterKind` here (a world crate cannot
+  name the game's types), and the game maps it. 031's `LoginKind::Transfer` becomes `begin_arrival`. 031 maps `LoginKind` to
   `LoginEnter` (reported, see 031).
 - 032_GAME_SEAM: assumed names kept: `enter::can_transfer(&World, Entity)`,
   `enter::begin_transfer(&mut World, Entity, TransferDest, TransferReason)`,
@@ -101,9 +100,9 @@ src/enter/dest.rs       TransferDest, TransferReason, Destination, Resolved, res
 src/enter/transfer.rs   Entering, can_transfer, begin_transfer, begin_login_enter, begin_arrival,
                         jump_in_place, is_entering, in_own_main_world, in_dungeon,
                         set_return_location
-src/enter/notify.rs     player_enter_scene_notify, scene_transaction
+src/enter/notify.rs     player_enter_scene_notify
 src/enter/handlers.rs   the four request handlers
-src/enter/membership.rs ScenePresence, join_scene, leave_scene, leave_world
+src/enter/membership.rs ScenePresence, join_scene, leave_scene, leave_world, take_off_field
 src/enter/burst.rs      scene_init_burst
 src/enter/points.rs     check_point_reach, announce_point_unlock, revive_destination, nearest_point
 src/team/mod.rs         OnField, CurrentAvatar, TeamOverride, allowed_avatars, field_avatars,
@@ -284,9 +283,10 @@ pub fn can_transfer(world: &World, player: Entity) -> Result<(), Retcode>;
 pub fn begin_transfer(world: &mut World, player: Entity, dest: TransferDest,
     reason: TransferReason) -> Result<TransferStart, Retcode>;
 
-pub struct LoginEnter { pub kind: LoginEnterKind, pub first_enter: FirstEnter }
+pub struct LoginEnter { pub kind: LoginEnterKind }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum LoginEnterKind { Fresh, Relogin }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum FirstEnter { Yes, No }
+/// A transfer out of this world is under way; the game removes it if that move fails.
+#[derive(Component, Clone, Copy, Debug)] pub struct LeavingWorld;
 pub fn begin_login_enter(world: &mut World, player: Entity, login: LoginEnter)
     -> Result<EnterToken, Retcode>;
 
@@ -299,7 +299,7 @@ pub fn jump_in_place(world: &mut World, player: Entity) -> Result<Option<EnterTo
 
 pub fn can_change_team(world: &World, player: Entity) -> Result<(), Retcode>;
 pub fn can_change_equip(world: &World, avatar: Entity) -> Result<(), Retcode>;
-/// `Entering` present.
+/// `Entering` or `LeavingWorld` present.
 pub fn is_entering(world: &World, player: Entity) -> bool;
 /// In a scene of the world this player owns, of kind big world.
 pub fn in_own_main_world(world: &World, player: Entity) -> bool;
@@ -313,15 +313,23 @@ pub fn set_return_location(world: &mut World, player: Entity, scene_id: SceneId,
 `begin_transfer`:
 
 1. `can_transfer`.
-2. `resolve`. `OtherWorld`: emit `CrossWorldTransfer { uid, dest, reason }` and return
-   `OtherWorld`; 033 saves, moves and calls `begin_arrival` in the target world.
-3. Insert `Entering { state: Notified, token, .. }` with `Origin::InWorld` from
+2. `resolve`. `OtherWorld`: insert `LeavingWorld`, emit `CrossWorldTransfer { uid, dest,
+   reason }` and return `OtherWorld`; 033 saves, moves and calls `begin_arrival` in the target
+   world, and removes `LeavingWorld` if the move fails. Until then every transfer is
+   `IN_TRANSFER`.
+3. Spawn the destination scene if it is not running (official creates it before the notify,
+   which names its begin time); a refusal answers with the scene error's retcode.
+4. Insert `Entering { state: Notified, token, .. }` with `Origin::InWorld` from
    `ScenePresence` and `PlayerLocation`.
-4. Push `PlayerEnterSceneNotify` to the player.
+5. Push `PlayerEnterSceneNotify` to the player.
 
 `begin_login_enter` and `begin_arrival` skip step 1 (the player is in no scene yet) and use
 `Origin::Login` or `Origin::Arrival`; `begin_login_enter` resolves `Resume`. A player who has
-`Entering` already gets `IN_TRANSFER`.
+`Entering` or `LeavingWorld` already gets `IN_TRANSFER`, except on a relogin: that starts over, as
+official `beginEnterScene` only warns "beginEnterScene with last one not finish". The new `Resume`
+entry is resolved and its scene spawned first; only once it starts does it replace both, and the
+scene the old entry headed for then goes under the `WhileOccupied` rule below. A refused relogin
+keeps the old entry.
 
 `jump_in_place` is official `PlayerSceneComp::jumpInplace`, which 033 calls for the host when the
 first guest arrives and the world turns multiplayer. Without `ScenePresence` it is
@@ -338,12 +346,16 @@ extra check.
 
 `PlayerEnterSceneNotify` fields (`notify.rs`): `scene_id`, `pos`, `prev_scene_id` and `prev_pos`
 (origin `InWorld`), `type`, `enter_reason = reason.code()`, `target_uid = WorldState.owner`,
-`world_level` (owner's `WorldLevel`), `enter_scene_token`, `scene_begin_time = WallClock::now`
-(AstaPS), `scene_transaction`, `scene_tag_id_list = active_scene_tags(dest)`,
-`is_first_login_enter_scene`, `dungeon_id`, `world_type` 1 for big worlds and 64 for homes
-(Grasscutter's values, unverified on 7.2). `scene_transaction` is
-`"{scene_id}-{owner_uid}-{unix_seconds}-{n}"` with `n` a random five-digit number (agent; AstaPS
-and Grasscutter use that shape). 7.2 field masks are applied by the codec, not here.
+`world_level` (owner's `WorldLevel`), `enter_scene_token`, `scene_begin_time` and
+`scene_transaction` from the destination's `SceneStamp` (official `Scene::getBeginTime` and
+`getSceneTransaction`, one pair per scene instance, set when it spawns),
+`scene_tag_id_list = active_scene_tags(dest)`, `is_first_login_enter_scene` (official
+`!old_token`: the player has no previous token since it was loaded, so a fresh login's first
+entry only; `LastEnterToken` is per world task, so the flag also needs `Origin::Login`, as an
+arrival's player keeps its official token across the move), `dungeon_id`, `world_type` 1 for big worlds and 2 for homes (official
+`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `scene_transaction` is
+`"{scene_id}-{owner_uid}-{unix_seconds}-{n}"` with `n` a random five-digit number (official's
+shape; its last part is a counter). 7.2 field masks are applied by the codec, not here.
 
 ### The four handlers (`handlers.rs`)
 
@@ -371,15 +383,18 @@ Each starts with `advance` on the player's `Entering`; an error returns the resp
 
 1. `activate_view(world, player, Some((current_avatar, entering.vision)))` (040): the own avatar
    appears to every active viewer and the player, then the MEET notify.
-2. If the world has other players: `WorldPlayerLocationNotify` and `ScenePlayerLocationNotify`
+2. `SceneAreaWeatherNotify` to the player (official `notifyCurrentWeather`), empty while the
+   player has no weather area (039).
+3. If the world has other players: `WorldPlayerLocationNotify` and `ScenePlayerLocationNotify`
    to the player (AstaPS sends them here).
-3. Emit `SceneEnterDone { uid, scene_id }` (046 sends `GroupSuiteNotify` from it, official
+4. Emit `SceneEnterDone { uid, scene_id }` (046 sends `GroupSuiteNotify` from it, official
    `notifyGroupSuiteToClient` in `Player::enterSceneDone`).
-4. Response.
+5. Response.
 
 `PostEnterSceneReq { enter_scene_token }` to `PostEnterSceneRsp`:
 
-1. Remove `Entering`.
+1. Remove `Entering`, then fit the field to `ActiveTeam` as `sync_scene_team` would, since that
+   skipped the player while the entry ran.
 2. Unless `SameScene::Yes`: emit `EnteredScene { uid, scene_id, kind, owner_uid }`. Always, same
    scene included: emit `TransferFinished { uid, scene_id, reason }`.
 3. A guest pushes `GuestPostEnterSceneNotify { scene_id, uid }` to the owner (official).
@@ -389,50 +404,55 @@ Each starts with `advance` on the player's `Entering`; an error returns the resp
 ### Joining and leaving (`membership.rs`)
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LeaveCause { Transfer, LeaveWorld }
-
 pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, SceneError>;
-pub(crate) fn leave_scene(world: &mut World, player: Entity, cause: LeaveCause,
-    vision: VisionContext);
+pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionContext);
 /// PlayerPhase::Leaving hook.
 pub fn leave_world(world: &mut World, player: Entity);
 ```
 
 `join_scene`:
 
-1. `get_or_spawn_scene(dest.scene_id)`; `ensure_mp_level(scene)`.
-2. Insert `ScenePresence`, `PlayerLocation` at the destination (last valid too), `CurrentArea`
-   cleared; own world: `SavedPresence.cur_scene`, `prev_*` when going from a big world into a
-   non-big-world scene, and `resume_at_prev` cleared on entering a big-world scene.
+1. `get_or_spawn_scene(dest.scene_id)`; `ensure_mp_level(scene)`. Then the fallible part of
+   step 3, so a refused join leaves no team entity, field avatar or reserved weapon id behind and
+   the client can retry `SceneInitFinishReq`.
+2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
+   speed samples, for every entry and transfer), `CurrentArea` cleared; own world:
+   `SavedPresence.cur_scene`, `prev_*` when going from a big world into a non-big-world scene, and
+   `resume_at_prev` cleared on entering a big-world scene.
 3. Scene team: `spawn_team_entity`, then the on-field avatars (team section) get `InScene` with
-   fresh ids, `Transform` at the destination and `OnField`; the current one gets `CurrentAvatar`
-   and `Visibility::Always`, the others `Visibility::Hidden`. Nothing is placed in sight yet. For
-   `SameScene::Yes` the team entity and every avatar's and weapon's `InScene` stay as they are
-   and only `Transform` moves (official `Scene::addAvatarAndWeaponEntity` allocates an id only for
-   an avatar not already in that scene), and 039's speed samples reset.
+   fresh ids, `Transform` at the destination and `OnField`, all `Visibility::Hidden`; the current
+   one gets `CurrentAvatar`. Nothing is shown yet: `activate_view` turns the current avatar `Always`
+   at `EnterSceneDoneReq`. For `SameScene::Yes` the team entity and every avatar's and weapon's
+   `InScene` stay as they are and only `Transform` moves (official `Scene::addAvatarAndWeaponEntity`
+   allocates an id only for an avatar not already in that scene), but the field is still fitted to
+   `ActiveTeam` and the player count: kept avatars keep their ids, new ones get ids, dropped ones
+   leave hidden; `place_player` resets the speed samples.
 4. `set_anchor(world, player, scene, dest.pos)` (040).
 
 `leave_scene`:
 
-1. Despawn from sight, with `vision`, every on-field avatar (disappear to current viewers of the
+1. `reset_view`, so the leaver gets no disappear for its old scene; `DelTeamEntityNotify {
+   scene_id, del_entity_id_list: [team entity] }` to every player of the scene, the leaver
+   included, even when alone (official `delAvatarTeamEntity` and `notifyDelTeamEntity`, which
+   tells the whole scene before `playerLeave` drops the leaver).
+2. Despawn from sight, with `vision`, every on-field avatar (disappear to current viewers of the
    current one), every `PlayerOwned(uid)` entity of the scene, and the team entity; avatars only
-   lose `InScene`, `OnField`, `CurrentAvatar`.
-2. `reset_view`; remove `LoadAnchor` and `ScenePresence`.
+   lose `InScene`, `OnField`, `CurrentAvatar`. Remove `LoadAnchor` and `ScenePresence`.
 3. Own world: write `PlayerLocation` into `OwnedScene.owner_location`.
 4. `refresh_authority` for entities the player held.
-5. `ScenePlayerInfoNotify` and `SyncTeamEntityNotify` to the remaining players of the scene,
-   emit `LeftScene { uid, scene_id }`, and despawn the scene when its lifetime is `WhileOccupied`
-   and nobody is left.
+5. `ScenePlayerInfoNotify` to the remaining players of the scene (official `playerLeave` sends no
+   `SyncTeamEntityNotify`), emit `LeftScene { uid, scene_id }`, and despawn the scene when its
+   lifetime is `WhileOccupied`, nobody is left and no player's `Entering` heads there.
 
-`leave_world` (logout, kick, transfer out): `leave_scene` with `LeaveCause::LeaveWorld` and
-`VISION_REMOVE` if in a scene, drop `Entering`, then (039) `release_peer`; to remaining players
-`WorldPlayerInfoNotify`; their scene teams resize through `sync_scene_team`.
+`leave_world` (logout, kick, transfer out): `leave_scene` with `VISION_REMOVE` if in a scene, drop
+`Entering` and `LeavingWorld` (then the scene it headed for goes under the same rule), then (039)
+`release_peer`; to remaining players `WorldPlayerInfoNotify`; their scene
+teams resize through `sync_scene_team`.
 
 Same-scene transfers (`ENTER_GOTO`: a waypoint in the same map, a revive) run the full four-step
 handshake, as the client shows a loading screen, but the player stays a member of the scene, as
 official: at Ready only the current avatar disappears and the view resets; at InitFinish the
-avatars, their weapons and the team entity keep their ids, and the burst sends rows 11 to 15 only,
+avatars, their weapons and the team entity keep their ids, and the burst sends rows 11 to 14 only,
 because official `Scene::playerEnter` skips `notifySceneAndHostData` and
 `notifyPlayerEnterSceneInfo` when the destination is the current scene and the entry is not a
 relogin; `LeftScene` and `EnteredScene` are not emitted. Official turns a trans-point goto into
@@ -452,25 +472,31 @@ player unless marked:
 | 1 | `ServerTimeNotify` | `WallClock::now` |
 | 2 | `WorldPlayerInfoNotify` | every world player, peer order (`players.rs`) |
 | 3 | `WorldDataNotify` | prop 1 world level, prop 2 multiplayer flag (Grasscutter) |
-| 4 | `PlayerWorldSceneInfoListNotify` | each big-world scene: id, tags, `is_locked` (facts) |
+| 4 | `PlayerWorldSceneInfoListNotify` | big world only: each big-world scene by id, tags, `is_locked` |
 | 5 | `SceneForceUnlockNotify` | forces from the owner's `SceneUnlockFacts`, `is_add = true` |
 | 6 | `HostPlayerNotify` | owner uid, host peer |
 | 7 | `SceneDataNotify` | active scene tags, empty level config names |
 | 8 | `SceneTimeNotify` | scene id, scene clock, paused flag |
-| 9 | `PlayerGameTimeNotify` | game minutes, owner uid, `is_home` |
+| 9 | `PlayerGameTimeNotify` | game minutes, owner uid (official `notifyGameTime`), `is_home` |
 | 10 | `PlayerEnterSceneInfoNotify` | team section |
-| 11 | `SceneAreaWeatherNotify` | `weather_notify` (039) |
-| 12 | `ScenePlayerInfoNotify` | to every player of the scene, new player included |
-| 13 | `SceneTeamUpdateNotify` | to every player of the world |
-| 14 | `SyncTeamEntityNotify` | to every player of the scene |
-| 15 | `SyncScenePlayTeamEntityNotify` | scene id, empty list (scene plays are stub-only, 051) |
+| 11 | `ScenePlayerInfoNotify` | to every player of the scene, new player included |
+| 12 | `SceneTeamUpdateNotify` | to every player of the world |
+| 13 | `SyncTeamEntityNotify` | one per player of the scene, without the receiver's own team |
+| 14 | `SyncScenePlayTeamEntityNotify` | scene id, empty list (scene plays are stub-only, 051) |
 
 Then subscribers of `SceneInitFinished` push theirs, then `SceneInitFinishRsp`. A same-scene
-transfer sends rows 11 to 15 only (above). AstaPS sends two team counter notifies
-(`TeamMoonPhaseChangeNotify`, `TeamHexenzirkelChangeNotify`) between 10 and 11; they count
-player-side avatar facts, so they belong to 057 as `SceneInitFinished` subscribers and arrive
-after 15 (agent; the burst in-game check with a team holding one of those characters confirms
-the client accepts the later slot).
+transfer sends rows 11 to 14 only (above). Row 4 follows official
+`fillPlayerWorldSceneInfoListNotify`: every `SCENE_WORLD` row of the scene table, ascending, locked
+unless it is the world's main scene (official `PlayerWorld::init` unlocks scene 3) or in the
+owner's `SceneUnlockFacts.unlocked_scenes`, tags from `active_scene_tags`. Official `HomeWorld::notifyWorldData` also
+sends row 4 in a home world, with the visitor's own big-world list; that is not built, since the
+home world task needs the visitor's scene unlocks from its big world (033 and 052 seam). `SceneAreaWeatherNotify`, AstaPS's row
+between 10 and 11, goes at `EnterSceneDoneReq` instead, where official `notifyCurrentWeather`
+sends it. The 7.2 `SceneDataNotify` has no scene id field, so AstaPS's `scene_id` is not sent.
+AstaPS sends two team counter notifies (`TeamMoonPhaseChangeNotify`,
+`TeamHexenzirkelChangeNotify`) between 10 and 11; they count player-side avatar facts, so they
+belong to 057 as `SceneInitFinished` subscribers and arrive after 14 (agent; the burst in-game
+check with a team holding one of those characters confirms the client accepts the later slot).
 
 ### Scene team (`team/`)
 
@@ -543,11 +569,18 @@ data: the game seam registers that hook, reading player-core (reconcile with 032
 `PlayerEnterSceneInfoNotify`: `cur_avatar_entity_id`, `enter_scene_token`, `team_enter_info`
 (`team_entity_id` plus `InfoHooks::team_enter`), `mp_level_entity_info` (`entity_id`,
 `authority_peer_id` = host peer), and per on-field avatar `avatar_enter_info` (`avatar_guid`,
-`avatar_entity_id`, `weapon_guid`, `weapon_entity_id`, plus `InfoHooks::avatar_enter`).
+`avatar_entity_id`, `weapon_guid`, `weapon_entity_id`, plus `InfoHooks::avatar_enter`). Every
+ability block (`team_ability_info`, `ability_control_block`, the mp level's `ability_info`,
+`avatar_ability_info`, `weapon_ability_info`) is sent empty, as AstaPS does, until 044's hooks
+fill it.
 
-`SyncTeamEntityNotify { scene_id, team_entity_info_list }`: one entry per player of the scene:
-`team_entity_id`, `authority_peer_id` = its owner's peer, `team_ability_info` copied from the
-same `team_enter` hooks.
+`SyncTeamEntityNotify { scene_id, team_entity_info_list }`, built per receiver (official
+`notifyAllTeamEntity`): one entry per other player of the scene, ascending uid, never the
+receiver's own: `team_entity_id`, `authority_peer_id` = its owner's peer, `team_ability_info`
+copied from the same `team_enter` hooks.
+
+An avatar's appear info carries its weapon under `OnField.weapon_id` when the player side filled
+`AvatarSceneInfo.weapon` (055 and 048's seam).
 
 The team entity (`EntityCategory::Team`, `Visibility::Hidden`, `AuthorityRule::Owner`) is spawned
 per player per scene entry; the mp level entity (`EntityCategory::MpLevel`, `Hidden`,
@@ -581,8 +614,10 @@ pub(crate) fn on_join_world(world: &mut World, player: Entity);   // from 039's 
 /// a distance from server config that is not in the data). Refusals log the distance for tuning.
 pub const POINT_REACH: f32 = 20.0;
 
-/// The point exists in the player's scene, is a SceneTransPoint or VirtualTransPoint, and the
-/// current avatar is within POINT_REACH of its `pos`; POINT_TOO_FAR or NOT_FOUND_CONFIG else.
+/// The point exists, is a SceneTransPoint or VirtualTransPoint, and the current avatar is within
+/// POINT_REACH of its `pos`; POINT_TOO_FAR or NOT_FOUND_CONFIG else. Official
+/// `onUnlockTransPointReq` checks only that distance; `[game.world] strict_point_scene` (off by
+/// default) also requires `ScenePresence.scene_id == scene_id`.
 pub fn check_point_reach(world: &World, player: Entity, scene_id: SceneId, point_id: PointId)
     -> Result<(), Retcode>;
 /// Emits TransPointUnlocked; 032's UnlockTransPointReq transaction calls it after its checks.
@@ -713,12 +748,14 @@ Orderings the client depends on, per receiver:
 ```
 transfer start:   ... PlayerEnterSceneNotify, [caller's Rsp, e.g. SceneTransToPointRsp]
 ready:            [disappear to old viewers], EnterScenePeerNotify, EnterSceneReadyRsp
-init:             burst 1..15 (11..15 in the same scene), [SceneInitFinished subscribers],
+init:             burst 1..14 (11..14 in the same scene), [SceneInitFinished subscribers],
                   SceneInitFinishRsp
-done:             own avatar appear, MEET notify, [locations], [SceneEnterDone subscribers],
-                  EnterSceneDoneRsp
-post:             [EnteredScene subscribers], [GuestPostEnterSceneNotify to owner],
-                  PostEnterSceneRsp
+done:             own avatar appear, MEET notify, SceneAreaWeatherNotify, [locations],
+                  [SceneEnterDone subscribers], EnterSceneDoneRsp
+post:             [team fit after the entry], [EnteredScene subscribers],
+                  [GuestPostEnterSceneNotify to owner], PostEnterSceneRsp
+leave:            DelTeamEntityNotify (whole scene), [disappears],
+                  ScenePlayerInfoNotify (remaining players)
 switch:           disappear (replace), appear (replace), ChangeAvatarRsp
 team change:      SceneTeamUpdateNotify, [disappear (replace), appear (replace)],
                   SetUpAvatarTeamRsp
@@ -758,7 +795,13 @@ Unit tests:
   `reason_codes_match_the_enter_reason_values`.
 - `transfer.rs`: `a_transfer_during_a_transfer_is_in_transfer`,
   `begin_transfer_pushes_player_enter_scene_notify_with_the_new_token`,
-  `a_cross_world_destination_emits_cross_world_transfer_and_inserts_nothing`,
+  `a_cross_world_destination_emits_once_and_holds_off_another_transfer`,
+  `a_relogin_mid_entry_replaces_the_old_entry_and_finishes`,
+  `a_refused_relogin_keeps_the_old_entry`,
+  `only_the_first_entry_of_a_session_is_a_first_login_enter`,
+  `an_arrival_is_not_a_first_login_enter`,
+  `entries_into_one_scene_share_its_begin_time_and_transaction`,
+  `the_enter_notify_names_the_active_tags_of_the_destination`,
   `scene_transaction_has_four_dash_separated_parts`,
   `jump_in_place_reenters_the_current_scene_at_the_current_position`,
   `jump_in_place_uses_host_from_single_to_mp`, `jump_in_place_mid_entry_is_skipped`.
@@ -768,26 +811,37 @@ Unit tests:
   `a_same_scene_ready_disappears_only_the_current_avatar`,
   `every_finished_transfer_emits_transfer_finished`,
   `a_failed_step_answers_with_the_server_token_and_changes_nothing`,
-  `a_guest_post_enter_notifies_the_owner`.
+  `a_guest_post_enter_notifies_the_owner`, `done_sends_the_player_its_weather`.
 - `burst.rs`: `scene_init_burst_returns_the_table_kinds_in_order` (the builder's `Vec` as data;
   whether the client accepts that order is the in-game login check),
-  `a_same_scene_burst_has_only_rows_11_to_15`.
+  `a_same_scene_burst_has_only_the_scene_rows`,
+  `each_scene_player_gets_the_team_entities_of_the_others`,
+  `scene_data_carries_the_active_tags_of_the_scene`.
 - `transfer.rs`: `is_entering_follows_the_entering_component`,
   `set_return_location_is_where_resume_from_a_dungeon_goes`,
   `a_return_location_set_from_a_home_is_where_resume_goes`,
   `a_big_world_entry_clears_the_resume_flag`.
 - `membership.rs`: `leaving_despawns_player_owned_entities_and_the_team_entity`,
   `the_last_player_leaving_a_dungeon_despawns_it`, `leaving_the_world_releases_the_peer`,
-  `leaving_writes_the_owner_location`.
+  `leaving_writes_the_owner_location`, `the_leaving_player_gets_no_disappear_for_its_old_scene`,
+  `a_failed_join_leaves_nothing_behind_and_a_retry_joins_once`,
+  `a_dungeon_stays_while_a_player_is_on_the_way_in`,
+  `a_same_scene_entry_refits_the_field_to_the_player_count`,
+  `a_team_change_late_in_an_entry_lands_once_the_entry_ends`,
+  `leaving_tells_the_others_to_drop_the_team_entity`,
+  `a_player_alone_is_told_to_drop_its_own_team_entity`.
 - `team/mod.rs`: `allowed_avatars_matches_the_official_table`,
   `field_avatars_keeps_the_current_avatar_when_truncating`,
   `switching_sends_replace_disappear_then_appear_with_the_old_id`,
   `a_pure_switch_sends_no_scene_team_update`, `a_member_change_sends_one_scene_team_update`,
   `a_guest_joining_shrinks_the_host_team_to_two`, `weapon_ids_are_allocated_with_avatars`,
-  `a_team_override_replaces_the_field_team`.
+  `a_team_override_replaces_the_field_team`,
+  `a_switch_in_a_room_scene_keeps_the_room_of_the_old_avatar`.
+- `team/notify.rs`: `enter_info_carries_empty_ability_blocks_until_a_hook_fills_them`.
 - `players.rs`: `world_player_info_lists_players_in_peer_order`,
   `scene_player_info_lists_only_that_scene`.
 - `points.rs`: `nearest_point_breaks_ties_by_lower_id`, `check_point_reach_refuses_far_points`,
+  `a_point_of_another_scene_is_refused_only_with_strict_point_scene`,
   `revive_prefers_the_scene_override`, `revive_uses_the_nearest_unlocked_trans_point`,
   `a_drowned_team_revives_at_its_last_valid_position`,
   `a_last_valid_position_at_the_current_position_falls_through`,
@@ -813,9 +867,14 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate
     of the old avatar stays behind (ids kept, short burst).
+  - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
+    afterwards (the empty `SceneAreaWeatherNotify` at done).
+- `area.rs`:
+  - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
+    not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
 - `burst.rs`:
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
-    character; the team counter shows on the party bar (the two counter notifies after row 15).
+    character; the team counter shows on the party bar (the two counter notifies after row 14).
 - `dest.rs`:
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
@@ -835,6 +894,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards
     (`jump_in_place`).
+  - [ ] **In-game:** close the client during a waypoint's loading screen and log in again; the
+    loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `avatar_route.rs`:
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
     travels along the path with its effect and ends at the last point, and a co-op partner sees
@@ -892,29 +953,31 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Tasks
 
-- [ ] `enter/state.rs`: transition and token tests, then the types and `advance`.
-- [ ] `enter/dest.rs`: resolution and enter type tests on fixture points and layouts, then
+- [x] `enter/state.rs`: transition and token tests, then the types and `advance`.
+- [x] `enter/dest.rs`: resolution and enter type tests on fixture points and layouts, then
   `resolve`, `enter_type`, reason codes.
-- [ ] `enter/transfer.rs` and `notify.rs`: tests, then `Entering`, `can_transfer`,
+- [x] `enter/transfer.rs` and `notify.rs`: tests, then `Entering`, `can_transfer`,
   `begin_transfer`, `begin_login_enter`, `begin_arrival`, `jump_in_place`, the notify builder.
-- [ ] `team/entities.rs` and `team/mod.rs`: `allowed_avatars` and `field_avatars` tests, then
+- [x] `team/entities.rs` and `team/mod.rs`: `allowed_avatars` and `field_avatars` tests, then
   team and mp level entities, on-field markers.
-- [ ] `enter/membership.rs`: join and leave tests, then implementation; wire 039's `Spawned` and
+- [x] `enter/membership.rs`: join and leave tests, then implementation; wire 039's `Spawned` and
   `Leaving` hooks.
-- [ ] `players.rs` and `team/notify.rs`: builder tests, then builders.
-- [ ] `enter/burst.rs` and `enter/handlers.rs`: the burst kinds test and state tests red, then the
+- [x] `players.rs` and `team/notify.rs`: builder tests, then builders.
+- [x] `enter/burst.rs` and `enter/handlers.rs`: the burst kinds test and state tests red, then the
   four handlers.
-- [ ] `team/mod.rs` `sync_scene_team`: switch and resize tests, then the react system.
-- [ ] `enter/points.rs`: tests, then reach check, unlock announcement, revive destination.
+- [x] `team/mod.rs` `sync_scene_team`: switch and member change tests, then the react system.
+- [ ] `team/mod.rs`: co-op resize tests, then the player count trigger and `on_join_world`.
+- [x] `enter/points.rs`: tests, then reach check and unlock announcement.
+- [ ] `enter/points.rs`: revive tests, then `revive_destination` and its types.
 - [ ] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
   cap and the start time (it reads the player's round trip time) from
   `internalMoveAvatarByPointArray`, and the route building from `PlatformRoute::initByPointArray`.
   Tell 053 the function (M5).
-- [ ] Tell 031, 032 and 033 the final names (`LoginEnter`, `TransferDest`, `CrossWorldTransfer`,
+- [x] Tell 031, 032 and 033 the final names (`LoginEnter`, `TransferDest`, `CrossWorldTransfer`,
   `begin_arrival`, `TransferFinished`, `is_entering`, `in_own_main_world`, `in_dungeon`) in their
   plans' progress logs: 031 maps `LoginKind` to `LoginEnter`, 033 subscribes to
   `CrossWorldTransfer` and calls `begin_arrival`.
-- [ ] Record the in-game items in `INDEX.md`; full gate. M1 needs every task except co-op
+- [x] Record the in-game items in `INDEX.md`; full gate. M1 needs every task except co-op
   resizing and revive.
 
 ## Open questions
@@ -929,3 +992,47 @@ None.
   here; without it a bounds drag-back is skipped. The speed check already ignores moves without
   `ScenePresence` and restarts its samples on the first move in another scene. The burst rows for
   scene tags and weather wait for the 017 rows (`feat/resources-player-rows`).
+- [11-18-2026] (04:00:54) M1 slice built on `feat/world-scene-enter`: the token state machine,
+  destinations and enter types, `begin_transfer`, `begin_login_enter`, `begin_arrival`,
+  `jump_in_place`, the guards and `set_return_location`, `PlayerEnterSceneNotify`, the four
+  handlers, join and leave with 039's `place_player` on every entry and transfer, `leave_world` on
+  `PlayerPhase::Leaving`, the init burst, the scene team (on-field avatars with weapon ids, team and
+  mp level entities, switches and member changes in `sync_scene_team`), the world and scene player
+  lists, the trans point reach check and unlock event, and the events in `events.rs`. Scene kinds
+  come from the 017 `SceneRow` type. Not built: burst rows 4 and 11 and the scene tag lists, which
+  need 039's `active_scene_tags`, `SceneUnlockFacts` writer and `weather_notify` (041 runs without
+  them, so they stay 039's); the co-op resize trigger on a player count change and `on_join_world`
+  (co-op resizing, not M1); `TeamOverride` (050); `revive_destination` and its types (revive, not
+  M1); `avatar_route.rs` (M5). Choices: `LeaveCause` dropped, since no step differed by it; a
+  `SceneInitFinishReq` whose join fails answers with that error and leaves the state at ready;
+  `Resume` from another player's world is `FAIL`; an other-world destination names the player as the
+  owner both ways; a player with `Entering` is skipped by `sync_scene_team` (032 refuses team
+  changes mid-transfer); weapon ids are reserved with the avatar and released when it leaves the
+  field. Report: 039's 10 s `PlayerGameTimeNotify` carries the receiver's uid where official and
+  this burst carry the owner's. The in-game checks are on the crate `INDEX.md`, except the two
+  revive checks and the point array one, whose code is not built.
+- [11-18-2026] (12:13:57) Review fixes on `feat/world-scene-enter`: a refused join is undone
+  (team entity, field avatars, weapon ids) so a retry joins once; the field is fitted to the team
+  and player count on every entry, a same-scene one included, and again at `PostEnterSceneReq`;
+  a relogin replaces an unfinished entry; `LeavingWorld` holds off transfers while one leaves the
+  world; the destination scene spawns at transfer start and carries one `SceneStamp` (begin time,
+  transaction) per instance; a `WhileOccupied` scene stays while a player heads there;
+  `is_first_login_enter_scene` follows official `!old_token`, so `FirstEnter` is gone;
+  `SyncTeamEntityNotify` is per receiver without its own team, and leaving sends
+  `DelTeamEntityNotify` instead; empty ability blocks; the field weapon id in appear info; home
+  `world_type` 2; the trans point check requires the player's scene; burst row 4 and the tags in
+  row 7 and `PlayerEnterSceneNotify` are built (039's `active_scene_tags` and the scene list,
+  built here), and the weather moved to `EnterSceneDoneReq` (empty until 039's `PlayerWeather`);
+  040's sight group members, rooms, view reset and eye fixes. Rejected with official evidence: a
+  `jump_in_place` mid-entry stays skipped (official `jumpInplace` only logs), and client
+  `is_force_set` and the silent locked `setGameTime` stay. The 7.2 `SceneDataNotify` has no scene
+  id field. New in-game checks: weather after login, the scene list lock, relogin mid-loading.
+- [11-18-2026] (12:31:40) Second review round on `feat/world-scene-enter`, official 3.4 checked:
+  a relogin replaces the old entry only once the new one starts (a refusal keeps it) and then
+  despawns the scene the old entry headed for if unused; `is_first_login_enter_scene` also needs
+  `Origin::Login`, so arrivals send false; every `isDefaultValid` scene tag is on, cond or not
+  (official `isSceneTagValid`); `DelTeamEntityNotify` on leave goes to the whole scene, the leaver
+  included; the trans point scene check is behind `strict_point_scene`, off by default, as official
+  checks only the distance. Skipped: row 4 in a home world (official sends the visitor's own list;
+  needs its big world's unlocks, 033 and 052). Report to 022 and 030: map `[game.world]
+  strict_point_scene` to `WorldSceneConfig.strict_point_scene`.

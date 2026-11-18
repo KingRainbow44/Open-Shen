@@ -1300,6 +1300,12 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   whoever first reads them (034); a rebind refused for a ban leaves the old session, which only a
   lost ban notify could have left online. Tests as listed under `login/driver.rs` and
   `login/account.rs`; in-game checks recorded unticked in `login/INDEX.md`, none run.
+- [11-18-2026] (04:00:54) From 041 (world-scene enter): call
+  `open_shen_world_scene::enter::begin_login_enter(world, player, LoginEnter { kind, first_enter })`
+  with `LoginEnterKind::{Fresh, Relogin}` and `FirstEnter::{Yes, No}` mapped from `LoginKind`;
+  `LoginKind::Transfer` becomes `begin_arrival(world, player, Arrival { dest, reason })`. The
+  login needs `SceneLayouts` for scene 3 (a fresh account resumes at its born point) and an
+  `ActiveTeam` on the player before `EnterSceneReadyReq`.
 - [11-18-2026] (04:30:05) 054 review: step 1 no longer answers `FAIL` for a player who already has an
   avatar, which left `REPEAT_SET_PLAYER_BORN_DATA` unreachable; such a player reaches step 2, whose
   first check answers 116 as official `onSetPlayerBornDataReq` does, and step 2 lists the checks
@@ -1318,3 +1324,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   among the fail-open cases, and
   `a_second_login_of_a_uid_asks_sdk_while_the_first_holds_the_uid_lock` now answers the first
   login's sdk request and holds its commit, so the first owns the uid lock.
+- [11-18-2026] (12:13:57) From 041 (world-scene enter): `LoginEnter` is now `{ kind }` only;
+  `FirstEnter` is gone, since `is_first_login_enter_scene` follows official `!old_token` (the
+  first entry since the player was loaded). A `LoginEnterKind::Relogin` replaces an unfinished
+  entry instead of answering `IN_TRANSFER`, so a rebind mid-loading starts a new handshake.

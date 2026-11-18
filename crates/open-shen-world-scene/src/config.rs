@@ -5,6 +5,8 @@ use open_shen_ecs::prelude::*;
 pub struct WorldSceneConfig {
     /// Stricter than the official table check.
     pub area_polygon_check: bool,
+    /// Stricter than official, which checks only the distance to a trans point.
+    pub strict_point_scene: bool,
     pub speed_check: SpeedCheckConfig,
 }
 

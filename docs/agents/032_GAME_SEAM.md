@@ -1148,6 +1148,17 @@ None.
   `WorldFullKick` to a kick; executors for `lock_game_time`, `lock_weather`, the quest scene
   ranges and the tag ops, and 054's `PauseChanged` to `set_paused`. The `SceneUnlockFacts` writer
   waits for the 017 rows.
+- [11-18-2026] (04:00:54) From 041 (world-scene enter): final names are `enter::can_transfer`,
+  `begin_transfer(world, player, TransferDest, TransferReason) -> Result<TransferStart, Retcode>`,
+  `can_change_team`, `can_change_equip`, `check_point_reach`, `announce_point_unlock`, and events
+  `EnteredScene`, `LeftScene`, `TransferFinished`, `TransPointUnlocked`, `CrossWorldTransfer`,
+  `SceneInitFinished`, `SceneEnterDone`, `AvatarSwitched`, `SceneTeamChanged` in `events`. The
+  four enter-scene handlers and `leave_world` on `PlayerPhase::Leaving` are registered by the
+  crate. Preset `aoi::VisionTable::from_rows` from the vision overlay once 017 and 018 add it;
+  without it no ranged entity is ever seen.
+- [11-18-2026] (04:02:58) From 039 (world-scene time): `time::set_game_time` now returns `()` and
+  does nothing while the game time is locked; `force_set_game_time` ignores the lock (official
+  `setGameTime` and `forceSetGameTime`).
 - [11-18-2026] (04:09:03) Phase 1 on `feat/game-seam`: every crossing whose two sides are on main.
   Built: `open-shen-world-scene` and `open-shen-player-core` as workspace dependencies of the game
   crate; `seam/mod.rs` (`PLUGIN` `game-seam`, which adds both core plugins before its own rows),
@@ -1209,6 +1220,10 @@ None.
   `stock_registry`, and 022's `game` feature should pull world-scene and player-core.
   `a_route_for_a_player_outside_this_world_does_nothing` is written for the two kick routes. The
   `PauseChanged` in-game check now names 054's `PlayerSetPauseReq` as its prerequisite.
+- [11-18-2026] (12:13:57) From 041 (world-scene enter): any login needs `SceneLayouts`, not only
+  the bounds check: a fresh account resumes at scene 3's born point, and without that scene's
+  layout `begin_login_enter` answers `NOT_FOUND_CONFIG`. `begin_transfer` now spawns the
+  destination scene and can answer its scene error's retcode.
 - [11-18-2026] (12:20:45) Second review fixes on `feat/game-seam`: shutdown waits for the audit
   `POST`s in flight for at most `save_drain_timeout_ms`, tested by
   `the_audit_drain_gives_up_at_the_save_drain_deadline` in `lib.rs`; a logged transport or born

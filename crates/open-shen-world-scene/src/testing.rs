@@ -6,33 +6,70 @@ use open_shen_ecs::persist::{WorldRole, restore_player, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    CombatInvocationsNotify, CombatInvokeEntry, EntityMoveInfo, ForwardType, MotionInfo,
-    MotionState, SceneAvatarInfo, VisionType, combat_invoke_entry::CombatData,
+    CombatInvocationsNotify, CombatInvokeEntry, EnterSceneDoneReq, EnterSceneReadyReq,
+    EntityMoveInfo, ForwardType, MotionInfo, MotionState, PostEnterSceneReq, SceneAvatarInfo,
+    SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    ConstValueRow, ConstValues, ItemTables, ResourcePack, SceneRow, SceneTables, Table,
+    ConstValueRow, ConstValues, ItemTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
+    SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
 };
-use open_shen_types::{AvatarId, ClientSeq, EntityCategory, Guid, SceneId, Uid, UnixMillis, Vec3};
+use open_shen_types::{
+    AvatarId, ClientSeq, EntityCategory, Guid, PointId, SceneId, SceneType, Uid, UnixMillis, Vec2,
+    Vec3,
+};
 
+use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
 use crate::authority::AuthorityRule;
 use crate::enter::ScenePresence;
+use crate::enter::handlers::{
+    on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
+};
+use crate::enter::membership::reserve_weapon_ids;
+use crate::enter::{
+    Arrival, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
+    begin_arrival, begin_login_enter, begin_transfer,
+};
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
-    GameHourPassed, GameTimeChanged, LeftQuestSceneRange, SpeedKick, WorldFullKick,
+    AvatarSwitched, CrossWorldTransfer, EnteredScene, GameHourPassed, GameTimeChanged,
+    LeftQuestSceneRange, LeftScene, SceneEnterDone, SceneInitFinished, SceneTeamChanged, SpeedKick,
+    TransPointUnlocked, TransferFinished, WorldFullKick,
 };
-use crate::ids::InScene;
+use crate::ids::{InScene, SceneTagId};
 use crate::kind::SceneKind;
 use crate::movement::place_player;
-use crate::scene::{SceneRoot, get_or_spawn_scene_of_kind};
+use crate::scene::{SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
+use crate::team::{CurrentAvatar, OnField};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+pub(crate) const ROOM: SceneId = SceneId(2001);
+pub(crate) const HOME: SceneId = SceneId(2002);
+pub(crate) const WAYPOINT: PointId = PointId(10);
+pub(crate) const JUMP_POINT: PointId = PointId(11);
+pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
+pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
+pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
+pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
+
+/// Scene 3's layout in tests: a 2 km square around the origin.
+pub(crate) fn layout() -> SceneLayout {
+    SceneLayout {
+        begin: Vec2::new(-1000.0, -1000.0),
+        size: Vec2::new(2000.0, 2000.0),
+        born_pos: Vec3::new(1.0, 2.0, 3.0),
+        born_rot: Vec3::new(0.0, 180.0, 0.0),
+        die_y: -500.0,
+    }
+}
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 pub(crate) struct Harness {
     pub world: World,
     pub owner: Uid,
     registry: Arc<Registry>,
+    tick: Schedule,
     react: Schedule,
     unread: Vec<Outbound>,
 }
@@ -56,22 +93,79 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<LeftQuestSceneRange>);
         r.on_event(record::<SpeedKick>);
         r.on_event(record::<WorldFullKick>);
+        r.on_event(record::<CrossWorldTransfer>);
+        r.on_event(record::<EnteredScene>);
+        r.on_event(record::<LeftScene>);
+        r.on_event(record::<SceneInitFinished>);
+        r.on_event(record::<SceneEnterDone>);
+        r.on_event(record::<TransferFinished>);
+        r.on_event(record::<TransPointUnlocked>);
+        r.on_event(record::<AvatarSwitched>);
+        r.on_event(record::<SceneTeamChanged>);
     },
 };
 
-// The scene rows gain fields on another branch; the updates keep these literals compiling.
-#[allow(clippy::needless_update)]
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let scenes = [SceneId(3), DUNGEON]
-        .map(|id| SceneRow {
-            id,
-            ..SceneRow::default()
-        })
-        .into_iter()
-        .collect();
+    let scenes = [
+        (SceneId(3), SceneType::World),
+        (LOCKED_WORLD, SceneType::World),
+        (DUNGEON, SceneType::Dungeon),
+        (ROOM, SceneType::Room),
+        (HOME, SceneType::HomeWorld),
+    ]
+    .map(|(id, scene_type)| SceneRow {
+        id,
+        scene_type,
+        ..SceneRow::default()
+    })
+    .into_iter()
+    .collect();
+    let waypoint = ScenePoint {
+        kind: ScenePointKind::SceneTransPoint,
+        pos: Vec3::new(95.0, 200.0, 300.0),
+        tran_pos: Vec3::new(100.0, 200.0, 300.0),
+        tran_rot: Vec3::new(0.0, 90.0, 0.0),
+        ..ScenePoint::default()
+    };
+    let jump = ScenePoint {
+        kind: ScenePointKind::PersonalSceneJumpPoint,
+        pos: Vec3::new(10.0, 0.0, 10.0),
+        tran_pos: Vec3::new(5.0, 6.0, 7.0),
+        tran_scene_id: DUNGEON,
+        ..ScenePoint::default()
+    };
+    let points = ScenePoints {
+        points: [(WAYPOINT, waypoint), (JUMP_POINT, jump)].into(),
+    };
+    let tag = |id, scene_id, is_default_valid, cond: &str| SceneTagRow {
+        id,
+        scene_id,
+        is_default_valid,
+        cond: [cond]
+            .into_iter()
+            .filter(|cond| !cond.is_empty())
+            .map(|cond_type| SceneTagCond {
+                cond_type: cond_type.to_owned(),
+                ..SceneTagCond::default()
+            })
+            .collect(),
+    };
+    let tags = vec![
+        tag(DEFAULT_TAG.0, SceneId(3), true, ""),
+        tag(
+            COND_TAG.0,
+            SceneId(3),
+            true,
+            "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN",
+        ),
+        tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
+        tag(201, LOCKED_WORLD, true, ""),
+    ];
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        points: [(SceneId(3), points)].into(),
+        scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         ..SceneTables::default()
     });
     let speed = ConstValueRow {
@@ -93,7 +187,7 @@ fn registry() -> Arc<Registry> {
     Arc::new(registrar.finish().unwrap())
 }
 
-fn new_world(registry: &Arc<Registry>) -> (World, Schedule) {
+fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
     let init = WorldInit {
         owner: OWNER,
         kind: WorldKind::Big,
@@ -101,18 +195,19 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
-    let parts = registry.new_world(&init, &|_| {});
-    (parts.world, parts.react)
+    let parts = registry.new_world(&init, &|world| world.insert_resource(seed_table()));
+    (parts.world, parts.tick, parts.react)
 }
 
 /// A big world owned by `OWNER`, restored from an empty save.
 pub(crate) fn harness() -> Harness {
     let registry = registry();
-    let (world, react) = new_world(&registry);
+    let (world, tick, react) = new_world(&registry);
     let mut harness = Harness {
         world,
         owner: OWNER,
         registry,
+        tick,
         react,
         unread: Vec::new(),
     };
@@ -167,6 +262,7 @@ impl Harness {
         self.world.resource::<PlayerIndex>().get(uid).unwrap()
     }
 
+    /// Scene membership with an active view, as after `EnterSceneDoneReq`.
     pub fn join(&mut self, player: Entity, scene: Entity) {
         let root = *self.world.get::<SceneRoot>(scene).unwrap();
         self.world.entity_mut(player).insert(ScenePresence {
@@ -174,6 +270,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+        activate_view(&mut self.world, player, None);
     }
 
     /// The player's only and current avatar, on the field in `scene` at `pos`.
@@ -199,17 +296,164 @@ impl Harness {
             current: avatar,
         });
         place_player(&mut self.world, player, scene, pos, Vec3::ZERO);
-        self.spawn(
+        let avatar = self.spawn(
             Some(avatar),
             scene,
             EntityCategory::Avatar,
             pos,
+            Visibility::Always,
             AuthorityRule::Owner(uid),
-        )
+        );
+        let weapon_id = reserve_weapon_ids(&mut self.world, scene, 1).unwrap()[0];
+        self.world
+            .entity_mut(avatar)
+            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        activate_view(&mut self.world, player, None);
+        avatar
     }
 
+    pub fn set_layout(&mut self, scene_id: SceneId, layout: SceneLayout) {
+        let mut layouts = (*self.world.resource::<SceneLayouts>().0).clone();
+        layouts.insert(scene_id, layout);
+        self.world.insert_resource(SceneLayouts(Arc::new(layouts)));
+    }
+
+    /// An avatar of `uid` with guid index `n`, not on any team yet.
+    pub fn team_avatar(&mut self, uid: Uid, n: u32) -> Entity {
+        let player = self.player(uid);
+        let guid = Guid::new(uid, n);
+        let avatar = spawn_object(&mut self.world, player, guid).unwrap();
+        let info = SceneAvatarInfo {
+            uid: uid.0,
+            avatar_id: 10000000 + n,
+            guid: guid.0,
+            ..SceneAvatarInfo::default()
+        };
+        self.world.entity_mut(avatar).insert((
+            Avatar {
+                avatar_id: AvatarId(10000000 + n),
+            },
+            AvatarSceneInfo(info),
+        ));
+        avatar
+    }
+
+    /// Two avatars, the first current.
+    pub fn give_team(&mut self, uid: Uid) -> Vec<Entity> {
+        let avatars = vec![self.team_avatar(uid, 1), self.team_avatar(uid, 2)];
+        let player = self.player(uid);
+        self.world.entity_mut(player).insert(ActiveTeam {
+            avatars: avatars.clone(),
+            current: avatars[0],
+        });
+        avatars
+    }
+
+    pub fn ctx(&self, uid: Uid) -> HandlerCtx {
+        HandlerCtx {
+            uid,
+            player: self.player(uid),
+            client_seq: ClientSeq(1),
+        }
+    }
+
+    fn token(&self, uid: Uid) -> u32 {
+        let player = self.player(uid);
+        self.world
+            .get::<crate::enter::Entering>(player)
+            .map_or(0, |entering| entering.token.0)
+    }
+
+    /// Ready and init finish of the transfer in progress.
+    pub fn ready_and_init(&mut self, uid: Uid) {
+        let ctx = self.ctx(uid);
+        let token = self.token(uid);
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        assert_eq!(
+            on_enter_scene_ready(&mut self.world, &ctx, ready).retcode,
+            0
+        );
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        assert_eq!(on_scene_init_finish(&mut self.world, &ctx, init).retcode, 0);
+        self.settle();
+    }
+
+    /// Done and post of the transfer in progress.
+    pub fn done_and_post(&mut self, uid: Uid) {
+        let ctx = self.ctx(uid);
+        let token = self.token(uid);
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+        assert_eq!(on_enter_scene_done(&mut self.world, &ctx, done).retcode, 0);
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+        assert_eq!(on_post_enter_scene(&mut self.world, &ctx, post).retcode, 0);
+        self.settle();
+    }
+
+    /// Logs `uid` in at scene 3's born point with a two-avatar team, up to init finish.
+    pub fn login_until_init(&mut self, uid: Uid) -> Entity {
+        self.set_layout(SceneId(3), layout());
+        self.give_team(uid);
+        let player = self.player(uid);
+        let login = LoginEnter {
+            kind: LoginEnterKind::Fresh,
+        };
+        begin_login_enter(&mut self.world, player, login).unwrap();
+        self.ready_and_init(uid);
+        player
+    }
+
+    /// A guest arriving at scene 3's born point with a two-avatar team, up to init finish.
+    pub fn arrive_until_init(&mut self, uid: Uid) -> Entity {
+        self.set_layout(SceneId(3), layout());
+        self.give_team(uid);
+        let player = self.player(uid);
+        let arrival = Arrival {
+            dest: TransferDest::Born {
+                scene_id: SceneId(3),
+            },
+            reason: TransferReason::TeamJoin,
+        };
+        begin_arrival(&mut self.world, player, arrival).unwrap();
+        self.ready_and_init(uid);
+        player
+    }
+
+    pub fn initialized_owner(&mut self) -> Entity {
+        self.login_until_init(self.owner)
+    }
+
+    /// The owner logged in through the whole handshake.
+    pub fn entered_owner(&mut self) -> Entity {
+        let owner = self.initialized_owner();
+        self.done_and_post(self.owner);
+        owner
+    }
+
+    /// A full four-step transfer of an entered player.
+    pub fn transfer(&mut self, player: Entity, dest: TransferDest, reason: TransferReason) {
+        let uid = self.world.get::<PlayerUid>(player).unwrap().0;
+        let started = begin_transfer(&mut self.world, player, dest, reason).unwrap();
+        assert!(matches!(started, TransferStart::Started(_)));
+        self.ready_and_init(uid);
+        self.done_and_post(uid);
+    }
+
+    /// Seen within the normal vision range.
     pub fn spawn_in(&mut self, scene: Entity, category: EntityCategory, pos: Vec3) -> Entity {
-        self.spawn(None, scene, category, pos, AuthorityRule::Host)
+        let range = Visibility::Range(VisionLevel::Normal);
+        self.spawn(None, scene, category, pos, range, AuthorityRule::Host)
     }
 
     fn spawn(
@@ -218,6 +462,7 @@ impl Harness {
         scene: Entity,
         category: EntityCategory,
         pos: Vec3,
+        visibility: Visibility,
         authority: AuthorityRule,
     ) -> Entity {
         let spec = SpawnSpec {
@@ -227,6 +472,7 @@ impl Harness {
                 pos,
                 rot: Vec3::ZERO,
             },
+            visibility,
             authority,
             id: SpawnId::Allocate,
         };
@@ -289,6 +535,16 @@ impl Harness {
             .collect()
     }
 
+    /// Drops everything pushed so far, read or not.
+    pub fn clear_sent(&mut self) {
+        self.world.resource_mut::<Outbox>().take();
+        self.unread.clear();
+    }
+
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+    }
+
     pub fn settle(&mut self) {
         let routes = self.registry.routes();
         settle(
@@ -313,7 +569,7 @@ impl Harness {
     }
 
     pub fn restore(&self, uid: Uid, envelope: &SaveEnvelope) -> Restored {
-        let (mut world, _) = new_world(&self.registry);
+        let (mut world, _, _) = new_world(&self.registry);
         let player = restore_player(
             &mut world,
             self.registry.persist(),

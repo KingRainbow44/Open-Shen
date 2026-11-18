@@ -44,6 +44,11 @@ impl EntityIdAlloc {
         self.reserved.remove(&index);
     }
 
+    #[cfg(test)]
+    pub(crate) fn reserved_len(&self) -> usize {
+        self.reserved.len()
+    }
+
     pub(crate) fn allocate_unless(
         &mut self,
         category: EntityCategory,

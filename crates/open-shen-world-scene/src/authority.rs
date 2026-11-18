@@ -148,6 +148,7 @@ mod tests {
     use open_shen_types::{EntityCategory, Vec3};
 
     use super::*;
+    use crate::aoi::{Visibility, VisionLevel};
     use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
     use crate::ids::InScene;
     use crate::peer::release_peer;
@@ -161,6 +162,7 @@ mod tests {
                 pos,
                 rot: Vec3::ZERO,
             },
+            visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
@@ -252,6 +254,7 @@ mod tests {
             scene,
             category: EntityCategory::Gadget,
             transform: Transform::default(),
+            visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Owner(Uid(20)),
             id: SpawnId::Allocate,
         };

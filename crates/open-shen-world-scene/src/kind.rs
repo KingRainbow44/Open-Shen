@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{SceneId, SceneType};
 
+use crate::aoi::SightMode;
 use crate::error::SceneError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,6 +41,14 @@ impl SceneKind {
         }
     }
 
+    /// Official `RoomScene` adds room sight; dungeons use the grid like the big world.
+    pub const fn sight(self) -> SightMode {
+        match self {
+            Self::Room | Self::HomeRoom => SightMode::Room,
+            Self::BigWorld | Self::Dungeon | Self::HomeWorld => SightMode::Grid,
+        }
+    }
+
     pub const fn lifetime(self) -> SceneLifetime {
         match self {
             Self::BigWorld | Self::HomeWorld | Self::HomeRoom => SceneLifetime::WithWorld,
@@ -64,6 +73,15 @@ pub struct SceneHome;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn room_scenes_use_room_sight_and_dungeons_use_the_grid() {
+        assert_eq!(SceneKind::Room.sight(), SightMode::Room);
+        assert_eq!(SceneKind::HomeRoom.sight(), SightMode::Room);
+        assert_eq!(SceneKind::Dungeon.sight(), SightMode::Grid);
+        assert_eq!(SceneKind::BigWorld.sight(), SightMode::Grid);
+        assert_eq!(SceneKind::HomeWorld.sight(), SightMode::Grid);
+    }
 
     #[test]
     fn scene_types_map_to_kinds_and_unknown_types_are_unsupported() {

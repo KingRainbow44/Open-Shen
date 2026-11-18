@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::ENTITY_MAX_INDEX;
-use open_shen_types::{PeerId, SceneId, Uid, Vec2, Vec3};
+use open_shen_types::{PeerId, SceneId, Uid, UnixMillis, Vec2, Vec3};
 
+use crate::aoi::{SceneSight, Visibility, VisionTable};
 use crate::authority::Authority;
 use crate::enter::ScenePresence;
 use crate::error::SceneError;
@@ -21,6 +22,18 @@ pub struct SceneRoot {
     pub id: SceneId,
     pub kind: SceneKind,
     pub owner: Uid,
+}
+
+/// `"{scene_id}-{owner_uid}-{unix_seconds}-{n}"`, `n` a random five-digit number.
+fn scene_transaction(scene_id: SceneId, owner: Uid, unix_seconds: u64, n: u32) -> String {
+    format!("{}-{}-{unix_seconds}-{n}", scene_id.0, owner.0)
+}
+
+/// Official `Scene::begin_time_ms_` and `scene_transaction_`: one pair per scene instance.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SceneStamp {
+    pub begin: UnixMillis,
+    pub transaction: String,
 }
 
 #[derive(Resource, Default, Debug)]
@@ -75,6 +88,18 @@ pub fn get_or_spawn_scene_of_kind(
     }
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
+    let origin = world
+        .resource::<SceneLayouts>()
+        .0
+        .get(&scene_id)
+        .map(|layout| layout.begin)
+        .unwrap_or_default();
+    let sight = SceneSight::new(kind.sight(), origin, world.get_resource::<VisionTable>());
+    let n = 10_000 + world.resource_mut::<WorldRng>().next_u32() % 90_000;
+    let stamp = SceneStamp {
+        begin: now,
+        transaction: scene_transaction(scene_id, owner, now.0 / 1000, n),
+    };
     let mut spawned = world.spawn((
         SceneRoot {
             id: scene_id,
@@ -83,6 +108,8 @@ pub fn get_or_spawn_scene_of_kind(
         },
         PausableClock::new(0, now),
         EntityIdAlloc::new(ENTITY_MAX_INDEX),
+        sight,
+        stamp,
     ));
     match kind {
         SceneKind::BigWorld => spawned.insert(SceneBigWorld),
@@ -111,7 +138,9 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
         .collect();
     for (entity, avatar) in members {
         if avatar {
-            world.entity_mut(entity).remove::<(InScene, Authority)>();
+            world
+                .entity_mut(entity)
+                .remove::<(InScene, Authority, Visibility)>();
         } else {
             world.despawn(entity);
         }

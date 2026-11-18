@@ -1,21 +1,30 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeGameTimeReq, ChangeGameTimeRsp, CombatInvocationsNotify, CombatTypeArgument,
+    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
+    EntityMoveRoomNotify, PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq,
+    SceneInitFinishRsp,
 };
 use open_shen_types::SceneId;
 use tracing::warn;
 
+use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
 use crate::authority::refresh_authority;
 use crate::config::WorldSceneConfig;
+use crate::enter::handlers::{
+    on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
+};
+use crate::enter::leave_world;
 use crate::events::WorldFullKick;
 use crate::ids::EntityIndex;
 use crate::info::{InfoHooks, sync_avatar_look};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
 use crate::location::{LOCATION_PERIOD, broadcast_locations};
 use crate::movement::{MoveSpeedLimits, on_entity_move, on_force_set_pos, on_sync_transform};
-use crate::peer::{Peers, assign_peer, release_peer};
+use crate::peer::{Peers, assign_peer};
 use crate::persist;
 use crate::scene::{SceneIndex, SceneLayouts};
+use crate::team::sync_scene_team;
 use crate::time::{self, TIME_SYNC_PERIOD, on_change_game_time, sync_game_time};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
@@ -31,15 +40,24 @@ const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
 fn build(r: &mut Registrar) {
     r.init_world(init);
     r.tick(|schedule| {
-        schedule.add_systems(refresh_authority.in_set(Phase::World));
+        schedule.add_systems(
+            (update_sight, refresh_authority)
+                .chain()
+                .in_set(Phase::World),
+        );
     });
     r.react(|schedule| {
-        schedule.add_systems(sync_avatar_look.in_set(Phase::World));
+        schedule.add_systems((sync_scene_team, sync_avatar_look).in_set(Phase::World));
     });
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
+    r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
+    r.on_request::<EnterSceneReadyReq, EnterSceneReadyRsp>(on_enter_scene_ready);
+    r.on_request::<SceneInitFinishReq, SceneInitFinishRsp>(on_scene_init_finish);
+    r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);
+    r.on_request::<PostEnterSceneReq, PostEnterSceneRsp>(on_post_enter_scene);
     r.on_player(PlayerPhase::Spawned, on_spawned);
-    r.on_player(PlayerPhase::Leaving, on_leaving);
+    r.on_player(PlayerPhase::Leaving, leave_world);
     r.persist(persist::PRESENCE);
     r.persist(persist::OWNED_WORLD);
 }
@@ -59,6 +77,11 @@ fn init(world: &mut World, init: &WorldInit) {
     world.init_resource::<EntityIndex>();
     world.init_resource::<Peers>();
     world.init_resource::<InfoHooks>();
+    world.init_resource::<ViewHooks>();
+    world.init_resource::<AoiStats>();
+    if world.get_resource::<VisionTable>().is_none() {
+        warn!("no vision table was preset, ranged entities are never seen in this world");
+    }
     world.init_resource::<SceneLayouts>();
     world.init_resource::<WorldSceneConfig>();
 
@@ -102,8 +125,4 @@ fn on_spawned(world: &mut World, player: Entity) {
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
         time::restore_game_clock(world);
     }
-}
-
-fn on_leaving(world: &mut World, player: Entity) {
-    release_peer(world, player);
 }

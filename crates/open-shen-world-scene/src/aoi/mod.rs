@@ -1,15 +1,22 @@
-//! Sight; until the grid lands, every player in a scene sees everything in it.
+//! Sight: vision levels, the per-scene grid or room index, player views and load anchors.
 
-use open_shen_ecs::prelude::*;
-use open_shen_types::Uid;
+mod anchor;
+mod batch;
+mod cell;
+mod sight;
+mod system;
+mod view;
+mod vision;
 
-use crate::ids::InScene;
-use crate::scene::players_in_scene;
+pub use anchor::{LoadAnchor, set_anchor};
+pub use batch::{ViewChangeFn, ViewHooks};
+pub use cell::{Cell, CellRect, cell_of};
+pub use sight::{Eye, Placement, SceneSight, SightMode, Slot};
+pub use system::{AoiStats, activate_view, reset_view, set_visibility, update_sight, viewers_of};
+pub use view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
+pub use vision::{ActiveParentQuests, AoiError, Visibility, VisionLevel, VisionSpec, VisionTable};
 
-/// Players viewing `entity`, in peer order; other players' avatars are always among them.
-pub fn viewers_of(world: &World, entity: Entity) -> Vec<Uid> {
-    world
-        .get::<InScene>(entity)
-        .map(|in_scene| players_in_scene(world, in_scene.scene))
-        .unwrap_or_default()
-}
+pub(crate) use system::{on_entity_move_room, place_spawned, remove_despawned};
+
+#[cfg(test)]
+pub(crate) use vision::tests::seed_table;
