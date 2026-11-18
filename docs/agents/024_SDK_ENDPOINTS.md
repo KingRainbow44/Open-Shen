@@ -116,7 +116,7 @@ in-game check below. All of them arrive at our one origin.
 src/open-shen-sdk/src/http/
   mod.rs          SdkState, router, prefixed, request logging, unknown path log
   envelope.rs     Api<T>, ApiRetcode, PassportRetcode
-  headers.rs      ClientHeaders extractor
+  headers.rs      DeviceId extractor
   passport.rs     ma-passport login, verify, getConfig
   shield.rs       shield login, verify, loadConfig
   granter.rs      combo granter login, beforeVerify, getConfig, compareProtocolVersion
@@ -164,7 +164,8 @@ pub(crate) fn prefixed(path: &str) -> [String; 2];
   strings are never logged (they carry tokens).
 - Fallback: 404 with an empty body, and `info!("unhandled {method} {path}")` for every unknown
   request, so the in-game sweep can read the list of paths we miss straight from the log (the
-  build task's ruling; no first-seen set).
+  build task's ruling; no first-seen set). A known path called with a method it is not
+  registered for goes the same way (`method_not_allowed_fallback`), not axum's silent 405.
 
 ### Envelope (`envelope.rs`)
 
@@ -180,8 +181,9 @@ impl<T: Serialize> Api<T> {
     pub fn ok(data: T) -> Self;            // retcode 0, message "OK"
 }
 impl Api<()> {
-    pub fn fail(code: ApiRetcode) -> Self; // data null, message from ApiRetcode::message
+    pub fn fail(retcode: i32, message: impl Into<Cow<'static, str>>) -> Self;   // data null
 }
+// ApiRetcode::fail(self) and PassportRetcode::fail(self) -> Api<()>, message from ::message
 
 /// Shield, granter and device groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -497,8 +499,10 @@ pub(crate) fn read_reply(body: &[u8]) -> Option<String>;
 - The reply's `X-Rl` (requests left) and `X-Ttl` (seconds to the window reset) headers are
   honoured: `X-Rl: 0` or an HTTP 429 sets `paused_until = now + X-Ttl`, and every lookup until
   then answers `None` without a call (Starlight's `IpApiGeoIpLookup` rule).
-- Successful answers are cached per address for `cache_secs`; when the map is full, expired
-  entries are dropped first, then the oldest.
+- Answers are cached per address for `cache_secs`, misses included (a `fail` status, a timeout,
+  an unreachable endpoint), so one address costs one call per window; a miss that came with the
+  rate-limit pause is not cached. When the map is full, expired entries are dropped first, then
+  the oldest.
 - `enabled = false` answers `None` always; the fallbacks then apply.
 - Failures log at `debug!`, a pause at `info!` once per pause. The lookup never fails a login.
 
@@ -525,10 +529,10 @@ own key strings use, `<RSAKeyValue><Exponent>..</Exponent><Modulus>..</Modulus><
 (Exponent first, no whitespace) with standard base64 of the trimmed big-endian exponent and
 modulus, byte for byte what 077 embeds. `checkSignKey` is the key the client verifies dispatch
 signatures with and encrypts `client_rand_key` to, as an SPKI PEM (`-----BEGIN PUBLIC KEY-----`,
-64-column base64, `\n` line ends). When sdk has no password key (`SdkState.key` is `None`, 023's
-`password_transport = "rsa_or_plain"`), `sdkKey` is omitted and `useSdkRsa` is `false`, so the
-patch leaves the client's SDK key as it is; otherwise `useSdkRsa` is `true` (agent; Starlight sets
-it from its own skip-RSA switch).
+64-column base64, `\n` line ends). When sdk has no password key (023's
+`password_transport = "rsa_or_plain"`, so `SdkState::load` gets `None`), `sdkKey` is omitted and
+`useSdkRsa` is `false`, so the patch leaves the client's SDK key as it is; otherwise `useSdkRsa` is
+`true` (agent; Starlight sets it from its own skip-RSA switch).
 
 ```rust
 /// Pure; pinned by golden tests against the committed keys.
@@ -770,50 +774,67 @@ None.
 Pure functions are unit tests in their files; the handler tests call `router(state)` with
 `tower::ServiceExt::oneshot`, in-memory SQLite and the test RSA key from 023, in
 `tests/http.rs`, and the login sequence runs end to end over TCP on the all-in-one's merged
-listener (`src/open-shen/src/all_in_one/edge.rs`). Planned names, as built:
+listener (`src/open-shen/src/all_in_one/edge.rs`,
+`the_client_login_sequence_runs_over_http_on_the_merged_listener`). Names as built:
 
 - `envelope.rs`: `ok_envelope_serialises_retcode_message_and_data`,
-  `fail_envelope_serialises_data_as_null`.
+  `fail_envelope_serialises_data_as_null`, `account_errors_map_to_each_groups_codes`,
+  `a_ban_answer_carries_the_end_and_the_reason`, `a_throttled_answer_names_the_minutes_left`.
+- `headers.rs`: `a_device_id_is_1_to_128_url_safe_bytes`, `the_device_id_is_read_from_its_header`.
 - `mod.rs`: `prefixed_yields_the_global_and_bare_forms`,
-  `an_unknown_path_answers_404_and_is_warned_about_once`.
+  `the_country_falls_back_to_the_account_then_the_config`,
+  `mask_keeps_the_first_and_last_character`.
 - `stubs.rs`: `every_stub_body_is_valid_json_after_placeholder_replacement`,
-  `load_config_reflects_the_registration_switch`, `an_override_file_replaces_its_stub`,
-  `an_override_that_is_not_json_fails_to_load`, `an_override_missing_a_placeholder_fails_to_load`,
-  `an_override_file_matching_no_stub_is_ignored`.
+  `no_two_stubs_share_a_name`, `load_config_reflects_the_registration_switch`,
+  `an_override_file_replaces_its_stub`, `an_override_that_is_not_json_fails_to_load`,
+  `an_override_missing_a_placeholder_fails_to_load`,
+  `an_override_file_matching_no_stub_is_ignored`, `a_missing_static_dir_fails_to_load`.
 - `geoip.rs`: `local_and_private_addresses_are_local`, `read_reply_takes_the_country_code`,
-  `a_failed_status_reads_as_none`, `a_zero_x_rl_pauses_lookups_for_x_ttl_seconds` (local stub
-  server), `a_cached_answer_makes_no_second_call`,
-  `the_country_falls_back_to_the_account_then_the_config`.
+  `a_failed_status_reads_as_none`, and against a local ip-api stand-in
+  `a_zero_x_rl_pauses_lookups_for_x_ttl_seconds`, `a_cached_answer_makes_no_second_call`,
+  `a_failed_answer_is_cached_too`, `local_addresses_and_a_disabled_lookup_make_no_call`,
+  `an_unreachable_endpoint_reads_as_none`.
 - `announce.rs`: `board_time_formats_at_the_configured_offset` (golden strings),
   `the_board_lists_only_entries_live_now_grouped_by_kind`,
   `entries_with_another_lang_are_left_out`, `a_banner_file_name_becomes_an_asset_url`,
   `the_content_body_carries_the_content_file`, `a_duplicate_id_fails_to_load`,
+  `a_content_file_without_a_static_dir_fails_to_load`,
   `the_asset_route_refuses_dot_dot_and_unknown_extensions`.
-- `passport.rs`: `get_config_fills_the_country_code_per_request`.
-- `passport.rs`: `passport_login_with_encrypted_credentials_returns_a_session_token`,
+- `device.rs`: `get_fp_echoes_a_sent_fingerprint`, `get_fp_makes_13_hex_when_none_is_sent`.
+- `patch.rs`: `patch_config_carries_both_keys_and_use_sdk_rsa`,
+  `rsa_key_xml_matches_the_golden_string`, `check_sign_key_is_the_spki_pem_of_the_server_key`,
+  `check_sign_key_matches_the_committed_server_key` (golden PEM of `resources/keys/server.der`,
+  so replacing the committed key, which 077's build embeds, fails a test),
+  `patch_config_omits_the_password_key_when_none_is_loaded`.
+- `tests/http.rs`, routing and stubs: `an_unknown_path_answers_404_with_an_empty_body`,
+  `a_known_path_with_an_unregistered_method_answers_404`,
+  `every_stub_answers_json_under_each_prefix`,
+  `granter_get_config_answers_booleans_where_the_client_parses_them`,
+  `get_config_fills_the_country_code_per_request`,
+  `a_login_body_over_1_mib_is_rejected_before_the_handler`,
+  `a_body_that_is_not_json_answers_the_groups_parameter_error`,
+  `the_patch_config_route_answers_404_without_a_server_key`,
+  `server_time_and_mi18n_versions_answer`, `an_empty_board_answers_without_entries`.
+- `tests/http.rs`, ma-passport: `passport_login_with_encrypted_credentials_returns_a_session_token`,
   `passport_login_with_a_wrong_password_answers_3208`,
   `passport_login_with_undecryptable_fields_answers_minus_10`,
-  `verify_stoken_with_an_expired_token_answers_relogin_required`,
+  `passport_login_for_a_deleted_account_answers_3203`,
+  `passport_login_without_a_device_header_answers_parameter_error`,
   `verify_stoken_answers_both_token_and_tokens`,
+  `verify_stoken_with_an_unknown_token_answers_relogin_required`,
+  `verify_stoken_with_an_expired_token_answers_relogin_required`,
   `verify_stoken_with_a_mid_that_is_not_an_account_id_resolves_by_the_token`.
-- `shield.rs`: `shield_login_sends_both_id_and_uid`,
+- `tests/http.rs`, shield: `shield_login_sends_both_id_and_uid`,
   `shield_login_without_a_device_header_answers_network_at_risk`,
-  `shield_verify_accepts_a_live_session_token`.
-- `passport.rs` and `shield.rs`: `a_throttled_login_answers_with_the_retry_message`.
-- `granter.rs`: `granter_login_returns_a_combo_token_for_a_matching_session`,
+  `shield_verify_accepts_a_live_session_token`, `a_throttled_login_answers_with_the_retry_message`,
+  `shield_login_for_a_banned_account_answers_minus_201`, `a_login_stores_the_resolved_country`.
+- `tests/http.rs`, granter: `granter_login_returns_a_combo_token_for_a_matching_session`,
   `granter_login_with_a_session_of_another_account_answers_3201`,
   `granter_login_with_data_that_is_not_json_answers_parameter_error`,
   `granter_login_for_a_guest_answers_fail`,
   `granter_login_for_a_banned_account_answers_minus_201_with_the_reason`.
-- `passport.rs` and `shield.rs` also: `passport_login_for_a_deleted_account_answers_3203`,
-  `shield_login_for_a_banned_account_answers_minus_201`.
-- `patch.rs`: `patch_config_carries_both_keys_and_use_sdk_rsa`,
-  `rsa_key_xml_matches_the_golden_string`, `check_sign_key_is_the_spki_pem_of_the_server_key`,
-  `patch_config_omits_the_password_key_when_none_is_loaded`,
-  `patch_config_public_keys_match_the_committed_private_keys` (loads `resources/keys` and checks
-  each public half against its private key).
-- `device.rs`: `get_fp_echoes_a_sent_fingerprint`, `get_fp_makes_13_hex_when_none_is_sent`.
-- `gacha.rs`: `history_since_subtracts_the_configured_days`, `history_since_is_zero_for_zero_days`,
+- `gacha.rs` (planned, not built): `history_since_subtracts_the_configured_days`,
+  `history_since_is_zero_for_zero_days`,
   `an_invalid_authkey_renders_the_expired_page_without_a_dbgate_request`,
   `the_page_asks_the_authkey_regions_dbgate_with_the_uid_and_since` (fake dbgate on the
   in-process broker), `a_missing_dbgate_answers_503`,
@@ -822,13 +843,12 @@ listener (`src/open-shen/src/all_in_one/edge.rs`). Planned names, as built:
   `an_unknown_item_id_keeps_the_id`, `page_lang_maps_the_client_codes_and_defaults_to_english`,
   `the_details_page_lists_up_items_and_the_pool_by_rarity`,
   `the_details_page_without_a_pack_says_unavailable`.
-- Body limits: `a_login_body_over_1_mib_is_rejected_before_the_handler`.
 
 In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/http/mod.rs` and the handler
 files:
 
 - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for 5
-  minutes and log out; collect every `unhandled` warn line and every logged path. Record the list
+  minutes and log out; collect every `unhandled` info line and every logged path. Record the list
   in this plan's progress notes, and turn each path the client retries or blocks on into a stub.
 - [ ] **In-game:** log in with username and password; the client passes the account screen and
   reaches the server select or door screen without an error dialog.
@@ -905,8 +925,8 @@ files:
 - [x] `geoip.rs`: `is_local` and `read_reply` tests, then the stub-server tests, then `GeoIp`.
 - [x] `announce.rs`: `board_time` golden tests and board tests first, then the routes.
 - [x] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
-- [ ] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 029's
-  `R.dbgate.gacha.list`).
+- [ ] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 063,
+  the build task's ruling; `R.dbgate.gacha.list` is already on main).
 - [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
 - [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
@@ -914,7 +934,7 @@ files:
 - [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
   update the table above from its result.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -939,13 +959,18 @@ files:
   needs, `WeaponRow.rank_level` is this plan's to add (its own task); only `NameIndex::name` is
   still waited on from 017.
 - [11-18-2026] (14:15:54) Built everything but the wish pages (`gacha.rs`, the two pages,
-  `WeaponRow.rank_level`, `item_label`, `pack_path`), which wait for 063 and 029's
-  `R.dbgate.gacha.list`. The 7.2 client stopped at the title screen on 404s from granter
-  `getConfig` and `compareProtocolVersion`; both are stubs now, served on the standalone sdk and
-  on the all-in-one's merged listener beside dispatch. Changes from the design, all recorded
+  `WeaponRow.rank_level`, `item_label`, `pack_path`), which wait for 063 (the build task's
+  ruling) and 017's `NameIndex::name`; `R.dbgate.gacha.list` is already on main. The 7.2
+  client stopped at the title screen on 404s from granter `getConfig` and
+  `compareProtocolVersion`; both are stubs now, served on the standalone sdk and on the
+  all-in-one's merged listener beside dispatch. Changes from the design, all recorded
   above: unknown paths log at `info!` every time (the build task's ruling), `ClientHeaders`
   became `DeviceId` alone, stubs are named files holding the whole body, the patch config
   answers 404 without a server key instead of failing start, the log sinks need no larger body
   limit, shield sends both `safe_moblie_required` and `safe_mobile_required`, and
   `AccountError::Banned` now carries the reason (023's type) so the ban answer can name it. The
   endpoint sweep and every in-game check are recorded in `src/open-shen-sdk/INDEX.md`, not run.
+- [11-18-2026] (15:55:18) Review fixes: a known path called with a method it is not registered for
+  now logs `unhandled` and answers 404 like an unknown path, GeoIP caches misses per address,
+  ping2 sends `msg: null` as hk4e-api does, and new tests pin the committed server key's PEM, an
+  expired stoken and the country a login stores. The Tests list now carries the names as built.
