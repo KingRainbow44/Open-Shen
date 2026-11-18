@@ -99,7 +99,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             warn!("player {} could not leave, retrying once: {source}", uid.0);
             let retried = cx.registry.extract_player(cx.world, uid);
             if retried.is_err() {
-                cx.env().saves.report_lost(AggregateKey::Player(uid));
+                let key = AggregateKey::Player(uid);
+                cx.env().saves.report_lost(key, versions.player);
             }
             retried
         }
