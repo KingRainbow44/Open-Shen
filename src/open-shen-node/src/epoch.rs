@@ -49,7 +49,7 @@ impl EpochClock {
         }
     }
 
-    /// Sticks at `u64::MAX` instead of wrapping, since a game can re-announce any epoch.
+    /// Sticks at `u64::MAX` instead of wrapping; re-announces can still walk the clock up there.
     pub fn issue(&mut self) -> u64 {
         let epoch = self.next;
         self.next = self.next.saturating_add(1);
