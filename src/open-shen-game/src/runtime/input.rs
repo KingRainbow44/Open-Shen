@@ -69,7 +69,7 @@ impl WorldCx<'_> {
     /// Closes the player's session on its gate and detaches it; the player stays in the world.
     pub fn kick(&mut self, uid: Uid, reason: CloseReason) {
         if let Some(session) = self.sessions.remove(&uid) {
-            self.env.sessions.kick(session.key, reason);
+            self.env.sessions.kick_session(&session, reason);
         }
     }
 
