@@ -12,7 +12,7 @@ use open_shen_world_group::{
 };
 use tracing::debug;
 
-use super::status;
+use super::{bad, status};
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
@@ -174,13 +174,6 @@ fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
         cx.frame.group_id
     );
     Ok(0)
-}
-
-fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: error.to_string(),
-    }
 }
 
 /// Official finds the group by id alone (0 is no group) and wants a positive delay.
