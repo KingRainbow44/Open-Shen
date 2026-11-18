@@ -97,6 +97,7 @@ auto_pass_hours = 72
 utc_offset_minutes = 0
 
 [game.player.bag]
+legendary_key_limit = 3
 
 [game.shop]
 

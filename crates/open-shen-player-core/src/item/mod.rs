@@ -22,7 +22,7 @@ pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
     grant_or_mail, room_for,
 };
-pub use limits::{BagLimits, Limit};
+pub use limits::{BagLimits, LegendaryKeyLimit, Limit};
 pub use notify::{item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
@@ -122,6 +122,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
 
 /// The world preset inserts the configured limits first; the pack's constants fill a bare world.
 fn init_world(world: &mut World, _: &WorldInit) {
+    world.init_resource::<LegendaryKeyLimit>();
     if world.contains_resource::<BagLimits>() {
         return;
     }

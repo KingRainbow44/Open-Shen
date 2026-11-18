@@ -29,8 +29,9 @@ The game server: world tasks, login and save, offline operations.
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `stock_registry`.
-- `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]` and `[game.daily]` as world
-  resources, `SceneLayouts`, `VisionTable`), `vision_table` from the pack's vision overlay
+- `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]`, `[game.daily]` and
+  `[game.player.bag] legendary_key_limit` as world resources,
+  `SceneLayouts`, `VisionTable`), `vision_table` from the pack's vision overlay
   (`VisionError` for an unknown level name), `scene_layouts` from the pack's scene meta scripts
   (any broken one refuses the start), `require_main_scene` (no scene 3 layout refuses it too).
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and

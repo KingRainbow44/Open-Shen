@@ -17,6 +17,7 @@ paying, bag limits, the store notifies and the items save part.
   `StoreItemChangeNotify` goes out at once. Adventure exp goes to 054's `add_exp`, and its
   overflow transform is granted in the same grant. A full store refused by either check sends
   `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
+  The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not.
   - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
     by 1000 and the pickup popup lists it as converted.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
@@ -37,10 +38,10 @@ paying, bag limits, the store notifies and the items save part.
     limit and open a chest that drops a weapon; the client shows its full bag notice and nothing
     from the chest is picked up.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
-  constants and the pack weight, with the 7.2 values as defaults.
+  constants and the pack weight, with the 7.2 values as defaults; `LegendaryKeyLimit`, default 3.
 - `mod.rs`: `register`, the burst rank, `ItemClass`, `AppliedVirtual`, `classify`,
-  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits`
-  world default.
+  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` and
+  `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto`, `notify_all` (`StoreWeightLimitNotify` from `BagLimits`,
   `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the `flush_store` react
   system (`StoreItemChangeNotify`, then one `ItemAddHintNotify` per grant, overflow transform

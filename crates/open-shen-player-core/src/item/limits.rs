@@ -35,6 +35,16 @@ impl Default for BagLimits {
     }
 }
 
+/// Official `getLegendaryKeyLimit`; the 7.2 client has no such constant, so it is a setting.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LegendaryKeyLimit(pub u32);
+
+impl Default for LegendaryKeyLimit {
+    fn default() -> Self {
+        Self(3)
+    }
+}
+
 const MATERIAL_LIMIT: &str = "CONST_VALUE_MATERIAL_ITEM_LIMIT";
 const WEAPON_LIMIT: &str = "CONST_VALUE_WEAPON_ITEM_LIMIT";
 const RELIQUARY_LIMIT: &str = "CONST_VALUE_RELIQUARY_ITEM_LIMIT";

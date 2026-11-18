@@ -6,7 +6,7 @@ use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
-use super::limits::weapon_count;
+use super::limits::{LegendaryKeyLimit, weapon_count};
 use super::notify::{BagCheck, queue_change, queue_hint, send_exceed_limit, send_store_change};
 use super::stacks::{ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify};
@@ -130,7 +130,7 @@ pub fn check_grant(
         match classify(&data, item) {
             None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => return Err(Retcode::FAIL),
             Some(ItemClass::Currency(currency))
-                if overflowed || count > currency_room(world, player, currency) =>
+                if overflowed || count > check_room(world, player, currency) =>
             {
                 return Err(currency.exceed_limit());
             }
@@ -202,7 +202,7 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     match classify(&data, item) {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
-        Some(ItemClass::Currency(currency)) => currency_room(world, player, currency),
+        Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
         Some(ItemClass::Applied(_)) => u32::MAX,
         Some(ItemClass::Weapon) => weapon_room(world, player),
     }
@@ -235,6 +235,17 @@ fn currency_room(world: &World, player: Entity, currency: Currency) -> u32 {
         _ => u32::MAX,
     };
     cap.saturating_sub(count(world, player, currency.item_id()))
+}
+
+/// The checks' cap; `grant` adds Legendary Key past its limit, as official `addLegendaryKey` does.
+fn check_room(world: &World, player: Entity, currency: Currency) -> u32 {
+    match currency {
+        Currency::LegendaryKey => {
+            let limit = world.resource::<LegendaryKeyLimit>().0;
+            limit.saturating_sub(count(world, player, currency.item_id()))
+        }
+        _ => currency_room(world, player, currency),
+    }
 }
 
 fn weapon_room(world: &World, player: Entity) -> u32 {
@@ -454,7 +465,7 @@ mod tests {
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, UID};
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
-    use crate::item::{BagLimits, Currency, Limit, Weapon, count};
+    use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Weapon, count};
 
     const MORA: ItemId = ItemId(202);
     const PRIMOGEM: ItemId = ItemId(201);
@@ -462,6 +473,7 @@ mod tests {
     const INVOKATION_EXP: ItemId = ItemId(146);
     const ADVENTURE_EXP: ItemId = ItemId(102);
     const HOME_EXP: ItemId = ItemId(121);
+    const LEGENDARY_KEY: ItemId = ItemId(107);
     /// A material, which classifies as `None` until the material rows exist.
     const UNCLASSIFIED: ItemId = ItemId(104_013);
 
@@ -986,6 +998,38 @@ mod tests {
         let batch = items(&[(DULL_BLADE, 1)]);
         assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         assert!(exceed_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn check_grant_refuses_legendary_keys_past_the_configured_limit() {
+        let mut harness = Harness::spawned();
+        assert_eq!(
+            *harness.world.resource::<LegendaryKeyLimit>(),
+            LegendaryKeyLimit(3)
+        );
+        give(&mut harness, &[(LEGENDARY_KEY, 2)]);
+        let player = harness.player;
+        assert_eq!(strict(&mut harness, &items(&[(LEGENDARY_KEY, 1)])), Ok(()));
+        assert_eq!(
+            strict(&mut harness, &items(&[(LEGENDARY_KEY, 2)])),
+            Err(Retcode::LEGENDARY_KEY_EXCEED_LIMIT)
+        );
+        assert_eq!(room_for(&harness.world, player, LEGENDARY_KEY), 1);
+
+        harness.world.insert_resource(LegendaryKeyLimit(5));
+        assert_eq!(room_for(&harness.world, player, LEGENDARY_KEY), 3);
+        assert_eq!(strict(&mut harness, &items(&[(LEGENDARY_KEY, 3)])), Ok(()));
+    }
+
+    #[test]
+    fn grant_adds_legendary_keys_past_the_limit() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(LEGENDARY_KEY, 5)]);
+        assert_eq!(report.obtained[0].count, 5);
+        assert!(report.lost.is_empty());
+        let player = harness.player;
+        assert_eq!(count(&harness.world, player, LEGENDARY_KEY), 5);
+        assert_eq!(room_for(&harness.world, player, LEGENDARY_KEY), 0);
     }
 
     #[test]

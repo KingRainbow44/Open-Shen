@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::World;
 use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::item::LegendaryKeyLimit;
 use open_shen_resources::{SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
@@ -27,6 +28,7 @@ pub struct WorldPreset {
     audit: AuditRules,
     daily: DailyRules,
     callout: AuditCallout,
+    legendary_keys: LegendaryKeyLimit,
 }
 
 impl WorldPreset {
@@ -46,6 +48,7 @@ impl WorldPreset {
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
             callout: AuditCallout::from_section(&game.audit),
+            legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
         }
     }
 
@@ -59,6 +62,7 @@ impl WorldPreset {
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
         world.insert_resource(self.callout.clone());
+        world.insert_resource(self.legendary_keys);
     }
 }
 
@@ -258,6 +262,15 @@ mod tests {
         let daily = resource::<DailyRules>(&preset);
         assert_eq!((daily.reset_hour, daily.utc_offset_minutes), (4, 480));
         assert_eq!(resource::<VisionTable>(&preset), seed_table());
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_legendary_key_limit() {
+        let game = sections("[player.bag]\nlegendary_key_limit = 6\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        assert_eq!(resource::<LegendaryKeyLimit>(&preset), LegendaryKeyLimit(6));
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<LegendaryKeyLimit>(&unset), LegendaryKeyLimit(3));
     }
 
     #[test]
