@@ -104,8 +104,8 @@ walk; an account ban kicks online sessions.
 - `041_WORLD_SCENE_ENTER`: `enter::begin_login_enter(world, player, LoginEnter { kind:
   LoginEnterKind, first_enter: FirstEnter })`, `enter::begin_arrival(world, player, Arrival)`.
 - `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`, the home
-  worlds' `HomeClaim`s for the re-announce and the unload of the homes it loses (blocked on 033's
-  open questions 1 and 2).
+  worlds' `HomeClaim`s for the re-announce (033's struct, sent as 028's `AnnouncedHomeBody`) and
+  the unload of the homes it loses (blocked on 033's open questions 1 and 2).
 - `064_FEATURE_SHOP`: `BattlePassAllDataNotify` at rank 3000.
 - 056 `avatar::count(world, player) -> usize`; intent `player_core::intent::RequestSave { uid }`.
 - `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
@@ -739,7 +739,7 @@ and are not sent.
 | attempt fails before commit, or the session closes first | `R.node.login.abort` |
 | player leaves into save-wait | `PlayerStatusNotify` `SaveWait` |
 | entry fully acknowledged, load failure after commit, foreign write | `PlayerStatusNotify` `Offline` |
-| `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session), cache (`SaveWait`) and every home world's `HomeClaim` (033) |
+| `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session), cache (`SaveWait`) and every home world's `HomeClaim` (033's struct, not 028's enum) as an `AnnouncedHomeBody { owner_uid: owner, home_epoch: epoch }` |
 
 Status updates publish immediately, one `PlayerStatus` each; batching per second is left until
 login bursts show it matters (agent).
@@ -1078,7 +1078,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
 - [ ] `save/cadence.rs` and `RequestSave`; `login/account.rs` and kicks.
 - [ ] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
-  `HomeClaim`s and the `ReannounceRsp` handling (kicks, `conflicting_homes` to 033).
+  `HomeClaim`s as `AnnouncedHomeBody`s and the `ReannounceRsp` handling (kicks,
+  `conflicting_homes` to 033).
 - [ ] `login/born.rs`: born and audit tests, then the handler.
 - [ ] `login/ping.rs`: ping tests, then the handler, the timeout check on the cadence timer and
   the three ping checks behind `ping_checks`; port the security channel check from the official
@@ -1110,4 +1111,5 @@ None.
   lists an entry whose epoch it refused (more than 2^32 above its clock) as a conflict, which this
   plan handles like a lost one.
 - [11-17-2026] (23:53:49) Follow-up: `conflicting_homes` goes to 033, whose unload of those homes
-  is blocked on its open questions 1 and 2, so the hand-off only picks the home for now.
+  is blocked on its open questions 1 and 2, so the hand-off only picks the home for now. 033's
+  `HomeClaim` (a game struct, not 028's enum) is sent as 028's `AnnouncedHomeBody`.

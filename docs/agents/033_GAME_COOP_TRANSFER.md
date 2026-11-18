@@ -525,7 +525,9 @@ restore_home(...))` (052), and insert
 checked in `Home::onTimer` against `HomeWorld::getLastHasPlayerTime`), its
 `Stopping` step snapshots the home, submits the save, and after the acknowledgement publishes
 `R.node.home.release(owner, epoch)`. Node re-announce includes every `HomeClaim` (028), sent by
-031 with its players.
+031 with its players as `AnnouncedHomeBody { owner_uid: owner, home_epoch: epoch }`; `version`
+stays here. This `HomeClaim` is the game's struct, not 028's `HomeClaim` enum (the claim
+outcome).
 
 A home node gave to another game after a node restart is unloaded here (028, human): node
 publishes `DropHomeNotify { owner_uid, home_epoch }` on `R.game.{id}.home.drop` when another
@@ -840,3 +842,5 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [11-17-2026] (22:14:11) Review fix: the dropped home's save and its occupants are now open
   questions 1 and 2; the unload and its two tests are blocked by them, and only the matching
   that picks the home is a buildable task.
+- [11-17-2026] (23:53:49) Follow-up: the re-announce sends this plan's `HomeClaim` struct as
+  028's `AnnouncedHomeBody { owner_uid, home_epoch }`; it is not 028's `HomeClaim` enum.
