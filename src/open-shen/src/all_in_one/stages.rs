@@ -94,7 +94,8 @@ impl StageRunner {
         }
     }
 
-    async fn first_failure(&mut self) -> (ServiceKind, String) {
+    /// The first server to end before its token; it no longer counts in `wait`'s outcome.
+    pub(super) async fn first_failure(&mut self) -> (ServiceKind, String) {
         loop {
             let (kind, joined) = poll_fn(|cx| {
                 for slot in self.slots.values_mut() {

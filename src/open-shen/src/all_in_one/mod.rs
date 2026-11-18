@@ -81,6 +81,13 @@ struct LoadedServer {
     config: ServerConfig,
 }
 
+/// Why the stages stopped starting; the server's own failure was logged as it ended.
+#[derive(Debug, PartialEq, Eq)]
+enum StartError {
+    Silent(ServiceKind),
+    Ended { kind: ServiceKind, error: String },
+}
+
 type ServerFuture = Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>;
 
 /// A server about to spawn; its `identity`'s ping gates the next stage.
@@ -191,9 +198,9 @@ async fn start(explicit: Option<&Path>) -> Exit {
         .into_iter()
         .map(|server| starting(server, &bus, &common.broker))
         .collect();
-    let ready = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
+    let started = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
     let teardown = shutdown.child_token();
-    if !ready {
+    if started.is_err() {
         teardown.cancel();
     }
     let timeout = Duration::from_millis(common.server.shutdown_timeout_ms);
@@ -202,7 +209,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
         metrics.abort();
     }
     match outcome {
-        RunOutcome::Clean if ready => Exit::Clean,
+        RunOutcome::Clean if started.is_ok() => Exit::Clean,
         _ => Exit::Failed,
     }
 }
@@ -327,14 +334,14 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
     })
 }
 
-/// Starts each stage once the one before answers its pings; false when a server stays silent.
+/// Starts each stage once the one before answers its pings; a signal starts no further stage.
 async fn start_stages(
     runner: &mut StageRunner,
     bus: &InProcessBus,
     broker: &BrokerConfig,
     servers: Vec<Starting>,
     shutdown: &CancellationToken,
-) -> bool {
+) -> Result<(), StartError> {
     let mut servers = servers.into_iter().peekable();
     while let Some(first) = servers.next() {
         let stage = first.stage;
@@ -351,7 +358,10 @@ async fn start_stages(
         }
         for identity in identities {
             let answered = tokio::select! {
-                () = shutdown.cancelled() => return true,
+                () = shutdown.cancelled() => return Ok(()),
+                (kind, error) = runner.first_failure() => {
+                    return Err(StartError::Ended { kind, error });
+                }
                 answered = answers_ping(bus, broker, &identity) => answered,
             };
             if !answered {
@@ -359,11 +369,11 @@ async fn start_stages(
                     "{} did not answer its ping within 5 s",
                     identity.kind.label()
                 );
-                return false;
+                return Err(StartError::Silent(identity.kind));
             }
         }
     }
-    true
+    Ok(())
 }
 
 /// Gives the server its own broker on `bus` and runs it inside its span.
@@ -461,6 +471,7 @@ mod tests {
     enum Fake {
         AnswersAfter(Duration),
         Silent,
+        Fails,
     }
 
     fn doc(text: &str) -> ConfigDoc {
@@ -501,6 +512,7 @@ mod tests {
                         ping.await?;
                     }
                     Fake::Silent => token.cancelled().await,
+                    Fake::Fails => return Err("store unreachable".into()),
                 }
                 Ok(())
             })
@@ -571,7 +583,7 @@ mod tests {
         )
         .await;
 
-        assert!(ready);
+        assert_eq!(ready, Ok(()));
         let starts = starts(&started, from);
         let kinds: Vec<ServiceKind> = starts.iter().map(|(kind, _)| *kind).collect();
         assert_eq!(
@@ -618,11 +630,54 @@ mod tests {
         )
         .await;
 
-        assert!(!ready);
+        assert_eq!(ready, Err(StartError::Silent(ServiceKind::Node)));
         assert!(from.elapsed() >= READY_TIMEOUT);
         assert_eq!(
             starts(&started, from),
             [(ServiceKind::Node, Duration::ZERO)]
+        );
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_ends_while_its_stage_starts_stops_the_start_at_once() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Storage,
+                ServiceKind::Dbgate,
+                Fake::Fails,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        let ended = StartError::Ended {
+            kind: ServiceKind::Dbgate,
+            error: "store unreachable".into(),
+        };
+        assert_eq!(ready, Err(ended));
+        assert!(from.elapsed() < READY_TIMEOUT);
+        assert_eq!(
+            starts(&started, from),
+            [(ServiceKind::Dbgate, Duration::ZERO)]
         );
         stop(runner).await;
     }
@@ -656,7 +711,7 @@ mod tests {
 
         let ready = start_stages(&mut runner, &bus, &in_process(), servers, &shutdown).await;
 
-        assert!(ready);
+        assert_eq!(ready, Ok(()));
         assert!(from.elapsed() < READY_TIMEOUT);
         assert_eq!(
             starts(&started, from),
@@ -695,7 +750,7 @@ mod tests {
         )
         .await;
 
-        assert!(ready);
+        assert_eq!(ready, Ok(()));
         let starts = starts(&started, from);
         assert_eq!(
             starts,
