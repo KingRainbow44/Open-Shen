@@ -2,15 +2,17 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
     CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument, ForwardType,
 };
-use open_shen_types::{PeerId, Uid};
+use open_shen_types::{EntityId, PeerId, Uid};
 use tracing::{debug, trace};
 
 use crate::aoi::viewers_of;
 use crate::authority::Authority;
 use crate::enter::ScenePresence;
+use crate::ids::entity_by_id;
 use crate::peer::{Peer, uid_of_peer};
 use crate::scene::players_in_scene;
 
@@ -122,6 +124,7 @@ fn route_entry(
         .get(&argument)
         .cloned()
         .unwrap_or_default();
+    let routed = !handlers.is_empty();
     let mut about = None;
     for handler in handlers {
         match handler(world, ctx, entry) {
@@ -132,10 +135,21 @@ fn route_entry(
             InvokeVerdict::Forward { about: None } => {}
         }
     }
-    // Official `should_be_authority`, which hits are forwarded without.
-    let exempt = argument == CombatTypeArgument::EVT_BEING_HIT;
+    match official_forward(argument) {
+        OfficialForward::Anyone => return Some(about),
+        OfficialForward::Never if !routed => {
+            trace!("{argument:?} from {} is never forwarded", ctx.uid);
+            return None;
+        }
+        OfficialForward::Never => {}
+        OfficialForward::Authority if about.is_none() => {
+            // An unknown id forwards like official's missing creature; a raw payload has no id.
+            let raw = payload_entity_id(&entry.combat_data)?;
+            about = entity_by_id(world, ctx.scene, EntityId::from_raw(raw));
+        }
+        OfficialForward::Authority => {}
+    }
     if let Some(entity) = about
-        && !exempt
         && !controls(world, ctx, entity)
     {
         static FOREIGN: AtomicU32 = AtomicU32::new(0);
@@ -149,6 +163,56 @@ fn route_entry(
         return None;
     }
     Some(about)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OfficialForward {
+    Anyone,
+    Authority,
+    Never,
+}
+
+/// Official `onCombatInvocationsNotify`: hits forward from anyone, its `default` drops.
+pub(crate) fn official_forward(argument: CombatTypeArgument) -> OfficialForward {
+    match argument {
+        CombatTypeArgument::EVT_BEING_HIT => OfficialForward::Anyone,
+        CombatTypeArgument::ANIMATOR_STATE_CHANGED
+        | CombatTypeArgument::FACE_TO_DIR
+        | CombatTypeArgument::SET_ATTACK_TARGET
+        | CombatTypeArgument::RUSH_MOVE
+        | CombatTypeArgument::ANIMATOR_PARAMETER_CHANGED
+        | CombatTypeArgument::SYNC_ENTITY_POSITION
+        | CombatTypeArgument::STEER_MOTION_INFO
+        | CombatTypeArgument::FORCE_SET_POS_INFO
+        | CombatTypeArgument::COMPENSATE_POS_DIFF
+        | CombatTypeArgument::MONSTER_DO_BLINK
+        | CombatTypeArgument::FIXED_RUSH_MOVE
+        | CombatTypeArgument::SYNC_TRANSFORM
+        | CombatTypeArgument::LIGHT_CORE_MOVE
+        | CombatTypeArgument::GRAPPLING_HOOK_MOVE => OfficialForward::Authority,
+        _ => OfficialForward::Never,
+    }
+}
+
+fn payload_entity_id(data: &CombatData) -> Option<u32> {
+    let id = match data {
+        CombatData::AnimatorStateChanged(info) => info.entity_id,
+        CombatData::FaceToDir(info) => info.entity_id,
+        CombatData::SetAttackTarget(info) => info.entity_id,
+        CombatData::RushMove(info) => info.entity_id,
+        CombatData::AnimatorParameterChanged(info) => info.entity_id,
+        CombatData::SyncEntityPosition(info) => info.entity_id,
+        CombatData::SteerMotionInfo(info) => info.entity_id,
+        CombatData::ForceSetPosInfo(info) => info.entity_id,
+        CombatData::CompensatePosDiff(info) => info.entity_id,
+        CombatData::MonsterDoBlink(info) => info.entity_id,
+        CombatData::FixedRushMove(info) => info.entity_id,
+        CombatData::SyncTransform(info) => info.entity_id,
+        CombatData::LightCoreMove(info) => info.entity_id,
+        CombatData::GrapplingHookMove(info) => info.entity_id,
+        _ => return None,
+    };
+    Some(id)
 }
 
 /// Avatars belong to their owner; anything else to the peer holding its `Authority`.
@@ -237,7 +301,7 @@ pub(crate) fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)>
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::combat_invoke_entry::CombatData;
+    use open_shen_proto::game::EvtFaceToDirInfo;
     use open_shen_types::{EntityCategory, Vec3};
 
     use super::*;
@@ -407,7 +471,7 @@ mod tests {
             .world
             .resource_mut::<CombatInvokeRoutes>()
             .add(dropped, drop_everything);
-        let kept = CombatTypeArgument::ANIMATOR_PARAMETER_CHANGED;
+        let kept = CombatTypeArgument::EVT_BEING_HIT;
 
         let msg = CombatInvocationsNotify {
             invoke_list: vec![
@@ -454,5 +518,90 @@ mod tests {
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![Uid(20)]));
+    }
+
+    fn face_to_dir(entity_id: u32) -> CombatInvokeEntry {
+        CombatInvokeEntry {
+            combat_data: CombatData::FaceToDir(EvtFaceToDirInfo {
+                entity_id,
+                ..EvtFaceToDirInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        }
+    }
+
+    #[test]
+    fn official_forward_follows_the_should_be_authority_table() {
+        let cases = [
+            (CombatTypeArgument::EVT_BEING_HIT, OfficialForward::Anyone),
+            (CombatTypeArgument::FACE_TO_DIR, OfficialForward::Authority),
+            (
+                CombatTypeArgument::SYNC_ENTITY_POSITION,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::FORCE_SET_POS_INFO,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::SYNC_TRANSFORM,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::GRAPPLING_HOOK_MOVE,
+                OfficialForward::Authority,
+            ),
+            (CombatTypeArgument::BEING_HEALED_NTF, OfficialForward::Never),
+            (
+                CombatTypeArgument::SKILL_ANCHOR_POSITION_NTF,
+                OfficialForward::Never,
+            ),
+            (CombatTypeArgument::NONE, OfficialForward::Never),
+        ];
+        for (argument, forward) in cases {
+            assert_eq!(official_forward(argument), forward, "{argument:?}");
+        }
+    }
+
+    #[test]
+    fn an_unrouted_entry_reaches_others_only_from_the_entitys_authority() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
+        let msg = |entry| CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(Uid(20), msg(face_to_dir(id)));
+        harness.invoke(
+            Uid(20),
+            msg(entry(CombatTypeArgument::FACE_TO_DIR, ForwardType::TO_ALL)),
+        );
+        harness.invoke(
+            Uid(20),
+            msg(entry(
+                CombatTypeArgument::BEING_HEALED_NTF,
+                ForwardType::TO_ALL,
+            )),
+        );
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+
+        harness.invoke(harness.owner, msg(face_to_dir(id)));
+        harness.invoke(Uid(20), msg(face_to_dir(0x1F_FFFF)));
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        let to: Vec<Recipient> = sent.into_iter().map(|(to, _)| to).collect();
+        assert_eq!(
+            to,
+            [
+                Recipient::Players(vec![Uid(20)]),
+                Recipient::Players(vec![harness.owner])
+            ]
+        );
     }
 }
