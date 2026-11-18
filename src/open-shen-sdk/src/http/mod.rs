@@ -225,7 +225,7 @@ async fn log_request(request: Request, next: Next) -> Response {
 }
 
 /// Logged every time for the endpoint sweep, wrong methods too (axum would 405 them silently).
-async fn unknown(method: Method, uri: Uri) -> StatusCode {
+pub async fn unknown(method: Method, uri: Uri) -> StatusCode {
     info!("unhandled {method} {}", uri.path());
     StatusCode::NOT_FOUND
 }

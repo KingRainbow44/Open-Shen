@@ -144,6 +144,9 @@ async fn start_leaves_healthz_out_and_run_serves_it() {
         }
     });
     assert_eq!(healthz.await.unwrap(), 200);
+    let wrong_method = reqwest::Client::new().post(format!("http://{listen}/healthz"));
+    let wrong_method = wrong_method.send().await.unwrap().status().as_u16();
+    assert_eq!(wrong_method, 404);
     shutdown.cancel();
     running.await.unwrap().unwrap();
 }

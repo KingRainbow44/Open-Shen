@@ -75,8 +75,8 @@ and the registration page.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require.
 - `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global` and bare, the
   stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
-  and unregistered methods), `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version
-  answer.
+  and unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
+  `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
   - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for
     5 minutes and log out; collect every `unhandled` line and every logged path, and turn each
     path the client retries or blocks on into a stub.
@@ -114,7 +114,7 @@ and the registration page.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
   `sdk.regions` entry, the registration router and `http::router`; a failing task stops only
-  these) and `run` (`start` plus `health()`).
+  these) and `run` (`start` plus `health()`, then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`

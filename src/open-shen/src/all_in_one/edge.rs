@@ -57,7 +57,11 @@ fn merge(
     background.spawn(join_into(dispatch.background, shutdown.clone()));
     HttpService {
         listen: sdk.listen,
-        router: sdk.router.merge(dispatch.router),
+        // Only reaches routes already in the router, so dispatch's get it here.
+        router: sdk
+            .router
+            .merge(dispatch.router)
+            .method_not_allowed_fallback(open_shen_sdk::http::unknown),
         background,
     }
 }
@@ -268,6 +272,9 @@ mod tests {
 
         let (status, _) = edge.get("/hk4e_global/mdk/guest/guest/v2/login").await;
         assert_eq!(status, 404);
+        let wrong_method = edge.client.post(format!("{}/query_region_list", edge.base));
+        let wrong_method = wrong_method.send().await.unwrap().status().as_u16();
+        assert_eq!(wrong_method, 404);
         shutdown.cancel();
         let served = timeout(WAIT, served).await.unwrap().unwrap();
         assert!(served.is_ok(), "{served:?}");
