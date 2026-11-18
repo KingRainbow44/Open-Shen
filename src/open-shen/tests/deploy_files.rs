@@ -100,9 +100,14 @@ fn grace_periods(compose: &str) -> Vec<Duration> {
 
 /// Dispatch's routes as Caddy path matchers: `{region}` becomes `*`, `/healthz` stays with sdk.
 fn dispatch_paths() -> Vec<String> {
-    DISPATCH_ROUTER
+    let routes: Vec<&str> = DISPATCH_ROUTER
         .lines()
         .filter_map(|line| line.trim().strip_prefix(".route(\"")?.split('"').next())
+        .collect();
+    let calls = DISPATCH_ROUTER.matches(".route(").count();
+    assert_eq!(routes.len(), calls, "a `.route(` call is not on one line");
+    routes
+        .into_iter()
         .filter(|path| *path != "/healthz")
         .map(|path| match path.split_once("/{") {
             Some((prefix, _)) => format!("{prefix}/*"),
