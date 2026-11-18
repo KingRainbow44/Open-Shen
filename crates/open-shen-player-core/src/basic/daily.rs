@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ServerTimeNotify;
 use open_shen_types::UnixMillis;
-use tracing::error;
+use tracing::{error, warn};
 
 use super::audit;
 use super::resin::ResinRecord;
@@ -100,6 +100,18 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     let Some(reset) = world.get::<DailyReset>(player).copied() else {
         return 0;
     };
+    let last_boundary = UnixMillis(next_boundary(now, rules).0.saturating_sub(DAY_MS as u64));
+    if reset.last_boundary > last_boundary {
+        warn!(
+            "daily reset of {player} was at {} ms, after now; the clock went back",
+            reset.last_boundary.0
+        );
+        world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary });
+        audit::monthly_refresh(world, player, local_month(last_boundary, rules));
+        return 0;
+    }
     let boundaries = match reset.last_boundary {
         UnixMillis(0) => 1,
         last => boundaries_crossed(last, now, rules),
@@ -107,7 +119,6 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     if boundaries == 0 {
         return 0;
     }
-    let last_boundary = UnixMillis(next_boundary(now, rules).0.saturating_sub(DAY_MS as u64));
     let mut entity = world.entity_mut(player);
     entity.insert(DailyReset { last_boundary });
     if let Some(mut resin) = entity.get_mut::<ResinRecord>() {
@@ -235,6 +246,28 @@ mod tests {
                 .world
                 .get::<FirstLoginToday>(harness.player)
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn a_last_boundary_in_the_future_is_pulled_back_without_a_refresh() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let future = hours(MIDNIGHT, 4 + 10 * 24);
+        harness.world.entity_mut(player).insert(DailyReset {
+            last_boundary: future,
+        });
+        let envelope = harness.snapshot();
+
+        let mut harness = Harness::restored(&envelope, NOW, false);
+        let reset = harness.world.get::<DailyReset>(harness.player).unwrap();
+        assert_eq!(reset.last_boundary, hours(MIDNIGHT, 4));
+        harness.settle();
+        assert!(
+            !harness
+                .events()
+                .iter()
+                .any(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
         );
     }
 

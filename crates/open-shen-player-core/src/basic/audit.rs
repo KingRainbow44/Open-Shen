@@ -253,7 +253,7 @@ pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode> {
     }
 }
 
-/// Zeroes both submit counts when `month` is a new calendar month.
+/// Zeroes both submit counts when `month` is a later calendar month; an earlier one only rewinds.
 pub(crate) fn monthly_refresh(world: &mut World, player: Entity, month: u32) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;
@@ -261,7 +261,11 @@ pub(crate) fn monthly_refresh(world: &mut World, player: Entity, month: u32) {
     if audits.month == month {
         return;
     }
+    let later = month > audits.month;
     audits.month = month;
+    if !later {
+        return;
+    }
     audits.nickname.submit_count = 0;
     audits.signature.submit_count = 0;
     send_audit_data(world, player, AuditKind::Nickname);
@@ -682,6 +686,8 @@ mod tests {
         assert_eq!(month, 2026 * 12 + 11);
 
         monthly_refresh(&mut harness.world, player, month);
+        assert_eq!(audit(&harness).submit_count, 1);
+        monthly_refresh(&mut harness.world, player, month - 1);
         assert_eq!(audit(&harness).submit_count, 1);
         monthly_refresh(&mut harness.world, player, month + 1);
         let audits = harness.world.get::<ContentAudits>(player).unwrap();
