@@ -38,16 +38,18 @@ and the registration page.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
-- `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check.
+- `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
+  `still_shows`, whether a row still carries a queued change.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
   `run_sweep` task (accounts and the audit retention, at start, then hourly).
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
-- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit, at most 32
-  at once), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained at
-  shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
+- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
+  verifies and the rest each at most 32 at once), the `G.sdk.account.changed` and
+  `G.sdk.setting.changed` publishes (drained for up to 5 s at shutdown), `ListenerEnded`, `retcode`
+  and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`), `load_config` and its checks (it also takes `[crypto] keys_dir`
   and `[broker] heartbeat_interval_ms`), `load_password_key`.
@@ -59,7 +61,8 @@ and the registration page.
     from the client; the avatar spawns.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
-  `sdk.regions` entry, the registration router) and `run` (`start` plus `health()`).
+  `sdk.regions` entry, the registration router; a failing task stops only these) and `run`
+  (`start` plus `health()`).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
