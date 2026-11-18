@@ -76,7 +76,7 @@ fn active_views(world: &World, scene: Option<Entity>) -> Vec<(Entity, Uid)> {
 
 /// The eye of the player's current avatar, while that avatar is in `scene`.
 fn eye_of(world: &World, player: Entity, scene: Entity) -> Option<(Eye, Vec3)> {
-    let avatar = world.get::<ActiveTeam>(player)?.current;
+    let avatar = crate::team::current_avatar(world, player)?;
     if world.get::<InScene>(avatar)?.scene != scene {
         return None;
     }
@@ -470,6 +470,20 @@ mod tests {
 
     fn drain(harness: &mut Harness) {
         harness.clear_sent();
+    }
+
+    #[test]
+    fn the_eye_follows_the_placed_current_avatar_not_the_team_record() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let stray = harness.world.spawn_empty().id();
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = stray;
+        harness.settle();
+
+        harness.tick();
+
+        let view = harness.world.get::<PlayerView>(owner).unwrap();
+        assert!(view.eye.is_some());
     }
 
     #[test]
