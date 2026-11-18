@@ -1163,3 +1163,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   the human's answer and stays; step 8 now records that the node must stop last on a single-host
   hub. `--health` keeps exit 2 (human); Docker counts it as unhealthy like 1. 038's stale 30 s
   and its grace period are flagged in 038's own progress, since this plan does not own it.
+- [11-17-2026] (20:19:39) 021 agent: `PLUGIN_API` stays 1 (human); the first plugin API 1 entries describe
+  021's contract as it stands at the facade's first commit, `LoadCx::link`, the restore
+  restart, `SaveCx::unresolved` and `changed_on_entities` included.

@@ -850,3 +850,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (20:19:39) 021 agent: `changed` over member gadgets reports a removed component only through
+  021's new `changed_on_entities::<C>(cx, members)`, called once per component with the whole
+  `GroupMembers` list; ticks read through `DirtyCx::last` and `now` alone miss removals.

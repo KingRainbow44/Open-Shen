@@ -931,3 +931,7 @@ None.
 - [11-16-2026] (14:28:45) 021 agent: what a `None` from `link` does to an equip slot is not
   decided; for the weapon slot it meets the rule that a weapon cannot be taken off. Left to this
   plan's owner.
+- [11-17-2026] (20:19:39) 021 agent: a `link` that gives `None` while a part not loaded this session may own
+  the object keeps its guid, and `save` must write it back through the new
+  `SaveCx::unresolved` (this tag's guids in link order, no slot); nothing is pinned, so roster
+  changes made as a guest save. Which avatar slot each guid returns to is left to this plan.
