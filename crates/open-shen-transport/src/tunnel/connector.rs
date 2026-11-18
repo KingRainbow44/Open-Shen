@@ -203,12 +203,11 @@ async fn negotiate(
         return Err(TunnelError::Refused(reply.refusal));
     }
     let endpoint: TunnelEndpoint = reply.endpoint.parse()?;
-    let pin = match endpoint {
-        TunnelEndpoint::Tcp(_) => {
-            let pin = reply.cert_sha256.as_slice().try_into();
-            Some(pin.map_err(|_| TunnelError::BadPin)?)
-        }
-        _ => None,
+    let pin = if endpoint.is_tcp() {
+        let pin = reply.cert_sha256.as_slice().try_into();
+        Some(pin.map_err(|_| TunnelError::BadPin)?)
+    } else {
+        None
     };
     let incarnation = Incarnation::new(reply.game_incarnation)
         .ok_or(TunnelError::Refused(TunnelOpenRefusal::NONE))?;

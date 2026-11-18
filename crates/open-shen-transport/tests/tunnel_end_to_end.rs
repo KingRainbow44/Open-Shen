@@ -71,8 +71,12 @@ async fn next<T>(receiver: impl Future<Output = Option<T>>) -> T {
 }
 
 async fn messages_flow_both_ways(listen: &str) {
+    messages_flow_both_ways_advertised(listen, None).await;
+}
+
+async fn messages_flow_both_ways_advertised(listen: &str, advertise: Option<String>) {
     let bus = InProcessBus::new();
-    let mut listener = start_listener(&bus, listen, None).await;
+    let mut listener = start_listener(&bus, listen, advertise).await;
     let gate = broker(&bus, ServiceKind::Gate, 2);
     let (connector, mut gate_events) = TunnelConnector::new(gate, TunnelDialConfig::default());
     let tx = connector.get(GAME).await.unwrap();
@@ -155,6 +159,18 @@ async fn session_messages_flow_both_ways_over_a_memory_endpoint() {
 #[tokio::test]
 async fn session_messages_flow_both_ways_over_a_tcp_loopback_endpoint() {
     messages_flow_both_ways("tcp:127.0.0.1:0").await;
+}
+
+#[tokio::test]
+async fn session_messages_flow_both_ways_over_a_tcp_endpoint_advertised_by_host_name() {
+    // Free a port to listen on, since an advertised name has to carry the real one.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let advertise = Some(format!("tcp:localhost:{port}"));
+    messages_flow_both_ways_advertised(&format!("tcp:127.0.0.1:{port}"), advertise).await;
 }
 
 #[cfg(unix)]

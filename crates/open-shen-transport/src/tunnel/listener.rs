@@ -56,7 +56,7 @@ fn default_max_handshakes() -> usize {
 fn advertise<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let text = String::deserialize(deserializer)?;
     match text.parse::<TunnelEndpoint>() {
-        Ok(TunnelEndpoint::Tcp(address)) if address.port() == 0 => Err(serde::de::Error::custom(
+        Ok(endpoint) if endpoint.tcp_port() == Some(0) => Err(serde::de::Error::custom(
             "advertise needs a real port, not 0",
         )),
         Ok(_) => Ok(Some(text)),
@@ -84,7 +84,7 @@ impl TunnelListener {
         let advertise = match &config.advertise {
             // The pin and the TLS layer follow `advertise` and `listen` respectively.
             Some(text) => match text.parse::<TunnelEndpoint>()? {
-                advertise if discriminant(&advertise) == discriminant(&listen) => Some(advertise),
+                advertise if same_transport(&advertise, &listen) => Some(advertise),
                 _ => return Err(TunnelError::BadEndpoint(text.clone())),
             },
             None if is_wildcard(&listen) => {
@@ -97,9 +97,10 @@ impl TunnelListener {
             Some(advertise) => advertise,
             None => bound.local_endpoint(&listen)?,
         };
-        let cert_sha256 = match advertise {
-            TunnelEndpoint::Tcp(_) => identity.cert_sha256().to_vec(),
-            _ => Vec::new(),
+        let cert_sha256 = if advertise.is_tcp() {
+            identity.cert_sha256().to_vec()
+        } else {
+            Vec::new()
         };
         let route = broker.route_to(&game::TUNNEL_OPEN, own.id);
         let service = broker.serve(&route, Delivery::Fanout).await?;
@@ -228,6 +229,11 @@ fn listen_endpoint(
         region: region.clone(),
         game: own,
     })
+}
+
+/// A host name advertises an IP listen; any other kind only advertises its own.
+fn same_transport(advertise: &TunnelEndpoint, listen: &TunnelEndpoint) -> bool {
+    (advertise.is_tcp() && listen.is_tcp()) || discriminant(advertise) == discriminant(listen)
 }
 
 fn is_wildcard(endpoint: &TunnelEndpoint) -> bool {
@@ -477,6 +483,28 @@ mod tests {
         let real = "listen = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:10.0.0.5:22301\"";
         let config: TunnelListenConfig = toml::from_str(real).unwrap();
         assert_eq!(config.advertise.as_deref(), Some("tcp:10.0.0.5:22301"));
+        let named_zero = "listen = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:eu-game-1:0\"";
+        assert!(toml::from_str::<TunnelListenConfig>(named_zero).is_err());
+    }
+
+    #[tokio::test]
+    async fn an_advertised_host_name_is_handed_to_gates_with_the_pin() {
+        let bus = InProcessBus::new();
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let config = TunnelListenConfig {
+            listen: "tcp:0.0.0.0:0".to_owned(),
+            advertise: Some("tcp:eu-game-1:22301".to_owned()),
+            max_handshakes: DEFAULT_MAX_HANDSHAKES,
+        };
+        let identity = TunnelIdentity::generate().unwrap();
+        let pin = identity.cert_sha256();
+        let _listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
+            .await
+            .unwrap();
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+        let reply = open(&gate, PROTOCOL_VERSION).await;
+        assert_eq!(reply.endpoint, "tcp:eu-game-1:22301");
+        assert_eq!(reply.cert_sha256, pin);
     }
 
     async fn capped_listener(bus: &InProcessBus) -> TunnelListener {

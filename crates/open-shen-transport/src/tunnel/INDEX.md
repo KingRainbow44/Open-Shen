@@ -27,8 +27,11 @@ and carried inside TLS on `tcp:` endpoints.
     avatar spawns at the last saved position.
   - [ ] **In-game:** while logged in, kill the gate process and restart it; log in again; the
     avatar spawns at the position it had when the gate died.
-- `endpoint.rs`: `TunnelEndpoint` (`tcp:`, `unix:`, `mem:<region>/<game id>`), dial with TLS on
-  `tcp:`, bind and accept.
+- `endpoint.rs`: `TunnelEndpoint` (`tcp:` with an IP or a host name resolved at dial and never
+  bound, `unix:`, `mem:<region>/<game id>`), dial with TLS on `tcp:`, bind and accept.
+  - [ ] **In-game:** with gate and game as separate processes, `listen = "tcp:127.0.0.1:22301"`
+    and `advertise = "tcp:localhost:22301"`, log in fresh; the avatar spawns, and the gate log
+    shows one TLS tunnel to the game.
 - `frame.rs`: The 16-byte frame header, `FrameType`, `FrameFlags`, `Frame`, `WireFrame`, the
   codec; golden-byte, round-trip and rejection tests.
 - `ids.rs`: `SessionId`, `SessionKey`, the `ClientSeq` and `CloseReason` re-exports.
