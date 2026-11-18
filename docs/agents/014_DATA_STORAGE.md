@@ -110,7 +110,7 @@ upsert syntax still differs per backend.
    instead of being atomic, as the official `SaveBlockDataRsp.block_succ_save_map` does. The
    `account_name` triggers (0009) write inside the account statement, so it stays one statement.
    The Postgres offline op append also upserts its uid's `offline_op_trimmed` row inside the
-   same statement, to lock it (human, the offline op sequence below).
+   same statement, to lock it (human; the upsert form is agent, open question 1).
 2. Timestamps are `INTEGER`/`BIGINT` columns holding Unix milliseconds (`UnixMillis` in the Rust
    API), ids are `i64` columns holding `u32` values, blobs are raw bytes. No database-specific
    types (no `TIMESTAMPTZ`, no JSON columns, no arrays).
@@ -798,8 +798,10 @@ Postgres half as not run).
   append, against the purge, where the cap at the mark is the only guard; SQLite on a temporary
   file, and Postgres, where the trigger also fires on update since appends create the mark row)
 - `an_append_racing_an_append_and_its_trim_never_reuses_their_seq` (Postgres only: a trigger
-  stalls one append after it picked its seq while a second append and a trim run, before the
-  uid's first trim and after it)
+  stalls one append after it picked its seq while a second append and a trim run, for a uid's
+  first op, a uid with only the zero mark and a uid with a real trim mark; a second trigger holds
+  an append in its mark upsert, after its snapshot, while the stalled append commits and a trim
+  removes it, and its seq must land above the trim; every poll gives up after 10 s)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest` (a trigger fails the
   last delete of the older uid; SQLite on a temporary file, and Postgres)
@@ -880,7 +882,11 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 
 ## Open questions
 
-None.
+1. The human answer named `FOR UPDATE` inside a CTE, else a second statement. Both lock nothing
+   before a uid's first trim, so the agent built an `ON CONFLICT DO UPDATE` upsert of the mark row
+   in the CTE instead. It costs one row write per Postgres append and a `(uid, 0)` mark row for
+   every uid that ever got an op. Keep the upsert, or switch to a literal `FOR UPDATE` and accept
+   the race before a uid's first trim? Recommended: keep the upsert. Built: the upsert.
 
 ## Progress
 
@@ -959,3 +965,10 @@ None.
   leaves a mark row (it failed on Postgres without that). The new Postgres-only race test was seen
   failing first (both appends took seq 2) and passes with the lock; the suite ran against SQLite
   and Postgres 17, and the full workspace gate passed. No new in-game checks.
+- [11-18-2026] (17:21:03) Review fixes. The Postgres race test now also races a uid's first op,
+  where the upsert inserts the mark row, and forces an append to take its snapshot before another
+  append commits and a trim removes it, then checks its seq lands above the trim. That case was
+  seen failing on a variant that locks the row but reads the mark from the snapshot, and the
+  first-op case on a literal `FOR UPDATE` CTE; both pass on the upsert. Every poll in the test
+  gives up after 10 s instead of hanging. The upsert form is open question 1 again until the human
+  approves it. No new in-game checks.
