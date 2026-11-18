@@ -109,7 +109,7 @@ pub enum AccountError {
     #[error("token is unknown, expired or belongs to another account")]
     TokenRejected,
     #[error("account is banned until {until:?}")]
-    Banned { until: BanUntil },
+    Banned { until: BanUntil, reason: String },
     #[error("account is deleted")]
     Deleted,
     #[error("the ban's end has already passed")]
@@ -631,7 +631,7 @@ fn throttled(target: impl Display, retry_after_secs: u64) -> AccountError {
 fn check_active(row: &AccountRow, now: UnixMillis) -> Result<(), AccountError> {
     match standing::standing(row, now) {
         Standing::Active => Ok(()),
-        Standing::Banned { until, .. } => Err(AccountError::Banned { until }),
+        Standing::Banned { until, reason } => Err(AccountError::Banned { until, reason }),
         Standing::Deleted { .. } => Err(AccountError::Deleted),
     }
 }
