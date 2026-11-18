@@ -150,7 +150,10 @@ fn reenter(
         error!("player {} got no peer back: {error}", uid.0);
         return;
     }
-    if matches!(reason, LeaveReason::GraceExpired | LeaveReason::Disconnect(_)) {
+    if matches!(
+        reason,
+        LeaveReason::GraceExpired | LeaveReason::Disconnect(_)
+    ) {
         return detach_and_hold(cx, uid);
     }
     if !in_scene {
@@ -580,7 +583,11 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
         let save_wait = harness.node.next_status().await;
         assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
-        assert!(from.elapsed() >= Duration::from_secs(4), "{:?}", from.elapsed());
+        assert!(
+            from.elapsed() >= Duration::from_secs(4),
+            "{:?}",
+            from.elapsed()
+        );
         assert_eq!(written(harness.dbgate.next_save().await).await, 2);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
