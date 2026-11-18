@@ -35,7 +35,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices.
   - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick
     prompt and the gate log shows `ServerDisconnectClientNotify` before the close.
-- `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, node's `login.begin`,
+- `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
+  overwritten (the client's transfer fields still pass, open question 2), node's `login.begin`,
   the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer address, the
   login, then parked packets), `LoginAbortNotify` and the unreachable report on a failed tunnel.
   - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
@@ -120,10 +121,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
   read.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
   entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
-  uid, account, routed game).
+  uid, account, KCP token, routed game).
 - `src/throttle.rs`: `Throttle`, the power-of-two gate for hot-path log lines.
-- `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks, peer address
-  moves, full inbox closes, `DriverCmd`s, rejection counters, connects refused while draining,
-  the drain run out on stop; loopback tests with a real KCP client.
+- `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks with their KCP
+  token, peer address moves, full inbox closes, `DriverCmd`s, rejection counters, connects
+  refused while draining, the drain run out on stop; loopback tests with a real KCP client.
   - [ ] **In-game:** with two clients logged in on the same gate, walk both at once for a minute;
     each sees the other move and neither disconnects.

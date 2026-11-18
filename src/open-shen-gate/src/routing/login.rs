@@ -4,7 +4,7 @@ use std::net::IpAddr;
 
 use metrics::counter;
 use open_shen_proto::Packet;
-use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
+use open_shen_proto::game::{GetPlayerTokenRsp, PlayerLoginReq, PlayerLoginRsp};
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{
     LoginAbortNotify, LoginBeginReq, LoginBeginRsp, LoginOutcome, TransferTarget,
@@ -57,8 +57,7 @@ impl Routing {
             send_login_refusal(out, Retcode::FAIL, client_seq);
             return None;
         };
-        request.gm_uid = 0;
-        request.account_uid.clone_from(&issued.response.account_uid);
+        overwrite_session_fields(&mut request, &issued.response, out.handle());
         let deps = self.deps.clone();
         let uid = logged_in_uid(out.handle());
         let session = out.handle().id;
@@ -204,6 +203,28 @@ impl Routing {
     }
 }
 
+/// What the official `queryPlayerStatusResult` takes from the session over the client's word.
+fn overwrite_session_fields(
+    request: &mut PlayerLoginReq,
+    issued: &GetPlayerTokenRsp,
+    handle: &SessionHandle,
+) {
+    request.account_uid.clone_from(&issued.account_uid);
+    request.gm_uid = issued.gm_uid;
+    request.account_type = issued.account_type;
+    request.channel_id = issued.channel_id;
+    request.sub_channel_id = issued.sub_channel_id;
+    request.is_guest = issued.is_guest;
+    request.tag = issued.tag;
+    request.country_code.clone_from(&issued.country_code);
+    request.reg_platform = issued.reg_platform;
+    request.birthday.clone_from(&issued.birthday);
+    // KCP takes only the player connect data, never the editor's.
+    request.is_editor = false;
+    request.client_token = handle.kcp_token.get().map_or(0, |token| token.get());
+    request.client_port = u32::from(handle.peer().port());
+}
+
 pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
     if answer.retcode != 0 || answer.outcome != LoginOutcome::GRANTED {
         return None;
@@ -324,7 +345,8 @@ mod tests {
     use super::*;
     use crate::routing::Phase;
     use crate::routing::testing::{
-        GAME, Harness, UID, after_token, answer, broker, deps, game_listener, login, next_event,
+        GAME, Harness, KCP_TOKEN, UID, after_token, answer, broker, deps, game_listener, login,
+        next_event,
     };
     use crate::session::DriverCmd;
 
@@ -787,6 +809,66 @@ mod tests {
         assert_eq!((forwarded.gm_uid, forwarded.account_uid.as_str()), (0, "7"));
         let cached = &harness.routing.login.as_ref().unwrap().request;
         assert_eq!((cached.gm_uid, cached.account_uid.as_str()), (0, "7"));
+    }
+
+    #[tokio::test]
+    async fn fresh_login_carries_the_session_fields_the_gate_holds() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let issued = GetPlayerTokenRsp {
+            account_uid: "7".into(),
+            gm_uid: 2,
+            account_type: 3,
+            channel_id: 4,
+            sub_channel_id: 5,
+            is_guest: true,
+            tag: 6,
+            country_code: "US".into(),
+            reg_platform: 7,
+            birthday: "2000-01-01".into(),
+            ..GetPlayerTokenRsp::default()
+        };
+        *harness.routing.issued.as_mut().unwrap().response = issued;
+        let forged = PlayerLoginReq {
+            token: "combo".into(),
+            account_uid: "8".into(),
+            gm_uid: 9,
+            account_type: 9,
+            channel_id: 9,
+            sub_channel_id: 9,
+            is_guest: false,
+            tag: 9,
+            country_code: "XX".into(),
+            reg_platform: 9,
+            birthday: "1999-09-09".into(),
+            is_editor: true,
+            client_token: 9,
+            client_port: 9,
+            ..PlayerLoginReq::default()
+        };
+        let packet = Packet::PlayerLoginReq(Box::new(forged));
+        assert_eq!(harness.client(packet, ClientSeq(3)), None);
+        let cached = &harness.routing.login.as_ref().unwrap().request;
+        let expected = PlayerLoginReq {
+            token: "combo".into(),
+            account_uid: "7".into(),
+            gm_uid: 2,
+            account_type: 3,
+            channel_id: 4,
+            sub_channel_id: 5,
+            is_guest: true,
+            tag: 6,
+            country_code: "US".into(),
+            reg_platform: 7,
+            birthday: "2000-01-01".into(),
+            is_editor: false,
+            client_token: KCP_TOKEN.get(),
+            client_port: 5000,
+            ..PlayerLoginReq::default()
+        };
+        assert_eq!(**cached, expected);
     }
 
     #[tokio::test]

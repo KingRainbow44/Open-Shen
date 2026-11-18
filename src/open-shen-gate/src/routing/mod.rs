@@ -376,7 +376,7 @@ pub(crate) mod testing {
     use std::time::Instant as StdInstant;
 
     use open_shen_crypto::{SessionSeed, XorPad, session_pad};
-    use open_shen_kcp::Conv;
+    use open_shen_kcp::{Conv, Token};
     use open_shen_proto::Message;
     use open_shen_proto::Version;
     use open_shen_proto::game::PacketHead;
@@ -403,6 +403,7 @@ pub(crate) mod testing {
     pub const GATE: ServerId = ServerId::new(2).unwrap();
     pub const GAME: ServerId = ServerId::new(1).unwrap();
     pub const OTHER_GAME: ServerId = ServerId::new(3).unwrap();
+    pub const KCP_TOKEN: Token = Token::new(0x1234_5678).unwrap();
 
     pub fn broker(bus: &InProcessBus, kind: ServiceKind, id: ServerId) -> Broker {
         let scope = Scope::Region(Region::new(REGION).unwrap());
@@ -537,6 +538,7 @@ pub(crate) mod testing {
             let peer = SocketAddr::from(([10, 1, 2, 3], 5000));
             let handle = table.insert(Conv::new(77).unwrap(), peer, mpsc::channel(8).0);
             handle.version.set(Version::V72).unwrap();
+            handle.kcp_token.set(KCP_TOKEN).unwrap();
             let core = SessionCore::new(shared, handle);
             Self {
                 core,

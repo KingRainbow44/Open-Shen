@@ -4,7 +4,7 @@ use std::ops::Deref;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use open_shen_kcp::Conv;
+use open_shen_kcp::{Conv, Token};
 use open_shen_proto::Version;
 use open_shen_transport::ServerId;
 use open_shen_transport::tunnel::SessionId;
@@ -38,6 +38,8 @@ pub struct SessionHandle {
     pub uid: OnceLock<Uid>,
     /// Set once by routing after sdk verified the token.
     pub account: OnceLock<AccountId>,
+    /// Set once by the udp task at connect; the game gets it as the login's `client_token`.
+    pub kcp_token: OnceLock<Token>,
     /// 0 is none; `ServerId` is never 0.
     game: AtomicU32,
     /// Cancelled when KCP closed the conv, even if the inbox was too full to say so.
@@ -119,6 +121,7 @@ impl SessionTable {
             version: OnceLock::new(),
             uid: OnceLock::new(),
             account: OnceLock::new(),
+            kcp_token: OnceLock::new(),
             game: AtomicU32::new(0),
             gone: CancellationToken::new(),
         });

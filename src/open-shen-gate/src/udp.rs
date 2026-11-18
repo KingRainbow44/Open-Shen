@@ -213,6 +213,9 @@ impl UdpDriver {
     fn connected(&mut self, conv: Conv, peer: SocketAddr) {
         let (inbox, receiver) = mpsc::channel(INBOX_CAPACITY);
         let handle = self.table.insert(conv, peer, inbox);
+        if let Some(stats) = self.kcp.stats(conv) {
+            let _ = handle.kcp_token.set(stats.token);
+        }
         // A spoofed connect flood lands here; detection logs the real clients at info.
         debug!("session {} connected from {peer}", handle.id.get());
         self.convs.insert(conv, Arc::clone(&handle));
