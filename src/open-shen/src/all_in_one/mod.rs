@@ -1,0 +1,1061 @@
+//! The `open-shen` binary: every server whose section is present, in one process.
+
+mod edge;
+mod stages;
+
+use std::future::poll_fn;
+use std::path::{Path, PathBuf};
+use std::pin::{Pin, pin};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use metrics::NoopRecorder;
+use open_shen_bootstrap::{
+    CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
+    init_logging, install_metrics, log_config, parse_args, ping,
+};
+use open_shen_dbgate::DbgateConfig;
+use open_shen_dispatch::DispatchConfig;
+use open_shen_ecs::prelude::Registrar;
+use open_shen_game::{GameConfig, GameServer};
+use open_shen_gate::GateConfig;
+use open_shen_node::NodeConfig;
+use open_shen_sdk::SdkConfig;
+use open_shen_transport::{
+    Broker, BrokerConfig, Identity, InProcessBus, Incarnation, Region, ServiceKind,
+};
+use percent_encoding::percent_decode_str;
+use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
+use tracing::{Instrument, error, info, info_span, warn};
+
+use edge::serve_sdk_with_dispatch;
+pub use stages::{BoxError, RunOutcome, Stage, StageRunner};
+
+const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
+const PROCESS: &str = "all-in-one";
+/// Each stage's servers must answer their ping within this before the next stage starts.
+const READY_TIMEOUT: Duration = Duration::from_secs(5);
+const PING_RETRY: Duration = Duration::from_millis(100);
+/// Relative to the working directory, as every role's default SQLite file is.
+const DATA_DIR: &str = "data";
+const MEM_TUNNEL: &str = "mem";
+const IN_PROCESS: &str = "in_process";
+const BROKER_BACKENDS: [&str; 2] = ["broker.hub", "broker.nats"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlannedServer {
+    pub kind: ServiceKind,
+    pub stage: Stage,
+}
+
+/// What this build can start, in start order; each server's section is named after its kind.
+const STARTABLE: [PlannedServer; 6] = [
+    planned(ServiceKind::Node, Stage::Registry),
+    planned(ServiceKind::Dbgate, Stage::Storage),
+    planned(ServiceKind::Game, Stage::World),
+    planned(ServiceKind::Gate, Stage::Edge),
+    planned(ServiceKind::Sdk, Stage::Edge),
+    planned(ServiceKind::Dispatch, Stage::Edge),
+];
+
+const LOGIN_NEEDS: [ServiceKind; 6] = [
+    ServiceKind::Sdk,
+    ServiceKind::Dispatch,
+    ServiceKind::Gate,
+    ServiceKind::Node,
+    ServiceKind::Dbgate,
+    ServiceKind::Game,
+];
+
+const fn planned(kind: ServiceKind, stage: Stage) -> PlannedServer {
+    PlannedServer { kind, stage }
+}
+
+enum ServerConfig {
+    Node(NodeConfig),
+    Dbgate(DbgateConfig),
+    Game(Box<GameConfig>),
+    Gate(GateConfig),
+    Sdk(Box<SdkConfig>),
+    Dispatch(Box<DispatchConfig>),
+    /// Dispatch served on sdk's listener, under its own identity.
+    SdkWithDispatch(Box<SdkConfig>, Identity, Box<DispatchConfig>),
+}
+
+struct LoadedServer {
+    stage: Stage,
+    identity: Identity,
+    config: ServerConfig,
+}
+
+/// Why the stages stopped starting; the server's own failure was logged as it ended.
+#[derive(Debug, PartialEq, Eq)]
+enum StartError {
+    Silent(ServiceKind),
+    Ended { kind: ServiceKind, error: String },
+}
+
+type ServerFuture = Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>;
+
+/// A server about to spawn; its `identity`'s ping gates the next stage.
+struct Starting {
+    stage: Stage,
+    identity: Identity,
+    run: Box<dyn FnOnce(CancellationToken) -> ServerFuture + Send>,
+}
+
+pub fn main() -> ExitCode {
+    let exit = match parse_args(std::env::args_os().skip(1)) {
+        Err(error) => {
+            eprintln!("{error}\n{USAGE}");
+            Exit::BadConfig
+        }
+        Ok(ServerArgs { mode, config }) => match mode {
+            RunMode::Help => {
+                println!("{USAGE}");
+                Exit::Clean
+            }
+            RunMode::Version => {
+                println!("open-shen {}", env!("CARGO_PKG_VERSION"));
+                Exit::Clean
+            }
+            RunMode::Health => {
+                eprintln!("--health: no other process can reach the all-in-one's broker");
+                Exit::BadConfig
+            }
+            RunMode::Serve => match tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime.block_on(start(config.as_deref())),
+                Err(error) => {
+                    eprintln!("tokio runtime: {error}");
+                    Exit::Failed
+                }
+            },
+        },
+    };
+    ExitCode::from(exit as u8)
+}
+
+async fn start(explicit: Option<&Path>) -> Exit {
+    let mut doc = match ConfigDoc::load(explicit) {
+        Ok(doc) => doc,
+        Err(error) => {
+            eprintln!("config: {error}");
+            return Exit::BadConfig;
+        }
+    };
+    let logging = match doc.section_or_default::<LoggingConfig>("logging") {
+        Ok(logging) => logging,
+        Err(error) => {
+            eprintln!("config: {error}");
+            return Exit::BadConfig;
+        }
+    };
+    if let Err(error) = init_logging(&logging) {
+        eprintln!("logging: {error}");
+        return Exit::BadConfig;
+    }
+    log_config(&doc);
+    let (common, servers) = match configure(&mut doc) {
+        Ok(configured) => configured,
+        Err(error) => {
+            error!("config: {error}");
+            return Exit::BadConfig;
+        }
+    };
+    for server in &servers {
+        let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
+            continue;
+        };
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            error!("creating {}: {error}", folder.display());
+            return Exit::Failed;
+        }
+    }
+    let exporter = match install_metrics(&common.metrics, PROCESS, &common.server) {
+        Ok(exporter) => exporter,
+        Err(error) => {
+            error!("{error}");
+            return Exit::Failed;
+        }
+    };
+    let signal = match ShutdownSignal::install() {
+        Ok(signal) => signal,
+        Err(error) => {
+            error!("signal handlers: {error}");
+            return Exit::Failed;
+        }
+    };
+    let shutdown = signal.token();
+    let metrics = exporter.map(|exporter| {
+        tokio::spawn(async move {
+            if let Err(error) = exporter.await {
+                error!("metrics exporter stopped: {error:?}");
+            }
+        })
+    });
+    let bus = InProcessBus::new();
+    let mut runner = StageRunner::new();
+    let servers = servers
+        .into_iter()
+        .map(|server| starting(server, &bus, &common.broker))
+        .collect();
+    let started = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
+    let teardown = shutdown.child_token();
+    if started.is_err() {
+        teardown.cancel();
+    }
+    let timeout = Duration::from_millis(common.server.shutdown_timeout_ms);
+    let outcome = runner.wait(teardown, timeout).await;
+    if let Some(metrics) = metrics {
+        metrics.abort();
+    }
+    match outcome {
+        RunOutcome::Clean if started.is_ok() => Exit::Clean,
+        _ => Exit::Failed,
+    }
+}
+
+/// Forced settings, defaults and every planned server's `load_config`, before anything starts.
+fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), ConfigError> {
+    force_settings(doc)?;
+    let common = CommonConfig::from_doc(doc)?;
+    let Some(region) = common.server.region.clone() else {
+        return Err(ConfigError::Invalid {
+            path: "server".into(),
+            key: "region",
+            detail: "required by the all-in-one".into(),
+        });
+    };
+    if common.server.shutdown_timeout_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "server".into(),
+            key: "shutdown_timeout_ms",
+            detail: "0 would abort every stage at once".into(),
+        });
+    }
+    default_databases(doc, &region)?;
+    let planned = plan_servers(doc);
+    if planned.is_empty() {
+        let sections: Vec<&str> = STARTABLE.iter().map(|server| server.kind.label()).collect();
+        return Err(ConfigError::MissingSection(sections.join("] or [")));
+    }
+    let mut servers = Vec::new();
+    for PlannedServer { kind, stage } in planned {
+        servers.push(LoadedServer {
+            stage,
+            identity: common.identity(kind)?,
+            config: load(doc, kind)?,
+        });
+    }
+    merge_dispatch_into_sdk(&mut servers);
+    Ok((common, servers))
+}
+
+/// Servers whose section is present, in start order; warns when a login needs a missing one.
+pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
+    let startable = |kind| STARTABLE.iter().any(|server| server.kind == kind);
+    for kind in ServiceKind::ALL {
+        if doc.has(kind.label()) && !startable(kind) {
+            warn!(
+                "[{0}] is ignored: the all-in-one cannot start {0} yet",
+                kind.label()
+            );
+        }
+    }
+    let planned: Vec<PlannedServer> = STARTABLE
+        .into_iter()
+        .filter(|server| doc.has(server.kind.label()))
+        .collect();
+    let missing: Vec<&str> = LOGIN_NEEDS
+        .into_iter()
+        .filter(|kind| !planned.iter().any(|server| server.kind == *kind))
+        .map(ServiceKind::label)
+        .collect();
+    if !missing.is_empty() {
+        warn!("no {} running: a client cannot log in", missing.join(", "));
+    }
+    planned
+}
+
+/// Dispatch shares sdk's listener when both run: the patched client knows one origin.
+fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
+    let at = |kind| {
+        servers
+            .iter()
+            .position(|server| server.identity.kind == kind)
+    };
+    let (Some(sdk_at), Some(dispatch_at)) = (at(ServiceKind::Sdk), at(ServiceKind::Dispatch))
+    else {
+        return;
+    };
+    let dispatch = servers.remove(dispatch_at);
+    let sdk = servers.remove(sdk_at);
+    let (ServerConfig::Sdk(sdk_config), ServerConfig::Dispatch(dispatch_config)) =
+        (sdk.config, dispatch.config)
+    else {
+        unreachable!("found by their kinds");
+    };
+    let merged = ServerConfig::SdkWithDispatch(sdk_config, dispatch.identity, dispatch_config);
+    let server = LoadedServer {
+        stage: sdk.stage,
+        identity: sdk.identity,
+        config: merged,
+    };
+    servers.insert(sdk_at, server);
+}
+
+/// The in-process broker for everyone and the in-memory game tunnel, whatever the file says.
+fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
+    let kind = doc.set("broker.kind", IN_PROCESS)?;
+    let mut overridden = kind.is_some_and(|kind| kind.as_str() != Some(IN_PROCESS));
+    for backend in BROKER_BACKENDS {
+        overridden |= doc.remove(backend)?.is_some();
+    }
+    if overridden {
+        warn!(
+            "broker.kind and its hub or nats table are ignored: the all-in-one runs every server \
+             on its in-process broker"
+        );
+    }
+    if doc.has("sdk") && doc.has("dispatch") && doc.has("sdk.http.listen") {
+        let sdk: toml::Value = doc.section("sdk.http.listen")?;
+        if !doc.has("dispatch.http.listen") {
+            doc.set("dispatch.http.listen", sdk.clone())?;
+        }
+        let dispatch: toml::Value = doc.section("dispatch.http.listen")?;
+        if dispatch != sdk {
+            warn!(
+                "dispatch.http.listen is ignored: the all-in-one serves dispatch on sdk's listener"
+            );
+        }
+    }
+    if doc.has("game") {
+        let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
+        let advertise = doc.remove("game.tunnel.advertise")?;
+        if listen.is_some_and(|listen| listen.as_str() != Some(MEM_TUNNEL)) || advertise.is_some() {
+            warn!(
+                "game.tunnel.listen and advertise are ignored: the all-in-one serves tunnels in memory"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `sqlite://data/region-<name>.db` and `sqlite://data/accounts.db` when a file names none.
+fn default_databases(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigError> {
+    if doc.has("dbgate") && !doc.has("dbgate.database.url") {
+        let url = format!("sqlite://{DATA_DIR}/region-{}.db", region.as_str());
+        doc.set("dbgate.database.url", url)?;
+    }
+    if doc.has("sdk") && !doc.has("sdk.database.url") {
+        doc.set(
+            "sdk.database.url",
+            format!("sqlite://{DATA_DIR}/accounts.db"),
+        )?;
+    }
+    Ok(())
+}
+
+fn database_url(config: &ServerConfig) -> Option<&str> {
+    match config {
+        ServerConfig::Dbgate(dbgate) => Some(&dbgate.database.url),
+        ServerConfig::Sdk(sdk) | ServerConfig::SdkWithDispatch(sdk, ..) => Some(&sdk.database.url),
+        _ => None,
+    }
+}
+
+/// SQLite creates a missing file but not its folder, so a fresh checkout would fail to start.
+fn sqlite_folder(url: &str) -> Option<PathBuf> {
+    let rest = url.strip_prefix("sqlite:")?;
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let (file, query) = rest.split_once('?').unwrap_or((rest, ""));
+    if file == ":memory:" || query.split('&').any(|pair| pair == "mode=memory") {
+        return None;
+    }
+    // sqlx percent-decodes the file name, so `%20` is a space on disk.
+    let file = percent_decode_str(file).decode_utf8().ok()?;
+    let folder = Path::new(&*file).parent()?;
+    (!folder.as_os_str().is_empty()).then(|| folder.to_path_buf())
+}
+
+fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError> {
+    Ok(match kind {
+        ServiceKind::Node => ServerConfig::Node(open_shen_node::load_config(doc)?),
+        ServiceKind::Dbgate => ServerConfig::Dbgate(open_shen_dbgate::load_config(doc)?),
+        ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
+        ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
+        ServiceKind::Sdk => ServerConfig::Sdk(Box::new(open_shen_sdk::load_config(doc)?)),
+        ServiceKind::Dispatch => {
+            ServerConfig::Dispatch(Box::new(open_shen_dispatch::load_config(doc)?))
+        }
+        other => unreachable!("{} is not startable", other.label()),
+    })
+}
+
+/// Starts each stage once the one before answers its pings; a signal starts no further stage.
+async fn start_stages(
+    runner: &mut StageRunner,
+    bus: &InProcessBus,
+    broker: &BrokerConfig,
+    servers: Vec<Starting>,
+    shutdown: &CancellationToken,
+) -> Result<(), StartError> {
+    let mut servers = servers.into_iter().peekable();
+    while let Some(first) = servers.next() {
+        let stage = first.stage;
+        let mut group = vec![first];
+        while let Some(next) = servers.next_if(|server| server.stage == stage) {
+            group.push(next);
+        }
+        let identities: Vec<Identity> =
+            group.iter().map(|server| server.identity.clone()).collect();
+        for server in group {
+            let (kind, id) = (server.identity.kind, server.identity.id.get());
+            info!("{} {id} starting", kind.label());
+            runner.spawn(stage, kind, server.run);
+        }
+        for identity in identities {
+            let answered = tokio::select! {
+                () = shutdown.cancelled() => return Ok(()),
+                (kind, error) = runner.first_failure() => {
+                    return Err(StartError::Ended { kind, error });
+                }
+                answered = answers_ping(bus, broker, &identity) => answered,
+            };
+            if !answered {
+                error!(
+                    "{} did not answer its ping within 5 s",
+                    identity.kind.label()
+                );
+                return Err(StartError::Silent(identity.kind));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Gives the server its own broker on `bus` and runs it inside its span.
+fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> Starting {
+    let LoadedServer {
+        stage,
+        identity,
+        config: server,
+    } = server;
+    let (kind, id) = (identity.kind, identity.id.get());
+    let broker = Broker::in_process(bus, identity.clone(), config);
+    let dispatch_broker = match &server {
+        ServerConfig::SdkWithDispatch(_, dispatch, _) => {
+            Some(Broker::in_process(bus, dispatch.clone(), config))
+        }
+        _ => None,
+    };
+    let span = info_span!("server", kind = kind.label(), id);
+    let run = move |token| -> ServerFuture {
+        let run = async move {
+            let result = match (server, dispatch_broker) {
+                (ServerConfig::SdkWithDispatch(sdk, _, dispatch), Some(dispatch_broker)) => {
+                    let sdk_broker = broker.clone();
+                    serve_sdk_with_dispatch(*sdk, sdk_broker, *dispatch, dispatch_broker, token)
+                        .await
+                }
+                (server, _) => run(server, broker.clone(), token).await,
+            };
+            if let Err(error) = broker.close().await {
+                warn!("broker close: {error}");
+            }
+            result
+        };
+        Box::pin(run.instrument(span))
+    };
+    Starting {
+        stage,
+        identity,
+        run: Box::new(run),
+    }
+}
+
+async fn run(
+    config: ServerConfig,
+    broker: Broker,
+    token: CancellationToken,
+) -> Result<(), BoxError> {
+    match config {
+        ServerConfig::Node(config) => open_shen_node::run(config, broker, token).await?,
+        ServerConfig::Dbgate(config) => open_shen_dbgate::run(config, broker, token).await?,
+        ServerConfig::Game(config) => stock_game().run(*config, broker, token).await?,
+        ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,
+        ServerConfig::Sdk(config) => open_shen_sdk::run(*config, broker, token).await?,
+        ServerConfig::Dispatch(config) => open_shen_dispatch::run(*config, broker, token).await?,
+        ServerConfig::SdkWithDispatch(..) => unreachable!("`starting` serves it"),
+    }
+    Ok(())
+}
+
+/// Keep in step with `open-shen-game`'s `main.rs` until the game crate builds its own.
+fn stock_game() -> GameServer {
+    let mut registrar = Registrar::new();
+    registrar.add(open_shen_game::login::plugin());
+    let registry = registrar
+        .finish()
+        .expect("the game's own plugin registers each handler once");
+    GameServer::new(Arc::new(registry))
+}
+
+/// Sdk and dispatch have no ping, so they count as ready at once.
+async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identity) -> bool {
+    if target.kind.is_global() {
+        return true;
+    }
+    let prober = Identity {
+        incarnation: Incarnation::random(),
+        ..target.clone()
+    };
+    let prober = Broker::in_process(bus, prober, config);
+    let deadline = Instant::now() + READY_TIMEOUT;
+    let answered = loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break false;
+        }
+        if unrecorded(ping(&prober, target, left)).await.is_ok() {
+            break true;
+        }
+        sleep(PING_RETRY.min(left)).await;
+    };
+    if let Err(error) = prober.close().await {
+        warn!("broker close: {error}");
+    }
+    answered
+}
+
+/// Polled under a no-op recorder, so a starting server's unanswered pings stay off `/metrics`.
+async fn unrecorded<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    poll_fn(|cx| metrics::with_local_recorder(&NoopRecorder, || future.as_mut().poll(cx))).await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, SharedString, Unit};
+
+    use open_shen_transport::{BackendConfig, Scope, ServerId};
+
+    use super::*;
+
+    const EXAMPLE: &str = include_str!("../../../../resources/open-shen.example.toml");
+
+    type Started = Arc<Mutex<Vec<(ServiceKind, Instant)>>>;
+
+    #[derive(Clone, Copy)]
+    enum Fake {
+        AnswersAfter(Duration),
+        Silent,
+        Fails,
+    }
+
+    /// Counts every metric handle a request asks for.
+    #[derive(Default)]
+    struct Registrations(AtomicUsize);
+
+    impl Registrations {
+        fn count(&self) -> usize {
+            self.0.load(Ordering::Relaxed)
+        }
+
+        fn seen(&self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    impl metrics::Recorder for Registrations {
+        fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn register_counter(&self, _: &Key, _: &Metadata<'_>) -> Counter {
+            self.seen();
+            Counter::noop()
+        }
+
+        fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+            self.seen();
+            Gauge::noop()
+        }
+
+        fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+            self.seen();
+            Histogram::noop()
+        }
+    }
+
+    /// Polls `future` with `recorder` installed, as the process recorder would see it.
+    async fn recorded<F: Future>(recorder: &Registrations, future: F) -> F::Output {
+        let mut future = pin!(future);
+        poll_fn(|cx| metrics::with_local_recorder(recorder, || future.as_mut().poll(cx))).await
+    }
+
+    fn doc(text: &str) -> ConfigDoc {
+        ConfigDoc::from_parts(text, Vec::new()).unwrap()
+    }
+
+    fn in_process() -> BrokerConfig {
+        toml::from_str("kind = \"in_process\"").unwrap()
+    }
+
+    fn identity(kind: ServiceKind) -> Identity {
+        let scope = match kind.is_global() {
+            true => Scope::Global,
+            false => Scope::Region(Region::new("dev").unwrap()),
+        };
+        Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap()
+    }
+
+    /// Records when it starts, then pings, stays silent or fails as told.
+    fn fake(
+        bus: &InProcessBus,
+        started: &Started,
+        stage: Stage,
+        kind: ServiceKind,
+        fake: Fake,
+    ) -> Starting {
+        let identity = identity(kind);
+        let broker = Broker::in_process(bus, identity.clone(), &in_process());
+        let started = started.clone();
+        let run = move |token: CancellationToken| -> ServerFuture {
+            Box::pin(async move {
+                started.lock().unwrap().push((kind, Instant::now()));
+                match fake {
+                    Fake::AnswersAfter(delay) => {
+                        sleep(delay).await;
+                        let ping = broker.serve_ping(token.clone()).await?;
+                        token.cancelled().await;
+                        ping.await?;
+                    }
+                    Fake::Silent => token.cancelled().await,
+                    Fake::Fails => return Err("store unreachable".into()),
+                }
+                Ok(())
+            })
+        };
+        Starting {
+            stage,
+            identity,
+            run: Box::new(run),
+        }
+    }
+
+    /// Every start since `from`, as offsets, in start order.
+    fn starts(started: &Started, from: Instant) -> Vec<(ServiceKind, Duration)> {
+        let started = started.lock().unwrap();
+        started
+            .iter()
+            .map(|(kind, at)| (*kind, *at - from))
+            .collect()
+    }
+
+    async fn stop(runner: StageRunner) {
+        let stopped = CancellationToken::new();
+        stopped.cancel();
+        runner.wait(stopped, Duration::from_secs(1)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stages_start_in_order_each_once_the_last_answers_its_ping() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Registry,
+                ServiceKind::Node,
+                Fake::AnswersAfter(Duration::from_secs(1)),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::Storage,
+                ServiceKind::Dbgate,
+                Fake::AnswersAfter(Duration::from_secs(2)),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::Edge,
+                ServiceKind::Gate,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert_eq!(ready, Ok(()));
+        let starts = starts(&started, from);
+        let kinds: Vec<ServiceKind> = starts.iter().map(|(kind, _)| *kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                ServiceKind::Node,
+                ServiceKind::Dbgate,
+                ServiceKind::Game,
+                ServiceKind::Gate
+            ]
+        );
+        assert!(starts[1].1 >= Duration::from_secs(1), "{starts:?}");
+        assert!(starts[2].1 >= Duration::from_secs(3), "{starts:?}");
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_silent_past_the_deadline_stops_the_start() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Registry,
+                ServiceKind::Node,
+                Fake::Silent,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert_eq!(ready, Err(StartError::Silent(ServiceKind::Node)));
+        assert!(from.elapsed() >= READY_TIMEOUT);
+        assert_eq!(
+            starts(&started, from),
+            [(ServiceKind::Node, Duration::ZERO)]
+        );
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_ends_while_its_stage_starts_stops_the_start_at_once() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Storage,
+                ServiceKind::Dbgate,
+                Fake::Fails,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        let ended = StartError::Ended {
+            kind: ServiceKind::Dbgate,
+            error: "store unreachable".into(),
+        };
+        assert_eq!(ready, Err(ended));
+        assert!(from.elapsed() < READY_TIMEOUT);
+        assert_eq!(
+            starts(&started, from),
+            [(ServiceKind::Dbgate, Duration::ZERO)]
+        );
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unanswered_start_pings_record_no_metrics() {
+        let bus = InProcessBus::new();
+        let (silent, seen) = (identity(ServiceKind::Node), Registrations::default());
+        let prober = Broker::in_process(&bus, identity(ServiceKind::Gate), &in_process());
+        let plain = ping(&prober, &silent, Duration::from_secs(1));
+        assert!(recorded(&seen, plain).await.is_err());
+        let before = seen.count();
+        assert!(before > 0, "a plain ping is recorded");
+
+        let answered = recorded(&seen, answers_ping(&bus, &in_process(), &silent)).await;
+
+        assert!(!answered);
+        assert_eq!(seen.count(), before);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_shutdown_during_the_start_starts_no_later_stage() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Registry,
+                ServiceKind::Node,
+                Fake::Silent,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from, shutdown) =
+            (StageRunner::new(), Instant::now(), CancellationToken::new());
+        let signal = shutdown.clone();
+        tokio::spawn(async move {
+            sleep(Duration::from_secs(1)).await;
+            signal.cancel();
+        });
+
+        let ready = start_stages(&mut runner, &bus, &in_process(), servers, &shutdown).await;
+
+        assert_eq!(ready, Ok(()));
+        assert!(from.elapsed() < READY_TIMEOUT);
+        assert_eq!(
+            starts(&started, from),
+            [(ServiceKind::Node, Duration::ZERO)]
+        );
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_global_server_counts_as_ready_without_a_ping() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::Storage,
+                ServiceKind::Sdk,
+                Fake::Silent,
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert_eq!(ready, Ok(()));
+        let starts = starts(&started, from);
+        assert_eq!(
+            starts,
+            [
+                (ServiceKind::Sdk, Duration::ZERO),
+                (ServiceKind::Game, Duration::ZERO)
+            ]
+        );
+        stop(runner).await;
+    }
+
+    fn kinds(doc: &ConfigDoc) -> Vec<ServiceKind> {
+        plan_servers(doc).iter().map(|server| server.kind).collect()
+    }
+
+    #[test]
+    fn plan_servers_starts_only_servers_whose_section_is_present() {
+        let some = doc("[gate]\n[node]\n[game.tunnel]\nlisten = \"mem\"\n[multi]\n");
+        assert_eq!(
+            kinds(&some),
+            [ServiceKind::Node, ServiceKind::Game, ServiceKind::Gate]
+        );
+        assert!(kinds(&doc("[server]\nregion = \"dev\"\n")).is_empty());
+        let stages: Vec<Stage> = plan_servers(&some)
+            .iter()
+            .map(|server| server.stage)
+            .collect();
+        assert!(stages.is_sorted(), "{stages:?}");
+    }
+
+    #[test]
+    fn all_in_one_forces_the_in_process_broker_and_the_mem_tunnel() {
+        let mut forced = doc(
+            "[broker]\nkind = \"hub\"\n[broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n\
+             [game.tunnel]\nlisten = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:game:22301\"\n",
+        );
+        force_settings(&mut forced).unwrap();
+        let common = CommonConfig::from_doc(&forced).unwrap();
+        assert!(matches!(common.broker.backend, BackendConfig::InProcess));
+        let tunnel: toml::Table = forced.section("game.tunnel").unwrap();
+        assert_eq!(tunnel["listen"].as_str(), Some("mem"));
+        assert!(!forced.has("game.tunnel.advertise"));
+
+        let mut bare = doc("");
+        force_settings(&mut bare).unwrap();
+        assert!(bare.has("broker") && !bare.has("game"));
+    }
+
+    #[test]
+    fn forcing_the_broker_keeps_its_tunables_and_drops_the_hub() {
+        let mut forced = doc("[broker]\nkind = \"hub\"\nrequest_timeout_ms = 1234\n\
+             [broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n[broker.nats]\nurl = \"x\"\n");
+        force_settings(&mut forced).unwrap();
+        let common = CommonConfig::from_doc(&forced).unwrap();
+        assert_eq!(common.broker.request_timeout_ms, 1234);
+        assert!(!forced.has("broker.hub") && !forced.has("broker.nats"));
+    }
+
+    #[test]
+    fn sdk_without_a_database_gets_the_accounts_file() {
+        let region = Region::new("dev").unwrap();
+        let mut defaulted = doc("[sdk]\n");
+        default_databases(&mut defaulted, &region).unwrap();
+        let url: String = defaulted.section("sdk.database.url").unwrap();
+        assert_eq!(url, "sqlite://data/accounts.db");
+        let mut named = doc("[sdk.database]\nurl = \"sqlite::memory:\"\n");
+        default_databases(&mut named, &region).unwrap();
+        let url: String = named.section("sdk.database.url").unwrap();
+        assert_eq!(url, "sqlite::memory:");
+    }
+
+    #[test]
+    fn dbgate_without_a_database_gets_its_regions_sqlite_file() {
+        let region = Region::new("dev").unwrap();
+        let mut defaulted = doc("[dbgate]\n");
+        default_databases(&mut defaulted, &region).unwrap();
+        let database: toml::Table = defaulted.section("dbgate.database").unwrap();
+        assert_eq!(
+            database["url"].as_str(),
+            Some("sqlite://data/region-dev.db")
+        );
+
+        let mut named = doc("[dbgate.database]\nurl = \"sqlite::memory:\"\n");
+        default_databases(&mut named, &region).unwrap();
+        let database: toml::Table = named.section("dbgate.database").unwrap();
+        assert_eq!(database["url"].as_str(), Some("sqlite::memory:"));
+        let mut absent = doc("");
+        default_databases(&mut absent, &region).unwrap();
+        assert!(!absent.has("dbgate"));
+    }
+
+    #[test]
+    fn a_sqlite_file_url_names_its_folder_and_nothing_else_does() {
+        let folders = [
+            ("sqlite://data/region-dev.db?mode=rwc", "data"),
+            ("sqlite:data/region-dev.db", "data"),
+            ("sqlite:///var/lib/a.db", "/var/lib"),
+            ("sqlite://my%20data/a.db", "my data"),
+        ];
+        for (url, folder) in folders {
+            assert_eq!(sqlite_folder(url), Some(PathBuf::from(folder)), "{url}");
+        }
+        let none = [
+            "sqlite::memory:",
+            "sqlite://:memory:",
+            "sqlite://data/a.db?mode=memory",
+            "sqlite://a.db",
+            "postgres://db/region",
+        ];
+        for url in none {
+            assert_eq!(sqlite_folder(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_file_naming_no_startable_server_is_bad_config() {
+        let mut empty = doc("[server]\nregion = \"dev\"\n[multi]\n");
+        let error = configure(&mut empty).err().expect("nothing to start");
+        assert!(matches!(&error, ConfigError::MissingSection(_)), "{error}");
+        assert!(error.to_string().contains("[node]"), "{error}");
+    }
+
+    #[test]
+    fn a_zero_shutdown_timeout_is_bad_config() {
+        let mut zero = doc("[server]\nregion = \"dev\"\nshutdown_timeout_ms = 0\n[node]\n");
+        let error = configure(&mut zero).err().expect("0 aborts every stage");
+        assert!(
+            matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_example_config_loads_with_every_servers_load_config() {
+        let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+        let env = [("OPEN_SHEN__CRYPTO__KEYS_DIR".to_owned(), keys.to_owned())];
+        let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+        let (_, servers) = configure(&mut example).unwrap();
+        let started: Vec<ServiceKind> = servers.iter().map(|server| server.identity.kind).collect();
+        let every: Vec<ServiceKind> = STARTABLE.iter().map(|server| server.kind).collect();
+        assert_eq!(started, every[..every.len() - 1], "dispatch rides on sdk");
+        let edge = &servers.last().unwrap().config;
+        assert!(matches!(edge, ServerConfig::SdkWithDispatch(..)));
+    }
+
+    #[test]
+    fn dispatch_takes_sdks_listener_when_both_run() {
+        let both = "[sdk.http]\nlisten = \"0.0.0.0:8080\"\n[dispatch]\n";
+        let mut merged = doc(both);
+        force_settings(&mut merged).unwrap();
+        let listen: String = merged.section("dispatch.http.listen").unwrap();
+        assert_eq!(listen, "0.0.0.0:8080");
+
+        let mut own = doc(
+            "[sdk.http]\nlisten = \"0.0.0.0:8080\"\n[dispatch.http]\nlisten = \"0.0.0.0:8081\"\n",
+        );
+        force_settings(&mut own).unwrap();
+        let listen: String = own.section("dispatch.http.listen").unwrap();
+        assert_eq!(listen, "0.0.0.0:8081");
+        let mut alone = doc("[dispatch]\n");
+        force_settings(&mut alone).unwrap();
+        assert!(!alone.has("dispatch.http"));
+    }
+}

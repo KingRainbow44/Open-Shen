@@ -23,7 +23,7 @@ use open_shen_types::{CloseReason, Retcode, Uid};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::config::NodeConfig;
 use crate::epoch::{HomeEpoch, LoginEpoch};
@@ -51,6 +51,21 @@ pub enum NodeError {
 
 /// Serves `node.*` until `shutdown`, failing once the broker closes; refuses a second node.
 pub async fn run(
+    config: NodeConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), NodeError> {
+    let stop = shutdown.child_token();
+    let ping = broker.serve_ping(stop.clone()).await?;
+    let served = serve_node(config, broker, stop.clone()).await;
+    stop.cancel();
+    if let Err(error) = ping.await {
+        error!("node ping task failed: {error}");
+    }
+    served
+}
+
+async fn serve_node(
     config: NodeConfig,
     broker: Broker,
     shutdown: CancellationToken,
@@ -1019,6 +1034,22 @@ mod tests {
         let node = start_node(&bus).await;
 
         assert_eq!(node.started.node_incarnation, node.incarnation.get());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_running_node_answers_its_own_ping() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let prober = broker(&bus, ServiceKind::Admin, 1);
+        let (region, id) = (dev(), ServerId::new(1).unwrap());
+        let route = server::PING.to(&region, ServiceKind::Node, id).unwrap();
+
+        let (request, context) = (PingReq::default(), Context::default());
+        let answer = prober.request_with_timeout(&route, &request, &context, WAIT);
+
+        let answer: PingRsp = answer.await.expect("node answers its ping");
+        assert_eq!(answer.incarnation, node.incarnation.get());
         node.stop().await;
     }
 
