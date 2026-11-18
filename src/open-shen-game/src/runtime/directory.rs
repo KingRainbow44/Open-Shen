@@ -8,6 +8,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::Uid;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, info_span};
@@ -111,9 +112,15 @@ impl WorldHandle {
     }
 }
 
+struct Listed {
+    handle: WorldHandle,
+    /// The world's idle unload counts from this too, so a caller can still reach it.
+    handed_out: Instant,
+}
+
 #[derive(Default)]
 pub struct WorldDirectory {
-    worlds: Mutex<HashMap<WorldKey, WorldHandle>>,
+    worlds: Mutex<HashMap<WorldKey, Listed>>,
     next_id: AtomicU64,
     tasks: TaskTracker,
 }
@@ -126,10 +133,8 @@ impl WorldDirectory {
     /// Returns the live task for `key`, or spawns one; a stopped handle is replaced.
     pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
         let mut worlds = self.worlds();
-        if let Some(handle) = worlds.get(&key)
-            && !handle.is_stopped()
-        {
-            return handle.clone();
+        if let Some(handle) = hand_out(&mut worlds, key) {
+            return handle;
         }
         let id = WorldTaskId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel(env.config.inbox_capacity);
@@ -137,16 +142,16 @@ impl WorldDirectory {
         let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
         let task = task::supervise(key, id, rx, env.clone());
         self.tasks.spawn(task.instrument(span));
-        worlds.insert(key, handle.clone());
+        let listed = Listed {
+            handle: handle.clone(),
+            handed_out: Instant::now(),
+        };
+        worlds.insert(key, listed);
         handle
     }
 
     pub fn get(&self, key: WorldKey) -> Option<WorldHandle> {
-        let worlds = self.worlds();
-        worlds
-            .get(&key)
-            .filter(|handle| !handle.is_stopped())
-            .cloned()
+        hand_out(&mut self.worlds(), key)
     }
 
     pub fn len(&self) -> usize {
@@ -160,9 +165,31 @@ impl WorldDirectory {
     /// Only while the entry is still this task's; a successor keeps its own.
     pub(crate) fn remove(&self, key: WorldKey, id: WorldTaskId) {
         let mut worlds = self.worlds();
-        if worlds.get(&key).is_some_and(|handle| handle.id == id) {
+        if worlds
+            .get(&key)
+            .is_some_and(|listed| listed.handle.id == id)
+        {
             worlds.remove(&key);
         }
+    }
+
+    /// Unlists task `id` when `idle`, given its last hand-out, says so; atomic with handing out.
+    pub(crate) fn unlist_if(
+        &self,
+        key: WorldKey,
+        id: WorldTaskId,
+        idle: impl FnOnce(Option<Instant>) -> bool,
+    ) -> bool {
+        let mut worlds = self.worlds();
+        let handed_out = worlds
+            .get(&key)
+            .filter(|listed| listed.handle.id == id)
+            .map(|listed| listed.handed_out);
+        let unlist = idle(handed_out);
+        if unlist && handed_out.is_some() {
+            worlds.remove(&key);
+        }
+        unlist
     }
 
     /// Waits for every world task, once nothing will start another.
@@ -171,9 +198,17 @@ impl WorldDirectory {
         self.tasks.wait().await;
     }
 
-    fn worlds(&self) -> MutexGuard<'_, HashMap<WorldKey, WorldHandle>> {
+    fn worlds(&self) -> MutexGuard<'_, HashMap<WorldKey, Listed>> {
         self.worlds.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn hand_out(worlds: &mut HashMap<WorldKey, Listed>, key: WorldKey) -> Option<WorldHandle> {
+    let listed = worlds
+        .get_mut(&key)
+        .filter(|listed| !listed.handle.is_stopped())?;
+    listed.handed_out = Instant::now();
+    Some(listed.handle.clone())
 }
 
 #[cfg(test)]

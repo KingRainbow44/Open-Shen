@@ -126,9 +126,7 @@ impl WorldTask {
                     }
                 }
                 () = sleep_until(idle_until.unwrap_or_else(Instant::now)), if idle_until.is_some() => {
-                    // An input already queued is handled; the deadline comes round again after.
-                    let queued = self.rx.try_recv().ok();
-                    if !self.on_input(queued) {
+                    if !self.on_idle() {
                         break;
                     }
                 }
@@ -346,6 +344,31 @@ impl WorldTask {
         self.parts.world.get_resource_mut::<Deferred>()
     }
 
+    /// False when the world stops; a queued input runs first, a later hand-out restarts the wait.
+    fn on_idle(&mut self) -> bool {
+        let TaskState::Sleeping { since } = self.state else {
+            return true;
+        };
+        let directory = self.env.directory.clone();
+        let (mut queued, mut later) = (None, None);
+        let unlisted = directory.unlist_if(self.key, self.id, |handed_out| {
+            later = handed_out.filter(|&at| at > since);
+            if later.is_some() {
+                return false;
+            }
+            queued = self.rx.try_recv().ok();
+            if queued.is_none() {
+                self.rx.close();
+            }
+            queued.is_none()
+        });
+        if let Some(since) = later {
+            self.state = TaskState::Sleeping { since };
+            return true;
+        }
+        !unlisted && self.on_input(queued)
+    }
+
     fn stop(&mut self) {
         // Closed first, so `get_or_start` stops handing out this handle.
         self.rx.close();
@@ -404,6 +427,7 @@ mod tests {
         emit, schedule, spawn_player,
     };
     use open_shen_types::UnixMillis;
+    use tokio::sync::oneshot;
 
     use super::*;
     use crate::runtime::testing::{big, empty_registry, env, env_with, within};
@@ -557,21 +581,32 @@ mod tests {
         assert!(env.directory.get(big(1)).is_none());
     }
 
+    // Called directly: no paused schedule has the deadline and a queued call ready in one poll.
     #[tokio::test(start_paused = true)]
     async fn a_call_queued_at_the_unload_deadline_is_answered() {
-        let config = RuntimeConfig {
-            idle_unload_ms: 0,
-            ..RuntimeConfig::default()
-        };
-        let env = env_with(empty_registry(), config);
+        let env = env(empty_registry());
+        let listed = env.directory.get_or_start(big(1), &env);
+        let (tx, rx) = mpsc::channel(1);
+        let mut task = WorldTask::new(big(1), listed.id(), rx, env.clone());
+        let (reply, answer) = oneshot::channel();
+        let call: WorldCall = Box::new(move |cx| reply.send(cx.key()).unwrap());
+        assert!(tx.try_send(WorldInput::Run(call)).is_ok());
+
+        assert!(task.on_idle());
+        assert_eq!(answer.await.unwrap(), big(1));
+        assert!(!task.on_idle());
+        assert!(tx.is_closed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_handed_out_before_its_unload_deadline_takes_the_call() {
+        let env = env(empty_registry());
         let world = env.directory.get_or_start(big(1), &env);
-        assert_eq!(world.run(|cx| cx.key()).await.unwrap(), big(1));
-        within(async {
-            while !world.is_stopped() {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-        })
-        .await;
+        tokio::time::sleep(Duration::from_millis(29_990)).await;
+        let again = env.directory.get_or_start(big(1), &env);
+        assert_eq!(again.id(), world.id());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(again.run(|cx| cx.key()).await.unwrap(), big(1));
     }
 
     #[tokio::test(start_paused = true)]
