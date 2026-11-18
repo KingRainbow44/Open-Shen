@@ -308,6 +308,12 @@ mod tests {
         let owner = harness.entered_owner();
         let avatar = current_avatar(&harness.world, owner).unwrap();
         let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        let pos = harness.world.get::<Transform>(avatar).unwrap().pos;
+        let gadget = harness.spawn_in(scene, open_shen_types::EntityCategory::Gadget, pos);
+        harness.tick();
+        let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+        assert!(view.visible.contains_key(&gadget));
         let reason = TransferReason::TransPoint;
         begin_transfer(&mut harness.world, owner, here(Vec3::ZERO), reason).unwrap();
         harness.clear_sent();

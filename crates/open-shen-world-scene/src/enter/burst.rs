@@ -234,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn a_same_scene_burst_has_only_rows_11_to_15() {
+    fn a_same_scene_burst_has_only_the_scene_rows() {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
         let burst = scene_init_burst(&harness.world, owner, SameScene::Yes);
