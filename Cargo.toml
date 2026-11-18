@@ -41,6 +41,7 @@ open-shen-protobuf-fixtures-base = { path = "crates/open-shen-protobuf-fixtures/
 open-shen-protobuf-fixtures-v98 = { path = "crates/open-shen-protobuf-fixtures/v98" }
 open-shen-protobuf-fixtures-v99 = { path = "crates/open-shen-protobuf-fixtures/v99" }
 open-shen-resources = { path = "crates/open-shen-resources" }
+open-shen-script = { path = "crates/open-shen-script" }
 open-shen-sdk = { path = "src/open-shen-sdk" }
 open-shen-transport = { path = "crates/open-shen-transport" }
 open-shen-types = { path = "crates/open-shen-types" }
