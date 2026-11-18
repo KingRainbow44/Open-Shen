@@ -1,3 +1,5 @@
+//! The `http` section sdk and dispatch share, and the client address it resolves.
+
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 
@@ -5,7 +7,20 @@ use axum::http::HeaderMap;
 use ipnet::IpNet;
 use serde::Deserialize;
 
-use crate::config::SdkHttpConfig;
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpConfig {
+    pub listen: SocketAddr,
+    /// Peers whose forwarding headers are believed; empty believes none.
+    #[serde(default)]
+    pub trusted_proxies: Vec<ProxyRange>,
+    /// Hops the trusted proxies append to `X-Forwarded-For`; the client sits this far from the end.
+    #[serde(default = "one")]
+    pub trusted_proxy_count: NonZeroU32,
+    /// Only with Cloudflare really in front: anyone else reaching a trusted proxy can forge it.
+    #[serde(default)]
+    pub trust_cf_connecting_ip: bool,
+}
 
 /// A trusted proxy: one address (`10.0.0.2`) or a CIDR range (`173.245.48.0/20`).
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -17,7 +32,7 @@ pub struct ProxyRange(IpNet);
 pub struct ProxyRangeError(String);
 
 impl ProxyRange {
-    pub(crate) fn contains(&self, ip: IpAddr) -> bool {
+    fn contains(&self, ip: IpAddr) -> bool {
         self.0.contains(&ip)
     }
 }
@@ -34,21 +49,31 @@ impl TryFrom<String> for ProxyRange {
     }
 }
 
-/// A trusted peer's `CF-Connecting-IP` if switched on, else its counted hop, else the peer.
-pub(crate) fn client_ip(peer: IpAddr, headers: &HeaderMap, http: &SdkHttpConfig) -> IpAddr {
-    let peer = peer.to_canonical();
-    if !http
-        .trusted_proxies
-        .iter()
-        .any(|range| range.contains(peer))
-    {
-        return peer;
+impl HttpConfig {
+    /// The peer is a trusted proxy, so its `X-Forwarded-*` headers are believed.
+    pub fn trusts(&self, peer: IpAddr) -> bool {
+        let peer = peer.to_canonical();
+        self.trusted_proxies
+            .iter()
+            .any(|range| range.contains(peer))
     }
-    http.trust_cf_connecting_ip
-        .then(|| cloudflare(headers))
-        .flatten()
-        .or_else(|| forwarded_hop(headers, http.trusted_proxy_count))
-        .map_or(peer, |ip| ip.to_canonical())
+
+    /// A trusted peer's `CF-Connecting-IP` if switched on, else its counted hop, else the peer.
+    pub fn client_ip(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
+        let peer = peer.to_canonical();
+        if !self.trusts(peer) {
+            return peer;
+        }
+        self.trust_cf_connecting_ip
+            .then(|| cloudflare(headers))
+            .flatten()
+            .or_else(|| forwarded_hop(headers, self.trusted_proxy_count))
+            .map_or(peer, |ip| ip.to_canonical())
+    }
+}
+
+fn one() -> NonZeroU32 {
+    NonZeroU32::MIN
 }
 
 /// Two `CF-Connecting-IP` lines are ambiguous, so neither is believed.
@@ -84,8 +109,8 @@ mod tests {
         text.parse().unwrap()
     }
 
-    fn http(proxies: &[&str], count: u32) -> SdkHttpConfig {
-        SdkHttpConfig {
+    fn http(proxies: &[&str], count: u32) -> HttpConfig {
+        HttpConfig {
             listen: "127.0.0.1:0".parse().unwrap(),
             trusted_proxies: proxies
                 .iter()
@@ -96,8 +121,8 @@ mod tests {
         }
     }
 
-    fn behind_cloudflare(proxies: &[&str]) -> SdkHttpConfig {
-        SdkHttpConfig {
+    fn behind_cloudflare(proxies: &[&str]) -> HttpConfig {
+        HttpConfig {
             trust_cf_connecting_ip: true,
             ..http(proxies, 1)
         }
@@ -127,16 +152,25 @@ mod tests {
     }
 
     #[test]
+    fn only_a_peer_inside_a_trusted_range_is_a_proxy() {
+        let config = http(&["10.0.0.0/8"], 1);
+        assert!(config.trusts(ip("10.0.0.2")));
+        assert!(config.trusts(ip("::ffff:10.0.0.2")));
+        assert!(!config.trusts(ip("203.0.113.9")));
+        assert!(!http(&[], 1).trusts(ip("10.0.0.2")));
+    }
+
+    #[test]
     fn forwarding_headers_from_an_untrusted_peer_are_ignored() {
         let spoofed = headers(&[
             ("cf-connecting-ip", "198.51.100.1"),
             ("x-forwarded-for", "198.51.100.2"),
         ]);
         let peer = ip("203.0.113.9");
-        assert_eq!(client_ip(peer, &spoofed, &http(&[], 1)), peer);
-        assert_eq!(client_ip(peer, &spoofed, &http(&["10.0.0.0/8"], 1)), peer);
+        assert_eq!(http(&[], 1).client_ip(peer, &spoofed), peer);
+        assert_eq!(http(&["10.0.0.0/8"], 1).client_ip(peer, &spoofed), peer);
         let cloudflare = behind_cloudflare(&["10.0.0.0/8"]);
-        assert_eq!(client_ip(peer, &spoofed, &cloudflare), peer);
+        assert_eq!(cloudflare.client_ip(peer, &spoofed), peer);
     }
 
     #[test]
@@ -146,12 +180,9 @@ mod tests {
             ("x-forwarded-for", "198.51.100.2"),
         ]);
         let config = http(&["10.0.0.0/8"], 1);
-        assert_eq!(
-            client_ip(ip("10.0.0.2"), &both, &config),
-            ip("198.51.100.2")
-        );
+        assert_eq!(config.client_ip(ip("10.0.0.2"), &both), ip("198.51.100.2"));
         let alone = headers(&[("cf-connecting-ip", "198.51.100.1")]);
-        assert_eq!(client_ip(ip("10.0.0.2"), &alone, &config), ip("10.0.0.2"));
+        assert_eq!(config.client_ip(ip("10.0.0.2"), &alone), ip("10.0.0.2"));
     }
 
     #[test]
@@ -161,36 +192,27 @@ mod tests {
             ("x-forwarded-for", "198.51.100.2"),
         ]);
         let config = behind_cloudflare(&["10.0.0.0/8"]);
-        assert_eq!(
-            client_ip(ip("10.0.0.2"), &both, &config),
-            ip("198.51.100.1")
-        );
+        assert_eq!(config.client_ip(ip("10.0.0.2"), &both), ip("198.51.100.1"));
         let twice = headers(&[
             ("cf-connecting-ip", "198.51.100.1"),
             ("cf-connecting-ip", "198.51.100.3"),
             ("x-forwarded-for", "198.51.100.2"),
         ]);
-        assert_eq!(
-            client_ip(ip("10.0.0.2"), &twice, &config),
-            ip("198.51.100.2")
-        );
+        assert_eq!(config.client_ip(ip("10.0.0.2"), &twice), ip("198.51.100.2"));
         let junk = headers(&[
             ("cf-connecting-ip", "junk"),
             ("x-forwarded-for", "198.51.100.2"),
         ]);
-        assert_eq!(
-            client_ip(ip("10.0.0.2"), &junk, &config),
-            ip("198.51.100.2")
-        );
+        assert_eq!(config.client_ip(ip("10.0.0.2"), &junk), ip("198.51.100.2"));
     }
 
     #[test]
     fn the_forwarded_hop_is_counted_from_the_right() {
         let appended = headers(&[("x-forwarded-for", "127.0.0.1, 198.51.100.2, 10.0.0.5")]);
         let peer = ip("10.0.0.2");
-        let one = client_ip(peer, &appended, &http(&["10.0.0.0/8"], 1));
+        let one = http(&["10.0.0.0/8"], 1).client_ip(peer, &appended);
         assert_eq!(one, ip("10.0.0.5"));
-        let two = client_ip(peer, &appended, &http(&["10.0.0.0/8"], 2));
+        let two = http(&["10.0.0.0/8"], 2).client_ip(peer, &appended);
         assert_eq!(two, ip("198.51.100.2"));
     }
 
@@ -199,9 +221,9 @@ mod tests {
         let config = http(&["10.0.0.0/8"], 1);
         let peer = ip("10.0.0.2");
         let v4 = headers(&[("x-forwarded-for", "198.51.100.2:5555")]);
-        assert_eq!(client_ip(peer, &v4, &config), ip("198.51.100.2"));
+        assert_eq!(config.client_ip(peer, &v4), ip("198.51.100.2"));
         let v6 = headers(&[("x-forwarded-for", "[2001:db8::1]:443")]);
-        assert_eq!(client_ip(peer, &v6, &config), ip("2001:db8::1"));
+        assert_eq!(config.client_ip(peer, &v6), ip("2001:db8::1"));
     }
 
     #[test]
@@ -211,10 +233,7 @@ mod tests {
             ("x-forwarded-for", "198.51.100.2"),
         ]);
         let config = http(&["10.0.0.0/8"], 1);
-        assert_eq!(
-            client_ip(ip("10.0.0.2"), &split, &config),
-            ip("198.51.100.2")
-        );
+        assert_eq!(config.client_ip(ip("10.0.0.2"), &split), ip("198.51.100.2"));
     }
 
     #[test]
@@ -224,7 +243,7 @@ mod tests {
         forged.append("x-forwarded-for", value);
         let config = http(&["10.0.0.0/8"], 1);
         assert_eq!(
-            client_ip(ip("10.0.0.2"), &forged, &config),
+            config.client_ip(ip("10.0.0.2"), &forged),
             ip("198.51.100.2")
         );
     }
@@ -233,13 +252,13 @@ mod tests {
     fn a_short_or_unparsable_forwarded_list_falls_back_to_the_peer() {
         let peer = ip("10.0.0.2");
         let short = headers(&[("x-forwarded-for", "198.51.100.2")]);
-        assert_eq!(client_ip(peer, &short, &http(&["10.0.0.0/8"], 2)), peer);
+        assert_eq!(http(&["10.0.0.0/8"], 2).client_ip(peer, &short), peer);
         let junk = headers(&[("x-forwarded-for", "198.51.100.2, junk")]);
-        assert_eq!(client_ip(peer, &junk, &http(&["10.0.0.0/8"], 1)), peer);
+        assert_eq!(http(&["10.0.0.0/8"], 1).client_ip(peer, &junk), peer);
         let empty = headers(&[("x-forwarded-for", "198.51.100.2,")]);
-        assert_eq!(client_ip(peer, &empty, &http(&["10.0.0.0/8"], 1)), peer);
+        assert_eq!(http(&["10.0.0.0/8"], 1).client_ip(peer, &empty), peer);
         assert_eq!(
-            client_ip(peer, &HeaderMap::new(), &http(&["10.0.0.0/8"], 1)),
+            http(&["10.0.0.0/8"], 1).client_ip(peer, &HeaderMap::new()),
             peer
         );
     }
@@ -249,9 +268,9 @@ mod tests {
         let mapped = ip("::ffff:10.0.0.2");
         let forwarded = headers(&[("x-forwarded-for", "::ffff:198.51.100.2")]);
         let config = http(&["10.0.0.0/8"], 1);
-        assert_eq!(client_ip(mapped, &forwarded, &config), ip("198.51.100.2"));
+        assert_eq!(config.client_ip(mapped, &forwarded), ip("198.51.100.2"));
         assert_eq!(
-            client_ip(mapped, &HeaderMap::new(), &http(&[], 1)),
+            http(&[], 1).client_ip(mapped, &HeaderMap::new()),
             ip("10.0.0.2")
         );
     }

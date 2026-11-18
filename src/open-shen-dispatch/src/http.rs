@@ -6,12 +6,13 @@ use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Extension, Json, Router};
+use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_proto::Message;
 use serde::Deserialize;
-use tracing::error;
+use tokio::sync::Semaphore;
+use tracing::{debug, error};
 
 use crate::cur_region::{Ask, CurRegionQuery, build_cur_region, decide};
 use crate::region_list::{base_url, build_region_list};
@@ -23,6 +24,7 @@ struct RegionListQuery {
     version: Option<String>,
 }
 
+/// Needs `serve_http`'s connect info: both routes read the peer address.
 pub(crate) fn router(shared: Arc<Shared>) -> Router {
     Router::new()
         .route("/query_region_list", get(region_list))
@@ -34,11 +36,12 @@ pub(crate) fn router(shared: Arc<Shared>) -> Router {
 
 async fn region_list(
     State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     query: Result<Query<RegionListQuery>, QueryRejection>,
 ) -> Response {
     let query = query.map(|Query(query)| query).unwrap_or_default();
-    let base = base_url(&shared.state.config, &headers);
+    let base = base_url(&shared.state.config, peer.ip(), &headers);
     let rsp = build_region_list(&shared.state, query.version.as_deref(), &base);
     let body = STANDARD.encode(rsp.encode_to_vec());
     ([(header::CONTENT_TYPE, "text/plain")], body).into_response()
@@ -47,15 +50,29 @@ async fn region_list(
 async fn cur_region(
     State(shared): State<Arc<Shared>>,
     Path(region): Path<String>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     query: Result<Query<CurRegionQuery>, QueryRejection>,
 ) -> Response {
     let query = query.map(|Query(query)| query).unwrap_or_default();
-    let peer = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
-    let client_ip = client_ip(peer, &headers, shared.state.config.trust_forwarded);
+    let client_ip = shared.state.config.http.client_ip(peer.ip(), &headers);
+    if let Some(limiter) = &shared.cur_region_limiter
+        && !limiter.admit(client_ip, shared.uptime_ms())
+    {
+        debug!("query_cur_region from {client_ip} over the limit");
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    }
+    let permit = match shared.sealing.clone().map(Semaphore::try_acquire_owned) {
+        Some(Err(_)) => {
+            debug!("query_cur_region from {client_ip} refused, sealing is at its cap");
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        Some(Ok(permit)) => Some(permit),
+        None => None,
+    };
     // Two RSA private key operations per answer, too slow for an async worker.
     let answer = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         answer_cur_region(&shared, &region, &query, client_ip)
             .inspect_err(|failure| error!("query_cur_region/{region}: {failure}"))
     })
@@ -74,7 +91,7 @@ fn answer_cur_region(
     shared: &Shared,
     region: &str,
     query: &CurRegionQuery,
-    client_ip: Option<IpAddr>,
+    client_ip: IpAddr,
 ) -> Result<Sealed, DispatchError> {
     let ask = Ask {
         region,
@@ -97,32 +114,39 @@ async fn security_file() -> Response {
     ([(header::CONTENT_TYPE, "text/plain")], "").into_response()
 }
 
-/// `None` when `serve_http` gives no peer and nothing trusted was forwarded.
-fn client_ip(peer: Option<IpAddr>, headers: &HeaderMap, trust_forwarded: bool) -> Option<IpAddr> {
-    let forwarded = trust_forwarded
-        .then(|| headers.get("x-forwarded-for")?.to_str().ok())
-        .flatten()
-        .and_then(|hops| hops.split(',').next()?.trim().parse().ok());
-    forwarded.or(peer)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use axum::body::Body;
+    use axum::extract::connect_info::MockConnectInfo;
+    use axum::http::Request;
+    use tower::ServiceExt;
 
-    fn ip(text: &str) -> IpAddr {
-        text.parse().unwrap()
+    use super::*;
+    use crate::testing::{DEV, state};
+
+    async fn status(router: &Router) -> StatusCode {
+        let request = Request::get("/query_cur_region/dev?version=OSRELWin7.2.0")
+            .body(Body::empty())
+            .unwrap();
+        router.clone().oneshot(request).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn query_cur_region_answers_503_while_sealing_is_at_its_cap() {
+        let shared = Arc::new(Shared::new(state("cur_region_max_in_flight = 1", DEV)));
+        let peer: SocketAddr = "203.0.113.9:40000".parse().unwrap();
+        let router = router(shared.clone()).layer(MockConnectInfo(peer));
+        let sealing = shared.sealing.clone().unwrap();
+        let held = sealing.try_acquire_owned().unwrap();
+        assert_eq!(status(&router).await, StatusCode::SERVICE_UNAVAILABLE);
+        drop(held);
+        assert_eq!(status(&router).await, StatusCode::OK);
+        assert_eq!(shared.sealing.as_ref().unwrap().available_permits(), 1);
     }
 
     #[test]
-    fn the_client_ip_is_the_first_forwarded_hop_only_when_trusted() {
-        let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", "203.0.113.9, 10.0.0.1".parse().unwrap());
-        let peer = Some(ip("10.0.0.2"));
-        assert_eq!(client_ip(peer, &headers, true), Some(ip("203.0.113.9")));
-        assert_eq!(client_ip(peer, &headers, false), peer);
-        headers.insert("x-forwarded-for", "junk".parse().unwrap());
-        assert_eq!(client_ip(peer, &headers, true), peer);
-        assert_eq!(client_ip(None, &headers, true), None);
+    fn a_zero_cap_leaves_sealing_unbounded() {
+        let shared = Shared::new(state("cur_region_max_in_flight = 0", DEV));
+        assert!(shared.sealing.is_none());
     }
 }

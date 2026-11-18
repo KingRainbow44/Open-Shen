@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use axum::http::HeaderMap;
 use open_shen_proto::game::{QueryRegionListHttpRsp, RegionSimpleInfo};
 use open_shen_types::Retcode;
@@ -49,18 +51,37 @@ pub fn build_region_list(
     }
 }
 
-/// `public_url`, else the forwarded origin when trusted, else `http://` and `Host`.
-pub fn base_url(config: &DispatchConfig, headers: &HeaderMap) -> String {
+/// `public_url`, else a trusted proxy's forwarded origin, else `Host`, else the listen address.
+pub fn base_url(config: &DispatchConfig, peer: IpAddr, headers: &HeaderMap) -> String {
     if let Some(public) = &config.public_url {
         return public.trim_end_matches('/').to_owned();
     }
-    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    if config.trust_forwarded
-        && let (Some(proto), Some(host)) = (header("x-forwarded-proto"), header("x-forwarded-host"))
+    if config.http.trusts(peer)
+        && let Some(proto) = last_value(headers, "x-forwarded-proto")
+        && matches!(proto, "http" | "https")
+        && let Some(host) = last_value(headers, "x-forwarded-host").filter(|host| is_host(host))
     {
         return format!("{proto}://{host}");
     }
-    format!("http://{}", header("host").unwrap_or_default())
+    let host = headers.get("host").and_then(|value| value.to_str().ok());
+    match host.filter(|host| is_host(host)) {
+        Some(host) => format!("http://{host}"),
+        None => format!("http://{}", config.http.listen),
+    }
+}
+
+/// An appending proxy writes its value after the client's, so only the last one is the proxy's.
+fn last_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let line = headers.get_all(name).iter().next_back()?.to_str().ok()?;
+    line.rsplit(',').next().map(str::trim)
+}
+
+/// A name, IPv4 or bracketed IPv6, with an optional port; nothing that bends the URL.
+fn is_host(host: &str) -> bool {
+    !host.is_empty()
+        && host
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-._:[]".contains(&byte))
 }
 
 #[cfg(test)]
@@ -129,26 +150,87 @@ mod tests {
             ("x-forwarded-proto", "https"),
             ("x-forwarded-host", "play.example.org"),
         ]);
+        let (proxy, client) = ("10.0.0.2".parse().unwrap(), "203.0.113.9".parse().unwrap());
         let public = state("public_url = \"https://public.example.org/\"", DEV);
         assert_eq!(
-            base_url(&public.config, &forwarded),
+            base_url(&public.config, proxy, &forwarded),
             "https://public.example.org"
         );
-        let trusted = state("trust_forwarded = true", DEV);
+        let behind = state("", &format!("trusted_proxies = [\"10.0.0.0/8\"]\n{DEV}"));
         assert_eq!(
-            base_url(&trusted.config, &forwarded),
+            base_url(&behind.config, proxy, &forwarded),
             "https://play.example.org"
+        );
+        assert_eq!(
+            base_url(&behind.config, client, &forwarded),
+            "http://10.0.0.5:8081"
         );
         let host_only = headers(&[("host", "10.0.0.5:8081")]);
         assert_eq!(
-            base_url(&trusted.config, &host_only),
+            base_url(&behind.config, proxy, &host_only),
             "http://10.0.0.5:8081"
         );
         let untrusted = state("", DEV);
         assert_eq!(
-            base_url(&untrusted.config, &forwarded),
+            base_url(&untrusted.config, proxy, &forwarded),
             "http://10.0.0.5:8081"
         );
+    }
+
+    #[test]
+    fn the_value_a_trusted_proxy_appends_wins_over_the_client_value() {
+        let proxy = "10.0.0.2".parse().unwrap();
+        let behind = state("", &format!("trusted_proxies = [\"10.0.0.0/8\"]\n{DEV}"));
+        let mut appended = headers(&[("host", "10.0.0.5:8081")]);
+        appended.append("x-forwarded-proto", "http, https".parse().unwrap());
+        appended.append("x-forwarded-host", "evil.example".parse().unwrap());
+        appended.append("x-forwarded-host", "play.example.org".parse().unwrap());
+        assert_eq!(
+            base_url(&behind.config, proxy, &appended),
+            "https://play.example.org"
+        );
+        let one_line = headers(&[
+            ("x-forwarded-proto", "https"),
+            ("x-forwarded-host", "evil.example, play.example.org:8443"),
+        ]);
+        assert_eq!(
+            base_url(&behind.config, proxy, &one_line),
+            "https://play.example.org:8443"
+        );
+    }
+
+    #[test]
+    fn host_values_that_would_bend_the_url_are_refused() {
+        let proxy = "10.0.0.2".parse().unwrap();
+        let behind = state("", &format!("trusted_proxies = [\"10.0.0.0/8\"]\n{DEV}"));
+        for bad in [
+            "evil.example/x",
+            "a b",
+            "user@evil.example",
+            "evil.example?",
+            "",
+        ] {
+            let forwarded = headers(&[
+                ("host", "10.0.0.5:8081"),
+                ("x-forwarded-proto", "https"),
+                ("x-forwarded-host", bad),
+            ]);
+            let base = base_url(&behind.config, proxy, &forwarded);
+            assert_eq!(base, "http://10.0.0.5:8081", "{bad}");
+            let direct = headers(&[("host", bad)]);
+            let base = base_url(&behind.config, proxy, &direct);
+            assert_eq!(base, "http://127.0.0.1:0", "{bad}");
+        }
+        let scheme = headers(&[
+            ("host", "10.0.0.5:8081"),
+            ("x-forwarded-proto", "javascript"),
+            ("x-forwarded-host", "play.example.org"),
+        ]);
+        let base = base_url(&behind.config, proxy, &scheme);
+        assert_eq!(base, "http://10.0.0.5:8081");
+        let v6 = headers(&[("host", "[2001:db8::1]:8081")]);
+        let base = base_url(&behind.config, proxy, &v6);
+        assert_eq!(base, "http://[2001:db8::1]:8081");
     }
 
     #[test]

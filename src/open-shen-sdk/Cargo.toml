@@ -7,8 +7,7 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true }
-ipnet = { workspace = true }
-open-shen-bootstrap = { workspace = true }
+open-shen-bootstrap = { workspace = true, features = ["http"] }
 open-shen-crypto = { workspace = true }
 open-shen-data = { workspace = true, features = ["sqlite", "postgres"] }
 open-shen-transport = { workspace = true }

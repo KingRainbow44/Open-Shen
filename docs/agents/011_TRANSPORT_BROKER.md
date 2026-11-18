@@ -745,7 +745,7 @@ G.sdk.setting.put              rpc    Q    admin -> sdk           PutSettingReq 
 G.sdk.setting.changed          topic  F    sdk -> dispatch        SettingChangedNotify     023
 G.sdk.audit.append             rpc    Q    admin,game -> sdk      AppendAuditReq           023
 G.sdk.audit.list               rpc    Q    admin -> sdk           ListAuditReq             023
-G.dispatch.gate.heartbeat      topic  F    gate -> dispatch       GateHeartbeatNotify      025
+G.dispatch.gate.heartbeat      topic  F    retired                GateHeartbeatNotify      025
 
 R.node.server.register         rpc    Q    any -> node            RegisterServerReq        028
 R.node.server.heartbeat        rpc    Q    any -> node            ServerHeartbeatReq       028
@@ -1114,3 +1114,6 @@ None.
   dbgate's `paging.rs` test pins the fit (029 raises it to 30 blocks). Plans 012 and 015 now say
   10 MiB; 038 and the `open-shen-data` blob comment still say 8 MiB. The Compose raise is written
   as a required change, with the nats-server warning above 8 MB the human's choice accepts.
+- [11-17-2026] (21:33:46) From 025's fix round: `G.dispatch.gate.heartbeat` is marked retired
+  (human answer 025#6: dispatch reads `R.node.server.list`). Its constant and message in
+  `open-shen-transport` are left for the transport owner to remove.

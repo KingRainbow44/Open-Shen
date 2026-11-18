@@ -31,14 +31,12 @@ pub struct CurRegionQuery {
 pub struct Ask<'q> {
     pub region: &'q str,
     pub query: &'q CurRegionQuery,
-    /// Peer or trusted first `X-Forwarded-For` hop; `None` matches no allow list.
-    pub client_ip: Option<IpAddr>,
+    /// `HttpConfig::client_ip`'s answer, matched against the stop window's `allow_ips`.
+    pub client_ip: IpAddr,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
-    /// Monotonic, for gate liveness.
-    pub gate_ms: u64,
     /// Wall clock, for stop windows.
     pub unix_secs: i64,
 }
@@ -100,16 +98,14 @@ pub fn decide<'a>(
     }
     if let Some(window) = maintenance.window(region, config)
         && (window.begin_unix_secs..window.end_unix_secs).contains(&now.unix_secs)
-        && !ask
-            .client_ip
-            .is_some_and(|ip| window.allow_ips.contains(&ip))
+        && !window.allow_ips.contains(&ask.client_ip)
     {
         return Decision::Stopped {
             proto,
             window: window.clone(),
         };
     }
-    let Some(gate) = table.choose(region, now.gate_ms, pick) else {
+    let Some(gate) = table.choose(region, pick) else {
         return Decision::NoGate { proto };
     };
     Decision::Serve {
@@ -262,14 +258,12 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use open_shen_crypto::Ec2b;
-    use open_shen_transport::proto::{GateHeartbeatNotify, GateState};
-    use open_shen_transport::{Incarnation, ServerId};
+    use open_shen_transport::proto::{Endpoint, ServerInfo, ServerStatus};
 
     use super::*;
     use crate::testing::{DEV, state};
 
     const NOW: Now = Now {
-        gate_ms: 1_000,
         unix_secs: 1_763_300_500,
     };
     const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 9));
@@ -285,20 +279,27 @@ mod tests {
         }
     }
 
-    fn gates(hosts: &[&str]) -> GateTable {
-        let mut table = GateTable::default();
-        let dev = Region::new("dev").unwrap();
-        for (index, host) in (1..).zip(hosts) {
-            let beat = GateHeartbeatNotify {
-                host: (*host).into(),
-                port: 22101,
-                state: GateState::LIVE,
-                interval_ms: 5_000,
-                ..GateHeartbeatNotify::default()
-            };
-            let id = ServerId::new(index).unwrap();
-            table.observe(&dev, id, Incarnation::new(9).unwrap(), &beat, 0);
+    fn listed(id: u32, address: &str) -> ServerInfo {
+        let kcp = Endpoint {
+            name: "kcp".into(),
+            address: address.into(),
+            ..Endpoint::default()
+        };
+        ServerInfo {
+            server_id: id,
+            endpoints: vec![kcp],
+            status: ServerStatus::LIVE,
+            ..ServerInfo::default()
         }
+    }
+
+    fn gates(hosts: &[&str]) -> GateTable {
+        let servers: Vec<_> = (1..)
+            .zip(hosts)
+            .map(|(id, host)| listed(id, &format!("{host}:22101")))
+            .collect();
+        let mut table = GateTable::default();
+        table.replace(&Region::new("dev").unwrap(), &servers);
         table
     }
 
@@ -306,7 +307,7 @@ mod tests {
         Ask {
             region,
             query,
-            client_ip: Some(client_ip),
+            client_ip,
         }
     }
 
@@ -355,7 +356,6 @@ mod tests {
         assert!(decide_with("dev", Some("OSRELWin7.2.0"), NOW).starts_with("Stopped"));
         let after = Now {
             unix_secs: 1_763_310_000,
-            ..NOW
         };
         assert!(decide_with("dev", Some("OSRELWin7.2.0"), after).starts_with("NoGate"));
         let mut table = gates(&["10.0.0.1"]);
@@ -469,26 +469,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_client_ip_matches_no_allow_list() {
-        let wildcard = WINDOW.replace("127.0.0.1", "0.0.0.0");
-        let state = state("", &format!("{DEV}{wildcard}"));
-        let query = query("OSRELWin7.2.0");
-        let unknown = Ask {
-            client_ip: None,
-            ..ask("dev", &query, CLIENT)
-        };
-        let decision = decide(
-            &state,
-            &mut gates(&["10.0.0.1"]),
-            &Maintenance::default(),
-            &unknown,
-            NOW,
-            first,
-        );
-        assert!(matches!(decision, Decision::Stopped { .. }));
-    }
-
-    #[test]
     fn the_success_response_carries_the_chosen_gates_address_and_the_region_secret() {
         let state = state("", DEV);
         let rsp = answer(&state, &mut gates(&["10.0.0.1"]), &query("OSRELWin7.2.0"));
@@ -508,20 +488,9 @@ mod tests {
     fn a_domain_gate_is_sent_by_name() {
         let state = state("", DEV);
         let mut table = GateTable::default();
-        let beat = GateHeartbeatNotify {
-            domain: "gate.example.org".into(),
-            port: 22102,
-            state: GateState::LIVE,
-            interval_ms: 5_000,
-            ..GateHeartbeatNotify::default()
-        };
-        let dev = Region::new("dev").unwrap();
-        table.observe(
-            &dev,
-            ServerId::new(1).unwrap(),
-            Incarnation::new(1).unwrap(),
-            &beat,
-            0,
+        table.replace(
+            &Region::new("dev").unwrap(),
+            &[listed(1, "gate.example.org:22102")],
         );
         let info = answer(&state, &mut table, &query("OSRELWin7.2.0"))
             .region_info

@@ -1,9 +1,10 @@
 use std::collections::{HashMap, VecDeque};
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use open_shen_bootstrap::per_host;
 use open_shen_types::{AccountId, UnixMillis};
 
 /// Sliding window; a refusal lasts until the oldest counted failure is this old.
@@ -146,14 +147,6 @@ fn normalized(key: LimitKey) -> LimitKey {
     match key {
         LimitKey::Address(address) => LimitKey::Address(per_host(address)),
         account => account,
-    }
-}
-
-/// IPv4-mapped addresses as IPv4, IPv6 cut to its /64.
-pub(crate) fn per_host(address: IpAddr) -> IpAddr {
-    match address.to_canonical() {
-        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64))),
-        v4 => v4,
     }
 }
 

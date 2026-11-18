@@ -1,7 +1,7 @@
 # Index of `open-shen-dispatch/`
 
-The dispatch server: region list, gate liveness and choice from heartbeats, the sealed cur region
-answer with its signed gate ticket.
+The dispatch server: region list, gate choice from each region's node list, the sealed cur
+region answer with its signed gate ticket.
 
 ## Notes
 
@@ -10,7 +10,8 @@ answer with its signed gate ticket.
 ---
 
 - `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `HotfixConfig`,
-  `ResVersionConfigToml`), `load_config` and its checks, the default custom configs.
+  `ResVersionConfigToml`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and its
+  checks, the default custom configs.
 - `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
   `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
   - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
@@ -24,8 +25,8 @@ answer with its signed gate ticket.
     fields it asked for.
   - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
     log in; the client shows the maintenance dialog with the configured message and times. Add
-    your IP; login works again. Run it behind a proxy with `trust_forwarded = true`: served
-    directly, dispatch sees no peer address and the allow list matches nobody.
+    your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the
+    address matched is the one the proxy forwards, not the proxy's.
   - [ ] **In-game:** with no config window, set one through the admin CLI's maintenance command
     while dispatch runs; the next login shows the maintenance dialog without a dispatch restart.
     Clear it; login works again.
@@ -33,23 +34,31 @@ answer with its signed gate ticket.
     dialog.
   - [ ] **In-game:** configure two regions with a gate each; the region list shows both and each
     login reaches the gate of the region chosen.
-- `src/gates.rs`: `GateTable` (`observe`, `expire`, `choose`), `GateEntry`, `GateAddress`,
-  `Observe`, `Chosen`: least loaded live gate, pending picks, three missed beats expire.
+- `src/gate_list.rs`: `poll`, one `R.node.server.list` request per configured region every 5 s
+  into the gate table; a failed list keeps the last good one until it is node's default
+  `server_ttl_ms` (15 s) old, then clears the region; warnings throttled per region and kind.
+- `src/gates.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
+  `Chosen`: node's gates by their `kcp` endpoint (`ip:port`, `[v6]:port`, bare IPv6 split at the
+  last `:`, or `name:port`), least loaded live gate, pending picks for order.
   - [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log
     in again until a login lands on it; the first packet decrypts there with no dispatch restart.
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
     (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
-- `src/heartbeat.rs`: The `G.dispatch.gate.heartbeat` loop into the gate table and the 5 s
-  expiry sweep.
 - `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
   `hotfix_for`.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
-  `/query_security_file`, `/healthz`) and `client_ip`.
+  `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
+  `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it),
+  then its sealing capped across clients (`cur_region_max_in_flight`, 503 past it).
+  - [ ] **In-game:** with the default limit, log out and back in five times in a row; every
+    login reaches the door screen.
 - `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `start` and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
   `MaintenanceError`.
-- `src/region_list.rs`: `build_region_list` and `base_url`; golden bytes for one region.
+- `src/region_list.rs`: `build_region_list` and `base_url` (`public_url`, a trusted proxy's last
+  forwarded value, `Host`, else the listen address; host values checked); golden bytes for one
+  region.
 - `src/seal.rs`: `Sealed`, `seal_response` (RSA per `key_id`, else plain), `seal_region_config`,
   `xor_client_config`.
   - [ ] **In-game:** with the RSA-sealed `region_custom_config_encrypted`, log in with debug
@@ -57,8 +66,9 @@ answer with its signed gate ticket.
     `showexception` changes the exception popup); if not, send the field empty, record that here,
     and confirm login still works.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
-- `tests/dispatch.rs`: A gate beating on the in-process broker is served, then expires (paused
-  time); the region list, security file and health routes through the router.
+- `tests/dispatch.rs`: A fake node on the in-process broker lists a gate, which is served until
+  node stops listing it or fails for 15 s (paused time); trusted proxy addresses, the cur region
+  limit, and the region list, security file and health routes through the router.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
 - `tests/fixtures/region_list.b64`: The pinned base64 region list of

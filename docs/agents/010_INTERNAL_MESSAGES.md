@@ -218,8 +218,8 @@ A lock covers every file of its `proto/` directory, so no file can sit outside o
   `TrimOfflineOpsReq.dead = 3`, `TrimOfflineOpsRsp.parked = 3` and `DeleteBlocksRsp.deleted`),
   `gate.proto` (026, `FieldRemapEntry`, `ProtoRemapReq`/`Rsp`, `ProtoClearRemapsReq`/`Rsp` and
   `ProtoLoadSchemaReq`/`Rsp`), `sdk.proto` (023, with its `ReplacePermissions*`, `Setting*` and
-  `Audit*` messages), `dispatch.proto` (025, `GateHeartbeatNotify` with its `reserved 7`),
-  `admin.proto` (035) and `game.proto` (033).
+  `Audit*` messages), `dispatch.proto` (025, `GateHeartbeatNotify` with its `reserved 7`,
+  retired by 025#6), `admin.proto` (035) and `game.proto` (033).
 - `crates/open-shen-common/proto/schema.lock`: `common.proto`.
 - Each logic crate's lock: its `save.proto`.
 - `src/open-shen-multi/proto/schema.lock`: `store.proto` (036 and 037), `MailboxBin.applied_op_seq`,
@@ -467,3 +467,6 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
   human named it, and the message is recorded as the exception to the `retcode = 1` rule. The
   naming rule no longer calls `ReplyStatus` the one exception; 015's `AuditKind` is open question
   1 again.
+- [11-17-2026] (21:33:46) From 025's fix round: `dispatch.proto`'s `GateHeartbeatNotify` is
+  retired (human answer 025#6); removing the file and its lock entry is left to the transport
+  owner.

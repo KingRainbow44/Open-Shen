@@ -62,9 +62,9 @@ Left to other plans: each server's own config fields (its plan), `BrokerConfig`
   `039` to `075`: the `[game.*]` keys of 030's section table (`CombatLimits`, `GroupLoadConfig`,
   `SpawnTableMode`, `AuditRules`, `DailyRules`, `BagLimits` and the rest).
 - `023_SDK_ACCOUNTS`, `024_SDK_ENDPOINTS`: `SdkConfig` (login limits, `audit_keep_days`,
-  `[sdk.turnstile]`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`) and the
-  `setting` table. `035_ADMIN`: `AdminConfig` with `[admin.tls]`. `036`, `076`: `MultiConfig`
-  with `[multi.gcg]`.
+  `[sdk.turnstile]`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
+  `pack_path`) and the `setting` table. `035_ADMIN`: `AdminConfig` with `[admin.tls]`. `036`,
+  `076`: `MultiConfig` with `[multi.gcg]`.
 - `062_FEATURE_ACTIVITY`: `ActivityKind`, `ActivityKinds`, `NewActivityType`.
 - `020_ECS_CORE`: `Plugin`, `PLUGIN_API`, `Registrar`, `Registry`, `RegistryError`.
 - `053_SCRIPT_LIB`: the core `open-shen-script`, one binding crate `open-shen-script-<provider>`
@@ -107,7 +107,7 @@ as `open_shen::bootstrap`. 001's crate table carries the row.
 
 ```
 crates/open-shen-bootstrap/
-  Cargo.toml            features: http = ["dep:axum"]
+  Cargo.toml            features: http = ["dep:axum", "dep:ipnet"]
   src/lib.rs            pub use of the items below
   src/args.rs           ServerArgs, RunMode, parse_args
   src/doc.rs            ConfigDoc, ConfigSource, ConfigError
@@ -119,6 +119,8 @@ crates/open-shen-bootstrap/
   src/health.rs         probe
   src/entry.rs          main, Exit, classify
   src/http.rs           HttpService, serve_http (feature http)
+  src/client_ip.rs      HttpConfig, ProxyRange, HttpConfig::client_ip (feature http)
+  src/limiter.rs        AddressLimiter, per_host (feature http)
 src/open-shen/
   Cargo.toml            features below, [[bin]] name = "open-shen"
   CHANGELOG.md          the stable tier's changes, from the first commit
@@ -163,7 +165,8 @@ path = "/pack/7.2"
 [crypto]                      # 004, read by sdk, dispatch and gate
 keys_dir = "resources/keys"   # committed community set (001); override for private keys
 
-[sdk]                         # 023, 024: login limits, audit_keep_days, country, static_dir
+[sdk]                         # 023, 024: login limits, audit_keep_days, country, static_dir,
+                              # pack_path
 # [sdk.turnstile]             # 023, required when registration = "open"
 [sdk.geoip]                   # 024
 [sdk.announcements]           # 024, entries under [[sdk.announcements.entry]]
@@ -514,8 +517,9 @@ fn main() -> std::process::ExitCode {
 
 Rules:
 
-1. `run` starts with `broker.serve_ping(shutdown.child_token())`, so health probes and node's
-   liveness probes answer from the first moment.
+1. A regional `run` starts with `broker.serve_ping(shutdown.child_token())`, so health probes and
+   node's liveness probes answer from the first moment. Global kinds (sdk, dispatch) answer no
+   broker ping (human answer on 011's global ping) and serve HTTP `GET /healthz` instead.
 2. `run` returns `Ok(())` only after `shutdown` is cancelled and every task it spawned has
    finished. Returning before cancellation is a failure even when `Ok` (`classify` below).
 3. `run` owns everything it spawns (`JoinSet` or `JoinHandle`) and never installs signal
@@ -1177,3 +1181,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-17-2026] (20:19:39) 021 agent: `PLUGIN_API` stays 1 (human); the first plugin API 1
   entries describe 021's contract as it stands at the facade's first commit, `LoadCx::link` with
   its `LinkSlot`, the restore restart, `SaveCx::unresolved` and `changed_on_entities` included.
+- [11-17-2026] (21:33:46) From 025's fix round: the bootstrap layout gains `client_ip.rs` and
+  `limiter.rs` and the `http` feature pulls `ipnet`; `pack_path` joins the sdk key lists (024);
+  rule 1 starts `serve_ping` in regional servers only, sdk and dispatch serving `/healthz`.

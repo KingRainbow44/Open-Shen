@@ -23,7 +23,6 @@ use tracing::{debug, info};
 use zeroize::Zeroizing;
 
 pub use authkey::{Authkey, AuthkeyOwner};
-pub(crate) use limiter::per_host;
 pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};

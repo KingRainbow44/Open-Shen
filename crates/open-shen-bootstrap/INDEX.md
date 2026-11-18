@@ -11,6 +11,10 @@ generic `main` every server binary calls.
 ---
 
 - `src/args.rs`: `parse_args` for `--config <path>`, `--health`, `--help`, `--version`.
+- `src/client_ip.rs`: Feature `http`: `HttpConfig` (`listen` and the trusted proxy keys sdk and
+  dispatch share), `ProxyRange`, `HttpConfig::client_ip`: `CF-Connecting-IP` when switched on,
+  the counted `X-Forwarded-For` hop (a port allowed), then the peer; headers only from a trusted
+  proxy.
 - `src/common.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
   `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
 - `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`), `ConfigSource`,
@@ -23,6 +27,9 @@ generic `main` every server binary calls.
 - `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch
   share; handlers see the peer through `ConnectInfo<SocketAddr>`.
 - `src/lib.rs`: Re-exports only.
+- `src/limiter.rs`: Feature `http`: `AddressLimiter`, a sliding window of attempts per client
+  address in amortised O(1), at most 65,536 attempts remembered (the oldest forgotten first), and
+  `per_host` (IPv6 per /64).
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`; one-line
   `text` (the default), multi-line `pretty` or `json` to stdout.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;

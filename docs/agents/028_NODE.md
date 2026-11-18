@@ -169,7 +169,13 @@ pub struct ServerRecord {
 
 /// Names in use: "kcp" (gate), "tunnel" (game), "services" and "partitions" (multi, 036).
 pub struct Endpoint { pub name: String, pub address: String }
+```
 
+A gate's `kcp` address is `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch splits a
+bare one on its last `:`) or `name:port` with a name of letters, digits, `-`, `.` and `_`;
+dispatch skips anything else (025, 027).
+
+```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayerState {
     Pending,      // node granted a login; the game has not committed it yet
@@ -986,3 +992,6 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   tick so a timed-out heartbeat cannot starve `R.node.started`. The heartbeat rule now names the
   higher incarnation (`Unknown`, agent), the clock-step risk is written down, and node's new
   tasks cover both plus the `Incarnation::random()` collisions in node tests.
+- [11-17-2026] (21:33:46) From 025's fix round: the `kcp` endpoint's address contract is written
+  under `Endpoint`. Dispatch keeps a region's last listed gates until they are `server_ttl_ms`'s
+  default (15 s) old when a list request fails; a dispatch test pins that default.

@@ -2,8 +2,8 @@
 
 pub mod config;
 pub mod cur_region;
+mod gate_list;
 pub mod gates;
-mod heartbeat;
 pub mod hotfix;
 mod http;
 pub mod maintenance;
@@ -12,14 +12,15 @@ pub mod seal;
 pub mod version;
 
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
+use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_http};
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
-use open_shen_transport::catalogue::dispatch::GATE_HEARTBEAT;
-use open_shen_transport::{Broker, BrokerError, Delivery, Region};
+use open_shen_transport::{Broker, Region};
+use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -31,14 +32,10 @@ use maintenance::Maintenance;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DispatchError {
-    #[error("broker: {0}")]
-    Broker(#[from] BrokerError),
     #[error("keys: {0}")]
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
     Proto(#[from] ProtoError),
-    #[error("heartbeat subscription ended")]
-    HeartbeatsEnded,
     #[error("http: {0}")]
     Http(Box<HttpServeError<DispatchError>>),
 }
@@ -74,17 +71,29 @@ impl DispatchState {
     }
 }
 
-/// What the handlers and the heartbeat tasks share; neither lock is held across an await.
+/// What the handlers and the gate list tasks share; neither lock is held across an await.
 pub(crate) struct Shared {
     state: DispatchState,
     gates: Mutex<GateTable>,
     maintenance: Mutex<Maintenance>,
+    /// `None` with `cur_region_limit_per_minute = 0`.
+    cur_region_limiter: Option<AddressLimiter>,
+    /// `None` with `cur_region_max_in_flight = 0`.
+    sealing: Option<Arc<Semaphore>>,
     started: Instant,
 }
 
 impl Shared {
     fn new(state: DispatchState) -> Self {
+        let per_minute = NonZeroU32::new(state.config.cur_region_limit_per_minute);
+        let in_flight = usize::try_from(state.config.cur_region_max_in_flight)
+            .map_or(Semaphore::MAX_PERMITS, |cap| {
+                cap.min(Semaphore::MAX_PERMITS)
+            });
         Self {
+            cur_region_limiter: per_minute
+                .map(|limit| AddressLimiter::new(limit, Duration::from_secs(60))),
+            sealing: (in_flight > 0).then(|| Arc::new(Semaphore::new(in_flight))),
             state,
             gates: Mutex::default(),
             maintenance: Mutex::default(),
@@ -92,17 +101,18 @@ impl Shared {
         }
     }
 
-    /// Gate times on tokio's clock, so paused tests can expire gates.
     fn now(&self) -> Now {
         let unix_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| {
                 i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
             });
-        Now {
-            gate_ms: u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            unix_secs,
-        }
+        Now { unix_secs }
+    }
+
+    /// On tokio's clock, so paused tests can age the limiter.
+    fn uptime_ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
     fn gates(&self) -> MutexGuard<'_, GateTable> {
@@ -116,7 +126,7 @@ impl Shared {
     }
 }
 
-/// The router, with the heartbeat loop and the expiry sweep as its background tasks.
+/// The router, with one gate list poll per configured region as its background tasks.
 pub async fn start(
     config: DispatchConfig,
     broker: Broker,
@@ -124,15 +134,15 @@ pub async fn start(
 ) -> Result<HttpService<DispatchError>, DispatchError> {
     let listen = config.http.listen;
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
-    let route = broker.topic(&GATE_HEARTBEAT);
-    let subscription = broker.subscribe(&route, Delivery::Fanout).await?;
     let mut background = JoinSet::new();
-    background.spawn(heartbeat::heartbeats(
-        subscription,
-        shared.clone(),
-        shutdown.clone(),
-    ));
-    background.spawn(heartbeat::sweep(shared.clone(), shutdown));
+    for region in shared.state.regions.keys() {
+        background.spawn(gate_list::poll(
+            broker.clone(),
+            region.clone(),
+            shared.clone(),
+            shutdown.clone(),
+        ));
+    }
     Ok(HttpService {
         listen,
         router: http::router(shared),

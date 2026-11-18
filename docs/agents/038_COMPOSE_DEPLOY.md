@@ -72,7 +72,9 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
 - `024_SDK_ENDPOINTS`: `sdk.static_dir` (stub overrides, announcement files), `[sdk.geoip]`; the
   lookup calls out to the internet, so the sdk container needs outbound access and the image's
   `ca-certificates`.
-- `025_DISPATCH`: `dispatch.http.listen`, `dispatch.trust_forwarded`, `dispatch.public_url`,
+- `025_DISPATCH`: `dispatch.http.listen`, `dispatch.http.trusted_proxies` (with
+  `trusted_proxy_count` and `trust_cf_connecting_ip`, the same keys as sdk's),
+  `dispatch.cur_region_limit_per_minute` (default 30), `dispatch.public_url`,
   `GET /healthz`.
 - `026_GATE_SESSION`: `gate.listen` (UDP, default `0.0.0.0:22102`), `gate.advertise_host`,
   `gate.advertise_port`.
@@ -301,6 +303,12 @@ services:
   sdk:
     <<: *server
     command: ["open-shen-sdk"]
+    volumes:                          # the three shared mounts again, plus the pack (wish pages)
+      - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
+      - hub:/run/open-shen
+      - data:/data
+      - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK}:/pack:ro
+    environment: { <<: *env, OPEN_SHEN__SDK__PACK_PATH: /pack }
     healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"] }
   # dbgate and multi: the same four lines with their own binary and `--health`;
   # dispatch: its binary and curl on http://127.0.0.1:8081/healthz
@@ -426,7 +434,9 @@ services:
   dispatch:
     <<: *server
     command: ["open-shen-dispatch"]
-    environment: { <<: *env, OPEN_SHEN__DISPATCH__TRUST_FORWARDED: "true" }
+    environment:
+      <<: *env
+      OPEN_SHEN__DISPATCH__HTTP__TRUSTED_PROXIES: '["${OPEN_SHEN_SUBNET:-172.30.0.0/16}"]'
     depends_on: { nats: { condition: service_healthy } }
     healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/healthz"] }
   proxy:
@@ -445,6 +455,9 @@ volumes: { accounts-pg: {}, caddy-data: {} }
   network clash on the host is fixed by setting `OPEN_SHEN_SUBNET`.
 - Registration stays closed unless `registration-override.yml` is added (below); sdk refuses to
   start open without a Turnstile secret file (023), so an open page is never unguarded.
+- The wish pages read the pack (024's optional `pack_path`): the operator adds
+  `- ${OPEN_SHEN_PACK}:/pack:ro` to sdk's volumes and sets `OPEN_SHEN__SDK__PACK_PATH=/pack`.
+  Without it the history lists item ids and the details page says it is unavailable.
 - An operator who overrides stub bodies or serves announcements adds
   `- ${OPEN_SHEN_SDK_STATIC}:/etc/open-shen/sdk-static:ro` to sdk's volumes and sets
   `OPEN_SHEN__SDK__STATIC_DIR=/etc/open-shen/sdk-static` (a wiki recipe, not a separate file).
@@ -452,7 +465,7 @@ volumes: { accounts-pg: {}, caddy-data: {} }
   (country `sdk.country`, registration refused), and logins keep working.
 - Regions are declared in `[dispatch.regions.*]` of `open-shen.compose.toml` (or by
   `OPEN_SHEN__DISPATCH__REGIONS__<NAME>__TITLE` and friends); a region not declared there is
-  ignored by dispatch even when its gates beat.
+  ignored by dispatch even when its node lists gates.
 
 `resources/nats.conf`:
 
@@ -477,10 +490,13 @@ authorization { token: $NATS_TOKEN }
 With `PUBLIC_DOMAIN` set to a name, Caddy obtains a certificate and serves HTTPS on 443; with the
 default `:80` it serves plain HTTP. Caddy replaces `X-Forwarded-For`, `-Proto` and `-Host` from an
 untrusted client, and sdk and dispatch believe them only because the compose config tells them to
-(sdk's `trusted_proxies`, dispatch's `trust_forwarded`). Caddy also strips `CF-Connecting-IP`
+(`trusted_proxies` in both `[sdk.http]` and `[dispatch.http]`). Caddy also strips `CF-Connecting-IP`
 (human), so a client cannot name its own address even if sdk's `trust_cf_connecting_ip` is on.
 Behind Cloudflare, the operator drops that line, limits Caddy to Cloudflare's ranges and sets
-`OPEN_SHEN__SDK__HTTP__TRUST_CF_CONNECTING_IP=true` (023).
+`OPEN_SHEN__SDK__HTTP__TRUST_CF_CONNECTING_IP=true` (023) and
+`OPEN_SHEN__DISPATCH__HTTP__TRUST_CF_CONNECTING_IP=true` (025): without the second, dispatch sees
+a Cloudflare edge as the client, so its per-address `query_cur_region` limit lumps players
+together and a stop window's `allow_ips` never matches.
 
 ### Deployment, one region (`resources/region-compose.yml`)
 
@@ -719,8 +735,8 @@ None.
 
 ## Data
 
-Mounts the resource pack at `/pack` for the game containers only; contents are
-`018_RESOURCE_PACK`'s.
+Mounts the resource pack at `/pack`, read-only, for the game containers and for sdk (024's
+`pack_path`, the wish pages' names); contents are `018_RESOURCE_PACK`'s.
 
 ## Tests
 
@@ -816,3 +832,13 @@ None.
   new `registration-override.yml` in place of `secret_env`; the Caddyfile strips
   `CF-Connecting-IP` (human); sdk and dispatch are probed with `curl` on `/healthz` in place of
   `--health`, so the image gains `curl`. The deploy-file tests are renamed and extended to match.
+- [11-17-2026] (20:37:31) From 025's branch, on the human's answer to 025's client address
+  question: dispatch reads sdk's proxy keys through the shared `HttpConfig`, so
+  `dispatch.trust_forwarded` is gone; the deploy stack sets
+  `OPEN_SHEN__DISPATCH__HTTP__TRUSTED_PROXIES` to the same pinned subnet as sdk. Dispatch also
+  gains `cur_region_limit_per_minute` (default 30).
+- [11-17-2026] (21:33:46) From 025's fix round: behind Cloudflare dispatch's
+  `trust_cf_connecting_ip` is switched on too; the dev stack mounts the pack read-only in sdk with
+  `OPEN_SHEN__SDK__PACK_PATH`, the global stack names it as an operator step; the region note no
+  longer says gates beat. The compose files in `resources/` gain the sdk mount once sdk reads
+  `pack_path` (`deny_unknown_fields` would refuse it before).

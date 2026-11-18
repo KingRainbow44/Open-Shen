@@ -87,9 +87,9 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
 - Body limit 1 MiB on every route except the log sinks, 4 MiB (agent).
 - **Outbound calls:** the GeoIP lookup below (one per login, cached), and 023's Turnstile check.
   Neither ever blocks a login: the lookup falls back, and only registration depends on Turnstile.
-- **Client address:** 023's `client_ip`, per its Client address rule (headers only from a
-  trusted proxy, else the peer); the GeoIP lookup, 023's limiters and Turnstile all read this one
-  value.
+- **Client address:** bootstrap's `HttpConfig::client_ip`, per 023's Client address rule (headers
+  only from a trusted proxy, else the peer); the GeoIP lookup, 023's limiters and Turnstile all
+  read this one value.
 
 ### Host names the patched client sends here
 
@@ -916,3 +916,5 @@ files:
   pack named by the new optional `[sdk] pack_path` (024#wish), and the wish details page is endpoint
   38. 063 now seeds `probUrl` with the details URL; open question 1 still decides how it names the
   banner.
+- [11-17-2026] (21:33:46) From 025's fix round: the client address rule names bootstrap's
+  `HttpConfig::client_ip`, where 023's helper moved.

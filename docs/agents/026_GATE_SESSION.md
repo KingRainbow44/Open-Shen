@@ -84,7 +84,8 @@ tunnel per game server tagged with the session id.
   server key), which checks the signature against the server key's public half before reading
   the fields; the advertise keys `gate.advertise_host`,
   `gate.advertise_port`, `gate.advertise_domain`, `gate.max_sessions` are the ones 025 reads.
-  No Ec2b travels in `GateHeartbeatNotify`: dispatch derives the same region Ec2b itself (004).
+  Dispatch reads the gate from node's list (`GateHeartbeatNotify` is retired, 025#6) and derives
+  the same region Ec2b itself (004).
 - 022_SERVER_FACADE: `ConfigDoc`, `ConfigError`, `open_shen_bootstrap::main(ServiceKind::Gate,
   load_config, run)`, the `run(config, broker, shutdown)` shape, the region from `[server]
   region`, and `CryptoConfig { keys_dir }` from its `[crypto]` section (default `resources/keys`,
@@ -881,3 +882,6 @@ None.
   `kcp_rejections_total` gains a `push_too_long` label; `CloseCause` gains `Evicted`, counted under
   its own `evicted` close label (027); `cap_push_length` caps at the session's mss; and
   `[gate.kcp] evict_oldest_pending`, off by default, joins `KcpSection` with its default test.
+- [11-17-2026] (21:33:46) From 025's fix round: the 025 dependency no longer names
+  `GateHeartbeatNotify`, which is retired (human answer 025#6); dispatch reads gates from node's
+  list.
