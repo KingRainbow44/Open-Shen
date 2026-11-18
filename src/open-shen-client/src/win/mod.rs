@@ -12,11 +12,16 @@ mod winhttp;
 
 use std::ffi::c_void;
 use std::path::Path;
+use std::ptr::null_mut;
 use std::sync::OnceLock;
-use std::{env, fs, panic, thread};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::Duration;
+use std::{env, fs, iter, panic, thread};
 
 use tracing::{error, info, warn};
-use windows_sys::Win32::Foundation::{CloseHandle, HINSTANCE, INVALID_HANDLE_VALUE, TRUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, HINSTANCE, INVALID_HANDLE_VALUE, LPARAM, LRESULT, TRUE, WPARAM,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -25,7 +30,9 @@ use windows_sys::Win32::System::Threading::{
     ExitProcess, GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenThread,
     SuspendThread, THREAD_SUSPEND_RESUME, TerminateProcess,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, HCBT_ACTIVATE, MB_ICONERROR, MB_OK, MessageBoxW, SetWindowsHookExW, WH_CBT,
+};
 use windows_sys::core::BOOL;
 
 use crate::config::PatchConfig;
@@ -36,6 +43,15 @@ use self::hooks::InstallError;
 /// Set once in `init` before any hook exists; the hooks read it.
 static KEYS: OnceLock<PatchKeys> = OnceLock::new();
 
+/// Set by the CBT hook as the failure box activates; the watchdog stands down on it.
+static BOX_SHOWN: AtomicBool = AtomicBool::new(false);
+/// The watchdog's thread id once it runs, 0 before.
+static WATCHDOG: AtomicU32 = AtomicU32::new(0);
+
+/// A suspended thread holding the heap or loader lock can stop the box from ever appearing.
+const BOX_GRACE: Duration = Duration::from_secs(5);
+const WATCHDOG_START: Duration = Duration::from_secs(1);
+const POLL: Duration = Duration::from_millis(50);
 const SUSPEND_PASSES: usize = 8;
 /// Room for every thread id, so the list does not grow once threads are suspended.
 const THREAD_ID_CAPACITY: usize = 1024;
@@ -143,16 +159,61 @@ fn exit_with_message(message: &str, log_path: &Path) -> ! {
     let caption = wide("Open Shen");
     // SAFETY: no arguments, cannot fail.
     let this_thread = unsafe { GetCurrentThreadId() };
-    suspend_other_threads([this_thread]);
+    // SAFETY: a hook on this thread only, and `on_cbt` lives as long as the process.
+    let hook = unsafe { SetWindowsHookExW(WH_CBT, Some(on_cbt), null_mut(), this_thread) };
+    // Without the hook the watchdog could not see the box and would end the process under it.
+    let watchdog = if hook.is_null() {
+        None
+    } else {
+        start_watchdog()
+    };
+    suspend_other_threads(iter::once(this_thread).chain(watchdog));
     // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call.
     unsafe {
         MessageBoxW(
-            std::ptr::null_mut(),
+            null_mut(),
             text.as_ptr(),
             caption.as_ptr(),
             MB_OK | MB_ICONERROR,
         )
     };
+    terminate()
+}
+
+extern "system" fn on_cbt(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HCBT_ACTIVATE as i32 {
+        BOX_SHOWN.store(true, Ordering::Release);
+    }
+    // SAFETY: the arguments this hook was called with; the hook handle is ignored.
+    unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
+}
+
+/// Its thread id once it runs, so it is spared; `None` leaves the failure path unwatched.
+fn start_watchdog() -> Option<u32> {
+    thread::Builder::new()
+        .name("open-shen-patch-watchdog".into())
+        .spawn(watchdog)
+        .ok()?;
+    for _ in 0..WATCHDOG_START.as_millis() / POLL.as_millis() {
+        match WATCHDOG.load(Ordering::Acquire) {
+            0 => thread::sleep(POLL),
+            id => return Some(id),
+        }
+    }
+    None
+}
+
+/// Runs while every other thread is suspended: atomics and `Sleep` only, no heap, no loader.
+fn watchdog() {
+    // SAFETY: no arguments, cannot fail.
+    let id = unsafe { GetCurrentThreadId() };
+    WATCHDOG.store(id, Ordering::Release);
+    for _ in 0..BOX_GRACE.as_millis() / POLL.as_millis() {
+        thread::sleep(POLL);
+        if BOX_SHOWN.load(Ordering::Acquire) {
+            return;
+        }
+    }
     terminate()
 }
 
