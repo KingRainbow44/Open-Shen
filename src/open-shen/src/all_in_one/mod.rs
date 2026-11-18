@@ -202,6 +202,13 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             detail: "required by the all-in-one".into(),
         });
     };
+    if common.server.shutdown_timeout_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "server".into(),
+            key: "shutdown_timeout_ms",
+            detail: "0 would abort every stage at once".into(),
+        });
+    }
     default_dbgate_database(doc, &region)?;
     let planned = plan_servers(doc);
     if planned.is_empty() {
@@ -528,6 +535,16 @@ mod tests {
         let error = configure(&mut empty).err().expect("nothing to start");
         assert!(matches!(&error, ConfigError::MissingSection(_)), "{error}");
         assert!(error.to_string().contains("[node]"), "{error}");
+    }
+
+    #[test]
+    fn a_zero_shutdown_timeout_is_bad_config() {
+        let mut zero = doc("[server]\nregion = \"dev\"\nshutdown_timeout_ms = 0\n[node]\n");
+        let error = configure(&mut zero).err().expect("0 aborts every stage");
+        assert!(
+            matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),
+            "{error}"
+        );
     }
 
     #[test]
