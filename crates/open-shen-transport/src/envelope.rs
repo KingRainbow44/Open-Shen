@@ -12,8 +12,8 @@ use crate::proto::Envelope;
 pub use crate::proto::ReplyStatus;
 use crate::subject::SubjectError;
 
-pub(crate) const LENGTH_PREFIX: usize = 2;
-pub(crate) const MAX_HEADER_LEN: usize = 4096;
+const LENGTH_PREFIX: usize = 2;
+const MAX_HEADER_LEN: usize = 4096;
 const MAX_ERROR_LEN: usize = 1024;
 
 /// Correlates log lines across servers; carried as a span field, never used for routing.

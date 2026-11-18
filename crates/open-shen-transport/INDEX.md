@@ -30,7 +30,7 @@ the `Broker` handle and its hub and in-process backends.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
-  forms) and their defaults; the 10 MiB payload cap and the test that a full player load fits it.
+  forms) and their defaults; the 10 MiB payload cap.
 - `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
   `Context`, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.

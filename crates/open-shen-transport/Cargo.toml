@@ -32,7 +32,6 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 metrics-util = { version = "0.20.4", default-features = false, features = ["debugging"] }
-open-shen-data = { workspace = true }
 open-shen-protobuf-compiler = { workspace = true }
 rustls = { workspace = true, features = ["tls12"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
