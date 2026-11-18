@@ -19,7 +19,7 @@ use open_shen_transport::{Broker, Scope};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::task::{JoinError, JoinHandle, JoinSet};
-use tokio::time::timeout;
+use tokio::time::{self, timeout_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
@@ -109,6 +109,10 @@ async fn serve(
     shutdown: CancellationToken,
 ) -> Result<(), GateError> {
     let mut sessions = JoinSet::new();
+    let spawn = |sessions: &mut JoinSet<()>, session: NewSession| {
+        let core = SessionCore::new(shared.clone(), session.handle);
+        sessions.spawn(SessionTask::new(core, session.inbox).run(shutdown.clone()));
+    };
     loop {
         tokio::select! {
             biased;
@@ -117,14 +121,16 @@ async fn serve(
                 let error = ended.expect_err("the udp task runs until `stop_udp`");
                 return Err(GateError::UdpTask(error));
             }
-            Some(session) = accepted.recv() => {
-                let core = SessionCore::new(shared.clone(), session.handle);
-                sessions.spawn(SessionTask::new(core, session.inbox).run(shutdown.clone()));
-            }
+            Some(session) = accepted.recv() => spawn(&mut sessions, session),
             Some(ended) = sessions.join_next(), if !sessions.is_empty() => session_ended(ended),
         }
     }
-    let drained = timeout(SESSION_DRAIN, async {
+    let deadline = time::Instant::now() + SESSION_DRAIN;
+    accepted.close();
+    while let Some(session) = accepted.recv().await {
+        spawn(&mut sessions, session);
+    }
+    let drained = timeout_at(deadline, async {
         while let Some(ended) = sessions.join_next().await {
             session_ended(ended);
         }
@@ -137,10 +143,7 @@ async fn serve(
         );
     }
     stop_udp.cancel();
-    if let Err(panic) = udp.await {
-        error!("udp task ended abnormally: {panic}");
-    }
-    Ok(())
+    udp.await.map_err(GateError::UdpTask)
 }
 
 /// A panicked session already left the table through its lease; only the log is left to do.
@@ -155,6 +158,7 @@ mod tests {
     use open_shen_kcp::Conv;
     use open_shen_types::CloseReason;
     use tokio::sync::oneshot;
+    use tokio::time::timeout;
 
     use super::*;
     use crate::session::DriverCmd;
@@ -204,5 +208,23 @@ mod tests {
         };
         assert_eq!((conv.get(), reason), (5, CloseReason::ServerShutdown));
         assert!(table.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_udp_panic_during_the_drain_ends_run_with_an_error() {
+        let (shared, _commands) = shared(LimitsConfig::default());
+        let (_sender, accepted) = mpsc::unbounded_channel();
+        let stop = CancellationToken::new();
+        let udp = tokio::spawn({
+            let stop = stop.clone();
+            async move {
+                stop.cancelled().await;
+                panic!("socket bug while draining");
+            }
+        });
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let result = serve(shared, accepted, udp, stop, shutdown).await;
+        assert!(matches!(result, Err(GateError::UdpTask(_))));
     }
 }
