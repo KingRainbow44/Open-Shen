@@ -56,10 +56,15 @@ impl EpochClock {
         epoch
     }
 
-    /// Keeps new epochs above `seen`; false, changing nothing, when it is over 2^32 past the clock.
+    /// Highest epoch `observe` takes; read once per re-announce so entry order cannot matter.
+    pub fn lead_limit(&self) -> u64 {
+        self.next.saturating_add(MAX_OBSERVED_LEAD)
+    }
+
+    /// Keeps new epochs above `seen`; false, changing nothing, when `seen` is past `limit`.
     #[must_use]
-    pub fn observe(&mut self, seen: u64) -> bool {
-        if seen > self.next.saturating_add(MAX_OBSERVED_LEAD) {
+    pub fn observe(&mut self, seen: u64, limit: u64) -> bool {
+        if seen > limit {
             return false;
         }
         self.next = self.next.max(seen.saturating_add(1));
@@ -93,9 +98,9 @@ mod tests {
     #[test]
     fn epochs_stay_above_every_observed_epoch() {
         let mut clock = EpochClock::new(1_000);
-        assert!(clock.observe(5_000));
+        assert!(clock.observe(5_000, u64::MAX));
         assert!(clock.issue() > 5_000);
-        assert!(clock.observe(10));
+        assert!(clock.observe(10, u64::MAX));
         let after_low = clock.issue();
         assert!(after_low > 5_001, "{after_low}");
     }
@@ -111,7 +116,7 @@ mod tests {
     #[test]
     fn an_observed_maximum_epoch_never_overflows_the_clock() {
         let mut clock = EpochClock::new(u64::MAX - 10);
-        assert!(clock.observe(u64::MAX - 1));
+        assert!(clock.observe(u64::MAX - 1, u64::MAX));
 
         let issued = [clock.next_login().get(), clock.next_login().get()];
 
@@ -122,14 +127,27 @@ mod tests {
     fn an_epoch_more_than_2_pow_32_above_the_clock_is_refused() {
         let mut clock = EpochClock::new(1_000);
 
-        let refused = clock.observe(1_000 + (1 << 32) + 1);
+        let refused = clock.observe(1_000 + (1 << 32) + 1, clock.lead_limit());
         let unchanged = clock.issue();
-        let accepted = clock.observe(1_001 + (1 << 32));
+        let accepted = clock.observe(1_001 + (1 << 32), clock.lead_limit());
 
         assert!(!refused);
         assert_eq!(unchanged, 1_000);
         assert!(accepted);
         assert_eq!(clock.issue(), 1_002 + (1 << 32));
+    }
+
+    #[test]
+    fn a_lead_limit_read_before_an_observe_still_holds_after_it() {
+        let mut clock = EpochClock::new(1_000);
+        let limit = clock.lead_limit();
+
+        let at_limit = clock.observe(limit, limit);
+        let past_limit = clock.observe(limit + 1, limit);
+
+        assert!(at_limit);
+        assert!(!past_limit);
+        assert_eq!(clock.issue(), limit + 1);
     }
 
     #[test]
