@@ -70,6 +70,8 @@ pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
     pub revert: fn(&mut World, Entity, &GadgetScript),
     pub remove: fn(&mut World, Entity, RemoveMode),
+    /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
+    pub alive: fn(&World, Entity) -> bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +79,8 @@ pub enum RemoveMode {
     Silent,
     /// Dies: die events raised, no drops.
     Kill,
+    /// `Kill` when `MemberBuilders::alive` says so; anything else stays in its group.
+    KillIfAlive,
 }
 
 pub(crate) const MEET: VisionContext = VisionContext {
@@ -148,6 +152,9 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     let Some(from) = world.get::<FromGroup>(member).copied() else {
         return;
     };
+    if mode == RemoveMode::KillIfAlive && !is_alive(world, member) {
+        return;
+    }
     let key = (from.kind, from.config_id);
     if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
         && members.0.get(&key) == Some(&member)
@@ -162,6 +169,14 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
         Some(builders) => (builders.remove)(world, member, mode),
         None => despawn_entities(world, &[member], MISS),
     }
+}
+
+/// Regions never live; without builders nothing does.
+fn is_alive(world: &World, member: Entity) -> bool {
+    world.get::<ScriptRegion>(member).is_none()
+        && world
+            .get_resource::<MemberBuilders>()
+            .is_some_and(|builders| (builders.alive)(world, member))
 }
 
 /// Once per process: a server without a gadget plugin loads triggers and regions only.
@@ -210,5 +225,47 @@ fn spawn_error(group: GroupId, config: ConfigId, source: SpawnError) -> GroupErr
         group,
         config,
         source,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::records::GroupRecords;
+    use crate::testing::{Harness, Setup};
+
+    const GROUP: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+gadgets = { { config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 160 }, level = 1 } }
+regions = { { config_id = 3, shape = RegionShape.SPHERE, radius = 5, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, gadgets = { 2 }, regions = { 3 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn kill_if_alive_kills_a_living_member_and_leaves_the_rest_in_its_group() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.log();
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        let gadget = harness.member(group, MemberKind::Gadget, 2).unwrap();
+        let region = harness.member(group, MemberKind::Region, 3).unwrap();
+        for member in [monster, gadget, region] {
+            remove_member(&mut harness.world, member, RemoveMode::KillIfAlive);
+        }
+        harness.settle();
+        assert_eq!(harness.log(), [format!("remove KillIfAlive {monster}")]);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
+        assert_eq!(harness.member(group, MemberKind::Gadget, 2), Some(gadget));
+        assert_eq!(harness.member(group, MemberKind::Region, 3), Some(region));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
     }
 }

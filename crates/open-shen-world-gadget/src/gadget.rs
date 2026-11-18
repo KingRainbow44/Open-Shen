@@ -265,6 +265,11 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
     }
 }
 
+/// `MemberBuilders::alive`: no gadget has HP before 042, so only 049's monsters live.
+pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
+    world.get::<Gadget>(entity).is_none()
+}
+
 /// Records the death and raises `ANY_GADGET_DIE`; the entity may already be gone.
 pub(crate) fn report_death(
     world: &mut World,
@@ -573,5 +578,21 @@ mod tests {
         assert_eq!(harness.log(), ["7 died 1"]);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    #[test]
+    fn kill_if_alive_leaves_a_gadget_without_hp_in_its_group() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
+        ));
+        let (mut harness, _, gadget) = loaded(&source);
+        let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
+        let mode = RemoveMode::KillIfAlive;
+        open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, mode);
+        harness.settle();
+        assert!(harness.world.get_entity(gadget).is_ok());
+        assert_eq!(harness.gadget(group, 1), Some(gadget));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
     }
 }

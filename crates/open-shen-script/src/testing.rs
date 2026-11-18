@@ -15,7 +15,7 @@ use open_shen_types::{
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::{FromGroup, GroupOrigin};
+use open_shen_world_group::group::{FromGroup, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::records::{DeathKind, on_member_died};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -104,6 +104,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 spawn: test_spawn,
                 revert: |_, _, _| {},
                 remove: test_remove,
+                alive: test_alive,
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
@@ -144,10 +145,17 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     }
     despawn_entities(world, &[entity], MISS);
     if let Some(from) = from
-        && mode == RemoveMode::Kill
+        && mode != RemoveMode::Silent
     {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
+}
+
+/// Monsters live, gadgets have no HP, as in the official server.
+fn test_alive(world: &World, entity: Entity) -> bool {
+    world
+        .get::<FromGroup>(entity)
+        .is_some_and(|from| from.kind == MemberKind::Monster)
 }
 
 /// `Record(context, value)` logs `"<context.group_id> <value>"`, the value through `tostring`.

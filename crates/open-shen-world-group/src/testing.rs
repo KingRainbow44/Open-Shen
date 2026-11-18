@@ -94,6 +94,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                     world.resource_mut::<Log>().0.push(line);
                 },
                 remove: test_remove,
+                alive: test_alive,
             });
         });
         r.on_event(record::<GroupTriggerFired>);
@@ -145,10 +146,17 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     let from = world.get::<FromGroup>(entity).copied();
     open_shen_world_scene::entity::despawn_entities(world, &[entity], MISS);
     if let Some(from) = from
-        && mode == RemoveMode::Kill
+        && mode != RemoveMode::Silent
     {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
+}
+
+/// Monsters live, gadgets have no HP, as in the official server.
+fn test_alive(world: &World, entity: Entity) -> bool {
+    world
+        .get::<FromGroup>(entity)
+        .is_some_and(|from| from.kind == crate::group::MemberKind::Monster)
 }
 
 /// Lua probes: `Record(context, tag)` logs `"<group> <tag>"`, `SetVar` writes a variable.
