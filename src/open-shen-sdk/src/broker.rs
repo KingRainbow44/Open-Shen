@@ -33,7 +33,7 @@ use crate::settings::{SettingError, SettingKey, Settings};
 
 const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
-/// Rpcs answered at once across every subject; past it a flood waits in the broker queue.
+/// Rpcs run at once per pool; more wait in the subscription buffer, which drops what overflows.
 const MAX_IN_FLIGHT: usize = 32;
 /// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
 const DRAIN_FOR: Duration = Duration::from_secs(5);
