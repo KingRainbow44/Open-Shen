@@ -2142,6 +2142,23 @@ dependencies = [
 [[package]]
 name = "open-shen-gate"
 version = "0.1.0"
+dependencies = [
+ "metrics",
+ "open-shen-bootstrap",
+ "open-shen-crypto",
+ "open-shen-kcp",
+ "open-shen-proto",
+ "open-shen-transport",
+ "open-shen-types",
+ "rand 0.10.4",
+ "rsa",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "ys-kcp",
+]
 
 [[package]]
 name = "open-shen-kcp"

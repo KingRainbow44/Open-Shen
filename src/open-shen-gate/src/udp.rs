@@ -1,0 +1,545 @@
+use std::collections::HashMap;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use metrics::counter;
+use open_shen_kcp::{Accepting, CloseCause, Conv, KcpEvent, KcpServer};
+use open_shen_types::CloseReason;
+use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+use tokio::sync::mpsc::error::TrySendError;
+use tokio::time::{MissedTickBehavior, interval};
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, error, info, warn};
+
+use crate::metrics::{self as gate_metrics, KCP_REJECTIONS, SESSION_CLOSES};
+use crate::session::{DriverCmd, Flush, SessionInput};
+use crate::table::{SessionHandle, SessionTable};
+use crate::throttle::Throttle;
+
+/// A full inbox means the session task is stuck; the udp task closes it rather than wait.
+pub(crate) const INBOX_CAPACITY: usize = 1024;
+const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
+const REJECTIONS_INTERVAL: Duration = Duration::from_secs(1);
+const RECV_BUFFER: usize = 64 * 1024;
+
+/// A connect KCP accepted, handed to whoever spawns its session task.
+pub(crate) struct NewSession {
+    pub handle: Arc<SessionHandle>,
+    pub inbox: mpsc::Receiver<SessionInput>,
+}
+
+/// Owns the socket and the `KcpServer`; never awaits anything but the socket and its channel.
+pub(crate) struct UdpDriver {
+    socket: UdpSocket,
+    kcp: KcpServer,
+    table: Arc<SessionTable>,
+    convs: HashMap<Conv, Arc<SessionHandle>>,
+    commands: mpsc::Receiver<DriverCmd>,
+    accepted: mpsc::UnboundedSender<NewSession>,
+}
+
+impl UdpDriver {
+    pub fn new(
+        socket: UdpSocket,
+        kcp: KcpServer,
+        table: Arc<SessionTable>,
+        commands: mpsc::Receiver<DriverCmd>,
+        accepted: mpsc::UnboundedSender<NewSession>,
+    ) -> Self {
+        Self {
+            socket,
+            kcp,
+            table,
+            convs: HashMap::new(),
+            commands,
+            accepted,
+        }
+    }
+
+    /// On `shutdown`, refuses connects and closes every session with `ServerShutdown`.
+    pub async fn run(mut self, shutdown: CancellationToken) {
+        let mut buffer = vec![0; RECV_BUFFER];
+        let mut update = interval(UPDATE_INTERVAL);
+        update.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut report = interval(REJECTIONS_INTERVAL);
+        report.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            // Unbiased: a datagram flood must not starve the update tick or the session commands.
+            tokio::select! {
+                () = shutdown.cancelled() => break,
+                received = self.socket.recv_from(&mut buffer) => match received {
+                    Ok((len, from)) => {
+                        self.kcp.handle_datagram(Instant::now(), from, &buffer[..len]);
+                    }
+                    Err(error) => receive_failed(&error),
+                },
+                Some(command) = self.commands.recv() => self.apply(command),
+                _ = update.tick() => self.kcp.update(Instant::now()),
+                _ = report.tick() => self.report_rejections(),
+            }
+            self.drain();
+        }
+        self.close_all();
+    }
+
+    fn apply(&mut self, command: DriverCmd) {
+        match command {
+            DriverCmd::Send {
+                conv,
+                message,
+                flush,
+            } => self.send(conv, &message, flush),
+            DriverCmd::Close { conv, reason } => self.kcp.close(conv, reason),
+            DriverCmd::CloseAfterFlush {
+                conv,
+                reason,
+                deadline,
+            } => self.kcp.close_after_flush(conv, reason, deadline),
+        }
+    }
+
+    fn send(&mut self, conv: Conv, message: &[u8], flush: Flush) {
+        match self.kcp.send(conv, message) {
+            Ok(()) if flush == Flush::Now => {
+                let _ = self.kcp.flush(conv);
+            }
+            Ok(()) => {}
+            Err(open_shen_kcp::KcpError::UnknownConv(_)) => {
+                debug!("message for closed conv {} dropped", conv.get());
+            }
+            // A silently dropped notify leaves the client waiting forever, so the session goes.
+            Err(error) => {
+                error!("conv {}: {error}, closing", conv.get());
+                self.kcp.close(conv, CloseReason::ServerKick);
+            }
+        }
+    }
+
+    fn drain(&mut self) {
+        while let Some(event) = self.kcp.poll_event() {
+            match event {
+                KcpEvent::Connected { conv, peer } => self.connected(conv, peer),
+                KcpEvent::Message { conv, message } => self.deliver(conv, message),
+                KcpEvent::Closed { conv, cause } => self.closed(conv, cause),
+            }
+        }
+        self.transmit();
+    }
+
+    fn transmit(&mut self) {
+        static FAILED: Throttle = Throttle::new();
+        while let Some(transmit) = self.kcp.poll_transmit() {
+            match self.socket.try_send_to(&transmit.payload, transmit.to) {
+                Ok(_) => {}
+                // KCP retransmits whatever the socket buffer had no room for.
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) => {
+                    if let Some(count) = FAILED.hit() {
+                        debug!("send to {} failed ({count} so far): {error}", transmit.to);
+                    }
+                }
+            }
+        }
+    }
+
+    fn connected(&mut self, conv: Conv, peer: SocketAddr) {
+        let (inbox, receiver) = mpsc::channel(INBOX_CAPACITY);
+        let handle = self.table.insert(conv, peer, inbox);
+        info!("session {} connected from {peer}", handle.id.get());
+        self.convs.insert(conv, handle.clone());
+        let session = NewSession {
+            handle,
+            inbox: receiver,
+        };
+        if self.accepted.send(session).is_err() {
+            self.kcp.close(conv, CloseReason::ServerShutdown);
+        }
+    }
+
+    fn deliver(&mut self, conv: Conv, message: Vec<u8>) {
+        let Some(handle) = self.convs.get(&conv) else {
+            return;
+        };
+        if let Some(stats) = self.kcp.stats(conv) {
+            handle.set_peer(stats.peer);
+        }
+        match handle.inbox.try_send(SessionInput::Client(message)) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_)) => {
+                warn!("session {} inbox is full, closing", handle.id.get());
+                self.kcp.close(conv, CloseReason::ServerKick);
+            }
+            Err(TrySendError::Closed(_)) => self.kcp.close(conv, CloseReason::ServerKick),
+        }
+    }
+
+    fn closed(&mut self, conv: Conv, cause: CloseCause) {
+        counter!(SESSION_CLOSES, "reason" => close_label(cause)).increment(1);
+        let Some(handle) = self.convs.remove(&conv) else {
+            return;
+        };
+        let _ = handle.inbox.try_send(SessionInput::Transport(cause));
+        handle.gone.cancel();
+    }
+
+    fn report_rejections(&self) {
+        for (rejection, count) in self.kcp.rejections() {
+            let reason = gate_metrics::rejection_label(rejection);
+            counter!(KCP_REJECTIONS, "reason" => reason).absolute(count);
+        }
+    }
+
+    fn close_all(&mut self) {
+        self.kcp.set_accepting(Accepting::No);
+        let convs: Vec<Conv> = self.convs.keys().copied().collect();
+        for conv in convs {
+            self.kcp.close(conv, CloseReason::ServerShutdown);
+        }
+        self.drain();
+    }
+}
+
+fn receive_failed(error: &io::Error) {
+    static FAILED: Throttle = Throttle::new();
+    if let Some(count) = FAILED.hit() {
+        warn!("udp receive failed ({count} so far): {error}");
+    }
+}
+
+/// Bounded: a local close by its reason, a transport close by its kind, the client's as `peer`.
+fn close_label(cause: CloseCause) -> String {
+    match cause {
+        CloseCause::Local(reason) => snake_case(&format!("{reason:?}")),
+        CloseCause::Peer { .. } => "peer".into(),
+        other => snake_case(&format!("{other:?}")),
+    }
+}
+
+fn snake_case(camel: &str) -> String {
+    let mut snake = String::with_capacity(camel.len() + 4);
+    for (index, letter) in camel.chars().enumerate() {
+        if letter.is_ascii_uppercase() && index > 0 {
+            snake.push('_');
+        }
+        snake.push(letter.to_ascii_lowercase());
+    }
+    snake
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use kcp::Kcp;
+    use open_shen_kcp::{CONNECT_DATA, HANDSHAKE_LEN, Handshake, KcpConfig};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+    use tokio::task::JoinHandle;
+    use tokio::time::timeout;
+
+    use super::*;
+    use crate::config::LimitsConfig;
+    use crate::session::testing::shared_on;
+    use crate::session::{SessionCore, SessionTask};
+
+    const WAIT: Duration = Duration::from_secs(5);
+
+    struct Gate {
+        address: SocketAddr,
+        accepted: mpsc::UnboundedReceiver<NewSession>,
+        commands: mpsc::Sender<DriverCmd>,
+        shutdown: CancellationToken,
+        task: JoinHandle<()>,
+        table: Arc<SessionTable>,
+    }
+
+    impl Gate {
+        async fn start() -> Self {
+            let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let address = socket.local_addr().unwrap();
+            let kcp = KcpServer::new(
+                KcpConfig::default(),
+                Instant::now(),
+                StdRng::seed_from_u64(1),
+            );
+            let (commands, receiver) = mpsc::channel(64);
+            let (sender, accepted) = mpsc::unbounded_channel();
+            let table = Arc::new(SessionTable::default());
+            let driver = UdpDriver::new(socket, kcp, table.clone(), receiver, sender);
+            let shutdown = CancellationToken::new();
+            let task = tokio::spawn(driver.run(shutdown.clone()));
+            Self {
+                address,
+                accepted,
+                commands,
+                shutdown,
+                task,
+                table,
+            }
+        }
+
+        async fn next_session(&mut self) -> NewSession {
+            timeout(WAIT, self.accepted.recv()).await.unwrap().unwrap()
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Wire(Arc<Mutex<Vec<Vec<u8>>>>);
+
+    impl io::Write for Wire {
+        fn write(&mut self, datagram: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().push(datagram.to_vec());
+            Ok(datagram.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct Client {
+        socket: UdpSocket,
+        gate: SocketAddr,
+        kcp: Kcp<Wire>,
+        wire: Wire,
+        conv: u32,
+        token: u32,
+        started: Instant,
+    }
+
+    impl Client {
+        async fn connect(gate: SocketAddr) -> Self {
+            let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let connect = Handshake::Connect {
+                token: 0,
+                data: CONNECT_DATA,
+            };
+            socket.send_to(&connect.encode(), gate).await.unwrap();
+            let mut buffer = [0; RECV_BUFFER];
+            let (len, _) = timeout(WAIT, socket.recv_from(&mut buffer))
+                .await
+                .unwrap()
+                .unwrap();
+            let frame: &[u8; HANDSHAKE_LEN] = buffer[..len].try_into().unwrap();
+            let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame) else {
+                panic!("not an establish");
+            };
+            let wire = Wire::default();
+            let mut kcp = Kcp::new(conv.get(), token.get(), wire.clone());
+            kcp.set_header_len(32);
+            kcp.set_mtu(1200).unwrap();
+            kcp.set_nodelay(true, 10, 2, true);
+            kcp.set_wndsize(256, 256);
+            kcp.update(0).unwrap();
+            Self {
+                socket,
+                gate,
+                kcp,
+                wire,
+                conv: conv.get(),
+                token: token.get(),
+                started: Instant::now(),
+            }
+        }
+
+        async fn send(&mut self, message: &[u8]) {
+            self.kcp.send(message).unwrap();
+            self.kcp.flush().unwrap();
+            self.push().await;
+        }
+
+        async fn push(&mut self) {
+            let datagrams = std::mem::take(&mut *self.wire.0.lock().unwrap());
+            for datagram in datagrams {
+                self.socket.send_to(&datagram, self.gate).await.unwrap();
+            }
+        }
+
+        /// Feeds the gate's acks back in until it goes quiet, so the send window keeps moving.
+        async fn pump(&mut self) {
+            let mut buffer = [0; RECV_BUFFER];
+            while let Ok(Ok((len, _))) = timeout(
+                Duration::from_millis(20),
+                self.socket.recv_from(&mut buffer),
+            )
+            .await
+            {
+                if len != HANDSHAKE_LEN {
+                    let _ = self.kcp.input(&buffer[..len]);
+                }
+            }
+            let now_ms = self.started.elapsed().as_millis() as u32;
+            self.kcp.update(now_ms).unwrap();
+            self.push().await;
+        }
+
+        async fn disconnect(&self) {
+            let frame = Handshake::Disconnect {
+                conv: self.conv,
+                token: self.token,
+                code: CloseReason::ClientClose.code(),
+            };
+            self.socket
+                .send_to(&frame.encode(), self.gate)
+                .await
+                .unwrap();
+        }
+    }
+
+    async fn next_input(session: &mut NewSession) -> SessionInput {
+        timeout(WAIT, session.inbox.recv()).await.unwrap().unwrap()
+    }
+
+    fn message(index: u32) -> Vec<u8> {
+        format!("message {index}").into_bytes()
+    }
+
+    #[tokio::test]
+    async fn messages_of_one_session_reach_the_session_task_in_order() {
+        let mut gate = Gate::start().await;
+        let mut client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+        for index in 0..40 {
+            client.send(&message(index)).await;
+        }
+        for index in 0..40 {
+            let SessionInput::Client(received) = next_input(&mut session).await else {
+                panic!("not a client message");
+            };
+            assert_eq!(received, message(index));
+        }
+        gate.shutdown.cancel();
+        gate.task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_full_session_inbox_closes_that_session_only() {
+        let mut gate = Gate::start().await;
+        let mut stuck = Client::connect(gate.address).await;
+        let stuck_session = gate.next_session().await;
+        let mut healthy = Client::connect(gate.address).await;
+        let mut healthy_session = gate.next_session().await;
+        for index in 0..INBOX_CAPACITY as u32 + 50 {
+            stuck.kcp.send(&message(index)).unwrap();
+            if index % 100 == 0 {
+                stuck.kcp.flush().unwrap();
+                stuck.push().await;
+                stuck.pump().await;
+            }
+        }
+        for _ in 0..20 {
+            stuck.pump().await;
+            if stuck_session.handle.gone.is_cancelled() {
+                break;
+            }
+        }
+        assert!(stuck_session.handle.gone.is_cancelled());
+        healthy.send(b"still here").await;
+        let SessionInput::Client(received) = next_input(&mut healthy_session).await else {
+            panic!("not a client message");
+        };
+        assert_eq!(received, b"still here");
+        assert!(!healthy_session.handle.gone.is_cancelled());
+    }
+
+    #[tokio::test]
+    async fn client_disconnect_ends_the_session_task() {
+        let mut gate = Gate::start().await;
+        let client = Client::connect(gate.address).await;
+        let session = gate.next_session().await;
+        let (shared, _driver) = shared_on(gate.table.clone(), LimitsConfig::default());
+        let id = session.handle.id;
+        let core = SessionCore::new(shared, session.handle);
+        let task =
+            tokio::spawn(SessionTask::new(core, session.inbox).run(CancellationToken::new()));
+        client.disconnect().await;
+        timeout(WAIT, task).await.unwrap().unwrap();
+        assert!(gate.table.get(id).is_none());
+    }
+
+    #[tokio::test]
+    async fn an_outbound_message_over_the_kcp_ceiling_closes_the_session_with_server_kick() {
+        let mut gate = Gate::start().await;
+        let _client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+        let command = DriverCmd::Send {
+            conv: session.handle.conv,
+            message: vec![0; 297_841],
+            flush: Flush::Now,
+        };
+        gate.commands.send(command).await.unwrap();
+        let SessionInput::Transport(cause) = next_input(&mut session).await else {
+            panic!("not a transport close");
+        };
+        assert_eq!(cause, CloseCause::Local(CloseReason::ServerKick));
+    }
+
+    #[tokio::test]
+    async fn close_after_flush_reaches_the_kcp_server_with_its_deadline() {
+        let mut gate = Gate::start().await;
+        let _client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+        let conv = session.handle.conv;
+        let unacked = DriverCmd::Send {
+            conv,
+            message: vec![1; 100],
+            flush: Flush::Now,
+        };
+        gate.commands.send(unacked).await.unwrap();
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let close = DriverCmd::CloseAfterFlush {
+            conv,
+            reason: CloseReason::LoginUnfinished,
+            deadline,
+        };
+        gate.commands.send(close).await.unwrap();
+        let SessionInput::Transport(cause) = next_input(&mut session).await else {
+            panic!("not a transport close");
+        };
+        assert!(Instant::now() >= deadline);
+        assert_eq!(cause, CloseCause::Local(CloseReason::LoginUnfinished));
+    }
+
+    #[tokio::test]
+    async fn a_client_moving_to_a_new_address_updates_the_session_peer() {
+        let mut gate = Gate::start().await;
+        let mut client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+        client.send(b"first").await;
+        next_input(&mut session).await;
+        assert_eq!(session.handle.peer(), client.socket.local_addr().unwrap());
+        client.socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        client.send(b"second").await;
+        let SessionInput::Client(received) = next_input(&mut session).await else {
+            panic!("not a client message");
+        };
+        assert_eq!(received, b"second");
+        assert_eq!(session.handle.peer(), client.socket.local_addr().unwrap());
+    }
+
+    #[test]
+    fn close_labels_are_snake_case_and_bounded() {
+        let kick = CloseCause::Local(CloseReason::ServerKick);
+        assert_eq!(close_label(kick), "server_kick");
+        assert_eq!(close_label(CloseCause::Peer { code: 77 }), "peer");
+        assert_eq!(close_label(CloseCause::Evicted), "evicted");
+        assert_eq!(close_label(CloseCause::DeadLink), "dead_link");
+        assert_eq!(close_label(CloseCause::WaitSndMax), "wait_snd_max");
+    }
+
+    #[tokio::test]
+    async fn shutdown_closes_every_session_with_server_shutdown() {
+        let mut gate = Gate::start().await;
+        let _client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+        gate.shutdown.cancel();
+        let SessionInput::Transport(cause) = next_input(&mut session).await else {
+            panic!("not a transport close");
+        };
+        assert_eq!(cause, CloseCause::Local(CloseReason::ServerShutdown));
+        timeout(WAIT, gate.task).await.unwrap().unwrap();
+    }
+}

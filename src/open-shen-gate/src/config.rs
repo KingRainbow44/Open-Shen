@@ -1,0 +1,371 @@
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
+use open_shen_crypto::RsaKeys;
+use open_shen_kcp::KcpConfig;
+use serde::{Deserialize, Deserializer};
+
+/// `[gate]`; an empty section is valid and gives every default.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GateConfig {
+    pub listen: SocketAddr,
+    pub advertise_host: IpAddr,
+    /// Unset follows the bound port, as a tunnel listener's `advertise` does.
+    #[serde(deserialize_with = "advertise_port")]
+    pub advertise_port: Option<u16>,
+    /// Replaces `advertise_host` in what dispatch hands clients.
+    pub advertise_domain: Option<String>,
+    pub max_sessions: usize,
+    pub log_packets: bool,
+    pub strict_seed_exchange: bool,
+    pub kcp: KcpSection,
+    pub limits: LimitsConfig,
+    /// From `[crypto]`, set by `load_config`.
+    #[serde(skip)]
+    pub keys_dir: PathBuf,
+}
+
+/// `[gate.kcp]`, one field per `KcpConfig` field an operator tunes.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KcpSection {
+    pub mtu: usize,
+    pub send_window: u16,
+    pub receive_window: u16,
+    pub idle_timeout_ms: u64,
+    pub connects_per_second_per_ip: u32,
+    pub wait_snd_max: usize,
+    pub pin_peer_address: bool,
+    pub cap_push_length: bool,
+    pub max_pending_sessions: Option<usize>,
+    pub evict_oldest_pending: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LimitsConfig {
+    pub max_head_bytes: usize,
+    /// Client frames, union entries included.
+    pub packets_per_window: u32,
+    pub window_ms: u64,
+    pub max_union_entries: usize,
+    /// Consecutive.
+    pub bad_frames_before_close: u32,
+    pub token_deadline_ms: u64,
+    pub login_deadline_ms: u64,
+}
+
+impl Default for GateConfig {
+    fn default() -> Self {
+        Self {
+            listen: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 22102),
+            advertise_host: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            advertise_port: None,
+            advertise_domain: None,
+            max_sessions: 10_000,
+            log_packets: false,
+            strict_seed_exchange: false,
+            kcp: KcpSection::default(),
+            limits: LimitsConfig::default(),
+            keys_dir: PathBuf::new(),
+        }
+    }
+}
+
+impl Default for KcpSection {
+    fn default() -> Self {
+        let official = KcpConfig::default();
+        Self {
+            mtu: official.mtu,
+            send_window: official.send_window,
+            receive_window: official.receive_window,
+            idle_timeout_ms: duration_ms(official.idle_timeout),
+            connects_per_second_per_ip: official.connects_per_second_per_ip,
+            wait_snd_max: official.wait_snd_max,
+            pin_peer_address: false,
+            cap_push_length: false,
+            max_pending_sessions: None,
+            evict_oldest_pending: false,
+        }
+    }
+}
+
+impl Default for LimitsConfig {
+    fn default() -> Self {
+        Self {
+            max_head_bytes: 1024,
+            packets_per_window: 300,
+            window_ms: 1000,
+            max_union_entries: 512,
+            bad_frames_before_close: 8,
+            token_deadline_ms: 30_000,
+            login_deadline_ms: 30_000,
+        }
+    }
+}
+
+impl KcpSection {
+    pub fn to_kcp_config(&self, max_sessions: usize) -> KcpConfig {
+        KcpConfig {
+            mtu: self.mtu,
+            send_window: self.send_window,
+            receive_window: self.receive_window,
+            idle_timeout: Duration::from_millis(self.idle_timeout_ms),
+            max_sessions,
+            connects_per_second_per_ip: self.connects_per_second_per_ip,
+            wait_snd_max: self.wait_snd_max,
+            pin_peer_address: self.pin_peer_address,
+            max_pending_sessions: self.max_pending_sessions,
+            evict_oldest_pending: self.evict_oldest_pending,
+            cap_push_length: self.cap_push_length,
+            ..KcpConfig::default()
+        }
+    }
+}
+
+impl GateConfig {
+    /// Node's `kcp` endpoint for this gate: `ip:port`, `[v6]:port` or `name:port`.
+    pub fn kcp_endpoint(&self, bound: SocketAddr) -> String {
+        let port = self.advertise_port.unwrap_or(bound.port());
+        match &self.advertise_domain {
+            Some(domain) => format!("{domain}:{port}"),
+            None => SocketAddr::new(self.advertise_host, port).to_string(),
+        }
+    }
+}
+
+/// 005's ceiling for one KCP message: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
+pub fn max_message_bytes(kcp: &KcpSection) -> usize {
+    let fragments = usize::from(kcp.receive_window.saturating_sub(1)).min(MAX_FRAGMENTS);
+    fragments * kcp.mtu.saturating_sub(MAX_KCP_HEADER).max(1)
+}
+
+/// The `Checked` header; KCP sizes its mss by it whichever form the client picks.
+const MAX_KCP_HEADER: usize = 32;
+/// KCP's `frg` is one byte.
+const MAX_FRAGMENTS: usize = 256;
+
+fn duration_ms(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+pub fn load_config(doc: &ConfigDoc) -> Result<GateConfig, ConfigError> {
+    let mut config: GateConfig = doc.section_or_default("gate")?;
+    let crypto: CryptoConfig = doc.section_or_default("crypto")?;
+    config.keys_dir = crypto.keys_dir;
+    validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
+        path: "gate".into(),
+        key,
+        detail,
+    })?;
+    RsaKeys::load(&config.keys_dir)
+        .map_err(|error| ConfigError::Invalid {
+            path: "crypto".into(),
+            key: "keys_dir",
+            detail: error.to_string(),
+        })
+        .map(drop)?;
+    Ok(config)
+}
+
+fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
+    if config.advertise_host.is_unspecified() {
+        return Err((
+            "advertise_host",
+            "a wildcard address reaches no client".into(),
+        ));
+    }
+    if let Some(domain) = &config.advertise_domain
+        && !is_host_name(domain)
+    {
+        return Err((
+            "advertise_domain",
+            format!("`{domain}` is not letters, digits, `-`, `.` and `_`"),
+        ));
+    }
+    if config.max_sessions == 0 {
+        return Err(("max_sessions", "must be at least 1".into()));
+    }
+    if config.kcp.mtu <= MAX_KCP_HEADER {
+        return Err(("kcp", format!("mtu must be over {MAX_KCP_HEADER}")));
+    }
+    Ok(())
+}
+
+/// Dispatch reads `name:port` endpoints by the same rule.
+fn is_host_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'))
+}
+
+/// Port 0 would send every client to a port nobody listens on.
+fn advertise_port<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
+    match u16::deserialize(deserializer)? {
+        0 => Err(serde::de::Error::custom(
+            "advertise_port needs a real port, not 0",
+        )),
+        port => Ok(Some(port)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEYS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+
+    fn load(gate: &str) -> Result<GateConfig, ConfigError> {
+        let text = format!("[crypto]\nkeys_dir = \"{KEYS_DIR}\"\n\n[gate]\n{gate}");
+        load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
+    }
+
+    #[test]
+    fn the_message_ceiling_is_computed_from_the_kcp_window_and_mtu() {
+        assert_eq!(max_message_bytes(&KcpSection::default()), 297_840);
+        let small = KcpSection {
+            mtu: 532,
+            receive_window: 11,
+            ..KcpSection::default()
+        };
+        assert_eq!(max_message_bytes(&small), 10 * 500);
+    }
+
+    #[test]
+    fn an_empty_gate_section_loads_the_defaults() {
+        let config = load("").unwrap();
+        assert_eq!(config.listen, "0.0.0.0:22102".parse().unwrap());
+        assert_eq!(config.advertise_host, IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(config.advertise_port, None);
+        assert_eq!(config.max_sessions, 10_000);
+        assert_eq!(config.limits.max_head_bytes, 1024);
+        assert_eq!(config.limits.packets_per_window, 300);
+        assert_eq!(config.limits.window_ms, 1000);
+        assert_eq!(config.limits.max_union_entries, 512);
+        assert_eq!(config.limits.bad_frames_before_close, 8);
+        assert_eq!(config.limits.token_deadline_ms, 30_000);
+        assert_eq!(config.limits.login_deadline_ms, 30_000);
+        assert_eq!(config.keys_dir, PathBuf::from(KEYS_DIR));
+    }
+
+    #[test]
+    fn an_unknown_gate_key_is_rejected() {
+        assert!(load("listen_port = 1").is_err());
+        assert!(load("[gate.kcp]\nwindow = 1").is_err());
+        assert!(load("[gate.limits]\nmax_bytes = 1").is_err());
+    }
+
+    #[test]
+    fn an_ec2b_seed_key_is_rejected_as_unknown() {
+        assert!(load("ec2b_seed = \"abc\"").is_err());
+        assert!(load("ec2b = \"abc\"").is_err());
+    }
+
+    #[test]
+    fn log_packets_is_off_by_default() {
+        assert!(!GateConfig::default().log_packets);
+    }
+
+    #[test]
+    fn strict_seed_exchange_is_off_by_default() {
+        assert!(!GateConfig::default().strict_seed_exchange);
+    }
+
+    #[test]
+    fn pin_peer_address_is_off_by_default() {
+        assert!(!KcpSection::default().pin_peer_address);
+    }
+
+    #[test]
+    fn cap_push_length_is_off_by_default() {
+        assert!(!KcpSection::default().cap_push_length);
+    }
+
+    #[test]
+    fn max_pending_sessions_is_unset_by_default() {
+        assert_eq!(KcpSection::default().max_pending_sessions, None);
+    }
+
+    #[test]
+    fn evict_oldest_pending_is_off_by_default() {
+        assert!(!KcpSection::default().evict_oldest_pending);
+    }
+
+    #[test]
+    fn kcp_defaults_are_the_official_values() {
+        let ours = KcpSection::default().to_kcp_config(10_000);
+        let official = KcpConfig::default();
+        assert_eq!(ours.mtu, official.mtu);
+        assert_eq!(ours.send_window, official.send_window);
+        assert_eq!(ours.receive_window, official.receive_window);
+        assert_eq!(ours.idle_timeout, official.idle_timeout);
+        assert_eq!(ours.max_sessions, official.max_sessions);
+        assert_eq!(
+            ours.connects_per_second_per_ip,
+            official.connects_per_second_per_ip
+        );
+        assert_eq!(ours.wait_snd_max, official.wait_snd_max);
+        assert_eq!(
+            ours.wait_snd_check_interval,
+            official.wait_snd_check_interval
+        );
+    }
+
+    #[test]
+    fn kcp_section_maps_every_key_onto_kcp_config() {
+        let config = load(
+            "[gate.kcp]\nmtu = 1400\nsend_window = 128\nreceive_window = 64\n\
+             idle_timeout_ms = 5000\nconnects_per_second_per_ip = 7\nwait_snd_max = 99\n\
+             pin_peer_address = true\ncap_push_length = true\nmax_pending_sessions = 1000\n\
+             evict_oldest_pending = true",
+        )
+        .unwrap();
+        let kcp = config.kcp.to_kcp_config(42);
+        assert_eq!(kcp.mtu, 1400);
+        assert_eq!(kcp.send_window, 128);
+        assert_eq!(kcp.receive_window, 64);
+        assert_eq!(kcp.idle_timeout, Duration::from_secs(5));
+        assert_eq!(kcp.max_sessions, 42);
+        assert_eq!(kcp.connects_per_second_per_ip, 7);
+        assert_eq!(kcp.wait_snd_max, 99);
+        assert!(kcp.pin_peer_address);
+        assert!(kcp.cap_push_length);
+        assert_eq!(kcp.max_pending_sessions, Some(1000));
+        assert!(kcp.evict_oldest_pending);
+    }
+
+    #[test]
+    fn advertise_port_zero_is_refused_at_load() {
+        assert!(load("advertise_port = 0").is_err());
+    }
+
+    #[test]
+    fn kcp_endpoint_follows_the_bound_port_unless_advertised() {
+        let bound: SocketAddr = "0.0.0.0:40000".parse().unwrap();
+        let mut config = GateConfig::default();
+        assert_eq!(config.kcp_endpoint(bound), "127.0.0.1:40000");
+        config.advertise_port = Some(22102);
+        config.advertise_host = "2001:db8::1".parse().unwrap();
+        assert_eq!(config.kcp_endpoint(bound), "[2001:db8::1]:22102");
+        config.advertise_domain = Some("gate.example.org".into());
+        assert_eq!(config.kcp_endpoint(bound), "gate.example.org:22102");
+    }
+
+    #[test]
+    fn a_wildcard_advertise_host_or_bad_domain_is_refused() {
+        assert!(load("advertise_host = \"0.0.0.0\"").is_err());
+        assert!(load("advertise_domain = \"gate example\"").is_err());
+        assert!(load("advertise_domain = \"\"").is_err());
+        assert!(load("advertise_domain = \"gate-1.example_org\"").is_ok());
+    }
+
+    #[test]
+    fn a_missing_key_directory_fails_at_load() {
+        let text = "[crypto]\nkeys_dir = \"/nonexistent/keys\"\n";
+        assert!(load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).is_err());
+    }
+}

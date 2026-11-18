@@ -1,0 +1,617 @@
+use std::time::Instant;
+
+use open_shen_proto::game::{PacketHead, UnionCmdNotify};
+use open_shen_proto::{CmdId, Message, Packet, ProtoError, Version};
+use open_shen_types::{ClientSeq, CloseReason};
+use tracing::{debug, info, trace, warn};
+
+use crate::metrics::{self, Direction, DropReason, UNDETECTED};
+use crate::session::SessionCore;
+use crate::session::cipher::InboundKey;
+use crate::session::detect::detect_version;
+use crate::throttle::Throttle;
+
+/// What the session task does with one client frame or union entry.
+#[derive(Debug)]
+pub(crate) enum InboundAction {
+    /// The session task hands it to routing.
+    Forward(Packet, ClientSeq),
+    Close(CloseReason),
+    Drop(DropReason),
+}
+
+/// Runs one KCP message through limits, keys, detection and decode; a union yields one per entry.
+pub(crate) fn process_inbound(
+    core: &mut SessionCore,
+    message: Vec<u8>,
+    now: Instant,
+) -> Vec<InboundAction> {
+    let mut actions = Vec::new();
+    if let Err(reason) = process(core, message, now, &mut actions) {
+        actions.push(InboundAction::Close(reason));
+    }
+    actions
+}
+
+/// `Err` closes the session after whatever `actions` already holds.
+fn process(
+    core: &mut SessionCore,
+    mut message: Vec<u8>,
+    now: Instant,
+    actions: &mut Vec<InboundAction>,
+) -> Result<(), CloseReason> {
+    static TOO_LARGE: Throttle = Throttle::new();
+    static COMPRESSED: Throttle = Throttle::new();
+    if message.len() > core.shared.max_message_bytes {
+        if let Some(count) = TOO_LARGE.hit() {
+            let len = message.len();
+            warn!("packet is too large: {len} bytes, dropped ({count} so far)");
+        }
+        actions.push(dropped(DropReason::TooLarge));
+        return Ok(());
+    }
+    count_hit(core, now)?;
+    let shared = core.shared.clone();
+    let staged = core.cipher.inbound() == InboundKey::Staged;
+    let frame = match core.cipher.open(&mut message, &shared.limits) {
+        Ok(frame) => frame,
+        Err(error) => return bad_frame(core, DropReason::Frame, &error, actions),
+    };
+    if staged && core.cipher.inbound() == InboundKey::Session {
+        debug!("first frame under the session pad, both directions moved to it");
+    }
+    let head = match PacketHead::decode(frame.head) {
+        Ok(head) => head,
+        Err(error) => return bad_frame(core, DropReason::Head, &error, actions),
+    };
+    core.bad_frames = 0;
+    let packed = if head.decompressed_len > 0 {
+        Some(DropReason::Compressed)
+    } else if head.total_chunks_count > 1 {
+        Some(DropReason::Chunked)
+    } else {
+        None
+    };
+    if let Some(reason) = packed {
+        if let Some(count) = COMPRESSED.hit() {
+            let cmd_id = frame.cmd_id.0;
+            warn!(
+                "{} frame for cmd id {cmd_id} dropped ({count} so far)",
+                reason.label()
+            );
+        }
+        actions.push(dropped(reason));
+        return Ok(());
+    }
+    if head.flags != 0 {
+        trace!("packet head flags {:#x}", head.flags);
+    }
+    let client_seq = ClientSeq(head.client_sequence_id);
+    let Some(&version) = core.handle.version.get() else {
+        return detect_first(core, frame.cmd_id, frame.body, client_seq, now, actions);
+    };
+    match version.decode(frame.cmd_id, frame.body) {
+        Ok(packet) => deliver(core, version, packet, client_seq, now, actions),
+        Err(error) => {
+            actions.push(undecodable(version, &error));
+            Ok(())
+        }
+    }
+}
+
+fn detect_first(
+    core: &mut SessionCore,
+    cmd_id: CmdId,
+    body: &[u8],
+    client_seq: ClientSeq,
+    now: Instant,
+    actions: &mut Vec<InboundAction>,
+) -> Result<(), CloseReason> {
+    let shared = &core.shared;
+    match detect_version(cmd_id, body, &shared.server_public, &shared.region) {
+        Ok(detected) => {
+            let version = detected.version;
+            core.handle
+                .version
+                .set(version)
+                .expect("detection runs only while the version is unset");
+            metrics::move_session(UNDETECTED, version.name());
+            info!("version {version:?} detected by {:?}", detected.by);
+            deliver(core, version, detected.packet, client_seq, now, actions)
+        }
+        Err(error) => {
+            warn!("first packet from {} refused: {error}", core.handle.peer());
+            Err(CloseReason::LoginUnfinished)
+        }
+    }
+}
+
+fn deliver(
+    core: &mut SessionCore,
+    version: Version,
+    packet: Packet,
+    client_seq: ClientSeq,
+    now: Instant,
+    actions: &mut Vec<InboundAction>,
+) -> Result<(), CloseReason> {
+    log_inbound(core, version, &packet, false);
+    match packet {
+        Packet::UnionCmdNotify(union) => split(core, version, *union, client_seq, now, actions),
+        packet => {
+            actions.push(InboundAction::Forward(packet, client_seq));
+            Ok(())
+        }
+    }
+}
+
+/// Entries share the outer `ClientSeq` and each counts as one more hit on the rate limit.
+fn split(
+    core: &mut SessionCore,
+    version: Version,
+    union: UnionCmdNotify,
+    client_seq: ClientSeq,
+    now: Instant,
+    actions: &mut Vec<InboundAction>,
+) -> Result<(), CloseReason> {
+    static ENTRY: Throttle = Throttle::new();
+    let entries = union.cmd_list.len();
+    if entries > core.shared.limits.max_union_entries {
+        warn!("union of {entries} entries dropped");
+        actions.push(dropped(DropReason::Union));
+        return Ok(());
+    }
+    for entry in union.cmd_list {
+        count_hit(core, now)?;
+        let Ok(cmd_id) = u16::try_from(entry.message_id).map(CmdId) else {
+            actions.push(dropped(DropReason::UnknownCmd));
+            continue;
+        };
+        let packet = match version.decode(cmd_id, &entry.body) {
+            Ok(packet) => packet,
+            Err(error) => {
+                if let Some(count) = ENTRY.hit() {
+                    debug!("union entry dropped ({count} so far): {error}");
+                }
+                actions.push(dropped(decode_drop_reason(&error)));
+                continue;
+            }
+        };
+        log_inbound(core, version, &packet, true);
+        // No nesting, and login and ping never ride a union.
+        if matches!(
+            packet,
+            Packet::UnionCmdNotify(_) | Packet::GetPlayerTokenReq(_) | Packet::PingReq(_)
+        ) {
+            actions.push(dropped(DropReason::Union));
+            continue;
+        }
+        actions.push(InboundAction::Forward(packet, client_seq));
+    }
+    Ok(())
+}
+
+fn count_hit(core: &mut SessionCore, now: Instant) -> Result<(), CloseReason> {
+    let hits = core.rate.hit(now);
+    core.shared.peaks.record_frames(hits);
+    if hits > core.shared.limits.packets_per_window as usize {
+        warn!("{hits} frames inside one window, closing");
+        return Err(CloseReason::PacketFreqTooHigh);
+    }
+    Ok(())
+}
+
+fn bad_frame(
+    core: &mut SessionCore,
+    reason: DropReason,
+    error: &dyn std::error::Error,
+    actions: &mut Vec<InboundAction>,
+) -> Result<(), CloseReason> {
+    static BAD: Throttle = Throttle::new();
+    core.bad_frames += 1;
+    if core.bad_frames >= core.shared.limits.bad_frames_before_close {
+        warn!("{} bad frames in a row, closing: {error}", core.bad_frames);
+        return Err(CloseReason::ServerKick);
+    }
+    if let Some(count) = BAD.hit() {
+        debug!("{} dropped ({count} so far): {error}", reason.label());
+    }
+    actions.push(dropped(reason));
+    Ok(())
+}
+
+fn undecodable(version: Version, error: &ProtoError) -> InboundAction {
+    static UNKNOWN: Throttle = Throttle::new();
+    static DECODE: Throttle = Throttle::new();
+    let reason = decode_drop_reason(error);
+    match reason {
+        DropReason::UnknownCmd => {
+            if let Some(count) = UNKNOWN.hit() {
+                debug!("dropped ({count} so far): {error}");
+            }
+        }
+        _ => {
+            if let Some(count) = DECODE.hit() {
+                warn!("{version:?} frame dropped ({count} so far): {error}");
+            }
+        }
+    }
+    dropped(reason)
+}
+
+fn decode_drop_reason(error: &ProtoError) -> DropReason {
+    match error {
+        ProtoError::UnknownCmdId { .. } => DropReason::UnknownCmd,
+        ProtoError::Decode { .. } | ProtoError::NotInVersion { .. } => DropReason::Decode,
+    }
+}
+
+fn dropped(reason: DropReason) -> InboundAction {
+    metrics::count_drop(reason);
+    InboundAction::Drop(reason)
+}
+
+fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, union: bool) {
+    metrics::count_frame(Direction::Inbound, version.name());
+    let kind = packet.kind();
+    let unknown = packet.unknown_field_numbers();
+    if !unknown.is_empty() {
+        trace!("unknown fields in {kind:?}: {unknown:?}");
+    }
+    if core.shared.log_packets {
+        let dir = Direction::Inbound.label();
+        debug!(dir, kind = ?kind, union, body = packet.to_json(), "client packet");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        EnterSceneReadyReq, PacketHead, PingReq, UnionCmd, UnionCmdNotify,
+    };
+    use open_shen_proto::{DecodeError, MessageKind};
+
+    use super::*;
+    use crate::config::LimitsConfig;
+    use crate::session::frame::write_frame;
+    use crate::session::testing::{core, region_pad, shared};
+
+    fn encode(packet: &Packet) -> (CmdId, Vec<u8>) {
+        let mut body = Vec::new();
+        let cmd_id = Version::V72.encode(packet, &mut body).unwrap();
+        (cmd_id, body)
+    }
+
+    fn sealed(cmd_id: CmdId, head: &PacketHead, body: &[u8]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        write_frame(cmd_id, &head.encode_to_vec(), body, &mut frame);
+        region_pad().apply(&mut frame);
+        frame
+    }
+
+    fn client_frame(packet: &Packet, seq: u32) -> Vec<u8> {
+        let (cmd_id, body) = encode(packet);
+        let head = PacketHead {
+            client_sequence_id: seq,
+            ..Default::default()
+        };
+        sealed(cmd_id, &head, &body)
+    }
+
+    fn ping(seq: u32) -> Packet {
+        Packet::PingReq(Box::new(PingReq {
+            seq,
+            ..Default::default()
+        }))
+    }
+
+    fn ready(token: u32) -> Packet {
+        Packet::EnterSceneReadyReq(Box::new(EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..Default::default()
+        }))
+    }
+
+    fn token_request() -> Packet {
+        Packet::GetPlayerTokenReq(Box::default())
+    }
+
+    fn union_of(packets: &[Packet]) -> Packet {
+        let cmd_list = packets
+            .iter()
+            .map(|packet| {
+                let (cmd_id, body) = encode(packet);
+                UnionCmd {
+                    message_id: cmd_id.0.into(),
+                    body,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        Packet::UnionCmdNotify(Box::new(UnionCmdNotify {
+            cmd_list,
+            ..Default::default()
+        }))
+    }
+
+    fn detected(limits: LimitsConfig) -> SessionCore {
+        let (shared, _commands) = shared(limits);
+        let mut core = core(&shared);
+        let actions = process_inbound(&mut core, client_frame(&token_request(), 1), Instant::now());
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Forward(Packet::GetPlayerTokenReq(_), _)]
+        ));
+        core
+    }
+
+    fn run(core: &mut SessionCore, message: Vec<u8>) -> Vec<InboundAction> {
+        process_inbound(core, message, Instant::now())
+    }
+
+    /// Ping `seq` or ready `enter_scene_token`, whichever was forwarded.
+    fn forwarded_seqs(actions: &[InboundAction]) -> Vec<u32> {
+        actions
+            .iter()
+            .filter_map(|action| match action {
+                InboundAction::Forward(Packet::PingReq(ping), _) => Some(ping.seq),
+                InboundAction::Forward(Packet::EnterSceneReadyReq(ready), _) => {
+                    Some(ready.enter_scene_token)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn first_frame_that_is_not_a_token_request_closes_with_login_unfinished() {
+        let (shared, _commands) = shared(LimitsConfig::default());
+        let mut core = core(&shared);
+        let actions = run(&mut core, client_frame(&ping(1), 1));
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Close(CloseReason::LoginUnfinished)]
+        ));
+        assert!(core.handle.version.get().is_none());
+    }
+
+    #[test]
+    fn the_token_request_sets_the_version_and_is_forwarded_with_its_seq() {
+        let (shared, _commands) = shared(LimitsConfig::default());
+        let mut core = core(&shared);
+        let actions = run(&mut core, client_frame(&token_request(), 9));
+        let [InboundAction::Forward(Packet::GetPlayerTokenReq(_), seq)] = actions[..] else {
+            panic!("{actions:?}");
+        };
+        assert_eq!(seq, ClientSeq(9));
+        assert_eq!(core.handle.version.get(), Some(&Version::V72));
+    }
+
+    #[test]
+    fn oversized_message_is_dropped_and_the_session_stays() {
+        let mut core = detected(LimitsConfig::default());
+        let actions = run(&mut core, vec![0; 297_841]);
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::TooLarge)]
+        ));
+        assert_eq!(
+            forwarded_seqs(&run(&mut core, client_frame(&ping(2), 2))),
+            [2]
+        );
+    }
+
+    #[test]
+    fn rate_over_the_window_closes_with_packet_freq_too_high() {
+        let mut core = detected(LimitsConfig {
+            packets_per_window: 3,
+            ..LimitsConfig::default()
+        });
+        assert_eq!(
+            forwarded_seqs(&run(&mut core, client_frame(&ping(1), 1))),
+            [1]
+        );
+        assert_eq!(
+            forwarded_seqs(&run(&mut core, client_frame(&ping(2), 2))),
+            [2]
+        );
+        let actions = run(&mut core, client_frame(&ping(3), 3));
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Close(CloseReason::PacketFreqTooHigh)]
+        ));
+    }
+
+    #[test]
+    fn union_entries_count_towards_the_rate() {
+        let mut core = detected(LimitsConfig {
+            packets_per_window: 4,
+            ..LimitsConfig::default()
+        });
+        let actions = run(
+            &mut core,
+            client_frame(&union_of(&[ready(1), ready(2), ready(3)]), 5),
+        );
+        assert_eq!(forwarded_seqs(&actions), [1, 2]);
+        assert!(matches!(
+            actions.last(),
+            Some(InboundAction::Close(CloseReason::PacketFreqTooHigh))
+        ));
+    }
+
+    #[test]
+    fn eight_bad_frames_in_a_row_close_the_session() {
+        let mut core = detected(LimitsConfig::default());
+        for _ in 0..7 {
+            let actions = run(&mut core, vec![0xff; 20]);
+            assert!(matches!(
+                actions[..],
+                [InboundAction::Drop(DropReason::Frame)]
+            ));
+        }
+        assert_eq!(
+            forwarded_seqs(&run(&mut core, client_frame(&ping(1), 1))),
+            [1]
+        );
+        for _ in 0..7 {
+            run(&mut core, vec![0xff; 20]);
+        }
+        let actions = run(&mut core, vec![0xff; 20]);
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Close(CloseReason::ServerKick)]
+        ));
+    }
+
+    #[test]
+    fn an_undecodable_head_is_a_bad_frame() {
+        let mut core = detected(LimitsConfig::default());
+        let (cmd_id, body) = encode(&ping(1));
+        let mut frame = Vec::new();
+        write_frame(cmd_id, &[0xff], &body, &mut frame);
+        region_pad().apply(&mut frame);
+        assert!(matches!(
+            run(&mut core, frame)[..],
+            [InboundAction::Drop(DropReason::Head)]
+        ));
+    }
+
+    #[test]
+    fn compressed_frame_is_dropped_and_counted() {
+        let mut core = detected(LimitsConfig::default());
+        let (cmd_id, body) = encode(&ping(1));
+        let head = PacketHead {
+            decompressed_len: 8,
+            ..Default::default()
+        };
+        let actions = run(&mut core, sealed(cmd_id, &head, &body));
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::Compressed)]
+        ));
+    }
+
+    #[test]
+    fn chunked_frame_is_dropped_and_counted() {
+        let mut core = detected(LimitsConfig::default());
+        let (cmd_id, body) = encode(&ping(1));
+        let head = PacketHead {
+            chunk_id: 1,
+            total_chunks_count: 2,
+            ..Default::default()
+        };
+        let actions = run(&mut core, sealed(cmd_id, &head, &body));
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::Chunked)]
+        ));
+    }
+
+    #[test]
+    fn every_ping_is_forwarded() {
+        let mut core = detected(LimitsConfig::default());
+        for seq in 1..=5 {
+            let actions = run(&mut core, client_frame(&ping(seq), seq));
+            let [InboundAction::Forward(Packet::PingReq(_), client_seq)] = actions[..] else {
+                panic!("{actions:?}");
+            };
+            assert_eq!(client_seq, ClientSeq(seq));
+        }
+    }
+
+    #[test]
+    fn union_is_split_in_list_order() {
+        let mut core = detected(LimitsConfig::default());
+        let actions = run(
+            &mut core,
+            client_frame(&union_of(&[ready(3), ready(1), ready(2)]), 7),
+        );
+        assert_eq!(forwarded_seqs(&actions), [3, 1, 2]);
+        assert!(
+            actions
+                .iter()
+                .all(|action| matches!(action, InboundAction::Forward(_, ClientSeq(7))))
+        );
+    }
+
+    #[test]
+    fn nested_union_entry_is_dropped() {
+        let mut core = detected(LimitsConfig::default());
+        let inner = union_of(&[ready(9)]);
+        let union = union_of(&[ready(1), inner, token_request(), ready(2)]);
+        let actions = run(&mut core, client_frame(&union, 3));
+        assert_eq!(forwarded_seqs(&actions), [1, 2]);
+        let drops = actions
+            .iter()
+            .filter(|action| matches!(action, InboundAction::Drop(DropReason::Union)))
+            .count();
+        assert_eq!(drops, 2);
+    }
+
+    #[test]
+    fn a_ping_inside_a_union_is_dropped() {
+        let mut core = detected(LimitsConfig::default());
+        let actions = run(&mut core, client_frame(&union_of(&[ping(1)]), 3));
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::Union)]
+        ));
+    }
+
+    #[test]
+    fn union_over_the_entry_limit_is_dropped() {
+        let mut core = detected(LimitsConfig {
+            max_union_entries: 2,
+            ..LimitsConfig::default()
+        });
+        let actions = run(
+            &mut core,
+            client_frame(&union_of(&[ready(1), ready(2), ready(3)]), 3),
+        );
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::Union)]
+        ));
+    }
+
+    #[test]
+    fn unknown_cmd_id_is_dropped() {
+        let mut core = detected(LimitsConfig::default());
+        let unused = (1..=u16::MAX)
+            .map(CmdId)
+            .find(|cmd_id| Version::V72.kind(*cmd_id).is_none())
+            .unwrap();
+        let actions = run(&mut core, sealed(unused, &PacketHead::default(), &[]));
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::UnknownCmd)]
+        ));
+    }
+
+    #[test]
+    fn invalid_entity_id_is_dropped_as_decode() {
+        let error = ProtoError::Decode {
+            kind: MessageKind::PingReq,
+            source: DecodeError::InvalidEntityId { field: 1 },
+        };
+        assert_eq!(decode_drop_reason(&error), DropReason::Decode);
+        let unknown = ProtoError::UnknownCmdId {
+            version: "v72",
+            cmd_id: CmdId(1),
+        };
+        assert_eq!(decode_drop_reason(&unknown), DropReason::UnknownCmd);
+    }
+
+    #[test]
+    fn a_body_that_does_not_decode_is_dropped_as_decode() {
+        let mut core = detected(LimitsConfig::default());
+        let (cmd_id, _) = encode(&ping(1));
+        let actions = run(
+            &mut core,
+            sealed(cmd_id, &PacketHead::default(), &[0x0a, 0x05]),
+        );
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Drop(DropReason::Decode)]
+        ));
+    }
+}

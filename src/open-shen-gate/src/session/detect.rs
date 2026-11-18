@@ -1,0 +1,198 @@
+use open_shen_proto::{CmdId, DetectError, Packet, TicketReading, Version, detect};
+use open_shen_transport::{GateTicket, Region};
+use tracing::{debug, warn};
+
+use crate::throttle::Throttle;
+
+/// How the session's version was chosen; the in-game checks read it off the log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DetectedBy {
+    Ticket,
+    CmdId,
+}
+
+#[derive(Debug)]
+pub(crate) struct Detected {
+    pub version: Version,
+    pub by: DetectedBy,
+    /// The `GetPlayerTokenReq`, decoded under `version`.
+    pub packet: Packet,
+}
+
+/// Reads the first frame under every version it could be; a bad ticket only falls back.
+pub(crate) fn detect_version(
+    cmd_id: CmdId,
+    body: &[u8],
+    server_public: &rsa::PublicKey,
+    region: &Region,
+) -> Result<Detected, DetectError> {
+    let candidates = Version::first_packet_candidates(cmd_id);
+    detect_among(candidates, cmd_id, body, server_public, region)
+}
+
+fn detect_among(
+    candidates: &[Version],
+    cmd_id: CmdId,
+    body: &[u8],
+    server_public: &rsa::PublicKey,
+    region: &Region,
+) -> Result<Detected, DetectError> {
+    let mut decoded = Vec::new();
+    for &candidate in candidates {
+        match candidate.decode(cmd_id, body) {
+            Ok(Packet::GetPlayerTokenReq(request)) => {
+                let ticket = ticket_version(&request.ticket, server_public, region);
+                decoded.push((candidate, ticket, Packet::GetPlayerTokenReq(request)));
+            }
+            Ok(other) => debug!(
+                "first frame decodes as {:?} under {candidate:?}",
+                other.kind()
+            ),
+            Err(error) => debug!("first frame does not decode under {candidate:?}: {error}"),
+        }
+    }
+    let readings: Vec<TicketReading> = decoded
+        .iter()
+        .map(|(decoded_as, ticket, _)| TicketReading {
+            decoded_as: *decoded_as,
+            ticket: *ticket,
+        })
+        .collect();
+    let version = detect(cmd_id, &readings)?;
+    let (_, ticket, packet) = decoded
+        .into_iter()
+        .find(|(decoded_as, ..)| *decoded_as == version)
+        .expect("detect picks one of the readings");
+    let by = match ticket {
+        Some(_) => DetectedBy::Ticket,
+        None => DetectedBy::CmdId,
+    };
+    Ok(Detected {
+        version,
+        by,
+        packet,
+    })
+}
+
+/// The version a verified ticket for this region names; anything else reads as no ticket.
+fn ticket_version(text: &str, server_public: &rsa::PublicKey, region: &Region) -> Option<Version> {
+    static REFUSED: Throttle = Throttle::new();
+    if text.is_empty() {
+        return None;
+    }
+    let ticket = match GateTicket::parse(text, server_public) {
+        Ok(ticket) => ticket,
+        Err(error) => {
+            if let Some(count) = REFUSED.hit() {
+                warn!("gate ticket refused, falling back to the cmd id ({count} so far): {error}");
+            }
+            return None;
+        }
+    };
+    if ticket.region != *region {
+        if let Some(count) = REFUSED.hit() {
+            let other = ticket.region.as_str();
+            warn!("gate ticket for region {other}, falling back to the cmd id ({count} so far)");
+        }
+        return None;
+    }
+    let version = Version::from_client_version(&ticket.client_version);
+    if version.is_none() {
+        debug!(
+            "gate ticket names {}, which this gate lacks",
+            ticket.client_version
+        );
+    }
+    version
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::GetPlayerTokenReq;
+    use open_shen_proto::{MessageKind, Version};
+
+    use super::*;
+    use crate::session::testing::{REGION, keys};
+
+    fn token_request(ticket: &str) -> (CmdId, Vec<u8>) {
+        let packet = Packet::GetPlayerTokenReq(Box::new(GetPlayerTokenReq {
+            ticket: ticket.into(),
+            account_uid: "1".into(),
+            ..Default::default()
+        }));
+        let mut body = Vec::new();
+        let cmd_id = Version::V72.encode(&packet, &mut body).unwrap();
+        (cmd_id, body)
+    }
+
+    fn signed(client_version: &str, region: &str) -> String {
+        let ticket = GateTicket {
+            client_version: client_version.into(),
+            region: Region::new(region).unwrap(),
+        };
+        ticket.encode_signed(&keys())
+    }
+
+    fn run(ticket: &str) -> Result<Detected, DetectError> {
+        let (cmd_id, body) = token_request(ticket);
+        let region = Region::new(REGION).unwrap();
+        detect_version(cmd_id, &body, &keys().server_public(), &region)
+    }
+
+    fn assert_detected(result: Result<Detected, DetectError>, by: DetectedBy) {
+        let detected = result.unwrap();
+        assert_eq!(detected.version, Version::V72);
+        assert_eq!(detected.by, by);
+        assert_eq!(detected.packet.kind(), MessageKind::GetPlayerTokenReq);
+    }
+
+    #[test]
+    fn first_frame_that_is_not_a_token_request_is_unknown() {
+        let mut body = Vec::new();
+        let ping = Packet::PingReq(Box::default());
+        let cmd_id = Version::V72.encode(&ping, &mut body).unwrap();
+        let region = Region::new(REGION).unwrap();
+        let result = detect_version(cmd_id, &body, &keys().server_public(), &region);
+        assert_eq!(result.unwrap_err(), DetectError::Unknown(cmd_id));
+    }
+
+    #[test]
+    fn ticket_naming_the_decoded_version_selects_it() {
+        assert_detected(run(&signed("OSRELWin7.2.0", REGION)), DetectedBy::Ticket);
+    }
+
+    #[test]
+    fn missing_ticket_falls_back_to_the_cmd_id() {
+        assert_detected(run(""), DetectedBy::CmdId);
+    }
+
+    #[test]
+    fn undecodable_ticket_falls_back_to_the_cmd_id() {
+        assert_detected(run("not a ticket"), DetectedBy::CmdId);
+    }
+
+    #[test]
+    fn ticket_with_a_bad_signature_falls_back_to_the_cmd_id() {
+        let altered = signed("OSRELWin7.2.0", REGION).replacen("7.2.0", "7.2.1", 1);
+        assert_detected(run(&altered), DetectedBy::CmdId);
+    }
+
+    #[test]
+    fn ticket_for_another_region_falls_back_to_the_cmd_id() {
+        assert_detected(run(&signed("OSRELWin7.2.0", "other")), DetectedBy::CmdId);
+    }
+
+    #[test]
+    fn ticket_naming_a_version_this_gate_lacks_falls_back_to_the_cmd_id() {
+        assert_detected(run(&signed("OSRELWin1.0.0", REGION)), DetectedBy::CmdId);
+    }
+
+    #[test]
+    fn ambiguous_candidates_without_a_ticket_close() {
+        let (cmd_id, body) = token_request("");
+        let region = Region::new(REGION).unwrap();
+        let both = [Version::V72, Version::V72];
+        let result = detect_among(&both, cmd_id, &body, &keys().server_public(), &region);
+        assert!(matches!(result, Err(DetectError::Ambiguous { .. })));
+    }
+}
