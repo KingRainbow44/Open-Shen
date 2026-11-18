@@ -2404,6 +2404,7 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-data",
+ "open-shen-protobuf",
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",
@@ -2415,6 +2416,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+ "toml",
  "tracing",
  "zeroize",
 ]
