@@ -920,3 +920,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (03:08:16) From 039 (world-scene core): `place_player(world, player, scene, pos,
+  rot)` is the entry seam. Call it in `join_scene` step 2 for every entry and transfer, a
+  same-scene one included, instead of writing `PlayerLocation` and resetting the speed samples
+  here; without it a bounds drag-back is skipped. The speed check already ignores moves without
+  `ScenePresence` and restarts its samples on the first move in another scene. The burst rows for
+  scene tags and weather wait for the 017 rows (`feat/resources-player-rows`).

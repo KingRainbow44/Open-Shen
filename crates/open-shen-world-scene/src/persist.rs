@@ -1,0 +1,311 @@
+use std::collections::BTreeMap;
+
+use open_shen_common::proto::VecBin;
+use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
+use open_shen_types::{SceneId, Vec3};
+
+use crate::ids::{LevelTagId, SceneTagId};
+use crate::location::{PlayerLocation, SavedPresence};
+use crate::proto::{
+    LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin, SceneTagOpBin,
+};
+use crate::tags::{SceneTagOp, TagOp};
+use crate::time::TimeLock;
+use crate::weather::WeatherLock;
+use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
+
+pub const PRESENCE: PersistEntry = PersistEntry {
+    tag: "world-scene/presence",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<SavedPresence>,
+    save: save_presence,
+    load: load_presence,
+};
+
+/// The current scene's owner location comes live from `PlayerLocation`, game time from the clock.
+pub const OWNED_WORLD: PersistEntry = PersistEntry {
+    tag: "world-scene/world",
+    scope: PersistScope::WorldOwner,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: owned_world_changed,
+    save: save_owned_world,
+    load: load_owned_world,
+};
+
+fn owned_world_changed(cx: &DirtyCx) -> bool {
+    changed_on_root::<OwnedWorld>(cx) || changed_on_root::<PlayerLocation>(cx)
+}
+
+fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let presence = cx
+        .root()
+        .get::<SavedPresence>()
+        .copied()
+        .unwrap_or_default();
+    let bin = ScenePresenceCompBin {
+        cur_scene_id: presence.cur_scene.map_or(0, |scene| scene.0),
+        prev_scene_id: presence.prev_scene.map_or(0, |scene| scene.0),
+        prev_pos: Some(presence.prev_pos.into()),
+        prev_rot: Some(presence.prev_rot.into()),
+        resume_at_prev: presence.resume_at_prev,
+        ..ScenePresenceCompBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = ScenePresenceCompBin::decode(bytes)?;
+    let presence = SavedPresence {
+        cur_scene: scene_id(bin.cur_scene_id),
+        prev_scene: scene_id(bin.prev_scene_id),
+        prev_pos: vec3(bin.prev_pos),
+        prev_rot: vec3(bin.prev_rot),
+        resume_at_prev: bin.resume_at_prev,
+    };
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(presence);
+    Ok(())
+}
+
+fn save_owned_world(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let root = cx.root();
+    let mut owned = root.get::<OwnedWorld>().cloned().unwrap_or_default();
+    let current = root
+        .get::<SavedPresence>()
+        .and_then(|presence| presence.cur_scene);
+    if let (Some(scene), Some(location)) = (current, root.get::<PlayerLocation>()) {
+        owned.scenes.entry(scene).or_default().owner_location = Some(SceneLocation {
+            pos: location.pos,
+            rot: location.rot,
+            last_valid_pos: location.last_valid_pos,
+            last_valid_rot: location.last_valid_rot,
+        });
+    }
+    let world = cx.world();
+    let game_ms = world
+        .get_resource::<WorldState>()
+        .and_then(|state| world.get::<PausableClock>(state.root))
+        .map_or(owned.game_ms, PausableClock::now_ms);
+    let bin = OwnedWorldCompBin {
+        scenes: owned.scenes.iter().map(scene_bin).collect(),
+        level_tags: owned.level_tags.iter().map(|tag| tag.0).collect(),
+        game_ms,
+        game_time_locked: owned.game_lock == TimeLock::Locked,
+        weather_locked: owned.weather_lock == WeatherLock::Locked,
+        ..OwnedWorldCompBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = OwnedWorldCompBin::decode(bytes)?;
+    let mut scenes = BTreeMap::new();
+    for scene in bin.scenes {
+        let tag_ops = scene
+            .tag_ops
+            .iter()
+            .map(|op| SceneTagOp {
+                tag: SceneTagId(op.tag),
+                op: if op.remove { TagOp::Remove } else { TagOp::Add },
+            })
+            .collect();
+        let owner_location = scene.owner_location.map(|location| SceneLocation {
+            pos: vec3(location.pos),
+            rot: vec3(location.rot),
+            last_valid_pos: vec3(location.last_valid_pos),
+            last_valid_rot: vec3(location.last_valid_rot),
+        });
+        let owned_scene = OwnedScene {
+            owner_location,
+            tag_ops,
+        };
+        scenes.insert(SceneId(scene.scene_id), owned_scene);
+    }
+    let owned = OwnedWorld {
+        scenes,
+        level_tags: bin.level_tags.into_iter().map(LevelTagId).collect(),
+        game_ms: bin.game_ms,
+        game_lock: if bin.game_time_locked {
+            TimeLock::Locked
+        } else {
+            TimeLock::Running
+        },
+        weather_lock: if bin.weather_locked {
+            WeatherLock::Locked
+        } else {
+            WeatherLock::Free
+        },
+    };
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(owned);
+    Ok(())
+}
+
+fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
+    let owner_location = scene.owner_location.map(|location| LocationBin {
+        pos: Some(location.pos.into()),
+        rot: Some(location.rot.into()),
+        last_valid_pos: Some(location.last_valid_pos.into()),
+        last_valid_rot: Some(location.last_valid_rot.into()),
+        ..LocationBin::default()
+    });
+    // `Reload` is never stored: recording it only drops the earlier op.
+    let tag_ops = scene
+        .tag_ops
+        .iter()
+        .filter(|op| op.op != TagOp::Reload)
+        .map(|op| SceneTagOpBin {
+            tag: op.tag.0,
+            remove: op.op == TagOp::Remove,
+            ..SceneTagOpBin::default()
+        })
+        .collect();
+    OwnedSceneBin {
+        scene_id: scene_id.0,
+        owner_location,
+        tag_ops,
+        ..OwnedSceneBin::default()
+    }
+}
+
+fn scene_id(raw: u32) -> Option<SceneId> {
+    (raw != 0).then_some(SceneId(raw))
+}
+
+fn vec3(bin: Option<VecBin>) -> Vec3 {
+    bin.map(Vec3::from).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use open_shen_proto::game::MotionState;
+    use open_shen_types::Uid;
+
+    use super::*;
+    use crate::testing;
+
+    fn location(base: f32) -> SceneLocation {
+        SceneLocation {
+            pos: Vec3::new(base, 1.0, 2.0),
+            rot: Vec3::new(0.0, base, 0.0),
+            last_valid_pos: Vec3::new(base, 0.5, 2.0),
+            last_valid_rot: Vec3::new(0.0, base, 1.0),
+        }
+    }
+
+    fn rich_world() -> OwnedWorld {
+        let mut owned = OwnedWorld {
+            game_ms: 0,
+            game_lock: TimeLock::Locked,
+            weather_lock: WeatherLock::Locked,
+            ..OwnedWorld::default()
+        };
+        owned.level_tags.extend([LevelTagId(12), LevelTagId(4)]);
+        owned.scenes.insert(
+            SceneId(1001),
+            OwnedScene {
+                owner_location: None,
+                tag_ops: vec![SceneTagOp {
+                    tag: SceneTagId(8),
+                    op: TagOp::Remove,
+                }],
+            },
+        );
+        owned.scenes.insert(
+            SceneId(3),
+            OwnedScene {
+                owner_location: Some(location(7.0)),
+                tag_ops: vec![SceneTagOp {
+                    tag: SceneTagId(1),
+                    op: TagOp::Add,
+                }],
+            },
+        );
+        owned
+    }
+
+    #[test]
+    fn schema_matches_the_lock_file() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
+        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+    }
+
+    #[test]
+    fn owned_world_round_trips_through_its_part() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(rich_world());
+        let root = harness.world.resource::<WorldState>().root;
+        let now = harness.world.resource::<WallClock>().now();
+        harness
+            .world
+            .entity_mut(root)
+            .insert(PausableClock::new(90_000, now));
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        let expected = OwnedWorld {
+            game_ms: 90_000,
+            ..rich_world()
+        };
+        assert_eq!(restored.get::<OwnedWorld>(), Some(&expected));
+    }
+
+    #[test]
+    fn moving_does_not_dirty_owned_world_but_is_saved() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert((
+            rich_world(),
+            SavedPresence {
+                cur_scene: Some(SceneId(3)),
+                ..SavedPresence::default()
+            },
+        ));
+        harness.save(owner);
+        let owned_tick = |world: &World| {
+            world
+                .entity(owner)
+                .get_ref::<OwnedWorld>()
+                .unwrap()
+                .last_changed()
+        };
+        let before = owned_tick(&harness.world);
+
+        let to = Vec3::new(9.0, 9.0, 9.0);
+        harness.walk(harness.owner, avatar, to, MotionState::WALK);
+        assert_eq!(owned_tick(&harness.world), before);
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        let saved = &restored.get::<OwnedWorld>().unwrap().scenes[&SceneId(3)];
+        assert_eq!(saved.owner_location.unwrap().pos, to);
+    }
+
+    #[test]
+    fn presence_round_trips_the_resume_flag() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        let presence = SavedPresence {
+            cur_scene: Some(SceneId(1001)),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(1.0, 2.0, 3.0),
+            prev_rot: Vec3::new(0.0, 180.0, 0.0),
+            resume_at_prev: true,
+        };
+        harness.world.entity_mut(owner).insert(presence);
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        assert_eq!(restored.get::<SavedPresence>(), Some(&presence));
+    }
+}

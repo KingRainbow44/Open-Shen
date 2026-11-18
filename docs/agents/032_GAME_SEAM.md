@@ -1109,3 +1109,13 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (03:08:16) From 039 (world-scene core): insert `SceneLayouts` from the scene
+  scripts at world init (without it no bounds check runs) and `WorldSceneConfig` from
+  `[game.world]`; `set_game_time` returns `Result<(), SceneError>`; scenes spawn through
+  `get_or_spawn_scene_of_kind` until the 017 scene type lands; route `SpeedKick` and
+  `WorldFullKick` to a kick; executors for `lock_game_time`, `lock_weather`, the quest scene
+  ranges and the tag ops, and 054's `PauseChanged` to `set_paused`. The `SceneUnlockFacts` writer
+  waits for the 017 rows.

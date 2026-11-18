@@ -639,3 +639,8 @@ None.
   maps to code 6.
 - [11-16-2026] (06:16:59) Cross-branch review: `to_wire` and `from_wire` refuse shift 32 like 006's
   `entity_id`; `thiserror` is spelled `"2"` as on the other branches.
+- [11-18-2026] (02:34:37) 039 added `IN_TRANSFER` (170), `POINT_TOO_FAR` (502),
+  `ENTER_SCENE_TOKEN_INVALID` (521), `CUR_SCENE_IS_NULL` (555), `AREA_NOT_IN_SCENE` (559) and
+  `INVALID_SCENE_ID` (561) to `retcodes!`; the list above does not show them. Their numbers are
+  pinned by `scene_retcodes_match_the_protocol` in `open-shen-world-scene`, since
+  `tests/retcode_matches_protocol.rs` does not exist.

@@ -113,7 +113,7 @@ crates/open-shen-world-scene/
   src/peer.rs         Peer, Peers, assign_peer, release_peer
   src/authority.rs    Authority, AuthorityRule, refresh_authority
   src/invoke.rs       CombatInvokeRoutes, InvokeCtx, InvokeVerdict, on_combat_invocations
-  src/movement.rs     on_entity_move, on_sync_transform, MoveRejection, ForceDragAvatarNotify path
+  src/movement.rs     on_entity_move, on_sync_transform, on_force_set_pos, place_player, drag-back
   src/location.rs     PlayerLocation, SavedPresence, QuestSceneRanges, location broadcast timer
   src/area.rs         CurrentArea, EnterWorldAreaReq, SceneUnlockFacts
   src/weather.rs      PlayerWeather, set_weather_area, lock_weather, weather notify
@@ -161,14 +161,22 @@ pub enum SceneError {
     IdsExhausted,
     #[error("entity id {0:?} is already taken")]
     IdTaken(EntityId),
+    #[error("entity id {0:?} is malformed, of another category or its index is in use")]
+    InvalidId(EntityId),            // a FromClient or Reserved id
+    #[error("{0} does not exist or is not a scene")]
+    UnknownEntity(Entity),          // a spawn target or SpawnSpec.scene
     #[error("world already has four peers")]
     WorldFull,
     #[error("{0} is not a player entity in a scene")]
     NotInScene(Entity),
     #[error("tag {tag:?} does not belong to scene {scene}")]
-    ForeignTag { scene: SceneId, tag: SceneTagId },
-    #[error("combat argument {0:?} already has a route in this slot")]
-    DuplicateRoute(CombatTypeArgument),
+    ForeignTag { scene: SceneId, tag: SceneTagId },   // lands with set_scene_tag (017 rows)
+    #[error("game time is locked")]
+    GameTimeLocked,                 // set_game_time while TimeLock::Locked
+    #[error("game time {game_time} plus {extra_days} days is out of range")]
+    GameTimeOutOfRange { game_time: u32, extra_days: u32 },
+    #[error("{0} does not own the scene it is in")]
+    NotSceneOwner(Uid),
 }
 
 impl SceneError {
@@ -214,8 +222,9 @@ sight (hk4e-sources `DungeonScene` adds `SceneGridComp`, `RoomScene` adds `Scene
 pub struct WorldState {
     pub owner: Uid,
     pub mode: WorldMode,
-    pub main_scene: SceneId,        // 3 for big worlds (agent: official default world main scene)
+    pub main_scene: Option<SceneId>, // 3 for big worlds (agent: official default); None for homes
     pub root: Entity,               // WorldRoot entity, holds the game clock
+    pub owner_pause: ClockState,    // counts only in WorldMode::Single (time.rs)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -312,6 +321,7 @@ impl EntityIdAlloc {
     /// `max_index` is `open_shen_proto::ENTITY_MAX_INDEX` outside tests.
     pub fn new(max_index: u32) -> Self;
     /// Next free index for `category` in `scene`; skips indexes still in use after a rewind.
+    /// The index stays reserved, skipped by later allocations, until spawned as `Reserved`.
     pub fn allocate(&mut self, category: EntityCategory, scene: Entity, index: &EntityIndex)
         -> Result<EntityId, SceneError>;
 }
@@ -348,7 +358,10 @@ Rules (official `Scene::genNewEntityId` unless marked):
   out on a rewind behind its `is_entity_id_circle_kick_out` switch; skipping keeps ids unique).
 - Client-created entities (`EvtCreateGadgetNotify`, 048) keep the id the client chose: the caller
   passes `SpawnId::FromClient(id)`, and `spawn_entities` refuses it with `IdTaken` when
-  `EntityIndex` holds it in that scene. Which ids a client may choose is 048's official rule.
+  `EntityIndex` holds it in that scene, and with `InvalidId` when its category is unknown or not
+  the spec's, its index is 0, or its index is in use in that scene under another category (agent:
+  indexes stay unique per scene, as the allocator keeps them). `Reserved` ids are checked the same
+  way. Which ids a client may choose is 048's official rule.
 - Behaviour is never derived from id bits on the server; the kind is a component (`EntityKind`
   below for crates under world-gadget, the kind components of 048 and 049 above it).
 
@@ -396,15 +409,16 @@ pub fn spawn_entities(world: &mut World, specs: Vec<(Option<Entity>, SpawnSpec)>
 pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionContext);
 ```
 
-- `spawn_entities` is all or nothing for id allocation: ids are allocated first, and an error
-  leaves the world unchanged. Kind crates add their own components on the returned entities, or
+- `spawn_entities` is all or nothing for id allocation: every target and scene is checked and
+  every id allocated first (`UnknownEntity`, `InvalidId`, `IdTaken`, `IdsExhausted`), and an
+  error leaves the world unchanged. Kind crates add their own components on the returned entities, or
   pass `Some(entity)` to attach the base to an entity they spawned already (048 does that so
   its appear info is complete when the notify is built).
 - Appear notifies are built and pushed inside the call (resolved recipients,
   `Recipient::Players`), because a spawn often precedes other packets about the same entity in the
   same handler; deferring them to a system would invert that order (020 outbox rule).
 - `despawn_entities` reads ids before removal, so the disappear list is right even for entities
-  despawned in the same call.
+  despawned in the same call; an entity listed twice is despawned and listed once.
 
 ### Appear info (`info.rs`)
 
@@ -480,7 +494,8 @@ pub fn peer_of(world: &World, uid: Uid) -> Option<PeerId>;
 The owner always gets peer 1; guests the lowest free of 2 to 4 (agent). Peers are per world and
 stable across the world's scenes (agent; the official server keeps them per scene, a difference a
 client cannot see while every player of a world has one peer). Assigned on `Spawned`, released on
-`Leaving`.
+`Leaving`. A player spawned while four peers are held gets none, and the crate emits
+`WorldFullKick { uid }`, which 032 turns into a kick.
 
 ### Authority (`authority.rs`)
 
@@ -497,7 +512,8 @@ pub fn refresh_authority(world: &mut World);
 
 - `Owner(uid)`: the owner's peer, never moves (avatars, team entities, client gadgets).
 - `Host`: the host peer (mp level entity, scene-wide gadgets that must not migrate).
-- `Viewer`: at spawn, the peer of the nearest player whose view contains the entity, else the host.
+- `Viewer`: at spawn, the peer of the nearest player whose view contains the entity, else the host
+  while the host is in the entity's scene, else nobody.
   Re-picked only when the current authority player leaves the scene or world, or stops seeing the
   entity while another player sees it; distance alone never moves it (agent: the client running a
   monster's AI must not change every few metres). This is the official model: one client
@@ -505,7 +521,12 @@ pub fn refresh_authority(world: &mut World);
 - `refresh_authority` runs in the tick after AOI (040 passes the view changes) and in 041's leave
   path. Changes of one call go out as one `EntityAuthorityChangeNotify { authority_change_list }`
   to every player in the scene; `entity_authority_info` is filled through `InfoHooks::entity`.
-  Kind crates put `authority_peer_id` in their own appear info from `Authority`.
+  When no peer may hold an entity any more (its owner left, no viewer and no host in its scene),
+  `Authority` is removed and announced as peer 0 (official `refreshAuthority` with no candidate),
+  so a later holder of the departed player's peer does not inherit it.
+- The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
+  for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
+  `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
 
 ### Combat invocations (`invoke.rs`)
 
@@ -535,17 +556,29 @@ pub(crate) fn on_combat_invocations(world: &mut World, ctx: &HandlerCtx,
 /// The recipient rule of step 3, shared with 043's `Evt*Notify` and 044's ability forwards.
 pub fn recipients(world: &World, sender: Uid, about: Option<Entity>, forward: ForwardType,
     peers: &[PeerId]) -> Vec<Uid>;
-pub fn plan_forwards(entries: &[ForwardItem], sender: Uid, host: Uid)
+pub fn plan_forwards(entries: &[ForwardItem], sender: Uid)
     -> Vec<(Vec<Uid>, Vec<usize>)>;   // pure; recipients and the entry indexes they get
+/// Pure: step 3's rule over a base set, `peer_holders` for the peer types.
+pub fn forward_rule(forward: ForwardType, sender: Uid, viewers: &[Uid], peer_holders: &[Uid])
+    -> Vec<Uid>;
 pub struct ForwardItem { pub forward: ForwardType, pub viewers: Vec<Uid> }
 ```
 
 1. No `ScenePresence` (041): drop the packet at `trace!`.
-2. For each entry in order, run its handlers in registration order; any `Drop` drops the entry,
-   otherwise the last `about` that is `Some` wins. Unrouted arguments forward with `about: None`.
-   An entry about an entity the sender holds no authority over (its `Authority` is another peer;
-   an avatar counts as held by its owner) reaches nobody, hit entries excepted (official
-   `getCreatureNotifyPlayerUid` with `should_be_authority`; hits go through 043 with the flag off).
+2. For each entry in order, run its handlers in registration order; the first `Drop` drops the
+   entry and skips the handlers after it (agent: a rejected move must not reach stamina or fall
+   damage), otherwise the last `about` that is `Some` wins. Then official
+   `onCombatInvocationsNotify`'s table (`official_forward`): `EVT_BEING_HIT` forwards from anyone
+   (`should_be_authority` off; 043 routes hits later); `ANIMATOR_STATE_CHANGED`, `FACE_TO_DIR`,
+   `SET_ATTACK_TARGET`, `RUSH_MOVE`, `ANIMATOR_PARAMETER_CHANGED`, `SYNC_ENTITY_POSITION`,
+   `STEER_MOTION_INFO`, `FORCE_SET_POS_INFO`, `COMPENSATE_POS_DIFF`, `MONSTER_DO_BLINK`,
+   `FIXED_RUSH_MOVE`, `SYNC_TRANSFORM`, `LIGHT_CORE_MOVE` and `GRAPPLING_HOOK_MOVE` forward only
+   from the entity's authority, the entity read from the payload's `entity_id` when no handler
+   named one (an id not in the scene forwards with `about: None`, like official's missing
+   creature; a `Raw` payload has no id and is dropped); every other argument is dropped unless a
+   handler routes it (official `default`). An entry about an entity the sender holds no
+   authority over (its `Authority` is another peer; an avatar counts as held by its owner)
+   reaches nobody (official `getCreatureNotifyPlayerUid`).
 3. Recipients per `ForwardType` (official `FightHandler::getForwardSendPlayerUidVec`, whose base
    set is the players viewing the entity): `TO_ALL` viewers including the sender;
    `TO_ALL_EXCEPT_CUR` viewers minus the sender; `TO_PEER` and `TO_PEERS` the players holding the
@@ -561,26 +594,43 @@ pub struct ForwardItem { pub forward: ForwardType, pub viewers: Vec<Uid> }
 
 ### Movement (`movement.rs`)
 
-`init` registers `on_entity_move` for `COMBAT_TYPE_ARGUMENT_ENTITY_MOVE`, and `on_sync_transform`
-for `COMBAT_TYPE_ARGUMENT_FORCE_SET_POS_INFO` (10) and `COMBAT_TYPE_ARGUMENT_SYNC_TRANSFORM` (14):
-the same steps on the position the typed payload carries (platforms, forced positions), minus the
-drag-back of step 4 and the motion state of step 7, forwarded about the entity, so the AOI
-follows those entities too. `on_entity_move`:
+`init` registers `on_entity_move` for `COMBAT_TYPE_ARGUMENT_ENTITY_MOVE`; `on_sync_transform` for
+`COMBAT_TYPE_ARGUMENT_SYNC_TRANSFORM` (14): the same steps on the position the typed payload
+carries (platforms), minus the drag-back of step 4 and the motion state of step 7, forwarded
+about the entity, so the AOI follows those entities too; and `on_force_set_pos` for
+`COMBAT_TYPE_ARGUMENT_FORCE_SET_POS_INFO` (10), forwarded about the entity but moving only a
+monster inside the bounds (official `FightHandler`; avatars and other entities stay put). None
+of the three is speed checked, as official. `on_entity_move`:
 
-1. Payload not `CombatData::EntityMove`: `Drop`.
+1. Payload not `CombatData::EntityMove`, or no `motion_info`, or no `pos`: `Drop` (official reads
+   a missing `motion_info` as `MOTION_NONE`, which moves nothing). A rotation outside official
+   `Vector3::isValidRot` (an axis not finite or outside -1 to 361): `Drop`.
 2. `entity_by_id(scene, entity_id)`; missing: `Drop` at `trace!` (a client keeps sending for an
    entity it has not unloaded yet).
 3. Sender must control it: an avatar must be owned by the sender (`owner_of`); anything else
    must have `Authority` equal to the sender's peer. Otherwise `Drop`, throttled `debug!`.
 4. Position finite and `SceneLayout::contains`; otherwise `MoveRejection::OutOfBounds`. For the
    sender's own avatar push `ForceDragAvatarNotify { entity_id, motion_info: last valid position,
-   scene_time, is_first_valid: true }` (official drag-back); for other entities `Drop`.
+   scene_time, is_first_valid: true }` and move `Transform` (and `PlayerLocation` for the current
+   avatar) there, dropping `SpeedSamples`; no drag when `PlayerLocation.last_valid_scene` is not
+   this scene. Other entities: `Drop`. Deviation: official `Avatar::checkPosition` kills the team
+   with `PLAYER_DIE_ABYSS` instead; the drag-back stays until the death pipeline (042, 049)
+   exists, then this step moves to it.
 5. Speed, for the sender's current avatar (official `PlayerAvatarComp::checkMoveSpeed` and
    `checkSceneTimeMoveSpeed`, below): an over-limit move is always logged with the power-of-two
-   throttle. With enforcement on it is `MoveRejection::TooFast` and answered like step 4.
+   throttle. With enforcement on it is `MoveRejection::TooFast`, not applied, and answered as
+   official `Avatar::checkMoveSpeed`: `ForceDragAvatarNotify { entity_id, motion_info: the
+   client's with the server position, scene_time: the move's, last_move_time_ms, delta_time_ms,
+   is_first_valid: false }`; the next accepted move sends a bare `ForceDragAvatarNotify {
+   is_first_valid: true }`. `SpeedDrag { pending, last_move_ms }` on the player holds that state;
+   `last_move_ms` is the wall time of every checked move.
 6. Apply `Transform`, `Motion`; for the player's current avatar also `PlayerLocation`, and its
-   `last_valid_*` when the motion state is not a falling state, then check the player's
-   `QuestSceneRanges` (below).
+   `last_valid_*` by the official rule (`Avatar::setMotionInfo`): a ground state (`STANDBY`,
+   `STANDBY_MOVE`, `WALK`, `RUN`, `DASH`, `SKIFF_NORMAL`, `SKIFF_DASH`) arms a wall timer 500 ms
+   ahead, a ground move more than 500 ms past it becomes the last valid position and re-arms it,
+   so the first one comes more than a second after arming (official, confirmed against
+   `Avatar::setMotionInfo`); any other state clears it (`LastValidTimer` on the player, runtime
+   only); then check the player's `QuestSceneRanges` (below).
 7. `MOTION_NOTIFY` and `MOTION_FIGHT` return `Drop` after applying: they update the server copy
    but are not forwarded (agent, following AstaPS's 7.2 handler); everything else forwards about
    the entity.
@@ -608,21 +658,23 @@ pub enum SpeedStep { Check(MoveType), Reset }
 /// Pure: `MOTION_FORCE_SET_POS` and `MOTION_QUEST_FORCE_DRAG` reset the samples.
 pub fn speed_step(state: MotionState) -> SpeedStep;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpeedLimits { pub min_window_ms: u32, pub limits: [f32; 5] }
+/// 017's `open_shen_resources::SpeedLimits`, read at world init; absent: nothing is checked.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct MoveSpeedLimits(pub SpeedLimits);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Sample { pub last_ms: u64, pub last_pos: Vec3, pub fastest: Option<MoveType> }
+pub struct Sample { pub last_ms: u64, pub last_pos: Vec3, pub fastest: MoveType }
 
 /// On the player entity, runtime only: one sample per clock, as official.
 #[derive(Component, Debug, Default)]
-pub struct SpeedSamples { pub wall: Sample, pub scene: Sample }
+pub struct SpeedSamples { pub wall: Sample, pub scene: Sample, pub taken_in: Option<Entity> }
 
 /// Pure: the planar speed when it is over the fastest move type's limit.
 pub(crate) fn over_limit(limits: &SpeedLimits, sample: &Sample, now_ms: u64, pos: Vec3)
     -> Option<f32>;
 
-#[derive(Resource, Clone, Copy, Debug, Default)]
+/// `[game.world]`, inserted by 022 as `WorldSceneConfig { area_polygon_check, speed_check }`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SpeedCheckConfig { pub enforce: bool, pub kick: bool }
 ```
 
@@ -631,19 +683,29 @@ pub struct SpeedCheckConfig { pub enforce: bool, pub kick: bool }
   `PoweredFly`; `MOTION_SKIFF_DASH` `SkiffDash`; `MOTION_SKIFF_POWERED_DASH` `SkiffPoweredDash`;
   every other state `Normal`.
 - Between two checks a sample keeps the fastest move type seen. `over_limit` divides the planar
-  distance from `last_pos` by `max(now - last_ms, min_window_ms)` and compares it with the limit of
-  that type; a type past the five-entry table uses entry 0 (official `getMoveSpeedLimit`). The
-  wall sample uses `WallClock`, the scene sample the move's `scene_time` (one older than the last
-  check is ignored). Both are skipped while the player has `Entering` (041) and for the first move
-  after it.
+  distance from `last_pos` by `max(now - last_ms, 1000)` (official, confirmed) and compares it
+  with the limit of that type; a type past the five-entry table uses entry 0 (official
+  `getMoveSpeedLimit`). Past `min_window_ms` the sample rolls over to the move's time, type and
+  position (the server position when the move was refused). An unseeded sample (`last_ms` 0,
+  official) only seeds. The wall sample uses `WallClock`; the scene sample uses the move's
+  `scene_time` and always the `Normal` limit (official `checkSceneTimeMoveSpeed`), and skips a
+  `scene_time` of 0 (official), one older than the last check, and one more than 5 s ahead of the
+  scene's clock (agent: a forged time would blind the check). A sample's `fastest` starts at
+  `MoveType::Normal`, as official.
+- Transfers: official skips the check while `isInTransfer` and resets both samples in
+  `Scene::playerEnter`. Here moves are dropped without `ScenePresence`, so nothing is checked
+  between 041's leave and the next `SceneInitFinishReq`; `SpeedSamples.taken_in` restarts the
+  samples on the first move in another scene, and `place_player` (below) restarts them on every
+  entry and transfer, a same-scene one included.
 - `SpeedLimits` comes from `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` (7.2: `1000, 40, 40, 40, 40, 40`),
   read as value 0 the window in ms and values 1 to 5 the limits of move types 0 to 4. The 3.4
   loader of the five limits is not in the decompiled code, so that reading is a task to confirm.
 - Over the limit: log uid, speed, limit, move type and motion state. With
   `[game.world.speed_check] enforce = true` (official `is_move_speed_check_drag_player`) the move
   is not applied and the avatar is dragged back to its last valid position as in step 4; with
-  `kick = true` as well (official `is_move_speed_check_kick_player`) the crate emits `SpeedKick {
-  uid }`, which 032 turns into a kick. Both default to false.
+  `kick = true` (official `is_move_speed_check_kick_player`, which kicks with or without the drag)
+  the crate emits `SpeedKick { uid }` once per player, which 032 turns into a kick. Both default
+  to false.
 
 Higher crates add `ENTITY_MOVE` handlers after this one (stamina, fall damage in 042 and 043);
 they see the entry after it was applied.
@@ -654,7 +716,13 @@ they see the entry after it was applied.
 /// Mirror of the player's current avatar position, kept by movement and transfers.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct PlayerLocation { pub pos: Vec3, pub rot: Vec3, pub last_valid_pos: Vec3,
-                            pub last_valid_rot: Vec3 }
+                            pub last_valid_rot: Vec3,
+                            /// None until `place_player`; a drag-back needs it to be this scene.
+                            pub last_valid_scene: Option<Entity> }
+
+/// 041 calls this on every scene entry and transfer: `PlayerLocation` at `pos` (last valid
+/// too, in `scene`), `LastValidTimer` cleared, `SpeedSamples` removed.
+pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3, rot: Vec3);
 
 /// Player-scope saved state (official PlayerSceneCompBin fields 3 to 6).
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
@@ -712,7 +780,8 @@ are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This 
 
 Ids passed side by side in this crate are newtypes in `ids.rs`: `AreaId(pub u32)`,
 `WeatherAreaId(pub u32)`, `SceneTagId(pub u32)`, `LevelTagId(pub u32)`. Intent payloads from 059
-carry plain `u32`; 032's executors wrap them.
+carry plain `u32`; 032's executors wrap them. `WeatherAreaId` holds a weather row's `areaID`, not
+its `weatherAreaId`: official `findWeatherExcelConfig` and `SetWeatherAreaState` key by `areaID`.
 
 ### Weather (`weather.rs`)
 
@@ -752,7 +821,8 @@ pub enum TimeLock { #[default] Running, Locked }
 
 pub const MINUTES_PER_DAY: u32 = 1440;
 pub fn game_minutes(world: &World) -> u64;                       // total; % 1440 for the day
-pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32);
+pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32)
+    -> Result<(), SceneError>;                                   // GameTimeLocked
 pub fn lock_game_time(world: &mut World, lock: TimeLock);        // quest exec through 032
 pub fn set_paused(world: &mut World, uid: Uid, state: ClockState);   // 054 PauseChanged via 032
 pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: ChangeGameTimeReq)
@@ -762,12 +832,23 @@ pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: Chan
 - The game clock runs only when the lock is `Running` and the world is not paused. A pause counts
   only in `WorldMode::Single` and only from the owner (official and AstaPS); it also pauses every
   scene clock, so `SceneTimeNotify.is_paused` follows.
-- `set_game_time` moves forward to the requested minute of day plus `extra_days`, never backwards
-  (AstaPS `changeTime`), writes `OwnedWorld.game_ms`, pushes `PlayerGameTimeNotify` to every world
-  player and emits `GameTimeChanged`. Locked time refuses with `FAIL`.
+- The owner's pause intent is kept in every mode (`WorldState.owner_pause`) and applied only in
+  single mode, so a pause or resume sent in multi mode counts once the world is single again
+  (official `PlayerBasicComp::isPaused` masks the stored flag in multiplayer).
+- `set_game_time` follows official `forceSetGameTime`: a requested minute below the current total
+  moves forward to that minute of day, one at or above it is taken as is, then `extra_days` days
+  are added, saturating; the clock never moves back, not even inside the current minute. It writes
+  `OwnedWorld.game_ms`, pushes `PlayerGameTimeNotify` to every world player and emits
+  `GameTimeChanged`. Locked time refuses with `FAIL`.
+- `ChangeGameTimeReq` (official `PlayerHandler::onChangeGameTimeReq`): `game_time` above 1440 or
+  `extra_days` above 2 is `GameTimeOutOfRange`; the sender must own the scene of its
+  `ScenePresence` (`SceneRoot.owner`), else `NotSceneOwner`; both are `FAIL`. Official's one-second
+  cooldown per player (`checkAndUpdateSetGameTimeCd`) only logs, and so does this one.
 - A game-clock timer at each in-game hour boundary emits `GameHourPassed { hour }` (official
-  `World::onGameHourChange`); a wall timer every 10 s pushes `PlayerGameTimeNotify` (agent, AstaPS
-  cadence).
+  `World::onGameHourChange`) and writes the clock into `OwnedWorld.game_ms`, so the save is marked
+  changed; a time jump emits `GameTimeChanged` and no `GameHourPassed`, as official
+  `forceSetGameTime` calls no world hour change. A wall timer every 10 s pushes
+  `PlayerGameTimeNotify` (agent, AstaPS cadence).
 
 ### Scene and level tags (`tags.rs`)
 
@@ -865,7 +946,8 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
   Vec<LevelTagId>, added: LevelTagId, load_groups: Vec<GroupId> }` (046 subscribes, same side).
 - `GameTimeChanged { owner, minutes: u64 }`, `GameHourPassed { owner, hour: u32 }`.
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
-- `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled).
+- `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
+- `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
 - 041 adds `EnteredScene`, `LeftScene`, `SceneInitFinished`, `SceneEnterDone`,
   `TransferFinished`, `CrossWorldTransfer`, `TransPointUnlocked`, `AvatarSwitched`,
   `SceneTeamChanged`.
@@ -911,8 +993,9 @@ notify the invocation packet caused (they are pushed last).
   obfuscated fields: blocked until 018 names them.
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values.
 - `BinOutput/Scene/WorldArea` (present): area polygons, read only with `area_polygon_check`.
-- `WeatherExcelConfigData` (present): `weatherAreaId`, `sceneID`, `gadgetID`, `defaultClimate`,
-  `isDefaultValid`, `priority`. Weather area shapes: no local source, blocked.
+- `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
+  `gadgetID`, `defaultClimate`, `isDefaultValid`, `priority`. Weather area shapes: no local
+  source, blocked.
 
 ## Tests
 
@@ -927,9 +1010,13 @@ Unit tests:
 - `ids.rs`: `allocated_ids_carry_their_category`, `the_counter_wraps_to_one_after_the_max_index`,
   `two_scenes_count_their_ids_independently`,
   `a_wrapped_counter_skips_indexes_still_in_use`, `replacing_in_scene_moves_the_index_entry`,
-  `a_client_id_already_in_use_is_refused`, `entity_by_id_ignores_entities_of_another_scene`.
+  `a_client_id_already_in_use_is_refused`, `entity_by_id_ignores_entities_of_another_scene`,
+  `a_reserved_index_is_skipped_until_released`.
 - `entity.rs`: `spawning_sends_one_appear_batch_per_viewer`,
-  `a_failed_spawn_allocates_nothing`, `despawn_reports_ids_of_entities_removed_in_the_same_call`.
+  `a_failed_spawn_allocates_nothing`, `despawn_reports_ids_of_entities_removed_in_the_same_call`,
+  `a_malformed_or_colliding_client_id_is_refused`,
+  `a_missing_target_or_scene_fails_before_anything_is_spawned`,
+  `an_entity_listed_twice_disappears_once`.
 - `info.rs`: `entity_info_hooks_run_in_registration_order`,
   `avatar_info_carries_the_owner_peer`, `spawned_hooks_run_after_a_scene_spawns`,
   `avatar_info_carries_the_trace_effect_and_weapon_skin`,
@@ -937,17 +1024,22 @@ Unit tests:
   `a_costume_change_on_a_field_avatar_sends_one_notify`,
   `an_unrelated_avatar_info_change_sends_nothing`, `an_off_field_look_change_sends_nothing`.
 - `peer.rs`: `the_owner_gets_peer_one_and_guests_the_lowest_free`,
-  `a_fifth_player_is_refused`, `a_released_peer_is_reused`.
+  `a_fifth_player_is_refused`, `a_released_peer_is_reused`,
+  `a_fifth_player_spawned_into_the_world_is_kicked`.
 - `authority.rs`: `owner_rule_follows_the_owner_peer`,
   `viewer_rule_picks_the_nearest_viewer_at_spawn`,
   `authority_moves_only_when_the_holder_stops_seeing_the_entity`,
-  `authority_changes_of_one_call_go_out_as_one_notify`.
+  `authority_changes_of_one_call_go_out_as_one_notify`,
+  `a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer`,
+  `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`.
 - `invoke.rs`: `plan_forwards_excludes_the_sender_for_all_except_cur`,
   `plan_forwards_groups_receivers_with_identical_entries`,
   `local_and_only_server_entries_reach_nobody`, `to_host_and_to_all_guest_entries_reach_nobody`,
   `a_non_authority_senders_entry_reaches_nobody`, `a_dropped_entry_is_not_forwarded`,
   `entries_keep_their_order_inside_one_forward`, `recipients_matches_the_handler_rules`,
-  `to_peer_reaches_only_that_peer`.
+  `to_peer_reaches_only_that_peer`, `official_forward_follows_the_should_be_authority_table`,
+  `an_unrouted_entry_reaches_others_only_from_the_entitys_authority`,
+  `a_hit_about_an_entity_reaches_others_from_any_sender`.
 - `movement.rs`: `check_move_rejects_nan_and_out_of_bounds_positions`,
   `a_move_for_an_entity_the_sender_does_not_control_is_dropped`,
   `an_out_of_bounds_own_avatar_move_drags_back_to_the_last_valid_position`,
@@ -958,13 +1050,28 @@ Unit tests:
   `speed_step_maps_the_official_motion_states`,
   `over_limit_uses_the_fastest_move_type_since_the_last_check`,
   `an_over_limit_move_is_applied_and_logged_with_enforcement_off`,
-  `an_over_limit_move_drags_back_with_enforcement_on`, `a_transfer_skips_the_speed_check`.
+  `an_over_limit_move_drags_back_with_enforcement_on`, `a_forced_position_resets_the_speed_samples`,
+  `last_valid_follows_only_half_a_second_of_ground_motion`,
+  `a_move_without_motion_or_position_is_dropped`,
+  `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
+  `an_out_of_bounds_move_never_drags_to_an_unset_or_foreign_last_valid`,
+  `placing_the_player_restarts_location_last_valid_and_samples`,
+  `a_move_in_another_scene_starts_fresh_samples`, `speed_kick_is_emitted_once_per_player`,
+  `a_scene_time_ahead_of_the_scene_clock_cannot_blind_the_scene_check`,
+  `over_limit_divides_by_at_least_one_second_whatever_the_window`,
+  `the_scene_clock_check_always_uses_the_normal_limit`, `the_first_move_only_seeds_the_samples`,
+  `a_forced_position_moves_only_monsters_but_is_always_forwarded`.
 - `area.rs`: `an_area_of_another_scene_is_refused`, `the_polygon_check_runs_only_when_enabled`,
   `scene_info_list_reads_is_locked_from_the_unlock_facts`.
 - `weather.rs`: `a_locked_weather_ignores_set_weather_area`.
 - `time.rs`: `game_time_advances_one_minute_per_second`, `a_locked_game_time_does_not_advance`,
   `a_guest_pause_does_not_pause_the_world`, `set_game_time_never_moves_backwards`,
-  `the_hour_timer_fires_at_each_game_hour`.
+  `the_hour_timer_fires_at_each_game_hour`,
+  `an_owner_pause_sent_in_multi_mode_counts_back_in_single_mode`,
+  `setting_the_current_minute_keeps_the_seconds_already_run`,
+  `each_game_hour_writes_the_clock_into_the_owned_world`,
+  `only_the_scene_owner_may_change_the_time_within_two_extra_days`,
+  `the_owners_spawn_restores_the_saved_game_clock_and_lock`.
 - `tags.rs`: `apply_tag_ops_applies_ops_in_order_over_defaults`,
   `a_tag_of_another_scene_is_refused`, `a_reload_op_restores_the_default`,
   `changing_the_level_tag_undoes_the_previous_tags_scene_tags`.
@@ -981,6 +1088,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
     client with no jumps.
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, sprint, swim, glide and dash a
     Waverider for two minutes; no drag-back happens and the log shows no over-limit line.
+  - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
+    limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
+    is accepted with no second snap.
 - `info.rs`:
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's trace effect and then its
     costume; the guest sees each change on that avatar at once, without a relog.
@@ -1032,30 +1142,30 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton (`Cargo.toml`, `src/lib.rs`, empty `PLUGIN`), workspace member in sorted
+- [x] Crate skeleton (`Cargo.toml`, `src/lib.rs`, empty `PLUGIN`), workspace member in sorted
   position, `INDEX.md` from the agent-index template.
 - [ ] 017 rows in `open-shen-resources`: `SceneRow`, `WorldAreaRow`, `SceneTagRow`,
   `LevelTagRow`, `WeatherRow`, with fixtures.
-- [ ] `error.rs`, `kind.rs` with tests.
-- [ ] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
+- [x] `error.rs`, `kind.rs` with tests.
+- [x] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
   `EntityIndex`.
 - [ ] `scene.rs` and `world.rs`: tests, then scenes, `SceneLayouts`, `WorldState`, `OwnedWorld`.
-- [ ] `peer.rs` tests and implementation.
+- [x] `peer.rs` tests and implementation.
 - [ ] `entity.rs` and `info.rs`: spawn, despawn and look notify tests against a stub sight (040
   lands next), then implementation and `sync_avatar_look`.
-- [ ] `authority.rs`: tests, then rules and `refresh_authority`.
-- [ ] `invoke.rs`: `plan_forwards` tests, then routes and the handler.
-- [ ] `movement.rs`: `check_move`, `speed_step`, `over_limit` and handler tests, then
+- [x] `authority.rs`: tests, then rules and `refresh_authority`.
+- [x] `invoke.rs`: `plan_forwards` tests, then routes and the handler.
+- [x] `movement.rs`: `check_move`, `speed_step`, `over_limit` and handler tests, then
   implementation and `SpeedCheckConfig`.
 - [ ] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
   `ConstValueExcelConfigMgr` (`move_speed_limits_`), else against the enforcement in-game check.
 - [ ] `location.rs`, `area.rs`, `weather.rs`, `time.rs`, `tags.rs`: tests, then each.
-- [ ] `persist.rs` with `proto/save.proto` importing `open_shen/common.proto`, and
+- [x] `persist.rs` with `proto/save.proto` importing `open_shen/common.proto`, and
   `proto/schema.lock`: lock, round-trip and dirty tests, then the entries.
-- [ ] Report to 032 (the `SceneUnlockFacts` writer from 057's events, the tag op, weather lock and
+- [x] Report to 032 (the `SceneUnlockFacts` writer from 057's events, the tag op, weather lock and
   quest range executors, the `SpeedKick` route) and to 057 (scene locks and forces are read here,
   so 057 stops sending `PlayerWorldSceneInfoListNotify`).
-- [ ] Record the in-game items in `INDEX.md`; full gate from `rust.md`.
+- [x] Record the in-game items in `INDEX.md`; full gate from `rust.md`.
 
 ## Open questions
 
@@ -1063,6 +1173,31 @@ None.
 
 ## Progress
 
+- [11-18-2026] (02:34:37) M1 slice built on `feat/world-scene-core` as `open-shen-world-scene`,
+  with the six retcodes in `open-shen-types`. Built: errors, kinds, ids, scenes and world state,
+  peers, spawn and despawn, appear info and the costume notify, authority, the invocation router,
+  movement with the official speed check (off by default, always logged), quest scene ranges,
+  location broadcasts, game time, `apply_tag_ops` and `record_tag_op`, `lock_weather`, both save
+  parts with `proto/schema.lock`. Answers checked against this text: one entity id counter per
+  scene, official forwarding and speed check off by default were already written; other players'
+  avatars always visible in a scene is 040's rule, and until 040 lands `aoi::viewers_of` is every
+  player in the entity's scene, which keeps it. Not built, outside this run's crate: the 017 rows
+  (`SceneRow` `type` and `subtype`, `WorldAreaRow`, `SceneTagRow`, `LevelTagRow`, `WeatherRow`),
+  so `get_or_spawn_scene` is `get_or_spawn_scene_of_kind` (kind from the caller, the row's
+  existence still checked), and `on_enter_world_area`, `active_scene_tags`, `set_scene_tag`,
+  `change_level_tag`, `set_weather_area`, `PlayerWeather`, the weather notify and the
+  `SceneUnlockFacts` react system wait for them; `AvatarChangeTraceEffectNotify` is not in the
+  base schema, so a trace effect change is remembered in `ShownLook` and not sent; `ClimateType`
+  is not in the base schema either; the polygon check needs `BinOutput/Scene/WorldArea` in the
+  pack. Seams for 040 and 041 in this crate: `enter::ScenePresence` (the struct only),
+  `aoi::viewers_of` (stub), `SpawnSpec` without `visibility`, `SceneKind` without `sight()`.
+  Choices the design left open: `WorldState.main_scene` is `Option` (None for homes) and carries
+  `owner_pause`; `SceneError::GameTimeLocked` is the locked `set_game_time`; no `FirstLogin` hook is
+  registered, since the design gives it no work; the game clock is restored from
+  `OwnedWorld.game_ms` on the owner's `Spawned` and the hour timer is rescheduled whenever the
+  clock is replaced, so a restore or a time change emits `GameTimeChanged` but no
+  `GameHourPassed`; lock and pause changes send `PlayerGameTimeNotify` and `SceneTimeNotify`
+  (AstaPS `updateTime`); `ChangeGameTimeReq` is accepted from any player in the world.
 - [11-18-2026] (02:58:35) 017's rows for this plan are in `open-shen-resources`; that change builds
   none of this plan's code. `weathers` is keyed by `areaID`, not the `weatherAreaId` the Data
   section lists: scripts' `SetWeatherAreaState` passes an `areaID` (all 61 ids in the 7.2 scripts,
@@ -1071,3 +1206,44 @@ None.
   such a row on `defaultClimate` and forecasts the rest from `templateName`, which is not read. 7.2
   scene tag 102 has `isDefaultValid` and a cond; official `isSceneTagValid` turns it on by default
   without checking the cond, unlike the rule in `tags.rs` above.
+- [11-18-2026] (03:08:16) Review fixes on `feat/world-scene-core`, official 3.4 checked for each
+  rule it names. Plan text changed to match: errors (`InvalidId`, `UnknownEntity`,
+  `GameTimeOutOfRange`, `NotSceneOwner` added; `DuplicateRoute` dropped, since routes are a list
+  per argument and nothing is refused; `ForeignTag` lands with `set_scene_tag`), ids (reserved
+  indexes), spawn (targets and scenes checked first, client ids validated), despawn (deduped),
+  peers (`WorldFullKick`), authority (no host fallback outside the scene, cleared authority
+  announced as peer 0, no notify at spawn as official), the invocation table (official
+  `should_be_authority`, unlisted arguments dropped), movement (missing motion or position and
+  official-invalid rotations dropped, `FORCE_SET_POS_INFO` moves only monsters, bounds drag-back
+  moves the server copy and needs a last valid position in this scene, official speed drag-back
+  shape), the speed check (divisor `max(elapsed, 1000)` confirmed, scene sample on the normal
+  limit, scene time bounded by the scene clock, samples per scene, kick once), `place_player`,
+  time (owner-only `ChangeGameTimeReq` within 1440 minutes and two extra days, log-only
+  cooldown, official `forceSetGameTime` arithmetic, pause intent kept through multi mode, owned
+  world written each game hour), weather rows keyed by `areaID`. Checked and left as built: the
+  last valid rule (official arms 500 ms ahead and waits 500 ms more, so the first update is past
+  a second), no `GameHourPassed` on a time jump (official `forceSetGameTime`), no speed check on
+  `SYNC_TRANSFORM` or `FORCE_SET_POS_INFO` (official has none).
+  Deviations kept, with follow-ups: out of bounds drags back where official kills with
+  `PLAYER_DIE_ABYSS` (switch when 042 and 049 bring death); `SceneLayout::contains` is inclusive
+  and ignores height, official `isPosValid` is strict, needs `y > die_y` and refuses the origin in
+  scene 3; `SYNC_TRANSFORM` still drops out-of-bounds or non-finite positions, official applies
+  any; a non-finite `MotionInfo.speed` is stored as official does. Open against official, not
+  changed: a locked time answers `FAIL` where official answers success and changes nothing unless
+  `is_force_set`, which ignores the lock; `ChangeGameTimeRsp.cur_game_time` is the resulting
+  minute, official echoes the requested one. The `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` task stays
+  open: the 3.4 loader and `getMoveSpeedCheckIntervalTimeMs` have no body in the decompiled code.
+  Report to 032: insert `SceneLayouts` from the scene scripts at world init (without it no bounds
+  check runs) and `WorldSceneConfig` from `[game.world]`; `set_game_time` returns
+  `Result<(), SceneError>`; scenes spawn through `get_or_spawn_scene_of_kind` until the 017 scene
+  type lands; route `SpeedKick` and `WorldFullKick` to a kick; executors `lock_game_time`,
+  `lock_weather`, `register_quest_scene_range`, `unregister_quest_scene_range`, `record_tag_op`
+  with `apply_tag_ops`, and 054's `PauseChanged` to `set_paused`; the `SceneUnlockFacts` writer
+  from 057's events waits for the 017 rows. Report to 041: call `place_player` on every scene
+  entry and transfer, instead of writing `PlayerLocation` and removing `SpeedSamples` itself.
+  Report to 057: stop sending `PlayerWorldSceneInfoListNotify`; this crate sends it once the 017
+  rows exist. Blocked on the 017 rows (`SceneRow` type and subtype, `WorldAreaRow`,
+  `SceneTagRow`, `LevelTagRow`, `WeatherRow`, being added on `feat/resources-player-rows`):
+  `active_scene_tags`, `set_scene_tag`, `change_level_tag`, `set_weather_area`, the weather
+  notify, `PlayerWorldSceneInfoListNotify` and the `SceneUnlockFacts` react system, so 041's
+  scene burst rows for tags and weather and 057's scene info wait for them too.

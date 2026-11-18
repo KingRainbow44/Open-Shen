@@ -1,0 +1,51 @@
+syntax = "proto3";
+package open_shen.world_scene;
+
+import "open_shen/common.proto";
+
+// Save parts of this crate; field numbers are the save format and never change.
+
+// Tag `world-scene/presence`, scope Player.
+message ScenePresenceCompBin {
+  // Own world only; unchanged while a guest.
+  uint32 cur_scene_id = 1;
+  // The big world scene to return to from a dungeon.
+  uint32 prev_scene_id = 2;
+  open_shen.common.VecBin prev_pos = 3;
+  open_shen.common.VecBin prev_rot = 4;
+  // Set by `set_return_location`, cleared on a big world entry.
+  bool resume_at_prev = 5;
+}
+
+// Tag `world-scene/world`, scope WorldOwner.
+message OwnedWorldCompBin {
+  // Ascending `scene_id`.
+  repeated OwnedSceneBin scenes = 1;
+  // Ascending.
+  repeated uint32 level_tags = 2;
+  uint64 game_ms = 3;
+  bool game_time_locked = 4;
+  bool weather_locked = 5;
+}
+
+message OwnedSceneBin {
+  uint32 scene_id = 1;
+  // Absent: the owner never entered this scene.
+  LocationBin owner_location = 2;
+  // In application order.
+  repeated SceneTagOpBin tag_ops = 3;
+  // Area, force and lock records, kept by the scene progress of player-core.
+  reserved 4, 5, 6;
+}
+
+message SceneTagOpBin {
+  uint32 tag = 1;
+  bool remove = 2;
+}
+
+message LocationBin {
+  open_shen.common.VecBin pos = 1;
+  open_shen.common.VecBin rot = 2;
+  open_shen.common.VecBin last_valid_pos = 3;
+  open_shen.common.VecBin last_valid_rot = 4;
+}

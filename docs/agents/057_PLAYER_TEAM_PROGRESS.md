@@ -675,3 +675,9 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (03:08:16) From 039 (world-scene core): stop sending
+  `PlayerWorldSceneInfoListNotify`; 039 sends it once the 017 rows (`SceneTagRow` and the scene
+  type, on `feat/resources-player-rows`) exist, and its `SceneUnlockFacts` writer waits for them.

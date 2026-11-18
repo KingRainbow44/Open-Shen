@@ -1,0 +1,16 @@
+use open_shen_ecs::prelude::*;
+
+/// `[game.world]`, inserted by the game; every switch is off by default.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct WorldSceneConfig {
+    /// Stricter than the official table check.
+    pub area_polygon_check: bool,
+    pub speed_check: SpeedCheckConfig,
+}
+
+/// Official `is_move_speed_check_drag_player` and `is_move_speed_check_kick_player`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpeedCheckConfig {
+    pub enforce: bool,
+    pub kick: bool,
+}

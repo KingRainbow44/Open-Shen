@@ -1,0 +1,1393 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::combat_invoke_entry::CombatData;
+use open_shen_proto::game::{CombatInvokeEntry, ForceDragAvatarNotify, MotionInfo, MotionState};
+use open_shen_resources::SpeedLimits;
+use open_shen_types::{EntityCategory, EntityId, Vec3};
+use tracing::{debug, trace, warn};
+
+use crate::config::WorldSceneConfig;
+use crate::entity::{EntityKind, Motion, Transform};
+use crate::events::SpeedKick;
+use crate::ids::{InScene, entity_by_id};
+use crate::invoke::{InvokeCtx, InvokeVerdict, controls};
+use crate::location::{LastValidTimer, PlayerLocation, check_quest_ranges};
+use crate::scene::{SceneLayout, SceneLayouts, SceneRoot};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveRejection {
+    NotFound,
+    NotController,
+    NotFinite,
+    OutOfBounds,
+    TooFast,
+}
+
+pub(crate) fn check_move(layout: Option<&SceneLayout>, pos: Vec3) -> Result<(), MoveRejection> {
+    if !(pos.x.is_finite() && pos.y.is_finite() && pos.z.is_finite()) {
+        return Err(MoveRejection::NotFinite);
+    }
+    match layout {
+        Some(layout) if !layout.contains(pos) => Err(MoveRejection::OutOfBounds),
+        _ => Ok(()),
+    }
+}
+
+/// Official `Vector3::isValidRot`: every axis finite and within -1 to 361 degrees.
+fn valid_rot(rot: Vec3) -> bool {
+    [rot.x, rot.y, rot.z]
+        .iter()
+        .all(|axis| (-1.0..=361.0).contains(axis))
+}
+
+/// Official move types: the limit a motion state is checked against.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MoveType {
+    #[default]
+    Normal = 0,
+    Dash = 1,
+    Swim = 2,
+    Fly = 3,
+    PoweredFly = 4,
+    SkiffDash = 5,
+    SkiffPoweredDash = 6,
+}
+
+impl MoveType {
+    /// A type past the five-entry table uses entry 0 (official `getMoveSpeedLimit`).
+    pub fn limit(self, limits: &SpeedLimits) -> f32 {
+        let slot = self as usize;
+        limits.limits.get(slot).copied().unwrap_or(limits.limits[0])
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeedStep {
+    Check(MoveType),
+    Reset,
+}
+
+/// Forced positions reset the samples instead of being checked.
+pub fn speed_step(state: MotionState) -> SpeedStep {
+    let move_type = match state {
+        MotionState::FORCE_SET_POS | MotionState::QUEST_FORCE_DRAG => return SpeedStep::Reset,
+        MotionState::DASH | MotionState::DANGER_DASH => MoveType::Dash,
+        MotionState::SWIM_MOVE
+        | MotionState::SWIM_IDLE
+        | MotionState::SWIM_DASH
+        | MotionState::SWIM_JUMP => MoveType::Swim,
+        MotionState::FLY => MoveType::Fly,
+        MotionState::POWERED_FLY => MoveType::PoweredFly,
+        MotionState::SKIFF_DASH => MoveType::SkiffDash,
+        MotionState::SKIFF_POWERED_DASH => MoveType::SkiffPoweredDash,
+        _ => MoveType::Normal,
+    };
+    SpeedStep::Check(move_type)
+}
+
+/// The pack's `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`; without it no speed is checked.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct MoveSpeedLimits(pub SpeedLimits);
+
+/// One clock's window; `last_ms` 0 is unseeded, as official.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sample {
+    pub last_ms: u64,
+    pub last_pos: Vec3,
+    pub fastest: MoveType,
+}
+
+/// On the player entity, runtime only: one sample per clock, as official.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct SpeedSamples {
+    pub wall: Sample,
+    pub scene: Sample,
+    /// A move in another scene starts fresh samples (official `Scene::playerEnter`).
+    pub taken_in: Option<Entity>,
+}
+
+/// Official `checkMoveSpeed` divides by at least a second, whatever the check window.
+const MIN_ELAPSED_MS: u64 = 1000;
+
+/// Pure: the planar speed in metres per second when it is over the fastest type's limit.
+pub(crate) fn over_limit(
+    limits: &SpeedLimits,
+    sample: &Sample,
+    now_ms: u64,
+    pos: Vec3,
+) -> Option<f32> {
+    let elapsed_ms = now_ms.saturating_sub(sample.last_ms).max(MIN_ELAPSED_MS);
+    let speed = pos.xz().distance(sample.last_pos.xz()) * 1000.0 / elapsed_ms as f32;
+    (speed > sample.fastest.limit(limits)).then_some(speed)
+}
+
+impl Sample {
+    /// Official `checkMoveSpeed` for one clock: seeds, checks, then rolls the window over.
+    fn observe(
+        &mut self,
+        limits: &SpeedLimits,
+        move_type: MoveType,
+        now_ms: u64,
+        pos: Vec3,
+    ) -> Option<f32> {
+        if move_type.limit(limits) > self.fastest.limit(limits) {
+            self.fastest = move_type;
+        }
+        if self.last_ms == 0 {
+            self.last_ms = now_ms;
+            self.last_pos = pos;
+            return None;
+        }
+        over_limit(limits, self, now_ms, pos)
+    }
+
+    /// After a check: past the window the next one measures from `kept`.
+    fn roll(&mut self, limits: &SpeedLimits, move_type: MoveType, now_ms: u64, kept: Vec3) {
+        if self.last_ms + u64::from(limits.min_window_ms) < now_ms {
+            self.last_ms = now_ms;
+            self.last_pos = kept;
+            self.fastest = move_type;
+        }
+    }
+}
+
+/// 041 calls this on every scene entry and transfer: location, last valid and samples restart.
+pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3, rot: Vec3) {
+    let location = PlayerLocation {
+        pos,
+        rot,
+        last_valid_pos: pos,
+        last_valid_rot: rot,
+        last_valid_scene: Some(scene),
+    };
+    let mut player = world.entity_mut(player);
+    player.insert((location, LastValidTimer::default()));
+    player.remove::<SpeedSamples>();
+}
+
+pub(crate) fn on_entity_move(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    let CombatData::EntityMove(info) = &entry.combat_data else {
+        return InvokeVerdict::Drop;
+    };
+    let Some(motion) = info.motion_info.clone() else {
+        return InvokeVerdict::Drop;
+    };
+    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+        return InvokeVerdict::Drop;
+    };
+    let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
+    if !valid_rot(rot) {
+        return InvokeVerdict::Drop;
+    }
+    let entity = match find_controlled(world, ctx, info.entity_id) {
+        Ok(entity) => entity,
+        Err(_) => return InvokeVerdict::Drop,
+    };
+    let current = is_current_avatar(world, ctx.player, entity);
+    if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
+        if owns_avatar(world, ctx, entity) {
+            drag_to_last_valid(world, ctx, entity);
+        }
+        return InvokeVerdict::Drop;
+    }
+    if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
+        return InvokeVerdict::Drop;
+    }
+    world.entity_mut(entity).insert((
+        Transform { pos, rot },
+        Motion {
+            state: motion.state,
+            speed: motion.speed.as_ref().map(from_vector).unwrap_or_default(),
+            last_scene_time_ms: info.scene_time,
+            last_reliable_seq: info.reliable_seq,
+        },
+    ));
+    if current {
+        follow_current_avatar(world, ctx, motion.state, pos, rot);
+    }
+    match motion.state {
+        // Applied, not forwarded (AstaPS's 7.2 handler).
+        MotionState::NOTIFY | MotionState::FIGHT => InvokeVerdict::Drop,
+        _ => InvokeVerdict::Forward {
+            about: Some(entity),
+        },
+    }
+}
+
+/// Official: forwarded from the authority, but only a monster moves, and only inside the bounds.
+pub(crate) fn on_force_set_pos(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    let CombatData::ForceSetPosInfo(info) = &entry.combat_data else {
+        return InvokeVerdict::Drop;
+    };
+    let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
+        return InvokeVerdict::Drop;
+    };
+    let monster = world
+        .get::<EntityKind>(entity)
+        .is_some_and(|kind| kind.0 == EntityCategory::Monster);
+    let target = info.target_pos.as_ref().map(from_vector);
+    if monster
+        && let Some(pos) = target
+        && check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_ok()
+    {
+        let mut transform = world.get::<Transform>(entity).copied().unwrap_or_default();
+        transform.pos = pos;
+        world.entity_mut(entity).insert(transform);
+    }
+    InvokeVerdict::Forward {
+        about: Some(entity),
+    }
+}
+
+/// `SYNC_TRANSFORM`: entity move's checks, minus drag-back and state.
+pub(crate) fn on_sync_transform(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    let CombatData::SyncTransform(info) = &entry.combat_data else {
+        return InvokeVerdict::Drop;
+    };
+    let rot = info.entity_rot.as_ref().map(from_vector);
+    let pos = info
+        .entity_pos
+        .as_ref()
+        .map(from_vector)
+        .unwrap_or_default();
+    let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
+        return InvokeVerdict::Drop;
+    };
+    if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
+        return InvokeVerdict::Drop;
+    }
+    let mut transform = world.get::<Transform>(entity).copied().unwrap_or_default();
+    transform.pos = pos;
+    transform.rot = rot.unwrap_or(transform.rot);
+    world.entity_mut(entity).insert(transform);
+    if is_current_avatar(world, ctx.player, entity)
+        && let Some(mut location) = world.get_mut::<PlayerLocation>(ctx.player)
+    {
+        location.pos = transform.pos;
+        location.rot = transform.rot;
+    }
+    InvokeVerdict::Forward {
+        about: Some(entity),
+    }
+}
+
+/// The entity is in the sender's scene and the sender drives it.
+fn find_controlled(world: &World, ctx: &InvokeCtx, raw_id: u32) -> Result<Entity, MoveRejection> {
+    let Some(entity) = entity_by_id(world, ctx.scene, EntityId::from_raw(raw_id)) else {
+        trace!("move for unknown entity {raw_id:#x} from {}", ctx.uid);
+        return Err(MoveRejection::NotFound);
+    };
+    if !controls(world, ctx, entity) {
+        static FOREIGN: AtomicU32 = AtomicU32::new(0);
+        let count = FOREIGN.fetch_add(1, Ordering::Relaxed) + 1;
+        if count == 1 || count.is_power_of_two() {
+            debug!(
+                "{} moved {entity} it does not control ({count} so far)",
+                ctx.uid
+            );
+        }
+        return Err(MoveRejection::NotController);
+    }
+    Ok(entity)
+}
+
+fn scene_layout(world: &World, scene: Entity) -> Option<SceneLayout> {
+    let scene_id = world.get::<SceneRoot>(scene)?.id;
+    world.resource::<SceneLayouts>().0.get(&scene_id).copied()
+}
+
+fn is_current_avatar(world: &World, player: Entity, entity: Entity) -> bool {
+    world
+        .get::<ActiveTeam>(player)
+        .is_some_and(|team| team.current == entity)
+}
+
+fn owns_avatar(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
+    world.get::<Avatar>(entity).is_some()
+        && owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid)
+}
+
+/// Out of bounds: snap to the last valid position; official kills with `PLAYER_DIE_ABYSS`.
+fn drag_to_last_valid(world: &mut World, ctx: &InvokeCtx, avatar: Entity) {
+    let Some(in_scene) = world.get::<InScene>(avatar).copied() else {
+        return;
+    };
+    let location = world
+        .get::<PlayerLocation>(ctx.player)
+        .copied()
+        .unwrap_or_default();
+    if location.last_valid_scene != Some(ctx.scene) {
+        debug!(
+            "{} has no last valid position in this scene, not dragged",
+            ctx.uid
+        );
+        return;
+    }
+    let scene_time = world
+        .get::<PausableClock>(ctx.scene)
+        .map_or(0, |clock| u32::try_from(clock.now_ms()).unwrap_or(u32::MAX));
+    let notify = ForceDragAvatarNotify {
+        entity_id: in_scene.id.raw(),
+        motion_info: Some(MotionInfo {
+            pos: Some(to_vector(location.last_valid_pos)),
+            rot: Some(to_vector(location.last_valid_rot)),
+            ..MotionInfo::default()
+        }),
+        scene_time,
+        is_first_valid: true,
+        ..ForceDragAvatarNotify::default()
+    };
+    send(world, Recipient::Player(ctx.uid), notify);
+    let transform = Transform {
+        pos: location.last_valid_pos,
+        rot: location.last_valid_rot,
+    };
+    world.entity_mut(avatar).insert(transform);
+    if is_current_avatar(world, ctx.player, avatar) {
+        let mut player = world.entity_mut(ctx.player);
+        player.insert(PlayerLocation {
+            pos: transform.pos,
+            rot: transform.rot,
+            ..location
+        });
+        player.remove::<SpeedSamples>();
+    }
+}
+
+/// Official `Avatar` drag-back state, on the player: wall ms of the last checked move.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct SpeedDrag {
+    pub pending: bool,
+    pub last_move_ms: u64,
+}
+
+/// Official `Avatar::checkMoveSpeed`: drag to the server position, then a bare first-valid notify.
+fn check_and_drag(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    avatar: Entity,
+    motion: &MotionInfo,
+    scene_time: u32,
+) -> Result<(), MoveRejection> {
+    let pos = motion.pos.as_ref().map(from_vector).unwrap_or_default();
+    let checked = check_speed(world, ctx, avatar, motion.state, scene_time, pos);
+    let now_ms = world.resource::<WallClock>().now().0;
+    let mut drag = world
+        .get::<SpeedDrag>(ctx.player)
+        .copied()
+        .unwrap_or_default();
+    let notify = match checked {
+        Err(_) => {
+            drag.pending = true;
+            Some(speed_drag_notify(
+                world, avatar, motion, scene_time, drag, now_ms,
+            ))
+        }
+        Ok(()) if drag.pending => {
+            drag.pending = false;
+            Some(ForceDragAvatarNotify {
+                is_first_valid: true,
+                ..ForceDragAvatarNotify::default()
+            })
+        }
+        Ok(()) => None,
+    };
+    drag.last_move_ms = now_ms;
+    world.entity_mut(ctx.player).insert(drag);
+    if let Some(notify) = notify {
+        send(world, Recipient::Player(ctx.uid), notify);
+    }
+    checked
+}
+
+/// The server position with the client's rotation, speed and state, as official sends it.
+fn speed_drag_notify(
+    world: &World,
+    avatar: Entity,
+    motion: &MotionInfo,
+    scene_time: u32,
+    drag: SpeedDrag,
+    now_ms: u64,
+) -> ForceDragAvatarNotify {
+    let server_pos = world
+        .get::<Transform>(avatar)
+        .copied()
+        .unwrap_or_default()
+        .pos;
+    let delta_time_ms = if drag.last_move_ms == 0 {
+        0
+    } else {
+        now_ms.saturating_sub(drag.last_move_ms)
+    };
+    ForceDragAvatarNotify {
+        entity_id: world
+            .get::<InScene>(avatar)
+            .map_or(0, |in_scene| in_scene.id.raw()),
+        motion_info: Some(MotionInfo {
+            pos: Some(to_vector(server_pos)),
+            ..motion.clone()
+        }),
+        scene_time,
+        last_move_time_ms: drag.last_move_ms,
+        delta_time_ms,
+        is_first_valid: false,
+        ..ForceDragAvatarNotify::default()
+    }
+}
+
+/// How far a client's scene time may run ahead of the scene clock before it is ignored.
+const SCENE_TIME_SLACK_MS: u64 = 5000;
+
+/// The player's `SpeedKick` is out; the kick lands after more moves may arrive.
+#[derive(Component, Clone, Copy, Debug)]
+struct SpeedKicked;
+
+/// Official `checkMoveSpeed` and `checkSceneTimeMoveSpeed`; always logged, enforced by config.
+fn check_speed(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    avatar: Entity,
+    state: MotionState,
+    scene_time: u32,
+    pos: Vec3,
+) -> Result<(), MoveRejection> {
+    let Some(MoveSpeedLimits(limits)) = world.get_resource::<MoveSpeedLimits>().copied() else {
+        return Ok(());
+    };
+    let config = world.resource::<WorldSceneConfig>().speed_check;
+    let now_ms = world.resource::<WallClock>().now().0;
+    let kept = world
+        .get::<Transform>(avatar)
+        .map_or(pos, |transform| transform.pos);
+    let mut samples = world
+        .get::<SpeedSamples>(ctx.player)
+        .copied()
+        .filter(|samples| samples.taken_in == Some(ctx.scene))
+        .unwrap_or(SpeedSamples {
+            taken_in: Some(ctx.scene),
+            ..SpeedSamples::default()
+        });
+    let move_type = match speed_step(state) {
+        SpeedStep::Reset => {
+            world.entity_mut(ctx.player).remove::<SpeedSamples>();
+            return Ok(());
+        }
+        SpeedStep::Check(move_type) => move_type,
+    };
+    let scene_ms = u64::from(scene_time);
+    advance_clocks(world);
+    let scene_now = world
+        .get::<PausableClock>(ctx.scene)
+        .map_or(0, PausableClock::now_ms);
+    let mut over = samples.wall.observe(&limits, move_type, now_ms, pos);
+    // Zero is unset (official); older is a reordered packet; far ahead of ours is forged.
+    let scene_fresh = scene_ms != 0
+        && scene_ms >= samples.scene.last_ms
+        && scene_ms <= scene_now + SCENE_TIME_SLACK_MS;
+    if scene_fresh {
+        // Official `checkSceneTimeMoveSpeed` holds every move to the normal limit.
+        over = over.or(samples
+            .scene
+            .observe(&limits, MoveType::Normal, scene_ms, pos));
+    }
+    let limit = samples.wall.fastest.limit(&limits);
+    let rejected = over.is_some() && config.enforce;
+    let next = if rejected { kept } else { pos };
+    samples.wall.roll(&limits, move_type, now_ms, next);
+    if scene_fresh {
+        samples
+            .scene
+            .roll(&limits, MoveType::Normal, scene_ms, next);
+    }
+    world.entity_mut(ctx.player).insert(samples);
+    let Some(speed) = over else {
+        return Ok(());
+    };
+    static OVER: AtomicU32 = AtomicU32::new(0);
+    let count = OVER.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        warn!(
+            "uid {} at {speed:.1} m/s, limit {limit:.1} ({move_type:?}, {state:?}, {count} so far)",
+            ctx.uid
+        );
+    }
+    if config.kick && world.get::<SpeedKicked>(ctx.player).is_none() {
+        world.entity_mut(ctx.player).insert(SpeedKicked);
+        emit(world, SpeedKick { uid: ctx.uid });
+    }
+    if rejected {
+        return Err(MoveRejection::TooFast);
+    }
+    Ok(())
+}
+
+/// Half a second in a ground state makes the last valid position (official `setMotionInfo`).
+fn follow_current_avatar(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    state: MotionState,
+    pos: Vec3,
+    rot: Vec3,
+) {
+    let now_ms = world.resource::<WallClock>().now().0;
+    let mut player = world.entity_mut(ctx.player);
+    let mut timer = player.get::<LastValidTimer>().copied().unwrap_or_default();
+    let mut location = player.get::<PlayerLocation>().copied().unwrap_or_default();
+    location.pos = pos;
+    location.rot = rot;
+    if !is_ground_state(state) {
+        timer.0 = 0;
+    } else if timer.0 == 0 {
+        timer.0 = now_ms + LAST_VALID_DELAY_MS;
+    } else if now_ms > timer.0 + LAST_VALID_DELAY_MS {
+        location.last_valid_pos = pos;
+        location.last_valid_rot = rot;
+        location.last_valid_scene = Some(ctx.scene);
+        timer.0 = now_ms;
+    }
+    player.insert((location, timer));
+    let scene_id = world.get::<SceneRoot>(ctx.scene).map(|root| root.id);
+    if let Some(scene_id) = scene_id {
+        check_quest_ranges(world, ctx.player, scene_id, pos);
+    }
+}
+
+const LAST_VALID_DELAY_MS: u64 = 500;
+
+fn is_ground_state(state: MotionState) -> bool {
+    matches!(
+        state,
+        MotionState::STANDBY
+            | MotionState::STANDBY_MOVE
+            | MotionState::WALK
+            | MotionState::RUN
+            | MotionState::DASH
+            | MotionState::SKIFF_NORMAL
+            | MotionState::SKIFF_DASH
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        CombatInvocationsNotify, CombatTypeArgument, EntityMoveInfo, EvtCombatForceSetPosInfo,
+        EvtSyncTransform, ForwardType,
+    };
+    use open_shen_types::{QuestId, SceneId, Uid, UnixMillis};
+
+    use super::*;
+    use crate::config::SpeedCheckConfig;
+    use crate::events::LeftQuestSceneRange;
+    use crate::location::{QuestSceneRange, register_quest_scene_range};
+    use crate::testing::{self, Harness};
+
+    fn limits() -> SpeedLimits {
+        SpeedLimits {
+            min_window_ms: 1000,
+            limits: [10.0, 20.0, 30.0, 40.0, 50.0],
+        }
+    }
+
+    fn advance(harness: &mut Harness, ms: u64) {
+        let now = harness.world.resource::<WallClock>().now().0;
+        harness
+            .world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(now + ms));
+    }
+
+    fn with_bounds(harness: &mut Harness) {
+        let layout = SceneLayout {
+            begin: open_shen_types::Vec2::new(-1000.0, -1000.0),
+            size: open_shen_types::Vec2::new(2000.0, 2000.0),
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: -100.0,
+        };
+        let layouts = std::collections::HashMap::from([(SceneId(3), layout)]);
+        harness
+            .world
+            .insert_resource(crate::scene::SceneLayouts(std::sync::Arc::new(layouts)));
+    }
+
+    #[test]
+    fn check_move_rejects_nan_and_out_of_bounds_positions() {
+        let layout = SceneLayout {
+            begin: open_shen_types::Vec2::new(0.0, 0.0),
+            size: open_shen_types::Vec2::new(10.0, 10.0),
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: 0.0,
+        };
+        let inside = Vec3::new(5.0, 3.0, 5.0);
+        assert_eq!(check_move(Some(&layout), inside), Ok(()));
+        assert_eq!(
+            check_move(Some(&layout), Vec3::new(f32::NAN, 0.0, 5.0)),
+            Err(MoveRejection::NotFinite)
+        );
+        assert_eq!(
+            check_move(None, Vec3::new(1.0, f32::INFINITY, 1.0)),
+            Err(MoveRejection::NotFinite)
+        );
+        assert_eq!(
+            check_move(Some(&layout), Vec3::new(11.0, 0.0, 5.0)),
+            Err(MoveRejection::OutOfBounds)
+        );
+        assert_eq!(check_move(None, Vec3::new(99999.0, 0.0, 0.0)), Ok(()));
+    }
+
+    #[test]
+    fn a_move_for_an_entity_the_sender_does_not_control_is_dropped() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner_avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+
+        harness.walk(
+            Uid(20),
+            owner_avatar,
+            Vec3::new(5.0, 0.0, 0.0),
+            MotionState::WALK,
+        );
+        harness.walk(
+            Uid(20),
+            monster,
+            Vec3::new(5.0, 0.0, 0.0),
+            MotionState::WALK,
+        );
+        assert_eq!(
+            harness.world.get::<Transform>(owner_avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert_eq!(
+            harness.world.get::<Transform>(monster).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+
+        harness.walk(
+            harness.owner,
+            monster,
+            Vec3::new(5.0, 0.0, 0.0),
+            MotionState::WALK,
+        );
+        assert_eq!(
+            harness.world.get::<Transform>(monster).unwrap().pos,
+            Vec3::new(5.0, 0.0, 0.0)
+        );
+        assert_eq!(harness.sent::<CombatInvocationsNotify>().len(), 1);
+    }
+
+    #[test]
+    fn an_out_of_bounds_own_avatar_move_drags_back_to_the_last_valid_position() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        harness
+            .world
+            .get_mut::<PlayerLocation>(player)
+            .unwrap()
+            .last_valid_pos = Vec3::new(1.0, 2.0, 3.0);
+
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(1.0, 0.0, 0.0),
+            MotionState::RUN,
+        );
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(5000.0, 0.0, 0.0),
+            MotionState::RUN,
+        );
+
+        let dragged_to = Vec3::new(1.0, 2.0, 3.0);
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            dragged_to
+        );
+        let location = harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.pos, dragged_to);
+        assert!(harness.world.get::<SpeedSamples>(player).is_none());
+        let drags = harness.sent::<ForceDragAvatarNotify>();
+        assert_eq!(drags.len(), 1);
+        assert_eq!(drags[0].0, Recipient::Player(harness.owner));
+        let drag = &drags[0].1;
+        assert!(drag.is_first_valid);
+        assert_eq!(
+            drag.entity_id,
+            harness.world.get::<InScene>(avatar).unwrap().id.raw()
+        );
+        let pos = drag.motion_info.clone().unwrap().pos.unwrap();
+        assert_eq!(from_vector(&pos), Vec3::new(1.0, 2.0, 3.0));
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    fn send_move(harness: &mut Harness, entity: Entity, motion_info: Option<MotionInfo>) {
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: harness.world.get::<InScene>(entity).unwrap().id.raw(),
+                motion_info,
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(testing::OWNER, msg);
+    }
+
+    #[test]
+    fn a_move_without_motion_or_position_is_dropped() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(5.0, 0.0, 5.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let no_pos = MotionInfo {
+            state: MotionState::RUN,
+            ..MotionInfo::default()
+        };
+
+        send_move(&mut harness, avatar, None);
+        send_move(&mut harness, avatar, Some(no_pos));
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_move_with_a_rotation_outside_the_official_range_is_dropped() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let to = Vec3::new(1.0, 0.0, 0.0);
+        let turned = |rot: Vec3| MotionInfo {
+            pos: Some(to_vector(to)),
+            rot: Some(to_vector(rot)),
+            state: MotionState::RUN,
+            ..MotionInfo::default()
+        };
+
+        for rot in [
+            Vec3::new(0.0, f32::NAN, 0.0),
+            Vec3::new(0.0, 361.5, 0.0),
+            Vec3::new(-1.5, 0.0, 0.0),
+        ] {
+            send_move(&mut harness, avatar, Some(turned(rot)));
+            assert_eq!(
+                harness.world.get::<Transform>(avatar).unwrap().pos,
+                Vec3::ZERO
+            );
+        }
+        send_move(
+            &mut harness,
+            avatar,
+            Some(turned(Vec3::new(-1.0, 361.0, 0.0))),
+        );
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+    }
+
+    #[test]
+    fn an_out_of_bounds_move_never_drags_to_an_unset_or_foreign_last_valid() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+
+        for last_valid_scene in [None, Some(dungeon)] {
+            harness
+                .world
+                .get_mut::<PlayerLocation>(player)
+                .unwrap()
+                .last_valid_scene = last_valid_scene;
+            harness.walk(
+                harness.owner,
+                avatar,
+                Vec3::new(5000.0, 0.0, 0.0),
+                MotionState::RUN,
+            );
+            assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+            assert_eq!(
+                harness.world.get::<Transform>(avatar).unwrap().pos,
+                Vec3::ZERO
+            );
+        }
+    }
+
+    #[test]
+    fn placing_the_player_restarts_location_last_valid_and_samples() {
+        let mut harness = enforcing();
+        let (avatar, far) = fast_owner(&mut harness);
+        let player = harness.player(harness.owner);
+        let scene = harness.world.get::<InScene>(avatar).unwrap().scene;
+        let rot = Vec3::new(0.0, 30.0, 0.0);
+
+        place_player(&mut harness.world, player, scene, far, rot);
+        let location = *harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(
+            location,
+            PlayerLocation {
+                pos: far,
+                rot,
+                last_valid_pos: far,
+                last_valid_rot: rot,
+                last_valid_scene: Some(scene),
+            }
+        );
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(Transform { pos: far, rot });
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_move_in_another_scene_starts_fresh_samples() {
+        let mut harness = enforcing();
+        let (avatar, far) = fast_owner(&mut harness);
+        let player = harness.player(harness.owner);
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let id = EntityId::new(EntityCategory::Avatar, 1).unwrap();
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(InScene { scene: dungeon, id });
+        harness.join(player, dungeon);
+
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
+    fn motion_notify_moves_are_applied_but_not_forwarded() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let to = Vec3::new(3.0, 0.0, 0.0);
+
+        for state in [MotionState::NOTIFY, MotionState::FIGHT] {
+            harness.walk(harness.owner, avatar, to, state);
+            assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+            assert_eq!(harness.world.get::<Motion>(avatar).unwrap().state, state);
+            assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+        }
+        harness.walk(harness.owner, avatar, to, MotionState::WALK);
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![Uid(20)]));
+    }
+
+    #[test]
+    fn a_current_avatar_move_updates_player_location() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let to = Vec3::new(4.0, 1.0, 2.0);
+
+        harness.walk(harness.owner, avatar, to, MotionState::RUN);
+        let location = *harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.pos, to);
+        assert_eq!(location.rot, Vec3::new(0.0, 90.0, 0.0));
+        assert_eq!(
+            harness
+                .world
+                .get::<Motion>(avatar)
+                .unwrap()
+                .last_reliable_seq,
+            9
+        );
+    }
+
+    #[test]
+    fn last_valid_follows_only_half_a_second_of_ground_motion() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let last_valid = |harness: &Harness| {
+            harness
+                .world
+                .get::<PlayerLocation>(player)
+                .unwrap()
+                .last_valid_pos
+        };
+
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(1.0, 0.0, 0.0),
+            MotionState::RUN,
+        );
+        advance(&mut harness, 1000);
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(1.5, 0.0, 0.0),
+            MotionState::RUN,
+        );
+        assert_eq!(last_valid(&harness), Vec3::ZERO);
+        advance(&mut harness, 1);
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(2.0, 0.0, 0.0),
+            MotionState::RUN,
+        );
+        assert_eq!(last_valid(&harness), Vec3::new(2.0, 0.0, 0.0));
+
+        advance(&mut harness, 600);
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(3.0, -9.0, 0.0),
+            MotionState::DROP,
+        );
+        advance(&mut harness, 600);
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(4.0, -9.0, 0.0),
+            MotionState::RUN,
+        );
+        assert_eq!(last_valid(&harness), Vec3::new(2.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn a_sync_transform_moves_an_entity_the_sender_controls() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let platform = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(platform).unwrap().id.raw();
+        let to = Vec3::new(0.0, 7.0, 0.0);
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::SyncTransform(EvtSyncTransform {
+                entity_pos: Some(to_vector(to)),
+                entity_rot: Some(to_vector(Vec3::new(0.0, 45.0, 0.0))),
+                entity_id: id,
+                ..EvtSyncTransform::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(Uid(20), msg.clone());
+        assert_eq!(
+            harness.world.get::<Transform>(platform).unwrap().pos,
+            Vec3::ZERO
+        );
+        harness.invoke(harness.owner, msg);
+        assert_eq!(
+            *harness.world.get::<Transform>(platform).unwrap(),
+            Transform {
+                pos: to,
+                rot: Vec3::new(0.0, 45.0, 0.0)
+            }
+        );
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].1.invoke_list[0].combat_data.argument(),
+            CombatTypeArgument::SYNC_TRANSFORM
+        );
+    }
+
+    #[test]
+    fn a_forced_position_moves_only_monsters_but_is_always_forwarded() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let to = Vec3::new(3.0, 0.0, 3.0);
+        let force = |entity_id| CombatInvokeEntry {
+            combat_data: CombatData::ForceSetPosInfo(EvtCombatForceSetPosInfo {
+                target_pos: Some(to_vector(to)),
+                entity_id,
+                ..EvtCombatForceSetPosInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let id = |entity| harness.world.get::<InScene>(entity).unwrap().id.raw();
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![force(id(avatar)), force(id(monster))],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(harness.owner, msg);
+        let player = harness.player(harness.owner);
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert_eq!(
+            harness.world.get::<PlayerLocation>(player).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, to);
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.invoke_list.len(), 2);
+    }
+
+    #[test]
+    fn leaving_a_quest_scene_range_emits_once_and_drops_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let range = QuestSceneRange {
+            quest: QuestId(35_001),
+            scene_id: SceneId(3),
+            center: Vec3::ZERO,
+            radius_m: 10.0,
+        };
+        register_quest_scene_range(&mut harness.world, harness.owner, range);
+
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(5.0, 0.0, 0.0),
+            MotionState::WALK,
+        );
+        harness.settle();
+        assert!(harness.events::<LeftQuestSceneRange>().is_empty());
+        for x in [15.0, 16.0] {
+            advance(&mut harness, 1000);
+            harness.walk(
+                harness.owner,
+                avatar,
+                Vec3::new(x, 0.0, 0.0),
+                MotionState::WALK,
+            );
+        }
+        harness.settle();
+        assert_eq!(
+            harness.events::<LeftQuestSceneRange>(),
+            [LeftQuestSceneRange {
+                uid: harness.owner,
+                quest: QuestId(35_001)
+            }]
+        );
+    }
+
+    #[test]
+    fn speed_step_maps_the_official_motion_states() {
+        let cases = [
+            (MotionState::RUN, SpeedStep::Check(MoveType::Normal)),
+            (MotionState::DASH, SpeedStep::Check(MoveType::Dash)),
+            (MotionState::DANGER_DASH, SpeedStep::Check(MoveType::Dash)),
+            (MotionState::SWIM_MOVE, SpeedStep::Check(MoveType::Swim)),
+            (MotionState::SWIM_IDLE, SpeedStep::Check(MoveType::Swim)),
+            (MotionState::SWIM_DASH, SpeedStep::Check(MoveType::Swim)),
+            (MotionState::SWIM_JUMP, SpeedStep::Check(MoveType::Swim)),
+            (MotionState::FLY, SpeedStep::Check(MoveType::Fly)),
+            (
+                MotionState::POWERED_FLY,
+                SpeedStep::Check(MoveType::PoweredFly),
+            ),
+            (
+                MotionState::SKIFF_DASH,
+                SpeedStep::Check(MoveType::SkiffDash),
+            ),
+            (
+                MotionState::SKIFF_POWERED_DASH,
+                SpeedStep::Check(MoveType::SkiffPoweredDash),
+            ),
+            (MotionState::FORCE_SET_POS, SpeedStep::Reset),
+            (MotionState::QUEST_FORCE_DRAG, SpeedStep::Reset),
+        ];
+        for (state, step) in cases {
+            assert_eq!(speed_step(state), step, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn over_limit_uses_the_fastest_move_type_since_the_last_check() {
+        let limits = limits();
+        let mut sample = Sample {
+            last_ms: 10_000,
+            last_pos: Vec3::ZERO,
+            fastest: MoveType::Dash,
+        };
+        let pos = Vec3::new(9.0, 50.0, 12.0);
+        assert_eq!(over_limit(&limits, &sample, 11_000, pos), None);
+        sample.fastest = MoveType::Normal;
+        assert_eq!(over_limit(&limits, &sample, 11_000, pos), Some(15.0));
+        assert_eq!(over_limit(&limits, &sample, 10_100, pos), Some(15.0));
+        sample.fastest = MoveType::SkiffDash;
+        assert_eq!(MoveType::SkiffDash.limit(&limits), 10.0);
+        assert_eq!(over_limit(&limits, &sample, 12_000, pos), None);
+    }
+
+    fn enforcing() -> Harness {
+        let mut harness = testing::harness();
+        harness.world.insert_resource(WorldSceneConfig {
+            speed_check: SpeedCheckConfig {
+                enforce: true,
+                kick: false,
+            },
+            ..WorldSceneConfig::default()
+        });
+        harness
+    }
+
+    fn fast_owner(harness: &mut Harness) -> (Entity, Vec3) {
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.walk(
+            harness.owner,
+            avatar,
+            Vec3::new(1.0, 0.0, 0.0),
+            MotionState::RUN,
+        );
+        advance(harness, 1000);
+        let far = Vec3::new(101.0, 0.0, 0.0);
+        (avatar, far)
+    }
+
+    #[test]
+    fn an_over_limit_move_is_applied_and_logged_with_enforcement_off() {
+        let mut harness = testing::harness();
+        let (avatar, far) = fast_owner(&mut harness);
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_over_limit_move_drags_back_with_enforcement_on() {
+        let mut harness = testing::harness();
+        harness.world.insert_resource(WorldSceneConfig {
+            speed_check: SpeedCheckConfig {
+                enforce: true,
+                kick: true,
+            },
+            ..WorldSceneConfig::default()
+        });
+        let (avatar, far) = fast_owner(&mut harness);
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        harness.settle();
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::new(1.0, 0.0, 0.0)
+        );
+        assert_eq!(
+            harness.events::<SpeedKick>(),
+            [SpeedKick { uid: harness.owner }]
+        );
+        let drags = harness.sent::<ForceDragAvatarNotify>();
+        assert_eq!(drags.len(), 1);
+        assert_eq!(drags[0].0, Recipient::Player(harness.owner));
+        let drag = &drags[0].1;
+        assert!(!drag.is_first_valid);
+        assert_eq!(
+            drag.entity_id,
+            harness.world.get::<InScene>(avatar).unwrap().id.raw()
+        );
+        let motion = drag.motion_info.clone().unwrap();
+        assert_eq!(from_vector(&motion.pos.unwrap()), Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(motion.state, MotionState::RUN);
+        let first_move_ms = harness.world.resource::<WallClock>().now().0 - 1000;
+        assert_eq!(
+            (drag.last_move_time_ms, drag.delta_time_ms),
+            (first_move_ms, 1000)
+        );
+
+        let back = Vec3::new(1.5, 0.0, 0.0);
+        harness.walk(harness.owner, avatar, back, MotionState::RUN);
+        harness.walk(harness.owner, avatar, back, MotionState::RUN);
+        let first_valid = ForceDragAvatarNotify {
+            is_first_valid: true,
+            ..ForceDragAvatarNotify::default()
+        };
+        assert_eq!(
+            harness.sent::<ForceDragAvatarNotify>(),
+            [(Recipient::Player(harness.owner), first_valid)]
+        );
+    }
+
+    #[test]
+    fn speed_kick_is_emitted_once_per_player() {
+        let mut harness = testing::harness();
+        harness.world.insert_resource(WorldSceneConfig {
+            speed_check: SpeedCheckConfig {
+                enforce: false,
+                kick: true,
+            },
+            ..WorldSceneConfig::default()
+        });
+        let (avatar, far) = fast_owner(&mut harness);
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        advance(&mut harness, 1000);
+        harness.walk(harness.owner, avatar, far * 2.0, MotionState::RUN);
+        harness.settle();
+        assert_eq!(
+            harness.events::<SpeedKick>(),
+            [SpeedKick { uid: harness.owner }]
+        );
+    }
+
+    fn walk_at(harness: &mut Harness, avatar: Entity, pos: Vec3, scene_time: u32) {
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: harness.world.get::<InScene>(avatar).unwrap().id.raw(),
+                motion_info: Some(MotionInfo {
+                    pos: Some(to_vector(pos)),
+                    state: MotionState::RUN,
+                    ..MotionInfo::default()
+                }),
+                scene_time,
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(testing::OWNER, msg);
+    }
+
+    #[test]
+    fn a_scene_time_ahead_of_the_scene_clock_cannot_blind_the_scene_check() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let start = Vec3::new(1.0, 0.0, 0.0);
+        advance(&mut harness, 10_000);
+        walk_at(&mut harness, avatar, start, 5_000);
+        walk_at(&mut harness, avatar, start, u32::MAX);
+        advance(&mut harness, 100_000);
+        walk_at(&mut harness, avatar, Vec3::new(101.0, 0.0, 0.0), 6_000);
+
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, start);
+        assert_eq!(harness.sent::<ForceDragAvatarNotify>().len(), 1);
+    }
+
+    #[test]
+    fn over_limit_divides_by_at_least_one_second_whatever_the_window() {
+        let limits = SpeedLimits {
+            min_window_ms: 500,
+            ..limits()
+        };
+        let sample = Sample {
+            last_ms: 10_000,
+            last_pos: Vec3::ZERO,
+            fastest: MoveType::Normal,
+        };
+        let pos = Vec3::new(12.0, 0.0, 0.0);
+        assert_eq!(over_limit(&limits, &sample, 10_100, pos), Some(12.0));
+        assert_eq!(over_limit(&limits, &sample, 12_000, pos), None);
+    }
+
+    #[test]
+    fn the_scene_clock_check_always_uses_the_normal_limit() {
+        let mut harness = enforcing();
+        harness.world.insert_resource(MoveSpeedLimits(limits()));
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        advance(&mut harness, 10_000);
+        let dash = |pos: Vec3, scene_time| CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: 0,
+                motion_info: Some(MotionInfo {
+                    pos: Some(to_vector(pos)),
+                    state: MotionState::DASH,
+                    ..MotionInfo::default()
+                }),
+                scene_time,
+                ..EntityMoveInfo::default()
+            }),
+            ..CombatInvokeEntry::default()
+        };
+        let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        for (pos, scene_time, wall_ms) in [
+            (Vec3::ZERO, 5_000, 0),
+            (Vec3::new(15.0, 0.0, 0.0), 6_000, 100_000),
+        ] {
+            advance(&mut harness, wall_ms);
+            let mut entry = dash(pos, scene_time);
+            if let CombatData::EntityMove(info) = &mut entry.combat_data {
+                info.entity_id = id;
+            }
+            let msg = CombatInvocationsNotify {
+                invoke_list: vec![entry],
+                ..CombatInvocationsNotify::default()
+            };
+            harness.invoke(testing::OWNER, msg);
+        }
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+    }
+
+    #[test]
+    fn the_first_move_only_seeds_the_samples() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        advance(&mut harness, 10_000);
+        let far = Vec3::new(500.0, 0.0, 0.0);
+        walk_at(&mut harness, avatar, far, 5_000);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_forced_position_resets_the_speed_samples() {
+        let mut harness = testing::harness();
+        harness.world.insert_resource(WorldSceneConfig {
+            speed_check: SpeedCheckConfig {
+                enforce: true,
+                kick: false,
+            },
+            ..WorldSceneConfig::default()
+        });
+        let (avatar, far) = fast_owner(&mut harness);
+        harness.walk(harness.owner, avatar, far, MotionState::FORCE_SET_POS);
+        advance(&mut harness, 100);
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+}
