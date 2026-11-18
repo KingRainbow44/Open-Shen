@@ -220,10 +220,10 @@ pub async fn born_action(
     match response.json::<BornReply>().await {
         Ok(reply) => reply.action,
         Err(error) => {
-            let cause = causes(&error);
             warn!(
-                "born audit reply for {} unreadable: {error}{cause}",
-                born.uid
+                "born audit reply for {} unreadable{}",
+                born.uid,
+                reason(error)
             );
             None
         }
@@ -250,10 +250,7 @@ async fn post(
             String::new(),
         ),
         Err(error) if error.is_timeout() => (PostFailure::Timeout, String::new()),
-        Err(error) => (
-            PostFailure::Transport,
-            format!(": {error}{}", causes(&error)),
-        ),
+        Err(error) => (PostFailure::Transport, reason(error)),
     };
     warn!(
         "{:?} audit callout for {} failed: {failure:?}{cause}",
@@ -264,15 +261,16 @@ async fn post(
     Err(failure)
 }
 
-/// reqwest's own message stops at "error sending request"; the reason is down the source chain.
-fn causes(error: &reqwest::Error) -> String {
-    let mut causes = String::new();
+/// Drops the url, which may carry a token, and walks the source chain down to the cause.
+fn reason(error: reqwest::Error) -> String {
+    let error = error.without_url();
+    let mut reason = format!(": {error}");
     let mut source = error.source();
     while let Some(cause) = source {
-        causes.push_str(&format!(": {cause}"));
+        reason.push_str(&format!(": {cause}"));
         source = cause.source();
     }
-    causes
+    reason
 }
 
 pub(crate) fn describe_metrics() {
@@ -441,6 +439,33 @@ mod tests {
         let url = format!("http://{}/audit", listener.local_addr().unwrap());
         drop(listener);
         assert_eq!(posted(&url).await.err(), Some(PostFailure::Transport));
+    }
+
+    #[tokio::test]
+    async fn a_transport_failure_reason_leaves_out_the_url() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://{}/audit?token=hunter2",
+            listener.local_addr().unwrap()
+        );
+        drop(listener);
+        let error = Client::new().post(&url).send().await.unwrap_err();
+        let reason = reason(error);
+        assert!(reason.starts_with(": error sending request"), "{reason}");
+        assert!(!reason.contains("hunter2"), "{reason}");
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_reply_reason_leaves_out_the_url() {
+        let url = stub(Some(json_reply("200 OK", "not json"))).await + "?token=hunter2";
+        let response = Client::new().post(&url).send().await.unwrap();
+        let error = response.json::<BornReply>().await.unwrap_err();
+        let reason = reason(error);
+        assert!(
+            reason.starts_with(": error decoding response body"),
+            "{reason}"
+        );
+        assert!(!reason.contains("hunter2"), "{reason}");
     }
 
     fn born() -> BornAudit {
