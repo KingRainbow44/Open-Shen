@@ -83,8 +83,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
     database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-    login with its banned message, and a client reusing its pre-ban combo token gets
-    `ACCOUNT_VEIRFY_ERROR` from the gate, since the ban revoked it; both stay on the title screen.
+    login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
+    from the gate and shows the black-uid prompt; both stay on the title screen.
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.

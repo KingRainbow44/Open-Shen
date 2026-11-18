@@ -277,7 +277,10 @@ impl Accounts {
         combo: &str,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        let token = self.live_token(TokenKind::Combo, combo, now).await?;
+        let token = match self.live_token(TokenKind::Combo, combo, now).await {
+            Err(AccountError::TokenRejected) => return Err(self.combo_refusal(account, now).await),
+            token => token?,
+        };
         if token.account_id != account {
             return Err(AccountError::TokenRejected);
         }
@@ -576,6 +579,16 @@ impl Accounts {
         token
             .filter(|token| token.expires_at > now)
             .ok_or(AccountError::TokenRejected)
+    }
+
+    /// `ban` and `delete` revoke the combo, so a bad one answers with the standing (gate's 21).
+    async fn combo_refusal(&self, account: AccountId, now: UnixMillis) -> AccountError {
+        match self.store.account_by_id(account).await {
+            Ok(Some(row)) => check_active(&row, now).err(),
+            Ok(None) => None,
+            Err(error) => Some(error.into()),
+        }
+        .unwrap_or(AccountError::TokenRejected)
     }
 
     async fn issue(
