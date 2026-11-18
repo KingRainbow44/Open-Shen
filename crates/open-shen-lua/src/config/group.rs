@@ -42,6 +42,8 @@ pub struct MonsterScript {
     pub is_elite: bool,
     pub title_id: Option<u32>,
     pub special_name_id: Option<u32>,
+    /// Overrides the `MonsterRow` level when set.
+    pub vision_level: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +101,8 @@ pub struct RegionScript {
     pub area_id: Option<u32>,
     /// Group vision types inside the region.
     pub vision_type_list: Vec<u32>,
+    /// Entering reloads the scene's groups.
+    pub is_trigger_reload_group: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -246,6 +250,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         is_elite: reader.flag("is_elite")?,
         title_id: reader.opt("title_id")?,
         special_name_id: reader.opt("special_name_id")?,
+        vision_level: reader.opt("vision_level")?,
     })
 }
 
@@ -314,6 +319,7 @@ fn region(reader: &TableReader) -> Result<RegionScript, LuaError> {
         point_array,
         area_id: reader.opt("area_id")?,
         vision_type_list: reader.ids("vision_type_list")?,
+        is_trigger_reload_group: reader.flag("is_trigger_reload_group")?,
     })
 }
 
@@ -637,6 +643,30 @@ require "V3_0/Appended"
             ["ENTER_REGION_4007", "Appended_GROUP_LOAD"]
         );
         assert_eq!(group.triggers[1].action.as_deref(), Some("action_Appended"));
+    }
+
+    #[test]
+    fn group_extraction_reads_a_monster_vision_level_and_a_region_reload_flag_set_by_a_module() {
+        let module = "monsters[1].vision_level = 3\nregions[1].is_trigger_reload_group = true";
+        let group = load_with(
+            r#"
+monsters = {
+	{ config_id = 63001, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, level = 1, vision_level = 2 },
+	{ config_id = 63002, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, level = 1 }
+}
+regions = {
+	{ config_id = 63003, shape = RegionShape.SPHERE, radius = 5, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 63004, shape = RegionShape.SPHERE, radius = 5, pos = { x = 0, y = 0, z = 0 } }
+}
+require "V3_0/VisionSetter"
+"#,
+            &[("Common/V3_0/VisionSetter.lua", module)],
+        )
+        .unwrap();
+        assert_eq!(group.monsters[0].vision_level, Some(3));
+        assert_eq!(group.monsters[1].vision_level, None);
+        assert!(group.regions[0].is_trigger_reload_group);
+        assert!(!group.regions[1].is_trigger_reload_group);
     }
 
     #[test]
