@@ -35,14 +35,14 @@ fn broker_config() -> BrokerConfig {
 }
 
 async fn harness() -> Harness {
-    harness_with("", "").await
+    harness_with("", "", "").await
 }
 
-/// `http` lands in `[dispatch.http]`, `region` in `[dispatch.regions.dev]`.
-async fn harness_with(http: &str, region: &str) -> Harness {
+/// Each key list lands in `[dispatch]`, `[dispatch.http]` and `[dispatch.regions.dev]`.
+async fn harness_with(dispatch: &str, http: &str, region: &str) -> Harness {
     let keys = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
     let text = format!(
-        "[dispatch]\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{http}\n\
+        "[dispatch]\n{dispatch}\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{http}\n\
          [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n{region}\n\
          [crypto]\nkeys_dir = {:?}\n",
         keys.display().to_string()
@@ -169,7 +169,7 @@ async fn the_region_list_names_the_region_on_the_request_host() {
 async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
     let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
                   allow_ips = [\"203.0.113.9\"]\n";
-    let trusted = harness_with("trusted_proxies = [\"10.0.0.0/8\"]", window).await;
+    let trusted = harness_with("", "trusted_proxies = [\"10.0.0.0/8\"]", window).await;
     beat(&trusted.gate).await;
     settle().await;
     assert_eq!(
@@ -185,11 +185,32 @@ async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
         11
     );
 
-    let direct = harness_with("", window).await;
+    let direct = harness_with("", "", window).await;
     beat(&direct.gate).await;
     settle().await;
     assert_eq!(
         cur_region_from(&direct.router, "203.0.113.9").await.retcode,
         11
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn query_cur_region_is_limited_per_client_address() {
+    let harness = harness_with(
+        "cur_region_limit_per_minute = 2",
+        "trusted_proxies = [\"10.0.0.0/8\"]",
+        "",
+    )
+    .await;
+    for _ in 0..2 {
+        let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.9").await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.9").await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.10").await;
+    assert_eq!(status, StatusCode::OK);
+    tokio::time::advance(Duration::from_secs(60)).await;
+    let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.9").await;
+    assert_eq!(status, StatusCode::OK);
 }

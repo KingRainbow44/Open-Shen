@@ -13,6 +13,9 @@ use crate::version::{ClientVersion, is_major_minor};
 pub struct DispatchConfig {
     /// Origin the region list points the client at; else taken from the request.
     pub public_url: Option<String>,
+    /// `GET /query_cur_region` answers per client address (IPv6 per /64) a minute; 0 is no limit.
+    #[serde(default = "defaults::cur_region_limit_per_minute")]
+    pub cur_region_limit_per_minute: u32,
     /// Sent verbatim, never re-serialised: the client is reported to care about key order.
     #[serde(default = "defaults::client_custom_config")]
     pub client_custom_config: String,
@@ -153,6 +156,10 @@ fn check_json(text: &str) -> Result<(), String> {
 }
 
 mod defaults {
+    pub(super) fn cur_region_limit_per_minute() -> u32 {
+        30
+    }
+
     pub(super) fn kind() -> String {
         "DEV_PUBLIC".into()
     }
@@ -204,6 +211,9 @@ mod tests {
         assert_eq!(dev.kind, "DEV_PUBLIC");
         assert!(dev.stop_server.is_none() && dev.dispatch_url.is_none());
         assert!(config.http.trusted_proxies.is_empty());
+        assert_eq!(config.cur_region_limit_per_minute, 30);
+        let off = load(DEV, "cur_region_limit_per_minute = 0").unwrap();
+        assert_eq!(off.cur_region_limit_per_minute, 0);
         assert!(config.keys_dir.ends_with("tests/fixtures/keys"));
     }
 

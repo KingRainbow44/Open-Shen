@@ -12,10 +12,11 @@ pub mod seal;
 pub mod version;
 
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
+use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_http};
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
 use open_shen_transport::catalogue::dispatch::GATE_HEARTBEAT;
@@ -79,12 +80,17 @@ pub(crate) struct Shared {
     state: DispatchState,
     gates: Mutex<GateTable>,
     maintenance: Mutex<Maintenance>,
+    /// `None` with `cur_region_limit_per_minute = 0`.
+    cur_region_limiter: Option<AddressLimiter>,
     started: Instant,
 }
 
 impl Shared {
     fn new(state: DispatchState) -> Self {
+        let per_minute = NonZeroU32::new(state.config.cur_region_limit_per_minute);
         Self {
+            cur_region_limiter: per_minute
+                .map(|limit| AddressLimiter::new(limit, Duration::from_secs(60))),
             state,
             gates: Mutex::default(),
             maintenance: Mutex::default(),

@@ -11,7 +11,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_proto::Message;
 use serde::Deserialize;
-use tracing::error;
+use tracing::{debug, error};
 
 use crate::cur_region::{Ask, CurRegionQuery, build_cur_region, decide};
 use crate::region_list::{base_url, build_region_list};
@@ -55,6 +55,12 @@ async fn cur_region(
 ) -> Response {
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let client_ip = shared.state.config.http.client_ip(peer.ip(), &headers);
+    if let Some(limiter) = &shared.cur_region_limiter
+        && !limiter.admit(client_ip, shared.now().gate_ms)
+    {
+        debug!("query_cur_region from {client_ip} over the limit");
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    }
     // Two RSA private key operations per answer, too slow for an async worker.
     let answer = tokio::task::spawn_blocking(move || {
         answer_cur_region(&shared, &region, &query, client_ip)

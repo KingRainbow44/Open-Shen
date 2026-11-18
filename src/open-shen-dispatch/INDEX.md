@@ -44,7 +44,10 @@ answer with its signed gate ticket.
 - `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
   `hotfix_for`.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
-  `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`.
+  `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
+  `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it).
+  - [ ] **In-game:** with the default limit, log out and back in five times in a row; every
+    login reaches the door screen.
 - `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `start` and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
