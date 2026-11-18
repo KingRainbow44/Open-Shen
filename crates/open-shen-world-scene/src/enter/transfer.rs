@@ -1,0 +1,538 @@
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::EnterType;
+use open_shen_types::{Retcode, SceneId, Vec3};
+use tracing::debug;
+
+use crate::enter::ScenePresence;
+use crate::enter::dest::{
+    CrossWorldDest, Destination, OwnWorld, Resolved, TransferDest, TransferReason, enter_type,
+    resolve,
+};
+use crate::enter::notify::player_enter_scene_notify;
+use crate::enter::state::{EnterState, EnterToken};
+use crate::entity::VisionContext;
+use crate::events::CrossWorldTransfer;
+use crate::kind::SceneKind;
+use crate::location::{PlayerLocation, SavedPresence};
+use crate::world::WorldState;
+
+/// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Entering {
+    pub token: EnterToken,
+    pub state: EnterState,
+    pub dest: Destination,
+    pub reason: TransferReason,
+    pub enter_type: EnterType,
+    pub origin: Origin,
+    pub vision: VisionContext,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Origin {
+    Login(LoginEnterKind),
+    Arrival,
+    InWorld {
+        scene_id: SceneId,
+        pos: Vec3,
+        same_scene: SameScene,
+    },
+}
+
+impl Origin {
+    pub const fn same_scene(&self) -> SameScene {
+        match self {
+            Self::InWorld { same_scene, .. } => *same_scene,
+            Self::Login(_) | Self::Arrival => SameScene::No,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SameScene {
+    Yes,
+    No,
+}
+
+/// The token of the player's last transfer, kept so the next one differs; runtime only.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct LastEnterToken(pub EnterToken);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferStart {
+    Started(EnterToken),
+    OtherWorld,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoginEnter {
+    pub kind: LoginEnterKind,
+    pub first_enter: FirstEnter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginEnterKind {
+    Fresh,
+    Relogin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstEnter {
+    Yes,
+    No,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Arrival {
+    pub dest: TransferDest,
+    pub reason: TransferReason,
+}
+
+/// In a scene and no transfer running: `CUR_SCENE_IS_NULL` or `IN_TRANSFER` otherwise.
+pub fn can_transfer(world: &World, player: Entity) -> Result<(), Retcode> {
+    if world.get::<ScenePresence>(player).is_none() {
+        return Err(Retcode::CUR_SCENE_IS_NULL);
+    }
+    if is_entering(world, player) {
+        return Err(Retcode::IN_TRANSFER);
+    }
+    Ok(())
+}
+
+pub fn begin_transfer(
+    world: &mut World,
+    player: Entity,
+    dest: TransferDest,
+    reason: TransferReason,
+) -> Result<TransferStart, Retcode> {
+    can_transfer(world, player)?;
+    let dest = match resolve(world, player, &dest)? {
+        Resolved::Here(dest) => dest,
+        Resolved::OtherWorld(cross) => {
+            other_world(world, player, cross, reason);
+            return Ok(TransferStart::OtherWorld);
+        }
+    };
+    let presence = *world
+        .get::<ScenePresence>(player)
+        .expect("can_transfer checked the presence");
+    let pos = world
+        .get::<PlayerLocation>(player)
+        .map(|location| location.pos)
+        .unwrap_or_default();
+    let same_scene = if presence.scene_id == dest.scene_id {
+        SameScene::Yes
+    } else {
+        SameScene::No
+    };
+    let origin = Origin::InWorld {
+        scene_id: presence.scene_id,
+        pos,
+        same_scene,
+    };
+    let token = start(world, player, dest, reason, origin, FirstEnter::No);
+    Ok(TransferStart::Started(token))
+}
+
+/// Into this world from outside any scene: a login or an arrival.
+fn begin_entry(
+    world: &mut World,
+    player: Entity,
+    dest: &TransferDest,
+    reason: TransferReason,
+    origin: Origin,
+    first_enter: FirstEnter,
+) -> Result<EnterToken, Retcode> {
+    if is_entering(world, player) {
+        return Err(Retcode::IN_TRANSFER);
+    }
+    match resolve(world, player, dest)? {
+        Resolved::Here(dest) => Ok(start(world, player, dest, reason, origin, first_enter)),
+        Resolved::OtherWorld(cross) => {
+            debug!("{player} cannot enter {:?} from this world", cross.dest);
+            Err(Retcode::FAIL)
+        }
+    }
+}
+
+pub fn begin_login_enter(
+    world: &mut World,
+    player: Entity,
+    login: LoginEnter,
+) -> Result<EnterToken, Retcode> {
+    let origin = Origin::Login(login.kind);
+    let reason = TransferReason::Login;
+    begin_entry(
+        world,
+        player,
+        &TransferDest::Resume,
+        reason,
+        origin,
+        login.first_enter,
+    )
+}
+
+/// 033's arrival in this world after a cross-world move.
+pub fn begin_arrival(
+    world: &mut World,
+    player: Entity,
+    arrival: Arrival,
+) -> Result<EnterToken, Retcode> {
+    let origin = Origin::Arrival;
+    begin_entry(
+        world,
+        player,
+        &arrival.dest,
+        arrival.reason,
+        origin,
+        FirstEnter::No,
+    )
+}
+
+/// Re-enters the current scene where the player stands; None when skipped mid-entry.
+pub fn jump_in_place(world: &mut World, player: Entity) -> Result<Option<EnterToken>, Retcode> {
+    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+        return Err(Retcode::CUR_SCENE_IS_NULL);
+    };
+    if is_entering(world, player) {
+        debug!("{player} jumps in place with the last entry not finished, skipped");
+        return Ok(None);
+    }
+    let location = world
+        .get::<PlayerLocation>(player)
+        .copied()
+        .unwrap_or_default();
+    let dest = TransferDest::Pos {
+        scene_id: presence.scene_id,
+        pos: location.pos,
+        rot: Some(location.rot),
+    };
+    match begin_transfer(world, player, dest, TransferReason::HostFromSingleToMp)? {
+        TransferStart::Started(token) => Ok(Some(token)),
+        TransferStart::OtherWorld => Ok(None),
+    }
+}
+
+pub fn can_change_team(world: &World, player: Entity) -> Result<(), Retcode> {
+    can_transfer(world, player)
+}
+
+pub fn can_change_equip(world: &World, avatar: Entity) -> Result<(), Retcode> {
+    let Some((player, _)) = owner_of(world, avatar) else {
+        return Err(Retcode::FAIL);
+    };
+    can_transfer(world, player)
+}
+
+pub fn is_entering(world: &World, player: Entity) -> bool {
+    world.get::<Entering>(player).is_some()
+}
+
+/// In a big-world scene of the world this player owns.
+pub fn in_own_main_world(world: &World, player: Entity) -> bool {
+    let owns = world.get::<PlayerUid>(player).map(|uid| uid.0)
+        == Some(world.resource::<WorldState>().owner);
+    owns && world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.kind == SceneKind::BigWorld)
+}
+
+pub fn in_dungeon(world: &World, player: Entity) -> bool {
+    world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.kind == SceneKind::Dungeon)
+}
+
+/// Overwrites `SavedPresence.prev_*` and sets `resume_at_prev`: the next `Resume` goes there.
+pub fn set_return_location(
+    world: &mut World,
+    player: Entity,
+    scene_id: SceneId,
+    pos: Vec3,
+    rot: Vec3,
+) {
+    let mut saved = world
+        .get::<SavedPresence>(player)
+        .copied()
+        .unwrap_or_default();
+    saved.prev_scene = Some(scene_id);
+    saved.prev_pos = pos;
+    saved.prev_rot = rot;
+    saved.resume_at_prev = true;
+    world.entity_mut(player).insert(saved);
+}
+
+pub(crate) fn own_world(world: &World, player: Entity) -> OwnWorld {
+    let owner = world.resource::<WorldState>().owner;
+    match world.get::<PlayerUid>(player) {
+        Some(uid) if uid.0 == owner => OwnWorld::Yes,
+        _ => OwnWorld::No,
+    }
+}
+
+/// Inserts `Entering` and pushes `PlayerEnterSceneNotify` with a fresh token.
+fn start(
+    world: &mut World,
+    player: Entity,
+    dest: Destination,
+    reason: TransferReason,
+    origin: Origin,
+    first_enter: FirstEnter,
+) -> EnterToken {
+    let previous = world.get::<LastEnterToken>(player).map(|last| last.0);
+    let token = EnterToken::generate(&mut world.resource_mut::<WorldRng>(), previous);
+    let entering = Entering {
+        token,
+        state: EnterState::Notified,
+        dest,
+        reason,
+        enter_type: enter_type(&origin, dest.kind, own_world(world, player), reason),
+        origin,
+        vision: VisionContext {
+            kind: reason.vision(),
+            param: 0,
+        },
+    };
+    let notify = player_enter_scene_notify(world, &entering, first_enter);
+    world
+        .entity_mut(player)
+        .insert((entering, LastEnterToken(token)));
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        send(world, Recipient::Player(uid), notify);
+    }
+    token
+}
+
+fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: TransferReason) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    debug!(
+        "{uid} leaves for the {:?} world of {}",
+        dest.kind, dest.owner
+    );
+    emit(world, CrossWorldTransfer { uid, dest, reason });
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::PlayerEnterSceneNotify;
+    use open_shen_types::{PointId, Uid};
+
+    use super::*;
+    use crate::testing;
+
+    fn waypoint() -> TransferDest {
+        TransferDest::Point {
+            scene_id: SceneId(3),
+            point_id: testing::WAYPOINT,
+        }
+    }
+
+    #[test]
+    fn a_transfer_during_a_transfer_is_in_transfer() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let reason = TransferReason::TransPoint;
+        begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        assert_eq!(
+            begin_transfer(&mut harness.world, owner, waypoint(), reason),
+            Err(Retcode::IN_TRANSFER)
+        );
+        let fresh = harness.add_player(Uid(20));
+        assert_eq!(
+            begin_transfer(&mut harness.world, fresh, waypoint(), reason),
+            Err(Retcode::CUR_SCENE_IS_NULL)
+        );
+        assert!(is_entering(&harness.world, owner));
+        assert!(!is_entering(&harness.world, fresh));
+    }
+
+    #[test]
+    fn begin_transfer_pushes_player_enter_scene_notify_with_the_new_token() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+        let started = begin_transfer(
+            &mut harness.world,
+            owner,
+            waypoint(),
+            TransferReason::TransPoint,
+        );
+        let Ok(TransferStart::Started(token)) = started else {
+            panic!("transfer not started: {started:?}");
+        };
+        let sent = harness.sent::<PlayerEnterSceneNotify>();
+        assert_eq!(sent.len(), 1);
+        let (to, notify) = &sent[0];
+        assert_eq!(*to, Recipient::Player(harness.owner));
+        assert_eq!(notify.enter_scene_token, token.0);
+        assert_eq!(notify.scene_id, 3);
+        assert_eq!(notify.prev_scene_id, 3);
+        assert_eq!(notify.r#type, EnterType::ENTER_GOTO);
+        assert_eq!(notify.enter_reason, 42);
+        assert_eq!(notify.target_uid, harness.owner.0);
+        assert_eq!(notify.world_type, 1);
+    }
+
+    #[test]
+    fn a_cross_world_destination_emits_cross_world_transfer_and_inserts_nothing() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+        let home = TransferDest::Born {
+            scene_id: testing::HOME,
+        };
+        let started = begin_transfer(
+            &mut harness.world,
+            owner,
+            home.clone(),
+            TransferReason::EnterHome,
+        );
+        assert_eq!(started, Ok(TransferStart::OtherWorld));
+        harness.settle();
+        assert_eq!(
+            harness.events::<CrossWorldTransfer>(),
+            [CrossWorldTransfer {
+                uid: harness.owner,
+                dest: CrossWorldDest {
+                    kind: WorldKind::Home,
+                    owner: harness.owner,
+                    dest: home,
+                },
+                reason: TransferReason::EnterHome,
+            }]
+        );
+        assert!(!is_entering(&harness.world, owner));
+        assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+    }
+
+    #[test]
+    fn jump_in_place_reenters_the_current_scene_at_the_current_position() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let location = *harness.world.get::<PlayerLocation>(owner).unwrap();
+        let token = jump_in_place(&mut harness.world, owner).unwrap();
+        assert!(token.is_some());
+        let entering = *harness.world.get::<Entering>(owner).unwrap();
+        assert_eq!(entering.dest.scene_id, SceneId(3));
+        assert_eq!(
+            (entering.dest.pos, entering.dest.rot),
+            (location.pos, location.rot)
+        );
+        assert_eq!(entering.origin.same_scene(), SameScene::Yes);
+        assert_eq!(entering.enter_type, EnterType::ENTER_GOTO);
+    }
+
+    #[test]
+    fn jump_in_place_uses_host_from_single_to_mp() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        jump_in_place(&mut harness.world, owner).unwrap();
+        let entering = harness.world.get::<Entering>(owner).unwrap();
+        assert_eq!(entering.reason, TransferReason::HostFromSingleToMp);
+    }
+
+    #[test]
+    fn jump_in_place_mid_entry_is_skipped() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        begin_transfer(
+            &mut harness.world,
+            owner,
+            waypoint(),
+            TransferReason::TransPoint,
+        )
+        .unwrap();
+        assert_eq!(jump_in_place(&mut harness.world, owner), Ok(None));
+        let outside = harness.add_player(Uid(20));
+        assert_eq!(
+            jump_in_place(&mut harness.world, outside),
+            Err(Retcode::CUR_SCENE_IS_NULL)
+        );
+    }
+
+    #[test]
+    fn is_entering_follows_the_entering_component() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        assert!(!is_entering(&harness.world, owner));
+        let login = LoginEnter {
+            kind: LoginEnterKind::Fresh,
+            first_enter: FirstEnter::No,
+        };
+        harness.set_layout(SceneId(3), testing::layout());
+        begin_login_enter(&mut harness.world, owner, login).unwrap();
+        assert!(is_entering(&harness.world, owner));
+        assert_eq!(
+            begin_login_enter(&mut harness.world, owner, login),
+            Err(Retcode::IN_TRANSFER)
+        );
+    }
+
+    #[test]
+    fn set_return_location_is_where_resume_from_a_dungeon_goes() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(SavedPresence {
+            cur_scene: Some(testing::DUNGEON),
+            ..SavedPresence::default()
+        });
+        let pos = Vec3::new(4.0, 5.0, 6.0);
+        set_return_location(&mut harness.world, owner, SceneId(3), pos, Vec3::ZERO);
+        let Ok(Resolved::Here(dest)) = resolve(&harness.world, owner, &TransferDest::Resume) else {
+            panic!("resume did not resolve here");
+        };
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(3), pos));
+    }
+
+    #[test]
+    fn a_return_location_set_from_a_home_is_where_resume_goes() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        let pos = Vec3::new(7.0, 8.0, 9.0);
+        set_return_location(&mut harness.world, owner, SceneId(3), pos, Vec3::ZERO);
+        let saved = harness.world.get::<SavedPresence>(owner).unwrap();
+        assert!(saved.resume_at_prev);
+        let Ok(Resolved::Here(dest)) = resolve(&harness.world, owner, &TransferDest::Resume) else {
+            panic!("resume did not resolve here");
+        };
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(3), pos));
+    }
+
+    #[test]
+    fn a_big_world_entry_clears_the_resume_flag() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        set_return_location(
+            &mut harness.world,
+            owner,
+            SceneId(3),
+            Vec3::ZERO,
+            Vec3::ZERO,
+        );
+        harness.transfer(owner, waypoint(), TransferReason::TransPoint);
+        let saved = harness.world.get::<SavedPresence>(owner).unwrap();
+        assert!(!saved.resume_at_prev);
+        assert_eq!(saved.cur_scene, Some(SceneId(3)));
+    }
+
+    #[test]
+    fn scene_transaction_has_four_dash_separated_parts() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+        let point = TransferDest::Point {
+            scene_id: SceneId(3),
+            point_id: PointId(testing::WAYPOINT.0),
+        };
+        begin_transfer(&mut harness.world, owner, point, TransferReason::TransPoint).unwrap();
+        let notify = harness.sent::<PlayerEnterSceneNotify>().remove(0).1;
+        let parts: Vec<&str> = notify.scene_transaction.split('-').collect();
+        assert_eq!(parts.len(), 4);
+        assert_eq!(parts[0], "3");
+        assert_eq!(parts[1], "1");
+        assert_eq!(parts[2], "1700000000");
+        assert_eq!(parts[3].len(), 5);
+    }
+}

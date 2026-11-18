@@ -1,7 +1,29 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::SceneId;
+use open_shen_proto::game::VisionType;
+use open_shen_types::{EntityCategory, EntityId, SceneId, Vec3};
+use tracing::debug;
 
-use crate::kind::SceneKind;
+use crate::aoi::{LoadAnchor, Visibility, reset_view, set_anchor};
+use crate::area::CurrentArea;
+use crate::authority::{AuthorityRule, refresh_authority};
+use crate::enter::dest::{Destination, OwnWorld, scene_kind};
+use crate::enter::transfer::{Entering, Origin, SameScene, own_world};
+use crate::entity::{
+    PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+};
+use crate::error::SceneError;
+use crate::events::LeftScene;
+use crate::ids::{EntityIdAlloc, EntityIndex, InScene};
+use crate::kind::{SceneKind, SceneLifetime};
+use crate::location::{PlayerLocation, SavedPresence};
+use crate::movement::place_player;
+use crate::peer::release_peer;
+use crate::players::{scene_player_info, world_player_info};
+use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene_of_kind, players_in_scene};
+use crate::team::entities::{ensure_mp_level, spawn_team_entity};
+use crate::team::notify::sync_team_entity;
+use crate::team::{CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, world_host};
+use crate::world::{SceneLocation, owned_world_mut};
 
 /// The player is a member of this scene: from `SceneInitFinishReq` until it leaves.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,4 +31,337 @@ pub struct ScenePresence {
     pub scene: Entity,
     pub scene_id: SceneId,
     pub kind: SceneKind,
+}
+
+/// `SceneInitFinishReq`: membership, location, scene team and load anchor at the destination.
+pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, SceneError> {
+    let entering = *world
+        .get::<Entering>(player)
+        .ok_or(SceneError::NotInScene(player))?;
+    let dest = entering.dest;
+    let scene = get_or_spawn_scene_of_kind(world, dest.scene_id, dest.kind)?;
+    ensure_mp_level(world, scene)?;
+    let before = world.get::<PlayerLocation>(player).copied();
+    world
+        .entity_mut(player)
+        .insert(ScenePresence {
+            scene,
+            scene_id: dest.scene_id,
+            kind: dest.kind,
+        })
+        .remove::<CurrentArea>();
+    place_player(world, player, scene, dest.pos, dest.rot);
+    if own_world(world, player) == OwnWorld::Yes {
+        save_presence(
+            world,
+            player,
+            &entering,
+            before.map(|location| location.rot),
+        );
+    }
+    if entering.origin.same_scene() == SameScene::Yes {
+        for avatar in on_field(world, player) {
+            world.entity_mut(avatar).insert(Transform {
+                pos: dest.pos,
+                rot: dest.rot,
+            });
+        }
+    } else {
+        spawn_team_entity(world, player, scene)?;
+        place_field_avatars(world, player, scene, &dest)?;
+    }
+    set_anchor(world, player, scene, dest.pos);
+    Ok(scene)
+}
+
+/// `prev_*` going from a big world into anything else; a big-world entry clears the resume flag.
+fn save_presence(world: &mut World, player: Entity, entering: &Entering, rot: Option<Vec3>) {
+    let mut saved = world
+        .get::<SavedPresence>(player)
+        .copied()
+        .unwrap_or_default();
+    saved.cur_scene = Some(entering.dest.scene_id);
+    if let Origin::InWorld { scene_id, pos, .. } = entering.origin
+        && entering.dest.kind != SceneKind::BigWorld
+        && scene_kind(world, scene_id) == Ok(SceneKind::BigWorld)
+    {
+        saved.prev_scene = Some(scene_id);
+        saved.prev_pos = pos;
+        saved.prev_rot = rot.unwrap_or_default();
+    }
+    if entering.dest.kind == SceneKind::BigWorld {
+        saved.resume_at_prev = false;
+    }
+    world.entity_mut(player).insert(saved);
+}
+
+/// The team's avatars get ids, hidden until `EnterSceneDoneReq` shows the current one.
+fn place_field_avatars(
+    world: &mut World,
+    player: Entity,
+    scene: Entity,
+    dest: &Destination,
+) -> Result<(), SceneError> {
+    let Some(team) = world.get::<ActiveTeam>(player).cloned() else {
+        debug!("{player} enters {} without a team", dest.scene_id);
+        return Ok(());
+    };
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return Ok(());
+    };
+    let current = if team.avatars.contains(&team.current) {
+        team.current
+    } else {
+        team.avatars.first().copied().unwrap_or(team.current)
+    };
+    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let desired = field_avatars(
+        &team.avatars,
+        current,
+        allowed_avatars(players, world_host(world, uid)),
+    );
+    let weapons = reserve_weapon_ids(world, scene, desired.len())?;
+    let specs = desired
+        .iter()
+        .map(|avatar| {
+            let spec = SpawnSpec {
+                scene,
+                category: EntityCategory::Avatar,
+                transform: Transform {
+                    pos: dest.pos,
+                    rot: dest.rot,
+                },
+                visibility: Visibility::Hidden,
+                authority: AuthorityRule::Owner(uid),
+                id: SpawnId::Allocate,
+            };
+            (Some(*avatar), spec)
+        })
+        .collect();
+    spawn_entities(world, specs, field_vision())?;
+    for (slot, (avatar, weapon_id)) in desired.iter().zip(weapons).enumerate() {
+        let slot = u8::try_from(slot).expect("a team holds at most four avatars");
+        let mut avatar = world.entity_mut(*avatar);
+        avatar.insert(OnField { slot, weapon_id });
+        if avatar.id() == current {
+            avatar.insert(CurrentAvatar);
+        }
+    }
+    Ok(())
+}
+
+/// Official `addAvatarAndWeaponEntity`: the weapon's id comes with the avatar's.
+pub(crate) fn reserve_weapon_ids(
+    world: &mut World,
+    scene: Entity,
+    count: usize,
+) -> Result<Vec<EntityId>, SceneError> {
+    let mut alloc = world
+        .get::<EntityIdAlloc>(scene)
+        .cloned()
+        .ok_or(SceneError::UnknownEntity(scene))?;
+    let index = world.resource::<EntityIndex>();
+    let ids = (0..count)
+        .map(|_| alloc.allocate(EntityCategory::Weapon, scene, index))
+        .collect::<Result<Vec<_>, _>>()?;
+    world.entity_mut(scene).insert(alloc);
+    Ok(ids)
+}
+
+fn field_vision() -> VisionContext {
+    VisionContext {
+        kind: VisionType::MEET,
+        param: 0,
+    }
+}
+
+/// Removes the player's avatars, owned entities and team entity from the scene, then the player.
+pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionContext) {
+    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+        return;
+    };
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let avatars = on_field(world, player);
+    let mut leaving = avatars.clone();
+    let mut owned = world.query::<(Entity, &PlayerOwned, &InScene)>();
+    leaving.extend(
+        owned
+            .iter(world)
+            .filter(|(_, owner, in_scene)| owner.0 == uid && in_scene.scene == presence.scene)
+            .map(|(entity, _, _)| entity),
+    );
+    despawn_entities(world, &leaving, vision);
+    for avatar in avatars {
+        take_off_field(world, avatar, presence.scene);
+    }
+    reset_view(world, player);
+    world
+        .entity_mut(player)
+        .remove::<(LoadAnchor, ScenePresence)>();
+    if own_world(world, player) == OwnWorld::Yes {
+        remember_location(world, player, presence.scene_id);
+    }
+    refresh_authority(world);
+    let remaining = players_in_scene(world, presence.scene);
+    if !remaining.is_empty() {
+        let info = scene_player_info(world, presence.scene);
+        send(world, Recipient::Players(remaining.clone()), info);
+        let teams = sync_team_entity(world, presence.scene);
+        send(world, Recipient::Players(remaining.clone()), teams);
+    }
+    emit(
+        world,
+        LeftScene {
+            uid,
+            scene_id: presence.scene_id,
+        },
+    );
+    let lifetime = world
+        .get::<SceneRoot>(presence.scene)
+        .map(|root| root.kind.lifetime());
+    if remaining.is_empty() && lifetime == Some(SceneLifetime::WhileOccupied) {
+        despawn_scene(world, presence.scene);
+    }
+}
+
+/// Drops the field markers and frees the weapon id reserved with the avatar.
+pub(crate) fn take_off_field(world: &mut World, avatar: Entity, scene: Entity) {
+    let field = world.entity_mut(avatar).take::<OnField>();
+    world.entity_mut(avatar).remove::<CurrentAvatar>();
+    let Some(field) = field else {
+        return;
+    };
+    if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(scene) {
+        alloc.release(field.weapon_id.index());
+    }
+}
+
+fn remember_location(world: &mut World, player: Entity, scene_id: SceneId) {
+    let Some(location) = world.get::<PlayerLocation>(player).copied() else {
+        return;
+    };
+    let Some(mut owned) = owned_world_mut(world) else {
+        return;
+    };
+    owned.scenes.entry(scene_id).or_default().owner_location = Some(SceneLocation {
+        pos: location.pos,
+        rot: location.rot,
+        last_valid_pos: location.last_valid_pos,
+        last_valid_rot: location.last_valid_rot,
+    });
+}
+
+/// `PlayerPhase::Leaving`: logout, kick or transfer out of this world.
+pub fn leave_world(world: &mut World, player: Entity) {
+    let remove = VisionContext {
+        kind: VisionType::REMOVE,
+        param: 0,
+    };
+    leave_scene(world, player, remove);
+    world.entity_mut(player).remove::<Entering>();
+    release_peer(world, player);
+    let others = world.resource::<PlayerIndex>().len() > 1;
+    if others {
+        let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+        let info = world_player_info(world);
+        send(world, Recipient::World { except: uid }, info);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::{EntityCategory, Uid, Vec3};
+
+    use super::*;
+    use crate::enter::{TransferDest, TransferReason};
+    use crate::peer::peer_of;
+    use crate::scene::scene_entity;
+    use crate::team::entities::team_entity;
+    use crate::testing;
+
+    fn dungeon() -> TransferDest {
+        TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::ZERO,
+            rot: None,
+        }
+    }
+
+    #[test]
+    fn leaving_despawns_player_owned_entities_and_the_team_entity() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        let team = team_entity(&harness.world, harness.owner, scene).unwrap();
+        let gadget = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        harness
+            .world
+            .entity_mut(gadget)
+            .insert(PlayerOwned(harness.owner));
+        let avatars = on_field(&harness.world, owner);
+
+        harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
+
+        assert!(harness.world.get_entity(team).is_err());
+        assert!(harness.world.get_entity(gadget).is_err());
+        for avatar in avatars {
+            let in_scene = harness.world.get::<InScene>(avatar).unwrap();
+            assert_ne!(in_scene.scene, scene);
+        }
+        let dungeon_scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        assert!(team_entity(&harness.world, harness.owner, dungeon_scene).is_some());
+    }
+
+    #[test]
+    fn the_last_player_leaving_a_dungeon_despawns_it() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
+        let dungeon_scene = scene_entity(&harness.world, testing::DUNGEON).unwrap();
+        let back = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+
+        harness.transfer(owner, back, TransferReason::DungeonQuit);
+
+        assert!(harness.world.get_entity(dungeon_scene).is_err());
+        assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
+    }
+
+    #[test]
+    fn leaving_the_world_releases_the_peer() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+
+        leave_world(&mut harness.world, guest);
+
+        assert_eq!(peer_of(&harness.world, Uid(20)), None);
+        assert!(harness.world.get::<ScenePresence>(guest).is_none());
+        assert!(on_field(&harness.world, guest).is_empty());
+    }
+
+    #[test]
+    fn leaving_writes_the_owner_location() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let pos = Vec3::new(30.0, 1.0, 40.0);
+        harness.world.get_mut::<PlayerLocation>(owner).unwrap().pos = pos;
+
+        harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
+
+        let owned = crate::world::owned_world(&harness.world).unwrap();
+        let location = owned.scenes[&SceneId(3)].owner_location.unwrap();
+        assert_eq!(location.pos, pos);
+        let saved = harness.world.get::<SavedPresence>(owner).unwrap();
+        assert_eq!(saved.cur_scene, Some(testing::DUNGEON));
+        assert_eq!(saved.prev_scene, Some(SceneId(3)));
+        assert_eq!(saved.prev_pos, pos);
+    }
 }

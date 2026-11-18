@@ -1,5 +1,8 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::{QuestId, Uid};
+use open_shen_types::{Guid, PointId, QuestId, SceneId, Uid};
+
+use crate::enter::{CrossWorldDest, TransferReason};
+use crate::kind::SceneKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameTimeChanged {
@@ -41,3 +44,82 @@ pub struct WorldFullKick {
 }
 
 impl Event for WorldFullKick {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnteredScene {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub kind: SceneKind,
+    pub owner_uid: Uid,
+}
+
+impl Event for EnteredScene {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeftScene {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Event for LeftScene {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneInitFinished {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Event for SceneInitFinished {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneEnterDone {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Event for SceneEnterDone {}
+
+/// Every finished transfer, a same-scene one included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TransferFinished {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub reason: TransferReason,
+}
+
+impl Event for TransferFinished {}
+
+/// The game moves the player to the other world and calls `begin_arrival` there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossWorldTransfer {
+    pub uid: Uid,
+    pub dest: CrossWorldDest,
+    pub reason: TransferReason,
+}
+
+impl Event for CrossWorldTransfer {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TransPointUnlocked {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub point_id: PointId,
+}
+
+impl Event for TransPointUnlocked {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarSwitched {
+    pub uid: Uid,
+    pub from: Guid,
+    pub to: Guid,
+}
+
+impl Event for AvatarSwitched {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneTeamChanged {
+    pub uid: Uid,
+}
+
+impl Event for SceneTeamChanged {}

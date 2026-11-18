@@ -1,0 +1,375 @@
+//! The scene team: on-field avatars, the current one, the team and mp level entities.
+
+pub mod entities;
+pub mod notify;
+
+use bevy_ecs::query::QueryState;
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::VisionType;
+use open_shen_types::{EntityCategory, Uid};
+use tracing::debug;
+
+use crate::aoi::{Visibility, set_visibility};
+use crate::authority::AuthorityRule;
+use crate::enter::ScenePresence;
+use crate::enter::membership::{reserve_weapon_ids, take_off_field};
+use crate::enter::transfer::Entering;
+use crate::entity::{
+    Motion, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+};
+use crate::events::{AvatarSwitched, SceneTeamChanged};
+use crate::ids::InScene;
+use crate::team::notify::scene_team_update;
+use crate::world::WorldState;
+
+/// On the shared avatar entity while it is in its owner's scene team.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnField {
+    pub slot: u8,
+    pub weapon_id: open_shen_types::EntityId,
+}
+
+/// The avatar the player controls: the only one of its team shown in sight.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct CurrentAvatar;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Host {
+    Yes,
+    No,
+}
+
+/// Official `SceneTeam::getAllowAvatarNum`, the solo 10 capped by the team size of 4.
+pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
+    match (players, host) {
+        (0 | 1, _) => 4,
+        (2, _) | (3, Host::Yes) => 2,
+        _ => 1,
+    }
+}
+
+/// Team order truncated to `allowed`; a current avatar past the cut replaces the last kept one.
+pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
+    let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
+    let mut kept: Vec<Entity> = team.iter().copied().take(allowed).collect();
+    if !kept.contains(&current)
+        && team.contains(&current)
+        && let Some(last) = kept.last_mut()
+    {
+        *last = current;
+    }
+    kept
+}
+
+pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
+    if world.resource::<WorldState>().owner == uid {
+        Host::Yes
+    } else {
+        Host::No
+    }
+}
+
+/// The player's avatars on the field, in slot order.
+pub(crate) fn on_field(world: &World, player: Entity) -> Vec<Entity> {
+    let Some(mut fielded) = world.try_query::<(Entity, &OnField)>() else {
+        return Vec::new();
+    };
+    let mut fielded: Vec<(u8, Entity)> = fielded
+        .iter(world)
+        .filter(|(avatar, _)| owner_of(world, *avatar).map(|(owner, _)| owner) == Some(player))
+        .map(|(avatar, field)| (field.slot, avatar))
+        .collect();
+    fielded.sort_by_key(|(slot, _)| *slot);
+    fielded.into_iter().map(|(_, avatar)| avatar).collect()
+}
+
+pub(crate) fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
+    on_field(world, player)
+        .into_iter()
+        .find(|avatar| world.get::<CurrentAvatar>(*avatar).is_some())
+}
+
+type TeamFilter = (Changed<ActiveTeam>, With<ScenePresence>, Without<Entering>);
+
+/// React schedule, `Phase::World`: the field follows `ActiveTeam` for players in a scene.
+pub(crate) fn sync_scene_team(world: &mut World, changed: &mut QueryState<Entity, TeamFilter>) {
+    let players: Vec<Entity> = changed.iter(world).collect();
+    for player in players {
+        sync_player_team(world, player);
+    }
+}
+
+fn sync_player_team(world: &mut World, player: Entity) {
+    let (Some(team), Some(presence), Some(uid)) = (
+        world.get::<ActiveTeam>(player).cloned(),
+        world.get::<ScenePresence>(player).copied(),
+        world.get::<PlayerUid>(player).map(|uid| uid.0),
+    ) else {
+        return;
+    };
+    let Some(&first) = team.avatars.first() else {
+        return;
+    };
+    let current = if team.avatars.contains(&team.current) {
+        team.current
+    } else {
+        first
+    };
+    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let allowed = allowed_avatars(players, world_host(world, uid));
+    let desired = field_avatars(&team.avatars, current, allowed);
+    let held = on_field(world, player);
+    let old_current = current_avatar(world, player);
+    if held == desired && old_current == Some(current) {
+        return;
+    }
+    let base = old_current
+        .and_then(|avatar| {
+            Some((
+                *world.get::<Transform>(avatar)?,
+                *world.get::<Motion>(avatar)?,
+            ))
+        })
+        .unwrap_or_default();
+    let joining: Vec<Entity> = desired
+        .iter()
+        .copied()
+        .filter(|avatar| !held.contains(avatar))
+        .collect();
+    if let Err(error) = field_joiners(world, presence.scene, uid, &joining, base) {
+        debug!("{uid}'s team change could not place its avatars: {error}");
+        return;
+    }
+    for (slot, avatar) in desired.iter().enumerate() {
+        if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
+            field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
+        }
+    }
+    let leaving: Vec<Entity> = held
+        .iter()
+        .copied()
+        .filter(|avatar| !desired.contains(avatar) && Some(*avatar) != old_current)
+        .collect();
+    take_off(world, presence.scene, &leaving);
+    if held != desired {
+        let notify = scene_team_update(world);
+        send(world, Recipient::World { except: None }, notify);
+        emit(world, SceneTeamChanged { uid });
+    }
+    if old_current != Some(current) {
+        switch_current(world, uid, old_current, current, base.0);
+        if let Some(old) = old_current
+            && !desired.contains(&old)
+        {
+            take_off(world, presence.scene, &[old]);
+        }
+    }
+}
+
+fn field_joiners(
+    world: &mut World,
+    scene: Entity,
+    uid: Uid,
+    joining: &[Entity],
+    (transform, motion): (Transform, Motion),
+) -> Result<(), crate::error::SceneError> {
+    if joining.is_empty() {
+        return Ok(());
+    }
+    let weapons = reserve_weapon_ids(world, scene, joining.len())?;
+    let specs = joining
+        .iter()
+        .map(|avatar| {
+            let spec = SpawnSpec {
+                scene,
+                category: EntityCategory::Avatar,
+                transform,
+                visibility: Visibility::Hidden,
+                authority: AuthorityRule::Owner(uid),
+                id: SpawnId::Allocate,
+            };
+            (Some(*avatar), spec)
+        })
+        .collect();
+    let replace = VisionContext {
+        kind: VisionType::REPLACE,
+        param: 0,
+    };
+    spawn_entities(world, specs, replace)?;
+    for (avatar, weapon_id) in joining.iter().zip(weapons) {
+        world.entity_mut(*avatar).insert((
+            motion,
+            OnField {
+                slot: u8::MAX,
+                weapon_id,
+            },
+        ));
+    }
+    Ok(())
+}
+
+fn take_off(world: &mut World, scene: Entity, avatars: &[Entity]) {
+    if avatars.is_empty() {
+        return;
+    }
+    let replace = VisionContext {
+        kind: VisionType::REPLACE,
+        param: 0,
+    };
+    despawn_entities(world, avatars, replace);
+    for avatar in avatars {
+        take_off_field(world, *avatar, scene);
+    }
+}
+
+/// Official `VISION_REPLACE`: the old one leaves, the new one appears where it stood.
+fn switch_current(world: &mut World, uid: Uid, old: Option<Entity>, new: Entity, at: Transform) {
+    let old_id = old.and_then(|old| world.get::<InScene>(old).map(|in_scene| in_scene.id));
+    if let Some(old) = old {
+        world.entity_mut(old).remove::<CurrentAvatar>();
+        let replace = VisionContext {
+            kind: VisionType::REPLACE,
+            param: 0,
+        };
+        set_visibility(world, old, Visibility::Hidden, replace);
+    }
+    world.entity_mut(new).insert((CurrentAvatar, at));
+    let replace = VisionContext {
+        kind: VisionType::REPLACE,
+        param: old_id.map_or(0, |id| id.raw()),
+    };
+    set_visibility(world, new, Visibility::Always, replace);
+    let guid = |avatar: Entity| world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
+    if let (Some(from), Some(to)) = (old.and_then(guid), guid(new)) {
+        emit(world, AvatarSwitched { uid, from, to });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneTeamUpdateNotify,
+    };
+
+    use super::*;
+    use crate::testing;
+
+    fn entities(count: usize) -> Vec<Entity> {
+        let mut world = World::new();
+        (0..count).map(|_| world.spawn_empty().id()).collect()
+    }
+
+    #[test]
+    fn allowed_avatars_matches_the_official_table() {
+        assert_eq!(allowed_avatars(1, Host::Yes), 4);
+        assert_eq!(allowed_avatars(2, Host::Yes), 2);
+        assert_eq!(allowed_avatars(2, Host::No), 2);
+        assert_eq!(allowed_avatars(3, Host::Yes), 2);
+        assert_eq!(allowed_avatars(3, Host::No), 1);
+        assert_eq!(allowed_avatars(4, Host::Yes), 1);
+        assert_eq!(allowed_avatars(4, Host::No), 1);
+    }
+
+    #[test]
+    fn field_avatars_keeps_the_current_avatar_when_truncating() {
+        let team = entities(4);
+        assert_eq!(field_avatars(&team, team[1], 4), team);
+        assert_eq!(field_avatars(&team, team[1], 2), [team[0], team[1]]);
+        assert_eq!(field_avatars(&team, team[3], 2), [team[0], team[3]]);
+        assert_eq!(field_avatars(&team, team[2], 1), [team[2]]);
+    }
+
+    #[test]
+    fn weapon_ids_are_allocated_with_avatars() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let field = on_field(&harness.world, owner);
+        assert_eq!(field.len(), 2);
+        let mut ids = Vec::new();
+        for avatar in field {
+            let on = *harness.world.get::<OnField>(avatar).unwrap();
+            assert_eq!(on.weapon_id.category(), Some(EntityCategory::Weapon));
+            ids.push(harness.world.get::<InScene>(avatar).unwrap().id.index());
+            ids.push(on.weapon_id.index());
+        }
+        let mut unique = ids.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), ids.len());
+    }
+
+    #[test]
+    fn switching_sends_replace_disappear_then_appear_with_the_old_id() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let [first, second] = on_field(&harness.world, owner)[..] else {
+            unreachable!()
+        };
+        let old_id = harness.world.get::<InScene>(first).unwrap().id.raw();
+        let new_id = harness.world.get::<InScene>(second).unwrap().id.raw();
+        harness.clear_sent();
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = second;
+        harness.settle();
+
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [old_id]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::REPLACE);
+        let shown = harness.sent::<SceneEntityAppearNotify>();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].1.entity_list[0].entity_id, new_id);
+        assert_eq!(shown[0].1.appear_type, VisionType::REPLACE);
+        assert_eq!(shown[0].1.param, old_id);
+        assert!(harness.world.get::<CurrentAvatar>(second).is_some());
+        assert!(harness.world.get::<CurrentAvatar>(first).is_none());
+        assert_eq!(harness.events::<AvatarSwitched>().len(), 1);
+    }
+
+    #[test]
+    fn a_pure_switch_sends_no_scene_team_update() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let second = on_field(&harness.world, owner)[1];
+        harness.clear_sent();
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = second;
+        harness.settle();
+
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+        assert!(harness.events::<SceneTeamChanged>().is_empty());
+    }
+
+    #[test]
+    fn a_member_change_sends_one_scene_team_update() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let [first, second] = on_field(&harness.world, owner)[..] else {
+            unreachable!()
+        };
+        let third = harness.team_avatar(harness.owner, 3);
+        harness.clear_sent();
+
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![third, first],
+            current: first,
+        });
+        harness.settle();
+
+        let updates = harness.sent::<SceneTeamUpdateNotify>();
+        assert_eq!(updates.len(), 1);
+        let listed: Vec<u64> = updates[0]
+            .1
+            .scene_team_avatar_list
+            .iter()
+            .map(|avatar| avatar.avatar_guid)
+            .collect();
+        let guid = |avatar: Entity| harness.world.get::<ObjectGuid>(avatar).unwrap().0.0;
+        assert_eq!(listed, [guid(third), guid(first)]);
+        assert!(harness.world.get::<InScene>(second).is_none());
+        assert!(harness.world.get::<OnField>(second).is_none());
+        assert_eq!(harness.world.get::<OnField>(third).unwrap().slot, 0);
+        assert_eq!(on_field(&harness.world, owner), [third, first]);
+        assert!(harness.sent::<SceneEntityAppearNotify>().is_empty());
+    }
+}

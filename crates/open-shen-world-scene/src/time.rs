@@ -260,9 +260,16 @@ fn game_lock(world: &World) -> TimeLock {
     owned_world(world).map_or(TimeLock::Running, |owned| owned.game_lock)
 }
 
+pub(crate) fn game_time_notify(world: &World, uid: Uid) -> PlayerGameTimeNotify {
+    PlayerGameTimeNotify {
+        is_home: world.resource::<WorldOwner>().kind == WorldKind::Home,
+        uid: uid.0,
+        game_time: u32::try_from(game_minutes(world)).unwrap_or(u32::MAX),
+        ..PlayerGameTimeNotify::default()
+    }
+}
+
 fn notify_game_time(world: &mut World) {
-    let game_time = u32::try_from(game_minutes(world)).unwrap_or(u32::MAX);
-    let is_home = world.resource::<WorldOwner>().kind == WorldKind::Home;
     let mut uids: Vec<Uid> = world
         .resource::<PlayerIndex>()
         .iter()
@@ -270,14 +277,20 @@ fn notify_game_time(world: &mut World) {
         .collect();
     uids.sort();
     for uid in uids {
-        let notify = PlayerGameTimeNotify {
-            is_home,
-            uid: uid.0,
-            game_time,
-            ..PlayerGameTimeNotify::default()
-        };
+        let notify = game_time_notify(world, uid);
         send(world, Recipient::Player(uid), notify);
     }
+}
+
+pub(crate) fn scene_time_notify(world: &World, scene: Entity) -> Option<SceneTimeNotify> {
+    let clock = world.get::<PausableClock>(scene)?;
+    let scene_id = world.get::<SceneRoot>(scene)?.id;
+    Some(SceneTimeNotify {
+        is_paused: clock.state() == ClockState::Paused,
+        scene_id: scene_id.0,
+        scene_time: clock.now_ms(),
+        ..SceneTimeNotify::default()
+    })
 }
 
 fn notify_scene_time(world: &mut World) {
@@ -288,14 +301,8 @@ fn notify_scene_time(world: &mut World) {
         .collect();
     present.sort_by_key(|(uid, _)| *uid);
     for (uid, presence) in present {
-        let Some(clock) = world.get::<PausableClock>(presence.scene).copied() else {
+        let Some(notify) = scene_time_notify(world, presence.scene) else {
             continue;
-        };
-        let notify = SceneTimeNotify {
-            is_paused: clock.state() == ClockState::Paused,
-            scene_id: presence.scene_id.0,
-            scene_time: clock.now_ms(),
-            ..SceneTimeNotify::default()
         };
         send(world, Recipient::Player(uid), notify);
     }

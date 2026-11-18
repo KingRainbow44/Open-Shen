@@ -37,4 +37,5 @@ in `src/`.
 - `open-shen-types/`: Ids, values and enums every crate shares: id newtypes, entity id, math,
   retcodes, session values, permission sets.
 - `open-shen-world-scene/`: World state and scenes: entity ids, spawn and despawn, sight and
-  views, peers and authority, combat invocation routing, movement, game time, scene save parts.
+  views, scene entry and the scene team, peers and authority, combat invocation routing, movement,
+  game time, scene save parts.

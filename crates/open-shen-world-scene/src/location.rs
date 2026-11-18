@@ -106,51 +106,73 @@ pub(crate) fn broadcast_locations(world: &mut World, _: Fired) {
     if world.resource::<PlayerIndex>().len() < 2 {
         return;
     }
+    let notify = world_locations(world);
+    send(world, Recipient::World { except: None }, notify);
+    let mut scenes: Vec<(SceneId, Entity)> = placed_players(world)
+        .iter()
+        .map(|(_, _, _, presence)| (presence.scene_id, presence.scene))
+        .collect();
+    scenes.sort_by_key(|(scene_id, _)| *scene_id);
+    scenes.dedup();
+    for (_, scene) in scenes {
+        let notify = scene_locations(world, scene);
+        let players = players_in_scene(world, scene);
+        send(world, Recipient::Players(players), notify);
+    }
+}
+
+type Placed = (Option<PeerId>, Uid, PlayerLocation, ScenePresence);
+
+fn placed_players(world: &mut World) -> Vec<Placed> {
     let mut placed = world.query::<(&PlayerUid, &PlayerLocation, &ScenePresence, Option<&Peer>)>();
-    let mut placed: Vec<(Option<PeerId>, Uid, PlayerLocation, ScenePresence)> = placed
+    let mut placed: Vec<Placed> = placed
         .iter(world)
         .map(|(uid, location, presence, peer)| {
             (peer.map(|peer| peer.0), uid.0, *location, *presence)
         })
         .collect();
     placed.sort_by_key(|(peer, uid, _, _)| (peer.is_none(), *peer, *uid));
-    let info = |uid: Uid, location: &PlayerLocation| PlayerLocationInfo {
+    placed
+}
+
+fn location_info(uid: Uid, location: &PlayerLocation) -> PlayerLocationInfo {
+    PlayerLocationInfo {
         pos: Some(to_vector(location.pos)),
         rot: Some(to_vector(location.rot)),
         uid: uid.0,
         ..PlayerLocationInfo::default()
-    };
-    let notify = WorldPlayerLocationNotify {
-        player_world_loc_list: placed
+    }
+}
+
+/// Every placed player of the world, in peer order.
+pub(crate) fn world_locations(world: &mut World) -> WorldPlayerLocationNotify {
+    WorldPlayerLocationNotify {
+        player_world_loc_list: placed_players(world)
             .iter()
             .map(|(_, uid, location, presence)| PlayerWorldLocationInfo {
-                player_loc: Some(info(*uid, location)),
+                player_loc: Some(location_info(*uid, location)),
                 scene_id: presence.scene_id.0,
                 ..PlayerWorldLocationInfo::default()
             })
             .collect(),
         ..WorldPlayerLocationNotify::default()
-    };
-    send(world, Recipient::World { except: None }, notify);
+    }
+}
 
-    let mut scenes: Vec<(SceneId, Entity)> = placed
+pub(crate) fn scene_locations(world: &mut World, scene: Entity) -> ScenePlayerLocationNotify {
+    let placed = placed_players(world);
+    let scene_id = placed
         .iter()
-        .map(|(_, _, _, presence)| (presence.scene_id, presence.scene))
-        .collect();
-    scenes.sort_by_key(|(scene_id, _)| *scene_id);
-    scenes.dedup();
-    for (scene_id, scene) in scenes {
-        let notify = ScenePlayerLocationNotify {
-            scene_id: scene_id.0,
-            player_loc_list: placed
-                .iter()
-                .filter(|(_, _, _, presence)| presence.scene == scene)
-                .map(|(_, uid, location, _)| info(*uid, location))
-                .collect(),
-            ..ScenePlayerLocationNotify::default()
-        };
-        let players = players_in_scene(world, scene);
-        send(world, Recipient::Players(players), notify);
+        .find(|(_, _, _, presence)| presence.scene == scene)
+        .map_or(0, |(_, _, _, presence)| presence.scene_id.0);
+    ScenePlayerLocationNotify {
+        scene_id,
+        player_loc_list: placed
+            .iter()
+            .filter(|(_, _, _, presence)| presence.scene == scene)
+            .map(|(_, uid, location, _)| location_info(*uid, location))
+            .collect(),
+        ..ScenePlayerLocationNotify::default()
     }
 }
 

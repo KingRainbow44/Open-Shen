@@ -1,0 +1,181 @@
+use open_shen_ecs::prelude::*;
+use open_shen_proto::Packet;
+use open_shen_proto::game::{
+    PropValue, SceneDataNotify, SceneForceUnlockNotify, ServerTimeNotify,
+    SyncScenePlayTeamEntityNotify, WorldDataNotify, prop_value,
+};
+
+use crate::area::SceneUnlockFacts;
+use crate::enter::ScenePresence;
+use crate::enter::transfer::SameScene;
+use crate::players::{host_player, scene_player_info, world_player_info};
+use crate::scene::players_in_scene;
+use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
+use crate::time::{game_time_notify, scene_time_notify};
+use crate::world::{WorldMode, WorldState};
+
+/// `WorldDataNotify` prop keys (Grasscutter): world level, then the multiplayer flag.
+const WORLD_PROP_LEVEL: u32 = 1;
+const WORLD_PROP_IS_MP: u32 = 2;
+
+/// AstaPS's 7.2 `SceneInitFinishReq` burst; a same-scene entry sends only the scene part.
+pub(crate) fn scene_init_burst(
+    world: &World,
+    player: Entity,
+    same_scene: SameScene,
+) -> Vec<(Recipient, Packet)> {
+    let (Some(uid), Some(presence)) = (
+        world.get::<PlayerUid>(player).map(|uid| uid.0),
+        world.get::<ScenePresence>(player).copied(),
+    ) else {
+        return Vec::new();
+    };
+    let me = Recipient::Player(uid);
+    let mut burst: Vec<(Recipient, Packet)> = Vec::new();
+    if same_scene == SameScene::No {
+        burst.extend(world_rows(world, player, &me, presence));
+    }
+    let scene_players = Recipient::Players(players_in_scene(world, presence.scene));
+    burst.push((
+        scene_players.clone(),
+        scene_player_info(world, presence.scene).into(),
+    ));
+    burst.push((
+        Recipient::World { except: None },
+        scene_team_update(world).into(),
+    ));
+    burst.push((
+        scene_players,
+        sync_team_entity(world, presence.scene).into(),
+    ));
+    let plays = SyncScenePlayTeamEntityNotify {
+        scene_id: presence.scene_id.0,
+        ..SyncScenePlayTeamEntityNotify::default()
+    };
+    burst.push((me, plays.into()));
+    burst
+}
+
+/// Rows 1 to 10 to the entering player; rows 4 and 11 wait for 039's scene tags and weather.
+fn world_rows(
+    world: &World,
+    player: Entity,
+    me: &Recipient,
+    presence: ScenePresence,
+) -> Vec<(Recipient, Packet)> {
+    let state = world.resource::<WorldState>();
+    let owner = state.owner;
+    let owner_player = world.resource::<PlayerIndex>().get(owner);
+    let world_level = owner_player
+        .and_then(|player| world.get::<WorldLevel>(player))
+        .map_or(0, |level| level.0);
+    let is_mp = i64::from(state.mode == WorldMode::Multi);
+    let world_data = WorldDataNotify {
+        world_prop_map: [
+            (
+                WORLD_PROP_LEVEL,
+                world_prop(i64::from(world_level), WORLD_PROP_LEVEL),
+            ),
+            (WORLD_PROP_IS_MP, world_prop(is_mp, WORLD_PROP_IS_MP)),
+        ]
+        .into(),
+        ..WorldDataNotify::default()
+    };
+    let force_id_list = owner_player
+        .and_then(|player| world.get::<SceneUnlockFacts>(player))
+        .and_then(|facts| facts.forces.get(&presence.scene_id))
+        .map(|forces| forces.iter().copied().collect())
+        .unwrap_or_default();
+    let forces = SceneForceUnlockNotify {
+        force_id_list,
+        is_add: true,
+        ..SceneForceUnlockNotify::default()
+    };
+    let server_time = ServerTimeNotify {
+        server_time: world.resource::<WallClock>().now().0,
+        ..ServerTimeNotify::default()
+    };
+    let mut rows: Vec<Packet> = vec![
+        server_time.into(),
+        world_player_info(world).into(),
+        world_data.into(),
+        forces.into(),
+        host_player(world).into(),
+        SceneDataNotify::default().into(),
+    ];
+    if let Some(scene_time) = scene_time_notify(world, presence.scene) {
+        rows.push(scene_time.into());
+    }
+    rows.push(game_time_notify(world, owner).into());
+    rows.push(player_enter_scene_info(world, player).into());
+    rows.into_iter().map(|row| (me.clone(), row)).collect()
+}
+
+fn world_prop(value: i64, ty: u32) -> PropValue {
+    PropValue {
+        r#type: ty,
+        val: value,
+        value: Some(prop_value::Value::Ival(value)),
+        ..PropValue::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::Command;
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{
+        HostPlayerNotify, PlayerEnterSceneInfoNotify, PlayerGameTimeNotify, ScenePlayerInfoNotify,
+        SceneTeamUpdateNotify, SceneTimeNotify, SyncTeamEntityNotify, WorldPlayerInfoNotify,
+    };
+
+    use super::*;
+    use crate::testing;
+
+    fn kinds(burst: &[(Recipient, Packet)]) -> Vec<MessageKind> {
+        burst.iter().map(|(_, packet)| packet.kind()).collect()
+    }
+
+    #[test]
+    fn scene_init_burst_returns_the_table_kinds_in_order() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+        assert_eq!(
+            kinds(&burst),
+            [
+                ServerTimeNotify::KIND,
+                WorldPlayerInfoNotify::KIND,
+                WorldDataNotify::KIND,
+                SceneForceUnlockNotify::KIND,
+                HostPlayerNotify::KIND,
+                SceneDataNotify::KIND,
+                SceneTimeNotify::KIND,
+                PlayerGameTimeNotify::KIND,
+                PlayerEnterSceneInfoNotify::KIND,
+                ScenePlayerInfoNotify::KIND,
+                SceneTeamUpdateNotify::KIND,
+                SyncTeamEntityNotify::KIND,
+                SyncScenePlayTeamEntityNotify::KIND,
+            ]
+        );
+        assert_eq!(burst[0].0, Recipient::Player(harness.owner));
+        assert_eq!(burst[10].0, Recipient::World { except: None });
+    }
+
+    #[test]
+    fn a_same_scene_burst_has_only_rows_11_to_15() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        let burst = scene_init_burst(&harness.world, owner, SameScene::Yes);
+        assert_eq!(
+            kinds(&burst),
+            [
+                ScenePlayerInfoNotify::KIND,
+                SceneTeamUpdateNotify::KIND,
+                SyncTeamEntityNotify::KIND,
+                SyncScenePlayTeamEntityNotify::KIND,
+            ]
+        );
+    }
+}
