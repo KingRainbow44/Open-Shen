@@ -31,9 +31,9 @@ Builds four pieces:
 
 - `crates/open-shen-transport/proto/admin.proto` and `open_shen_transport::admin`: the admin
   operations as broker messages, the `AdminRouter` that sends each to the server that owns it,
-  permission nodes per operation, the grant guard (a caller grants only nodes it holds), and the
-  audit, as a log line and a row in sdk's audit table. Both frontends (034's chat and stdin, this
-  plan's gRPC) go through it.
+  permission nodes per operation, the grant guard (a caller grants only nodes it holds, to an
+  account whose current set it covers), and the audit, as a log line and a row in sdk's audit
+  table. Both frontends (034's chat and stdin, this plan's gRPC) go through it.
 - `crates/open-shen-admin-api`: the gRPC schema and its tonic and prost generated code, shared by
   the admin server and the CLI only.
 - `src/open-shen-admin`: the regional admin server: tonic service over TLS (plaintext only on a
@@ -505,9 +505,12 @@ Dispatch, which also encodes per version, is not reached; a `RegionInfo` remap b
 protocol repository.
 
 Grant guard (`check_grant`): `set_permissions` and `replace_permissions` first require
-`held.covers(&new_set)` (for a bulk replace, the `to` set). A miss is `PermissionDenied` naming
-the first uncovered node, audited like any refusal. Denials in the new set never need cover,
-since they only take power away. A console caller holds what 034 gives the console. Besides the
+`held.covers(&new_set)` and `held.covers(&current_set)`, so nobody strips or replaces the set of
+an account more privileged than itself. For `set_permissions` the current set is the target
+account's, read with `G.sdk.account.get` before the write; for a bulk replace the new set is `to`
+and the current set is `from` (human ruling). A miss is `PermissionDenied` naming the first
+uncovered node, audited like any refusal. Denials in either set never need cover, since they only
+take power away. A console caller holds what 034 gives the console. Besides the
 gRPC methods, 034's chat and stdin `permission` command (node `admin.account.permissions`) calls
 `set_permissions` and `replace_permissions`.
 
@@ -786,7 +789,9 @@ message ImportPlayerReply { uint32 data_version = 1; }
 ```
 
 The gRPC schema is a second copy of the operation shapes, because internal schemas are compiled
-by `open-shen-protobuf` and only this crate may use prost (human decision). `convert.rs` maps one
+by `open-shen-protobuf` and only this crate may use prost (human decision; the one exception is a
+gate built with its off-by-default `runtime-schema` feature, which links prost through protox, 007
+and 026). `convert.rs` maps one
 to the other; the enums use gRPC's `UNSPECIFIED` convention since outside tools read this API.
 
 `build.rs`:
@@ -1062,6 +1067,8 @@ Unit tests:
   `set_maintenance_puts_the_window_under_the_region_key`,
   `clear_maintenance_puts_an_empty_value`,
   `replace_permissions_is_refused_when_the_caller_does_not_cover_the_new_set`,
+  `replace_permissions_is_refused_when_the_caller_does_not_cover_from`,
+  `set_permissions_is_refused_when_the_caller_does_not_cover_the_current_set`,
   `every_op_appends_one_audit_row_with_its_outcome`,
   `a_frontend_refusal_is_recorded_through_audit`,
   `an_audit_append_failure_does_not_fail_the_op`.
@@ -1194,8 +1201,10 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 
 ## Open questions
 
-1. Recommended: the grant guard also requires the caller to cover the target account's current
-   set, so nobody with `admin.account.permissions` can strip or replace the set of an account
-   more privileged than itself (for a bulk replace, `from` as well as `to`). Should the guard
-   check the old set too? Alternative: check only the new set, as written now, which lets a
-   limited operator demote a full administrator.
+None.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answer applied: the grant guard also requires the caller to cover
+  the target's current set (`from` for a bulk replace). Review fix: the prost rule names its one
+  exception, a gate built with the off-by-default `runtime-schema` feature (007, 026).

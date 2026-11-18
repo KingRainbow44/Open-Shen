@@ -70,8 +70,9 @@ with primogems, which the client does through the shop (`064_FEATURE_SHOP`).
 - 029_DBGATE and 011: `R.dbgate.gacha.append` (`AppendGachaRecordsReq`) and
   `R.dbgate.gacha.list` (`ListGachaRecordsReq { uid, gacha_type, page, size, since_ms }`); 014 owns
   the `gacha_record` DDL as migration `0005_gacha_record.sql` and `gacha_records(.., since, ..)`.
-- 024_SDK_ENDPOINTS: the history page `GET /gacha/record` (endpoint 37) and the
-  `[sdk] gacha_history_days` key that configures this plan's history window.
+- 024_SDK_ENDPOINTS: the history page `GET /gacha/record` (endpoint 37), the details page
+  `GET /gacha/details` (endpoint 38), and the `[sdk] gacha_history_days` key that configures this
+  plan's history window.
 - 077_CLIENT: the `BrowserLoadUrl` rewrite that moves an absolute web view URL onto the client's
   configured origin, which the seeded `recordUrl` relies on.
 - 007_PROTOBUF_COMPILER, 009_PROTO_V72: `open_shen_proto::client_codes(version) -> &'static
@@ -529,8 +530,10 @@ the rest.
 sdk's history page (024, endpoint 37): the patched client's `BrowserLoadUrl` rewrite (077) moves
 any absolute URL onto its configured origin, so the web view opens `{base}/gacha/record` and
 appends `authkey`, `authkey_ver`, `sign_type`, `lang` and the banner's `gacha_type`. `probUrl` is
-seeded empty: 024 owns the details page behind `gacha_prob_url` and does not design it yet (its
-open question 1).
+seeded the same way as `http://localhost:8080/gacha/details`, the sdk's details page (024,
+endpoint 38). How that URL names the banner is 024's open question 1; its recommended answer
+seeds `http://localhost:8080/gacha/details?banner={banner}` and adds the `{banner}` placeholder
+(the `GachaBanner` row id) to the substitution above.
 
 The feature is blocked until the pack repository seeds these tables, and a banner opens only
 once an operator adds its calendar entry; until then `GetGachaInfoReq` answers an empty list and

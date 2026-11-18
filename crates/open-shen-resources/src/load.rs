@@ -35,13 +35,17 @@ impl ResourcePack {
     pub fn load_from(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError> {
         let started = Instant::now();
         let wants = |area| areas.contains(&area);
-        let (avatar, weapon, item, scene, names) = thread::scope(|scope| {
+        let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
+        let (path_hashes, avatar, weapon, item, scene, names) = thread::scope(|scope| {
+            let path_hashes = needs_path_hashes
+                .then(|| scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error])));
             let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
             let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
             let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
             (
+                join(path_hashes),
                 join(avatar),
                 join(weapon),
                 join(item),
@@ -53,12 +57,12 @@ impl ResourcePack {
         let mut errors = Vec::new();
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
-            path_hashes: PathHashIndex::default(),
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
             item: collect(item, &mut errors),
             scene: collect(scene, &mut errors),
             names: collect(names, &mut errors),
+            path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
         if !errors.is_empty() {
             return Err(LoadError(errors));
@@ -120,7 +124,7 @@ impl ResourcePack {
         &self.client_version
     }
 
-    /// Empty until `set_path_hashes`: `load` does not read `Index/PathHash.json` yet.
+    /// Empty unless a requested area reads `Index/PathHash.json`, or `set_path_hashes` filled it.
     pub fn path_hashes(&self) -> &PathHashIndex {
         &self.path_hashes
     }

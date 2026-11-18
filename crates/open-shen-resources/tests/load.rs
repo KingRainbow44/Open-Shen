@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, Lang, NameKind, NameMatch, PackDir, PackError, ResourcePack, ResourcesConfig,
+    Area, Lang, NameKind, NameMatch, PackDir, PackError, PathHash, ResourcePack, ResourcesConfig,
     ScenePointKind,
 };
 use open_shen_types::{AvatarId, ItemId, PointId, SceneId};
@@ -37,10 +37,14 @@ impl TempPack {
     }
 
     fn load(&self) -> Result<ResourcePack, Vec<PackError>> {
+        self.load_areas(&Area::ALL)
+    }
+
+    fn load_areas(&self, areas: &[Area]) -> Result<ResourcePack, Vec<PackError>> {
         let config = ResourcesConfig {
             path: self.root.clone(),
         };
-        ResourcePack::load(&config, &Area::ALL).map_err(|error| error.0)
+        ResourcePack::load(&config, areas).map_err(|error| error.0)
     }
 }
 
@@ -190,6 +194,39 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         ),
         NameMatch::One(10000901)
     );
+    assert_eq!(resources.path_hashes().len(), 2);
+}
+
+#[test]
+fn the_pack_load_reads_the_path_hash_index_only_for_an_area_that_needs_it() {
+    let config = ResourcesConfig {
+        path: PathBuf::from(FIXTURE),
+    };
+
+    let monster = ResourcePack::load(&config, &[Area::Monster]).unwrap();
+    let avatar = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+    let gcg_and_item = ResourcePack::load(&config, &[Area::Gcg, Area::Item]).unwrap();
+
+    assert_eq!(
+        monster
+            .path_hashes()
+            .path(PathHash(2_499_878_023_253_964_449)),
+        Some("BinOutput/Monster/ConfigMonster_Fixture.json")
+    );
+    assert_eq!(avatar.path_hashes().len(), 2);
+    assert!(gcg_and_item.path_hashes().is_empty());
+}
+
+#[test]
+fn a_missing_path_hash_index_fails_only_a_load_whose_areas_need_it() {
+    let temp = TempPack::new("no-path-index", &[("Index/PathHash.json", None)]);
+
+    let errors = temp.load_areas(&[Area::Item, Area::Monster]).unwrap_err();
+
+    let paths: Vec<&str> = errors.iter().map(error_path).collect();
+    assert_eq!(paths, ["Index/PathHash.json"]);
+    assert!(temp.load_areas(&[Area::Gcg, Area::Item]).is_ok());
+    assert!(temp.load_areas(&[]).is_ok());
 }
 
 #[test]
@@ -302,5 +339,23 @@ fn the_real_pack_loads_without_errors() {
     assert!(!resources.scene().scenes.is_empty());
     assert!(!resources.scene().points.is_empty());
     assert!(resources.names().has(Lang::En));
+    assert_eq!(
+        resources
+            .path_hashes()
+            .path(PathHash(15_882_421_641_119_660_365)),
+        Some("BinOutput/Avatar/ConfigAvatar_Ayaka.json")
+    );
+    assert_eq!(
+        resources
+            .path_hashes()
+            .path(PathHash(14_486_177_466_284_261_522)),
+        Some("BinOutput/_unknown/14486177466284261522.json")
+    );
+    assert_eq!(
+        resources
+            .path_hashes()
+            .path(PathHash(16_475_856_077_945_900_244)),
+        Some("BinOutput/Quest/7022.json")
+    );
     assert!(!scripts.is_empty());
 }

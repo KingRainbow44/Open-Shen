@@ -1017,22 +1017,39 @@ mod tests {
     }
 
     #[test]
-    fn wrong_check_code_is_counted_and_the_message_still_arrives() {
+    fn wrong_check_code_drops_the_push_unacked_until_its_resend_arrives() {
         let mut harness = Harness::new();
         let (conv, mut client) = harness.connected_client(A);
-        let mut datagrams = sent(&mut client, b"hello");
-        datagrams[0][28] ^= 0xff;
-        harness.deliver(10, A, &datagrams);
+        let datagrams = sent(&mut client, b"hello");
+        let mut corrupted = datagrams.clone();
+        corrupted[0][28] ^= 0xff;
+        harness.deliver(10, A, &corrupted);
         assert_eq!(harness.rejected(Rejection::CheckCode), 1);
+        assert!(segments(&harness.transmits()).is_empty());
+        assert_eq!(harness.events().len(), 1);
+        let mut resent = Vec::new();
+        client.update(200, &mut |datagram| resent.push(datagram.to_vec()));
+        assert_eq!(resent[0][28..], datagrams[0][28..]);
+        assert_ne!(resent, datagrams);
+        harness.deliver(200, A, &resent);
         let message = KcpEvent::Message {
             conv,
             message: b"hello".to_vec(),
         };
-        assert_eq!(harness.events()[1..], [message]);
-        assert_eq!(
-            harness.server.stats(conv).unwrap().form,
-            Some(HeaderForm::Checked)
-        );
+        assert_eq!(harness.events(), [message]);
+        assert_eq!(segments(&harness.transmits()).len(), 1);
+    }
+
+    #[test]
+    fn datagram_whose_pushes_all_fail_their_check_still_moves_the_peer_and_refreshes_last_input() {
+        let mut harness = Harness::new();
+        let (conv, mut client) = harness.connected_client(A);
+        let mut corrupted = sent(&mut client, b"hello");
+        corrupted[0][28] ^= 0xff;
+        harness.deliver(10, B, &corrupted);
+        assert_eq!(harness.rejected(Rejection::CheckCode), 1);
+        let stats = harness.server.stats(conv).unwrap();
+        assert_eq!((stats.peer, stats.last_input), (B, harness.at(10)));
     }
 
     #[test]

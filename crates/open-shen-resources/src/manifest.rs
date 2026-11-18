@@ -3,7 +3,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 
 /// Pack format major this reader understands; bump together with the pack format spec.
-pub const PACK_FORMAT: u32 = 1;
+pub const PACK_FORMAT: u32 = 2;
 
 pub(crate) const MANIFEST_PATH: &str = "pack.toml";
 
@@ -73,22 +73,21 @@ mod tests {
 
     #[test]
     fn a_manifest_with_another_format_major_is_rejected() {
-        let manifest = FIXTURE
-            .replace("format = 1", "format = 2")
-            .replace("builder = \"open-shen-pack 0.1.0\"\n", "");
+        for found in [1, 3] {
+            let manifest = FIXTURE
+                .replace("format = 2", &format!("format = {found}"))
+                .replace("builder = \"open-shen-pack 0.1.0\"\n", "");
 
-        let error = PackManifest::parse(&manifest).unwrap_err();
+            let error = PackManifest::parse(&manifest).unwrap_err();
 
-        assert!(
-            matches!(
-                error,
-                PackError::Format {
-                    found: 2,
-                    expected: PACK_FORMAT
-                }
-            ),
-            "{error:?}"
-        );
+            assert!(
+                matches!(
+                    error,
+                    PackError::Format { found: f, expected: PACK_FORMAT } if f == found
+                ),
+                "{error:?}"
+            );
+        }
     }
 
     #[test]

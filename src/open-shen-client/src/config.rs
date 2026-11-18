@@ -11,6 +11,8 @@ pub struct PatchConfig {
     pub port: u16,
     pub https: bool,
     pub console: Console,
+    /// Off: a failed key fetch falls back to the embedded keys, whose private halves are public.
+    pub require_fetched_keys: bool,
     pub redirected_domains: Vec<Domain>,
 }
 
@@ -65,6 +67,7 @@ impl Default for PatchConfig {
             port: 8080,
             https: false,
             console: Console::Hidden,
+            require_fetched_keys: false,
             redirected_domains: DEFAULT_REDIRECTED_DOMAINS
                 .into_iter()
                 .map(|name| Domain(name.into()))
@@ -216,6 +219,13 @@ mod tests {
     fn the_example_config_equals_the_default() {
         let example = PatchConfig::parse(include_str!("../config.example.toml"));
         assert_eq!(example, Ok(PatchConfig::default()));
+    }
+
+    #[test]
+    fn require_fetched_keys_is_off_unless_the_file_turns_it_on() {
+        assert!(!PatchConfig::default().require_fetched_keys);
+        let config = PatchConfig::parse("require_fetched_keys = true").unwrap();
+        assert!(config.require_fetched_keys);
     }
 
     #[test]
