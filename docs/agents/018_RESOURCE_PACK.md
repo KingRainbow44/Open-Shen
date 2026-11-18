@@ -282,7 +282,7 @@ fallbacks, so the pack becomes format 2):
   `ConfigAnimal_Turtle_01` (the only users of `Animal_DivingAbsorb_Testing`) and
   `ConfigMonster_Soldier_Male_Standard_Gun_Rifle_Test` (the audio set of
   `ConfigMonster_Soldier_Male_Standard_Gun_Rifle`, the weakest). The search's total was not
-  recorded; one stage alone tried about 3.7 × 10^8 names, about 0.34 expected chance hits, so a
+  recorded; one stage alone tried about 3.7e8 names, about 0.34 expected chance hits, so a
   wrong `Monster/` name is plausible. `names/SOURCES.md` holds the evidence. The
   placeholder rule wins over the `u32` one, so an 8-digit main quest id would be read as one; the
   longest in 7.2 has 5 digits.
@@ -818,7 +818,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   a placeholder name's only outside evidence (its 64-bit check is circular) and states the folder
   and uniqueness rule. `names/SOURCES.md` says each placeholder match is 32 bits only, one name
   tried per GCG file, the `Monster/` search's total untracked with one stage alone at about
-  3.7 × 10^8 names (about 0.34 chance hits), and the Soldier `_Test` name the weakest. The
+  3.7e8 names (about 0.34 chance hits), and the Soldier `_Test` name the weakest. The
   licence text in the README, `overlay/README.md` and SPEC.md (rules 5 and new 7) names the
   AGPL-3.0-only for the overlay's own authored content, keeps client data outside it, and keeps
   upstream seeds' notices (AstaPS-Resource MIT, AstaPS GPL-3.0), each seeded table recording its
