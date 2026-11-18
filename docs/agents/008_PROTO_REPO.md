@@ -814,25 +814,26 @@ In-game checks:
 - [x] Generate `v72/name_translation.toml` from the 7.2 obfuscated dump.
 - [x] Parse every manifest version's translation in `tests/versions.rs`.
 - [x] Wire `compare` into `package.json` and CI; document it in `README.md`.
+- [x] Port the sole reference and inferred oneof matchers with the `CERTAIN` and `CORROBORATED`
+  tiers, and the sorting step as `sort`, test first; regenerate `v72/name_translation.toml`.
+- [x] Check the 12 compared names that differed from upstream's output against the 7.2 client.
 - [ ] After 009_PROTO_V72 lands: set `default = ["v72"]`, run the in-game checks above.
 
 ## Open questions
 
-1. The comparer port leaves out upstream's sole reference and inferred oneof matchers (above).
-   Neither reads binary signals. Does the human's "Yes, both, now" on the comparing functionality
-   cover them? Porting them brings the confidence tiers back: upstream commits the sole reference
-   matcher at `Corroborated` so a later certain claim replaces it, and under first write wins its
-   guesses would stand for good. Recommended: yes, with the tiers, measured against the names they
-   add on the 7.2 dump, since both guess more than the structural matchers.
-2. Nothing here turns the comparer's `--deobfuscated` dump into `vNN/proto/`: `scripts/v72/`
-   reads a dump sorted into `sorted/*.proto` by Starlight-Protocol's `info.ts` and `sort.ts`, and
-   refuses any repository folder but `v72/proto` as output. Port the sorting step, and make
-   `scripts/v72/` take any version? Recommended: yes, before the next client version is
-   onboarded, since that version cannot follow the README without it.
-3. Plan 008 gives the pointer bump subject as `chore(proto): bump open-shen-proto to <sha>`, the
+1. Plan 008 gives the pointer bump subject as `chore(proto): bump open-shen-proto to <sha>`, the
    history on Open Shen's `main` as `feat(proto): pin the protocol commits that ...` (or `fix`),
    and `commits.md` says the history wins. Which one? Until answered, pointer commits follow the
    history.
+2. Checked against the 7.2 client, base spells three things the comparer then copies. The client
+   gives `HomePictureFrameInfo`'s field (3.4's `picture_id`) and `ProfilePicture` field 3 two
+   different keys, so base's `ProfilePicture.picture_id` is not the client's name, and its real
+   name is unknown (upstream and AstaPS guess `profile_picture_id`, `frame_id` likewise).
+   `AllShareCDDataNotify`'s 7.2 map value holds a repeated message and a `uint32`, the shape of
+   base `ShareCDBriefInfo`, while base maps to `ShareCDInfo`. Base models the same UGC types
+   twice (`UgcTeamInfo`, `UgcTeam`, `EnterUgcDungeon` and `UgcDungeonCandidateTeamInfo`,
+   `UgcDungeonBrief`, `EnterUgcDungeonType`). Change base? Recommended: retype the share cd map
+   value, since the shape is the client's, and leave the names until a source settles them.
 
 ## Progress
 
@@ -951,3 +952,35 @@ In-game checks:
   version file, and `v72/name_translation.toml`'s `EGEBHCGPOJO` follows, which settles the open
   name of the 15:13:15 entry. The port's fix table is unchanged: v70's 673 and 831 were never in
   it, and the masked drops it lists are 009's open question 1.
+- [11-17-2026] (22:16:27) Comparer answers (human: port the sole reference and inferred oneof
+  matchers and the sorting step now; check the 12 differing names against the 7.2 client; the
+  scripts' structure stays). `soleReference` and `inferredOneOfs` are ported with the
+  `CERTAIN` and `CORROBORATED` tiers, `sort` ports the sorting step, all test first (13 new bun
+  tests seen failing against stubs). Two comparer bugs found on the way, each test first:
+  `uniqueField`'s oneof branch never fired, since it took only translated field names and the
+  dump gives oneof labels in clear, so `inferredOneOfs` invented `ClientGadget` where base has
+  `ClientGadgetInfo`; and nothing stopped one field name landing on two keys, which the 7.2
+  client never does within a label (the same-label rule above). Regenerated `v72`: 3959 compared
+  names (was 3125); against upstream's output 3590 agree, 51 differ, 318 are only here and 271
+  only upstream (was 1044). Of the 51, 16 are `XxxInfo` names `inferredOneOfs` builds from a
+  oneof label where upstream's base had an `XxxSettleInfo`, which ours lacks. On
+  Starlight-Protocol's V70 dump: 404 of upstream's 412, all equal, plus 17 (was 223 and 10).
+  `v72/proto/` regenerated from the maintainer-supplied 7.2 version dump writes no diff,
+  `names.toml` gains nothing, and the lock is unchanged. `sort` on the regenerated dump writes 63
+  files with 3157 types and leaves out 6710, and `scripts/v72/` reads them until an override
+  keyed to the maintainer dump's own names stops it, as expected of a dump named by another
+  base.
+- The 12 names, against the 7.2 dump (the client's metadata: keys, labels, shapes, enum values
+  and oneof labels in clear; its string literals are unavailable in 7.2, and its `dump.cs` was not
+  on this machine). One name is one key per label in the client, which settles four. Ours is
+  right for `PNPIBJGDAMD` `shape`: `ObstacleInfo`'s only `ShapeType` field has the same key.
+  `EGEBHCGPOJO` agrees with upstream since 16:20:12. Ours was wrong for `DJCELAIEOLN`: `reason` is
+  `BBAODGPBJLN`, a key in dozens of messages 3.4 calls `reason`; the same-label rule now leaves
+  it unnamed. Ours is wrong, from base, for `FODLKJPGPHO` `picture_id` and `PEKPHDNJNHE`
+  `ShareCDInfo` (Open questions 2). Unresolved, since the client cannot spell them:
+  `BFCCFGHNPML` (the client gives the request's and the response's lists different keys, and base
+  has only the response's), `CEIAJCNCHAA` and `DPPMOIMHGFP` (base models them twice),
+  `DBHDPLNDIBM` and `KIFPOBNPMNI` (`CHANGE_HP_DEBTS_` values fit either name, 3.4 drops a
+  `Reason` suffix from its values 14 times of 19), `DMENPKCICPH` and `LPHBCLBCEJG`. Side effect of
+  the rule: base spells `PlayerCookRsp`'s 3.4 `extral_item_list` as `extra_item_list`, so it
+  takes that name and `AvatarExpeditionItemData`'s list stays unnamed.
