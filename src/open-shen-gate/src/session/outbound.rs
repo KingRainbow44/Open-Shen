@@ -149,7 +149,7 @@ pub(crate) fn count_left_out(packet: &Packet, version: Version) {
             .increment(1);
         let mut logged = LOGGED.lock().expect("throttle lock is never poisoned");
         let count = logged.entry(argument).or_default();
-        *count += 1;
+        *count = count.wrapping_add(1);
         if *count == 1 || count.is_power_of_two() {
             warn!("raw {argument} entries left out for {version:?} ({count} so far)");
         }
