@@ -1,8 +1,8 @@
 use std::panic::{self, AssertUnwindSafe};
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{self, Lua, Table, Value, Variadic};
-use open_shen_lua::{ChunkKey, ENVS_REGISTRY, HOST_KEY, host};
+use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
+use open_shen_lua::{ChunkKey, ENVS_REGISTRY, HOST_KEY};
 use open_shen_types::GroupId;
 use open_shen_world_group::find_group;
 use open_shen_world_group::group::{Group, GroupLife};
@@ -56,17 +56,18 @@ fn execute(
     function: &str,
     params: Option<Table>,
 ) -> mlua::Result<i64> {
-    let entered = host(context, |world: &mut World| {
-        enter(world, call, group_id, function)
-    })?;
+    // Held here: the target gets `context` as `prev_context` and may clear its host key.
+    let host: AnyUserData = context.raw_get(HOST_KEY)?;
+    let entered =
+        host.borrow_mut_scoped(|world: &mut World| enter(world, call, group_id, function))?;
     let caller = match entered {
         Entered::Pushed(caller) => caller,
         Entered::Refused(value) => return Ok(value),
     };
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
-        call_target(lua, context, group_id, function, params)
+        call_target(lua, context, &host, group_id, function, params)
     }));
-    host(context, |world: &mut World| {
+    host.borrow_mut_scoped(|world: &mut World| {
         world.resource_mut::<CallStack>().pop();
         let called = called.unwrap_or_else(|payload| panic::resume_unwind(payload));
         called.unwrap_or_else(|error| {
@@ -120,10 +121,11 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
     Entered::Pushed(caller.group_id)
 }
 
-/// Runs without the world borrowed: the target's bindings borrow it through the copied host.
+/// Runs without the world borrowed: the target's bindings borrow it through the passed host.
 fn call_target(
     lua: &Lua,
     context: &Table,
+    host: &AnyUserData,
     group_id: GroupId,
     function: &str,
     params: Option<Table>,
@@ -154,7 +156,7 @@ fn call_target(
     let Value::Function(body) = env.raw_get::<Value>(function).map_err(nested)? else {
         return Err(no_function());
     };
-    let fresh = target_context(lua, context, group_id).map_err(nested)?;
+    let fresh = target_context(lua, context, host, group_id).map_err(nested)?;
     let value: Value = body
         .call((fresh, context.clone(), Variadic::from_iter(params)))
         .map_err(nested)?;
@@ -166,11 +168,17 @@ fn call_target(
 }
 
 /// Official builds a fresh context: the caller's uid and owner, no source or target entity.
-fn target_context(lua: &Lua, caller: &Table, group_id: GroupId) -> mlua::Result<Table> {
+fn target_context(
+    lua: &Lua,
+    caller: &Table,
+    host: &AnyUserData,
+    group_id: GroupId,
+) -> mlua::Result<Table> {
     let context = lua.create_table()?;
-    for key in ["uid", "owner_uid", HOST_KEY] {
+    for key in ["uid", "owner_uid"] {
         context.raw_set(key, caller.raw_get::<Value>(key)?)?;
     }
+    context.raw_set(HOST_KEY, host)?;
     context.raw_set("source_entity_id", 0)?;
     context.raw_set("target_entity_id", 0)?;
     context.raw_set("group_id", group_id.0)?;
@@ -201,6 +209,7 @@ function Recurse(context, prev_context, n)
     return ScriptLib.ExecuteGroupLua(context, 8, 'Recurse', { n + 1 })
 end
 function Fail(context, prev_context) error('boom') end
+function Unhook(context, prev_context) prev_context.__open_shen_host = nil return 0 end
 ";
 
     fn run(call: &str) -> (Harness, Entity, Entity) {
@@ -261,6 +270,12 @@ function Fail(context, prev_context) error('boom') end
              Record(context, ScriptLib.ExecuteGroupLua(context, 8, 'Fail', {}))",
         );
         assert_eq!(harness.log(), ["7 -1", "7 -1"]);
+        assert_eq!(harness.world.resource::<CallStack>().depth(), 0);
+    }
+
+    #[test]
+    fn a_target_clearing_the_caller_host_still_pops_its_frame() {
+        let (harness, ..) = run("ScriptLib.ExecuteGroupLua(context, 8, 'Unhook', {})");
         assert_eq!(harness.world.resource::<CallStack>().depth(), 0);
     }
 
