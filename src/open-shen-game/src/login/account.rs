@@ -58,6 +58,14 @@ pub(super) fn refusal(account: &AccountInfo, now: UnixMillis) -> Option<Retcode>
     (account.banned_until_ms > now.0).then_some(Retcode::ACCOUNT_FREEZE)
 }
 
+/// What the client is answered for sdk's refusal, the same codes the gate answers.
+pub(super) fn client_retcode(sdk: Retcode) -> Retcode {
+    match sdk {
+        Retcode::ACCOUNT_FREEZE => Retcode::BLACK_UID,
+        _ => Retcode::ACCOUNT_VEIRFY_ERROR,
+    }
+}
+
 /// A ban or delete kicks every login attempt and present player of the account.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
     if let Some(account) = closed_account(&change) {
@@ -138,6 +146,17 @@ mod tests {
         let deleted = Some(Retcode::ACCOUNT_NOT_EXIST);
         assert_eq!(refusal(&account(0, 5), NOW), deleted);
         assert_eq!(refusal(&account(u64::MAX, 5), NOW), deleted);
+    }
+
+    #[test]
+    fn a_ban_answers_black_uid_and_a_delete_account_verify_error() {
+        let answers = [
+            (Retcode::ACCOUNT_FREEZE, Retcode::BLACK_UID),
+            (Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_VEIRFY_ERROR),
+        ];
+        for (sdk, client) in answers {
+            assert_eq!(client_retcode(sdk), client, "{sdk:?}");
+        }
     }
 
     #[test]
